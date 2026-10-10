@@ -38,6 +38,8 @@ minecraft-jukebox-music/
 !.env.example
 secrets/
 **/discord-webhook.url
+**/typesafe-api-key.txt
+**/kimi-api-key.txt
 *.pem
 *.key
 local/
