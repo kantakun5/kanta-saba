@@ -10,7 +10,7 @@ S5〜S10 ゲート: [S5-S10-IMPLEMENTATION.md](S5-S10-IMPLEMENTATION.md)
 
 ## 一文
 
-S0〜S10 の **縦スライス**は閉じた。元ルートの工程 3〜8（完全 control plane / dual approval / 完全 FSM）は **薄い仕上げのまま後回し**。8/10 以降は体験側を先に積んでいる。I-050 AH 製品は [B-055 CLOSED Fallback](../batches/B-055-AUCTION-SPIKE.md)。本線の次は STATUS の「いまの実装バッチ」。
+S0〜S10 の **縦スライス**は閉じた。元ルートの工程 3〜8（完全 control plane / dual approval / 完全 FSM）は **薄い仕上げのまま後回し**。8/10 以降は体験側を先に積んでいる。I-050 の `/trade` とチャット入札は検証 CLOSED（本番未載せ）。AH 製品は [B-055 CLOSED Fallback](../batches/B-055-AUCTION-SPIKE.md)。本線の次は STATUS の「いまここ」。
 
 ## LIVE PASS の意味
 
@@ -68,8 +68,8 @@ S0〜S10 の **縦スライス**は閉じた。元ルートの工程 3〜8（完
 | I-032 | 連続接続ボーナス | `/onlinebonus` |
 | I-040 | 村人通貨化 | Oracle + ぶつぶつ |
 | I-041 | AI 動的価格 | S10 proposal。実キー任意 |
-| I-042 | Jobs 税 / 取引税 / basket | 方針 D-050。`/trade` 2% sink は実装。Jobs 税・AH・treasury 50/50 は未 |
-| I-050 | 直接取引 + AH | `/trade` 検証 CLOSED。AH 製品 spike [B-055 CLOSED Fallback](../batches/B-055-AUCTION-SPIKE.md)。自作 `fugu-auction` は未着手 |
+| I-042 | Jobs 税 / 取引税 / basket | 方針 D-050。`/trade` と `/auction` の 2% sink は実装。Jobs 税・看板店税・treasury 50/50 は未 |
+| I-050 | 直接取引 + AH | `/trade` とチャット入札は検証 CLOSED（本番未載せ）。手順 [AUCTION-SMOKE](../ops/AUCTION-SMOKE.md)。AH 製品 spike は [B-055 CLOSED Fallback](../batches/B-055-AUCTION-SPIKE.md) |
 | I-051 | カジノ | BJ / coinflip / スロット |
 | I-052 | 株 | 案 A 決定。実キー待ち |
 | I-060 | 極端ポーション | 数値決定のみ。未着手 |
@@ -119,7 +119,7 @@ stage 既定 Target は検証。本番へは Target 指定または手動 jar �
 
 1. **飛ばした S1（D-022）** — dual approval、完全 FSM、verified cold backup、`companion-required=true` の本番契約。身内なら触らない選択もあり。触るならコンテンツを止めて戻る。
 2. **工程 15 の残り** — **CLOSED。** [A-15-BAGS-HUNT.md](../batches/A-15-BAGS-HUNT.md)。本番も当面 `min-players=1`。ミニオン seller は後 phase。ルーン他スポークは D-066 のまま再開しない。
-3. **原案にあって未着手** — **`/trade` は CLOSED（検証。本番未載せ）。** AH 製品は [B-055 CLOSED Fallback](../batches/B-055-AUCTION-SPIKE.md)（自作 `fugu-auction` は未計画）。Soundboard・Jobs 税・株・ポーション・affix・作業台・ペット GUI・絵文字はまだ。
+3. **原案にあって未着手** — **`/trade` とチャット入札は CLOSED（検証。本番未載せ）。** AH 製品は [B-055 CLOSED Fallback](../batches/B-055-AUCTION-SPIKE.md)。Soundboard・Jobs 税・株・ポーション・affix・作業台・ペット GUI・絵文字はまだ。
 
 ## 書類の鮮度
 

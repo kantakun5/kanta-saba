@@ -16,6 +16,7 @@ softdepend:
   - FuguDiscordHub
   - FuguSignShop
   - FuguTrade
+  - FuguAuction
   - Jobs
 commands:
   menu:

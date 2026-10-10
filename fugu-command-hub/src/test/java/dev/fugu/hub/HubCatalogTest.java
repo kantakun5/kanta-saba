@@ -41,11 +41,12 @@ class HubCatalogTest {
                     "difficulty",
                     "rtp",
                     "blackjack",
-                    "trade"
+                    "trade",
+                    "auction"
                 }) {
             assertTrue(commands.contains(need), "missing " + need);
         }
-        assertEquals(32, HubCatalog.entries().size());
+        assertEquals(33, HubCatalog.entries().size());
     }
 
     @Test

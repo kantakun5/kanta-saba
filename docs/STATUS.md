@@ -7,7 +7,7 @@
 設計の詳細は `plans/`、ゲート原文は `docs/ROADMAP-S4-S10.md`、  
 S5〜S10 ゲートは [progress/S5-S10-IMPLEMENTATION.md](progress/S5-S10-IMPLEMENTATION.md)、  
 元ルートとの対応は [progress/ROUTE-VS-NOW.md](progress/ROUTE-VS-NOW.md)、  
-実装計画は [batches/](batches/README.md)（AH spike は [B-055 CLOSED Fallback](batches/B-055-AUCTION-SPIKE.md)。`/trade` は [B-050 CLOSED](batches/B-050-TRADE.md)）。
+実装計画は [batches/](batches/README.md)（チャット入札は [B-056 CLOSED](batches/B-056-AUCTION.md)。AH spike は [B-055 CLOSED Fallback](batches/B-055-AUCTION-SPIKE.md)。`/trade` は [B-050 CLOSED](batches/B-050-TRADE.md)）。
 
 ## スコープの読み方（混同しない）
 
@@ -30,13 +30,13 @@ S5〜S10 ゲートは [progress/S5-S10-IMPLEMENTATION.md](progress/S5-S10-IMPLEM
 S0〜S10 の縦スライスは閉じた。フル D-022 は後回しのまま。8/10 以降は体験を先に積んだ。  
 地図: [progress/ROUTE-VS-NOW.md](progress/ROUTE-VS-NOW.md)。
 
-**I-050 AH 製品 spike:** [B-055-AUCTION-SPIKE.md](batches/B-055-AUCTION-SPIKE.md) **CLOSED Fallback（2026-09-07）** — AuctionHousePlugin 1.5.1 不採用。自作 `fugu-auction` は次バッチ。本番未載せ。手順 [ops/S-AUCTION-SPIKE.md](ops/S-AUCTION-SPIKE.md)。
+**I-050 AH 製品 spike:** [B-055-AUCTION-SPIKE.md](batches/B-055-AUCTION-SPIKE.md) **CLOSED Fallback（2026-09-07）** — AuctionHousePlugin 1.5.1 不採用。手順 [ops/S-AUCTION-SPIKE.md](ops/S-AUCTION-SPIKE.md)。
 
 **T-LIVE-HARNESS:** [T-LIVE-HARNESS.md](batches/T-LIVE-HARNESS.md) **CLOSED（2026-10-10）** — 検証をエージェントが起動し、mineflayer ボットで smoke する基盤。手順 [ops/LIVE-TEST.md](ops/LIVE-TEST.md)。smoke 2 連続 PASS。本番は未変更。
 
 **T-HUNT-VERIFY:** [T-HUNT-VERIFY.md](batches/T-HUNT-VERIFY.md) **CLOSED（2026-10-10）** — 検証ボットでハントの自動項目は PASS。目視 3 件は [ops/VISUAL-CHECKS.md](ops/VISUAL-CHECKS.md)。本番は未変更。
 
-**いまの実装バッチ:** [B-056-AUCTION.md](batches/B-056-AUCTION.md)（実装中 2026-10-10）— 自作チャット入札オークション。検証はボットのライブテスト。本番未載せ。
+**いまの実装バッチ:** [B-056-AUCTION.md](batches/B-056-AUCTION.md) **CLOSED（2026-10-10）** — 自作チャット入札。検証ライブ 2 連続 PASS。手順 [ops/AUCTION-SMOKE.md](ops/AUCTION-SMOKE.md)。本番未載せ。次の計画書はまだ開いていない。
 
 進め方（2026-10-10〜）: 計画と判定は親エージェント、実装は Grok 4.7、読み取り・雑用は Composer 2.5 のサブエージェント。テストは人ではなくエージェントが回す。見た目（アニメ・T ポーズ・パーティクル）だけ人の目視が残る。
 
@@ -59,13 +59,13 @@ S0〜S10 の縦スライスは閉じた。フル D-022 は後回しのまま。8
 
 ### B. 原案にあって未着手
 
-**AH 製品 spike:** [B-055 CLOSED Fallback](batches/B-055-AUCTION-SPIKE.md)（2026-09-07）。自作 `fugu-auction` は未計画。
+**チャット入札:** [B-056 CLOSED](batches/B-056-AUCTION.md)（2026-10-10、検証のみ）。AH 製品は [B-055 CLOSED Fallback](batches/B-055-AUCTION-SPIKE.md)。
 
 着手前に `plans/` の該当 D を読む。コードを足す対象。
 
 | ID | 内容 | 備考 |
 |----|------|------|
-| I-050 | `/trade` とオークション | **`/trade` CLOSED（検証・本番未載せ）。AH 製品 spike CLOSED Fallback。** チャット入札本実装は自作 AH バッチ |
+| I-050 | `/trade` とオークション | **`/trade` とチャット入札は CLOSED（検証・本番未載せ）。** AH 製品 spike は CLOSED Fallback |
 | I-006 | Soundboard 角笛 | 設計済み。S9 deferred |
 | I-042 | Jobs 税 / 取引税 / basket | D-050。`/trade` の 2% sink は実装。Jobs 税・看板店税・treasury 50/50 はなし |
 | I-052 | 株 | 案 A。実キー待ち |
@@ -85,7 +85,7 @@ dual approval、完全 maintenance FSM、verified cold backup、本番 `companio
 
 ### 運用（実装対象ではない）
 
-- 友達向け: 触ってよい = **`/menu`** / claim / ticket / Oracle読取 / Jobs給与 / ガチャ / 職スキル / EnchantBridge / difficulty / `/shop` / **`/bag`** / **`/hunt`**。検証のみ **`/trade`**。まだ仮 = 本番ハント見た目・職ツリー・ペット装備
+- 友達向け: 触ってよい = **`/menu`** / claim / ticket / Oracle読取 / Jobs給与 / ガチャ / 職スキル / EnchantBridge / difficulty / `/shop` / **`/bag`** / **`/hunt`**。検証のみ **`/trade`** と **`/auction`**。まだ仮 = 本番ハント見た目・職ツリー・ペット装備
 - 本番反映: jar/設定を `26.2 - コピー` へ手動同期（**プレイヤーDBは触らない**）
 
 ## いまの本番ホーム
@@ -257,7 +257,7 @@ include 一覧の正は `settings.gradle.kts`。設計名との対応は [ROUTE-
 | 項目 | 内容 |
 |------|------|
 | `/menu` | 必須コマンドをチェスト GUI からクリック。郵便は封筒（赤い丸＝未受取・1クリック全部受取） |
-| 追加 | `/hunt` GUI・自分の店・座標設定・**直接取引**（検証） |
+| 追加 | `/hunt` GUI・自分の店・座標設定・**直接取引**・**オークション**（どちらも検証） |
 | 手順 | [ops/COMMAND-HUB-SMOKE.md](ops/COMMAND-HUB-SMOKE.md) |
 
 ### オークション製品 spike（I-050 / D-055・2026-09-07）
@@ -266,9 +266,19 @@ include 一覧の正は `settings.gradle.kts`。設計名との対応は [ROUTE-
 |------|------|
 | 状態 | **CLOSED Fallback**（B-055）。AuctionHousePlugin 1.5.1 不採用。Lost-Auction 未試験（G1 PASS） |
 | 理由 | 公開決済 Event なし（G2）、cancel hook なし（G5）、bid は GUI のみ（G7） |
-| 次 | 自作 `fugu-auction`（チャット入札は D-040）。Bridge は作らない |
+| 次 | 自作は [B-056 CLOSED](batches/B-056-AUCTION.md)。Bridge は作らない |
 | 手順 | [ops/S-AUCTION-SPIKE.md](ops/S-AUCTION-SPIKE.md) |
 | 証拠 | [s-auction-spike-2026-09-07.json](../distribution/spikes/evidence/s-auction/s-auction-spike-2026-09-07.json) |
+
+### チャット入札 `/auction`（I-050・2026-10-10）
+
+| 項目 | 内容 |
+|------|------|
+| 状態 | **検証ライブ 2 連続 PASS。本番未載せ**（B-056 CLOSED） |
+| 入口 | `/auction sell <最低額>` または `/menu` → オークション |
+| 税 | 落札額の 2% FLOOR → `system:sink`。出品者へはネット |
+| 手順 | [ops/AUCTION-SMOKE.md](ops/AUCTION-SMOKE.md) |
+| 証拠 | `20261010-172252-auction.json` と `20261010-172942-auction.json` |
 
 ### 直接取引 `/trade`（I-050・2026-08-22）
 

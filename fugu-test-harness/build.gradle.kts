@@ -14,6 +14,7 @@ dependencies {
         testImplementation(project(":fugu-contracts"))
         testImplementation(project(":fugu-core-api"))
         testImplementation(project(":fugu-trade"))
+        testImplementation(project(":fugu-auction"))
         testImplementation(project(":fugu-bags"))
         testImplementation(libs.paper.api)
         testImplementation(libs.junit.jupiter)

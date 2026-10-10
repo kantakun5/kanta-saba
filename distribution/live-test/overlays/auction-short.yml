@@ -1,0 +1,4 @@
+# Swapped onto plugins/FuguAuction/config.yml for the auction scenario only.
+# The harness restores the original file byte-for-byte afterwards.
+auction.announce-seconds: 20
+auction.bid-seconds: 70

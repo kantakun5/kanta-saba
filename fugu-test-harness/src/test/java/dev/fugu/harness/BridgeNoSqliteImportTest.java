@@ -22,7 +22,8 @@ class BridgeNoSqliteImportTest {
                         "dev.fugu.vault",
                         "dev.fugu.rewards",
                         "dev.fugu.harness",
-                        "dev.fugu.trade");
+                        "dev.fugu.trade",
+                        "dev.fugu.auction");
 
         ArchRule rule = noClasses()
                 .that()
@@ -31,7 +32,8 @@ class BridgeNoSqliteImportTest {
                         "dev.fugu.vault..",
                         "dev.fugu.rewards..",
                         "dev.fugu.harness..",
-                        "dev.fugu.trade..")
+                        "dev.fugu.trade..",
+                        "dev.fugu.auction..")
                 .should()
                 .dependOnClassesThat()
                 .resideInAnyPackage("org.sqlite..", "org.xerial.sqlite..");

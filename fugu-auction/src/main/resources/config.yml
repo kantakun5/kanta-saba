@@ -1,0 +1,12 @@
+# Timed chat auction. Defaults are the 2-minute announce / bid windows (D-040).
+# Live smoke overlays auction.announce-seconds and auction.bid-seconds only.
+auction:
+  currency-id: fugu_coin
+  currency-scale: 2
+  tax-percent: 2
+  announce-seconds: 120
+  bid-seconds: 120
+  extend-within-seconds: 10
+  extend-by-seconds: 15
+  debounce-ms: 500
+  max-bid-minor: 1000000000

@@ -1,6 +1,6 @@
 # B — 自作オークション（I-050 / D-040 / D-055）
 
-状態: **実装中**（2026-09-10 計画 / 2026-10-10 着手。検証はライブテスト）  
+状態: **CLOSED**（2026-10-10。検証ライブ 2 連続 PASS。本番未載せ）  
 実装は **このファイルを渡した別チャット** で行う。  
 進捗正本: [STATUS.md](../STATUS.md)  
 設計: [plans/06-MARKET-CASINO.md](../../plans/06-MARKET-CASINO.md) §5 / D-040 / D-055  
@@ -109,16 +109,27 @@ Adventure の参加ボタン。`AsyncChatEvent`（または現行 Paper 相当�
 
 ## 完了条件
 
-- [ ] `/auction sell <額>` で告知が流れ、参加ボタンまたは `/auction join` で資格が付く
-- [ ] 参加者の整数チャットだけが入札。非参加者の数字は通常チャット。0.5s 連打無視。+15s 延長
-- [ ] 出し抜きで旧 hold が戻り、落札で 2% sink + item 移動が Core operation 付きで残る
-- [ ] 入札なし・告知中 cancel・内容入り bag 拒否が動く
-- [ ] 告知中切断でも参加資格が残る（unit またはスモーク）
-- [ ] `FuguAuction` が SQLite を import しない
-- [ ] `live-test.ps1 -Scenario auction` が 2 回連続 PASS（evidence JSON）。実行後 `server.properties` / `ops.json` / FuguAuction config がバイト一致
-- [ ] `:fugu-auction:test` が通る
-- [ ] AUCTION-SMOKE があり、計画書 CLOSED、STATUS / ROUTE-VS-NOW が一致
-- [ ] 本番未載せ。プレイヤー DB 未コピー
+- [x] `/auction sell <額>` で告知が流れ、参加ボタンまたは `/auction join` で資格が付く
+- [x] 参加者の整数チャットだけが入札。非参加者の数字は通常チャット。0.5s 連打無視（unit。ライブは chat spam 10s のため未送）。+15s 延長（extendWait 23s）
+- [x] 出し抜きで旧 hold が戻り、落札で 2% sink + item 移動が Core operation 付きで残る
+- [x] 入札なし・告知中 cancel・内容入り bag 拒否が動く
+- [x] 告知中切断でも参加資格が残る（unit およびライブで quit → 再参加 → 入札成立）
+- [x] `FuguAuction` が SQLite を import しない（BridgeNoSqliteImportTest）
+- [x] `live-test.ps1 -Scenario auction` が 2 回連続 PASS。実行後 `server.properties` / `ops.json` / FuguAuction config がバイト一致
+- [x] `:fugu-auction:test` が通る
+- [x] AUCTION-SMOKE があり、計画書 CLOSED、STATUS / ROUTE-VS-NOW が一致
+- [x] 本番未載せ。プレイヤー DB 未コピー
+
+## 結果（2026-10-10）
+
+検証 `Desktop\26.2` で `live-test.ps1 -Scenario auction -Stage` が 2 連続 PASS。
+
+- `distribution/spikes/evidence/live-test/20261010-172252-auction.json`
+- `distribution/spikes/evidence/live-test/20261010-172942-auction.json`
+
+落札は `fugubot2 が 5 税 0.1 出品者へ 4.9`、ログ `taxMinor=10 netMinor=490`、capture と sink の operation あり。残高は入札 2 のあと -2、4 のあと -4（-6 ではない）。延長後の落札まで 23s。`propertiesByteMatch` / `opsJsonMatch` / `configByteMatch` はどちらも true。本番 `26.2 - コピー` は未変更。製品 AH jar は検証 plugins に無い。
+
+税は capture が全額移動で sink が escrow から引けないため、ネット hold と税 hold に分ける。同一プレイヤーの上げは先に release、他人の出し抜きは先に新 hold。満杯アイテムは `/fugu claim` ではなく `pending-items.yml`（エンチャを落とさない）。チャットは Jobs / DiscordSRV が legacy `AsyncPlayerChatEvent` を使うため、そちらのイベントでも入札を取る。
 
 ## 実装チャットへの依頼文
 

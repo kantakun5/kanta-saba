@@ -54,6 +54,7 @@ if (-not $SkipBuild) {
     $buildTasks += ":fugu-bags:jar"
     $buildTasks += ":fugu-command-hub:jar"
     $buildTasks += ":fugu-trade:jar"
+    $buildTasks += ":fugu-auction:jar"
   }
   if ($StageS9) {
     $buildTasks += ":fugu-media-bridge:jar"
@@ -363,7 +364,8 @@ if ($StageNext) {
     @{ Module = "fugu-server-shop"; Name = "FuguServerShop.jar"; Pattern = "FuguServerShop*.jar" },
     @{ Module = "fugu-bags"; Name = "FuguBags.jar"; Pattern = "FuguBags*.jar" },
     @{ Module = "fugu-command-hub"; Name = "FuguCommandHub.jar"; Pattern = "FuguCommandHub*.jar" },
-    @{ Module = "fugu-trade"; Name = "FuguTrade.jar"; Pattern = "FuguTrade*.jar" }
+    @{ Module = "fugu-trade"; Name = "FuguTrade.jar"; Pattern = "FuguTrade*.jar" },
+    @{ Module = "fugu-auction"; Name = "FuguAuction.jar"; Pattern = "FuguAuction*.jar" }
   )
   foreach ($entry in $nextJars) {
     $jar = Get-ChildItem "$env:LOCALAPPDATA\Temp\fugu-build\$($entry.Module)\libs\$($entry.Pattern)" -ErrorAction SilentlyContinue |
@@ -374,6 +376,12 @@ if ($StageNext) {
     } else {
       Write-Host ("WARN: " + $entry.Name + " missing — build :" + $entry.Module + ":jar")
     }
+  }
+  $AuctionCfg = Join-Path $Plugins "FuguAuction\config.yml"
+  if (-not (Test-Path -LiteralPath $AuctionCfg)) {
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $AuctionCfg) | Out-Null
+    Copy-Item (Join-Path $Root "fugu-auction\src\main\resources\config.yml") $AuctionCfg
+    Write-Host "Seeded FuguAuction/config.yml"
   }
   $MmMobsSrc = Join-Path $Root "distribution\configs\mythicmobs\Mobs\FuguHunt.yml"
   $MmSkillsSrc = Join-Path $Root "distribution\configs\mythicmobs\Skills\FuguHunt.yml"
@@ -429,7 +437,7 @@ if ($StageNext) {
     }
   }
 } else {
-  foreach ($name in @("FuguPlayerUx.jar", "FuguGacha.jar", "FuguEnchantBridge.jar", "FuguRpg.jar", "FuguVillagerBridge.jar", "FuguServerShop.jar", "FuguBags.jar", "FuguCommandHub.jar", "FuguTrade.jar")) {
+  foreach ($name in @("FuguPlayerUx.jar", "FuguGacha.jar", "FuguEnchantBridge.jar", "FuguRpg.jar", "FuguVillagerBridge.jar", "FuguServerShop.jar", "FuguBags.jar", "FuguCommandHub.jar", "FuguTrade.jar", "FuguAuction.jar")) {
     $p = Join-Path $Plugins $name
     if (Test-Path $p) {
       Remove-Item $p -Force

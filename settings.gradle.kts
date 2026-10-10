@@ -55,4 +55,5 @@ include(
     "fugu-bags",
     "fugu-command-hub",
     "fugu-trade",
+    "fugu-auction",
 )
