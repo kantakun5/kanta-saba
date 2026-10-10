@@ -18,4 +18,6 @@
 
 閉じたら STATUS を更新し、このファイルは追記のみ。
 
+並列（2026-10-10〜）: 触るモジュールが重ならなければ「実装中」は複数可。計画書の中もモジュール単位のレーンに分けてよい。ステージ・ライブ・コミットは親が順番に行う。詳細は `.cursor/rules/work-batch-plans.mdc`。
+
 AH spike: [B-055-AUCTION-SPIKE.md](B-055-AUCTION-SPIKE.md) **CLOSED Fallback**。`/trade` は [B-050-TRADE.md](B-050-TRADE.md) CLOSED。いま渡す計画は STATUS の「いまの実装バッチ」。
