@@ -22,6 +22,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File distribution\scripts\live-te
 | `-Target` | 既定は検証。パスに `コピー` を含む、またはどこかのフォルダ名が `26.2 - ` で始まる指定は終了コード 2。そのパスのファイルは開かない |
 | `-Stage` | 起動前に `stage-prod-26.2.ps1 -Target <検証> -StageNext` を呼ぶ。通常の smoke では付けない |
 | `-KeepServer` | デバッグ用。Paper を止めず、`server.properties` も Via jar も戻さない。evidence に `keepServer: true`。マーカーが残るので、次の通常実行が先に戻す |
+| `-NoShots` | ボット視点の撮影を全部スキップする。Chromium の確認もしない。evidence の `shots` は空 |
 
 Node は v24。`distribution/live-test/node_modules` が無ければ、その場で `npm ci` する。`node_modules/` は gitignore。
 
@@ -54,10 +55,23 @@ export async function run(ctx) {
 | `ctx.log.waitFor(regex, ms)` | この実行で増えた `latest.log` を待つ |
 | `ctx.sleep(ms)` | 待つ |
 | `ctx.note(text)` | evidence の `notes` に残す |
+| `ctx.shot(bot, "名前")` | ボット視点の PNG を 1 枚。失敗してもそのステップは落ちない |
 
 ボット名は `fugubot1` のように `fugubot` + 数字だけ。`ops.json` にいる人の名前は使わない。OP が要る手順は RCON の `op` で付け、シナリオの `finally` で `deop` する。ハーネスも停止前に `fugubot1` と `fugubot2` を `deop` する。
 
 `smoke` の OP 確認は `/hunt arena`（`here` は付けない）。OP には `/hunt arena here` が返り、アリーナ座標は変わらない。検証の `command-spam-threshold-seconds=10` のため、プレイヤーが打つコマンドのあいだは 11 秒空ける。
+
+## ボット視点のスクショ
+
+`await ctx.shot(bot, "名前")` で、そのボットの一人称を PNG にする。保存先は evidence JSON と同じ幹名の `<run>-shots/NN-名前.png`（例: `20261010-181751-smoke-shots/01-参加後.png`）。下端に、そのボットが受け取った直近 8 行のチャットを重ねる。色コード（`§` と `§x` の16進）を HTML の色にする。
+
+ビューアは prismarine-viewer の GitHub master `8a3ce60b40f1ff7a26422a8f8904fbedbe808688`（`package.json` の `github:PrismarineJS/prismarine-viewer#<sha>`）。`mineflayer(bot, { port, firstPerson: true })` を、listen の瞬間だけ 127.0.0.1 に縛って立てる。Playwright 1.64.0 の headless Chromium で開く。WebGL は SwiftShader（`--use-angle=swiftshader --enable-unsafe-swiftshader`）。Chromium は `%LOCALAPPDATA%\ms-playwright` に入れ、無ければ起動前に `npx playwright install chromium` する。
+
+撮影は初回 `shot` のボットだけ起動する。1 枚は 10 秒以内で、チャンクの描画待ちは最大 5 秒。失敗（ポート、ブラウザ、ビューア）は `shotErrors` に残して警告だけ出し、シナリオの PASS/FAIL は変えない。撮れたファイル名は `shots`。
+
+`canvas@3.2.3` はビューア本体が起動時に読む（名札用）。npm の devDependency としては入らないので、live-test の依存に置いてある。BetterModel のボスは知らないモデルなのでマゼンタの箱になる。見た目の合否には使わない。
+
+`-NoShots` のときは `notes` に `shots disabled` が残る。
 
 `smoke` 全体の上限は 5 分。シナリオが `budgetMs` を export していれば、そのミリ秒が上限になる。Paper の起動待ちはシナリオの外（最大 240 秒）。`Done (` は、今回の標準出力と、起動前より後ろに増えた `latest.log` だけを見る。
 

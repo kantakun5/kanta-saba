@@ -8,7 +8,8 @@ param(
   [Parameter(Mandatory = $true)][string]$Scenario,
   [string]$Target = "C:\Users\12100f\Desktop\26.2",
   [switch]$Stage,
-  [switch]$KeepServer
+  [switch]$KeepServer,
+  [switch]$NoShots
 )
 
 $ErrorActionPreference = "Stop"
@@ -744,6 +745,24 @@ try {
     }
   }
 
+  if (-not $NoShots) {
+    $env:PLAYWRIGHT_BROWSERS_PATH = Join-Path $env:LOCALAPPDATA "ms-playwright"
+    Write-Host "CHECK playwright chromium"
+    Push-Location $LiveRoot
+    try {
+      & node --input-type=module -e "import { chromium } from 'playwright'; import fs from 'node:fs'; process.exit(fs.existsSync(chromium.executablePath()) ? 0 : 2)"
+      if ($LASTEXITCODE -eq 2) {
+        Write-Host "INSTALL playwright chromium"
+        & npx --no-install playwright install chromium
+        if ($LASTEXITCODE -ne 0) { throw "playwright install chromium failed exit=$LASTEXITCODE" }
+      } elseif ($LASTEXITCODE -ne 0) {
+        throw "playwright chromium check failed exit=$LASTEXITCODE"
+      }
+    } finally {
+      Pop-Location
+    }
+  }
+
   $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
   try {
     $buf = New-Object byte[] 18
@@ -851,6 +870,7 @@ try {
   $env:FUGU_EVIDENCE = $script:EvidencePath
   $env:FUGU_PROFILES = $profiles
   if ($KeepServer) { $env:FUGU_KEEP_SERVER = "1" } else { $env:FUGU_KEEP_SERVER = "0" }
+  if ($NoShots) { $env:FUGU_NO_SHOTS = "1" } else { $env:FUGU_NO_SHOTS = "0" }
 
   Write-Host "RUN scenario $Scenario"
   Push-Location $LiveRoot
@@ -864,6 +884,8 @@ try {
   } finally {
     Pop-Location
     Remove-Item Env:\FUGU_RCON_PASSWORD -ErrorAction SilentlyContinue
+    Remove-Item Env:\FUGU_NO_SHOTS -ErrorAction SilentlyContinue
+    Remove-Item Env:\PLAYWRIGHT_BROWSERS_PATH -ErrorAction SilentlyContinue
   }
   Write-Host "NODE exit=$($script:NodeCode)"
   if ($script:NodeCode -ne 0) { $script:ExitCode = 1 }
@@ -889,6 +911,8 @@ try {
     }
   }
   Remove-Item Env:\FUGU_RCON_PASSWORD -ErrorAction SilentlyContinue
+  Remove-Item Env:\FUGU_NO_SHOTS -ErrorAction SilentlyContinue
+  Remove-Item Env:\PLAYWRIGHT_BROWSERS_PATH -ErrorAction SilentlyContinue
 }
 
 Write-Host "EXIT $script:ExitCode"

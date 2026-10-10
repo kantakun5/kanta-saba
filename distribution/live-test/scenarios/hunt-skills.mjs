@@ -119,6 +119,7 @@ export async function run(ctx) {
       if (!adds.length) throw new Error("no add spawn log");
       await hunt.tpBoss(bot2, 4, 0);
       await hunt.tpBoss(bot1, 10, 0);
+      await ctx.shot(bot1, "開始直後");
       return reply;
     }, 40_000);
 
@@ -363,6 +364,7 @@ export async function run(ctx) {
           ctx.note("phase 2 broadcast was not seen");
         });
       }
+      await ctx.shot(bot1, "形態2");
       const giveSlow = await hunt.rcon("effect give fugubot2 minecraft:slowness 2 0 true");
       const giveWeak = await hunt.rcon("effect give fugubot2 minecraft:weakness 2 0 true");
       ctx.note(`effect give: ${giveSlow} | ${giveWeak}`);
@@ -464,6 +466,7 @@ export async function run(ctx) {
       while (Date.now() < rewardDeadline && !reward.at) {
         await ctx.sleep(50);
       }
+      await ctx.shot(bot1, "撃破");
       const text = ctx.log.textSince(before);
       const deathIdx = text.indexOf("hunt death clip chogath");
       const rewardIdx = text.indexOf("撃破！報酬");

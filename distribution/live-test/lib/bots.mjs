@@ -1,4 +1,5 @@
 import mineflayer from "mineflayer";
+import { rememberChat } from "./shots.mjs";
 
 function plain(value) {
   if (value == null) return "";
@@ -33,6 +34,7 @@ export function createBots({ host, port, profilesFolder }) {
       profilesFolder,
     });
     bots.push(bot);
+    rememberChat(bot);
     bot.on("resourcePack", () => {
       try {
         bot.acceptResourcePack();

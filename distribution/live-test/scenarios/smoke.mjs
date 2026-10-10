@@ -28,6 +28,7 @@ export async function run(ctx) {
         const logWait = ctx.log.waitFor(joinPattern("fugubot1"), 90_000);
         bot1 = await ctx.bots.join("fugubot1", 90_000);
         const line = await logWait;
+        await ctx.shot(bot1, "参加後");
         const state = ctx.bots.state(bot1);
         return `${line} health=${state.health} food=${state.food} effects=${Object.keys(state.effects).length}`;
       },

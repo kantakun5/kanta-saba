@@ -248,6 +248,7 @@ export async function run(ctx) {
       if (!announced.includes("秒後に開始") && !announced.includes("出品")) {
         throw new Error(`no announce: ${announced}`);
       }
+      await ctx.shot(bot1, "告知");
       const joined = await command(
         bot2,
         "/auction join",
@@ -259,6 +260,7 @@ export async function run(ctx) {
         20_000
       );
       if (!joined.includes("参加しました")) throw new Error(joined);
+      await ctx.shot(bot2, "参加後");
       const leftLog = ctx.log.waitFor(/fugubot2 left the game/, 20_000);
       bot2.quit("auction-rejoin");
       await leftLog;
@@ -296,6 +298,7 @@ export async function run(ctx) {
         throw new Error(`bid leaked: ${leaked.join(" | ")}`);
       }
       if (!first.includes("2") || !first.includes("で入札")) throw new Error(first);
+      await ctx.shot(bot2, "入札中");
       const after2 = await balanceOf(bot2);
       if (Math.abs(after2 - (bidderStart - 2)) > 0.05) {
         throw new Error(`after bid 2 balance ${after2} start ${bidderStart} (want -2, not a stuck hold)`);
@@ -330,15 +333,18 @@ export async function run(ctx) {
         45_000
       );
       const settleLog = ctx.log.waitFor(/auction settle lot=\S+ capture=\S+ sink=\S+ taxMinor=\d+ netMinor=\d+/, 45_000);
+      const extendShot = ctx.shot(bot2, "延長");
       won = strip(await settleChat);
       const logged = await settleLog;
       const sinceExtend = Date.now() - extendMark;
       if (sinceExtend < 12_000) {
         throw new Error(`settled ${sinceExtend}ms after extension; +15s did not apply`);
       }
+      await extendShot;
       const parsed = won.match(/落札 (\S+) が ([0-9.]+) 税 ([0-9.]+) 出品者へ ([0-9.]+)/);
       if (!parsed) throw new Error(`bad settle chat: ${won}`);
       if (parsed[1] !== "fugubot2") throw new Error(won);
+      await ctx.shot(bot2, "落札結果");
       const major = Number(parsed[2]);
       const taxMajor = Number(parsed[3]);
       const netMajor = Number(parsed[4]);

@@ -1,6 +1,6 @@
 # T — ライブテスト中のボット視点スクショ
 
-状態: **計画**（2026-10-10）  
+状態: **CLOSED**（2026-10-10）  
 実装は **このファイルを渡したサブエージェント** で行う。  
 進捗正本: [STATUS.md](../STATUS.md) / 基盤: [ops/LIVE-TEST.md](../ops/LIVE-TEST.md)
 
@@ -50,12 +50,12 @@
 
 ## 完了条件
 
-- [ ] `smoke` と `auction` が PASS し、各撮影ポイントの PNG がある（地形が描画され、チャット行が読める）
-- [ ] `-NoShots` で撮影なし・PASS
-- [ ] 撮影を意図的に失敗させても（例: ビューアのポートを塞ぐ）シナリオの判定は変わらない
-- [ ] 既存シナリオの判定ロジックに差分が無い（撮影呼び出しの追加だけ）
-- [ ] 実行後の `server.properties` / `ops.json` / overlay config がバイト一致
-- [ ] LIVE-TEST.md 追記、計画書 CLOSED、STATUS 一致。本番未変更
+- [x] `smoke` と `auction` が PASS し、各撮影ポイントの PNG がある（地形が描画され、チャット行が読める）（`20261010-181751-smoke.json` / `20261010-181914-auction.json`）
+- [x] `-NoShots` で撮影なし・PASS（`20261010-182640-smoke.json`）
+- [x] 撮影を意図的に失敗させても（例: ビューアのポートを塞ぐ）シナリオの判定は変わらない（`20261010-182734-smoke.json`、`shotErrors` に `intentional EADDRINUSE`、`pass=true`）
+- [x] 既存シナリオの判定ロジックに差分が無い（撮影呼び出しの追加だけ）
+- [x] 実行後の `server.properties` / `ops.json` / overlay config がバイト一致
+- [x] LIVE-TEST.md 追記、計画書 CLOSED、STATUS 一致。本番未変更
 
 ## 実装チャットへの依頼文
 
@@ -65,3 +65,24 @@ prismarine-viewer は GitHub master を SHA 固定、Playwright の headless Chr
 撮影の失敗でテストを FAIL にしない。既存シナリオの判定は変えない。本番は触らない。
 終わったら smoke と auction の PNG のパスを報告し、LIVE-TEST.md と計画書と STATUS を更新して。
 ```
+
+## 実施（2026-10-10）
+
+prismarine-viewer は `8a3ce60b40f1ff7a26422a8f8904fbedbe808688`。Playwright は 1.64.0。Chromium は SwiftShader で地形が出た。手順は [ops/LIVE-TEST.md](../ops/LIVE-TEST.md)。
+
+| 実行 | 結果 |
+|------|------|
+| `20261010-181751-smoke.json` | PASS。`01-参加後.png` |
+| `20261010-181914-auction.json` | PASS。告知 / 参加後 / 入札中 / 延長 / 落札結果。`config.yml` もバイト一致 |
+| `20261010-182640-smoke.json` | `-NoShots`。PASS。`shots` は空 |
+| `20261010-182734-smoke.json` | ビューアの listen を EADDRINUSE にして PASS。`shotErrors` のみ |
+
+`server.properties` SHA-256 は実行前後とも `c7f2f0ac16c18c370256c26538e777d25782d533ea91a32e8dd752b15512ca27`。`ops.json` は `b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a`。本番 `server.properties` の更新時刻は 2026-09-01 19:48:33 のまま。
+
+計画からの補足:
+
+- ビューアの `listen(port)` は全インターフェイスになるので、起動の瞬間だけ 127.0.0.1 に縛った。パッケージのソースは改変していない
+- `canvas@3.2.3` を依存に足した。ビューアの起動が名札用に `require('canvas')` し、npm は git 依存の devDependency を残さない
+- `hunt-nikillum` はボスを撃破しないので、撮影は開始直後と形態 2 だけ。撃破の撮影のために kill は足していない
+- オークションの「延長」は落札待ちと並行に撮り、`+15秒` の時刻判定のあとで await する
+- 「入札中」は再参加の直後で、地面のメッシュが遅れ空とプレイヤーとチェストが写る。同じボットの「延長」「落札結果」は地形がある。チャットの入札行は読める

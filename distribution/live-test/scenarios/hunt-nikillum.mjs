@@ -54,6 +54,7 @@ export async function run(ctx) {
       if (!reply.includes("開始") && !reply.includes("encounter=")) {
         throw new Error(`hunt start failed: ${reply}`);
       }
+      await ctx.shot(bot1, "開始直後");
       const adds = await hunt.until(20_000, (line) => line.kind === "add");
       const extra = hunt.pull().filter((line) => line.kind === "add");
       const spawned = [...adds, ...extra];
@@ -330,6 +331,7 @@ export async function run(ctx) {
           ctx.note("phase 2 broadcast was not seen");
         });
       }
+      await ctx.shot(bot1, "形態2");
       let aimed = null;
       for (let attempt = 1; attempt <= 3 && !aimed; attempt += 1) {
         await hunt.tpBoss(bot2, 8, 0);

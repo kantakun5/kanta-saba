@@ -4,6 +4,7 @@ import { createRcon } from "./lib/rcon.mjs";
 import { createBots } from "./lib/bots.mjs";
 import { openLog } from "./lib/log.mjs";
 import { writeReport } from "./lib/report.mjs";
+import { createShots } from "./lib/shots.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -41,6 +42,9 @@ const bots = createBots({
 const log = openLog(env("FUGU_LOG"), process.env.FUGU_LOG_OFFSET || "0");
 const evidencePath = env("FUGU_EVIDENCE");
 const keepServer = process.env.FUGU_KEEP_SERVER === "1";
+const shotsOff = process.env.FUGU_NO_SHOTS === "1";
+const shots = createShots({ evidencePath, disabled: shotsOff });
+if (shotsOff) notes.push("shots disabled");
 
 async function step(name, fn, timeoutMs = 45_000) {
   const t0 = Date.now();
@@ -85,6 +89,7 @@ const ctx = {
   note(message) {
     notes.push(String(message));
   },
+  shot: shots.shot,
 };
 
 let exitCode = 1;
@@ -123,6 +128,11 @@ try {
   console.error(err && err.stack ? err.stack : err);
 } finally {
   try {
+    await shots.close();
+  } catch (err) {
+    notes.push(`shots close: ${err.message}`);
+  }
+  try {
     await bots.disconnect();
   } catch (err) {
     notes.push(`disconnect: ${err.message}`);
@@ -152,6 +162,8 @@ try {
     keepServer,
     steps,
     notes,
+    shots: shots.files,
+    shotErrors: shots.errors,
     newErrorCount: scan.total,
     fuguOrViaErrorCount: scan.fuguOrViaCount,
     newErrorLines: scan.lines,

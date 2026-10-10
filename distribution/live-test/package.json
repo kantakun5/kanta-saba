@@ -7,10 +7,17 @@
     "node": ">=24"
   },
   "dependencies": {
+    "canvas": "3.2.3",
+    "minecraft-protocol": "1.68.0",
     "mineflayer": "4.39.0",
-    "minecraft-protocol": "1.68.0"
+    "playwright": "1.64.0",
+    "prismarine-viewer": "github:PrismarineJS/prismarine-viewer#8a3ce60b40f1ff7a26422a8f8904fbedbe808688"
   },
   "overrides": {
     "minecraft-protocol": "1.68.0"
+  },
+  "allowScripts": {
+    "github:PrismarineJS/prismarine-viewer#8a3ce60b40f1ff7a26422a8f8904fbedbe808688": true,
+    "canvas@3.2.3": true
   }
 }
