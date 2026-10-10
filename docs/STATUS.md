@@ -36,7 +36,7 @@ S0〜S10 の縦スライスは閉じた。フル D-022 は後回しのまま。8
 
 **T-HUNT-VERIFY:** [T-HUNT-VERIFY.md](batches/T-HUNT-VERIFY.md) **CLOSED（2026-10-10）** — 検証ボットでハントの自動項目は PASS。目視 3 件は [ops/VISUAL-CHECKS.md](ops/VISUAL-CHECKS.md)。本番は未変更。
 
-**いまの実装バッチ:** 次は [B-056-AUCTION.md](batches/B-056-AUCTION.md)。
+**いまの実装バッチ:** [B-056-AUCTION.md](batches/B-056-AUCTION.md)（実装中 2026-10-10）— 自作チャット入札オークション。検証はボットのライブテスト。本番未載せ。
 
 進め方（2026-10-10〜）: 計画と判定は親エージェント、実装は Grok 4.7、読み取り・雑用は Composer 2.5 のサブエージェント。テストは人ではなくエージェントが回す。見た目（アニメ・T ポーズ・パーティクル）だけ人の目視が残る。
 
