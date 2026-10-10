@@ -36,9 +36,11 @@ S0〜S10 の縦スライスは閉じた。フル D-022 は後回しのまま。8
 
 **T-HUNT-VERIFY:** [T-HUNT-VERIFY.md](batches/T-HUNT-VERIFY.md) **CLOSED（2026-10-10）** — 検証ボットでハントの自動項目は PASS。目視 3 件は [ops/VISUAL-CHECKS.md](ops/VISUAL-CHECKS.md)。本番は未変更。
 
-**いまの実装バッチ:** [B-056-AUCTION.md](batches/B-056-AUCTION.md) **CLOSED（2026-10-10）** — 自作チャット入札。検証ライブ 2 連続 PASS。手順 [ops/AUCTION-SMOKE.md](ops/AUCTION-SMOKE.md)。本番未載せ。次の計画書はまだ開いていない。
+**B-056:** [B-056-AUCTION.md](batches/B-056-AUCTION.md) **CLOSED（2026-10-10）** — 自作チャット入札。検証ライブ 2 連続 PASS。手順 [ops/AUCTION-SMOKE.md](ops/AUCTION-SMOKE.md)。本番未載せ。
 
-進め方（2026-10-10〜）: 計画と判定は親エージェント、実装は Grok 4.7、読み取り・雑用は Composer 2.5 のサブエージェント。テストは人ではなくエージェントが回す。見た目（アニメ・T ポーズ・パーティクル）だけ人の目視が残る。
+**いまの実装バッチ:** [T-BOT-SCREENSHOT.md](batches/T-BOT-SCREENSHOT.md)（2026-10-10）— ライブテスト中のボット視点スクショ。次: オークションのチャット表示の手直し（Haiku レビュー反映）→ 価格提案 AI を Kimi から TypeSafe AI の Jev へ（計画書は後で。Jev は判断型 API なので worker の作り直しになる）。
+
+進め方（2026-10-10〜）: 計画と判定は親エージェント、実装は Grok 4.7、デザインは Haiku 5.5、読み取り・雑用は Composer 2.5 のサブエージェント。テストは人ではなくエージェントが回す。見た目（アニメ・T ポーズ・パーティクル）だけ人の目視が残る。
 
 **SITE-KNT5-AUTH-SHAPE:** [SITE-KNT5-AUTH-SHAPE.md](batches/SITE-KNT5-AUTH-SHAPE.md) **CLOSED（2026-09-07）** — 署名セッション、httponly、`/api/users/me`。クエリ `discord_id` を信じない。
 
