@@ -53,7 +53,7 @@ S0〜S10 の縦スライスは閉じた。フル D-022 は後回しのまま。8
 - [B-062-LM-RULES.md](batches/B-062-LM-RULES.md) **CLOSED** — LevelledMobs の `rules.yml` が文字化けで読めず、**日数モブは本番でも効いていなかった**。検証で復旧（日数 11 でゾンビ体力 36）。本番は日数と倍率を見てユーザー判断
 - [B-063-EXTREME-POTIONS.md](batches/B-063-EXTREME-POTIONS.md) **CLOSED** — 極端ポーション 11 種（新プラグイン `FuguPotions`、`/fugupotion give`）。ライブ `potions` 2 連続 PASS。本番未配備
 - [B-064-FOV-POTIONS.md](batches/B-064-FOV-POTIONS.md) **CLOSED** — FOV 広／狭と Companion の FOV 信号。サーバー側はライブ PASS。見た目は [ops/VISUAL-CHECKS.md](ops/VISUAL-CHECKS.md) の目視待ち。本番配備時に `companion-required=true` と Companion の版上げ
-- [B-065-PROGRESS-REPORT.md](batches/B-065-PROGRESS-REPORT.md) **実装中** — 開発の進捗を Discord の 2 チャンネル（友達向け・開発ログ）にスクショ付きで投稿。文は Kimi。手動で叩く。Webhook
+- [B-065-PROGRESS-REPORT.md](batches/B-065-PROGRESS-REPORT.md) **CLOSED** — 開発の進捗を Discord の 2 チャンネル（友達向け・開発ログ）にスクショ付きで投稿。文は Kimi。計画書を閉じたら親が `distribution\scripts\progress-report.ps1` を叩く。B-063 / B-064 を投稿済み
 
 進め方（2026-10-10〜）: 計画と判定は親エージェント、実装は Grok 4.7、デザインは Haiku 5.5、読み取り・雑用は Composer 2.5 のサブエージェント。テストは人ではなくエージェントが回す。見た目（アニメ・T ポーズ・パーティクル）だけ人の目視が残る。触るモジュールが重ならなければ実装は並列（計画書も複数「実装中」可）。ステージ・ライブ・コミットは親が順番に。
 
