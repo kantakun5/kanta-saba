@@ -12,6 +12,7 @@ import dev.fugu.contracts.money.Money;
 import dev.fugu.contracts.state.CoreLocalState;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -195,6 +196,9 @@ public final class VillagerPurchaseService {
             }
             VillagerBarter.removeItems(player.getInventory(), give);
             player.getInventory().addItem(result);
+            VillagerTradeLogDecision.afterItemOnly(
+                            true, VillagerPricing.targetId(result), result.getAmount())
+                    .ifPresent(row -> ItemTradeLogHook.record(plugin, row));
             MerchantRecipe r = villager.getRecipes().get(recipeIndex);
             VillagerVanillaAdjust.afterSuccessfulTrade(villager, player, recipeIndex, r);
             player.sendMessage(
@@ -294,7 +298,8 @@ public final class VillagerPurchaseService {
                                             result,
                                             giveCopy,
                                             villagerId,
-                                            recipeIndex));
+                                            recipeIndex,
+                                            price));
                         })
                 .whenComplete(
                         (held, err) ->
@@ -359,14 +364,24 @@ public final class VillagerPurchaseService {
                                             .runTask(
                                                     plugin,
                                                     () -> {
-                                                        if (capErr != null
-                                                                || cap == null
-                                                                || cap.errorCode()
-                                                                        != FuguErrorCode.OK) {
+                                                        boolean captureOk =
+                                                                capErr == null
+                                                                        && cap != null
+                                                                        && cap.errorCode()
+                                                                                == FuguErrorCode.OK;
+                                                        Optional<VillagerTradeLogDecision.Row> logged =
+                                                                VillagerTradeLogDecision.afterCapture(
+                                                                        captureOk,
+                                                                        VillagerPricing.targetId(held.item),
+                                                                        held.item.getAmount(),
+                                                                        held.amountMinor);
+                                                        if (!captureOk) {
                                                             player.sendMessage(
                                                                     "capture 失敗（アイテムは付与済み・要確認）");
                                                             return;
                                                         }
+                                                        logged.ifPresent(
+                                                                row -> ItemTradeLogHook.record(plugin, row));
                                                         MerchantRecipe r =
                                                                 villager
                                                                         .getRecipes()
@@ -417,18 +432,20 @@ public final class VillagerPurchaseService {
             ItemStack item,
             List<ItemStack> give,
             UUID villagerId,
-            int recipeIndex) {
+            int recipeIndex,
+            long amountMinor) {
         static Held ok(
                 OperationId op,
                 ItemStack item,
                 List<ItemStack> give,
                 UUID villagerId,
-                int recipeIndex) {
-            return new Held(true, "", op, item, give, villagerId, recipeIndex);
+                int recipeIndex,
+                long amountMinor) {
+            return new Held(true, "", op, item, give, villagerId, recipeIndex, amountMinor);
         }
 
         static Held fail(String msg) {
-            return new Held(false, msg, null, null, List.of(), null, -1);
+            return new Held(false, msg, null, null, List.of(), null, -1, 0L);
         }
     }
 }

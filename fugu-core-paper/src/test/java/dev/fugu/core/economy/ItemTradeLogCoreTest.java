@@ -1,0 +1,273 @@
+package dev.fugu.core.economy;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.fugu.api.economy.AnonymousAggregateSnapshot;
+import dev.fugu.api.economy.AnonymousAggregateSnapshot.ItemFlow;
+import dev.fugu.api.economy.ItemTradeLogService;
+import dev.fugu.core.FuguCore;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.Statement;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import org.junit.jupiter.api.Test;
+
+final class ItemTradeLogCoreTest {
+    @Test
+    void migrationCreatesTableWithoutPlayerColumn() throws Exception {
+        try (FuguCore core = FuguCore.openInMemory()) {
+            List<String> cols =
+                    core.engine()
+                            .submitAndJoin(
+                                    () -> {
+                                        List<String> names = new ArrayList<>();
+                                        try (Statement st = core.engine().connection().createStatement();
+                                                ResultSet rs = st.executeQuery("PRAGMA table_info(item_trade_log)")) {
+                                            while (rs.next()) {
+                                                names.add(rs.getString("name"));
+                                            }
+                                        }
+                                        return names;
+                                    });
+            assertEquals(
+                    List.of(
+                            "id",
+                            "target_id",
+                            "channel",
+                            "direction",
+                            "quantity",
+                            "amount_minor",
+                            "created_at_utc"),
+                    cols);
+            String ddl =
+                    core.engine()
+                            .submitAndJoin(
+                                    () -> {
+                                        try (Statement st = core.engine().connection().createStatement();
+                                                ResultSet rs =
+                                                        st.executeQuery(
+                                                                """
+                                                                SELECT sql FROM sqlite_master
+                                                                WHERE name = 'item_trade_log'
+                                                                """)) {
+                                            assertTrue(rs.next());
+                                            return rs.getString(1);
+                                        }
+                                    });
+            String lower = ddl.toLowerCase(Locale.ROOT);
+            assertFalse(lower.contains("player"));
+            assertFalse(lower.contains("uuid"));
+            assertFalse(lower.contains("shop_id"));
+            assertFalse(lower.contains("villager_id"));
+            int version =
+                    core.engine()
+                            .submitAndJoin(
+                                    () -> {
+                                        try (Statement st = core.engine().connection().createStatement();
+                                                ResultSet rs =
+                                                        st.executeQuery(
+                                                                "SELECT MAX(version) FROM schema_history")) {
+                                            assertTrue(rs.next());
+                                            return rs.getInt(1);
+                                        }
+                                    });
+            assertEquals(9, version);
+            int indexes =
+                    core.engine()
+                            .submitAndJoin(
+                                    () -> {
+                                        try (Statement st = core.engine().connection().createStatement();
+                                                ResultSet rs =
+                                                        st.executeQuery(
+                                                                """
+                                                                SELECT COUNT(*) FROM sqlite_master
+                                                                WHERE type = 'index'
+                                                                  AND name = 'idx_item_trade_log_created_at'
+                                                                """)) {
+                                            assertTrue(rs.next());
+                                            return rs.getInt(1);
+                                        }
+                                    });
+            assertEquals(1, indexes);
+        }
+    }
+
+    @Test
+    void recordRejectsBadRowsWithoutThrowing() throws Exception {
+        try (FuguCore core = FuguCore.openInMemory()) {
+            ItemTradeLogService log = core.itemTradeLog();
+            log.record(" ", ItemTradeLogService.SERVER_SHOP, ItemTradeLogService.BUY, 1, 1);
+            log.record("minecraft:bread", "auction", ItemTradeLogService.BUY, 1, 1);
+            log.record("minecraft:bread", ItemTradeLogService.SERVER_SHOP, "hold", 1, 1);
+            log.record("minecraft:bread", ItemTradeLogService.SERVER_SHOP, ItemTradeLogService.BUY, 0, 1);
+            log.record("minecraft:bread", ItemTradeLogService.SIGN_SHOP, ItemTradeLogService.SELL, 1, -1);
+            core.engine().submitAndJoin(() -> null);
+            assertEquals(0, countRows(core));
+        }
+    }
+
+    @Test
+    void sevenDayFlowsIncludeZerosAndDropOldOrUncataloguedRows() throws Exception {
+        try (FuguCore core = FuguCore.openInMemory()) {
+            insert(
+                    core,
+                    "minecraft:blaze_rod",
+                    ItemTradeLogService.VILLAGER,
+                    ItemTradeLogService.BUY,
+                    100,
+                    9_999L,
+                    Instant.now().minus(Duration.ofDays(8)).toString());
+            insert(
+                    core,
+                    "minecraft:bread",
+                    ItemTradeLogService.SERVER_SHOP,
+                    ItemTradeLogService.BUY,
+                    5,
+                    500L,
+                    Instant.now().minus(Duration.ofDays(6)).toString());
+            ItemTradeLogService log = core.itemTradeLog();
+            log.record(
+                    "minecraft:diamond",
+                    ItemTradeLogService.SIGN_SHOP,
+                    ItemTradeLogService.SELL,
+                    2,
+                    80L);
+            log.record("custom:not_catalog", ItemTradeLogService.SERVER_SHOP, ItemTradeLogService.BUY, 9, 9L);
+            log.record("minecraft:blaze_rod", ItemTradeLogService.SERVER_SHOP, ItemTradeLogService.BUY, 3, 120L);
+            log.record("minecraft:blaze_rod", ItemTradeLogService.VILLAGER, ItemTradeLogService.BUY, 1, 30L);
+            log.record("minecraft:blaze_rod", ItemTradeLogService.SIGN_SHOP, ItemTradeLogService.SELL, 4, 40L);
+            log.record("minecraft:bread", ItemTradeLogService.VILLAGER, ItemTradeLogService.BUY, 1, 0L);
+
+            AnonymousAggregateSnapshot snap = core.anonymousAggregates().snapshot("flows");
+            assertEquals(8, countRows(core));
+            assertEquals(snap.catalog().size(), snap.itemFlows().size());
+            for (int i = 0; i < snap.catalog().size(); i++) {
+                assertEquals(snap.catalog().get(i).targetId(), snap.itemFlows().get(i).id());
+            }
+            assertTrue(snap.itemFlows().stream().noneMatch(f -> "custom:not_catalog".equals(f.id())));
+            assertTrue(
+                    snap.itemFlows().stream()
+                            .anyMatch(
+                                    f ->
+                                            f.buyQty() == 0
+                                                    && f.sellQty() == 0
+                                                    && f.buyMinor() == 0
+                                                    && f.sellMinor() == 0
+                                                    && f.trades() == 0));
+
+            ItemFlow blaze = flow(snap, "minecraft:blaze_rod");
+            assertEquals(4L, blaze.buyQty());
+            assertEquals(4L, blaze.sellQty());
+            assertEquals(150L, blaze.buyMinor());
+            assertEquals(40L, blaze.sellMinor());
+            assertEquals(3L, blaze.trades());
+
+            ItemFlow bread = flow(snap, "minecraft:bread");
+            assertEquals(6L, bread.buyQty());
+            assertEquals(0L, bread.sellQty());
+            assertEquals(500L, bread.buyMinor());
+            assertEquals(0L, bread.sellMinor());
+            assertEquals(2L, bread.trades());
+
+            ItemFlow diamond = flow(snap, "minecraft:diamond");
+            assertEquals(0L, diamond.buyQty());
+            assertEquals(2L, diamond.sellQty());
+            assertEquals(0L, diamond.buyMinor());
+            assertEquals(80L, diamond.sellMinor());
+            assertEquals(1L, diamond.trades());
+
+            String stored =
+                    core.engine()
+                            .submitAndJoin(
+                                    () -> {
+                                        try (PreparedStatement ps =
+                                                core.engine()
+                                                        .connection()
+                                                        .prepareStatement(
+                                                                """
+                                                                SELECT channel, direction, quantity, amount_minor
+                                                                FROM item_trade_log
+                                                                WHERE target_id = 'minecraft:diamond'
+                                                                """)) {
+                                            try (ResultSet rs = ps.executeQuery()) {
+                                                assertTrue(rs.next());
+                                                return rs.getString(1)
+                                                        + " "
+                                                        + rs.getString(2)
+                                                        + " "
+                                                        + rs.getInt(3)
+                                                        + " "
+                                                        + rs.getLong(4);
+                                            }
+                                        }
+                                    });
+            assertEquals("sign_shop sell 2 80", stored);
+
+            String json = snap.toJson();
+            assertTrue(json.startsWith("{\"schemaVersion\":3,"));
+            assertTrue(json.contains("\"playerCount\":"));
+            assertTrue(json.contains("\"totalSupplyMinor\":"));
+            assertTrue(json.contains("\"gini\":"));
+            assertTrue(json.contains("\"sourceVolumeMinor\":"));
+            assertTrue(json.contains("\"sinkVolumeMinor\":"));
+            assertTrue(json.contains("\"basketIndex\":"));
+            assertTrue(json.indexOf("\"catalog\":") < json.indexOf("\"itemFlows\":"));
+            assertTrue(json.contains("\"id\":\"minecraft:blaze_rod\",\"buyQty\":4,\"sellQty\":4,\"buyMinor\":150,\"sellMinor\":40,\"trades\":3"));
+        }
+    }
+
+    private static ItemFlow flow(AnonymousAggregateSnapshot snap, String id) {
+        return snap.itemFlows().stream().filter(f -> id.equals(f.id())).findFirst().orElseThrow();
+    }
+
+    private static int countRows(FuguCore core) throws Exception {
+        return core.engine()
+                .submitAndJoin(
+                        () -> {
+                            try (Statement st = core.engine().connection().createStatement();
+                                    ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM item_trade_log")) {
+                                assertTrue(rs.next());
+                                return rs.getInt(1);
+                            }
+                        });
+    }
+
+    private static void insert(
+            FuguCore core,
+            String targetId,
+            String channel,
+            String direction,
+            int quantity,
+            long amountMinor,
+            String createdAt)
+            throws Exception {
+        core.engine()
+                .submitAndJoin(
+                        () -> {
+                            try (PreparedStatement ps =
+                                    core.engine()
+                                            .connection()
+                                            .prepareStatement(
+                                                    """
+                                                    INSERT INTO item_trade_log(
+                                                      target_id, channel, direction, quantity, amount_minor, created_at_utc)
+                                                    VALUES (?, ?, ?, ?, ?, ?)
+                                                    """)) {
+                                ps.setString(1, targetId);
+                                ps.setString(2, channel);
+                                ps.setString(3, direction);
+                                ps.setInt(4, quantity);
+                                ps.setLong(5, amountMinor);
+                                ps.setString(6, createdAt);
+                                ps.executeUpdate();
+                            }
+                            return null;
+                        });
+    }
+}

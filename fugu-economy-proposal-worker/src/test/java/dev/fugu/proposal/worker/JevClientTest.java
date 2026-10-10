@@ -2,6 +2,7 @@ package dev.fugu.proposal.worker;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -29,6 +30,82 @@ class JevClientTest {
                     + "\"sourceVolumeMinor\":50000,\"sinkVolumeMinor\":10000,\"basketIndex\":1.0,"
                     + "\"catalog\":[{\"id\":\"minecraft:diamond\",\"p\":200.0,\"v\":3},"
                     + "{\"id\":\"minecraft:iron_ingot\",\"p\":20.0,\"v\":2}]}";
+
+    @Test
+    void v2QuestionBodyIsUnchanged() {
+        JevClient client = new JevClient("test-key", "http://127.0.0.1:9", "jev-1.13.0");
+        String body = client.requestBody(AGG, sampleItems());
+        assertEquals(V2_GOLDEN, body);
+        assertFalse(body.contains("buy_qty_7d"));
+        assertFalse(body.contains("itemFlows"));
+
+        String versionOnly = AGG.replace("{\"playerCount\"", "{\"schemaVersion\":3,\"playerCount\"");
+        String stillV2 = client.requestBody(versionOnly, sampleItems());
+        assertTrue(stillV2.contains(JevClient.QUESTION_V2));
+        assertFalse(stillV2.contains("buy_qty_7d"));
+        assertFalse(JevClient.hasItemFlowArray(versionOnly));
+    }
+
+    @Test
+    void v3InstructionsCarryItemFlowsAndOmitThemFromState() {
+        JevClient client = new JevClient("test-key", "http://127.0.0.1:9", "jev-1.13.0");
+        String aggregate =
+                "{\"schemaVersion\":3,\"playerCount\":3,\"note\":\"itemFlows\","
+                        + "\"itemFlows\":["
+                        + "{\"id\":\"minecraft:diamond\",\"buyQty\":17,\"sellQty\":83,"
+                        + "\"buyMinor\":1700,\"sellMinor\":8300,\"trades\":9},"
+                        + "{\"id\":\"minecraft:coal\",\"trades\":4}"
+                        + "],\"catalog\":[{\"id\":\"minecraft:diamond\",\"p\":200.0,\"v\":1}]}";
+        assertTrue(JevClient.hasItemFlowArray(aggregate));
+        String body =
+                client.requestBody(
+                        aggregate,
+                        List.of(
+                                Map.entry("minecraft:diamond", 200.0),
+                                Map.entry("minecraft:iron_ingot", 20.0),
+                                Map.entry("minecraft:coal", 2.0)));
+        JsonMini.JsonValue root = JsonMini.parse(body);
+        assertEquals("jev-1.13.0", root.get("model").string());
+        assertNull(root.get("state").get("itemFlows"));
+        assertEquals("itemFlows", root.get("state").get("note").string());
+        assertEquals(3.0, root.get("state").get("playerCount").number(), 0);
+        assertEquals(1, root.get("state").get("catalog").array().size());
+
+        JsonMini.JsonValue diamond = root.get("questions").object().get("minecraft:diamond");
+        assertScoreShape(diamond);
+        JsonMini.JsonValue diamondIns = diamond.get("instructions");
+        assertEquals(17.0, diamondIns.get("buy_qty_7d").number(), 0);
+        assertEquals(83.0, diamondIns.get("sell_qty_7d").number(), 0);
+        assertEquals(1700.0, diamondIns.get("buy_minor_7d").number(), 0);
+        assertEquals(8300.0, diamondIns.get("sell_minor_7d").number(), 0);
+        assertEquals(9.0, diamondIns.get("trades_7d").number(), 0);
+        assertEquals(7.0, diamondIns.get("window_days").number(), 0);
+        assertEquals(JevClient.QUESTION_V3, diamondIns.get("question").string());
+        assertTrue(diamondIns.get("question").string().contains("being farmed"));
+        assertTrue(diamondIns.get("question").string().contains("prefer no change"));
+
+        JsonMini.JsonValue iron = root.get("questions").object().get("minecraft:iron_ingot").get("instructions");
+        assertEquals(0.0, iron.get("buy_qty_7d").number(), 0);
+        assertEquals(0.0, iron.get("sell_qty_7d").number(), 0);
+        assertEquals(0.0, iron.get("buy_minor_7d").number(), 0);
+        assertEquals(0.0, iron.get("sell_minor_7d").number(), 0);
+        assertEquals(0.0, iron.get("trades_7d").number(), 0);
+        assertEquals(7.0, iron.get("window_days").number(), 0);
+        assertEquals(JevClient.QUESTION_V3, iron.get("question").string());
+        assertFalse(iron.get("question").string().contains("Use only the anonymous numbers in state."));
+
+        JsonMini.JsonValue coal = root.get("questions").object().get("minecraft:coal").get("instructions");
+        assertEquals(0.0, coal.get("buy_qty_7d").number(), 0);
+        assertEquals(4.0, coal.get("trades_7d").number(), 0);
+        assertScoreShape(root.get("questions").object().get("minecraft:coal"));
+
+        assertFlowsSurvive(
+                "{\"itemFlows\":[{\"id\":\"minecraft:diamond\",\"buyQty\":1}],\"playerCount\":2}");
+        assertFlowsSurvive(
+                "{\"playerCount\":2,\"itemFlows\":[{\"id\":\"minecraft:diamond\",\"buyQty\":1}]}");
+        assertFlowsSurvive(
+                "{\"playerCount\":2,\"catalog\":[],\"itemFlows\":[{\"id\":\"minecraft:diamond\",\"buyQty\":1}]}");
+    }
 
     @Test
     void parsesScoreAndRecordsTokens() throws Exception {
@@ -151,6 +228,38 @@ class JevClientTest {
                             () -> client.evaluate(AGG, Map.of("minecraft:diamond", 100.0)));
             assertFalse(ex.getMessage().contains(key));
             assertFalse(ex.getMessage().toLowerCase().contains("bearer test-key"));
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void evaluateOnceDoesNotSplitARejectedBatch() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        AtomicInteger calls = new AtomicInteger();
+        server.createContext(
+                "/v1/systemone",
+                ex -> {
+                    calls.incrementAndGet();
+                    ex.getRequestBody().readAllBytes();
+                    byte[] body = "{\"error\":\"too many questions\"}".getBytes(StandardCharsets.UTF_8);
+                    ex.sendResponseHeaders(422, body.length);
+                    ex.getResponseBody().write(body);
+                    ex.close();
+                });
+        server.start();
+        try {
+            JevClient client =
+                    new JevClient(
+                            "test-key", "http://127.0.0.1:" + server.getAddress().getPort(), "jev-1.13.0");
+            assertThrows(
+                    Exception.class,
+                    () ->
+                            client.evaluateOnce(
+                                    AGG,
+                                    Map.of("minecraft:a", 10.0, "minecraft:b", 10.0)));
+            assertEquals(1, calls.get());
+            assertEquals(1, client.httpCalls());
         } finally {
             server.stop(0);
         }
@@ -412,6 +521,33 @@ class JevClientTest {
             server.stop(0);
         }
     }
+
+    private static List<Map.Entry<String, Double>> sampleItems() {
+        return List.of(Map.entry("minecraft:diamond", 200.0), Map.entry("minecraft:iron_ingot", 20.0));
+    }
+
+    private static void assertScoreShape(JsonMini.JsonValue question) {
+        assertEquals("score", question.get("type").string());
+        assertEquals(7, question.get("criteria").array().size());
+        assertEquals(JevAssembly.CRITERIA[0], question.get("criteria").array().get(0).string());
+        assertEquals(JevAssembly.CRITERIA[6], question.get("criteria").array().get(6).string());
+        assertEquals(-3.0, question.get("instructions").get("low_percent").number(), 0);
+        assertEquals(3.0, question.get("instructions").get("high_percent").number(), 0);
+    }
+
+    private static void assertFlowsSurvive(String aggregate) {
+        JevClient client = new JevClient("test-key", "http://127.0.0.1:9", "jev-1.13.0");
+        String body = client.requestBody(aggregate, List.of(Map.entry("minecraft:diamond", 10.0)));
+        JsonMini.JsonValue root = JsonMini.parse(body);
+        assertNull(root.get("state").get("itemFlows"));
+        assertEquals(2.0, root.get("state").get("playerCount").number(), 0);
+        assertEquals(1.0, root.get("questions").object().get("minecraft:diamond").get("instructions").get("buy_qty_7d").number(), 0);
+    }
+
+    private static final String V2_GOLDEN =
+            """
+            {"model":"jev-1.13.0","state":{"playerCount":3,"totalSupplyMinor":400000,"gini":0.4,"sourceVolumeMinor":50000,"sinkVolumeMinor":10000,"basketIndex":1.0,"catalog":[{"id":"minecraft:diamond","p":200.0,"v":3},{"id":"minecraft:iron_ingot","p":20.0,"v":2}]},"questions":{"minecraft:diamond":{"type":"score","instructions":{"item":"minecraft:diamond","current_price":200,"low_percent":-3,"high_percent":3,"question":"By what percent should the shop sell price of `item` change? A negative percent is a price cut, a positive percent is a price rise, and zero is no change. Use only the anonymous numbers in state."},"criteria":["Cut the price by 3 percent","Cut the price by 2 percent","Cut the price by 1 percent","Leave the price unchanged at 0 percent","Raise the price by 1 percent","Raise the price by 2 percent","Raise the price by 3 percent"]},"minecraft:iron_ingot":{"type":"score","instructions":{"item":"minecraft:iron_ingot","current_price":20,"low_percent":-3,"high_percent":3,"question":"By what percent should the shop sell price of `item` change? A negative percent is a price cut, a positive percent is a price rise, and zero is no change. Use only the anonymous numbers in state."},"criteria":["Cut the price by 3 percent","Cut the price by 2 percent","Cut the price by 1 percent","Leave the price unchanged at 0 percent","Raise the price by 1 percent","Raise the price by 2 percent","Raise the price by 3 percent"]}}}\
+            """;
 
     private static long jsonLong(String json, String key) {
         String needle = "\"" + key + "\":";

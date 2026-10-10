@@ -23,6 +23,12 @@ import java.util.concurrent.Executors;
  */
 public final class EconomyProposalWorkerMain {
     public static void main(String[] args) throws Exception {
+        for (String arg : args) {
+            if ("--jev-diagnose".equals(arg)) {
+                runDiagnose(args);
+                return;
+            }
+        }
         HttpServer server = start(args);
         Thread.currentThread().join();
         server.stop(0);
@@ -159,12 +165,7 @@ public final class EconomyProposalWorkerMain {
         if (parsed.kind() != JsonMini.JsonValue.Kind.OBJECT) {
             throw new IOException("aggregate is not an object");
         }
-        Map<String, Double> prices = new LinkedHashMap<>();
-        for (ProposalDocument.CatalogPrice item : catalog) {
-            if (item.targetId() != null && item.price() > 0 && Double.isFinite(item.price())) {
-                prices.putIfAbsent(item.targetId(), item.price());
-            }
-        }
+        Map<String, Double> prices = catalogPrices(catalog);
         if (prices.isEmpty()) {
             throw new IOException("empty catalog");
         }
@@ -210,6 +211,174 @@ public final class EconomyProposalWorkerMain {
                 catalog,
                 period,
                 warnings);
+    }
+
+    /**
+     * One real System One call, then a per-item hold file. Does not start the HTTP server and does
+     * not apply anything. The API key is never written to the file or to stdout.
+     */
+    static void runDiagnose(String[] args) throws Exception {
+        Path out = null;
+        Path aggregateFile = null;
+        Path jevKeyFile = Path.of("typesafe-api-key.txt");
+        String jevBase = JevClient.DEFAULT_BASE;
+        String jevModel = JevClient.DEFAULT_MODEL;
+        String aggregateSource = "";
+        for (int i = 0; i < args.length; i++) {
+            switch (args[i]) {
+                case "--jev-diagnose" -> out = Path.of(args[++i]);
+                case "--aggregate-file" -> aggregateFile = Path.of(args[++i]);
+                case "--aggregate-source" -> aggregateSource = args[++i];
+                case "--jev-key-file" -> jevKeyFile = Path.of(args[++i]);
+                case "--jev-base-url" -> jevBase = args[++i];
+                case "--jev-model" -> jevModel = args[++i];
+                default -> throw new IllegalArgumentException("unknown arg: " + args[i]);
+            }
+        }
+        if (out == null) {
+            throw new IllegalArgumentException("--jev-diagnose path");
+        }
+        if (aggregateFile == null || !Files.isRegularFile(aggregateFile)) {
+            throw new IllegalArgumentException("--aggregate-file");
+        }
+        String jevKey = envKey("TYPESAFE_API_KEY");
+        if (jevKey.isBlank()) {
+            jevKey = readKeyFile(jevKeyFile);
+        }
+        if (jevKey.isBlank()) {
+            throw new IllegalStateException("no API key (TYPESAFE_API_KEY or --jev-key-file)");
+        }
+        String aggregate = Files.readString(aggregateFile, StandardCharsets.UTF_8);
+        if (aggregate.contains(jevKey)) {
+            throw new IllegalStateException("refusing to send aggregate that contains the API key");
+        }
+        List<ProposalDocument.CatalogPrice> catalog = ProposalDocument.parseCatalog(aggregate);
+        Map<String, Double> prices = catalogPrices(catalog);
+        if (prices.isEmpty()) {
+            throw new IllegalStateException("empty catalog");
+        }
+        JevClient jev = new JevClient(jevKey, jevBase, jevModel);
+        try {
+            Map<String, JevAssembly.ScoreAnswer> answers = jev.evaluateOnce(aggregate.trim(), prices);
+            String questionShape = JevClient.hasItemFlowArray(aggregate) ? "v3" : "v2";
+            String text =
+                    diagnosisJson(
+                            jev.model(),
+                            jev.lastInputTokens(),
+                            jev.lastOutputTokens(),
+                            aggregateSource,
+                            questionShape,
+                            jev.httpCalls(),
+                            JevAssembly.classify(catalog, answers));
+            if (text.contains(jevKey)) {
+                throw new IllegalStateException("refusing to write diagnosis that contains the API key");
+            }
+            if (out.getParent() != null) {
+                Files.createDirectories(out.getParent());
+            }
+            Files.writeString(out, text, StandardCharsets.UTF_8);
+            String written = Files.readString(out, StandardCharsets.UTF_8);
+            if (written.contains(jevKey)) {
+                Files.deleteIfExists(out);
+                throw new IllegalStateException("refusing to keep diagnosis that contains the API key");
+            }
+            System.out.println(
+                    "jev-diagnose items="
+                            + prices.size()
+                            + " httpCalls="
+                            + jev.httpCalls()
+                            + " input_tokens="
+                            + jev.lastInputTokens()
+                            + " output_tokens="
+                            + jev.lastOutputTokens()
+                            + " file="
+                            + out.toAbsolutePath());
+        } finally {
+            jev.close();
+        }
+    }
+
+    static Map<String, Double> catalogPrices(List<ProposalDocument.CatalogPrice> catalog) {
+        Map<String, Double> prices = new LinkedHashMap<>();
+        if (catalog == null) {
+            return prices;
+        }
+        for (ProposalDocument.CatalogPrice item : catalog) {
+            if (item.targetId() != null && item.price() > 0 && Double.isFinite(item.price())) {
+                prices.putIfAbsent(item.targetId(), item.price());
+            }
+        }
+        return prices;
+    }
+
+    static String diagnosisJson(
+            String model,
+            long inputTokens,
+            long outputTokens,
+            String aggregateSource,
+            String questionShape,
+            int httpCalls,
+            List<JevAssembly.Diagnosis> items) {
+        int small = 0;
+        int low = 0;
+        int kept = 0;
+        int cut = 0;
+        int rounded = 0;
+        if (items != null) {
+            for (JevAssembly.Diagnosis row : items) {
+                switch (row.hold()) {
+                    case "small_change" -> small++;
+                    case "low_confidence" -> low++;
+                    case "kept" -> kept++;
+                    case "cut_by_top12" -> cut++;
+                    case "rounded_noop" -> rounded++;
+                    default -> throw new IllegalArgumentException("hold");
+                }
+            }
+        }
+        StringBuilder sb = new StringBuilder();
+        sb.append("{\n");
+        sb.append("  \"model\": \"").append(esc(model)).append("\",\n");
+        sb.append("  \"input_tokens\": ").append(inputTokens).append(",\n");
+        sb.append("  \"output_tokens\": ").append(outputTokens).append(",\n");
+        sb.append("  \"httpCalls\": ").append(httpCalls).append(",\n");
+        sb.append("  \"questionShape\": \"").append(esc(questionShape)).append("\",\n");
+        sb.append("  \"aggregateSource\": \"").append(esc(aggregateSource)).append("\",\n");
+        sb.append("  \"itemCount\": ").append(items == null ? 0 : items.size()).append(",\n");
+        sb.append("  \"totals\": {\n");
+        sb.append("    \"small_change\": ").append(small).append(",\n");
+        sb.append("    \"low_confidence\": ").append(low).append(",\n");
+        sb.append("    \"kept\": ").append(kept).append(",\n");
+        sb.append("    \"cut_by_top12\": ").append(cut).append(",\n");
+        sb.append("    \"rounded_noop\": ").append(rounded).append("\n");
+        sb.append("  },\n");
+        sb.append(
+                "  \"probabilityLevels\": [\"-3%\", \"-2%\", \"-1%\", \"0%\", \"+1%\", \"+2%\", \"+3%\"],\n");
+        sb.append("  \"items\": [\n");
+        if (items != null) {
+            for (int n = 0; n < items.size(); n++) {
+                JevAssembly.Diagnosis row = items.get(n);
+                if (n > 0) {
+                    sb.append(",\n");
+                }
+                sb.append("    {\"id\": \"").append(esc(row.id())).append('"');
+                sb.append(", \"price\": ").append(num(row.price()));
+                sb.append(", \"score\": ").append(num(row.score()));
+                sb.append(", \"probabilities\": [");
+                double[] probs = row.probabilities();
+                for (int p = 0; p < probs.length; p++) {
+                    if (p > 0) {
+                        sb.append(", ");
+                    }
+                    sb.append(num(probs[p]));
+                }
+                sb.append("], \"confidence\": ").append(num(row.confidence()));
+                sb.append(", \"percent\": ").append(num(row.percent()));
+                sb.append(", \"hold\": \"").append(esc(row.hold())).append("\"}");
+            }
+        }
+        sb.append("\n  ]\n}\n");
+        return sb.toString();
     }
 
     static JevAssembly.Metrics metrics(String json) {
@@ -288,6 +457,13 @@ public final class EconomyProposalWorkerMain {
             return "";
         }
         return s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", " ").replace("\r", " ");
+    }
+
+    private static String num(double v) {
+        if (Double.isNaN(v) || Double.isInfinite(v)) {
+            throw new IllegalArgumentException("number");
+        }
+        return Double.toString(v);
     }
 
     private static void writeJson(HttpExchange ex, int status, String json) throws IOException {

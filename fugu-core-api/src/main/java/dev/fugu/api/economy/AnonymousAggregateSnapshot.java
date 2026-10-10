@@ -22,11 +22,15 @@ public record AnonymousAggregateSnapshot(
         double basketIndex,
         List<CatalogQuote> catalog,
         Map<String, Long> holdVolumeByReason,
-        Map<String, Integer> operationCountByStatus) {
+        Map<String, Integer> operationCountByStatus,
+        List<ItemFlow> itemFlows) {
 
-    public static final int SCHEMA_VERSION = 2;
+    public static final int SCHEMA_VERSION = 3;
 
     public record CatalogQuote(String targetId, double price, long version) {}
+
+    public record ItemFlow(
+            String id, long buyQty, long sellQty, long buyMinor, long sellMinor, long trades) {}
 
     public String toJson() {
         StringBuilder sb = new StringBuilder(2048);
@@ -79,7 +83,29 @@ public record AnonymousAggregateSnapshot(
             first = false;
             sb.append('"').append(esc(e.getKey())).append("\":").append(e.getValue());
         }
-        sb.append("}}");
+        sb.append("},\"itemFlows\":[");
+        if (itemFlows != null) {
+            for (int i = 0; i < itemFlows.size(); i++) {
+                ItemFlow f = itemFlows.get(i);
+                if (i > 0) {
+                    sb.append(',');
+                }
+                sb.append("{\"id\":\"")
+                        .append(esc(f.id()))
+                        .append("\",\"buyQty\":")
+                        .append(f.buyQty())
+                        .append(",\"sellQty\":")
+                        .append(f.sellQty())
+                        .append(",\"buyMinor\":")
+                        .append(f.buyMinor())
+                        .append(",\"sellMinor\":")
+                        .append(f.sellMinor())
+                        .append(",\"trades\":")
+                        .append(f.trades())
+                        .append('}');
+            }
+        }
+        sb.append("]}");
         return sb.toString();
     }
 

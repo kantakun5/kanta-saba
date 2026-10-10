@@ -3,6 +3,7 @@ package dev.fugu.core.economy;
 import dev.fugu.api.economy.AnonymousAggregateService;
 import dev.fugu.api.economy.AnonymousAggregateSnapshot;
 import dev.fugu.api.economy.AnonymousAggregateSnapshot.CatalogQuote;
+import dev.fugu.api.economy.AnonymousAggregateSnapshot.ItemFlow;
 import dev.fugu.core.currency.CurrencyCore;
 import dev.fugu.core.db.SingleWriterSqliteEngine;
 import java.sql.Connection;
@@ -10,6 +11,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -42,7 +44,9 @@ public final class AnonymousAggregateCore implements AnonymousAggregateService {
         Connection c = engine.connection();
         long now = System.currentTimeMillis() / 1000L;
         long periodStart = now - 86_400L;
+        long flowStart = now - 7L * 86_400L;
         String periodStartIso = Instant.ofEpochSecond(periodStart).toString();
+        String flowStartIso = Instant.ofEpochSecond(flowStart).toString();
         List<Long> balances = new ArrayList<>();
         try (PreparedStatement ps =
                         c.prepareStatement(
@@ -124,7 +128,56 @@ public final class AnonymousAggregateCore implements AnonymousAggregateService {
                 basketIndex,
                 List.copyOf(catalog),
                 Map.copyOf(holds),
-                Map.copyOf(ops));
+                Map.copyOf(ops),
+                List.copyOf(toItemFlows(catalog, loadFlowSums(c, flowStartIso))));
+    }
+
+    private static Map<String, long[]> loadFlowSums(Connection c, String flowStartIso) throws Exception {
+        Map<String, long[]> byId = new HashMap<>();
+        try (PreparedStatement ps =
+                c.prepareStatement(
+                        """
+                        SELECT target_id, direction,
+                               COALESCE(SUM(quantity), 0),
+                               COALESCE(SUM(amount_minor), 0),
+                               COUNT(*)
+                        FROM item_trade_log
+                        WHERE created_at_utc >= ?
+                        GROUP BY target_id, direction
+                        """)) {
+            ps.setString(1, flowStartIso);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    long[] acc = byId.computeIfAbsent(rs.getString(1), id -> new long[5]);
+                    String direction = rs.getString(2);
+                    long qty = rs.getLong(3);
+                    long minor = rs.getLong(4);
+                    long n = rs.getLong(5);
+                    if ("buy".equals(direction)) {
+                        acc[0] += qty;
+                        acc[2] += minor;
+                    } else if ("sell".equals(direction)) {
+                        acc[1] += qty;
+                        acc[3] += minor;
+                    }
+                    acc[4] += n;
+                }
+            }
+        }
+        return byId;
+    }
+
+    private static List<ItemFlow> toItemFlows(List<CatalogQuote> catalog, Map<String, long[]> sums) {
+        List<ItemFlow> out = new ArrayList<>();
+        for (CatalogQuote q : catalog) {
+            long[] acc = sums.get(q.targetId());
+            if (acc == null) {
+                out.add(new ItemFlow(q.targetId(), 0L, 0L, 0L, 0L, 0L));
+            } else {
+                out.add(new ItemFlow(q.targetId(), acc[0], acc[1], acc[2], acc[3], acc[4]));
+            }
+        }
+        return out;
     }
 
     /**

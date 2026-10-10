@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -27,6 +28,26 @@ final class JevClient {
     /** Seed catalog is ~42 items. Above this, questions are split across requests. */
     static final int DEFAULT_MAX_QUESTIONS = 48;
 
+    /** Byte-for-byte the pre-flow question. v2 aggregates keep this text. */
+    static final String QUESTION_V2 =
+            "By what percent should the shop sell price of `item` change?"
+                    + " A negative percent is a price cut, a positive percent is a price rise,"
+                    + " and zero is no change. Use only the anonymous numbers in state.";
+
+    /**
+     * Used only when the aggregate has an {@code itemFlows} array. Tells Jev to compare how much
+     * players buy from the shop with how much they sell to it.
+     */
+    static final String QUESTION_V3 =
+            "By what percent should the shop sell price of `item` change?"
+                    + " A negative percent is a price cut, a positive percent is a price rise,"
+                    + " and zero is no change."
+                    + " The goal is to keep the server economy balanced."
+                    + " If players sell this item to the shop much more than they buy it, it is being farmed and should get cheaper."
+                    + " If players buy it a lot and rarely sell it, the price can rise."
+                    + " If trades_7d is zero or very few, prefer no change."
+                    + " Use this item's 7-day counts in these instructions and the anonymous totals in state.";
+
     private final String apiKey;
     private final String baseUrl;
     private final String model;
@@ -34,6 +55,7 @@ final class JevClient {
     private final HttpClient http;
     private final AtomicLong lastInputTokens = new AtomicLong();
     private final AtomicLong lastOutputTokens = new AtomicLong();
+    private final AtomicInteger httpCalls = new AtomicInteger();
 
     JevClient(String apiKey, String baseUrl, String model) {
         this(apiKey, baseUrl, model, DEFAULT_MAX_QUESTIONS);
@@ -66,6 +88,15 @@ final class JevClient {
         return lastOutputTokens.get();
     }
 
+    /** HTTP sends since this client was constructed, including a single 429 retry. */
+    int httpCalls() {
+        return httpCalls.get();
+    }
+
+    void close() {
+        http.close();
+    }
+
     /**
      * One Score question per catalog id. {@code prices} supplies {@code current_price} in the
      * question. A 422 with more than one question is split in half and retried. 429 and 529 are
@@ -91,6 +122,33 @@ final class JevClient {
         return merged.answers;
     }
 
+    /**
+     * One HTTP round-trip for the whole catalog. A 429 is retried once, the same as {@link
+     * #evaluate}. A 422 is not split into further calls.
+     */
+    Map<String, JevAssembly.ScoreAnswer> evaluateOnce(String stateJson, Map<String, Double> prices)
+            throws IOException, InterruptedException {
+        if (prices == null || prices.isEmpty()) {
+            throw new IOException("jev no questions");
+        }
+        if (stateJson == null || stateJson.isBlank()) {
+            throw new IOException("jev empty state");
+        }
+        List<Map.Entry<String, Double>> items = new ArrayList<>();
+        for (Map.Entry<String, Double> e : prices.entrySet()) {
+            if (e.getKey() != null && !e.getKey().isBlank() && e.getValue() != null) {
+                items.add(Map.entry(e.getKey(), e.getValue()));
+            }
+        }
+        if (items.isEmpty()) {
+            throw new IOException("jev no questions");
+        }
+        Eval once = post(stateJson, items, 0);
+        lastInputTokens.set(once.inputTokens);
+        lastOutputTokens.set(once.outputTokens);
+        return once.answers;
+    }
+
     private Eval evaluateChunked(String stateJson, List<Map.Entry<String, Double>> items)
             throws IOException, InterruptedException {
         if (items.size() > maxQuestions) {
@@ -112,6 +170,7 @@ final class JevClient {
 
     private Eval post(String stateJson, List<Map.Entry<String, Double>> items, int attempt)
             throws IOException, InterruptedException {
+        httpCalls.incrementAndGet();
         String body = requestBody(stateJson, items);
         HttpRequest req =
                 HttpRequest.newBuilder()
@@ -145,10 +204,22 @@ final class JevClient {
         }
     }
 
+    /**
+     * When {@code itemFlows} is a top-level array, each question carries that item's 7-day counts
+     * and the array is left out of {@code state}. Sending it in both places would repeat one row
+     * per catalog id inside the shared context. The v2 totals, catalog, and basket stay in state.
+     * An id missing from the array is treated as zero trades. Without the array, the question body
+     * is the original v2 text.
+     */
     String requestBody(String stateJson, List<Map.Entry<String, Double>> items) {
-        StringBuilder sb = new StringBuilder(512 + stateJson.length());
+        String state = stateJson.trim();
+        Map<String, ItemFlow> flows = readItemFlows(state);
+        if (flows != null) {
+            state = omitTopLevelKey(state, "itemFlows");
+        }
+        StringBuilder sb = new StringBuilder(512 + state.length());
         sb.append("{\"model\":\"").append(esc(model)).append('"');
-        sb.append(",\"state\":").append(stateJson.trim());
+        sb.append(",\"state\":").append(state);
         sb.append(",\"questions\":{");
         for (int n = 0; n < items.size(); n++) {
             Map.Entry<String, Double> item = items.get(n);
@@ -162,9 +233,18 @@ final class JevClient {
             sb.append("\"current_price\":").append(num(item.getValue())).append(',');
             sb.append("\"low_percent\":-3,");
             sb.append("\"high_percent\":3,");
-            sb.append("\"question\":\"By what percent should the shop sell price of `item` change?")
-                    .append(" A negative percent is a price cut, a positive percent is a price rise,")
-                    .append(" and zero is no change. Use only the anonymous numbers in state.\"");
+            if (flows != null) {
+                ItemFlow flow = flows.getOrDefault(item.getKey(), ItemFlow.ZERO);
+                sb.append("\"buy_qty_7d\":").append(flow.buyQty()).append(',');
+                sb.append("\"sell_qty_7d\":").append(flow.sellQty()).append(',');
+                sb.append("\"buy_minor_7d\":").append(flow.buyMinor()).append(',');
+                sb.append("\"sell_minor_7d\":").append(flow.sellMinor()).append(',');
+                sb.append("\"trades_7d\":").append(flow.trades()).append(',');
+                sb.append("\"window_days\":7,");
+                sb.append("\"question\":\"").append(esc(QUESTION_V3)).append('"');
+            } else {
+                sb.append("\"question\":\"").append(esc(QUESTION_V2)).append('"');
+            }
             sb.append("},\"criteria\":[");
             for (int c = 0; c < JevAssembly.CRITERIA.length; c++) {
                 if (c > 0) {
@@ -177,6 +257,304 @@ final class JevClient {
         sb.append("}}");
         return sb.toString();
     }
+
+    /** True when state has a top-level {@code itemFlows} array, including an empty one. */
+    static boolean hasItemFlowArray(String stateJson) {
+        return readItemFlows(stateJson) != null;
+    }
+
+    private static Map<String, ItemFlow> readItemFlows(String stateJson) {
+        if (stateJson == null || stateJson.isBlank()) {
+            return null;
+        }
+        JsonMini.JsonValue root;
+        try {
+            root = JsonMini.parse(stateJson.trim());
+        } catch (RuntimeException ex) {
+            return null;
+        }
+        if (root.kind() != JsonMini.JsonValue.Kind.OBJECT) {
+            return null;
+        }
+        JsonMini.JsonValue flows = root.get("itemFlows");
+        if (flows == null || flows.kind() != JsonMini.JsonValue.Kind.ARRAY) {
+            return null;
+        }
+        Map<String, ItemFlow> map = new LinkedHashMap<>();
+        for (JsonMini.JsonValue row : flows.array()) {
+            if (row.kind() != JsonMini.JsonValue.Kind.OBJECT) {
+                continue;
+            }
+            JsonMini.JsonValue id = row.get("id");
+            if (id == null || id.kind() != JsonMini.JsonValue.Kind.STRING || id.string().isBlank()) {
+                continue;
+            }
+            map.putIfAbsent(
+                    id.string(),
+                    new ItemFlow(
+                            longField(row, "buyQty"),
+                            longField(row, "sellQty"),
+                            longField(row, "buyMinor"),
+                            longField(row, "sellMinor"),
+                            longField(row, "trades")));
+        }
+        return map;
+    }
+
+    /** Drop every top-level {@code key}, leaving the rest of the JSON bytes unchanged. */
+    static String omitTopLevelKey(String json, String key) {
+        String current = json;
+        for (int n = 0; n < 8; n++) {
+            String next = omitFirstTopLevelKey(current, key);
+            if (next.equals(current)) {
+                return current;
+            }
+            current = next;
+        }
+        throw new IllegalArgumentException("state key");
+    }
+
+    private static String omitFirstTopLevelKey(String json, String key) {
+        int n = json.length();
+        int i = skipWs(json, 0);
+        if (i >= n || json.charAt(i) != '{') {
+            throw new IllegalArgumentException("state");
+        }
+        i++;
+        List<TopMember> members = new ArrayList<>();
+        while (true) {
+            i = skipWs(json, i);
+            if (i >= n) {
+                throw new IllegalArgumentException("state");
+            }
+            if (json.charAt(i) == '}') {
+                break;
+            }
+            int commaAt = -1;
+            if (!members.isEmpty()) {
+                if (json.charAt(i) != ',') {
+                    throw new IllegalArgumentException("state");
+                }
+                commaAt = i;
+                i = skipWs(json, i + 1);
+            }
+            if (i >= n || json.charAt(i) != '"') {
+                throw new IllegalArgumentException("state");
+            }
+            int keyAt = i;
+            String name = jsonStringAt(json, i);
+            i = skipJsonString(json, i);
+            i = skipWs(json, i);
+            if (i >= n || json.charAt(i) != ':') {
+                throw new IllegalArgumentException("state");
+            }
+            i = skipJsonValue(json, i + 1);
+            members.add(new TopMember(commaAt, keyAt, i, name));
+        }
+        for (int m = 0; m < members.size(); m++) {
+            TopMember mem = members.get(m);
+            if (!key.equals(mem.name)) {
+                continue;
+            }
+            if (mem.commaAt >= 0) {
+                return json.substring(0, mem.commaAt) + json.substring(mem.valueEnd);
+            }
+            if (m + 1 < members.size()) {
+                return json.substring(0, mem.keyAt) + json.substring(members.get(m + 1).commaAt + 1);
+            }
+            return json.substring(0, mem.keyAt) + json.substring(mem.valueEnd);
+        }
+        return json;
+    }
+
+    private static int skipWs(String s, int i) {
+        while (i < s.length()) {
+            char ch = s.charAt(i);
+            if (ch != ' ' && ch != '\n' && ch != '\r' && ch != '\t') {
+                return i;
+            }
+            i++;
+        }
+        return i;
+    }
+
+    private static int skipJsonValue(String s, int i) {
+        i = skipWs(s, i);
+        if (i >= s.length()) {
+            throw new IllegalArgumentException("value");
+        }
+        char ch = s.charAt(i);
+        if (ch == '"') {
+            return skipJsonString(s, i);
+        }
+        if (ch == '{') {
+            return skipContainer(s, i, '{', '}');
+        }
+        if (ch == '[') {
+            return skipContainer(s, i, '[', ']');
+        }
+        if (ch == 't') {
+            return expectLiteral(s, i, "true");
+        }
+        if (ch == 'f') {
+            return expectLiteral(s, i, "false");
+        }
+        if (ch == 'n') {
+            return expectLiteral(s, i, "null");
+        }
+        if (ch == '-' || (ch >= '0' && ch <= '9')) {
+            return skipNumber(s, i);
+        }
+        throw new IllegalArgumentException("value");
+    }
+
+    private static int skipContainer(String s, int i, char open, char close) {
+        int depth = 0;
+        boolean inString = false;
+        boolean escape = false;
+        for (; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            if (inString) {
+                if (escape) {
+                    escape = false;
+                    continue;
+                }
+                if (ch == '\\') {
+                    escape = true;
+                    continue;
+                }
+                if (ch == '"') {
+                    inString = false;
+                }
+                continue;
+            }
+            if (ch == '"') {
+                inString = true;
+                continue;
+            }
+            if (ch == open) {
+                depth++;
+            } else if (ch == close) {
+                depth--;
+                if (depth == 0) {
+                    return i + 1;
+                }
+            }
+        }
+        throw new IllegalArgumentException("container");
+    }
+
+    private static int expectLiteral(String s, int i, String literal) {
+        if (!s.startsWith(literal, i)) {
+            throw new IllegalArgumentException("literal");
+        }
+        return i + literal.length();
+    }
+
+    private static int skipNumber(String s, int i) {
+        if (s.charAt(i) == '-') {
+            i++;
+        }
+        if (i >= s.length() || s.charAt(i) < '0' || s.charAt(i) > '9') {
+            throw new IllegalArgumentException("number");
+        }
+        while (i < s.length() && s.charAt(i) >= '0' && s.charAt(i) <= '9') {
+            i++;
+        }
+        if (i < s.length() && s.charAt(i) == '.') {
+            i++;
+            if (i >= s.length() || s.charAt(i) < '0' || s.charAt(i) > '9') {
+                throw new IllegalArgumentException("number");
+            }
+            while (i < s.length() && s.charAt(i) >= '0' && s.charAt(i) <= '9') {
+                i++;
+            }
+        }
+        if (i < s.length() && (s.charAt(i) == 'e' || s.charAt(i) == 'E')) {
+            i++;
+            if (i < s.length() && (s.charAt(i) == '+' || s.charAt(i) == '-')) {
+                i++;
+            }
+            if (i >= s.length() || s.charAt(i) < '0' || s.charAt(i) > '9') {
+                throw new IllegalArgumentException("number");
+            }
+            while (i < s.length() && s.charAt(i) >= '0' && s.charAt(i) <= '9') {
+                i++;
+            }
+        }
+        return i;
+    }
+
+    private static int skipJsonString(String s, int i) {
+        if (i >= s.length() || s.charAt(i) != '"') {
+            throw new IllegalArgumentException("string");
+        }
+        i++;
+        while (i < s.length()) {
+            char ch = s.charAt(i++);
+            if (ch == '\\') {
+                if (i >= s.length()) {
+                    throw new IllegalArgumentException("escape");
+                }
+                char n = s.charAt(i++);
+                if (n == 'u') {
+                    if (i + 4 > s.length()) {
+                        throw new IllegalArgumentException("unicode");
+                    }
+                    i += 4;
+                }
+                continue;
+            }
+            if (ch == '"') {
+                return i;
+            }
+        }
+        throw new IllegalArgumentException("string");
+    }
+
+    private static String jsonStringAt(String s, int i) {
+        if (i >= s.length() || s.charAt(i) != '"') {
+            throw new IllegalArgumentException("string");
+        }
+        StringBuilder sb = new StringBuilder();
+        for (int p = i + 1; p < s.length(); ) {
+            char ch = s.charAt(p++);
+            if (ch == '"') {
+                return sb.toString();
+            }
+            if (ch == '\\') {
+                if (p >= s.length()) {
+                    throw new IllegalArgumentException("escape");
+                }
+                char n = s.charAt(p++);
+                switch (n) {
+                    case '"', '\\', '/' -> sb.append(n);
+                    case 'b' -> sb.append('\b');
+                    case 'f' -> sb.append('\f');
+                    case 'n' -> sb.append('\n');
+                    case 'r' -> sb.append('\r');
+                    case 't' -> sb.append('\t');
+                    case 'u' -> {
+                        if (p + 4 > s.length()) {
+                            throw new IllegalArgumentException("unicode");
+                        }
+                        sb.append((char) Integer.parseInt(s.substring(p, p + 4), 16));
+                        p += 4;
+                    }
+                    default -> throw new IllegalArgumentException("escape");
+                }
+            } else {
+                sb.append(ch);
+            }
+        }
+        throw new IllegalArgumentException("string");
+    }
+
+    private record ItemFlow(long buyQty, long sellQty, long buyMinor, long sellMinor, long trades) {
+        static final ItemFlow ZERO = new ItemFlow(0, 0, 0, 0, 0);
+    }
+
+    private record TopMember(int commaAt, int keyAt, int valueEnd, String name) {}
 
     private Eval parseResponse(String json, List<Map.Entry<String, Double>> items) {
         JsonMini.JsonValue root = JsonMini.parse(json);

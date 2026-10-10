@@ -52,8 +52,10 @@ import dev.fugu.paper.difficulty.ServerDayService;
 import dev.fugu.paper.difficulty.ServerDayTicker;
 import dev.fugu.api.difficulty.ServerDayQuery;
 import dev.fugu.api.economy.AnonymousAggregateService;
+import dev.fugu.api.economy.ItemTradeLogService;
 import dev.fugu.api.economy.PriceOracleService;
 import dev.fugu.paper.economy.AnonymousAggregateServiceRegistrar;
+import dev.fugu.paper.economy.ItemTradeLogServiceRegistrar;
 import dev.fugu.paper.economy.PriceOracleServiceRegistrar;
 import dev.fugu.paper.reward.AchievementRewardCommand;
 import dev.fugu.paper.reward.AchievementRewardConfig;
@@ -131,6 +133,7 @@ public final class FuguCorePlugin extends JavaPlugin {
     private CurrencyService registeredCurrencyService;
     private AnonymousAggregateService registeredAnonymousAggregates;
     private PriceOracleService registeredPriceOracle;
+    private ItemTradeLogService registeredItemTradeLog;
     private ControlPlaneService registeredControlPlane;
     private OperationService registeredOperationService;
     private MailboxPendingQuery registeredMailboxPendingQuery;
@@ -247,6 +250,8 @@ public final class FuguCorePlugin extends JavaPlugin {
             AnonymousAggregateServiceRegistrar.register(this, registeredAnonymousAggregates);
             registeredPriceOracle = core.priceOracle();
             PriceOracleServiceRegistrar.register(this, registeredPriceOracle);
+            registeredItemTradeLog = core.itemTradeLog();
+            ItemTradeLogServiceRegistrar.register(this, registeredItemTradeLog);
             registeredControlPlane = core.controlPlane();
             ControlPlaneServiceRegistrar.register(this, registeredControlPlane);
             registeredOperationService = core.operations();
@@ -729,6 +734,8 @@ public final class FuguCorePlugin extends JavaPlugin {
         registeredOperationService = null;
         PriceOracleServiceRegistrar.unregister(this, registeredPriceOracle);
         registeredPriceOracle = null;
+        ItemTradeLogServiceRegistrar.unregister(this, registeredItemTradeLog);
+        registeredItemTradeLog = null;
         AnonymousAggregateServiceRegistrar.unregister(this, registeredAnonymousAggregates);
         registeredAnonymousAggregates = null;
         CurrencyServiceRegistrar.unregister(this, registeredCurrencyService);

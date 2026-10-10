@@ -2,6 +2,7 @@ package dev.fugu.proposal.worker;
 
 import dev.fugu.proposal.ProposalDocument;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -47,6 +48,19 @@ final class JevAssembly {
             "held: abs percent under 0.25 or confidence under 0.45";
 
     record ScoreAnswer(double score, double[] probabilities) {}
+
+    /**
+     * One catalog row from a diagnose pass. {@code hold} is {@code small_change}, {@code
+     * low_confidence}, {@code kept}, {@code cut_by_top12}, or {@code rounded_noop}.
+     */
+    record Diagnosis(
+            String id,
+            double price,
+            double score,
+            double[] probabilities,
+            double confidence,
+            double percent,
+            String hold) {}
 
     record Metrics(
             double gini,
@@ -233,6 +247,89 @@ final class JevAssembly {
                 proposals,
                 List.of(model),
                 noChange);
+    }
+
+    /**
+     * Hold label for every priced catalog id. Order matches {@link #assemble}: a move under {@link
+     * #HOLD_ABS_PERCENT} is {@code small_change} even when confidence is also low; then confidence
+     * under {@link #RISK_MEDIUM_AT}; then a price that rounds back to the current value; then the
+     * top {@link #MAX_PROPOSALS} survivors are {@code kept} and the rest {@code cut_by_top12}.
+     */
+    static List<Diagnosis> classify(
+            List<ProposalDocument.CatalogPrice> catalog, Map<String, ScoreAnswer> answers) {
+        if (answers == null) {
+            throw new IllegalArgumentException("answers");
+        }
+        Map<String, ProposalDocument.CatalogPrice> byId = new LinkedHashMap<>();
+        if (catalog != null) {
+            for (ProposalDocument.CatalogPrice item : catalog) {
+                if (item != null
+                        && item.targetId() != null
+                        && !item.targetId().isBlank()
+                        && item.price() > 0
+                        && Double.isFinite(item.price())) {
+                    byId.putIfAbsent(item.targetId(), item);
+                }
+            }
+        }
+        List<Diagnosis> rows = new ArrayList<>();
+        List<Integer> pending = new ArrayList<>();
+        for (Map.Entry<String, ProposalDocument.CatalogPrice> entry : byId.entrySet()) {
+            ScoreAnswer answer = answers.get(entry.getKey());
+            if (answer == null) {
+                throw new IllegalArgumentException("missing answer " + entry.getKey());
+            }
+            if (answer.probabilities() == null || answer.probabilities().length != LEVELS) {
+                throw new IllegalArgumentException("levels " + entry.getKey());
+            }
+            double percent = percentFromScore(answer.score());
+            double confidence = scoreConfidence(answer.probabilities());
+            String hold;
+            if (Math.abs(percent) < HOLD_ABS_PERCENT) {
+                hold = "small_change";
+            } else if (riskFor(confidence) == null) {
+                hold = "low_confidence";
+            } else if (priceAfter(entry.getValue().price(), percent) == null) {
+                hold = "rounded_noop";
+            } else {
+                hold = null;
+            }
+            rows.add(
+                    new Diagnosis(
+                            entry.getKey(),
+                            entry.getValue().price(),
+                            answer.score(),
+                            Arrays.copyOf(answer.probabilities(), LEVELS),
+                            confidence,
+                            percent,
+                            hold));
+            if (hold == null) {
+                pending.add(rows.size() - 1);
+            }
+        }
+        pending.sort(
+                Comparator.comparingDouble((Integer i) -> Math.abs(rows.get(i).percent()))
+                        .reversed()
+                        .thenComparing(
+                                Comparator.comparingDouble((Integer i) -> rows.get(i).confidence())
+                                        .reversed())
+                        .thenComparing(i -> rows.get(i).id()));
+        for (int n = 0; n < pending.size(); n++) {
+            int idx = pending.get(n);
+            Diagnosis row = rows.get(idx);
+            String hold = n < MAX_PROPOSALS ? "kept" : "cut_by_top12";
+            rows.set(
+                    idx,
+                    new Diagnosis(
+                            row.id(),
+                            row.price(),
+                            row.score(),
+                            row.probabilities(),
+                            row.confidence(),
+                            row.percent(),
+                            hold));
+        }
+        return List.copyOf(rows);
     }
 
     /**

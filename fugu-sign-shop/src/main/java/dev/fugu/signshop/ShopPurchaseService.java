@@ -132,7 +132,13 @@ public final class ShopPurchaseService {
                                                 plugin,
                                                 () ->
                                                         afterSellHold(
-                                                                buyer, shop, currency, ctx, result, error)));
+                                                                buyer,
+                                                                shop,
+                                                                currency,
+                                                                ctx,
+                                                                price,
+                                                                result,
+                                                                error)));
     }
 
     private void afterSellHold(
@@ -140,6 +146,7 @@ public final class ShopPurchaseService {
             ShopRecord shop,
             CurrencyService currency,
             ControlContext ctx,
+            long amountMinor,
             CurrencyService.PostingResult result,
             Throwable error) {
         try {
@@ -189,6 +196,8 @@ public final class ShopPurchaseService {
                     holdId,
                     buyer,
                     shop,
+                    "buy",
+                    amountMinor,
                     "購入完了: " + ItemNames.japanese(template) + " ×1");
         } finally {
             inFlight.remove(buyer.getUniqueId());
@@ -248,7 +257,13 @@ public final class ShopPurchaseService {
                                                 plugin,
                                                 () ->
                                                         afterBuyHold(
-                                                                seller, shop, currency, ctx, result, error)));
+                                                                seller,
+                                                                shop,
+                                                                currency,
+                                                                ctx,
+                                                                price,
+                                                                result,
+                                                                error)));
     }
 
     private void afterBuyHold(
@@ -256,6 +271,7 @@ public final class ShopPurchaseService {
             ShopRecord shop,
             CurrencyService currency,
             ControlContext ctx,
+            long amountMinor,
             CurrencyService.PostingResult result,
             Throwable error) {
         try {
@@ -308,6 +324,8 @@ public final class ShopPurchaseService {
                     holdId,
                     seller,
                     shop,
+                    "sell",
+                    amountMinor,
                     "買取完了: " + ItemNames.japanese(template) + " ×1");
         } finally {
             inFlight.remove(seller.getUniqueId());
@@ -320,6 +338,8 @@ public final class ShopPurchaseService {
             OperationId holdId,
             Player player,
             ShopRecord shop,
+            String direction,
+            long amountMinor,
             String okMessage) {
         String capKey = "s6f-cap-" + holdId.value();
         currency
@@ -330,9 +350,18 @@ public final class ShopPurchaseService {
                                         .runTask(
                                                 plugin,
                                                 () -> {
-                                                    if (capErr != null
-                                                            || cap == null
-                                                            || cap.errorCode() != FuguErrorCode.OK) {
+                                                    boolean captureOk =
+                                                            capErr == null
+                                                                    && cap != null
+                                                                    && cap.errorCode() == FuguErrorCode.OK;
+                                                    Optional<SignTradeLogDecision.Row> logged =
+                                                            SignTradeLogDecision.afterCapture(
+                                                                    captureOk,
+                                                                    direction,
+                                                                    ShopPricing.targetId(shop.template()),
+                                                                    1,
+                                                                    amountMinor);
+                                                    if (!captureOk) {
                                                         plugin.getLogger()
                                                                 .warning(
                                                                         "capture failed hold="
@@ -350,6 +379,7 @@ public final class ShopPurchaseService {
                                                         player.sendMessage(okMessage);
                                                     }
                                                     repaintSign(shop);
+                                                    logged.ifPresent(row -> ItemTradeLogHook.record(plugin, row));
                                                 }));
     }
 

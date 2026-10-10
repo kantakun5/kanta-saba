@@ -1,6 +1,7 @@
 package dev.fugu.proposal.worker;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -161,6 +162,66 @@ class JevAssemblyTest {
         assertTrue(jev.warnings().contains("jev-1.13.0"));
         ProposalVerifier.Result verified = new ProposalVerifier(SECRET, DEPLOY).verify(jev, 1_700_000_000L);
         assertTrue(verified.ok(), verified.code() + " " + verified.detail());
+    }
+
+    @Test
+    void classifyUsesTheSameHoldOrderAsAssemble() {
+        double[] torn = new double[JevAssembly.LEVELS];
+        torn[0] = 0.4;
+        torn[6] = 0.6;
+        List<ProposalDocument.CatalogPrice> catalog = new ArrayList<>();
+        Map<String, JevAssembly.ScoreAnswer> answers = new LinkedHashMap<>();
+        catalog.add(item("minecraft:quiet", 100));
+        answers.put("minecraft:quiet", new JevAssembly.ScoreAnswer(3.2, torn));
+        catalog.add(item("minecraft:unsure", 100));
+        answers.put("minecraft:unsure", new JevAssembly.ScoreAnswer(6, torn));
+        catalog.add(item("minecraft:dirt", 0.2));
+        answers.put("minecraft:dirt", answerForPercent(1.0));
+        catalog.add(item("minecraft:diamond", 100));
+        answers.put("minecraft:diamond", answerForPercent(2.0));
+
+        List<JevAssembly.Diagnosis> rows = JevAssembly.classify(catalog, answers);
+        assertEquals("small_change", hold(rows, "minecraft:quiet"));
+        assertEquals(0.0, row(rows, "minecraft:quiet").confidence(), 1e-12);
+        assertEquals(7, row(rows, "minecraft:quiet").probabilities().length);
+        assertEquals("low_confidence", hold(rows, "minecraft:unsure"));
+        assertEquals("rounded_noop", hold(rows, "minecraft:dirt"));
+        assertEquals("kept", hold(rows, "minecraft:diamond"));
+
+        List<ProposalDocument.CatalogPrice> many = new ArrayList<>();
+        Map<String, JevAssembly.ScoreAnswer> manyAnswers = new LinkedHashMap<>();
+        for (int n = 0; n < 13; n++) {
+            String id = String.format("minecraft:item_%02d", n);
+            many.add(item(id, 100));
+            manyAnswers.put(id, answerForPercent(0.5 + n * 0.1));
+        }
+        List<JevAssembly.Diagnosis> capped = JevAssembly.classify(many, manyAnswers);
+        ProposalDocument doc = assemble(many, manyAnswers);
+        assertEquals("cut_by_top12", hold(capped, "minecraft:item_00"));
+        for (ProposalDocument.PriceProposal proposal : doc.proposals()) {
+            assertEquals("kept", hold(capped, proposal.targetId()));
+        }
+        String json =
+                EconomyProposalWorkerMain.diagnosisJson(
+                        "jev-1.13.0", 10, 2, "src \"x\"", "v2", 1, capped);
+        assertTrue(json.contains("\"cut_by_top12\": 1"));
+        assertTrue(json.contains("\"kept\": 12"));
+        assertTrue(json.contains("src \\\"x\\\""));
+        assertFalse(json.contains("apiKey"));
+        assertFalse(json.contains("Bearer"));
+    }
+
+    private static String hold(List<JevAssembly.Diagnosis> rows, String id) {
+        return row(rows, id).hold();
+    }
+
+    private static JevAssembly.Diagnosis row(List<JevAssembly.Diagnosis> rows, String id) {
+        for (JevAssembly.Diagnosis row : rows) {
+            if (id.equals(row.id())) {
+                return row;
+            }
+        }
+        throw new AssertionError(id);
     }
 
     private static ProposalDocument assemble(

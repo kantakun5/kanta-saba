@@ -471,6 +471,8 @@ K2.6を使う場合はschemaを単純化し、同じ決定論的validatorを必�
 
 **2026-10-10 Jev に変更（B-058）。** 上の Kimi 文は消さない。経済 worker のモデルは `kimi-k2.7-code` ではなく TypeSafe AI System One の `jev-1.13.0`（`jev-latest` は使わない）。`POST https://api.typesafe.ai/v1/systemone`。Score は -3〜+3 の自由数値ではなく 2〜10 段階の rubric なので、7 段階を -3%〜+3% に線形対応する。確信度は公式 Score 式。`|変化| < 0.25%` は据え置き、確信度 0.75 以上は risk `low`、0.45 以上は `medium`、未満は提案に入れない。最大 12 品目。失敗時は計算式（`warnings` に `jev-fallback-heuristic`）。キーは `TYPESAFE_API_KEY` または `ai-worker\typesafe-api-key.txt`。入力 $0.042 / 100 万トークン、出力無料。Discord 要約の Kimi 方針は変えない。
 
+**2026-10-10 匿名集計 v3（B-059）。** v2 だけでは Jev が品目を区別できず全部据え置きになった。Core に `item_trade_log`（`target_id`, `channel` = `server_shop` / `sign_shop` / `villager`, `direction` = `buy` / `sell`, `quantity`, `amount_minor`, `created_at_utc`。**プレイヤー列なし**）を足し、お金の動きが確定した取引だけを書く（返金・確定失敗は書かない。村人のアイテム交換は金額 0 の `buy`）。集計 v3 は v2 の項目をそのまま残し、`itemFlows`（品目ごとの直近 7 日の `buyQty` / `sellQty` / `buyMinor` / `sellMinor` / `trades`、カタログ全品目、0 も出す）を足す。worker は `itemFlows` を共有 `state` に入れず、各品目の質問の `instructions` に入れる（v2 なら以前の質問のまま）。
+
 ### 送信するdata
 
 日次/週次の匿名化aggregate:

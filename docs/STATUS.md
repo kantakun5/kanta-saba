@@ -44,9 +44,11 @@ S0〜S10 の縦スライスは閉じた。フル D-022 は後回しのまま。8
 
 **B-058:** [B-058-JEV-PRICE.md](batches/B-058-JEV-PRICE.md) **CLOSED（2026-10-10）** — 経済 worker の AI を Kimi から TypeSafe `jev-1.13.0` へ。検証ライブ `ai-price` PASS（`blaze_rod` 40.0→40.8、2 回目クールダウン）。本物 1 回は検証通過・全部据え置き。本番未変更。
 
-**いまの実装バッチ:** なし。
+**B-059:** [B-059-JEV-ITEM-SIGNALS.md](batches/B-059-JEV-ITEM-SIGNALS.md) **CLOSED（2026-10-10）** — 品目別の売買記録 `item_trade_log`（プレイヤー列なし）と集計 v3 の `itemFlows`。ライブ `item-flows` 2 連続 PASS。本物の Jev は bot が売った骨だけ −0.41%。本番未変更。
 
-進め方（2026-10-10〜）: 計画と判定は親エージェント、実装は Grok 4.7、デザインは Haiku 5.5、読み取り・雑用は Composer 2.5 のサブエージェント。テストは人ではなくエージェントが回す。見た目（アニメ・T ポーズ・パーティクル）だけ人の目視が残る。
+**いまの実装バッチ:** [B-060-JEV-HOLDINGS.md](batches/B-060-JEV-HOLDINGS.md) **実装中**— 手持ち・エンダー・シュルカー・バッグ・ワールドのチェスト類（チャンク単位）の保有量を集計 v4 に。4 レーン並列。
+
+進め方（2026-10-10〜）: 計画と判定は親エージェント、実装は Grok 4.7、デザインは Haiku 5.5、読み取り・雑用は Composer 2.5 のサブエージェント。テストは人ではなくエージェントが回す。見た目（アニメ・T ポーズ・パーティクル）だけ人の目視が残る。触るモジュールが重ならなければ実装は並列（計画書も複数「実装中」可）。ステージ・ライブ・コミットは親が順番に。
 
 **SITE-KNT5-AUTH-SHAPE:** [SITE-KNT5-AUTH-SHAPE.md](batches/SITE-KNT5-AUTH-SHAPE.md) **CLOSED（2026-09-07）** — 署名セッション、httponly、`/api/users/me`。クエリ `discord_id` を信じない。
 

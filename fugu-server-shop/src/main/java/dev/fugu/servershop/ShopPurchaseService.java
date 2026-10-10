@@ -420,9 +420,13 @@ public final class ShopPurchaseService {
             CurrencyService.PostingResult result,
             Throwable error) {
         try {
-            if (error != null || result == null || result.errorCode() != FuguErrorCode.OK) {
+            boolean chargeOk = error == null && result != null && result.errorCode() == FuguErrorCode.OK;
+            boolean online = player.isOnline();
+            Optional<ShopTradeLogDecision.Row> logged =
+                    ShopTradeLogDecision.buy(chargeOk, online, material.getKey().toString(), qty, total);
+            if (!chargeOk) {
                 FuguErrorCode code = result == null ? FuguErrorCode.INTERNAL : result.errorCode();
-                if (player.isOnline()) {
+                if (online) {
                     if (code == FuguErrorCode.VALIDATION_FAILED) {
                         player.sendMessage(Component.text("残高が足りません", NamedTextColor.RED));
                     } else {
@@ -431,7 +435,7 @@ public final class ShopPurchaseService {
                 }
                 return;
             }
-            if (!player.isOnline()) {
+            if (!online) {
                 plugin.getLogger().warning("server shop buy committed but player offline — refund uuid=" + player.getUniqueId());
                 Optional<Active> eco = economy();
                 eco.ifPresent(
@@ -459,6 +463,7 @@ public final class ShopPurchaseService {
                             .append(Component.text(" ×" + qty + "  −" + pricing.formatMinor(total) + " ふぐコイン")));
             player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.6f, 1.2f);
             gui.refresh(player, holder);
+            logged.ifPresent(row -> ItemTradeLogHook.record(plugin, row));
         } finally {
             inFlight.remove(player.getUniqueId());
         }
@@ -528,7 +533,10 @@ public final class ShopPurchaseService {
             CurrencyService.PostingResult result,
             Throwable error) {
         try {
-            if (error != null || result == null || result.errorCode() != FuguErrorCode.OK) {
+            boolean rewardOk = error == null && result != null && result.errorCode() == FuguErrorCode.OK;
+            Optional<ShopTradeLogDecision.Row> logged =
+                    ShopTradeLogDecision.sell(rewardOk, restore.getType().getKey().toString(), qty, total);
+            if (!rewardOk) {
                 if (player.isOnline()) {
                     InventoryFit.restoreToSlot(player.getInventory(), slot, restore);
                     player.sendMessage(Component.text("売却に失敗したので返却しました", NamedTextColor.RED));
@@ -544,6 +552,7 @@ public final class ShopPurchaseService {
             }
             if (BagSoftDep.isBag(restore)) {
                 BagSoftDep.retireIfEmpty(restore);
+                logged = Optional.empty();
             }
             if (player.isOnline()) {
                 Component line =
@@ -567,6 +576,7 @@ public final class ShopPurchaseService {
                 player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_YES, 0.7f, 1.1f);
                 gui.refresh(player, holder);
             }
+            logged.ifPresent(row -> ItemTradeLogHook.record(plugin, row));
         } finally {
             inFlight.remove(player.getUniqueId());
         }

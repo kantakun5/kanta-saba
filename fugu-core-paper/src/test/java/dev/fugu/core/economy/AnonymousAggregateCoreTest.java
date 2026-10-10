@@ -77,7 +77,15 @@ final class AnonymousAggregateCoreTest {
             assertTrue(snap.sinkVolumeMinor() >= 200L, "burn=" + snap.sinkVolumeMinor());
             assertTrue(snap.catalog().size() >= 20);
             assertTrue(snap.toJson().contains("\"catalog\":["));
-            assertEquals(2, snap.schemaVersion());
+            assertEquals(3, snap.schemaVersion());
+            assertEquals(AnonymousAggregateSnapshot.SCHEMA_VERSION, snap.schemaVersion());
+            assertEquals(snap.catalog().size(), snap.itemFlows().size());
+            assertTrue(snap.itemFlows().stream().allMatch(f -> f.trades() == 0));
+            String json = snap.toJson();
+            assertTrue(json.contains("\"schemaVersion\":3"));
+            assertTrue(json.indexOf("\"catalog\":") < json.indexOf("\"holdVolumeByReason\":"));
+            assertTrue(json.indexOf("\"holdVolumeByReason\":") < json.indexOf("\"operationCountByStatus\":"));
+            assertTrue(json.indexOf("\"operationCountByStatus\":") < json.indexOf("\"itemFlows\":"));
         }
     }
 

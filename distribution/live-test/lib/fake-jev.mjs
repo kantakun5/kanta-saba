@@ -1,4 +1,6 @@
+import fs from "node:fs";
 import http from "node:http";
+import path from "node:path";
 
 const LEVELS = [
   "Cut the price by 3 percent",
@@ -53,11 +55,33 @@ function send(res, status, obj) {
 /**
  * Fake TypeSafe System One. One catalog id (default minecraft:diamond) scores +2%.
  * Every other id scores 0%. POST /control {"item":"minecraft:emerald"} changes the mover.
+ * GET /last-request returns the last /v1/systemone body. If FUGU_FAKE_JEV_REQUEST_FILE
+ * is set, that body is also written there. The Authorization header is not stored.
  */
 export function startFakeJev(port) {
   let moveItem = "minecraft:diamond";
+  let lastRequestBody = "";
+
+  function rememberRequest(raw) {
+    lastRequestBody = raw;
+    const requestFile = process.env.FUGU_FAKE_JEV_REQUEST_FILE;
+    if (!requestFile) return;
+    fs.mkdirSync(path.dirname(requestFile), { recursive: true });
+    fs.writeFileSync(requestFile, raw, "utf8");
+  }
+
   const server = http.createServer(async (req, res) => {
     try {
+      const pathname = (req.url || "").split("?")[0];
+      if (req.method === "GET" && pathname === "/last-request") {
+        if (!lastRequestBody) {
+          send(res, 404, { error: "no request yet" });
+          return;
+        }
+        res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(lastRequestBody);
+        return;
+      }
       if (req.method === "POST" && req.url === "/control") {
         const raw = await readBody(req);
         const body = raw ? JSON.parse(raw) : {};
@@ -74,6 +98,7 @@ export function startFakeJev(port) {
           return;
         }
         const raw = await readBody(req);
+        rememberRequest(raw);
         const body = JSON.parse(raw);
         if (body.model !== "jev-1.13.0" || !body.questions || typeof body.questions !== "object") {
           send(res, 422, { error: "bad request" });
