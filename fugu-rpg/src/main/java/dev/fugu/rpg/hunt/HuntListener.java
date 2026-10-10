@@ -29,6 +29,9 @@ public final class HuntListener implements Listener {
             return;
         }
         event.setCancelled(true);
+        if (event.getEntity() instanceof Player player) {
+            hunt.debug("melee player=" + player.getName() + " cancelled=true");
+        }
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)

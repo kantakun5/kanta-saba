@@ -22,7 +22,12 @@ if (fs.existsSync(evidencePath)) {
 }
 doc.harness = harness;
 if (!harness.keepServer) {
-  if (!harness.propertiesByteMatch || !harness.opsJsonMatch || !harness.viaJarsRemoved) {
+  if (
+    !harness.propertiesByteMatch ||
+    !harness.opsJsonMatch ||
+    !harness.viaJarsRemoved ||
+    harness.configByteMatch === false
+  ) {
     doc.pass = false;
   }
 }

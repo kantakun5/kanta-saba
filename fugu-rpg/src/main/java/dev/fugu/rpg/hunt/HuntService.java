@@ -550,6 +550,10 @@ public final class HuntService {
         return entity != null && entity.getScoreboardTags().contains(HuntSpawner.BOSS_TAG);
     }
 
+    void debug(String message) {
+        HuntDebug.line(plugin, message);
+    }
+
     public void tickScheduleClock() {
         if (!plugin.getConfig().getBoolean("hunt.scheduled-enabled", true)) {
             return;

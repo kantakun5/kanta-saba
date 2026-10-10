@@ -41,7 +41,6 @@ const bots = createBots({
 const log = openLog(env("FUGU_LOG"), process.env.FUGU_LOG_OFFSET || "0");
 const evidencePath = env("FUGU_EVIDENCE");
 const keepServer = process.env.FUGU_KEEP_SERVER === "1";
-const budgetMs = scenarioName === "smoke" ? 5 * 60 * 1000 : 5 * 60 * 1000;
 
 async function step(name, fn, timeoutMs = 45_000) {
   const t0 = Date.now();
@@ -93,6 +92,8 @@ try {
   await rcon.connect();
   const scenarioPath = path.join(here, "scenarios", `${scenarioName}.mjs`);
   const mod = await import(pathToFileURL(scenarioPath).href);
+  const budgetMs =
+    Number.isFinite(mod.budgetMs) && mod.budgetMs > 0 ? mod.budgetMs : 5 * 60 * 1000;
   let budgetTimer;
   const scenarioPromise = mod.run(ctx);
   scenarioPromise.catch(() => {});

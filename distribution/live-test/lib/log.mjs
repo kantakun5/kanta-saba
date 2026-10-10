@@ -61,19 +61,41 @@ export function openLog(file, startOffset) {
     };
   }
 
+  function textSince(index) {
+    ensure();
+    const from = Number(index);
+    if (!Number.isFinite(from) || from <= 0) return text;
+    return text.slice(from);
+  }
+
+  function length() {
+    ensure();
+    return text.length;
+  }
+
   async function waitFor(regex, timeoutMs) {
+    const found = await waitForSince(regex, timeoutMs, 0, 200);
+    return found.text;
+  }
+
+  async function waitForSince(regex, timeoutMs, fromIndex = 0, pollMs = 50) {
     const pattern = regex instanceof RegExp ? regex : new RegExp(regex);
     const started = Date.now();
+    const from = Number.isFinite(Number(fromIndex)) && Number(fromIndex) > 0 ? Number(fromIndex) : 0;
+    const poll = Number.isFinite(Number(pollMs)) && Number(pollMs) >= 20 ? Number(pollMs) : 50;
     while (Date.now() - started < timeoutMs) {
       ensure();
-      const match = text.match(pattern);
-      if (match) return match[0];
-      await new Promise((resolve) => setTimeout(resolve, 200));
+      const slice = text.slice(from);
+      const match = slice.match(pattern);
+      if (match) {
+        return { text: match[0], end: from + match.index + match[0].length };
+      }
+      await new Promise((resolve) => setTimeout(resolve, poll));
     }
     throw new Error(`log timeout waiting for ${pattern}`);
   }
 
   function close() {}
 
-  return { waitFor, scanErrors, close, ensure };
+  return { waitFor, waitForSince, textSince, length, scanErrors, close, ensure };
 }

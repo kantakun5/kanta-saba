@@ -16,6 +16,8 @@ reach:
 # I-065 協力ハント。D-034 の本仕様は min-players: 3。少人数のうちは 1。
 hunt:
   enabled: true
+  # Observation only. true writes info lines. Combat ignores this. Default off.
+  debug-log: false
   min-players: 1
   currency-id: fugu_coin
   currency-scale: 2

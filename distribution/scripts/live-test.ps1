@@ -46,6 +46,7 @@ $script:BackupDir = $null
 $script:EvidencePath = $null
 $script:NodeCode = $null
 $script:PluginsDir = $null
+$script:ConfigItems = @()
 
 function Json-String([string]$Value) {
   if ($null -eq $Value) { $Value = "" }
@@ -260,6 +261,12 @@ function Write-LiveMarker {
     if ($jar) { $viaParts += (Json-String $jar) }
   }
   $viaJson = "[" + ($viaParts -join ",") + "]"
+  $configParts = @()
+  foreach ($item in @($script:ConfigItems)) {
+    if (-not $item) { continue }
+    $configParts += ("{""target"":" + (Json-String $item.Target) + ",""backup"":" + (Json-String $item.Backup) + ",""sha256"":" + (Json-String $item.Sha) + "}")
+  }
+  $configJson = "[" + ($configParts -join ",") + "]"
   $json = @"
 {
   "version": 1,
@@ -275,7 +282,8 @@ function Write-LiveMarker {
   "rconPassword": $(Json-String $script:RconPassword),
   "serverPort": $($script:ServerPort),
   "lockPath": $(Json-String $script:LockPath),
-  "viaJars": $viaJson
+  "viaJars": $viaJson,
+  "configBackups": $configJson
 }
 "@
   Write-Utf8 $script:MarkerPath $json
@@ -378,6 +386,24 @@ function Restore-FromMarker([string]$MarkerFile) {
   }
   if ($marker.opsSha256 -and $opsHash -ne [string]$marker.opsSha256) {
     throw "previous restore did not return ops.json to $([string]$marker.opsSha256) (now $opsHash)"
+  }
+  if ($marker.configBackups) {
+    foreach ($item in @($marker.configBackups)) {
+      $configTarget = [string]$item.target
+      $configBackup = [string]$item.backup
+      if (-not $configTarget -or -not $configBackup) { continue }
+      Assert-NotProduction $configTarget
+      if (-not (Test-Path -LiteralPath $configBackup)) {
+        throw "previous live-test config backup is missing: $configBackup"
+      }
+      Copy-Item -LiteralPath $configBackup -Destination $configTarget -Force
+      $configHash = Get-Sha256 $configTarget
+      $configExpected = [string]$item.sha256
+      if ($configExpected -and $configHash -ne $configExpected) {
+        throw "previous restore did not return $configTarget to $configExpected (now $configHash)"
+      }
+      Write-Host "RESTORE config $configTarget sha256=$configHash"
+    }
   }
 
   $backupDir = Split-Path -Parent ([string]$marker.propertiesBackup)
@@ -509,7 +535,7 @@ function Wait-PaperReady($Proc, [string]$Latest, [string]$Stdout, [long]$LenBefo
   throw "timed out waiting for Paper Done ("
 }
 
-function Merge-HarnessResult([bool]$PropsMatch, [bool]$OpsMatch, [bool]$ViaGone, [string]$PropsAfter, [string]$OpsAfter) {
+function Merge-HarnessResult([bool]$PropsMatch, [bool]$OpsMatch, [bool]$ViaGone, [string]$PropsAfter, [string]$OpsAfter, [bool]$ConfigMatch) {
   if (-not $script:EvidencePath) { return }
   $harness = @{
     scenario = $Scenario
@@ -525,6 +551,7 @@ function Merge-HarnessResult([bool]$PropsMatch, [bool]$OpsMatch, [bool]$ViaGone,
     opsSha256After = $OpsAfter
     opsJsonMatch = $OpsMatch
     viaJarsRemoved = $ViaGone
+    configByteMatch = $ConfigMatch
   }
   $temp = Join-Path $env:TEMP ("fugu-harness-" + [guid]::NewGuid().ToString("n") + ".json")
   $json = $harness | ConvertTo-Json -Depth 5 -Compress
@@ -537,12 +564,67 @@ function Merge-HarnessResult([bool]$PropsMatch, [bool]$OpsMatch, [bool]$ViaGone,
   }
 }
 
+function Get-ScenarioConfigSwaps {
+  $raw = & node (Join-Path $LiveRoot "lib\config-swap.mjs") read $Scenario
+  if ($LASTEXITCODE -ne 0) { throw "config swap read failed exit=$LASTEXITCODE" }
+  $text = (@($raw) -join "`n").Trim()
+  if (-not $text -or $text -eq "[]") { return @() }
+  return @($text | ConvertFrom-Json)
+}
+
+function Backup-ScenarioConfigs {
+  $script:ConfigItems = @()
+  $swaps = @(Get-ScenarioConfigSwaps)
+  $index = 0
+  foreach ($swap in $swaps) {
+    if (-not $swap) { continue }
+    $rel = [string]$swap.target
+    if ($rel -match "\.\." -or $rel -match "コピー" -or [System.IO.Path]::IsPathRooted($rel)) {
+      throw "REFUSAL: bad config swap target $rel"
+    }
+    $target = Join-Path $script:TargetFull $rel
+    Assert-NotProduction $target
+    if (-not (Test-Path -LiteralPath $target)) { throw "config swap target missing: $target" }
+    $overlay = Join-Path $LiveRoot ([string]$swap.overlay)
+    if (-not (Test-Path -LiteralPath $overlay)) { throw "config swap overlay missing: $overlay" }
+    $sha = Get-Sha256 $target
+    $backup = Join-Path $script:BackupDir ("config-" + $index + "-" + (Split-Path -Leaf $target))
+    Copy-Item -LiteralPath $target -Destination $backup -Force
+    if ((Get-Sha256 $backup) -ne $sha) { throw "config backup hash mismatch: $target" }
+    $script:ConfigItems += [pscustomobject]@{ Target = $target; Backup = $backup; Sha = $sha; Overlay = $overlay }
+    $index++
+  }
+}
+
+function Enable-ScenarioConfigs {
+  foreach ($item in @($script:ConfigItems)) {
+    if (-not $item) { continue }
+    & node (Join-Path $LiveRoot "lib\config-swap.mjs") apply $item.Target $item.Overlay
+    if ($LASTEXITCODE -ne 0) { throw "config overlay apply failed for $($item.Target)" }
+    Write-Host "TEMP config $($item.Target)"
+  }
+}
+
+function Restore-ScenarioConfigs {
+  $ok = $true
+  foreach ($item in @($script:ConfigItems)) {
+    if (-not $item -or -not $item.Backup -or -not $item.Target) { continue }
+    Copy-Item -LiteralPath $item.Backup -Destination $item.Target -Force
+    $after = Get-Sha256 $item.Target
+    $match = ($after -eq $item.Sha)
+    Write-Host "config $($item.Target) sha256 before=$($item.Sha) after=$after match=$match"
+    if (-not $match) { $ok = $false }
+  }
+  return $ok
+}
+
 function Invoke-Cleanup {
   $propsAfter = ""
   $opsAfter = ""
   $propsMatch = $false
   $opsMatch = $false
   $viaGone = $false
+  $configMatch = $false
   try {
     try {
       if ($script:PaperProc) {
@@ -582,8 +664,9 @@ function Invoke-Cleanup {
     Write-Host "properties sha256 before=$($script:ExpectedPropsHash) after=$propsAfter match=$propsMatch"
     Write-Host "ops sha256 before=$($script:ExpectedOpsHash) after=$opsAfter match=$opsMatch"
     Write-Host "via jars removed=$viaGone"
-    if (-not $propsMatch -or -not $opsMatch -or -not $viaGone) {
-      throw "restore verification failed props=$propsMatch ops=$opsMatch via=$viaGone"
+    $configMatch = Restore-ScenarioConfigs
+    if (-not $propsMatch -or -not $opsMatch -or -not $viaGone -or -not $configMatch) {
+      throw "restore verification failed props=$propsMatch ops=$opsMatch via=$viaGone config=$configMatch"
     }
     if ($script:BackupDir -and (Test-Path -LiteralPath $script:BackupDir)) {
       Remove-Item -LiteralPath $script:BackupDir -Recurse -Force
@@ -593,7 +676,7 @@ function Invoke-Cleanup {
     }
   } finally {
     try {
-      Merge-HarnessResult -PropsMatch $propsMatch -OpsMatch $opsMatch -ViaGone $viaGone -PropsAfter $propsAfter -OpsAfter $opsAfter
+      Merge-HarnessResult -PropsMatch $propsMatch -OpsMatch $opsMatch -ViaGone $viaGone -PropsAfter $propsAfter -OpsAfter $opsAfter -ConfigMatch $configMatch
     } catch {
       Write-Host "WARN harness merge: $($_.Exception.Message)"
     }
@@ -695,6 +778,7 @@ try {
     throw "backup hash does not match server.properties"
   }
   $script:SessionActive = $true
+  Backup-ScenarioConfigs
 
   $script:PaperPid = 0
   $script:ViaJars = @()
@@ -716,6 +800,7 @@ try {
   if ((Get-ServerProp $check "enable-rcon") -ne "true") { throw "enable-rcon was not set to true" }
   Write-Host "TEMP properties bound to 127.0.0.1 offline-mode with rcon on port $($script:RconPort)"
 
+  Enable-ScenarioConfigs
   Install-ViaJars
   Write-LiveMarker
 
@@ -770,8 +855,12 @@ try {
   Write-Host "RUN scenario $Scenario"
   Push-Location $LiveRoot
   try {
-    & node .\run.mjs $Scenario 2>&1 | Tee-Object -FilePath $nodeLog
+    # Node writes failures to stderr. Stop + 2>&1 would kill the pipeline before evidence is written.
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    & node .\run.mjs $Scenario 2>&1 | ForEach-Object { if ($_ -is [System.Management.Automation.ErrorRecord]) { $_.ToString() } else { "$_" } } | Tee-Object -FilePath $nodeLog
     $script:NodeCode = $LASTEXITCODE
+    $ErrorActionPreference = $prevEap
   } finally {
     Pop-Location
     Remove-Item Env:\FUGU_RCON_PASSWORD -ErrorAction SilentlyContinue
@@ -780,10 +869,10 @@ try {
   if ($script:NodeCode -ne 0) { $script:ExitCode = 1 }
 
   if ($KeepServer) {
-    Write-Host "KEEP SERVER: not stopping Paper and not restoring server.properties or Via jars"
+    Write-Host "KEEP SERVER: not stopping Paper and not restoring server.properties, config.yml, or Via jars"
     $propsNow = Get-Sha256 $script:PropsFile
     $opsNow = Get-Sha256 $script:OpsFile
-    Merge-HarnessResult -PropsMatch $false -OpsMatch ($opsNow -eq $script:ExpectedOpsHash) -ViaGone $false -PropsAfter $propsNow -OpsAfter $opsNow
+    Merge-HarnessResult -PropsMatch $false -OpsMatch ($opsNow -eq $script:ExpectedOpsHash) -ViaGone $false -PropsAfter $propsNow -OpsAfter $opsNow -ConfigMatch $false
   }
 } catch {
   $msg = $_.Exception.Message

@@ -34,7 +34,9 @@ S0〜S10 の縦スライスは閉じた。フル D-022 は後回しのまま。8
 
 **T-LIVE-HARNESS:** [T-LIVE-HARNESS.md](batches/T-LIVE-HARNESS.md) **CLOSED（2026-10-10）** — 検証をエージェントが起動し、mineflayer ボットで smoke する基盤。手順 [ops/LIVE-TEST.md](ops/LIVE-TEST.md)。smoke 2 連続 PASS。本番は未変更。
 
-**いまの実装バッチ:** 次は T-HUNT-VERIFY（ハント未確認分をこの基盤で潰す）→ [B-056-AUCTION.md](batches/B-056-AUCTION.md)。
+**T-HUNT-VERIFY:** [T-HUNT-VERIFY.md](batches/T-HUNT-VERIFY.md) **CLOSED（2026-10-10）** — 検証ボットでハントの自動項目は PASS。目視 3 件は [ops/VISUAL-CHECKS.md](ops/VISUAL-CHECKS.md)。本番は未変更。
+
+**いまの実装バッチ:** 次は [B-056-AUCTION.md](batches/B-056-AUCTION.md)。
 
 進め方（2026-10-10〜）: 計画と判定は親エージェント、実装は Grok 4.7、読み取り・雑用は Composer 2.5 のサブエージェント。テストは人ではなくエージェントが回す。見た目（アニメ・T ポーズ・パーティクル）だけ人の目視が残る。
 
@@ -44,7 +46,7 @@ S0〜S10 の縦スライスは閉じた。フル D-022 は後回しのまま。8
 
 **SITE-KNT5-HTTP-SHAPE:** [SITE-KNT5-HTTP-SHAPE.md](batches/SITE-KNT5-HTTP-SHAPE.md) **CLOSED（2026-09-07）** — `api/routers.py` をパッケージへ切った。URL は同じ。
 
-残件: [HUNT-SKILL-REBUILD.md](batches/HUNT-SKILL-REBUILD.md) はコードまで。検証スモーク（囮／解毒／応急）は未チェック。本線にはしない。
+残件: ハントの自動確認は [T-HUNT-VERIFY](batches/T-HUNT-VERIFY.md) で閉じた。目視（チョガスの静止、のこ 2 振り、ニッキルムの予告）は [ops/VISUAL-CHECKS.md](ops/VISUAL-CHECKS.md)。本線にはしない。
 
 済んだ積み上げは下の「積み上げ」節。計画書の置き場は `docs/batches/`。
 

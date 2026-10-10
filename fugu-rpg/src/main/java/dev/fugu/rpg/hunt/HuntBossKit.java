@@ -4,6 +4,7 @@ import dev.fugu.rpg.jobskill.JobSkillType;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -56,6 +57,7 @@ public final class HuntBossKit {
     private final Map<UUID, Long> braceUntil = new ConcurrentHashMap<>();
     private final Map<UUID, Integer> clutch = new ConcurrentHashMap<>();
     private final List<HealZone> healZones = new ArrayList<>();
+    private String casting = "";
 
     public HuntBossKit(
             JavaPlugin plugin,
@@ -179,6 +181,7 @@ public final class HuntBossKit {
     private void startMove(LivingEntity boss, HuntMove move) {
         busy = true;
         freezeCast(boss, true);
+        casting = move.name().toLowerCase(Locale.ROOT);
         int gen = ++moveGen;
         Player focus = nearestPlayer(boss);
         boolean blink =
@@ -197,18 +200,21 @@ public final class HuntBossKit {
                         },
                         failsafe);
         if (blink) {
+            logStart(boss, casting, focus, true);
             blinkThen(boss, focus, move, gen);
             return;
         }
         if (focus != null) {
             HuntAim.face(boss, focus.getLocation());
         }
+        logStart(boss, casting, focus, false);
         beginArt(boss, move);
     }
 
     private void startChogath(LivingEntity boss, HuntChogathMove move) {
         busy = true;
         freezeCast(boss, true);
+        casting = move.name().toLowerCase(Locale.ROOT);
         int gen = ++moveGen;
         Player focus = nearestPlayer(boss);
         boolean blink =
@@ -227,12 +233,14 @@ public final class HuntBossKit {
                         },
                         failsafe);
         if (blink) {
+            logStart(boss, casting, focus, true);
             blinkThenChogath(boss, focus, move, gen);
             return;
         }
         if (focus != null) {
             HuntAim.face(boss, focus.getLocation());
         }
+        logStart(boss, casting, focus, false);
         beginChogath(boss, move);
     }
 
@@ -411,6 +419,9 @@ public final class HuntBossKit {
         LivingEntity boss = bossOrNull();
         if (boss != null) {
             freezeCast(boss, false);
+            HuntDebug.line(
+                    plugin,
+                    "ai kit=" + kind.id() + " move=" + (casting.isEmpty() ? "-" : casting) + " enabled=" + boss.hasAI());
         }
     }
 
@@ -592,6 +603,7 @@ public final class HuntBossKit {
                 dealt *= 0.55;
             }
             final double hit = dealt;
+            logImpact(p, origin, damage, dealt);
             HuntKitDamage.run(() -> p.damage(hit, source));
             if (launch && !braced(p)) {
                 Vector push = p.getLocation().toVector().subtract(origin.toVector()).setY(0);
@@ -632,6 +644,9 @@ public final class HuntBossKit {
             LivingEntity source = bossOrNull();
             for (Player p : nearby(living.getLocation(), 4)) {
             HuntKitDamage.run(() -> p.damage(4.0, source));
+                HuntDebug.line(
+                        plugin,
+                        "impact move=add-pop player=" + p.getName() + " raw=4.0 dealt=4.0 mod=none x=0 y=0 z=0");
                 HuntHud.flash(p, "眷属が巻き込まれた");
             }
             living.remove();
@@ -706,6 +721,7 @@ public final class HuntBossKit {
             return false;
         }
         HuntHud.flash(caster, "支援+  急所で直線を崩した");
+        HuntDebug.line(plugin, "cancel skill=miner kind=thrust count=" + n);
         warnNear(bossOrNull(), "ビーム崩れ", "突っ込み窓");
         moveGen++;
         releaseLock();
@@ -718,6 +734,7 @@ public final class HuntBossKit {
             return false;
         }
         HuntHud.flash(caster, "支援+  足元崩しで着地を崩した");
+        HuntDebug.line(plugin, "cancel skill=digger kind=landing count=" + n);
         warnNear(bossOrNull(), "瞬移崩れ", "突っ込み窓");
         moveGen++;
         releaseLock();
@@ -946,6 +963,84 @@ public final class HuntBossKit {
             }
         }
         return best;
+    }
+
+    private void logStart(LivingEntity boss, String move, Player focus, boolean blink) {
+        Location at = boss.getLocation();
+        double tx = 0;
+        double ty = 0;
+        double tz = 0;
+        double landx = 0;
+        double landy = 0;
+        double landz = 0;
+        if (focus != null) {
+            Location focusAt = focus.getLocation();
+            tx = focusAt.getX();
+            ty = focusAt.getY();
+            tz = focusAt.getZ();
+            if (blink) {
+                Location land = HuntAim.landing(at, focusAt);
+                landx = land.getX();
+                landy = land.getY();
+                landz = land.getZ();
+            }
+        }
+        String target = focus == null ? "-" : focus.getName();
+        HuntDebug.line(
+                plugin,
+                String.format(
+                        Locale.ROOT,
+                        "start kit=%s move=%s target=%s x=%.2f y=%.2f z=%.2f yaw=%.1f tx=%.2f ty=%.2f tz=%.2f blink=%s ai=%s landx=%.2f landy=%.2f landz=%.2f",
+                        kind.id(),
+                        move,
+                        target,
+                        at.getX(),
+                        at.getY(),
+                        at.getZ(),
+                        at.getYaw(),
+                        tx,
+                        ty,
+                        tz,
+                        blink,
+                        boss.hasAI(),
+                        landx,
+                        landy,
+                        landz));
+        HuntDebug.line(
+                plugin,
+                String.format(Locale.ROOT, "ai kit=%s move=%s enabled=%s", kind.id(), move, boss.hasAI()));
+    }
+
+    private void logImpact(Player player, Location origin, double raw, double dealt) {
+        String move = casting.isEmpty() ? "unknown" : casting;
+        HuntDebug.line(
+                plugin,
+                String.format(
+                        Locale.ROOT,
+                        "impact move=%s player=%s raw=%.4f dealt=%.4f mod=%s x=%.2f y=%.2f z=%.2f",
+                        move,
+                        player.getName(),
+                        raw,
+                        dealt,
+                        impactMod(raw, dealt, player),
+                        origin.getX(),
+                        origin.getY(),
+                        origin.getZ()));
+    }
+
+    /** Label only. Does not touch heal zones (those mutate when scanned). */
+    private String impactMod(double raw, double dealt, Player player) {
+        if (raw == 0.0d) {
+            return "none";
+        }
+        double ratio = dealt / raw;
+        if (Math.abs(ratio - 0.35d) < 0.02d) {
+            return "clutch";
+        }
+        if (Math.abs(ratio - 0.55d) < 0.02d) {
+            return braced(player) ? "brace" : "heal";
+        }
+        return "none";
     }
 
     private LivingEntity bossOrNull() {

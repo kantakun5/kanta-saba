@@ -59,7 +59,15 @@ export async function run(ctx) {
 
 `smoke` の OP 確認は `/hunt arena`（`here` は付けない）。OP には `/hunt arena here` が返り、アリーナ座標は変わらない。検証の `command-spam-threshold-seconds=10` のため、プレイヤーが打つコマンドのあいだは 11 秒空ける。
 
-`smoke` 全体の上限は 5 分。Paper の起動待ちはシナリオの外（最大 240 秒）。`Done (` は、今回の標準出力と、起動前より後ろに増えた `latest.log` だけを見る。
+`smoke` 全体の上限は 5 分。シナリオが `budgetMs` を export していれば、そのミリ秒が上限になる。Paper の起動待ちはシナリオの外（最大 240 秒）。`Done (` は、今回の標準出力と、起動前より後ろに増えた `latest.log` だけを見る。
+
+シナリオが `configSwaps` を export すると、起動前にそのファイルだけを退避して overlay を足し、終了時にバイト一致で戻す。`server.properties` と同じ後始末に入る。overlay は `section.field: value` の行だけを書き、他の行は残す。
+
+```javascript
+export const configSwaps = [
+  { target: "plugins/FuguRpg/config.yml", overlay: "overlays/hunt-debug.yml" },
+];
+```
 
 ## 後始末の保証
 

@@ -1,6 +1,6 @@
 # T — ハント未確認分をボットで潰す
 
-状態: **計画**（2026-10-10）。**[T-LIVE-HARNESS](T-LIVE-HARNESS.md) が CLOSED になってから着手**  
+状態: **CLOSED**（2026-10-10）。自動項目はライブテスト PASS。目視は [VISUAL-CHECKS](../ops/VISUAL-CHECKS.md)。  
 実装は **このファイルを渡したサブエージェント** で行う。  
 進捗正本: [STATUS.md](../STATUS.md) / 使い方: `docs/ops/LIVE-TEST.md`（T-LIVE-HARNESS で作る）
 
@@ -60,12 +60,12 @@
 
 ## 完了条件
 
-- [ ] `hunt.debug-log` が既定 false、false で 1 行も出ない（単体テスト）
-- [ ] 2 シナリオが PASS（evidence JSON あり）
-- [ ] 上表の自動項目がすべて PASS / FAIL / 未観測のどれかで記録
-- [ ] 実行後 `server.properties` と `FuguRpg/config.yml` が実行前とバイト一致
-- [ ] `docs/ops/VISUAL-CHECKS.md` がある
-- [ ] 本番未変更。プレイヤー DB 未コピー
+- [x] `hunt.debug-log` が既定 false、false で 1 行も出ない（単体テスト `HuntDebugTest`）
+- [x] 2 シナリオが PASS（evidence JSON あり）（ライブテスト 2026-10-10 `20261010-160445-hunt-skills.json`, `20261010-160823-hunt-skills.json`, `20261010-155129-hunt-nikillum.json`, `20261010-155404-hunt-nikillum.json`）
+- [x] 上表の自動項目がすべて PASS / FAIL / 未観測のどれかで記録（すべて PASS。目視 3 件は VISUAL-CHECKS）
+- [x] 実行後 `server.properties` と `FuguRpg/config.yml` が実行前とバイト一致（各実行の harness `propertiesByteMatch` / `configByteMatch` が true。検証 config は `30fdfd0f42d9ad4ead9afd7a116a917bd98b9cf4333b72d55062bb467d82c623`）
+- [x] `docs/ops/VISUAL-CHECKS.md` がある
+- [x] 本番未変更。プレイヤー DB 未コピー（本番 jar / config / hunt-state の SHA-256 は 2026-08-21 のまま）
 
 ## 実装チャットへの依頼文
 

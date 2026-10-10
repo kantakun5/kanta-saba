@@ -64,6 +64,9 @@ public final class HuntSpawner {
                                     prepZombie(z, health, 3.0, false, 1.0);
                                     z.addScoreboardTag(ADD_TAG);
                                     z.addScoreboardTag(ENCOUNTER_TAG);
+                                    HuntDebug.line(
+                                            plugin,
+                                            "add tags=" + ADD_TAG + "," + ENCOUNTER_TAG + " health=" + health);
                                 });
         add.customName(Component.text(stealth ? "潜伏眷属" : "ゾンビ眷属", NamedTextColor.DARK_GRAY));
         add.setCustomNameVisible(!stealth);

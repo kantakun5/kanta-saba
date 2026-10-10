@@ -1,0 +1,3 @@
+# Swapped onto plugins/FuguRpg/config.yml for the hunt scenarios only.
+# The harness restores the original file byte-for-byte afterwards.
+hunt.debug-log: true
