@@ -6,6 +6,7 @@ import dev.fugu.api.delivery.DeliveryService;
 import dev.fugu.api.entitlement.EntitlementService;
 import dev.fugu.api.entitlement.MailboxPendingQuery;
 import dev.fugu.api.operation.OperationService;
+import dev.fugu.companion.bridge.CompanionFovServices;
 import dev.fugu.contracts.control.ControlContext;
 import dev.fugu.contracts.error.FuguErrorCode;
 import dev.fugu.contracts.ids.AccountId;
@@ -216,6 +217,7 @@ public final class FuguCorePlugin extends JavaPlugin {
                                     clientContractId,
                                     deploymentId),
                             this);
+            CompanionFovServices.install(this);
 
             if (!economyActive) {
                 getLogger()
@@ -709,6 +711,7 @@ public final class FuguCorePlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        CompanionFovServices.uninstall(this);
         if (companionHudPublisher != null) {
             companionHudPublisher.stop();
             companionHudPublisher = null;

@@ -1,8 +1,12 @@
 package dev.fugu.companion.protocol;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.ByteBuffer;
 import java.util.List;
 import java.util.OptionalLong;
 import org.junit.jupiter.api.Test;
@@ -68,5 +72,55 @@ class ProtocolGoldenVectorTest {
         assertEquals(packet.currencyIdOrEmpty(), decoded.currencyIdOrEmpty());
         assertEquals(OptionalLong.of(-50L), decoded.deltaMinor());
         assertFalse(NoticeS2C.plain("info", "hi").deltaMinor().isPresent());
+    }
+
+    @Test
+    void fovS2cGoldenVector() {
+        FovS2C packet = new FovS2C(1.4d, 10, 900, 10);
+        byte[] encoded = packet.encode();
+        String hex = ProtocolCodecs.toHex(encoded);
+        assertEquals(
+                "46554755000600013ff66666666666660000000a000003840000000a",
+                hex);
+        assertEquals(packet, FovS2C.decode(ProtocolCodecs.fromHex(hex)));
+        assertEquals(1, ProtocolCodecs.PROTOCOL_VERSION);
+        assertThrows(IllegalArgumentException.class, () -> NoticeS2C.decode(encoded));
+        assertThrows(IllegalArgumentException.class, () -> StateS2C.decode(encoded));
+    }
+
+    @Test
+    void fovClampsOnEncodeAndDecodeAndReset() {
+        FovS2C clamped = new FovS2C(9.0d, 500, 20 * 600 + 5, -3);
+        assertEquals(1.4d, clamped.multiplier());
+        assertEquals(100, clamped.fadeInTicks());
+        assertEquals(20 * 600, clamped.holdTicks());
+        assertEquals(0, clamped.fadeOutTicks());
+        assertEquals(clamped, FovS2C.decode(clamped.encode()));
+
+        FovS2C fromWire = FovS2C.decode(raw(2.0d, 500, -1, 10_000));
+        assertEquals(1.4d, fromWire.multiplier());
+        assertEquals(100, fromWire.fadeInTicks());
+        assertEquals(0, fromWire.holdTicks());
+        assertEquals(100, fromWire.fadeOutTicks());
+        assertTrue(fromWire.reset());
+
+        assertEquals(1.0d, new FovS2C(Double.NaN, 0, 10, 0).multiplier());
+        assertTrue(new FovS2C(1.0d, 10, 100, 10).reset());
+        assertTrue(new FovS2C(1.4d, 10, 0, 10).reset());
+        assertFalse(new FovS2C(0.6d, 10, 900, 10).reset());
+        assertArrayEquals(new FovS2C(1.4d, 10, 900, 10).encode(), new FovS2C(2.0d, 10, 900, 10).encode());
+    }
+
+    private static byte[] raw(double multiplier, int fadeIn, int hold, int fadeOut) {
+        ByteBuffer buffer = ProtocolCodecs.allocate(64);
+        ProtocolCodecs.writeHeader(buffer, CompanionChannel.FOV_S2C);
+        buffer.putLong(Double.doubleToLongBits(multiplier));
+        buffer.putInt(fadeIn);
+        buffer.putInt(hold);
+        buffer.putInt(fadeOut);
+        buffer.flip();
+        byte[] out = new byte[buffer.remaining()];
+        buffer.get(out);
+        return out;
     }
 }

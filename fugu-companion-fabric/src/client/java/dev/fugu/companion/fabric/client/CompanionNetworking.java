@@ -1,6 +1,7 @@
 package dev.fugu.companion.fabric.client;
 
 import dev.fugu.companion.client.CompanionHudState;
+import dev.fugu.companion.protocol.FovS2C;
 import dev.fugu.companion.protocol.HelloC2S;
 import java.util.List;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -17,6 +18,7 @@ public final class CompanionNetworking {
     private static final Logger LOG = LoggerFactory.getLogger("fugu-companion");
     public static final Identifier STATE_CHANNEL = Identifier.fromNamespaceAndPath("fugu", "state_s2c");
     public static final Identifier NOTICE_CHANNEL = Identifier.fromNamespaceAndPath("fugu", "notice_s2c");
+    public static final Identifier FOV_CHANNEL = Identifier.fromNamespaceAndPath("fugu", "fov_s2c");
     public static final Identifier HELLO_CHANNEL = Identifier.fromNamespaceAndPath("fugu", "hello_c2s");
     private static int helloRetries;
 
@@ -25,6 +27,7 @@ public final class CompanionNetworking {
     public static void register() {
         PayloadTypeRegistry.clientboundPlay().register(StatePayload.TYPE, StatePayload.STREAM_CODEC);
         PayloadTypeRegistry.clientboundPlay().register(NoticePayload.TYPE, NoticePayload.STREAM_CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(FovPayload.TYPE, FovPayload.STREAM_CODEC);
         PayloadTypeRegistry.serverboundPlay().register(HelloPayload.TYPE, HelloPayload.STREAM_CODEC);
 
         ClientPlayNetworking.registerGlobalReceiver(
@@ -53,7 +56,25 @@ public final class CompanionNetworking {
                                             }
                                         }));
 
-        LOG.info("Companion HUD channels: {}, {}, {}", STATE_CHANNEL, NOTICE_CHANNEL, HELLO_CHANNEL);
+        ClientPlayNetworking.registerGlobalReceiver(
+                FovPayload.TYPE,
+                (payload, context) ->
+                        context.client()
+                                .execute(
+                                        () -> {
+                                            try {
+                                                FovEffect.onBytes(payload.data());
+                                            } catch (Exception ex) {
+                                                LOG.debug("companion fov decode failed", ex);
+                                            }
+                                        }));
+
+        LOG.info(
+                "Companion HUD channels: {}, {}, {}, {}",
+                STATE_CHANNEL,
+                NOTICE_CHANNEL,
+                FOV_CHANNEL,
+                HELLO_CHANNEL);
     }
 
     public static void onPlayJoin() {
@@ -71,7 +92,8 @@ public final class CompanionNetworking {
 
     public static void sendHello() {
         try {
-            HelloC2S hello = new HelloC2S(1, 1, "0.1.0", List.of("hud"), "cc-s0-s3-v1", 0L);
+            HelloC2S hello =
+                    new HelloC2S(1, 1, "0.1.0", List.of("hud", FovS2C.FEATURE), "cc-s0-s3-v1", 0L);
             ClientPlayNetworking.send(new HelloPayload(hello.encode()));
         } catch (Exception ex) {
             LOG.debug("companion hello send failed", ex);
@@ -101,6 +123,21 @@ public final class CompanionNetworking {
                 StreamCodec.of(
                         (buf, payload) -> buf.writeBytes(payload.data()),
                         buf -> new NoticePayload(readRemainder(buf)));
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    public record FovPayload(byte[] data) implements CustomPacketPayload {
+        public static final CustomPacketPayload.Type<FovPayload> TYPE =
+                new CustomPacketPayload.Type<>(FOV_CHANNEL);
+
+        public static final StreamCodec<FriendlyByteBuf, FovPayload> STREAM_CODEC =
+                StreamCodec.of(
+                        (buf, payload) -> buf.writeBytes(payload.data()),
+                        buf -> new FovPayload(readRemainder(buf)));
 
         @Override
         public Type<? extends CustomPacketPayload> type() {

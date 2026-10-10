@@ -1,5 +1,7 @@
 {
   "key.fugu-companion.upload": "Fugu Media Upload (clipboard)",
   "key.fugu-companion.jobskill1": "Fugu Job Skill Slot 1",
-  "key.fugu-companion.jobskill2": "Fugu Job Skill Slot 2"
+  "key.fugu-companion.jobskill2": "Fugu Job Skill Slot 2",
+  "key.fugu-companion.fov_effect": "Toggle FOV effect",
+  "key.fugu-companion.reduce_motion": "Toggle reduce motion"
 }

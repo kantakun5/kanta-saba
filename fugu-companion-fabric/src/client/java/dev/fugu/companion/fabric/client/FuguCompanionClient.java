@@ -13,6 +13,7 @@ import java.util.Properties;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLevelEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
@@ -35,6 +36,8 @@ public final class FuguCompanionClient implements ClientModInitializer {
     private KeyMapping uploadKey;
     private KeyMapping jobSkill1Key;
     private KeyMapping jobSkill2Key;
+    private KeyMapping fovEffectKey;
+    private KeyMapping reduceMotionKey;
     private String gatewayUrl = "http://127.0.0.1:8787";
     private boolean autoComplete = true;
     private boolean autoDiscord = true;
@@ -61,7 +64,9 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                 () -> {
                                     ClientUpdateProbe.onDisconnect();
                                     CompanionHudState.get().reset();
+                                    FovEffect.clear();
                                 }));
+        ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register((client, level) -> FovEffect.clear());
 
         uploadKey =
                 KeyMappingHelper.registerKeyMapping(
@@ -84,9 +89,25 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                 InputConstants.Type.KEYSYM,
                                 GLFW.GLFW_KEY_G,
                                 KeyMapping.Category.MISC));
+        fovEffectKey =
+                KeyMappingHelper.registerKeyMapping(
+                        new KeyMapping(
+                                "key.fugu-companion.fov_effect",
+                                InputConstants.Type.KEYSYM,
+                                InputConstants.UNKNOWN.getValue(),
+                                KeyMapping.Category.MISC));
+        reduceMotionKey =
+                KeyMappingHelper.registerKeyMapping(
+                        new KeyMapping(
+                                "key.fugu-companion.reduce_motion",
+                                InputConstants.Type.KEYSYM,
+                                InputConstants.UNKNOWN.getValue(),
+                                KeyMapping.Category.MISC));
 
         ClientTickEvents.END_CLIENT_TICK.register(
                 client -> {
+                    FovClientSettings.ensureLoaded(
+                            client.gameDirectory == null ? null : client.gameDirectory.toPath());
                     CompanionNetworking.clientTick();
                     while (uploadKey.consumeClick()) {
                         try {
@@ -110,9 +131,19 @@ public final class FuguCompanionClient implements ClientModInitializer {
                     while (jobSkill2Key.consumeClick()) {
                         runCommand(client, "js2");
                     }
+                    while (fovEffectKey.consumeClick()) {
+                        FovClientSettings.toggleFovEffect();
+                        tell(client, FovClientSettings.fovEffect() ? "FOV演出: オン" : "FOV演出: オフ");
+                    }
+                    while (reduceMotionKey.consumeClick()) {
+                        FovClientSettings.toggleReduceMotion();
+                        tell(
+                                client,
+                                FovClientSettings.reduceMotion() ? "動きを減らす: オン" : "動きを減らす: オフ");
+                    }
                 });
         LOG.info(
-                "Fugu Companion keys: upload=U, jobskill1=R (/js1), jobskill2=G (/js2); money HUD enabled");
+                "Fugu Companion keys: upload=U, jobskill1=R (/js1), jobskill2=G (/js2); FOV effect on; money HUD enabled");
     }
 
     private void ensureConfig(Minecraft client) {

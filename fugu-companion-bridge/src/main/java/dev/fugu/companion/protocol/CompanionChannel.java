@@ -8,7 +8,8 @@ public enum CompanionChannel {
     HELLO_S2C("fugu:hello_s2c", (short) 2),
     STATE_S2C("fugu:state_s2c", (short) 3),
     ACTION_C2S("fugu:action_c2s", (short) 4),
-    NOTICE_S2C("fugu:notice_s2c", (short) 5);
+    NOTICE_S2C("fugu:notice_s2c", (short) 5),
+    FOV_S2C("fugu:fov_s2c", (short) 6);
 
     private final String namespacedId;
     private final short wireId;
