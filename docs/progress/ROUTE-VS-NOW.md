@@ -72,7 +72,7 @@ S0〜S10 の **縦スライス**は閉じた。元ルートの工程 3〜8（完
 | I-050 | 直接取引 + AH | `/trade` とチャット入札は検証 CLOSED（本番未載せ）。手順 [AUCTION-SMOKE](../ops/AUCTION-SMOKE.md)。AH 製品 spike は [B-055 CLOSED Fallback](../batches/B-055-AUCTION-SPIKE.md) |
 | I-051 | カジノ | BJ / coinflip / スロット |
 | I-052 | 株 | 案 A 決定。実キー待ち |
-| I-060 | 極端ポーション | 数値決定のみ。未着手 |
+| I-060 | 極端ポーション | **検証で MVP 13 種（FOV 2 種を含む）CLOSED（2026-10-10、[B-063](../batches/B-063-EXTREME-POTIONS.md) / [B-064](../batches/B-064-FOV-POTIONS.md)）。** 入手は op コマンドだけ。レシピ・配布・本番は未 |
 | I-061 | craft affix | 初期 6 種は決定のみ。未着手 |
 | I-062 | 生涯 XP ルーン | 攻撃のみ。他スポークは D-066 で停止 |
 | I-063 | 日数 mob | +8%/日。jar は本番にあるが、`rules.yml` が文字化けで読めず **本番では効いていなかった**（2026-10-10 判明）。検証は B-062 で復旧。本番は日数確認のうえ載せる |
@@ -119,7 +119,7 @@ stage 既定 Target は検証。本番へは Target 指定または手動 jar �
 
 1. **飛ばした S1（D-022）** — dual approval、完全 FSM、verified cold backup、`companion-required=true` の本番契約。身内なら触らない選択もあり。触るならコンテンツを止めて戻る。
 2. **工程 15 の残り** — **CLOSED。** [A-15-BAGS-HUNT.md](../batches/A-15-BAGS-HUNT.md)。本番も当面 `min-players=1`。ミニオン seller は後 phase。ルーン他スポークは D-066 のまま再開しない。
-3. **原案にあって未着手** — **`/trade` とチャット入札は CLOSED（検証。本番未載せ）。** AH 製品は [B-055 CLOSED Fallback](../batches/B-055-AUCTION-SPIKE.md)。Soundboard・Jobs 税・株・ポーション・affix・作業台・ペット GUI・絵文字はまだ。
+3. **原案にあって未着手** — **`/trade` とチャット入札は CLOSED（検証。本番未載せ）。** AH 製品は [B-055 CLOSED Fallback](../batches/B-055-AUCTION-SPIKE.md)。ポーションは検証で MVP CLOSED（入手は op コマンドだけ）。Soundboard・Jobs 税・株・affix・作業台・ペット GUI・絵文字はまだ。
 
 ## 書類の鮮度
 

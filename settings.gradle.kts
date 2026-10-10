@@ -57,4 +57,5 @@ include(
     "fugu-trade",
     "fugu-auction",
     "fugu-holdings",
+    "fugu-potions",
 )

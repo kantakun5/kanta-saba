@@ -1,0 +1,18 @@
+name: FuguPotions
+version: "${version}"
+main: dev.fugu.potions.FuguPotionsPlugin
+description: Extreme potions that stay on the server
+api-version: "1.21"
+softdepend:
+  - FuguCore
+authors:
+  - Fugu
+commands:
+  fugupotion:
+    description: Give or clear an extreme potion
+    usage: /fugupotion give <player> <種類> [個数]
+    permission: fugu.potions.admin
+    permission-message: 権限がありません
+permissions:
+  fugu.potions.admin:
+    default: op

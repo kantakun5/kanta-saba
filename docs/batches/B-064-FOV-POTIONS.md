@@ -1,6 +1,6 @@
 # B — FOV ポーション（D-052 の 2a / 2b）と Companion の FOV 信号
 
-状態: **実装中**（2026-10-10。Companion 側レーンを先に開始。ポーション側は B-063 の実装が終わってから）  
+状態: **CLOSED**（2026-10-10。サーバー側はライブ PASS。見た目はユーザーの目視待ち。Companion の配布物の版上げは本番配備のときに）  
 前提: ユーザー判断「Companion は強制導入する」（[STATUS.md](../STATUS.md) C 節）/ [B-063-EXTREME-POTIONS.md](B-063-EXTREME-POTIONS.md) / 設計 [plans/07-RPG-PROGRESSION.md](../../plans/07-RPG-PROGRESSION.md) §2
 
 ## ゴール
@@ -52,7 +52,21 @@
 
 ## 完了条件
 
-- [ ] 信号の単体テスト（丸め・戻す・古い版の無視）が通る
-- [ ] FOV の 2 種が give でき、飲むと信号、切れると戻す信号が出る（ライブのログ）
-- [ ] クライアントの FOV 補間と opt-out が、目視確認の手順として書いてある
-- [ ] 本番未変更
+- [x] 信号の単体テスト（丸め・戻す・古い版の無視）が通る
+- [x] FOV の 2 種が give でき、飲むと信号、切れると戻す信号が出る（ライブのログ）
+- [x] クライアントの FOV 補間と opt-out が、目視確認の手順として書いてある
+- [x] 本番未変更
+
+## 結果（2026-10-10）
+
+**C1（コミット b24a9a2）**: 通信の種類 6 番 `fugu:fov_s2c`（protocol v1）。中身は倍率（0.6〜1.4 に丸め）、寄せる 0〜100 tick、保つ 0〜12000 tick、戻す 0〜100 tick。サーバー側は Bukkit サービス `CompanionFovService`（`sendFov` は Companion の無い人や古い版には送らず false、`resetFov`）。クライアントは `Camera.calculateFov` に倍率を掛け、効果中は 30〜110° で止める。保つ時間を過ぎたら信号が無くても戻す。設定は `config/fugu-companion/fov.properties`（`fovEffect`、`reduceMotion`）と、既定キー無しの切替 2 つ。golden vector を更新。
+
+**C2**: `fov_wide` 1.4 / `fov_narrow` 0.6、45 秒、10 tick で寄せて 10 tick で戻す。かけ直し・上書きで再送、切れた・ミルク・死亡・ログアウト・停止で `resetFov`。`fugu-companion-bridge` は `compileOnly` で、jar に Companion のクラスは入らない。
+
+**文言の変更**: 「（演出オフ中）」は出さない。クライアントは演出オフでも信号を受け取るので、サーバーからはオフかどうかが分からない（`docs/design/POTIONS-COPY.md` に追記）。Companion が無い人にも効果と文言はそのまま。
+
+**ライブ**: B-063 と同じ `potions` シナリオ 2 回で、FOV の 2 種の文言が出てエラー 0。bot は Companion を持たないので、信号を送る経路の手前（送らず false）までの確認。
+
+**残り**
+- 見た目: [ops/VISUAL-CHECKS.md](../ops/VISUAL-CHECKS.md) の「FOV ポーション目視」
+- 本番配備のときに `companion-required=true`、Companion の jar の版上げと pin（packwiz、installer の pins.json、installer-manifest.json）

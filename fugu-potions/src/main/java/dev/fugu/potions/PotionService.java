@@ -1,0 +1,368 @@
+package dev.fugu.potions;
+
+import io.papermc.paper.datacomponent.DataComponentTypes;
+import io.papermc.paper.datacomponent.item.FoodProperties;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import dev.fugu.companion.bridge.CompanionFovService;
+import org.bukkit.Bukkit;
+import org.bukkit.Color;
+import org.bukkit.Location;
+import org.bukkit.NamespacedKey;
+import org.bukkit.Particle;
+import org.bukkit.Registry;
+import org.bukkit.SoundCategory;
+import org.bukkit.World;
+import org.bukkit.entity.Player;
+import org.bukkit.event.entity.FoodLevelChangeEvent;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
+import org.bukkit.util.Vector;
+
+final class PotionService {
+    private final FuguPotionsPlugin plugin;
+    private final PotionLogic logic = new PotionLogic();
+    private final PotionAttributes attributes;
+    private final PotionItems items;
+    private final Map<UUID, Integer> saturationGeneration = new HashMap<>();
+    private int phase;
+
+    PotionService(FuguPotionsPlugin plugin) {
+        this.plugin = plugin;
+        this.attributes = new PotionAttributes(plugin);
+        this.items = new PotionItems(plugin);
+    }
+
+    ItemStack createItem(PotionKind kind, int count) {
+        return items.create(kind, count);
+    }
+
+    PotionKind kindOf(ItemStack stack) {
+        return items.kindOf(stack);
+    }
+
+    boolean active(Player player, PotionKind kind) {
+        return player != null && logic.has(player.getUniqueId(), kind, System.currentTimeMillis());
+    }
+
+    boolean canGrow(Player player) {
+        if (active(player, PotionKind.GROW)) {
+            return true;
+        }
+        return headroom(player);
+    }
+
+    boolean canAmplify(Player player) {
+        return player != null && !PotionLogic.planAmplify(effectViews(player)).isEmpty();
+    }
+
+    void drink(Player player, PotionKind kind) {
+        long now = System.currentTimeMillis();
+        PotionLogic.DrinkResult result = logic.drink(player.getUniqueId(), kind, now);
+        for (PotionLogic.Expired expired : result.expired()) {
+            finish(expired, expired.kind() != kind);
+        }
+        if (result.replaced() != null) {
+            attributes.clearKind(player, result.replaced());
+        }
+        attributes.apply(player, kind);
+        if (result.applyAmplify()) {
+            applyAmplify(player);
+        }
+        String line;
+        if (result.refreshed()) {
+            line = PotionTexts.refreshed(kind);
+        } else if (result.replaced() != null) {
+            line = PotionTexts.overwritten(kind, result.replaced());
+        } else {
+            line = PotionTexts.drank(kind);
+        }
+        if (PotionLogic.fov(kind)) {
+            sendFov(player, kind);
+        }
+        player.sendMessage(PotionFeedback.chat(line));
+        playDrink(player, kind);
+    }
+
+    void clearFromMilk(Player player) {
+        discard(player, true);
+    }
+
+    List<PotionKind> discard(Player player) {
+        return discard(player, false);
+    }
+
+    boolean rescueGrow(Player player) {
+        if (!active(player, PotionKind.GROW)) {
+            return false;
+        }
+        logic.clearKind(player.getUniqueId(), PotionKind.GROW);
+        attributes.clearKind(player, PotionKind.GROW);
+        return true;
+    }
+
+    void onFood(FoodLevelChangeEvent event) {
+        if (!(event.getEntity() instanceof Player player)) {
+            return;
+        }
+        PotionLogic.FoodMode mode = foodMode(player.getUniqueId());
+        if (mode == null) {
+            return;
+        }
+        ItemStack item = event.getItem();
+        if (item == null || item.getType().isAir()) {
+            return;
+        }
+        int current = player.getFoodLevel();
+        Integer next = PotionLogic.adjustFoodLevel(current, event.getFoodLevel(), mode);
+        if (next == null) {
+            return;
+        }
+        event.setFoodLevel(next);
+        FoodProperties food = item.getData(DataComponentTypes.FOOD);
+        if (food == null) {
+            return;
+        }
+        float target = PotionLogic.adjustSaturation(player.getSaturation(), food.saturation(), next, mode);
+        UUID id = player.getUniqueId();
+        int generation = saturationGeneration.merge(id, 1, Integer::sum);
+        plugin.getServer().getScheduler().runTask(plugin, () -> applySaturation(id, generation, target));
+    }
+
+    void tick() {
+        if (!plugin.isEnabled()) {
+            return;
+        }
+        phase++;
+        long now = System.currentTimeMillis();
+        if ((phase & 1) == 0) {
+            for (PotionLogic.Expired expired : logic.expire(now)) {
+                finish(expired, true);
+            }
+        }
+        Particle.DustOptions dust = new Particle.DustOptions(Color.fromRGB(PotionFeedback.SMELL_DUST_RGB), PotionFeedback.SMELL_DUST_SIZE);
+        for (UUID id : logic.playersWith(PotionKind.POOP_SMELL, now)) {
+            Player player = plugin.getServer().getPlayer(id);
+            if (player == null || !player.isOnline() || player.getWorld() == null) {
+                continue;
+            }
+            Location at = player.getLocation().add(0.0, 1.9, 0.0);
+            player.getWorld().spawnParticle(Particle.DUST, at, 2, 0.25, 0.25, 0.25, 0.0, dust);
+        }
+    }
+
+    void slipTick() {
+        if (!plugin.isEnabled()) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        for (UUID id : logic.playersWith(PotionKind.POOP_SLIP, now)) {
+            Player player = plugin.getServer().getPlayer(id);
+            if (player == null || !player.isOnline() || player.isDead() || player.isInsideVehicle()) {
+                continue;
+            }
+            Vector velocity = player.getVelocity();
+            boolean onGround = standing(player);
+            boolean falling = !onGround && velocity.getY() < 0.0;
+            PotionLogic.Motion next = PotionLogic.slip(
+                    new PotionLogic.Motion(velocity.getX(), velocity.getY(), velocity.getZ()),
+                    onGround,
+                    player.isFlying(),
+                    player.isGliding(),
+                    player.isInWater(),
+                    falling);
+            if (next.x() == velocity.getX() && next.z() == velocity.getZ()) {
+                continue;
+            }
+            player.setVelocity(new Vector(next.x(), velocity.getY(), next.z()));
+        }
+    }
+
+    void shutdown() {
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            discard(player, false);
+        }
+    }
+
+    private List<PotionKind> discard(Player player, boolean milk) {
+        PotionLogic.ClearResult result = logic.clear(player.getUniqueId());
+        attributes.clearAll(player);
+        revertAmplify(player, result.amplifyMarks());
+        List<PotionKind> kinds = PotionTexts.ordered(result.kinds());
+        resetFov(player);
+        if (milk && !kinds.isEmpty()) {
+            player.sendMessage(PotionFeedback.chat(PotionTexts.milk(kinds)));
+        }
+        return kinds;
+    }
+
+    private void finish(PotionLogic.Expired expired, boolean tell) {
+        Player player = plugin.getServer().getPlayer(expired.playerId());
+        if (player == null || !player.isOnline()) {
+            return;
+        }
+        attributes.clearKind(player, expired.kind());
+        if (expired.kind() == PotionKind.AMPLIFY) {
+            revertAmplify(player, expired.amplifyMarks());
+        }
+        if (PotionLogic.fov(expired.kind())) {
+            resetFov(player);
+        }
+        if (tell) {
+            player.sendActionBar(PotionFeedback.actionBar(expired.kind(), PotionTexts.expired(expired.kind())));
+        }
+    }
+
+    private void applyAmplify(Player player) {
+        List<PotionLogic.AmplifyChange> changes = PotionLogic.planAmplify(effectViews(player));
+        ArrayList<PotionLogic.AmplifyChange> applied = new ArrayList<>();
+        for (PotionLogic.AmplifyChange change : changes) {
+            NamespacedKey key = NamespacedKey.fromString(change.effectKey());
+            if (key == null) {
+                continue;
+            }
+            PotionEffectType type = Registry.EFFECT.get(key);
+            if (type == null) {
+                continue;
+            }
+            PotionEffect current = player.getPotionEffect(type);
+            if (current == null || current.isInfinite() || current.getDuration() < 0) {
+                continue;
+            }
+            if (current.getAmplifier() != change.originalAmplifier()) {
+                continue;
+            }
+            player.addPotionEffect(current.withAmplifier(change.amplifier()));
+            applied.add(change);
+        }
+        logic.rememberAmplify(player.getUniqueId(), applied);
+    }
+
+    private List<PotionLogic.EffectView> effectViews(Player player) {
+        ArrayList<PotionLogic.EffectView> views = new ArrayList<>();
+        for (PotionEffect effect : player.getActivePotionEffects()) {
+            views.add(new PotionLogic.EffectView(
+                    effect.getType().getKey().asString(),
+                    effect.getAmplifier(),
+                    effect.getDuration(),
+                    effect.isInfinite() || effect.getDuration() < 0));
+        }
+        return views;
+    }
+
+    private void revertAmplify(Player player, List<PotionLogic.AmplifyMark> marks) {
+        for (PotionLogic.AmplifyMark mark : marks) {
+            NamespacedKey key = NamespacedKey.fromString(mark.effectKey());
+            if (key == null) {
+                continue;
+            }
+            PotionEffectType type = Registry.EFFECT.get(key);
+            if (type == null) {
+                continue;
+            }
+            PotionEffect current = player.getPotionEffect(type);
+            if (current == null || current.isInfinite() || current.getDuration() < 0) {
+                continue;
+            }
+            if (!PotionLogic.shouldRestoreAmplify(current.getAmplifier(), mark.appliedAmplifier())) {
+                continue;
+            }
+            player.addPotionEffect(current.withAmplifier(mark.originalAmplifier()));
+        }
+    }
+
+    private PotionLogic.FoodMode foodMode(UUID playerId) {
+        long now = System.currentTimeMillis();
+        if (logic.has(playerId, PotionKind.FOOD_DOUBLE, now)) {
+            return PotionLogic.FoodMode.DOUBLE;
+        }
+        if (logic.has(playerId, PotionKind.FOOD_HALF, now)) {
+            return PotionLogic.FoodMode.HALF;
+        }
+        return null;
+    }
+
+    private void applySaturation(UUID playerId, int generation, float target) {
+        if (!plugin.isEnabled() || saturationGeneration.getOrDefault(playerId, 0) != generation) {
+            return;
+        }
+        Player player = plugin.getServer().getPlayer(playerId);
+        if (player == null || !player.isOnline() || foodMode(playerId) == null) {
+            return;
+        }
+        float cap = Math.max(0f, player.getFoodLevel());
+        player.setSaturation(Math.min(Math.max(0f, target), cap));
+        player.sendHealthUpdate();
+    }
+
+    private boolean headroom(Player player) {
+        Location feet = player.getLocation();
+        World world = feet.getWorld();
+        if (world == null) {
+            return false;
+        }
+        return PotionLogic.headroomClear(feet.getX(), feet.getY(), feet.getZ(), (x, y, z) -> blocked(world, x, y, z));
+    }
+
+    private boolean sendFov(Player player, PotionKind kind) {
+        try {
+            CompanionFovService service = Bukkit.getServicesManager().load(CompanionFovService.class);
+            if (service == null) {
+                return false;
+            }
+            return service.sendFov(
+                    player,
+                    PotionLogic.fovMultiplier(kind),
+                    PotionLogic.FOV_FADE_TICKS,
+                    PotionLogic.FOV_HOLD_TICKS,
+                    PotionLogic.FOV_FADE_TICKS);
+        } catch (LinkageError ex) {
+            return false;
+        }
+    }
+
+    private void resetFov(Player player) {
+        try {
+            CompanionFovService service = Bukkit.getServicesManager().load(CompanionFovService.class);
+            if (service == null) {
+                return;
+            }
+            service.resetFov(player);
+        } catch (LinkageError ex) {
+            return;
+        }
+    }
+
+    private void playDrink(Player player, PotionKind kind) {
+        if (player.getWorld() == null) {
+            return;
+        }
+        Location at = player.getLocation().add(0.0, 1.0, 0.0);
+        player.getWorld().spawnParticle(
+                Particle.ENTITY_EFFECT, at, 8, 0.25, 0.4, 0.25, 0.0, PotionFeedback.liquid(kind));
+        PotionFeedback.DrinkCue cue = PotionFeedback.cue(kind);
+        player.getWorld().playSound(at, cue.sound(), SoundCategory.PLAYERS, cue.volume(), cue.pitch());
+        if (cue.extra() != null && cue.extraCount() > 0) {
+            player.getWorld().spawnParticle(cue.extra(), at, cue.extraCount(), 0.3, 0.4, 0.3, 0.01);
+        }
+    }
+
+    private static boolean standing(Player player) {
+        Location feet = player.getLocation();
+        if (feet.getWorld() == null) {
+            return false;
+        }
+        return player.collidesAt(feet.clone().subtract(0.0, 0.08, 0.0));
+    }
+
+    private static boolean blocked(World world, int x, int y, int z) {
+        if (y < world.getMinHeight() || y >= world.getMaxHeight()) {
+            return false;
+        }
+        return world.getBlockAt(x, y, z).isCollidable();
+    }
+}
