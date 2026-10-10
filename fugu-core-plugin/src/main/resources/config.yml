@@ -1,0 +1,109 @@
+deployment-id: deploy-s3-paper-26.2-87
+control-epoch: 1
+controller-snapshot: controller/desired-state.json
+currency-id: fugu_coin
+currency-scale: 2
+reward-amount-minor: 100
+reward-item-payload: '{"id":"minecraft:diamond","count":1}'
+companion-required: false
+companion-timeout-millis: 8000
+client-contract-id: cc-s0-s3-v1
+required-mod-version: "0.1.0"
+required-features:
+  - hud
+companion-hud-enabled: true
+# 5 ticks ≈ 4 updates/sec
+companion-hud-interval-ticks: 5
+# Large vanilla sidebar. Off by default — Companion overlay is the money HUD.
+companion-sidebar-enabled: false
+coords-share-cooldown-ms: 3000
+login-reward-enabled: true
+# D-032: join does not auto-grant; players use /loginreward claim. Hint on join when pending.
+login-reward-backlog-days: 90
+# D-030: Common×1 always + independent Uncommon chance (percent 0-100).
+login-reward-uncommon-chance-percent: 10
+online-bonus-enabled: true
+# D-056: 150.00 coin per 15-minute pending slot
+online-bonus-coin-minor: 15000
+# I-063: operating-day counter (+8%/day, no cap) for LevelledMobs / %fugu_*%
+server-day-enabled: true
+achievement-rewards-enabled: true
+# Pay every vanilla advancement (story/adventure/nether/end/husbandry). Recipes and tab roots skipped.
+achievement-cover-all: true
+achievement-skip-recipes: true
+achievement-skip-roots: true
+# Category defaults when an advancement is not listed under achievement-rewards.
+# amount-minor: scale=2 → 50000 = 500.00 coin.
+achievement-defaults:
+  story:
+    amount-minor: 50000
+    ticket-rarity: common
+    ticket-count: 1
+  adventure:
+    amount-minor: 50000
+    ticket-rarity: common
+    ticket-count: 1
+  nether:
+    amount-minor: 100000
+    ticket-rarity: uncommon
+    ticket-count: 1
+  end:
+    amount-minor: 150000
+    ticket-rarity: uncommon
+    ticket-count: 1
+  husbandry:
+    amount-minor: 50000
+    ticket-rarity: common
+    ticket-count: 1
+  other:
+    amount-minor: 30000
+    ticket-rarity: common
+    ticket-count: 1
+# Per-advancement overrides (bigger milestones). Tickets go to mailbox (/fugu mailbox → /fugu claim).
+achievement-rewards:
+  minecraft:story/mine_stone:
+    amount-minor: 50000
+    ticket-rarity: common
+    ticket-count: 1
+  minecraft:story/upgrade_tools:
+    amount-minor: 50000
+    ticket-rarity: common
+    ticket-count: 1
+  minecraft:story/obtain_armor:
+    amount-minor: 100000
+    ticket-rarity: common
+    ticket-count: 1
+  minecraft:story/deflect_arrow:
+    amount-minor: 100000
+    ticket-rarity: common
+    ticket-count: 1
+  minecraft:story/form_obsidian:
+    amount-minor: 150000
+    ticket-rarity: uncommon
+    ticket-count: 1
+  minecraft:adventure/kill_a_mob:
+    amount-minor: 50000
+    ticket-rarity: common
+    ticket-count: 1
+  minecraft:story/mine_diamond:
+    amount-minor: 500000
+    ticket-rarity: uncommon
+    ticket-count: 1
+  minecraft:story/enter_the_nether:
+    amount-minor: 1000000
+    ticket-rarity: rare
+    ticket-count: 1
+  minecraft:story/follow_ender_eye:
+    amount-minor: 1500000
+    ticket-rarity: rare
+    ticket-count: 1
+  minecraft:end/kill_dragon:
+    amount-minor: 5000000
+    ticket-rarity: epic
+    ticket-count: 1
+daily-challenge-enabled: true
+# D-033: deterministic assignment seed (change in prod)
+daily-challenge-secret: "fugu-daily-dev-secret"
+vault-exclusive: true
+# One-shot join auto reward/claim/nosave for Phase A evidence (disable after PASS).
+phase-a-auto-verify: false

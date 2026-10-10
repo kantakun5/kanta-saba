@@ -1,0 +1,22 @@
+name: FuguTrade
+version: "${version}"
+main: dev.fugu.trade.FuguTradePlugin
+description: Direct player trade GUI on Core hold/capture (I-050)
+api-version: "1.21"
+authors:
+  - Fugu
+depend:
+  - FuguCore
+softdepend:
+  - FuguBags
+commands:
+  trade:
+    description: Direct trade with another player
+    usage: /trade <player>
+    aliases: [ftrade, ptrade]
+    permission: fugu.trade.use
+permissions:
+  fugu.trade.use:
+    default: true
+  fugu.trade.admin:
+    default: op

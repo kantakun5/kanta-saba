@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "packName": "Fugu",
+  "packVersion": "0.1.0-S9",
+  "profileName": "Fugu",
+  "profileId": "fugu",
+  "instanceFolder": "fugu-client",
+  "minecraft": "26.2",
+  "fabricLoader": "0.19.3",
+  "fabricVersionId": "fabric-loader-0.19.3-26.2",
+  "javaMinimum": 25,
+  "clientContractId": "cc-s0-s3-v1",
+  "fabricApi": {
+    "version": "0.156.0+26.2",
+    "filename": "fabric-api-0.156.0+26.2.jar",
+    "url": "https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/0.156.0+26.2/fabric-api-0.156.0+26.2.jar",
+    "sha256": "8de18d9f6a8a2a5b2120ef9e8bffb79cc9b75989c0c022c39c9dfc1bc3a29a99",
+    "license": "Apache-2.0"
+  },
+  "fabricInstaller": {
+    "version": "1.1.2",
+    "jarUrl": "https://maven.fabricmc.net/net/fabricmc/fabric-installer/1.1.2/fabric-installer-1.1.2.jar",
+    "jarSha256": "61e035bf7bf70153e127440ce34de47c9036f0a2d0c65d1529454bd35ceefe4f",
+    "exeUrl": "https://maven.fabricmc.net/net/fabricmc/fabric-installer/1.1.2/fabric-installer-1.1.2.exe",
+    "exeSha256": "2fa3c8644aea9b469e722d3218437c00a462646422791eff6e6252d87c8dd1da",
+    "license": "Apache-2.0"
+  },
+  "companion": {
+    "filename": "FuguCompanion-0.1.0-S9.jar",
+    "gradleTask": ":fugu-companion-fabric:jar",
+    "license": "All-Rights-Reserved"
+  },
+  "servers": [
+    {
+      "name": "Fugu",
+      "ip": "atoms-buy.tun.ply.gg",
+      "acceptTextures": 1
+    },
+    {
+      "name": "Fugu LAN",
+      "ip": "192.168.11.10",
+      "acceptTextures": 1
+    }
+  ]
+}

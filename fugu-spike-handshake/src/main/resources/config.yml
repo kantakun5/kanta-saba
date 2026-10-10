@@ -1,0 +1,6 @@
+timeout-millis: 8000
+required-mod-version: "0.1.0"
+client-contract-id: "cc-spike-v1"
+deployment-id: "deploy-spike-paper-26.2-87"
+required-features:
+  - hud

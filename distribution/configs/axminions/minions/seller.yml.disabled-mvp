@@ -1,0 +1,148 @@
+﻿name: <#CC00FF>Seller <white>Minion
+
+entity:
+  name: <level_color>[<level>] <#CC00FF>Seller <white>Minion <gray>[<owner>]
+
+tool:
+  material:
+  - BOW
+  - CROSSBOW
+
+delete-unsellable: true
+
+item:
+  type: player_head
+  texture: eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvZDI0YmE3NjBhNjFkZDI1NmM1MmIzMjUxMjlmNDYwMTZhZTg5MjIzMmEwZGVhMTcxNWY5OTdmN2M0ZDYyMmJlZiJ9fX0=
+  name: <#CC00FF>Seller <white>Minion
+  lore:
+  - ''
+  - ' <gray>- <white>Sells all items from it''s container.'
+  - ''
+  - <#CC00FF>Statistics
+  - ' <#CC00FF>・<white>レベル: <#FFEEAA><level>'
+  - ' <#CC00FF>・<white>Items sold: <#FFEEAA><actions>'
+  - ''
+  - <#CC00FF><b>(!)</b> Place the minion and give it a bow!
+
+gui:
+  upgrade:
+    type: gold_ingot
+    name: <#00CCFF><b>ミニオン強化
+    lore:
+    - ''
+    - ' <gray>- <white>レベル: <green><level> → <dark_green><next_level>'
+    - ' <gray>- <white>Multiplier: <green><multiplier> → <dark_green><next_multiplier>'
+    - ' <gray>- <white>速度: <green><speed> → <dark_green><next_speed>'
+    - ''
+    - '<#00CCFF>必要:'
+    - ' <gray>- <white>お金: <#33FF33><price>$'
+    - ' <gray>- <white>Items sold: <#33FF33><required_actions>'
+    - ''
+    - <#00CCFF><b>(!)</b> クリックでミニオンを強化
+  statistics:
+    type: paper
+    name: <#CC00FF><b>統計
+    lore:
+    - ''
+    - ' <gray>- <white>Items sold: <#CC00FF><actions>'
+    - ' <gray>- <white>Stored coins: <#CC00FF><storage>'
+    - ''
+    - <#CC00FF><b>(!)</b> Click here to collect the stored coins!
+
+upgrades:
+  '1':
+    multiplier: 1
+    speed: 600
+    storage: 100000
+    items:
+      helmet:
+        type: player_head
+        texture: eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvZDI0YmE3NjBhNjFkZDI1NmM1MmIzMjUxMjlmNDYwMTZhZTg5MjIzMmEwZGVhMTcxNWY5OTdmN2M0ZDYyMmJlZiJ9fX0=
+      chestplate:
+        type: leather_chestplate
+        color: 200, 0, 255
+        glow: false
+      leggings:
+        type: leather_leggings
+        color: 200, 0, 255
+        glow: false
+      boots:
+        type: leather_boots
+        color: 200, 0, 255
+        glow: false
+  '2':
+    multiplier: 1.05
+    speed: 500
+    storage: 500000
+    requirements:
+      money: 0
+      actions: 100
+  '3':
+    multiplier: 1.1
+    speed: 450
+    storage: 1000000
+    requirements:
+      money: 0
+      actions: 300
+  '4':
+    multiplier: 1.15
+    speed: 400
+    storage: 4000000
+    requirements:
+      money: 0
+      actions: 1000
+  '5':
+    multiplier: 1.2
+    speed: 350
+    storage: 7000000
+    requirements:
+      money: 0
+      actions: 3000
+  '6':
+    multiplier: 1.25
+    speed: 300
+    storage: 10000000
+    requirements:
+      money: 0
+      actions: 6000
+  '7':
+    multiplier: 1.3
+    speed: 250
+    storage: 30000000
+    requirements:
+      money: 0
+      actions: 10000
+  '8':
+    multiplier: 1.35
+    speed: 200
+    storage: 50000000
+    requirements:
+      money: 0
+      actions: 17500
+  '9':
+    multiplier: 1.4
+    speed: 150
+    storage: 80000000
+    requirements:
+      money: 0
+      actions: 25000
+  '10':
+    multiplier: 1.5
+    speed: 100
+    storage: 100000000
+    requirements:
+      money: 0
+      actions: 50000
+    items:
+      chestplate:
+        type: LEATHER_CHESTPLATE
+        color: 150, 0, 200
+        glow: true
+      leggings:
+        type: LEATHER_LEGGINGS
+        color: 150, 0, 200
+        glow: true
+      boots:
+        type: LEATHER_BOOTS
+        color: 150, 0, 200
+        glow: true

@@ -1,0 +1,58 @@
+pluginManagement {
+    repositories {
+        mavenCentral()
+        gradlePluginPortal()
+        maven("https://repo.papermc.io/repository/maven-public/")
+        maven("https://maven.fabricmc.net/")
+    }
+}
+
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.PREFER_PROJECT)
+    repositories {
+        mavenCentral()
+        maven("https://repo.papermc.io/repository/maven-public/")
+        maven("https://maven.fabricmc.net/")
+    }
+}
+
+rootProject.name = "fugu"
+
+include(
+    "fugu-contracts",
+    "fugu-core-api",
+    "fugu-core-paper",
+    "fugu-core-plugin",
+    "fugu-controller",
+    "fugu-identity-registry",
+    "fugu-audit-sink",
+    "fugu-preflight",
+    "fugu-companion-bridge",
+    "fugu-companion-client",
+    "fugu-companion-fabric",
+    "fugu-vault-bridge",
+    "fugu-rewards-bridge",
+    "fugu-discord-hub",
+    "fugu-test-harness",
+    "fugu-spike-handshake",
+    "fugu-spike-jobs",
+    "fugu-spike-quickshop",
+    "fugu-spike-auction",
+    "fugu-jobs-bridge",
+    "fugu-sign-shop",
+    "fugu-player-ux",
+    "fugu-gacha",
+    "fugu-enchant-bridge",
+    "fugu-mob-bridge",
+    "fugu-rpg",
+    "fugu-media-gateway",
+    "fugu-media-bridge",
+    "fugu-proposal-contract",
+    "fugu-economy-proposal-worker",
+    "fugu-proposal-bridge",
+    "fugu-villager-bridge",
+    "fugu-server-shop",
+    "fugu-bags",
+    "fugu-command-hub",
+    "fugu-trade",
+)

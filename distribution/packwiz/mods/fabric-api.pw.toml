@@ -1,0 +1,8 @@
+name = "Fabric API"
+filename = "fabric-api-0.156.0+26.2.jar"
+side = "client"
+
+[download]
+url = "https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/0.156.0+26.2/fabric-api-0.156.0+26.2.jar"
+hash-format = "sha256"
+hash = "8de18d9f6a8a2a5b2120ef9e8bffb79cc9b75989c0c022c39c9dfc1bc3a29a99"

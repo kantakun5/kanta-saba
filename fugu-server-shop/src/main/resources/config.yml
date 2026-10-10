@@ -1,0 +1,88 @@
+currency-id: fugu_coin
+currency-scale: 2
+# 購入 = Oracle × 120%、買取 = Oracle × 80%（往復で必ず損）
+buy-bps: 12000
+sell-bps: 8000
+# エンチャントレベル合計 × この値（ふぐコイン）を買取に加算
+enchant-bonus-major-per-level: 20
+shift-click-qty: 16
+debounce-ms: 400
+oracle-fallback-minor: 100
+
+# バックパック店売り（仮価格・ふぐコイン major）。買取は sell-bps（80%）・空のみ。
+# 目安: Commonチケ 100 / RTP 500 / 魔法の鏡 50,000。バッグは仮でその10倍帯。
+bags:
+  enabled: true
+  title: バックパック
+  icon: BUNDLE
+  prices:
+    COMMON: 25000
+    UNCOMMON: 80000
+    RARE: 250000
+    EPIC: 800000
+    LEGENDARY: 2500000
+
+tickets:
+  enabled: true
+  title: ガチャチケット
+  icon: PAPER
+
+categories:
+  ores:
+    title: 鉱石
+    icon: DIAMOND
+    items:
+      - COAL
+      - CHARCOAL
+      - COPPER_INGOT
+      - IRON_INGOT
+      - GOLD_INGOT
+      - REDSTONE
+      - LAPIS_LAZULI
+      - DIAMOND
+      - EMERALD
+      - NETHER_QUARTZ
+      - NETHERITE_SCRAP
+  crops:
+    title: 作物
+    icon: BREAD
+    items:
+      - WHEAT
+      - BREAD
+      - CARROT
+      - POTATO
+      - SUGAR_CANE
+      - PUMPKIN
+      - MELON_SLICE
+      - BEEF
+      - PORKCHOP
+      - CHICKEN
+  blocks:
+    title: ブロック
+    icon: OAK_LOG
+    items:
+      - DIRT
+      - COBBLESTONE
+      - STONE
+      - GRAVEL
+      - SAND
+      - OAK_LOG
+      - SPRUCE_LOG
+      - OAK_PLANKS
+      - GLASS
+      - NETHERRACK
+      - END_STONE
+  drops:
+    title: ドロップ
+    icon: ENDER_PEARL
+    items:
+      - STRING
+      - LEATHER
+      - BONE
+      - GUNPOWDER
+      - ROTTEN_FLESH
+      - FEATHER
+      - SPIDER_EYE
+      - SLIME_BALL
+      - BLAZE_ROD
+      - ENDER_PEARL

@@ -1,0 +1,321 @@
+package dev.fugu.gacha;
+
+import dev.fugu.api.control.ControlPlaneService;
+import dev.fugu.api.currency.CurrencyService;
+import dev.fugu.contracts.control.ControlContext;
+import dev.fugu.contracts.error.FuguErrorCode;
+import dev.fugu.contracts.ids.CurrencyId;
+import dev.fugu.contracts.ids.IdempotencyKey;
+import dev.fugu.contracts.ids.OperationId;
+import dev.fugu.contracts.ids.PlayerId;
+import dev.fugu.contracts.money.Money;
+import dev.fugu.contracts.state.CoreLocalState;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
+import org.bukkit.plugin.RegisteredServiceProvider;
+import org.bukkit.plugin.java.JavaPlugin;
+
+/**
+ * Thin PvP coinflip: challenge → accept → dual hold → RNG → capture loser / release winner stake.
+ * Fee 0% (D-050). Not a full casino_wager_status FSM.
+ */
+public final class CoinflipService {
+    private final JavaPlugin plugin;
+    private final CurrencyId currencyId;
+    private final int scale;
+    private final Map<UUID, Pending> pendingByTarget = new ConcurrentHashMap<>();
+
+    public CoinflipService(JavaPlugin plugin) {
+        this.plugin = plugin;
+        this.currencyId = new CurrencyId(plugin.getConfig().getString("currency-id", "fugu_coin"));
+        this.scale = plugin.getConfig().getInt("currency-scale", 2);
+    }
+
+    public boolean enabled() {
+        return plugin.getConfig().getBoolean("coinflip-enabled", true);
+    }
+
+    public Optional<Incoming> incoming(UUID targetId) {
+        Pending pending = pendingByTarget.get(targetId);
+        if (pending == null || pending.expired()) {
+            return Optional.empty();
+        }
+        Player challenger = Bukkit.getPlayer(pending.challengerId);
+        String name = challenger != null ? challenger.getName() : "?";
+        return Optional.of(
+                new Incoming(
+                        pending.challengerId,
+                        name,
+                        BlackjackMath.formatMinor(pending.amountMinor, scale)));
+    }
+
+    public record Incoming(UUID challengerId, String challengerName, String amountLabel) {}
+
+    public void challenge(Player challenger, Player target, String amountText) {
+        if (!enabled()) {
+            challenger.sendMessage("コイントスは無効です");
+            return;
+        }
+        if (challenger.getUniqueId().equals(target.getUniqueId())) {
+            challenger.sendMessage("自分自身には挑戦できません");
+            return;
+        }
+        final long minor;
+        try {
+            minor = CoinflipMath.majorToMinor(Double.parseDouble(amountText), scale);
+        } catch (RuntimeException ex) {
+            challenger.sendMessage("金額が不正です: " + amountText);
+            return;
+        }
+        long max = plugin.getConfig().getLong("coinflip-max-stake-minor", 1_000_000L);
+        if (minor > max) {
+            challenger.sendMessage("上限超過 (最大=" + max + ")");
+            return;
+        }
+        purgeExpired();
+        if (pendingByTarget.containsKey(target.getUniqueId())) {
+            challenger.sendMessage("相手は既に別の挑戦を保留中です");
+            return;
+        }
+        for (Pending p : pendingByTarget.values()) {
+            if (p.challengerId.equals(challenger.getUniqueId())) {
+                challenger.sendMessage("既に別の挑戦を出しています");
+                return;
+            }
+        }
+        int expireSec = plugin.getConfig().getInt("coinflip-expire-seconds", 60);
+        Pending pending =
+                new Pending(
+                        challenger.getUniqueId(),
+                        target.getUniqueId(),
+                        minor,
+                        System.currentTimeMillis() + expireSec * 1000L);
+        pendingByTarget.put(target.getUniqueId(), pending);
+        challenger.sendMessage(
+                "コイントス挑戦を " + target.getName() + " に送信 金額=" + amountText + "（" + expireSec + "秒）");
+        target.sendMessage(
+                challenger.getName()
+                        + " からコイントス挑戦 金額="
+                        + amountText
+                        + " → /coinflip accept または /coinflip deny");
+    }
+
+    public void deny(Player target) {
+        Pending removed = pendingByTarget.remove(target.getUniqueId());
+        if (removed == null || removed.expired()) {
+            target.sendMessage("保留中の挑戦はありません");
+            return;
+        }
+        target.sendMessage("コイントスを拒否しました");
+        Player challenger = Bukkit.getPlayer(removed.challengerId);
+        if (challenger != null) {
+            challenger.sendMessage(target.getName() + " がコイントスを拒否しました");
+        }
+    }
+
+    public void accept(Player target) {
+        if (!enabled()) {
+            target.sendMessage("コイントスは無効です");
+            return;
+        }
+        Pending pending = pendingByTarget.remove(target.getUniqueId());
+        if (pending == null || pending.expired()) {
+            target.sendMessage("保留中の挑戦はありません（期限切れの可能性）");
+            return;
+        }
+        Player challenger = Bukkit.getPlayer(pending.challengerId);
+        if (challenger == null) {
+            target.sendMessage("挑戦者がオフラインです");
+            return;
+        }
+        RegisteredServiceProvider<CurrencyService> currencyRsp =
+                Bukkit.getServicesManager().getRegistration(CurrencyService.class);
+        RegisteredServiceProvider<ControlPlaneService> controlRsp =
+                Bukkit.getServicesManager().getRegistration(ControlPlaneService.class);
+        if (currencyRsp == null || controlRsp == null) {
+            target.sendMessage("FuguCore が利用できません");
+            return;
+        }
+        ControlPlaneService.StatusResult status = controlRsp.getProvider().status();
+        if (status.errorCode() != FuguErrorCode.OK
+                || status.localState() != CoreLocalState.ACTIVE
+                || status.adoptedContext().isEmpty()) {
+            target.sendMessage("経済が有効ではありません");
+            return;
+        }
+        ControlContext ctx = status.adoptedContext().get();
+        CurrencyService currency = currencyRsp.getProvider();
+        Money stake = Money.ofMinor(currencyId, pending.amountMinor);
+        String base = "cf-" + pending.challengerId + "-" + pending.targetId + "-" + System.currentTimeMillis();
+
+        target.sendMessage("コイントス成立 — 双方仮押さえ中…");
+        challenger.sendMessage(target.getName() + " が承認 — 仮押さえ中…");
+
+        currency
+                .holdFundsAsync(
+                        new CurrencyService.HoldRequest(
+                                new IdempotencyKey(base + "-c"),
+                                new PlayerId(challenger.getUniqueId().toString()),
+                                new PlayerId(target.getUniqueId().toString()),
+                                stake,
+                                ctx,
+                                "coinflip",
+                                Optional.empty()))
+                .thenCompose(
+                        holdC -> {
+                            if (holdC == null
+                                    || holdC.errorCode() != FuguErrorCode.OK
+                                    || holdC.operationId().isEmpty()) {
+                                return CompletableFuture.completedFuture(Settle.fail("挑戦者の 仮押さえ失敗"));
+                            }
+                            return currency
+                                    .holdFundsAsync(
+                                            new CurrencyService.HoldRequest(
+                                                    new IdempotencyKey(base + "-t"),
+                                                    new PlayerId(target.getUniqueId().toString()),
+                                                    new PlayerId(challenger.getUniqueId().toString()),
+                                                    stake,
+                                                    ctx,
+                                                    "coinflip",
+                                                    Optional.empty()))
+                                    .thenCompose(
+                                            holdT -> {
+                                                if (holdT == null
+                                                        || holdT.errorCode() != FuguErrorCode.OK
+                                                        || holdT.operationId().isEmpty()) {
+                                                    return currency
+                                                            .releaseHoldAsync(
+                                                                    new CurrencyService.ReleaseRequest(
+                                                                            new IdempotencyKey(
+                                                                                    base + "-c-rel"),
+                                                                            holdC.operationId().get(),
+                                                                            ctx))
+                                                            .thenApply(
+                                                                    ignored ->
+                                                                            Settle.fail(
+                                                                                    "承認者の 仮押さえ失敗（挑戦者分は返却）"));
+                                                }
+                                                boolean challengerWins = CoinflipMath.challengerWins();
+                                                OperationId cOp = holdC.operationId().get();
+                                                OperationId tOp = holdT.operationId().get();
+                                                CompletableFuture<CurrencyService.PostingResult> captureLoser;
+                                                CompletableFuture<CurrencyService.PostingResult> releaseWinner;
+                                                if (challengerWins) {
+                                                    captureLoser =
+                                                            currency.captureHoldAsync(
+                                                                    new CurrencyService.CaptureRequest(
+                                                                            new IdempotencyKey(
+                                                                                    base + "-cap"),
+                                                                            tOp,
+                                                                            ctx));
+                                                    releaseWinner =
+                                                            currency.releaseHoldAsync(
+                                                                    new CurrencyService.ReleaseRequest(
+                                                                            new IdempotencyKey(
+                                                                                    base + "-rel"),
+                                                                            cOp,
+                                                                            ctx));
+                                                } else {
+                                                    captureLoser =
+                                                            currency.captureHoldAsync(
+                                                                    new CurrencyService.CaptureRequest(
+                                                                            new IdempotencyKey(
+                                                                                    base + "-cap"),
+                                                                            cOp,
+                                                                            ctx));
+                                                    releaseWinner =
+                                                            currency.releaseHoldAsync(
+                                                                    new CurrencyService.ReleaseRequest(
+                                                                            new IdempotencyKey(
+                                                                                    base + "-rel"),
+                                                                            tOp,
+                                                                            ctx));
+                                                }
+                                                return captureLoser.thenCombine(
+                                                        releaseWinner,
+                                                        (cap, rel) -> {
+                                                            if (cap == null
+                                                                    || cap.errorCode() != FuguErrorCode.OK
+                                                                    || rel == null
+                                                                    || rel.errorCode()
+                                                                            != FuguErrorCode.OK) {
+                                                                return Settle.fail(
+                                                                        "精算失敗 cap="
+                                                                                + (cap == null
+                                                                                        ? "?"
+                                                                                        : cap.errorCode())
+                                                                                + " rel="
+                                                                                + (rel == null
+                                                                                        ? "?"
+                                                                                        : rel.errorCode()));
+                                                            }
+                                                            return Settle.ok(challengerWins);
+                                                        });
+                                            });
+                        })
+                .whenComplete(
+                        (settle, err) ->
+                                Bukkit.getScheduler()
+                                        .runTask(
+                                                plugin,
+                                                () ->
+                                                        announce(
+                                                                challenger,
+                                                                target,
+                                                                pending.amountMinor,
+                                                                settle,
+                                                                err)));
+    }
+
+    private void announce(
+            Player challenger, Player target, long amountMinor, Settle settle, Throwable err) {
+        if (err != null || settle == null || !settle.ok) {
+            String msg =
+                    "コイントス失敗: "
+                            + (err != null
+                                    ? err.getMessage()
+                                    : settle == null ? "?" : settle.message);
+            challenger.sendMessage(msg);
+            target.sendMessage(msg);
+            return;
+        }
+        Player winner = settle.challengerWins ? challenger : target;
+        Player loser = settle.challengerWins ? target : challenger;
+        String line =
+                "コイントス結果: "
+                        + winner.getName()
+                        + " の勝ち（stake minor="
+                        + amountMinor
+                        + " / fee 0%）";
+        challenger.sendMessage(line);
+        target.sendMessage(line);
+        winner.sendMessage("勝利 — 相手の賭け金を受領、自分の賭け金は返却");
+        loser.sendMessage("敗北 — 賭け金は相手へ");
+    }
+
+    private void purgeExpired() {
+        long now = System.currentTimeMillis();
+        pendingByTarget.entrySet().removeIf(e -> e.getValue().expiresAtMs < now);
+    }
+
+    private record Pending(UUID challengerId, UUID targetId, long amountMinor, long expiresAtMs) {
+        boolean expired() {
+            return System.currentTimeMillis() > expiresAtMs;
+        }
+    }
+
+    private record Settle(boolean ok, String message, boolean challengerWins) {
+        static Settle ok(boolean challengerWins) {
+            return new Settle(true, "ok", challengerWins);
+        }
+
+        static Settle fail(String msg) {
+            return new Settle(false, msg, false);
+        }
+    }
+}

@@ -1,0 +1,6 @@
+currency-id: fugu_coin
+currency-scale: 2
+debounce-ms: 500
+# When pricingMode=ORACLE: subscribe to PriceOracleService (fallback if missing quote)
+oracle-enabled: true
+oracle-fallback-minor: 100

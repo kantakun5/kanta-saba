@@ -1,0 +1,20 @@
+name: FuguSpikeAuction
+version: "${version}"
+main: dev.fugu.spike.auction.SpikeAuctionPlugin
+description: B-055 temporary AH event/listing tracer (do not leave in production BOM)
+api-version: "1.21"
+authors:
+  - Fugu
+softdepend:
+  - AuctionHouse
+  - LostAuction
+  - Vault
+  - FuguCore
+commands:
+  fuguah:
+    description: Dump AH listing traces / event scan
+    usage: /fuguah
+    permission: fugu.spike.auction
+permissions:
+  fugu.spike.auction:
+    default: op

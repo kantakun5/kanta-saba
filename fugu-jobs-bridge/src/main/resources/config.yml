@@ -1,0 +1,11 @@
+# S5-3 JobsBridge defaults (amounts/caps deferred)
+currency-id: fugu_coin
+currency-scale: 2
+reason: jobs_pay
+# Successful jobs_pay posts are FINE unless this is true (INFO spam was slowing payouts).
+log-success: false
+# Coalesce per-action Jobs money into one Core SOURCE post per player.
+# 1 tick ≈ 50ms. Raise to 2–5 if SQLite writer lags with many miners.
+flush-interval-ticks: 1
+# After Jobs' 1s batch, wait this many ticks then post only money not already credited.
+reconcile-delay-ticks: 5

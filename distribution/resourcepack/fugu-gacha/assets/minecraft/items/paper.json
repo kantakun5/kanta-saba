@@ -1,0 +1,104 @@
+{
+  "model": {
+    "type": "minecraft:range_dispatch",
+    "property": "minecraft:custom_model_data",
+    "index": 0,
+    "entries": [
+      {
+        "threshold": 10001,
+        "model": {
+          "type": "minecraft:model",
+          "model": "fugu:item/gacha_ticket_common"
+        }
+      },
+      {
+        "threshold": 10002,
+        "model": {
+          "type": "minecraft:model",
+          "model": "fugu:item/gacha_ticket_uncommon"
+        }
+      },
+      {
+        "threshold": 10003,
+        "model": {
+          "type": "minecraft:model",
+          "model": "fugu:item/gacha_ticket_rare"
+        }
+      },
+      {
+        "threshold": 10004,
+        "model": {
+          "type": "minecraft:model",
+          "model": "fugu:item/gacha_ticket_epic"
+        }
+      },
+      {
+        "threshold": 10005,
+        "model": {
+          "type": "minecraft:model",
+          "model": "fugu:item/gacha_ticket_legendary"
+        }
+      },
+      {
+        "threshold": 10006,
+        "model": {
+          "type": "minecraft:model",
+          "model": "fugu:item/gacha_ticket_ultimate"
+        }
+      },
+      {
+        "threshold": 10007,
+        "model": {
+          "type": "minecraft:model",
+          "model": "fugu:item/gacha_ticket_godlike"
+        }
+      },
+      {
+        "threshold": 10008,
+        "model": {
+          "type": "minecraft:model",
+          "model": "fugu:item/gacha_ticket_dirt"
+        }
+      },
+      {
+        "threshold": 10009,
+        "model": {
+          "type": "minecraft:model",
+          "model": "fugu:item/gacha_ticket_morimori"
+        }
+      },
+      {
+        "threshold": 10010,
+        "model": {
+          "type": "minecraft:model",
+          "model": "fugu:item/gacha_ticket_poteto"
+        }
+      },
+      {
+        "threshold": 10011,
+        "model": {
+          "type": "minecraft:model",
+          "model": "fugu:item/gacha_ticket_gokujo"
+        }
+      },
+      {
+        "threshold": 11001,
+        "model": {
+          "type": "minecraft:model",
+          "model": "fugu:item/hub_mailbox"
+        }
+      },
+      {
+        "threshold": 11002,
+        "model": {
+          "type": "minecraft:model",
+          "model": "fugu:item/hub_mailbox_pending"
+        }
+      }
+    ],
+    "fallback": {
+      "type": "minecraft:model",
+      "model": "minecraft:item/paper"
+    }
+  }
+}

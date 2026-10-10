@@ -1,0 +1,24 @@
+name: FuguBags
+version: "${version}"
+main: dev.fugu.bags.FuguBagsPlugin
+description: Rarity backpacks with virtual stacks (D-036 / I-071)
+api-version: "1.21"
+authors:
+  - Fugu
+depend:
+  - FuguCore
+commands:
+  bag:
+    description: Open held backpack / give rarity bags
+    usage: /bag | /bag give <player> <rarity>
+    aliases: [backpack, bp]
+    permission: fugu.bag.use
+permissions:
+  fugu.bag.use:
+    default: true
+  fugu.bag.give:
+    default: op
+    description: Give rarity backpacks
+  fugu.bag.audit:
+    default: op
+    description: Inspect backpack instance state

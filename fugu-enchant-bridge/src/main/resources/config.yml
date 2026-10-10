@@ -1,0 +1,164 @@
+# Soft caps keep level-2048 tickets from freezing the server.
+enabled: true
+
+# Result caps (final numbers after level math). 0 = unlimited.
+bonus-damage-cap: 0
+fire-ticks-cap: 0
+knockback-cap: 0
+
+# Protection family: FLAT HP damage subtracted (not percent).
+# Protection: 0.5 × softLv → Lv2048 = 1024 HP blocked. flat-cap is a safety ceiling only.
+protection-flat-cap: 1048576.0
+protection-per-level: 0.5
+feather-falling-per-level: 0.5
+fire-protection-per-level: 0.5
+# Flat burn-time cut (ticks). 0.5 × softLv → Lv2048 = 1024 ticks shorter.
+fire-burn-reduce-per-level: 0.5
+blast-protection-per-level: 0.5
+# Flat explosion knockback cut (velocity length). 0.5 × softLv → soft8≈knockback-cap相当。
+blast-knockback-reduce-per-level: 0.5
+projectile-protection-per-level: 0.5
+
+# Thorns: linear % of incoming damage. At soft-cap 2048 → 500% reflect.
+# Proc chance: +20% per piece that has Thorns (armor 4 + offhand = 5 → 100%). Main hand ignored.
+thorns-reflect-percent-at-max: 500.0
+thorns-chance-per-piece: 0.20
+
+# Aqua Affinity: Efficiency-like (1+Lv²) while submerged; tunnel when instant.
+# Tunnel: +1 at instant, then +1 every aqua-tunnel-level-step levels (50 → +1 more).
+aqua-mining-efficiency-cap: 250.0
+aqua-tunnel-level-step: 50
+# Frost Walker: radius = 2 + soft. 0 = no extra radius ceiling (only soft-cap limits size).
+frost-walker-radius-cap: 0
+# Soul Speed: ADD_SCALAR = soft×0.105+0.3. 0 = no scalar ceiling.
+soul-speed-scalar-cap: 0
+# Swift Sneak: SNEAKING_SPEED = 0.15×soft. 0 = no ceiling.
+swift-sneak-speed-cap: 0
+# Looting: extra rolls = bridge power. 0 = no rolls ceiling (was hard 20).
+looting-rolls-cap: 0
+# Fortune: extra rolls = soft. 0 = no rolls ceiling (was hard 24). Chance still caps at 0.95.
+fortune-rolls-cap: 0
+# Sweeping Edge: at soft-cap, radius/angle reach these (soft-cap 2048 → 8m / 360°).
+sweeping-edge-radius-at-max: 8.0
+sweeping-edge-angle-at-max: 360.0
+
+# Efficiency: mining attribute = min(cap, 1+soft²). Face AoE+tunnel at efficiency-aoe-range-scale
+# (default 0.25 = ¼ side vs legacy). Capped by efficiency-aoe-max-extra-breaks (Jobs PDC).
+efficiency-aoe-enabled: true
+efficiency-aoe-range-scale: 0.25
+efficiency-aoe-max-extra-breaks: 48
+efficiency-attribute-cap: 250.0
+efficiency-aoe-start-level: 128
+efficiency-aoe-level-step: 64
+efficiency-bedrock-level: 2048
+
+# Unbreaking: real max-durability = materialBase × (1 + soft). soft-cap 2048 → ×2049.
+# Vanilla Unbreaking RNG is replaced with full original wear against the expanded pool.
+# Mending: durability repaired per XP = mending-repair-per-soft × soft (default 6×soft).
+mending-repair-per-soft: 6
+# Infinity: bow arrows stay free; other stacks get soft × N free place/consume uses.
+infinity-uses-per-soft: 50
+# Piercing: meters of reach + pierce at soft-cap (2048 → 16). Swords, bows, crossbows.
+piercing-meters-at-max: 16.0
+# Multishot: total arrows at soft-cap (2048 → 64). Bow + crossbow fan.
+multishot-arrows-at-max: 64
+# Quick Charge: draw/charge ticks lerp from base → 1 at soft-cap. Bow + crossbow + trident.
+quick-charge-bow-base-ticks: 20
+quick-charge-crossbow-base-ticks: 25
+quick-charge-trident-base-ticks: 20
+# Loyalty: throw velocity × at soft-cap; return yank blocks/tick at soft-cap.
+loyalty-throw-speed-at-max: 12.0
+loyalty-return-speed-at-max: 64.0
+# Riptide: strength = 1.2 + 0.6×soft (old min(3,soft) ceiling removed). soft-cap 2048.
+# Channeling: lightning bolts at soft-cap (2048 → 64), guaranteed damage on the hit mob.
+channeling-bolts-at-max: 64
+# Luck of the Sea: extra catch copies at soft-cap (2048 → 32). Gacha fishing gate ×10 is in FuguGacha.
+luck-of-the-sea-extras-at-max: 32
+# Lure: appear-wait + bite-wait lerp base→0 at soft-cap. Effective level = max(main,off) capped 2048 (not ×).
+lure-min-wait-base-ticks: 100
+lure-max-wait-base-ticks: 600
+lure-min-bite-base-ticks: 20
+lure-max-bite-base-ticks: 80
+# Breach: bonus = currentDamage × (breach-percent-at-max/100) × (soft/softCap). soft2048 → +300%.
+breach-percent-at-max: 300.0
+# Binding: deaths to release = max(1, soft/2). soft2048 → 1024 deaths; cannot unequip until then.
+# Vanishing: on death, wipe whole inventory with chance (wipe%/100)×(soft/softCap). soft2048 → 100%.
+vanishing-wipe-percent-at-max: 100.0
+
+# High-level effect soft-caps (canvas: エンチャント × 高レベル挙動).
+# mode:
+#   absolute           — use category / enchants numbers below
+#   vanilla_max        — softCap = Enchantment#getMaxLevel()
+#   vanilla_max_times  — softCap = ceil(vanillaMax × vanilla-max-multiplier)
+# Per-enchant entries under enchants: always override mode/category.
+soft-caps:
+  mode: absolute
+  vanilla-max-multiplier: 1.0
+  default: 10
+  combat: 32
+  tools: 10
+  movement: 10
+  ranged: 10
+  mace: 10
+  protection: 20
+  enchants:
+    protection: 2048
+    fire_protection: 2048
+    blast_protection: 2048
+    projectile_protection: 2048
+    feather_falling: 2048
+    thorns: 2048
+    aqua_affinity: 2048
+    # 0 = unlimited (no soft-cap); Depth Strider speed = level/3 forever.
+    depth_strider: 0
+    respiration: 2048
+    frost_walker: 2048
+    soul_speed: 2048
+    swift_sneak: 2048
+    sharpness: 2048
+    # 0 = unlimited soft-cap
+    smite: 0
+    bane_of_arthropods: 0
+    impaling: 0
+    fire_aspect: 2048
+    knockback: 2048
+    looting: 2048
+    sweeping_edge: 2048
+    efficiency: 2048
+    fortune: 2048
+    silk_touch: 2048
+    unbreaking: 2048
+    mending: 2048
+    power: 2048
+    punch: 2048
+    flame: 2048
+    infinity: 2048
+    piercing: 2048
+    multishot: 2048
+    quick_charge: 2048
+    loyalty: 2048
+    riptide: 2048
+    channeling: 2048
+    luck_of_the_sea: 2048
+    lure: 2048
+    density: 2048
+    breach: 2048
+    wind_burst: 2048
+    binding_curse: 2048
+    vanishing_curse: 2048
+  # examples:
+  #   sharpness: 32
+  #   frost_walker: 6
+
+# Legacy alias (still read as soft-caps.protection fallback for the category).
+protection-level-soft-cap: 20
+
+# Hover lore: always-on condensed Bridge numbers (no sneak toggle).
+stat-lore: true
+# Damageable items: show remaining/max durability in stat lore (e.g. 2049/2049).
+durability-lore: true
+
+# Accidental drop recovery: purple mist + no despawn + full PDC restore on pickup.
+drop-recovery:
+  enabled: true
+  particles: true

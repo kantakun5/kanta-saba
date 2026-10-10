@@ -1,0 +1,23 @@
+name: FuguServerShop
+version: "${version}"
+main: dev.fugu.servershop.FuguServerShopPlugin
+description: Server GUI shop (buy SINK / buyback anything SOURCE)
+api-version: "1.21"
+authors:
+  - Fugu
+depend:
+  - FuguCore
+softdepend:
+  - FuguBags
+  - FuguGacha
+commands:
+  shop:
+    description: Open the server shop GUI
+    usage: /shop [buy|sell]
+    aliases: [servershop, ssho]
+    permission: fugu.servershop.use
+permissions:
+  fugu.servershop.use:
+    default: true
+  fugu.servershop.admin:
+    default: op

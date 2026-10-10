@@ -1,0 +1,38 @@
+# Cloudflare Tunnel — knt5.com
+# 1) cloudflared tunnel create knt5-patchnotes
+# 2) %USERPROFILE%\.cloudflared\<UUID>.json ができる → 下2行をその UUID に合わせる
+# 3) このファイルを %USERPROFILE%\.cloudflared\config.yml にコピー
+#
+# 公開ハブ・Minecraft 案内・downloads は 8780。
+# /progress は sintyoku (127.0.0.1:3847)。
+# /app /api /auth /ws /static などは FastAPI (127.0.0.1:8000)。
+# FastAPI 側の cloudflared は起動しない（トンネルはこれ一本）。
+
+tunnel: b1974231-536f-48e4-bd8c-2a84c0f0acaa
+credentials-file: C:\Users\12100f\.cloudflared\b1974231-536f-48e4-bd8c-2a84c0f0acaa.json
+
+ingress:
+  - hostname: knt5.com
+    path: '^/progress(/.*)?$'
+    service: http://127.0.0.1:3847
+  - hostname: www.knt5.com
+    path: '^/progress(/.*)?$'
+    service: http://127.0.0.1:3847
+
+  - hostname: knt5.com
+    path: '^/(app|api|auth|ws|static|board|session|kanta-cloud|send|upload_to_discord|dashboard|control-panel)(/.*)?$'
+    service: http://127.0.0.1:8000
+  - hostname: www.knt5.com
+    path: '^/(app|api|auth|ws|static|board|session|kanta-cloud|send|upload_to_discord|dashboard|control-panel)(/.*)?$'
+    service: http://127.0.0.1:8000
+
+  - hostname: knt5.com
+    service: http://127.0.0.1:8780
+  - hostname: www.knt5.com
+    service: http://127.0.0.1:8780
+
+  # Optional: MC server subdomain (if you add another tunnel route later)
+  # - hostname: mc.knt5.com
+  #   service: tcp://127.0.0.1:25565
+
+  - service: http_status:404

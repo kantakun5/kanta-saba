@@ -1,0 +1,21 @@
+name: FuguJobsBridge
+version: "${version}"
+main: dev.fugu.jobs.JobsBridgePlugin
+description: S5-3 Jobs MONEY intercept to Core async SOURCE (jobs_pay)
+api-version: "1.21"
+authors:
+  - Fugu
+depend:
+  - Jobs
+  - FuguCore
+softdepend:
+  - Vault
+  - AxMinions
+commands:
+  fugujobs:
+    description: Dump recent JobsBridge payment posts
+    usage: /fugujobs
+    permission: fugu.jobs.admin
+permissions:
+  fugu.jobs.admin:
+    default: op

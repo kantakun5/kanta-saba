@@ -1,0 +1,28 @@
+name: FuguCommandHub
+version: "${version}"
+main: dev.fugu.hub.FuguCommandHubPlugin
+description: Click hub for player-facing Fugu commands
+api-version: "1.21"
+authors:
+  - Fugu
+softdepend:
+  - FuguCore
+  - FuguGacha
+  - FuguRpg
+  - FuguServerShop
+  - FuguPlayerUx
+  - FuguBags
+  - FuguVillagerBridge
+  - FuguDiscordHub
+  - FuguSignShop
+  - FuguTrade
+  - Jobs
+commands:
+  menu:
+    description: Open the Fugu command hub GUI
+    usage: /menu
+    aliases: [hub, fmenu, cmds, commandhub]
+    permission: fugu.hub.use
+permissions:
+  fugu.hub.use:
+    default: true

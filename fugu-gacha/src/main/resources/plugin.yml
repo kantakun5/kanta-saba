@@ -1,0 +1,38 @@
+name: FuguGacha
+version: "${version}"
+main: dev.fugu.gacha.FuguGachaPlugin
+description: S7 gacha/casino vertical slice
+api-version: "1.21"
+depend:
+  - FuguCore
+softdepend:
+  - GSit
+  - DiscordSRV
+commands:
+  gacha:
+    description: Pull gacha / buy tickets / claim pending / odds
+    usage: /gacha | /gacha pull|odds|buy|claim|resume|ticket|pity|resourcepack
+    permission: fugu.gacha.use
+  coinflip:
+    description: "PvP coinflip challenge/accept/deny"
+    usage: "/coinflip | /coinflip <player> <amount>|accept|deny"
+    permission: fugu.casino.use
+  blackjack:
+    description: "Blackjack vs house (hit/stand/double/insurance)"
+    usage: "/blackjack | /blackjack <amount>|hit|stand|double|insurance|no|status"
+    permission: fugu.casino.use
+  slot:
+    description: "3-reel slot vs house (sit at a placed cabinet)"
+    usage: "/slot place|remove|odds|luck|<amount>"
+    permission: fugu.casino.use
+permissions:
+  fugu.gacha.use:
+    default: true
+  fugu.gacha.admin:
+    default: op
+    description: Give gacha tickets / set pity
+  fugu.casino.use:
+    default: true
+  fugu.casino.admin:
+    default: op
+    description: BJ smoke helpers / slot place-remove / slot luck

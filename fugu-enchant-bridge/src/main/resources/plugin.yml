@@ -1,0 +1,19 @@
+name: FuguEnchantBridge
+version: "${version}"
+main: dev.fugu.enchant.FuguEnchantBridgePlugin
+description: Apply vanilla enchant effects on any item (D-031 chaos)
+api-version: "1.21"
+softdepend:
+  - FuguGacha
+commands:
+  fuguenchant:
+    description: Admin tools for enchanted items
+    usage: /fuguenchant give <material> <enchant> <level> [player]
+    permission: fugu.enchant.admin
+permissions:
+  fugu.enchant.admin:
+    description: Give enchanted items at any level
+    default: op
+  fugu.enchant.bypass:
+    description: Bypass soft effect caps (ops testing)
+    default: op

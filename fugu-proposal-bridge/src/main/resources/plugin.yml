@@ -1,0 +1,18 @@
+name: FuguProposalBridge
+version: "${version}"
+main: dev.fugu.proposal.bridge.FuguProposalBridgePlugin
+description: S10 Economy proposal ingest (verify only; no balance writes)
+api-version: "1.21"
+depend:
+  - FuguCore
+commands:
+  fuguai:
+    description: "AI proposal worker status / export / pull / list / approve (no economy write)"
+    usage: "/fuguai <status|export|pull|list|show|prices|approve|forge-test>"
+    permission: fugu.ai.use
+permissions:
+  fugu.ai.use:
+    default: true
+  fugu.ai.approve:
+    default: true
+    description: "Approve proposals (dual stub → Oracle apply within guardrail)"

@@ -1,0 +1,436 @@
+package dev.fugu.enchant;
+
+import java.util.HashSet;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
+import org.bukkit.GameMode;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeInstance;
+import org.bukkit.attribute.AttributeModifier;
+import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
+import org.bukkit.block.TileState;
+import org.bukkit.enchantments.Enchantment;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockDropItemEvent;
+import org.bukkit.event.player.PlayerExpChangeEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerItemHeldEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerSwapHandItemsEvent;
+import org.bukkit.event.block.Action;
+import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.EquipmentSlotGroup;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.Damageable;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.plugin.java.JavaPlugin;
+
+/**
+ * Tool enchants from main × off (product when both). Efficiency / Silk / Fortune use combined
+ * hand power.
+ */
+public final class ToolEnchantListener implements Listener {
+    private final EnchantBridgeConfig config;
+    private final JavaPlugin plugin;
+    private final NamespacedKey keyEfficiency;
+    private final Set<UUID> efficiencyAoe = new HashSet<>();
+    private PlacedEnchantSnapshotListener placedSnapshots;
+    private EnchantLoreService loreService;
+
+    public ToolEnchantListener(EnchantBridgeConfig config, JavaPlugin plugin) {
+        this.config = config;
+        this.plugin = plugin;
+        this.keyEfficiency = new NamespacedKey(plugin, "bridge_efficiency");
+    }
+
+    public void setPlacedSnapshots(PlacedEnchantSnapshotListener placedSnapshots) {
+        this.placedSnapshots = placedSnapshots;
+    }
+
+    public void setLoreService(EnchantLoreService loreService) {
+        this.loreService = loreService;
+    }
+
+    public void start() {
+        plugin.getServer()
+                .getScheduler()
+                .runTaskTimer(plugin, this::tickEfficiency, 40L, 10L);
+    }
+
+    private void tickEfficiency() {
+        if (!config.enabled()) {
+            return;
+        }
+        for (Player player : plugin.getServer().getOnlinePlayers()) {
+            refreshEfficiency(player);
+        }
+    }
+
+    @EventHandler
+    public void onJoin(PlayerJoinEvent event) {
+        plugin.getServer().getScheduler().runTask(plugin, () -> refreshEfficiency(event.getPlayer()));
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        clearEfficiency(event.getPlayer());
+        efficiencyAoe.remove(event.getPlayer().getUniqueId());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onHeld(PlayerItemHeldEvent event) {
+        plugin.getServer().getScheduler().runTask(plugin, () -> refreshEfficiency(event.getPlayer()));
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onSwap(PlayerSwapHandItemsEvent event) {
+        plugin.getServer().getScheduler().runTask(plugin, () -> refreshEfficiency(event.getPlayer()));
+    }
+
+    /** Efficiency → mining efficiency from main × off product. */
+    void refreshEfficiency(Player player) {
+        if (player == null || !player.isOnline()) {
+            return;
+        }
+        if (!config.enabled()) {
+            clearEfficiency(player);
+            return;
+        }
+        int softCap = config.softCap(Enchantment.EFFICIENCY);
+        int eff = EnchantHands.mainOffProduct(player, Enchantment.EFFICIENCY, softCap);
+        double amount =
+                eff <= 0
+                        ? 0.0
+                        : Math.min(
+                                config.efficiencyAttributeCap(),
+                                1.0 + (double) eff * (double) eff);
+        setMiningModifier(player, amount);
+    }
+
+    private void clearEfficiency(Player player) {
+        setMiningModifier(player, 0.0);
+    }
+
+    private void setMiningModifier(Player player, double amount) {
+        AttributeInstance inst = player.getAttribute(Attribute.MINING_EFFICIENCY);
+        if (inst == null) {
+            inst = player.getAttribute(Attribute.BLOCK_BREAK_SPEED);
+        }
+        if (inst == null) {
+            return;
+        }
+        AttributeModifier existing = inst.getModifier(keyEfficiency);
+        if (existing != null) {
+            inst.removeModifier(existing);
+        }
+        if (amount <= 0.0) {
+            return;
+        }
+        inst.addModifier(
+                new AttributeModifier(
+                        keyEfficiency,
+                        amount,
+                        AttributeModifier.Operation.ADD_NUMBER,
+                        EquipmentSlotGroup.ANY));
+    }
+
+    /**
+     * Soft 2048 only: left-click bedrock to break instantly (vanilla never starts the break).
+     */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onBedrockClick(PlayerInteractEvent event) {
+        if (!config.enabled()) {
+            return;
+        }
+        if (event.getAction() != Action.LEFT_CLICK_BLOCK) {
+            return;
+        }
+        if (event.getHand() != EquipmentSlot.HAND) {
+            return;
+        }
+        Block block = event.getClickedBlock();
+        if (block == null || block.getType() != Material.BEDROCK) {
+            return;
+        }
+        Player player = event.getPlayer();
+        if (player.getGameMode() == GameMode.SPECTATOR) {
+            return;
+        }
+        int soft =
+                EnchantHands.mainOffProduct(
+                        player, Enchantment.EFFICIENCY, config.softCap(Enchantment.EFFICIENCY));
+        if (!config.efficiencyCanBreakBedrock(soft)) {
+            return;
+        }
+        event.setCancelled(true);
+        forceBreak(player, block);
+    }
+
+    /**
+     * Face-plane AoE + tunnel at {@code efficiency-aoe-range-scale} (default ¼ side). Capped by
+     * {@code efficiency-aoe-max-extra-breaks} — each extra {@code breakBlock} hits Jobs chunk PDC.
+     */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onEfficiencyAoe(BlockBreakEvent event) {
+        if (!config.enabled() || !config.efficiencyAoeEnabled()) {
+            return;
+        }
+        Player player = event.getPlayer();
+        if (efficiencyAoe.contains(player.getUniqueId())) {
+            return;
+        }
+        if (player.getGameMode() == GameMode.SPECTATOR) {
+            return;
+        }
+        int soft =
+                EnchantHands.mainOffProduct(
+                        player, Enchantment.EFFICIENCY, config.softCap(Enchantment.EFFICIENCY));
+        if (soft <= 0) {
+            return;
+        }
+        Block origin = event.getBlock();
+        int half = config.efficiencyAoeHalfExtent(soft);
+        boolean instant =
+                AquaMining.wouldInstantBreak(
+                        player, origin, soft, config.efficiencyAttributeCap());
+        int depth = config.efficiencyAoeTunnelDepth(soft, instant);
+        if (half <= 0 && depth <= 0) {
+            return;
+        }
+        int maxExtra = config.efficiencyAoeMaxExtraBreaks();
+        BlockFace face = EfficiencyMining.digFace(player, origin);
+        efficiencyAoe.add(player.getUniqueId());
+        try {
+            int broken = 0;
+            outer:
+            for (int d = 0; d <= depth; d++) {
+                Block planeOrigin = d == 0 ? origin : origin.getRelative(face, d);
+                for (int a = -half; a <= half; a++) {
+                    for (int b = -half; b <= half; b++) {
+                        if (d == 0 && a == 0 && b == 0) {
+                            continue;
+                        }
+                        if (maxExtra > 0 && broken >= maxExtra) {
+                            break outer;
+                        }
+                        Block next = offsetOnFace(planeOrigin, face, a, b);
+                        if (breakEfficiencyExtra(player, next, soft)) {
+                            broken++;
+                        }
+                    }
+                }
+            }
+        } finally {
+            efficiencyAoe.remove(player.getUniqueId());
+        }
+    }
+
+    /** @return true if a block was broken */
+    private boolean breakEfficiencyExtra(Player player, Block next, int soft) {
+        if (!EfficiencyMining.canAoeBreak(
+                player, next, soft, config.efficiencyBedrockLevel())) {
+            return false;
+        }
+        if (next.getType() == Material.BEDROCK) {
+            forceBreak(player, next);
+        } else {
+            player.breakBlock(next);
+        }
+        return true;
+    }
+
+    private static Block offsetOnFace(Block origin, BlockFace dig, int u, int v) {
+        return switch (dig) {
+            case EAST, WEST -> origin.getRelative(0, u, v);
+            case UP, DOWN -> origin.getRelative(u, 0, v);
+            default -> origin.getRelative(u, v, 0); // NORTH / SOUTH
+        };
+    }
+
+    private void forceBreak(Player player, Block block) {
+        if (block.getType().isAir()) {
+            return;
+        }
+        // Fire a break event so Silk/Fortune/other listeners can observe; then clear.
+        BlockBreakEvent breakEvent = new BlockBreakEvent(block, player);
+        plugin.getServer().getPluginManager().callEvent(breakEvent);
+        if (breakEvent.isCancelled() && player.getGameMode() != GameMode.CREATIVE) {
+            return;
+        }
+        Material type = block.getType();
+        if (!breakEvent.isDropItems() || player.getGameMode() == GameMode.CREATIVE) {
+            block.setType(Material.AIR, false);
+            return;
+        }
+        if (type == Material.BEDROCK) {
+            block.setType(Material.AIR, false);
+            return;
+        }
+        block.breakNaturally(player.getInventory().getItemInMainHand(), true);
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onBreakSilk(BlockBreakEvent event) {
+        if (!config.enabled()) {
+            return;
+        }
+        Player player = event.getPlayer();
+        if (player.getGameMode() == GameMode.CREATIVE) {
+            return;
+        }
+        int silk =
+                EnchantHands.mainOffProduct(
+                        player, Enchantment.SILK_TOUCH, config.softCap(Enchantment.SILK_TOUCH));
+        if (silk <= 0) {
+            return;
+        }
+        Block block = event.getBlock();
+        // Enchanted placed blocks: snapshot listener restores the enchanted item — do not also
+        // drop a plain silk block.
+        if (placedSnapshots != null && placedSnapshots.hasSnapshot(block.getLocation())) {
+            return;
+        }
+        Material type = block.getType();
+        if (type.isAir() || !type.isItem()) {
+            return;
+        }
+        if (type == Material.BEDROCK || type == Material.BARRIER) {
+            return;
+        }
+        if (block.getState() instanceof TileState) {
+            return;
+        }
+        event.setDropItems(false);
+        event.setExpToDrop(0);
+        block.getWorld()
+                .dropItemNaturally(block.getLocation().add(0.5, 0.5, 0.5), new ItemStack(type, 1));
+    }
+
+    /** Soft-scaled chance to run overworld gacha chest ticket rolls (FuguGacha softdepend). */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onSilkChestProc(BlockBreakEvent event) {
+        if (!config.enabled()) {
+            return;
+        }
+        Player player = event.getPlayer();
+        if (player.getGameMode() == GameMode.CREATIVE || player.getGameMode() == GameMode.SPECTATOR) {
+            return;
+        }
+        int silk =
+                EnchantHands.mainOffProduct(
+                        player, Enchantment.SILK_TOUCH, config.softCap(Enchantment.SILK_TOUCH));
+        if (silk <= 0) {
+            return;
+        }
+        double chance = SilkMining.chestProcChance(silk);
+        if (chance <= 0.0 || ThreadLocalRandom.current().nextDouble() >= chance) {
+            return;
+        }
+        trySilkChestRoll(player, event.getBlock().getLocation());
+    }
+
+    private void trySilkChestRoll(Player player, org.bukkit.Location at) {
+        org.bukkit.plugin.Plugin gacha = plugin.getServer().getPluginManager().getPlugin("FuguGacha");
+        if (!(gacha instanceof dev.fugu.gacha.FuguGachaPlugin fg) || !gacha.isEnabled()) {
+            return;
+        }
+        fg.rollOverworldChestTickets(player, at);
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onDropFortune(BlockDropItemEvent event) {
+        if (!config.enabled()) {
+            return;
+        }
+        if (!VanillaFortuneBlocks.affects(event.getBlockState().getType())) {
+            return;
+        }
+        Player player = event.getPlayer();
+        if (EnchantHands.mainOffProduct(
+                        player, Enchantment.SILK_TOUCH, config.softCap(Enchantment.SILK_TOUCH))
+                > 0) {
+            return;
+        }
+        int fortune =
+                EnchantHands.mainOffProduct(
+                        player, Enchantment.FORTUNE, config.softCap(Enchantment.FORTUNE));
+        if (fortune <= 0) {
+            return;
+        }
+        var drops = event.getItems();
+        if (drops.isEmpty()) {
+            return;
+        }
+        int extraRolls = config.fortuneRolls(fortune);
+        double chance = config.fortuneChance(fortune);
+        for (int i = 0; i < extraRolls; i++) {
+            if (ThreadLocalRandom.current().nextDouble() < chance) {
+                var sample = drops.get(ThreadLocalRandom.current().nextInt(drops.size()));
+                ItemStack stack = sample.getItemStack().clone();
+                stack.setAmount(1);
+                event.getBlock().getWorld().dropItemNaturally(sample.getLocation(), stack);
+            }
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onExp(PlayerExpChangeEvent event) {
+        if (!config.enabled()) {
+            return;
+        }
+        int amount = event.getAmount();
+        if (amount <= 0) {
+            return;
+        }
+        Player player = event.getPlayer();
+        int remaining = amount;
+        remaining = tryMend(player.getInventory().getItemInMainHand(), remaining);
+        remaining = tryMend(player.getInventory().getItemInOffHand(), remaining);
+        for (ItemStack armor : player.getInventory().getArmorContents()) {
+            remaining = tryMend(armor, remaining);
+        }
+        if (remaining != amount) {
+            event.setAmount(Math.max(0, remaining));
+        }
+    }
+
+    private int tryMend(ItemStack stack, int xp) {
+        if (xp <= 0 || stack == null || stack.getType().isAir()) {
+            return xp;
+        }
+        int raw = EnchantLevels.level(stack, Enchantment.MENDING);
+        if (raw <= 0) {
+            return xp;
+        }
+        int soft = EnchantHands.soft(raw, config.softCap(Enchantment.MENDING));
+        int perXp = config.mendingRepairPerXp(soft);
+        if (perXp <= 0) {
+            return xp;
+        }
+        ItemMeta meta = stack.getItemMeta();
+        if (!(meta instanceof Damageable damageable)) {
+            return xp;
+        }
+        int damage = damageable.getDamage();
+        if (damage <= 0) {
+            return xp;
+        }
+        int repair = (int) Math.min(damage, (long) xp * (long) perXp);
+        int usedXp = (repair + perXp - 1) / perXp;
+        damageable.setDamage(damage - repair);
+        stack.setItemMeta(meta);
+        if (loreService != null) {
+            loreService.refresh(stack);
+        }
+        return xp - usedXp;
+    }
+}

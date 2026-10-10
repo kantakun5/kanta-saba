@@ -1,0 +1,15 @@
+name: FuguMediaBridge
+version: "${version}"
+main: dev.fugu.media.bridge.FuguMediaBridgePlugin
+description: S9-0 MediaGateway Paper bridge (metadata/token only)
+api-version: "1.21"
+depend:
+  - FuguCore
+commands:
+  media:
+    description: "MediaGateway status / session / complete (no image bytes on Paper)"
+    usage: "/media <status|token|session|complete|info|discord|forget>"
+    permission: fugu.media.use
+permissions:
+  fugu.media.use:
+    default: true

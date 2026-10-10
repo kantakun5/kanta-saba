@@ -1,0 +1,17 @@
+# S4: require Discord link; grace allows /discord link after join.
+link-required: true
+link-grace-seconds: 120
+chat-recent-limit: 64
+# Fail-closed when mc:/discord: principals resolve to different person_id.
+identity-kick-on-conflict: true
+# Presence cache (invisible → offline). Poll via DiscordSRV/JDA reflection.
+presence-ttl-seconds: 120
+presence-poll-seconds: 30
+# Non-AI catch-up stub over in-process chat buffer.
+catchup-enabled: true
+catchup-max-lines: 20
+# D-067 chat notify sound (other players only; /chatsound toggle)
+chat-sound-debounce-ms: 500
+# Optional map: mc-uuid -> Discord friend-add username (overrides snowflake fallback)
+discord-usernames: {}
+allowlist-links: []

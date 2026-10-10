@@ -1,0 +1,132 @@
+# 元の実装ルートと、いまの位置
+
+更新: 2026-09-07  
+進捗の日次正本: [STATUS.md](../STATUS.md)  
+設計の推奨順: [plans/INDEX.md](../../plans/INDEX.md) 「推奨する実装順」  
+S5〜S10 ゲート: [S5-S10-IMPLEMENTATION.md](S5-S10-IMPLEMENTATION.md)
+
+このファイルは **実装％を書かない設計台帳** と **日次 STATUS** のあいだに置く地図。  
+「S が全部 LIVE なのに、設計の本基盤が残っている」混同を防ぐ。
+
+## 一文
+
+S0〜S10 の **縦スライス**は閉じた。元ルートの工程 3〜8（完全 control plane / dual approval / 完全 FSM）は **薄い仕上げのまま後回し**。8/10 以降は体験側を先に積んでいる。I-050 AH 製品は [B-055 CLOSED Fallback](../batches/B-055-AUCTION-SPIKE.md)。本線の次は STATUS の「いまの実装バッチ」。
+
+## LIVE PASS の意味
+
+| 言葉 | 意味 | 意味しないこと |
+|------|------|----------------|
+| **縦スライス LIVE / CLOSED PASS** | 友達スモークが通った入口がある | 設計ゲート全文、D-022、本番有効化の全部 |
+| **S0〜S3 サーバー側仕上げ** | Fabric 必須なし・dual なし・FSM なしの薄い Core | D-022 フルマイルストーン |
+| **D-022** | Companion 必須、人 2 名承認、完全 maintenance FSM、HUD 契約 | S4〜S10 を閉じる前提ではない（別軸） |
+
+## 元ルート 16 工程
+
+`plans/INDEX.md` の詳細工程。到達は STATUS の証拠に従う。
+
+| # | 工程 | 到達 | 実際 |
+|---|------|------|------|
+| 1 | S0 Paper / Java 25 / packwiz 固定 | 縦スライス | Paper **26.2-87** ピン済み |
+| 2 | S0 platform manifest + 外部 preflight | 薄い | SHA preflight あり。フル BOM 契約は薄い |
+| 3 | S1 外部 controller の独立 durable store | 薄い | `desired-state.json` のファイル制御 |
+| 4 | S1 D-019 人 2 名・承認 consume | 後回し | ACTIVE はファイル snapshot。dual は stub |
+| 5 | S1 D-018 通貨契約 + golden vector | 薄い | `long` / scale=2 は動く。共有 fuzz は未完 |
+| 6 | S1 D-017 single-writer SQLite | 薄い | Core writer はある。故障注入ゲートは未完 |
+| 7 | S1 D-016 maintenance FSM 全文 | 後回し | MAINTENANCE→ACTIVE の薄い切替のみ |
+| 8 | S1 D-015 release SM + 一式 backup | 後回し | stage スクリプト。cold backup epoch 未運用 |
+| 9 | S2 Companion 必須 handshake + HUD | 途中 | Mod と installer はある。本番 `companion-required=false` |
+| 10 | S3 VaultBridge + 通貨 + mailbox | 縦スライス | claim / nosave LIVE。Vault sync 拒否は設計どおり |
+| 11 | QuickShop Bridge（不適なら自作店） | 縦スライス | QuickShop 不採用。看板店 + `/shop` GUI |
+| 12 | S4 Discord 必須リンク + 双方向 chat | 縦スライス | LIVE。友達テスト中は link 一時 off |
+| 13 | S5 JobsBridge + AxMinions（seller なし） | 縦スライス | CLOSED PASS。seller 未使用 |
+| 14 | ガチャ / カジノを Core 支払いに接続 | 縦スライス | pull / BJ / coinflip / スロットまで拡大 |
+| 15 | RPG・日数難度・ミニオン・バッグ | 途中 | 攻撃ルーンのみ。バッグは本番可。ハントは本番可（`min-players=1`） |
+| 16 | 最後に Kimi proposal-only | 薄い・順番逆転 | S10 縦スライス済。バッグより先に閉じた |
+
+## 原案 I-* の到達
+
+正本は [plans/INDEX.md](../../plans/INDEX.md) のトレーサビリティ。ここは実装の有無だけ。
+
+| ID | 内容 | 到達 |
+|----|------|------|
+| I-001 | Discord 必須リンク | 実装。友達テスト中は一時 off |
+| I-002 | 会話 catch-up | stub LIVE。要約 AI は契約待ち |
+| I-003 | Discord 状態を TAB | 実装（linked MC・VC 中のみ） |
+| I-004 | 絵文字双方向 | 未着手（S4 対象外のまま） |
+| I-005 | 画像添付 | clipboard MVP / Gateway。file picker 残 |
+| I-006 | Soundboard 角笛 | 未着手（設計済み） |
+| I-007 | チャット通知音 | `/chatsound` |
+| I-008 | 連携チャット表示 | `MC:username:本文` |
+| I-010 | 任意 item エンチャント | EnchantBridge（効果実装が肥大） |
+| I-011 | 3リールガチャ | 実装 + 宝箱/釣り/ネザー/耐久 session |
+| I-020 | 座標 share | `/coords` |
+| I-021 | error / TPS HUD | 部分（OP 向け） |
+| I-022 | 所持金 HUD | Companion。未導入はアクションバー |
+| I-023 | 死亡キープ | `/deathkeep` |
+| I-030 | ログイン報酬 | `/loginreward` |
+| I-031 | デイリー | `/daily` |
+| I-032 | 連続接続ボーナス | `/onlinebonus` |
+| I-040 | 村人通貨化 | Oracle + ぶつぶつ |
+| I-041 | AI 動的価格 | S10 proposal。実キー任意 |
+| I-042 | Jobs 税 / 取引税 / basket | 方針 D-050。`/trade` 2% sink は実装。Jobs 税・AH・treasury 50/50 は未 |
+| I-050 | 直接取引 + AH | `/trade` 検証 CLOSED。AH 製品 spike [B-055 CLOSED Fallback](../batches/B-055-AUCTION-SPIKE.md)。自作 `fugu-auction` は未着手 |
+| I-051 | カジノ | BJ / coinflip / スロット |
+| I-052 | 株 | 案 A 決定。実キー待ち |
+| I-060 | 極端ポーション | 数値決定のみ。未着手 |
+| I-061 | craft affix | 初期 6 種は決定のみ。未着手 |
+| I-062 | 生涯 XP ルーン | 攻撃のみ。他スポークは D-066 で停止 |
+| I-063 | 日数 mob | +8%/日。本番載せ済み |
+| I-064 | 作業台レベル | 未着手 |
+| I-065 | 協力ハント | 本番可。`min-players=1`。検証チョガス [HUNT-CHOGATH](../batches/HUNT-CHOGATH.md)。四肢 [HUNT-MODEL-LIMBS CLOSED](../batches/HUNT-MODEL-LIMBS.md)。ニッキルムは残す。本番見た目は巨大ゾンビ |
+| I-070 | ミニオン | AxMinions。seller なし |
+| I-071 | rarity バッグ | 自作 FuguBags。**本番＋検証** |
+| I-080 | 特権 trust / dual approval | D-022。後回し |
+| I-090 | ペット装備 | stub（抱っこまで） |
+| I-091 | 地上 RTP | 実装 |
+| I-092 | 魔法の鏡 | 実装 |
+
+`/menu`（コマンドハブ）はどの I-* にも無い UX 層。8/21 再編。
+
+## 設計 JAR と実モジュール
+
+存在: `FuguCore` / VaultBridge / CompanionBridge / DiscordHub / JobsBridge。Controller・Preflight・Identity・Audit・MediaGateway・ProposalWorker は別プロセス方針どおり。
+
+名前が消えた / 分割された:
+
+- **`FuguEconomyGovernor.jar` は無い。** Oracle は Core、村人は `fugu-villager-bridge`、AI は `fugu-proposal-bridge` + worker
+- `FuguQuickShopBridge` は作らない（S6-1 Fallback）
+- `FuguMinionsBridge` は未作成（AxMinions 直載せ）
+
+8/10 以降に厚くなった（元ルートの「次」ではなかった深化）: `fugu-gacha`（チケ・スロット）、`fugu-rpg`（職スキル・ハント）、`fugu-enchant-bridge`、`fugu-mob-bridge`、`fugu-server-shop`、`fugu-bags`、`fugu-command-hub`、`fugu-player-ux`、`fugu-trade`。
+
+モジュール一覧の正は `settings.gradle.kts`。役割の短い表は STATUS。
+
+## 二つのホーム
+
+| | 検証 `Desktop\26.2` | 本番 `Desktop\26.2 - コピー` |
+|--|---------------------|------------------------------|
+| 役割 | stage 既定 Target | 友達が来る側 |
+| バッグ | 載せている | 載せている（A-15。検証 bags.yml は未コピー） |
+| ハント | `min-players=1`。BetterModel ニッキルム見た目 | `min-players=1`。アリーナ `world 18000,180,18000`。見た目は巨大ゾンビのまま |
+| 日数モブ / Enchant / 職スキル | あり | jar 同期済み（DB・playerdata 非対象） |
+| Companion 必須 | default `false` | default `false` |
+
+stage 既定 Target は検証。本番へは Target 指定または手動 jar 同期。**プレイヤー DB は触らない。**
+
+## 残件の三層（次の実装はここから選ぶ）
+
+着手対象は STATUS が正。ここは分類だけ。
+
+1. **飛ばした S1（D-022）** — dual approval、完全 FSM、verified cold backup、`companion-required=true` の本番契約。身内なら触らない選択もあり。触るならコンテンツを止めて戻る。
+2. **工程 15 の残り** — **CLOSED。** [A-15-BAGS-HUNT.md](../batches/A-15-BAGS-HUNT.md)。本番も当面 `min-players=1`。ミニオン seller は後 phase。ルーン他スポークは D-066 のまま再開しない。
+3. **原案にあって未着手** — **`/trade` は CLOSED（検証。本番未載せ）。** AH 製品は [B-055 CLOSED Fallback](../batches/B-055-AUCTION-SPIKE.md)（自作 `fugu-auction` は未計画）。Soundboard・Jobs 税・株・ポーション・affix・作業台・ペット GUI・絵文字はまだ。
+
+## 書類の鮮度
+
+| 文書 | 役割 |
+|------|------|
+| `docs/STATUS.md` | いま終わったか / 次は何か |
+| このファイル | 元ルートとの対応。STATUS の「次」が実装済み列挙に戻らないようにする |
+| `docs/progress/S5-S10-IMPLEMENTATION.md` | S5〜S10 **ゲート**の採用正本。閉じた後の積み上げは書かない |
+| `plans/INDEX.md` | 設計・要件。実装％を書かない |
+| リポジトリ根 `README.md` | ビルド・モジュール・ホームパス |

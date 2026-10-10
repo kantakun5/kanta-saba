@@ -1,0 +1,8 @@
+currency-id: fugu_coin
+currency-scale: 2
+# 2% FLOOR of coins offered by each player. Item-only = 0. Burn to system:sink.
+tax-percent: 2
+final-window-ms: 3000
+max-offer-minor: 1000000000
+debounce-ms: 250
+amount-chat-timeout-ms: 30000

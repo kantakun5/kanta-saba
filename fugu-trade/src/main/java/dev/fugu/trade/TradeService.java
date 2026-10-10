@@ -1,0 +1,756 @@
+package dev.fugu.trade;
+
+import dev.fugu.api.currency.CurrencyService;
+import dev.fugu.contracts.control.ControlContext;
+import dev.fugu.contracts.error.FuguErrorCode;
+import dev.fugu.contracts.ids.OperationId;
+import dev.fugu.contracts.money.MoneyParser;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.plugin.java.JavaPlugin;
+
+final class TradeService {
+    private final JavaPlugin plugin;
+    private final TradeEconomy economy;
+    private final TradePersistence persistence;
+    private final TradePendingStore pending;
+    private final int taxPercent;
+    private final long finalWindowMs;
+    private final long maxOfferMinor;
+    private final long debounceMs;
+    private final long chatTimeoutMs;
+    private final Map<UUID, TradeSession> byPlayer = new ConcurrentHashMap<>();
+    private final Map<UUID, TradeSession> byId = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> lastClickMs = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> waitingChatUntil = new ConcurrentHashMap<>();
+    private TradeGui gui;
+
+    TradeService(JavaPlugin plugin, TradeEconomy economy, TradePersistence persistence, TradePendingStore pending) {
+        this.plugin = plugin;
+        this.economy = economy;
+        this.persistence = persistence;
+        this.pending = pending;
+        this.taxPercent = Math.max(0, plugin.getConfig().getInt("tax-percent", TradeLogic.DEFAULT_TAX_PERCENT));
+        this.finalWindowMs =
+                Math.max(0L, plugin.getConfig().getLong("final-window-ms", TradeLogic.DEFAULT_FINAL_WINDOW_MS));
+        this.maxOfferMinor = Math.max(1L, plugin.getConfig().getLong("max-offer-minor", 1_000_000_000L));
+        this.debounceMs = Math.max(50L, plugin.getConfig().getLong("debounce-ms", 250L));
+        this.chatTimeoutMs = Math.max(5_000L, plugin.getConfig().getLong("amount-chat-timeout-ms", 30_000L));
+    }
+
+    void setGui(TradeGui gui) {
+        this.gui = gui;
+    }
+
+    TradeEconomy economy() {
+        return economy;
+    }
+
+    int taxPercent() {
+        return taxPercent;
+    }
+
+    long finalWindowMs() {
+        return finalWindowMs;
+    }
+
+    boolean waitingForAmount(UUID playerId) {
+        Long until = waitingChatUntil.get(playerId);
+        return until != null && until >= System.currentTimeMillis();
+    }
+
+    TradeSession sessionOf(UUID playerId) {
+        return byPlayer.get(playerId);
+    }
+
+    TradeSession sessionById(UUID sessionId) {
+        return byId.get(sessionId);
+    }
+
+    void recoverOnEnable() {
+        Optional<ControlContext> ctx = economy.activeContext();
+        for (TradeSession session : persistence.loadAll()) {
+            if (session.phase() == TradeSession.Phase.CAPTURED) {
+                byId.put(session.id(), session);
+                byPlayer.put(session.leftId(), session);
+                byPlayer.put(session.rightId(), session);
+                tryGiveCaptured(session);
+                continue;
+            }
+            plugin.getLogger()
+                    .info("Cancelling unsettled trade " + session.id() + " phase=" + session.phase());
+            ctx.ifPresent(
+                    c -> {
+                        economy.releaseQuiet(session.id(), "boot-rel-left", session.leftHoldOp(), c);
+                        economy.releaseQuiet(session.id(), "boot-rel-right", session.rightHoldOp(), c);
+                        economy.releaseOpenTradeHolds(session.leftId(), session.id(), c);
+                        economy.releaseOpenTradeHolds(session.rightId(), session.id(), c);
+                    });
+            returnOffersToOwners(session, "再起動のため取引をキャンセルしました");
+            persistence.remove(session.id());
+        }
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            deliverPending(player);
+        }
+    }
+
+    void start(Player initiator, Player target) {
+        if (initiator.getUniqueId().equals(target.getUniqueId())) {
+            initiator.sendMessage("自分自身とは取引できません");
+            return;
+        }
+        if (!target.isOnline()) {
+            initiator.sendMessage("相手がオフラインです");
+            return;
+        }
+        TradeSession existing = byPlayer.get(initiator.getUniqueId());
+        if (existing != null && existing.isParticipant(target.getUniqueId())) {
+            existing.updateNames(initiator.getName(), target.getName());
+            openBoth(existing);
+            return;
+        }
+        if (existing != null) {
+            initiator.sendMessage("すでに別の取引中です（/trade cancel）");
+            return;
+        }
+        if (byPlayer.containsKey(target.getUniqueId())) {
+            initiator.sendMessage("相手は別の取引中です");
+            return;
+        }
+        TradeSession session =
+                new TradeSession(
+                        UUID.randomUUID(),
+                        initiator.getUniqueId(),
+                        initiator.getName(),
+                        target.getUniqueId(),
+                        target.getName());
+        register(session);
+        persistence.save(session);
+        initiator.sendMessage("取引を開始: " + target.getName() + "（距離・戦闘制限なし）");
+        target.sendMessage(initiator.getName() + " が取引を開きました。キャンセルは GUI から。");
+        openBoth(session);
+    }
+
+    void openPickerOrResume(Player player) {
+        deliverPending(player);
+        TradeSession session = byPlayer.get(player.getUniqueId());
+        if (session != null) {
+            if (gui != null) {
+                gui.open(player, session);
+            }
+            return;
+        }
+        new TradePickerGui(plugin).open(player);
+    }
+
+    void cancelByPlayer(Player player) {
+        TradeSession session = byPlayer.get(player.getUniqueId());
+        if (session == null) {
+            player.sendMessage("取引中ではありません");
+            return;
+        }
+        cancel(session, player.getName() + " がキャンセルしました");
+    }
+
+    void cancel(TradeSession session, String reason) {
+        if (session.phase() == TradeSession.Phase.DONE) {
+            return;
+        }
+        if (session.phase() == TradeSession.Phase.CAPTURED) {
+            tryGiveCaptured(session);
+            return;
+        }
+        economy.activeContext()
+                .ifPresent(
+                        ctx -> {
+                            economy.releaseQuiet(session.id(), "cancel-rel-left", session.leftHoldOp(), ctx);
+                            economy.releaseQuiet(session.id(), "cancel-rel-right", session.rightHoldOp(), ctx);
+                        });
+        returnOffersToOwners(session, reason);
+        unregister(session);
+        persistence.remove(session.id());
+    }
+
+    void onQuit(Player player) {
+        waitingChatUntil.remove(player.getUniqueId());
+        TradeSession session = byPlayer.get(player.getUniqueId());
+        if (session == null || session.phase() == TradeSession.Phase.DONE) {
+            return;
+        }
+        Player partner = Bukkit.getPlayer(session.partnerId(player.getUniqueId()));
+        if (partner != null && partner.isOnline()) {
+            partner.sendMessage(player.getName() + " が切断しました。取引は残っています。キャンセル可。");
+            refresh(session);
+        }
+    }
+
+    void onJoin(Player player) {
+        deliverPending(player);
+        TradeSession session = byPlayer.get(player.getUniqueId());
+        if (session == null) {
+            return;
+        }
+        if (session.phase() == TradeSession.Phase.CAPTURED) {
+            tryGiveCaptured(session);
+            return;
+        }
+        player.sendMessage("未完了の取引があります。/trade で再開、キャンセルは GUI から。");
+        if (gui != null) {
+            plugin.getServer().getScheduler().runTask(plugin, () -> gui.open(player, session));
+        }
+    }
+
+    boolean beginChatAmount(Player player) {
+        TradeSession session = byPlayer.get(player.getUniqueId());
+        if (session == null || !session.offering()) {
+            return false;
+        }
+        waitingChatUntil.put(player.getUniqueId(), System.currentTimeMillis() + chatTimeoutMs);
+        player.closeInventory();
+        player.sendMessage("出すコインの金額をチャットに入力（例 12.50）。cancel で戻る。");
+        return true;
+    }
+
+    boolean handleChat(Player player, String raw) {
+        Long until = waitingChatUntil.get(player.getUniqueId());
+        if (until == null) {
+            return false;
+        }
+        waitingChatUntil.remove(player.getUniqueId());
+        TradeSession session = byPlayer.get(player.getUniqueId());
+        if (session == null) {
+            return true;
+        }
+        String text = raw == null ? "" : raw.trim();
+        if (text.equalsIgnoreCase("cancel") || text.equalsIgnoreCase("キャンセル")) {
+            player.sendMessage("金額入力をキャンセルしました");
+            reopenLater(player, session);
+            return true;
+        }
+        try {
+            long minor =
+                    MoneyParser.parseMajorExact(economy.currencyId(), text, economy.scale()).amountMinor();
+            applyCoinAmount(player, session, minor);
+        } catch (RuntimeException ex) {
+            player.sendMessage("金額が不正です: " + text);
+        }
+        reopenLater(player, session);
+        return true;
+    }
+
+    void addCoins(Player player, long deltaMinor) {
+        TradeSession session = byPlayer.get(player.getUniqueId());
+        if (session == null || !session.offering()) {
+            return;
+        }
+        long next = session.coins(player.getUniqueId()) + deltaMinor;
+        applyCoinAmount(player, session, next);
+    }
+
+    void clearCoins(Player player) {
+        TradeSession session = byPlayer.get(player.getUniqueId());
+        if (session == null) {
+            return;
+        }
+        applyCoinAmount(player, session, 0L);
+    }
+
+    private void applyCoinAmount(Player player, TradeSession session, long minor) {
+        long clamped = Math.max(0L, minor);
+        if (clamped > maxOfferMinor) {
+            player.sendMessage("上限超過");
+            return;
+        }
+        if (clamped > 0) {
+            Optional<Long> bal = economy.balanceMinor(player.getUniqueId());
+            if (bal.isEmpty()) {
+                player.sendMessage("残高を確認できません（Core 未ACTIVE）");
+                return;
+            }
+            if (bal.get() < clamped) {
+                player.sendMessage("残高不足（残高 " + TradeLogic.formatMinor(bal.get(), economy.scale()) + "）");
+                return;
+            }
+        }
+        if (session.setCoins(player.getUniqueId(), clamped)) {
+            persistence.save(session);
+            refresh(session);
+            Player partner = Bukkit.getPlayer(session.partnerId(player.getUniqueId()));
+            if (partner != null) {
+                partner.sendMessage("内容が変わったので確認を解除しました");
+            }
+            player.sendMessage("出すコイン: " + TradeLogic.formatMinor(clamped, economy.scale()));
+        }
+    }
+
+    String tryPlace(Player player, ItemStack incoming) {
+        if (TradeSession.isEmpty(incoming)) {
+            return null;
+        }
+        return BagSoftDep.rejectReason(incoming);
+    }
+
+    void onOfferMutated(TradeSession session) {
+        persistence.save(session);
+        refresh(session);
+        messageBoth(session, "内容が変わったので確認を解除しました");
+    }
+
+    void confirmOrFinal(Player player) {
+        if (!debounced(player.getUniqueId())) {
+            return;
+        }
+        TradeSession session = byPlayer.get(player.getUniqueId());
+        if (session == null) {
+            return;
+        }
+        if (session.phase() == TradeSession.Phase.SETTLING) {
+            player.sendMessage("精算中です");
+            return;
+        }
+        if (session.phase() == TradeSession.Phase.CAPTURED) {
+            tryGiveCaptured(session);
+            return;
+        }
+        if (!session.offering()) {
+            return;
+        }
+        if (session.bothSidesEmpty()) {
+            player.sendMessage("何も出していません");
+            return;
+        }
+        long myCoins = session.coins(player.getUniqueId());
+        if (myCoins > 0) {
+            Optional<Long> bal = economy.balanceMinor(player.getUniqueId());
+            if (bal.isEmpty() || bal.get() < myCoins) {
+                player.sendMessage("残高不足です");
+                return;
+            }
+        }
+        long now = System.currentTimeMillis();
+        TradeLogic.ConfirmState st = session.confirm();
+        if (!st.bothConfirmed()) {
+            session.confirmFrom(player.getUniqueId(), now);
+            persistence.save(session);
+            refresh(session);
+            if (session.confirm().bothConfirmed()) {
+                messageBoth(session, "双方確認。3秒後に最終確認できます");
+            } else {
+                player.sendMessage("確認しました。相手の確認待ち");
+            }
+            return;
+        }
+        if (!TradeLogic.finalUnlocked(st.bothConfirmedAtMs(), now, finalWindowMs)) {
+            long wait = TradeLogic.remainingWindowMs(st.bothConfirmedAtMs(), now, finalWindowMs);
+            player.sendMessage("最終確認まで " + ((wait + 99L) / 100L) / 10.0 + " 秒");
+            refresh(session);
+            return;
+        }
+        boolean bothFinal = session.finalFrom(player.getUniqueId(), now, finalWindowMs);
+        persistence.save(session);
+        refresh(session);
+        if (!bothFinal) {
+            player.sendMessage("最終確認しました。相手待ち");
+            return;
+        }
+        beginSettle(session);
+    }
+
+    void refreshOpenCountdowns() {
+        for (TradeSession session : byId.values()) {
+            if (!session.offering()) {
+                continue;
+            }
+            TradeLogic.ConfirmState st = session.confirm();
+            if (st.bothConfirmed() && !st.bothFinal()) {
+                refresh(session);
+            }
+        }
+    }
+
+    void saveAll() {
+        for (TradeSession session : byId.values()) {
+            if (session.phase() != TradeSession.Phase.DONE) {
+                persistence.save(session);
+            }
+        }
+    }
+
+    private void beginSettle(TradeSession session) {
+        synchronized (session) {
+            if (session.phase() != TradeSession.Phase.OFFERING) {
+                return;
+            }
+            session.setPhase(TradeSession.Phase.SETTLING);
+        }
+        persistence.save(session);
+        messageBoth(session, "精算を開始します…");
+        String leftFp = session.fingerprint(session.leftId());
+        String rightFp = session.fingerprint(session.rightId());
+        Optional<ControlContext> ctxOpt = economy.activeContext();
+        if (ctxOpt.isEmpty() || economy.currency().isEmpty()) {
+            abortSettle(session, "FuguCore が利用できません");
+            return;
+        }
+        if (!leftFp.equals(session.fingerprint(session.leftId()))
+                || !rightFp.equals(session.fingerprint(session.rightId()))) {
+            abortSettle(session, "内容が変わりました");
+            return;
+        }
+        ControlContext ctx = ctxOpt.get();
+        TradeLogic.SettlePlan plan =
+                TradeLogic.SettlePlan.of(session.leftCoinsMinor(), session.rightCoinsMinor(), taxPercent);
+        if (plan.leftOffered() > 0) {
+            Optional<Long> bal = economy.balanceMinor(session.leftId());
+            if (bal.isEmpty() || bal.get() < plan.leftOffered()) {
+                abortSettle(session, session.leftName() + " の残高不足");
+                return;
+            }
+        }
+        if (plan.rightOffered() > 0) {
+            Optional<Long> bal = economy.balanceMinor(session.rightId());
+            if (bal.isEmpty() || bal.get() < plan.rightOffered()) {
+                abortSettle(session, session.rightName() + " の残高不足");
+                return;
+            }
+        }
+        UUID sid = session.id();
+        CompletableFuture<Chain> fut = CompletableFuture.completedFuture(Chain.ok());
+        if (plan.leftNet() > 0) {
+            fut =
+                    fut.thenCompose(
+                            chain ->
+                                    failFast(
+                                            chain,
+                                            economy.hold(
+                                                    sid,
+                                                    "hold-left",
+                                                    session.leftId(),
+                                                    session.rightId(),
+                                                    plan.leftNet(),
+                                                    ctx),
+                                            "hold-left",
+                                            (c, res) -> {
+                                                c.leftHold = res.operationId().orElse(null);
+                                                session.setLeftHoldOp(
+                                                        c.leftHold == null ? null : c.leftHold.value());
+                                            }));
+        }
+        if (plan.rightNet() > 0) {
+            fut =
+                    fut.thenCompose(
+                            chain ->
+                                    failFast(
+                                            chain,
+                                            economy.hold(
+                                                    sid,
+                                                    "hold-right",
+                                                    session.rightId(),
+                                                    session.leftId(),
+                                                    plan.rightNet(),
+                                                    ctx),
+                                            "hold-right",
+                                            (c, res) -> {
+                                                c.rightHold = res.operationId().orElse(null);
+                                                session.setRightHoldOp(
+                                                        c.rightHold == null ? null : c.rightHold.value());
+                                            }));
+        }
+        if (plan.leftTax() > 0) {
+            fut =
+                    fut.thenCompose(
+                            chain ->
+                                    failFast(
+                                            chain,
+                                            economy.sink(sid, "sink-left", session.leftId(), plan.leftTax(), ctx),
+                                            "sink-left",
+                                            (c, res) -> {}));
+        }
+        if (plan.rightTax() > 0) {
+            fut =
+                    fut.thenCompose(
+                            chain ->
+                                    failFast(
+                                            chain,
+                                            economy.sink(sid, "sink-right", session.rightId(), plan.rightTax(), ctx),
+                                            "sink-right",
+                                            (c, res) -> {}));
+        }
+        if (plan.leftNet() > 0) {
+            fut =
+                    fut.thenCompose(
+                            chain -> {
+                                if (!chain.ok || chain.leftHold == null) {
+                                    return CompletableFuture.completedFuture(
+                                            chain.ok ? Chain.fail("仮押さえIDがありません") : chain);
+                                }
+                                return failFast(
+                                        chain,
+                                        economy.capture(sid, "cap-left", chain.leftHold, ctx),
+                                        "cap-left",
+                                        (c, res) -> {});
+                            });
+        }
+        if (plan.rightNet() > 0) {
+            fut =
+                    fut.thenCompose(
+                            chain -> {
+                                if (!chain.ok || chain.rightHold == null) {
+                                    return CompletableFuture.completedFuture(
+                                            chain.ok ? Chain.fail("仮押さえIDがありません") : chain);
+                                }
+                                return failFast(
+                                        chain,
+                                        economy.capture(sid, "cap-right", chain.rightHold, ctx),
+                                        "cap-right",
+                                        (c, res) -> {});
+                            });
+        }
+        fut.whenComplete(
+                (chain, err) ->
+                        plugin.getServer()
+                                .getScheduler()
+                                .runTask(
+                                        plugin,
+                                        () -> {
+                                            if (err != null || chain == null || !chain.ok) {
+                                                String msg =
+                                                        err != null
+                                                                ? String.valueOf(err.getMessage())
+                                                                : chain == null ? "精算失敗" : chain.message;
+                                                abortSettle(session, msg);
+                                                return;
+                                            }
+                                            finishCaptured(session, plan);
+                                        }));
+    }
+
+    private CompletableFuture<Chain> failFast(
+            Chain chain,
+            CompletableFuture<CurrencyService.PostingResult> next,
+            String step,
+            java.util.function.BiConsumer<Chain, CurrencyService.PostingResult> onOk) {
+        if (!chain.ok) {
+            return CompletableFuture.completedFuture(chain);
+        }
+        return next.thenApply(
+                res -> {
+                    if (res == null || res.errorCode() != FuguErrorCode.OK) {
+                        return Chain.fail(step + " 失敗 " + (res == null ? "?" : res.errorCode()));
+                    }
+                    onOk.accept(chain, res);
+                    return chain;
+                });
+    }
+
+    private void finishCaptured(TradeSession session, TradeLogic.SettlePlan plan) {
+        session.markCapturedMoveOffers();
+        persistence.save(session);
+        tryGiveCaptured(session);
+        String taxLine =
+                "税 "
+                        + TradeLogic.formatMinor(plan.leftTax(), economy.scale())
+                        + " / "
+                        + TradeLogic.formatMinor(plan.rightTax(), economy.scale())
+                        + " → sink";
+        messageBoth(session, "取引成立。 " + taxLine);
+        closeGuis(session);
+        if (session.deliverEmpty()) {
+            unregister(session);
+            persistence.remove(session.id());
+        }
+    }
+
+    private void tryGiveCaptured(TradeSession session) {
+        giveDeliverSide(session, session.leftId());
+        giveDeliverSide(session, session.rightId());
+        if (session.deliverEmpty()) {
+            unregister(session);
+            persistence.remove(session.id());
+        } else {
+            persistence.save(session);
+        }
+    }
+
+    private void giveDeliverSide(TradeSession session, UUID playerId) {
+        List<ItemStack> items = session.deliverSnapshot(playerId);
+        if (items.isEmpty()) {
+            return;
+        }
+        Player player = Bukkit.getPlayer(playerId);
+        List<ItemStack> remain = new ArrayList<>();
+        if (player == null || !player.isOnline()) {
+            remain.addAll(items);
+        } else {
+            for (ItemStack stack : items) {
+                var leftover = player.getInventory().addItem(stack);
+                if (!leftover.isEmpty()) {
+                    remain.addAll(leftover.values());
+                }
+            }
+            if (!remain.isEmpty()) {
+                player.sendMessage("入りきらなかったアイテムはインベントリを空けて再ログインで受け取れます");
+            }
+        }
+        session.replaceDeliver(playerId, remain);
+    }
+
+    private void abortSettle(TradeSession session, String reason) {
+        economy.activeContext()
+                .ifPresent(
+                        ctx -> {
+                            economy.releaseQuiet(session.id(), "abort-rel-left", session.leftHoldOp(), ctx);
+                            economy.releaseQuiet(session.id(), "abort-rel-right", session.rightHoldOp(), ctx);
+                        });
+        session.setPhase(TradeSession.Phase.OFFERING);
+        session.resetConfirms();
+        persistence.save(session);
+        messageBoth(session, "取引失敗: " + reason + "（アイテムは提示したまま）");
+        refresh(session);
+    }
+
+    private void returnOffersToOwners(TradeSession session, String reason) {
+        giveBack(session.leftId(), session.takeAll(session.leftId()));
+        giveBack(session.rightId(), session.takeAll(session.rightId()));
+        closeGuis(session);
+        messageBoth(session, reason);
+    }
+
+    private void giveBack(UUID playerId, List<ItemStack> items) {
+        Player player = Bukkit.getPlayer(playerId);
+        List<ItemStack> leftover = new ArrayList<>();
+        if (player != null && player.isOnline()) {
+            for (ItemStack stack : items) {
+                var left = player.getInventory().addItem(stack);
+                leftover.addAll(left.values());
+            }
+        } else {
+            leftover.addAll(items);
+        }
+        pending.enqueueAll(playerId, leftover);
+        if (player != null && player.isOnline() && pending.size(playerId) > 0) {
+            player.sendMessage("入りきらなかった分はログイン時に再試行します");
+        }
+        if (player != null && player.isOnline()) {
+            deliverPending(player);
+        }
+    }
+
+    void deliverPending(Player player) {
+        int n = pending.deliver(player);
+        if (n > 0) {
+            player.sendMessage("未受取の取引アイテムを " + n + " 個受け取りました");
+        }
+        TradeSession session = byPlayer.get(player.getUniqueId());
+        if (session != null && session.phase() == TradeSession.Phase.CAPTURED) {
+            tryGiveCaptured(session);
+        }
+    }
+
+    private void register(TradeSession session) {
+        byId.put(session.id(), session);
+        byPlayer.put(session.leftId(), session);
+        byPlayer.put(session.rightId(), session);
+    }
+
+    private void unregister(TradeSession session) {
+        session.setPhase(TradeSession.Phase.DONE);
+        byId.remove(session.id());
+        byPlayer.remove(session.leftId(), session);
+        byPlayer.remove(session.rightId(), session);
+    }
+
+    private void openBoth(TradeSession session) {
+        if (gui == null) {
+            return;
+        }
+        Player left = Bukkit.getPlayer(session.leftId());
+        Player right = Bukkit.getPlayer(session.rightId());
+        if (left != null) {
+            gui.open(left, session);
+        }
+        if (right != null) {
+            gui.open(right, session);
+        }
+    }
+
+    void refresh(TradeSession session) {
+        if (gui == null) {
+            return;
+        }
+        Player left = Bukkit.getPlayer(session.leftId());
+        Player right = Bukkit.getPlayer(session.rightId());
+        if (left != null) {
+            gui.refresh(left, session);
+        }
+        if (right != null) {
+            gui.refresh(right, session);
+        }
+    }
+
+    private void closeGuis(TradeSession session) {
+        for (UUID id : List.of(session.leftId(), session.rightId())) {
+            Player player = Bukkit.getPlayer(id);
+            if (player != null
+                    && player.getOpenInventory().getTopInventory().getHolder() instanceof TradeGui.Holder holder
+                    && holder.sessionId.equals(session.id())) {
+                player.closeInventory();
+            }
+        }
+    }
+
+    private void messageBoth(TradeSession session, String message) {
+        Player left = Bukkit.getPlayer(session.leftId());
+        Player right = Bukkit.getPlayer(session.rightId());
+        if (left != null) {
+            left.sendMessage(message);
+        }
+        if (right != null) {
+            right.sendMessage(message);
+        }
+    }
+
+    private void reopenLater(Player player, TradeSession session) {
+        plugin.getServer()
+                .getScheduler()
+                .runTask(
+                        plugin,
+                        () -> {
+                            if (player.isOnline() && gui != null && byId.containsKey(session.id())) {
+                                gui.open(player, session);
+                            }
+                        });
+    }
+
+    private boolean debounced(UUID playerId) {
+        long now = System.currentTimeMillis();
+        Long prev = lastClickMs.put(playerId, now);
+        return prev == null || now - prev >= debounceMs;
+    }
+
+    private static final class Chain {
+        boolean ok = true;
+        String message = "ok";
+        OperationId leftHold;
+        OperationId rightHold;
+
+        static Chain ok() {
+            return new Chain();
+        }
+
+        static Chain fail(String message) {
+            Chain c = new Chain();
+            c.ok = false;
+            c.message = message;
+            return c;
+        }
+    }
+}

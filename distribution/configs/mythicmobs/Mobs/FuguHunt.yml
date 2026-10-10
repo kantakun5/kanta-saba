@@ -1,0 +1,37 @@
+FuguGiantZombie:
+  Type: ZOMBIE
+  Display: '&4巨大ゾンビ'
+  Health: 400
+  Damage: 8
+  Options:
+    AlwaysShowName: true
+    Despawn: false
+    FollowRange: 48
+    KnockbackResistance: 1.0
+    MovementSpeed: 0.28
+    PreventOtherDrops: true
+    PreventRandomEquipment: true
+    PreventSunburn: true
+    Scale: 5.0
+  Skills:
+  - addtag{t=fugu_hunt_boss} @self ~onSpawn
+  - addtag{t=boss} @self ~onSpawn
+  - addtag{t=fugu_hunt_encounter} @self ~onSpawn
+  # Combat is owned by Fugu HuntBossKit so Mythic timers do not double-cast.
+
+FuguGiantAdd:
+  Type: ZOMBIE
+  Display: '&8ゾンビ眷属'
+  Health: 28
+  Damage: 3
+  Options:
+    AlwaysShowName: true
+    Despawn: true
+    FollowRange: 32
+    MovementSpeed: 0.33
+    PreventOtherDrops: true
+    PreventRandomEquipment: true
+    PreventSunburn: true
+  Skills:
+  - addtag{t=fugu_hunt_add} @self ~onSpawn
+  - addtag{t=fugu_hunt_encounter} @self ~onSpawn

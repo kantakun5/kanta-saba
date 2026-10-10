@@ -1,0 +1,15 @@
+# Fugu client pack (packwiz). Player zip / mrpack is the distribution artifact.
+
+name = "fugu-client"
+author = "fugu"
+version = "0.1.0-S9"
+pack-format = "packwiz:1.1.0"
+
+[index]
+file = "index.toml"
+hash-format = "sha256"
+hash = "91ac732dad5fc36daf75ea5ab1ba6939a47492b422585ba536a1f9459c9f7ddf"
+
+[versions]
+minecraft = "26.2"
+fabric = "0.19.3"

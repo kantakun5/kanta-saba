@@ -1,0 +1,63 @@
+package dev.fugu.rpg;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.UUID;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+import org.bukkit.configuration.file.YamlConfiguration;
+
+public final class LifetimeXpStore {
+    private final Path file;
+    private final Logger logger;
+    private final Map<UUID, Long> totals = new LinkedHashMap<>();
+
+    public LifetimeXpStore(Path file, Logger logger) {
+        this.file = file;
+        this.logger = logger;
+    }
+
+    public synchronized void load() {
+        totals.clear();
+        if (!Files.isRegularFile(file)) {
+            return;
+        }
+        YamlConfiguration yaml = YamlConfiguration.loadConfiguration(file.toFile());
+        for (String key : yaml.getKeys(false)) {
+            try {
+                totals.put(UUID.fromString(key), yaml.getLong(key));
+            } catch (IllegalArgumentException ignored) {
+                // skip
+            }
+        }
+    }
+
+    public synchronized void save() {
+        YamlConfiguration yaml = new YamlConfiguration();
+        for (Map.Entry<UUID, Long> e : totals.entrySet()) {
+            yaml.set(e.getKey().toString(), e.getValue());
+        }
+        try {
+            Files.createDirectories(file.getParent());
+            yaml.save(file.toFile());
+        } catch (IOException ex) {
+            logger.log(Level.WARNING, "lifetime xp save failed", ex);
+        }
+    }
+
+    public synchronized long get(UUID id) {
+        return totals.getOrDefault(id, 0L);
+    }
+
+    public synchronized long add(UUID id, long delta) {
+        if (delta <= 0) {
+            return get(id);
+        }
+        long next = get(id) + delta;
+        totals.put(id, next);
+        return next;
+    }
+}

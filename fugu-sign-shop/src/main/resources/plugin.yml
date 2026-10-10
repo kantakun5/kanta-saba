@@ -1,0 +1,19 @@
+name: FuguSignShop
+version: "${version}"
+main: dev.fugu.signshop.SignShopPlugin
+description: S6-F chest shop on Core hold/capture (no sign)
+api-version: "1.21"
+authors:
+  - Fugu
+depend:
+  - FuguCore
+commands:
+  fugushop:
+    description: Create/remove Fugu chest shops
+    usage: /fugushop <create|mode|change|remove|info|list|refresh>
+    permission: fugu.signshop.use
+permissions:
+  fugu.signshop.use:
+    default: true
+  fugu.signshop.admin:
+    default: op

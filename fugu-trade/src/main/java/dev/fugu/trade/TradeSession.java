@@ -1,0 +1,353 @@
+package dev.fugu.trade;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import org.bukkit.inventory.ItemStack;
+
+/** In-memory trade session. Items in offer slots are escrowed (removed from player inventory). */
+public final class TradeSession {
+    public enum Phase {
+        OFFERING,
+        SETTLING,
+        CAPTURED,
+        DONE
+    }
+
+    private final UUID id;
+    private final UUID leftId;
+    private final UUID rightId;
+    private String leftName;
+    private String rightName;
+    private final ItemStack[] leftItems = new ItemStack[TradeLogic.OFFER_SLOTS];
+    private final ItemStack[] rightItems = new ItemStack[TradeLogic.OFFER_SLOTS];
+    private long leftCoinsMinor;
+    private long rightCoinsMinor;
+    private final TradeLogic.ConfirmState confirm = new TradeLogic.ConfirmState();
+    private Phase phase = Phase.OFFERING;
+    private String leftHoldOp;
+    private String rightHoldOp;
+    private final List<ItemStack> deliverLeft = new ArrayList<>();
+    private final List<ItemStack> deliverRight = new ArrayList<>();
+    private final long createdAtMs = System.currentTimeMillis();
+
+    public TradeSession(UUID id, UUID leftId, String leftName, UUID rightId, String rightName) {
+        this.id = id;
+        this.leftId = leftId;
+        this.rightId = rightId;
+        this.leftName = leftName;
+        this.rightName = rightName;
+    }
+
+    public UUID id() {
+        return id;
+    }
+
+    public UUID leftId() {
+        return leftId;
+    }
+
+    public UUID rightId() {
+        return rightId;
+    }
+
+    public synchronized String leftName() {
+        return leftName;
+    }
+
+    public synchronized String rightName() {
+        return rightName;
+    }
+
+    public synchronized void updateNames(String left, String right) {
+        if (left != null && !left.isBlank()) {
+            this.leftName = left;
+        }
+        if (right != null && !right.isBlank()) {
+            this.rightName = right;
+        }
+    }
+
+    public UUID partnerId(UUID viewer) {
+        return viewer.equals(leftId) ? rightId : leftId;
+    }
+
+    public synchronized String partnerName(UUID viewer) {
+        return viewer.equals(leftId) ? rightName : leftName;
+    }
+
+    public boolean isLeft(UUID playerId) {
+        return leftId.equals(playerId);
+    }
+
+    public boolean isParticipant(UUID playerId) {
+        return leftId.equals(playerId) || rightId.equals(playerId);
+    }
+
+    public synchronized Phase phase() {
+        return phase;
+    }
+
+    public synchronized void setPhase(Phase phase) {
+        this.phase = phase;
+    }
+
+    public synchronized boolean offering() {
+        return phase == Phase.OFFERING;
+    }
+
+    public long createdAtMs() {
+        return createdAtMs;
+    }
+
+    public synchronized long coins(UUID playerId) {
+        return isLeft(playerId) ? leftCoinsMinor : rightCoinsMinor;
+    }
+
+    public synchronized long leftCoinsMinor() {
+        return leftCoinsMinor;
+    }
+
+    public synchronized long rightCoinsMinor() {
+        return rightCoinsMinor;
+    }
+
+    public synchronized boolean setCoins(UUID playerId, long minor) {
+        if (phase != Phase.OFFERING) {
+            return false;
+        }
+        long clamped = Math.max(0L, minor);
+        if (isLeft(playerId)) {
+            if (leftCoinsMinor == clamped) {
+                return false;
+            }
+            leftCoinsMinor = clamped;
+        } else {
+            if (rightCoinsMinor == clamped) {
+                return false;
+            }
+            rightCoinsMinor = clamped;
+        }
+        confirm.onOfferChanged();
+        return true;
+    }
+
+    public synchronized ItemStack item(UUID playerId, int index) {
+        ItemStack[] arr = isLeft(playerId) ? leftItems : rightItems;
+        ItemStack stack = arr[index];
+        return stack == null ? null : stack.clone();
+    }
+
+    public synchronized ItemStack[] itemsSnapshot(UUID playerId) {
+        ItemStack[] src = isLeft(playerId) ? leftItems : rightItems;
+        ItemStack[] out = new ItemStack[src.length];
+        for (int i = 0; i < src.length; i++) {
+            out[i] = src[i] == null ? null : src[i].clone();
+        }
+        return out;
+    }
+
+    public synchronized List<ItemStack> itemsPresent(UUID playerId) {
+        List<ItemStack> out = new ArrayList<>();
+        for (ItemStack stack : isLeft(playerId) ? leftItems : rightItems) {
+            if (!isEmpty(stack)) {
+                out.add(stack.clone());
+            }
+        }
+        return out;
+    }
+
+    public synchronized int itemCount(UUID playerId) {
+        int n = 0;
+        for (ItemStack stack : isLeft(playerId) ? leftItems : rightItems) {
+            if (!isEmpty(stack)) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    public synchronized ItemStack takeSlot(UUID playerId, int index) {
+        if (phase != Phase.OFFERING) {
+            return null;
+        }
+        ItemStack[] arr = isLeft(playerId) ? leftItems : rightItems;
+        ItemStack had = arr[index];
+        arr[index] = null;
+        if (!isEmpty(had)) {
+            confirm.onOfferChanged();
+        }
+        return had;
+    }
+
+    public synchronized ItemStack swapSlot(UUID playerId, int index, ItemStack incoming) {
+        if (phase != Phase.OFFERING) {
+            return incoming;
+        }
+        ItemStack[] arr = isLeft(playerId) ? leftItems : rightItems;
+        ItemStack had = arr[index];
+        arr[index] = isEmpty(incoming) ? null : incoming.clone();
+        confirm.onOfferChanged();
+        return had;
+    }
+
+    public synchronized int firstEmpty(UUID playerId) {
+        ItemStack[] arr = isLeft(playerId) ? leftItems : rightItems;
+        for (int i = 0; i < arr.length; i++) {
+            if (isEmpty(arr[i])) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    public synchronized List<ItemStack> takeAll(UUID playerId) {
+        ItemStack[] arr = isLeft(playerId) ? leftItems : rightItems;
+        List<ItemStack> out = new ArrayList<>();
+        for (int i = 0; i < arr.length; i++) {
+            if (!isEmpty(arr[i])) {
+                out.add(arr[i]);
+                arr[i] = null;
+            }
+        }
+        return out;
+    }
+
+    public synchronized void restoreItems(UUID playerId, ItemStack[] items) {
+        ItemStack[] arr = isLeft(playerId) ? leftItems : rightItems;
+        for (int i = 0; i < arr.length; i++) {
+            arr[i] = null;
+        }
+        if (items == null) {
+            return;
+        }
+        int n = Math.min(arr.length, items.length);
+        for (int i = 0; i < n; i++) {
+            arr[i] = isEmpty(items[i]) ? null : items[i].clone();
+        }
+    }
+
+    public synchronized boolean confirmFrom(UUID playerId, long nowMs) {
+        return confirm.confirm(isLeft(playerId), nowMs);
+    }
+
+    public synchronized boolean finalFrom(UUID playerId, long nowMs, long windowMs) {
+        return confirm.markFinal(isLeft(playerId), nowMs, windowMs);
+    }
+
+    public synchronized void resetConfirms() {
+        confirm.onOfferChanged();
+    }
+
+    public synchronized TradeLogic.ConfirmState confirm() {
+        return confirm;
+    }
+
+    public synchronized boolean bothSidesEmpty() {
+        return TradeLogic.bothSidesEmpty(
+                leftCoinsMinor, itemCount(leftId), rightCoinsMinor, itemCount(rightId));
+    }
+
+    public synchronized String fingerprint(UUID playerId) {
+        List<byte[]> payloads = new ArrayList<>();
+        for (ItemStack stack : isLeft(playerId) ? leftItems : rightItems) {
+            if (isEmpty(stack)) {
+                payloads.add(null);
+            } else {
+                payloads.add(stack.clone().serializeAsBytes());
+            }
+        }
+        return TradeLogic.offerFingerprint(coins(playerId), payloads);
+    }
+
+    public synchronized String leftHoldOp() {
+        return leftHoldOp;
+    }
+
+    public synchronized String rightHoldOp() {
+        return rightHoldOp;
+    }
+
+    public synchronized void setLeftHoldOp(String op) {
+        this.leftHoldOp = op;
+    }
+
+    public synchronized void setRightHoldOp(String op) {
+        this.rightHoldOp = op;
+    }
+
+    /** After coin capture: left offers go to right, right offers go to left. */
+    public synchronized void markCapturedMoveOffers() {
+        deliverRight.addAll(takeAll(leftId));
+        deliverLeft.addAll(takeAll(rightId));
+        phase = Phase.CAPTURED;
+    }
+
+    public synchronized List<ItemStack> deliverSnapshot(UUID playerId) {
+        List<ItemStack> src = isLeft(playerId) ? deliverLeft : deliverRight;
+        List<ItemStack> out = new ArrayList<>();
+        for (ItemStack stack : src) {
+            if (!isEmpty(stack)) {
+                out.add(stack.clone());
+            }
+        }
+        return out;
+    }
+
+    public synchronized void replaceDeliver(UUID playerId, List<ItemStack> remaining) {
+        List<ItemStack> dest = isLeft(playerId) ? deliverLeft : deliverRight;
+        dest.clear();
+        if (remaining == null) {
+            return;
+        }
+        for (ItemStack stack : remaining) {
+            if (!isEmpty(stack)) {
+                dest.add(stack.clone());
+            }
+        }
+    }
+
+    public synchronized boolean deliverEmpty() {
+        return deliverLeft.isEmpty() && deliverRight.isEmpty();
+    }
+
+    public synchronized void loadPersisted(
+            long leftCoins,
+            long rightCoins,
+            ItemStack[] left,
+            ItemStack[] right,
+            Phase phase,
+            String leftHold,
+            String rightHold,
+            ItemStack[] deliverLeftItems,
+            ItemStack[] deliverRightItems) {
+        this.leftCoinsMinor = Math.max(0L, leftCoins);
+        this.rightCoinsMinor = Math.max(0L, rightCoins);
+        restoreItems(leftId, left);
+        restoreItems(rightId, right);
+        this.phase = phase == null ? Phase.OFFERING : phase;
+        this.leftHoldOp = leftHold;
+        this.rightHoldOp = rightHold;
+        confirm.onOfferChanged();
+        deliverLeft.clear();
+        deliverRight.clear();
+        if (deliverLeftItems != null) {
+            for (ItemStack stack : deliverLeftItems) {
+                if (!isEmpty(stack)) {
+                    deliverLeft.add(stack.clone());
+                }
+            }
+        }
+        if (deliverRightItems != null) {
+            for (ItemStack stack : deliverRightItems) {
+                if (!isEmpty(stack)) {
+                    deliverRight.add(stack.clone());
+                }
+            }
+        }
+    }
+
+    static boolean isEmpty(ItemStack stack) {
+        return stack == null || stack.getType().isAir() || stack.getAmount() <= 0;
+    }
+}

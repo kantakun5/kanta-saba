@@ -1,0 +1,28 @@
+package dev.fugu.contracts.error;
+
+public enum FuguErrorCode {
+    OK,
+    INVALID_ARGUMENT,
+    VALIDATION_FAILED,
+    UNAUTHENTICATED,
+    PERMISSION_DENIED,
+    NOT_FOUND,
+    ALREADY_EXISTS,
+    IDEMPOTENCY_CONFLICT,
+    STALE_CONTROL_EPOCH,
+    ADMISSION_REJECTED,
+    QUEUE_FULL,
+    CORE_BACKPRESSURE,
+    MAINTENANCE_REQUIRED,
+    COMMIT_UNKNOWN,
+    INVARIANT_VIOLATION,
+    SCHEMA_REJECTED,
+    UNKNOWN_SCHEMA,
+    POLICY_MISSING,
+    PREFLIGHT_FAILED,
+    INTERNAL;
+
+    public boolean isOk() {
+        return this == OK;
+    }
+}

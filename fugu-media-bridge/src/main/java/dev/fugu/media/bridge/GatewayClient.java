@@ -1,0 +1,209 @@
+package dev.fugu.media.bridge;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import org.bukkit.plugin.java.JavaPlugin;
+
+/** HTTP client to external MediaGateway. Never sends/receives image payloads for gameplay. */
+public final class GatewayClient {
+    private final JavaPlugin plugin;
+    private final String baseUrl;
+    private final int connectTimeoutMs;
+    private final int readTimeoutMs;
+
+    public GatewayClient(JavaPlugin plugin) {
+        this.plugin = plugin;
+        String base = plugin.getConfig().getString("gateway-base-url", "http://127.0.0.1:8787");
+        this.baseUrl = base.endsWith("/") ? base.substring(0, base.length() - 1) : base;
+        this.connectTimeoutMs = plugin.getConfig().getInt("connect-timeout-ms", 1500);
+        this.readTimeoutMs = plugin.getConfig().getInt("read-timeout-ms", 2000);
+    }
+
+    public CompletableFuture<Optional<String>> healthAsync() {
+        return CompletableFuture.supplyAsync(
+                () -> {
+                    try {
+                        String body = get("/health");
+                        if (body != null && body.contains("\"ok\":true")) {
+                            return Optional.of("UP");
+                        }
+                        return Optional.of("BAD_BODY");
+                    } catch (Exception ex) {
+                        return Optional.empty();
+                    }
+                });
+    }
+
+    public CompletableFuture<Optional<String>> issueTokenAsync(String playerId) {
+        return CompletableFuture.supplyAsync(
+                () -> {
+                    try {
+                        String json = "{\"sub\":\"" + playerId.replace("\"", "") + "\"}";
+                        String body = postJson("/v1/token", json);
+                        String token = extractJsonString(body, "token");
+                        return Optional.ofNullable(token);
+                    } catch (Exception ex) {
+                        plugin.getLogger().warning("token issue failed: " + ex.getMessage());
+                        return Optional.empty();
+                    }
+                });
+    }
+
+    /** Ask gateway to post inspected asset to Discord (Paper sends assetId only). */
+    public CompletableFuture<DiscordPostResult> discordPostAsync(String assetId, String caption) {
+        return CompletableFuture.supplyAsync(
+                () -> {
+                    try {
+                        String secret = plugin.getConfig().getString("shared-secret", "dev-only-change-me");
+                        String json =
+                                "{\"assetId\":\""
+                                        + assetId.replace("\"", "")
+                                        + "\",\"caption\":\""
+                                        + (caption == null ? "" : caption.replace("\"", ""))
+                                        + "\"}";
+                        String body = postJsonWithSecret("/v1/discord/post", json, secret);
+                        if (body.contains("\"ok\":true")) {
+                            return DiscordPostResult.ok(
+                                    extractJsonString(body, "messageUrl"),
+                                    extractJsonString(body, "attachmentUrl"));
+                        }
+                        String code = extractJsonString(body, "code");
+                        return DiscordPostResult.fail(code == null ? "FAIL" : code, body);
+                    } catch (Exception ex) {
+                        plugin.getLogger().warning("discord post failed: " + ex.getMessage());
+                        return DiscordPostResult.fail("IO", ex.getMessage());
+                    }
+                });
+    }
+
+    public record DiscordPostResult(boolean ok, String code, String messageUrl, String attachmentUrl, String detail) {
+        static DiscordPostResult ok(String messageUrl, String attachmentUrl) {
+            return new DiscordPostResult(true, "OK", messageUrl, attachmentUrl, null);
+        }
+
+        static DiscordPostResult fail(String code, String detail) {
+            return new DiscordPostResult(false, code, null, null, detail);
+        }
+    }
+
+    /** Ask gateway to delete local asset copy (Paper never held bytes). */
+    public CompletableFuture<DeleteResult> deleteAssetAsync(String assetId) {
+        return CompletableFuture.supplyAsync(
+                () -> {
+                    try {
+                        String secret = plugin.getConfig().getString("shared-secret", "dev-only-change-me");
+                        String body = deleteWithSecret("/v1/assets/" + assetId.replace("\"", ""), secret);
+                        if (body.contains("\"ok\":true")) {
+                            return DeleteResult.success();
+                        }
+                        String code = extractJsonString(body, "code");
+                        return DeleteResult.fail(code == null ? "FAIL" : code, body);
+                    } catch (Exception ex) {
+                        plugin.getLogger().warning("asset delete failed: " + ex.getMessage());
+                        return DeleteResult.fail("IO", ex.getMessage());
+                    }
+                });
+    }
+
+    public record DeleteResult(boolean ok, String code, String detail) {
+        static DeleteResult success() {
+            return new DeleteResult(true, "OK", null);
+        }
+
+        static DeleteResult fail(String code, String detail) {
+            return new DeleteResult(false, code, detail);
+        }
+    }
+
+    private String get(String path) throws IOException {
+        HttpURLConnection conn = (HttpURLConnection) URI.create(baseUrl + path).toURL().openConnection();
+        conn.setConnectTimeout(connectTimeoutMs);
+        conn.setReadTimeout(readTimeoutMs);
+        conn.setRequestMethod("GET");
+        try (InputStream in =
+                conn.getResponseCode() >= 400 ? conn.getErrorStream() : conn.getInputStream()) {
+            if (in == null) {
+                return "";
+            }
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        } finally {
+            conn.disconnect();
+        }
+    }
+
+    private String postJson(String path, String json) throws IOException {
+        return postJsonWithSecret(path, json, null);
+    }
+
+    private String postJsonWithSecret(String path, String json, String secret) throws IOException {
+        HttpURLConnection conn = (HttpURLConnection) URI.create(baseUrl + path).toURL().openConnection();
+        conn.setConnectTimeout(connectTimeoutMs);
+        conn.setReadTimeout(Math.max(readTimeoutMs, 15000));
+        conn.setRequestMethod("POST");
+        conn.setDoOutput(true);
+        conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+        if (secret != null && !secret.isBlank()) {
+            conn.setRequestProperty("X-Fugu-Media-Secret", secret);
+        }
+        byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
+        conn.setFixedLengthStreamingMode(bytes.length);
+        try (OutputStream out = conn.getOutputStream()) {
+            out.write(bytes);
+        }
+        try (InputStream in =
+                conn.getResponseCode() >= 400 ? conn.getErrorStream() : conn.getInputStream()) {
+            if (in == null) {
+                return "";
+            }
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        } finally {
+            conn.disconnect();
+        }
+    }
+
+    private String deleteWithSecret(String path, String secret) throws IOException {
+        HttpURLConnection conn = (HttpURLConnection) URI.create(baseUrl + path).toURL().openConnection();
+        conn.setConnectTimeout(connectTimeoutMs);
+        conn.setReadTimeout(Math.max(readTimeoutMs, 5000));
+        conn.setRequestMethod("DELETE");
+        if (secret != null && !secret.isBlank()) {
+            conn.setRequestProperty("X-Fugu-Media-Secret", secret);
+        }
+        try (InputStream in =
+                conn.getResponseCode() >= 400 ? conn.getErrorStream() : conn.getInputStream()) {
+            if (in == null) {
+                return "";
+            }
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        } finally {
+            conn.disconnect();
+        }
+    }
+
+    static String extractJsonString(String json, String key) {
+        if (json == null) {
+            return null;
+        }
+        String needle = "\"" + key + "\":\"";
+        int i = json.indexOf(needle);
+        if (i < 0) {
+            return null;
+        }
+        int start = i + needle.length();
+        int end = json.indexOf('"', start);
+        if (end < 0) {
+            return null;
+        }
+        return json.substring(start, end);
+    }
+
+    public String baseUrl() {
+        return baseUrl;
+    }
+}

@@ -1,0 +1,95 @@
+package dev.fugu.gacha;
+
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
+
+/** Clicks inside {@link GachaReelGui}. */
+public final class GachaReelGuiListener implements Listener {
+    private final GachaPullService pullService;
+    private final GachaReelGui reelGui;
+
+    public GachaReelGuiListener(GachaPullService pullService, GachaReelGui reelGui) {
+        this.pullService = pullService;
+        this.reelGui = reelGui;
+    }
+
+    @EventHandler
+    public void onClick(InventoryClickEvent event) {
+        if (!(event.getWhoClicked() instanceof Player player)) {
+            return;
+        }
+        if (!(event.getView().getTopInventory().getHolder() instanceof GachaReelGui.Holder holder)) {
+            return;
+        }
+        event.setCancelled(true);
+        if (event.getClickedInventory() == null
+                || event.getClickedInventory() != event.getView().getTopInventory()) {
+            return;
+        }
+        if (holder.phase == GachaReelGui.Phase.SPINNING) {
+            return;
+        }
+        int slot = event.getSlot();
+        if (holder.phase == GachaReelGui.Phase.REROLL_PICK) {
+            handleRerollPick(player, slot);
+            return;
+        }
+        if (holder.phase == GachaReelGui.Phase.REVEALED) {
+            if (slot == GachaReelGui.SLOT_CLAIM) {
+                pullService.finalizeSession(player);
+                player.closeInventory();
+            } else if (slot == GachaReelGui.SLOT_REROLL) {
+                reelGui.showRerollMenu(player);
+            }
+        }
+    }
+
+    private void handleRerollPick(Player player, int slot) {
+        GachaRerollMode mode =
+                switch (slot) {
+                    case GachaReelGui.SLOT_REROLL_FULL -> GachaRerollMode.FULL;
+                    case GachaReelGui.SLOT_REROLL_ITEM -> GachaRerollMode.ITEM;
+                    case GachaReelGui.SLOT_REROLL_ENCHANT -> GachaRerollMode.ENCHANT;
+                    case GachaReelGui.SLOT_REROLL_LEVEL -> GachaRerollMode.LEVEL;
+                    case GachaReelGui.SLOT_REROLL_CANCEL -> {
+                        reelGui.backToReveal(player);
+                        yield null;
+                    }
+                    default -> null;
+                };
+        if (mode != null) {
+            pullService.requestReroll(player, mode);
+        }
+    }
+
+    @EventHandler
+    public void onDrag(InventoryDragEvent event) {
+        if (event.getView().getTopInventory().getHolder() instanceof GachaReelGui.Holder) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler
+    public void onClose(InventoryCloseEvent event) {
+        if (!(event.getPlayer() instanceof Player player)) {
+            return;
+        }
+        if (!(event.getInventory().getHolder() instanceof GachaReelGui.Holder holder)) {
+            return;
+        }
+        if (holder.spinTask != null) {
+            holder.spinTask.cancel();
+            holder.spinTask = null;
+        }
+        reelGui.finishIfSpinning(player, holder);
+        GachaSessionStore.Session session = pullService.sessions().get(player.getUniqueId());
+        if (session != null && session.revealed() && holder.phase != GachaReelGui.Phase.SPINNING) {
+            // Closing after reveal (or mid reroll pick) locks in current result.
+            pullService.finalizeSession(player);
+        }
+    }
+}

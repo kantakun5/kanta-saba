@@ -1,0 +1,791 @@
+package dev.fugu.core.currency;
+
+import dev.fugu.api.currency.CurrencyService;
+import dev.fugu.contracts.codec.Sha256;
+import dev.fugu.contracts.control.ControlContext;
+import dev.fugu.contracts.error.FuguErrorCode;
+import dev.fugu.contracts.ids.AccountId;
+import dev.fugu.contracts.ids.CurrencyId;
+import dev.fugu.contracts.ids.OperationId;
+import dev.fugu.contracts.ids.PlayerId;
+import dev.fugu.contracts.money.Money;
+import dev.fugu.contracts.state.OperationStatus;
+import dev.fugu.core.control.ControlPlane;
+import dev.fugu.core.db.SingleWriterSqliteEngine;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
+
+public final class CurrencyCore implements CurrencyService {
+    public static final AccountId SYSTEM_SOURCE = new AccountId("system:source");
+    public static final AccountId SYSTEM_SINK = new AccountId("system:sink");
+    public static final CurrencyId FIXTURE_CURRENCY = new CurrencyId("fugu_coin");
+
+    private final SingleWriterSqliteEngine engine;
+    private final ControlPlane controlPlane;
+    private final CopyOnWriteArrayList<Consumer<PlayerId>> commitListeners = new CopyOnWriteArrayList<>();
+
+    public CurrencyCore(SingleWriterSqliteEngine engine, ControlPlane controlPlane) {
+        this.engine = engine;
+        this.controlPlane = controlPlane;
+    }
+
+    /**
+     * Invoked on the SQLite writer thread after a balance-changing COMMIT is about to complete.
+     * Listeners must not call back into {@link CurrencyService} on this thread.
+     */
+    public void addCommitListener(Consumer<PlayerId> listener) {
+        commitListeners.add(Objects.requireNonNull(listener, "listener"));
+    }
+
+    public void ensureFixtureCurrencyAndAccounts() {
+        engine.submitAndJoin(() -> {
+            try (PreparedStatement cur =
+                    engine.connection()
+                            .prepareStatement(
+                                    "INSERT OR IGNORE INTO currencies(currency_id, scale, amount_contract_version) VALUES (?, 2, 1)")) {
+                cur.setString(1, FIXTURE_CURRENCY.value());
+                cur.executeUpdate();
+            }
+            upsertAccount(SYSTEM_SOURCE, null, "SOURCE", FIXTURE_CURRENCY);
+            upsertAccount(SYSTEM_SINK, null, "SINK", FIXTURE_CURRENCY);
+            return null;
+        });
+    }
+
+    public AccountId ensurePlayerAccount(PlayerId playerId, CurrencyId currencyId) throws SQLException {
+        AccountId accountId = new AccountId("player:" + playerId.value() + ":" + currencyId.value());
+        upsertAccount(accountId, playerId.value(), "PLAYER", currencyId);
+        return accountId;
+    }
+
+    @Override
+    public BalanceResult getBalance(BalanceRequest request) {
+        return engine.submitAndJoin(() -> {
+            controlPlane.fenceStaleOrThrow(request.controlContext());
+            AccountId accountId = ensurePlayerAccount(request.playerId(), request.currencyId());
+            long balance = readBalance(accountId, request.currencyId());
+            return BalanceResult.ok(new Money(request.currencyId(), balance));
+        });
+    }
+
+    @Override
+    public PostingResult postSourceReward(PostingRequest request) {
+        return runSync(() -> postSourceRewardTx(request));
+    }
+
+    @Override
+    public CompletableFuture<PostingResult> postSourceRewardAsync(PostingRequest request) {
+        Objects.requireNonNull(request, "request");
+        return engine.submit(() -> postSourceRewardTx(request)).handle((result, error) -> {
+            if (error == null) {
+                return result;
+            }
+            return mapAsyncFailure(error);
+        });
+    }
+
+    @Override
+    public PostingResult postSinkCharge(PostingRequest request) {
+        return runSync(() -> postSinkChargeTx(request));
+    }
+
+    @Override
+    public CompletableFuture<PostingResult> postSinkChargeAsync(PostingRequest request) {
+        Objects.requireNonNull(request, "request");
+        return engine.submit(() -> postSinkChargeTx(request)).handle((result, error) -> {
+            if (error == null) {
+                return result;
+            }
+            return mapAsyncFailure(error);
+        });
+    }
+
+    @Override
+    public PostingResult holdFunds(HoldRequest request) {
+        return runSync(() -> holdFundsTx(request));
+    }
+
+    @Override
+    public CompletableFuture<PostingResult> holdFundsAsync(HoldRequest request) {
+        Objects.requireNonNull(request, "request");
+        return engine.submit(() -> holdFundsTx(request)).handle((result, error) -> {
+            if (error == null) {
+                return result;
+            }
+            return mapAsyncFailure(error);
+        });
+    }
+
+    @Override
+    public PostingResult captureHold(CaptureRequest request) {
+        return runSync(() -> captureHoldTx(request));
+    }
+
+    @Override
+    public CompletableFuture<PostingResult> captureHoldAsync(CaptureRequest request) {
+        Objects.requireNonNull(request, "request");
+        return engine.submit(() -> captureHoldTx(request)).handle((result, error) -> {
+            if (error == null) {
+                return result;
+            }
+            return mapAsyncFailure(error);
+        });
+    }
+
+    @Override
+    public PostingResult releaseHold(ReleaseRequest request) {
+        return runSync(() -> releaseHoldTx(request));
+    }
+
+    @Override
+    public CompletableFuture<PostingResult> releaseHoldAsync(ReleaseRequest request) {
+        Objects.requireNonNull(request, "request");
+        return engine.submit(() -> releaseHoldTx(request)).handle((result, error) -> {
+            if (error == null) {
+                return result;
+            }
+            return mapAsyncFailure(error);
+        });
+    }
+
+    @Override
+    public PostingResult transfer(TransferRequest request) {
+        return runSync(() -> transferTx(request));
+    }
+
+    @Override
+    public CompletableFuture<PostingResult> transferAsync(TransferRequest request) {
+        Objects.requireNonNull(request, "request");
+        return engine.submit(() -> transferTx(request)).handle((result, error) -> {
+            if (error == null) {
+                return result;
+            }
+            return mapAsyncFailure(error);
+        });
+    }
+
+    @Override
+    public java.util.List<OpenHold> listOpenHolds(PlayerId buyerId, ControlContext controlContext) {
+        return engine.submitAndJoin(() -> {
+            controlPlane.fenceStaleOrThrow(controlContext);
+            java.util.ArrayList<OpenHold> out = new java.util.ArrayList<>();
+            try (PreparedStatement ps =
+                    engine.connection()
+                            .prepareStatement(
+                                    """
+                                    SELECT operation_id, buyer_player_id, seller_player_id, currency_id, amount_minor, reason
+                                    FROM holds
+                                    WHERE buyer_player_id = ? AND status = 'HELD'
+                                    ORDER BY created_at_utc DESC
+                                    """)) {
+                ps.setString(1, buyerId.value());
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        out.add(
+                                new OpenHold(
+                                        new OperationId(rs.getString("operation_id")),
+                                        new PlayerId(rs.getString("buyer_player_id")),
+                                        new PlayerId(rs.getString("seller_player_id")),
+                                        Money.ofMinor(
+                                                new CurrencyId(rs.getString("currency_id")),
+                                                rs.getLong("amount_minor")),
+                                        rs.getString("reason")));
+                    }
+                }
+            }
+            return out;
+        });
+    }
+
+    private PostingResult runSync(SqlCallable<PostingResult> action) {
+        try {
+            return engine.submitAndJoin(action::call);
+        } catch (SingleWriterSqliteEngine.QueueFullException ex) {
+            return PostingResult.error(FuguErrorCode.QUEUE_FULL);
+        } catch (ControlPlane.StaleEpochException ex) {
+            return PostingResult.error(FuguErrorCode.STALE_CONTROL_EPOCH);
+        } catch (RuntimeException ex) {
+            if (ex instanceof SingleWriterSqliteEngine.QueueFullException
+                    || ex.getCause() instanceof SingleWriterSqliteEngine.QueueFullException) {
+                return PostingResult.error(FuguErrorCode.QUEUE_FULL);
+            }
+            if (ex instanceof ControlPlane.StaleEpochException
+                    || ex.getCause() instanceof ControlPlane.StaleEpochException) {
+                return PostingResult.error(FuguErrorCode.STALE_CONTROL_EPOCH);
+            }
+            throw ex;
+        }
+    }
+
+    private static PostingResult mapAsyncFailure(Throwable error) {
+        Throwable cause = error;
+        while (cause instanceof CompletionException && cause.getCause() != null) {
+            cause = cause.getCause();
+        }
+        if (cause instanceof SingleWriterSqliteEngine.QueueFullException) {
+            return PostingResult.error(FuguErrorCode.QUEUE_FULL);
+        }
+        if (cause instanceof ControlPlane.StaleEpochException) {
+            return PostingResult.error(FuguErrorCode.STALE_CONTROL_EPOCH);
+        }
+        if (cause instanceof RuntimeException re) {
+            throw re;
+        }
+        throw new CompletionException(cause);
+    }
+
+    public PostingResult postSourceRewardTx(PostingRequest request) throws SQLException {
+        controlPlane.fenceStaleOrThrow(request.controlContext());
+        if (!request.amount().isPositive()) {
+            return PostingResult.error(FuguErrorCode.INVALID_ARGUMENT);
+        }
+        String reason = request.reason() == null ? "" : request.reason();
+        String payloadHash = Sha256.hexOfUtf8(
+                request.idempotencyKey().value()
+                        + "|"
+                        + request.playerId().value()
+                        + "|"
+                        + request.amount().currencyId().value()
+                        + "|"
+                        + request.amount().amountMinor()
+                        + "|"
+                        + reason);
+
+        PostingResult existing = replayIfPresent(request.idempotencyKey().value(), payloadHash, OperationStatus.COMMITTED);
+        if (existing != null) {
+            return existing;
+        }
+
+        OperationId operationId = new OperationId(UUID.randomUUID().toString());
+        insertOperation(
+                operationId,
+                request.idempotencyKey().value(),
+                payloadHash,
+                OperationStatus.COMMITTED,
+                request.controlContext(),
+                request.playerId().value());
+        applySourceRewardLegs(operationId, request.playerId(), request.amount());
+        notifyBalanceCommitted(request.playerId());
+        return PostingResult.committed(operationId, false);
+    }
+
+    public PostingResult postSinkChargeTx(PostingRequest request) throws SQLException {
+        controlPlane.fenceStaleOrThrow(request.controlContext());
+        if (!request.amount().isPositive()) {
+            return PostingResult.error(FuguErrorCode.INVALID_ARGUMENT);
+        }
+        upsertAccount(SYSTEM_SINK, null, "SINK", request.amount().currencyId());
+        String reason = request.reason() == null ? "" : request.reason();
+        String payloadHash =
+                Sha256.hexOfUtf8(
+                        "sink|"
+                                + request.idempotencyKey().value()
+                                + "|"
+                                + request.playerId().value()
+                                + "|"
+                                + request.amount().currencyId().value()
+                                + "|"
+                                + request.amount().amountMinor()
+                                + "|"
+                                + reason);
+
+        PostingResult existing =
+                replayIfPresent(request.idempotencyKey().value(), payloadHash, OperationStatus.COMMITTED);
+        if (existing != null) {
+            return existing;
+        }
+
+        AccountId playerAccount = ensurePlayerAccount(request.playerId(), request.amount().currencyId());
+        long balance = readBalance(playerAccount, request.amount().currencyId());
+        if (balance < request.amount().amountMinor()) {
+            return PostingResult.error(FuguErrorCode.VALIDATION_FAILED);
+        }
+
+        OperationId operationId = new OperationId(UUID.randomUUID().toString());
+        insertOperation(
+                operationId,
+                request.idempotencyKey().value(),
+                payloadHash,
+                OperationStatus.COMMITTED,
+                request.controlContext(),
+                request.playerId().value());
+        applySinkChargeLegs(operationId, request.playerId(), request.amount());
+        notifyBalanceCommitted(request.playerId());
+        return PostingResult.committed(operationId, false);
+    }
+
+    public PostingResult holdFundsTx(HoldRequest request) throws SQLException {
+        controlPlane.fenceStaleOrThrow(request.controlContext());
+        if (!request.amount().isPositive()) {
+            return PostingResult.error(FuguErrorCode.INVALID_ARGUMENT);
+        }
+        if (request.buyerId().value().equals(request.sellerId().value())) {
+            return PostingResult.error(FuguErrorCode.INVALID_ARGUMENT);
+        }
+        String reason = request.reason() == null ? "" : request.reason();
+        String quote = request.quoteId().orElse("");
+        String payloadHash = Sha256.hexOfUtf8(
+                "hold|"
+                        + request.idempotencyKey().value()
+                        + "|"
+                        + request.buyerId().value()
+                        + "|"
+                        + request.sellerId().value()
+                        + "|"
+                        + request.amount().currencyId().value()
+                        + "|"
+                        + request.amount().amountMinor()
+                        + "|"
+                        + reason
+                        + "|"
+                        + quote);
+
+        PostingResult existing = replayIfPresent(request.idempotencyKey().value(), payloadHash, OperationStatus.HELD);
+        if (existing != null) {
+            return existing;
+        }
+
+        CurrencyId currencyId = request.amount().currencyId();
+        AccountId buyerAccount = ensurePlayerAccount(request.buyerId(), currencyId);
+        AccountId sellerAccount = ensurePlayerAccount(request.sellerId(), currencyId);
+        long buyerBalance = readBalance(buyerAccount, currencyId);
+        if (buyerBalance < request.amount().amountMinor()) {
+            return PostingResult.error(FuguErrorCode.VALIDATION_FAILED);
+        }
+
+        OperationId operationId = new OperationId(UUID.randomUUID().toString());
+        // V1 CHECK has no ESCROW kind; identify escrow by account_id prefix (see V2 migration note).
+        AccountId escrowAccount = new AccountId("escrow:" + operationId.value());
+        upsertAccount(escrowAccount, null, "SYSTEM", currencyId);
+
+        insertOperation(
+                operationId,
+                request.idempotencyKey().value(),
+                payloadHash,
+                OperationStatus.HELD,
+                request.controlContext(),
+                request.buyerId().value());
+
+        long amount = request.amount().amountMinor();
+        insertPosting(operationId, buyerAccount, currencyId, -amount, "TRANSFER");
+        insertPosting(operationId, escrowAccount, currencyId, amount, "TRANSFER");
+        applyDelta(buyerAccount, currencyId, -amount);
+        applyDelta(escrowAccount, currencyId, amount);
+
+        String now = Instant.now().toString();
+        try (PreparedStatement ps =
+                engine.connection()
+                        .prepareStatement(
+                                """
+                                INSERT INTO holds(
+                                  operation_id, buyer_player_id, seller_player_id,
+                                  buyer_account_id, seller_account_id, escrow_account_id,
+                                  currency_id, amount_minor, status, quote_id, reason,
+                                  settlement_idempotency_key, created_at_utc, updated_at_utc)
+                                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'HELD', ?, ?, NULL, ?, ?)
+                                """)) {
+            ps.setString(1, operationId.value());
+            ps.setString(2, request.buyerId().value());
+            ps.setString(3, request.sellerId().value());
+            ps.setString(4, buyerAccount.value());
+            ps.setString(5, sellerAccount.value());
+            ps.setString(6, escrowAccount.value());
+            ps.setString(7, currencyId.value());
+            ps.setLong(8, amount);
+            ps.setString(9, request.quoteId().orElse(null));
+            ps.setString(10, reason);
+            ps.setString(11, now);
+            ps.setString(12, now);
+            ps.executeUpdate();
+        }
+        return PostingResult.held(operationId, false);
+    }
+
+    public PostingResult captureHoldTx(CaptureRequest request) throws SQLException {
+        controlPlane.fenceStaleOrThrow(request.controlContext());
+        HoldRow hold = readHold(request.holdOperationId());
+        if (hold == null) {
+            return PostingResult.error(FuguErrorCode.NOT_FOUND);
+        }
+        if ("CAPTURED".equals(hold.status())) {
+            if (request.idempotencyKey().value().equals(hold.settlementIdempotencyKey())) {
+                return PostingResult.committed(request.holdOperationId(), true);
+            }
+            return PostingResult.error(FuguErrorCode.IDEMPOTENCY_CONFLICT);
+        }
+        if (!"HELD".equals(hold.status())) {
+            return PostingResult.error(FuguErrorCode.VALIDATION_FAILED);
+        }
+
+        CurrencyId currencyId = new CurrencyId(hold.currencyId());
+        AccountId escrow = new AccountId(hold.escrowAccountId());
+        AccountId seller = new AccountId(hold.sellerAccountId());
+        long amount = hold.amountMinor();
+        long escrowBalance = readBalance(escrow, currencyId);
+        if (escrowBalance < amount) {
+            return PostingResult.error(FuguErrorCode.INVARIANT_VIOLATION);
+        }
+
+        insertPosting(request.holdOperationId(), escrow, currencyId, -amount, "TRANSFER");
+        insertPosting(request.holdOperationId(), seller, currencyId, amount, "TRANSFER");
+        applyDelta(escrow, currencyId, -amount);
+        applyDelta(seller, currencyId, amount);
+        updateOperationStatus(request.holdOperationId(), OperationStatus.COMMITTED);
+        updateHoldSettled(request.holdOperationId(), "CAPTURED", request.idempotencyKey().value());
+        return PostingResult.committed(request.holdOperationId(), false);
+    }
+
+    public PostingResult releaseHoldTx(ReleaseRequest request) throws SQLException {
+        controlPlane.fenceStaleOrThrow(request.controlContext());
+        HoldRow hold = readHold(request.holdOperationId());
+        if (hold == null) {
+            return PostingResult.error(FuguErrorCode.NOT_FOUND);
+        }
+        if ("RELEASED".equals(hold.status())) {
+            if (request.idempotencyKey().value().equals(hold.settlementIdempotencyKey())) {
+                return PostingResult.released(request.holdOperationId(), true);
+            }
+            return PostingResult.error(FuguErrorCode.IDEMPOTENCY_CONFLICT);
+        }
+        if (!"HELD".equals(hold.status())) {
+            return PostingResult.error(FuguErrorCode.VALIDATION_FAILED);
+        }
+
+        CurrencyId currencyId = new CurrencyId(hold.currencyId());
+        AccountId escrow = new AccountId(hold.escrowAccountId());
+        AccountId buyer = new AccountId(hold.buyerAccountId());
+        long amount = hold.amountMinor();
+        long escrowBalance = readBalance(escrow, currencyId);
+        if (escrowBalance < amount) {
+            return PostingResult.error(FuguErrorCode.INVARIANT_VIOLATION);
+        }
+
+        insertPosting(request.holdOperationId(), escrow, currencyId, -amount, "TRANSFER");
+        insertPosting(request.holdOperationId(), buyer, currencyId, amount, "TRANSFER");
+        applyDelta(escrow, currencyId, -amount);
+        applyDelta(buyer, currencyId, amount);
+        updateOperationStatus(request.holdOperationId(), OperationStatus.RELEASED);
+        updateHoldSettled(request.holdOperationId(), "RELEASED", request.idempotencyKey().value());
+        return PostingResult.released(request.holdOperationId(), false);
+    }
+
+    public PostingResult transferTx(TransferRequest request) throws SQLException {
+        controlPlane.fenceStaleOrThrow(request.controlContext());
+        if (!request.amount().isPositive()) {
+            return PostingResult.error(FuguErrorCode.INVALID_ARGUMENT);
+        }
+        if (request.fromPlayerId().value().equals(request.toPlayerId().value())) {
+            return PostingResult.error(FuguErrorCode.INVALID_ARGUMENT);
+        }
+        String reason = request.reason() == null ? "" : request.reason();
+        String payloadHash = Sha256.hexOfUtf8(
+                "transfer|"
+                        + request.idempotencyKey().value()
+                        + "|"
+                        + request.fromPlayerId().value()
+                        + "|"
+                        + request.toPlayerId().value()
+                        + "|"
+                        + request.amount().currencyId().value()
+                        + "|"
+                        + request.amount().amountMinor()
+                        + "|"
+                        + reason);
+
+        PostingResult existing =
+                replayIfPresent(request.idempotencyKey().value(), payloadHash, OperationStatus.COMMITTED);
+        if (existing != null) {
+            return existing;
+        }
+
+        CurrencyId currencyId = request.amount().currencyId();
+        AccountId from = ensurePlayerAccount(request.fromPlayerId(), currencyId);
+        AccountId to = ensurePlayerAccount(request.toPlayerId(), currencyId);
+        long amount = request.amount().amountMinor();
+        if (readBalance(from, currencyId) < amount) {
+            return PostingResult.error(FuguErrorCode.VALIDATION_FAILED);
+        }
+
+        OperationId operationId = new OperationId(UUID.randomUUID().toString());
+        insertOperation(
+                operationId,
+                request.idempotencyKey().value(),
+                payloadHash,
+                OperationStatus.COMMITTED,
+                request.controlContext(),
+                request.fromPlayerId().value());
+        insertPosting(operationId, from, currencyId, -amount, "TRANSFER");
+        insertPosting(operationId, to, currencyId, amount, "TRANSFER");
+        applyDelta(from, currencyId, -amount);
+        applyDelta(to, currencyId, amount);
+        notifyBalanceCommitted(request.fromPlayerId());
+        notifyBalanceCommitted(request.toPlayerId());
+        return PostingResult.committed(operationId, false);
+    }
+
+    private void notifyBalanceCommitted(PlayerId playerId) {
+        for (Consumer<PlayerId> listener : commitListeners) {
+            try {
+                listener.accept(playerId);
+            } catch (RuntimeException ignored) {
+                // Posting already succeeded; HUD/listeners must not fail the writer TX.
+            }
+        }
+    }
+
+    /**
+     * Applies balanced SOURCE/SINK postings for an operation already inserted in the current writer TX.
+     */
+    public void applySourceRewardLegs(OperationId operationId, PlayerId playerId, Money amount)
+            throws SQLException {
+        AccountId playerAccount = ensurePlayerAccount(playerId, amount.currencyId());
+        insertPosting(operationId, SYSTEM_SOURCE, amount.currencyId(), -amount.amountMinor(), "SOURCE");
+        insertPosting(operationId, playerAccount, amount.currencyId(), amount.amountMinor(), "SINK");
+        applyDelta(SYSTEM_SOURCE, amount.currencyId(), -amount.amountMinor());
+        applyDelta(playerAccount, amount.currencyId(), amount.amountMinor());
+    }
+
+    /**
+     * Player debit + system:sink credit. Both legs are SINK; mint/burn volume is read from system
+     * accounts, not SUM(leg_kind).
+     */
+    public void applySinkChargeLegs(OperationId operationId, PlayerId playerId, Money amount)
+            throws SQLException {
+        AccountId playerAccount = ensurePlayerAccount(playerId, amount.currencyId());
+        upsertAccount(SYSTEM_SINK, null, "SINK", amount.currencyId());
+        insertPosting(operationId, playerAccount, amount.currencyId(), -amount.amountMinor(), "SINK");
+        insertPosting(operationId, SYSTEM_SINK, amount.currencyId(), amount.amountMinor(), "SINK");
+        applyDelta(playerAccount, amount.currencyId(), -amount.amountMinor());
+        applyDelta(SYSTEM_SINK, amount.currencyId(), amount.amountMinor());
+    }
+
+    public void insertCommittedOperation(
+            OperationId operationId,
+            String idempotencyKey,
+            String payloadHash,
+            ControlContext ctx,
+            String playerId)
+            throws SQLException {
+        insertOperation(operationId, idempotencyKey, payloadHash, OperationStatus.COMMITTED, ctx, playerId);
+    }
+
+    private PostingResult replayIfPresent(String idempotencyKey, String payloadHash, OperationStatus expected)
+            throws SQLException {
+        try (PreparedStatement existing =
+                engine.connection()
+                        .prepareStatement(
+                                "SELECT operation_id, status, payload_hash FROM operations WHERE idempotency_key = ?")) {
+            existing.setString(1, idempotencyKey);
+            try (ResultSet rs = existing.executeQuery()) {
+                if (!rs.next()) {
+                    return null;
+                }
+                if (!payloadHash.equals(rs.getString("payload_hash"))) {
+                    return PostingResult.error(FuguErrorCode.IDEMPOTENCY_CONFLICT);
+                }
+                OperationStatus status = OperationStatus.valueOf(rs.getString("status"));
+                OperationId operationId = new OperationId(rs.getString("operation_id"));
+                if (status != expected) {
+                    return PostingResult.ok(operationId, status, true);
+                }
+                return PostingResult.ok(operationId, status, true);
+            }
+        }
+    }
+
+    private HoldRow readHold(OperationId operationId) throws SQLException {
+        try (PreparedStatement ps =
+                engine.connection()
+                        .prepareStatement(
+                                """
+                                SELECT buyer_account_id, seller_account_id, escrow_account_id,
+                                       currency_id, amount_minor, status, settlement_idempotency_key
+                                FROM holds WHERE operation_id = ?
+                                """)) {
+            ps.setString(1, operationId.value());
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    return null;
+                }
+                return new HoldRow(
+                        rs.getString("buyer_account_id"),
+                        rs.getString("seller_account_id"),
+                        rs.getString("escrow_account_id"),
+                        rs.getString("currency_id"),
+                        rs.getLong("amount_minor"),
+                        rs.getString("status"),
+                        rs.getString("settlement_idempotency_key"));
+            }
+        }
+    }
+
+    private void updateOperationStatus(OperationId operationId, OperationStatus status) throws SQLException {
+        try (PreparedStatement ps =
+                engine.connection()
+                        .prepareStatement("UPDATE operations SET status = ? WHERE operation_id = ?")) {
+            ps.setString(1, status.name());
+            ps.setString(2, operationId.value());
+            if (ps.executeUpdate() != 1) {
+                throw new IllegalStateException("operation missing: " + operationId);
+            }
+        }
+    }
+
+    private void updateHoldSettled(OperationId operationId, String status, String settlementKey)
+            throws SQLException {
+        try (PreparedStatement ps =
+                engine.connection()
+                        .prepareStatement(
+                                """
+                                UPDATE holds
+                                SET status = ?, settlement_idempotency_key = ?, updated_at_utc = ?
+                                WHERE operation_id = ?
+                                """)) {
+            ps.setString(1, status);
+            ps.setString(2, settlementKey);
+            ps.setString(3, Instant.now().toString());
+            ps.setString(4, operationId.value());
+            if (ps.executeUpdate() != 1) {
+                throw new IllegalStateException("hold missing: " + operationId);
+            }
+        }
+    }
+
+    private void upsertAccount(AccountId accountId, String playerId, String kind, CurrencyId currencyId)
+            throws SQLException {
+        try (PreparedStatement ps =
+                engine.connection()
+                        .prepareStatement(
+                                """
+                                INSERT INTO accounts(account_id, player_id, account_kind, currency_id)
+                                VALUES (?, ?, ?, ?)
+                                ON CONFLICT(account_id) DO NOTHING
+                                """)) {
+            ps.setString(1, accountId.value());
+            ps.setString(2, playerId);
+            ps.setString(3, kind);
+            ps.setString(4, currencyId.value());
+            ps.executeUpdate();
+        }
+        try (PreparedStatement bal =
+                engine.connection()
+                        .prepareStatement(
+                                """
+                                INSERT INTO balance_projections(account_id, currency_id, balance_minor)
+                                VALUES (?, ?, 0)
+                                ON CONFLICT(account_id, currency_id) DO NOTHING
+                                """)) {
+            bal.setString(1, accountId.value());
+            bal.setString(2, currencyId.value());
+            bal.executeUpdate();
+        }
+    }
+
+    private long readBalance(AccountId accountId, CurrencyId currencyId) throws SQLException {
+        try (PreparedStatement ps =
+                engine.connection()
+                        .prepareStatement(
+                                "SELECT balance_minor FROM balance_projections WHERE account_id = ? AND currency_id = ?")) {
+            ps.setString(1, accountId.value());
+            ps.setString(2, currencyId.value());
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    return 0L;
+                }
+                return rs.getLong(1);
+            }
+        }
+    }
+
+    private void applyDelta(AccountId accountId, CurrencyId currencyId, long delta) throws SQLException {
+        try (PreparedStatement ps =
+                engine.connection()
+                        .prepareStatement(
+                                """
+                                UPDATE balance_projections
+                                SET balance_minor = balance_minor + ?
+                                WHERE account_id = ? AND currency_id = ?
+                                """)) {
+            ps.setLong(1, delta);
+            ps.setString(2, accountId.value());
+            ps.setString(3, currencyId.value());
+            if (ps.executeUpdate() != 1) {
+                throw new IllegalStateException("balance projection missing for " + accountId);
+            }
+        }
+    }
+
+    private void insertOperation(
+            OperationId operationId,
+            String idempotencyKey,
+            String payloadHash,
+            OperationStatus status,
+            ControlContext ctx,
+            String playerId)
+            throws SQLException {
+        try (PreparedStatement ps =
+                engine.connection()
+                        .prepareStatement(
+                                """
+                                INSERT INTO operations(
+                                  operation_id, idempotency_key, payload_hash, status,
+                                  deployment_id, control_epoch, player_id, created_at_utc)
+                                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                                """)) {
+            ps.setString(1, operationId.value());
+            ps.setString(2, idempotencyKey);
+            ps.setString(3, payloadHash);
+            ps.setString(4, status.name());
+            ps.setString(5, ctx.deploymentId().value());
+            ps.setLong(6, ctx.controlEpoch());
+            ps.setString(7, playerId);
+            ps.setString(8, Instant.now().toString());
+            ps.executeUpdate();
+        }
+    }
+
+    private void insertPosting(
+            OperationId operationId,
+            AccountId accountId,
+            CurrencyId currencyId,
+            long amountMinor,
+            String legKind)
+            throws SQLException {
+        try (PreparedStatement ps =
+                engine.connection()
+                        .prepareStatement(
+                                """
+                                INSERT INTO postings(operation_id, account_id, currency_id, amount_minor, leg_kind)
+                                VALUES (?, ?, ?, ?, ?)
+                                """)) {
+            ps.setString(1, operationId.value());
+            ps.setString(2, accountId.value());
+            ps.setString(3, currencyId.value());
+            ps.setLong(4, amountMinor);
+            ps.setString(5, legKind);
+            ps.executeUpdate();
+        }
+    }
+
+    private record HoldRow(
+            String buyerAccountId,
+            String sellerAccountId,
+            String escrowAccountId,
+            String currencyId,
+            long amountMinor,
+            String status,
+            String settlementIdempotencyKey) {}
+
+    @FunctionalInterface
+    private interface SqlCallable<T> {
+        T call() throws SQLException;
+    }
+}

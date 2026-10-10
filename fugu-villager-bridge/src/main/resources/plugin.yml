@@ -1,0 +1,20 @@
+name: FuguVillagerBridge
+version: "${version}"
+main: dev.fugu.villager.FuguVillagerBridgePlugin
+description: Villager trades via Price Oracle + fugu coin (D-037 thin slice)
+api-version: "1.21"
+depend:
+  - FuguCore
+commands:
+  fuguvillager:
+    description: Villager Oracle bridge status / prices / smoke
+    usage: "/fuguvillager <status|prices|quote|spawn-smoke>"
+    permission: fugu.villager.use
+permissions:
+  fugu.villager.use:
+    default: true
+  fugu.villager.buy:
+    default: true
+  fugu.villager.admin:
+    default: op
+    description: spawn-smoke villager for Oracle LIVE checks

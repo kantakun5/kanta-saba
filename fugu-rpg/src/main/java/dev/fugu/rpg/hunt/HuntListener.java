@@ -1,0 +1,157 @@
+package dev.fugu.rpg.hunt;
+
+import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Player;
+import org.bukkit.entity.Projectile;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.EntityDeathEvent;
+import org.bukkit.event.entity.EntityExplodeEvent;
+import org.bukkit.event.player.PlayerMoveEvent;
+import org.bukkit.projectiles.ProjectileSource;
+
+public final class HuntListener implements Listener {
+    private final HuntService hunt;
+
+    public HuntListener(HuntService hunt) {
+        this.hunt = hunt;
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onBossVanillaMelee(EntityDamageByEntityEvent event) {
+        if (!(event.getEntity() instanceof Player)) {
+            return;
+        }
+        if (!isHuntBossDamager(event) || HuntKitDamage.isKitHit()) {
+            return;
+        }
+        event.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onBossIncoming(EntityDamageByEntityEvent event) {
+        if (!hunt.isHuntBoss(event.getEntity())) {
+            return;
+        }
+        double m = hunt.incomingBossMultiplier();
+        if (m != 1.0d) {
+            event.setDamage(event.getDamage() * m);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onBossLethal(EntityDamageEvent event) {
+        if (!(event.getEntity() instanceof LivingEntity living) || !hunt.isHuntEntity(living)) {
+            return;
+        }
+        if (hunt.isDyingBoss(living) || HuntDefeat.environmental(event.getCause().name())) {
+            event.setCancelled(true);
+            return;
+        }
+        if (!hunt.isHuntBoss(living)) {
+            return;
+        }
+        double absorb = living.getAbsorptionAmount();
+        if (!HuntDefeat.lethal(
+                living.getHealth(),
+                absorb,
+                Math.max(event.getDamage(), event.getFinalDamage()))) {
+            return;
+        }
+        if (!hunt.beginDefeat(living)) {
+            return;
+        }
+        if (event instanceof EntityDamageByEntityEvent by) {
+            Player attacker = resolvePlayer(by);
+            if (attacker != null) {
+                hunt.onDamage(attacker.getUniqueId(), living.getUniqueId(), event.getFinalDamage());
+            }
+        }
+        event.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onDamage(EntityDamageByEntityEvent event) {
+        if (!(event.getEntity() instanceof LivingEntity victim)) {
+            return;
+        }
+        if (!hunt.isHuntEntity(victim)) {
+            return;
+        }
+        Player attacker = resolvePlayer(event);
+        if (attacker == null) {
+            return;
+        }
+        hunt.onDamage(attacker.getUniqueId(), victim.getUniqueId(), event.getFinalDamage());
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onDeath(EntityDeathEvent event) {
+        LivingEntity entity = event.getEntity();
+        if (!hunt.isHuntEntity(entity)) {
+            return;
+        }
+        event.getDrops().clear();
+        event.setDroppedExp(0);
+        if (hunt.isHuntBoss(entity) && hunt.beginDefeat(entity)) {
+            if (event instanceof org.bukkit.event.Cancellable cancellable) {
+                cancellable.setCancelled(true);
+            }
+            return;
+        }
+        if (hunt.isHuntBoss(entity)) {
+            hunt.onBossDeath(entity.getUniqueId());
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onMove(PlayerMoveEvent event) {
+        if (event.getTo() == null) {
+            return;
+        }
+        hunt.containIfOutside(event);
+        if (event.getFrom().getWorld() != event.getTo().getWorld()) {
+            return;
+        }
+        double dx = event.getTo().getX() - event.getFrom().getX();
+        double dz = event.getTo().getZ() - event.getFrom().getZ();
+        if (dx * dx + dz * dz < 0.04) {
+            return;
+        }
+        hunt.onMove(event.getPlayer().getUniqueId());
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onExplode(EntityExplodeEvent event) {
+        if (hunt.isHuntEntity(event.getEntity())) {
+            event.blockList().clear();
+        }
+    }
+
+    private boolean isHuntBossDamager(EntityDamageByEntityEvent event) {
+        if (hunt.isHuntBoss(event.getDamager())) {
+            return true;
+        }
+        if (event.getDamager() instanceof Projectile projectile) {
+            ProjectileSource src = projectile.getShooter();
+            return src instanceof LivingEntity living && hunt.isHuntBoss(living);
+        }
+        return false;
+    }
+
+    private static Player resolvePlayer(EntityDamageByEntityEvent event) {
+        if (event.getDamager() instanceof Player p) {
+            return p;
+        }
+        if (event.getDamager() instanceof Projectile projectile) {
+            ProjectileSource src = projectile.getShooter();
+            if (src instanceof Player p) {
+                return p;
+            }
+        }
+        return null;
+    }
+}

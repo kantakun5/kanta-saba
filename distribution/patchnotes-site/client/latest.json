@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "installerVersion": "1.0.5",
+  "releasedAt": "2026-09-07T04:33:29Z",
+  "notes": "起動中の Minecraft / ランチャーを強制終了してから更新",
+  "pageUrl": "https://www.knt5.com/fugu#install",
+  "downloadUrl": "https://www.knt5.com/downloads/FuguClientInstaller-1.0.5.zip",
+  "downloadPath": "downloads/FuguClientInstaller-1.0.5.zip",
+  "downloadName": "FuguClientInstaller-1.0.5.zip",
+  "sha256": "bbbaa2d67ae19734e38042ae605c399343a4663b449cd27f04ef635fa1c05f98",
+  "sizeBytes": 3214244,
+  "minecraft": "26.2",
+  "companionFilename": "FuguCompanion-0.1.0-S9.jar",
+  "history": [
+    {
+      "installerVersion": "1.0.5",
+      "releasedAt": "2026-09-07T04:33:29Z",
+      "notes": "起動中の Minecraft / ランチャーを強制終了してから更新",
+      "sha256": "bbbaa2d67ae19734e38042ae605c399343a4663b449cd27f04ef635fa1c05f98",
+      "downloadName": "FuguClientInstaller-1.0.5.zip",
+      "sizeBytes": 3214244
+    },
+    {
+      "installerVersion": "1.0.4",
+      "releasedAt": "2026-08-16T04:00:57Z",
+      "notes": "起動中のランチャー / クライアントでは更新を拒否",
+      "sha256": "f26a7b9110323f025d67bc6ecedd3ef7981dd680239e26aea11069ae0cf06051",
+      "downloadName": "FuguClientInstaller-1.0.4.zip",
+      "sizeBytes": 3210634
+    },
+    {
+      "installerVersion": "1.0.3",
+      "releasedAt": "2026-08-16T03:55:07Z",
+      "notes": "Companion を今日の HUD / 装備エンチャント表示込みで再梱包",
+      "sha256": "d9c1bea729cd34337800c9af0ea642b0ef2923331ae8bd6db51b7fbe9f66fdc4",
+      "downloadName": "FuguClientInstaller-1.0.3.zip",
+      "sizeBytes": 3209579
+    },
+    {
+      "installerVersion": "1.0.2",
+      "releasedAt": "2026-08-13T06:43:53Z",
+      "notes": "既存 Fabric はキー配置・プロファイルを維持して Companion だけ更新",
+      "sha256": "395ce5e2d3f18c7067a312bc48bef27f4f72f0eb1d1e4f7b7b95bca0c935ebd6",
+      "downloadName": "FuguClientInstaller-1.0.2.zip",
+      "sizeBytes": 3207085
+    },
+    {
+      "installerVersion": "1.0.1",
+      "releasedAt": "2026-08-13T06:24:30Z",
+      "notes": "mods の古い jar を退避 / Clean-Mods.bat",
+      "sha256": "c1cc0e4eea4b5866d09dcafd8d925274d47e5a68dc1c3e0d234abb99a775f77c",
+      "downloadName": "FuguClientInstaller-1.0.1.zip",
+      "sizeBytes": 3205367
+    },
+    {
+      "installerVersion": "1.0.0",
+      "releasedAt": "2026-08-13T06:06:26Z",
+      "notes": "knt5.com 配布開始",
+      "sha256": "e2c0328d1c4b386117de2aa869488abc1c33ea7cb6e62b3e0607ab00ec8636ea",
+      "downloadName": "FuguClientInstaller-1.0.0.zip",
+      "sizeBytes": 3201724
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+# Fugu S4 seed - Discord presence in TAB via PlaceholderAPI.
+# Only applied when groups.yml is missing (won't overwrite live edits).
+_DEFAULT_:
+  tabprefix: "&8[&b%fugudiscord_presence%&8] "
+  tagprefix: "&8[&b%fugudiscord_presence%&8] "
+  customtabname: "%player%"

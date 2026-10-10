@@ -1,0 +1,133 @@
+package dev.fugu.preflight;
+
+import dev.fugu.contracts.codec.CanonicalJson;
+import dev.fugu.contracts.error.FuguErrorCode;
+import dev.fugu.contracts.manifest.BomParticipation;
+import dev.fugu.contracts.manifest.MigrationClassification;
+import dev.fugu.contracts.manifest.PlatformManifestHasher;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+/**
+ * Paper-external release verifier. Failures do not mutate disk layout or start Paper.
+ */
+public final class PreflightVerifier {
+    public record Finding(String code, String message) {}
+
+    public record PreflightResult(FuguErrorCode errorCode, List<Finding> findings, String evidenceJson) {
+        public boolean passed() {
+            return errorCode == FuguErrorCode.OK;
+        }
+    }
+
+    public PreflightResult verify(Map<String, Object> manifest) {
+        Objects.requireNonNull(manifest, "manifest");
+        List<Finding> findings = new ArrayList<>();
+
+        Object schemaVersion = first(manifest, "schema_version", "schemaVersion");
+        if (schemaVersion == null) {
+            return finish(FuguErrorCode.UNKNOWN_SCHEMA, List.of(new Finding("SCHEMA", "schemaVersion missing")));
+        }
+        if (!(schemaVersion instanceof Number n) || n.intValue() != 1) {
+            findings.add(new Finding("SCHEMA", "schema_version must be 1"));
+        }
+
+        Object policies = first(manifest, "production_policies", "productionPolicies");
+        if (policies == null) {
+            return finish(FuguErrorCode.POLICY_MISSING, List.of(new Finding("POLICY", "productionPolicies missing")));
+        }
+
+        Object artifacts = manifest.get("artifacts");
+        if (!(artifacts instanceof List<?> list) || list.isEmpty()) {
+            findings.add(new Finding("ARTIFACTS", "artifacts must be a non-empty list"));
+        } else {
+            for (Object item : list) {
+                if (!(item instanceof Map<?, ?> art)) {
+                    findings.add(new Finding("ARTIFACTS", "artifact entries must be objects"));
+                    continue;
+                }
+                Object participation = art.get("bom_participation");
+                if (participation != null) {
+                    try {
+                        BomParticipation.parseExact(String.valueOf(participation));
+                    } catch (RuntimeException ex) {
+                        findings.add(new Finding("BOM", "invalid bom_participation: " + participation));
+                    }
+                }
+                Object migration = art.get("migration_classification");
+                if (migration != null) {
+                    try {
+                        MigrationClassification.parseExact(String.valueOf(migration));
+                    } catch (RuntimeException ex) {
+                        findings.add(new Finding("MIGRATION", "invalid migration_classification: " + migration));
+                    }
+                }
+                Object sha = art.get("sha256");
+                if (sha != null) {
+                    String s = String.valueOf(sha);
+                    boolean ok =
+                            s.length() == 64
+                                    || "UNVERIFIED_PLACEHOLDER".equals(s)
+                                    || "COMPUTE_AT_PREFLIGHT".equals(s);
+                    if (!ok) {
+                        findings.add(new Finding("HASH", "artifact sha256 must be 64 hex chars or placeholder"));
+                    }
+                }
+            }
+        }
+
+        Object claimedDeployment = first(manifest, PlatformManifestHasher.DEPLOYMENT_ID_FIELD, "deploymentId");
+        if (claimedDeployment instanceof String claimed && manifest.containsKey(PlatformManifestHasher.DEPLOYMENT_ID_FIELD)) {
+            String expected = PlatformManifestHasher.deploymentId(manifest);
+            if (!expected.equals(claimed)) {
+                findings.add(new Finding("DEPLOYMENT_ID", "deployment_id does not match canonical hash"));
+            }
+        } else if (claimedDeployment == null) {
+            findings.add(new Finding("DEPLOYMENT_ID", "deployment_id required"));
+        }
+
+        FuguErrorCode code = findings.isEmpty() ? FuguErrorCode.OK : FuguErrorCode.PREFLIGHT_FAILED;
+        return finish(code, findings);
+    }
+
+    /**
+     * Shape verification plus on-disk SHA checks for pinned artifacts.
+     *
+     * @param pathOverrides artifact id → file to hash (Paper, Vault, FuguCore, …)
+     */
+    public PreflightResult verifyWithLocalArtifacts(
+            Map<String, Object> manifest, Map<String, java.nio.file.Path> pathOverrides) {
+        PreflightResult shape = verify(manifest);
+        if (!shape.passed()) {
+            return shape;
+        }
+        ArtifactHashVerifier.Result hashes = new ArtifactHashVerifier().verify(manifest, pathOverrides);
+        List<Finding> findings = new ArrayList<>(shape.findings());
+        for (ArtifactHashVerifier.ArtifactCheck check : hashes.checks()) {
+            if (!check.matched()) {
+                findings.add(new Finding("LOCAL_HASH", check.id() + ": " + check.message()));
+            }
+        }
+        FuguErrorCode code = findings.isEmpty() ? FuguErrorCode.OK : FuguErrorCode.PREFLIGHT_FAILED;
+        return finish(code, findings);
+    }
+
+    private static Object first(Map<String, Object> manifest, String a, String b) {
+        if (manifest.containsKey(a)) {
+            return manifest.get(a);
+        }
+        return manifest.get(b);
+    }
+
+    private static PreflightResult finish(FuguErrorCode code, List<Finding> findings) {
+        Map<String, Object> evidence = new LinkedHashMap<>();
+        evidence.put(
+                "findings",
+                findings.stream().map(f -> Map.of("code", f.code(), "message", f.message())).toList());
+        evidence.put("passed", code == FuguErrorCode.OK);
+        return new PreflightResult(code, List.copyOf(findings), CanonicalJson.encode(evidence));
+    }
+}

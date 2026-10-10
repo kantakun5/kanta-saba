@@ -1,0 +1,45 @@
+name: FuguPlayerUx
+version: "${version}"
+main: dev.fugu.playerux.FuguPlayerUxPlugin
+description: RTP, magic mirror, pet, death coords/keep (D-069/070/071, I-023)
+api-version: "1.21"
+authors:
+  - Fugu
+depend:
+  - FuguCore
+softdepend:
+  - FuguEnchantBridge
+  - FuguBags
+commands:
+  rtp:
+    description: Random safe overworld teleport (D-070)
+    usage: /rtp
+    permission: fugu.rtp.use
+  mirror:
+    description: Magic mirror home recall (D-071)
+    usage: /mirror
+    permission: fugu.mirror.use
+  pet:
+    description: Pet equipment / carry GUI stub (D-069)
+    usage: /pet
+    permission: fugu.pet.use
+  deathcoords:
+    description: Show recent death locations (up to 5, click to copy)
+    usage: /deathcoords
+    permission: fugu.deathcoords.use
+    aliases: [deaths, deathloc]
+  deathkeep:
+    description: Select and pay to reclaim death items (I-023)
+    usage: /deathkeep
+    permission: fugu.deathkeep.use
+permissions:
+  fugu.rtp.use:
+    default: true
+  fugu.mirror.use:
+    default: true
+  fugu.pet.use:
+    default: true
+  fugu.deathcoords.use:
+    default: true
+  fugu.deathkeep.use:
+    default: true

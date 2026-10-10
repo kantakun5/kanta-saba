@@ -1,0 +1,13 @@
+# Kept as unused pack notes. Live hunt combat is Fugu HuntBossKit
+# (telegraphed slam, summon, rot cloud, leap, roar, phases).
+FuguGiantSlam:
+  Skills:
+  - sound{s=entity.zombie.attack_wooden_door;volume=1.4;pitch=0.55} @self
+  - effect:particles{particle=explosion;amount=18;hSpread=2;vSpread=0.4} @self
+  - damage{amount=6;ignoreArmor=false} @PlayersInRadius{r=6}
+  - throw{velocity=6;velocityY=8} @PlayersInRadius{r=6}
+
+FuguGiantSummon:
+  Skills:
+  - sound{s=entity.zombie.infect;volume=1.2;pitch=0.8} @self
+  - summon{mob=FuguGiantAdd;amount=2;radius=3;onSurface=true} @self

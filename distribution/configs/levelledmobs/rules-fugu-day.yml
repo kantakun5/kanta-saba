@@ -1,0 +1,69 @@
+# Fugu I-063 — LevelledMobs overlay for operating-day difficulty
+#
+# After first LM boot, merge this into plugins/LevelledMobs/rules.yml
+# (or replace default strategies with this preset — see README.md).
+#
+# Curve: mob level = %fugu_server_day%; +8% HP/damage per day after Day 1; NO CAP.
+# Bosses / Mythic / hunt tags: stop-processing (D-070).
+
+presets:
+  fugu-day-scaling:
+    name: 'Fugu Operating Day Scaling'
+    modifiers:
+      player-variable-mod:
+        player-variable: '%fugu_server_day%'
+        match-variable: true
+        recheck-players: true
+        decrease-output: false
+        # intentionally no output-cap (user: 強化上限撤廃)
+        preserve-entity: 30s
+    settings:
+      min-level: 1
+      max-level: 10000
+      construct-level: '%player-variable-mod%'
+      attribute-modifier:
+        merge: false
+        max-health: '(%max-health% * ((%mob-lvl% - 1) * 0.08))'
+        attack-damage: '(%attack-damage% * ((%mob-lvl% - 1) * 0.08))'
+        ranged-attack-damage: '(%ranged-attack-damage% * ((%mob-lvl% - 1) * 0.08))'
+        creeper-blast-damage: '(%creeper-blast-damage% * ((%mob-lvl% - 1) * 0.08))'
+        item-drop: '(%item-drop% * ((%mob-lvl% - 1) * 0.04))'
+        xp-drop: '(%xp-drop% * ((%mob-lvl% - 1) * 0.04))'
+        movement-speed: 0.0
+
+default-rule:
+  use-preset:
+    - fugu-day-scaling
+    - nametag-disabled
+  settings:
+    nametag: disabled
+    nametag-visibility-method: [ 'DISABLED' ]
+    creature-death-nametag: '&f%displayname%'
+
+custom-rules:
+  - custom-rule: 'Fugu — skip vanilla bosses'
+    is-enabled: true
+    use-preset: challenge-vanilla, nametag-disabled
+    conditions:
+      entities:
+        included-list: [ 'WARDEN', 'ENDER_DRAGON', 'WITHER' ]
+    settings:
+      stop-processing: true
+
+  - custom-rule: 'Fugu — skip Mythic / hunt tags'
+    is-enabled: true
+    use-preset: challenge-vanilla, nametag-disabled
+    conditions:
+      scoreboard-tags:
+        included-list: [ 'mythic_mob', 'boss', 'fugu_hunt_boss', 'fugu_hunt_add', 'fugu_hunt_encounter' ]
+    settings:
+      stop-processing: true
+
+  - custom-rule: 'Fugu — skip MythicMobs plugin entities'
+    is-enabled: true
+    use-preset: challenge-vanilla, nametag-disabled
+    conditions:
+      external-plugins:
+        included-list: [ 'mythic-mobs' ]
+    settings:
+      stop-processing: true

@@ -1,0 +1,106 @@
+common-pull-cost-minor: 10000
+treasury-player-uuid: "00000000-0000-0000-0000-000000000001"
+currency-id: fugu_coin
+blackjack-enabled: true
+blackjack-decks: 6
+blackjack-max-stake-minor: 1000000
+coinflip-enabled: true
+coinflip-expire-seconds: 60
+coinflip-max-stake-minor: 1000000
+slot-enabled: true
+slot-gui-enabled: true
+slot-max-stake-minor: 1000000
+slot-default-stake-minor: 1000
+# 1 / 10 / 100 / 1000 / 10000 coin at scale 2
+slot-bet-presets-minor:
+  - 100
+  - 1000
+  - 10000
+  - 100000
+  - 1000000
+currency-scale: 2
+
+# D-028 level bands: Dirt 1-5 / Poteto 1-7 / Common 1-10; Uncommon+ J-curve → 2048
+enchant-max-level: 2048
+level-band-main-weight: 90
+level-band-upside-weight: 10
+pity-threshold: 90
+reel-gui-enabled: true
+
+# 再抽選: 土レア基準（minor）×レア倍率。全部=3種合計。開封あたり1回
+reroll-enabled: true
+# Dirt baselines in minor (scale 2): 1500 / 1000 / 1000 coin
+reroll-cost-dirt-item-minor: 150000
+reroll-cost-dirt-enchant-minor: 100000
+reroll-cost-dirt-level-minor: 100000
+# Dirt1 / Poteto1.5 / Common2 / Uncommon3 / Rare5 / Epic8 / Ultimate12 / Legendary18 / God25 / もりもり40
+# 受け取り後、同レアをチケットなしでもう1回（連鎖なし）
+free-spin-chance-percent: 3.0
+
+# 極上チケット（実物リターン）— かんたもりもり×9 でクラフト。エンチャガチャとは別経路
+gokujo:
+  # 0.0001% = 100万分の1。残りはハズレ
+  win-chance-percent: 0.0001
+  # 検証用。本番は必ず false
+  debug-always-hit: false
+  prizes:
+    - id: discord_nitro_1m
+      label: "Discord Nitro 1ヶ月"
+      weight: 1
+    - id: amazon_gift_3000
+      label: "Amazonギフト券 3000円"
+      weight: 1
+    - id: travel_voucher
+      label: "旅行券"
+      weight: 1
+    - id: ssd_500gb
+      label: "500GB SSD"
+      weight: 1
+
+# Self-hosted ticket textures (join 時に自動配信)
+ticket-resource-pack:
+  enabled: true
+  file: resourcepacks/FuguGachaTickets.zip
+  http-port: 8165
+  http-path: /FuguGachaTickets.zip
+  # 空 = LAN IP 自動。playit 等の場合は https://your-tunnel:8165 のように明示
+  public-base-url: ""
+  prompt: "Fugu ガチャチケット"
+  required: false
+  send-on-enable: true
+
+# bands: Dirt 1-4/5 | Poteto 1-6/7 | Common 1-9/10 | Uncommon 12-30/31-45 | Rare 28-58/59-95
+#        | Epic 70-150/151-280 | Ultimate 200-420/421-700 | Legendary 500-1000/1001-1550
+#        | God 1000-1550/1551-1900 | かんたもりもり 1500-1850/1851-2048
+
+# D-030 chest ticket independent % (normal / THE_END); once per player per chest
+# Dirt 15.0/25.0, Poteto 7.0/10.0, Common 3.0/5.0, Uncommon 1.2/2.0, Rare 0.30/0.60, Epic 0.09/0.18
+# Ultimate 0.03/0.06, Legendary 0.008/0.01, God 0.0025/0.0030, かんたもりもり 0.0009/0.0010
+#
+# Fishing: base 1/50 gate; open-water 宝釣り scales so Dirt absolute = 15% at Lv2048;
+# on hit, one ticket via D-030 weights (Nether/End use END weights).
+
+# Legacy smoke table kept for reference; live pulls use D-031 item×enchant pool
+rarity-weights:
+  Common: 70
+  Uncommon: 20
+  Rare: 8
+  Epic: 2
+
+rewards:
+  Common:
+    material: COAL
+    display-name: "§7ガチャ Common"
+    amount: 1
+  Uncommon:
+    material: IRON_NUGGET
+    display-name: "§aガチャ Uncommon"
+    amount: 1
+  Rare:
+    material: IRON_INGOT
+    display-name: "§bガチャ Rare"
+    amount: 1
+  Epic:
+    material: DIAMOND
+    display-name: "§dガチャ Epic"
+    amount: 1

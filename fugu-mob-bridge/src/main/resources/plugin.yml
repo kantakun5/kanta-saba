@@ -1,0 +1,22 @@
+name: FuguMobBridge
+version: "${version}"
+main: dev.fugu.mob.FuguMobBridgePlugin
+description: Visually marked crazy-enchanted mobs on natural spawn
+api-version: "1.21"
+softdepend:
+  - FuguCore
+  - FuguGacha
+  - FuguEnchantBridge
+  - MythicMobs
+  - LevelledMobs
+  - PlaceholderAPI
+commands:
+  rgbmob:
+    description: Spawn an RGB test mob
+    usage: /rgbmob [type] [amount]
+    permission: fugumob.rgb.spawn
+permissions:
+  fugumob.rgb.spawn:
+    description: Spawn RGB mobs for testing
+    default: op
+

@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "fugu-companion",
+  "version": "${version}",
+  "name": "Fugu Companion",
+  "description": "I-005 clipboard image upload to MediaGateway (bytes never hit Paper)",
+  "authors": ["fugu"],
+  "license": "All-Rights-Reserved",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "dev.fugu.companion.fabric.client.FuguCompanionClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.3",
+    "minecraft": "~26.2",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}

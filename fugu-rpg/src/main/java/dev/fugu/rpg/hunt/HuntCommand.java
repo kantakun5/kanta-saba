@@ -1,0 +1,118 @@
+package dev.fugu.rpg.hunt;
+
+import java.util.List;
+import java.util.Locale;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandExecutor;
+import org.bukkit.command.CommandSender;
+import org.bukkit.command.TabCompleter;
+import org.bukkit.entity.Player;
+
+public final class HuntCommand implements CommandExecutor, TabCompleter {
+    private final HuntService hunt;
+    private final HuntGui gui;
+
+    public HuntCommand(HuntService hunt, HuntGui gui) {
+        this.hunt = hunt;
+        this.gui = gui;
+    }
+
+    @Override
+    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (args.length == 0) {
+            if (sender instanceof Player player) {
+                gui.open(player);
+                return true;
+            }
+            sender.sendMessage(hunt.statusLine());
+            return true;
+        }
+        if ("status".equalsIgnoreCase(args[0])) {
+            sender.sendMessage(hunt.statusLine());
+            return true;
+        }
+        String sub = args[0].toLowerCase(Locale.ROOT);
+        if ("encounter".equals(sub) && args.length >= 2) {
+            return onCommand(sender, command, label, shift(args));
+        }
+        switch (sub) {
+            case "join" -> {
+                if (!(sender instanceof Player p)) {
+                    sender.sendMessage("players only");
+                    return true;
+                }
+                sender.sendMessage(hunt.join(p));
+            }
+            case "start", "force" -> {
+                if (!sender.hasPermission("fugu.hunt.use")) {
+                    sender.sendMessage("§cpermission denied");
+                    return true;
+                }
+                HuntKitKind kit = hunt.defaultKit();
+                if (args.length >= 2) {
+                    kit = HuntKitKind.parse(args[1]).orElse(kit);
+                }
+                sender.sendMessage(hunt.start(sender.getName(), kit));
+            }
+            case "vote" -> {
+                if (!(sender instanceof Player p)) {
+                    sender.sendMessage("players only");
+                    return true;
+                }
+                sender.sendMessage(hunt.vote(p));
+            }
+            case "claim" -> sender.sendMessage(HuntService.PREFIX + "報酬は郵便です。/fugu claim または /menu の郵便");
+            case "arena" -> {
+                if (!sender.hasPermission("fugu.hunt.admin")) {
+                    sender.sendMessage("§cOP のみ: /hunt arena here");
+                    return true;
+                }
+                if (!(sender instanceof Player p) || args.length < 2 || !"here".equalsIgnoreCase(args[1])) {
+                    sender.sendMessage("§e/hunt arena here");
+                    return true;
+                }
+                sender.sendMessage(hunt.setArenaHere(p));
+            }
+            case "stop" -> {
+                if (!sender.hasPermission("fugu.hunt.admin")) {
+                    sender.sendMessage("§cOP のみ");
+                    return true;
+                }
+                sender.sendMessage(hunt.stop("admin"));
+            }
+            default -> sender.sendMessage("§e/hunt [status|join|start [chogath|nikillum]|vote|claim|arena here|stop]");
+        }
+        return true;
+    }
+
+    @Override
+    public List<String> onTabComplete(
+            CommandSender sender, Command command, String alias, String[] args) {
+        if (args.length == 1) {
+            return filter(
+                    List.of("status", "join", "start", "vote", "claim", "arena", "stop", "encounter"),
+                    args[0]);
+        }
+        if (args.length == 2 && ("start".equalsIgnoreCase(args[0]) || "force".equalsIgnoreCase(args[0]))) {
+            return filter(List.of("chogath", "nikillum"), args[1]);
+        }
+        if (args.length == 2 && "arena".equalsIgnoreCase(args[0])) {
+            return List.of("here");
+        }
+        if (args.length == 2 && "encounter".equalsIgnoreCase(args[0])) {
+            return filter(List.of("start", "stop", "status"), args[1]);
+        }
+        return List.of();
+    }
+
+    private static List<String> filter(List<String> options, String prefix) {
+        String p = prefix.toLowerCase(Locale.ROOT);
+        return options.stream().filter(o -> o.toLowerCase(Locale.ROOT).startsWith(p)).toList();
+    }
+
+    private static String[] shift(String[] args) {
+        String[] next = new String[args.length - 1];
+        System.arraycopy(args, 1, next, 0, next.length);
+        return next;
+    }
+}

@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "deploymentId": "deploy-s3-paper-26.2-87",
+  "clientContractId": "cc-s0-s3-v1",
+  "productionPolicies": {
+    "approval_policy_id": "fixture-s0-s3",
+    "notes": "Server-side finish batch; dual-approval production policies deferred"
+  },
+  "artifacts": [
+    {
+      "id": "paper-server",
+      "version": "26.2-87",
+      "source": "distribution/artifacts/paper-26.2-87.jar",
+      "sha256": "3ab7536642d04c504a06fe43174b8a94f8c5f25d5847d4672212413f6e54b906",
+      "bomParticipation": "REQUIRED_SERVER",
+      "notes": "Pinned Paper server jar"
+    },
+    {
+      "id": "vault-unlocked",
+      "version": "2.20.2",
+      "source": "distribution/artifacts/VaultUnlocked-2.20.2.jar",
+      "sha256": "bd9e7a31f1b2d31a591497174887eea7ae7e632c6b179da13e4f0ad732de2df7",
+      "bomParticipation": "OPTIONAL_BRIDGE",
+      "notes": "VaultUnlocked runtime"
+    },
+    {
+      "id": "fugu-core-plugin",
+      "version": "0.1.0-S3",
+      "source": "plugins/FuguCore.jar",
+      "sha256": "COMPUTE_AT_PREFLIGHT",
+      "bomParticipation": "REQUIRED_SERVER",
+      "notes": "Filled/verified against staged FuguCore.jar at preflight time when path provided"
+    },
+    {
+      "id": "fabric-loader",
+      "version": "UNVERIFIED",
+      "sha256": "UNVERIFIED_PLACEHOLDER",
+      "bomParticipation": "REQUIRED_CLIENT",
+      "notes": "Deferred to Fabric Companion batch"
+    }
+  ],
+  "apiVersions": {
+    "coreServiceApi": "0.1",
+    "companionProtocol": 1,
+    "amountContractVersion": 1
+  },
+  "sqliteProfile": {
+    "engine": "sqlite",
+    "journalMode": "WAL",
+    "synchronous": "FULL",
+    "foreignKeys": true,
+    "strictTables": true
+  },
+  "notes": "S0-S3 server-side finish manifest. Fabric client remains UNVERIFIED."
+}

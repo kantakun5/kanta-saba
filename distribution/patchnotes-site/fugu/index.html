@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>knt5.com | Minecraft の案内</title>
+  <meta name="description" content="knt5.com の Minecraft Java 26.2。案内、コマンド、コイン・ガチャ・エンチャント。">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css?v=20260906n">
+  <link rel="icon" type="image/png" href="/favicon.png?v=20260905f">
+  <link rel="apple-touch-icon" href="/favicon.png?v=20260905f">
+</head>
+<body class="page-doc">
+  <div class="nav-backdrop" id="navBackdrop" hidden aria-hidden="true"></div>
+  <header class="site-nav">
+    <div class="site-nav-inner">
+      <a class="site-brand" href="/">knt5.com</a>
+      <button class="mobile-nav-toggle" type="button" aria-label="メニューを開く" aria-controls="siteLinks" aria-expanded="false" id="navToggle">メニュー</button>
+      <nav class="site-links" id="siteLinks">
+        <a href="/">ハブ</a>
+        <a href="/fugu" class="is-active">Minecraft</a>
+        <a href="/progress">進捗</a>
+        <a href="/app/board">アプリ</a>
+      </nav>
+    </div>
+  </header>
+  <div class="doc-shell">
+    <main>
+      <header class="hero" id="join">
+        <h1>Minecraft の<span class="hero-pill">案内</span></h1>
+        <p class="lead-plain">
+          Minecraft Java 版 <strong>26.2</strong> のサバイバル鯖です。
+          バニラの世界に、コイン・ガチャ・高レベルエンチャント・職業スキルが乗っています。
+        </p>
+        <p class="page-jumps">
+          <a href="/fugu#install">導入</a>
+          <a href="/fugu#commands">コマンド</a>
+          <a href="/fugu/slot.html">スロット</a>
+        </p>
+        <div class="connect-box">
+          <div>
+            <strong>サーバーアドレス</strong>
+            <p class="addr" id="serverAddr">atoms-buy.tun.ply.gg</p>
+            <p class="hint">同じ家の LAN なら <code>192.168.11.10</code></p>
+          </div>
+          <div>
+            <strong>入る前に</strong>
+            <p>Java 版（有料）と下のインストーラー。ホワイトリスト制なので、ホストに Minecraft 名を伝えて追加してもらってください。定員 20。</p>
+          </div>
+        </div>
+        <div class="badges">
+          <span class="badge new">インストーラー必須</span>
+          <span class="badge green">Companion HUD</span>
+          <span class="badge gold">ガチャ Lv2048</span>
+          <span class="badge purple">高Lvエンチャント</span>
+        </div>
+      </header>
+
+      <section id="install" class="install-hero">
+        <span class="must-read">MUST READ · 必須</span>
+        <h2>クライアント導入</h2>
+        <p class="lead">
+          インストーラーの配布はここだけです。zip を展開して <code>Install.bat</code> をダブルクリックしてください。
+          残高・戦闘の HUD と、職スキルのキー（<kbd>R</kbd> / <kbd>G</kbd>）が入ります。
+        </p>
+        <p>最新: <span class="version-pill" id="clientVerPill">読み込み中…</span></p>
+        <p class="install-meta" id="clientVerMeta"></p>
+        <p>
+          <a class="cta xl" id="clientDl" href="/downloads/FuguClientInstaller.zip">最新インストーラーをダウンロード</a>
+        </p>
+        <ol class="install-steps">
+          <li>Minecraft <strong>Java 版</strong>（有料）を入れる</li>
+          <li>Minecraft Launcher を一度起動し、Microsoft アカウントでログインする</li>
+          <li>上の zip を展開し、<code>Install.bat</code> をダブルクリックする</li>
+          <li>ランチャーで、今まで使っていた Fabric（または <strong>Fugu</strong>）を選ぶ</li>
+          <li>ホワイトリストに入っていることを確認し、マルチプレイで <code>atoms-buy.tun.ply.gg</code> に入る</li>
+        </ol>
+        <div class="install-warn">
+          <strong>更新するとき:</strong> <code>Install.bat</code> は起動中の Minecraft / ランチャーを強制終了してから更新します。ワールドが保存されていないと消えることがあります。
+          すでに 26.2 用 Fabric がある人は、Companion だけ更新します（キー配置・プロファイルはそのまま）。
+          ない人だけ、専用プロファイル <strong>Fugu</strong> が作られます。
+        </div>
+        <div class="key-row">
+          <div><kbd>R</kbd> 職スキル 1</div>
+          <div><kbd>G</kbd> 職スキル 2</div>
+        </div>
+        <p class="hint">キーはゲーム内「操作」から変えられます。ガチャチケットの見た目は入室時に鯖から配られるので、別途パックは不要です。</p>
+        <details class="fold">
+          <summary>インストーラー履歴（古い版の再ダウンロード）</summary>
+          <ul class="install-history" id="clientHistory">
+            <li>読み込み中…</li>
+          </ul>
+        </details>
+      </section>
+
+      <section id="start">
+        <h2>はじめの一歩</h2>
+        <p>入ったら、まずこれをやってください。コマンドを覚えなくても <code>/menu</code> からほとんど開けます。</p>
+        <ol class="first-steps">
+          <li><code>/loginreward</code> — その日のログイン報酬を受け取る（自動では入りません）</li>
+          <li><code>/fugu balance</code> — コイン残高を確認する</li>
+          <li><code>/jobs browse</code> で職業を1つ取る → <code>/jobskill bind 1 木こり</code> のようにセット → <kbd>R</kbd> で使う</li>
+          <li><code>/runes</code> で攻撃スキルを見る（経験を積むとポイントが貯まる）</li>
+          <li>余ったコインで <code>/gacha buy</code>、チケットは右クリックか <code>/gacha pull</code></li>
+        </ol>
+        <div class="summary-box">
+          <div class="summary-item"><strong>メニュー</strong><code>/menu</code> で一覧</div>
+          <div class="summary-item"><strong>ショップ</strong><code>/shop</code> で売買</div>
+          <div class="summary-item"><strong>HUD</strong>画面に残高。消すなら <code>/hud</code></div>
+          <div class="summary-item"><strong>難易度</strong>日がたつほどモブが強くなる。<code>/difficulty</code></div>
+        </div>
+      </section>
+
+      <section id="commands">
+        <h2>よく使うコマンド</h2>
+        <div class="cmd-grid">
+          <article class="cmd-card">
+            <h3>お金・報酬</h3>
+            <p><code>/fugu balance</code> 残高</p>
+            <p><code>/fugu claim</code> 郵便（まとめて受け取り）</p>
+            <p><code>/fugu mailbox</code> 郵便の一覧</p>
+            <p><code>/loginreward</code> ログイン報酬</p>
+            <p><code>/onlinebonus</code> 放置ボーナス</p>
+            <p><code>/daily</code> デイリーお題</p>
+            <p><code>/achievements</code> 進捗ボーナス</p>
+          </article>
+          <article class="cmd-card">
+            <h3>ガチャ・カジノ</h3>
+            <p><code>/gacha</code> メニュー</p>
+            <p><code>/gacha buy</code> チケット購入（1枚 100 コイン・1日5枚）</p>
+            <p><code>/gacha pull</code> 開封（100 コインでも可）</p>
+            <p><code>/gacha resume</code> 切断後の続き</p>
+            <p><code>/gacha odds</code> 確率</p>
+            <p><code>/blackjack</code> <code>/coinflip</code>（上限 10,000 コイン）</p>
+          </article>
+          <article class="cmd-card">
+            <h3>成長・戦闘</h3>
+            <p><code>/runes</code> 攻撃スキル</p>
+            <p><code>/progress</code> 累計経験とポイント</p>
+            <p><code>/jobskill</code> 職スキルの割り当て</p>
+            <p><code>/jobs browse</code> 職業一覧</p>
+            <p><code>/js1</code> <code>/js2</code> スロット使用（<kbd>R</kbd> / <kbd>G</kbd>）</p>
+            <p><code>/hunt</code> 協力ハント</p>
+            <p><code>/difficulty</code> 今日のモブ強化</p>
+          </article>
+          <article class="cmd-card">
+            <h3>移動・便利</h3>
+            <p><code>/rtp</code> ランダムテレポ（500 コイン / 3分）</p>
+            <p><code>/mirror</code> 鏡でホームへ（所持品が必要）</p>
+            <p><code>/shop</code> サーバーショップ（買う 120% / 売る 80%）</p>
+            <p><code>/bag</code> 持っているバッグを開く</p>
+            <p><code>/coords</code> 座標を共有</p>
+            <p><code>/deathcoords</code> 死亡地点</p>
+            <p><code>/deathkeep</code> 死亡アイテムの買い戻し</p>
+            <p><code>/hud</code> 画面表示のオンオフ</p>
+            <p><code>/chatsound</code> Discord チャット音</p>
+          </article>
+        </div>
+      </section>
+
+      <section id="money">
+        <h2>お金と報酬</h2>
+        <p>通貨は <strong>コイン</strong> です。エメラルド経済ではありません。</p>
+        <p>村人の取引と <code>/shop</code> もコインです。残高は画面の HUD か <code>/fugu balance</code>。</p>
+        <p>店は買うと相場の <strong>120%</strong>、売ると <strong>80%</strong> です。</p>
+        <table>
+          <thead><tr><th>何をすると</th><th>もらえるもの</th><th>受け取り方</th></tr></thead>
+          <tbody>
+            <tr>
+              <td>ログイン（1日1回）</td>
+              <td>Common チケット必須＋独立 <strong>10%</strong> で Uncommon。<br>累計 7日で Rare、30日で Epic（各1回）</td>
+              <td><code>/loginreward</code>（自動付与なし）</td>
+            </tr>
+            <tr>
+              <td>15分オンライン</td>
+              <td><strong>150</strong> コイン（初期は1日最大 8 回。長く遊ぶと最大 16 回まで増える）</td>
+              <td><code>/onlinebonus</code> で溜まった分を受け取る</td>
+            </tr>
+            <tr>
+              <td>60分オンライン</td>
+              <td>Common チケット（初期は1日最大 4 回。最大 8 回まで）</td>
+              <td>同じ</td>
+            </tr>
+            <tr>
+              <td>デイリーお題</td>
+              <td>全員共通: ブロック破壊 64 → <strong>50</strong> コイン＋Common。<br>個人2枠（歩く 500m / 食べる 8 / ダメ 40）→ 各 <strong>30</strong> コイン。<br>3つ全部クリアで Uncommon 1枚</td>
+              <td><code>/daily</code></td>
+            </tr>
+            <tr>
+              <td>バニラ進捗</td>
+              <td>コイン＋チケット（郵便へ）。例: ダイヤ採掘 5,000、ネザー到達 10,000、ドラゴン 50,000＋Epic</td>
+              <td><code>/achievements</code>。受け取りは <code>/fugu claim</code></td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="hint">日付の切り替わりは東京時間 <strong>02:00</strong>。ログイン報酬の取り逃しは最大 <strong>90日</strong> まで溜まります。</p>
+      </section>
+
+      <section id="gacha">
+        <h2>ガチャ・カジノ</h2>
+        <div class="summary-box">
+          <div class="summary-item"><strong>開封</strong>チケットを右クリック、または <code>/gacha pull</code>（100 コイン）</div>
+          <div class="summary-item"><strong>合成</strong>同じレア 9枚 → 1ランク上（工作台）。かんたもりもり×9 は極上</div>
+          <div class="summary-item"><strong>レベル上限</strong>2048</div>
+          <div class="summary-item"><strong>天井</strong>90連</div>
+        </div>
+        <p>レアリティは Dirt → Poteto → Common → Uncommon → Rare → Epic → Ultimate → Legendary → God → かんたもりもり（→ 極上は別経路）。</p>
+        <p>出たレベルの <strong>90%</strong> は下表の主帯、<strong>10%</strong> が上振れです。</p>
+        <table>
+          <thead><tr><th>レア</th><th>よく出るレベル</th><th>たまに出るレベル</th></tr></thead>
+          <tbody>
+            <tr><td>Dirt</td><td>1–4</td><td>5</td></tr>
+            <tr><td>Poteto</td><td>1–6</td><td>7</td></tr>
+            <tr><td>Common</td><td>1–9</td><td>10</td></tr>
+            <tr><td>Uncommon</td><td>12–30</td><td>31–45</td></tr>
+            <tr><td>Rare</td><td>28–58</td><td>59–95</td></tr>
+            <tr><td>Epic</td><td>70–150</td><td>151–280</td></tr>
+            <tr><td>Ultimate</td><td>200–420</td><td>421–700</td></tr>
+            <tr><td>Legendary</td><td>500–1000</td><td>1001–1550</td></tr>
+            <tr><td>God</td><td>1000–1550</td><td>1551–1900</td></tr>
+            <tr><td>かんたもりもり</td><td>1500–1850</td><td>1851–2048</td></tr>
+          </tbody>
+        </table>
+
+        <h3>チェストからチケット</h3>
+        <p>世界のチェストを開けると、各レアが独立して抽選されます（自分が置いた箱は対象外。1人1箱1回）。ネザー / エンドの方が出やすいです。</p>
+        <table>
+          <thead><tr><th>レア</th><th>通常</th><th>ネザー / エンド</th></tr></thead>
+          <tbody>
+            <tr><td>Dirt</td><td>15%</td><td>25%</td></tr>
+            <tr><td>Poteto</td><td>7%</td><td>10%</td></tr>
+            <tr><td>Common</td><td>3%</td><td>5%</td></tr>
+            <tr><td>Uncommon</td><td>1.2%</td><td>2%</td></tr>
+            <tr><td>Rare</td><td>0.30%</td><td>0.60%</td></tr>
+            <tr><td>Epic</td><td>0.09%</td><td>0.18%</td></tr>
+            <tr><td>Ultimate</td><td>0.03%</td><td>0.06%</td></tr>
+            <tr><td>Legendary</td><td>0.008%</td><td>0.01%</td></tr>
+            <tr><td>God</td><td>0.0025%</td><td>0.003%</td></tr>
+            <tr><td>かんたもりもり</td><td>0.0009%</td><td>0.001%</td></tr>
+          </tbody>
+        </table>
+        <p>釣りでもチケットが出ます。基本は <strong>2%</strong>。開水域で宝釣りが高いほど上がり、Lv2048 で最大約 <strong>20%</strong>。</p>
+        <p>当たったら1枚（ネザー / エンド水辺はチェストと同じ高めテーブル）。</p>
+        <p>受け取り後、同じレアがチケットなしでもう1回出ることがあります（<strong>3%</strong>、連鎖なし）。気に入らなければ再抽選もできます（レアが高いほど高い）。</p>
+        <h3>極上チケット</h3>
+        <p>かんたもりもり 9枚を工作台に並べると <strong>極上</strong> になります。エンチャントガチャとは別で、当たると実物が届きます（ホストが後から渡します）。</p>
+        <p>当選率は <strong>0.0001%</strong>。中身は Discord Nitro 1ヶ月 / Amazonギフト 3,000円 / 旅行券 / 500GB SSD のいずれかです。</p>
+        <p>カジノは <code>/blackjack</code>（対ハウス）と <code>/coinflip 相手 金額</code>（対プレイヤー）。上限はどちらも <strong>10,000 コイン</strong>。</p>
+        <h3>スロット</h3>
+        <p>世界に置いた筐体の椅子に座ると回せます。賭け金は 1 / 10 / 100 / 1000 / 10000。どの額でも理論還元は <strong>98.70%</strong> で、安いほど小当たりが多く、高いほどトーテムが厚いです。</p>
+        <p>座っているあいだ、Companion が画面の<strong>左・縦中央</strong>に今の表を出します。数字の全文は <a href="/fugu/slot.html">スロット確率</a>。</p>
+      </section>
+
+      <section id="enchant">
+        <h2>エンチャント</h2>
+        <div class="card highlight">
+          <p>ガチャなどで <strong>本来つかないアイテム</strong>（ブロックの防具など）にも、バニラと同じ系統の効果が乗ります。普通のダイヤ装備などはバニラどおりです。</p>
+          <p>レベルは見た目が 255 で止まっても、実際は <strong>最大 2048</strong> まで効きます。</p>
+          <p>装備の詳細は Companion の表示で確認できます。</p>
+        </div>
+        <h3>戦闘で知っておくこと</h3>
+        <ul>
+          <li>近接・ツールは <strong>メインハンド × オフハンド</strong> で効きます。両手に高レベルを持つと跳ね上がります。</li>
+          <li>防護はパーセントではなく、ヒットあたりの <strong>実HPを削る</strong> 方式です。1部位 Lv2048 で <strong>1024 HP</strong> カット（4部位なら 4096 HP）。</li>
+          <li>Efficiency が極端に高いツルハシは、周囲も掘れ、最終的に <strong>ベッドロックも壊せます</strong>。</li>
+          <li>呪いのバインディングは高レベルだと外せません。解除には大量の死亡が必要です（Lv2048 で 1024 回）。</li>
+          <li>消滅の呪いが極端に高いと、死亡時に <strong>インベントリが全部消える</strong> ことがあります。拾う前に確認してください。</li>
+        </ul>
+        <details class="fold">
+          <summary>Lv2048 の目安（知りたい人向け）</summary>
+          <table>
+            <thead><tr><th>系統</th><th>目安</th></tr></thead>
+            <tbody>
+              <tr><td>防護 4部位</td><td>ヒットあたり約 4096 HP カット</td></tr>
+              <tr><td>棘の鎧</td><td>被ダメの最大 5 倍を反射。部位が多いほど発動しやすい</td></tr>
+              <tr><td>Sharpness 両手</td><td>追加ダメージが桁違いになる</td></tr>
+              <tr><td>Sweeping</td><td>最大 8m・全方位</td></tr>
+              <tr><td>Fortune</td><td>ほぼ毎回追加ロール</td></tr>
+              <tr><td>耐久力</td><td>消耗が約 1/2049</td></tr>
+              <tr><td>Multishot</td><td>最大 64 本</td></tr>
+              <tr><td>Quick Charge</td><td>引きがほぼ即</td></tr>
+              <tr><td>Channeling</td><td>落雷が広範囲</td></tr>
+              <tr><td>Frost Walker</td><td>氷の半径がマップ規模</td></tr>
+            </tbody>
+          </table>
+        </details>
+      </section>
+
+      <section id="rpg">
+        <h2>攻撃スキル</h2>
+        <p>遊ぶほど経験が貯まり、ポイントになります。<code>/runes</code> で ATK01〜11 を解禁。</p>
+        <p>敵への与ダメージに乗算されます（プレイヤー同士には使いません）。</p>
+        <table>
+          <thead><tr><th>ノード</th><th>効果</th><th>必要ポイント</th></tr></thead>
+          <tbody>
+            <tr><td>ATK01</td><td>与ダメ ×1.35</td><td>1</td></tr>
+            <tr><td>ATK02</td><td>与ダメ ×1.50</td><td>1</td></tr>
+            <tr><td>ATK03–05</td><td>リーチ +0.25（合計 +1.0 まで）</td><td>各 2</td></tr>
+            <tr><td>ATK06</td><td>前方リーチ +0.40</td><td>3</td></tr>
+            <tr><td>ATK07</td><td>薙ぎ幅</td><td>3</td></tr>
+            <tr><td>ATK08</td><td>クリティカル ×1.05</td><td>2</td></tr>
+            <tr><td>ATK09</td><td>ボス ×1.05</td><td>2</td></tr>
+            <tr><td>ATK10</td><td>夜 ×1.075</td><td>3</td></tr>
+            <tr><td>ATK11</td><td>アンデッド ×1.10</td><td>3</td></tr>
+          </tbody>
+        </table>
+        <p class="hint">全部入り・条件全部ヒットでおよそ <strong>2.8 倍</strong>。ポイントは経験の節目でもらえます（500 / 2,000 / 5,000 / 12,000 / 25,000 / 50,000 / 100,000、その後は 5万ごとに +2）。全解除に 23 ポイント。</p>
+      </section>
+
+      <section id="jobs">
+        <h2>職業スキル</h2>
+        <p>Jobs の職業を1つ就くと、その職のスキルをいつでも使えます。<code>/jobs browse</code> で一覧。2枠までセットできます。</p>
+        <p><code>/jobskill bind 1 木こり</code> のように割り当て、<kbd>R</kbd> / <kbd>G</kbd>（または <code>/js1</code> <code>/js2</code>）で発動。</p>
+        <p>クールダウンは普段 2〜3 分、協力ハント中は短くなります。</p>
+        <table>
+          <thead><tr><th>職</th><th>普段</th><th>ハント中</th></tr></thead>
+          <tbody>
+            <tr><td>木こり</td><td>一伐 — 原木1本で木が倒れる（2分）</td><td>薙ぎ — 前方の敵を吹き飛ばす</td></tr>
+            <tr><td>鉱夫</td><td>鉱脈 — 採掘加速＋鉱石の一括破壊</td><td>急所 — ボスを発光させて被ダメ増</td></tr>
+            <tr><td>掘削</td><td>地ならし — 土・砂・砂利の一括破壊</td><td>足元崩し — 敵を遅らせる（地形は触らない）</td></tr>
+            <tr><td>建築</td><td>速築 — 置くと視線方向へ最大2個追加</td><td>支え — 味方の落下無効</td></tr>
+            <tr><td>農家</td><td>再生の種 — 回復ゾーン＋作物が1段階育つ</td><td>回復ゾーンが長め</td></tr>
+            <tr><td>漁師</td><td>投網 — 魚をまとめて獲る</td><td>敵を引き寄せる（魚は出さない）</td></tr>
+            <tr><td>狩人</td><td>威嚇 — 敵の注目を自分へ</td><td>ヘイト＋軽減が厚め</td></tr>
+            <tr><td>探検家</td><td>洞窟見え — 暗視＋近くの敵が発光</td><td>範囲が広い</td></tr>
+            <tr><td>職人</td><td>応急 — 自分に耐性</td><td>耐性が長め</td></tr>
+            <tr><td>武器鍛冶</td><td>砥ぎ — 次の3打だけ与ダメ増</td><td>次の5打</td></tr>
+            <tr><td>エンチャント</td><td>魔力の膜 — 味方に吸収</td><td>吸収が厚い</td></tr>
+            <tr><td>醸造</td><td>調合の雨 — バフポーションをばらまく</td><td>多めにばらまく</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="hunt">
+        <h2>協力ハント</h2>
+        <p>複数人でボスを倒すイベントです。参加中は職業スキルが戦闘向きに切り替わります。</p>
+        <p>東京時間 <strong>22時</strong> ごろに案内が出ます（人手はいま 1 人から開始可）。報酬はだいたい <strong>80〜150 コイン</strong> で、郵便に入ります。</p>
+        <ul>
+          <li><code>/hunt</code> — いまの状況</li>
+          <li><code>/hunt join</code> — 参加</li>
+          <li><code>/hunt start</code> — 開始</li>
+          <li><code>/hunt vote</code> — 投票</li>
+          <li>報酬は郵便です。<code>/fugu claim</code> か <code>/menu</code> から受け取ってください</li>
+        </ul>
+      </section>
+
+      <section id="travel">
+        <h2>移動・便利</h2>
+        <table>
+          <thead><tr><th>機能</th><th>コスト</th><th>待ち時間</th><th>メモ</th></tr></thead>
+          <tbody>
+            <tr><td><code>/rtp</code></td><td>500 コイン</td><td>3分</td><td>オーバーワールドの安全地点。戦闘中は使えない</td></tr>
+            <tr><td>魔法の鏡</td><td>使用 1,500 / 店 50,000</td><td>5分</td><td>約3秒詠唱。戦闘後5秒は不可。ホームへ戻る</td></tr>
+            <tr><td><code>/deathcoords</code></td><td>—</td><td>—</td><td>直近の死亡地点（クリックでコピー）</td></tr>
+            <tr><td><code>/deathkeep</code></td><td>相場の約 80%</td><td>48時間</td><td>死亡ドロップを期限付きで買い戻し</td></tr>
+            <tr><td><code>/coords</code></td><td>—</td><td>—</td><td>座標の共有と TAB 表示の切り替え</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="world">
+        <h2>世界のルール</h2>
+        <table>
+          <thead><tr><th>項目</th><th>内容</th></tr></thead>
+          <tbody>
+            <tr>
+              <td>イカれモブ</td>
+              <td>自然湧きの約 <strong>8%</strong> が強化個体。名前に「イカれ」、光ってマゼンタの装備。装備はドロップしません。</td>
+            </tr>
+            <tr>
+              <td>虹モブ</td>
+              <td>ごくまれ（0.0001%）。倒すとかんたもりもりチケットが出ます。</td>
+            </tr>
+            <tr>
+              <td>群れ湧き</td>
+              <td>近くにプレイヤーが2人以上いると、追加の敵がまとまって出ることがあります（最短10分おき）。</td>
+            </tr>
+            <tr>
+              <td>日ごとの難易度</td>
+              <td>鯖の稼働日が進むほどモブが強くなります（1日あたり +8%、上限なし）。いまの値は <code>/difficulty</code>。</td>
+            </tr>
+            <tr>
+              <td>村人・店</td>
+              <td>取引はコイン。<code>/shop</code> は買う 120% / 売る 80%。村人の値段は <code>/fuguvillager prices</code>。</td>
+            </tr>
+            <tr>
+              <td>バッグ</td>
+              <td>レア度つきのバッグがあります。手に持って <code>/bag</code>。中身入りはチェストに入りません。</td>
+            </tr>
+            <tr>
+              <td>Discord</td>
+              <td>ゲーム内チャットと Discord がつながっています。音がうるさいときは <code>/chatsound</code>。</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="faq" class="faq">
+        <h2>よくある質問</h2>
+        <details open>
+          <summary>入れません / 接続を拒否されます</summary>
+          <p>ホワイトリスト制です。ホストに Minecraft の名前を伝えて追加してもらってください。Bedrock（統合版）では入れません。</p>
+        </details>
+        <details>
+          <summary>バニラのままではダメですか？</summary>
+          <p>接続自体はできることがありますが、残高 HUD と職スキルのキーが動きません。このページのインストーラーを入れてください。</p>
+        </details>
+        <details>
+          <summary>Install.bat を実行しても更新されません</summary>
+          <p><code>Install.bat</code> が Minecraft とランチャーを強制終了してから更新します。止まらないときはタスクマネージャーで終了して再実行してください。</p>
+        </details>
+        <details>
+          <summary>Fabric が古い jar で起動に失敗します</summary>
+          <p>zip 内の <code>Clean-Mods.bat</code> を実行してください。余分な jar は削除せず <code>mods\_removed</code> へ退避します。</p>
+        </details>
+        <details>
+          <summary>すでに Fabric を使っています。設定は消えますか？</summary>
+          <p>消えません。Companion だけ追加・更新します。キー配置・プロファイル・サーバー一覧はそのままです。</p>
+        </details>
+        <details>
+          <summary>ゲーム内で更新しろと言われました</summary>
+          <p>このページから最新 zip を入れて <code>Install.bat</code> を実行してください。起動中なら Minecraft / ランチャーを止めてから更新します。</p>
+        </details>
+        <details>
+          <summary>ログイン報酬が入りません</summary>
+          <p>入室だけでは入りません。<code>/loginreward</code> を実行してください。取り逃しは最大90日分まで溜まります。</p>
+        </details>
+        <details>
+          <summary>同じ家から入りたいです</summary>
+          <p>アドレスは <code>192.168.11.10</code> です。外からは <code>atoms-buy.tun.ply.gg</code> を使ってください。</p>
+        </details>
+      </section>
+
+      <section id="history" class="changelog">
+        <h2>更新履歴</h2>
+        <p class="hint">プレイヤー向けの変更だけ載せています。細かい内部の話は省略しています。</p>
+
+        <article class="patch-entry latest">
+          <h3>2026-08-21 — スロットの確率表</h3>
+          <ul>
+            <li>賭け金で当たり方を変えた（還元率は 98.70% のまま）</li>
+            <li>おまけチケットは宝箱より低レアを減らし、高レアを微増</li>
+            <li>座ると画面左に詳細が出る。全文は <a href="/fugu/slot.html">スロット確率</a></li>
+          </ul>
+        </article>
+
+        <article class="patch-entry">
+          <h3>2026-08-21 — 本番設定に合わせて案内を修正</h3>
+          <p class="date">ホワイトリスト、店の売買レート、デイリー内訳、極上チケット、デスキープ期限などを本番の数字に合わせました。</p>
+        </article>
+
+        <article class="patch-entry">
+          <h3>2026-08-21 — このページを遊び方中心に再構成</h3>
+          <p class="date">入り方・コマンド・報酬・注意点を先に。内部向けの数値や運用メモは外しました。</p>
+        </article>
+
+        <article class="patch-entry">
+          <h3>2026-08-16 — クライアント更新</h3>
+          <ul>
+            <li>残高・戦闘の HUD と、装備エンチャント表示</li>
+            <li>Install.bat は起動中の Minecraft / ランチャーを強制終了してから更新する</li>
+            <li>古いクライアントで入ると、このサイトからの更新を案内</li>
+          </ul>
+        </article>
+
+        <article class="patch-entry">
+          <h3>2026-08-12 — エンチャント強化</h3>
+          <ul>
+            <li>高レベルエンチャントが系統ごとに効く（最大 Lv2048）</li>
+            <li>防護の実ダメージカット、両手攻撃の乗算、ベッドロック破壊など</li>
+            <li>村人・看板の値段が通常運転（急な跳ねは抑えめ）</li>
+          </ul>
+        </article>
+
+        <article class="patch-entry">
+          <h3>2026-08-11 — 職スキル・宝箱・イカれモブ</h3>
+          <ul>
+            <li>職業スキルをいつでも使えるように（2枠、<kbd>R</kbd> / <kbd>G</kbd>）</li>
+            <li>チェストからガチャチケット（ネザー / エンドが出やすい）</li>
+            <li>切断しても <code>/gacha resume</code> で続きから</li>
+            <li>イカれモブ（装備はドロップしない）</li>
+          </ul>
+        </article>
+
+        <article class="patch-entry">
+          <h3>2026-08-09 — ガチャ・カジノ・攻撃ツリー</h3>
+          <ul>
+            <li>3リールガチャ、ブラックジャック、コインフラップ</li>
+            <li>攻撃スキル ATK01〜11</li>
+            <li>看板ショップ</li>
+          </ul>
+        </article>
+      </section>
+
+      <footer>
+        <p>knt5.com · Minecraft Java 26.2</p>
+        <p>Minecraft の案内はここ。玄関は <a href="/">ハブ</a>。</p>
+      </footer>
+    </main>
+  </div>
+  <script src="/nav.js?v=20260906n"></script>
+  <script>
+    function absDownload(p) {
+      return '/' + String(p || 'downloads/FuguClientInstaller.zip').replace(/^\/+/, '');
+    }
+    fetch('/client/latest.json?t=' + Date.now())
+      .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(info => {
+        const ver = info.installerVersion || '?';
+        const path = absDownload(info.downloadPath || ('downloads/' + (info.downloadName || 'FuguClientInstaller.zip')));
+        const pill = document.getElementById('clientVerPill');
+        const meta = document.getElementById('clientVerMeta');
+        const dl = document.getElementById('clientDl');
+        if (pill) pill.textContent = 'v' + ver;
+        if (meta) meta.textContent = info.notes ? ('この版: ' + info.notes) : '';
+        if (dl) { dl.href = path; dl.textContent = 'v' + ver + ' をダウンロード'; }
+        const hist = document.getElementById('clientHistory');
+        const rows = Array.isArray(info.history) ? info.history : [];
+        if (hist) {
+          hist.innerHTML = '';
+          if (!rows.length) {
+            hist.innerHTML = '<li>v' + ver + '</li>';
+          } else {
+            rows.forEach(row => {
+              const li = document.createElement('li');
+              const a = document.createElement('a');
+              a.className = 'ver';
+              a.textContent = 'v' + (row.installerVersion || '');
+              a.href = absDownload('downloads/' + (row.downloadName || ('FuguClientInstaller-' + row.installerVersion + '.zip')));
+              const rest = document.createElement('span');
+              rest.textContent = (row.releasedAt ? row.releasedAt.slice(0, 10) + '  ' : '') + (row.notes || '');
+              li.appendChild(a);
+              li.appendChild(rest);
+              hist.appendChild(li);
+            });
+          }
+        }
+      })
+      .catch(() => {
+        const pill = document.getElementById('clientVerPill');
+        if (pill) pill.textContent = '未公開';
+        const hist = document.getElementById('clientHistory');
+        if (hist) hist.innerHTML = '<li>インストーラー情報を読み込めませんでした。</li>';
+      });
+  </script>
+</body>
+</html>

@@ -1,0 +1,28 @@
+name: FuguDiscordHub
+version: "${version}"
+main: dev.fugu.discord.hub.FuguDiscordHubPlugin
+description: Fugu S4 Discord Hub — required link gate + bidirectional text chat
+api-version: "1.21"
+authors:
+  - Fugu
+softdepend:
+  - DiscordSRV
+  - FuguCore
+  - PlaceholderAPI
+  - TAB
+commands:
+  fugudiscord:
+    description: Fugu Discord Hub status / identity / presence / catch-up
+    usage: /fugudiscord <status|adopt|presence|catchup|inject>
+    permission: fugu.discord.admin
+  chatsound:
+    description: Toggle inbound chat notification sound (D-067)
+    usage: /chatsound
+    permission: fugu.chatsound.toggle
+permissions:
+  fugu.discord.admin:
+    description: Operate Fugu Discord Hub
+    default: op
+  fugu.chatsound.toggle:
+    description: Toggle chat inbound sound
+    default: true

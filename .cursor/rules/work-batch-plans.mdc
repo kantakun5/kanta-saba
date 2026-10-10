@@ -1,0 +1,15 @@
+---
+description: 実装バッチは別チャットに渡す前に docs/batches/ へ計画書を書く
+alwaysApply: true
+---
+
+# 作業計画書
+
+コードを足す・直す・本番へ載せる前に、リポジトリへ計画書を書く。Cursor の `.cursor/plans/` は正本にしない。
+
+1. `docs/batches/` に 1 ファイル（テンプレは `docs/batches/README.md`）
+2. `docs/STATUS.md` の「いまここ」をその計画書へ向ける
+3. 実装チャットは計画書のゴール・非ゴール・手順だけをやる
+4. 完了したら計画書を CLOSED にし、STATUS / 必要なら `ROUTE-VS-NOW.md` を更新する
+
+計画書なしで実装に入らない。

@@ -1,0 +1,56 @@
+name: FuguRpg
+version: "${version}"
+main: dev.fugu.rpg.FuguRpgPlugin
+description: S8 lifetime XP + attack spoke + D-052 job skills
+api-version: "1.21"
+depend:
+  - FuguCore
+softdepend:
+  - Jobs
+  - MythicMobs
+  - FuguGacha
+  - BetterModel
+commands:
+  runes:
+    description: Skill tree GUI (attack spoke)
+    usage: /runes
+    permission: fugu.runes.use
+  progress:
+    description: "Show lifetime XP and SP (OP grant)"
+    usage: "/progress [grant <amount>]"
+    permission: fugu.progress.view
+  jobskill:
+    description: "Use / bind job skills (anytime)"
+    usage: /jobskill | /jobskill bind|slot|use
+    permission: fugu.jobskill.use
+  js1:
+    description: "Use job skill slot 1 (keybind-friendly)"
+    usage: /js1
+    permission: fugu.jobskill.use
+  js2:
+    description: "Use job skill slot 2 (keybind-friendly)"
+    usage: /js2
+    permission: fugu.jobskill.use
+  hunt:
+    description: "協力ハント（状況・開始・投票・claim）"
+    usage: "/hunt | /hunt status|join|start|vote|claim|arena here|stop"
+    permission: fugu.hunt.use
+permissions:
+  fugu.runes.use:
+    default: true
+  fugu.progress.view:
+    default: true
+  fugu.progress.grant:
+    description: Grant lifetime XP for smoke/ops
+    default: op
+  fugu.jobskill.use:
+    default: true
+  fugu.hunt.use:
+    description: View / join / start / vote hunt
+    default: true
+  fugu.hunt.admin:
+    description: Set hunt arena and force stop
+    default: op
+  fugu.hunt.encounter:
+    description: Legacy alias of hunt admin start
+    default: op

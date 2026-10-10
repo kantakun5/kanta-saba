@@ -1,0 +1,6 @@
+gateway-base-url: "http://127.0.0.1:8787"
+# Must match MediaGateway --secret / --deployment-id
+shared-secret: "dev-only-change-me"
+deployment-id: "deploy-s3-paper-26.2-87"
+connect-timeout-ms: 1500
+read-timeout-ms: 2000

@@ -1,0 +1,185 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-08-01T10:20:00Z",
+  "status": "PARTIAL_PINNED",
+  "notes": "Paper + paper-api + sqlite-jdbc + VaultUnlocked pinned. Fabric/Jobs/AxMinions remain UNVERIFIED. Production runtime home: C:\\Users\\12100f\\Desktop\\26.2 (stage via distribution/scripts/stage-prod-26.2.ps1).",
+  "artifacts": [
+    {
+      "id": "paper-server",
+      "version": "26.2-87",
+      "channel": "STABLE",
+      "source": "https://fill-data.papermc.io/v1/objects/3ab7536642d04c504a06fe43174b8a94f8c5f25d5847d4672212413f6e54b906/paper-26.2-87.jar",
+      "sha256": "3ab7536642d04c504a06fe43174b8a94f8c5f25d5847d4672212413f6e54b906",
+      "license": "GPL-3.0-only",
+      "bomParticipation": "REQUIRED_SERVER",
+      "javaMinimum": 25,
+      "localPath": "distribution/artifacts/paper-26.2-87.jar",
+      "notes": "Pinned via fill.papermc.io v3. Boot-verified with FuguCore."
+    },
+    {
+      "id": "paper-api",
+      "version": "26.2.build.87-stable",
+      "source": "https://repo.papermc.io/repository/maven-public/io/papermc/paper/paper-api/26.2.build.87-stable/",
+      "sha256": "1729c0a173946d59dc9ae11747a47b8a80b124c683999de9a18329a51b05cf0c",
+      "license": "MIT / GPL mixed (Paper)",
+      "bomParticipation": "REQUIRED_SERVER",
+      "notes": "Compile-only API matching paper-26.2-87; hash from Gradle cache jar."
+    },
+    {
+      "id": "java-runtime",
+      "version": "Temurin-25.0.4+7",
+      "source": "https://api.adoptium.net/v3/binary/latest/25/ga/windows/x64/jdk/hotspot/normal/eclipse",
+      "sha256": "LOCAL_TOOLS_JDK",
+      "license": "GPL-2.0-with-classpath-exception",
+      "bomParticipation": "REQUIRED_SERVER",
+      "notes": "Portable JDK under tools/jdk-25 used for spike/build/prod start.ps1."
+    },
+    {
+      "id": "fabric-loader",
+      "version": "0.19.3",
+      "source": "https://maven.fabricmc.net/",
+      "sha256": "PINNED_VIA_FABRIC_INSTALLER_1.1.2",
+      "license": "Apache-2.0",
+      "bomParticipation": "REQUIRED_CLIENT",
+      "javaMinimum": 25,
+      "notes": "Minecraft 26.2. Installed by fabric-installer 1.1.2 into a dedicated Fugu launcher profile."
+    },
+    {
+      "id": "fabric-api",
+      "version": "0.156.0+26.2",
+      "source": "https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/0.156.0+26.2/fabric-api-0.156.0+26.2.jar",
+      "sha256": "8de18d9f6a8a2a5b2120ef9e8bffb79cc9b75989c0c022c39c9dfc1bc3a29a99",
+      "license": "Apache-2.0",
+      "bomParticipation": "REQUIRED_CLIENT",
+      "notes": "Client installer payload. Pin verified 2026-08-13."
+    },
+    {
+      "id": "fabric-installer",
+      "version": "1.1.2",
+      "source": "https://maven.fabricmc.net/net/fabricmc/fabric-installer/1.1.2/fabric-installer-1.1.2.jar",
+      "sha256": "61e035bf7bf70153e127440ce34de47c9036f0a2d0c65d1529454bd35ceefe4f",
+      "license": "Apache-2.0",
+      "bomParticipation": "REQUIRED_CLIENT",
+      "notes": "Windows one-click installer uses this CLI (client -noprofile). exe sha256=2fa3c8644aea9b469e722d3218437c00a462646422791eff6e6252d87c8dd1da"
+    },
+    {
+      "id": "vault-unlocked",
+      "version": "2.20.2",
+      "source": "https://hangarcdn.papermc.io/plugins/TNE/VaultUnlocked/versions/2.20.2/PAPER/VaultUnlocked-2.20.2.jar",
+      "sha256": "bd9e7a31f1b2d31a591497174887eea7ae7e632c6b179da13e4f0ad732de2df7",
+      "license": "Unspecified (Hangar)",
+      "bomParticipation": "OPTIONAL_BRIDGE",
+      "localPath": "distribution/artifacts/VaultUnlocked-2.20.2.jar",
+      "notes": "Pinned 2026-08-01 from Hangar. Paper 1.8-26.2. FuguCore registers classic Vault Economy (read OK, sync deposit/withdraw fail-closed D-017)."
+    },
+    {
+      "id": "discordsrv",
+      "version": "1.30.5",
+      "source": "https://github.com/DiscordSRV/DiscordSRV/releases/download/v1.30.5/DiscordSRV-Build-1.30.5.jar",
+      "sha256": "ef2fa1f2eb146c7c77412b7190a7dd33f1fc91282683fe45407739554c8aefef",
+      "license": "GPL-3.0 (verify)",
+      "bomParticipation": "OPTIONAL_BRIDGE",
+      "localPath": "distribution/artifacts/DiscordSRV-Build-1.30.5.jar",
+      "notes": "S4 pin. Stage to plugins/. FuguDiscordHub softdepends DiscordSRV."
+    },
+    {
+      "id": "tab",
+      "version": "6.1.0",
+      "source": "https://github.com/NEZNAMY/TAB/releases/download/6.1.0/TAB.v6.1.0.jar",
+      "sha256": "14fe9601ce09f2efe8a395ef2359dbf109a3572aa1b0b140b99c04b1b391d397",
+      "license": "Apache-2.0",
+      "bomParticipation": "OPTIONAL_BRIDGE",
+      "localPath": "distribution/artifacts/TAB.v6.1.0.jar",
+      "notes": "Paper 26.2 main jar (not Paper 1.20.5-1.21.4 variant). Seed groups.yml uses %fugudiscord_presence%."
+    },
+    {
+      "id": "placeholderapi",
+      "version": "2.12.3",
+      "source": "https://github.com/PlaceholderAPI/PlaceholderAPI/releases/download/2.12.3/PlaceholderAPI-2.12.3.jar",
+      "sha256": "fde03259f5af6938f3c33eeb4d814000a1adabf1d2304ce14970be81f609a437",
+      "license": "GPL-3.0",
+      "bomParticipation": "OPTIONAL_BRIDGE",
+      "localPath": "distribution/artifacts/PlaceholderAPI-2.12.3.jar",
+      "notes": "26.2 support (upstream experimental on Paper). Hub registers %fugudiscord_presence%."
+    },
+    {
+      "id": "levelledmobs",
+      "version": "4.5.3.2-b159",
+      "source": "https://hangarcdn.papermc.io/plugins/ArcanePlugins/LevelledMobs/versions/4.5.3.2-b159/PAPER/LevelledMobs-4.5.3.2%20b159.jar",
+      "sha256": "80b26f86bae76b8e32828f576e630e2d24d1d0c7210194e296fe408011e3fb4f",
+      "license": "AGPL-3.0",
+      "bomParticipation": "OPTIONAL_BRIDGE",
+      "localPath": "distribution/artifacts/LevelledMobs-4.5.3.2-b159.jar",
+      "notes": "I-063 day difficulty. Paper 26.2. Consumes %fugu_server_day% via PVM. Seed rules-fugu-day.yml. Pin: distribution/scripts/pin-levelledmobs.ps1"
+    },
+    {
+      "id": "jobs-reborn",
+      "version": "5.2.6.6",
+      "source": "local/Spigot resource 4216 (Downloads\\Jobs5.2.6.6.jar)",
+      "sha256": "b05914c6efb491be9d5346fb0d7fda178286841cabe1c87d4a0338fe235ad595",
+      "license": "GPL-3.0",
+      "bomParticipation": "OPTIONAL_BRIDGE",
+      "localPath": "distribution/artifacts/Jobs5.2.6.6.jar",
+      "notes": "S5 pin. Stage with -StageS5. Requires CMILib."
+    },
+    {
+      "id": "cmilib",
+      "version": "1.5.9.6",
+      "source": "https://github.com/Zrips/CMILib/releases/download/1.5.9.6/CMILib1.5.9.6.jar",
+      "sha256": "e7fc2613353eb4691ddc9fbcd63018ba6cddcf4d2a2219ede02ee20c1d74b8c5",
+      "license": "Unspecified (Zrips/Spigot)",
+      "bomParticipation": "OPTIONAL_BRIDGE",
+      "localPath": "distribution/artifacts/CMILib1.5.9.6.jar",
+      "notes": "Required by Jobs Reborn. S5 pin."
+    },
+    {
+      "id": "axminions",
+      "version": "1.0.20",
+      "source": "https://hangarcdn.papermc.io/plugins/Artillex-Studios/AxMinions/versions/1.0.20/PAPER/AxMinions-1.0.20-all.jar",
+      "sha256": "911a6ffce59d2d32ad07ad82114c841e52107bdebfc6aa76e4986576c0ac59e3",
+      "license": "MIT",
+      "bomParticipation": "OPTIONAL_BRIDGE",
+      "localPath": "distribution/artifacts/AxMinions-1.0.20-all.jar",
+      "notes": "S5 pin. Seller disabled for MVP. Stateful H2 under plugins/AxMinions/data."
+    },
+    {
+      "id": "luckperms",
+      "version": "5.5.65",
+      "source": "https://download.luckperms.net/1652/bukkit/loader/LuckPerms-Bukkit-5.5.65.jar",
+      "sha256": "8b842d9d95c3f3c056e471214d156c0d3d704a46cbdd1a04a9bc47281d54b8a3",
+      "license": "MIT",
+      "bomParticipation": "OPTIONAL_BRIDGE",
+      "localPath": "distribution/artifacts/LuckPerms-Bukkit-5.5.65.jar",
+      "notes": "S5 pin. Vault permission provider; clears Jobs 'Permission plugin still missing' and TAB GROUPS sorting. Stateful H2 under plugins/LuckPerms."
+    },
+    {
+      "id": "quickshop-hikari",
+      "version": "6.2.0.11",
+      "source": "https://cdn.modrinth.com/data/ijC5dDkD/versions/QdShnamC/QuickShop-Hikari-6.2.0.11.jar",
+      "sha256": "eb3d2f01ff1357544221ee06870adae1094a4631382aa87aff931f342d3b38b6",
+      "license": "AGPL-3.0-only",
+      "bomParticipation": "OPTIONAL_BRIDGE",
+      "localPath": "distribution/artifacts/QuickShop-Hikari-6.2.0.11.jar",
+      "notes": "S6-1 spike pin. Declared game versions through 26.1.2; 26.2 G1 via LIVE boot. Stateful under plugins/QuickShop-Hikari. Stage with -StageS6. Requires packetevents for display/UI."
+    },
+    {
+      "id": "packetevents",
+      "version": "2.13.0",
+      "source": "https://cdn.modrinth.com/data/HYKaKraK/versions/h0ncTpUP/packetevents-spigot-2.13.0.jar",
+      "sha256": "6d9ece0d87ee727a79a20b7ffbd432021609c6f52bafcb654fc2d3e9b6f064c5",
+      "license": "GPL-3.0",
+      "bomParticipation": "OPTIONAL_BRIDGE",
+      "localPath": "distribution/artifacts/packetevents-spigot-2.13.0.jar",
+      "notes": "S6-1. QuickShop virtual display + per-player localization. Paper 26.2 support. Stage with -StageS6."
+    },
+    {
+      "id": "sqlite-jdbc",
+      "version": "3.50.3.0",
+      "source": "https://repo1.maven.org/maven2/org/xerial/sqlite-jdbc/3.50.3.0/sqlite-jdbc-3.50.3.0.jar",
+      "sha256": "a3f53a2aa15ae9425a9e793bbe9c8e5288febeb4b65ef5c1a4e80d4c2045cf08",
+      "license": "Apache-2.0",
+      "bomParticipation": "REQUIRED_SERVER",
+      "notes": "Used by FuguCore; hash from Gradle cache jar."
+    }
+  ]
+}

@@ -1,0 +1,829 @@
+package dev.fugu.rpg.hunt;
+
+import dev.fugu.contracts.ids.CurrencyId;
+import dev.fugu.rpg.jobskill.EncounterGate;
+import dev.fugu.rpg.jobskill.JobSkillModes;
+import dev.fugu.rpg.jobskill.JobSkillType;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import net.kyori.adventure.bossbar.BossBar;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
+import org.bukkit.Location;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Player;
+import org.bukkit.util.Vector;
+import org.bukkit.plugin.java.JavaPlugin;
+
+/** Hunt encounter controller. min-players defaults to 1 while the server is quiet. */
+public final class HuntService {
+    public static final String PREFIX = "§6[Hunt] §r";
+
+    private final JavaPlugin plugin;
+    private final HuntStateStore store;
+    private final HuntSpawner spawner;
+    private final HuntRewards rewards;
+    private final EncounterGate encounterGate;
+    private final JobSkillModes jobSkillModes;
+    private final Map<UUID, Stats> stats = new ConcurrentHashMap<>();
+    private final Set<UUID> voteYes = ConcurrentHashMap.newKeySet();
+    private volatile Active active;
+    private volatile long voteStartedMs;
+    private int tickTask = -1;
+    private int guardTask = -1;
+    private int cagePulse;
+    private BossBar bar;
+    private final HuntCage cage = new HuntCage();
+
+    public HuntService(JavaPlugin plugin, EncounterGate encounterGate, JobSkillModes jobSkillModes) {
+        this.plugin = plugin;
+        this.encounterGate = encounterGate;
+        this.jobSkillModes = jobSkillModes;
+        this.store = new HuntStateStore(plugin.getDataFolder(), plugin.getLogger());
+        this.spawner = new HuntSpawner(plugin);
+        this.rewards =
+                new HuntRewards(
+                        plugin.getLogger(),
+                        new CurrencyId(plugin.getConfig().getString("hunt.currency-id", "fugu_coin")),
+                        plugin.getConfig().getInt("hunt.currency-scale", 2));
+    }
+
+    public HuntStateStore store() {
+        return store;
+    }
+
+    public boolean active() {
+        return active != null;
+    }
+
+    public int minPlayers() {
+        return Math.max(1, plugin.getConfig().getInt("hunt.min-players", 1));
+    }
+
+    public double arenaRadius() {
+        return plugin.getConfig().getDouble("hunt.arena-radius", HuntArena.DEFAULT_RADIUS);
+    }
+
+    public double arenaHeight() {
+        return plugin.getConfig().getDouble("hunt.arena-height", HuntArena.DEFAULT_HEIGHT);
+    }
+
+    public Optional<Location> arena() {
+        return store.arena();
+    }
+
+    public boolean inArena(Location loc) {
+        return inArena(loc, 0.0);
+    }
+
+    public boolean inArena(Location loc, double extraRadius) {
+        Optional<Location> arena = store.arena();
+        if (arena.isEmpty() || loc == null) {
+            return false;
+        }
+        return HuntArena.inside(arena.get(), loc, arenaRadius() + extraRadius, arenaHeight());
+    }
+
+    public static boolean guarded(Player player) {
+        if (player == null) {
+            return false;
+        }
+        GameMode mode = player.getGameMode();
+        return mode == GameMode.SURVIVAL || mode == GameMode.ADVENTURE;
+    }
+
+    public void contain(Player player) {
+        if (!active() || player == null || player.getGameMode() == GameMode.SPECTATOR) {
+            return;
+        }
+        Optional<Location> arena = store.arena();
+        if (arena.isEmpty()) {
+            return;
+        }
+        Location here = player.getLocation();
+        if (HuntArena.inside(arena.get(), here, arenaRadius(), arenaHeight())) {
+            return;
+        }
+        applyContain(player, arena.get(), here);
+    }
+
+    public void containIfOutside(org.bukkit.event.player.PlayerMoveEvent event) {
+        Player player = event.getPlayer();
+        if (!active() || player.getGameMode() == GameMode.SPECTATOR || event.getTo() == null) {
+            return;
+        }
+        Optional<Location> arena = store.arena();
+        if (arena.isEmpty()) {
+            return;
+        }
+        Location to = event.getTo();
+        if (HuntArena.inside(arena.get(), to, arenaRadius(), arenaHeight())) {
+            return;
+        }
+        Location clamped = HuntArena.clamp(arena.get(), to, arenaRadius(), arenaHeight());
+        event.setTo(clamped);
+        if (to.getY() >= arena.get().getY() + arenaHeight() - 0.05) {
+            Vector v = player.getVelocity();
+            player.setVelocity(new Vector(v.getX() * 0.15, Math.min(0.0, v.getY()), v.getZ() * 0.15));
+        }
+    }
+
+    private void applyContain(Player player, Location arena, Location here) {
+        Location clamped = HuntArena.clamp(arena, here, arenaRadius(), arenaHeight());
+        player.teleport(clamped);
+        Vector v = player.getVelocity();
+        if (here.getY() >= arena.getY() + arenaHeight() - 0.05) {
+            player.setVelocity(new Vector(v.getX() * 0.15, Math.min(0.0, v.getY()), v.getZ() * 0.15));
+        }
+    }
+
+    public void stopFlight(Player player) {
+        if (!active() || !guarded(player)) {
+            return;
+        }
+        if (player.isGliding()) {
+            player.setGliding(false);
+        }
+        if (player.isFlying() || player.getAllowFlight()) {
+            player.setFlying(false);
+            player.setAllowFlight(false);
+        }
+    }
+
+    public void quenchHuntMobs() {
+        Active enc = active;
+        if (enc == null) {
+            return;
+        }
+        quench(Bukkit.getEntity(enc.bossId));
+        for (UUID id : enc.addIds) {
+            quench(Bukkit.getEntity(id));
+        }
+    }
+
+    private static void quench(Entity entity) {
+        if (entity instanceof LivingEntity living) {
+            living.setFireTicks(0);
+            living.setVisualFire(false);
+        }
+    }
+
+    private void clearStrays(Location arena) {
+        if (arena == null || arena.getWorld() == null) {
+            return;
+        }
+        double r = arenaRadius() + 2.0;
+        double h = arenaHeight() + 2.0;
+        for (Entity e : arena.getWorld().getNearbyEntities(arena, r, h, r)) {
+            if (e instanceof Player || !(e instanceof LivingEntity) || isHuntEntity(e)) {
+                continue;
+            }
+            e.remove();
+        }
+    }
+
+    public String statusLine() {
+        Optional<Location> arena = store.arena();
+        String arenaTxt =
+                arena.map(l -> l.getWorld().getName() + " " + l.getBlockX() + "," + l.getBlockY() + "," + l.getBlockZ())
+                        .orElse("未設定（OP が /hunt arena here）");
+        String enc = active == null ? "待機中" : "戦闘中 encounter=" + active.id;
+        return PREFIX
+                + enc
+                + "  必要人数="
+                + minPlayers()
+                + "（暫定・本仕様は3）  オンライン="
+                + Bukkit.getOnlinePlayers().size()
+                + "  アリーナ="
+                + arenaTxt;
+    }
+
+    public List<String> menuLore() {
+        Optional<Location> arena = store.arena();
+        String arenaTxt =
+                arena.map(l -> l.getWorld().getName() + " " + l.getBlockX() + "," + l.getBlockY() + "," + l.getBlockZ())
+                        .orElse("未設定");
+        return List.of(
+                active == null ? "状態: 待機中" : "状態: 戦闘中",
+                "必要 " + minPlayers() + "人（暫定）",
+                "オンライン " + Bukkit.getOnlinePlayers().size() + "人",
+                "アリーナ " + arenaTxt);
+    }
+
+    public String setArenaHere(Player player) {
+        store.setArena(player.getLocation());
+        cage.ensure(player.getLocation(), arenaRadius(), arenaHeight());
+        return PREFIX + "アリーナを現在地に設定した";
+    }
+
+    public String join(Player player) {
+        Optional<Location> arena = store.arena();
+        if (arena.isEmpty()) {
+            return PREFIX + "§cアリーナ未設定";
+        }
+        player.teleport(arena.get());
+        touch(player.getUniqueId(), System.currentTimeMillis());
+        return PREFIX + "アリーナへ移動した";
+    }
+
+    public HuntKitKind defaultKit() {
+        return HuntKitKind.fromConfig(plugin.getConfig());
+    }
+
+    public String start(String reason) {
+        return start(reason, defaultKit());
+    }
+
+    public String start(String reason, HuntKitKind kind) {
+        if (active != null) {
+            return PREFIX + "§cすでに進行中";
+        }
+        int online = Bukkit.getOnlinePlayers().size();
+        if (!HuntRules.enoughPlayers(online, minPlayers())) {
+            return PREFIX + "§c人数不足（" + online + "/" + minPlayers() + "）";
+        }
+        Optional<Location> arena = store.arena();
+        if (arena.isEmpty()) {
+            return PREFIX + "§c先に OP が /hunt arena here";
+        }
+        HuntKitKind kitKind = kind == null ? defaultKit() : kind;
+        HuntSpawner.Spawned spawned =
+                spawner.spawn(
+                        arena.get(),
+                        plugin.getConfig().getString("hunt.mythic-mob", "FuguGiantZombie"),
+                        plugin.getConfig().getDouble("hunt.boss-health", 400.0),
+                        plugin.getConfig().getInt("hunt.initial-adds", 4),
+                        kitKind);
+        String id = UUID.randomUUID().toString().substring(0, 8);
+        List<UUID> adds = new ArrayList<>(spawned.addIds());
+        HuntBossKit kit =
+                new HuntBossKit(plugin, spawner, id, spawned.bossId(), adds, this::isEncounter, kitKind);
+        active = new Active(id, spawned.bossId(), adds, System.currentTimeMillis(), kit);
+        stats.clear();
+        long now = System.currentTimeMillis();
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            touch(p.getUniqueId(), now);
+        }
+        encounterGate.startGlobal();
+        jobSkillModes.clearHuntSwaps();
+        startBar();
+        ensureTicker();
+        startGuardTicker();
+        cagePulse = 0;
+        cage.ensure(arena.get(), arenaRadius(), arenaHeight());
+        clearStrays(arena.get());
+        HuntFx.overture(arena.get());
+        HuntFx.cagePulse(arena.get(), arenaRadius(), arenaHeight());
+        Bukkit.broadcast(
+                Component.text("[Hunt] " + kitKind.displayName() + " が現れた（" + reason + "）", NamedTextColor.GOLD));
+        if (kitKind == HuntKitKind.CHOGATH) {
+            Bukkit.broadcast(
+                    Component.text("[Hunt] 地割れ・棘。横に歩く。職スキルが正解", NamedTextColor.YELLOW));
+            Bukkit.broadcast(
+                    Component.text("[Hunt] 70%で雄叫び、40%で捕食。採取はレイド技", NamedTextColor.YELLOW));
+        } else {
+            Bukkit.broadcast(
+                    Component.text("[Hunt] のこぎり・回転はさみ。横に歩く。職スキルが正解", NamedTextColor.YELLOW));
+            Bukkit.broadcast(
+                    Component.text("[Hunt] 70%でビーム、40%でビームからのこ。採取はレイド技", NamedTextColor.YELLOW));
+        }
+        return PREFIX
+                + "開始 encounter="
+                + id
+                + " kit="
+                + kitKind.id()
+                + (spawned.mythic() ? " mythic" : HuntBetterModel.available() ? " model" : " vanilla");
+    }
+
+    public void ensureTicker() {
+        if (tickTask >= 0) {
+            return;
+        }
+        tickTask = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 20L, 20L).getTaskId();
+    }
+
+    public void ensureStage() {
+        store.arena().ifPresent(loc -> cage.ensure(loc, arenaRadius(), arenaHeight()));
+    }
+
+    private void startGuardTicker() {
+        if (guardTask >= 0) {
+            return;
+        }
+        guardTask = Bukkit.getScheduler().runTaskTimer(plugin, this::guardTick, 1L, 2L).getTaskId();
+    }
+
+    private void stopGuardTicker() {
+        if (guardTask >= 0) {
+            Bukkit.getScheduler().cancelTask(guardTask);
+            guardTask = -1;
+        }
+    }
+
+    private void guardTick() {
+        if (active == null) {
+            return;
+        }
+        quenchHuntMobs();
+        Optional<Location> arena = store.arena();
+        if (arena.isPresent() && (cagePulse++ % 5) == 0) {
+            HuntFx.cagePulse(arena.get(), arenaRadius(), arenaHeight());
+        }
+        containBoss();
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            contain(p);
+            stopFlight(p);
+        }
+    }
+
+    public String stop(String reason) {
+        if (active == null) {
+            return PREFIX + "進行中のハントはない";
+        }
+        active.kit.shutdown();
+        cleanupMobs();
+        clearBar();
+        clearHud();
+        active = null;
+        stats.clear();
+        encounterGate.stopGlobal();
+        ensureStage();
+        Bukkit.broadcast(Component.text("[Hunt] 終了（" + reason + "）", NamedTextColor.YELLOW));
+        return PREFIX + "停止した";
+    }
+
+    public String vote(Player player) {
+        long now = System.currentTimeMillis();
+        long cdUntil = store.voteCooldownUntilMs();
+        if (now < cdUntil) {
+            long min = Math.max(1L, (cdUntil - now + 59_999L) / 60_000L);
+            return PREFIX + "§c投票CD中 あと約" + min + "分";
+        }
+        if (active != null) {
+            return PREFIX + "§c戦闘中は投票できない";
+        }
+        if (voteStartedMs <= 0L) {
+            voteStartedMs = now;
+            voteYes.clear();
+        }
+        voteYes.add(player.getUniqueId());
+        int online = Bukkit.getOnlinePlayers().size();
+        if (HuntRules.majority(voteYes.size(), online)) {
+            voteStartedMs = 0L;
+            voteYes.clear();
+            store.setVoteCooldownUntilMs(now + cooldownMs());
+            return start("投票");
+        }
+        return PREFIX + "投票 " + voteYes.size() + "/" + online + "（過半数で開始）";
+    }
+
+    public void onDamage(UUID playerId, UUID victimId, double amount) {
+        Active enc = active;
+        if (enc == null || amount <= 0) {
+            return;
+        }
+        if (!enc.bossId.equals(victimId) && !enc.addIds.contains(victimId)) {
+            return;
+        }
+        Stats s = touch(playerId, System.currentTimeMillis());
+        if (enc.bossId.equals(victimId)) {
+            s.damage += amount;
+        }
+        Player p = Bukkit.getPlayer(playerId);
+        if (p != null) {
+            refreshHud(p);
+        }
+    }
+
+    public void onMove(UUID playerId) {
+        if (active == null) {
+            return;
+        }
+        touch(playerId, System.currentTimeMillis());
+    }
+
+    public void onSkill(Player player, JobSkillType skill) {
+        if (active == null) {
+            return;
+        }
+        Stats s = touch(player.getUniqueId(), System.currentTimeMillis());
+        s.support += HuntSupportScore.forSkill(skill);
+        if (active.kit.answer(player, skill)) {
+            s.support += HuntSupportScore.interruptBonus();
+        }
+        refreshHud(player);
+    }
+
+    public double incomingBossMultiplier() {
+        Active enc = active;
+        return enc == null ? 1.0d : enc.kit.incomingMultiplier();
+    }
+
+    public void onBossDeath(UUID victimId) {
+        Active enc = active;
+        if (enc == null || !enc.bossId.equals(victimId) || enc.dying) {
+            return;
+        }
+        settleAndFinish("撃破");
+    }
+
+    public boolean isDyingBoss(Entity entity) {
+        Active enc = active;
+        return enc != null && enc.dying && entity != null && enc.bossId.equals(entity.getUniqueId());
+    }
+
+    /** Hold a living host in the open and play `death`. False = let vanilla death proceed. */
+    public boolean beginDefeat(LivingEntity boss) {
+        Active enc = active;
+        if (enc == null || boss == null || !enc.bossId.equals(boss.getUniqueId())) {
+            return false;
+        }
+        if (enc.dying) {
+            return true;
+        }
+        if (!enc.kit.kind().hasDefeatClip()) {
+            return false;
+        }
+        enc.dying = true;
+        enc.kit.shutdown();
+        boss.setAI(false);
+        boss.setInvulnerable(true);
+        boss.setNoDamageTicks(200);
+        if (boss.isValid() && !boss.isDead() && boss.getHealth() < 1.0) {
+            boss.setHealth(1.0);
+        }
+        String id = enc.id;
+        HuntKitKind kind = enc.kit.kind();
+        plugin.getServer()
+                .getScheduler()
+                .runTask(
+                        plugin,
+                        () -> {
+                            Active still = active;
+                            if (still == null || !still.dying || !still.id.equals(id) || !boss.isValid()) {
+                                return;
+                            }
+                            pullToArenaFloor(boss);
+                            HuntBetterModel.stop(boss, "idle");
+                            HuntBetterModel.stop(boss, "walk");
+                            HuntCues.DEFEAT.play(plugin, boss, kind.defeatTicks());
+                            plugin.getLogger().info("hunt death clip " + kind.id());
+                        });
+        plugin.getServer()
+                .getScheduler()
+                .runTaskLater(
+                        plugin,
+                        () -> {
+                            Active still = active;
+                            if (still != null && still.dying && still.id.equals(id)) {
+                                settleAndFinish("撃破");
+                            }
+                        },
+                        kind.defeatTicks());
+        return true;
+    }
+
+    private void pullToArenaFloor(LivingEntity boss) {
+        if (boss == null || !boss.isValid()) {
+            return;
+        }
+        Optional<Location> arena = store.arena();
+        if (arena.isEmpty()) {
+            return;
+        }
+        Location dest = arena.get().clone();
+        dest.setYaw(boss.getLocation().getYaw());
+        dest.setPitch(0f);
+        dest.setY(arena.get().getY() + 0.1);
+        HuntBetterModel.snap(boss);
+        boss.teleport(dest);
+        HuntBetterModel.resync(boss);
+    }
+
+    private void containBoss() {
+        Active enc = active;
+        if (enc == null || enc.dying) {
+            return;
+        }
+        Entity entity = Bukkit.getEntity(enc.bossId);
+        if (!(entity instanceof LivingEntity living) || !living.isValid() || living.isDead()) {
+            return;
+        }
+        Optional<Location> arena = store.arena();
+        if (arena.isEmpty()) {
+            return;
+        }
+        Location here = living.getLocation();
+        Location clamped = HuntArena.clampBoss(arena.get(), here, arenaRadius(), arenaHeight());
+        double dx = here.getX() - clamped.getX();
+        double dz = here.getZ() - clamped.getZ();
+        if (dx * dx + dz * dz < 0.04 && Math.abs(here.getY() - clamped.getY()) < 0.2) {
+            return;
+        }
+        HuntBetterModel.snap(living);
+        living.teleport(clamped);
+        HuntBetterModel.resync(living);
+    }
+
+    public boolean isHuntEntity(Entity entity) {
+        if (entity == null) {
+            return false;
+        }
+        return entity.getScoreboardTags().contains(HuntSpawner.BOSS_TAG)
+                || entity.getScoreboardTags().contains(HuntSpawner.ADD_TAG)
+                || entity.getScoreboardTags().contains(HuntSpawner.ENCOUNTER_TAG);
+    }
+
+    public boolean isHuntBoss(Entity entity) {
+        return entity != null && entity.getScoreboardTags().contains(HuntSpawner.BOSS_TAG);
+    }
+
+    public void tickScheduleClock() {
+        if (!plugin.getConfig().getBoolean("hunt.scheduled-enabled", true)) {
+            return;
+        }
+        if (active != null) {
+            return;
+        }
+        ZoneId zone = ZoneId.of(plugin.getConfig().getString("hunt.timezone", "Asia/Tokyo"));
+        ZonedDateTime now = ZonedDateTime.now(zone);
+        int hour = plugin.getConfig().getInt("hunt.scheduled-hour", 22);
+        if (now.toLocalTime().getHour() != hour) {
+            return;
+        }
+        if (now.toLocalTime().isAfter(LocalTime.of(hour, 2))) {
+            return;
+        }
+        String today = LocalDate.from(now).toString();
+        if (today.equals(store.lastScheduledDate())) {
+            return;
+        }
+        if (!HuntRules.enoughPlayers(Bukkit.getOnlinePlayers().size(), minPlayers())) {
+            return;
+        }
+        if (store.arena().isEmpty()) {
+            return;
+        }
+        store.setLastScheduledDate(today);
+        start("22:00");
+    }
+
+    private void tick() {
+        long now = System.currentTimeMillis();
+        expireVote(now);
+        tickScheduleClock();
+        Active enc = active;
+        if (enc == null) {
+            return;
+        }
+        if (enc.dying) {
+            Entity dyingBoss = Bukkit.getEntity(enc.bossId);
+            if (dyingBoss instanceof LivingEntity living) {
+                updateBar(living, enc.kit.phase());
+            }
+            refreshHudAll();
+            return;
+        }
+        if (now - enc.startedAtMs > timeoutMs()) {
+            stop("時間切れ");
+            return;
+        }
+        Entity boss = Bukkit.getEntity(enc.bossId);
+        if (!(boss instanceof LivingEntity living) || living.isDead()) {
+            settleAndFinish("消失");
+            return;
+        }
+        enc.kit.tick(living, now);
+        updateBar(living, enc.kit.phase());
+        refreshHudAll();
+    }
+
+    private void refreshHudAll() {
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            refreshHud(p);
+        }
+    }
+
+    private void refreshHud(Player player) {
+        Active enc = active;
+        if (enc == null) {
+            return;
+        }
+        Stats s = stats.get(player.getUniqueId());
+        HuntHud.status(
+                player,
+                s == null ? 0 : s.support,
+                s == null ? 0.0d : s.damage,
+                enc.kit.hudHint());
+    }
+
+    public boolean isEncounter(String encounterId) {
+        Active enc = active;
+        return enc != null && enc.id.equals(encounterId);
+    }
+
+    private void expireVote(long now) {
+        if (voteStartedMs <= 0L) {
+            return;
+        }
+        long window = plugin.getConfig().getLong("hunt.vote-timeout-seconds", 90) * 1000L;
+        if (now - voteStartedMs < window) {
+            return;
+        }
+        store.setVoteCooldownUntilMs(now + cooldownMs());
+        voteStartedMs = 0L;
+        voteYes.clear();
+        Bukkit.broadcast(Component.text("[Hunt] 投票は過半数に届かず終了（CD消費）", NamedTextColor.YELLOW));
+    }
+
+    private void settleAndFinish(String reason) {
+        Active enc = active;
+        if (enc == null) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        List<HuntSettlement.Participant> parts = new ArrayList<>();
+        for (Map.Entry<UUID, Stats> e : stats.entrySet()) {
+            Stats s = e.getValue();
+            parts.add(
+                    new HuntSettlement.Participant(
+                            e.getKey(),
+                            s.damage,
+                            s.support,
+                            s.lastActivityMs,
+                            Math.max(0L, now - s.firstSeenMs)));
+        }
+        HuntSettlement.Result result =
+                HuntSettlement.settle(parts, now, afkMs(), 30_000L);
+        int minCoins = plugin.getConfig().getInt("hunt.coin-min", 80);
+        int maxCoins = plugin.getConfig().getInt("hunt.coin-max", 150);
+        for (UUID id : result.eligible()) {
+            HuntTicketTable.Roll roll = HuntTicketTable.roll(minCoins, maxCoins);
+            String msg = rewards.grantBase(id, enc.id, roll.coins(), roll.ticket());
+            Player p = Bukkit.getPlayer(id);
+            if (p != null) {
+                p.sendMessage(PREFIX + "報酬: " + msg);
+            }
+            if (result.damageMvp().filter(id::equals).isPresent()) {
+                String extra = rewards.grantMvpExtra(id, enc.id, "damage", roll.ticket().bump());
+                if (p != null) {
+                    p.sendMessage(PREFIX + "ダメージMVP追加: " + extra);
+                }
+            }
+            if (result.supportMvp().filter(id::equals).isPresent()) {
+                String extra = rewards.grantMvpExtra(id, enc.id, "support", roll.ticket().bump());
+                if (p != null) {
+                    p.sendMessage(PREFIX + "支援MVP追加: " + extra);
+                }
+            }
+        }
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            if (!result.eligible().contains(p.getUniqueId())) {
+                p.sendMessage(PREFIX + "今回は報酬資格なし（AFKまたは貢献不足）");
+            }
+        }
+        enc.kit.shutdown();
+        cleanupMobs();
+        clearBar();
+        clearHud();
+        active = null;
+        stats.clear();
+        encounterGate.stopGlobal();
+        ensureStage();
+        Bukkit.broadcast(Component.text("[Hunt] 撃破！報酬は郵便 /fugu claim（" + reason + "）", NamedTextColor.GOLD));
+    }
+
+    private Stats touch(UUID playerId, long now) {
+        return stats.compute(
+                playerId,
+                (id, cur) -> {
+                    if (cur == null) {
+                        return new Stats(now, now, 0.0d, 0);
+                    }
+                    cur.lastActivityMs = now;
+                    return cur;
+                });
+    }
+
+    private void clearHud() {
+        HuntHud.clearAll();
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            HuntHud.clear(p);
+        }
+    }
+
+    private void startBar() {
+        clearBar();
+        String name = active == null ? "ハント" : active.kit.kind().displayName();
+        bar =
+                BossBar.bossBar(
+                        Component.text(name + " 第1形態", NamedTextColor.DARK_RED),
+                        1f,
+                        BossBar.Color.RED,
+                        BossBar.Overlay.NOTCHED_10);
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            p.showBossBar(bar);
+        }
+    }
+
+    private void updateBar(LivingEntity boss, HuntPhase phase) {
+        if (bar == null) {
+            return;
+        }
+        double max = Math.max(1.0, boss.getMaxHealth());
+        bar.progress((float) Math.max(0.0, Math.min(1.0, boss.getHealth() / max)));
+        bar.name(Component.text((active == null ? "ハント" : active.kit.kind().displayName()) + " " + phase.displayJa(), NamedTextColor.DARK_RED));
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            p.showBossBar(bar);
+        }
+    }
+
+    private void clearBar() {
+        if (bar == null) {
+            return;
+        }
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            p.hideBossBar(bar);
+        }
+        bar = null;
+    }
+
+    private void cleanupMobs() {
+        stopGuardTicker();
+        Active enc = active;
+        if (enc != null) {
+            spawner.despawn(enc.bossId, enc.addIds);
+        }
+    }
+
+    public void shutdown() {
+        if (tickTask >= 0) {
+            Bukkit.getScheduler().cancelTask(tickTask);
+            tickTask = -1;
+        }
+        stopGuardTicker();
+        if (active != null) {
+            active.kit.shutdown();
+            cleanupMobs();
+            clearBar();
+            clearHud();
+            active = null;
+            encounterGate.stopGlobal();
+        }
+    }
+
+    private long afkMs() {
+        return plugin.getConfig().getLong("hunt.afk-seconds", 60) * 1000L;
+    }
+
+    private long timeoutMs() {
+        return plugin.getConfig().getLong("hunt.timeout-minutes", 20) * 60_000L;
+    }
+
+    private long cooldownMs() {
+        return plugin.getConfig().getLong("hunt.vote-cooldown-hours", 6) * 3_600_000L;
+    }
+
+    private static final class Active {
+        private final String id;
+        private final UUID bossId;
+        private final List<UUID> addIds;
+        private final long startedAtMs;
+        private final HuntBossKit kit;
+        private boolean dying;
+
+        private Active(String id, UUID bossId, List<UUID> addIds, long startedAtMs, HuntBossKit kit) {
+            this.id = id;
+            this.bossId = bossId;
+            this.addIds = addIds;
+            this.startedAtMs = startedAtMs;
+            this.kit = kit;
+        }
+    }
+
+    private static final class Stats {
+        private final long firstSeenMs;
+        private long lastActivityMs;
+        private double damage;
+        private int support;
+
+        private Stats(long firstSeenMs, long lastActivityMs, double damage, int support) {
+            this.firstSeenMs = firstSeenMs;
+            this.lastActivityMs = lastActivityMs;
+            this.damage = damage;
+            this.support = support;
+        }
+    }
+}

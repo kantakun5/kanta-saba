@@ -1,0 +1,50 @@
+# ATK reach fork (D-065). Blocks added to ENTITY_INTERACTION_RANGE.
+reach:
+  atk03: 0.25
+  atk04: 0.25
+  atk05-sword: 0.25
+  # Total bonus cap (ATK03+04+05).
+  cap: 1.0
+  # ATK06: forward poke beyond attribute reach (blocks)
+  atk06-forward: 0.40
+  # ATK07: ray thickness + off-crosshair angle window (degrees)
+  atk07-sweep: 0.35
+  atk07-min-angle-deg: 3.0
+  atk07-max-angle-deg: 18.0
+  directional-debounce-ms: 250
+
+# I-065 協力ハント。D-034 の本仕様は min-players: 3。少人数のうちは 1。
+hunt:
+  enabled: true
+  min-players: 1
+  currency-id: fugu_coin
+  currency-scale: 2
+  coin-min: 80
+  coin-max: 150
+  afk-seconds: 60
+  timeout-minutes: 20
+  vote-timeout-seconds: 90
+  vote-cooldown-hours: 6
+  scheduled-enabled: true
+  scheduled-hour: 22
+  timezone: Asia/Tokyo
+  kit: nikillum
+  mythic-mob: FuguGiantZombie
+  boss-health: 400
+  boss-scale: 5.0
+  model-id: nikillum
+  # Extra multiplier on top of entity Scale (5). Keep 1 so the mesh stays giant-zombie sized.
+  model-scale: 1.0
+  model-pack-enabled: true
+  model-pack-port: 8166
+  # Empty = http://<LAN>:8166/nikillum.zip
+  model-pack-url: ""
+  initial-adds: 4
+  max-adds: 12
+  # Cylinder around /hunt arena here. Diameter 48, height above floor.
+  arena-radius: 24
+  arena-height: 24
+  # Empty. BetterModel plays clips from cue ids. MEG example: meg emote {uuid} {cue}
+  cue-command: ""
+  # nikillum 4 arts gated by HP phase. Adds extra.
+

@@ -1,0 +1,14 @@
+Bundled third-party software
+============================
+
+Fabric Loader / Fabric Installer
+  License: Apache-2.0
+  https://fabricmc.net/
+
+Fabric API 0.156.0+26.2
+  License: Apache-2.0
+  https://github.com/FabricMC/fabric-api
+
+Fugu Companion
+  License: All Rights Reserved (fugu)
+  Not for redistribution outside this server pack.

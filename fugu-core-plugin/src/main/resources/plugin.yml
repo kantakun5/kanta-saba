@@ -1,0 +1,79 @@
+name: FuguCore
+version: "${version}"
+main: dev.fugu.paper.FuguCorePlugin
+description: Fugu Core Paper runtime (S3 currency reward + mailbox)
+api-version: "1.21"
+authors:
+  - Fugu
+softdepend:
+  - Vault
+  - VaultUnlocked
+  - PlaceholderAPI
+  - FuguEnchantBridge
+  - FuguRpg
+commands:
+  fugu:
+    description: Fugu S3 economy / mailbox commands
+    usage: /fugu | /fugu <balance|hold|capture|release|transfer|holds|reward|asyncreward|mailbox|claim|status|vault>
+    permission: fugu.command
+  loginreward:
+    description: Login reward announcement GUI / claim (D-032)
+    usage: /loginreward | /loginreward status|claim|help
+    permission: fugu.rewards.use
+    aliases: [rewards, logbo]
+  onlinebonus:
+    description: Online connection bonus GUI / claim (D-025)
+    usage: /onlinebonus | /onlinebonus status|claim|help
+    permission: fugu.rewards.use
+    aliases: [obonus]
+  daily:
+    description: Daily challenge status / claim (D-033)
+    usage: /daily | /daily status|claim|help
+    permission: fugu.rewards.use
+    aliases: [dailies]
+  achievements:
+    description: Advancement coin rewards — list and status
+    usage: /achievements | /achievements list|status|help
+    permission: fugu.rewards.use
+    aliases: [jisseki, jisseki-hoshu]
+  hud:
+    description: Companion HUD toggles (money / TPS display)
+    usage: /hud | /hud money toggle | /hud stats toggle | /hud performance toggle
+    permission: fugu.hud.use
+  coords:
+    description: Share coordinates / TAB visibility (I-020)
+    usage: /coords | /coords gui | /coords visibility <public|approximate|hidden>
+    permission: fugu.coords.share
+  difficulty:
+    description: Operating-day mob difficulty (I-063)
+    usage: /difficulty | /difficulty status|help|setday <n>
+    permission: fugu.difficulty.view
+    aliases: [fdifficulty, serverday]
+permissions:
+  fugu.command:
+    description: Use /fugu base command (subcommands may require more)
+    default: true
+  fugu.balance:
+    description: View own fugu coin balance
+    default: true
+  fugu.admin:
+    description: Operate Fugu S3 spike / admin economy commands
+    default: op
+  fugu.rewards.use:
+    description: Claim login rewards
+    default: true
+  fugu.hud.use:
+    description: Toggle Companion money / performance HUD
+    default: true
+  fugu.coords.share:
+    description: Share current coordinates in chat
+    default: true
+  fugu.coords.visibility:
+    description: Change TAB coordinate visibility mode
+    default: true
+  fugu.difficulty.view:
+    description: View operating-day mob difficulty
+    default: true
+  fugu.difficulty.admin:
+    description: Force set operating day (smoke / ops)
+    default: op

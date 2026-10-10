@@ -1,0 +1,134 @@
+﻿name: <#FFEE00>収集 <white>ミニオン
+
+entity:
+  name: <level_color>[<level>] <#FFEE00>収集 <white>ミニオン <gray>[<owner>]
+
+tool:
+  material:
+  - WOODEN_SHOVEL
+  - STONE_SHOVEL
+  - GOLDEN_SHOVEL
+  - IRON_SHOVEL
+  - DIAMOND_SHOVEL
+  - NETHERITE_SHOVEL
+
+item:
+  type: player_head
+  texture: eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvN2UzZDM2MzVjZTQxMWFiZjFlNGYzNzNkMTYxZDA3YjhjNDdlMzU5YjZjNTZmNzRiNDEzY2I0OTRhYzc0NmUyZCJ9fX0=
+  name: <#FFEE00>収集 <white>ミニオン
+  lore:
+  - ''
+  - ' <gray>- <white>周囲のアイテムを集める。'
+  - ''
+  - <#FFEE00>統計
+  - ' <#FFEE00>・<white>レベル: <#FFEEAA><level>'
+  - ' <#FFEE00>・<white>集めたアイテム: <#FFEEAA><actions>'
+  - ''
+  - <#FFEE00><b>(!)</b> 置いてシャベルを持たせてください！
+
+gui:
+  upgrade:
+    type: gold_ingot
+    name: <#00CCFF><b>ミニオン強化
+    lore:
+    - ''
+    - ' <gray>- <white>レベル: <green><level> → <dark_green><next_level>'
+    - ' <gray>- <white>範囲: <green><range> → <dark_green><next_range>'
+    - ' <gray>- <white>速度: <green><speed> → <dark_green><next_speed>'
+    - ''
+    - '<#00CCFF>必要:'
+    - ' <gray>- <white>お金: <#33FF33><price>$'
+    - ' <gray>- <white>集めたアイテム: <#33FF33><required_actions>'
+    - ''
+    - <#00CCFF><b>(!)</b> クリックでミニオンを強化
+  statistics:
+    type: paper
+    name: <#FFEE00><b>統計
+    lore:
+    - ''
+    - ' <gray>- <white>集めたアイテム: <#FFEE00><actions>'
+    - ''
+
+upgrades:
+  '1':
+    range: 2
+    speed: 160
+    items:
+      helmet:
+        type: player_head
+        texture: eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvN2UzZDM2MzVjZTQxMWFiZjFlNGYzNzNkMTYxZDA3YjhjNDdlMzU5YjZjNTZmNzRiNDEzY2I0OTRhYzc0NmUyZCJ9fX0=
+      chestplate:
+        type: leather_chestplate
+        color: 255, 255, 0
+        glow: false
+      leggings:
+        type: leather_leggings
+        color: 255, 255, 0
+        glow: false
+      boots:
+        type: leather_boots
+        color: 255, 255, 0
+        glow: false
+  '2':
+    range: 3
+    requirements:
+      money: 0
+      actions: 100
+  '3':
+    range: 4
+    speed: 140
+    requirements:
+      money: 0
+      actions: 300
+  '4':
+    range: 5
+    requirements:
+      money: 0
+      actions: 1000
+  '5':
+    range: 5
+    speed: 120
+    requirements:
+      money: 0
+      actions: 3000
+  '6':
+    range: 6
+    requirements:
+      money: 0
+      actions: 6000
+  '7':
+    range: 7
+    speed: 100
+    requirements:
+      money: 0
+      actions: 10000
+  '8':
+    range: 8
+    requirements:
+      money: 0
+      actions: 17500
+  '9':
+    range: 9
+    speed: 90
+    requirements:
+      money: 0
+      actions: 25000
+  '10':
+    range: 10
+    speed: 80
+    requirements:
+      money: 0
+      actions: 50000
+    items:
+      chestplate:
+        type: LEATHER_CHESTPLATE
+        color: 255, 200, 0
+        glow: true
+      leggings:
+        type: LEATHER_LEGGINGS
+        color: 255, 200, 0
+        glow: true
+      boots:
+        type: LEATHER_BOOTS
+        color: 255, 200, 0
+        glow: true

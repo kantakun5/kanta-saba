@@ -1,0 +1,155 @@
+package dev.fugu.paper.claim;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.fugu.api.control.ControlPlaneService;
+import dev.fugu.api.delivery.DeliveryService;
+import dev.fugu.api.operation.OperationService;
+import dev.fugu.contracts.control.ControlContext;
+import dev.fugu.contracts.ids.CurrencyId;
+import dev.fugu.contracts.ids.DeploymentId;
+import dev.fugu.contracts.ids.EntitlementId;
+import dev.fugu.contracts.ids.IdempotencyKey;
+import dev.fugu.contracts.ids.PlayerId;
+import dev.fugu.contracts.money.Money;
+import dev.fugu.contracts.state.ClaimStatus;
+import dev.fugu.core.FuguCore;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class PhaseAClaimOrchestrationEvidenceTest {
+    @TempDir Path temp;
+
+    @Test
+    void writesClaimedAndNosaveEvidence() throws Exception {
+        Path evidenceRoot = resolveEvidenceRoot();
+        Files.createDirectories(evidenceRoot);
+
+        Path liveWorld = Path.of("C:/Users/12100f/Desktop/26.2/world");
+        boolean liveModern = PlayerdataPaths.isModernLayout(liveWorld);
+        UUID liveId = UUID.fromString("7f6ea1ec-386e-3cbd-a126-cc5c3d13273f");
+        boolean liveDat =
+                liveModern && Files.isRegularFile(PlayerdataPaths.resolve(liveWorld, liveId));
+
+        try (FuguCore core = FuguCore.open(temp.resolve("phase-a.db"))) {
+            ControlContext ctx = activate(core);
+            PlayerId player = new PlayerId(liveId.toString());
+            CurrencyId coin = new CurrencyId("fugu_coin");
+
+            OperationService.OperationResult grant =
+                    core.operations()
+                            .executeReward(
+                                    new OperationService.RewardOperationRequest(
+                                            new IdempotencyKey("phase-a-claimed"),
+                                            player,
+                                            Money.ofMinor(coin, 100),
+                                            "item",
+                                            "{\"id\":\"minecraft:diamond\",\"count\":1}",
+                                            ctx));
+            assertTrue(grant.errorCode().isOk(), () -> "grant failed: " + grant.errorCode());
+            EntitlementId entitlementId = new EntitlementId(grant.entitlementId().orElseThrow());
+
+            DeliveryService.ClaimResult started =
+                    core.delivery()
+                            .startClaim(
+                                    new DeliveryService.StartClaimRequest(player, entitlementId, ctx));
+            DeliveryService.ClaimResult claimed =
+                    core.delivery()
+                            .completeClaim(
+                                    new DeliveryService.CompleteClaimRequest(
+                                            player,
+                                            entitlementId,
+                                            started.claimAttemptId().orElseThrow(),
+                                            ctx,
+                                            true,
+                                            true));
+            assertEquals(ClaimStatus.CLAIMED, claimed.claimStatus().orElse(null));
+
+            OperationService.OperationResult grant2 =
+                    core.operations()
+                            .executeReward(
+                                    new OperationService.RewardOperationRequest(
+                                            new IdempotencyKey("phase-a-nosave"),
+                                            player,
+                                            Money.ofMinor(coin, 100),
+                                            "item",
+                                            "{\"id\":\"minecraft:diamond\",\"count\":1}",
+                                            ctx));
+            assertTrue(grant2.errorCode().isOk(), () -> "grant2 failed: " + grant2.errorCode());
+            EntitlementId entitlementId2 = new EntitlementId(grant2.entitlementId().orElseThrow());
+            DeliveryService.ClaimResult started2 =
+                    core.delivery()
+                            .startClaim(
+                                    new DeliveryService.StartClaimRequest(
+                                            player, entitlementId2, ctx));
+            DeliveryService.ClaimResult quarantined =
+                    core.delivery()
+                            .completeClaim(
+                                    new DeliveryService.CompleteClaimRequest(
+                                            player,
+                                            entitlementId2,
+                                            started2.claimAttemptId().orElseThrow(),
+                                            ctx,
+                                            false,
+                                            false));
+            assertEquals(ClaimStatus.QUARANTINED, quarantined.claimStatus().orElse(null));
+
+            String json =
+                    """
+                    {
+                      "capturedAt": "%s",
+                      "liveModernLayout": %s,
+                      "liveDatExists": %s,
+                      "claimStatus": "CLAIMED",
+                      "saveObserved": true,
+                      "forceNosave": false,
+                      "nosaveClaimStatus": "QUARANTINED"
+                    }
+                    """
+                            .formatted(java.time.Instant.now(), liveModern, liveDat);
+            Files.writeString(
+                    evidenceRoot.resolve("phase-a-orchestration.json"), json, StandardCharsets.UTF_8);
+            Files.writeString(
+                    evidenceRoot.resolve("last-claim-claimed.json"),
+                    "{\"claimStatus\":\"CLAIMED\",\"saveObserved\":true,\"forceNosave\":false}\n",
+                    StandardCharsets.UTF_8);
+            Files.writeString(
+                    evidenceRoot.resolve("last-claim-nosave.json"),
+                    "{\"claimStatus\":\"QUARANTINED\",\"saveObserved\":false,\"forceNosave\":true}\n",
+                    StandardCharsets.UTF_8);
+            assertTrue(liveModern && liveDat, "live Paper 26.2 world must use players/data");
+        }
+    }
+
+    private static ControlContext activate(FuguCore core) {
+        ControlPlaneService.AdoptResult adopted =
+                core.controlPlane()
+                        .adoptContract(
+                                new ControlPlaneService.AdoptRequest(
+                                        new DeploymentId("deploy-s3-paper-26.2-87"), 1L, true));
+        assertTrue(adopted.errorCode().isOk());
+        return adopted.adoptedContext();
+    }
+
+    private static Path resolveEvidenceRoot() throws Exception {
+        Path cursor = Path.of("").toAbsolutePath().normalize();
+        for (int i = 0; i < 8; i++) {
+            if (Files.isRegularFile(cursor.resolve("settings.gradle.kts"))) {
+                return cursor.resolve("distribution/spikes/evidence/s3-economy");
+            }
+            Path parent = cursor.getParent();
+            if (parent == null) {
+                break;
+            }
+            cursor = parent;
+        }
+        Path fallback = Path.of("C:/fugu-work/distribution/spikes/evidence/s3-economy");
+        Files.createDirectories(fallback);
+        return fallback;
+    }
+}

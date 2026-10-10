@@ -1,0 +1,129 @@
+package dev.fugu.playerux;
+
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import org.bukkit.Bukkit;
+import org.bukkit.plugin.java.JavaPlugin;
+
+public final class FuguPlayerUxPlugin extends JavaPlugin {
+    private EconomyClient economy;
+    private DeathLocationStore deathLocations;
+    private DeathEscrowStore deathEscrowStore;
+    private DeathKeepPricing deathKeepPricing;
+    private DeathKeepGui deathKeepGui;
+    private DeathKeepService deathKeepService;
+    private int expiryTaskId = -1;
+    private final Map<UUID, Long> rtpCooldownUntil = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> mirrorCooldownUntil = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> lastDamagedMs = new ConcurrentHashMap<>();
+
+    @Override
+    public void onEnable() {
+        saveDefaultConfig();
+        economy = new EconomyClient(this);
+        deathLocations = new DeathLocationStore(this);
+        deathEscrowStore = new DeathEscrowStore(this);
+        deathKeepPricing = new DeathKeepPricing(this);
+        deathKeepGui = new DeathKeepGui(this, deathKeepPricing, economy);
+        deathKeepService = new DeathKeepService(this, deathEscrowStore, deathKeepPricing);
+
+        getServer().getPluginManager().registerEvents(new CombatTracker(lastDamagedMs), this);
+        getServer().getPluginManager().registerEvents(new MirrorItemListener(this), this);
+        getServer().getPluginManager().registerEvents(new RtpItemListener(this), this);
+        getServer().getPluginManager().registerEvents(new PetInteractListener(this), this);
+        getServer()
+                .getPluginManager()
+                .registerEvents(
+                        new DeathKeepListener(this, deathLocations, deathEscrowStore, deathKeepGui),
+                        this);
+        getServer()
+                .getPluginManager()
+                .registerEvents(
+                        new DeathKeepGuiListener(this, deathEscrowStore, deathKeepGui, deathKeepService),
+                        this);
+
+        if (getCommand("rtp") != null) {
+            getCommand("rtp").setExecutor(new RtpCommand(this));
+        }
+        if (getCommand("mirror") != null) {
+            getCommand("mirror").setExecutor(new MirrorCommand(this));
+        }
+        if (getCommand("pet") != null) {
+            getCommand("pet").setExecutor(new PetCommand(this));
+        }
+        if (getCommand("deathcoords") != null) {
+            getCommand("deathcoords").setExecutor(new DeathCoordsCommand(deathLocations));
+        }
+        if (getCommand("deathkeep") != null) {
+            getCommand("deathkeep").setExecutor(new DeathKeepCommand(deathEscrowStore, deathKeepGui));
+        }
+
+        long sweepTicks = Math.max(200L, getConfig().getLong("deathkeep-expiry-sweep-ticks", 6000L));
+        expiryTaskId =
+                Bukkit.getScheduler()
+                        .runTaskTimer(this, deathEscrowStore::expireSweep, sweepTicks, sweepTicks)
+                        .getTaskId();
+
+        getLogger().info("FuguPlayerUx enabled (RTP/mirror/pet/deathkeep/coords-death)");
+    }
+
+    @Override
+    public void onDisable() {
+        Bukkit.getScheduler().cancelTasks(this);
+        expiryTaskId = -1;
+        if (deathEscrowStore != null) {
+            deathEscrowStore.saveSync();
+        }
+    }
+
+    public EconomyClient economy() {
+        return economy;
+    }
+
+    public DeathLocationStore deathLocations() {
+        return deathLocations;
+    }
+
+    public boolean inCombat(UUID playerId) {
+        Long last = lastDamagedMs.get(playerId);
+        if (last == null) {
+            return false;
+        }
+        return System.currentTimeMillis() - last < getConfig().getLong("combat-block-ms", 5000L);
+    }
+
+    public boolean checkCooldown(Map<UUID, Long> map, UUID id, long cooldownMs) {
+        long now = System.currentTimeMillis();
+        Long until = map.get(id);
+        if (until != null && until > now) {
+            return false;
+        }
+        map.put(id, now + cooldownMs);
+        return true;
+    }
+
+    public Map<UUID, Long> rtpCooldownUntil() {
+        return rtpCooldownUntil;
+    }
+
+    public Map<UUID, Long> mirrorCooldownUntil() {
+        return mirrorCooldownUntil;
+    }
+
+    public UUID treasuryUuid() {
+        return UUID.fromString(
+                getConfig().getString("treasury-player-uuid", "00000000-0000-0000-0000-000000000001"));
+    }
+
+    public static void syncMessage(JavaPlugin plugin, UUID playerId, String msg) {
+        PluginTasks.runSync(
+                plugin,
+                () -> {
+                    var p = Bukkit.getPlayer(playerId);
+                    if (p != null) {
+                        p.sendMessage(msg);
+                    }
+                });
+    }
+}

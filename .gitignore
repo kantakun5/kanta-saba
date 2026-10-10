@@ -1,0 +1,64 @@
+# Build
+**/build/
+**/.gradle/
+**/out/
+**/bin/
+*.class
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+*.war
+*.ear
+
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Local tools / downloads
+tools/jdk-*/
+tools/gradle-*/
+tools/*.zip
+tools/*.tar.gz
+tools/*.exe
+tools/ffmpeg/
+.gradle-home/
+minecraft-jukebox-music/
+.run/
+.tmp/
+
+# Runtime / secrets / local data
+.env
+.env.*
+!.env.example
+secrets/
+**/discord-webhook.url
+*.pem
+*.key
+local/
+data/
+logs/
+*.db
+*.db-wal
+*.db-shm
+backup/
+dist/
+distribution/artifacts/
+distribution/export/
+distribution/client-installer/payload/**
+!distribution/client-installer/payload/.gitkeep
+distribution/patchnotes-site/downloads/*
+!distribution/patchnotes-site/downloads/.gitkeep
+distribution/spikes/run-paper/
+distribution/spikes/run-paper-s3/
+distribution/spikes/evidence/
+**/paper-server/
+**/run/
+
+# OS
+desktop.ini
+$RECYCLE.BIN/

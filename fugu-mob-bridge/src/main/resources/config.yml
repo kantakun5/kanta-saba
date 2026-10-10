@@ -1,0 +1,38 @@
+# Natural-spawn "crazy" mobs with visible gear + name (gap vs high player defense).
+enabled: true
+# Ultra-rare RGB mob (0.0001% = 0.000001). Drops かんたもりもり ticket; Looting adds extras.
+rainbow-enabled: true
+rainbow-chance: 0.000001
+# Chance that an eligible natural spawn becomes crazy.
+chance: 0.08
+# Base enchant levels on weapons (then scaled +8%/operating-day via FuguCore ServerDayQuery).
+enchant-level-min: 5
+enchant-level-max: 25
+# Never drop crazy gear (economy / gacha supply).
+drop-equipment: false
+# Glow outline + custom name always on.
+glow: true
+name-visible: true
+# Enemy HP hologram (❤ current/max). Only shown to players who can actually see the mob.
+health-nametag: true
+health-nametag-range: 32
+# Half-angle of the view cone in degrees (70 ≈ on-screen, not behind you).
+health-nametag-fov-degrees: 70
+# Skip Mythic / tagged bosses.
+skip-scoreboard-tags:
+  - mythic_mob
+  - MythicMob
+  - boss
+  - fugu_hunt_boss
+# Pack waves near player clusters (I-063 companion spike).
+pack-spawn:
+  enabled: true
+  min-players: 2
+  cluster-radius: 48
+  check-interval-seconds: 60
+  cooldown-seconds: 600
+  pack-size-min: 4
+  pack-size-max: 7
+  spawn-radius-min: 18
+  spawn-radius-max: 32
+  announce: true
