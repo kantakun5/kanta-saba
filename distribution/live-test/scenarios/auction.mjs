@@ -31,6 +31,21 @@ function countItem(bot, name) {
     .reduce((sum, item) => sum + item.count, 0);
 }
 
+function componentJson(msg) {
+  try {
+    return JSON.stringify(msg?.json ?? msg ?? {});
+  } catch {
+    return String(msg ?? "");
+  }
+}
+
+function barTitle(bar) {
+  const title = bar && bar.title;
+  if (title == null) return "";
+  const text = typeof title === "string" ? title : title.toString();
+  return strip(text);
+}
+
 export async function run(ctx) {
   const lastCmd = new Map();
   const lastChat = new Map();
@@ -235,23 +250,46 @@ export async function run(ctx) {
       await waitCount(bot1, "diamond", 1);
       sellerStart = await balanceOf(bot1);
       bidderStart = await balanceOf(bot2);
+      let joinMsg = null;
+      const onJoinMsg = (msg, position) => {
+        if (position === "game_info") return;
+        const plain = strip(msg?.toString?.() ?? "");
+        if (plain.includes("[参加する]")) joinMsg = msg;
+      };
+      bot2.on("message", onJoinMsg);
       const announced = await command(
         bot1,
         "/auction sell 2",
         (text) =>
-          text.includes("秒後に開始")
-          || text.includes("出品しました")
+          text.includes("後に入札開始")
+          || text.includes("が出品")
           || text.includes("手に")
-          || text.includes("進行中"),
+          || text.includes("進行中")
+          || text.includes("半角数字")
+          || text.includes("使えません"),
         20_000
       );
-      if (!announced.includes("秒後に開始") && !announced.includes("出品")) {
+      const joinDeadline = Date.now() + 5_000;
+      while (!joinMsg && Date.now() < joinDeadline) await ctx.sleep(50);
+      bot2.removeListener("message", onJoinMsg);
+      if (!announced.includes("後に入札開始") && !announced.includes("が出品")) {
         throw new Error(`no announce: ${announced}`);
       }
+      if (!joinMsg) throw new Error("announce had no [参加する] button");
+      const joinRaw = componentJson(joinMsg);
+      ctx.note(`join component ${joinRaw.slice(0, 900)}`);
+      const cmdMatch = joinRaw.match(/\/?auction join/);
+      if (!cmdMatch) throw new Error(`join click missing command: ${joinRaw.slice(0, 900)}`);
+      if (!joinRaw.includes("クリックで参加")) {
+        throw new Error(`join hover missing: ${joinRaw.slice(0, 900)}`);
+      }
+      let clickCmd = cmdMatch[0];
+      if (clickCmd.startsWith("/")) clickCmd = clickCmd.slice(1);
+      if (clickCmd !== "auction join") throw new Error(`unexpected click command ${clickCmd}`);
       await ctx.shot(bot1, "告知");
       const joined = await command(
         bot2,
-        "/auction join",
+        `/${clickCmd}`,
         (text) =>
           text.includes("参加しました")
           || text.includes("参加できません")
@@ -264,7 +302,30 @@ export async function run(ctx) {
       const leftLog = ctx.log.waitFor(/fugubot2 left the game/, 20_000);
       bot2.quit("auction-rejoin");
       await leftLog;
-      const started = ctx.bots.waitMessage(bot3, (text) => strip(text).includes("入札開始"), (ANNOUNCE_SEC + 15) * 1000);
+      let barCreated = false;
+      let barDeleted = false;
+      const onBarCreate = (bar) => {
+        const title = barTitle(bar);
+        ctx.note(`boss create: ${title}`);
+        if (title.includes("残り")) barCreated = true;
+      };
+      const onBarDelete = (bar) => {
+        const title = barTitle(bar);
+        ctx.note(`boss delete: ${title}`);
+        if (title.includes("残り")) barDeleted = true;
+      };
+      bot3.on("bossBarCreated", onBarCreate);
+      bot3.on("bossBarDeleted", onBarDelete);
+      let hints = 0;
+      const onHint = (message) => {
+        if (strip(message).includes("入札は参加者だけです")) hints += 1;
+      };
+      bot3.on("messagestr", onHint);
+      const started = ctx.bots.waitMessage(
+        bot3,
+        (text) => strip(text).includes("入札開始（残り"),
+        (ANNOUNCE_SEC + 15) * 1000
+      );
       const biddingStartWait = started.then(() => Date.now());
       const biddingStart = await biddingStartWait;
       bot2 = await ctx.bots.join("fugubot2", 60_000);
@@ -274,9 +335,34 @@ export async function run(ctx) {
       }
       await clearBot(bot2);
       const outsider = ctx.bots.waitMessage(bot2, (text) => strip(text).includes("77"), 15_000);
+      const hintWait = (async () => {
+        const deadline = Date.now() + 8_000;
+        while (hints < 1 && Date.now() < deadline) await ctx.sleep(100);
+        if (hints !== 1) throw new Error(`expected one outsider hint, got ${hints}`);
+      })();
+      await pauseUntil(lastChat, bot3.username, CHAT_GAP_MS);
       bot3.chat("77");
       const outsiderLine = strip(await outsider);
+      await hintWait;
       ctx.note(`outsider chat: ${outsiderLine}`);
+      const barDeadline = Date.now() + 8_000;
+      while (!barCreated && Date.now() < barDeadline) {
+        if ((bot3.bossBars || []).some((bar) => barTitle(bar).includes("残り"))) barCreated = true;
+        else await ctx.sleep(200);
+      }
+      if (!barCreated) {
+        const titles = (bot3.bossBars || []).map(barTitle).join(" | ");
+        throw new Error(`boss bar missing during bidding (${titles || "none"})`);
+      }
+      const secondOutsider = (async () => {
+        await pauseUntil(lastChat, bot3.username, CHAT_GAP_MS);
+        const seen = ctx.bots.waitMessage(bot2, (text) => strip(text).includes("3.5"), 20_000);
+        bot3.chat("3.5");
+        const line = strip(await seen);
+        await ctx.sleep(1_000);
+        if (hints !== 1) throw new Error(`outsider hint repeated: ${hints} after ${line}`);
+        return line;
+      })();
 
       const leaked = [];
       const onLeak = (message) => leaked.push(strip(message));
@@ -286,7 +372,7 @@ export async function run(ctx) {
       bot2.on("messagestr", onAny);
       let first;
       try {
-        first = await say(bot2, "2", (text) => text.includes("で入札"), 20_000);
+        first = await say(bot2, "2", (text) => text.includes("で最高値"), 20_000);
       } catch (err) {
         throw new Error(`${err.message}; bot2 saw: ${seen.join(" || ")}`);
       } finally {
@@ -297,14 +383,16 @@ export async function run(ctx) {
       if (leaked.some((line) => /<fugubot2>/.test(line) || /fugubot2:\s*2\b/.test(line))) {
         throw new Error(`bid leaked: ${leaked.join(" | ")}`);
       }
-      if (!first.includes("2") || !first.includes("で入札")) throw new Error(first);
+      if (!first.includes("2") || !first.includes("で最高値")) throw new Error(first);
+      const outsiderAgain = await secondOutsider;
+      ctx.note(`second outsider stayed public: ${outsiderAgain}`);
       await ctx.shot(bot2, "入札中");
       const after2 = await balanceOf(bot2);
       if (Math.abs(after2 - (bidderStart - 2)) > 0.05) {
         throw new Error(`after bid 2 balance ${after2} start ${bidderStart} (want -2, not a stuck hold)`);
       }
 
-      const second = await say(bot2, "4", (text) => text.includes("で入札"), 20_000);
+      const second = await say(bot2, "4", (text) => text.includes("で最高値"), 20_000);
       if (!second.includes("4")) throw new Error(second);
       const after4 = await balanceOf(bot2);
       if (Math.abs(after4 - (bidderStart - 4)) > 0.05) {
@@ -319,7 +407,7 @@ export async function run(ctx) {
       const raised = await say(
         bot2,
         "5",
-        (text) => text.includes("で入札") || text.includes("秒延長"),
+        (text) => text.includes("で最高値") || text.includes("秒延長"),
         25_000,
         biddingStart + EXTEND_AT_MS
       );
@@ -327,27 +415,78 @@ export async function run(ctx) {
       bot2.removeListener("messagestr", onExtend);
       bot3.removeListener("messagestr", onExtend);
       if (!extendMark) throw new Error(`no extension on late bid: ${raised}`);
+      if (!raised.includes("秒延長")) throw new Error(`extension not on the high line: ${raised}`);
+      const gotItem = ctx.bots.waitMessage(
+        bot2,
+        (text) => strip(text).includes("インベントリに入れました"),
+        50_000
+      );
       const settleChat = ctx.bots.waitMessage(
         bot3,
         (text) => strip(text).includes("落札"),
-        45_000
+        50_000
       );
-      const settleLog = ctx.log.waitFor(/auction settle lot=\S+ capture=\S+ sink=\S+ taxMinor=\d+ netMinor=\d+/, 45_000);
+      const taxChat = ctx.bots.waitMessage(
+        bot3,
+        (text) => {
+          const line = strip(text);
+          return line.includes("税 ") && line.includes("出品者");
+        },
+        50_000
+      );
+      const settleLog = ctx.log.waitFor(/auction settle lot=\S+ capture=\S+ sink=\S+ taxMinor=\d+ netMinor=\d+/, 50_000);
+      const leakedBad = [];
+      const onBad = (message) => leakedBad.push(strip(message));
+      bot3.on("messagestr", onBad);
+      let badReply = "";
+      try {
+        badReply = await say(bot2, "2.5", (text) => text.includes("半角数字だけで"), 20_000);
+      } finally {
+        await ctx.sleep(400);
+        bot3.removeListener("messagestr", onBad);
+      }
+      if (leakedBad.some((line) => line.includes("2.5"))) {
+        throw new Error(`malformed bid leaked: ${leakedBad.join(" | ")}`);
+      }
+      if (!badReply.includes("半角数字だけで")) throw new Error(badReply);
       const extendShot = ctx.shot(bot2, "延長");
       won = strip(await settleChat);
+      const taxLine = strip(await taxChat);
+      const itemLine = strip(await gotItem);
       const logged = await settleLog;
       const sinceExtend = Date.now() - extendMark;
       if (sinceExtend < 12_000) {
         throw new Error(`settled ${sinceExtend}ms after extension; +15s did not apply`);
       }
       await extendShot;
-      const parsed = won.match(/落札 (\S+) が ([0-9.]+) 税 ([0-9.]+) 出品者へ ([0-9.]+)/);
+      const parsed = won.match(/落札\s+(\S+)\s+／\s+.+／\s+([0-9,]+)コイン/);
+      const taxed = taxLine.match(/税\s+([0-9.]+)（(\d+)%）→\s*出品者\s+(\S+)\s+へ\s+([0-9.]+)コイン/);
       if (!parsed) throw new Error(`bad settle chat: ${won}`);
+      if (!taxed) throw new Error(`bad tax chat: ${taxLine}`);
+      if (!itemLine.includes("インベントリに入れました")) throw new Error(itemLine);
       if (parsed[1] !== "fugubot2") throw new Error(won);
+      if (taxed[3] !== "fugubot1") throw new Error(taxLine);
+      if (taxed[2] !== "2") throw new Error(taxLine);
+      const barEnd = Date.now() + 8_000;
+      while (!barDeleted && Date.now() < barEnd) {
+        const still = (bot3.bossBars || []).some((bar) => barTitle(bar).includes("残り"));
+        if (!still) {
+          barDeleted = true;
+          break;
+        }
+        await ctx.sleep(200);
+      }
+      if (!barDeleted) {
+        const titles = (bot3.bossBars || []).map(barTitle).join(" | ");
+        throw new Error(`boss bar still up after settle (${titles || "none"})`);
+      }
+      bot3.removeListener("bossBarCreated", onBarCreate);
+      bot3.removeListener("bossBarDeleted", onBarDelete);
+      bot3.removeListener("messagestr", onHint);
       await ctx.shot(bot2, "落札結果");
-      const major = Number(parsed[2]);
-      const taxMajor = Number(parsed[3]);
-      const netMajor = Number(parsed[4]);
+      const major = Number(String(parsed[2]).replace(/,/g, ""));
+      const taxMajor = Number(taxed[1]);
+      const netMajor = Number(taxed[4]);
       const taxMinor = Math.floor(major * 100 * 2 / 100);
       const netMinor = Math.round(major * 100) - taxMinor;
       if (!logged.includes(`taxMinor=${taxMinor}`) || !logged.includes(`netMinor=${netMinor}`)) {
@@ -369,17 +508,17 @@ export async function run(ctx) {
       }
       await waitCount(bot2, "diamond", 1);
       if (countItem(bot1, "diamond") !== 0) throw new Error("seller still holds the diamond");
-      return `${won} | ${logged} | extendWait=${sinceExtend}`;
-    }, 240_000);
+      return `${won} | ${taxLine} | ${itemLine} | ${logged} | extendWait=${sinceExtend}`;
+    }, 300_000);
 
     await ctx.step("no bid returns item", async () => {
       await clearBot(bot1);
       await ctx.rcon.command("item replace entity fugubot1 weapon.mainhand with minecraft:dirt");
       await waitCount(bot1, "dirt", 1);
-      await command(bot1, "/auction sell 1", (text) => text.includes("秒後に開始"), 20_000);
+      await command(bot1, "/auction sell 1", (text) => text.includes("後に入札開始"), 20_000);
       const back = await ctx.bots.waitMessage(
         bot1,
-        (text) => strip(text).includes("入札がありません"),
+        (text) => strip(text).includes("入札なし"),
         (ANNOUNCE_SEC + BID_SEC + 20) * 1000
       );
       await waitCount(bot1, "dirt", 1);
@@ -391,8 +530,8 @@ export async function run(ctx) {
       await clearBot(bot1);
       await ctx.rcon.command("item replace entity fugubot1 weapon.mainhand with minecraft:cobblestone");
       await waitCount(bot1, "cobblestone", 1);
-      await command(bot1, "/auction sell 1", (text) => text.includes("秒後に開始"), 20_000);
-      const line = await command(bot1, "/auction cancel", (text) => text.includes("キャンセル"), 20_000);
+      await command(bot1, "/auction sell 1", (text) => text.includes("後に入札開始"), 20_000);
+      const line = await command(bot1, "/auction cancel", (text) => text.includes("取り消しました"), 20_000);
       await waitCount(bot1, "cobblestone", 1);
       const logged = await ctx.log.waitFor(/auction return lot=\S+ reason=cancel/, 15_000);
       return `${line} | ${logged}`;

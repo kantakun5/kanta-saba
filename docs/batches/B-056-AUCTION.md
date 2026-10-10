@@ -131,6 +131,14 @@ Adventure の参加ボタン。`AsyncChatEvent`（または現行 Paper 相当�
 
 税は capture が全額移動で sink が escrow から引けないため、ネット hold と税 hold に分ける。同一プレイヤーの上げは先に release、他人の出し抜きは先に新 hold。満杯アイテムは `/fugu claim` ではなく `pending-items.yml`（エンチャを落とさない）。チャットは Jobs / DiscordSRV が legacy `AsyncPlayerChatEvent` を使うため、そちらのイベントでも入札を取る。
 
+## 追記（B-057・2026-10-10）
+
+表示の手直し [B-057-AUCTION-COPY.md](B-057-AUCTION-COPY.md) で、次を仕様として追認した。経済（hold / capture / sink / 税 / 延長 / 決済順）は変えていない。
+
+- 入りきらないアイテムは `/fugu claim` ではなく `plugins/FuguAuction/pending-items.yml`。次回ログインで渡す（エンチャントを落とさない。FuguTrade と同じ）。上の結果と同じ。
+- 0.5 秒以内の再入札は無視し、本人に「連打は無視しました」を返す。
+- 5 コイン落札の表示は `税 0.10（2%）` と出品者へ `4.90コイン`。内部は従来どおり `taxMinor=10` / `netMinor=490`。
+
 ## 実装チャットへの依頼文
 
 ```text

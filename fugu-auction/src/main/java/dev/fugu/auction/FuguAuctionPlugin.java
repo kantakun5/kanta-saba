@@ -48,4 +48,11 @@ public final class FuguAuctionPlugin extends JavaPlugin {
                                 + " bidSec="
                                 + (bidMs / 1000L));
     }
+
+    @Override
+    public void onDisable() {
+        if (service != null) {
+            service.shutdown();
+        }
+    }
 }

@@ -97,10 +97,50 @@ class AuctionLogicTest {
     void onlyParticipantIntegersAreConsumed() {
         assertTrue(AuctionLogic.consumeChat(true, true, false, "12"));
         assertFalse(AuctionLogic.consumeChat(true, false, false, "12"));
-        assertFalse(AuctionLogic.consumeChat(true, true, true, "12"));
+        assertTrue(AuctionLogic.consumeChat(true, true, true, "12"));
         assertFalse(AuctionLogic.consumeChat(false, true, false, "12"));
-        assertFalse(AuctionLogic.consumeChat(true, true, false, "1.5"));
+        assertTrue(AuctionLogic.consumeChat(true, true, false, "1.5"));
         assertFalse(AuctionLogic.consumeChat(true, true, false, "hello"));
+        assertFalse(AuctionLogic.consumeChat(true, true, false, "25 だよ"));
+    }
+
+    @Test
+    void numberLikeLinesAreClassified() {
+        assertEquals(AuctionLogic.ChatKind.BID, AuctionLogic.classifyChat("25"));
+        assertEquals(AuctionLogic.ChatKind.MALFORMED, AuctionLogic.classifyChat("２５"));
+        assertEquals(AuctionLogic.ChatKind.MALFORMED, AuctionLogic.classifyChat("2.5"));
+        assertEquals(AuctionLogic.ChatKind.MALFORMED, AuctionLogic.classifyChat("1,000"));
+        assertEquals(AuctionLogic.ChatKind.MALFORMED, AuctionLogic.classifyChat("25!"));
+        assertEquals(AuctionLogic.ChatKind.PLAIN, AuctionLogic.classifyChat("25 だよ"));
+        assertEquals(AuctionLogic.ChatKind.PLAIN, AuctionLogic.classifyChat("hello"));
+        assertEquals(AuctionLogic.ChatKind.PLAIN, AuctionLogic.classifyChat(""));
+        assertEquals(AuctionLogic.ChatKind.PLAIN, AuctionLogic.classifyChat(null));
+        assertEquals(AuctionLogic.ChatKind.MALFORMED, AuctionLogic.classifyChat(" 25"));
+        assertEquals(AuctionLogic.ChatKind.MALFORMED, AuctionLogic.classifyChat("0"));
+        assertEquals(AuctionLogic.ChatKind.PLAIN, AuctionLogic.classifyChat("."));
+    }
+
+    @Test
+    void formatsCoinsClockAndHighAnnounceGap() {
+        assertEquals("1,000", AuctionLogic.formatGroupedNumber(100_000L, 2));
+        assertEquals("5", AuctionLogic.formatGroupedNumber(500L, 2));
+        assertEquals("10,000,000", AuctionLogic.formatGroupedNumber(1_000_000_000L, 2));
+        assertEquals("5コイン", AuctionLogic.formatBidCoins(500L, 2));
+        assertEquals("4.90", AuctionLogic.formatExactNumber(490L, 2));
+        assertEquals("0.10", AuctionLogic.formatExactNumber(10L, 2));
+        assertEquals("5.00", AuctionLogic.formatExactNumber(500L, 2));
+        assertEquals("4.90コイン", AuctionLogic.formatSettleCoins(490L, 2));
+        assertEquals("0.10コイン", AuctionLogic.formatSettleCoins(10L, 2));
+        assertEquals("1:20", AuctionLogic.formatClock(80_000L));
+        assertEquals("2:00", AuctionLogic.formatClock(120_000L));
+        assertEquals("0:09", AuctionLogic.formatClock(9_000L));
+        assertEquals("0:00", AuctionLogic.formatClock(0L));
+        assertEquals("2分", AuctionLogic.formatLead(120_000L));
+        assertEquals("20秒", AuctionLogic.formatLead(20_000L));
+        assertEquals("1分20秒", AuctionLogic.formatLead(80_000L));
+        assertTrue(AuctionLogic.highAnnounceDue(0L, 1_000L, 3_000L));
+        assertFalse(AuctionLogic.highAnnounceDue(1_000L, 3_999L, 3_000L));
+        assertTrue(AuctionLogic.highAnnounceDue(1_000L, 4_000L, 3_000L));
     }
 
     @Test

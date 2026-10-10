@@ -1,6 +1,7 @@
 package dev.fugu.auction;
 
 import java.math.BigDecimal;
+import java.util.Locale;
 import java.util.UUID;
 
 /** Pure auction rules: integer bids, 2% FLOOR, debounce, +15s extension, restart, stable keys. */
@@ -14,6 +15,16 @@ public final class AuctionLogic {
         NONE,
         CANCEL,
         SETTLE
+    }
+
+    /** How a chat line should be treated during bidding. */
+    public enum ChatKind {
+        /** Positive ASCII integer, eligible to bid. */
+        BID,
+        /** Digits mixed with spaces, commas, dots, or symbols. Not ordinary chat. */
+        MALFORMED,
+        /** Ordinary chat, including words that happen to contain a number. */
+        PLAIN
     }
 
     private AuctionLogic() {}
@@ -101,8 +112,130 @@ public final class AuctionLogic {
         return endsAtMs;
     }
 
+    /**
+     * BID for {@code 25}. MALFORMED for {@code ２５}, {@code 2.5}, {@code 1,000}, {@code 25!}.
+     * PLAIN for ordinary speech such as {@code 25 だよ}.
+     */
+    public static ChatKind classifyChat(String text) {
+        if (parseMajor(text) != null) {
+            return ChatKind.BID;
+        }
+        if (text == null || text.isEmpty()) {
+            return ChatKind.PLAIN;
+        }
+        boolean numeric = false;
+        for (int i = 0; i < text.length(); ) {
+            int cp = text.codePointAt(i);
+            i += Character.charCount(cp);
+            if (!isNumberPiece(cp)) {
+                return ChatKind.PLAIN;
+            }
+            int type = Character.getType(cp);
+            if (Character.isDigit(cp) || type == Character.OTHER_NUMBER) {
+                numeric = true;
+            }
+        }
+        return numeric ? ChatKind.MALFORMED : ChatKind.PLAIN;
+    }
+
+    /**
+     * Cancel a participant's or the seller's number-like line so it does not enter public chat.
+     * Outsiders and ordinary sentences stay in chat.
+     */
     public static boolean consumeChat(boolean bidding, boolean participant, boolean seller, String text) {
-        return bidding && participant && !seller && parseMajor(text) != null;
+        if (!bidding) {
+            return false;
+        }
+        ChatKind kind = classifyChat(text);
+        if (kind == ChatKind.PLAIN) {
+            return false;
+        }
+        return participant || seller;
+    }
+
+    /** True when a global high-bid line may be sent. A non-positive last time means "never sent". */
+    public static boolean highAnnounceDue(long lastAtMs, long nowMs, long gapMs) {
+        if (lastAtMs <= 0L || gapMs <= 0L) {
+            return true;
+        }
+        return nowMs - lastAtMs >= gapMs;
+    }
+
+    /** Whole coins with US grouping: 1000 → {@code 1,000}. Fractional amounts keep scale digits. */
+    public static String formatGroupedNumber(long minor, int scale) {
+        int digits = Math.max(0, scale);
+        long factor = pow10(digits);
+        if (minor % factor == 0L) {
+            return String.format(Locale.US, "%,d", minor / factor);
+        }
+        return formatExactNumber(minor, scale);
+    }
+
+    /** Always {@code scale} fraction digits: 490 at scale 2 → {@code 4.90}. */
+    public static String formatExactNumber(long minor, int scale) {
+        int digits = Math.max(0, scale);
+        return BigDecimal.valueOf(minor, digits).toPlainString();
+    }
+
+    public static String formatBidCoins(long minor, int scale) {
+        return formatGroupedNumber(minor, scale) + "コイン";
+    }
+
+    public static String formatSettleCoins(long minor, int scale) {
+        return formatExactNumber(minor, scale) + "コイン";
+    }
+
+    /** Remaining time as {@code m:ss}, rounding up partial seconds so a fresh 2:00 stays 2:00. */
+    public static String formatClock(long remainingMs) {
+        long sec = (Math.max(0L, remainingMs) + 999L) / 1000L;
+        long min = sec / 60L;
+        long s = sec % 60L;
+        return min + ":" + (s < 10 ? "0" : "") + s;
+    }
+
+    /** Announce lead-in: {@code 2分}, {@code 1分20秒}, or {@code 20秒}. */
+    public static String formatLead(long durationMs) {
+        long sec = Math.max(1L, (Math.max(0L, durationMs) + 999L) / 1000L);
+        long min = sec / 60L;
+        long s = sec % 60L;
+        if (min > 0 && s == 0) {
+            return min + "分";
+        }
+        if (min > 0) {
+            return min + "分" + s + "秒";
+        }
+        return sec + "秒";
+    }
+
+    private static boolean isNumberPiece(int cp) {
+        if (Character.isDigit(cp) || Character.getType(cp) == Character.OTHER_NUMBER) {
+            return true;
+        }
+        if (Character.isWhitespace(cp)) {
+            return true;
+        }
+        return switch (Character.getType(cp)) {
+            case Character.DASH_PUNCTUATION,
+                    Character.START_PUNCTUATION,
+                    Character.END_PUNCTUATION,
+                    Character.CONNECTOR_PUNCTUATION,
+                    Character.OTHER_PUNCTUATION,
+                    Character.INITIAL_QUOTE_PUNCTUATION,
+                    Character.FINAL_QUOTE_PUNCTUATION,
+                    Character.MATH_SYMBOL,
+                    Character.CURRENCY_SYMBOL,
+                    Character.MODIFIER_SYMBOL,
+                    Character.OTHER_SYMBOL -> true;
+            default -> false;
+        };
+    }
+
+    private static long pow10(int digits) {
+        long factor = 1L;
+        for (int i = 0; i < digits; i++) {
+            factor = Math.multiplyExact(factor, 10L);
+        }
+        return factor;
     }
 
     /**

@@ -14,7 +14,8 @@ import io.papermc.paper.event.player.AsyncChatEvent;
 
 /**
  * Jobs and DiscordSRV listen to the legacy chat event, so Paper delivers player
- * chat there and does not call {@link AsyncChatEvent}. Both are handled.
+ * chat there and does not call {@link AsyncChatEvent}. Both are handled, and a
+ * short bucket keeps one typed line from being applied twice.
  */
 final class AuctionListener implements Listener {
     private final JavaPlugin plugin;
@@ -53,22 +54,15 @@ final class AuctionListener implements Listener {
     }
 
     private boolean consider(Player player, String text) {
-        AuctionService.Snapshot snap = service.snapshot();
-        boolean seller = snap.seller() != null && snap.seller().equals(player.getUniqueId());
-        boolean participant = snap.participants().contains(player.getUniqueId());
-        if (!AuctionLogic.consumeChat(snap.bidding(), participant, seller, text)) {
-            if (AuctionLogic.parseMajor(text) != null) {
-                plugin.getLogger()
-                        .info(
-                                "auction chat skip player="
-                                        + player.getName()
-                                        + " bidding="
-                                        + snap.bidding()
-                                        + " participant="
-                                        + participant
-                                        + " seller="
-                                        + seller);
+        AuctionService.ChatTake take = service.inspectChat(player.getUniqueId(), text);
+        if (take == AuctionService.ChatTake.HINT) {
+            if (service.claimOutsiderHint(player.getUniqueId())) {
+                UUID playerId = player.getUniqueId();
+                plugin.getServer().getScheduler().runTask(plugin, () -> service.tellOutsiderHint(playerId));
             }
+            return false;
+        }
+        if (take != AuctionService.ChatTake.TAKE) {
             return false;
         }
         if (!markOnce(player.getUniqueId(), text)) {
@@ -77,7 +71,7 @@ final class AuctionListener implements Listener {
         plugin.getLogger().info("auction chat take player=" + player.getName());
         UUID playerId = player.getUniqueId();
         String name = player.getName();
-        plugin.getServer().getScheduler().runTask(plugin, () -> service.handleBid(playerId, name, text));
+        plugin.getServer().getScheduler().runTask(plugin, () -> service.acceptChatBid(playerId, name, text));
         return true;
     }
 

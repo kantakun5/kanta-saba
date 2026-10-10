@@ -1,6 +1,6 @@
 # B — オークションのチャット表示を直す（B-056 の続き）
 
-状態: **計画**（2026-10-10）。**[T-BOT-SCREENSHOT](T-BOT-SCREENSHOT.md) が CLOSED になってから着手**（同じシナリオを触るため）  
+状態: **CLOSED**（2026-10-10。検証ライブ 2 連続 PASS。本番未載せ）  
 実装は **このファイルを渡したサブエージェント** で行う。  
 進捗正本: [STATUS.md](../STATUS.md) / 元: [B-056-AUCTION.md](B-056-AUCTION.md) CLOSED
 
@@ -77,13 +77,22 @@ Haiku 5.5 のデザインレビュー（2026-10-10）を反映する。流れは
 
 ## 完了条件
 
-- [ ] 文言表のすべての場面がコード上で新しい文になっている（`AuctionTexts` に集約）
-- [ ] 数字らしい行の判定が単体テストで固定され、参加者の `2.5` が全体に出ない（ライブ）
-- [ ] ボスバーが入札中に出て、終了・中止で消える（ライブ）
-- [ ] 落札者に行き先の個人宛てが届く（ライブ）
-- [ ] 経済ロジックの差分なし（税 0.10 / 出品者 4.90 など B-056 の数値と一致）
-- [ ] `auction` ライブ 2 連続 PASS、各撮影ポイントの PNG あり。設定はバイト一致で復元
-- [ ] 本番未変更。プレイヤー DB 未コピー
+- [x] 文言表のすべての場面がコード上で新しい文になっている（`AuctionTexts` に集約）
+- [x] 数字らしい行の判定が単体テストで固定され、参加者の `2.5` が全体に出ない（ライブ）
+- [x] ボスバーが入札中に出て、終了・中止で消える（ライブ）
+- [x] 落札者に行き先の個人宛てが届く（ライブ）
+- [x] 経済ロジックの差分なし（税 0.10 / 出品者 4.90 など B-056 の数値と一致）
+- [x] `auction` ライブ 2 連続 PASS、各撮影ポイントの PNG あり。設定はバイト一致で復元
+- [x] 本番未変更。プレイヤー DB 未コピー
+
+## 結果（2026-10-10）
+
+`:fugu-auction:test` PASS。`live-test.ps1 -Scenario auction -Stage` が 2 連続 PASS。
+
+- `distribution/spikes/evidence/live-test/20261010-190359-auction.json`
+- `distribution/spikes/evidence/live-test/20261010-191113-auction.json`
+
+どちらも `propertiesByteMatch` / `opsJsonMatch` / `configByteMatch` が true。1 回目は直前の表示ミスで残ったマーカーを復元してから PASS（`restoredFromPrevious=true`）。2 回目は復元なし。2 回目の落札は `税 0.10（2%）→ 出品者 fugubot1 へ 4.90コイン`、ログ `taxMinor=10 netMinor=490`、`extendWait=22969`。参加者の `2.5` は全体に出ず `半角数字だけで入札` が本人に届く。非参加者の `77` と `3.5` は通常チャットのまま、ヒントは 1 回。落札者に `インベントリに入れました`。ボスバーは `bossBarCreated` / `bossBarDeleted`（消去時 `残り 0:01 ｜ 最高 5コイン（fugubot2）`）。参加クリックは Via 越しの 26.1 に `command: "auction join"`（先頭スラッシュなし）で届き、そのコマンドで参加できた。`newErrorLines` は LevelledMobs の既知 3 行だけ。本番 `plugins\FuguAuction.jar` は無い。プレイヤー DB は触っていない。
 
 ## 実装チャットへの依頼文
 

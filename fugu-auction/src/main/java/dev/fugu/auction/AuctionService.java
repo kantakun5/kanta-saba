@@ -4,12 +4,17 @@ import dev.fugu.api.currency.CurrencyService;
 import dev.fugu.contracts.control.ControlContext;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
+import net.kyori.adventure.bossbar.BossBar;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
@@ -33,15 +38,40 @@ final class AuctionService {
     private final long debounceMs;
     private final long maxMinor;
 
+    private static final long HIGH_GAP_MS = 3_000L;
+
     private AuctionLot lot;
     private boolean busy;
     private boolean recovered;
     private boolean brokenFile;
-    private volatile String placeMessage = "入札できません（残高不足）";
+    private volatile String placeCode = "broke";
     private final ArrayDeque<Attempt> queue = new ArrayDeque<>();
     private volatile Snapshot snap = Snapshot.idle();
+    private final Set<UUID> outsiderHints = ConcurrentHashMap.newKeySet();
+    private UUID snapLotId;
+    private BossBar bar;
+    private final Set<UUID> barViewers = new HashSet<>();
+    private long bidStartedAtMs;
+    private long lastRemainMs;
+    private boolean sentMinute;
+    private boolean sentTen;
+    private long lastHighAtMs;
+    private int highTaskId = -1;
+    private PendingHigh pendingHigh;
 
     private record Attempt(UUID playerId, String name, long minor, long nowMs) {}
+
+    private static final class PendingHigh {
+        private String name;
+        private long minor;
+        private boolean extended;
+    }
+
+    enum ChatTake {
+        PASS,
+        HINT,
+        TAKE
+    }
 
     record Snapshot(boolean bidding, UUID seller, Set<UUID> participants) {
         static Snapshot idle() {
@@ -80,15 +110,73 @@ final class AuctionService {
         return snap;
     }
 
+    void shutdown() {
+        cancelHighTask();
+        clearBar();
+    }
+
+    ChatTake inspectChat(UUID playerId, String text) {
+        Snapshot current = snap;
+        if (!current.bidding() || playerId == null) {
+            return ChatTake.PASS;
+        }
+        AuctionLogic.ChatKind kind = AuctionLogic.classifyChat(text);
+        if (kind == AuctionLogic.ChatKind.PLAIN) {
+            return ChatTake.PASS;
+        }
+        boolean seller = playerId.equals(current.seller());
+        boolean participant = current.participants().contains(playerId);
+        if (seller || participant) {
+            return ChatTake.TAKE;
+        }
+        return ChatTake.HINT;
+    }
+
+    boolean claimOutsiderHint(UUID playerId) {
+        return playerId != null && outsiderHints.add(playerId);
+    }
+
+    void tellOutsiderHint(UUID playerId) {
+        if (lot == null || lot.phase != AuctionLot.Phase.BIDDING) {
+            return;
+        }
+        tell(playerId, AuctionTexts.outsider());
+    }
+
+    void acceptChatBid(UUID playerId, String name, String text) {
+        if (lot == null || lot.phase != AuctionLot.Phase.BIDDING) {
+            tell(playerId, AuctionTexts.biddingOver());
+            return;
+        }
+        if (lot.seller(playerId)) {
+            tell(playerId, AuctionTexts.sellerBid());
+            return;
+        }
+        if (!lot.participant(playerId)) {
+            return;
+        }
+        if (AuctionLogic.classifyChat(text) != AuctionLogic.ChatKind.BID) {
+            tell(playerId, AuctionTexts.badFormat());
+            return;
+        }
+        handleBid(playerId, name, text);
+    }
+
     void tick() {
         if (!recovered) {
             recover();
             return;
         }
-        if (lot == null || busy) {
+        if (lot == null) {
             return;
         }
         long now = System.currentTimeMillis();
+        if (lot.phase == AuctionLot.Phase.BIDDING && now < lot.bidEndsAtMs) {
+            noteClock(now);
+        }
+        if (busy) {
+            return;
+        }
         try {
             if (lot.phase == AuctionLot.Phase.CANCELLED) {
                 Optional<ControlContext> ctx = economy.activeContext();
@@ -109,25 +197,25 @@ final class AuctionService {
 
     void sell(Player player, String amountText) {
         if (brokenFile) {
-            tell(player, "出品データを読めないので止めました");
+            tell(player, AuctionTexts.brokenStore());
             return;
         }
         if (active()) {
-            tell(player, "進行中のオークションがあります");
+            tell(player, AuctionTexts.inProgress(itemView(lot.itemBytes), remainClock()));
             return;
         }
         if (AuctionLogic.parseMajor(amountText) == null) {
-            tell(player, "最低額は正の整数です。例: /auction sell 10");
+            tell(player, AuctionTexts.sellNotInteger());
             return;
         }
         Long minor = AuctionLogic.parseBidMinor(amountText, scale, maxMinor);
         if (minor == null) {
-            tell(player, "金額が不正です");
+            tell(player, AuctionTexts.overMax(AuctionLogic.formatBidCoins(maxMinor, scale)));
             return;
         }
         ItemStack hand = player.getInventory().getItemInMainHand();
         if (hand == null || hand.getType().isAir() || hand.getAmount() <= 0) {
-            tell(player, "手に出すアイテムがありません");
+            tell(player, AuctionTexts.noItem());
             return;
         }
         String reject = BagSoftDep.rejectReason(hand);
@@ -137,7 +225,7 @@ final class AuctionService {
         }
         Optional<ControlContext> ctx = economy.activeContext();
         if (ctx.isEmpty()) {
-            tell(player, "いまは出品できません（Core 未ACTIVE）");
+            tell(player, AuctionTexts.coreDown());
             return;
         }
         ItemStack taken = hand.clone();
@@ -155,97 +243,90 @@ final class AuctionService {
         lot = created;
         store.save(lot);
         publish();
-        long seconds = Math.max(1L, announceMs / 1000L);
-        broadcast(
-                AuctionTexts.announce(
-                        created.sellerName
-                                + " が出品 "
-                                + created.itemLabel
-                                + " 最低 "
-                                + AuctionLogic.formatMinor(minor, scale)
-                                + "。"
-                                + seconds
-                                + "秒後に開始。"));
-        tell(player, "出品しました");
+        Component shown = AuctionTexts.item(taken);
+        broadcast(AuctionTexts.announced(created.sellerName, shown, AuctionLogic.formatBidCoins(minor, scale)));
+        broadcast(AuctionTexts.announceStart(AuctionLogic.formatLead(announceMs)));
     }
 
     void join(Player player) {
         if (lot == null) {
-            tell(player, "参加できるオークションがありません");
+            tell(player, AuctionTexts.noListing());
             return;
         }
         if (lot.seller(player.getUniqueId())) {
-            tell(player, "出品者は参加できません");
+            tell(player, AuctionTexts.sellerCannotJoin());
             return;
         }
         if (lot.phase != AuctionLot.Phase.ANNOUNCE) {
-            tell(player, "入札開始後は参加できません");
+            if (lot.phase == AuctionLot.Phase.BIDDING) {
+                tell(player, AuctionTexts.joinClosed(remainClock()));
+            } else {
+                tell(player, AuctionTexts.biddingOver());
+            }
             return;
         }
         if (!lot.participants.add(player.getUniqueId())) {
-            tell(player, "参加済みです");
+            tell(player, AuctionTexts.alreadyJoined());
             return;
         }
         store.save(lot);
         publish();
-        tell(player, "参加しました。開始後に正の整数だけ送ってください");
-        broadcast(AuctionTexts.line(player.getName() + " が参加しました"));
+        tell(player, AuctionTexts.personalJoined());
+        broadcast(AuctionTexts.joined(player.getName(), lot.participants.size()));
     }
 
     void cancel(Player player) {
         if (lot == null || !lot.seller(player.getUniqueId())) {
-            tell(player, "キャンセルできません");
+            tell(player, AuctionTexts.cannotCancel());
             return;
         }
         if (lot.phase != AuctionLot.Phase.ANNOUNCE) {
-            tell(player, "入札開始後はキャンセルできません");
+            tell(player, AuctionTexts.cancelClosed());
             return;
         }
         if (busy) {
-            tell(player, "処理中です");
+            tell(player, AuctionTexts.busy());
             return;
         }
         byte[] item = lot.itemBytes;
         UUID seller = lot.sellerId;
         UUID lotId = lot.id;
-        if (!give(seller, item)) {
-            tell(player, "アイテムを戻せませんでした");
+        String sellerName = lot.sellerName;
+        if (!give(seller, item, false)) {
+            tell(player, AuctionTexts.itemNotReturned());
             return;
         }
         plugin.getLogger().info("auction return lot=" + lotId + " reason=cancel");
+        resetHighAnnounce();
+        clearBar();
         store.clear();
         lot = null;
         publish();
-        broadcast(AuctionTexts.line("キャンセルしました。アイテムを返しました"));
+        broadcast(AuctionTexts.cancelled(sellerName));
     }
 
     void status(Player player) {
         if (lot == null) {
-            tell(player, "進行中の出品はありません。/auction sell <最低額>");
+            tell(player, AuctionTexts.idleStatus());
             return;
         }
-        String phase =
+        Component item = itemView(lot.itemBytes);
+        String min = AuctionLogic.formatGroupedNumber(lot.minMinor, scale);
+        String clock = remainClock();
+        Component line =
                 switch (lot.phase) {
-                    case ANNOUNCE -> "告知中";
-                    case BIDDING -> "入札中";
-                    case SETTLING -> "精算中";
-                    default -> lot.phase.name();
+                    case ANNOUNCE -> AuctionTexts.statusAnnounce(item, min, clock);
+                    case BIDDING -> AuctionTexts.statusBidding(item, min, highCoins(), highName(), clock);
+                    case SETTLING -> AuctionTexts.statusSettling(item);
+                    default -> AuctionTexts.idleStatus();
                 };
-        tell(
-                player,
-                phase
-                        + " "
-                        + lot.itemLabel
-                        + " 最低 "
-                        + AuctionLogic.formatMinor(lot.minMinor, scale)
-                        + " 最高 "
-                        + AuctionLogic.formatMinor(lot.currentHighMinor(), scale));
+        tell(player, line);
     }
 
     void handleBid(UUID playerId, String name, String text) {
         Long minor = AuctionLogic.parseBidMinor(text, scale, maxMinor);
         if (minor == null) {
-            tell(playerId, "金額が不正です");
+            tell(playerId, AuctionTexts.overMax(AuctionLogic.formatBidCoins(maxMinor, scale)));
             return;
         }
         queue.add(new Attempt(playerId, name, minor, System.currentTimeMillis()));
@@ -253,6 +334,7 @@ final class AuctionService {
     }
 
     void onQuit(Player player) {
+        barViewers.remove(player.getUniqueId());
         if (lot != null) {
             lot.noteLogout(player.getUniqueId());
         }
@@ -261,10 +343,13 @@ final class AuctionService {
     void onJoin(Player player) {
         int delivered = pending.deliver(player);
         if (delivered > 0) {
-            tell(player, "未受取のオークション品を " + delivered + " 個受け取りました");
+            tell(player, AuctionTexts.claimed(delivered));
         }
-        if (lot != null && lot.participant(player.getUniqueId()) && lot.phase == AuctionLot.Phase.BIDDING) {
-            tell(player, "入札中です。正の整数だけ送ってください");
+        if (lot != null && lot.phase == AuctionLot.Phase.BIDDING) {
+            showBar(player);
+            if (lot.participant(player.getUniqueId())) {
+                tell(player, AuctionTexts.stillBidding());
+            }
         }
     }
 
@@ -315,9 +400,15 @@ final class AuctionService {
     private void startBidding(long now) {
         lot.phase = AuctionLot.Phase.BIDDING;
         lot.bidEndsAtMs = now + bidMs;
+        bidStartedAtMs = now;
+        sentMinute = false;
+        sentTen = false;
+        lastRemainMs = bidMs;
+        lastHighAtMs = 0L;
         store.save(lot);
         publish();
-        broadcast(AuctionTexts.line("入札開始。正の整数だけ送ってください"));
+        broadcast(AuctionTexts.biddingStarted(AuctionLogic.formatClock(bidMs)));
+        noteClock(now);
         plugin.getLogger().info("auction bidding lot=" + lot.id);
     }
 
@@ -330,7 +421,7 @@ final class AuctionService {
             return;
         }
         if (lot == null || lot.phase != AuctionLot.Phase.BIDDING || next.nowMs >= lot.bidEndsAtMs) {
-            tell(next.playerId, "入札は終わっています");
+            tell(next.playerId, AuctionTexts.biddingOver());
             pump();
             return;
         }
@@ -350,7 +441,7 @@ final class AuctionService {
                 lot.lastAcceptedAtMs.put(next.playerId, next.nowMs);
             }
             plugin.getLogger().info("auction bid reject code=" + code + " player=" + next.name);
-            tell(next.playerId, AuctionTexts.bidReason(code));
+            tell(next.playerId, rejectText(code));
             pump();
             return;
         }
@@ -363,7 +454,7 @@ final class AuctionService {
                                         () -> {
                                             busy = false;
                                             if (err != null || !Boolean.TRUE.equals(ok)) {
-                                                tell(next.playerId, placeMessage);
+                                                tellPlaceFailure(next.playerId);
                                             }
                                             tick();
                                             pump();
@@ -374,7 +465,7 @@ final class AuctionService {
     private CompletableFuture<Boolean> place(Attempt next) {
         Optional<ControlContext> ctxOpt = economy.activeContext();
         if (ctxOpt.isEmpty() || economy.currency().isEmpty() || lot == null) {
-            placeMessage = "いまは入札できません（Core 未ACTIVE）";
+            placeCode = "core";
             return CompletableFuture.completedFuture(false);
         }
         ControlContext ctx = ctxOpt.get();
@@ -384,7 +475,7 @@ final class AuctionService {
         long tax = AuctionLogic.taxMinor(next.minor, taxPercent);
         long net = next.minor - tax;
         if (net <= 0) {
-            placeMessage = "金額が不正です";
+            placeCode = "bad";
             return CompletableFuture.completedFuture(false);
         }
         AuctionLot.Hold prev = lot.standing;
@@ -397,7 +488,7 @@ final class AuctionService {
                     .thenCompose(
                             released -> {
                                 if (!released) {
-                                    placeMessage = "前の入札を戻せませんでした";
+                                    placeCode = "release";
                                     return main(
                                             () -> {
                                                 if (lot != null && lot.id.equals(lotId)) {
@@ -412,7 +503,7 @@ final class AuctionService {
                                         .thenCompose(
                                                 held -> {
                                                     if (held == null) {
-                                                        placeMessage = "入札できません（残高不足）";
+                                                        placeCode = "broke";
                                                         return rehold(lotId, sellerId, prev, ctx)
                                                                 .thenCompose(
                                                                         restored ->
@@ -436,7 +527,7 @@ final class AuctionService {
                 .thenCompose(
                         held -> {
                             if (held == null) {
-                                placeMessage = "入札できません（残高不足）";
+                                placeCode = "broke";
                                 return CompletableFuture.completedFuture(false);
                             }
                             return commit(lotId, held, next.nowMs, prev, ctx);
@@ -464,17 +555,7 @@ final class AuctionService {
                             lot.bidEndsAtMs = updated;
                             store.save(lot);
                             publish();
-                            broadcast(
-                                    AuctionTexts.line(
-                                            held.playerName
-                                                    + " が "
-                                                    + AuctionLogic.formatMinor(held.amountMinor, scale)
-                                                    + " で入札"));
-                            if (extended) {
-                                broadcast(
-                                        AuctionTexts.line(
-                                                "終了を" + Math.max(1L, extendByMs / 1000L) + "秒延長しました"));
-                            }
+                            queueHigh(held.playerName, held.amountMinor, extended);
                             plugin
                                     .getLogger()
                                     .info(
@@ -506,7 +587,11 @@ final class AuctionService {
                                                                 if (ok && releaseAfter.playerId != null) {
                                                                     tell(
                                                                             releaseAfter.playerId,
-                                                                            "入札が抜かれました。仮押さえを返しました");
+                                                                            AuctionTexts.outbid(
+                                                                                    held.playerName,
+                                                                                    AuctionLogic.formatBidCoins(
+                                                                                            releaseAfter.amountMinor,
+                                                                                            scale)));
                                                                 }
                                                                 if (!ok) {
                                                                     plugin
@@ -620,6 +705,8 @@ final class AuctionService {
             lot.phase = AuctionLot.Phase.SETTLING;
             store.save(lot);
             publish();
+            resetHighAnnounce();
+            clearBar();
         }
         Optional<ControlContext> ctxOpt = economy.activeContext();
         if (ctxOpt.isEmpty()) {
@@ -629,7 +716,7 @@ final class AuctionService {
         }
         ControlContext ctx = ctxOpt.get();
         if (lot.standing == null || !lot.standing.hasNetHold()) {
-            finishReturn(lot.sellerId, lot.itemBytes, lot.id, "no-bid", "入札がありません。アイテムを返しました");
+            finishReturn(lot.sellerId, lot.itemBytes, lot.id, "no-bid");
             return;
         }
         UUID lotId = lot.id;
@@ -650,7 +737,7 @@ final class AuctionService {
                                                 return true;
                                             }
                                             if (!lot.itemDelivered) {
-                                                if (!give(win.playerId, lot.itemBytes)) {
+                                                if (!give(win.playerId, lot.itemBytes, true)) {
                                                     busy = false;
                                                     return true;
                                                 }
@@ -671,15 +758,16 @@ final class AuctionService {
                                                                     + " netMinor="
                                                                     + win.netMinor);
                                             broadcast(
-                                                    AuctionTexts.line(
-                                                            "落札 "
-                                                                    + win.playerName
-                                                                    + " が "
-                                                                    + AuctionLogic.formatMinor(win.amountMinor, scale)
-                                                                    + " 税 "
-                                                                    + AuctionLogic.formatMinor(win.taxMinor, scale)
-                                                                    + " 出品者へ "
-                                                                    + AuctionLogic.formatMinor(win.netMinor, scale)));
+                                                    AuctionTexts.won(
+                                                            win.playerName,
+                                                            itemView(lot.itemBytes),
+                                                            AuctionLogic.formatBidCoins(win.amountMinor, scale)));
+                                            broadcast(
+                                                    AuctionTexts.tax(
+                                                            AuctionLogic.formatExactNumber(win.taxMinor, scale),
+                                                            taxPercent,
+                                                            lot.sellerName,
+                                                            AuctionLogic.formatSettleCoins(win.netMinor, scale)));
                                             store.clear();
                                             lot = null;
                                             publish();
@@ -767,13 +855,16 @@ final class AuctionService {
                         });
     }
 
-    private void finishReturn(UUID playerId, byte[] item, UUID lotId, String reason, String message) {
-        if (!give(playerId, item)) {
+    private void finishReturn(UUID playerId, byte[] item, UUID lotId, String reason) {
+        if (!give(playerId, item, false)) {
             busy = false;
             return;
         }
+        String sellerName = lot == null ? "" : lot.sellerName;
         plugin.getLogger().info("auction return lot=" + lotId + " reason=" + reason);
-        broadcast(AuctionTexts.line(message));
+        resetHighAnnounce();
+        clearBar();
+        broadcast(AuctionTexts.noBid(itemView(item), sellerName));
         store.clear();
         lot = null;
         publish();
@@ -789,9 +880,20 @@ final class AuctionService {
         lot.phase = AuctionLot.Phase.CANCELLED;
         store.save(lot);
         publish();
+        resetHighAnnounce();
+        clearBar();
         UUID lotId = lot.id;
         UUID seller = lot.sellerId;
         byte[] item = lot.itemBytes.clone();
+        Set<UUID> bidders = new LinkedHashSet<>();
+        if (lot.standing != null && lot.standing.playerId != null) {
+            bidders.add(lot.standing.playerId);
+        }
+        for (AuctionLot.Hold hold : lot.stale) {
+            if (hold.playerId != null) {
+                bidders.add(hold.playerId);
+            }
+        }
         releaseKnown(lotId, ctx)
                 .thenCompose(ok -> sweep(ctx, lotId, null))
                 .whenComplete(
@@ -807,12 +909,15 @@ final class AuctionService {
                                                 busy = false;
                                                 return true;
                                             }
-                                            if (!give(seller, item)) {
+                                            if (!give(seller, item, false)) {
                                                 busy = false;
                                                 return true;
                                             }
                                             plugin.getLogger().info("auction return lot=" + lotId + " reason=restart");
-                                            broadcast(AuctionTexts.line("再起動のため取り消しました。アイテムを返しました"));
+                                            broadcast(AuctionTexts.restarted());
+                                            for (UUID bidder : bidders) {
+                                                tell(bidder, AuctionTexts.personalRestarted());
+                                            }
                                             store.clear();
                                             lot = null;
                                             publish();
@@ -873,7 +978,7 @@ final class AuctionService {
         return chain;
     }
 
-    private boolean give(UUID playerId, byte[] bytes) {
+    private boolean give(UUID playerId, byte[] bytes, boolean winnerLine) {
         if (playerId == null || bytes == null || bytes.length == 0) {
             plugin.getLogger().warning("auction missing item");
             return false;
@@ -885,6 +990,7 @@ final class AuctionService {
             plugin.getLogger().warning("auction item decode failed");
             return false;
         }
+        ItemStack shown = stack.clone();
         Player player = Bukkit.getPlayer(playerId);
         if (player == null || !player.isOnline()) {
             pending.enqueue(playerId, stack);
@@ -895,7 +1001,11 @@ final class AuctionService {
             for (ItemStack extra : leftover.values()) {
                 pending.enqueue(playerId, extra);
             }
-            tell(player, "入りきらなかった分は、インベントリを空けて再ログインすると受け取れます");
+            tell(player, AuctionTexts.inventoryFull());
+            return true;
+        }
+        if (winnerLine) {
+            tell(player, AuctionTexts.delivered(AuctionTexts.item(shown)));
         }
         return true;
     }
@@ -908,6 +1018,11 @@ final class AuctionService {
     }
 
     private void publish() {
+        UUID id = lot == null ? null : lot.id;
+        if ((id == null) != (snapLotId == null) || (id != null && !id.equals(snapLotId))) {
+            outsiderHints.clear();
+            snapLotId = id;
+        }
         if (lot == null) {
             snap = Snapshot.idle();
             return;
@@ -915,21 +1030,234 @@ final class AuctionService {
         snap = new Snapshot(lot.phase == AuctionLot.Phase.BIDDING, lot.sellerId, Set.copyOf(lot.participants));
     }
 
-    private void broadcast(net.kyori.adventure.text.Component component) {
+    private void broadcast(Component component) {
         Bukkit.broadcast(component);
     }
 
-    private void tell(Player player, String body) {
-        if (player != null) {
-            player.sendMessage(AuctionTexts.line(body));
+    private void tell(Player player, Component body) {
+        if (player != null && body != null) {
+            player.sendMessage(body);
         }
     }
 
-    private void tell(UUID playerId, String body) {
+    private void tell(Player player, String body) {
+        tell(player, AuctionTexts.personalText(body));
+    }
+
+    private void tell(UUID playerId, Component body) {
+        if (playerId == null) {
+            return;
+        }
         Player player = Bukkit.getPlayer(playerId);
         if (player != null) {
             tell(player, body);
         }
+    }
+
+    private void tell(UUID playerId, String body) {
+        tell(playerId, AuctionTexts.personalText(body));
+    }
+
+    private Component rejectText(String code) {
+        return switch (code) {
+            case "seller" -> AuctionTexts.sellerBid();
+            case "debounce" -> AuctionTexts.debounced();
+            case "min" -> AuctionTexts.belowMin(AuctionLogic.formatBidCoins(lot.minMinor, scale));
+            case "low" -> AuctionTexts.notHigher(AuctionLogic.formatBidCoins(lot.currentHighMinor(), scale));
+            case "closed" -> AuctionTexts.biddingOver();
+            case "outsider" -> AuctionTexts.outsider();
+            default -> AuctionTexts.cannotBid();
+        };
+    }
+
+    private void tellPlaceFailure(UUID playerId) {
+        switch (placeCode) {
+            case "core" -> tell(playerId, AuctionTexts.coreDown());
+            case "bad" -> tell(playerId, AuctionTexts.cannotBid());
+            case "release" -> tell(playerId, AuctionTexts.releasePreviousFailed());
+            case "broke" -> tell(playerId, AuctionTexts.broke(balanceCoins(playerId)));
+            default -> tell(playerId, AuctionTexts.cannotBid());
+        }
+    }
+
+    private String balanceCoins(UUID playerId) {
+        Optional<Long> balance = economy.balanceMinor(playerId);
+        if (balance.isEmpty()) {
+            return null;
+        }
+        long minor = balance.get();
+        int digits = Math.max(0, scale);
+        long factor = 1L;
+        for (int i = 0; i < digits; i++) {
+            factor *= 10L;
+        }
+        if (factor > 0 && minor % factor == 0L) {
+            return AuctionLogic.formatBidCoins(minor, scale);
+        }
+        return AuctionLogic.formatSettleCoins(minor, scale);
+    }
+
+    private Component itemView(byte[] bytes) {
+        if (bytes == null || bytes.length == 0) {
+            return AuctionTexts.white("アイテム");
+        }
+        try {
+            return AuctionTexts.item(ItemStack.deserializeBytes(bytes));
+        } catch (RuntimeException ex) {
+            return AuctionTexts.white("アイテム");
+        }
+    }
+
+    private String remainClock() {
+        if (lot == null) {
+            return AuctionLogic.formatClock(0L);
+        }
+        long now = System.currentTimeMillis();
+        long end =
+                switch (lot.phase) {
+                    case ANNOUNCE -> lot.announceEndsAtMs;
+                    case BIDDING -> lot.bidEndsAtMs;
+                    default -> now;
+                };
+        return AuctionLogic.formatClock(Math.max(0L, end - now));
+    }
+
+    private String highCoins() {
+        if (lot == null || lot.currentHighMinor() <= 0L) {
+            return null;
+        }
+        return AuctionLogic.formatBidCoins(lot.currentHighMinor(), scale);
+    }
+
+    private String highName() {
+        if (lot == null || lot.standing == null) {
+            return "";
+        }
+        return lot.standing.playerName;
+    }
+
+    private void noteClock(long now) {
+        if (lot == null || lot.phase != AuctionLot.Phase.BIDDING) {
+            return;
+        }
+        long remaining = Math.max(0L, lot.bidEndsAtMs - now);
+        if (!sentMinute && lastRemainMs > 60_000L && remaining <= 60_000L && remaining > 0L) {
+            sentMinute = true;
+            broadcast(AuctionTexts.remain("残り1分", highCoins(), highName()));
+        }
+        if (!sentTen && lastRemainMs > 10_000L && remaining <= 10_000L && remaining > 0L) {
+            sentTen = true;
+            broadcast(AuctionTexts.remain("残り10秒", highCoins(), highName()));
+        }
+        lastRemainMs = remaining;
+        syncBar(remaining);
+        if (lot.standing != null && lot.standing.playerId != null && lot.currentHighMinor() > 0L) {
+            Player leader = Bukkit.getPlayer(lot.standing.playerId);
+            if (leader != null && leader.isOnline()) {
+                leader.sendActionBar(
+                        AuctionTexts.actionLead(AuctionLogic.formatBidCoins(lot.currentHighMinor(), scale)));
+            }
+        }
+    }
+
+    private void syncBar(long remaining) {
+        if (lot == null || lot.phase != AuctionLot.Phase.BIDDING) {
+            return;
+        }
+        long span = Math.max(1L, lot.bidEndsAtMs - bidStartedAtMs);
+        float progress = (float) Math.max(0d, Math.min(1d, remaining / (double) span));
+        Component name = AuctionTexts.bossBar(AuctionLogic.formatClock(remaining), highCoins(), highName());
+        if (bar == null) {
+            bar = BossBar.bossBar(name, progress, BossBar.Color.YELLOW, BossBar.Overlay.PROGRESS);
+        } else {
+            bar.name(name);
+            bar.progress(progress);
+        }
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            showBar(player);
+        }
+    }
+
+    private void showBar(Player player) {
+        if (bar == null || player == null || !player.isOnline()) {
+            return;
+        }
+        if (barViewers.add(player.getUniqueId())) {
+            player.showBossBar(bar);
+        }
+    }
+
+    private void clearBar() {
+        if (bar == null) {
+            barViewers.clear();
+            return;
+        }
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            player.hideBossBar(bar);
+        }
+        barViewers.clear();
+        bar = null;
+    }
+
+    private void queueHigh(String name, long minor, boolean extended) {
+        PendingHigh next = new PendingHigh();
+        next.name = name;
+        next.minor = minor;
+        next.extended = extended;
+        pendingHigh = next;
+        flushHigh(System.currentTimeMillis());
+    }
+
+    private void flushHigh(long now) {
+        if (pendingHigh == null) {
+            return;
+        }
+        if (!AuctionLogic.highAnnounceDue(lastHighAtMs, now, HIGH_GAP_MS)) {
+            if (highTaskId >= 0) {
+                return;
+            }
+            long waitMs = HIGH_GAP_MS - (now - lastHighAtMs);
+            long ticks = Math.max(1L, (waitMs + 49L) / 50L);
+            highTaskId =
+                    plugin.getServer()
+                            .getScheduler()
+                            .runTaskLater(
+                                    plugin,
+                                    () -> {
+                                        highTaskId = -1;
+                                        flushHigh(System.currentTimeMillis());
+                                    },
+                                    ticks)
+                            .getTaskId();
+            return;
+        }
+        PendingHigh send = pendingHigh;
+        pendingHigh = null;
+        lastHighAtMs = now;
+        if (lot == null || lot.phase != AuctionLot.Phase.BIDDING) {
+            return;
+        }
+        String clock = AuctionLogic.formatClock(Math.max(0L, lot.bidEndsAtMs - now));
+        broadcast(
+                AuctionTexts.high(
+                        send.name,
+                        AuctionLogic.formatBidCoins(send.minor, scale),
+                        clock,
+                        send.extended,
+                        Math.max(1L, extendByMs / 1000L)));
+    }
+
+    private void resetHighAnnounce() {
+        cancelHighTask();
+        lastHighAtMs = 0L;
+    }
+
+    private void cancelHighTask() {
+        if (highTaskId >= 0) {
+            plugin.getServer().getScheduler().cancelTask(highTaskId);
+            highTaskId = -1;
+        }
+        pendingHigh = null;
     }
 
     private CompletableFuture<Boolean> main(Supplier<Boolean> supplier) {

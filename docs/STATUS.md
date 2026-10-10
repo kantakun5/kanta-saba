@@ -7,7 +7,7 @@
 設計の詳細は `plans/`、ゲート原文は `docs/ROADMAP-S4-S10.md`、  
 S5〜S10 ゲートは [progress/S5-S10-IMPLEMENTATION.md](progress/S5-S10-IMPLEMENTATION.md)、  
 元ルートとの対応は [progress/ROUTE-VS-NOW.md](progress/ROUTE-VS-NOW.md)、  
-実装計画は [batches/](batches/README.md)（チャット入札は [B-056 CLOSED](batches/B-056-AUCTION.md)。AH spike は [B-055 CLOSED Fallback](batches/B-055-AUCTION-SPIKE.md)。`/trade` は [B-050 CLOSED](batches/B-050-TRADE.md)）。
+実装計画は [batches/](batches/README.md)（チャット入札は [B-056 CLOSED](batches/B-056-AUCTION.md)、表示は [B-057 CLOSED](batches/B-057-AUCTION-COPY.md)。AH spike は [B-055 CLOSED Fallback](batches/B-055-AUCTION-SPIKE.md)。`/trade` は [B-050 CLOSED](batches/B-050-TRADE.md)）。
 
 ## スコープの読み方（混同しない）
 
@@ -40,7 +40,9 @@ S0〜S10 の縦スライスは閉じた。フル D-022 は後回しのまま。8
 
 **T-BOT-SCREENSHOT:** [T-BOT-SCREENSHOT.md](batches/T-BOT-SCREENSHOT.md) **CLOSED（2026-10-10）** — ライブテストのボット視点スクショ。smoke と auction の PNG は evidence。手順 [ops/LIVE-TEST.md](ops/LIVE-TEST.md)。本番未変更。
 
-**いまの実装バッチ:** なし。次: オークションのチャット表示の手直し（Haiku レビュー反映）→ 価格提案 AI を Kimi から TypeSafe AI の Jev へ（計画書は後で。Jev は判断型 API なので worker の作り直しになる）。
+**B-057:** [B-057-AUCTION-COPY.md](batches/B-057-AUCTION-COPY.md) **CLOSED（2026-10-10）** — オークションのチャット表示。検証ライブ 2 連続 PASS。手順は [ops/AUCTION-SMOKE.md](ops/AUCTION-SMOKE.md)。本番未載せ。
+
+**いまの実装バッチ:** なし。次: 価格提案 AI を Kimi から TypeSafe AI の Jev へ（計画書は後で。Jev は判断型 API なので worker の作り直しになる）。
 
 進め方（2026-10-10〜）: 計画と判定は親エージェント、実装は Grok 4.7、デザインは Haiku 5.5、読み取り・雑用は Composer 2.5 のサブエージェント。テストは人ではなくエージェントが回す。見た目（アニメ・T ポーズ・パーティクル）だけ人の目視が残る。
 
@@ -63,7 +65,7 @@ S0〜S10 の縦スライスは閉じた。フル D-022 は後回しのまま。8
 
 ### B. 原案にあって未着手
 
-**チャット入札:** [B-056 CLOSED](batches/B-056-AUCTION.md)（2026-10-10、検証のみ）。AH 製品は [B-055 CLOSED Fallback](batches/B-055-AUCTION-SPIKE.md)。
+**チャット入札:** [B-056 CLOSED](batches/B-056-AUCTION.md)（2026-10-10、検証のみ）。表示は [B-057 CLOSED](batches/B-057-AUCTION-COPY.md)。AH 製品は [B-055 CLOSED Fallback](batches/B-055-AUCTION-SPIKE.md)。
 
 着手前に `plans/` の該当 D を読む。コードを足す対象。
 
@@ -278,11 +280,11 @@ include 一覧の正は `settings.gradle.kts`。設計名との対応は [ROUTE-
 
 | 項目 | 内容 |
 |------|------|
-| 状態 | **検証ライブ 2 連続 PASS。本番未載せ**（B-056 CLOSED） |
+| 状態 | **検証ライブ 2 連続 PASS。本番未載せ**（B-056 CLOSED。表示は [B-057 CLOSED](batches/B-057-AUCTION-COPY.md)） |
 | 入口 | `/auction sell <最低額>` または `/menu` → オークション |
-| 税 | 落札額の 2% FLOOR → `system:sink`。出品者へはネット |
+| 税 | 落札額の 2% FLOOR → `system:sink`。出品者へはネット。5 コインなら表示 `0.10` / `4.90`（`taxMinor=10` / `netMinor=490`） |
 | 手順 | [ops/AUCTION-SMOKE.md](ops/AUCTION-SMOKE.md) |
-| 証拠 | `20261010-172252-auction.json` と `20261010-172942-auction.json` |
+| 証拠 | B-057: `20261010-190359-auction.json` と `20261010-191113-auction.json` |
 
 ### 直接取引 `/trade`（I-050・2026-08-22）
 

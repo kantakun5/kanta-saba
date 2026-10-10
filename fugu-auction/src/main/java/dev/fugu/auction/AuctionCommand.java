@@ -19,11 +19,11 @@ final class AuctionCommand implements CommandExecutor, TabCompleter {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!(sender instanceof Player player)) {
-            sender.sendMessage("プレイヤー専用");
+            sender.sendMessage(AuctionTexts.consoleOnly());
             return true;
         }
         if (!player.hasPermission("fugu.auction.use")) {
-            player.sendMessage(AuctionTexts.line("権限がありません"));
+            player.sendMessage(AuctionTexts.noPermission());
             return true;
         }
         if (args.length == 0) {
@@ -33,7 +33,7 @@ final class AuctionCommand implements CommandExecutor, TabCompleter {
         String sub = args[0].toLowerCase(Locale.ROOT);
         if (sub.equals("sell")) {
             if (args.length < 2) {
-                player.sendMessage(AuctionTexts.line("使い方: /auction sell <最低額>"));
+                player.sendMessage(AuctionTexts.usageSell());
                 return true;
             }
             service.sell(player, args[1]);
@@ -47,7 +47,7 @@ final class AuctionCommand implements CommandExecutor, TabCompleter {
             service.cancel(player);
             return true;
         }
-        player.sendMessage(AuctionTexts.line("使い方: /auction sell <最低額> | join | cancel"));
+        player.sendMessage(AuctionTexts.usage());
         return true;
     }
 

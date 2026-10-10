@@ -103,6 +103,29 @@ final class AuctionEconomy {
                                 REASON));
     }
 
+    Optional<Long> balanceMinor(UUID playerId) {
+        Optional<CurrencyService> currency = currency();
+        Optional<ControlContext> ctx = activeContext();
+        if (currency.isEmpty() || ctx.isEmpty() || playerId == null) {
+            return Optional.empty();
+        }
+        try {
+            CurrencyService.BalanceResult result =
+                    currency
+                            .get()
+                            .getBalance(
+                                    new CurrencyService.BalanceRequest(
+                                            new PlayerId(playerId.toString()), currencyId, ctx.get()));
+            if (result.errorCode() != FuguErrorCode.OK || result.balance().isEmpty()) {
+                return Optional.empty();
+            }
+            return Optional.of(result.balance().get().amountMinor());
+        } catch (RuntimeException ex) {
+            plugin.getLogger().warning("auction balance read failed");
+            return Optional.empty();
+        }
+    }
+
     List<CurrencyService.OpenHold> listOpen(UUID playerId, ControlContext ctx) {
         Optional<CurrencyService> currency = currency();
         if (currency.isEmpty() || playerId == null || ctx == null) {
