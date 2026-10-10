@@ -28,8 +28,9 @@
 
 ## 3. LevelledMobs
 
-検証 `26.2` は `rules.yml` に `fugu-day-scaling` 済み（係数 **0.08**、LM nametag 無効）。  
-他環境は `rules-fugu-day.yml` を `rules.yml` にマージして `/lm reload`。
+`rules.yml` は `distribution/scripts/merge-levelledmobs-rules.ps1` が、ピン留め jar の既定と `rules-fugu-day.yml` から UTF-8 で作る。stage も同じスクリプトを使う（検証は毎回。本番 Target は `-ApplyLevelledMobsRules` を付けたときだけ。付けなければ本番の `rules.yml` は変えない）。PowerShell の `Get-Content` / `Set-Content` で手マージしない（日本語 Windows では体力バーの閉じ引用符が落ちて、ファイル全体が読まれない）。
+
+係数 **0.08**。LM の名札は無効（頭上は Fugu の HP 名札）。デフォルトルールの `construct-level` は `%player-variable-mod%`、`maxLevel` は 10000。
 
 ```
 /difficulty setday 10
@@ -73,3 +74,41 @@ Fabric 側は検証 `client-mods\FuguCompanion.jar` を mods に入れる。
 ## 7. 停止中ストップ
 
 `/stop` → 数分待機 → 起動後、稼働日が進んでいないこと
+
+## 8. 本番へ載せる手順（載せるかは確認のあと）
+
+本番 `C:\Users\12100f\Desktop\26.2 - コピー` は、この手順を実行するまで変えない。2026-10-10 時点の本番 `plugins/LevelledMobs/rules.yml` は構文エラーで読めていない（ルール未適用＝バニラの体力・攻撃のまま）。直したファイルを置くと、その時点の稼働日ぶんの強化が、次に湧いたモブから一度に掛かる。
+
+稼働日は `plugins/FuguCore/fugu-core.db` の `server_day_state` にある。本番の DB は開かない（読み取り専用のコピーも作らない）。本番に入って次で見る。
+
+```
+/difficulty status
+/papi parse me %fugu_server_day%
+/papi parse me %fugu_difficulty_pct%
+/papi parse me %fugu_difficulty_mult%
+```
+
+倍率はコードと同じ式。
+
+- 強化％ = `(稼働日 − 1) × 8`
+- 倍率 = `1 + 0.08 × (稼働日 − 1)`
+
+例: 稼働日 11 → +80%（×1.80）。ゾンビの最大体力 20 なら 36、攻撃 3 なら 5.4。稼働日 60 → +472%（×5.72）。稼働日 100 → +792%（×8.92）。上限はない。
+
+出た日数と倍率をユーザーに見せて、載せてよいか確認してから続ける。
+
+1. 本番を止める
+2. いまの `plugins/LevelledMobs/rules.yml` を、同じフォルダの外へ控える（戻す用。中身は壊れているので、戻すとまたルール無しになる）
+3. リポジトリで生成する（検証用の `rules.yml` を本番へコピーしない。生成元は jar と overlay）
+
+```
+distribution/scripts/merge-levelledmobs-rules.ps1 -OutFile "<本番>\plugins\LevelledMobs\rules.yml"
+```
+
+4. プレイヤー DB、`playerdata`、`bags.yml` はコピーしない
+5. 起動する。ログに `unable to read file rules.yml` と `rules config was null` が無いこと
+6. 上の `/papi parse` が、確認した日数と一致すること。自然湧き（または `/summon`）のゾンビが約 `1 + 0.08 × (日 − 1)` 倍。頭上は Fugu の `❤ 現在/最大`（LM の Day ラベルではない）
+7. ハントのボス、眷属、MythicMobs は対象外のまま（`stop-processing`）
+8. 戻すときは控えた `rules.yml` を戻して再起動する。稼働日自体は変わらない
+
+`/difficulty setday` は稼働日をその日の先頭に合わせる（その日の途中経過は捨てる）。本番の確認では使わない。

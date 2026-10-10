@@ -109,7 +109,7 @@ jar は GitHub release。SHA-256 は計画書の表と一致したものを `dis
 
 jar を消したあとも `plugins/ViaVersion` と `plugins/ViaBackwards` のフォルダは残る。jar が無いのでロードされない。
 
-毎回出るのは LevelledMobs の既存メッセージ（INFO 行の中に `SEVERE` と `ERROR` という語がある）。Fugu でも Via でもないので smoke は FAIL にしない。evidence の `newErrorLines` には残る。
+LevelledMobs の `rules.yml` 構文エラー（INFO 行の `SEVERE` / `rules config was null`）は 2026-10-10 に直した。以降の起動ログにその 3 行は出ない。`distribution/live-test/scenarios/day-mobs.mjs` の `newErrorCount` は 0 だった。
 
 ボットが参加できない、SHA が合わない、検証が起動中、のときは 26.1 サーバーなど別案には進まない。
 
@@ -122,7 +122,8 @@ jar を消したあとも `plugins/ViaVersion` と `plugins/ViaBackwards` のフ
 | `20261010-144454-smoke.json` | PASS。終了コード 0 |
 | `20261010-144647-smoke.json` | PASS。終了コード 0（連続 2 回目） |
 | `20261010-144811-smoke.json` | 先に前回の途中終了を復元してから PASS。`harness.restoredFromPrevious=true` |
-| `20261010-194341-ai-price.json` | PASS。`minecraft:blaze_rod` 40.0→40.8、2 回目 COOLDOWN。`configByteMatch=true`。既知の LevelledMobs 3 行 |
+| `20261010-194341-ai-price.json` | PASS。`minecraft:blaze_rod` 40.0→40.8、2 回目 COOLDOWN。`configByteMatch=true`。当時の LevelledMobs `rules.yml` 構文エラー 3 行（2026-10-10 に解消） |
+| `20261010-221205-day-mobs.json` | PASS。起動ログに LM 構文エラーなし（`newErrorCount=0`）。Day 11 のゾンビ最大体力 36.0、攻撃 5.4。ハントタグ付きゾンビは 20.0。名札は `❤ 36/36`。稼働日は 14 に戻した |
 
 `server.properties` SHA-256（実行前も実行後も）: `c7f2f0ac16c18c370256c26538e777d25782d533ea91a32e8dd752b15512ca27`  
 `ops.json` SHA-256（実行前も実行後も）: `b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a`

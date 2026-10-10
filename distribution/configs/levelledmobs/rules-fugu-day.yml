@@ -1,7 +1,13 @@
 # Fugu I-063 — LevelledMobs overlay for operating-day difficulty
 #
-# After first LM boot, merge this into plugins/LevelledMobs/rules.yml
-# (or replace default strategies with this preset — see README.md).
+# This file is the overlay. The full rules.yml is built by
+# distribution/scripts/merge-levelledmobs-rules.ps1 (jar defaults + this file,
+# UTF-8, no BOM). stage-prod-26.2.ps1 runs that script.
+#
+# Do not paste this into rules.yml with Windows PowerShell Get-Content /
+# Set-Content. On Japanese Windows that reads the jar file as CP932 and drops
+# the closing quote on the health-bar indicator lines. LevelledMobs then
+# refuses the whole file.
 #
 # Curve: mob level = %fugu_server_day%; +8% HP/damage per day after Day 1; NO CAP.
 # Bosses / Mythic / hunt tags: stop-processing (D-070).
@@ -18,8 +24,8 @@ presets:
         # intentionally no output-cap (user: 強化上限撤廃)
         preserve-entity: 30s
     settings:
-      min-level: 1
-      max-level: 10000
+      minLevel: 1
+      maxLevel: 10000
       construct-level: '%player-variable-mod%'
       attribute-modifier:
         merge: false
@@ -45,25 +51,22 @@ custom-rules:
     is-enabled: true
     use-preset: challenge-vanilla, nametag-disabled
     conditions:
+      stop-processing: true
       entities:
         included-list: [ 'WARDEN', 'ENDER_DRAGON', 'WITHER' ]
-    settings:
-      stop-processing: true
 
   - custom-rule: 'Fugu — skip Mythic / hunt tags'
     is-enabled: true
     use-preset: challenge-vanilla, nametag-disabled
     conditions:
+      stop-processing: true
       scoreboard-tags:
         included-list: [ 'mythic_mob', 'boss', 'fugu_hunt_boss', 'fugu_hunt_add', 'fugu_hunt_encounter' ]
-    settings:
-      stop-processing: true
 
   - custom-rule: 'Fugu — skip MythicMobs plugin entities'
     is-enabled: true
     use-preset: challenge-vanilla, nametag-disabled
     conditions:
+      stop-processing: true
       external-plugins:
         included-list: [ 'mythic-mobs' ]
-    settings:
-      stop-processing: true

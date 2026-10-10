@@ -17,7 +17,10 @@ param(
   # S9-0: stage FuguMediaBridge (MediaGateway is a separate OS process)
   [switch]$StageS9,
   # S10-0: stage FuguProposalBridge (EconomyProposalWorker is a separate OS process)
-  [switch]$StageS10
+  [switch]$StageS10,
+  # Rewrite plugins/LevelledMobs/rules.yml from the pinned jar + overlay. Always on for verify;
+  # production needs this switch because it turns day scaling on at the current server day.
+  [switch]$ApplyLevelledMobsRules
 )
 
 $ErrorActionPreference = "Stop"
@@ -174,7 +177,13 @@ if (Test-Path $LmSrc) {
   $LmSeedOut = Join-Path $LmData "rules-fugu-day.yml"
   if (Test-Path $LmSeed) {
     Copy-Item $LmSeed $LmSeedOut -Force
-    Write-Host "Seeded LevelledMobs/rules-fugu-day.yml (merge into rules.yml — see README)"
+    Write-Host "Seeded LevelledMobs/rules-fugu-day.yml"
+  }
+  if ($ApplyLevelledMobsRules -or -not ($Target -like "*コピー*")) {
+    $LmMerge = Join-Path $Root "distribution\scripts\merge-levelledmobs-rules.ps1"
+    & $LmMerge -OutFile (Join-Path $LmData "rules.yml") -Jar $LmSrc -Overlay $LmSeed
+  } else {
+    Write-Host "LevelledMobs rules.yml left unchanged on production (pass -ApplyLevelledMobsRules after the day check)"
   }
 } else {
   Write-Host "WARN: LevelledMobs not pinned — run distribution/scripts/pin-levelledmobs.ps1"

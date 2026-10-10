@@ -50,7 +50,7 @@ S0〜S10 の縦スライスは閉じた。フル D-022 は後回しのまま。8
 
 **いまの実装バッチ（並列）:**
 - [B-061-JEV-MIN-TRADES.md](batches/B-061-JEV-MIN-TRADES.md) **CLOSED** — 7 日の取引が 3 回未満か 16 個未満なら据え置き（大量保有の値下げだけ −1% まで）
-- [B-062-LM-RULES.md](batches/B-062-LM-RULES.md) **実装中** — LevelledMobs の `rules.yml` が検証・本番とも構文エラーで読めていない。日数モブが本番でも効いていない疑い。検証で直す
+- [B-062-LM-RULES.md](batches/B-062-LM-RULES.md) **CLOSED** — LevelledMobs の `rules.yml` が文字化けで読めず、**日数モブは本番でも効いていなかった**。検証で復旧（日数 11 でゾンビ体力 36）。本番は日数と倍率を見てユーザー判断
 - [B-063-EXTREME-POTIONS.md](batches/B-063-EXTREME-POTIONS.md) **実装中** — 極端ポーション MVP 11 種。新モジュール `fugu-potions`
 - [B-064-FOV-POTIONS.md](batches/B-064-FOV-POTIONS.md) **実装中** — FOV 広／狭（Companion 強制導入の判断を受けて）。Companion の FOV 信号を先に— 手持ち・エンダー・シュルカー・バッグ・ワールドのチェスト類（チャンク単位）の保有量を集計 v4 に。4 レーン並列。
 

@@ -1,6 +1,6 @@
 # B — LevelledMobs の rules.yml を読めるようにする（日数モブの復旧）
 
-状態: **実装中**（2026-10-10 ユーザー選択。検証のみ）  
+状態: **CLOSED**（2026-10-10。検証で日数モブ復旧。本番は日数確認のうえユーザー判断で載せる）  
 関連: I-063 日数 mob（+8%/日）、[distribution/configs/levelledmobs/](../../distribution/configs/levelledmobs/README.md)、[ops/SERVER-DAY-SMOKE.md](../ops/SERVER-DAY-SMOKE.md)
 
 | | パス |
@@ -41,7 +41,23 @@
 
 ## 完了条件
 
-- [ ] 原因が書いてある（検証・本番）
-- [ ] 検証の起動ログに LM の構文エラーが無く、日数の強化がモブに掛かる
-- [ ] 本番に載せる手順と、その時点の日数での倍率の見込みが書いてある
-- [ ] 本番未変更
+- [x] 原因が書いてある（検証・本番）
+- [x] 検証の起動ログに LM の構文エラーが無く、日数の強化がモブに掛かる
+- [x] 本番に載せる手順と、その時点の日数での倍率の見込みが書いてある
+- [x] 本番未変更
+
+## 結果（2026-10-10）
+
+**原因**: 体力バーの記号 `█` / `▌` を含む行（231〜232 行目）を、日本語 Windows の文字コード（CP932）で読み書きしたため、文字化けして閉じ引用符が消えた。YAML が 231 行目で止まり、ファイル全体が読まれず `rules config was null`。検証と本番で同じ壊れ方（本番は BOM と CRLF 付き、2026-08-13 の手マージ）。検証では `fugu-day-scaling` が `biome-groups` の下に入っていて preset にもなっていなかった。
+
+**直したもの**
+- `distribution/scripts/merge-levelledmobs-rules.ps1`（新規）: ピン留め jar の既定を UTF-8 で読み、`fugu-day-scaling` を `presets` に入れ、`default-rule` をそれと名札無効に向け、ボス・ハント・MythicMobs の除外を先頭に足す
+- `rules-fugu-day.yml`: LM が受け付けない書き方を修正（`min-level` → `minLevel`、`stop-processing` を `conditions` の下へ）
+- `stage-prod-26.2.ps1`: 検証へは毎回この合成を行う。**本番 Target では `-ApplyLevelledMobsRules` を付けたときだけ**（親が追加。付け忘れで日数強化が本番に入らないように）
+- `distribution/live-test/scenarios/day-mobs.mjs`（新規）
+
+**ライブ**（`20261010-221205-day-mobs.json` PASS、新しいエラー 0）: 日数 11 でゾンビの最大体力 36（素 20 の +80%）、攻撃 5.4（素 3 の +80%）。名札は Fugu の `❤ 36/36`。ハントのボス印のゾンビは 20 のまま。ウォーデンは召喚後に選べず体力を読めなかった（除外ルールには入っている）。
+
+**検証の日数**: 14 に戻した。`setday` で日の始めに揃うため、日 15 までの残りが約 40 分から約 24 時間に延びた（検証なので許容）。
+
+**本番の手順**: [ops/SERVER-DAY-SMOKE.md](../ops/SERVER-DAY-SMOKE.md) §8。本番で `/difficulty status` と `/papi parse me %fugu_server_day%` を見て、倍率 `1 + 0.08 × (日数 − 1)`（日数 60 なら ×5.72）をユーザーに見せ、OK をもらってから `-ApplyLevelledMobsRules` か合成スクリプトで置く。
