@@ -504,13 +504,13 @@ if ($StageS10) {
 @echo off
 set JAVA_HOME=C:\fugu-work\tools\jdk-25
 set PATH=%JAVA_HOME%\bin;%PATH%
-rem Optional: place kimi-api-key.txt next to this bat (never commit). Or set MOONSHOT_API_KEY.
-java -jar "%~dp0FuguEconomyProposalWorker.jar" --port 8788 --secret "dev-only-change-me" --deployment-id "deploy-s3-paper-26.2-87" --kimi-key-file "%~dp0kimi-api-key.txt"
+rem Optional: place typesafe-api-key.txt next to this bat (never commit). Or set TYPESAFE_API_KEY.
+java -jar "%~dp0FuguEconomyProposalWorker.jar" --port 8788 --secret "dev-only-change-me" --deployment-id "deploy-s3-paper-26.2-87" --jev-key-file "%~dp0typesafe-api-key.txt"
 "@
     Set-Content -Path (Join-Path $AiDir "start-worker.bat") -Value $startW -Encoding ascii
-    $gitignoreKey = Join-Path $AiDir "kimi-api-key.txt.example"
+    $gitignoreKey = Join-Path $AiDir "typesafe-api-key.txt.example"
     if (-not (Test-Path $gitignoreKey)) {
-      Set-Content -Path $gitignoreKey -Value "PASTE_MOONSHOT_API_KEY_HERE" -Encoding ascii
+      Set-Content -Path $gitignoreKey -Value "PASTE_TYPESAFE_API_KEY_HERE" -Encoding ascii
     }
     Write-Host "Staged ai-worker/FuguEconomyProposalWorker.jar + start-worker.bat"
   } else {

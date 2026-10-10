@@ -115,21 +115,28 @@ public final class FuguAiCommand implements CommandExecutor, TabCompleter {
                                                         return;
                                                     }
                                                     String body = up.get();
-                                                    boolean kimi = body.contains("\"kimi\":true");
-                                                    String mode =
-                                                            body.contains("\"mode\":\"kimi\"")
-                                                                    ? "kimi"
-                                                                    : "aggregate-heuristic";
                                                     sender.sendMessage(
                                                             "worker=UP inbox="
                                                                     + inbox.size()
-                                                                    + " kimi="
-                                                                    + kimi
                                                                     + " mode="
-                                                                    + mode
+                                                                    + modeOf(body)
                                                                     + " proposeTimeoutMs="
                                                                     + worker.proposeTimeoutMs());
                                                 }));
+    }
+
+    private static String modeOf(String body) {
+        String needle = "\"mode\":\"";
+        int at = body == null ? -1 : body.indexOf(needle);
+        if (at < 0) {
+            return "aggregate-heuristic";
+        }
+        int start = at + needle.length();
+        int end = body.indexOf('"', start);
+        if (end < 0) {
+            return "aggregate-heuristic";
+        }
+        return body.substring(start, end);
     }
 
     private void export(CommandSender sender) {
@@ -284,7 +291,7 @@ public final class FuguAiCommand implements CommandExecutor, TabCompleter {
                                                                             }
                                                                             if (json.isEmpty()) {
                                                                                 sender.sendMessage(
-                                                                                        "pull 失敗（worker 応答不良 / Kimi timeout? logs を確認）");
+                                                                                        "pull 失敗（worker 応答不良。logs を確認）");
                                                                                 return;
                                                                             }
                                                                             ingest(

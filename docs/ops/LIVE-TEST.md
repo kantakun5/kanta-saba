@@ -75,7 +75,7 @@ export async function run(ctx) {
 
 `smoke` 全体の上限は 5 分。シナリオが `budgetMs` を export していれば、そのミリ秒が上限になる。Paper の起動待ちはシナリオの外（最大 240 秒）。`Done (` は、今回の標準出力と、起動前より後ろに増えた `latest.log` だけを見る。
 
-シナリオが `configSwaps` を export すると、起動前にそのファイルだけを退避して overlay を足し、終了時にバイト一致で戻す。`server.properties` と同じ後始末に入る。overlay は `section.field: value` の行だけを書き、他の行は残す。
+シナリオが `configSwaps` を export すると、起動前にそのファイルだけを退避して overlay を足し、終了時にバイト一致で戻す。`server.properties` と同じ後始末に入る。overlay は `field: value` または `section.field: value`。対象の行だけを書き、他の行は残す。先頭の UTF-8 BOM は読み落としてから書く。`ai-price` は Bridge のフラットな `worker-base-url` と `schedule-enabled` をこれで差し替え、偽 Jev 経由で 1 回目の価格反映と 2 回目のクールダウン拒否を見る。
 
 ```javascript
 export const configSwaps = [
@@ -122,6 +122,7 @@ jar を消したあとも `plugins/ViaVersion` と `plugins/ViaBackwards` のフ
 | `20261010-144454-smoke.json` | PASS。終了コード 0 |
 | `20261010-144647-smoke.json` | PASS。終了コード 0（連続 2 回目） |
 | `20261010-144811-smoke.json` | 先に前回の途中終了を復元してから PASS。`harness.restoredFromPrevious=true` |
+| `20261010-194341-ai-price.json` | PASS。`minecraft:blaze_rod` 40.0→40.8、2 回目 COOLDOWN。`configByteMatch=true`。既知の LevelledMobs 3 行 |
 
 `server.properties` SHA-256（実行前も実行後も）: `c7f2f0ac16c18c370256c26538e777d25782d533ea91a32e8dd752b15512ca27`  
 `ops.json` SHA-256（実行前も実行後も）: `b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a`

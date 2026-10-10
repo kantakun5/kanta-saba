@@ -4,7 +4,7 @@ deployment-id: "deploy-s3-paper-26.2-87"
 connect-timeout-ms: 1500
 # health / short GETs
 read-timeout-ms: 5000
-# Kimi propose can take ~30–90s (thinking model)
+# propose timeout; Jev is usually a few seconds, the cap stays for a slow call
 propose-timeout-ms: 120000
 # D-047: apply within ±3% without dual OP approve
 auto-apply-within-guardrail: true

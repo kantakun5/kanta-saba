@@ -26,6 +26,9 @@ function assertRelative(value, label) {
  * Other lines, including comments, stay in order.
  */
 export function applyOverlay(original, overlayText) {
+  if (String(original).charCodeAt(0) === 0xfeff) {
+    original = String(original).slice(1);
+  }
   const sets = [];
   for (const raw of String(overlayText).split(/\r?\n/)) {
     const line = raw.trim();
@@ -35,16 +38,37 @@ export function applyOverlay(original, overlayText) {
     const key = line.slice(0, eq).trim();
     const value = line.slice(eq + 1).trim();
     const parts = key.split(".");
-    if (parts.length !== 2 || !parts[0] || !parts[1]) {
-      throw new Error(`overlay key must be section.field: ${key}`);
+    if (parts.some((part) => !part)) {
+      throw new Error(`bad overlay key: ${key}`);
     }
-    sets.push({ section: parts[0], field: parts[1], value });
+    if (parts.length === 1) {
+      sets.push({ section: null, field: parts[0], value });
+    } else if (parts.length === 2) {
+      sets.push({ section: parts[0], field: parts[1], value });
+    } else {
+      throw new Error(`overlay key must be field or section.field: ${key}`);
+    }
   }
   if (sets.length === 0) throw new Error("overlay set nothing");
 
   const nl = newlineOf(original);
   let lines = String(original).split(/\r?\n/);
   for (const set of sets) {
+    if (!set.section) {
+      const fieldRe = new RegExp(
+        "^" + set.field.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*:"
+      );
+      let found = -1;
+      for (let i = 0; i < lines.length; i++) {
+        if (fieldRe.test(lines[i])) {
+          found = i;
+          break;
+        }
+      }
+      if (found < 0) throw new Error(`missing yaml key ${set.field}`);
+      lines[found] = `${set.field}: ${set.value}`;
+      continue;
+    }
     let sectionAt = -1;
     for (let i = 0; i < lines.length; i++) {
       if (lines[i] === `${set.section}:` || lines[i].startsWith(`${set.section}:`)) {
@@ -126,6 +150,21 @@ function selftest() {
   const silent = applyOverlay("other:\n  a: 1\nhunt:\n  enabled: true\n", "# note\nhunt.debug-log: true\n");
   if (!silent.includes("  debug-log: true")) throw new Error("section insert failed");
   if (!silent.includes("other:")) throw new Error("other section dropped");
+  const flat = applyOverlay(
+    'worker-base-url: "http://127.0.0.1:8788"\r\nschedule-enabled: true\r\n',
+    'worker-base-url: "http://127.0.0.1:8791"\nschedule-enabled: false\n'
+  );
+  if (!flat.includes('worker-base-url: "http://127.0.0.1:8791"')) throw new Error("flat url");
+  if (!flat.includes("schedule-enabled: false")) throw new Error("flat schedule");
+  if (flat.split("worker-base-url").length !== 2) throw new Error("flat duplicated");
+  if (!flat.includes("\r\n")) throw new Error("flat newline");
+  const bom = applyOverlay(
+    "\uFEFFworker-base-url: \"http://127.0.0.1:8788\"\r\nschedule-enabled: true\r\n",
+    "worker-base-url: \"http://127.0.0.1:8791\"\nschedule-enabled: false\n"
+  );
+  if (bom.charCodeAt(0) === 0xfeff) throw new Error("bom kept");
+  if (!bom.includes('worker-base-url: "http://127.0.0.1:8791"')) throw new Error("bom url");
+  if (!bom.includes("schedule-enabled: false")) throw new Error("bom schedule");
   process.stdout.write("selftest ok\n");
 }
 

@@ -1,6 +1,6 @@
 # B — 店売り価格の調整 AI を Kimi から TypeSafe AI の Jev へ（I-041）
 
-状態: **計画**（2026-10-10）。**[B-057-AUCTION-COPY](B-057-AUCTION-COPY.md) が CLOSED になってから着手**  
+状態: **CLOSED**（2026-10-10。単体テスト PASS、検証ライブ `ai-price` PASS、本物の Jev 1 回は検証通過。本番未変更）  
 実装は **このファイルを渡したサブエージェント** で行う。  
 進捗正本: [STATUS.md](../STATUS.md) / 元の設計: [plans/05-ECONOMY-GOVERNOR.md](../../plans/05-ECONOMY-GOVERNOR.md) §9–10（D-047 / D-051）、[progress/S10-AI-WORKERS.md](../progress/S10-AI-WORKERS.md)
 
@@ -72,12 +72,20 @@ Core が匿名集計 v2 を作る → 外部プロセス `EconomyProposalWorker`
 
 ## 完了条件
 
-- [ ] リポジトリに `Kimi` / `moonshot` の経済 worker 向けコードと設定が残っていない（Discord・サイト側は対象外）
-- [ ] 単体テストで、score → 提案の組み立て（12 件上限、据え置き、risk、丸め、計算式への切り替え）が固定されている
-- [ ] ライブ `ai-price`: 1 回目で Oracle に反映（±3% 以内、監査ログあり）、2 回目でクールダウン拒否。設定はバイト一致で復元
-- [ ] 本物の Jev 1 回で、検証を通る提案が返る（キーの文字列はどこにも出ていない）
-- [ ] 本番未変更。本番 DB 未コピー
-- [ ] 設計書追記、計画書 CLOSED、STATUS 一致
+- [x] リポジトリに `Kimi` / `moonshot` の経済 worker 向けコードと設定が残っていない（Discord・サイト側は対象外）
+- [x] 単体テストで、score → 提案の組み立て（12 件上限、据え置き、risk、丸め、計算式への切り替え）が固定されている
+- [x] ライブ `ai-price`: 1 回目で Oracle に反映（±3% 以内、監査ログあり）、2 回目でクールダウン拒否。設定はバイト一致で復元
+- [x] 本物の Jev 1 回で、検証を通る提案が返る（キーの文字列はどこにも出ていない）
+- [x] 本番未変更。本番 DB 未コピー
+- [x] 設計書追記、計画書 CLOSED、STATUS 一致
+
+## 結果（2026-10-10）
+
+公式 Score は数値の範囲指定ではなく、2〜10 段階の rubric である。7 段階を -3%〜+3% に線形対応した（`percent = -3 + score`、score は 0〜6 にクランプ）。確信度は応答の `confidence` を写さず、公式 Score 式を `probabilities` から計算する。
+
+- 単体: `JevAssemblyTest` 8 件、`JevClientTest` 8 件中 1 件スキップ（本物呼び出しは環境変数があるときだけ）。契約テストも失敗なし。Bridge のテストソースは無い
+- ライブ: `distribution/spikes/evidence/live-test/20261010-194341-ai-price.json`。`minecraft:blaze_rod` 40.0→40.8（+2%）、ログ `相場価格更新`、2 回目 `APPLY_FAILED` / `COOLDOWN`。`configByteMatch=true`
+- 本物 1 回: `distribution/spikes/evidence/jev-once.json`。`verifier=OK`、`warnings=jev-1.13.0`、提案 0 件（全部据え置き）、`input_tokens=9116`、`output_tokens=695`。Oracle には反映していない
 
 ## 実装チャットへの依頼文
 

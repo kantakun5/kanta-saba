@@ -41,7 +41,7 @@ S0〜S10 の **縦スライス**は閉じた。元ルートの工程 3〜8（完
 | 13 | S5 JobsBridge + AxMinions（seller なし） | 縦スライス | CLOSED PASS。seller 未使用 |
 | 14 | ガチャ / カジノを Core 支払いに接続 | 縦スライス | pull / BJ / coinflip / スロットまで拡大 |
 | 15 | RPG・日数難度・ミニオン・バッグ | 途中 | 攻撃ルーンのみ。バッグは本番可。ハントは本番可（`min-players=1`） |
-| 16 | 最後に Kimi proposal-only | 薄い・順番逆転 | S10 縦スライス済。バッグより先に閉じた |
+| 16 | 最後に Kimi proposal-only | 薄い・順番逆転 | S10 縦スライス済。バッグより先に閉じた。**2026-10-10 Jev に変更**（経済 worker のみ） |
 
 ## 原案 I-* の到達
 
@@ -67,7 +67,7 @@ S0〜S10 の **縦スライス**は閉じた。元ルートの工程 3〜8（完
 | I-031 | デイリー | `/daily` |
 | I-032 | 連続接続ボーナス | `/onlinebonus` |
 | I-040 | 村人通貨化 | Oracle + ぶつぶつ |
-| I-041 | AI 動的価格 | S10 proposal。実キー任意 |
+| I-041 | AI 動的価格 | S10 proposal。**2026-10-10 Jev に変更**（`jev-1.13.0`）。Discord 要約は対象外 |
 | I-042 | Jobs 税 / 取引税 / basket | 方針 D-050。`/trade` と `/auction` の 2% sink は実装。Jobs 税・看板店税・treasury 50/50 は未 |
 | I-050 | 直接取引 + AH | `/trade` とチャット入札は検証 CLOSED（本番未載せ）。手順 [AUCTION-SMOKE](../ops/AUCTION-SMOKE.md)。AH 製品 spike は [B-055 CLOSED Fallback](../batches/B-055-AUCTION-SPIKE.md) |
 | I-051 | カジノ | BJ / coinflip / スロット |

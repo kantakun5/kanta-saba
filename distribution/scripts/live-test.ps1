@@ -869,6 +869,7 @@ try {
   $env:FUGU_LOG_OFFSET = [string]$logOffset
   $env:FUGU_EVIDENCE = $script:EvidencePath
   $env:FUGU_PROFILES = $profiles
+  $env:FUGU_SERVER = $script:TargetFull
   if ($KeepServer) { $env:FUGU_KEEP_SERVER = "1" } else { $env:FUGU_KEEP_SERVER = "0" }
   if ($NoShots) { $env:FUGU_NO_SHOTS = "1" } else { $env:FUGU_NO_SHOTS = "0" }
 
@@ -884,6 +885,7 @@ try {
   } finally {
     Pop-Location
     Remove-Item Env:\FUGU_RCON_PASSWORD -ErrorAction SilentlyContinue
+    Remove-Item Env:\FUGU_SERVER -ErrorAction SilentlyContinue
     Remove-Item Env:\FUGU_NO_SHOTS -ErrorAction SilentlyContinue
     Remove-Item Env:\PLAYWRIGHT_BROWSERS_PATH -ErrorAction SilentlyContinue
   }

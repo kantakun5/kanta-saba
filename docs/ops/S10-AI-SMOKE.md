@@ -1,15 +1,16 @@
 # S10 AI workers — ホストスモーク（S10-0〜S10-3）
 
-更新: 2026-08-10  
+更新: 2026-10-10  
 ランタイム: Paper `Desktop\26.2` + 別プロセス EconomyProposalWorker
 
 ## 起動
 
 ```powershell
-# Worker（別窓）— 任意で Kimi キー
-# Desktop\26.2\ai-worker\kimi-api-key.txt に Moonshot キー1行（git禁止）
+# Worker（別窓）。キーは ai-worker\typesafe-api-key.txt の1行（git禁止）。無ければ計算式
 ai-worker\start-worker.bat
 ```
+
+2026-10-10 以降の経済 worker は TypeSafe `jev-1.13.0`。`/fuguai status` の health は `mode=jev` または `mode=aggregate-heuristic`。`kimi` 項目は無い。
 
 Paper に `FuguCore` + `FuguProposalBridge.jar`（stage `-StageS10`）。**再配置後は Paper 再起動 + worker 再起動。**
 
@@ -34,7 +35,7 @@ config（`plugins/FuguProposalBridge/config.yml`）:
 
 ### S10-0〜S10-2
 
-- status / pull / forge-test / dual approve 経路（S10-2 は kimi=true）
+- status / pull / forge-test / dual approve 経路（当時の S10-2 は kimi=true。2026-10-10 以降は Jev）
 
 ### S10-3 / D-047 期待
 
@@ -57,5 +58,11 @@ config（`plugins/FuguProposalBridge/config.yml`）:
 ### Aggregate v2（2026-08-13）
 
 - `sourceVolumeMinor` / `sinkVolumeMinor` は **直近24h** の `system:source` 発行 / `system:sink` 焼却（正の値）
-- JSON に `catalog[]`（live Oracle）と `basketIndex` を同梱。heuristic / Kimi はこれを `current` にする
+- JSON に `catalog[]`（live Oracle）と `basketIndex` を同梱。heuristic / Jev はこれを `current` にする
+
+### Jev（2026-10-10、B-058）
+
+- 品目ごとに Score 1 問。7 段階を -3%〜+3% に対応。失敗時は計算式（`jev-fallback-heuristic`）
+- 検証ライブは偽 Jev。手順は [LIVE-TEST.md](LIVE-TEST.md) の `ai-price`
+- 証拠: `distribution/spikes/evidence/live-test/20261010-194341-ai-price.json`（`minecraft:blaze_rod` 40.0→40.8、2 回目 COOLDOWN、設定はバイト一致）
 - サーバーショップ購入が sink に入る → [SERVER-SHOP-SMOKE.md](SERVER-SHOP-SMOKE.md)

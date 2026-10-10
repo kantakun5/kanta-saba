@@ -469,6 +469,8 @@ Paper側はproposalのschema、base policy version、expiry、上限を決定論
 
 K2.6を使う場合はschemaを単純化し、同じ決定論的validatorを必須にする。
 
+**2026-10-10 Jev に変更（B-058）。** 上の Kimi 文は消さない。経済 worker のモデルは `kimi-k2.7-code` ではなく TypeSafe AI System One の `jev-1.13.0`（`jev-latest` は使わない）。`POST https://api.typesafe.ai/v1/systemone`。Score は -3〜+3 の自由数値ではなく 2〜10 段階の rubric なので、7 段階を -3%〜+3% に線形対応する。確信度は公式 Score 式。`|変化| < 0.25%` は据え置き、確信度 0.75 以上は risk `low`、0.45 以上は `medium`、未満は提案に入れない。最大 12 品目。失敗時は計算式（`warnings` に `jev-fallback-heuristic`）。キーは `TYPESAFE_API_KEY` または `ai-worker\typesafe-api-key.txt`。入力 $0.042 / 100 万トークン、出力無料。Discord 要約の Kimi 方針は変えない。
+
 ### 送信するdata
 
 日次/週次の匿名化aggregate:
@@ -652,7 +654,7 @@ Kimiはキー受領後に接続可（D-051）。観測ゼロでも提案は出�
 - casino/株/FXへの課税 → **D-038で非課税**
 - job調整の対象とsoft cap
 - Price Oracleのmanual anchor → basketはD-050。その他anchor後詰め可
-- Kimi API契約、保持条件、利用予算 → **D-051**: キー随時、標準`kimi-k2.7-code`、月$10〜20目安、Discordと別キー
+- Kimi API契約、保持条件、利用予算 → **D-051**: キー随時、標準`kimi-k2.7-code`、月$10〜20目安、Discordと別キー。**2026-10-10 Jev に変更**: 経済 worker だけ `jev-1.13.0`。Discord 要約の Kimi 文は残す
 - 職業倍率の自動反映 → **価格と同様に可**（D-049）
 - 最低sample人数・1週間ゲート → **なし**（D-049）
 - 村人（D-037／D-049）: 割引のバニラ完全一致度、stack上限時のGUI表示

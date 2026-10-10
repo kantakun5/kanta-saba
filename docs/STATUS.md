@@ -7,7 +7,7 @@
 設計の詳細は `plans/`、ゲート原文は `docs/ROADMAP-S4-S10.md`、  
 S5〜S10 ゲートは [progress/S5-S10-IMPLEMENTATION.md](progress/S5-S10-IMPLEMENTATION.md)、  
 元ルートとの対応は [progress/ROUTE-VS-NOW.md](progress/ROUTE-VS-NOW.md)、  
-実装計画は [batches/](batches/README.md)（チャット入札は [B-056 CLOSED](batches/B-056-AUCTION.md)、表示は [B-057 CLOSED](batches/B-057-AUCTION-COPY.md)。AH spike は [B-055 CLOSED Fallback](batches/B-055-AUCTION-SPIKE.md)。`/trade` は [B-050 CLOSED](batches/B-050-TRADE.md)）。
+実装計画は [batches/](batches/README.md)（価格提案 AI は [B-058 CLOSED](batches/B-058-JEV-PRICE.md)。チャット入札は [B-056 CLOSED](batches/B-056-AUCTION.md)、表示は [B-057 CLOSED](batches/B-057-AUCTION-COPY.md)。AH spike は [B-055 CLOSED Fallback](batches/B-055-AUCTION-SPIKE.md)。`/trade` は [B-050 CLOSED](batches/B-050-TRADE.md)）。
 
 ## スコープの読み方（混同しない）
 
@@ -21,7 +21,7 @@ S5〜S10 ゲートは [progress/S5-S10-IMPLEMENTATION.md](progress/S5-S10-IMPLEM
 | **S7** | Gacha / Casino 縦スライス | **LIVE PASS**（loot / coinflip / **BJ hit·stand·精算**）→ [ops/S7-S8-FRIEND-SMOKE.md](ops/S7-S8-FRIEND-SMOKE.md) |
 | **S8** | RPG 生涯XP + 攻撃スポーク | **LIVE PASS**（与ダメ / リーチ ATK03–05 / クリ ATK08 / 文脈 ATK09–11）→ `fugu-rpg` |
 | **S9** | Media Gateway | **S9-0〜S9-3 + I-005 LIVE PASS** → [ops/S9-MEDIA-SMOKE.md](ops/S9-MEDIA-SMOKE.md) |
-| **S10** | AI workers（proposal-only） | **S10-0〜S10-3 LIVE PASS** → [ops/S10-AI-SMOKE.md](ops/S10-AI-SMOKE.md) |
+| **S10** | AI workers（proposal-only） | **S10-0〜S10-3 LIVE PASS**。経済モデルは 2026-10-10 から Jev → [ops/S10-AI-SMOKE.md](ops/S10-AI-SMOKE.md) |
 | **村人** | Oracle 購読 + ぶつぶつ（D-049） | **LIVE PASS（2026-08-09）** → [ops/VILLAGER-SMOKE.md](ops/VILLAGER-SMOKE.md) |
 | **8/10 以降の積み上げ** | `/menu`・職スキル・チケ・Enchant・イカれモブ・`/shop`・バッグ・ハント・スロット | **コードはある。** バッグとハントは本番可（`min-players=1`）。詳細は下の「積み上げ」節 |
 
@@ -42,7 +42,9 @@ S0〜S10 の縦スライスは閉じた。フル D-022 は後回しのまま。8
 
 **B-057:** [B-057-AUCTION-COPY.md](batches/B-057-AUCTION-COPY.md) **CLOSED（2026-10-10）** — オークションのチャット表示。検証ライブ 2 連続 PASS。手順は [ops/AUCTION-SMOKE.md](ops/AUCTION-SMOKE.md)。本番未載せ。
 
-**いまの実装バッチ:** なし。次: 価格提案 AI を Kimi から TypeSafe AI の Jev へ（計画書は後で。Jev は判断型 API なので worker の作り直しになる）。
+**B-058:** [B-058-JEV-PRICE.md](batches/B-058-JEV-PRICE.md) **CLOSED（2026-10-10）** — 経済 worker の AI を Kimi から TypeSafe `jev-1.13.0` へ。検証ライブ `ai-price` PASS（`blaze_rod` 40.0→40.8、2 回目クールダウン）。本物 1 回は検証通過・全部据え置き。本番未変更。
+
+**いまの実装バッチ:** なし。
 
 進め方（2026-10-10〜）: 計画と判定は親エージェント、実装は Grok 4.7、デザインは Haiku 5.5、読み取り・雑用は Composer 2.5 のサブエージェント。テストは人ではなくエージェントが回す。見た目（アニメ・T ポーズ・パーティクル）だけ人の目視が残る。
 

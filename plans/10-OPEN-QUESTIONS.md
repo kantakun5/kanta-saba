@@ -237,7 +237,8 @@
   - **最低sample人数・稼働1週間ゲートなし**。
   - **APIキーは随時受領して接続可**。月予算ceiling目安 **$10〜20**（D-051）。
   - **Discord要約も初期から**。同じKimi候補・**別キー／別worker**。no-training必須、不可なら縮退（D-051）。
-- 残件: 実キー設定、no-training条項の最終確認、channel allowlist名。
+  - **2026-10-10 Jev に変更**: 経済 worker は Kimi ではなく TypeSafe `jev-1.13.0`。Discord 要約の Kimi 方針は残す。
+- 残件: Discord 側の実キー設定、no-training条項の最終確認、channel allowlist名。経済の Jev キーは検証の worker 隣にあり、リポジトリには入れない。
 - 影響: `05-ECONOMY-GOVERNOR.md`、`01-DISCORD-HUB.md`、I-041。
 
 ### Q-055 Jobs money intercept点
@@ -1044,7 +1045,8 @@ wire/DB/audit/APIへportable stateを保存・交換するときは`namespace`�
   - **Kimi経済**: `kimi-k2.7-code`標準。キーは **いつでも受領して接続可**。月ceiling目安 **$10〜20**。HighSpeed初期なし。
   - **Discord要約**: **初期から欲しい**。同じKimi候補・**別キー／別worker**。no-training必須、不可／未設定時は抽出縮退。
   - **株・FX**: **~$100級は不可 → 案A**。無料〜安め（Finnhub第一、Alpha Vantage等）。**初期から導入**。手数料 **0.5%**。ランダム待ち **0〜2秒**。初期allowlist（AAPL/MSFT/NVDA/TSLA/7203.T、USDJPY/EURUSD）。次quote fillはD-045どおり。
-- 残件: 実APIキーの設定作業、各利用規約の最終確認、catch-up channel名。
+  - **2026-10-10 Jev に変更**: 経済 worker のモデルは `kimi-k2.7-code` ではなく TypeSafe System One `jev-1.13.0`。キーは `TYPESAFE_API_KEY` または `typesafe-api-key.txt`。入力 $0.042 / 100 万トークン、出力無料。Discord 要約の Kimi・別キー、および株・FX の文は変更しない。
+- 残件: Discord 要約と株フィードの実APIキー、各利用規約の最終確認、catch-up channel名。
 - 理由: ユーザーがキー随時・株はAで初期から・要約も初めから、と指定。
 - 影響: `05-ECONOMY-GOVERNOR.md`、`06-MARKET-CASINO.md`、`01-DISCORD-HUB.md`、Q-054、Q-063、DEF-083/112/140。
 
