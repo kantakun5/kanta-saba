@@ -1,6 +1,6 @@
 # B — 取引が少ない品目は機械的に据え置く
 
-状態: **実装中**（2026-10-10 ユーザー選択）  
+状態: **CLOSED**（2026-10-10。単体テスト PASS。診断 3 の答えで組み直して石炭・丸石が `few_trades`）  
 前提: [B-060-JEV-HOLDINGS.md](B-060-JEV-HOLDINGS.md) の「気づき」 / 設計: [plans/05-ECONOMY-GOVERNOR.md](../../plans/05-ECONOMY-GOVERNOR.md)
 
 ## なぜ
@@ -37,6 +37,14 @@
 
 ## 完了条件
 
-- [ ] 規則が単体テストで固定され、v2 / v3 の動きが変わらない
-- [ ] 診断の出力に `few_trades` が出る
-- [ ] 設計書追記、計画書 CLOSED、STATUS 一致
+- [x] 規則が単体テストで固定され、v2 / v3 の動きが変わらない
+- [x] 診断の出力に `few_trades` が出る
+- [x] 設計書追記、計画書 CLOSED、STATUS 一致
+
+## 結果（2026-10-10）
+
+- 下限は `JevAssembly` で、Jev の答えを % に直した直後、0.25% の据え置き・確信度・丸め・上位 12 件の前に掛かる。切られた品目は上位 12 件の枠を使わない。署名する提案の形は変えていない
+- 引数 `--min-trades 3 --min-qty 16 --heavy-held 256 --heavy-holders 2 --heavy-cut-max 1.0`
+- 提案 0 件の理由文を `held: few trades, abs percent under 0.25, or confidence under 0.45` に更新（親）
+- 診断 3 の保存済みの答えで組み直し（HTTP なし）: 石炭（3 回 3 個、+0.48%）→ `few_trades`、丸石（取引 0、保有 32 を 1 人）→ `few_trades`、骨（3 回 192 個、−1.0%、確信度 0.40）→ 下限は通るが確信度で据え置き。提案は 0 件
+- テスト: worker（組み立て 16、クライアント 14 のうち本物呼び出し 1 件スキップ）、契約テストとも失敗 0

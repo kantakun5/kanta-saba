@@ -594,6 +594,89 @@ class JevClientTest {
         }
     }
 
+    @Test
+    void workerAppliesTheGateFromFlowsAndCli() throws Exception {
+        Map<String, Double> scores = Map.of("minecraft:coal", 3.48, "minecraft:bone", 2.0);
+        HttpServer jev = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        jev.createContext(
+                "/v1/systemone",
+                ex -> {
+                    String req = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+                    byte[] body = scoreResponse(req, scores, 12, 3).getBytes(StandardCharsets.UTF_8);
+                    ex.getResponseHeaders().add("Content-Type", "application/json");
+                    ex.sendResponseHeaders(200, body.length);
+                    ex.getResponseBody().write(body);
+                    ex.close();
+                });
+        jev.start();
+        String base = "http://127.0.0.1:" + jev.getAddress().getPort();
+        Path key = Files.createTempFile("fugu-jev-test-key", ".txt");
+        Files.writeString(key, "test-key\n");
+        JevClient client = new JevClient("test-key", base, "jev-1.13.0");
+        HttpServer worker = null;
+        try {
+            ProposalDocument gated =
+                    EconomyProposalWorkerMain.buildProposal(
+                            "secret", "deploy-s3-paper-26.2-87", GATE_AGG, client, true);
+            assertEquals(List.of("minecraft:bone"), targetIds(gated));
+            assertEquals(1.98, gated.proposals().get(0).proposed(), 1e-9);
+
+            ProposalDocument v2 =
+                    EconomyProposalWorkerMain.buildProposal(
+                            "secret", "deploy-s3-paper-26.2-87", V2_AGG, client, true);
+            assertEquals(List.of("minecraft:bone", "minecraft:coal"), targetIds(v2));
+            assertEquals(1.98, v2.proposals().get(0).proposed(), 1e-9);
+            assertEquals(2.01, v2.proposals().get(1).proposed(), 1e-9);
+
+            worker =
+                    EconomyProposalWorkerMain.start(
+                            new String[] {
+                                "--port", "0",
+                                "--secret", "secret",
+                                "--deployment-id", "deploy-s3-paper-26.2-87",
+                                "--jev-key-file", key.toString(),
+                                "--jev-base-url", base,
+                                "--jev-required",
+                                "--min-trades", "3",
+                                "--min-qty", "3",
+                                "--heavy-held", "256",
+                                "--heavy-holders", "2",
+                                "--heavy-cut-max", "1.0"
+                            });
+            int port = worker.getAddress().getPort();
+            HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+            try {
+                HttpRequest req =
+                        HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/v1/propose"))
+                                .timeout(Duration.ofSeconds(15))
+                                .header("Content-Type", "application/json")
+                                .POST(HttpRequest.BodyPublishers.ofString(GATE_AGG, StandardCharsets.UTF_8))
+                                .build();
+                HttpResponse<String> res =
+                        http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+                String shown = res.body().replaceAll("(?i)bearer\\s+\\S+", "Bearer [redacted]");
+                assertEquals(200, res.statusCode(), shown.length() > 180 ? shown.substring(0, 180) : shown);
+                assertFalse(res.body().contains("test-key"));
+                String env = System.getenv("TYPESAFE_API_KEY");
+                if (env != null && !env.isBlank()) {
+                    assertFalse(res.body().contains(env));
+                }
+                ProposalDocument overridden = proposalFromWorker(res.body());
+                assertEquals(List.of("minecraft:bone", "minecraft:coal"), targetIds(overridden));
+                assertEquals(2.01, overridden.proposals().get(1).proposed(), 1e-9);
+            } finally {
+                http.close();
+            }
+        } finally {
+            if (worker != null) {
+                worker.stop(0);
+            }
+            client.close();
+            jev.stop(0);
+            Files.deleteIfExists(key);
+        }
+    }
+
     /**
      * One real System One call. Skipped unless {@code FUGU_JEV_KEY_FILE} points at a key file. The
      * key is loaded inside this process and must not appear in the evidence file.
@@ -717,6 +800,43 @@ class JevClientTest {
         } finally {
             server.stop(0);
         }
+    }
+
+    private static final String METRICS =
+            "\"playerCount\":3,\"totalSupplyMinor\":400000,\"gini\":0.4,"
+                    + "\"sourceVolumeMinor\":50000,\"sinkVolumeMinor\":10000,\"basketIndex\":1.0,";
+
+    private static final String GATE_CATALOG =
+            "\"catalog\":[{\"id\":\"minecraft:coal\",\"p\":2.0,\"v\":1},{\"id\":\"minecraft:bone\",\"p\":2.0,\"v\":1}]";
+
+    private static final String GATE_AGG =
+            "{"
+                    + METRICS
+                    + GATE_CATALOG
+                    + ",\"itemFlows\":["
+                    + "{\"id\":\"minecraft:coal\",\"buyQty\":3,\"sellQty\":0,\"buyMinor\":0,\"sellMinor\":0,\"trades\":3},"
+                    + "{\"id\":\"minecraft:bone\",\"buyQty\":0,\"sellQty\":192,\"buyMinor\":0,\"sellMinor\":0,\"trades\":3}"
+                    + "],\"itemHoldings\":["
+                    + "{\"id\":\"minecraft:coal\",\"players\":0,\"bags\":0,\"containers\":0,\"holders\":0},"
+                    + "{\"id\":\"minecraft:bone\",\"players\":64,\"bags\":0,\"containers\":0,\"holders\":1}"
+                    + "]}";
+
+    private static final String V2_AGG = "{" + METRICS + GATE_CATALOG + "}";
+
+    private static List<String> targetIds(ProposalDocument doc) {
+        return doc.proposals().stream().map(ProposalDocument.PriceProposal::targetId).toList();
+    }
+
+    private static ProposalDocument proposalFromWorker(String body) {
+        int at = body.indexOf("\"proposal\":");
+        if (at < 0) {
+            throw new AssertionError("proposal");
+        }
+        String proposalJson = body.substring(at + "\"proposal\":".length());
+        if (proposalJson.endsWith("}")) {
+            proposalJson = proposalJson.substring(0, proposalJson.length() - 1);
+        }
+        return ProposalDocument.parseJson(proposalJson);
     }
 
     private static List<Map.Entry<String, Double>> sampleItems() {

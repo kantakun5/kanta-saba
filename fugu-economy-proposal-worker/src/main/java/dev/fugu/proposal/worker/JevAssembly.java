@@ -20,6 +20,11 @@ import java.util.Map;
  * <p>Confidence is the official Score formula
  * (https://docs.typesafe.ai/confidence), computed from {@code probabilities}, not copied from the
  * response field.
+ *
+ * <p>When {@link TradeSignals} is present, a few-trades gate runs on that percent before the 0.25
+ * hold, the confidence cut, rounding, and the top-12 ranking. A gated item is {@code few_trades}
+ * and does not take a ranking slot. No signals (a v2 aggregate, no {@code itemFlows}) leaves the
+ * percent alone.
  */
 final class JevAssembly {
     static final int LEVELS = 7;
@@ -45,13 +50,15 @@ final class JevAssembly {
             };
 
     static final String NO_CHANGE_REASON =
-            "held: abs percent under 0.25 or confidence under 0.45";
+            "held: few trades, abs percent under 0.25, or confidence under 0.45";
 
     record ScoreAnswer(double score, double[] probabilities) {}
 
     /**
-     * One catalog row from a diagnose pass. {@code hold} is {@code small_change}, {@code
-     * low_confidence}, {@code kept}, {@code cut_by_top12}, or {@code rounded_noop}.
+     * One catalog row from a diagnose pass. {@code hold} is {@code few_trades}, {@code
+     * small_change}, {@code low_confidence}, {@code kept}, {@code cut_by_top12}, or {@code
+     * rounded_noop}. {@code percent} is the move after the few-trades gate, so a heavy-held cut is
+     * already clamped.
      */
     record Diagnosis(
             String id,
@@ -69,6 +76,49 @@ final class JevAssembly {
             long sourceVolumeMinor,
             long sinkVolumeMinor,
             double basketIndex) {}
+
+    /**
+     * Counts for one item. {@code held} is {@code players + bags + containers} and {@code holders}
+     * is the holder count. Both are null when the aggregate has no {@code itemHoldings} array.
+     */
+    record ItemSignals(long trades, long buyQty, long sellQty, Long held, Long holders) {}
+
+    /** Few-trades thresholds. {@code heavyCutMax} is a percent magnitude in {@code (0, 3]}. */
+    record TradeGate(int minTrades, long minQty, long heavyHeld, int heavyHolders, double heavyCutMax) {
+        static final TradeGate DEFAULT = new TradeGate(3, 16, 256, 2, 1.0);
+
+        TradeGate {
+            if (minTrades < 0) {
+                throw new IllegalArgumentException("min-trades");
+            }
+            if (minQty < 0) {
+                throw new IllegalArgumentException("min-qty");
+            }
+            if (heavyHeld < 0) {
+                throw new IllegalArgumentException("heavy-held");
+            }
+            if (heavyHolders < 0) {
+                throw new IllegalArgumentException("heavy-holders");
+            }
+            if (!Double.isFinite(heavyCutMax) || !(heavyCutMax > 0) || heavyCutMax > 3.0) {
+                throw new IllegalArgumentException("heavy-cut-max");
+            }
+        }
+    }
+
+    /**
+     * Per-item signals for one aggregate. Null means {@code itemFlows} is absent and the gate is
+     * off. {@code holdingsKnown} is false when {@code itemHoldings} is absent, which turns off the
+     * heavy-held price-cut exception even if a row carries holding counts.
+     */
+    record TradeSignals(boolean holdingsKnown, Map<String, ItemSignals> byId, TradeGate gate) {
+        TradeSignals {
+            if (byId == null || gate == null) {
+                throw new IllegalArgumentException("signals");
+            }
+            byId = Map.copyOf(byId);
+        }
+    }
 
     private JevAssembly() {}
 
@@ -174,6 +224,20 @@ final class JevAssembly {
             List<ProposalDocument.CatalogPrice> catalog,
             String model,
             Map<String, ScoreAnswer> answers) {
+        return assemble(
+                secret, deploymentId, nowSec, analysisPeriod, metrics, catalog, model, answers, null);
+    }
+
+    static ProposalDocument assemble(
+            String secret,
+            String deploymentId,
+            long nowSec,
+            String analysisPeriod,
+            Metrics metrics,
+            List<ProposalDocument.CatalogPrice> catalog,
+            String model,
+            Map<String, ScoreAnswer> answers,
+            TradeSignals signals) {
         if (answers == null) {
             throw new IllegalArgumentException("answers");
         }
@@ -201,8 +265,8 @@ final class JevAssembly {
             if (answer.probabilities() == null || answer.probabilities().length != LEVELS) {
                 throw new IllegalArgumentException("levels " + entry.getKey());
             }
-            double percent = percentFromScore(answer.score());
-            if (Math.abs(percent) < HOLD_ABS_PERCENT) {
+            GatedPercent gated = gate(entry.getKey(), percentFromScore(answer.score()), signals);
+            if (holdBeforeConfidence(gated) != null) {
                 continue;
             }
             double confidence = scoreConfidence(answer.probabilities());
@@ -210,7 +274,7 @@ final class JevAssembly {
             if (risk == null) {
                 continue;
             }
-            Double proposed = priceAfter(entry.getValue().price(), percent);
+            Double proposed = priceAfter(entry.getValue().price(), gated.percent());
             if (proposed == null) {
                 continue;
             }
@@ -219,7 +283,7 @@ final class JevAssembly {
                             entry.getKey(),
                             entry.getValue().price(),
                             proposed,
-                            percent,
+                            gated.percent(),
                             confidence,
                             risk));
         }
@@ -250,13 +314,23 @@ final class JevAssembly {
     }
 
     /**
-     * Hold label for every priced catalog id. Order matches {@link #assemble}: a move under {@link
-     * #HOLD_ABS_PERCENT} is {@code small_change} even when confidence is also low; then confidence
-     * under {@link #RISK_MEDIUM_AT}; then a price that rounds back to the current value; then the
-     * top {@link #MAX_PROPOSALS} survivors are {@code kept} and the rest {@code cut_by_top12}.
+     * Hold label for every priced catalog id. {@code few_trades} is decided before the other holds
+     * so a gated item never reaches the top-12 ranking. The rest matches {@link #assemble}: a move
+     * under {@link #HOLD_ABS_PERCENT} is {@code small_change} even when confidence is also low;
+     * then confidence under {@link #RISK_MEDIUM_AT}; then a price that rounds back to the current
+     * value; then the top {@link #MAX_PROPOSALS} survivors are {@code kept} and the rest {@code
+     * cut_by_top12}. A heavy-held cut is clamped before those checks. Null {@code signals} leaves
+     * every percent unchanged.
      */
     static List<Diagnosis> classify(
             List<ProposalDocument.CatalogPrice> catalog, Map<String, ScoreAnswer> answers) {
+        return classify(catalog, answers, null);
+    }
+
+    static List<Diagnosis> classify(
+            List<ProposalDocument.CatalogPrice> catalog,
+            Map<String, ScoreAnswer> answers,
+            TradeSignals signals) {
         if (answers == null) {
             throw new IllegalArgumentException("answers");
         }
@@ -282,14 +356,15 @@ final class JevAssembly {
             if (answer.probabilities() == null || answer.probabilities().length != LEVELS) {
                 throw new IllegalArgumentException("levels " + entry.getKey());
             }
-            double percent = percentFromScore(answer.score());
+            GatedPercent gated = gate(entry.getKey(), percentFromScore(answer.score()), signals);
             double confidence = scoreConfidence(answer.probabilities());
+            String early = holdBeforeConfidence(gated);
             String hold;
-            if (Math.abs(percent) < HOLD_ABS_PERCENT) {
-                hold = "small_change";
+            if (early != null) {
+                hold = early;
             } else if (riskFor(confidence) == null) {
                 hold = "low_confidence";
-            } else if (priceAfter(entry.getValue().price(), percent) == null) {
+            } else if (priceAfter(entry.getValue().price(), gated.percent()) == null) {
                 hold = "rounded_noop";
             } else {
                 hold = null;
@@ -301,7 +376,7 @@ final class JevAssembly {
                             answer.score(),
                             Arrays.copyOf(answer.probabilities(), LEVELS),
                             confidence,
-                            percent,
+                            gated.percent(),
                             hold));
             if (hold == null) {
                 pending.add(rows.size() - 1);
@@ -331,6 +406,48 @@ final class JevAssembly {
         }
         return List.copyOf(rows);
     }
+
+    /**
+     * Enough trades and quantity keep {@code percent}. Otherwise a negative percent with heavy
+     * holdings is clamped to {@code -heavyCutMax}; every other move is {@code few_trades}. Null
+     * signals skips the gate.
+     */
+    private static GatedPercent gate(String id, double percent, TradeSignals signals) {
+        if (signals == null) {
+            return new GatedPercent(percent, false);
+        }
+        ItemSignals row = signals.byId().get(id);
+        long trades = row == null ? 0 : row.trades();
+        long buyQty = row == null ? 0 : row.buyQty();
+        long sellQty = row == null ? 0 : row.sellQty();
+        TradeGate limits = signals.gate();
+        if (trades >= limits.minTrades() && buyQty + sellQty >= limits.minQty()) {
+            return new GatedPercent(percent, false);
+        }
+        if (percent < 0 && signals.holdingsKnown() && heavyHeld(row, limits)) {
+            return new GatedPercent(Math.max(percent, -limits.heavyCutMax()), false);
+        }
+        return new GatedPercent(percent, true);
+    }
+
+    private static boolean heavyHeld(ItemSignals row, TradeGate limits) {
+        long held = row == null || row.held() == null ? 0 : row.held();
+        long holders = row == null || row.holders() == null ? 0 : row.holders();
+        return held >= limits.heavyHeld() && holders >= limits.heavyHolders();
+    }
+
+    /** {@code few_trades} or {@code small_change}, or null when confidence and rounding still apply. */
+    private static String holdBeforeConfidence(GatedPercent gated) {
+        if (gated.fewTrades()) {
+            return "few_trades";
+        }
+        if (Math.abs(gated.percent()) < HOLD_ABS_PERCENT) {
+            return "small_change";
+        }
+        return null;
+    }
+
+    private record GatedPercent(double percent, boolean fewTrades) {}
 
     /**
      * Round to 0.01 and keep the move inside ±3%. Returns null when the rounded price does not

@@ -303,6 +303,7 @@
 - 内容: 種類多め。negativeも2倍対象。FOV opt-out/clamp必須。
   - **MVP 13種の数値・duration・順はD-052表**（効果2倍／FOV／重力／scale／ダメ振れ／満腹／うんこ系）。
 - 残件: 各recipe、後段候補の実装順。
+- **2026-10-10**: Companion を本番で強制導入するとユーザーが決定。FOV 広／狭は Companion の S2C 信号で実装する（B-064）。サーバーだけで完結する 11 種は B-063。
 - 影響: `07-RPG-PROGRESSION.md`、I-060。
 
 ### Q-071 affix

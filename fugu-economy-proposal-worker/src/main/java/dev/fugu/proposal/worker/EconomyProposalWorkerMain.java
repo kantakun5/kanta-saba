@@ -35,6 +35,7 @@ public final class EconomyProposalWorkerMain {
     }
 
     static HttpServer start(String[] args) throws Exception {
+        JevAssembly.TradeGate tradeGate = parseTradeGate(args);
         int port = 8788;
         String secret = "dev-only-change-me";
         String deploymentId = "deploy-s3-paper-26.2-87";
@@ -44,6 +45,10 @@ public final class EconomyProposalWorkerMain {
         String jevModel = JevClient.DEFAULT_MODEL;
         boolean jevRequired = false;
         for (int i = 0; i < args.length; i++) {
+            if (isTradeGateFlag(args[i])) {
+                i++;
+                continue;
+            }
             switch (args[i]) {
                 case "--port" -> port = Integer.parseInt(args[++i]);
                 case "--secret" -> secret = args[++i];
@@ -86,7 +91,7 @@ public final class EconomyProposalWorkerMain {
                     String body = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
                     try {
                         ProposalDocument doc =
-                                buildProposal(hmacSecret, dep, body, jev, requireJev);
+                                buildProposal(hmacSecret, dep, body, jev, requireJev, tradeGate);
                         writeJson(ex, 200, "{\"ok\":true,\"proposal\":" + doc.toJson() + "}");
                     } catch (Exception err) {
                         System.err.println("propose error: " + safe(err.getMessage()));
@@ -126,6 +131,21 @@ public final class EconomyProposalWorkerMain {
     static ProposalDocument buildProposal(
             String secret, String deploymentId, String aggregateJson, JevClient jev, boolean requireJev)
             throws Exception {
+        return buildProposal(
+                secret, deploymentId, aggregateJson, jev, requireJev, JevAssembly.TradeGate.DEFAULT);
+    }
+
+    static ProposalDocument buildProposal(
+            String secret,
+            String deploymentId,
+            String aggregateJson,
+            JevClient jev,
+            boolean requireJev,
+            JevAssembly.TradeGate tradeGate)
+            throws Exception {
+        if (tradeGate == null) {
+            throw new IllegalArgumentException("gate");
+        }
         long now = Instant.now().getEpochSecond();
         if (aggregateJson == null || aggregateJson.isBlank() || "{}".equals(aggregateJson.trim())) {
             ProposalDocument fixture = ProposalDocument.fixtureSigned(secret, deploymentId, now);
@@ -136,7 +156,7 @@ public final class EconomyProposalWorkerMain {
         if (jev != null && !catalog.isEmpty()) {
             try {
                 ProposalDocument fromJev =
-                        fromJev(secret, deploymentId, now, aggregateJson, catalog, jev);
+                        fromJev(secret, deploymentId, now, aggregateJson, catalog, jev, tradeGate);
                 assertSchema(fromJev);
                 return fromJev;
             } catch (Exception ex) {
@@ -158,7 +178,8 @@ public final class EconomyProposalWorkerMain {
             long now,
             String aggregateJson,
             List<ProposalDocument.CatalogPrice> catalog,
-            JevClient jev)
+            JevClient jev,
+            JevAssembly.TradeGate tradeGate)
             throws Exception {
         String state = aggregateJson.trim();
         JsonMini.JsonValue parsed = JsonMini.parse(state);
@@ -179,7 +200,8 @@ public final class EconomyProposalWorkerMain {
                 metrics(aggregateJson),
                 catalog,
                 jev.model(),
-                answers);
+                answers,
+                JevClient.tradeSignals(state, tradeGate));
     }
 
     private static ProposalDocument heuristic(
@@ -218,6 +240,7 @@ public final class EconomyProposalWorkerMain {
      * not apply anything. The API key is never written to the file or to stdout.
      */
     static void runDiagnose(String[] args) throws Exception {
+        JevAssembly.TradeGate tradeGate = parseTradeGate(args);
         Path out = null;
         Path aggregateFile = null;
         Path jevKeyFile = Path.of("typesafe-api-key.txt");
@@ -225,6 +248,10 @@ public final class EconomyProposalWorkerMain {
         String jevModel = JevClient.DEFAULT_MODEL;
         String aggregateSource = "";
         for (int i = 0; i < args.length; i++) {
+            if (isTradeGateFlag(args[i])) {
+                i++;
+                continue;
+            }
             switch (args[i]) {
                 case "--jev-diagnose" -> out = Path.of(args[++i]);
                 case "--aggregate-file" -> aggregateFile = Path.of(args[++i]);
@@ -268,7 +295,7 @@ public final class EconomyProposalWorkerMain {
                             aggregateSource,
                             jev.httpCalls(),
                             aggregate,
-                            JevAssembly.classify(catalog, answers));
+                            classifyAggregate(aggregate, answers, tradeGate));
             if (text.contains(jevKey)) {
                 throw new IllegalStateException("refusing to write diagnosis that contains the API key");
             }
@@ -295,6 +322,89 @@ public final class EconomyProposalWorkerMain {
         } finally {
             jev.close();
         }
+    }
+
+    /**
+     * Same hold labels {@code --jev-diagnose} writes. The gate uses {@code itemFlows} and, when
+     * present, {@code itemHoldings} from {@code aggregate}.
+     */
+    static List<JevAssembly.Diagnosis> classifyAggregate(
+            String aggregate, Map<String, JevAssembly.ScoreAnswer> answers, JevAssembly.TradeGate gate) {
+        if (gate == null) {
+            throw new IllegalArgumentException("gate");
+        }
+        return JevAssembly.classify(
+                ProposalDocument.parseCatalog(aggregate), answers, JevClient.tradeSignals(aggregate, gate));
+    }
+
+    static JevAssembly.TradeGate parseTradeGate(String[] args) {
+        JevAssembly.TradeGate defaults = JevAssembly.TradeGate.DEFAULT;
+        int minTrades = defaults.minTrades();
+        long minQty = defaults.minQty();
+        long heavyHeld = defaults.heavyHeld();
+        int heavyHolders = defaults.heavyHolders();
+        double heavyCutMax = defaults.heavyCutMax();
+        if (args != null) {
+            for (int i = 0; i < args.length; i++) {
+                switch (args[i]) {
+                    case "--min-trades" -> minTrades = nonNegativeInt(argValue(args, ++i), "--min-trades");
+                    case "--min-qty" -> minQty = nonNegativeLong(argValue(args, ++i), "--min-qty");
+                    case "--heavy-held" -> heavyHeld = nonNegativeLong(argValue(args, ++i), "--heavy-held");
+                    case "--heavy-holders" ->
+                            heavyHolders = nonNegativeInt(argValue(args, ++i), "--heavy-holders");
+                    case "--heavy-cut-max" -> heavyCutMax = parseHeavyCutMax(argValue(args, ++i));
+                    default -> {
+                    }
+                }
+            }
+        }
+        return new JevAssembly.TradeGate(minTrades, minQty, heavyHeld, heavyHolders, heavyCutMax);
+    }
+
+    private static boolean isTradeGateFlag(String arg) {
+        return "--min-trades".equals(arg)
+                || "--min-qty".equals(arg)
+                || "--heavy-held".equals(arg)
+                || "--heavy-holders".equals(arg)
+                || "--heavy-cut-max".equals(arg);
+    }
+
+    private static String argValue(String[] args, int index) {
+        if (index >= args.length) {
+            throw new IllegalArgumentException("missing value");
+        }
+        return args[index];
+    }
+
+    private static int nonNegativeInt(String raw, String flag) {
+        long v = nonNegativeLong(raw, flag);
+        if (v > Integer.MAX_VALUE) {
+            throw new IllegalArgumentException(flag);
+        }
+        return (int) v;
+    }
+
+    private static long nonNegativeLong(String raw, String flag) {
+        final long v;
+        try {
+            v = Long.parseLong(raw);
+        } catch (NumberFormatException ex) {
+            throw new IllegalArgumentException(flag);
+        }
+        if (v < 0) {
+            throw new IllegalArgumentException(flag);
+        }
+        return v;
+    }
+
+    private static double parseHeavyCutMax(String raw) {
+        final double v;
+        try {
+            v = Double.parseDouble(raw);
+        } catch (NumberFormatException ex) {
+            throw new IllegalArgumentException("heavy-cut-max");
+        }
+        return v;
     }
 
     static Map<String, Double> catalogPrices(List<ProposalDocument.CatalogPrice> catalog) {
@@ -366,6 +476,7 @@ public final class EconomyProposalWorkerMain {
         int kept = 0;
         int cut = 0;
         int rounded = 0;
+        int few = 0;
         if (items != null) {
             for (JevAssembly.Diagnosis row : items) {
                 switch (row.hold()) {
@@ -374,6 +485,7 @@ public final class EconomyProposalWorkerMain {
                     case "kept" -> kept++;
                     case "cut_by_top12" -> cut++;
                     case "rounded_noop" -> rounded++;
+                    case "few_trades" -> few++;
                     default -> throw new IllegalArgumentException("hold");
                 }
             }
@@ -392,7 +504,8 @@ public final class EconomyProposalWorkerMain {
         sb.append("    \"low_confidence\": ").append(low).append(",\n");
         sb.append("    \"kept\": ").append(kept).append(",\n");
         sb.append("    \"cut_by_top12\": ").append(cut).append(",\n");
-        sb.append("    \"rounded_noop\": ").append(rounded).append("\n");
+        sb.append("    \"rounded_noop\": ").append(rounded).append(",\n");
+        sb.append("    \"few_trades\": ").append(few).append("\n");
         sb.append("  },\n");
         sb.append(
                 "  \"probabilityLevels\": [\"-3%\", \"-2%\", \"-1%\", \"0%\", \"+1%\", \"+2%\", \"+3%\"],\n");

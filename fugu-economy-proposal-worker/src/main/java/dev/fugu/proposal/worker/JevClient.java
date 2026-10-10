@@ -343,6 +343,45 @@ final class JevClient {
         return map;
     }
 
+    /**
+     * Null when {@code itemFlows} is not a top-level array, including when only {@code
+     * itemHoldings} is present. The few-trades gate stays off in that case. An id missing from
+     * either array is zero. Holding counts stay null when {@code itemHoldings} is absent.
+     */
+    static JevAssembly.TradeSignals tradeSignals(String stateJson, JevAssembly.TradeGate gate) {
+        if (gate == null) {
+            throw new IllegalArgumentException("gate");
+        }
+        Map<String, ItemFlow> flows = readItemFlows(stateJson);
+        if (flows == null) {
+            return null;
+        }
+        Map<String, ItemHolding> holdings = readItemHoldings(stateJson);
+        boolean known = holdings != null;
+        Map<String, JevAssembly.ItemSignals> byId = new LinkedHashMap<>();
+        for (Map.Entry<String, ItemFlow> entry : flows.entrySet()) {
+            ItemHolding held = known ? holdings.get(entry.getKey()) : null;
+            byId.put(entry.getKey(), toSignals(entry.getValue(), held, known));
+        }
+        if (known) {
+            for (Map.Entry<String, ItemHolding> entry : holdings.entrySet()) {
+                byId.putIfAbsent(entry.getKey(), toSignals(ItemFlow.ZERO, entry.getValue(), true));
+            }
+        }
+        return new JevAssembly.TradeSignals(known, byId, gate);
+    }
+
+    private static JevAssembly.ItemSignals toSignals(ItemFlow flow, ItemHolding holding, boolean holdingsKnown) {
+        Long held = null;
+        Long holders = null;
+        if (holdingsKnown) {
+            ItemHolding row = holding == null ? ItemHolding.ZERO : holding;
+            held = row.players() + row.bags() + row.containers();
+            holders = row.holders();
+        }
+        return new JevAssembly.ItemSignals(flow.trades(), flow.buyQty(), flow.sellQty(), held, holders);
+    }
+
     private static Map<String, ItemFlow> readItemFlows(String stateJson) {
         JsonMini.JsonValue rows = topLevelArray(stateJson, "itemFlows");
         if (rows == null) {

@@ -38,7 +38,8 @@ D-052 の MVP 表のうち、**サーバーだけで完結する 11 種**を新�
 |------|------|
 | アイテム | 普通のポーション（`minecraft:potion`）に PDC の種類 id を付ける。バニラの効果は付けない。飲んだ瞬間に Fugu 側の効果を掛ける |
 | 状態の持ち方 | プレイヤーごとの効果と終了時刻をメモリに持つ。ログアウトで解除（再ログインで復活させない） |
-| 効果 2 倍の許可リスト | amplifier を +1、時間はそのまま。対象と上限（amplifier の値）: `speed` 4、`slowness` 3、`haste` 4、`mining_fatigue` 2、`strength` 3、`weakness` 2、`jump_boost` 3、`regeneration` 3、`resistance` **2**（4 で無敵になるため）、`absorption` 4、`poison` 3、`hunger` 3、`luck` 3、`unluck` 3。これ以外（強さが段階で変わらないもの、即時系、`wither`、`levitation`、各種 omen、不明・無限）は触らない |
+| 効果 2 倍の時間 | D-052 の 60s に従う。飲んだ時点の effect を amplifier +1 にし、**最大 60 秒**（残り時間が短ければその分）で元の amplifier と残り時間に戻す。60 秒の間にミルク・死亡などで消えたら戻さない。その間に同じ effect を別の手段で上書きされたら、戻す処理はしない |
+| 効果 2 倍の許可リスト | amplifier を +1。対象と上限（amplifier の値）: `speed` 4、`slowness` 3、`haste` 4、`mining_fatigue` 2、`strength` 3、`weakness` 2、`jump_boost` 3、`regeneration` 3、`resistance` **2**（4 で無敵になるため）、`absorption` 4、`poison` 3、`hunger` 3、`luck` 3、`unluck` 3。これ以外（強さが段階で変わらないもの、即時系、`wither`、`levitation`、各種 omen、不明・無限）は触らない |
 | 重力 | `gravity` を 0.5 倍 / 1.8 倍、`safe_fall_distance` を低重力で +6、高重力は元のまま。エリトラ・水中・梯子・浮遊中は attribute の通常の扱いに任せる |
 | 大きくなる | `scale` を付けた直後に頭上 2 ブロックが詰まっていたら付けない（「狭すぎて大きくなれない」を表示）。効果中に詰まったら元に戻す |
 | ダメージ | `EntityDamageByEntityEvent` で倍率。ハントのボス（MythicMobs / Fugu のボス）への与ダメは +20% まで |

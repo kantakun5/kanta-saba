@@ -49,9 +49,10 @@ S0〜S10 の縦スライスは閉じた。フル D-022 は後回しのまま。8
 **B-060:** [B-060-JEV-HOLDINGS.md](batches/B-060-JEV-HOLDINGS.md) **CLOSED（2026-10-10）** — 保有量（手持ち・エンダー・シュルカー・バッグ・チェスト類）を集計 v4 に。新プラグイン `FuguHoldings`。4 レーン並列。ライブ `holdings` 2 連続 PASS。本番未変更。
 
 **いまの実装バッチ（並列）:**
-- [B-061-JEV-MIN-TRADES.md](batches/B-061-JEV-MIN-TRADES.md) **実装中** — 取引が少ない品目は worker が機械的に据え置く
+- [B-061-JEV-MIN-TRADES.md](batches/B-061-JEV-MIN-TRADES.md) **CLOSED** — 7 日の取引が 3 回未満か 16 個未満なら据え置き（大量保有の値下げだけ −1% まで）
 - [B-062-LM-RULES.md](batches/B-062-LM-RULES.md) **実装中** — LevelledMobs の `rules.yml` が検証・本番とも構文エラーで読めていない。日数モブが本番でも効いていない疑い。検証で直す
-- [B-063-EXTREME-POTIONS.md](batches/B-063-EXTREME-POTIONS.md) **実装中** — 極端ポーション MVP 11 種（FOV は後段）。新モジュール `fugu-potions`— 手持ち・エンダー・シュルカー・バッグ・ワールドのチェスト類（チャンク単位）の保有量を集計 v4 に。4 レーン並列。
+- [B-063-EXTREME-POTIONS.md](batches/B-063-EXTREME-POTIONS.md) **実装中** — 極端ポーション MVP 11 種。新モジュール `fugu-potions`
+- [B-064-FOV-POTIONS.md](batches/B-064-FOV-POTIONS.md) **実装中** — FOV 広／狭（Companion 強制導入の判断を受けて）。Companion の FOV 信号を先に— 手持ち・エンダー・シュルカー・バッグ・ワールドのチェスト類（チャンク単位）の保有量を集計 v4 に。4 レーン並列。
 
 進め方（2026-10-10〜）: 計画と判定は親エージェント、実装は Grok 4.7、デザインは Haiku 5.5、読み取り・雑用は Composer 2.5 のサブエージェント。テストは人ではなくエージェントが回す。見た目（アニメ・T ポーズ・パーティクル）だけ人の目視が残る。触るモジュールが重ならなければ実装は並列（計画書も複数「実装中」可）。ステージ・ライブ・コミットは親が順番に。
 
@@ -96,7 +97,8 @@ S0〜S10 の縦スライスは閉じた。フル D-022 は後回しのまま。8
 ### C. 飛ばした基盤（D-022）— 触るか決めてから
 
 dual approval、完全 maintenance FSM、verified cold backup、本番 `companion-required=true`。  
-身内運用なら触らない選択もあり。触るならコンテンツ追加を止めて戻る。
+身内運用なら触らない選択もあり。触るならコンテンツ追加を止めて戻る。  
+**2026-10-10 ユーザー判断:** Companion は本番で強制導入する（`companion-required=true` は次の本番配備で設定）。これで FOV ポーションと、Companion 前提の表示（アクションバーを戦闘ステータスに使わない）を使ってよい。dual approval・FSM・cold backup は引き続き後回し。
 
 ### 運用（実装対象ではない）
 
