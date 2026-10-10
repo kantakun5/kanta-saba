@@ -48,6 +48,24 @@ final class JevClient {
                     + " If trades_7d is zero or very few, prefer no change."
                     + " Use this item's 7-day counts in these instructions and the anonymous totals in state.";
 
+    /**
+     * Used when the aggregate has an {@code itemHoldings} array. Extends {@link #QUESTION_V3}
+     * with how much of the item is held. A rise still needs players to keep buying. Holdings
+     * alone, with zero or very few trades, may justify at most a small price cut when a lot is
+     * held, and otherwise stay at no change. The seven rubric levels are unchanged.
+     */
+    static final String QUESTION_V4 =
+            "By what percent should the shop sell price of `item` change?"
+                    + " A negative percent is a price cut, a positive percent is a price rise,"
+                    + " and zero is no change."
+                    + " The goal is to keep the server economy balanced."
+                    + " If players sell this item to the shop much more than they buy it, it is being farmed and should get cheaper."
+                    + " If players buy it a lot and rarely sell it, the price can rise."
+                    + " If much more of this item is held than was traded in 7 days, supply is plentiful and the price can go down;"
+                    + " if almost none is held and players keep buying it, the price can go up."
+                    + " If trades_7d is zero or very few, prefer no change, and let large holdings alone justify at most a small price cut."
+                    + " Use this item's 7-day counts and holding counts in these instructions and the anonymous totals in state.";
+
     private final String apiKey;
     private final String baseUrl;
     private final String model;
@@ -206,17 +224,25 @@ final class JevClient {
 
     /**
      * When {@code itemFlows} is a top-level array, each question carries that item's 7-day counts
-     * and the array is left out of {@code state}. Sending it in both places would repeat one row
-     * per catalog id inside the shared context. The v2 totals, catalog, and basket stay in state.
-     * An id missing from the array is treated as zero trades. Without the array, the question body
-     * is the original v2 text.
+     * and the array is left out of {@code state}. When {@code itemHoldings} is a top-level array,
+     * each question also carries {@code held_by_players}, {@code held_in_bags}, {@code
+     * held_in_containers}, and {@code holders}, and that array is left out of {@code state} the
+     * same way. Sending either array in state would repeat one row per catalog id. An id missing
+     * from an array is zero. Without {@code itemHoldings}, a v3 aggregate produces the same
+     * request bytes as before holdings existed. Without {@code itemFlows}, the question stays
+     * {@link #QUESTION_V2}.
      */
     String requestBody(String stateJson, List<Map.Entry<String, Double>> items) {
         String state = stateJson.trim();
         Map<String, ItemFlow> flows = readItemFlows(state);
+        Map<String, ItemHolding> holdings = readItemHoldings(state);
+        if (holdings != null) {
+            state = omitTopLevelKey(state, "itemHoldings");
+        }
         if (flows != null) {
             state = omitTopLevelKey(state, "itemFlows");
         }
+        String question = holdings != null ? QUESTION_V4 : flows != null ? QUESTION_V3 : QUESTION_V2;
         StringBuilder sb = new StringBuilder(512 + state.length());
         sb.append("{\"model\":\"").append(esc(model)).append('"');
         sb.append(",\"state\":").append(state);
@@ -241,10 +267,15 @@ final class JevClient {
                 sb.append("\"sell_minor_7d\":").append(flow.sellMinor()).append(',');
                 sb.append("\"trades_7d\":").append(flow.trades()).append(',');
                 sb.append("\"window_days\":7,");
-                sb.append("\"question\":\"").append(esc(QUESTION_V3)).append('"');
-            } else {
-                sb.append("\"question\":\"").append(esc(QUESTION_V2)).append('"');
             }
+            if (holdings != null) {
+                ItemHolding held = holdings.getOrDefault(item.getKey(), ItemHolding.ZERO);
+                sb.append("\"held_by_players\":").append(held.players()).append(',');
+                sb.append("\"held_in_bags\":").append(held.bags()).append(',');
+                sb.append("\"held_in_containers\":").append(held.containers()).append(',');
+                sb.append("\"holders\":").append(held.holders()).append(',');
+            }
+            sb.append("\"question\":\"").append(esc(question)).append('"');
             sb.append("},\"criteria\":[");
             for (int c = 0; c < JevAssembly.CRITERIA.length; c++) {
                 if (c > 0) {
@@ -263,25 +294,62 @@ final class JevClient {
         return readItemFlows(stateJson) != null;
     }
 
+    /** True when state has a top-level {@code itemHoldings} array, including an empty one. */
+    static boolean hasItemHoldingsArray(String stateJson) {
+        return readItemHoldings(stateJson) != null;
+    }
+
+    /**
+     * {@code v4} when {@code itemHoldings} is an array, else {@code v3} when {@code itemFlows} is
+     * an array, else {@code v2}. A schema version number by itself does not select the question.
+     */
+    static String questionShape(String stateJson) {
+        if (hasItemHoldingsArray(stateJson)) {
+            return "v4";
+        }
+        if (hasItemFlowArray(stateJson)) {
+            return "v3";
+        }
+        return "v2";
+    }
+
+    /**
+     * Null when {@code itemHoldings} is not a top-level array. An empty array yields an empty map.
+     * Counts use the aggregate names {@code players}, {@code bags}, {@code containers}, and {@code
+     * holders}. A missing count on a row is zero.
+     */
+    static Map<String, ItemHolding> readItemHoldings(String stateJson) {
+        JsonMini.JsonValue rows = topLevelArray(stateJson, "itemHoldings");
+        if (rows == null) {
+            return null;
+        }
+        Map<String, ItemHolding> map = new LinkedHashMap<>();
+        for (JsonMini.JsonValue row : rows.array()) {
+            if (row.kind() != JsonMini.JsonValue.Kind.OBJECT) {
+                continue;
+            }
+            JsonMini.JsonValue id = row.get("id");
+            if (id == null || id.kind() != JsonMini.JsonValue.Kind.STRING || id.string().isBlank()) {
+                continue;
+            }
+            map.putIfAbsent(
+                    id.string(),
+                    new ItemHolding(
+                            longField(row, "players"),
+                            longField(row, "bags"),
+                            longField(row, "containers"),
+                            longField(row, "holders")));
+        }
+        return map;
+    }
+
     private static Map<String, ItemFlow> readItemFlows(String stateJson) {
-        if (stateJson == null || stateJson.isBlank()) {
-            return null;
-        }
-        JsonMini.JsonValue root;
-        try {
-            root = JsonMini.parse(stateJson.trim());
-        } catch (RuntimeException ex) {
-            return null;
-        }
-        if (root.kind() != JsonMini.JsonValue.Kind.OBJECT) {
-            return null;
-        }
-        JsonMini.JsonValue flows = root.get("itemFlows");
-        if (flows == null || flows.kind() != JsonMini.JsonValue.Kind.ARRAY) {
+        JsonMini.JsonValue rows = topLevelArray(stateJson, "itemFlows");
+        if (rows == null) {
             return null;
         }
         Map<String, ItemFlow> map = new LinkedHashMap<>();
-        for (JsonMini.JsonValue row : flows.array()) {
+        for (JsonMini.JsonValue row : rows.array()) {
             if (row.kind() != JsonMini.JsonValue.Kind.OBJECT) {
                 continue;
             }
@@ -299,6 +367,27 @@ final class JevClient {
                             longField(row, "trades")));
         }
         return map;
+    }
+
+    /** The top-level array named {@code key}, or null when it is absent or not an array. */
+    private static JsonMini.JsonValue topLevelArray(String stateJson, String key) {
+        if (stateJson == null || stateJson.isBlank()) {
+            return null;
+        }
+        JsonMini.JsonValue root;
+        try {
+            root = JsonMini.parse(stateJson.trim());
+        } catch (RuntimeException ex) {
+            return null;
+        }
+        if (root.kind() != JsonMini.JsonValue.Kind.OBJECT) {
+            return null;
+        }
+        JsonMini.JsonValue value = root.get(key);
+        if (value == null || value.kind() != JsonMini.JsonValue.Kind.ARRAY) {
+            return null;
+        }
+        return value;
     }
 
     /** Drop every top-level {@code key}, leaving the rest of the JSON bytes unchanged. */
@@ -552,6 +641,14 @@ final class JevClient {
 
     private record ItemFlow(long buyQty, long sellQty, long buyMinor, long sellMinor, long trades) {
         static final ItemFlow ZERO = new ItemFlow(0, 0, 0, 0, 0);
+    }
+
+    /**
+     * One {@code itemHoldings} row. {@code players}, {@code bags}, and {@code containers} are item
+     * counts. {@code holders} is how many holders have at least one, of any kind.
+     */
+    record ItemHolding(long players, long bags, long containers, long holders) {
+        static final ItemHolding ZERO = new ItemHolding(0, 0, 0, 0);
     }
 
     private record TopMember(int commaAt, int keyAt, int valueEnd, String name) {}

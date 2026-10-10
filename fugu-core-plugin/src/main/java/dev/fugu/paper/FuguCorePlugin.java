@@ -52,9 +52,11 @@ import dev.fugu.paper.difficulty.ServerDayService;
 import dev.fugu.paper.difficulty.ServerDayTicker;
 import dev.fugu.api.difficulty.ServerDayQuery;
 import dev.fugu.api.economy.AnonymousAggregateService;
+import dev.fugu.api.economy.ItemHoldingsService;
 import dev.fugu.api.economy.ItemTradeLogService;
 import dev.fugu.api.economy.PriceOracleService;
 import dev.fugu.paper.economy.AnonymousAggregateServiceRegistrar;
+import dev.fugu.paper.economy.ItemHoldingsServiceRegistrar;
 import dev.fugu.paper.economy.ItemTradeLogServiceRegistrar;
 import dev.fugu.paper.economy.PriceOracleServiceRegistrar;
 import dev.fugu.paper.reward.AchievementRewardCommand;
@@ -134,6 +136,7 @@ public final class FuguCorePlugin extends JavaPlugin {
     private AnonymousAggregateService registeredAnonymousAggregates;
     private PriceOracleService registeredPriceOracle;
     private ItemTradeLogService registeredItemTradeLog;
+    private ItemHoldingsService registeredItemHoldings;
     private ControlPlaneService registeredControlPlane;
     private OperationService registeredOperationService;
     private MailboxPendingQuery registeredMailboxPendingQuery;
@@ -252,6 +255,8 @@ public final class FuguCorePlugin extends JavaPlugin {
             PriceOracleServiceRegistrar.register(this, registeredPriceOracle);
             registeredItemTradeLog = core.itemTradeLog();
             ItemTradeLogServiceRegistrar.register(this, registeredItemTradeLog);
+            registeredItemHoldings = core.itemHoldings();
+            ItemHoldingsServiceRegistrar.register(this, registeredItemHoldings);
             registeredControlPlane = core.controlPlane();
             ControlPlaneServiceRegistrar.register(this, registeredControlPlane);
             registeredOperationService = core.operations();
@@ -734,6 +739,8 @@ public final class FuguCorePlugin extends JavaPlugin {
         registeredOperationService = null;
         PriceOracleServiceRegistrar.unregister(this, registeredPriceOracle);
         registeredPriceOracle = null;
+        ItemHoldingsServiceRegistrar.unregister(this, registeredItemHoldings);
+        registeredItemHoldings = null;
         ItemTradeLogServiceRegistrar.unregister(this, registeredItemTradeLog);
         registeredItemTradeLog = null;
         AnonymousAggregateServiceRegistrar.unregister(this, registeredAnonymousAggregates);

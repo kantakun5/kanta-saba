@@ -11,10 +11,12 @@ import dev.fugu.contracts.state.ControllerDesiredState;
 import dev.fugu.core.admission.AdmissionGate;
 import dev.fugu.core.control.ControlPlane;
 import dev.fugu.api.economy.AnonymousAggregateService;
+import dev.fugu.api.economy.ItemHoldingsService;
 import dev.fugu.api.economy.ItemTradeLogService;
 import dev.fugu.api.economy.PriceOracleService;
 import dev.fugu.core.currency.CurrencyCore;
 import dev.fugu.core.economy.AnonymousAggregateCore;
+import dev.fugu.core.economy.ItemHoldingsCore;
 import dev.fugu.core.economy.ItemTradeLogCore;
 import dev.fugu.core.economy.PriceOracleCore;
 import dev.fugu.core.db.SingleWriterSqliteEngine;
@@ -40,6 +42,7 @@ public final class FuguCore implements AutoCloseable {
     private final AnonymousAggregateCore anonymousAggregateCore;
     private final PriceOracleCore priceOracleCore;
     private final ItemTradeLogCore itemTradeLogCore;
+    private final ItemHoldingsCore itemHoldingsCore;
     private final EntitlementCore entitlementCore;
     private final DeliveryCore deliveryCore;
     private final OperationCoordinator operationCoordinator;
@@ -61,6 +64,7 @@ public final class FuguCore implements AutoCloseable {
         this.anonymousAggregateCore = new AnonymousAggregateCore(engine);
         this.priceOracleCore = new PriceOracleCore(engine);
         this.itemTradeLogCore = new ItemTradeLogCore(engine);
+        this.itemHoldingsCore = new ItemHoldingsCore(engine);
         this.entitlementCore = new EntitlementCore(engine, controlPlane);
         this.deliveryCore = new DeliveryCore(engine, admissionGate);
         this.operationCoordinator =
@@ -71,6 +75,7 @@ public final class FuguCore implements AutoCloseable {
         this.serverDay = new ServerDayCore(engine);
         this.currencyCore.ensureFixtureCurrencyAndAccounts();
         this.priceOracleCore.ensureSeedCatalog();
+        this.itemHoldingsCore.warmTrackedIds();
         this.controlPlaneView = new ControlPlaneService() {
             @Override
             public AdoptResult adoptContract(AdoptRequest request) {
@@ -139,6 +144,10 @@ public final class FuguCore implements AutoCloseable {
 
     public ItemTradeLogService itemTradeLog() {
         return itemTradeLogCore;
+    }
+
+    public ItemHoldingsService itemHoldings() {
+        return itemHoldingsCore;
     }
 
     public EntitlementService entitlements() {

@@ -473,6 +473,8 @@ K2.6を使う場合はschemaを単純化し、同じ決定論的validatorを必�
 
 **2026-10-10 匿名集計 v3（B-059）。** v2 だけでは Jev が品目を区別できず全部据え置きになった。Core に `item_trade_log`（`target_id`, `channel` = `server_shop` / `sign_shop` / `villager`, `direction` = `buy` / `sell`, `quantity`, `amount_minor`, `created_at_utc`。**プレイヤー列なし**）を足し、お金の動きが確定した取引だけを書く（返金・確定失敗は書かない。村人のアイテム交換は金額 0 の `buy`）。集計 v3 は v2 の項目をそのまま残し、`itemFlows`（品目ごとの直近 7 日の `buyQty` / `sellQty` / `buyMinor` / `sellMinor` / `trades`、カタログ全品目、0 も出す）を足す。worker は `itemFlows` を共有 `state` に入れず、各品目の質問の `instructions` に入れる（v2 なら以前の質問のまま）。
 
+**2026-10-10 匿名集計 v4（B-060）。** Core の内部表 `item_holdings`（`holder_kind` = `player` / `bag` / `container`、保有者ごとに丸ごと差し替え、**Core の外には出さない**）に、`fugu-holdings`（手持ち・防具・オフハンド・カーソル・エンダー、その中のシュルカー 1 段、ワールドのチェスト類をチャンク単位）と `fugu-bags`（全バッグ）が報告する。集計 v4 は v3 の項目をそのまま残し、`itemHoldings`（品目ごとの `players` / `bags` / `containers` / `holders`、更新が 30 日以内の行だけ、カタログ全品目）を足す。worker は各品目の `instructions` に `held_by_players` / `held_in_bags` / `held_in_containers` / `holders` を入れる。取引がほぼ無い品目は、大量保有でも小さな値下げまで。全チャンク走査、エンティティの持ち物、オフラインの `.dat` は数えない。
+
 ### 送信するdata
 
 日次/週次の匿名化aggregate:

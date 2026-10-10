@@ -207,6 +207,7 @@ class JevAssemblyTest {
         assertTrue(json.contains("\"cut_by_top12\": 1"));
         assertTrue(json.contains("\"kept\": 12"));
         assertTrue(json.contains("src \\\"x\\\""));
+        assertFalse(json.contains("held_by_players"));
         assertFalse(json.contains("apiKey"));
         assertFalse(json.contains("Bearer"));
     }

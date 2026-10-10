@@ -4,6 +4,7 @@ import dev.fugu.api.economy.AnonymousAggregateService;
 import dev.fugu.api.economy.AnonymousAggregateSnapshot;
 import dev.fugu.api.economy.AnonymousAggregateSnapshot.CatalogQuote;
 import dev.fugu.api.economy.AnonymousAggregateSnapshot.ItemFlow;
+import dev.fugu.api.economy.AnonymousAggregateSnapshot.ItemHolding;
 import dev.fugu.core.currency.CurrencyCore;
 import dev.fugu.core.db.SingleWriterSqliteEngine;
 import java.sql.Connection;
@@ -45,8 +46,10 @@ public final class AnonymousAggregateCore implements AnonymousAggregateService {
         long now = System.currentTimeMillis() / 1000L;
         long periodStart = now - 86_400L;
         long flowStart = now - 7L * 86_400L;
+        long holdingsStart = now - 30L * 86_400L;
         String periodStartIso = Instant.ofEpochSecond(periodStart).toString();
         String flowStartIso = Instant.ofEpochSecond(flowStart).toString();
+        String holdingsStartIso = Instant.ofEpochSecond(holdingsStart).toString();
         List<Long> balances = new ArrayList<>();
         try (PreparedStatement ps =
                         c.prepareStatement(
@@ -129,7 +132,8 @@ public final class AnonymousAggregateCore implements AnonymousAggregateService {
                 List.copyOf(catalog),
                 Map.copyOf(holds),
                 Map.copyOf(ops),
-                List.copyOf(toItemFlows(catalog, loadFlowSums(c, flowStartIso))));
+                List.copyOf(toItemFlows(catalog, loadFlowSums(c, flowStartIso))),
+                List.copyOf(toItemHoldings(catalog, loadHoldingSums(c, holdingsStartIso))));
     }
 
     private static Map<String, long[]> loadFlowSums(Connection c, String flowStartIso) throws Exception {
@@ -165,6 +169,45 @@ public final class AnonymousAggregateCore implements AnonymousAggregateService {
             }
         }
         return byId;
+    }
+
+    private static Map<String, long[]> loadHoldingSums(Connection c, String holdingsStartIso) throws Exception {
+        Map<String, long[]> byId = new HashMap<>();
+        try (PreparedStatement ps =
+                c.prepareStatement(
+                        """
+                        SELECT target_id,
+                               COALESCE(SUM(CASE WHEN holder_kind = 'player' THEN quantity ELSE 0 END), 0),
+                               COALESCE(SUM(CASE WHEN holder_kind = 'bag' THEN quantity ELSE 0 END), 0),
+                               COALESCE(SUM(CASE WHEN holder_kind = 'container' THEN quantity ELSE 0 END), 0),
+                               COUNT(DISTINCT holder_kind || ':' || holder_key)
+                        FROM item_holdings
+                        WHERE updated_at_utc >= ?
+                        GROUP BY target_id
+                        """)) {
+            ps.setString(1, holdingsStartIso);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    byId.put(
+                            rs.getString(1),
+                            new long[] {rs.getLong(2), rs.getLong(3), rs.getLong(4), rs.getLong(5)});
+                }
+            }
+        }
+        return byId;
+    }
+
+    private static List<ItemHolding> toItemHoldings(List<CatalogQuote> catalog, Map<String, long[]> sums) {
+        List<ItemHolding> out = new ArrayList<>();
+        for (CatalogQuote q : catalog) {
+            long[] acc = sums.get(q.targetId());
+            if (acc == null) {
+                out.add(new ItemHolding(q.targetId(), 0L, 0L, 0L, 0L));
+            } else {
+                out.add(new ItemHolding(q.targetId(), acc[0], acc[1], acc[2], acc[3]));
+            }
+        }
+        return out;
     }
 
     private static List<ItemFlow> toItemFlows(List<CatalogQuote> catalog, Map<String, long[]> sums) {

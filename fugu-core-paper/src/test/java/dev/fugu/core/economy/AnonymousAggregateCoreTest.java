@@ -77,15 +77,21 @@ final class AnonymousAggregateCoreTest {
             assertTrue(snap.sinkVolumeMinor() >= 200L, "burn=" + snap.sinkVolumeMinor());
             assertTrue(snap.catalog().size() >= 20);
             assertTrue(snap.toJson().contains("\"catalog\":["));
-            assertEquals(3, snap.schemaVersion());
+            assertEquals(4, snap.schemaVersion());
             assertEquals(AnonymousAggregateSnapshot.SCHEMA_VERSION, snap.schemaVersion());
             assertEquals(snap.catalog().size(), snap.itemFlows().size());
+            assertEquals(snap.catalog().size(), snap.itemHoldings().size());
             assertTrue(snap.itemFlows().stream().allMatch(f -> f.trades() == 0));
+            assertTrue(
+                    snap.itemHoldings()
+                            .stream()
+                            .allMatch(h -> h.players() == 0 && h.bags() == 0 && h.containers() == 0 && h.holders() == 0));
             String json = snap.toJson();
-            assertTrue(json.contains("\"schemaVersion\":3"));
+            assertTrue(json.contains("\"schemaVersion\":4"));
             assertTrue(json.indexOf("\"catalog\":") < json.indexOf("\"holdVolumeByReason\":"));
             assertTrue(json.indexOf("\"holdVolumeByReason\":") < json.indexOf("\"operationCountByStatus\":"));
             assertTrue(json.indexOf("\"operationCountByStatus\":") < json.indexOf("\"itemFlows\":"));
+            assertTrue(json.indexOf("\"itemFlows\":") < json.indexOf("\"itemHoldings\":"));
         }
     }
 

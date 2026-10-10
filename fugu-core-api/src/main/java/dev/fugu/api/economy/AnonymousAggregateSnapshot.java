@@ -23,14 +23,17 @@ public record AnonymousAggregateSnapshot(
         List<CatalogQuote> catalog,
         Map<String, Long> holdVolumeByReason,
         Map<String, Integer> operationCountByStatus,
-        List<ItemFlow> itemFlows) {
+        List<ItemFlow> itemFlows,
+        List<ItemHolding> itemHoldings) {
 
-    public static final int SCHEMA_VERSION = 3;
+    public static final int SCHEMA_VERSION = 4;
 
     public record CatalogQuote(String targetId, double price, long version) {}
 
     public record ItemFlow(
             String id, long buyQty, long sellQty, long buyMinor, long sellMinor, long trades) {}
+
+    public record ItemHolding(String id, long players, long bags, long containers, long holders) {}
 
     public String toJson() {
         StringBuilder sb = new StringBuilder(2048);
@@ -102,6 +105,26 @@ public record AnonymousAggregateSnapshot(
                         .append(f.sellMinor())
                         .append(",\"trades\":")
                         .append(f.trades())
+                        .append('}');
+            }
+        }
+        sb.append("],\"itemHoldings\":[");
+        if (itemHoldings != null) {
+            for (int i = 0; i < itemHoldings.size(); i++) {
+                ItemHolding h = itemHoldings.get(i);
+                if (i > 0) {
+                    sb.append(',');
+                }
+                sb.append("{\"id\":\"")
+                        .append(esc(h.id()))
+                        .append("\",\"players\":")
+                        .append(h.players())
+                        .append(",\"bags\":")
+                        .append(h.bags())
+                        .append(",\"containers\":")
+                        .append(h.containers())
+                        .append(",\"holders\":")
+                        .append(h.holders())
                         .append('}');
             }
         }

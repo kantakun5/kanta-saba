@@ -55,7 +55,7 @@ class MigrationV2UpgradeTest {
                     ResultSet rs =
                             st.executeQuery("SELECT MAX(version) FROM schema_history")) {
                 assertTrue(rs.next());
-                assertEquals(9, rs.getInt(1));
+                assertEquals(10, rs.getInt(1));
             }
             try (Statement st = core.engine().connection().createStatement();
                     ResultSet rs =
@@ -79,6 +79,12 @@ class MigrationV2UpgradeTest {
                     ResultSet rs =
                             st.executeQuery(
                                     "SELECT name FROM sqlite_master WHERE type='table' AND name='online_bonus_state'")) {
+                assertTrue(rs.next());
+            }
+            try (Statement st = core.engine().connection().createStatement();
+                    ResultSet rs =
+                            st.executeQuery(
+                                    "SELECT name FROM sqlite_master WHERE type='table' AND name='item_holdings'")) {
                 assertTrue(rs.next());
             }
 

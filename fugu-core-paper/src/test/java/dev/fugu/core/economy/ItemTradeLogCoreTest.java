@@ -77,7 +77,7 @@ final class ItemTradeLogCoreTest {
                                             return rs.getInt(1);
                                         }
                                     });
-            assertEquals(9, version);
+            assertEquals(10, version);
             int indexes =
                     core.engine()
                             .submitAndJoin(
@@ -210,7 +210,8 @@ final class ItemTradeLogCoreTest {
             assertEquals("sign_shop sell 2 80", stored);
 
             String json = snap.toJson();
-            assertTrue(json.startsWith("{\"schemaVersion\":3,"));
+            assertTrue(json.startsWith("{\"schemaVersion\":4,"));
+            assertTrue(json.indexOf("\"itemFlows\":") < json.indexOf("\"itemHoldings\":"));
             assertTrue(json.contains("\"playerCount\":"));
             assertTrue(json.contains("\"totalSupplyMinor\":"));
             assertTrue(json.contains("\"gini\":"));

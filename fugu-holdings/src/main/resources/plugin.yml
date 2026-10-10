@@ -1,0 +1,18 @@
+name: FuguHoldings
+version: "${version}"
+main: dev.fugu.holdings.FuguHoldingsPlugin
+description: Player and container item holdings for the economy oracle
+api-version: "1.21"
+authors:
+  - Fugu
+softdepend:
+  - FuguCore
+commands:
+  fuguholdings:
+    description: Count holdings now, or show the sweep queue
+    usage: /fuguholdings <scan|status>
+    permission: fugu.holdings.admin
+    permission-message: 権限がありません
+permissions:
+  fugu.holdings.admin:
+    default: op

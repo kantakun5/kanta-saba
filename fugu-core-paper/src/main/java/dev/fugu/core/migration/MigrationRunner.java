@@ -22,7 +22,8 @@ public final class MigrationRunner {
                     new Migration(6, "V6__online_bonus", "/db/migration/V6__online_bonus.sql"),
                     new Migration(7, "V7__daily_challenge", "/db/migration/V7__daily_challenge.sql"),
                     new Migration(8, "V8__server_day", "/db/migration/V8__server_day.sql"),
-                    new Migration(9, "V9__item_trade_log", "/db/migration/V9__item_trade_log.sql"));
+                    new Migration(9, "V9__item_trade_log", "/db/migration/V9__item_trade_log.sql"),
+                    new Migration(10, "V10__item_holdings", "/db/migration/V10__item_holdings.sql"));
 
     private MigrationRunner() {}
 

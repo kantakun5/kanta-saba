@@ -260,15 +260,14 @@ public final class EconomyProposalWorkerMain {
         JevClient jev = new JevClient(jevKey, jevBase, jevModel);
         try {
             Map<String, JevAssembly.ScoreAnswer> answers = jev.evaluateOnce(aggregate.trim(), prices);
-            String questionShape = JevClient.hasItemFlowArray(aggregate) ? "v3" : "v2";
             String text =
-                    diagnosisJson(
+                    diagnosisReport(
                             jev.model(),
                             jev.lastInputTokens(),
                             jev.lastOutputTokens(),
                             aggregateSource,
-                            questionShape,
                             jev.httpCalls(),
+                            aggregate,
                             JevAssembly.classify(catalog, answers));
             if (text.contains(jevKey)) {
                 throw new IllegalStateException("refusing to write diagnosis that contains the API key");
@@ -311,6 +310,29 @@ public final class EconomyProposalWorkerMain {
         return prices;
     }
 
+    /**
+     * Diagnose file for one aggregate. {@code questionShape} is {@code v4} when {@code itemHoldings}
+     * is an array, and each item then carries that item's holding counts (missing ids are zero).
+     */
+    static String diagnosisReport(
+            String model,
+            long inputTokens,
+            long outputTokens,
+            String aggregateSource,
+            int httpCalls,
+            String aggregate,
+            List<JevAssembly.Diagnosis> items) {
+        return diagnosisJson(
+                model,
+                inputTokens,
+                outputTokens,
+                aggregateSource,
+                JevClient.questionShape(aggregate),
+                httpCalls,
+                items,
+                JevClient.readItemHoldings(aggregate));
+    }
+
     static String diagnosisJson(
             String model,
             long inputTokens,
@@ -319,6 +341,26 @@ public final class EconomyProposalWorkerMain {
             String questionShape,
             int httpCalls,
             List<JevAssembly.Diagnosis> items) {
+        return diagnosisJson(
+                model,
+                inputTokens,
+                outputTokens,
+                aggregateSource,
+                questionShape,
+                httpCalls,
+                items,
+                null);
+    }
+
+    static String diagnosisJson(
+            String model,
+            long inputTokens,
+            long outputTokens,
+            String aggregateSource,
+            String questionShape,
+            int httpCalls,
+            List<JevAssembly.Diagnosis> items,
+            Map<String, JevClient.ItemHolding> holdings) {
         int small = 0;
         int low = 0;
         int kept = 0;
@@ -374,7 +416,16 @@ public final class EconomyProposalWorkerMain {
                 }
                 sb.append("], \"confidence\": ").append(num(row.confidence()));
                 sb.append(", \"percent\": ").append(num(row.percent()));
-                sb.append(", \"hold\": \"").append(esc(row.hold())).append("\"}");
+                sb.append(", \"hold\": \"").append(esc(row.hold())).append('"');
+                if (holdings != null) {
+                    JevClient.ItemHolding held =
+                            holdings.getOrDefault(row.id(), JevClient.ItemHolding.ZERO);
+                    sb.append(", \"held_by_players\": ").append(held.players());
+                    sb.append(", \"held_in_bags\": ").append(held.bags());
+                    sb.append(", \"held_in_containers\": ").append(held.containers());
+                    sb.append(", \"holders\": ").append(held.holders());
+                }
+                sb.append('}');
             }
         }
         sb.append("\n  ]\n}\n");

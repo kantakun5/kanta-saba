@@ -25,6 +25,10 @@ public final class FuguBagsPlugin extends JavaPlugin {
             getCommand("bag").setExecutor(cmd);
             getCommand("bag").setTabCompleter(cmd);
         }
+        try {
+            new BagHoldingsReporter(this, store).start();
+        } catch (LinkageError ignored) {
+        }
         getLogger()
                 .info(
                         "FuguBags enabled (D-036) rarities="
