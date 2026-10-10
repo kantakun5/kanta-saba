@@ -1,6 +1,6 @@
 # T — エージェントが回す検証ライブテスト
 
-状態: **計画**（2026-10-10）  
+状態: **CLOSED**（2026-10-10）  
 実装は **このファイルを渡した別チャット / サブエージェント** で行う。  
 進捗正本: [STATUS.md](../STATUS.md)
 
@@ -89,14 +89,14 @@ SHA が合わなければ **止まって報告**（Hangar 版は別ハッシュ�
 
 ## 完了条件
 
-- [ ] `live-test.ps1 -Scenario smoke` が終了コード 0、evidence JSON が残る
-- [ ] 実行後 `server.properties` が実行前とバイト一致、`plugins\` に Via jar が無い、`ops.json` が実行前と一致
-- [ ] 本番パスを Target にすると即エラー
-- [ ] 検証 Paper が起動中だと中止（止めない）
-- [ ] 途中で kill した次の実行で、先に復元される
-- [ ] Via jar の SHA-256 が上表と一致し、lock に TEST_ONLY で記録
-- [ ] `docs/ops/LIVE-TEST.md` があり、計画書 CLOSED、STATUS 一致
-- [ ] 本番未変更。プレイヤー DB 未コピー
+- [x] `live-test.ps1 -Scenario smoke` が終了コード 0、evidence JSON が残る
+- [x] 実行後 `server.properties` が実行前とバイト一致、`plugins\` に Via jar が無い、`ops.json` が実行前と一致
+- [x] 本番パスを Target にすると即エラー
+- [x] 検証 Paper が起動中だと中止（止めない）
+- [x] 途中で kill した次の実行で、先に復元される
+- [x] Via jar の SHA-256 が上表と一致し、lock に TEST_ONLY で記録
+- [x] `docs/ops/LIVE-TEST.md` があり、計画書 CLOSED、STATUS 一致
+- [x] 本番未変更。プレイヤー DB 未コピー
 
 ## 実装チャットへの依頼文
 
@@ -107,3 +107,16 @@ docs/batches/T-LIVE-HARNESS.md に従って、検証サーバー用のライブ�
 server.properties は退避してバイト一致で戻す。Via jar は SHA-256 を照合する。ボットが参加できない・SHA が合わない・検証が起動中、のどれかなら止まって報告。
 終わったら smoke を 2 回 PASS させ、docs/ops/LIVE-TEST.md を書き、計画書を CLOSED、STATUS を更新して。
 ```
+
+## 実施（2026-10-10）
+
+smoke を 2 回連続で PASS（終了コード 0）。途中でハーネスを kill した次の実行は `RESTORE previous live-test before continuing` のあと PASS。手順は [ops/LIVE-TEST.md](../ops/LIVE-TEST.md)。
+
+`server.properties` SHA-256 は実行前後とも `c7f2f0ac16c18c370256c26538e777d25782d533ea91a32e8dd752b15512ca27`。`ops.json` は `b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a`。Via jar は実行後に無い。
+
+計画からの補足:
+
+- 本番拒否は復元より前。本番パスではファイルを開かない
+- `Done (` は今回の起動で増えたログだけを見る（古い `latest.log` に同じ文字列がある）
+- ポートの LISTEN 判定は netstat と、127.0.0.1 への bind 試行
+- `ops.json` は RCON `deop` に加え、実行前のバイトで戻す（Paper が書き直しても一致させる）

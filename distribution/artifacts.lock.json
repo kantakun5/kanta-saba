@@ -180,6 +180,26 @@
       "license": "Apache-2.0",
       "bomParticipation": "REQUIRED_SERVER",
       "notes": "Used by FuguCore; hash from Gradle cache jar."
+    },
+    {
+      "id": "viaversion",
+      "version": "5.12.1",
+      "source": "https://github.com/ViaVersion/ViaVersion/releases/download/5.12.1/ViaVersion-5.12.1.jar",
+      "sha256": "b8033807e7182c35003a45962352dd642c1e91880ca281da3a43cb6f481a95a2",
+      "license": "GPL-3.0",
+      "bomParticipation": "TEST_ONLY",
+      "localPath": "distribution/artifacts/ViaVersion-5.12.1.jar",
+      "notes": "Live-test only (T-LIVE-HARNESS). GitHub release 2026-10-08 so mineflayer 26.1 can join verify Paper 26.2. Not staged. Not a production BOM pin. Hangar builds are a different hash."
+    },
+    {
+      "id": "viabackwards",
+      "version": "5.12.1",
+      "source": "https://github.com/ViaVersion/ViaBackwards/releases/download/5.12.1/ViaBackwards-5.12.1.jar",
+      "sha256": "29d94d3a26c85c8a327574b2322db4078992ae457f0173325431a12aac384911",
+      "license": "GPL-3.0",
+      "bomParticipation": "TEST_ONLY",
+      "localPath": "distribution/artifacts/ViaBackwards-5.12.1.jar",
+      "notes": "Live-test only (T-LIVE-HARNESS). GitHub release 2026-10-08. Not staged. Not a production BOM pin. Hangar builds are a different hash."
     }
   ]
 }

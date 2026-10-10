@@ -1,6 +1,6 @@
 # Fugu 実装ステータス（正本）
 
-更新: 2026-09-07  
+更新: 2026-10-10  
 対象ランタイム: 本番 `C:\Users\12100f\Desktop\26.2 - コピー` / 検証 `C:\Users\12100f\Desktop\26.2`（Paper 26.2-87）
 
 このファイルが **「いま何が終わっていて、次は何か」** の唯一の正本。  
@@ -25,14 +25,16 @@ S5〜S10 ゲートは [progress/S5-S10-IMPLEMENTATION.md](progress/S5-S10-IMPLEM
 | **村人** | Oracle 購読 + ぶつぶつ（D-049） | **LIVE PASS（2026-08-09）** → [ops/VILLAGER-SMOKE.md](ops/VILLAGER-SMOKE.md) |
 | **8/10 以降の積み上げ** | `/menu`・職スキル・チケ・Enchant・イカれモブ・`/shop`・バッグ・ハント・スロット | **コードはある。** バッグとハントは本番可（`min-players=1`）。詳細は下の「積み上げ」節 |
 
-## いまここ（2026-09-07）
+## いまここ（2026-10-10）
 
 S0〜S10 の縦スライスは閉じた。フル D-022 は後回しのまま。8/10 以降は体験を先に積んだ。  
 地図: [progress/ROUTE-VS-NOW.md](progress/ROUTE-VS-NOW.md)。
 
 **I-050 AH 製品 spike:** [B-055-AUCTION-SPIKE.md](batches/B-055-AUCTION-SPIKE.md) **CLOSED Fallback（2026-09-07）** — AuctionHousePlugin 1.5.1 不採用。自作 `fugu-auction` は次バッチ。本番未載せ。手順 [ops/S-AUCTION-SPIKE.md](ops/S-AUCTION-SPIKE.md)。
 
-**いまの実装バッチ:** [T-LIVE-HARNESS.md](batches/T-LIVE-HARNESS.md)（2026-10-10）— エージェントが検証を起動し、mineflayer ボットで代わりにテストする基盤。次は T-HUNT-VERIFY（ハント未確認分を自動で潰す）→ [B-056-AUCTION.md](batches/B-056-AUCTION.md)。
+**T-LIVE-HARNESS:** [T-LIVE-HARNESS.md](batches/T-LIVE-HARNESS.md) **CLOSED（2026-10-10）** — 検証をエージェントが起動し、mineflayer ボットで smoke する基盤。手順 [ops/LIVE-TEST.md](ops/LIVE-TEST.md)。smoke 2 連続 PASS。本番は未変更。
+
+**いまの実装バッチ:** 次は T-HUNT-VERIFY（ハント未確認分をこの基盤で潰す）→ [B-056-AUCTION.md](batches/B-056-AUCTION.md)。
 
 進め方（2026-10-10〜）: 計画と判定は親エージェント、実装は Grok 4.7、読み取り・雑用は Composer 2.5 のサブエージェント。テストは人ではなくエージェントが回す。見た目（アニメ・T ポーズ・パーティクル）だけ人の目視が残る。
 

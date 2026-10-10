@@ -1,0 +1,16 @@
+{
+  "name": "fugu-live-test",
+  "private": true,
+  "type": "module",
+  "description": "Verify-server live tests. mineflayer bots join Paper 26.2 through Via as 26.1. Not for production.",
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "mineflayer": "4.39.0",
+    "minecraft-protocol": "1.68.0"
+  },
+  "overrides": {
+    "minecraft-protocol": "1.68.0"
+  }
+}
