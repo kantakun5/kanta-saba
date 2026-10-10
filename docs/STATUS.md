@@ -32,7 +32,9 @@ S0〜S10 の縦スライスは閉じた。フル D-022 は後回しのまま。8
 
 **I-050 AH 製品 spike:** [B-055-AUCTION-SPIKE.md](batches/B-055-AUCTION-SPIKE.md) **CLOSED Fallback（2026-09-07）** — AuctionHousePlugin 1.5.1 不採用。自作 `fugu-auction` は次バッチ。本番未載せ。手順 [ops/S-AUCTION-SPIKE.md](ops/S-AUCTION-SPIKE.md)。
 
-**いまの実装バッチ:** なし。次の地図項目はルート直下の隔離（MAP §4.6）。計画書を書いてから入る。
+**いまの実装バッチ:** [T-LIVE-HARNESS.md](batches/T-LIVE-HARNESS.md)（2026-10-10）— エージェントが検証を起動し、mineflayer ボットで代わりにテストする基盤。次は T-HUNT-VERIFY（ハント未確認分を自動で潰す）→ [B-056-AUCTION.md](batches/B-056-AUCTION.md)。
+
+進め方（2026-10-10〜）: 計画と判定は親エージェント、実装は Grok 4.7、読み取り・雑用は Composer 2.5 のサブエージェント。テストは人ではなくエージェントが回す。見た目（アニメ・T ポーズ・パーティクル）だけ人の目視が残る。
 
 **SITE-KNT5-AUTH-SHAPE:** [SITE-KNT5-AUTH-SHAPE.md](batches/SITE-KNT5-AUTH-SHAPE.md) **CLOSED（2026-09-07）** — 署名セッション、httponly、`/api/users/me`。クエリ `discord_id` を信じない。
 

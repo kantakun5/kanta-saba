@@ -8,7 +8,7 @@ Minecraft Java Edition 26.2 / Paper + Fabric Companion monorepo.
 
 S0〜S10 の **縦スライス**は閉じた。フル D-022（Companion 必須・dual approval・完全 FSM）は後回し。  
 いまの位置: [docs/progress/ROUTE-VS-NOW.md](docs/progress/ROUTE-VS-NOW.md)。次の作業: [docs/STATUS.md](docs/STATUS.md)。  
-進行中の計画: [docs/batches/B-055-AUCTION-SPIKE.md](docs/batches/B-055-AUCTION-SPIKE.md)。  
+進行中の計画: [docs/batches/T-LIVE-HARNESS.md](docs/batches/T-LIVE-HARNESS.md)。  
 書類の置き場・鮮度ルールは [docs/README.md](docs/README.md)。
 
 | 層 | 場所 |

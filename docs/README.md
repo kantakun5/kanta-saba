@@ -7,7 +7,7 @@
 
 1. **[STATUS.md](STATUS.md)** — いまの完了範囲と次アクション（毎日ここ）
 2. **[progress/ROUTE-VS-NOW.md](progress/ROUTE-VS-NOW.md)** — 元の実装ルートと、いまの位置
-3. **作業計画** — [batches/](batches/README.md)。いまは [B-055-AUCTION-SPIKE.md](batches/B-055-AUCTION-SPIKE.md)
+3. **作業計画** — [batches/](batches/README.md)。いまは [T-LIVE-HARNESS.md](batches/T-LIVE-HARNESS.md)（次 T-HUNT-VERIFY → [B-056-AUCTION.md](batches/B-056-AUCTION.md)）
 4. **[progress/S5-S10-IMPLEMENTATION.md](progress/S5-S10-IMPLEMENTATION.md)** — S5〜S10 **ゲート**（閉じた後の積み上げは STATUS）
 5. **[ROADMAP-S4-S10.md](ROADMAP-S4-S10.md)** — S4 以降ゲート定義
 6. バッチ記録は下の progress / ops（過去分は原則追記のみ）
