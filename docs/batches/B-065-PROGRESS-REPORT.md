@@ -31,13 +31,13 @@
 |------|------|
 | 置き場所 | `distribution/progress-report/`（Node 24 の ESM。npm の依存は足さない。`fetch` / `FormData` / `Blob` は標準のもの）。入口は `distribution/scripts/progress-report.ps1` |
 | 秘密 | リポジトリ直下の `secrets/progress-report/`（`.gitignore` の `secrets/` で除外済み）に `kimi-api-key.txt`、`discord-webhook-friends.url`、`discord-webhook-dev.url`。環境変数 `KIMI_API_KEY` / `FUGU_WEBHOOK_FRIENDS` / `FUGU_WEBHOOK_DEV` があればそちらを優先。**中身はログ・下書き・記録に一切出さない** |
-| Kimi | OpenAI 互換 `POST https://api.moonshot.ai/v1/chat/completions`。既定モデル `kimi-k2.7-code`（B-058 で消す前に動いていたもの）。`-Model` / `-KimiBase` で変えられる。タイムアウト 60 秒、1 回だけ再試行 |
+| Kimi | OpenAI 互換 `POST https://api.moonshot.ai/v1/chat/completions`。既定モデル `kimi-k2.7-code`（B-058 で消す前に動いていたもの）。`-Model` / `-KimiBase` で変えられる。タイムアウト **120 秒**（60 秒では B-062 で 2 回とも切れたため 2026-10-10 に変更）、1 回だけ再試行 |
 | 文の作り方 | 友達向けと開発ログ向けで **別々に 1 回ずつ** 呼ぶ。システムプロンプトは `distribution/progress-report/prompts/friends.md` と `dev.md`。ユーザーメッセージは下の「材料」の JSON |
 | 材料 | `{audience, batch:{id,title,status,goal,result}, commits:[{sha,subject}], runs:[{scenario,pass,steps:[{name,pass,detail}],shots:[name]}]}`。**友達向けには `commits` と `steps[].detail` を渡さない**（内部の言葉が多いため） |
-| 計画書の読み方 | `docs/batches/<Batch>-*.md` の 1 行目を題、`状態:` 行を状態、`## ゴール` 節を goal、`## 結果` で始まる節（`## 結果（2026-10-10）` など。無ければ空）を result |
+| 計画書の読み方 | `docs/batches/<Batch>-*.md` の 1 行目を題（先頭の `# B — ` のような層の印は外す）、`状態:` 行を状態、`## ゴール` 節を goal、`## 結果` で始まる節（`## 結果（2026-10-10）` など。無ければ空）を result |
 | コミット | 既定は `git log --grep=<Batch>` の件名（最大 20）。`-Since <sha>` を渡したらその範囲 |
 | ライブの選び方 | `-Scenario` ごとに、`live-test/` で一番新しい `pass: true` の JSON とその `-shots/`。`-Run <json のパス>` で直接指定もできる。何度でも指定可 |
-| 漏れ止め（友達向け） | 投稿前に禁止パターンを検査: `B-\d{3}`、`fugu-[a-z]`、ドライブ付きパス、`https?://`、拡張子（`.java` `.mjs` `.ps1` `.md` `.yml` `.json`）、`jev` `typesafe` `kimi` `moonshot`（大文字小文字無視）、op 名（kanntakun05, poterian0818, kantatest, sato, ttmhs417）、`fugubot`、`token` `api key`。当たったら理由を添えて 1 回だけ書き直させ、まだ当たれば **友達向けは投稿しない**（開発ログに「友達向けは止めた: 理由」と書く） |
+| 漏れ止め（友達向け） | 投稿前に禁止パターンを検査: `B-\d{3}`、`fugu-[a-z]`、ドライブ付きパス、`https?://`、拡張子（`.java` `.mjs` `.ps1` `.md` `.yml` `.json`）、`jev` `typesafe` `kimi` `moonshot`（大文字小文字無視）、op 名（kanntakun05, poterian0818, kantatest, sato, ttmhs417）、`fugubot`（`fugubot1` など後ろに続いても当てる）、`token` `api key`。当たったら理由を添えて 1 回だけ書き直させ、まだ当たれば **友達向けは投稿しない**（開発ログに「友達向けは止めた: 理由」と書く） |
 | 漏れ止め（両方） | キーと Webhook URL の文字列そのもの、`sk-` で始まる長い文字列が文に入っていたら、そのチャンネルには投稿しない |
 | Discord | `payload_json` に `content`（2000 文字以内。超えたら段落で分けて複数投稿し、添付は最初の投稿）、`username: "Fugu 進捗"`、`allowed_mentions: {"parse": []}`（@everyone を鳴らさない）。添付は `files[0..]`、1 投稿 10 枚まで。`?wait=true` で投稿 ID を受け取る |
 | スクショの選び方 | 開発ログは選んだ run の順・番号順に最大 10 枚。友達は最大 4 枚（既定は各 run の先頭から順に。`-FriendsShots 1,3` のように番号で選べる） |
@@ -66,11 +66,19 @@ B-063 / B-064（`fugu-potions`、Companion、ステージスクリプト）と�
 
 ## 完了条件
 
-- [ ] `node --test` が通る
-- [ ] `-DryRun` で 2 種類の下書きと添付の予定が記録され、秘密が記録に無い
-- [ ] 友達向けの下書きに禁止パターンが無い（当たった場合は書き直しか止める動きが記録にある）
-- [ ] 本投稿で 2 チャンネルに文とスクショが届き、@everyone が鳴らない
-- [ ] 本番未変更
+- [x] `node --test` が通る
+- [x] `-DryRun` で 2 種類の下書きと添付の予定が記録され、秘密が記録に無い
+- [x] 友達向けの下書きに禁止パターンが無い（当たった場合は書き直しか止める動きが記録にある）
+- [ ] 本投稿で 2 チャンネルに文とスクショが届き、@everyone が鳴らない（開発ログは済み。友達向けは Webhook 待ち）
+- [x] 本番未変更
+
+## 途中経過（2026-10-10）
+
+- R1（Grok）: `distribution/progress-report/`（`report.mjs` ほか 6 モジュール）と `distribution/scripts/progress-report.ps1`。単体テスト 34 件 PASS
+- R2（Haiku）: `prompts/friends.md` と `dev.md`
+- 親の手直し: 題の先頭の `B — ` を外す（開発ログで「B-060 B — …」と二重になっていた）、`fugubot1` も漏れ止めに当てる、Kimi のタイムアウトを 120 秒に
+- DryRun: B-062 は Kimi が 60 秒で 2 回切れて機械的な文に（直す前）。B-060 は友達向けの最初の下書きに `Jev` が入り、1 回の書き直しで消えた。B-063 は 2 種類とも Kimi の文で、スクショ 2 枚ずつ（Kimi 2 回で約 2 分）
+- 本投稿: B-063 を開発ログだけに投稿（`20261010-234105-B-063.json`、スクショ 2 枚、1 メッセージ）。`secrets/progress-report/discord-webhook-friends.url` が空なので友達向けはまだ
 
 ## 実装チャットへの依頼文
 
