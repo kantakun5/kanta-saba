@@ -1,0 +1,8 @@
+name: FuguSoundboard
+version: "${version}"
+main: dev.fugu.soundboard.FuguSoundboardPlugin
+bootstrapper: dev.fugu.soundboard.FuguSoundboardBootstrap
+description: Goat horn soundboard
+api-version: "1.21"
+authors:
+  - Fugu

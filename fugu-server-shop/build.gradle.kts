@@ -9,6 +9,7 @@ dependencies {
     compileOnly(project(":fugu-core-api"))
     compileOnly(project(":fugu-bags"))
     compileOnly(project(":fugu-gacha"))
+    compileOnly(project(":fugu-potions"))
     compileOnly(libs.paper.api)
 
     testImplementation(project(":fugu-contracts"))

@@ -27,6 +27,8 @@ public final class TradeSession {
     private Phase phase = Phase.OFFERING;
     private String leftHoldOp;
     private String rightHoldOp;
+    private boolean leftTaxFallback;
+    private boolean rightTaxFallback;
     private final List<ItemStack> deliverLeft = new ArrayList<>();
     private final List<ItemStack> deliverRight = new ArrayList<>();
     private final long createdAtMs = System.currentTimeMillis();
@@ -90,6 +92,19 @@ public final class TradeSession {
 
     public synchronized void setPhase(Phase phase) {
         this.phase = phase;
+    }
+
+    /** Treasury share for this side already failed and must be burned, not paid again. */
+    public synchronized boolean taxFallback(String side) {
+        return "right".equals(side) ? rightTaxFallback : leftTaxFallback;
+    }
+
+    public synchronized void setTaxFallback(String side, boolean pending) {
+        if ("right".equals(side)) {
+            rightTaxFallback = pending;
+        } else {
+            leftTaxFallback = pending;
+        }
     }
 
     public synchronized boolean offering() {

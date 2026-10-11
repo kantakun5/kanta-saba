@@ -25,10 +25,32 @@ final class AuctionEconomy {
 
     private final JavaPlugin plugin;
     private final CurrencyId currencyId;
+    private final int treasurySharePercent;
+    private final UUID treasuryId;
 
     AuctionEconomy(JavaPlugin plugin, String currencyName) {
         this.plugin = plugin;
         this.currencyId = new CurrencyId(currencyName == null || currencyName.isBlank() ? "fugu_coin" : currencyName);
+        this.treasurySharePercent =
+                TaxSplit.clampPercent(
+                        plugin.getConfig()
+                                .getInt("treasury-share-percent", TaxSplit.DEFAULT_TREASURY_SHARE_PERCENT));
+        this.treasuryId = treasuryUuid(plugin);
+    }
+
+    int treasurySharePercent() {
+        return treasurySharePercent;
+    }
+
+    private static UUID treasuryUuid(JavaPlugin plugin) {
+        String raw =
+                plugin.getConfig().getString("treasury-player-uuid", TaxSplit.DEFAULT_TREASURY_UUID);
+        try {
+            return UUID.fromString(raw == null ? TaxSplit.DEFAULT_TREASURY_UUID : raw.trim());
+        } catch (IllegalArgumentException ex) {
+            plugin.getLogger().warning("bad treasury-player-uuid; using default");
+            return UUID.fromString(TaxSplit.DEFAULT_TREASURY_UUID);
+        }
     }
 
     Optional<CurrencyService> currency() {
@@ -101,6 +123,104 @@ final class AuctionEconomy {
                                 Money.ofMinor(currencyId, minor),
                                 ctx,
                                 REASON));
+    }
+
+    /**
+     * After the tax hold is released: burn share via {@link #sink}, treasury share via hold+capture
+     * to the treasury player. Treasury failure burns that share when the hold did not keep it.
+     */
+    CompletableFuture<TaxSplit.RouteResult> collectTax(
+            UUID lotId, UUID payer, long tax, ControlContext ctx, TaxSplit.FallbackMark mark) {
+        Optional<CurrencyService> currency = currency();
+        if (currency.isEmpty() || ctx == null || payer == null) {
+            return CompletableFuture.completedFuture(TaxSplit.RouteResult.failed());
+        }
+        long treasuryShare = AuctionLogic.treasuryMinor(tax, treasurySharePercent);
+        return TaxSplit.route(
+                        tax,
+                        treasurySharePercent,
+                        minor -> payTreasury(currency.get(), lotId, "treasury", payer, minor, ctx),
+                        (step, minor) ->
+                                sink(lotId, "sink-" + step, payer, minor, ctx)
+                                        .handle((res, err) -> err == null && ok(res)),
+                        mark)
+                .thenApply(
+                        result -> {
+                            if (result.treasuryFellBack()) {
+                                if (result.treasuryStuck()) {
+                                    plugin.getLogger()
+                                            .warning(
+                                                    "auction treasury leg failed; share left in escrow minor="
+                                                            + treasuryShare
+                                                            + " lot="
+                                                            + lotId);
+                                } else if (result.ok()) {
+                                    plugin.getLogger()
+                                            .warning(
+                                                    "auction treasury leg failed; burning minor="
+                                                            + treasuryShare
+                                                            + " lot="
+                                                            + lotId);
+                                } else {
+                                    plugin.getLogger()
+                                            .warning(
+                                                    "auction treasury fallback burn failed minor="
+                                                            + treasuryShare
+                                                            + " lot="
+                                                            + lotId);
+                                }
+                            }
+                            return result;
+                        });
+    }
+
+    private CompletableFuture<TaxSplit.TreasuryAttempt> payTreasury(
+            CurrencyService currency, UUID lotId, String step, UUID payer, long minor, ControlContext ctx) {
+        if (minor <= 0 || payer.equals(treasuryId)) {
+            return CompletableFuture.completedFuture(TaxSplit.TreasuryAttempt.FAILED_SAFE);
+        }
+        String holdKey = AuctionLogic.idempotencyKey(lotId, step + "-hold");
+        String capKey = AuctionLogic.idempotencyKey(lotId, step + "-cap");
+        String relKey = AuctionLogic.idempotencyKey(lotId, step + "-rel");
+        return currency
+                .holdFundsAsync(
+                        new CurrencyService.HoldRequest(
+                                new IdempotencyKey(holdKey),
+                                new PlayerId(payer.toString()),
+                                new PlayerId(treasuryId.toString()),
+                                Money.ofMinor(currencyId, minor),
+                                ctx,
+                                REASON,
+                                Optional.empty()))
+                .handle((hold, err) -> err == null && ok(hold) ? hold.operationId().orElse(null) : null)
+                .thenCompose(
+                        op -> {
+                            if (op == null) {
+                                return CompletableFuture.completedFuture(TaxSplit.TreasuryAttempt.FAILED_SAFE);
+                            }
+                            return currency
+                                    .captureHoldAsync(
+                                            new CurrencyService.CaptureRequest(
+                                                    new IdempotencyKey(capKey), op, ctx))
+                                    .handle((cap, err) -> err == null && ok(cap))
+                                    .thenCompose(
+                                            captured -> {
+                                                if (Boolean.TRUE.equals(captured)) {
+                                                    return CompletableFuture.completedFuture(
+                                                            TaxSplit.TreasuryAttempt.PAID);
+                                                }
+                                                return currency
+                                                        .releaseHoldAsync(
+                                                                new CurrencyService.ReleaseRequest(
+                                                                        new IdempotencyKey(relKey), op, ctx))
+                                                        .handle(
+                                                                (rel, err) ->
+                                                                        err == null && ok(rel)
+                                                                                ? TaxSplit.TreasuryAttempt.FAILED_SAFE
+                                                                                : TaxSplit.TreasuryAttempt
+                                                                                        .FAILED_HELD);
+                                            });
+                        });
     }
 
     Optional<Long> balanceMinor(UUID playerId) {

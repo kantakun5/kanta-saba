@@ -13,11 +13,13 @@ import dev.fugu.core.control.ControlPlane;
 import dev.fugu.api.economy.AnonymousAggregateService;
 import dev.fugu.api.economy.ItemHoldingsService;
 import dev.fugu.api.economy.ItemTradeLogService;
+import dev.fugu.api.economy.JobsDailyIncomeService;
 import dev.fugu.api.economy.PriceOracleService;
 import dev.fugu.core.currency.CurrencyCore;
 import dev.fugu.core.economy.AnonymousAggregateCore;
 import dev.fugu.core.economy.ItemHoldingsCore;
 import dev.fugu.core.economy.ItemTradeLogCore;
+import dev.fugu.core.economy.JobsDailyIncomeCore;
 import dev.fugu.core.economy.PriceOracleCore;
 import dev.fugu.core.db.SingleWriterSqliteEngine;
 import dev.fugu.core.delivery.DeliveryCore;
@@ -43,6 +45,7 @@ public final class FuguCore implements AutoCloseable {
     private final PriceOracleCore priceOracleCore;
     private final ItemTradeLogCore itemTradeLogCore;
     private final ItemHoldingsCore itemHoldingsCore;
+    private final JobsDailyIncomeCore jobsDailyIncome;
     private final EntitlementCore entitlementCore;
     private final DeliveryCore deliveryCore;
     private final OperationCoordinator operationCoordinator;
@@ -65,6 +68,7 @@ public final class FuguCore implements AutoCloseable {
         this.priceOracleCore = new PriceOracleCore(engine);
         this.itemTradeLogCore = new ItemTradeLogCore(engine);
         this.itemHoldingsCore = new ItemHoldingsCore(engine);
+        this.jobsDailyIncome = new JobsDailyIncomeCore(engine);
         this.entitlementCore = new EntitlementCore(engine, controlPlane);
         this.deliveryCore = new DeliveryCore(engine, admissionGate);
         this.operationCoordinator =
@@ -148,6 +152,10 @@ public final class FuguCore implements AutoCloseable {
 
     public ItemHoldingsService itemHoldings() {
         return itemHoldingsCore;
+    }
+
+    public JobsDailyIncomeService jobsDailyIncome() {
+        return jobsDailyIncome;
     }
 
     public EntitlementService entitlements() {

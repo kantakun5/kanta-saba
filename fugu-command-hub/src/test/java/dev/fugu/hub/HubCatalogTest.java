@@ -42,11 +42,20 @@ class HubCatalogTest {
                     "rtp",
                     "blackjack",
                     "trade",
-                    "auction"
+                    "auction",
+                    "tax"
                 }) {
             assertTrue(commands.contains(need), "missing " + need);
         }
-        assertEquals(33, HubCatalog.entries().size());
+        assertEquals(34, HubCatalog.entries().size());
+        HubCatalog.Entry tax =
+                HubCatalog.entries().stream()
+                        .filter(e -> "tax".equals(e.command()))
+                        .findFirst()
+                        .orElseThrow();
+        assertEquals(32, tax.slot());
+        assertEquals("FuguJobsBridge", tax.plugin());
+        assertEquals("fugu.tax.use", tax.permission());
     }
 
     @Test

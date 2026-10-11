@@ -1,7 +1,12 @@
 currency-id: fugu_coin
 currency-scale: 2
-# 2% FLOOR of coins offered by each player. Item-only = 0. Burn to system:sink.
+# 2% FLOOR of coins offered by each player. Item-only = 0.
+# Buyer pays the offered amount. Receiver gets the rest.
+# treasury-share-percent of the tax (FLOOR) goes to treasury-player-uuid. The remainder is burned
+# via system:sink. An odd minor stays on the burn side.
 tax-percent: 2
+treasury-share-percent: 50
+treasury-player-uuid: "00000000-0000-0000-0000-000000000001"
 final-window-ms: 3000
 max-offer-minor: 1000000000
 debounce-ms: 250

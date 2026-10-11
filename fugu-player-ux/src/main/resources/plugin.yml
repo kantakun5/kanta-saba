@@ -20,7 +20,7 @@ commands:
     usage: /mirror
     permission: fugu.mirror.use
   pet:
-    description: Pet equipment / carry GUI stub (D-069)
+    description: Pet equipment and carry (D-069)
     usage: /pet
     permission: fugu.pet.use
   deathcoords:

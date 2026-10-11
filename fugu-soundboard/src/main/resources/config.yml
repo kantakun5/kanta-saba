@@ -1,0 +1,39 @@
+# 角笛サウンドボード。距離はブロック。音量設定は 0〜100。
+# 聞こえる大きさは 0 ブロックで最大、range-blocks で 0。直線。
+# バニラの位置つき音は音量 1 だと vanilla-attenuation-blocks（通常 16）で消える。
+# それより遠くへ届かせる分は、聞く人ごとのパケット音量で補正する。
+range-blocks: 32.0
+vanilla-attenuation-blocks: 16.0
+repeat-window-millis: 500
+default-volume: 100
+min-volume: 0
+max-volume: 100
+pitch: 1.0
+preview-volume: 1.0
+gui-size: 27
+sound-category: RECORDS
+sounds:
+  - item.goat_horn.sound.0
+  - item.goat_horn.sound.1
+  - item.goat_horn.sound.2
+  - item.goat_horn.sound.3
+  - item.goat_horn.sound.4
+  - item.goat_horn.sound.5
+  - item.goat_horn.sound.6
+  - item.goat_horn.sound.7
+  - entity.villager.ambient
+  - entity.villager.yes
+  - entity.villager.no
+  - entity.cat.ambient
+  - entity.chicken.ambient
+  - entity.pig.ambient
+  - entity.frog.ambient
+  - entity.allay.ambient_without_item
+  - entity.goat.screaming.ambient
+  - entity.creeper.primed
+  - entity.ghast.scream
+  - block.bell.use
+  - entity.player.levelup
+  - ui.toast.challenge_complete
+  - entity.firework_rocket.blast
+  - entity.player.burp

@@ -5,22 +5,22 @@ import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
-/** D-069 stub: full GUI comes next; opens help for Shift+RMB on pets. */
+/** Explains how to open pet gear. The screen itself is sneak + empty-hand right-click. */
 public final class PetCommand implements CommandExecutor {
-    private final FuguPlayerUxPlugin plugin;
+    private final PetGearTexts texts;
 
-    public PetCommand(FuguPlayerUxPlugin plugin) {
-        this.plugin = plugin;
+    public PetCommand(PetGearTexts texts) {
+        this.texts = texts;
     }
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!(sender instanceof Player player)) {
-            sender.sendMessage("players only");
+            sender.sendMessage(texts.playersOnly());
             return true;
         }
-        player.sendMessage("ペット: 飼いならしたペットを見て Shift+右クリック で装備GUI");
-        player.sendMessage("抱っこ／リュックはGUIから。下ろしは Shift+Q。馬系は非対応。");
+        player.sendMessage(texts.helpLine1());
+        player.sendMessage(texts.helpLine2());
         return true;
     }
 }

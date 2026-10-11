@@ -43,7 +43,9 @@ public final class FuguAuctionPlugin extends JavaPlugin {
                 .info(
                         "FuguAuction enabled tax="
                                 + tax
-                                + "% FLOOR announceSec="
+                                + "% FLOOR treasuryShare="
+                                + economy.treasurySharePercent()
+                                + "% announceSec="
                                 + (announceMs / 1000L)
                                 + " bidSec="
                                 + (bidMs / 1000L));

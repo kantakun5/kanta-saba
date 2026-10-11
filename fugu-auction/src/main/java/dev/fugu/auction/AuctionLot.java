@@ -62,6 +62,11 @@ public final class AuctionLot {
     public boolean itemDelivered;
     public String sinkOperationId = "";
     public String captureOperationId = "";
+    /** Treasury share of this lot's tax must be burned, not paid again. */
+    public boolean taxFallback;
+    public long settledTreasuryMinor;
+    public long settledBurnMinor;
+    public boolean settledTreasuryFallback;
 
     public boolean participant(UUID playerId) {
         return playerId != null && participants.contains(playerId);

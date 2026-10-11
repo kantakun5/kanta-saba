@@ -1,5 +1,7 @@
 package dev.fugu.servershop;
 
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -88,6 +90,7 @@ public final class ShopGuiListener implements Listener {
             case "item" -> handleItem(player, holder, clicked, event.getClick());
             case "bag" -> handleBag(player, holder, clicked);
             case "ticket" -> handleTicket(player, holder, event.getClick());
+            case "potion" -> handlePotion(player, holder, clicked, event.getClick());
             default -> {}
         }
     }
@@ -128,6 +131,21 @@ public final class ShopGuiListener implements Listener {
         } else {
             purchases.trySellBagOfRarity(player, holder, rarity, clicked);
         }
+    }
+
+    private void handlePotion(Player player, ShopGui.Holder holder, ItemStack clicked, ClickType click) {
+        if (holder.mode != ShopGui.Mode.BUY) {
+            if (!ShopPotionRules.allowsSell()) {
+                player.sendMessage(Component.text(ShopTexts.cannotSell(), NamedTextColor.RED));
+            }
+            return;
+        }
+        String kindId = gui.readPotionKind(clicked);
+        if (kindId == null) {
+            return;
+        }
+        int qty = click.isShiftClick() ? purchases.shiftQty() : 1;
+        purchases.tryBuyPotion(player, holder, kindId, qty, clicked);
     }
 
     private void handleTicket(Player player, ShopGui.Holder holder, ClickType click) {

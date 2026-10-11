@@ -468,21 +468,15 @@ final class TradeService {
             fut =
                     fut.thenCompose(
                             chain ->
-                                    failFast(
-                                            chain,
-                                            economy.sink(sid, "sink-left", session.leftId(), plan.leftTax(), ctx),
-                                            "sink-left",
-                                            (c, res) -> {}));
+                                    routeTax(
+                                            chain, session, "left", session.leftId(), plan.leftTax(), ctx));
         }
         if (plan.rightTax() > 0) {
             fut =
                     fut.thenCompose(
                             chain ->
-                                    failFast(
-                                            chain,
-                                            economy.sink(sid, "sink-right", session.rightId(), plan.rightTax(), ctx),
-                                            "sink-right",
-                                            (c, res) -> {}));
+                                    routeTax(
+                                            chain, session, "right", session.rightId(), plan.rightTax(), ctx));
         }
         if (plan.leftNet() > 0) {
             fut =
@@ -533,6 +527,34 @@ final class TradeService {
                                         }));
     }
 
+    private CompletableFuture<Chain> routeTax(
+            Chain chain, TradeSession session, String side, UUID payer, long tax, ControlContext ctx) {
+        if (!chain.ok) {
+            return CompletableFuture.completedFuture(chain);
+        }
+        TaxSplit.FallbackMark mark =
+                new TaxSplit.FallbackMark() {
+                    @Override
+                    public boolean pending() {
+                        return session.taxFallback(side);
+                    }
+
+                    @Override
+                    public void markPending() {
+                        session.setTaxFallback(side, true);
+                    }
+                };
+        return economy
+                .collectTax(session.id(), side, payer, tax, ctx, mark)
+                .thenApply(
+                        result -> {
+                            if (result == null || !result.ok()) {
+                                return Chain.fail("税の処理に失敗しました");
+                            }
+                            return chain;
+                        });
+    }
+
     private CompletableFuture<Chain> failFast(
             Chain chain,
             CompletableFuture<CurrencyService.PostingResult> next,
@@ -556,11 +578,7 @@ final class TradeService {
         persistence.save(session);
         tryGiveCaptured(session);
         String taxLine =
-                "税 "
-                        + TradeLogic.formatMinor(plan.leftTax(), economy.scale())
-                        + " / "
-                        + TradeLogic.formatMinor(plan.rightTax(), economy.scale())
-                        + " → sink";
+                TradeLogic.settlementTaxLine(plan.leftTax(), plan.rightTax(), economy.scale());
         messageBoth(session, "取引成立。 " + taxLine);
         closeGuis(session);
         if (session.deliverEmpty()) {

@@ -1,0 +1,11 @@
+name: FuguCrafting
+version: "${version}"
+main: dev.fugu.crafting.FuguCraftingPlugin
+description: Workbench affixes and crafting level
+api-version: "1.21"
+authors:
+  - Fugu
+commands:
+  craftlevel:
+    description: Show your workbench level
+    usage: /craftlevel [help]

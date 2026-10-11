@@ -22,7 +22,8 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 /**
  * One listing at a time. Bids escrow the full amount as a net hold plus a tax hold.
- * Settle releases the tax hold, sinks that tax from the winner, then captures the net to the seller.
+ * Settle releases the tax hold, splits that tax (treasury hold+capture, burn via sink), then captures
+ * the net to the seller.
  */
 final class AuctionService {
     private final JavaPlugin plugin;
@@ -756,7 +757,13 @@ final class AuctionService {
                                                                     + " taxMinor="
                                                                     + win.taxMinor
                                                                     + " netMinor="
-                                                                    + win.netMinor);
+                                                                    + win.netMinor
+                                                                    + " treasuryMinor="
+                                                                    + lot.settledTreasuryMinor
+                                                                    + " burnMinor="
+                                                                    + lot.settledBurnMinor
+                                                                    + " treasuryFallback="
+                                                                    + lot.settledTreasuryFallback);
                                             broadcast(
                                                     AuctionTexts.won(
                                                             win.playerName,
@@ -803,25 +810,22 @@ final class AuctionService {
                             .thenCompose(
                                     rel -> {
                                         if (!AuctionEconomy.ok(rel)) {
-                                            return CompletableFuture.completedFuture(null);
+                                            return CompletableFuture.completedFuture(false);
                                         }
-                                        return economy.sink(lotId, "sink", win.playerId, win.taxMinor, ctx);
-                                    })
-                            .thenCompose(
-                                    sinkRes ->
-                                            main(
-                                                    () -> {
-                                                        if (!AuctionEconomy.ok(sinkRes)
-                                                                || lot == null
-                                                                || !lot.id.equals(lotId)) {
-                                                            return false;
-                                                        }
-                                                        lot.sinkDone = true;
-                                                        lot.sinkOperationId =
-                                                                sinkRes.operationId().orElseThrow().value();
-                                                        store.save(lot);
-                                                        return true;
-                                                    }));
+                                        return economy
+                                                .collectTax(
+                                                        lotId,
+                                                        win.playerId,
+                                                        win.taxMinor,
+                                                        ctx,
+                                                        taxFallbackMark(lotId))
+                                                .thenCompose(
+                                                        result ->
+                                                                main(
+                                                                        () ->
+                                                                                applyTaxRoute(
+                                                                                        lotId, result)));
+                                    });
         }
         return sunk.thenCompose(
                         ok -> {
@@ -853,6 +857,42 @@ final class AuctionService {
                             }
                             return sweep(ctx, lotId, win.netHoldId);
                         });
+    }
+
+    private boolean applyTaxRoute(UUID lotId, TaxSplit.RouteResult result) {
+        if (result == null || !result.ok() || lot == null || !lot.id.equals(lotId)) {
+            return false;
+        }
+        lot.sinkDone = true;
+        if (result.treasuryStuck()) {
+            lot.sinkOperationId = "escrow";
+        } else if (result.treasuryFellBack()) {
+            lot.sinkOperationId = "fallback";
+        } else {
+            lot.sinkOperationId = "split";
+        }
+        lot.settledTreasuryMinor = result.treasuryPaid();
+        lot.settledBurnMinor = result.burned();
+        lot.settledTreasuryFallback = result.treasuryFellBack();
+        store.save(lot);
+        return true;
+    }
+
+    private TaxSplit.FallbackMark taxFallbackMark(UUID lotId) {
+        return new TaxSplit.FallbackMark() {
+            @Override
+            public boolean pending() {
+                return lot != null && lot.id.equals(lotId) && lot.taxFallback;
+            }
+
+            @Override
+            public void markPending() {
+                if (lot != null && lot.id.equals(lotId)) {
+                    lot.taxFallback = true;
+                    store.save(lot);
+                }
+            }
+        };
     }
 
     private void finishReturn(UUID playerId, byte[] item, UUID lotId, String reason) {

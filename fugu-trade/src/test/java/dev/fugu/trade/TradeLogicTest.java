@@ -10,8 +10,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
@@ -28,6 +30,100 @@ class TradeLogicTest {
         assertEquals(0L, TradeLogic.netMinor(0, 2));
         assertEquals(98L, TradeLogic.netMinor(100, 2));
         assertEquals(49L, TradeLogic.netMinor(50, 2));
+    }
+
+    @Test
+    void treasuryShareFloorsHalfAndOddMinorBurns() {
+        assertEquals(0L, TradeLogic.treasuryMinor(0, 50));
+        assertEquals(0L, TradeLogic.burnMinor(0, 50));
+        assertEquals(0L, TradeLogic.treasuryMinor(1, 50));
+        assertEquals(1L, TradeLogic.burnMinor(1, 50));
+        assertEquals(1L, TradeLogic.treasuryMinor(2, 50));
+        assertEquals(1L, TradeLogic.burnMinor(2, 50));
+        assertEquals(1L, TradeLogic.treasuryMinor(3, 50));
+        assertEquals(2L, TradeLogic.burnMinor(3, 50));
+        // 100.00 coin at scale 2 → tax 2.00 → treasury 1.00, burn 1.00, seller net 98.00
+        assertEquals(200L, TradeLogic.taxMinor(10_000L, 2));
+        assertEquals(100L, TradeLogic.treasuryMinor(200L, 50));
+        assertEquals(100L, TradeLogic.burnMinor(200L, 50));
+        assertEquals(9_800L, TradeLogic.netMinor(10_000L, 2));
+        assertEquals(0L, TradeLogic.treasuryMinor(200L, 0));
+        assertEquals(200L, TradeLogic.burnMinor(200L, 0));
+        assertEquals(200L, TradeLogic.treasuryMinor(200L, 100));
+        assertEquals(0L, TradeLogic.burnMinor(200L, 100));
+        assertEquals(
+                "税 2.00 / 0.00（半分は国庫へ）",
+                TradeLogic.settlementTaxLine(200L, 0L, 2));
+    }
+
+    @Test
+    void treasuryFailureBurnsTheShareAndRetryDoesNotPayAgain() {
+        TaxSplit.FallbackMark mark = TaxSplit.FallbackMark.memory();
+        List<String> calls = new ArrayList<>();
+        TaxSplit.RouteResult failed =
+                TaxSplit.route(
+                                3L,
+                                50,
+                                minor -> {
+                                    calls.add("treasury:" + minor);
+                                    return CompletableFuture.completedFuture(TaxSplit.TreasuryAttempt.FAILED_SAFE);
+                                },
+                                (step, minor) -> {
+                                    calls.add(step + ":" + minor + ":pending=" + mark.pending());
+                                    return CompletableFuture.completedFuture(true);
+                                },
+                                mark)
+                        .join();
+        assertTrue(failed.ok());
+        assertTrue(failed.treasuryFellBack());
+        assertFalse(failed.treasuryStuck());
+        assertEquals(0L, failed.treasuryPaid());
+        assertEquals(3L, failed.burned());
+        assertEquals(3L, failed.treasuryPaid() + failed.burned());
+        assertTrue(mark.pending());
+        assertEquals(
+                List.of("burn:2:pending=false", "treasury:1", "fallback:1:pending=true"), calls);
+
+        calls.clear();
+        TaxSplit.RouteResult retry =
+                TaxSplit.route(
+                                3L,
+                                50,
+                                minor -> {
+                                    calls.add("treasury:" + minor);
+                                    return CompletableFuture.completedFuture(TaxSplit.TreasuryAttempt.PAID);
+                                },
+                                (step, minor) -> {
+                                    calls.add(step + ":" + minor);
+                                    return CompletableFuture.completedFuture(true);
+                                },
+                                mark)
+                        .join();
+        assertTrue(retry.ok());
+        assertEquals(0L, retry.treasuryPaid());
+        assertEquals(3L, retry.burned());
+        assertEquals(List.of("burn:2", "fallback:1"), calls);
+    }
+
+    @Test
+    void burnFailureDoesNotPayTreasury() {
+        List<String> calls = new ArrayList<>();
+        TaxSplit.RouteResult result =
+                TaxSplit.route(
+                                2L,
+                                50,
+                                minor -> {
+                                    calls.add("treasury");
+                                    return CompletableFuture.completedFuture(TaxSplit.TreasuryAttempt.PAID);
+                                },
+                                (step, minor) -> {
+                                    calls.add(step);
+                                    return CompletableFuture.completedFuture(false);
+                                },
+                                TaxSplit.FallbackMark.memory())
+                        .join();
+        assertFalse(result.ok());
+        assertEquals(List.of("burn"), calls);
     }
 
     @Test

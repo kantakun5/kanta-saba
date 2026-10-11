@@ -53,6 +53,10 @@ final class AuctionStore {
             lot.itemDelivered = yaml.getBoolean("lot.item-delivered");
             lot.sinkOperationId = yaml.getString("lot.sink-operation-id", "");
             lot.captureOperationId = yaml.getString("lot.capture-operation-id", "");
+            lot.taxFallback = yaml.getBoolean("lot.tax-fallback");
+            lot.settledTreasuryMinor = yaml.getLong("lot.settled-treasury-minor");
+            lot.settledBurnMinor = yaml.getLong("lot.settled-burn-minor");
+            lot.settledTreasuryFallback = yaml.getBoolean("lot.settled-treasury-fallback");
             String encoded = yaml.getString("lot.item", "");
             lot.itemBytes = encoded.isBlank() ? new byte[0] : Base64.getDecoder().decode(encoded);
             for (String id : yaml.getStringList("lot.participants")) {
@@ -102,6 +106,10 @@ final class AuctionStore {
         yaml.set("lot.item-delivered", lot.itemDelivered);
         yaml.set("lot.sink-operation-id", lot.sinkOperationId);
         yaml.set("lot.capture-operation-id", lot.captureOperationId);
+        yaml.set("lot.tax-fallback", lot.taxFallback);
+        yaml.set("lot.settled-treasury-minor", lot.settledTreasuryMinor);
+        yaml.set("lot.settled-burn-minor", lot.settledBurnMinor);
+        yaml.set("lot.settled-treasury-fallback", lot.settledTreasuryFallback);
         List<String> participants = new ArrayList<>();
         for (UUID id : lot.participants) {
             participants.add(id.toString());

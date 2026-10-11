@@ -119,7 +119,7 @@ export async function run(ctx) {
 
   try {
     await ctx.step("enabled short windows", async () => {
-      const line = await ctx.log.waitFor(/FuguAuction enabled tax=2% FLOOR announceSec=20 bidSec=70/, 20_000);
+      const line = await ctx.log.waitFor(/FuguAuction enabled tax=2% FLOOR treasuryShare=50% announceSec=20 bidSec=70/, 20_000);
       return line;
     }, 30_000);
 
@@ -494,6 +494,9 @@ export async function run(ctx) {
       }
       if (logged.includes("sink=none") || !logged.includes("capture=")) {
         throw new Error(logged);
+      }
+      if (/treasuryMinor=/.test(logged) && !logged.includes(`treasuryMinor=${Math.floor(taxMinor / 2)}`)) {
+        throw new Error(`treasury share ${logged} != floor(${taxMinor}/2)`);
       }
       if (Math.abs(taxMajor - taxMinor / 100) > 0.001 || Math.abs(netMajor - netMinor / 100) > 0.001) {
         throw new Error(`chat tax/net ${won}`);

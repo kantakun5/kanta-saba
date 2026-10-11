@@ -1,0 +1,161 @@
+package dev.fugu.crafting;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+import java.util.Random;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+
+class AffixRollerTest {
+    private final CraftTables tables = CraftTables.defaults();
+    private final AffixRoller roller = new AffixRoller();
+
+    @Test
+    void levelOneWeightBoundaries() {
+        double[] weights = tables.weightsFor(1);
+        assertEquals(Rarity.COMMON, AffixRoller.pickRarity(weights, 0.0));
+        assertEquals(Rarity.COMMON, AffixRoller.pickRarity(weights, 0.599));
+        assertEquals(Rarity.UNCOMMON, AffixRoller.pickRarity(weights, 0.60));
+        assertEquals(Rarity.RARE, AffixRoller.pickRarity(weights, 0.85));
+        assertEquals(Rarity.EPIC, AffixRoller.pickRarity(weights, 0.95));
+        assertEquals(Rarity.LEGENDARY, AffixRoller.pickRarity(weights, 0.99));
+    }
+
+    @Test
+    void levelFiveWeightBoundaries() {
+        double[] weights = tables.weightsFor(5);
+        assertEquals(Rarity.COMMON, AffixRoller.pickRarity(weights, 0.399));
+        assertEquals(Rarity.UNCOMMON, AffixRoller.pickRarity(weights, 0.40));
+        assertEquals(Rarity.RARE, AffixRoller.pickRarity(weights, 0.70));
+        assertEquals(Rarity.EPIC, AffixRoller.pickRarity(weights, 0.88));
+        assertEquals(Rarity.LEGENDARY, AffixRoller.pickRarity(weights, 0.97));
+    }
+
+    @Test
+    void rareCanRollOneOrTwoSlotsAndStoresPercents() {
+        AffixRecord two =
+                roller.roll(GearKind.SWORD, 1, new ScriptedRolls().doubles(0.90, 0.0).ints(0, 0), tables);
+        assertEquals(Rarity.RARE, two.rarity());
+        assertEquals(List.of(AffixKind.ATTACK, AffixKind.DURABILITY), kinds(two));
+        assertEquals(4, two.affixes().get(0).percent());
+        assertEquals(15, two.affixes().get(1).percent());
+
+        AffixRecord one =
+                roller.roll(GearKind.SWORD, 1, new ScriptedRolls().doubles(0.90, 0.5).ints(1), tables);
+        assertEquals(List.of(AffixKind.DURABILITY), kinds(one));
+        assertEquals(15, one.affixes().get(0).percent());
+    }
+
+    @Test
+    void theSameAffixIsNotRolledTwice() {
+        Random random = new Random(7);
+        for (int i = 0; i < 300; i++) {
+            for (GearKind gear : List.of(GearKind.AXE, GearKind.BOOTS, GearKind.PICKAXE, GearKind.SWORD)) {
+                AffixRecord record = roller.roll(gear, 5, RollSource.of(random), tables);
+                assertEquals(record.affixes().size(), Set.copyOf(kinds(record)).size());
+                assertFalse(record.affixes().isEmpty());
+                assertTrue(record.affixes().size() <= 2);
+            }
+        }
+    }
+
+    @Test
+    void bowsAndCrossbowsOnlyGetDurability() {
+        for (GearKind gear : List.of(GearKind.BOW, GearKind.CROSSBOW)) {
+            for (int seed = 0; seed < 40; seed++) {
+                AffixRecord record = roller.roll(gear, 5, RollSource.of(new Random(seed)), tables);
+                assertEquals(List.of(AffixKind.DURABILITY), kinds(record));
+            }
+        }
+    }
+
+    @Test
+    void helmetLegendaryStillHasOneAffixWhenThePoolIsSmallerThanTheSlots() {
+        AffixRecord record =
+                roller.roll(GearKind.HELMET, 5, new ScriptedRolls().doubles(0.99), tables);
+        assertEquals(Rarity.LEGENDARY, record.rarity());
+        assertEquals(List.of(AffixKind.DURABILITY), kinds(record));
+        assertEquals(25, record.affixes().get(0).percent());
+    }
+
+    @Test
+    void applicablePoolsMatchThePlan() {
+        assertEquals(List.of(AffixKind.ATTACK, AffixKind.DURABILITY), AffixKind.applicable(GearKind.SWORD));
+        assertEquals(
+                List.of(AffixKind.ATTACK, AffixKind.MINING, AffixKind.DURABILITY),
+                AffixKind.applicable(GearKind.AXE));
+        assertEquals(
+                List.of(AffixKind.MINING, AffixKind.DURABILITY, AffixKind.LUCK),
+                AffixKind.applicable(GearKind.PICKAXE));
+        assertEquals(
+                List.of(AffixKind.MINING, AffixKind.DURABILITY, AffixKind.LUCK),
+                AffixKind.applicable(GearKind.SHOVEL));
+        assertEquals(
+                List.of(AffixKind.MINING, AffixKind.DURABILITY, AffixKind.LUCK), AffixKind.applicable(GearKind.HOE));
+        assertEquals(List.of(AffixKind.ATTACK, AffixKind.DURABILITY), AffixKind.applicable(GearKind.MACE));
+        assertEquals(List.of(AffixKind.ATTACK, AffixKind.DURABILITY), AffixKind.applicable(GearKind.SPEAR));
+        assertEquals(List.of(AffixKind.DURABILITY), AffixKind.applicable(GearKind.BOW));
+        assertEquals(List.of(AffixKind.DURABILITY), AffixKind.applicable(GearKind.CROSSBOW));
+        assertEquals(List.of(AffixKind.DURABILITY), AffixKind.applicable(GearKind.HELMET));
+        assertEquals(List.of(AffixKind.DURABILITY), AffixKind.applicable(GearKind.CHESTPLATE));
+        assertEquals(List.of(AffixKind.DURABILITY, AffixKind.MOVE), AffixKind.applicable(GearKind.LEGGINGS));
+        assertEquals(
+                List.of(AffixKind.DURABILITY, AffixKind.MOVE, AffixKind.FALL),
+                AffixKind.applicable(GearKind.BOOTS));
+        assertTrue(AffixKind.applicable(GearKind.OTHER).isEmpty());
+    }
+
+    @Test
+    void storedBodyRoundTripsAndDropsADuplicateAffix() {
+        AffixRecord original =
+                new AffixRecord(
+                        Rarity.EPIC,
+                        List.of(new RolledAffix(AffixKind.ATTACK, 6), new RolledAffix(AffixKind.DURABILITY, 20)));
+        assertEquals(original, AffixRecord.decode(original.rarity().id(), original.encodeBody()));
+        AffixRecord decoded = AffixRecord.decode("EPIC", "attack=6,attack=9,nope=1,durability=20");
+        assertEquals(original, decoded);
+        assertNull(AffixRecord.decode("nope", "attack=2"));
+        assertNull(AffixRecord.decode("rare", ""));
+    }
+
+    private static List<AffixKind> kinds(AffixRecord record) {
+        return record.affixes().stream().map(RolledAffix::kind).toList();
+    }
+
+    private static final class ScriptedRolls implements RollSource {
+        private final java.util.ArrayDeque<Double> doubles = new java.util.ArrayDeque<>();
+        private final java.util.ArrayDeque<Integer> ints = new java.util.ArrayDeque<>();
+
+        ScriptedRolls doubles(double... values) {
+            for (double value : values) {
+                doubles.add(value);
+            }
+            return this;
+        }
+
+        ScriptedRolls ints(int... values) {
+            for (int value : values) {
+                ints.add(value);
+            }
+            return this;
+        }
+
+        @Override
+        public double nextDouble() {
+            return doubles.removeFirst();
+        }
+
+        @Override
+        public int nextInt(int bound) {
+            int value = ints.removeFirst();
+            if (value < 0 || value >= bound) {
+                throw new IllegalStateException(value + " not in 0.." + (bound - 1));
+            }
+            return value;
+        }
+    }
+}

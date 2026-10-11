@@ -1,5 +1,9 @@
 # Timed chat auction. Defaults are the 2-minute announce / bid windows (D-040).
 # Live smoke overlays auction.announce-seconds and auction.bid-seconds only.
+# Share of the auction tax (FLOOR) credited to the treasury player. Remainder is burned.
+# An odd minor stays on the burn side.
+treasury-share-percent: 50
+treasury-player-uuid: "00000000-0000-0000-0000-000000000001"
 auction:
   currency-id: fugu_coin
   currency-scale: 2

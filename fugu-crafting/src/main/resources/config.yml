@@ -1,0 +1,26 @@
+# Crafts required to be at each workbench level (Lv1 through Lv5).
+level-thresholds: [0, 20, 60, 150, 300]
+
+# Rarity weights. Order: common, uncommon, rare, epic, legendary.
+# Levels 2 through 4 are a straight line between level 1 and level 5.
+rarity-weights:
+  level-1: [60, 25, 10, 4, 1]
+  level-5: [40, 30, 18, 9, 3]
+
+# Affix slots per rarity. Rare gains one extra slot at rare-second-slot-chance.
+slots:
+  common: 1
+  uncommon: 1
+  rare: 1
+  epic: 2
+  legendary: 2
+rare-second-slot-chance: 0.5
+
+# Percents by rarity (common through legendary). The rolled number is stored on the item.
+affix-percents:
+  attack: [2, 3, 4, 6, 8]
+  mining: [5, 8, 12, 16, 20]
+  durability: [5, 10, 15, 20, 25]
+  move: [1, 2, 3, 4, 5]
+  fall: [5, 10, 15, 20, 25]
+  luck: [2, 3, 5, 7, 10]

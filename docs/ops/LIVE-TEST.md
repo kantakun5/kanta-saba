@@ -1,6 +1,6 @@
 # 検証ライブテスト
 
-更新: 2026-10-10  
+更新: 2026-10-11  
 対象: **検証** `C:\Users\12100f\Desktop\26.2` だけ。本番 `C:\Users\12100f\Desktop\26.2 - コピー` はスクリプトが拒否する。  
 プラグイン本体は触らない。手順の正本は [T-LIVE-HARNESS](../batches/T-LIVE-HARNESS.md)。
 
@@ -112,6 +112,14 @@ jar を消したあとも `plugins/ViaVersion` と `plugins/ViaBackwards` のフ
 LevelledMobs の `rules.yml` 構文エラー（INFO 行の `SEVERE` / `rules config was null`）は 2026-10-10 に直した。以降の起動ログにその 3 行は出ない。`distribution/live-test/scenarios/day-mobs.mjs` の `newErrorCount` は 0 だった。
 
 ボットが参加できない、SHA が合わない、検証が起動中、のときは 26.1 サーバーなど別案には進まない。
+
+## 落とし穴（2026-10-11）
+
+- 起動直後の RCON `version` は `Checking version` のことがある。Paper の版の行になるまで待つ
+- アイテム全体、ブロック全体、compound の `data get` は、lore があると `...` に折りたたまれる。葉のパスで取る
+- mineflayer の `bot.craft(recipe, n)` は、n が 2 以上で、プラグインが完成品を書き換えると壊れる。1 個ずつ作る
+- 26.1 を Via 経由で送る `use_entity` / `use_item` / `block_place` には `hand: "main_hand"` を付ける
+- mineflayer は、カスタム楽器のヤギ角が入った `window_items` をパースできないことがある。角笛サウンドボードの枠アイコンはサーバー側で見る
 
 ## 証拠（2026-10-10）
 

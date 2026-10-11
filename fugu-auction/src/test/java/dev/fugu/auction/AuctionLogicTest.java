@@ -6,7 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.Test;
 
 class AuctionLogicTest {
@@ -42,10 +45,81 @@ class AuctionLogicTest {
         assertEquals(10L, AuctionLogic.taxMinor(500, 2));
         assertEquals(490L, AuctionLogic.netMinor(500, 2));
         assertEquals(0L, AuctionLogic.taxMinor(500, 0));
+        assertEquals(0L, AuctionLogic.treasuryMinor(1, 50));
+        assertEquals(1L, AuctionLogic.burnMinor(1, 50));
+        assertEquals(1L, AuctionLogic.treasuryMinor(3, 50));
+        assertEquals(2L, AuctionLogic.burnMinor(3, 50));
+        assertEquals(5L, AuctionLogic.treasuryMinor(10, 50));
+        assertEquals(5L, AuctionLogic.burnMinor(10, 50));
         assertEquals("4.9", AuctionLogic.formatMinor(490, 2));
         assertEquals("0.1", AuctionLogic.formatMinor(10, 2));
         assertEquals("5", AuctionLogic.formatMinor(500, 2));
         assertEquals("0", AuctionLogic.formatMinor(0, 2));
+    }
+
+    @Test
+    void treasuryFailureBurnsOddRemainderAndSkipsASecondPayout() {
+        TaxSplit.FallbackMark mark = TaxSplit.FallbackMark.memory();
+        List<String> calls = new ArrayList<>();
+        TaxSplit.RouteResult burned =
+                TaxSplit.route(
+                                10L,
+                                50,
+                                minor -> {
+                                    calls.add("treasury:" + minor);
+                                    return CompletableFuture.completedFuture(TaxSplit.TreasuryAttempt.FAILED_SAFE);
+                                },
+                                (step, minor) -> {
+                                    calls.add(step + ":" + minor);
+                                    return CompletableFuture.completedFuture(true);
+                                },
+                                mark)
+                        .join();
+        assertTrue(burned.ok());
+        assertTrue(burned.treasuryFellBack());
+        assertEquals(0L, burned.treasuryPaid());
+        assertEquals(10L, burned.burned());
+        assertEquals(List.of("burn:5", "treasury:5", "fallback:5"), calls);
+
+        calls.clear();
+        TaxSplit.RouteResult retry =
+                TaxSplit.route(
+                                10L,
+                                50,
+                                minor -> {
+                                    calls.add("treasury");
+                                    return CompletableFuture.completedFuture(TaxSplit.TreasuryAttempt.PAID);
+                                },
+                                (step, minor) -> {
+                                    calls.add(step + ":" + minor);
+                                    return CompletableFuture.completedFuture(true);
+                                },
+                                mark)
+                        .join();
+        assertEquals(List.of("burn:5", "fallback:5"), calls);
+        assertEquals(0L, retry.treasuryPaid());
+        assertEquals(10L, retry.burned());
+    }
+
+    @Test
+    void heldTreasuryShareIsNotBurnedAgain() {
+        List<String> calls = new ArrayList<>();
+        TaxSplit.RouteResult stuck =
+                TaxSplit.route(
+                                3L,
+                                50,
+                                minor -> CompletableFuture.completedFuture(TaxSplit.TreasuryAttempt.FAILED_HELD),
+                                (step, minor) -> {
+                                    calls.add(step + ":" + minor);
+                                    return CompletableFuture.completedFuture(true);
+                                },
+                                TaxSplit.FallbackMark.memory())
+                        .join();
+        assertTrue(stuck.ok());
+        assertTrue(stuck.treasuryStuck());
+        assertEquals(0L, stuck.treasuryPaid());
+        assertEquals(2L, stuck.burned());
+        assertEquals(List.of("burn:2"), calls);
     }
 
     @Test

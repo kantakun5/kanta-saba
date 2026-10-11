@@ -1,0 +1,113 @@
+package dev.fugu.soundboard;
+
+import java.util.List;
+import org.bukkit.Material;
+import org.bukkit.MusicInstrument;
+import org.bukkit.NamespacedKey;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.MusicInstrumentMeta;
+import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.plugin.java.JavaPlugin;
+
+final class HornItems {
+    private final NamespacedKey soundKey;
+    private final NamespacedKey originalKey;
+    private final NamespacedKey volumeKey;
+    private final MusicInstrument silent;
+    private final int defaultVolume;
+    private final int minVolume;
+    private final int maxVolume;
+
+    HornItems(JavaPlugin plugin, MusicInstrument silent, SoundboardSettings settings) {
+        this.soundKey = new NamespacedKey(plugin, "sound");
+        this.originalKey = new NamespacedKey(plugin, "original_instrument");
+        this.volumeKey = new NamespacedKey(plugin, "volume");
+        this.silent = silent;
+        this.defaultVolume = settings.defaultVolume;
+        this.minVolume = settings.minVolume;
+        this.maxVolume = settings.maxVolume;
+    }
+
+    String readSound(ItemStack stack) {
+        if (!isHorn(stack) || !stack.hasItemMeta()) {
+            return null;
+        }
+        String raw = stack.getItemMeta().getPersistentDataContainer().get(soundKey, PersistentDataType.STRING);
+        return HornAssignmentCodec.decodeSoundKey(raw);
+    }
+
+    boolean assign(ItemStack stack, String soundKeyRaw) {
+        String encoded = HornAssignmentCodec.encodeSoundKey(soundKeyRaw);
+        if (!isHorn(stack) || encoded == null) {
+            return false;
+        }
+        boolean edited = stack.editMeta(MusicInstrumentMeta.class, meta -> {
+            var pdc = meta.getPersistentDataContainer();
+            String existingOriginal = HornAssignmentCodec.decodeSoundKey(pdc.get(originalKey, PersistentDataType.STRING));
+            if (existingOriginal == null) {
+                MusicInstrument current = meta.getInstrument();
+                NamespacedKey currentKey = current == null ? null : Instruments.registry().getKey(current);
+                if (currentKey != null && !SilentHorn.isSilentKey(currentKey.asString())) {
+                    String original = HornAssignmentCodec.encodeSoundKey(currentKey.asString());
+                    if (original != null) {
+                        pdc.set(originalKey, PersistentDataType.STRING, original);
+                    }
+                }
+            }
+            pdc.set(soundKey, PersistentDataType.STRING, encoded);
+            meta.lore(List.of(SoundboardMessages.hornLore(SoundboardTexts.displayName(encoded))));
+            if (silent != null) {
+                meta.setInstrument(silent);
+            }
+        });
+        return edited;
+    }
+
+    void restore(ItemStack stack) {
+        if (!isHorn(stack) || !stack.hasItemMeta()) {
+            return;
+        }
+        String originalId = stack.getItemMeta()
+                .getPersistentDataContainer()
+                .get(originalKey, PersistentDataType.STRING);
+        MusicInstrument original = instrument(originalId);
+        stack.editMeta(MusicInstrumentMeta.class, meta -> {
+            meta.getPersistentDataContainer().remove(soundKey);
+            meta.getPersistentDataContainer().remove(originalKey);
+            meta.lore(List.of());
+            if (original != null) {
+                meta.setInstrument(original);
+            }
+        });
+        if (original == null) {
+            stack.resetData(io.papermc.paper.datacomponent.DataComponentTypes.INSTRUMENT);
+        }
+    }
+
+    int volume(Player player) {
+        Integer stored = player.getPersistentDataContainer().get(volumeKey, PersistentDataType.INTEGER);
+        return HornAssignmentCodec.decodeVolume(stored, defaultVolume, minVolume, maxVolume);
+    }
+
+    void setVolume(Player player, int volume) {
+        int clamped = HornAssignmentCodec.decodeVolume(volume, defaultVolume, minVolume, maxVolume);
+        player.getPersistentDataContainer().set(volumeKey, PersistentDataType.INTEGER, clamped);
+    }
+
+    private static boolean isHorn(ItemStack stack) {
+        return stack != null && stack.getType() == Material.GOAT_HORN && !stack.isEmpty();
+    }
+
+    private static MusicInstrument instrument(String key) {
+        String canonical = HornAssignmentCodec.canonicalSoundKey(key);
+        if (canonical == null || SilentHorn.isSilentKey(canonical)) {
+            return null;
+        }
+        NamespacedKey namespaced = SoundKeys.parse(canonical);
+        if (namespaced == null) {
+            return null;
+        }
+        return Instruments.registry().get(namespaced);
+    }
+}

@@ -84,6 +84,15 @@ public final class AuctionLogic {
         return Math.subtractExact(amountMinor, taxMinor(amountMinor, taxPercent));
     }
 
+    /** Treasury share of an already-floored tax. Odd minor stays with {@link #burnMinor}. */
+    public static long treasuryMinor(long tax, int treasurySharePercent) {
+        return TaxSplit.Shares.of(tax, treasurySharePercent).treasuryMinor();
+    }
+
+    public static long burnMinor(long tax, int treasurySharePercent) {
+        return TaxSplit.Shares.of(tax, treasurySharePercent).burnMinor();
+    }
+
     public static String formatMinor(long amountMinor, int scale) {
         if (amountMinor == 0) {
             return "0";

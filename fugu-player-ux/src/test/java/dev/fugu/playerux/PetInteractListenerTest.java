@@ -3,14 +3,15 @@ package dev.fugu.playerux;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import org.bukkit.entity.EntityType;
 import org.junit.jupiter.api.Test;
 
 class PetInteractListenerTest {
     @Test
     void horseFamilyExcluded() {
-        assertTrue(PetInteractListener.isHorseFamily(org.bukkit.entity.EntityType.HORSE));
-        assertTrue(PetInteractListener.isHorseFamily(org.bukkit.entity.EntityType.CAMEL));
-        assertFalse(PetInteractListener.isHorseFamily(org.bukkit.entity.EntityType.WOLF));
-        assertFalse(PetInteractListener.isHorseFamily(org.bukkit.entity.EntityType.CAT));
+        assertTrue(PetSpecies.isHorseFamily(EntityType.HORSE));
+        assertTrue(PetSpecies.isHorseFamily(EntityType.CAMEL));
+        assertFalse(PetSpecies.isHorseFamily(EntityType.WOLF));
+        assertFalse(PetSpecies.isHorseFamily(EntityType.CAT));
     }
 }

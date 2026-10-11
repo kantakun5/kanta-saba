@@ -17,6 +17,7 @@ public final class FuguPlayerUxPlugin extends JavaPlugin {
     private final Map<UUID, Long> rtpCooldownUntil = new ConcurrentHashMap<>();
     private final Map<UUID, Long> mirrorCooldownUntil = new ConcurrentHashMap<>();
     private final Map<UUID, Long> lastDamagedMs = new ConcurrentHashMap<>();
+    private PetGearListener petGear;
 
     @Override
     public void onEnable() {
@@ -31,7 +32,14 @@ public final class FuguPlayerUxPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new CombatTracker(lastDamagedMs), this);
         getServer().getPluginManager().registerEvents(new MirrorItemListener(this), this);
         getServer().getPluginManager().registerEvents(new RtpItemListener(this), this);
-        getServer().getPluginManager().registerEvents(new PetInteractListener(this), this);
+        PetGearSettings petGearSettings = PetGearSettings.from(getConfig().getConfigurationSection("pet-gear"));
+        PetGearTexts petGearTexts = new PetGearTexts(petGearSettings);
+        PetGearKeys petGearKeys = new PetGearKeys(this);
+        PetGearStore petGearStore = new PetGearStore(this, petGearKeys);
+        PetGearGui petGearGui = new PetGearGui(this, petGearTexts, petGearKeys, petGearSettings, petGearStore);
+        petGear = new PetGearListener(this, petGearSettings, petGearStore, petGearGui, petGearTexts, petGearKeys);
+        getServer().getPluginManager().registerEvents(petGear, this);
+        getServer().getPluginManager().registerEvents(new PetInteractListener(petGearGui, petGearTexts), this);
         getServer()
                 .getPluginManager()
                 .registerEvents(
@@ -50,7 +58,7 @@ public final class FuguPlayerUxPlugin extends JavaPlugin {
             getCommand("mirror").setExecutor(new MirrorCommand(this));
         }
         if (getCommand("pet") != null) {
-            getCommand("pet").setExecutor(new PetCommand(this));
+            getCommand("pet").setExecutor(new PetCommand(petGearTexts));
         }
         if (getCommand("deathcoords") != null) {
             getCommand("deathcoords").setExecutor(new DeathCoordsCommand(deathLocations));
@@ -64,12 +72,16 @@ public final class FuguPlayerUxPlugin extends JavaPlugin {
                 Bukkit.getScheduler()
                         .runTaskTimer(this, deathEscrowStore::expireSweep, sweepTicks, sweepTicks)
                         .getTaskId();
+        petGear.resyncLoadedFoxes();
 
         getLogger().info("FuguPlayerUx enabled (RTP/mirror/pet/deathkeep/coords-death)");
     }
 
     @Override
     public void onDisable() {
+        if (petGear != null) {
+            petGear.closeAll();
+        }
         Bukkit.getScheduler().cancelTasks(this);
         expiryTaskId = -1;
         if (deathEscrowStore != null) {

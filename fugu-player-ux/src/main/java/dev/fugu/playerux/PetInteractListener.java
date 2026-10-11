@@ -1,7 +1,10 @@
 package dev.fugu.playerux;
 
-import org.bukkit.entity.Animals;
-import org.bukkit.entity.EntityType;
+import java.util.List;
+import java.util.UUID;
+import org.bukkit.entity.AbstractHorse;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.Fox;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Tameable;
 import org.bukkit.event.EventHandler;
@@ -9,13 +12,16 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.ItemStack;
 
-/** Shift+RMB opens stub GUI message; Shift+Q drops carried passenger pets. */
+/** Sneak + empty-hand right-click opens pet gear. Sneak + offhand swap puts a carried pet down. */
 public final class PetInteractListener implements Listener {
-    private final FuguPlayerUxPlugin plugin;
+    private final PetGearGui gui;
+    private final PetGearTexts texts;
 
-    public PetInteractListener(FuguPlayerUxPlugin plugin) {
-        this.plugin = plugin;
+    public PetInteractListener(PetGearGui gui, PetGearTexts texts) {
+        this.gui = gui;
+        this.texts = texts;
     }
 
     @EventHandler(ignoreCancelled = true)
@@ -27,53 +33,75 @@ public final class PetInteractListener implements Listener {
         if (!player.isSneaking()) {
             return;
         }
-        if (!(event.getRightClicked() instanceof Tameable tameable)) {
+        Entity clicked = event.getRightClicked();
+        if (clicked instanceof AbstractHorse || PetSpecies.isHorseFamily(clicked.getType())) {
+            if (isOwner(clicked, player.getUniqueId())) {
+                player.sendMessage(texts.horseExcluded());
+            }
             return;
         }
-        if (!tameable.isTamed() || tameable.getOwner() == null
-                || !tameable.getOwner().getUniqueId().equals(player.getUniqueId())) {
+        if (!PetSpecies.canHaveGear(clicked.getType(), clicked instanceof Tameable)) {
             return;
         }
-        if (isHorseFamily(event.getRightClicked().getType())) {
-            player.sendMessage("馬系はペット装備・運搬の対象外です");
+        if (!emptyHand(player)) {
+            return;
+        }
+        if (!isOwner(clicked, player.getUniqueId())) {
+            if (ownedBySomeone(clicked)) {
+                event.setCancelled(true);
+                player.sendMessage(texts.notOwner());
+            }
+            return;
+        }
+        if (!player.hasPermission("fugu.pet.use")) {
+            event.setCancelled(true);
+            player.sendMessage(texts.noPermission());
             return;
         }
         event.setCancelled(true);
-        if (player.getInventory().getItemInMainHand().getType().isAir()
-                && player.getPassengers().isEmpty()) {
-            player.addPassenger(event.getRightClicked());
-            player.sendMessage("ペットを抱っこしました（Shift+Q で下ろす）");
-            return;
-        }
-        player.sendMessage("ペット装備GUI（縦スライス）: 頭/胴/足/武器 — 実装継続中");
-        if (event.getRightClicked() instanceof Animals) {
-            player.sendMessage("口くわえは狼/狐のみ次ビルド");
-        }
+        gui.open(player, clicked);
     }
 
     @EventHandler(ignoreCancelled = true)
     public void onSwap(PlayerSwapHandItemsEvent event) {
         Player player = event.getPlayer();
-        if (!player.isSneaking()) {
-            return;
-        }
-        if (player.getPassengers().isEmpty()) {
+        if (!player.isSneaking() || player.getPassengers().isEmpty()) {
             return;
         }
         event.setCancelled(true);
-        var passengers = java.util.List.copyOf(player.getPassengers());
-        for (var passenger : passengers) {
+        for (Entity passenger : List.copyOf(player.getPassengers())) {
             player.removePassenger(passenger);
         }
-        player.sendMessage("ペットを下ろしました");
+        player.sendMessage(texts.dismounted());
+        gui.refreshOpenCarry(player);
     }
 
-    static boolean isHorseFamily(EntityType type) {
-        return type == EntityType.HORSE
-                || type == EntityType.DONKEY
-                || type == EntityType.MULE
-                || type == EntityType.LLAMA
-                || type == EntityType.TRADER_LLAMA
-                || type == EntityType.CAMEL;
+    private static boolean emptyHand(Player player) {
+        ItemStack item = player.getInventory().getItemInMainHand();
+        return item == null || item.isEmpty();
+    }
+
+    private static boolean isOwner(Entity entity, UUID actor) {
+        if (entity instanceof Tameable tameable) {
+            return PetOwnership.isTamedOwner(tameable.isTamed(), tameable.getOwnerUniqueId(), actor);
+        }
+        if (entity instanceof Fox fox) {
+            return PetOwnership.isFoxOwner(idOf(fox.getFirstTrustedPlayer()), idOf(fox.getSecondTrustedPlayer()), actor);
+        }
+        return false;
+    }
+
+    private static boolean ownedBySomeone(Entity entity) {
+        if (entity instanceof Tameable tameable) {
+            return tameable.isTamed() && tameable.getOwnerUniqueId() != null;
+        }
+        if (entity instanceof Fox fox) {
+            return fox.getFirstTrustedPlayer() != null || fox.getSecondTrustedPlayer() != null;
+        }
+        return false;
+    }
+
+    private static UUID idOf(org.bukkit.entity.AnimalTamer tamer) {
+        return tamer == null ? null : tamer.getUniqueId();
     }
 }

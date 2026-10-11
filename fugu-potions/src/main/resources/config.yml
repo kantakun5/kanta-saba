@@ -1,0 +1,56 @@
+# 極端ポーションの店売りと醸造。
+# shop-price はふぐコインの整数（買うだけ。売値は付けない）。
+# brew-ingredient は奇妙なポーションに足す材料。enabled: false の種類は店にも醸造にも出さない。
+kinds:
+  amplify:
+    enabled: true
+    shop-price: 300
+    brew-ingredient: amethyst_shard
+  low_gravity:
+    enabled: true
+    shop-price: 150
+    brew-ingredient: feather
+  high_gravity:
+    enabled: true
+    shop-price: 80
+    brew-ingredient: iron_ingot
+  shrink:
+    enabled: true
+    shop-price: 150
+    brew-ingredient: brown_mushroom
+  grow:
+    enabled: true
+    shop-price: 150
+    brew-ingredient: red_mushroom
+  dealt_up:
+    enabled: true
+    shop-price: 250
+    brew-ingredient: flint
+  taken_up:
+    enabled: true
+    shop-price: 60
+    brew-ingredient: bone
+  food_double:
+    enabled: true
+    shop-price: 150
+    brew-ingredient: bread
+  food_half:
+    enabled: true
+    shop-price: 60
+    brew-ingredient: rotten_flesh
+  poop_smell:
+    enabled: true
+    shop-price: 50
+    brew-ingredient: cocoa_beans
+  poop_slip:
+    enabled: true
+    shop-price: 50
+    brew-ingredient: slime_ball
+  fov_wide:
+    enabled: true
+    shop-price: 120
+    brew-ingredient: ender_eye
+  fov_narrow:
+    enabled: true
+    shop-price: 80
+    brew-ingredient: spyglass

@@ -1,6 +1,6 @@
 # Fugu 実装ステータス（正本）
 
-更新: 2026-10-10  
+更新: 2026-10-11  
 対象ランタイム: 本番 `C:\Users\12100f\Desktop\26.2 - コピー` / 検証 `C:\Users\12100f\Desktop\26.2`（Paper 26.2-87）
 
 このファイルが **「いま何が終わっていて、次は何か」** の唯一の正本。  
@@ -25,10 +25,12 @@ S5〜S10 ゲートは [progress/S5-S10-IMPLEMENTATION.md](progress/S5-S10-IMPLEM
 | **村人** | Oracle 購読 + ぶつぶつ（D-049） | **LIVE PASS（2026-08-09）** → [ops/VILLAGER-SMOKE.md](ops/VILLAGER-SMOKE.md) |
 | **8/10 以降の積み上げ** | `/menu`・職スキル・チケ・Enchant・イカれモブ・`/shop`・バッグ・ハント・スロット | **コードはある。** バッグとハントは本番可（`min-players=1`）。詳細は下の「積み上げ」節 |
 
-## いまここ（2026-10-10）
+## いまここ（2026-10-11）
 
 S0〜S10 の縦スライスは閉じた。フル D-022 は後回しのまま。8/10 以降は体験を先に積んだ。  
 地図: [progress/ROUTE-VS-NOW.md](progress/ROUTE-VS-NOW.md)。
+
+**次（ユーザー判断待ち）:** 開いている実装バッチは無い。待つのは、本番配備（下の 2026-10-11 分は検証まで）、実クライアントで `/soundboard` を 1 回開く確認、LevelledMobs の日数倍率を本番に載せるか（[B-062](batches/B-062-LM-RULES.md)。検証は復旧済み）、本番の `companion-required=true`（2026-10-10 の判断。配備のときに設定）。
 
 **I-050 AH 製品 spike:** [B-055-AUCTION-SPIKE.md](batches/B-055-AUCTION-SPIKE.md) **CLOSED Fallback（2026-09-07）** — AuctionHousePlugin 1.5.1 不採用。手順 [ops/S-AUCTION-SPIKE.md](ops/S-AUCTION-SPIKE.md)。
 
@@ -54,6 +56,16 @@ S0〜S10 の縦スライスは閉じた。フル D-022 は後回しのまま。8
 - [B-063-EXTREME-POTIONS.md](batches/B-063-EXTREME-POTIONS.md) **CLOSED** — 極端ポーション 11 種（新プラグイン `FuguPotions`、`/fugupotion give`）。ライブ `potions` 2 連続 PASS。本番未配備
 - [B-064-FOV-POTIONS.md](batches/B-064-FOV-POTIONS.md) **CLOSED** — FOV 広／狭と Companion の FOV 信号。サーバー側はライブ PASS。見た目は [ops/VISUAL-CHECKS.md](ops/VISUAL-CHECKS.md) の目視待ち。本番配備時に `companion-required=true` と Companion の版上げ
 - [B-065-PROGRESS-REPORT.md](batches/B-065-PROGRESS-REPORT.md) **CLOSED** — 開発の進捗を Discord の 2 チャンネル（友達向け・開発ログ）にスクショ付きで投稿。文は Kimi。計画書を閉じたら親が `distribution\scripts\progress-report.ps1` を叩く。B-063 / B-064 を投稿済み
+
+**いまの実装バッチ（2026-10-11、並列）:** 全部 **CLOSED**。本番未載せ。ユーザー選択「ポーションの入手・税・付加効果・作業台・ペット装備・角笛」
+- [B-066-POTION-SHOP-BREW.md](batches/B-066-POTION-SHOP-BREW.md) **CLOSED** — 13 種を `/shop` で買える（売れない）＋醸造台。ライブ `potion-shop` 2 連続 9/9
+- [B-067-TAX.md](batches/B-067-TAX.md) **CLOSED** — Jobs の段階税（500 / 2000 で 5% / 10%、東京 02:00）、看板店・`/trade`・`/auction` 2%、国庫 floor(半分)・残り burn、`/tax`。ライブ `tax` 2 連続 8/8
+- [B-068-CRAFT-AFFIX.md](batches/B-068-CRAFT-AFFIX.md) **CLOSED** — 作った道具・防具にレア度と付加効果、作業台レベル（`FuguCrafting`）。ライブ `craft-affix` 2 連続 10/10
+- [B-069-PET-GEAR.md](batches/B-069-PET-GEAR.md) **CLOSED** — ペットの装備画面（頭・胴・脚・武器、抱っこボタン）。ライブ `pet-gear` 2 連続 9/9
+- [B-070-SOUNDBOARD-SPIKE.md](batches/B-070-SOUNDBOARD-SPIKE.md) **CLOSED** — 角笛 Soundboard の下調べ。設計どおりの部品は 26.2 にあるが、全員にボイスチャット mod と playit の UDP トンネルが要る → ユーザー判断「簡単版」
+- [B-071-HORN-SOUNDBOARD.md](batches/B-071-HORN-SOUNDBOARD.md) **CLOSED** — 角笛にバニラ 24 音、約 32 ブロック、聞く人ごとの音量（`FuguSoundboard`）。ライブ `soundboard` 2 連続 16/16。実クライアントで `/soundboard` を 1 回開く確認が残る（bot はカスタム楽器の `window_items` を読めないことが多い）
+
+既知でこのバッチと無関係: `fugu-core-plugin` の `PlayerdataPathsTest.liveWorldFolderUsesModernLayoutWhenPresent` と `PhaseAClaimOrchestrationEvidenceTest` は、検証ワールドの特定 player dat を期待して落ちる（以前から、環境依存）。stage は `FuguMobBridge.jar` が無いと警告する（`:fugu-mob-bridge:jar` をビルドせず、古い jar が残る）。検証ステージの旗は `stage-prod-26.2.ps1 -StageS5 -StageS6F -StageNext -StageS9 -StageS10`。`FuguCrafting.jar` と `FuguSoundboard.jar` をそのスクリプトに足した。
 
 進め方（2026-10-10〜）: 計画と判定は親エージェント、実装は Grok 4.7、デザインは Haiku 5.5、読み取り・雑用は Composer 2.5 のサブエージェント。テストは人ではなくエージェントが回す。見た目（アニメ・T ポーズ・パーティクル）だけ人の目視が残る。触るモジュールが重ならなければ実装は並列（計画書も複数「実装中」可）。ステージ・ライブ・コミットは親が順番に。
 
@@ -83,14 +95,14 @@ S0〜S10 の縦スライスは閉じた。フル D-022 は後回しのまま。8
 | ID | 内容 | 備考 |
 |----|------|------|
 | I-050 | `/trade` とオークション | **`/trade` とチャット入札は CLOSED（検証・本番未載せ）。** AH 製品 spike は CLOSED Fallback |
-| I-006 | Soundboard 角笛 | 設計済み。S9 deferred |
-| I-042 | Jobs 税 / 取引税 / basket | D-050。`/trade` の 2% sink は実装。Jobs 税・看板店税・treasury 50/50 はなし |
+| I-006 | Soundboard 角笛 | **簡単版は検証 CLOSED（B-071）。** 本番未載せ。実クライアントの `/soundboard` が残る |
+| I-042 | Jobs 税 / 取引税 / basket | **税は検証 CLOSED（B-067）。** basket は未。本番未載せ |
 | I-052 | 株 | 案 A。実キー待ち |
 | I-004 | Discord 絵文字双方向 | S4 対象外のまま |
-| I-060 | 極端ポーション | 数値は D-052 |
-| I-061 | craft affix | 初期 6 種は決定のみ |
-| I-064 | 作業台レベル | 個人 craft 回数 |
-| I-090 | ペット装備 GUI | `/pet` は抱っこ stub |
+| I-060 | 極端ポーション | **13 種と `/shop`・醸造は検証 CLOSED（B-063 / B-064 / B-066）。** 本番未載せ |
+| I-061 | craft affix | **検証 CLOSED（B-068）。** 本番未載せ |
+| I-064 | 作業台レベル | **検証 CLOSED（B-068）。** 本番未載せ |
+| I-090 | ペット装備 GUI | **装備画面は検証 CLOSED（B-069）。** 本番未載せ |
 | — | `FuguEconomyGovernor.jar` | 設計名。実体は Core Oracle + villager + proposal に分割済み |
 
 ルーン他スポークは **D-066 で停止**（攻撃テストのみ）。再開しない。
@@ -103,7 +115,7 @@ dual approval、完全 maintenance FSM、verified cold backup、本番 `companio
 
 ### 運用（実装対象ではない）
 
-- 友達向け: 触ってよい = **`/menu`** / claim / ticket / Oracle読取 / Jobs給与 / ガチャ / 職スキル / EnchantBridge / difficulty / `/shop` / **`/bag`** / **`/hunt`**。検証のみ **`/trade`** と **`/auction`**。まだ仮 = 本番ハント見た目・職ツリー・ペット装備
+- 友達向け: 触ってよい = **`/menu`** / claim / ticket / Oracle読取 / Jobs給与 / ガチャ / 職スキル / EnchantBridge / difficulty / `/shop` / **`/bag`** / **`/hunt`**。検証のみ **`/trade`**・**`/auction`**・ポーションの店と醸造・税・作業台付加・ペット装備・角笛。まだ仮 = 本番ハント見た目・職ツリー
 - 本番反映: jar/設定を `26.2 - コピー` へ手動同期（**プレイヤーDBは触らない**）
 
 ## いまの本番ホーム
@@ -227,15 +239,19 @@ include 一覧の正は `settings.gradle.kts`。設計名との対応は [ROUTE-
 | モジュール | 役割 | 備考 |
 |------------|------|------|
 | `fugu-core-plugin` | Paper 本番プラグイン | S0〜S3 仕上げ本体。mailbox / 報酬 / 日数 |
-| `fugu-jobs-bridge` | Jobs MONEY→Core SOURCE | S5 CLOSED |
+| `fugu-jobs-bridge` | Jobs MONEY→Core SOURCE | S5 CLOSED。段階税と `/tax` は検証（B-067） |
 | `fugu-discord-hub` | S4 Hub + D-067/068 | LIVE。link はテスト中一時 off |
-| `fugu-sign-shop` | S6-F 看板 shop | CLOSED |
-| `fugu-server-shop` | サーバー GUI ショップ | `/shop` バッグ仮売・Commonチケ・買取なんでも |
+| `fugu-sign-shop` | S6-F 看板 shop | CLOSED。取引税 2% は検証（B-067） |
+| `fugu-server-shop` | サーバー GUI ショップ | `/shop` バッグ仮売・Commonチケ・買取なんでも。ポーション分類は検証（B-066） |
 | `fugu-villager-bridge` | 村人 Oracle / ぶつぶつ | LIVE |
-| `fugu-command-hub` | `/menu` クリックハブ | UX 層（I-* に無い） |
-| `fugu-trade` | 直接取引 `/trade` | 検証 boot PASS。本番未載せ |
+| `fugu-command-hub` | `/menu` クリックハブ | UX 層（I-* に無い）。`/tax` の入口は検証（B-067） |
+| `fugu-trade` | 直接取引 `/trade` | 検証 boot PASS。税の半分国庫は検証（B-067）。本番未載せ |
+| `fugu-auction` | チャット入札 | 検証 CLOSED（B-056）。税の半分国庫は検証（B-067）。本番未載せ |
 | `fugu-bags` | rarity バックパック | 本番＋検証 |
-| `fugu-player-ux` | RTP / 鏡 / ペット stub / デスキープ | ペット装備 GUI は未完 |
+| `fugu-player-ux` | RTP / 鏡 / ペット装備 / デスキープ | 装備画面は検証 CLOSED（B-069）。本番未載せ |
+| `fugu-potions` | 極端ポーション 13 種、`/shop` と醸造 | 検証 CLOSED（B-063 / B-064 / B-066）。本番未載せ |
+| `fugu-crafting` | クラフト付加と作業台レベル | 検証 CLOSED（B-068）。本番未載せ |
+| `fugu-soundboard` | 角笛サウンドボード | 検証 CLOSED（B-071）。本番未載せ。実クライアント確認が残る |
 | `fugu-gacha` | ガチャ／カジノ／スロット | `-StageNext` |
 | `fugu-enchant-bridge` | 非対応 item にも vanilla enchant | `-StageNext` |
 | `fugu-mob-bridge` | イカれモブ・頭上 HP | I-063 周辺 |

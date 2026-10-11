@@ -40,6 +40,10 @@ public final class ShopPricing {
         return enchantMajorPerLevel;
     }
 
+    public int scale() {
+        return scale;
+    }
+
     public Quote quote(Material material) {
         String targetId = material.getKey().toString();
         PriceOracleService oracle = Bukkit.getServicesManager().load(PriceOracleService.class);

@@ -25,11 +25,33 @@ final class TradeEconomy {
     private final JavaPlugin plugin;
     private final CurrencyId currencyId;
     private final int scale;
+    private final int treasurySharePercent;
+    private final UUID treasuryId;
 
     TradeEconomy(JavaPlugin plugin) {
         this.plugin = plugin;
         this.currencyId = new CurrencyId(plugin.getConfig().getString("currency-id", "fugu_coin"));
         this.scale = plugin.getConfig().getInt("currency-scale", 2);
+        this.treasurySharePercent =
+                TaxSplit.clampPercent(
+                        plugin.getConfig()
+                                .getInt("treasury-share-percent", TaxSplit.DEFAULT_TREASURY_SHARE_PERCENT));
+        this.treasuryId = treasuryUuid(plugin);
+    }
+
+    int treasurySharePercent() {
+        return treasurySharePercent;
+    }
+
+    private static UUID treasuryUuid(JavaPlugin plugin) {
+        String raw =
+                plugin.getConfig().getString("treasury-player-uuid", TaxSplit.DEFAULT_TREASURY_UUID);
+        try {
+            return UUID.fromString(raw == null ? TaxSplit.DEFAULT_TREASURY_UUID : raw.trim());
+        } catch (IllegalArgumentException ex) {
+            plugin.getLogger().warning("bad treasury-player-uuid; using default");
+            return UUID.fromString(TaxSplit.DEFAULT_TREASURY_UUID);
+        }
     }
 
     CurrencyId currencyId() {
@@ -124,6 +146,120 @@ final class TradeEconomy {
                                 Money.ofMinor(currencyId, minor),
                                 ctx,
                                 REASON));
+    }
+
+    /**
+     * Collect {@code tax} from {@code payer}: burn share via {@link #sink}, treasury share via the
+     * same hold+capture Core uses to pay the treasury player. Treasury failure burns that share
+     * when the hold did not keep the funds.
+     */
+    CompletableFuture<TaxSplit.RouteResult> collectTax(
+            UUID sessionId,
+            String side,
+            UUID payer,
+            long tax,
+            ControlContext ctx,
+            TaxSplit.FallbackMark mark) {
+        Optional<CurrencyService> currency = currency();
+        if (currency.isEmpty() || ctx == null || payer == null) {
+            return CompletableFuture.completedFuture(TaxSplit.RouteResult.failed());
+        }
+        long treasuryShare = TradeLogic.treasuryMinor(tax, treasurySharePercent);
+        return TaxSplit.route(
+                        tax,
+                        treasurySharePercent,
+                        minor -> payTreasury(currency.get(), sessionId, "treasury-" + side, payer, minor, ctx),
+                        (step, minor) ->
+                                sink(sessionId, "sink-" + step + "-" + side, payer, minor, ctx)
+                                        .handle((res, err) -> err == null && ok(res)),
+                        mark)
+                .thenApply(
+                        result -> {
+                            if (result.treasuryFellBack()) {
+                                if (result.treasuryStuck()) {
+                                    plugin.getLogger()
+                                            .warning(
+                                                    "trade treasury leg failed; share left in escrow minor="
+                                                            + treasuryShare
+                                                            + " session="
+                                                            + sessionId
+                                                            + " side="
+                                                            + side);
+                                } else if (result.ok()) {
+                                    plugin.getLogger()
+                                            .warning(
+                                                    "trade treasury leg failed; burning minor="
+                                                            + treasuryShare
+                                                            + " session="
+                                                            + sessionId
+                                                            + " side="
+                                                            + side);
+                                } else {
+                                    plugin.getLogger()
+                                            .warning(
+                                                    "trade treasury fallback burn failed minor="
+                                                            + treasuryShare
+                                                            + " session="
+                                                            + sessionId
+                                                            + " side="
+                                                            + side);
+                                }
+                            }
+                            return result;
+                        });
+    }
+
+    /**
+     * Player → treasury using {@code holdFundsAsync} then {@code captureHoldAsync}, the same Core
+     * calls gacha / player-ux / villager-bridge use.
+     */
+    private CompletableFuture<TaxSplit.TreasuryAttempt> payTreasury(
+            CurrencyService currency, UUID sessionId, String step, UUID payer, long minor, ControlContext ctx) {
+        if (minor <= 0 || payer.equals(treasuryId)) {
+            return CompletableFuture.completedFuture(TaxSplit.TreasuryAttempt.FAILED_SAFE);
+        }
+        String holdKey = TradeLogic.idempotencyKey(sessionId, step + "-hold");
+        String capKey = TradeLogic.idempotencyKey(sessionId, step + "-cap");
+        String relKey = TradeLogic.idempotencyKey(sessionId, step + "-rel");
+        return currency
+                .holdFundsAsync(
+                        new CurrencyService.HoldRequest(
+                                new IdempotencyKey(holdKey),
+                                new PlayerId(payer.toString()),
+                                new PlayerId(treasuryId.toString()),
+                                Money.ofMinor(currencyId, minor),
+                                ctx,
+                                REASON,
+                                Optional.empty()))
+                .handle((hold, err) -> err == null && ok(hold) ? hold.operationId().orElse(null) : null)
+                .thenCompose(
+                        op -> {
+                            if (op == null) {
+                                return CompletableFuture.completedFuture(TaxSplit.TreasuryAttempt.FAILED_SAFE);
+                            }
+                            return currency
+                                    .captureHoldAsync(
+                                            new CurrencyService.CaptureRequest(
+                                                    new IdempotencyKey(capKey), op, ctx))
+                                    .handle((cap, err) -> err == null && ok(cap))
+                                    .thenCompose(
+                                            captured -> {
+                                                if (Boolean.TRUE.equals(captured)) {
+                                                    return CompletableFuture.completedFuture(
+                                                            TaxSplit.TreasuryAttempt.PAID);
+                                                }
+                                                return currency
+                                                        .releaseHoldAsync(
+                                                                new CurrencyService.ReleaseRequest(
+                                                                        new IdempotencyKey(relKey), op, ctx))
+                                                        .handle(
+                                                                (rel, err) ->
+                                                                        err == null && ok(rel)
+                                                                                ? TaxSplit.TreasuryAttempt.FAILED_SAFE
+                                                                                : TaxSplit.TreasuryAttempt
+                                                                                        .FAILED_HELD);
+                                            });
+                        });
     }
 
     void releaseQuiet(UUID sessionId, String step, String operationId, ControlContext ctx) {

@@ -231,6 +231,91 @@ public final class ShopPurchaseService {
                                                 () -> afterBuyBag(player, holder, rarity, total, result, error)));
     }
 
+    public void tryBuyPotion(Player player, ShopGui.Holder holder, String kindId, int qty, ItemStack clicked) {
+        if (!begin(player)) {
+            return;
+        }
+        if (holder.mode != ShopGui.Mode.BUY) {
+            inFlight.remove(player.getUniqueId());
+            if (!ShopPotionRules.allowsSell()) {
+                player.sendMessage(Component.text(ShopTexts.cannotSell(), NamedTextColor.RED));
+            }
+            return;
+        }
+        if (!PotionSoftDep.available()) {
+            inFlight.remove(player.getUniqueId());
+            player.sendMessage(Component.text(ShopTexts.cannotBuy(), NamedTextColor.RED));
+            return;
+        }
+        if (kindId == null || qty < 1) {
+            inFlight.remove(player.getUniqueId());
+            return;
+        }
+        if (qty > 99) {
+            inFlight.remove(player.getUniqueId());
+            player.sendMessage(Component.text(ShopTexts.tooMany(), NamedTextColor.RED));
+            return;
+        }
+        long current = ShopPotionRules.buyMinor(PotionSoftDep.priceCoins(kindId), pricing.scale());
+        long stamped = gui.readLong(clicked, gui.buyKey(), 0L);
+        if (!ShopPotionRules.priceMatches(stamped, current)) {
+            inFlight.remove(player.getUniqueId());
+            player.sendMessage(Component.text(ShopTexts.priceChanged(), NamedTextColor.YELLOW));
+            gui.refresh(player, holder);
+            return;
+        }
+        ItemStack probe = PotionSoftDep.create(kindId, qty);
+        if (probe == null) {
+            inFlight.remove(player.getUniqueId());
+            player.sendMessage(Component.text(ShopTexts.cannotBuy(), NamedTextColor.RED));
+            return;
+        }
+        if (!InventoryFit.canFit(player.getInventory(), probe)) {
+            inFlight.remove(player.getUniqueId());
+            player.sendMessage(Component.text(ShopTexts.inventoryFull(), NamedTextColor.RED));
+            return;
+        }
+        Optional<Active> eco = economy();
+        if (eco.isEmpty()) {
+            inFlight.remove(player.getUniqueId());
+            player.sendMessage(Component.text(ShopTexts.economyDown(), NamedTextColor.RED));
+            return;
+        }
+        long total;
+        try {
+            total = Math.multiplyExact(current, qty);
+        } catch (ArithmeticException ex) {
+            inFlight.remove(player.getUniqueId());
+            player.sendMessage(Component.text(ShopTexts.tooMany(), NamedTextColor.RED));
+            return;
+        }
+        String idem =
+                "server-shop-buy-potion-"
+                        + player.getUniqueId()
+                        + "-"
+                        + kindId
+                        + "-"
+                        + qty
+                        + "-"
+                        + System.currentTimeMillis();
+        eco.get()
+                .currency
+                .postSinkChargeAsync(
+                        new CurrencyService.PostingRequest(
+                                new IdempotencyKey(idem),
+                                new PlayerId(player.getUniqueId().toString()),
+                                UNUSED,
+                                Money.ofMinor(currencyId, total),
+                                eco.get().ctx,
+                                "server_shop_buy"))
+                .whenComplete(
+                        (result, error) ->
+                                Bukkit.getScheduler()
+                                        .runTask(
+                                                plugin,
+                                                () -> afterBuyPotion(player, holder, kindId, qty, total, result, error)));
+    }
+
     public void trySellBagOfRarity(Player player, ShopGui.Holder holder, String rarity, ItemStack clicked) {
         ShopBagCatalog.Listing listing = bags.listing(rarity);
         long buy = gui.readLong(clicked, gui.buyKey(), 0L);
@@ -255,6 +340,11 @@ public final class ShopPurchaseService {
         ItemStack current = player.getInventory().getItem(slot);
         if (current == null || current.getType().isAir() || qty < 1) {
             inFlight.remove(player.getUniqueId());
+            return;
+        }
+        if (ShopPotionRules.refusesSell(PotionSoftDep.isFuguPotion(current))) {
+            inFlight.remove(player.getUniqueId());
+            player.sendMessage(Component.text(ShopTexts.cannotSell(), NamedTextColor.RED));
             return;
         }
         if (ShopEnchantments.isNonEmptyContainer(current)) {
@@ -514,6 +604,61 @@ public final class ShopPurchaseService {
                     Component.text("購入: ", NamedTextColor.GREEN)
                             .append(BagSoftDep.displayName(rarity))
                             .append(Component.text(" ×1  −" + pricing.formatMinor(total) + " ふぐコイン")));
+            player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.6f, 1.2f);
+            gui.refresh(player, holder);
+        } finally {
+            inFlight.remove(player.getUniqueId());
+        }
+    }
+
+    private void afterBuyPotion(
+            Player player,
+            ShopGui.Holder holder,
+            String kindId,
+            int qty,
+            long total,
+            CurrencyService.PostingResult result,
+            Throwable error) {
+        try {
+            if (error != null || result == null || result.errorCode() != FuguErrorCode.OK) {
+                FuguErrorCode code = result == null ? FuguErrorCode.INTERNAL : result.errorCode();
+                if (player.isOnline()) {
+                    if (code == FuguErrorCode.VALIDATION_FAILED) {
+                        player.sendMessage(Component.text(ShopTexts.noFunds(), NamedTextColor.RED));
+                    } else {
+                        player.sendMessage(Component.text(ShopTexts.cannotBuyCode(code.name()), NamedTextColor.RED));
+                    }
+                }
+                return;
+            }
+            if (!player.isOnline()) {
+                plugin.getLogger()
+                        .warning(
+                                "server shop potion buy committed but player offline — refund uuid="
+                                        + player.getUniqueId());
+                refund(player.getUniqueId(), total);
+                return;
+            }
+            ItemStack give = PotionSoftDep.create(kindId, qty);
+            if (give == null) {
+                refund(player.getUniqueId(), total);
+                player.sendMessage(Component.text(ShopTexts.cannotBuy(), NamedTextColor.RED));
+                return;
+            }
+            if (!InventoryFit.canFit(player.getInventory(), give)) {
+                refund(player.getUniqueId(), total);
+                player.sendMessage(Component.text(ShopTexts.refundedFull(), NamedTextColor.YELLOW));
+                return;
+            }
+            Map<Integer, ItemStack> leftover = player.getInventory().addItem(give);
+            if (!leftover.isEmpty()) {
+                leftover.values().forEach(stack -> player.getWorld().dropItemNaturally(player.getLocation(), stack));
+                player.sendMessage(Component.text(ShopTexts.dropped(), NamedTextColor.YELLOW));
+            }
+            player.sendMessage(
+                    Component.text(ShopTexts.boughtPrefix(), NamedTextColor.GREEN)
+                            .append(itemName(give))
+                            .append(Component.text(ShopTexts.boughtSuffix(qty, pricing.formatMinor(total)))));
             player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.6f, 1.2f);
             gui.refresh(player, holder);
         } finally {

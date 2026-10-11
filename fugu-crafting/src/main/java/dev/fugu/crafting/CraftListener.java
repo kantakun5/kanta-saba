@@ -1,0 +1,314 @@
+package dev.fugu.crafting;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ThreadLocalRandom;
+import org.bukkit.Material;
+import org.bukkit.Statistic;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.inventory.CraftItemEvent;
+import org.bukkit.inventory.CraftingInventory;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.plugin.java.JavaPlugin;
+
+/**
+ * Shift-click is cancelled and finished on the next tick. If the grid is still intact, each result
+ * is rolled and given on its own. If vanilla already inserted clones, each new unstamped stack is
+ * rolled instead. A normal click stamps the single result in the event.
+ */
+final class CraftListener implements Listener {
+    private final JavaPlugin plugin;
+    private final CraftTables tables;
+    private final AffixItems items;
+    private final PlayerCraftProgress progress;
+    private final AffixRoller roller = new AffixRoller();
+
+    CraftListener(JavaPlugin plugin, CraftTables tables, AffixItems items, PlayerCraftProgress progress) {
+        this.plugin = plugin;
+        this.tables = tables;
+        this.items = items;
+        this.progress = progress;
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onCraft(CraftItemEvent event) {
+        if (!(event.getWhoClicked() instanceof Player player)) {
+            return;
+        }
+        if (!CraftSource.grantsAffix(event.getInventory().getType().name())) {
+            return;
+        }
+        if (!(event.getInventory() instanceof CraftingInventory crafting)) {
+            return;
+        }
+        if (event.getRecipe() == null || event.getRecipe().getResult() == null) {
+            return;
+        }
+        ItemStack shown = event.getCurrentItem();
+        Material type =
+                shown != null && !shown.getType().isAir()
+                        ? shown.getType()
+                        : event.getRecipe().getResult().getType();
+        GearKind gear = GearKind.fromMaterialName(type.name());
+        if (!gear.craftTarget()) {
+            return;
+        }
+        if (event.isShiftClick()) {
+            shift(event, player, crafting, type, gear);
+            return;
+        }
+        single(event, player, type, gear, shown);
+    }
+
+    private void single(CraftItemEvent event, Player player, Material type, GearKind gear, ItemStack shown) {
+        int amount = 1;
+        if (shown != null && shown.getType() == type && shown.getAmount() > 0) {
+            amount = shown.getAmount();
+        } else if (event.getRecipe().getResult().getAmount() > 0) {
+            amount = event.getRecipe().getResult().getAmount();
+        }
+        int count = progress.count(player);
+        ItemStack stamped = new ItemStack(type, amount);
+        items.apply(stamped, roll(gear, count));
+        event.setCurrentItem(stamped);
+        commit(player, count + amount, type, 0);
+        List<SlotSnap> storage = snap(player.getInventory().getStorageContents());
+        SlotSnap cursor = snapOne(player.getItemOnCursor());
+        plugin.getServer()
+                .getScheduler()
+                .runTask(
+                        plugin,
+                        () -> {
+                            if (!player.isOnline()) {
+                                return;
+                            }
+                            restoreUnstamped(player, storage, cursor, type, gear, count);
+                        });
+    }
+
+    private void shift(
+            CraftItemEvent event, Player player, CraftingInventory crafting, Material type, GearKind gear) {
+        event.setCancelled(true);
+        List<SlotSnap> matrix = snap(crafting.getMatrix());
+        List<SlotSnap> storage = snap(player.getInventory().getStorageContents());
+        int yield = Math.max(1, event.getRecipe().getResult().getAmount());
+        plugin.getServer()
+                .getScheduler()
+                .runTask(
+                        plugin,
+                        () -> finishShift(player, matrix, storage, type, gear, yield));
+    }
+
+    private void finishShift(
+            Player player,
+            List<SlotSnap> matrix,
+            List<SlotSnap> storage,
+            Material type,
+            GearKind gear,
+            int yield) {
+        if (!player.isOnline()) {
+            return;
+        }
+        if (player.getOpenInventory().getTopInventory() instanceof CraftingInventory open
+                && same(open.getMatrix(), matrix)) {
+            giveEach(player, open, type, gear, yield);
+            return;
+        }
+        stampInserted(player, storage, type, gear);
+    }
+
+    private void giveEach(Player player, CraftingInventory crafting, Material type, GearKind gear, int yield) {
+        int possible = ShiftCraft.craftsPossible(ingredientAmounts(crafting.getMatrix()));
+        int actions = ShiftCraft.actionsThatFit(possible, yield, emptyStorage(player));
+        int count = progress.count(player);
+        int given = 0;
+        for (int action = 0; action < actions; action++) {
+            int placed = tryGive(player, type, gear, yield, count);
+            if (placed <= 0) {
+                break;
+            }
+            count += placed;
+            given += placed;
+            consumeOne(crafting);
+        }
+        if (given > 0) {
+            crafting.setResult(null);
+            commit(player, count, type, given);
+            player.updateInventory();
+        }
+    }
+
+    private int tryGive(Player player, Material type, GearKind gear, int yield, int count) {
+        ArrayList<ItemStack> placed = new ArrayList<>();
+        int running = count;
+        for (int n = 0; n < yield; n++) {
+            ItemStack one = new ItemStack(type);
+            items.apply(one, roll(gear, running));
+            if (!player.getInventory().addItem(one).isEmpty()) {
+                for (ItemStack stack : placed) {
+                    player.getInventory().removeItem(stack);
+                }
+                return 0;
+            }
+            placed.add(one);
+            running++;
+        }
+        return yield;
+    }
+
+    private void stampInserted(Player player, List<SlotSnap> before, Material type, GearKind gear) {
+        ItemStack[] storage = player.getInventory().getStorageContents();
+        int count = progress.count(player);
+        int stamped = 0;
+        int limit = Math.min(storage.length, before.size());
+        for (int i = 0; i < limit; i++) {
+            ItemStack after = storage[i];
+            if (!needsStamp(before.get(i), after, type)) {
+                continue;
+            }
+            int amount = Math.max(1, after.getAmount());
+            items.apply(after, roll(gear, count));
+            player.getInventory().setItem(i, after);
+            count += amount;
+            stamped += amount;
+        }
+        if (stamped > 0) {
+            commit(player, count, type, 0);
+        }
+    }
+
+    private void restoreUnstamped(
+            Player player, List<SlotSnap> storageBefore, SlotSnap cursorBefore, Material type, GearKind gear, int countBefore) {
+        ItemStack cursor = player.getItemOnCursor();
+        if (needsStamp(cursorBefore, cursor, type)) {
+            items.apply(cursor, roll(gear, countBefore));
+            player.setItemOnCursor(cursor);
+        }
+        ItemStack[] storage = player.getInventory().getStorageContents();
+        int running = countBefore;
+        int limit = Math.min(storage.length, storageBefore.size());
+        for (int i = 0; i < limit; i++) {
+            ItemStack after = storage[i];
+            if (!needsStamp(storageBefore.get(i), after, type)) {
+                continue;
+            }
+            items.apply(after, roll(gear, running));
+            player.getInventory().setItem(i, after);
+            running += Math.max(1, after.getAmount());
+        }
+    }
+
+    private AffixRecord roll(GearKind gear, int count) {
+        return roller.roll(gear, CraftLevel.level(count, tables.thresholds()), RollSource.of(ThreadLocalRandom.current()), tables);
+    }
+
+    private void commit(Player player, int count, Material type, int statisticAmount) {
+        int told = progress.told(player);
+        int level = CraftLevel.level(count, tables.thresholds());
+        for (int reached : CraftLevel.levelsToAnnounce(told, level)) {
+            String line = CraftTexts.levelUp(reached);
+            if (line != null) {
+                player.sendMessage(line);
+            }
+        }
+        progress.save(player, count, Math.max(told, level));
+        if (statisticAmount > 0) {
+            player.incrementStatistic(Statistic.CRAFT_ITEM, type, statisticAmount);
+        }
+    }
+
+    private boolean needsStamp(SlotSnap before, ItemStack after, Material type) {
+        if (after == null || after.getType() != type || after.getAmount() <= 0 || items.has(after)) {
+            return false;
+        }
+        if (before != null && type.name().equals(before.type()) && after.getAmount() <= before.amount()) {
+            return false;
+        }
+        return true;
+    }
+
+    private static void consumeOne(CraftingInventory inventory) {
+        ItemStack[] matrix = inventory.getMatrix();
+        for (int i = 0; i < matrix.length; i++) {
+            ItemStack stack = matrix[i];
+            if (stack == null || stack.getType().isAir()) {
+                continue;
+            }
+            if (stack.getAmount() <= 1) {
+                matrix[i] = null;
+            } else {
+                stack.setAmount(stack.getAmount() - 1);
+            }
+        }
+        inventory.setMatrix(matrix);
+    }
+
+    private static int[] ingredientAmounts(ItemStack[] matrix) {
+        int occupied = 0;
+        if (matrix != null) {
+            for (ItemStack stack : matrix) {
+                if (stack != null && !stack.getType().isAir() && stack.getAmount() > 0) {
+                    occupied++;
+                }
+            }
+        }
+        int[] amounts = new int[occupied];
+        int index = 0;
+        if (matrix == null) {
+            return amounts;
+        }
+        for (ItemStack stack : matrix) {
+            if (stack != null && !stack.getType().isAir() && stack.getAmount() > 0) {
+                amounts[index++] = stack.getAmount();
+            }
+        }
+        return amounts;
+    }
+
+    private static int emptyStorage(Player player) {
+        int empty = 0;
+        for (ItemStack stack : player.getInventory().getStorageContents()) {
+            if (stack == null || stack.getType().isAir() || stack.getAmount() <= 0) {
+                empty++;
+            }
+        }
+        return empty;
+    }
+
+    private static List<SlotSnap> snap(ItemStack[] stacks) {
+        ArrayList<SlotSnap> out = new ArrayList<>();
+        if (stacks == null) {
+            return out;
+        }
+        for (ItemStack stack : stacks) {
+            out.add(snapOne(stack));
+        }
+        return out;
+    }
+
+    private static SlotSnap snapOne(ItemStack stack) {
+        if (stack == null || stack.getType().isAir() || stack.getAmount() <= 0) {
+            return new SlotSnap("", 0);
+        }
+        return new SlotSnap(stack.getType().name(), stack.getAmount());
+    }
+
+    private static boolean same(ItemStack[] matrix, List<SlotSnap> snapshot) {
+        if (matrix == null || matrix.length != snapshot.size()) {
+            return false;
+        }
+        for (int i = 0; i < matrix.length; i++) {
+            SlotSnap expected = snapshot.get(i);
+            SlotSnap live = snapOne(matrix[i]);
+            if (!expected.type().equals(live.type()) || expected.amount() != live.amount()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private record SlotSnap(String type, int amount) {}
+}

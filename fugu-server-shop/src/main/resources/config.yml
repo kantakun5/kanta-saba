@@ -27,6 +27,11 @@ tickets:
   title: ガチャチケット
   icon: PAPER
 
+# ポーション分類。値段と材料は FuguPotions の config。FuguPotions が無いときは分類ごと出さない。
+potions:
+  title: ポーション
+  icon: BREWING_STAND
+
 categories:
   ores:
     title: 鉱石

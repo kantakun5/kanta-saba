@@ -141,7 +141,7 @@ final class TradeGui {
                         "noop",
                         "取引税 2%（切り下げ）",
                         NamedTextColor.GRAY,
-                        List.of("出したコインにだけ付く", "アイテムのみは税 0", "全額 system:sink（burn）")));
+                        List.of("出したコインにだけ付く", "アイテムのみは税 0", "税の半分は国庫へ、半分は消える")));
 
         Material confirmMat = Material.LIME_WOOL;
         String confirmTitle = "確認する";

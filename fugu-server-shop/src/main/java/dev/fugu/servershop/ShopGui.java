@@ -49,6 +49,7 @@ public final class ShopGui {
     private final NamespacedKey categoryKey;
     private final NamespacedKey materialKey;
     private final NamespacedKey bagRarityKey;
+    private final NamespacedKey potionKindKey;
     private final NamespacedKey buyKey;
     private final NamespacedKey sellKey;
     private final NamespacedKey versionKey;
@@ -69,6 +70,7 @@ public final class ShopGui {
         this.categoryKey = new NamespacedKey(plugin, "shop_cat");
         this.materialKey = new NamespacedKey(plugin, "shop_mat");
         this.bagRarityKey = new NamespacedKey(plugin, "shop_bag");
+        this.potionKindKey = new NamespacedKey(plugin, "shop_potion");
         this.buyKey = new NamespacedKey(plugin, "shop_buy");
         this.sellKey = new NamespacedKey(plugin, "shop_sell");
         this.versionKey = new NamespacedKey(plugin, "shop_ver");
@@ -180,6 +182,29 @@ public final class ShopGui {
                     .set(categoryKey, PersistentDataType.STRING, ShopTicketCatalog.CATEGORY_ID);
             icon.setItemMeta(meta);
             inv.setItem(extra, icon);
+            extra++;
+        }
+        List<String> potionKinds = PotionSoftDep.pricedKinds();
+        if (ShopPotionRules.showCategory(PotionSoftDep.available(), potionKinds.size())
+                && extra < ITEMS_PER_PAGE) {
+            ItemStack icon = new ItemStack(potionIcon());
+            ItemMeta meta = icon.getItemMeta();
+            meta.displayName(
+                    Component.text(potionTitle(), NamedTextColor.GOLD)
+                            .decoration(TextDecoration.ITALIC, false));
+            meta.lore(
+                    List.of(
+                            Component.text(
+                                            ShopTexts.potionCategoryLine1(potionKinds.size()),
+                                            NamedTextColor.GRAY)
+                                    .decoration(TextDecoration.ITALIC, false),
+                            Component.text(ShopTexts.potionCategoryLine2(), NamedTextColor.GRAY)
+                                    .decoration(TextDecoration.ITALIC, false)));
+            meta.getPersistentDataContainer().set(actionKey, PersistentDataType.STRING, "cat");
+            meta.getPersistentDataContainer()
+                    .set(categoryKey, PersistentDataType.STRING, ShopPotionRules.CATEGORY_ID);
+            icon.setItemMeta(meta);
+            inv.setItem(extra, icon);
         }
         if (holder.mode == Mode.SELL) {
             inv.setItem(
@@ -212,6 +237,10 @@ public final class ShopGui {
         }
         if (ShopTicketCatalog.CATEGORY_ID.equals(holder.categoryId)) {
             fillTicketList(player, inv, holder);
+            return;
+        }
+        if (ShopPotionRules.CATEGORY_ID.equals(holder.categoryId)) {
+            fillPotionList(inv, holder);
             return;
         }
         ShopCatalog.Category cat = catalog.byId(holder.categoryId);
@@ -363,11 +392,77 @@ public final class ShopGui {
         inv.setItem(0, stack);
     }
 
+    private void fillPotionList(Inventory inv, Holder holder) {
+        List<String> kinds = PotionSoftDep.pricedKinds();
+        if (!ShopPotionRules.showCategory(PotionSoftDep.available(), kinds.size())) {
+            holder.view = View.HOME;
+            holder.categoryId = null;
+            holder.page = 0;
+            fillHome(inv, holder);
+            return;
+        }
+        int slot = 0;
+        for (String kindId : kinds) {
+            if (slot >= ITEMS_PER_PAGE) {
+                break;
+            }
+            long buyMinor = ShopPotionRules.buyMinor(PotionSoftDep.priceCoins(kindId), pricing.scale());
+            if (buyMinor < 1L) {
+                continue;
+            }
+            ItemStack stack = PotionSoftDep.create(kindId, 1);
+            if (stack == null) {
+                continue;
+            }
+            ItemMeta meta = stack.getItemMeta();
+            if (meta == null) {
+                continue;
+            }
+            List<Component> lore = new ArrayList<>();
+            if (meta.lore() != null) {
+                lore.addAll(meta.lore());
+            }
+            lore.add(Component.empty());
+            lore.add(
+                    Component.text(ShopTexts.buyLine(pricing.formatMinor(buyMinor)), NamedTextColor.GREEN)
+                            .decoration(TextDecoration.ITALIC, false));
+            if (holder.mode == Mode.BUY) {
+                if (ShopPotionRules.sellMinor() > 0L && ShopPotionRules.allowsSell()) {
+                    lore.add(
+                            Component.text(
+                                            ShopTexts.sellLine(pricing.formatMinor(ShopPotionRules.sellMinor())),
+                                            NamedTextColor.RED)
+                                    .decoration(TextDecoration.ITALIC, false));
+                } else {
+                    lore.add(
+                            Component.text(ShopTexts.unsellable(), NamedTextColor.GRAY)
+                                    .decoration(TextDecoration.ITALIC, false));
+                }
+                lore.add(
+                        Component.text(ShopTexts.buyOne(), NamedTextColor.AQUA)
+                                .decoration(TextDecoration.ITALIC, false));
+                lore.add(
+                        Component.text(ShopTexts.buyShift(), NamedTextColor.DARK_AQUA)
+                                .decoration(TextDecoration.ITALIC, false));
+            }
+            meta.lore(lore);
+            var pdc = meta.getPersistentDataContainer();
+            pdc.set(actionKey, PersistentDataType.STRING, "potion");
+            pdc.set(potionKindKey, PersistentDataType.STRING, kindId);
+            pdc.set(buyKey, PersistentDataType.LONG, buyMinor);
+            stack.setItemMeta(meta);
+            inv.setItem(slot, stack);
+            slot++;
+        }
+    }
+
     private void fillChrome(Inventory inv, Holder holder) {
         boolean list = holder.view == View.LIST;
         boolean bagsList = ShopBagCatalog.CATEGORY_ID.equals(holder.categoryId);
         boolean ticketsList = ShopTicketCatalog.CATEGORY_ID.equals(holder.categoryId);
-        ShopCatalog.Category cat = list && !bagsList && !ticketsList ? catalog.byId(holder.categoryId) : null;
+        boolean potionsList = ShopPotionRules.CATEGORY_ID.equals(holder.categoryId);
+        ShopCatalog.Category cat =
+                list && !bagsList && !ticketsList && !potionsList ? catalog.byId(holder.categoryId) : null;
         int pages =
                 cat == null
                         ? 1
@@ -389,6 +484,8 @@ public final class ShopGui {
             infoTitle = bags.title();
         } else if (ticketsList) {
             infoTitle = tickets.title();
+        } else if (potionsList) {
+            infoTitle = potionTitle();
         } else if (holder.mode == Mode.SELL) {
             infoTitle = "なんでも買取";
         } else {
@@ -522,6 +619,37 @@ public final class ShopGui {
             return null;
         }
         return stack.getItemMeta().getPersistentDataContainer().get(bagRarityKey, PersistentDataType.STRING);
+    }
+
+    private String potionTitle() {
+        String title = plugin.getConfig().getString("potions.title", ShopTexts.potionCategory());
+        if (title == null || title.isBlank()) {
+            return ShopTexts.potionCategory();
+        }
+        return title;
+    }
+
+    private Material potionIcon() {
+        String raw = plugin.getConfig().getString("potions.icon", "BREWING_STAND");
+        if (raw == null || raw.isBlank()) {
+            return Material.BREWING_STAND;
+        }
+        try {
+            Material parsed = Material.valueOf(raw.trim().toUpperCase(java.util.Locale.ROOT));
+            if (parsed.isItem() && !parsed.isAir()) {
+                return parsed;
+            }
+        } catch (IllegalArgumentException ignored) {
+            // Fall through to the brewing stand.
+        }
+        return Material.BREWING_STAND;
+    }
+
+    String readPotionKind(ItemStack stack) {
+        if (stack == null || !stack.hasItemMeta()) {
+            return null;
+        }
+        return stack.getItemMeta().getPersistentDataContainer().get(potionKindKey, PersistentDataType.STRING);
     }
 
     long readLong(ItemStack stack, NamespacedKey key, long def) {

@@ -36,6 +36,8 @@ public final class FuguServerShopPlugin extends JavaPlugin {
                                 + " bags="
                                 + bags.listings().size()
                                 + " tickets="
-                                + tickets.enabled());
+                                + tickets.enabled()
+                                + " potions="
+                                + PotionSoftDep.pricedKinds().size());
     }
 }

@@ -10,6 +10,7 @@ depend:
 softdepend:
   - FuguBags
   - FuguGacha
+  - FuguPotions
 commands:
   shop:
     description: Open the server shop GUI

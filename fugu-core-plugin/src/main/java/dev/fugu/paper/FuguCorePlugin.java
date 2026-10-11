@@ -55,10 +55,12 @@ import dev.fugu.api.difficulty.ServerDayQuery;
 import dev.fugu.api.economy.AnonymousAggregateService;
 import dev.fugu.api.economy.ItemHoldingsService;
 import dev.fugu.api.economy.ItemTradeLogService;
+import dev.fugu.api.economy.JobsDailyIncomeService;
 import dev.fugu.api.economy.PriceOracleService;
 import dev.fugu.paper.economy.AnonymousAggregateServiceRegistrar;
 import dev.fugu.paper.economy.ItemHoldingsServiceRegistrar;
 import dev.fugu.paper.economy.ItemTradeLogServiceRegistrar;
+import dev.fugu.paper.economy.JobsDailyIncomeServiceRegistrar;
 import dev.fugu.paper.economy.PriceOracleServiceRegistrar;
 import dev.fugu.paper.reward.AchievementRewardCommand;
 import dev.fugu.paper.reward.AchievementRewardConfig;
@@ -138,6 +140,7 @@ public final class FuguCorePlugin extends JavaPlugin {
     private PriceOracleService registeredPriceOracle;
     private ItemTradeLogService registeredItemTradeLog;
     private ItemHoldingsService registeredItemHoldings;
+    private JobsDailyIncomeService registeredJobsDailyIncome;
     private ControlPlaneService registeredControlPlane;
     private OperationService registeredOperationService;
     private MailboxPendingQuery registeredMailboxPendingQuery;
@@ -259,6 +262,8 @@ public final class FuguCorePlugin extends JavaPlugin {
             ItemTradeLogServiceRegistrar.register(this, registeredItemTradeLog);
             registeredItemHoldings = core.itemHoldings();
             ItemHoldingsServiceRegistrar.register(this, registeredItemHoldings);
+            registeredJobsDailyIncome = core.jobsDailyIncome();
+            JobsDailyIncomeServiceRegistrar.register(this, registeredJobsDailyIncome);
             registeredControlPlane = core.controlPlane();
             ControlPlaneServiceRegistrar.register(this, registeredControlPlane);
             registeredOperationService = core.operations();
@@ -742,6 +747,8 @@ public final class FuguCorePlugin extends JavaPlugin {
         registeredOperationService = null;
         PriceOracleServiceRegistrar.unregister(this, registeredPriceOracle);
         registeredPriceOracle = null;
+        JobsDailyIncomeServiceRegistrar.unregister(this, registeredJobsDailyIncome);
+        registeredJobsDailyIncome = null;
         ItemHoldingsServiceRegistrar.unregister(this, registeredItemHoldings);
         registeredItemHoldings = null;
         ItemTradeLogServiceRegistrar.unregister(this, registeredItemTradeLog);

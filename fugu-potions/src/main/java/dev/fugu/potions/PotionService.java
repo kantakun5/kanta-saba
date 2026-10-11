@@ -31,10 +31,10 @@ final class PotionService {
     private final Map<UUID, Integer> saturationGeneration = new HashMap<>();
     private int phase;
 
-    PotionService(FuguPotionsPlugin plugin) {
+    PotionService(FuguPotionsPlugin plugin, PotionItems items) {
         this.plugin = plugin;
         this.attributes = new PotionAttributes(plugin);
-        this.items = new PotionItems(plugin);
+        this.items = items;
     }
 
     ItemStack createItem(PotionKind kind, int count) {

@@ -27,7 +27,9 @@ public final class FuguTradePlugin extends JavaPlugin {
                 .info(
                         "FuguTrade enabled tax="
                                 + getConfig().getInt("tax-percent", 2)
-                                + "% FLOOR windowMs="
+                                + "% FLOOR treasuryShare="
+                                + economy.treasurySharePercent()
+                                + "% windowMs="
                                 + getConfig().getLong("final-window-ms", 3000));
     }
 

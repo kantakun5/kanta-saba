@@ -29,6 +29,23 @@ public final class TradeLogic {
         return Math.subtractExact(offeredMinor, taxMinor(offeredMinor, taxPercent));
     }
 
+    /** Treasury share of an already-floored tax. Odd minor stays with {@link #burnMinor}. */
+    public static long treasuryMinor(long tax, int treasurySharePercent) {
+        return TaxSplit.Shares.of(tax, treasurySharePercent).treasuryMinor();
+    }
+
+    public static long burnMinor(long tax, int treasurySharePercent) {
+        return TaxSplit.Shares.of(tax, treasurySharePercent).burnMinor();
+    }
+
+    public static String settlementTaxLine(long leftTax, long rightTax, int scale) {
+        return "税 "
+                + formatMinor(leftTax, scale)
+                + " / "
+                + formatMinor(rightTax, scale)
+                + "（半分は国庫へ）";
+    }
+
     public record SettlePlan(
             long leftOffered,
             long rightOffered,

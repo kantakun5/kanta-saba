@@ -1,6 +1,6 @@
 # 元の実装ルートと、いまの位置
 
-更新: 2026-09-07  
+更新: 2026-10-11  
 進捗の日次正本: [STATUS.md](../STATUS.md)  
 設計の推奨順: [plans/INDEX.md](../../plans/INDEX.md) 「推奨する実装順」  
 S5〜S10 ゲート: [S5-S10-IMPLEMENTATION.md](S5-S10-IMPLEMENTATION.md)
@@ -54,7 +54,7 @@ S0〜S10 の **縦スライス**は閉じた。元ルートの工程 3〜8（完
 | I-003 | Discord 状態を TAB | 実装（linked MC・VC 中のみ） |
 | I-004 | 絵文字双方向 | 未着手（S4 対象外のまま） |
 | I-005 | 画像添付 | clipboard MVP / Gateway。file picker 残 |
-| I-006 | Soundboard 角笛 | 未着手（設計済み） |
+| I-006 | Soundboard 角笛 | **簡単版を検証 CLOSED（2026-10-11、[B-071](../batches/B-071-HORN-SOUNDBOARD.md)）。** バニラ 24 音、約 32 ブロック、聞く人の音量。下調べは [B-070](../batches/B-070-SOUNDBOARD-SPIKE.md)。本番未載せ。実クライアントで `/soundboard` を 1 回開く確認が残る |
 | I-007 | チャット通知音 | `/chatsound` |
 | I-008 | 連携チャット表示 | `MC:username:本文` |
 | I-010 | 任意 item エンチャント | EnchantBridge（効果実装が肥大） |
@@ -68,20 +68,20 @@ S0〜S10 の **縦スライス**は閉じた。元ルートの工程 3〜8（完
 | I-032 | 連続接続ボーナス | `/onlinebonus` |
 | I-040 | 村人通貨化 | Oracle + ぶつぶつ |
 | I-041 | AI 動的価格 | S10 proposal。**2026-10-10 Jev に変更**（`jev-1.13.0`）。Discord 要約は対象外。品目別の売買量を集計 v3 で渡す（B-059）。保有量を集計 v4 で渡す（B-060、新プラグイン `FuguHoldings`） |
-| I-042 | Jobs 税 / 取引税 / basket | 方針 D-050。`/trade` と `/auction` の 2% sink は実装。Jobs 税・看板店税・treasury 50/50 は未 |
+| I-042 | Jobs 税 / 取引税 / basket | **税は検証 CLOSED（2026-10-11、[B-067](../batches/B-067-TAX.md)）。** Jobs 日次の限界税 0/5/10%（500/2000、東京 02:00 リセット）、看板店・`/trade`・`/auction` 2%、国庫は floor(半分)・残り burn、`/tax`。basket は未。本番未載せ |
 | I-050 | 直接取引 + AH | `/trade` とチャット入札は検証 CLOSED（本番未載せ）。手順 [AUCTION-SMOKE](../ops/AUCTION-SMOKE.md)。AH 製品 spike は [B-055 CLOSED Fallback](../batches/B-055-AUCTION-SPIKE.md) |
 | I-051 | カジノ | BJ / coinflip / スロット |
 | I-052 | 株 | 案 A 決定。実キー待ち |
-| I-060 | 極端ポーション | **検証で MVP 13 種（FOV 2 種を含む）CLOSED（2026-10-10、[B-063](../batches/B-063-EXTREME-POTIONS.md) / [B-064](../batches/B-064-FOV-POTIONS.md)）。** 入手は op コマンドだけ。レシピ・配布・本番は未 |
-| I-061 | craft affix | 初期 6 種は決定のみ。未着手 |
+| I-060 | 極端ポーション | **検証で 13 種 CLOSED。** 効果は [B-063](../batches/B-063-EXTREME-POTIONS.md) / [B-064](../batches/B-064-FOV-POTIONS.md)（2026-10-10）。入手は [B-066](../batches/B-066-POTION-SHOP-BREW.md)（2026-10-11。`/shop` は買うだけ、醸造台）。本番未載せ |
+| I-061 | craft affix | **検証 CLOSED（2026-10-11、[B-068](../batches/B-068-CRAFT-AFFIX.md)）。** 初期 6 種。作業台とインベントリクラフト。本番未載せ。金床の改名・砥石・鍛冶台は bot 未実施 |
 | I-062 | 生涯 XP ルーン | 攻撃のみ。他スポークは D-066 で停止 |
 | I-063 | 日数 mob | +8%/日。jar は本番にあるが、`rules.yml` が文字化けで読めず **本番では効いていなかった**（2026-10-10 判明）。検証は B-062 で復旧。本番は日数確認のうえ載せる |
-| I-064 | 作業台レベル | 未着手 |
+| I-064 | 作業台レベル | **検証 CLOSED（2026-10-11、[B-068](../batches/B-068-CRAFT-AFFIX.md)）。** Lv2 のお知らせまで。本番未載せ |
 | I-065 | 協力ハント | 本番可。`min-players=1`。検証チョガス [HUNT-CHOGATH](../batches/HUNT-CHOGATH.md)。四肢 [HUNT-MODEL-LIMBS CLOSED](../batches/HUNT-MODEL-LIMBS.md)。ニッキルムは残す。本番見た目は巨大ゾンビ |
 | I-070 | ミニオン | AxMinions。seller なし |
 | I-071 | rarity バッグ | 自作 FuguBags。**本番＋検証** |
 | I-080 | 特権 trust / dual approval | D-022。後回し |
-| I-090 | ペット装備 | stub（抱っこまで） |
+| I-090 | ペット装備 | **検証 CLOSED（2026-10-11、[B-069](../batches/B-069-PET-GEAR.md)）。** 頭・胴・脚・武器と抱っこボタン。馬の仲間とオウムガイは対象外。本番未載せ |
 | I-091 | 地上 RTP | 実装 |
 | I-092 | 魔法の鏡 | 実装 |
 

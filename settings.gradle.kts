@@ -58,4 +58,6 @@ include(
     "fugu-auction",
     "fugu-holdings",
     "fugu-potions",
+    "fugu-crafting",
+    "fugu-soundboard",
 )

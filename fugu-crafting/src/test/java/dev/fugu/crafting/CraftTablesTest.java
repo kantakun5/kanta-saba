@@ -1,0 +1,79 @@
+package dev.fugu.crafting;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+class CraftTablesTest {
+    @Test
+    void defaultsMatchThePlan() {
+        CraftTables tables = CraftTables.defaults();
+        assertArrayEquals(new int[] {0, 20, 60, 150, 300}, tables.thresholds());
+        assertArrayEquals(new double[] {60, 25, 10, 4, 1}, tables.weightsFor(1));
+        assertArrayEquals(new double[] {40, 30, 18, 9, 3}, tables.weightsFor(5));
+        assertEquals(1, tables.slots(Rarity.COMMON));
+        assertEquals(1, tables.slots(Rarity.UNCOMMON));
+        assertEquals(1, tables.slots(Rarity.RARE));
+        assertEquals(2, tables.slots(Rarity.EPIC));
+        assertEquals(2, tables.slots(Rarity.LEGENDARY));
+        assertEquals(0.5, tables.rareSecondSlotChance());
+        assertEquals(2, tables.percent(AffixKind.ATTACK, Rarity.COMMON));
+        assertEquals(8, tables.percent(AffixKind.ATTACK, Rarity.LEGENDARY));
+        assertEquals(5, tables.percent(AffixKind.MINING, Rarity.COMMON));
+        assertEquals(20, tables.percent(AffixKind.MINING, Rarity.LEGENDARY));
+        assertEquals(5, tables.percent(AffixKind.DURABILITY, Rarity.COMMON));
+        assertEquals(25, tables.percent(AffixKind.DURABILITY, Rarity.LEGENDARY));
+        assertEquals(1, tables.percent(AffixKind.MOVE, Rarity.COMMON));
+        assertEquals(5, tables.percent(AffixKind.MOVE, Rarity.LEGENDARY));
+        assertEquals(5, tables.percent(AffixKind.FALL, Rarity.COMMON));
+        assertEquals(25, tables.percent(AffixKind.FALL, Rarity.LEGENDARY));
+        assertEquals(2, tables.percent(AffixKind.LUCK, Rarity.COMMON));
+        assertEquals(10, tables.percent(AffixKind.LUCK, Rarity.LEGENDARY));
+    }
+
+    @Test
+    void weightsInterpolateLinearlyByLevel() {
+        CraftTables tables = CraftTables.defaults();
+        assertArrayEquals(new double[] {55, 26.25, 12, 5.25, 1.5}, tables.weightsFor(2));
+        assertArrayEquals(new double[] {50, 27.5, 14, 6.5, 2}, tables.weightsFor(3));
+        assertArrayEquals(new double[] {45, 28.75, 16, 7.75, 2.5}, tables.weightsFor(4));
+        assertArrayEquals(tables.weightsFor(1), tables.weightsFor(0));
+        assertArrayEquals(tables.weightsFor(5), tables.weightsFor(9));
+        for (int level = 1; level <= 5; level++) {
+            double sum = 0.0;
+            for (double weight : tables.weightsFor(level)) {
+                sum += weight;
+            }
+            assertEquals(100.0, sum, 1.0e-9);
+        }
+    }
+
+    @Test
+    void invalidSectionsFallBackOneAtATime() {
+        CraftTables parsed =
+                CraftTables.parse(
+                        List.of(5, 4),
+                        List.of(1.0, 0.0, 0.0, 0.0, 0.0),
+                        List.of(),
+                        0,
+                        3,
+                        1,
+                        2,
+                        2,
+                        2.0,
+                        Map.of(AffixKind.ATTACK, List.of(9, 9, 9, 9, 9)));
+        assertArrayEquals(new int[] {0, 20, 60, 150, 300}, parsed.thresholds());
+        assertArrayEquals(new double[] {1, 0, 0, 0, 0}, parsed.weightsFor(1));
+        assertArrayEquals(CraftTables.defaults().weightsFor(5), parsed.weightsFor(5));
+        assertEquals(1, parsed.slots(Rarity.COMMON));
+        assertEquals(3, parsed.slots(Rarity.UNCOMMON));
+        assertEquals(0.5, parsed.rareSecondSlotChance());
+        assertEquals(9, parsed.percent(AffixKind.ATTACK, Rarity.COMMON));
+        assertEquals(5, parsed.percent(AffixKind.MINING, Rarity.COMMON));
+    }
+}

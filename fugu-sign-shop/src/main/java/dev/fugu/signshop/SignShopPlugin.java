@@ -17,6 +17,7 @@ public final class SignShopPlugin extends JavaPlugin {
     private ShopStore store;
     private ShopPricing pricing;
     private int currencyScale;
+    private int taxPercent;
 
     @Override
     public void onEnable() {
@@ -25,6 +26,8 @@ public final class SignShopPlugin extends JavaPlugin {
         JaLang.load(getResource("lang/ja_jp.json"), getLogger());
         CurrencyId currencyId = new CurrencyId(getConfig().getString("currency-id", "fugu_coin"));
         currencyScale = getConfig().getInt("currency-scale", 2);
+        taxPercent =
+                ShopTax.clampPercent(getConfig().getInt("tax-percent", ShopTax.DEFAULT_TAX_PERCENT));
         long debounceMs = getConfig().getLong("debounce-ms", 500L);
         pricing = new ShopPricing(this);
 
@@ -58,7 +61,9 @@ public final class SignShopPlugin extends JavaPlugin {
                 .info(
                         "FuguSignShop enabled currency="
                                 + currencyId.value()
-                                + " shops="
+                                + " tax="
+                                + taxPercent
+                                + "% shops="
                                 + store.all().size()
                                 + " oracle="
                                 + getConfig().getBoolean("oracle-enabled", true));
@@ -81,6 +86,10 @@ public final class SignShopPlugin extends JavaPlugin {
 
     public int currencyScale() {
         return currencyScale;
+    }
+
+    public int taxPercent() {
+        return taxPercent;
     }
 
     public void repaintSign(ShopRecord shop) {

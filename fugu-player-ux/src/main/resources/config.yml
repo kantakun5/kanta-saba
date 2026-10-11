@@ -16,3 +16,31 @@ deathkeep-rate: 0.8
 deathkeep-fallback-minor: 100
 deathkeep-ttl-ms: 172800000
 deathkeep-expiry-sweep-ticks: 6000
+pet-gear:
+  max-reduction-percent: 27
+  weapon-damage-fraction: 0.5
+  armor-reduction-percent:
+    leather:
+      head: 3
+      chest: 5
+      legs: 4
+    gold:
+      head: 3
+      chest: 5
+      legs: 4
+    chainmail:
+      head: 3
+      chest: 5
+      legs: 4
+    iron:
+      head: 4
+      chest: 8
+      legs: 6
+    diamond:
+      head: 5
+      chest: 10
+      legs: 8
+    netherite:
+      head: 6
+      chest: 12
+      legs: 9

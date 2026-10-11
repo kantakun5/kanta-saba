@@ -1,7 +1,7 @@
 name: FuguJobsBridge
 version: "${version}"
 main: dev.fugu.jobs.JobsBridgePlugin
-description: S5-3 Jobs MONEY intercept to Core async SOURCE (jobs_pay)
+description: Jobs MONEY intercept to Core, with daily bracket tax
 api-version: "1.21"
 authors:
   - Fugu
@@ -13,9 +13,16 @@ softdepend:
   - AxMinions
 commands:
   fugujobs:
-    description: Dump recent JobsBridge payment posts
-    usage: /fugujobs
+    description: Jobs payment log, and grant a chosen payout for tests
+    usage: /fugujobs [grant <coins>|grant <player> <coins>]
     permission: fugu.jobs.admin
+  tax:
+    description: 今日の Jobs 収入と税を見る（02:00 リセット）
+    usage: /tax  今日の Jobs 収入と税を見る（02:00 リセット）
+    permission: fugu.tax.use
 permissions:
   fugu.jobs.admin:
     default: op
+  fugu.tax.use:
+    description: See today's Jobs income and tax
+    default: true
