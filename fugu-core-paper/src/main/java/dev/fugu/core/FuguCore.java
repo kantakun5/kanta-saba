@@ -11,12 +11,14 @@ import dev.fugu.contracts.state.ControllerDesiredState;
 import dev.fugu.core.admission.AdmissionGate;
 import dev.fugu.core.control.ControlPlane;
 import dev.fugu.api.economy.AnonymousAggregateService;
+import dev.fugu.api.economy.CashTopService;
 import dev.fugu.api.economy.ItemHoldingsService;
 import dev.fugu.api.economy.ItemTradeLogService;
 import dev.fugu.api.economy.JobsDailyIncomeService;
 import dev.fugu.api.economy.PriceOracleService;
 import dev.fugu.core.currency.CurrencyCore;
 import dev.fugu.core.economy.AnonymousAggregateCore;
+import dev.fugu.core.economy.CashTopCore;
 import dev.fugu.core.economy.ItemHoldingsCore;
 import dev.fugu.core.economy.ItemTradeLogCore;
 import dev.fugu.core.economy.JobsDailyIncomeCore;
@@ -42,6 +44,7 @@ public final class FuguCore implements AutoCloseable {
     private final AdmissionGate admissionGate;
     private final CurrencyCore currencyCore;
     private final AnonymousAggregateCore anonymousAggregateCore;
+    private final CashTopCore cashTopCore;
     private final PriceOracleCore priceOracleCore;
     private final ItemTradeLogCore itemTradeLogCore;
     private final ItemHoldingsCore itemHoldingsCore;
@@ -65,6 +68,7 @@ public final class FuguCore implements AutoCloseable {
         this.admissionGate = new AdmissionGate(controlPlane);
         this.currencyCore = new CurrencyCore(engine, controlPlane);
         this.anonymousAggregateCore = new AnonymousAggregateCore(engine);
+        this.cashTopCore = new CashTopCore(engine);
         this.priceOracleCore = new PriceOracleCore(engine);
         this.itemTradeLogCore = new ItemTradeLogCore(engine);
         this.itemHoldingsCore = new ItemHoldingsCore(engine);
@@ -140,6 +144,10 @@ public final class FuguCore implements AutoCloseable {
 
     public AnonymousAggregateService anonymousAggregates() {
         return anonymousAggregateCore;
+    }
+
+    public CashTopService cashTop() {
+        return cashTopCore;
     }
 
     public PriceOracleService priceOracle() {

@@ -1,7 +1,7 @@
 name: FuguRpg
 version: "${version}"
 main: dev.fugu.rpg.FuguRpgPlugin
-description: S8 lifetime XP + attack spoke + D-052 job skills
+description: S8 lifetime XP + attack spoke + D-052 job skills + catch-up
 api-version: "1.21"
 depend:
   - FuguCore
@@ -17,7 +17,7 @@ commands:
     permission: fugu.runes.use
   progress:
     description: "Show lifetime XP and SP (OP grant)"
-    usage: "/progress [grant <amount>]"
+    usage: "/progress [grant <amount>|set <amount>|<player>]"
     permission: fugu.progress.view
   jobskill:
     description: "Use / bind job skills (anytime)"
@@ -41,7 +41,7 @@ permissions:
   fugu.progress.view:
     default: true
   fugu.progress.grant:
-    description: Grant lifetime XP for smoke/ops
+    description: Grant or set lifetime XP for smoke/ops
     default: op
   fugu.jobskill.use:
     default: true

@@ -1,0 +1,25 @@
+name: FuguMinionBridge
+version: "${version}"
+main: dev.fugu.minion.FuguMinionBridgePlugin
+description: Sell AxMinions linked-chest items through the Fugu ledger
+api-version: "1.21"
+authors:
+  - Fugu
+depend:
+  - FuguCore
+softdepend:
+  - AxMinions
+  - FuguServerShop
+commands:
+  minionsell:
+    description: ミニオンの自動売却を切り替える
+    usage: /minionsell [on|off|status|run]
+    permission: fugu.minion.sell
+    permission-message: 権限がありません
+permissions:
+  fugu.minion.sell:
+    description: 自分のミニオン自動売却を切り替える
+    default: true
+  fugu.minion.admin:
+    description: 今すぐ1回、オンのミニオンを売る
+    default: op

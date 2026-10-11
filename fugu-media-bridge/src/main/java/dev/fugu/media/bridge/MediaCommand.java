@@ -13,17 +13,20 @@ public final class MediaCommand implements CommandExecutor {
     private final FuguMediaBridgePlugin plugin;
     private final GatewayClient client;
     private final AssetRegistry assets;
+    private final ImageShowCommands images;
 
     public MediaCommand(FuguMediaBridgePlugin plugin, GatewayClient client, AssetRegistry assets) {
         this.plugin = plugin;
         this.client = client;
         this.assets = assets;
+        this.images = new ImageShowCommands(plugin, client);
     }
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (args.length == 0) {
-            sender.sendMessage("/media <status|token|session|complete|info|discord|forget>");
+            sender.sendMessage(
+                    "/media <status|token|session|complete|info|discord|forget|inbound|show>");
             return true;
         }
         String sub = args[0].toLowerCase();
@@ -34,7 +37,11 @@ public final class MediaCommand implements CommandExecutor {
             case "info" -> info(sender, args);
             case "discord" -> discord(sender, args);
             case "forget", "delete" -> forget(sender, args);
-            default -> sender.sendMessage("/media <status|token|session|complete|info|discord|forget>");
+            case "inbound" -> inbound(sender, args);
+            case "show" -> show(sender, args);
+            default ->
+                    sender.sendMessage(
+                            "/media <status|token|session|complete|info|discord|forget|inbound|show>");
         }
         return true;
     }
@@ -254,7 +261,35 @@ public final class MediaCommand implements CommandExecutor {
                                                                                     : " "
                                                                                             + link)),
                                                             "fugu.media.use");
+                                                    Bukkit.broadcast(
+                                                            ImageChat.component(player.getName(), assetId),
+                                                            "fugu.media.use");
                                                 }));
+    }
+
+    private void inbound(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("players only");
+            return;
+        }
+        if (args.length < 2) {
+            sender.sendMessage("/media inbound <discord cdn url>");
+            return;
+        }
+        String url = String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length)).trim();
+        images.inbound(player, url);
+    }
+
+    private void show(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("players only");
+            return;
+        }
+        if (args.length < 2) {
+            sender.sendMessage("/media show <id>");
+            return;
+        }
+        images.show(player, args[1]);
     }
 
     private void forget(CommandSender sender, String[] args) {

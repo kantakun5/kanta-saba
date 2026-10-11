@@ -1,0 +1,58 @@
+package dev.fugu.minion;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.Test;
+
+class MinionPriceMathTest {
+    private static final MinionPriceMath.ShopRates RATES = MinionPriceMath.rates(2, 12_000, 8_000, 100L, 20);
+
+    @Test
+    void oracleMajor_matchesShopSpread() {
+        assertEquals(8_000L, MinionPriceMath.unitSellMinor(RATES, 100.0d, 0));
+    }
+
+    @Test
+    void missingOracle_usesShopFallback() {
+        assertEquals(80L, MinionPriceMath.unitSellMinor(RATES, null, 0));
+    }
+
+    @Test
+    void enchantBonus_addsShopMajorPerLevel() {
+        assertEquals(10_000L, MinionPriceMath.unitSellMinor(RATES, 100.0d, 1));
+        assertEquals(2_000L, MinionPriceMath.enchantBonusMinor(1, 20, 2));
+    }
+
+    @Test
+    void badScale_refusesRates() {
+        assertNull(MinionPriceMath.rates(10, 12_000, 8_000, 100L, 20));
+    }
+
+    @Test
+    void capAndFormat_areMajorCoins() {
+        assertEquals(500_000L, MinionPriceMath.capMinor(5_000L, 2));
+        assertEquals("5000.00", MinionPriceMath.formatMinor(500_000L, 2));
+        assertEquals("0.80", MinionPriceMath.formatMinor(80L, 2));
+        assertEquals(0L, MinionPriceMath.capMinor(0L, 2));
+    }
+
+    @Test
+    void defaultSpread_noRoundTripProfit() {
+        long buy = MinionSellSpread.buyMinor(10_000L, 12_000);
+        long sell = MinionSellSpread.sellMinor(10_000L, 8_000, buy);
+        assertEquals(12_000L, buy);
+        assertEquals(8_000L, sell);
+        assertTrue(buy > sell);
+    }
+
+    @Test
+    void tinyOracle_stillHasSpread() {
+        long buy = MinionSellSpread.buyMinor(1L, 12_000);
+        long sell = MinionSellSpread.sellMinor(1L, 8_000, buy);
+        assertEquals(2L, buy);
+        assertEquals(1L, sell);
+        assertEquals(0L, MinionSellSpread.sellMinor(1L, 8_000, 1L));
+    }
+}

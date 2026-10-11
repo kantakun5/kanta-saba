@@ -3,13 +3,40 @@ package dev.fugu.hub;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class FuguCommandHubPlugin extends JavaPlugin {
+    private int snapshotTask = -1;
+
     @Override
     public void onEnable() {
+        saveDefaultConfig();
+        PriceBasketSettings.Loaded loaded = PriceBasketCommand.loadSettings(this);
+        for (String warning : loaded.warnings()) {
+            getLogger().warning("bukka: " + warning);
+        }
         HubGui gui = new HubGui(this);
         getServer().getPluginManager().registerEvents(new HubGuiListener(gui), this);
         if (getCommand("menu") != null) {
             getCommand("menu").setExecutor(new MenuCommand(gui));
         }
-        getLogger().info("FuguCommandHub enabled — /menu");
+        if (getCommand("bukka") != null) {
+            getCommand("bukka").setExecutor(new PriceBasketCommand(this));
+        } else {
+            getLogger().warning("bukka command missing");
+        }
+        // 20s after enable, then every snapshot-period-minutes. Core is a softdepend.
+        long periodTicks = loaded.settings().snapshotPeriodMinutes() * 60L * 20L;
+        snapshotTask =
+                getServer()
+                        .getScheduler()
+                        .runTaskTimer(this, () -> PriceBasketCommand.snapshot(this), 400L, periodTicks)
+                        .getTaskId();
+        getLogger().info("FuguCommandHub enabled — /menu /bukka");
+    }
+
+    @Override
+    public void onDisable() {
+        if (snapshotTask != -1) {
+            getServer().getScheduler().cancelTask(snapshotTask);
+            snapshotTask = -1;
+        }
     }
 }

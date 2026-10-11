@@ -1,0 +1,183 @@
+package dev.fugu.media.gateway;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.Optional;
+import java.util.UUID;
+
+/** Import / read-token / preview. HTTP layer in {@link MediaGatewayMain} delegates here. */
+public final class GatewayActions {
+    public static final String READ_AUDIENCE = "media-read";
+
+    public record Reply(int status, String contentType, byte[] body) {
+        public static Reply json(int status, String json) {
+            return new Reply(status, "application/json; charset=utf-8", json.getBytes(StandardCharsets.UTF_8));
+        }
+
+        public static Reply png(byte[] png) {
+            return new Reply(200, "image/png", png);
+        }
+    }
+
+    private GatewayActions() {}
+
+    public static Reply importUrl(
+            TokenService tokens,
+            AssetStore assets,
+            InspectService inspect,
+            String url,
+            String subject,
+            DiscordCdnFetcher.Transport transport,
+            int maxBytes) {
+        if (!validSubject(subject)) {
+            return Reply.json(400, "{\"ok\":false,\"code\":\"BAD_SUBJECT\"}");
+        }
+        Optional<String> rejected = DiscordCdnUrls.reject(url);
+        if (rejected.isPresent()) {
+            return Reply.json(400, "{\"ok\":false,\"code\":\"" + rejected.get() + "\"}");
+        }
+        java.net.URI uri = DiscordCdnUrls.parse(url).orElseThrow();
+        DiscordCdnFetcher.Download downloaded;
+        try {
+            downloaded = DiscordCdnFetcher.follow(uri, transport, maxBytes, DiscordCdnFetcher.MAX_REDIRECTS);
+        } catch (DiscordCdnFetcher.CdnRejected ex) {
+            return Reply.json(400, "{\"ok\":false,\"code\":\"" + ex.code() + "\"}");
+        } catch (IOException ex) {
+            return Reply.json(502, "{\"ok\":false,\"code\":\"CDN_IO\"}");
+        }
+        InspectService.Result inspected = inspect.inspect(downloaded.body(), downloaded.contentType());
+        if (!inspected.ok()) {
+            return Reply.json(
+                    400,
+                    "{\"ok\":false,\"code\":\""
+                            + inspected.code()
+                            + "\",\"detail\":\""
+                            + escape(inspected.detail())
+                            + "\"}");
+        }
+        String mime = inspected.detail().split(" ", 2)[0];
+        try {
+            AssetStore.AssetMeta meta = assets.put(downloaded.body(), mime, subject);
+            String token = tokens.issue(boundSubject(subject, meta.assetId()), READ_AUDIENCE);
+            return Reply.json(
+                    200,
+                    "{\"ok\":true,\"assetId\":\""
+                            + meta.assetId()
+                            + "\",\"mime\":\""
+                            + meta.mime()
+                            + "\",\"bytes\":"
+                            + meta.bytes()
+                            + ",\"readToken\":\""
+                            + token
+                            + "\"}");
+        } catch (IOException ex) {
+            return Reply.json(500, "{\"ok\":false,\"code\":\"STORE_FAIL\"}");
+        }
+    }
+
+    public static Reply readToken(TokenService tokens, AssetStore assets, String assetId, String subject) {
+        if (!validSubject(subject)) {
+            return Reply.json(400, "{\"ok\":false,\"code\":\"BAD_SUBJECT\"}");
+        }
+        String id = canonicalUuid(assetId);
+        if (id == null) {
+            return Reply.json(400, "{\"ok\":false,\"code\":\"BAD_ASSET\"}");
+        }
+        Optional<AssetStore.GoneReason> gone = assets.goneReason(id);
+        if (gone.isPresent()) {
+            return Reply.json(410, "{\"ok\":false,\"code\":\"ASSET_" + gone.get().name() + "\"}");
+        }
+        Optional<AssetStore.AssetMeta> meta = assets.get(id);
+        if (meta.isEmpty()) {
+            return Reply.json(404, "{\"ok\":false,\"code\":\"UNKNOWN_ASSET\"}");
+        }
+        String token = tokens.issue(boundSubject(subject, id), READ_AUDIENCE);
+        AssetStore.AssetMeta m = meta.get();
+        return Reply.json(
+                200,
+                "{\"ok\":true,\"assetId\":\""
+                        + m.assetId()
+                        + "\",\"mime\":\""
+                        + m.mime()
+                        + "\",\"bytes\":"
+                        + m.bytes()
+                        + ",\"readToken\":\""
+                        + token
+                        + "\"}");
+    }
+
+    /**
+     * Serves a still PNG. Consumes the read token only after a preview encodes, so a bad image
+     * does not burn the token on a decode failure that the clicker may not retry — actually the
+     * token is consumed before encode so a decompression bomb cannot be replayed.
+     */
+    public static Reply previewBytes(TokenService tokens, AssetStore assets, String deploymentId, String assetId, String bearer) {
+        if (bearer == null || !bearer.regionMatches(true, 0, "Bearer ", 0, 7)) {
+            return Reply.json(401, "{\"ok\":false,\"code\":\"NO_TOKEN\"}");
+        }
+        String token = bearer.substring(7).trim();
+        TokenService.ParsedToken parsed = tokens.parse(token, READ_AUDIENCE, deploymentId);
+        if (parsed.error().isPresent()) {
+            return Reply.json(401, "{\"ok\":false,\"code\":\"" + parsed.error().get() + "\"}");
+        }
+        TokenService.Claims claims = parsed.claims().orElseThrow();
+        String id = canonicalUuid(assetId);
+        if (id == null) {
+            return Reply.json(400, "{\"ok\":false,\"code\":\"BAD_ASSET\"}");
+        }
+        if (claims.subject() == null || !claims.subject().endsWith("|" + id)) {
+            return Reply.json(403, "{\"ok\":false,\"code\":\"ASSET_MISMATCH\"}");
+        }
+        if (!assets.consumeJti(claims.jti())) {
+            return Reply.json(401, "{\"ok\":false,\"code\":\"TOKEN_REPLAY\"}");
+        }
+        Optional<AssetStore.GoneReason> gone = assets.goneReason(id);
+        if (gone.isPresent()) {
+            return Reply.json(410, "{\"ok\":false,\"code\":\"ASSET_" + gone.get().name() + "\"}");
+        }
+        Optional<byte[]> raw;
+        try {
+            raw = assets.readBytes(id);
+        } catch (IOException ex) {
+            return Reply.json(500, "{\"ok\":false,\"code\":\"READ_FAIL\"}");
+        }
+        if (raw.isEmpty()) {
+            return Reply.json(404, "{\"ok\":false,\"code\":\"UNKNOWN_ASSET\"}");
+        }
+        PreviewPng.Result preview = PreviewPng.encode(raw.get());
+        if (!preview.ok()) {
+            return Reply.json(415, "{\"ok\":false,\"code\":\"" + preview.code() + "\"}");
+        }
+        return Reply.png(preview.png());
+    }
+
+    private static boolean validSubject(String subject) {
+        return subject != null
+                && !subject.isBlank()
+                && subject.length() <= 80
+                && subject.indexOf('"') < 0
+                && subject.indexOf('|') < 0;
+    }
+
+    private static String boundSubject(String subject, String assetId) {
+        return subject + "|" + assetId;
+    }
+
+    public static String canonicalUuid(String assetId) {
+        if (assetId == null) {
+            return null;
+        }
+        try {
+            return UUID.fromString(assetId).toString();
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
+    }
+
+    public static String escape(String s) {
+        if (s == null) {
+            return "";
+        }
+        return s.replace("\\", "\\\\").replace("\"", "\\\"");
+    }
+}

@@ -1,5 +1,11 @@
 package dev.fugu.rpg;
 
+import dev.fugu.rpg.catchup.CatchUpActivity;
+import dev.fugu.rpg.catchup.CatchUpBonus;
+import dev.fugu.rpg.catchup.CatchUpLedger;
+import dev.fugu.rpg.catchup.CatchUpListener;
+import dev.fugu.rpg.catchup.CatchUpSettings;
+import dev.fugu.rpg.catchup.ServerDayCatchUp;
 import dev.fugu.rpg.hunt.HuntCommand;
 import dev.fugu.rpg.hunt.HuntGuardListener;
 import dev.fugu.rpg.hunt.HuntGui;
@@ -33,6 +39,7 @@ public final class FuguRpgPlugin extends JavaPlugin {
     private JobSkillModes jobSkillModes;
     private HuntService hunt;
     private HuntModelPack huntPack;
+    private CatchUpBonus catchUp;
 
     @Override
     public void onEnable() {
@@ -45,6 +52,23 @@ public final class FuguRpgPlugin extends JavaPlugin {
         attackTree.load();
         attackReach = new AttackReachService(this, attackTree);
         directionalReach = new AttackDirectionalReach(this, attackTree);
+        CatchUpSettings catchUpSettings = CatchUpSettings.from(getConfig());
+        CatchUpLedger catchUpLedger =
+                new CatchUpLedger(getDataFolder().toPath().resolve("catch-up.yml"), getLogger());
+        catchUpLedger.load();
+        catchUp =
+                new CatchUpBonus(
+                        catchUpSettings,
+                        ServerDayCatchUp::currentDay,
+                        xpStore,
+                        catchUpLedger,
+                        new CatchUpActivity(catchUpSettings.afkSeconds()),
+                        System::currentTimeMillis);
+        long catchUpNow = System.currentTimeMillis();
+        getServer()
+                .getOnlinePlayers()
+                .forEach(player -> catchUp.markActive(player.getUniqueId(), catchUpNow));
+        getServer().getPluginManager().registerEvents(new CatchUpListener(catchUp), this);
         getServer().getPluginManager().registerEvents(new LifetimeXpListener(xpStore, skillPoints), this);
         getServer().getPluginManager().registerEvents(new AttackEffectListener(attackTree), this);
         getServer().getPluginManager().registerEvents(new AttackReachListener(this, attackReach), this);
@@ -54,7 +78,7 @@ public final class FuguRpgPlugin extends JavaPlugin {
         RunesGui runesGui =
                 new RunesGui(this, xpStore, skillPoints, attackTree, attackReach, directionalReach);
         if (getCommand("progress") != null) {
-            getCommand("progress").setExecutor(new ProgressCommand(xpStore, skillPoints, attackTree));
+            getCommand("progress").setExecutor(new ProgressCommand(xpStore, skillPoints, attackTree, catchUp));
         }
         if (getCommand("runes") != null) {
             getCommand("runes")
@@ -121,6 +145,16 @@ public final class FuguRpgPlugin extends JavaPlugin {
                                 + "; Jobs="
                                 + jobs.jobsPresent()
                                 + ")");
+        getLogger()
+                .info(
+                        "catch-up "
+                                + (catchUpSettings.enabled() ? "on" : "off")
+                                + " max="
+                                + catchUpSettings.maxBonusPercent()
+                                + "% perDay="
+                                + catchUpSettings.xpPerServerDay()
+                                + " grace="
+                                + catchUpSettings.graceDays());
     }
 
     @Override
@@ -136,6 +170,9 @@ public final class FuguRpgPlugin extends JavaPlugin {
         }
         if (attackReach != null) {
             getServer().getOnlinePlayers().forEach(attackReach::clear);
+        }
+        if (catchUp != null) {
+            catchUp.save();
         }
         if (xpStore != null) {
             xpStore.save();

@@ -3,7 +3,7 @@
   "id": "fugu-companion",
   "version": "${version}",
   "name": "Fugu Companion",
-  "description": "I-005 clipboard image upload to MediaGateway (bytes never hit Paper)",
+  "description": "Clipboard and file upload to MediaGateway, plus click-to-load Discord image preview",
   "authors": ["fugu"],
   "license": "All-Rights-Reserved",
   "environment": "client",

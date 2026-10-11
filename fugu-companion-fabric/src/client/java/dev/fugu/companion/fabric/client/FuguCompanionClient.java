@@ -5,6 +5,7 @@ import dev.fugu.companion.client.CompanionHudState;
 import dev.fugu.companion.client.media.ClipboardImageReader;
 import dev.fugu.companion.client.media.MediaSessionParse;
 import dev.fugu.companion.client.media.MediaUploadClient;
+import dev.fugu.companion.fabric.media.ImageFileCheck;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -25,15 +26,18 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * I-005 one-shot upload (default U) + job skill slots ({@code /js1}, {@code /js2}; defaults R / G).
+ * I-005 upload (clipboard U, file O) and click-to-load preview, plus job skill slots
+ * ({@code /js1}, {@code /js2}; defaults R / G).
  * Keys are rebindable in Controls.
  */
 public final class FuguCompanionClient implements ClientModInitializer {
     private static final Logger LOG = LoggerFactory.getLogger("fugu-companion");
     private static final AtomicReference<MediaSessionParse.Session> SESSION = new AtomicReference<>();
     private static final AtomicBoolean BUSY = new AtomicBoolean(false);
+    private static final AtomicBoolean PICKING = new AtomicBoolean(false);
 
     private KeyMapping uploadKey;
+    private KeyMapping pickFileKey;
     private KeyMapping jobSkill1Key;
     private KeyMapping jobSkill2Key;
     private KeyMapping fovEffectKey;
@@ -48,6 +52,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
         ClipboardImageReader.ensureAwtClipboardAllowed();
 
         CompanionNetworking.register();
+        MediaPreviewNetworking.register();
         MoneyHudOverlay.register();
         InventoryEnchantOverlay.register();
         SlotOddsHudOverlay.register();
@@ -74,6 +79,13 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                 "key.fugu-companion.upload",
                                 InputConstants.Type.KEYSYM,
                                 GLFW.GLFW_KEY_U,
+                                KeyMapping.Category.MISC));
+        pickFileKey =
+                KeyMappingHelper.registerKeyMapping(
+                        new KeyMapping(
+                                "key.fugu-companion.pick_file",
+                                InputConstants.Type.KEYSYM,
+                                GLFW.GLFW_KEY_O,
                                 KeyMapping.Category.MISC));
         jobSkill1Key =
                 KeyMappingHelper.registerKeyMapping(
@@ -125,6 +137,16 @@ public final class FuguCompanionClient implements ClientModInitializer {
                             }
                         }
                     }
+                    while (pickFileKey.consumeClick()) {
+                        try {
+                            ensureConfig(client);
+                            onPickFile(client);
+                        } catch (Throwable t) {
+                            LOG.warn("file pick failed", t);
+                            PICKING.set(false);
+                            tell(client, "ファイル選択に失敗しました");
+                        }
+                    }
                     while (jobSkill1Key.consumeClick()) {
                         runCommand(client, "js1");
                     }
@@ -143,7 +165,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                     }
                 });
         LOG.info(
-                "Fugu Companion keys: upload=U, jobskill1=R (/js1), jobskill2=G (/js2); FOV effect on; money HUD enabled");
+                "Fugu Companion keys: upload=U, file=O, jobskill1=R (/js1), jobskill2=G (/js2); FOV effect on; money HUD enabled");
     }
 
     private void ensureConfig(Minecraft client) {
@@ -201,67 +223,141 @@ public final class FuguCompanionClient implements ClientModInitializer {
                 return;
             }
         }
-        tell(client, "clipboard に画像がありません（スクショ等をコピーして U）");
+        tell(client, "clipboard に画像がありません（スクショをコピーして U、ファイルは O）");
     }
 
-    private void oneShotUpload(Minecraft client, byte[] png) {
+    private void onPickFile(Minecraft client) {
+        if (client.player == null) {
+            return;
+        }
+        if (BUSY.get() || !PICKING.compareAndSet(false, true)) {
+            tell(client, "upload 中…");
+            return;
+        }
+        LocalImagePicker.choose(
+                client,
+                path -> {
+                    PICKING.set(false);
+                    uploadFile(client, path);
+                },
+                () -> {
+                    PICKING.set(false);
+                    tell(client, "ファイル選択をキャンセルしました");
+                });
+    }
+
+    private void uploadFile(Minecraft client, Path path) {
+        if (client.player == null) {
+            return;
+        }
         if (!BUSY.compareAndSet(false, true)) {
             tell(client, "upload 中…");
             return;
         }
-        String gw = resolveGateway();
         String subject = client.player.getUUID().toString();
-        tell(client, "一撃 upload… (" + png.length + " bytes)");
-        Thread t =
+        Thread thread =
                 new Thread(
                         () -> {
                             try {
-                                MediaUploadClient api = new MediaUploadClient(gw, 3000, 20000);
-                                Optional<String> minted = api.issueToken(subject);
-                                String token = minted.orElse(null);
-                                if (token == null) {
-                                    MediaSessionParse.Session cached = SESSION.get();
-                                    if (cached != null) {
-                                        token = cached.token();
-                                    }
-                                } else {
-                                    SESSION.set(new MediaSessionParse.Session(api.baseUrl(), token, subject));
-                                }
-                                if (token == null || token.isBlank()) {
-                                    client.execute(() -> tell(client, "token 発行失敗（Gateway 起動？）"));
+                                if (path == null || !Files.isRegularFile(path)) {
+                                    client.execute(() -> tell(client, "ファイルを読めません"));
                                     return;
                                 }
-                                MediaUploadClient.UploadResult r =
-                                        api.uploadBytes(token, png, "image/png");
-                                final String tok = token;
-                                client.execute(
-                                        () -> {
-                                            if (!r.ok()) {
-                                                tell(client, "upload FAIL " + r.code());
-                                                return;
-                                            }
-                                            String id = r.assetId();
-                                            tell(client, "UPLOAD_OK assetId=" + id);
-                                            if (autoComplete) {
-                                                runCommand(client, "media complete " + id);
-                                            }
-                                            if (autoDiscord) {
-                                                runCommand(client, "media discord " + id);
-                                            }
-                                            if (!autoComplete && !autoDiscord) {
-                                                tell(client, "→ /media complete " + id);
-                                            }
-                                        });
+                                long size = Files.size(path);
+                                if (size <= 0 || size > ImageFileCheck.MAX_BYTES) {
+                                    client.execute(() -> tell(client, "画像が大きすぎます（上限 2MB）"));
+                                    return;
+                                }
+                                byte[] body = Files.readAllBytes(path);
+                                String name =
+                                        path.getFileName() == null ? "" : path.getFileName().toString();
+                                ImageFileCheck.Result checked = ImageFileCheck.check(body, name);
+                                if (!checked.ok()) {
+                                    client.execute(
+                                            () ->
+                                                    tell(
+                                                            client,
+                                                            "png / jpg / gif / webp だけ送れます（"
+                                                                    + checked.code()
+                                                                    + "）"));
+                                    return;
+                                }
+                                uploadNow(client, body, checked.mime(), subject);
                             } catch (Exception ex) {
-                                client.execute(
-                                        () -> tell(client, "upload IO " + ex.getMessage()));
+                                client.execute(() -> tell(client, "ファイルを読めません"));
+                            } finally {
+                                BUSY.set(false);
+                            }
+                        },
+                        "fugu-media-file");
+        thread.setDaemon(true);
+        thread.start();
+    }
+
+    private void oneShotUpload(Minecraft client, byte[] png) {
+        if (client.player == null) {
+            return;
+        }
+        if (!BUSY.compareAndSet(false, true)) {
+            tell(client, "upload 中…");
+            return;
+        }
+        String subject = client.player.getUUID().toString();
+        Thread thread =
+                new Thread(
+                        () -> {
+                            try {
+                                uploadNow(client, png, "image/png", subject);
                             } finally {
                                 BUSY.set(false);
                             }
                         },
                         "fugu-media-oneshot");
-        t.setDaemon(true);
-        t.start();
+        thread.setDaemon(true);
+        thread.start();
+    }
+
+    private void uploadNow(Minecraft client, byte[] body, String mime, String subject) {
+        String gw = resolveGateway();
+        client.execute(() -> tell(client, "一撃 upload… (" + body.length + " bytes)"));
+        try {
+            MediaUploadClient api = new MediaUploadClient(gw, 3000, 20000);
+            Optional<String> minted = api.issueToken(subject);
+            String token = minted.orElse(null);
+            if (token == null) {
+                MediaSessionParse.Session cached = SESSION.get();
+                if (cached != null) {
+                    token = cached.token();
+                }
+            } else {
+                SESSION.set(new MediaSessionParse.Session(api.baseUrl(), token, subject));
+            }
+            if (token == null || token.isBlank()) {
+                client.execute(() -> tell(client, "token 発行失敗（Gateway 起動？）"));
+                return;
+            }
+            MediaUploadClient.UploadResult r = api.uploadBytes(token, body, mime);
+            client.execute(
+                    () -> {
+                        if (!r.ok()) {
+                            tell(client, "upload FAIL " + r.code());
+                            return;
+                        }
+                        String id = r.assetId();
+                        tell(client, "UPLOAD_OK assetId=" + id);
+                        if (autoComplete) {
+                            runCommand(client, "media complete " + id);
+                        }
+                        if (autoDiscord) {
+                            runCommand(client, "media discord " + id);
+                        }
+                        if (!autoComplete && !autoDiscord) {
+                            tell(client, "→ /media complete " + id);
+                        }
+                    });
+        } catch (Exception ex) {
+            client.execute(() -> tell(client, "upload IO " + ex.getMessage()));
+        }
     }
 
     private String resolveGateway() {

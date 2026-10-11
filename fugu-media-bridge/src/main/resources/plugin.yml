@@ -1,14 +1,16 @@
 name: FuguMediaBridge
 version: "${version}"
 main: dev.fugu.media.bridge.FuguMediaBridgePlugin
-description: S9-0 MediaGateway Paper bridge (metadata/token only)
+description: S9 MediaGateway Paper bridge (metadata and click-to-load; no image bytes)
 api-version: "1.21"
 depend:
   - FuguCore
+softdepend:
+  - DiscordSRV
 commands:
   media:
-    description: "MediaGateway status / session / complete (no image bytes on Paper)"
-    usage: "/media <status|token|session|complete|info|discord|forget>"
+    description: "MediaGateway status / upload / click-to-load preview (no image bytes on Paper)"
+    usage: "/media <status|token|session|complete|info|discord|forget|inbound|show>"
     permission: fugu.media.use
 permissions:
   fugu.media.use:

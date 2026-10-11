@@ -1,6 +1,6 @@
 # Fugu 実装ステータス（正本）
 
-更新: 2026-10-11  
+更新: 2026-10-12  
 対象ランタイム: 本番 `C:\Users\12100f\Desktop\26.2 - コピー` / 検証 `C:\Users\12100f\Desktop\26.2`（Paper 26.2-87）
 
 このファイルが **「いま何が終わっていて、次は何か」** の唯一の正本。  
@@ -30,7 +30,17 @@ S5〜S10 ゲートは [progress/S5-S10-IMPLEMENTATION.md](progress/S5-S10-IMPLEM
 S0〜S10 の縦スライスは閉じた。フル D-022 は後回しのまま。8/10 以降は体験を先に積んだ。  
 地図: [progress/ROUTE-VS-NOW.md](progress/ROUTE-VS-NOW.md)。
 
-**次（ユーザー判断待ち）:** 開いている実装バッチは無い。待つのは、本番配備（下の 2026-10-11 分は検証まで）、実クライアントで `/soundboard` を 1 回開く確認、LevelledMobs の日数倍率を本番に載せるか（[B-062](batches/B-062-LM-RULES.md)。検証は復旧済み）、本番の `companion-required=true`（2026-10-10 の判断。配備のときに設定）。
+**いまの実装バッチ（2026-10-12、並列）:** 全部 **CLOSED**。検証ライブ 2 回 PASS。本番未配備。回帰の smoke `20261012-023047`（7/7）と tax `20261012-023153`（8/8）も PASS。
+- [B-072](batches/B-072-CATCH-UP.md) 後発プレイヤー補正（I-063）— 済（CLOSED）。`fugu-rpg`
+- [B-073](batches/B-073-PRICE-BASKET.md) 5 品の物価表示（I-042 の表示だけ。時給目安は数字待ち）— 済（CLOSED）。`fugu-command-hub`
+- [B-074](batches/B-074-DISCORD-IMAGE.md) Discord 画像をゲーム内で見る（I-005 の残り）— 済（CLOSED）。`fugu-media-bridge`、`fugu-companion-fabric`
+- [B-075](batches/B-075-MONEY-TOP.md) 所持金トップ 10（I-022）— 済（CLOSED）。`fugu-core-api`、`fugu-core-paper`、`fugu-core-plugin`、`fugu-player-ux`
+- [B-076](batches/B-076-DISCORD-EMOJI.md) Discord 絵文字の双方向（I-004）→ [B-077](batches/B-077-CHAT-SUMMARY.md) 不在中の会話まとめ（I-002、Kimi を使う）— 済（CLOSED）。どちらも `fugu-discord-hub`、この順で
+- [B-078](batches/B-078-MINION-AUTOSELL.md) ミニオンの自動売却（I-070）— 済（CLOSED）。新モジュール
+- [B-079](batches/B-079-MARKET-SPIKE.md) 株と為替の下調べ（I-052）— 済（CLOSED）。本物の株は規約で不可（moomoo 含む）。判断: 本物の為替＋架空の株、手数料は半分国庫・半分消滅
+- [B-080](batches/B-080-MARKET.md) 株と為替の売買（I-052）— 済（CLOSED）。新モジュール `fugu-market`
+
+**その後（ユーザー判断待ち）:** 待つのは、本番配備（下の 2026-10-11 分と今回の 2026-10-12 分は検証まで）、実クライアントの確認（`/soundboard` を 1 回開く、Discord 画像、Companion 0.1.1）、メディアゲートウェイの公開、本番への Kimi キー配置（`plugins/FuguDiscordHub/kimi-api-key.txt`）、LevelledMobs の日数倍率を本番に載せるか（[B-062](batches/B-062-LM-RULES.md)。検証は復旧済み）、本番の `companion-required=true`（2026-10-10 の判断。配備のときに設定）。
 
 **I-050 AH 製品 spike:** [B-055-AUCTION-SPIKE.md](batches/B-055-AUCTION-SPIKE.md) **CLOSED Fallback（2026-09-07）** — AuctionHousePlugin 1.5.1 不採用。手順 [ops/S-AUCTION-SPIKE.md](ops/S-AUCTION-SPIKE.md)。
 

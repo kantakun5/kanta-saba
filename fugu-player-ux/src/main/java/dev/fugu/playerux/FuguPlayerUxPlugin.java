@@ -66,6 +66,17 @@ public final class FuguPlayerUxPlugin extends JavaPlugin {
         if (getCommand("deathkeep") != null) {
             getCommand("deathkeep").setExecutor(new DeathKeepCommand(deathEscrowStore, deathKeepGui));
         }
+        MoneyTopSettings.Excludes moneyTopExcludes =
+                MoneyTopSettings.excludes(
+                        getConfig().getString("treasury-player-uuid"),
+                        getConfig().getStringList("money-top-hidden-players"));
+        for (String invalid : moneyTopExcludes.invalid()) {
+            getLogger().warning("money-top skip invalid id " + invalid);
+        }
+        if (getCommand("baltop") != null) {
+            getCommand("baltop")
+                    .setExecutor(new MoneyTopCommand(this, new MoneyTopCache(), moneyTopExcludes.ids()));
+        }
 
         long sweepTicks = Math.max(200L, getConfig().getLong("deathkeep-expiry-sweep-ticks", 6000L));
         expiryTaskId =
@@ -74,7 +85,7 @@ public final class FuguPlayerUxPlugin extends JavaPlugin {
                         .getTaskId();
         petGear.resyncLoadedFoxes();
 
-        getLogger().info("FuguPlayerUx enabled (RTP/mirror/pet/deathkeep/coords-death)");
+        getLogger().info("FuguPlayerUx enabled (RTP/mirror/pet/deathkeep/coords-death/baltop)");
     }
 
     @Override

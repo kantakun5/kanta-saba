@@ -1,0 +1,22 @@
+name: FuguMarket
+version: "${version}"
+main: dev.fugu.market.FuguMarketPlugin
+description: Fugu-coin stocks and FX for a friends server
+api-version: "1.21"
+authors:
+  - Fugu
+depend:
+  - FuguCore
+commands:
+  kabu:
+    description: 株と為替
+    usage: /kabu [help|buy|sell]
+    permission: fugu.market.use
+    permission-message: 権限がありません
+permissions:
+  fugu.market.use:
+    description: 株と為替を売買する
+    default: true
+  fugu.market.admin:
+    description: 検証用の値段と、架空銘柄のティック
+    default: op

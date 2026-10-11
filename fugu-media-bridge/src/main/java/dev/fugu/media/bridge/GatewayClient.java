@@ -111,6 +111,74 @@ public final class GatewayClient {
                 });
     }
 
+    public record ReadGrant(boolean ok, String code, String assetId, String mime, int bytes, String readToken) {
+        static ReadGrant ok(String assetId, String mime, int bytes, String readToken) {
+            return new ReadGrant(true, "OK", assetId, mime, bytes, readToken);
+        }
+
+        static ReadGrant fail(String code) {
+            return new ReadGrant(false, code, null, null, 0, null);
+        }
+    }
+
+    /** Ask the gateway to download a Discord CDN URL. The response is JSON only. */
+    public CompletableFuture<ReadGrant> importDiscordAsync(String url, String subject) {
+        return CompletableFuture.supplyAsync(
+                () -> {
+                    try {
+                        String secret = plugin.getConfig().getString("shared-secret", "dev-only-change-me");
+                        String json =
+                                "{\"url\":\""
+                                        + jsonEscape(url)
+                                        + "\",\"sub\":\""
+                                        + jsonEscape(subject)
+                                        + "\"}";
+                        String body = postJsonWithSecret("/v1/discord/import", json, secret, 20_000);
+                        return parseGrant(body);
+                    } catch (Exception ex) {
+                        plugin.getLogger().warning("discord import failed: " + ex.getClass().getSimpleName());
+                        return ReadGrant.fail("IO");
+                    }
+                });
+    }
+
+    /** Mint a one-time preview token for an asset already stored on the gateway. */
+    public CompletableFuture<ReadGrant> readTokenAsync(String assetId, String subject) {
+        return CompletableFuture.supplyAsync(
+                () -> {
+                    try {
+                        String secret = plugin.getConfig().getString("shared-secret", "dev-only-change-me");
+                        String json = "{\"sub\":\"" + jsonEscape(subject) + "\"}";
+                        String body =
+                                postJsonWithSecret(
+                                        "/v1/assets/" + assetId + "/read-token", json, secret, 8_000);
+                        return parseGrant(body);
+                    } catch (Exception ex) {
+                        plugin.getLogger().warning("read token failed: " + ex.getClass().getSimpleName());
+                        return ReadGrant.fail("IO");
+                    }
+                });
+    }
+
+    private static ReadGrant parseGrant(String body) {
+        if (body != null && body.contains("\"ok\":true")) {
+            return ReadGrant.ok(
+                    extractJsonString(body, "assetId"),
+                    extractJsonString(body, "mime"),
+                    extractJsonInt(body, "bytes"),
+                    extractJsonString(body, "readToken"));
+        }
+        String code = extractJsonString(body, "code");
+        return ReadGrant.fail(code == null || code.isBlank() ? "FAIL" : code);
+    }
+
+    private static String jsonEscape(String s) {
+        if (s == null) {
+            return "";
+        }
+        return s.replace("\\", "\\\\").replace("\"", "\\\"");
+    }
+
     public record DeleteResult(boolean ok, String code, String detail) {
         static DeleteResult success() {
             return new DeleteResult(true, "OK", null);
@@ -138,13 +206,17 @@ public final class GatewayClient {
     }
 
     private String postJson(String path, String json) throws IOException {
-        return postJsonWithSecret(path, json, null);
+        return postJsonWithSecret(path, json, null, 15_000);
     }
 
     private String postJsonWithSecret(String path, String json, String secret) throws IOException {
+        return postJsonWithSecret(path, json, secret, 15_000);
+    }
+
+    private String postJsonWithSecret(String path, String json, String secret, int readMs) throws IOException {
         HttpURLConnection conn = (HttpURLConnection) URI.create(baseUrl + path).toURL().openConnection();
         conn.setConnectTimeout(connectTimeoutMs);
-        conn.setReadTimeout(Math.max(readTimeoutMs, 15000));
+        conn.setReadTimeout(Math.max(readTimeoutMs, readMs));
         conn.setRequestMethod("POST");
         conn.setDoOutput(true);
         conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
@@ -201,6 +273,30 @@ public final class GatewayClient {
             return null;
         }
         return json.substring(start, end);
+    }
+
+    static int extractJsonInt(String json, String key) {
+        if (json == null) {
+            return -1;
+        }
+        String needle = "\"" + key + "\":";
+        int i = json.indexOf(needle);
+        if (i < 0) {
+            return -1;
+        }
+        int start = i + needle.length();
+        int end = start;
+        while (end < json.length() && (Character.isDigit(json.charAt(end)) || json.charAt(end) == '-')) {
+            end++;
+        }
+        if (end == start) {
+            return -1;
+        }
+        try {
+            return Integer.parseInt(json.substring(start, end));
+        } catch (NumberFormatException ex) {
+            return -1;
+        }
     }
 
     public String baseUrl() {

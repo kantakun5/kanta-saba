@@ -10,6 +10,10 @@ mirror-cast-ms: 3000
 treasury-player-uuid: "00000000-0000-0000-0000-000000000001"
 currency-id: fugu_coin
 currency-scale: 2
+money-top-cache-seconds: 60
+# 株の預かり口座（FuguMarket）
+money-top-hidden-players:
+  - "00000000-0000-0000-0000-000000000002"
 combat-block-ms: 5000
 deathkeep-enabled: true
 deathkeep-rate: 0.8

@@ -4,9 +4,15 @@ import dev.fugu.discord.hub.catchup.CatchUpStub;
 import dev.fugu.discord.hub.chat.BidirectionalChatBridge;
 import dev.fugu.discord.hub.chat.ChatSoundService;
 import dev.fugu.discord.hub.chat.DiscordSrvChatHook;
+import dev.fugu.discord.hub.chat.DiscordSrvEmojiBridge;
 import dev.fugu.discord.hub.chat.DiscordUsernameResolver;
+import dev.fugu.discord.hub.chat.EmojiCatalog;
+import dev.fugu.discord.hub.chat.EmojiText;
+import dev.fugu.discord.hub.chat.JdaEmojiCatalogLoader;
 import dev.fugu.discord.hub.chat.LinkedChatFormatter;
 import dev.fugu.discord.hub.chat.MinecraftChatListener;
+import dev.fugu.discord.hub.chat.PublicChat;
+import dev.fugu.discord.hub.chat.PublicChatSink;
 import dev.fugu.discord.hub.identity.IdentityAdoptJoinListener;
 import dev.fugu.discord.hub.identity.LinkIdentityAdopter;
 import dev.fugu.discord.hub.link.AllowlistDiscordLinkSource;
@@ -18,7 +24,18 @@ import dev.fugu.discord.hub.link.RequiredLinkJoinListener;
 import dev.fugu.discord.hub.presence.DiscordSrvPresenceLookup;
 import dev.fugu.discord.hub.presence.FuguDiscordExpansion;
 import dev.fugu.discord.hub.presence.PresenceBridge;
+import dev.fugu.discord.hub.summary.AbsenceTracker;
+import dev.fugu.discord.hub.summary.ChatLog;
+import dev.fugu.discord.hub.summary.ChatSummaryService;
+import dev.fugu.discord.hub.summary.KimiKey;
+import dev.fugu.discord.hub.summary.KimiSummaryClient;
+import dev.fugu.discord.hub.summary.SummaryCache;
+import dev.fugu.discord.hub.summary.SummaryCoordinator;
+import dev.fugu.discord.hub.summary.SummaryLimits;
+import dev.fugu.discord.hub.summary.SummaryModel;
+import dev.fugu.discord.hub.summary.SummaryRateLimit;
 import dev.fugu.identity.IdentityRegistry;
+import java.time.Duration;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
@@ -47,6 +64,17 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
     private boolean linkRequired;
     private int graceSeconds;
     private boolean linkEnforcementRegistered;
+    private EmojiCatalog emojiCatalog;
+    private DiscordSrvEmojiBridge emojiBridge;
+    private boolean emojiHooked;
+    private boolean emojiGaveUp;
+    private int emojiCatalogCount = -1;
+    private ChatLog chatLog;
+    private SummaryLimits summaryLimits;
+    private SummaryCoordinator summaryCoordinator;
+    private KimiSummaryClient kimiClient;
+    private java.nio.file.Path kimiKeyPath;
+    private boolean summaryAvailabilityLogged;
 
     @Override
     public void onEnable() {
@@ -78,6 +106,7 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
+        startChatSummary();
 
         AllowlistDiscordLinkSource fallback = buildAllowlist();
         linkSource.set(fallback);
@@ -92,7 +121,9 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
 
         getServer()
                 .getPluginManager()
-                .registerEvents(new MinecraftChatListener(chatBridge, usernameResolver, chatSound), this);
+                .registerEvents(
+                        new MinecraftChatListener(chatBridge, usernameResolver, chatSound, publicChat()),
+                        this);
 
         try {
             new DiscordSrvChatHook(getLogger(), chatBridge).tryRegister(this);
@@ -110,13 +141,32 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
                             .runTask(
                                     this,
                                     () -> {
+                                        String shown = EmojiText.toMinecraft(event.message());
                                         String line =
                                                 LinkedChatFormatter.plainUnlinked(
-                                                        event.sender(), event.message());
+                                                        event.sender(), shown);
                                         Bukkit.broadcastMessage(line);
                                         chatSound.notifyOthers(null);
+                                        if (PublicChat.keep(shown)) {
+                                            publicChat()
+                                                    .accept(
+                                                            "dc",
+                                                            event.sender(),
+                                                            shown,
+                                                            System.currentTimeMillis());
+                                        }
                                     });
                 });
+
+        emojiCatalog = new EmojiCatalog();
+        emojiBridge = new DiscordSrvEmojiBridge(getLogger(), emojiCatalog, chatBridge, publicChat());
+        if (getConfig().getBoolean("emoji-enabled", true)) {
+            Bukkit.getScheduler().runTaskTimer(this, this::tryHookEmoji, 40L, 40L);
+            Bukkit.getScheduler()
+                    .runTaskTimerAsynchronously(this, this::refreshEmojiCatalog, 100L, 20L * 300L);
+        } else {
+            getLogger().info("emoji hook off");
+        }
 
         Bukkit.getScheduler().runTaskTimer(this, this::tryAttachDiscordSrvLinkSource, 20L, 40L);
 
@@ -256,6 +306,14 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (emojiBridge != null) {
+            emojiBridge.unsubscribe();
+            emojiBridge = null;
+        }
+        if (kimiClient != null) {
+            kimiClient.close();
+            kimiClient = null;
+        }
         if (identityRegistry != null) {
             try {
                 identityRegistry.close();
@@ -272,6 +330,14 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
             org.bukkit.command.Command command,
             String label,
             String[] args) {
+        if (command.getName().equalsIgnoreCase("matome")) {
+            if (summaryCoordinator == null) {
+                sender.sendMessage(HubTexts.SUMMARY_OFF);
+                return true;
+            }
+            summaryCoordinator.matome(sender);
+            return true;
+        }
         if (!command.getName().equalsIgnoreCase("fugudiscord")
                 && !command.getName().equalsIgnoreCase("chatsound")) {
             return false;
@@ -396,14 +462,189 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
         if (args[0].equalsIgnoreCase("inject") && args.length >= 3) {
             String user = args[1];
             String msg = String.join(" ", java.util.Arrays.copyOfRange(args, 2, args.length));
+            String shown = EmojiText.toMinecraft(msg);
             chatBridge.publish(
-                    BidirectionalChatBridge.Direction.DISCORD_TO_MINECRAFT, user, msg);
+                    BidirectionalChatBridge.Direction.DISCORD_TO_MINECRAFT, user, shown);
             sender.sendMessage("injected Discord→MC from " + user);
             return true;
         }
+        if (args[0].equalsIgnoreCase("summary")) {
+            return handleSummary(sender, args);
+        }
         sender.sendMessage(
-                "/fugudiscord <status|adopt|presence [set <online|idle|dnd|offline>]|catchup|inject>");
+                "/fugudiscord <status|adopt|presence [set <online|idle|dnd|offline>]|catchup|inject|summary>");
         return true;
+    }
+
+    private boolean handleSummary(org.bukkit.command.CommandSender sender, String[] args) {
+        if (summaryLimits == null) {
+            sender.sendMessage(HubTexts.SUMMARY_OFF);
+            return true;
+        }
+        if (args.length >= 3 && args[1].equalsIgnoreCase("threshold-minutes")) {
+            Integer minutes = parseNonNegative(args[2]);
+            if (minutes == null || minutes > 100_000) {
+                sender.sendMessage("数字で指定してください");
+                return true;
+            }
+            summaryLimits.setOfflineMinutes(minutes);
+            sender.sendMessage(HubTexts.summaryThresholdSet(minutes));
+            return true;
+        }
+        if (args.length >= 3 && args[1].equalsIgnoreCase("min-messages")) {
+            Integer count = parseNonNegative(args[2]);
+            if (count == null || count > 100_000) {
+                sender.sendMessage("数字で指定してください");
+                return true;
+            }
+            summaryLimits.setMinMessages(count);
+            sender.sendMessage(HubTexts.summaryMinMessagesSet(count));
+            return true;
+        }
+        boolean keyPresent = kimiClient != null || KimiKey.read(kimiKeyPath).isPresent();
+        int lines = chatLog == null ? 0 : chatLog.lines(System.currentTimeMillis()).size();
+        sender.sendMessage(
+                HubTexts.summaryStatus(
+                        summaryLimits.configEnabled() && keyPresent,
+                        keyPresent,
+                        lines,
+                        summaryLimits.offlineMinutes(),
+                        summaryLimits.minMessages()));
+        return true;
+    }
+
+    private static Integer parseNonNegative(String raw) {
+        try {
+            int value = Integer.parseInt(raw);
+            return value < 0 ? null : value;
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+
+    private void startChatSummary() {
+        kimiKeyPath = resolveKimiKeyPath();
+        int offlineHours =
+                Math.max(0, Math.min(24 * 365, getConfig().getInt("summary-offline-hours", 3)));
+        summaryLimits =
+                new SummaryLimits(
+                        getConfig().getBoolean("summary-enabled", true),
+                        offlineHours * 60,
+                        Math.max(0, getConfig().getInt("summary-min-messages", 20)),
+                        Math.max(0, getConfig().getInt("summary-delay-seconds", 5)),
+                        Math.max(0, getConfig().getInt("summary-rate-limit-minutes", 10)),
+                        Math.max(0, getConfig().getInt("summary-cache-minutes", 30)),
+                        Math.max(200, getConfig().getInt("summary-max-input-chars", 8000)));
+        java.nio.file.Path data = getDataFolder().toPath();
+        chatLog =
+                new ChatLog(
+                        data.resolve("chat-log.tsv"),
+                        Math.max(1, getConfig().getInt("chat-log-hours", 24)),
+                        Math.max(256, getConfig().getInt("chat-log-max-bytes", 524288)));
+        chatLog.compact(System.currentTimeMillis());
+        AbsenceTracker absence = new AbsenceTracker(data.resolve("last-quit.tsv"));
+        absence.load();
+        ChatSummaryService service =
+                new ChatSummaryService(
+                        chatLog,
+                        new SummaryCache(),
+                        new SummaryRateLimit(),
+                        summaryLimits,
+                        this::summaryModel,
+                        System::currentTimeMillis,
+                        task -> Bukkit.getScheduler().runTaskAsynchronously(this, task));
+        summaryCoordinator = new SummaryCoordinator(this, absence, service, summaryLimits);
+        getServer().getPluginManager().registerEvents(summaryCoordinator, this);
+        summaryModel();
+    }
+
+    private SummaryModel summaryModel() {
+        if (summaryLimits == null || !summaryLimits.configEnabled()) {
+            logSummaryOff("config");
+            return null;
+        }
+        if (kimiClient != null) {
+            return kimiClient;
+        }
+        Optional<String> key = KimiKey.read(kimiKeyPath);
+        if (key.isEmpty()) {
+            logSummaryOff("kimi key file missing or empty");
+            return null;
+        }
+        kimiClient =
+                KimiSummaryClient.open(
+                        key.get(),
+                        getConfig().getString("kimi-base-url", "https://api.moonshot.ai/v1"),
+                        getConfig().getString("kimi-model", "kimi-k2.7-code"),
+                        Duration.ofSeconds(
+                                Math.max(1, getConfig().getInt("kimi-timeout-seconds", 120))),
+                        getLogger());
+        getLogger().info("chat summary on");
+        return kimiClient;
+    }
+
+    private void logSummaryOff(String why) {
+        if (summaryAvailabilityLogged) {
+            return;
+        }
+        summaryAvailabilityLogged = true;
+        getLogger().info("chat summary off (" + why + ")");
+    }
+
+    private java.nio.file.Path resolveKimiKeyPath() {
+        String configured = getConfig().getString("kimi-api-key-file", "kimi-api-key.txt");
+        if (configured == null || configured.isBlank()) {
+            configured = "kimi-api-key.txt";
+        }
+        java.nio.file.Path path = java.nio.file.Path.of(configured);
+        if (path.isAbsolute()) {
+            return path;
+        }
+        return getDataFolder().toPath().resolve(configured);
+    }
+
+    private PublicChatSink publicChat() {
+        return (source, sender, message, epochMillis) -> {
+            if (chatLog != null) {
+                chatLog.append(source, sender, message, epochMillis);
+            }
+        };
+    }
+
+    private void tryHookEmoji() {
+        if (emojiHooked || emojiGaveUp || emojiBridge == null) {
+            return;
+        }
+        if (Bukkit.getPluginManager().getPlugin("DiscordSRV") == null) {
+            return;
+        }
+        try {
+            emojiHooked = emojiBridge.trySubscribe();
+            if (emojiHooked) {
+                getLogger().info("emoji hook subscribed");
+                refreshEmojiCatalog();
+            }
+        } catch (Throwable ex) {
+            emojiGaveUp = true;
+            Throwable shown = ex.getCause() == null ? ex : ex.getCause();
+            getLogger().info("emoji hook unavailable " + shown.getClass().getSimpleName());
+        }
+    }
+
+    private void refreshEmojiCatalog() {
+        if (emojiCatalog == null) {
+            return;
+        }
+        JdaEmojiCatalogLoader.tryLoad()
+                .ifPresent(
+                        map -> {
+                            int next = map.size();
+                            emojiCatalog.replace(map);
+                            if (next != emojiCatalogCount) {
+                                emojiCatalogCount = next;
+                                getLogger().info("emoji catalog count=" + next);
+                            }
+                        });
     }
 
     public BidirectionalChatBridge chatBridge() {

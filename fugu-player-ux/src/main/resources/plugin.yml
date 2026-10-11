@@ -32,6 +32,11 @@ commands:
     description: Select and pay to reclaim death items (I-023)
     usage: /deathkeep
     permission: fugu.deathkeep.use
+  baltop:
+    description: 所持金トップ10（ふぐコイン）
+    usage: /baltop
+    permission: fugu.baltop.use
+    aliases: [okanemochi]
 permissions:
   fugu.rtp.use:
     default: true
@@ -42,4 +47,7 @@ permissions:
   fugu.deathcoords.use:
     default: true
   fugu.deathkeep.use:
+    default: true
+  fugu.baltop.use:
+    description: 所持金トップ10を見る
     default: true

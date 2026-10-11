@@ -1,0 +1,6 @@
+# Verify server only. Production config keeps allow-admin-price false.
+allow-admin-price: true
+trade-cooldown-seconds: 0
+blackout-after-tick-seconds: 0
+tick-minutes: 0
+fx-check-minutes: 0

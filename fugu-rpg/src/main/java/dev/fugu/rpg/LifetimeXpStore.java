@@ -60,4 +60,8 @@ public final class LifetimeXpStore {
         totals.put(id, next);
         return next;
     }
+
+    public synchronized void set(UUID id, long value) {
+        totals.put(id, Math.max(0L, value));
+    }
 }

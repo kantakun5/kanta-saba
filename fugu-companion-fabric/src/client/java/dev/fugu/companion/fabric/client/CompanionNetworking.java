@@ -93,7 +93,8 @@ public final class CompanionNetworking {
     public static void sendHello() {
         try {
             HelloC2S hello =
-                    new HelloC2S(1, 1, "0.1.0", List.of("hud", FovS2C.FEATURE), "cc-s0-s3-v1", 0L);
+                    new HelloC2S(
+                            1, 1, "0.1.0", List.of("hud", FovS2C.FEATURE, "media"), "cc-s0-s3-v1", 0L);
             ClientPlayNetworking.send(new HelloPayload(hello.encode()));
         } catch (Exception ex) {
             LOG.debug("companion hello send failed", ex);

@@ -4,3 +4,6 @@ shared-secret: "dev-only-change-me"
 deployment-id: "deploy-s3-paper-26.2-87"
 connect-timeout-ms: 1500
 read-timeout-ms: 2000
+# DiscordSRV attachment listener. Click-to-load only; bytes stay on the gateway.
+discord-listen: true
+offer-ttl-seconds: 600

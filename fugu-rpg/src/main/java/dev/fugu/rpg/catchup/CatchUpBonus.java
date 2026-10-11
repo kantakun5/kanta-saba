@@ -1,0 +1,142 @@
+package dev.fugu.rpg.catchup;
+
+import dev.fugu.rpg.LifetimeXpStore;
+import java.util.List;
+import java.util.UUID;
+import java.util.function.IntSupplier;
+import java.util.function.LongSupplier;
+
+/** Gap, idle gate, and the integer bonus applied to XP and drop stacks. */
+public final class CatchUpBonus {
+    private final CatchUpSettings settings;
+    private final IntSupplier serverDay;
+    private final LifetimeXpStore lifetime;
+    private final CatchUpLedger ledger;
+    private final CatchUpActivity activity;
+    private final LongSupplier clock;
+
+    public CatchUpBonus(
+            CatchUpSettings settings,
+            IntSupplier serverDay,
+            LifetimeXpStore lifetime,
+            CatchUpLedger ledger,
+            CatchUpActivity activity,
+            LongSupplier clock) {
+        this.settings = settings;
+        this.serverDay = serverDay;
+        this.lifetime = lifetime;
+        this.ledger = ledger;
+        this.activity = activity;
+        this.clock = clock;
+    }
+
+    public CatchUpSettings settings() {
+        return settings;
+    }
+
+    public long now() {
+        return clock.getAsLong();
+    }
+
+    public void markActive(UUID id, long nowMillis) {
+        activity.mark(id, nowMillis);
+    }
+
+    public void clearActive(UUID id) {
+        activity.forget(id);
+    }
+
+    public boolean countsAsMove(double dx, double dy, double dz) {
+        return CatchUpActivity.movedEnough(dx, dy, dz, settings.moveBlocks());
+    }
+
+    public Snapshot snapshot(UUID id) {
+        return snapshot(id, now());
+    }
+
+    public Snapshot snapshot(UUID id, long nowMillis) {
+        int day = Math.max(1, serverDay.getAsInt());
+        long expected =
+                CatchUpMath.expectedXp(day, settings.graceDays(), settings.xpPerServerDay());
+        long progress = CatchUpMath.progress(lifetime.get(id), ledger.get(id));
+        double fraction =
+                settings.enabled()
+                        ? CatchUpMath.bonusFraction(progress, expected, settings.maxBonusPercent())
+                        : 0d;
+        return new Snapshot(progress, expected, fraction, settings.enabled(), activity.active(id, nowMillis));
+    }
+
+    public List<String> lines(UUID id) {
+        Snapshot s = snapshot(id);
+        return CatchUpTexts.lines(s.enabled, s.progressXp, s.expectedXp, s.fraction, s.active);
+    }
+
+    /** XP the player should receive. Idle or caught-up players keep {@code base}. */
+    public int applyXp(UUID id, int base, long nowMillis, double roll) {
+        if (base <= 0 || !settings.enabled() || !activity.active(id, nowMillis)) {
+            return Math.max(0, base);
+        }
+        int extra = CatchUpMath.extraCount(base, snapshot(id, nowMillis).fraction, roll);
+        if (extra <= 0) {
+            return base;
+        }
+        if (base > Integer.MAX_VALUE - extra) {
+            return Integer.MAX_VALUE;
+        }
+        return base + extra;
+    }
+
+    /** Extra counts aligned with {@code amounts}. Empty when the bonus does not apply. */
+    public int[] extraCounts(UUID id, int[] amounts, long nowMillis, double[] rolls) {
+        int[] out = new int[amounts.length];
+        if (!settings.enabled() || !activity.active(id, nowMillis)) {
+            return out;
+        }
+        double fraction = snapshot(id, nowMillis).fraction;
+        if (fraction <= 0d) {
+            return out;
+        }
+        for (int i = 0; i < amounts.length; i++) {
+            double roll = rolls != null && i < rolls.length ? rolls[i] : 0d;
+            out[i] = CatchUpMath.extraCount(amounts[i], fraction, roll);
+        }
+        return out;
+    }
+
+    /** Base dropped XP, counted even while idle so an unattended farm still catches up. */
+    public void creditKill(UUID id, int baseDroppedExp) {
+        if (!settings.enabled() || baseDroppedExp <= 0) {
+            return;
+        }
+        ledger.add(id, baseDroppedExp);
+    }
+
+    /** Ops/smoke. Aligns lifetime XP and kill credit, then saves both. */
+    public void setProgress(UUID id, long xp) {
+        long value = Math.max(0L, xp);
+        lifetime.set(id, value);
+        ledger.set(id, value);
+        lifetime.save();
+        ledger.save();
+    }
+
+    public void save() {
+        ledger.save();
+    }
+
+    public static final class Snapshot {
+        public final long progressXp;
+        public final long expectedXp;
+        public final double fraction;
+        public final boolean enabled;
+        public final boolean active;
+
+        public Snapshot(long progressXp, long expectedXp, double fraction, boolean enabled, boolean active) {
+            this.progressXp = progressXp;
+            this.expectedXp = expectedXp;
+            this.fraction = fraction;
+            this.enabled = enabled;
+            this.active = active;
+        }
+    }
+}

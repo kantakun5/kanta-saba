@@ -12,6 +12,22 @@ catchup-enabled: true
 catchup-max-lines: 20
 # D-067 chat notify sound (other players only; /chatsound toggle)
 chat-sound-debounce-ms: 500
+# I-004 emoji text. DiscordSRV still delivers chat.
+emoji-enabled: true
+# I-002 public chat summary. Off when the key file is missing.
+summary-enabled: true
+summary-offline-hours: 3
+summary-min-messages: 20
+summary-delay-seconds: 5
+summary-rate-limit-minutes: 10
+summary-cache-minutes: 30
+summary-max-input-chars: 8000
+chat-log-hours: 24
+chat-log-max-bytes: 524288
+kimi-api-key-file: kimi-api-key.txt
+kimi-model: kimi-k2.7-code
+kimi-base-url: https://api.moonshot.ai/v1
+kimi-timeout-seconds: 120
 # Optional map: mc-uuid -> Discord friend-add username (overrides snowflake fallback)
 discord-usernames: {}
 allowlist-links: []

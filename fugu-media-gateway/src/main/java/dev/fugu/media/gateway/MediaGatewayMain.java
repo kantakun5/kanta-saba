@@ -215,7 +215,28 @@ public final class MediaGatewayMain {
                     }
                     String id = parts[3];
                     boolean metaPath = parts.length >= 5 && "meta".equals(parts[4]);
+                    boolean bytesPath = parts.length >= 5 && "bytes".equals(parts[4]);
+                    boolean readTokenPath = parts.length >= 5 && "read-token".equals(parts[4]);
                     String method = ex.getRequestMethod();
+                    if ("GET".equalsIgnoreCase(method) && bytesPath) {
+                        String auth = ex.getRequestHeaders().getFirst("Authorization");
+                        GatewayActions.Reply reply =
+                                GatewayActions.previewBytes(tokens, assets, dep, id, auth);
+                        writeReply(ex, reply);
+                        return;
+                    }
+                    if ("POST".equalsIgnoreCase(method) && readTokenPath) {
+                        String hdr = ex.getRequestHeaders().getFirst("X-Fugu-Media-Secret");
+                        if (hdr == null || !hdr.equals(controlSecret)) {
+                            writeJson(ex, 401, "{\"ok\":false,\"code\":\"BAD_SECRET\"}");
+                            return;
+                        }
+                        String req = readSmallJson(ex);
+                        String sub = TokenService.extractString(req, "sub");
+                        GatewayActions.Reply reply = GatewayActions.readToken(tokens, assets, id, sub);
+                        writeReply(ex, reply);
+                        return;
+                    }
                     if ("GET".equalsIgnoreCase(method) && metaPath) {
                         Optional<AssetStore.GoneReason> gone = assets.goneReason(id);
                         if (gone.isPresent()) {
@@ -287,6 +308,32 @@ public final class MediaGatewayMain {
                         return;
                     }
                     writeJson(ex, 405, "{\"ok\":false,\"code\":\"METHOD\"}");
+                });
+        server.createContext(
+                "/v1/discord/import",
+                ex -> {
+                    if (!"POST".equalsIgnoreCase(ex.getRequestMethod())) {
+                        writeJson(ex, 405, "{\"ok\":false,\"code\":\"METHOD\"}");
+                        return;
+                    }
+                    String hdr = ex.getRequestHeaders().getFirst("X-Fugu-Media-Secret");
+                    if (hdr == null || !hdr.equals(controlSecret)) {
+                        writeJson(ex, 401, "{\"ok\":false,\"code\":\"BAD_SECRET\"}");
+                        return;
+                    }
+                    String req = readSmallJson(ex);
+                    String url = TokenService.extractString(req, "url");
+                    String sub = TokenService.extractString(req, "sub");
+                    GatewayActions.Reply reply =
+                            GatewayActions.importUrl(
+                                    tokens,
+                                    assets,
+                                    inspect,
+                                    url,
+                                    sub,
+                                    DiscordCdnFetcher.http(3000, 15000, maxBody),
+                                    maxBody);
+                    writeReply(ex, reply);
                 });
         server.createContext(
                 "/v1/discord/post",
@@ -398,6 +445,23 @@ public final class MediaGatewayMain {
     private static byte[] readLimited(InputStream in, int limitPlusOne) throws IOException {
         byte[] buf = in.readNBytes(limitPlusOne);
         return buf;
+    }
+
+    private static String readSmallJson(HttpExchange ex) throws IOException {
+        byte[] raw = ex.getRequestBody().readNBytes(8193);
+        if (raw.length > 8192) {
+            return "";
+        }
+        return new String(raw, StandardCharsets.UTF_8);
+    }
+
+    private static void writeReply(HttpExchange ex, GatewayActions.Reply reply) throws IOException {
+        ex.getResponseHeaders().add("Content-Type", reply.contentType());
+        ex.getResponseHeaders().add("Cache-Control", "no-store");
+        ex.sendResponseHeaders(reply.status(), reply.body().length);
+        try (OutputStream os = ex.getResponseBody()) {
+            os.write(reply.body());
+        }
     }
 
     private static void writeJson(HttpExchange ex, int status, String json) throws IOException {

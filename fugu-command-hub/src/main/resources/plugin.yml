@@ -24,6 +24,15 @@ commands:
     usage: /menu
     aliases: [hub, fmenu, cmds, commandhub]
     permission: fugu.hub.use
+  bukka:
+    description: 5品の物価かご
+    usage: /bukka
+    aliases: [prices]
+    permission: fugu.bukka.use
+    permission-message: "権限がありません (fugu.bukka.use)"
 permissions:
   fugu.hub.use:
+    default: true
+  fugu.bukka.use:
+    description: 物価かごを見る
     default: true

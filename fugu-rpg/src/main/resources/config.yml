@@ -50,3 +50,16 @@ hunt:
   cue-command: ""
   # nikillum 4 arts gated by HP phase. Adds extra.
 
+# I-063 後発の追いつき（D-043 / D-052）。目安以上は 0%。25 を超える設定は 25 で止まる。
+catch-up:
+  enabled: true
+  max-bonus-percent: 25
+  # 稼働日が grace-days を超えた分 × この値 = 目安の生涯XP
+  xp-per-server-day: 500
+  # この日数までは目安 0（モブ強化の序盤に合わせる）
+  grace-days: 3
+  # 歩かない・振らない・掘らない秒数。切れているあいだは補正なし。0 でこの判定だけ無効
+  afk-seconds: 60
+  # これより短い移動は視線だけとみなす
+  move-blocks: 0.25
+

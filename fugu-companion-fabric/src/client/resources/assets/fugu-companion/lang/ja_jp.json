@@ -1,5 +1,6 @@
 {
   "key.fugu-companion.upload": "Fugu 画像アップロード（クリップボード）",
+  "key.fugu-companion.pick_file": "Fugu 画像をファイルから送る",
   "key.fugu-companion.jobskill1": "Fugu 職スキルスロット1",
   "key.fugu-companion.jobskill2": "Fugu 職スキルスロット2",
   "key.fugu-companion.fov_effect": "FOV演出の切替",

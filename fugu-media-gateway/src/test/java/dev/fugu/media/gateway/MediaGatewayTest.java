@@ -70,8 +70,10 @@ class TokenServiceTest {
     void rejectsTamper() {
         TokenService tokens = new TokenService("secret", "deploy-test", 60);
         String token = tokens.issue("player-1", "media-upload");
-        String tampered = token.substring(0, token.length() - 2) + "aa";
-        assertEquals("bad_signature", tokens.validate(tampered, "media-upload", "deploy-test").orElseThrow());
+        StringBuilder tampered = new StringBuilder(token);
+        int last = tampered.length() - 1;
+        tampered.setCharAt(last, tampered.charAt(last) == 'a' ? 'b' : 'a');
+        assertEquals("bad_signature", tokens.validate(tampered.toString(), "media-upload", "deploy-test").orElseThrow());
     }
 
     @Test

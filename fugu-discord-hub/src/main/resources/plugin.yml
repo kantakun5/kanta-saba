@@ -13,16 +13,23 @@ softdepend:
 commands:
   fugudiscord:
     description: Fugu Discord Hub status / identity / presence / catch-up
-    usage: /fugudiscord <status|adopt|presence|catchup|inject>
+    usage: /fugudiscord <status|adopt|presence|catchup|inject|summary>
     permission: fugu.discord.admin
   chatsound:
     description: Toggle inbound chat notification sound (D-067)
     usage: /chatsound
     permission: fugu.chatsound.toggle
+  matome:
+    description: 不在中の公開チャットを短くまとめる
+    usage: /matome
+    permission: fugu.matome.use
 permissions:
   fugu.discord.admin:
     description: Operate Fugu Discord Hub
     default: op
   fugu.chatsound.toggle:
     description: Toggle chat inbound sound
+    default: true
+  fugu.matome.use:
+    description: Request a public chat summary
     default: true

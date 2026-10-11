@@ -7,6 +7,7 @@ dependencies {
     implementation(project(":fugu-core-api"))
     implementation(project(":fugu-identity-registry"))
     compileOnly(libs.paper.api)
+    compileOnly(files(rootProject.file("distribution/artifacts/DiscordSRV-Build-1.30.5.jar")))
     // Pinned under distribution/artifacts (see pin-placeholderapi.ps1).
     compileOnly(
         files(

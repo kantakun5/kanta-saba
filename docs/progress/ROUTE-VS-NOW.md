@@ -50,10 +50,10 @@ S0〜S10 の **縦スライス**は閉じた。元ルートの工程 3〜8（完
 | ID | 内容 | 到達 |
 |----|------|------|
 | I-001 | Discord 必須リンク | 実装。友達テスト中は一時 off |
-| I-002 | 会話 catch-up | stub LIVE。要約 AI は契約待ち |
+| I-002 | 会話 catch-up | **検証済み・本番未配備**（2026-10-12、[B-077](../batches/B-077-CHAT-SUMMARY.md)）。Kimi の不在まとめ。材料は直近 24 時間の公開ログ全体。本番は `plugins/FuguDiscordHub/kimi-api-key.txt` |
 | I-003 | Discord 状態を TAB | 実装（linked MC・VC 中のみ） |
-| I-004 | 絵文字双方向 | 未着手（S4 対象外のまま） |
-| I-005 | 画像添付 | clipboard MVP / Gateway。file picker 残 |
+| I-004 | 絵文字双方向 | **検証済み・本番未配備**（2026-10-12、[B-076](../batches/B-076-DISCORD-EMOJI.md)）。Discord→ゲームは名前とフォント内の記号。Discord 側のピンと、ゲーム→Discord のカスタム絵文字は未確認 |
+| I-005 | 画像添付 | **検証済み・本番未配備**（2026-10-12、[B-074](../batches/B-074-DISCORD-IMAGE.md)）。ファイル選択とクリック表示。ゲートウェイは `127.0.0.1:8787`（`start-gateway.bat`）。公開するまで離れた人は使えない。Companion `0.1.1-S9` のピン更新と目視が残る |
 | I-006 | Soundboard 角笛 | **簡単版を検証 CLOSED（2026-10-11、[B-071](../batches/B-071-HORN-SOUNDBOARD.md)）。** バニラ 24 音、約 32 ブロック、聞く人の音量。下調べは [B-070](../batches/B-070-SOUNDBOARD-SPIKE.md)。本番未載せ。実クライアントで `/soundboard` を 1 回開く確認が残る |
 | I-007 | チャット通知音 | `/chatsound` |
 | I-008 | 連携チャット表示 | `MC:username:本文` |
@@ -61,24 +61,24 @@ S0〜S10 の **縦スライス**は閉じた。元ルートの工程 3〜8（完
 | I-011 | 3リールガチャ | 実装 + 宝箱/釣り/ネザー/耐久 session |
 | I-020 | 座標 share | `/coords` |
 | I-021 | error / TPS HUD | 部分（OP 向け） |
-| I-022 | 所持金 HUD | Companion。未導入はアクションバー |
+| I-022 | 所持金 HUD | **所持金トップは検証済み・本番未配備**（2026-10-12、[B-075](../batches/B-075-MONEY-TOP.md)）。`/baltop`。HUD は Companion、未導入はアクションバー |
 | I-023 | 死亡キープ | `/deathkeep` |
 | I-030 | ログイン報酬 | `/loginreward` |
 | I-031 | デイリー | `/daily` |
 | I-032 | 連続接続ボーナス | `/onlinebonus` |
 | I-040 | 村人通貨化 | Oracle + ぶつぶつ |
 | I-041 | AI 動的価格 | S10 proposal。**2026-10-10 Jev に変更**（`jev-1.13.0`）。Discord 要約は対象外。品目別の売買量を集計 v3 で渡す（B-059）。保有量を集計 v4 で渡す（B-060、新プラグイン `FuguHoldings`） |
-| I-042 | Jobs 税 / 取引税 / basket | **税は検証 CLOSED（2026-10-11、[B-067](../batches/B-067-TAX.md)）。** Jobs 日次の限界税 0/5/10%（500/2000、東京 02:00 リセット）、看板店・`/trade`・`/auction` 2%、国庫は floor(半分)・残り burn、`/tax`。basket は未。本番未載せ |
+| I-042 | Jobs 税 / 取引税 / basket | **税は検証 CLOSED（2026-10-11、[B-067](../batches/B-067-TAX.md)）。** Jobs 日次の限界税 0/5/10%（500/2000、東京 02:00 リセット）、看板店・`/trade`・`/auction` 2%、国庫は floor(半分)・残り burn、`/tax`。**物価かごは検証済み・本番未配備**（2026-10-12、[B-073](../batches/B-073-PRICE-BASKET.md)）。時給目安は数字待ち。税もかごも本番未配備 |
 | I-050 | 直接取引 + AH | `/trade` とチャット入札は検証 CLOSED（本番未載せ）。手順 [AUCTION-SMOKE](../ops/AUCTION-SMOKE.md)。AH 製品 spike は [B-055 CLOSED Fallback](../batches/B-055-AUCTION-SPIKE.md) |
 | I-051 | カジノ | BJ / coinflip / スロット |
-| I-052 | 株 | 案 A 決定。実キー待ち |
+| I-052 | 株 | **検証済み・本番未配備**（2026-10-12、[B-079](../batches/B-079-MARKET-SPIKE.md) / [B-080](../batches/B-080-MARKET.md)）。本物の為替（日銀・ECB）＋架空の株。株の外部データは規約で不可。検証では本物の為替取得はオフ。看板店と取引の売買高はまだ価格信号ではない |
 | I-060 | 極端ポーション | **検証で 13 種 CLOSED。** 効果は [B-063](../batches/B-063-EXTREME-POTIONS.md) / [B-064](../batches/B-064-FOV-POTIONS.md)（2026-10-10）。入手は [B-066](../batches/B-066-POTION-SHOP-BREW.md)（2026-10-11。`/shop` は買うだけ、醸造台）。本番未載せ |
 | I-061 | craft affix | **検証 CLOSED（2026-10-11、[B-068](../batches/B-068-CRAFT-AFFIX.md)）。** 初期 6 種。作業台とインベントリクラフト。本番未載せ。金床の改名・砥石・鍛冶台は bot 未実施 |
 | I-062 | 生涯 XP ルーン | 攻撃のみ。他スポークは D-066 で停止 |
-| I-063 | 日数 mob | +8%/日。jar は本番にあるが、`rules.yml` が文字化けで読めず **本番では効いていなかった**（2026-10-10 判明）。検証は B-062 で復旧。本番は日数確認のうえ載せる |
+| I-063 | 日数 mob | +8%/日。jar は本番にあるが、`rules.yml` が文字化けで読めず **本番では効いていなかった**（2026-10-10 判明）。検証は B-062 で復旧。本番は日数確認のうえ載せる。**追いつき補正は検証済み・本番未配備**（2026-10-12、[B-072](../batches/B-072-CATCH-UP.md)）。`/xp add` は補正に乗らない（オーブだけ。設計どおり） |
 | I-064 | 作業台レベル | **検証 CLOSED（2026-10-11、[B-068](../batches/B-068-CRAFT-AFFIX.md)）。** Lv2 のお知らせまで。本番未載せ |
 | I-065 | 協力ハント | 本番可。`min-players=1`。検証チョガス [HUNT-CHOGATH](../batches/HUNT-CHOGATH.md)。四肢 [HUNT-MODEL-LIMBS CLOSED](../batches/HUNT-MODEL-LIMBS.md)。ニッキルムは残す。本番見た目は巨大ゾンビ |
-| I-070 | ミニオン | AxMinions。seller なし |
+| I-070 | ミニオン | **自動売却は検証済み・本番未配備**（2026-10-12、[B-078](../batches/B-078-MINION-AUTOSELL.md)）。seller の give は拒否のまま。リンクチェストは自分で入れた売れる物も売る（オンのとき警告）。置いたミニオンと実入金はライブ未確認 |
 | I-071 | rarity バッグ | 自作 FuguBags。**本番＋検証** |
 | I-080 | 特権 trust / dual approval | D-022。後回し |
 | I-090 | ペット装備 | **検証 CLOSED（2026-10-11、[B-069](../batches/B-069-PET-GEAR.md)）。** 頭・胴・脚・武器と抱っこボタン。馬の仲間とオウムガイは対象外。本番未載せ |

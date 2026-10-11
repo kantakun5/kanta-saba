@@ -1,0 +1,90 @@
+package dev.fugu.market;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import org.junit.jupiter.api.Test;
+
+class MarketMathTest {
+    @Test
+    void feeIsHalfPercentFloored() {
+        assertEquals(50L, MarketMath.feeMinor(10_000L, 50));
+        assertEquals(0L, MarketMath.feeMinor(1L, 50));
+        assertEquals(0L, MarketMath.feeMinor(10_000L, 0));
+    }
+
+    @Test
+    void rateScaleKeepsPublishedDigits() {
+        assertEquals(1_581_100L, MarketMath.scaleRate("158.11"));
+        assertEquals(1_597_000L, MarketMath.scaleRate("159.7"));
+    }
+
+    @Test
+    void fxIndexMatchesHalfUpRatio() {
+        long index =
+                MarketMath.fxIndex(MarketMath.scaleRate("158.11"), MarketMath.scaleRate("159.70"));
+        BigDecimal expected =
+                new BigDecimal("159.70")
+                        .divide(new BigDecimal("158.11"), 10, RoundingMode.HALF_UP)
+                        .multiply(new BigDecimal("10000"))
+                        .setScale(0, RoundingMode.HALF_UP);
+        assertEquals(expected.longValueExact(), index);
+        assertEquals(10_400L, MarketMath.fxIndex(MarketMath.scaleRate("150"), MarketMath.scaleRate("156")));
+    }
+
+    @Test
+    void stalenessIsStrictlyOlderThanNDays() {
+        long now = 1_700_000_000_000L;
+        long day = 86_400_000L;
+        assertFalse(MarketMath.stale(now - 5 * day, now, 5));
+        assertTrue(MarketMath.stale(now - 5 * day - 1, now, 5));
+        assertTrue(MarketMath.stale(0L, now, 5));
+    }
+
+    @Test
+    void jumpAllowsTheConfiguredBand() {
+        long previous = MarketMath.scaleRate("100");
+        assertFalse(MarketMath.jumpTooBig(previous, MarketMath.scaleRate("108"), 800));
+        assertTrue(MarketMath.jumpTooBig(previous, MarketMath.scaleRate("108.01"), 800));
+    }
+
+    @Test
+    void dailyBandAndFloorUseIntegers() {
+        assertEquals(10_800L, MarketMath.clampDaily(10_000L, 11_000L, 800));
+        assertEquals(9_200L, MarketMath.clampDaily(10_000L, 1_000L, 800));
+        assertEquals(40, MarketMath.clampSignal(1_000L, 2, 40));
+        assertEquals(6, MarketMath.clampSignal(3L, 2, 40));
+    }
+
+    @Test
+    void roundTripAtAHigherIndexPaysTheMarkedProceeds() {
+        long unit = MarketMath.unitMinor(10_000L, 10_400L);
+        long proceeds = MarketMath.proceedsMinor(10_000L, 10_000L, 10_000L, unit);
+        long fee = MarketMath.feeMinor(proceeds, 50);
+        assertEquals(10_400L, proceeds);
+        assertEquals(52L, fee);
+        assertEquals(348L, MarketMath.netProfitMinor(proceeds, fee, 10_000L));
+    }
+
+    @Test
+    void formatsCoinsAndChange() {
+        assertEquals("100.50", MarketMath.formatMinor(10_050L));
+        assertEquals("0.50", MarketMath.formatMinor(50L));
+        assertEquals("+4.0%", MarketMath.formatChange(10_000L, 10_400L));
+        assertEquals("±0", MarketMath.formatChange(10_000L, 10_000L));
+    }
+
+    @Test
+    void chatLinesMatchTheCopy() {
+        assertEquals("買った ドル円 100.00（手数料 0.50）", MarketTexts.bought("ドル円", 10_000L, 50L));
+        assertEquals(
+                "売った ドル円 100.00 受け取り 103.48（手数料 0.52、利益 3.48）",
+                MarketTexts.sold("ドル円", 10_000L, 10_348L, 52L, 348L));
+        assertEquals("持ち分が足りません", MarketTexts.refuse(MarketBook.Refuse.POSITION));
+        assertEquals("更新待ちです", MarketTexts.refuse(MarketBook.Refuse.STALE));
+        assertEquals("値段が変わったので、もう一度", MarketTexts.refuse(MarketBook.Refuse.QUOTE_CHANGED));
+    }
+}

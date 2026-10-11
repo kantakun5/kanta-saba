@@ -19,6 +19,7 @@ public final class EconomyMenuGui {
             Component.text("ふぐコイン", NamedTextColor.GREEN).decoration(TextDecoration.BOLD, true);
 
     static final String BALANCE = "fugu balance";
+    static final String TOP = "baltop";
     static final String MAILBOX = "fugu mailbox";
     static final String CLAIM = "fugu claim";
     static final String STATUS = "fugu status";
@@ -45,6 +46,15 @@ public final class EconomyMenuGui {
                 10,
                 MenuItems.button(
                         actionKey, Material.EMERALD, BALANCE, "残高", NamedTextColor.GREEN, List.of("/fugu balance")));
+        inv.setItem(
+                11,
+                MenuItems.button(
+                        actionKey,
+                        Material.GOLD_INGOT,
+                        TOP,
+                        "所持金トップ",
+                        NamedTextColor.GOLD,
+                        List.of("/baltop")));
         inv.setItem(
                 12,
                 MailboxIcons.button(

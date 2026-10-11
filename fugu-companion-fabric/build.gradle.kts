@@ -2,7 +2,7 @@ plugins {
     id("net.fabricmc.fabric-loom") version "1.17.19"
 }
 
-version = "0.1.0-S9"
+version = "0.1.1-S9"
 group = "dev.fugu"
 
 base {
@@ -28,6 +28,9 @@ dependencies {
     include(project(":fugu-companion-client"))
     include(project(":fugu-companion-bridge"))
     include(project(":fugu-contracts"))
+
+    testImplementation(libs.junit.jupiter)
+    testRuntimeOnly(libs.junit.platform.launcher)
 }
 
 tasks.processResources {

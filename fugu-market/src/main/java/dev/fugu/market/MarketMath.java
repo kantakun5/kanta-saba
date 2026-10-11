@@ -1,0 +1,192 @@
+package dev.fugu.market;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.Locale;
+
+/** Integer prices. Ledger rates are never doubles. Index 10_000 is 1.0000 of the anchor. */
+public final class MarketMath {
+    public static final int INDEX_SCALE = 10_000;
+    public static final int UNIT_SCALE = 10_000;
+    public static final int RATE_DIGITS = 4;
+    public static final long MINOR_PER_COIN = 100L;
+    public static final int DEFAULT_FEE_BPS = 50;
+
+    private MarketMath() {}
+
+    public static long coinsToMinor(long coins) {
+        if (coins <= 0) {
+            throw new IllegalArgumentException("coins");
+        }
+        return Math.multiplyExact(coins, MINOR_PER_COIN);
+    }
+
+    public static long feeMinor(long notionalMinor, int feeBps) {
+        if (notionalMinor <= 0 || feeBps <= 0) {
+            return 0L;
+        }
+        return Math.multiplyExact(notionalMinor, feeBps) / 10_000L;
+    }
+
+    /** One unit, in minor, at this index. Truncates. */
+    public static long unitMinor(long baseUnitMinor, long index) {
+        if (baseUnitMinor <= 0 || index <= 0) {
+            return 0L;
+        }
+        return Math.multiplyExact(baseUnitMinor, index) / INDEX_SCALE;
+    }
+
+    public static long unitsForCost(long costMinor, long unitPriceMinor) {
+        if (costMinor <= 0 || unitPriceMinor <= 0) {
+            return 0L;
+        }
+        return Math.multiplyExact(costMinor, UNIT_SCALE) / unitPriceMinor;
+    }
+
+    /**
+     * Gross proceeds for closing {@code sellCostMinor} of a position. Closing the whole position
+     * uses every unit so rounding dust does not remain.
+     */
+    public static long proceedsMinor(long costMinor, long unitsScaled, long sellCostMinor, long unitPriceMinor) {
+        if (sellCostMinor <= 0 || costMinor <= 0 || unitsScaled <= 0 || unitPriceMinor <= 0) {
+            return 0L;
+        }
+        if (sellCostMinor > costMinor) {
+            throw new IllegalArgumentException("sell exceeds cost");
+        }
+        long units =
+                sellCostMinor == costMinor
+                        ? unitsScaled
+                        : Math.multiplyExact(unitsScaled, sellCostMinor) / costMinor;
+        return Math.multiplyExact(units, unitPriceMinor) / UNIT_SCALE;
+    }
+
+    /** Positive net of the sell fee only. Buy fees are not profit. Losses are zero. */
+    public static long netProfitMinor(long proceedsMinor, long feeMinor, long costMinor) {
+        long net = proceedsMinor - feeMinor - costMinor;
+        return Math.max(0L, net);
+    }
+
+    /** Half-up index from an anchor rate. Both rates are scaled by 10^4. */
+    public static long fxIndex(long anchorRateScaled, long rateScaled) {
+        if (anchorRateScaled <= 0 || rateScaled <= 0) {
+            throw new IllegalArgumentException("rate");
+        }
+        return (Math.multiplyExact((long) INDEX_SCALE, rateScaled) + anchorRateScaled / 2) / anchorRateScaled;
+    }
+
+    public static long scaleRate(String token) {
+        if (token == null || !token.matches("[0-9]+(\\.[0-9]+)?")) {
+            throw new IllegalArgumentException("rate");
+        }
+        BigDecimal value = new BigDecimal(token);
+        if (value.signum() <= 0) {
+            throw new IllegalArgumentException("rate");
+        }
+        return value.movePointRight(RATE_DIGITS).setScale(0, RoundingMode.HALF_UP).longValueExact();
+    }
+
+    public static long applyStep(long index, int deltaBps) {
+        if (index <= 0) {
+            return index;
+        }
+        return index + Math.multiplyExact(index, (long) deltaBps) / 10_000L;
+    }
+
+    public static long clampDaily(long dayOpen, long next, int dailyMoveBps) {
+        if (dayOpen <= 0) {
+            return Math.max(0L, next);
+        }
+        int cap = Math.max(0, Math.min(dailyMoveBps, 10_000));
+        long lo = Math.multiplyExact(dayOpen, 10_000L - cap) / 10_000L;
+        long hi = Math.multiplyExact(dayOpen, 10_000L + cap) / 10_000L;
+        if (next < lo) {
+            return lo;
+        }
+        if (next > hi) {
+            return hi;
+        }
+        return next;
+    }
+
+    public static int clampSignal(long raw, int perUnit, int cap) {
+        if (raw <= 0 || perUnit == 0 || cap <= 0) {
+            return 0;
+        }
+        long bps;
+        try {
+            bps = Math.multiplyExact(raw, (long) perUnit);
+        } catch (ArithmeticException ex) {
+            return cap;
+        }
+        if (bps > cap) {
+            return cap;
+        }
+        if (bps < -cap) {
+            return -cap;
+        }
+        return (int) bps;
+    }
+
+    public static boolean jumpTooBig(long previousScaled, long nextScaled, int maxJumpBps) {
+        if (previousScaled <= 0 || nextScaled <= 0 || maxJumpBps < 0) {
+            return true;
+        }
+        long delta = Math.abs(nextScaled - previousScaled);
+        long limit = Math.multiplyExact(previousScaled, maxJumpBps) / 10_000L;
+        return delta > limit;
+    }
+
+    /** True when the quote is strictly older than {@code maxAgeDays}. */
+    public static boolean stale(long quotedAtMs, long nowMs, int maxAgeDays) {
+        if (quotedAtMs <= 0 || maxAgeDays < 0) {
+            return true;
+        }
+        long age = nowMs - quotedAtMs;
+        if (age < 0) {
+            return false;
+        }
+        return age > Math.multiplyExact((long) maxAgeDays, 86_400_000L);
+    }
+
+    public static long surplusMinor(long escrowMinor, long openCostMinor, long ceilingMinor) {
+        long spare = escrowMinor - openCostMinor;
+        if (ceilingMinor < 0 || spare <= ceilingMinor) {
+            return 0L;
+        }
+        return spare - ceilingMinor;
+    }
+
+    public static String formatMinor(long minor) {
+        String sign = minor < 0 ? "-" : "";
+        long value = Math.abs(minor);
+        return sign + (value / MINOR_PER_COIN) + "." + String.format(Locale.US, "%02d", value % MINOR_PER_COIN);
+    }
+
+    public static String formatChange(long from, long to) {
+        if (from <= 0 || to <= 0) {
+            return "—";
+        }
+        long delta = to - from;
+        if (delta == 0) {
+            return "±0";
+        }
+        long tenths = divRound(delta * 1000L, from);
+        if (tenths == 0) {
+            return "±0";
+        }
+        long abs = Math.abs(tenths);
+        String number = (abs / 10) + "." + (abs % 10) + "%";
+        return tenths > 0 ? "+" + number : "-" + number;
+    }
+
+    private static long divRound(long numerator, long denominator) {
+        if (denominator <= 0) {
+            return 0L;
+        }
+        if (numerator >= 0) {
+            return (numerator + denominator / 2) / denominator;
+        }
+        return -((-numerator + denominator / 2) / denominator);
+    }
+}

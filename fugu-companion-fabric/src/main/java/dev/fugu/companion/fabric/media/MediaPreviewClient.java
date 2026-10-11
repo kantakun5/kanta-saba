@@ -1,0 +1,138 @@
+package dev.fugu.companion.fabric.media;
+
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.nio.charset.StandardCharsets;
+import java.util.UUID;
+
+/** Fetches a still PNG from the configured gateway. Never follows redirects or Discord URLs. */
+public final class MediaPreviewClient {
+    public static final int MAX_BYTES = 2 * 1024 * 1024;
+
+    public record Fetch(boolean ok, String code, byte[] png) {
+        public static Fetch fail(String code) {
+            return new Fetch(false, code, null);
+        }
+    }
+
+    private MediaPreviewClient() {}
+
+    /** Null when the gateway base URL is an http(s) origin the client may call. */
+    public static String rejectGateway(String base) {
+        if (base == null || base.isBlank() || base.length() > 300) {
+            return "BAD_GATEWAY";
+        }
+        URI uri;
+        try {
+            uri = new URI(base.trim());
+        } catch (URISyntaxException ex) {
+            return "BAD_GATEWAY";
+        }
+        if (uri.getUserInfo() != null) {
+            return "BAD_GATEWAY";
+        }
+        String scheme = uri.getScheme();
+        if (scheme == null || (!scheme.equalsIgnoreCase("http") && !scheme.equalsIgnoreCase("https"))) {
+            return "BAD_GATEWAY";
+        }
+        if (uri.getHost() == null || uri.getHost().isBlank()) {
+            return "BAD_GATEWAY";
+        }
+        String path = uri.getPath();
+        if (path != null && !path.isEmpty() && !"/".equals(path)) {
+            return "BAD_GATEWAY";
+        }
+        if (uri.getRawQuery() != null || uri.getRawFragment() != null) {
+            return "BAD_GATEWAY";
+        }
+        return null;
+    }
+
+    public static String rejectAssetId(String assetId) {
+        if (assetId == null) {
+            return "BAD_ASSET";
+        }
+        try {
+            String canonical = UUID.fromString(assetId).toString();
+            return canonical.equals(assetId) ? null : "BAD_ASSET";
+        } catch (IllegalArgumentException ex) {
+            return "BAD_ASSET";
+        }
+    }
+
+    public static Fetch fetch(String gatewayBase, String assetId, String token, int connectMs, int readMs) {
+        if (rejectGateway(gatewayBase) != null) {
+            return Fetch.fail("BAD_GATEWAY");
+        }
+        if (rejectAssetId(assetId) != null) {
+            return Fetch.fail("BAD_ASSET");
+        }
+        if (token == null || token.isBlank() || token.indexOf('\r') >= 0 || token.indexOf('\n') >= 0) {
+            return Fetch.fail("NO_TOKEN");
+        }
+        String base = gatewayBase.endsWith("/") ? gatewayBase.substring(0, gatewayBase.length() - 1) : gatewayBase.trim();
+        URI uri = URI.create(base + "/v1/assets/" + assetId + "/bytes");
+        HttpURLConnection conn = null;
+        try {
+            conn = (HttpURLConnection) uri.toURL().openConnection();
+            conn.setInstanceFollowRedirects(false);
+            conn.setConnectTimeout(connectMs);
+            conn.setReadTimeout(readMs);
+            conn.setRequestProperty("Authorization", "Bearer " + token);
+            conn.setRequestProperty("Accept", "image/png");
+            int status = conn.getResponseCode();
+            if (status >= 300 && status < 400) {
+                return Fetch.fail("REDIRECT");
+            }
+            String type = conn.getContentType();
+            InputStream in = status >= 400 ? conn.getErrorStream() : conn.getInputStream();
+            byte[] body = in == null ? new byte[0] : in.readNBytes(MAX_BYTES + 1);
+            if (body.length > MAX_BYTES) {
+                return Fetch.fail("OVERSIZED");
+            }
+            if (status != 200) {
+                String code = extract(new String(body, StandardCharsets.UTF_8), "code");
+                return Fetch.fail(safe(code));
+            }
+            if (type != null && !type.toLowerCase(java.util.Locale.ROOT).startsWith("image/png")) {
+                return Fetch.fail("BAD_TYPE");
+            }
+            if (body.length < 8 || body[0] != (byte) 0x89 || body[1] != 0x50) {
+                return Fetch.fail("BAD_IMAGE");
+            }
+            return new Fetch(true, "OK", body);
+        } catch (Exception ex) {
+            return Fetch.fail("IO");
+        } finally {
+            if (conn != null) {
+                conn.disconnect();
+            }
+        }
+    }
+
+    static String safe(String code) {
+        if (code == null || code.isBlank() || code.length() > 40) {
+            return "FAIL";
+        }
+        for (int i = 0; i < code.length(); i++) {
+            char c = code.charAt(i);
+            if (c != '_' && !Character.isLetterOrDigit(c)) {
+                return "FAIL";
+            }
+        }
+        return code;
+    }
+
+    private static String extract(String json, String key) {
+        String needle = "\"" + key + "\":\"";
+        int i = json.indexOf(needle);
+        if (i < 0) {
+            return null;
+        }
+        int start = i + needle.length();
+        int end = json.indexOf('"', start);
+        return end < 0 ? null : json.substring(start, end);
+    }
+}

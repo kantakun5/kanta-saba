@@ -1,0 +1,33 @@
+# FuguMarket. Amounts are whole fugu coins (scale 2). Do not put API keys here.
+currency: fugu_coin
+treasury-player-uuid: "00000000-0000-0000-0000-000000000001"
+escrow-player-uuid: "00000000-0000-0000-0000-000000000002"
+treasury-share-percent: 50
+fee-bps: 50
+base-unit-coins: 100
+cap-instrument-coins: 10000
+cap-player-coins: 20000
+cap-order-coins: 5000
+cap-server-coins: 40000
+cap-profit-coins: 1000
+cap-issue-coins: 2000
+escrow-surplus-coins: 20000
+tick-minutes: 10
+noise-bps: 80
+daily-move-bps: 800
+floor-index: 2000
+signal-cap-bps: 40
+mob-bps-per-kill: 2
+jobs-bps-per-100-coins: 1
+blackout-after-tick-seconds: 60
+trade-cooldown-seconds: 15
+fx-check-minutes: 60
+fx-max-age-days: 5
+fx-max-jump-bps: 800
+fx-timeout-seconds: 10
+history-points: 24
+# Verification servers set this true. Production stays false.
+allow-admin-price: false
+boj-url: "https://www.stat-search.boj.or.jp/api/v1/getDataCode?format=json&lang=en&db=FM08&code=FXERD04&startDate=%s&endDate=%s"
+ecb-url: "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml"
+ecb-fallback-url: "https://api.frankfurter.dev/v1/latest?from=EUR&to=JPY&providers=ecb"

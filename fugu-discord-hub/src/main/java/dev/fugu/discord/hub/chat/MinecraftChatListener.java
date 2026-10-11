@@ -13,14 +13,17 @@ public final class MinecraftChatListener implements Listener {
     private final BidirectionalChatBridge bridge;
     private final DiscordUsernameResolver usernames;
     private final ChatSoundService chatSound;
+    private final PublicChatSink sink;
 
     public MinecraftChatListener(
             BidirectionalChatBridge bridge,
             DiscordUsernameResolver usernames,
-            ChatSoundService chatSound) {
+            ChatSoundService chatSound,
+            PublicChatSink sink) {
         this.bridge = Objects.requireNonNull(bridge);
         this.usernames = Objects.requireNonNull(usernames);
         this.chatSound = Objects.requireNonNull(chatSound);
+        this.sink = sink == null ? PublicChatSink.NONE : sink;
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -36,8 +39,11 @@ public final class MinecraftChatListener implements Listener {
         event.setFormat("%2$s");
         event.setMessage(display);
 
-        bridge.record(
-                BidirectionalChatBridge.Direction.MINECRAFT_TO_DISCORD, player.getName(), raw);
+        if (PublicChat.keep(raw)) {
+            bridge.record(
+                    BidirectionalChatBridge.Direction.MINECRAFT_TO_DISCORD, player.getName(), raw);
+            sink.accept("mc", player.getName(), raw, System.currentTimeMillis());
+        }
         chatSound.notifyOthers(player.getUniqueId());
     }
 }

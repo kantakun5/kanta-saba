@@ -1,0 +1,28 @@
+# 物価かご。値段は Price Oracle の1個あたり（ショップの購入120%は掛けない）。
+# 初期値は Core の seed と同じ。Oracle が取れないときだけ出し、「初期値」と書く。
+# 職業ごとの目安は、数字が決まるまで出さない。
+currency-scale: 2
+day-zone: Asia/Tokyo
+history-days: 21
+snapshot-period-minutes: 20
+items:
+  - id: minecraft:bread
+    name: パン
+    qty: 1
+    fallback-major: 3
+  - id: minecraft:oak_log
+    name: オーク原木
+    qty: 1
+    fallback-major: 4
+  - id: minecraft:iron_ingot
+    name: 鉄インゴット
+    qty: 1
+    fallback-major: 10
+  - id: minecraft:coal
+    name: 石炭
+    qty: 1
+    fallback-major: 2
+  - id: minecraft:ender_pearl
+    name: エンドパール
+    qty: 1
+    fallback-major: 50

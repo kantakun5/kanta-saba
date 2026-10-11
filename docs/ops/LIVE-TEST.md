@@ -120,6 +120,8 @@ LevelledMobs の `rules.yml` 構文エラー（INFO 行の `SEVERE` / `rules con
 - mineflayer の `bot.craft(recipe, n)` は、n が 2 以上で、プラグインが完成品を書き換えると壊れる。1 個ずつ作る
 - 26.1 を Via 経由で送る `use_entity` / `use_item` / `block_place` には `hand: "main_hand"` を付ける
 - mineflayer は、カスタム楽器のヤギ角が入った `window_items` をパースできないことがある。角笛サウンドボードの枠アイコンはサーバー側で見る
+- `/xp add` はオーブ経由のボーナスを通らない。追いつき補正を見るときは経験値オーブを使う
+- discord-image はメディアゲートウェイ（`start-gateway.bat`）が動いている必要がある
 
 ## 証拠（2026-10-10）
 

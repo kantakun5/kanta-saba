@@ -3,6 +3,8 @@ package dev.fugu.hub;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -43,11 +45,12 @@ class HubCatalogTest {
                     "blackjack",
                     "trade",
                     "auction",
-                    "tax"
+                    "tax",
+                    "bukka"
                 }) {
             assertTrue(commands.contains(need), "missing " + need);
         }
-        assertEquals(34, HubCatalog.entries().size());
+        assertEquals(37, HubCatalog.entries().size());
         HubCatalog.Entry tax =
                 HubCatalog.entries().stream()
                         .filter(e -> "tax".equals(e.command()))
@@ -56,6 +59,17 @@ class HubCatalogTest {
         assertEquals(32, tax.slot());
         assertEquals("FuguJobsBridge", tax.plugin());
         assertEquals("fugu.tax.use", tax.permission());
+        HubCatalog.Entry bukka =
+                HubCatalog.entries().stream()
+                        .filter(e -> "bukka".equals(e.command()))
+                        .findFirst()
+                        .orElseThrow();
+        assertEquals(33, bukka.slot());
+        assertEquals("BREAD", bukka.material());
+        assertEquals("物価", bukka.title());
+        assertEquals("5品の今の値段", bukka.lore());
+        assertEquals("", bukka.plugin());
+        assertEquals("fugu.bukka.use", bukka.permission());
     }
 
     @Test
@@ -74,5 +88,15 @@ class HubCatalogTest {
         assertEquals("PAPER", list.material());
         assertEquals(2, claim.slot());
         assertEquals(3, list.slot());
+    }
+
+    @Test
+    void pluginYmlRegistersBukka() throws Exception {
+        String yml = Files.readString(Path.of("src/main/resources/plugin.yml"));
+        assertTrue(yml.contains("bukka:"));
+        assertTrue(yml.contains("[prices]"));
+        assertTrue(yml.contains("fugu.bukka.use"));
+        assertTrue(yml.contains("権限がありません (fugu.bukka.use)"));
+        assertTrue(!yml.contains("時給"));
     }
 }
