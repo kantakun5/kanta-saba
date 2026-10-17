@@ -7,13 +7,25 @@ import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
-/** Fetches a still PNG from the configured gateway. Never follows redirects or Discord URLs. */
+/** Fetches a still PNG or a bounded animation from the configured gateway. Never follows redirects. */
 public final class MediaPreviewClient {
     public static final int MAX_BYTES = 2 * 1024 * 1024;
 
-    public record Fetch(boolean ok, String code, byte[] png) {
+    public record Fetch(boolean ok, String code, byte[] body, String contentType) {
         public static Fetch fail(String code) {
-            return new Fetch(false, code, null);
+            return new Fetch(false, code, null, null);
+        }
+
+        static Fetch png(byte[] body) {
+            return new Fetch(true, "OK", body, "image/png");
+        }
+
+        static Fetch anim(byte[] body) {
+            return new Fetch(true, "OK", body, AnimPayload.CONTENT_TYPE);
+        }
+
+        public boolean animation() {
+            return ok && contentType != null && contentType.startsWith(AnimPayload.CONTENT_TYPE);
         }
     }
 
@@ -81,7 +93,7 @@ public final class MediaPreviewClient {
             conn.setConnectTimeout(connectMs);
             conn.setReadTimeout(readMs);
             conn.setRequestProperty("Authorization", "Bearer " + token);
-            conn.setRequestProperty("Accept", "image/png");
+            conn.setRequestProperty("Accept", AnimPayload.CONTENT_TYPE + ", image/png");
             int status = conn.getResponseCode();
             if (status >= 300 && status < 400) {
                 return Fetch.fail("REDIRECT");
@@ -96,13 +108,24 @@ public final class MediaPreviewClient {
                 String code = extract(new String(body, StandardCharsets.UTF_8), "code");
                 return Fetch.fail(safe(code));
             }
-            if (type != null && !type.toLowerCase(java.util.Locale.ROOT).startsWith("image/png")) {
-                return Fetch.fail("BAD_TYPE");
+            String lowered = type == null ? "" : type.toLowerCase(java.util.Locale.ROOT);
+            boolean animType = lowered.startsWith(AnimPayload.CONTENT_TYPE);
+            boolean pngType = lowered.startsWith("image/png");
+            boolean animMagic = body.length >= 4 && body[0] == 'F' && body[1] == 'A' && body[2] == 'N' && body[3] == 'I';
+            boolean pngMagic = body.length >= 8 && body[0] == (byte) 0x89 && body[1] == 0x50;
+            if (animType || (type == null && animMagic)) {
+                if (!animMagic) {
+                    return Fetch.fail("BAD_IMAGE");
+                }
+                return Fetch.anim(body);
             }
-            if (body.length < 8 || body[0] != (byte) 0x89 || body[1] != 0x50) {
-                return Fetch.fail("BAD_IMAGE");
+            if (pngType || pngMagic) {
+                if (!pngMagic) {
+                    return Fetch.fail("BAD_IMAGE");
+                }
+                return Fetch.png(body);
             }
-            return new Fetch(true, "OK", body);
+            return Fetch.fail("BAD_TYPE");
         } catch (Exception ex) {
             return Fetch.fail("IO");
         } finally {

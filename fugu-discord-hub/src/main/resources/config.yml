@@ -16,8 +16,16 @@ chat-sound-debounce-ms: 500
 emoji-enabled: true
 # I-002 public chat summary. Off when the key file is missing.
 summary-enabled: true
-summary-offline-hours: 3
-summary-min-messages: 20
+summary-offline-hours: 1
+summary-min-messages: 10
+# Discord text-channel ids whose messages are tagged VC. Linked channels stay Discord.
+# DiscordSRV 1.30 only emits guild text channels. Voice chats it does not emit are skipped.
+summary-voice-text-channel-ids: []
+summary-event-ticket: true
+summary-event-gacha-rare: true
+summary-event-achievement: true
+summary-event-auction-won: true
+summary-event-craft-epic: true
 summary-delay-seconds: 5
 summary-rate-limit-minutes: 10
 summary-cache-minutes: 30

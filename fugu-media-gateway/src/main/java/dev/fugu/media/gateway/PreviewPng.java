@@ -12,21 +12,29 @@ import javax.imageio.ImageReader;
 import javax.imageio.stream.ImageInputStream;
 
 /**
- * First-frame still PNG for in-game preview. Original bytes stay in the asset store for Discord.
- * GIF animation is not played. WebP has no JDK reader and is rejected here.
+ * In-game preview. Original bytes stay in the asset store for Discord.
+ * {@link #encode} is the still path (first frame). Animation is {@link PreviewEncoder}.
  */
 public final class PreviewPng {
     public static final int MAX_SOURCE_EDGE = 8192;
     public static final long MAX_PIXELS = 8_000_000L;
     public static final int PREVIEW_EDGE = 2048;
 
-    public record Result(boolean ok, String code, byte[] png) {
+    public record Result(boolean ok, String code, byte[] png, String contentType) {
         static Result fail(String code) {
-            return new Result(false, code, null);
+            return new Result(false, code, null, null);
         }
 
         static Result ok(byte[] png) {
-            return new Result(true, "OK", png);
+            return new Result(true, "OK", png, "image/png");
+        }
+
+        static Result anim(byte[] body) {
+            return new Result(true, "OK", body, AnimPng.CONTENT_TYPE);
+        }
+
+        public boolean animation() {
+            return ok && AnimPng.CONTENT_TYPE.equals(contentType);
         }
     }
 
@@ -46,7 +54,12 @@ public final class PreviewPng {
         return null;
     }
 
+    /** Still preview. GIF stays on the first frame. WebP is decoded when the bytes are valid. */
     public static Result encode(byte[] raw) {
+        return PreviewEncoder.encode(raw, false);
+    }
+
+    static Result encodeStill(byte[] raw) {
         if (raw == null || raw.length == 0) {
             return Result.fail("EMPTY");
         }
@@ -72,15 +85,7 @@ public final class PreviewPng {
                 if (image == null) {
                     return Result.fail("BAD_IMAGE");
                 }
-                BufferedImage scaled = scale(image);
-                ByteArrayOutputStream png = new ByteArrayOutputStream();
-                if (!ImageIO.write(scaled, "png", png) || png.size() == 0) {
-                    return Result.fail("ENCODE");
-                }
-                if (png.size() > InspectService.DEFAULT_MAX_BYTES) {
-                    return Result.fail("OVERSIZED");
-                }
-                return Result.ok(png.toByteArray());
+                return writeScaled(image, PREVIEW_EDGE);
             } finally {
                 reader.dispose();
             }
@@ -89,21 +94,81 @@ public final class PreviewPng {
         }
     }
 
+    static Result writeScaled(BufferedImage image, int maxEdge) {
+        if (image == null) {
+            return Result.fail("BAD_IMAGE");
+        }
+        byte[] png = writeUnscaled(scale(image, maxEdge));
+        if (png == null) {
+            return Result.fail("ENCODE");
+        }
+        if (png.length > InspectService.DEFAULT_MAX_BYTES) {
+            return Result.fail("OVERSIZED");
+        }
+        return Result.ok(png);
+    }
+
+    static byte[] writeUnscaled(BufferedImage image) {
+        if (image == null) {
+            return null;
+        }
+        try {
+            ByteArrayOutputStream png = new ByteArrayOutputStream();
+            if (!ImageIO.write(image, "png", png) || png.size() == 0) {
+                return null;
+            }
+            return png.toByteArray();
+        } catch (IOException ex) {
+            return null;
+        }
+    }
+
+    /** Output size after fitting inside {@code maxEdge}. Does not upscale. */
+    public static int[] fit(int width, int height, int maxEdge) {
+        int w = Math.max(1, width);
+        int h = Math.max(1, height);
+        int edge = Math.max(w, h);
+        if (edge <= maxEdge) {
+            return new int[] {w, h};
+        }
+        double factor = maxEdge / (double) edge;
+        return new int[] {
+            Math.max(1, (int) Math.round(w * factor)), Math.max(1, (int) Math.round(h * factor))
+        };
+    }
+
     static BufferedImage scale(BufferedImage image) {
+        return scale(image, PREVIEW_EDGE);
+    }
+
+    static BufferedImage scale(BufferedImage image, int maxEdge) {
         int width = image.getWidth();
         int height = image.getHeight();
-        int edge = Math.max(width, height);
-        if (edge <= PREVIEW_EDGE) {
+        int[] fitted = fit(width, height, maxEdge);
+        if (fitted[0] == width && fitted[1] == height) {
             return image;
         }
-        double factor = PREVIEW_EDGE / (double) edge;
-        int nw = Math.max(1, (int) Math.round(width * factor));
-        int nh = Math.max(1, (int) Math.round(height * factor));
-        BufferedImage out = new BufferedImage(nw, nh, BufferedImage.TYPE_INT_ARGB);
+        BufferedImage out = new BufferedImage(fitted[0], fitted[1], BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = out.createGraphics();
         try {
             g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-            g.drawImage(image, 0, 0, nw, nh, null);
+            g.drawImage(image, 0, 0, fitted[0], fitted[1], null);
+        } finally {
+            g.dispose();
+        }
+        return out;
+    }
+
+    /** Independent bitmap. {@link #scale} may return its input when no resize is needed. */
+    static BufferedImage scaleCopy(BufferedImage image, int maxEdge) {
+        BufferedImage scaled = scale(image, maxEdge);
+        if (scaled != image) {
+            return scaled;
+        }
+        BufferedImage out = new BufferedImage(image.getWidth(), image.getHeight(), BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = out.createGraphics();
+        try {
+            g.drawImage(image, 0, 0, null);
         } finally {
             g.dispose();
         }

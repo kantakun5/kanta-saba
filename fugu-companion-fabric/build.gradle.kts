@@ -2,7 +2,7 @@ plugins {
     id("net.fabricmc.fabric-loom") version "1.17.19"
 }
 
-version = "0.1.1-S9"
+version = "0.1.2-S9"
 group = "dev.fugu"
 
 base {

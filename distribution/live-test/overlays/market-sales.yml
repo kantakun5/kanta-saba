@@ -1,0 +1,13 @@
+# Verify only. Noise and the mob/jobs signals are off so a shop sale is the only move.
+# sales-signal-enabled and sales-coins-per-bp stay at the code default (on, 100 coins per bp).
+# Those keys are not listed here: an older server config may not have them yet, and the
+# overlay refuses a missing key.
+allow-admin-price: true
+trade-cooldown-seconds: 0
+blackout-after-tick-seconds: 0
+tick-minutes: 0
+fx-check-minutes: 0
+noise-bps: 0
+mob-bps-per-kill: 0
+jobs-bps-per-100-coins: 0
+signal-cap-bps: 40

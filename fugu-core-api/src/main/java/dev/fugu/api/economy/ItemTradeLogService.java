@@ -1,6 +1,9 @@
 package dev.fugu.api.economy;
 
-/** Append-only item trades for anonymous aggregates. No player identity. */
+import java.time.Instant;
+import java.util.List;
+
+/** Anonymous item trades. No player identity. Writes are append-only. */
 public interface ItemTradeLogService {
     String SERVER_SHOP = "server_shop";
     String SIGN_SHOP = "sign_shop";
@@ -15,4 +18,12 @@ public interface ItemTradeLogService {
      * Returns immediately. A rejected or failed write is logged and does not throw.
      */
     void record(String targetId, String channel, String direction, int quantity, long amountMinor);
+
+    /**
+     * Sum of {@code amount_minor} for each {@code target_id} with {@code created_at_utc} in
+     * {@code [fromInclusive, toExclusive)}. Buy and sell are both counted. Channels already stored
+     * are server shop, sign shop, villager, and minion. An empty window returns an empty list.
+     * A failed read throws; it does not return an empty list.
+     */
+    List<ItemTradeVolume> volumeBetween(Instant fromInclusive, Instant toExclusive);
 }

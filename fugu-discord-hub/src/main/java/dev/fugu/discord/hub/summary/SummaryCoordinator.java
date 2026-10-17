@@ -58,7 +58,8 @@ public final class SummaryCoordinator implements Listener {
             sender.sendMessage(HubTexts.PLAYERS_ONLY);
             return;
         }
-        ChatSummaryService.Manual manual = service.manual(player.getUniqueId());
+        ChatSummaryService.Manual manual =
+                service.manual(player.getUniqueId(), absence.lastQuit(player.getUniqueId()));
         if (manual.announceWorking()) {
             player.sendMessage(HubTexts.SUMMARY_WORKING);
         }

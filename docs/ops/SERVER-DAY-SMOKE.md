@@ -13,24 +13,46 @@
 
 期待: Day 1 → `+0%`。`/time set` しても日数が戻らない。
 
-## 2. 強化カーブ（+8%/日・上限なし）
+## 2. 稼働日の％と、モブの頭打ち
+
+`/difficulty status` と `%fugu_difficulty_pct%` はコアの式のまま上限がない。追いつきの目安XPもこの稼働日を見る。モブの体力・攻撃・ドロップ・経験値だけが 26 日で止まる。
+
+```
+/difficulty setday <n>
+```
+
+実効日。権限は `fugu.difficulty.admin`。n が 1 未満でも 1 になる。累計時間をその日の先頭に合わせる（その日の途中経過は捨てる）。
+
+```
+/difficulty setday 1
+```
+
+リセット。別の reset サブコマンドは無い。実装は `fugu-core-plugin` の `/difficulty` で、B-089 では変えていない。
+
+戻すときは、変える前の `/difficulty status` の `Day N` で `/difficulty setday N`。
 
 ```
 /difficulty setday 2
-→ +8%
+→ status は +8%。モブも +8%
 
 /difficulty setday 11
-→ +80%
+→ status は +80%。ゾンビの体力 20 なら 36 前後
+
+/difficulty setday 26
+→ status は +200%（×3.00）。モブの体力・攻撃もここが上限。ドロップと経験値は +100%（2 倍）
+
+/difficulty setday 40
+→ status は +312%（上限なし）。モブは 26 日の 3 倍のまま
 
 /difficulty setday 100
-→ +792%
+→ status は +792%。モブは 3 倍のまま
 ```
 
 ## 3. LevelledMobs
 
 `rules.yml` は `distribution/scripts/merge-levelledmobs-rules.ps1` が、ピン留め jar の既定と `rules-fugu-day.yml` から UTF-8 で作る。stage も同じスクリプトを使う（検証は毎回。本番 Target は `-ApplyLevelledMobsRules` を付けたときだけ。付けなければ本番の `rules.yml` は変えない）。PowerShell の `Get-Content` / `Set-Content` で手マージしない（日本語 Windows では体力バーの閉じ引用符が落ちて、ファイル全体が読まれない）。
 
-係数 **0.08**。LM の名札は無効（頭上は Fugu の HP 名札）。デフォルトルールの `construct-level` は `%player-variable-mod%`、`maxLevel` は 10000。
+体力・攻撃・遠距離・クリーパーは **+8%/日**、ドロップと経験値は **+4%/日**。どちらも 26 日で止まる（`output-cap: 26` と式の `clamp(%mob-lvl%, 1, 26)`。LevelledMobs 4.5.3.2 に `min()` / `max()` は無い）。LM の名札は無効（頭上は Fugu の HP 名札）。デフォルトルールの `construct-level` は `%player-variable-mod%`、`maxLevel` は 10000 のまま。
 
 ```
 /difficulty setday 10
@@ -77,7 +99,7 @@ Fabric 側は検証 `client-mods\FuguCompanion.jar` を mods に入れる。
 
 ## 8. 本番へ載せる手順（載せるかは確認のあと）
 
-本番 `C:\Users\12100f\Desktop\26.2 - コピー` は、この手順を実行するまで変えない。2026-10-10 時点の本番 `plugins/LevelledMobs/rules.yml` は構文エラーで読めていない（ルール未適用＝バニラの体力・攻撃のまま）。直したファイルを置くと、その時点の稼働日ぶんの強化が、次に湧いたモブから一度に掛かる。
+本番 `C:\Users\12100f\Desktop\26.2 - コピー` は、この手順を実行するまで変えない。2026-10-10 時点の本番 `plugins/LevelledMobs/rules.yml` は構文エラーで読めていない（ルール未適用＝バニラの体力・攻撃のまま）。直したファイルを置くと、その時点の稼働日ぶんの強化が、次に湧いたモブから一度に掛かる。26 日を超えていてもモブは 3 倍で止まる。
 
 稼働日は `plugins/FuguCore/fugu-core.db` の `server_day_state` にある。本番の DB は開かない（読み取り専用のコピーも作らない）。本番に入って次で見る。
 
@@ -88,14 +110,13 @@ Fabric 側は検証 `client-mods\FuguCompanion.jar` を mods に入れる。
 /papi parse me %fugu_difficulty_mult%
 ```
 
-倍率はコードと同じ式。
+数字は二つに分ける。`/difficulty status` の％は上限がない。モブの強さは 26 日で止まる。
 
-- 強化％ = `(稼働日 − 1) × 8`
-- 倍率 = `1 + 0.08 × (稼働日 − 1)`
+- status の強化％ = `(稼働日 − 1) × 8`。上限はない。例: 60 日なら +472%（×5.72）、100 日なら +792%（×8.92）
+- モブの体力・攻撃 = `1 + 0.08 × (min(稼働日, 26) − 1)`。26 日以降は 3 倍。稼働日 11 ならゾンビの最大体力 20 が 36、攻撃 3 が 5.4。26 日以降は体力 60、攻撃 9
+- ドロップとモブ経験値 = `1 + 0.04 × (min(稼働日, 26) − 1)`。26 日以降は 2 倍
 
-例: 稼働日 11 → +80%（×1.80）。ゾンビの最大体力 20 なら 36、攻撃 3 なら 5.4。稼働日 60 → +472%（×5.72）。稼働日 100 → +792%（×8.92）。上限はない。
-
-出た日数と倍率をユーザーに見せて、載せてよいか確認してから続ける。
+出た日数と、status の％と、モブが最大 3 倍であることをユーザーに見せて、載せてよいか確認してから続ける。日数を決め直すなら、その確認のあと `/difficulty setday <n>`（リセットは `/difficulty setday 1`）してから rules を置く。確認だけなら setday は使わない。
 
 1. 本番を止める
 2. いまの `plugins/LevelledMobs/rules.yml` を、同じフォルダの外へ控える（戻す用。中身は壊れているので、戻すとまたルール無しになる）
@@ -107,8 +128,8 @@ distribution/scripts/merge-levelledmobs-rules.ps1 -OutFile "<本番>\plugins\Lev
 
 4. プレイヤー DB、`playerdata`、`bags.yml` はコピーしない
 5. 起動する。ログに `unable to read file rules.yml` と `rules config was null` が無いこと
-6. 上の `/papi parse` が、確認した日数と一致すること。自然湧き（または `/summon`）のゾンビが約 `1 + 0.08 × (日 − 1)` 倍。頭上は Fugu の `❤ 現在/最大`（LM の Day ラベルではない）
+6. 上の `/papi parse` が、確認した日数と一致すること。自然湧き（または `/summon`）のゾンビは約 `1 + 0.08 × (min(日, 26) − 1)` 倍。頭上は Fugu の `❤ 現在/最大`（LM の Day ラベルではない）
 7. ハントのボス、眷属、MythicMobs は対象外のまま（`stop-processing`）
 8. 戻すときは控えた `rules.yml` を戻して再起動する。稼働日自体は変わらない
 
-`/difficulty setday` は稼働日をその日の先頭に合わせる（その日の途中経過は捨てる）。本番の確認では使わない。
+`/difficulty setday <n>` は稼働日をその日の先頭に合わせる（その日の途中経過は捨てる）。リセットは `/difficulty setday 1`。日数を決めてから rules を置くときだけ使う。確認だけなら使わない。

@@ -78,7 +78,7 @@ mineflayer の `name_item` は 26.1 のボットを切断しうるので、ラ�
 
 # webp と動く GIF
 
-Companion `0.1.2-S9` と、B-091 の MediaGateway。ライブのサーバー側は `distribution/live-test/scenarios/media-webp-gif.mjs`（描画は見ない）。
+Companion `0.1.2-S9` と、B-091 の MediaGateway。ライブのサーバー側 `media-webp-gif` は 2026-10-18 に PASS x2（描画は見ない）。目視は本番前にユーザー。
 
 - どこ: 検証に入った状態。小さい png を O で送るか、チャットの「クリックで見る」
 - 何を: png は今までどおり静止画で開く。クライアントは落ちない
@@ -99,3 +99,13 @@ Companion `0.1.2-S9` と、B-091 の MediaGateway。ライブのサーバー側�
 フレームが 121 枚を超える GIF、または表示用のバイトが 2MB を超えるときは、先頭の 1 枚だけになる（目視では止まって見える）。幅 8192・総画素 800 万・ファイル 2MB を超えるものは、今までどおり送る前か表示前に拒否される。
 
 残: [B-091-MEDIA-WEBP-GIF](../batches/B-091-MEDIA-WEBP-GIF.md)
+
+# 角笛の画面
+
+bot はカスタム楽器の音を判定できない。音量コマンドは `soundboard-volume` で確認済み。音そのものは目視。目視は本番前にユーザー。
+
+- どこ: 検証で `/soundboard`
+- 何を: 一覧が開き、クリーパーの点火とガストの叫びがある。自分用と他人用の音量は別で、0 にするとその側は聞こえない
+- 何秒: 一覧を開いて音を 1 つ。音量 0 と戻すのは各数秒
+
+残: [B-087-SOUNDBOARD-VOLUME](../batches/B-087-SOUNDBOARD-VOLUME.md)

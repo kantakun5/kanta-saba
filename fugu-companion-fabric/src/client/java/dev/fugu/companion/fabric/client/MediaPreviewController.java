@@ -1,14 +1,17 @@
 package dev.fugu.companion.fabric.client;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import dev.fugu.companion.fabric.media.AnimPayload;
 import dev.fugu.companion.fabric.media.MediaOfferDecoder;
 import dev.fugu.companion.fabric.media.MediaPreviewClient;
 import java.io.ByteArrayInputStream;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
-/** Click-to-load: decode the offer, download a still PNG from the gateway, then open the screen. */
+/** Click-to-load: decode the offer, download a preview from the gateway, then open the screen. */
 public final class MediaPreviewController {
     private static final AtomicBoolean BUSY = new AtomicBoolean();
 
@@ -45,7 +48,11 @@ public final class MediaPreviewController {
                                                 tell(client, "画像を表示できません（" + fetch.code() + "）");
                                                 return;
                                             }
-                                            open(client, fetch.png());
+                                            if (fetch.animation()) {
+                                                openAnim(client, fetch.body());
+                                            } else {
+                                                openStill(client, fetch.body());
+                                            }
                                         });
                             } catch (RuntimeException ex) {
                                 client.execute(() -> tell(client, "画像を表示できません（IO）"));
@@ -58,7 +65,7 @@ public final class MediaPreviewController {
         thread.start();
     }
 
-    private static void open(Minecraft client, byte[] png) {
+    private static void openStill(Minecraft client, byte[] png) {
         NativeImage image = null;
         try {
             image = NativeImage.read(new ByteArrayInputStream(png));
@@ -69,6 +76,33 @@ public final class MediaPreviewController {
         } finally {
             if (image != null) {
                 image.close();
+            }
+        }
+    }
+
+    private static void openAnim(Minecraft client, byte[] body) {
+        AnimPayload.Parsed parsed = AnimPayload.parse(body);
+        if (!parsed.ok()) {
+            tell(client, "画像を表示できません（" + parsed.code() + "）");
+            return;
+        }
+        List<NativeImage> images = new ArrayList<>();
+        try {
+            int[] delays = new int[parsed.frames().size()];
+            for (int i = 0; i < parsed.frames().size(); i++) {
+                AnimPayload.Frame frame = parsed.frames().get(i);
+                images.add(NativeImage.read(new ByteArrayInputStream(frame.png())));
+                delays[i] = frame.delayMs();
+            }
+            client.setScreenAndShow(new ImagePreviewScreen(images, delays));
+            images = null;
+        } catch (Exception ex) {
+            tell(client, "この画像は表示できません");
+        } finally {
+            if (images != null) {
+                for (NativeImage image : images) {
+                    image.close();
+                }
             }
         }
     }

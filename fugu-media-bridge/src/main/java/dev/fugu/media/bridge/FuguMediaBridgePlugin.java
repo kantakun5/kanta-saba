@@ -14,7 +14,13 @@ public final class FuguMediaBridgePlugin extends JavaPlugin {
     @Override
     public void onEnable() {
         saveDefaultConfig();
-        client = new GatewayClient(this);
+        try {
+            client = new GatewayClient(this);
+        } catch (IllegalStateException ex) {
+            getLogger().severe("FuguMediaBridge disabled: " + ex.getMessage());
+            Bukkit.getPluginManager().disablePlugin(this);
+            return;
+        }
         assets = new AssetRegistry();
         offers = new ImageOfferBook();
         inboundGate = new RateGate(3, 10_000);
@@ -45,7 +51,9 @@ public final class FuguMediaBridgePlugin extends JavaPlugin {
         } catch (Throwable ignored) {
             // DiscordSRV class is absent when the plugin was never installed
         }
-        getServer().getMessenger().unregisterOutgoingPluginChannel(this, MediaOfferFrame.CHANNEL);
+        if (client != null) {
+            getServer().getMessenger().unregisterOutgoingPluginChannel(this, MediaOfferFrame.CHANNEL);
+        }
     }
 
     private void tryAttachDiscord() {

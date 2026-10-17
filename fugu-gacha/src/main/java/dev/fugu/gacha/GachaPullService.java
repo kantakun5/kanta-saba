@@ -171,6 +171,7 @@ public final class GachaPullService implements GachaTicketShopService {
             return;
         }
         deliverOrPending(player, GachaTicketItems.create(rarity, amount));
+        LifeNotes.ticket(player.getUniqueId(), player.getName(), rarity);
         if (fanfare) {
             GachaFx.ticketAcquired(player, rarity, plugin);
         }
@@ -824,6 +825,9 @@ public final class GachaPullService implements GachaTicketShopService {
                         freeSpin);
         sessions.put(session);
         pity.afterRoll(playerId, ticketRarity, levelRoll.upside());
+        if (LifeNotes.rareTicket(ticketRarity)) {
+            LifeNotes.rarePull(playerId, player.getName());
+        }
         if (!player.isOnline()) {
             plugin.getLogger()
                     .info(

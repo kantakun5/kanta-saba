@@ -20,6 +20,10 @@ public final class PetGearTexts {
     public static final String SUMMARY_NAME = "ペットの効果";
     public static final String NO_ARMOR = "防具: なし";
     public static final String NO_WEAPON = "武器: なし";
+    public static final String WEAPON_SPECIES = "武器を持てるのは狼・狐・猫だけです";
+    public static final String WEAPON_UNUSABLE = "武器: このペットは使えない";
+    public static final String COMBAT_OFF = "防具: オフ";
+    public static final String WEAPON_OFF = "武器: オフ";
 
     private final PetGearSettings settings;
 
@@ -70,6 +74,10 @@ public final class PetGearTexts {
         return plain(rejectedText(slot), NamedTextColor.RED);
     }
 
+    public Component weaponSpecies() {
+        return plain(WEAPON_SPECIES, NamedTextColor.RED);
+    }
+
     public static String rejectedText(PetGearSlot slot) {
         return switch (slot) {
             case HEAD -> "頭にはヘルメットだけ入ります";
@@ -90,7 +98,7 @@ public final class PetGearTexts {
 
     public static List<String> placeholderLore(PetGearSlot slot) {
         String second =
-                slot == PetGearSlot.WEAPON ? "攻撃するペットの与ダメを上げる" : "受けるダメージを減らす";
+                slot == PetGearSlot.WEAPON ? "持てるのは狼・狐・猫だけ" : "受けるダメージを減らす";
         String first =
                 switch (slot) {
                     case HEAD -> "入るもの: ヘルメット";
@@ -101,29 +109,49 @@ public final class PetGearTexts {
         return List.of(first, second);
     }
 
-    public static String armorPieceLine(double percent) {
-        return "受けるダメージ \u2212" + PetNumbers.format(percent) + "%";
+    public static String armorPieceLine(double points, double toughness) {
+        return "防具点 " + PetNumbers.format(points) + "、強靭 " + PetNumbers.format(toughness);
     }
 
     public static String weaponPieceLine(double bonus) {
         return "ペットの与ダメ +" + PetNumbers.format(bonus);
     }
 
-    public String armorEffectLine(double percent) {
-        return "防具: 受けるダメージ \u2212"
-                + PetNumbers.format(percent)
-                + "%\uFF08上限 "
-                + PetNumbers.format(settings.maxReductionPercent())
-                + "%\uFF09";
+    public static String weaponPieceLine(double bonus, boolean situational) {
+        String line = weaponPieceLine(bonus);
+        if (!situational) {
+            return line;
+        }
+        return line + "（相手で増える）";
+    }
+
+    public String armorEffectLine(double points, double toughness) {
+        return "防具: 防具点 " + PetNumbers.format(points) + "、強靭 " + PetNumbers.format(toughness);
     }
 
     public static String weaponEffectLine(double bonus) {
         return "武器: ペットの与ダメ +" + PetNumbers.format(bonus);
     }
 
-    public List<String> effectLines(boolean hasArmor, double armorPercent, boolean hasWeapon, double weaponBonus) {
-        String armor = hasArmor ? armorEffectLine(armorPercent) : NO_ARMOR;
-        String weapon = hasWeapon ? weaponEffectLine(weaponBonus) : NO_WEAPON;
+    public List<String> effectLines(
+            boolean hasArmor,
+            double armorPoints,
+            double toughness,
+            boolean hasWeapon,
+            boolean weaponUsable,
+            double weaponBonus) {
+        if (!settings.enabled()) {
+            return List.of(COMBAT_OFF, WEAPON_OFF);
+        }
+        String armor = hasArmor ? armorEffectLine(armorPoints, toughness) : NO_ARMOR;
+        String weapon;
+        if (!hasWeapon) {
+            weapon = NO_WEAPON;
+        } else if (!weaponUsable) {
+            weapon = WEAPON_UNUSABLE;
+        } else {
+            weapon = weaponEffectLine(weaponBonus);
+        }
         return List.of(armor, weapon);
     }
 

@@ -2,7 +2,10 @@ package dev.fugu.rpg.catchup;
 
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
+import org.bukkit.entity.AreaEffectCloud;
 import org.bukkit.entity.ArmorStand;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.EvokerFangs;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
@@ -75,6 +78,18 @@ public final class CatchUpListener implements Listener {
         bonus.markActive(event.getPlayer().getUniqueId(), bonus.now());
     }
 
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onHurt(EntityDamageByEntityEvent event) {
+        if (!(event.getEntity() instanceof Player player) || !mobSource(event.getDamager())) {
+            return;
+        }
+        double damage = event.getDamage();
+        double next = bonus.scaleMobDamage(player.getUniqueId(), damage, bonus.now());
+        if (next < damage) {
+            event.setDamage(next);
+        }
+    }
+
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onExp(PlayerExpChangeEvent event) {
         int amount = event.getAmount();
@@ -118,6 +133,32 @@ public final class CatchUpListener implements Listener {
             }
         }
         bonus.creditKill(killer.getUniqueId(), event.getDroppedExp());
+    }
+
+    /**
+     * A mob, or a projectile / cloud / fang that mob fired. Players, their projectiles, armor
+     * stands, and non-entity causes (fall, lava) never reach this method.
+     */
+    static boolean mobSource(Entity damager) {
+        if (damager == null || damager instanceof Player || damager instanceof ArmorStand) {
+            return false;
+        }
+        if (damager instanceof Projectile projectile) {
+            return livingMob(projectile.getShooter());
+        }
+        if (damager instanceof AreaEffectCloud cloud) {
+            return livingMob(cloud.getSource());
+        }
+        if (damager instanceof EvokerFangs fangs) {
+            return livingMob(fangs.getOwner());
+        }
+        return damager instanceof LivingEntity;
+    }
+
+    private static boolean livingMob(Object source) {
+        return source instanceof LivingEntity living
+                && !(living instanceof Player)
+                && !(living instanceof ArmorStand);
     }
 
     private static boolean huntTagged(LivingEntity entity) {

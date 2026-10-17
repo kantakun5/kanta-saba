@@ -21,44 +21,90 @@ class PetGearLogicTest {
     private final PetGearSettings defaults = PetGearSettings.defaults();
 
     @Test
-    void armorPercentsAddAndCapAt27() {
-        assertEquals(3, PetArmorMath.piece(defaults, Material.LEATHER_HELMET, PetGearSlot.HEAD));
-        assertEquals(5, PetArmorMath.piece(defaults, Material.GOLDEN_CHESTPLATE, PetGearSlot.CHEST));
-        assertEquals(4, PetArmorMath.piece(defaults, Material.CHAINMAIL_LEGGINGS, PetGearSlot.LEGS));
-        assertEquals(4, PetArmorMath.piece(defaults, Material.IRON_HELMET, PetGearSlot.HEAD));
-        assertEquals(8, PetArmorMath.piece(defaults, Material.IRON_CHESTPLATE, PetGearSlot.CHEST));
-        assertEquals(6, PetArmorMath.piece(defaults, Material.IRON_LEGGINGS, PetGearSlot.LEGS));
-        assertEquals(5, PetArmorMath.piece(defaults, Material.DIAMOND_HELMET, PetGearSlot.HEAD));
-        assertEquals(10, PetArmorMath.piece(defaults, Material.DIAMOND_CHESTPLATE, PetGearSlot.CHEST));
-        assertEquals(8, PetArmorMath.piece(defaults, Material.DIAMOND_LEGGINGS, PetGearSlot.LEGS));
-        assertEquals(6, PetArmorMath.piece(defaults, Material.NETHERITE_HELMET, PetGearSlot.HEAD));
-        assertEquals(12, PetArmorMath.piece(defaults, Material.NETHERITE_CHESTPLATE, PetGearSlot.CHEST));
-        assertEquals(9, PetArmorMath.piece(defaults, Material.NETHERITE_LEGGINGS, PetGearSlot.LEGS));
+    void vanillaArmorUsesPointsToughnessAndProtection() {
+        assertEquals(2, PetArmorMath.vanilla(Material.IRON_HELMET).points());
+        assertEquals(6, PetArmorMath.vanilla(Material.IRON_CHESTPLATE).points());
+        assertEquals(5, PetArmorMath.vanilla(Material.IRON_LEGGINGS).points());
+        assertEquals(2, PetArmorMath.vanilla(Material.IRON_BOOTS).points());
+        assertEquals(0, PetArmorMath.vanilla(Material.IRON_CHESTPLATE).toughness());
+        assertEquals(15, armorPoints("IRON_HELMET", "IRON_CHESTPLATE", "IRON_LEGGINGS", "IRON_BOOTS"));
+        assertEquals(0, toughness("IRON_HELMET", "IRON_CHESTPLATE", "IRON_LEGGINGS", "IRON_BOOTS"));
+        assertEquals(4.48, PetArmorMath.afterArmor(8, 15, 0), 1.0e-9);
 
-        assertEquals(12, PetArmorMath.total(3, 5, 4, 27));
-        assertEquals(18, PetArmorMath.total(4, 8, 6, 27));
-        assertEquals(23, PetArmorMath.total(5, 10, 8, 27));
-        assertEquals(27, PetArmorMath.total(6, 12, 9, 27));
+        assertEquals(13, armorPoints("IRON_HELMET", "IRON_CHESTPLATE", "IRON_LEGGINGS"));
+        assertEquals(5.12, PetArmorMath.afterArmor(8, 13, 0), 1.0e-9);
+
+        assertEquals(3, PetArmorMath.vanilla(Material.NETHERITE_HELMET).points());
+        assertEquals(8, PetArmorMath.vanilla(Material.NETHERITE_CHESTPLATE).points());
+        assertEquals(6, PetArmorMath.vanilla(Material.NETHERITE_LEGGINGS).points());
+        assertEquals(3, PetArmorMath.vanilla(Material.NETHERITE_BOOTS).points());
+        assertEquals(3, PetArmorMath.vanilla(Material.NETHERITE_CHESTPLATE).toughness());
+        assertEquals(20, armorPoints("NETHERITE_HELMET", "NETHERITE_CHESTPLATE", "NETHERITE_LEGGINGS", "NETHERITE_BOOTS"));
+        assertEquals(12, toughness("NETHERITE_HELMET", "NETHERITE_CHESTPLATE", "NETHERITE_LEGGINGS", "NETHERITE_BOOTS"));
+        double netherite = PetArmorMath.afterArmor(8, 20, 12);
+        assertEquals(2.112, netherite, 1.0e-9);
+        assertEquals(16, PetGearCombat.epf(EntityDamageEvent.DamageCause.ENTITY_ATTACK, 16, 0, 0, 0, 0, false, false));
+        assertEquals(0.76032, PetArmorMath.afterMagic(netherite, 16), 1.0e-9);
+
+        assertEquals(17, armorPoints("NETHERITE_HELMET", "NETHERITE_CHESTPLATE", "NETHERITE_LEGGINGS"));
+        assertEquals(9, toughness("NETHERITE_HELMET", "NETHERITE_CHESTPLATE", "NETHERITE_LEGGINGS"));
+        double petNetherite = PetArmorMath.afterArmor(8, 17, 9);
+        assertEquals(12, 4 + 4 + 4);
+        assertTrue(PetArmorMath.afterMagic(petNetherite, 12) < 8 * 0.73);
+
+        assertEquals(8, PetArmorMath.vanilla(Material.DIAMOND_CHESTPLATE).points());
+        assertEquals(2, PetArmorMath.vanilla(Material.DIAMOND_CHESTPLATE).toughness());
+        assertEquals(8.4, PetArmorMath.afterArmor(10, 8, 2), 1.0e-9);
+        assertEquals(8.064, PetArmorMath.afterMagic(8.4, 1), 1.0e-9);
+        assertTrue(Math.abs(8.4 - 9.0) > 0.2);
+
+        assertEquals(2, PetArmorMath.vanilla(Material.COPPER_HELMET).points());
+        assertEquals(4, PetArmorMath.vanilla(Material.COPPER_CHESTPLATE).points());
+        assertEquals(3, PetArmorMath.vanilla(Material.COPPER_LEGGINGS).points());
+        assertEquals(1, PetArmorMath.vanilla(Material.COPPER_BOOTS).points());
+        assertEquals(0, PetArmorMath.vanilla(Material.COPPER_HELMET).toughness());
+        assertEquals(10, armorPoints("COPPER_HELMET", "COPPER_CHESTPLATE", "COPPER_LEGGINGS", "COPPER_BOOTS"));
+        assertEquals(7.872, PetArmorMath.afterArmor(8, 2, 0), 1.0e-9);
+        assertTrue(PetArmorMath.afterArmor(8, 2, 0) < 8);
+
+        assertEquals(2, PetArmorMath.vanilla(Material.TURTLE_HELMET).points());
+        assertEquals(0, PetArmorMath.vanilla(Material.TURTLE_HELMET).toughness());
+        assertEquals(7.872, PetArmorMath.afterArmor(8, 2, 0), 1.0e-9);
+        assertEquals(0, PetArmorMath.vanilla(Material.IRON_SWORD).points());
+        assertEquals(2, PetArmorMath.vanilla(Material.IRON_BOOTS).points());
+
+        assertEquals(2.0, PetArmorMath.afterMagic(10, 100), 1.0e-9);
+        assertEquals(20, PetGearCombat.epf(EntityDamageEvent.DamageCause.ENTITY_ATTACK, 30, 0, 0, 0, 0, false, false));
+        assertFalse(PetGearCombat.armorPointsApply(EntityDamageEvent.DamageCause.FIRE, false));
+        assertFalse(PetGearCombat.armorPointsApply(EntityDamageEvent.DamageCause.FALL, false));
+        assertFalse(PetGearCombat.armorPointsApply(EntityDamageEvent.DamageCause.SUFFOCATION, false));
+        assertTrue(PetGearCombat.armorPointsApply(EntityDamageEvent.DamageCause.FREEZE, true));
+        assertFalse(PetGearCombat.armorPointsApply(EntityDamageEvent.DamageCause.FREEZE, false));
+        assertEquals(8, PetGearCombat.epf(EntityDamageEvent.DamageCause.FIRE, 0, 4, 0, 0, 0, false, false));
+        assertEquals(6.8, PetGearCombat.mitigate(10, EntityDamageEvent.DamageCause.FIRE, 20, 0, 8, false), 1.0e-9);
+        assertEquals(2, PetGearCombat.epf(EntityDamageEvent.DamageCause.PROJECTILE, 0, 0, 0, 1, 0, false, false));
+        assertEquals(8, PetGearCombat.epf(EntityDamageEvent.DamageCause.ENTITY_EXPLOSION, 0, 0, 4, 0, 0, false, false));
+        assertEquals(12, PetGearCombat.epf(EntityDamageEvent.DamageCause.FALL, 0, 0, 0, 0, 4, false, false));
+        assertEquals(5.2, PetGearCombat.mitigate(10, EntityDamageEvent.DamageCause.FALL, 10, 0, 12, false), 1.0e-9);
+        assertEquals(1, PetGearCombat.epf(EntityDamageEvent.DamageCause.FALL, 1, 0, 0, 0, 0, false, false));
+        assertEquals(0, PetGearCombat.epf(EntityDamageEvent.DamageCause.SONIC_BOOM, 20, 0, 0, 0, 0, false, false));
+        assertEquals(0, PetGearCombat.epf(EntityDamageEvent.DamageCause.STARVATION, 20, 0, 0, 0, 0, false, false));
+        assertEquals(3, PetGearCombat.epf(EntityDamageEvent.DamageCause.LAVA, 1, 1, 0, 0, 0, false, false));
+        assertTrue(PetGearCombat.armorPointsApply(EntityDamageEvent.DamageCause.CONTACT, false));
+        assertFalse(PetGearCombat.armorPointsApply(EntityDamageEvent.DamageCause.CONTACT, false, true));
+        assertEquals(8, PetGearCombat.epf(EntityDamageEvent.DamageCause.CONTACT, 0, 4, 0, 0, 0, false, false, true));
         assertEquals(
-                18,
-                PetArmorMath.total(
-                        PetArmorMath.piece(defaults, Material.NETHERITE_HELMET, PetGearSlot.HEAD),
-                        PetArmorMath.piece(defaults, Material.IRON_CHESTPLATE, PetGearSlot.CHEST),
-                        PetArmorMath.piece(defaults, Material.LEATHER_LEGGINGS, PetGearSlot.LEGS),
-                        27));
-        assertEquals(20, PetArmorMath.total(6, 12, 9, 20));
-        assertEquals(0, PetArmorMath.piece(defaults, Material.TURTLE_HELMET, PetGearSlot.HEAD));
-        assertEquals(0, PetArmorMath.piece(defaults, Material.COPPER_CHESTPLATE, PetGearSlot.CHEST));
-        assertEquals(0, PetArmorMath.piece(defaults, Material.IRON_SWORD, PetGearSlot.WEAPON));
-        assertEquals(0, PetArmorMath.pieceNamed(defaults, "IRON_BOOTS", PetGearSlot.LEGS));
-        assertEquals(73, PetArmorMath.reducedDamage(100, 27));
-        assertEquals(9.6, PetArmorMath.reducedDamage(10, 4), 1.0e-9);
-        assertEquals(0, PetArmorMath.reducedDamage(0, 27));
-        assertEquals(10, PetArmorMath.reducedDamage(10, 0));
+                6.8,
+                PetGearCombat.mitigate(10, EntityDamageEvent.DamageCause.CONTACT, 20, 0, 8, false, true),
+                1.0e-9);
+
+        assertEquals(0, PetAffixBody.defensePercent("fall=25,attack=8"));
+        assertEquals(8, PetAffixBody.attackPercent("fall=25,attack=8"));
+        assertEquals(8.4, PetArmorMath.afterArmor(10, 8, 2), 1.0e-9);
     }
 
     @Test
-    void weaponBonusIsHalfTheTooltipAttack() {
+    void weaponBonusIsTheFullTooltipPlusEnchantAndAffix() {
         assertEquals(4, PetWeaponMath.vanillaTooltip(Material.WOODEN_SWORD));
         assertEquals(6, PetWeaponMath.vanillaTooltip(Material.IRON_SWORD));
         assertEquals(7, PetWeaponMath.vanillaTooltip(Material.DIAMOND_SWORD));
@@ -71,16 +117,44 @@ class PetGearLogicTest {
 
         assertEquals(7, PetWeaponMath.tooltipFromModifiers(6, 0, 1));
         assertEquals(0, PetWeaponMath.tooltipFromModifiers(0, 0, 1));
-        assertEquals(3, PetWeaponMath.bonus(6, 0.5));
-        assertEquals(3.5, PetWeaponMath.bonus(PetWeaponMath.vanillaTooltip(Material.DIAMOND_SWORD), 0.5));
-        assertEquals(4.5, PetWeaponMath.bonus(PetWeaponMath.vanillaTooltip(Material.DIAMOND_AXE), 0.5));
-        assertEquals(5, PetWeaponMath.bonus(10, 0.5));
-        assertEquals(0, PetWeaponMath.bonus(0, 0.5));
+        assertEquals(6, PetWeaponMath.outgoing(6, 0, 0, 0, false, false, 0, 1));
+        assertEquals(3, PetWeaponMath.outgoing(6, 0, 0, 0, false, false, 0, 0.5));
+        assertEquals(5, PetWeaponMath.outgoing(PetWeaponMath.vanillaTooltip(Material.COPPER_SWORD), 0, 0, 0, false, false, 0, 1));
+        assertEquals(1, PetWeaponMath.enchantBonus(1, 0, 0, false, false));
+        assertEquals(1.5, PetWeaponMath.enchantBonus(2, 0, 0, false, false));
+        assertEquals(7, PetWeaponMath.outgoing(6, 1, 0, 0, false, false, 0, 1));
+        assertEquals(7.56, PetWeaponMath.outgoing(6, 1, 0, 0, false, false, 8, 1), 1.0e-9);
+        assertEquals(8.5, PetWeaponMath.outgoing(6, 0, 1, 0, true, false, 0, 1));
+        assertEquals(6, PetWeaponMath.outgoing(6, 0, 1, 0, false, false, 0, 1));
+        assertEquals(9.5, PetWeaponMath.outgoing(6, 1, 1, 0, true, false, 0, 1));
+        assertEquals(8.5, PetWeaponMath.outgoing(6, 0, 0, 1, false, true, 0, 1));
+        assertEquals(6, PetWeaponMath.outgoing(6, 0, 0, 1, false, false, 0, 1));
+        assertEquals(0, PetWeaponMath.outgoing(0, 1, 0, 0, false, false, 8, 1));
         assertEquals(0, PetWeaponMath.bonus(6, 0));
-        assertEquals(0, PetWeaponMath.appliedBonus(6, 0.5, false));
-        assertEquals(3, PetWeaponMath.appliedBonus(6, 0.5, true));
-        assertEquals(8, PetGearCombat.outgoing(5, 3));
+        assertEquals(0, PetWeaponMath.appliedBonus(6, 1, false));
+        assertEquals(6, PetWeaponMath.appliedBonus(6, 1, true));
+        assertEquals(11, PetGearCombat.outgoing(5, 6));
         assertEquals(5, PetGearCombat.outgoing(5, 0));
+
+        assertEquals(8, PetAffixBody.attackPercent("attack=8"));
+        assertEquals(6, PetAffixBody.attackPercent("attack=6,luck=2"));
+        assertEquals(8, PetAffixBody.attackPercent("luck=2,attack=8"));
+        assertEquals(0, PetAffixBody.attackPercent("fall=10"));
+        assertEquals(0, PetAffixBody.attackPercent(null));
+        assertEquals(0, PetAffixBody.attackPercent("attack=nope"));
+        assertEquals(2, PetAffixBody.attackPercent("attack=2,attack=9"));
+        assertEquals(0, PetAffixBody.defensePercent("fall=25"));
+        assertEquals("fugucrafting:affix_body", PetAffixBody.KEY.toString());
+        assertEquals("fugucrafting:affix_attack", PetAffixBody.ATTACK_MODIFIER.toString());
+
+        assertTrue(PetGearCombat.undead(EntityType.ZOMBIE));
+        assertTrue(PetGearCombat.undead(EntityType.CAMEL_HUSK));
+        assertTrue(PetGearCombat.undead(EntityType.ZOMBIE_NAUTILUS));
+        assertTrue(PetGearCombat.undead(EntityType.PARCHED));
+        assertFalse(PetGearCombat.undead(EntityType.SPIDER));
+        assertTrue(PetGearCombat.arthropod(EntityType.SPIDER));
+        assertTrue(PetGearCombat.arthropod(EntityType.BEE));
+        assertFalse(PetGearCombat.arthropod(EntityType.ZOMBIE));
     }
 
     @Test
@@ -132,6 +206,11 @@ class PetGearLogicTest {
         assertFalse(PetSpecies.canHaveGear(EntityType.NAUTILUS, true));
         assertFalse(PetSpecies.canHaveGear(EntityType.HAPPY_GHAST, false));
 
+        assertTrue(PetSpecies.canHoldWeapon(EntityType.WOLF));
+        assertTrue(PetSpecies.canHoldWeapon(EntityType.FOX));
+        assertTrue(PetSpecies.canHoldWeapon(EntityType.CAT));
+        assertFalse(PetSpecies.canHoldWeapon(EntityType.PARROT));
+        assertFalse(PetSpecies.canHoldWeapon(EntityType.AXOLOTL));
         assertTrue(PetSpecies.weaponBonusApplies(EntityType.WOLF));
         assertTrue(PetSpecies.weaponBonusApplies(EntityType.FOX));
         assertTrue(PetSpecies.weaponBonusApplies(EntityType.CAT));
@@ -241,14 +320,24 @@ class PetGearLogicTest {
         assertEquals("武器には剣と斧だけ入ります", PetGearTexts.rejectedText(PetGearSlot.WEAPON));
         assertEquals("頭の枠", PetGearTexts.placeholderName(PetGearSlot.HEAD));
         assertEquals("入るもの: 剣・斧", PetGearTexts.placeholderLore(PetGearSlot.WEAPON).get(0));
-        assertEquals("受けるダメージ \u22124%", PetGearTexts.armorPieceLine(4));
-        assertEquals("ペットの与ダメ +3.5", PetGearTexts.weaponPieceLine(3.5));
+        assertEquals("持てるのは狼・狐・猫だけ", PetGearTexts.placeholderLore(PetGearSlot.WEAPON).get(1));
+        assertEquals("武器を持てるのは狼・狐・猫だけです", PetGearTexts.WEAPON_SPECIES);
+        assertEquals("防具点 6、強靭 0", PetGearTexts.armorPieceLine(6, 0));
+        assertEquals("防具点 8、強靭 2", PetGearTexts.armorPieceLine(8, 2));
+        assertEquals("ペットの与ダメ +6", PetGearTexts.weaponPieceLine(6));
+        assertEquals("ペットの与ダメ +6（相手で増える）", PetGearTexts.weaponPieceLine(6, true));
         PetGearTexts texts = new PetGearTexts(defaults);
-        assertEquals("防具: 受けるダメージ \u221218%\uFF08上限 27%\uFF09", texts.armorEffectLine(18));
-        assertEquals("武器: ペットの与ダメ +3", PetGearTexts.weaponEffectLine(3));
+        assertEquals("防具: 防具点 13、強靭 0", texts.armorEffectLine(13, 0));
+        assertEquals("武器: ペットの与ダメ +6", PetGearTexts.weaponEffectLine(6));
         assertEquals(
-                java.util.List.of("防具: なし", "武器: なし"), texts.effectLines(false, 0, false, 0));
+                java.util.List.of("防具: なし", "武器: なし"), texts.effectLines(false, 0, 0, false, false, 0));
+        assertEquals(
+                java.util.List.of("防具: 防具点 13、強靭 0", "武器: このペットは使えない"),
+                texts.effectLines(true, 13, 0, true, false, 6));
         assertEquals(" が倒れた。装備 2 個を足元に落とした", PetGearTexts.deathSuffix(2));
+        PetGearTexts off = new PetGearTexts(new PetGearSettings(false, 1));
+        assertEquals(
+                java.util.List.of("防具: オフ", "武器: オフ"), off.effectLines(true, 13, 0, true, true, 6));
 
         try (InputStream in = PetGearSettings.class.getClassLoader().getResourceAsStream("config.yml")) {
             assertTrue(in != null);
@@ -256,24 +345,41 @@ class PetGearLogicTest {
             yaml.loadFromString(new String(in.readAllBytes(), StandardCharsets.UTF_8));
             var gear = yaml.getConfigurationSection("pet-gear");
             assertTrue(gear != null);
-            assertEquals(27, gear.getDouble("max-reduction-percent"));
-            assertEquals(0.5, gear.getDouble("weapon-damage-fraction"));
-            assertEquals(8, gear.getDouble("armor-reduction-percent.iron.chest"));
-            assertEquals(9, gear.getDouble("armor-reduction-percent.netherite.legs"));
-            assertEquals(3, gear.getDouble("armor-reduction-percent.leather.head"));
+            assertTrue(gear.getBoolean("enabled"));
+            assertEquals(1.0, gear.getDouble("weapon-damage-fraction"));
+            assertFalse(gear.contains("max-reduction-percent"));
+            assertFalse(gear.contains("armor-reduction-percent"));
             PetGearSettings parsed = PetGearSettings.from(gear);
-            assertEquals(8, parsed.percent("iron", "chest"));
-            assertEquals(4, parsed.percent("iron", "head"));
+            assertTrue(parsed.enabled());
+            assertEquals(1.0, parsed.weaponDamageFraction());
         }
 
         YamlConfiguration override = new YamlConfiguration();
-        override.set("max-reduction-percent", 10);
+        override.set("enabled", false);
         override.set("weapon-damage-fraction", 0.25);
+        override.set("max-reduction-percent", 10);
         override.set("armor-reduction-percent.leather.head", 9);
         PetGearSettings custom = PetGearSettings.from(override);
-        assertEquals(10, custom.maxReductionPercent());
+        assertFalse(custom.enabled());
         assertEquals(0.25, custom.weaponDamageFraction());
-        assertEquals(9, custom.percent("leather", "head"));
-        assertEquals(5, custom.percent("leather", "chest"));
+        assertTrue(PetGearSettings.defaults().enabled());
+        assertEquals(1.0, PetGearSettings.defaults().weaponDamageFraction());
+        assertTrue(PetGearSettings.from(null).enabled());
+    }
+
+    private static double armorPoints(String... names) {
+        double sum = 0;
+        for (String name : names) {
+            sum += PetArmorMath.vanillaNamed(name).points();
+        }
+        return sum;
+    }
+
+    private static double toughness(String... names) {
+        double sum = 0;
+        for (String name : names) {
+            sum += PetArmorMath.vanillaNamed(name).toughness();
+        }
+        return sum;
     }
 }

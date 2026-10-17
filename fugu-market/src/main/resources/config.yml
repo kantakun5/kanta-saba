@@ -21,6 +21,12 @@ floor-index: 2000
 signal-cap-bps: 40
 mob-bps-per-kill: 2
 jobs-bps-per-100-coins: 1
+# Coin volume since the previous tick, from item_trade_log (server shop, sign shop, villager, minion).
+# Added onto the themed fictional names, then clamped together with mob and jobs by signal-cap-bps.
+# false skips the read.
+sales-signal-enabled: true
+# Whole coins per 1 bp. 4000 coins in one window reaches the default cap of 40.
+sales-coins-per-bp: 100
 blackout-after-tick-seconds: 60
 trade-cooldown-seconds: 15
 fx-check-minutes: 60

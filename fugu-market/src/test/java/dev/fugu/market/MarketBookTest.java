@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -179,6 +180,36 @@ class MarketBookTest {
         yama.dayOpen = 2_100L;
         book.move("YAMA", -9_000, now + 3, day, rules);
         assertEquals(2_000L, yama.index);
+    }
+
+    @Test
+    void salesSignalAddsToActivityAndStopsAtTheCap() {
+        MarketRules rules = quiet();
+        book.tickFiction(
+                now, day, 3, 500, Map.of("FUGU", 250L, "MOCHI", 1_000L, "SAKURA", 9_999L), rules);
+        assertEquals(10_008L, book.instrument("FUGU").index);
+        assertEquals(10_004L, book.instrument("MOCHI").index);
+        assertEquals(10_006L, book.instrument("YAMA").index);
+        assertEquals(10_005L, book.instrument("NEON").index);
+        assertEquals(10_005L, book.instrument("TSUKI").index);
+        assertEquals(10_000L, book.instrument("SAKURA").index);
+        assertEquals(10_000L, book.instrument("KAZE").index);
+        assertEquals(10_000L, book.instrument("HOSHI").index);
+
+        MarketBook capped = new MarketBook();
+        capped.ensure(day);
+        capped.tickFiction(now, day, 100, 0, Map.of("FUGU", 10_000L), rules);
+        assertEquals(10_040L, capped.instrument("FUGU").index);
+
+        MarketBook off = new MarketBook();
+        off.ensure(day);
+        off.tickFiction(now, day, 3, 0, Map.of("FUGU", 10_000L), withSales(false, 100L));
+        assertEquals(10_006L, off.instrument("FUGU").index);
+
+        MarketBook bare = new MarketBook();
+        bare.ensure(day);
+        bare.tickFiction(now, day, 3, 0, null, rules);
+        assertEquals(10_006L, bare.instrument("FUGU").index);
     }
 
     @Test
@@ -363,7 +394,38 @@ class MarketBookTest {
                 defaults.fxMaxAgeDays(),
                 defaults.fxMaxJumpBps(),
                 defaults.historyLimit(),
-                defaults.capProfitJobsRatioScaled());
+                defaults.capProfitJobsRatioScaled(),
+                defaults.salesSignalEnabled(),
+                defaults.salesCoinsPerBp());
+    }
+
+    private static MarketRules withSales(boolean enabled, long coinsPerBp) {
+        MarketRules rules = quiet();
+        return new MarketRules(
+                rules.feeBps(),
+                rules.treasurySharePercent(),
+                rules.baseUnitMinor(),
+                rules.capInstrumentMinor(),
+                rules.capPlayerMinor(),
+                rules.capOrderMinor(),
+                rules.capServerMinor(),
+                rules.capProfitMinor(),
+                rules.capIssueMinor(),
+                rules.surplusCeilingMinor(),
+                rules.noiseBps(),
+                rules.dailyMoveBps(),
+                rules.floorIndex(),
+                rules.signalCapBps(),
+                rules.mobBpsPerKill(),
+                rules.jobsBpsPer100(),
+                rules.blackoutSeconds(),
+                rules.cooldownSeconds(),
+                rules.fxMaxAgeDays(),
+                rules.fxMaxJumpBps(),
+                rules.historyLimit(),
+                rules.capProfitJobsRatioScaled(),
+                enabled,
+                coinsPerBp);
     }
 
     private static MarketRules rules(int blackout, int cooldown, int noise) {
@@ -390,6 +452,8 @@ class MarketBookTest {
                 defaults.fxMaxAgeDays(),
                 defaults.fxMaxJumpBps(),
                 defaults.historyLimit(),
-                defaults.capProfitJobsRatioScaled());
+                defaults.capProfitJobsRatioScaled(),
+                defaults.salesSignalEnabled(),
+                defaults.salesCoinsPerBp());
     }
 }

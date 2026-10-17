@@ -1,10 +1,14 @@
 package dev.fugu.core.economy;
 
 import dev.fugu.api.economy.ItemTradeLogService;
+import dev.fugu.api.economy.ItemTradeVolume;
 import dev.fugu.core.db.SingleWriterSqliteEngine;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.logging.Logger;
 
@@ -41,6 +45,46 @@ public final class ItemTradeLogCore implements ItemTradeLogService {
         } catch (RuntimeException ex) {
             LOG.warning("item trade log write failed: " + ex);
         }
+    }
+
+    @Override
+    public List<ItemTradeVolume> volumeBetween(Instant fromInclusive, Instant toExclusive) {
+        Objects.requireNonNull(fromInclusive, "fromInclusive");
+        Objects.requireNonNull(toExclusive, "toExclusive");
+        if (!fromInclusive.isBefore(toExclusive)) {
+            return List.of();
+        }
+        String from = fromInclusive.toString();
+        String to = toExclusive.toString();
+        return engine.submitAndJoin(() -> loadVolume(from, to));
+    }
+
+    private List<ItemTradeVolume> loadVolume(String fromInclusive, String toExclusive) throws Exception {
+        List<ItemTradeVolume> rows = new ArrayList<>();
+        Connection c = engine.connection();
+        try (PreparedStatement ps =
+                c.prepareStatement(
+                        """
+                        SELECT target_id, SUM(amount_minor) AS minor
+                        FROM item_trade_log
+                        WHERE created_at_utc >= ? AND created_at_utc < ?
+                        GROUP BY target_id
+                        HAVING minor > 0
+                        ORDER BY target_id
+                        """)) {
+            ps.setString(1, fromInclusive);
+            ps.setString(2, toExclusive);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    String id = rs.getString(1);
+                    if (id == null || id.isBlank()) {
+                        continue;
+                    }
+                    rows.add(new ItemTradeVolume(id, rs.getLong(2)));
+                }
+            }
+        }
+        return List.copyOf(rows);
     }
 
     private static String reject(

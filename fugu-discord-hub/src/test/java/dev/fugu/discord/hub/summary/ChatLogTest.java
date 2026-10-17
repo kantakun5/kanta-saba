@@ -23,9 +23,11 @@ class ChatLogTest {
         log.append("mc", "alice", "old talk", 0);
         log.append("mc", "bob", "x".repeat(40), 25L * 3_600_000L);
         log.append("dc", "cara", "y".repeat(40), 25L * 3_600_000L + 5);
+        log.append("vc", "dee", "voice line", 25L * 3_600_000L + 6);
         assertTrue(log.lines(25L * 3_600_000L + 5).stream().noneMatch(line -> line.message().startsWith("/")));
         assertTrue(log.lines(25L * 3_600_000L + 5).stream().noneMatch(line -> line.message().equals("old talk")));
-        assertTrue(log.lines(25L * 3_600_000L + 5).size() <= 3);
+        assertTrue(log.lines(25L * 3_600_000L + 6).stream().anyMatch(line -> "vc".equals(line.source())));
+        assertTrue(log.lines(25L * 3_600_000L + 6).size() <= 4);
         assertTrue(Files.size(file) <= 220);
 
         ChatLog reloaded = new ChatLog(file, 24, 220);

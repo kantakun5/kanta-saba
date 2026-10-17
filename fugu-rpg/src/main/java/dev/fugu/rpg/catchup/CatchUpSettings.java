@@ -15,6 +15,7 @@ public final class CatchUpSettings {
     private final int graceDays;
     private final long afkSeconds;
     private final double moveBlocks;
+    private final boolean mobDamageReduction;
 
     public CatchUpSettings(
             boolean enabled,
@@ -22,7 +23,8 @@ public final class CatchUpSettings {
             long xpPerServerDay,
             int graceDays,
             long afkSeconds,
-            double moveBlocks) {
+            double moveBlocks,
+            boolean mobDamageReduction) {
         this.enabled = enabled;
         this.maxBonusPercent = clampPercent(maxBonusPercent);
         this.xpPerServerDay = Math.max(0L, xpPerServerDay);
@@ -30,6 +32,7 @@ public final class CatchUpSettings {
         this.afkSeconds = afkSeconds < 0 ? DEFAULT_AFK_SECONDS : afkSeconds;
         this.moveBlocks =
                 Double.isNaN(moveBlocks) || moveBlocks < 0d ? DEFAULT_MOVE_BLOCKS : moveBlocks;
+        this.mobDamageReduction = mobDamageReduction;
     }
 
     public static CatchUpSettings defaults() {
@@ -39,7 +42,8 @@ public final class CatchUpSettings {
                 DEFAULT_XP_PER_DAY,
                 DEFAULT_GRACE_DAYS,
                 DEFAULT_AFK_SECONDS,
-                DEFAULT_MOVE_BLOCKS);
+                DEFAULT_MOVE_BLOCKS,
+                true);
     }
 
     public static CatchUpSettings from(Configuration config) {
@@ -49,7 +53,8 @@ public final class CatchUpSettings {
                 config.getLong("catch-up.xp-per-server-day", DEFAULT_XP_PER_DAY),
                 config.getInt("catch-up.grace-days", DEFAULT_GRACE_DAYS),
                 config.getLong("catch-up.afk-seconds", DEFAULT_AFK_SECONDS),
-                config.getDouble("catch-up.move-blocks", DEFAULT_MOVE_BLOCKS));
+                config.getDouble("catch-up.move-blocks", DEFAULT_MOVE_BLOCKS),
+                config.getBoolean("catch-up.mob-damage-reduction", true));
     }
 
     public static int clampPercent(int percent) {
@@ -79,5 +84,10 @@ public final class CatchUpSettings {
 
     public double moveBlocks() {
         return moveBlocks;
+    }
+
+    /** While a catch-up bonus is active, mob hits lose half of that XP bonus (max 12.5%). */
+    public boolean mobDamageReduction() {
+        return mobDamageReduction;
     }
 }

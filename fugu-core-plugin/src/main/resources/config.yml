@@ -26,7 +26,13 @@ online-bonus-enabled: true
 # D-056: 150.00 coin per 15-minute pending slot
 online-bonus-coin-minor: 15000
 # I-063: operating-day counter (+8%/day, no cap) for LevelledMobs / %fugu_*%
+# Catch-up XP and %fugu_difficulty_pct% stay on this uncapped day.
 server-day-enabled: true
+# B-089: /difficulty status. Same cap day as LevelledMobs.
+# Day 26, +8%/day HP/attack, +4%/day drops/XP → 3.0x HP and 2.0x drops.
+server-day-cap: 26
+server-day-hp-percent-per-day: 8
+server-day-drop-percent-per-day: 4
 achievement-rewards-enabled: true
 # Pay every vanilla advancement (story/adventure/nether/end/husbandry). Recipes and tab roots skipped.
 achievement-cover-all: true

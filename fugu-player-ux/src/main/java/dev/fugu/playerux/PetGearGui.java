@@ -131,21 +131,24 @@ public final class PetGearGui {
         ItemStack chest = at(clean, PetGearSlot.CHEST);
         ItemStack legs = at(clean, PetGearSlot.LEGS);
         ItemStack weapon = at(clean, PetGearSlot.WEAPON);
-        double percent = PetArmorMath.total(
-                PetArmorMath.piece(settings, material(head), PetGearSlot.HEAD),
-                PetArmorMath.piece(settings, material(chest), PetGearSlot.CHEST),
-                PetArmorMath.piece(settings, material(legs), PetGearSlot.LEGS),
-                settings.maxReductionPercent());
+        PetArmorMath.Stats armor = PetArmorMath.Stats.ZERO;
+        for (ItemStack piece : new ItemStack[] {head, chest, legs}) {
+            if (piece == null) {
+                continue;
+            }
+            PetArmorMath.Stats stats = PetGearItems.armorStats(piece);
+            armor = new PetArmorMath.Stats(armor.points() + stats.points(), armor.toughness() + stats.toughness());
+        }
         boolean hasArmor = head != null || chest != null || legs != null;
         boolean hasWeapon = weapon != null;
+        boolean usable = PetSpecies.canHoldWeapon(type);
         double bonus = 0;
-        if (hasWeapon) {
-            bonus = PetWeaponMath.appliedBonus(
-                    PetGearItems.attackDamage(weapon),
-                    settings.weaponDamageFraction(),
-                    PetSpecies.weaponBonusApplies(type));
+        if (hasWeapon && usable) {
+            bonus = PetGearItems.weaponBonus(weapon, null, settings.weaponDamageFraction());
         }
-        inventory.setItem(PetGearMenu.SUMMARY, summary(texts.effectLines(hasArmor, percent, hasWeapon, bonus)));
+        inventory.setItem(
+                PetGearMenu.SUMMARY,
+                summary(texts.effectLines(hasArmor, armor.points(), armor.toughness(), hasWeapon, usable, bonus)));
     }
 
     public void refreshCarry(Inventory inventory, boolean carrying) {
@@ -162,17 +165,17 @@ public final class PetGearGui {
             return clean;
         }
         List<Component> lore = meta.lore() == null ? new ArrayList<>() : new ArrayList<>(meta.lore());
-        double shown =
-                slot == PetGearSlot.WEAPON
-                        ? PetWeaponMath.appliedBonus(
-                                PetGearItems.attackDamage(clean),
-                                settings.weaponDamageFraction(),
-                                PetSpecies.weaponBonusApplies(type))
-                        : PetArmorMath.piece(settings, clean.getType(), slot);
-        String text =
-                slot == PetGearSlot.WEAPON
-                        ? PetGearTexts.weaponPieceLine(shown)
-                        : PetGearTexts.armorPieceLine(shown);
+        String text;
+        if (slot == PetGearSlot.WEAPON && !PetSpecies.canHoldWeapon(type)) {
+            text = "このペットは武器を使えない";
+        } else if (slot == PetGearSlot.WEAPON) {
+            text = PetGearTexts.weaponPieceLine(
+                    PetGearItems.weaponBonus(clean, null, settings.weaponDamageFraction()),
+                    PetGearItems.situationalWeapon(clean));
+        } else {
+            PetArmorMath.Stats stats = PetGearItems.armorStats(clean);
+            text = PetGearTexts.armorPieceLine(stats.points(), stats.toughness());
+        }
         lore.add(PetGearTexts.plain(text, NamedTextColor.GRAY));
         meta.lore(lore);
         meta.getPersistentDataContainer().set(keys.ui, PersistentDataType.BYTE, (byte) 1);
@@ -289,10 +292,6 @@ public final class PetGearGui {
             return null;
         }
         return stack;
-    }
-
-    private static Material material(ItemStack stack) {
-        return stack == null ? null : stack.getType();
     }
 
     public static final class Exported {

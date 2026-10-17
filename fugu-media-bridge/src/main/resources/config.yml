@@ -1,6 +1,10 @@
 gateway-base-url: "http://127.0.0.1:8787"
-# Must match MediaGateway --secret / --deployment-id
+# Dev placeholder. It is not a production secret. Must match the gateway.
+# production: true refuses this value, a blank secret, and a missing secret file.
+# shared-secret-file is one line, relative to this plugin folder or an absolute path. Do not commit it.
 shared-secret: "dev-only-change-me"
+shared-secret-file: ""
+production: false
 deployment-id: "deploy-s3-paper-26.2-87"
 connect-timeout-ms: 1500
 read-timeout-ms: 2000

@@ -1,10 +1,13 @@
 package dev.fugu.market;
 
+import dev.fugu.api.economy.ItemTradeLogService;
 import dev.fugu.api.economy.JobsDailyIncomeService;
 import java.io.IOException;
+import java.time.Instant;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
+import java.util.Map;
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.RegisteredServiceProvider;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -17,6 +20,8 @@ public final class FuguMarketPlugin extends JavaPlugin {
     private final FxHttp http = new FxHttp();
     private boolean ticking;
     private boolean fetching;
+    /** Exclusive end of the last sales read, epoch millis. Zero until the first successful read. */
+    private long salesWindowEndMs;
 
     @Override
     public void onEnable() {
@@ -69,12 +74,14 @@ public final class FuguMarketPlugin extends JavaPlugin {
         long mobs = broker.book().consumeMobs();
         var players = broker.book().knownPlayerIds();
         String day = MarketDay.dayKey(System.currentTimeMillis());
+        MarketRules rules = broker.rules();
         getServer()
                 .getScheduler()
                 .runTaskAsynchronously(
                         this,
                         () -> {
                             Long sample = sampleJobs(players, day);
+                            Map<String, Long> salesCoins = readSales(rules);
                             if (!isEnabled()) {
                                 ticking = false;
                                 broker.book().addMobs(mobs);
@@ -100,10 +107,45 @@ public final class FuguMarketPlugin extends JavaPlugin {
                                                                 day,
                                                                 mobs,
                                                                 coins,
-                                                                broker.rules());
+                                                                salesCoins,
+                                                                rules);
                                                 broker.save();
                                             });
                         });
+    }
+
+    private Map<String, Long> readSales(MarketRules rules) {
+        try {
+            return sampleSales(rules);
+        } catch (RuntimeException ex) {
+            getLogger().warning("market sales sample failed");
+            return Map.of();
+        }
+    }
+
+    /**
+     * Coin volume since the previous tick. The first read uses one tick window, or 10 minutes when
+     * automatic ticks are off. A failed read leaves the watermark so the next tick retries. While
+     * the kill switch is off the watermark still advances, so the off period is not applied later.
+     */
+    private Map<String, Long> sampleSales(MarketRules rules) {
+        if (!rules.salesSignalEnabled()) {
+            salesWindowEndMs = System.currentTimeMillis();
+            return Map.of();
+        }
+        RegisteredServiceProvider<ItemTradeLogService> rsp =
+                Bukkit.getServicesManager().getRegistration(ItemTradeLogService.class);
+        if (rsp == null || rsp.getProvider() == null) {
+            return Map.of();
+        }
+        long now = System.currentTimeMillis();
+        long windowMs = settings.tickMinutes() > 0 ? settings.tickMinutes() * 60_000L : 600_000L;
+        long fromMs = salesWindowEndMs > 0L && salesWindowEndMs < now ? salesWindowEndMs : now - windowMs;
+        var rows =
+                rsp.getProvider()
+                        .volumeBetween(Instant.ofEpochMilli(fromMs), Instant.ofEpochMilli(now));
+        salesWindowEndMs = now;
+        return MarketSales.coinsByInstrument(rows);
     }
 
     private Long sampleJobs(java.util.List<String> players, String day) {

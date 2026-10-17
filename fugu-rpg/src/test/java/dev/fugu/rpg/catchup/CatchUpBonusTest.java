@@ -53,7 +53,7 @@ class CatchUpBonusTest {
     @Test
     void disabledSkipsBonusAndKillCredit() {
         CatchUpSettings off =
-                new CatchUpSettings(false, 25, 500, 3, 60, 0.25d);
+                new CatchUpSettings(false, 25, 500, 3, 60, 0.25d, true);
         Harness h = harness(11, off);
         h.mark();
         assertEquals(200, h.bonus.applyXp(h.id, 200, h.now, 0d));
@@ -67,7 +67,8 @@ class CatchUpBonusTest {
         Harness h = harness(11, CatchUpSettings.defaults());
         assertFalse(h.bonus.snapshot(h.id).active);
         assertEquals(200, h.bonus.applyXp(h.id, 200, h.now, 0d));
-        assertEquals(CatchUpTexts.AFK, h.bonus.lines(h.id).get(1));
+        assertEquals(CatchUpTexts.AFK, h.bonus.lines(h.id).get(2));
+        assertEquals(CatchUpTexts.mobDamage(0.25d), h.bonus.lines(h.id).get(1));
         int[] before = h.bonus.extraCounts(h.id, new int[] {4}, h.now, new double[] {0.1d});
         assertEquals(0, before[0]);
 
@@ -91,8 +92,34 @@ class CatchUpBonusTest {
     }
 
     @Test
+    void mobHitIsCutByHalfTheActiveBonus() {
+        Harness idle = harness(11, CatchUpSettings.defaults());
+        assertEquals(8d, idle.bonus.scaleMobDamage(idle.id, 8d, idle.now), 0);
+        idle.mark();
+        assertEquals(7d, idle.bonus.scaleMobDamage(idle.id, 8d, idle.now), 1e-9);
+        assertEquals("モブから受けるダメージ -12.5%", idle.bonus.lines(idle.id).get(1));
+
+        CatchUpSettings tenPercent = new CatchUpSettings(true, 10, 500, 3, 60, 0.25d, true);
+        Harness ten = harness(11, tenPercent);
+        ten.mark();
+        assertEquals(0.10d, ten.bonus.snapshot(ten.id).fraction, 1e-9);
+        assertEquals(95d, ten.bonus.scaleMobDamage(ten.id, 100d, ten.now), 1e-9);
+        assertEquals("モブから受けるダメージ -5%", ten.bonus.lines(ten.id).get(1));
+
+        ten.lifetime.add(ten.id, 4000);
+        assertEquals(100d, ten.bonus.scaleMobDamage(ten.id, 100d, ten.now), 0);
+
+        CatchUpSettings cutOff = new CatchUpSettings(true, 25, 500, 3, 60, 0.25d, false);
+        Harness off = harness(11, cutOff);
+        off.mark();
+        assertEquals(8d, off.bonus.scaleMobDamage(off.id, 8d, off.now), 0);
+        assertEquals(1, off.bonus.lines(off.id).size());
+        assertEquals(250, off.bonus.applyXp(off.id, 200, off.now, 0d));
+    }
+
+    @Test
     void zeroAfkSecondsPaysWithoutARecentAction() {
-        CatchUpSettings open = new CatchUpSettings(true, 25, 500, 3, 0, 0.25d);
+        CatchUpSettings open = new CatchUpSettings(true, 25, 500, 3, 0, 0.25d, true);
         Harness h = harness(11, open);
         assertTrue(h.bonus.snapshot(h.id).active);
         assertEquals(250, h.bonus.applyXp(h.id, 200, h.now, 0d));
@@ -152,6 +179,7 @@ class CatchUpBonusTest {
         assertEquals(3, settings.graceDays());
         assertEquals(60L, settings.afkSeconds());
         assertEquals(0.25d, settings.moveBlocks(), 0);
+        assertTrue(settings.mobDamageReduction());
     }
 
     @Test
@@ -170,6 +198,7 @@ class CatchUpBonusTest {
         assertEquals(3, settings.graceDays());
         assertEquals(60L, settings.afkSeconds());
         assertEquals(0.25d, settings.moveBlocks(), 0);
+        assertTrue(settings.mobDamageReduction());
     }
 
     private Harness harness(int day, CatchUpSettings settings) {

@@ -426,6 +426,13 @@ export async function run(ctx) {
         (text) => strip(text).includes("落札"),
         50_000
       );
+      const TAX_DEST = "税の半分は国庫へ、半分は消える";
+      let taxDestLine = "";
+      const onTaxDest = (message) => {
+        const line = strip(message);
+        if (line.includes(TAX_DEST)) taxDestLine = line;
+      };
+      bot3.on("messagestr", onTaxDest);
       const taxChat = ctx.bots.waitMessage(
         bot3,
         (text) => {
@@ -452,6 +459,14 @@ export async function run(ctx) {
       const extendShot = ctx.shot(bot2, "延長");
       won = strip(await settleChat);
       const taxLine = strip(await taxChat);
+      if (!taxLine.includes(TAX_DEST)) {
+        const destDeadline = Date.now() + 5_000;
+        while (!taxDestLine && Date.now() < destDeadline) await ctx.sleep(100);
+      }
+      bot3.removeListener("messagestr", onTaxDest);
+      if (!taxLine.includes(TAX_DEST) && !taxDestLine.includes(TAX_DEST)) {
+        throw new Error(`tax destination missing: ${taxLine}`);
+      }
       const itemLine = strip(await gotItem);
       const logged = await settleLog;
       const sinceExtend = Date.now() - extendMark;
@@ -511,7 +526,8 @@ export async function run(ctx) {
       }
       await waitCount(bot2, "diamond", 1);
       if (countItem(bot1, "diamond") !== 0) throw new Error("seller still holds the diamond");
-      return `${won} | ${taxLine} | ${itemLine} | ${logged} | extendWait=${sinceExtend}`;
+      const destShown = taxLine.includes(TAX_DEST) ? "dest-inline" : "dest-next";
+      return `${won} | ${taxLine} | ${destShown} | ${itemLine} | ${logged} | extendWait=${sinceExtend}`;
     }, 300_000);
 
     await ctx.step("no bid returns item", async () => {

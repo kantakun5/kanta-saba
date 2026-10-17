@@ -308,13 +308,31 @@ public final class MarketBook {
     }
 
     public void tickFiction(long nowMs, String dayKey, long mobKills, long jobsCoins, MarketRules rules) {
+        tickFiction(nowMs, dayKey, mobKills, jobsCoins, Map.of(), rules);
+    }
+
+    public void tickFiction(
+            long nowMs,
+            String dayKey,
+            long mobKills,
+            long jobsCoins,
+            Map<String, Long> salesCoins,
+            MarketRules rules) {
+        Map<String, Long> sales = salesCoins == null ? Map.of() : salesCoins;
         MarketRandom random = new MarketRandom(seed);
         for (MarketCatalog.Def def : MarketCatalog.ALL) {
             if (def.kind() != MarketCatalog.Kind.FICTION) {
                 continue;
             }
             int noise = random.nextSigned(rules.noiseBps());
-            int signal = signalBps(def, mobKills, jobsCoins, rules);
+            long coins = 0L;
+            if (rules.salesSignalEnabled() && MarketSales.themed(def.id())) {
+                Long found = sales.get(def.id());
+                if (found != null && found > 0L) {
+                    coins = found;
+                }
+            }
+            int signal = signalBps(def, mobKills, jobsCoins, coins, rules);
             move(def.id(), noise + signal, nowMs, dayKey, rules);
         }
         seed = random.state();
@@ -686,7 +704,17 @@ public final class MarketBook {
         push(inst, rules.historyLimit());
     }
 
-    private static int signalBps(MarketCatalog.Def def, long mobKills, long jobsCoins, MarketRules rules) {
+    private static int signalBps(
+            MarketCatalog.Def def, long mobKills, long jobsCoins, long salesCoins, MarketRules rules) {
+        int activity = activityBps(def, mobKills, jobsCoins, rules);
+        if (!rules.salesSignalEnabled() || !MarketSales.themed(def.id())) {
+            return activity;
+        }
+        return MarketSales.combine(
+                activity, MarketSales.bps(salesCoins, rules.salesCoinsPerBp()), rules.signalCapBps());
+    }
+
+    private static int activityBps(MarketCatalog.Def def, long mobKills, long jobsCoins, MarketRules rules) {
         if (def.signal() == MarketCatalog.Signal.NONE || def.signalSign() == 0) {
             return 0;
         }

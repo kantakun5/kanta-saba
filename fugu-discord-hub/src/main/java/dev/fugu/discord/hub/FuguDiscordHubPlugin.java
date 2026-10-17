@@ -24,24 +24,35 @@ import dev.fugu.discord.hub.link.RequiredLinkJoinListener;
 import dev.fugu.discord.hub.presence.DiscordSrvPresenceLookup;
 import dev.fugu.discord.hub.presence.FuguDiscordExpansion;
 import dev.fugu.discord.hub.presence.PresenceBridge;
+import dev.fugu.api.summary.LifeKind;
+import dev.fugu.api.summary.PlayerLifeLog;
 import dev.fugu.discord.hub.summary.AbsenceTracker;
+import dev.fugu.discord.hub.summary.AdvancementLifeListener;
 import dev.fugu.discord.hub.summary.ChatLog;
 import dev.fugu.discord.hub.summary.ChatSummaryService;
 import dev.fugu.discord.hub.summary.KimiKey;
 import dev.fugu.discord.hub.summary.KimiSummaryClient;
+import dev.fugu.discord.hub.summary.LifeLog;
 import dev.fugu.discord.hub.summary.SummaryCache;
 import dev.fugu.discord.hub.summary.SummaryCoordinator;
 import dev.fugu.discord.hub.summary.SummaryLimits;
 import dev.fugu.discord.hub.summary.SummaryModel;
 import dev.fugu.discord.hub.summary.SummaryRateLimit;
+import dev.fugu.discord.hub.summary.SummarySent;
+import dev.fugu.discord.hub.summary.SummaryVoiceFeed;
 import dev.fugu.identity.IdentityRegistry;
 import java.time.Duration;
+import java.util.EnumSet;
+import java.util.LinkedHashSet;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Level;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
+import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
@@ -70,11 +81,16 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
     private boolean emojiGaveUp;
     private int emojiCatalogCount = -1;
     private ChatLog chatLog;
+    private LifeLog lifeLog;
     private SummaryLimits summaryLimits;
     private SummaryCoordinator summaryCoordinator;
     private KimiSummaryClient kimiClient;
     private java.nio.file.Path kimiKeyPath;
     private boolean summaryAvailabilityLogged;
+    private SummaryVoiceFeed voiceFeed;
+    private boolean voiceHooked;
+    private boolean voiceWaitLogged;
+    private Set<String> voiceChannelIds = Set.of();
 
     @Override
     public void onEnable() {
@@ -159,7 +175,10 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
                 });
 
         emojiCatalog = new EmojiCatalog();
-        emojiBridge = new DiscordSrvEmojiBridge(getLogger(), emojiCatalog, chatBridge, publicChat());
+        emojiBridge =
+                new DiscordSrvEmojiBridge(
+                        getLogger(), emojiCatalog, chatBridge, publicChat(), voiceChannelIds);
+        Bukkit.getScheduler().runTaskTimer(this, this::tryHookVoice, 40L, 40L);
         if (getConfig().getBoolean("emoji-enabled", true)) {
             Bukkit.getScheduler().runTaskTimer(this, this::tryHookEmoji, 40L, 40L);
             Bukkit.getScheduler()
@@ -310,6 +329,14 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
             emojiBridge.unsubscribe();
             emojiBridge = null;
         }
+        if (voiceFeed != null) {
+            voiceFeed.unsubscribe();
+            voiceFeed = null;
+        }
+        if (lifeLog != null) {
+            getServer().getServicesManager().unregister(PlayerLifeLog.class, lifeLog);
+            lifeLog = null;
+        }
         if (kimiClient != null) {
             kimiClient.close();
             kimiClient = null;
@@ -459,6 +486,9 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
             }
             return true;
         }
+        if (args[0].equalsIgnoreCase("inject-event") && args.length >= 3) {
+            return injectEvent(sender, args);
+        }
         if (args[0].equalsIgnoreCase("inject") && args.length >= 3) {
             String user = args[1];
             String msg = String.join(" ", java.util.Arrays.copyOfRange(args, 2, args.length));
@@ -472,7 +502,7 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
             return handleSummary(sender, args);
         }
         sender.sendMessage(
-                "/fugudiscord <status|adopt|presence [set <online|idle|dnd|offline>]|catchup|inject|summary>");
+                "/fugudiscord <status|adopt|presence [set <online|idle|dnd|offline>]|catchup|inject|inject-event|summary>");
         return true;
     }
 
@@ -524,29 +554,38 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
 
     private void startChatSummary() {
         kimiKeyPath = resolveKimiKeyPath();
+        voiceChannelIds = voiceChannelIds();
         int offlineHours =
-                Math.max(0, Math.min(24 * 365, getConfig().getInt("summary-offline-hours", 3)));
+                Math.max(0, Math.min(24 * 365, getConfig().getInt("summary-offline-hours", 1)));
         summaryLimits =
                 new SummaryLimits(
                         getConfig().getBoolean("summary-enabled", true),
                         offlineHours * 60,
-                        Math.max(0, getConfig().getInt("summary-min-messages", 20)),
+                        Math.max(0, getConfig().getInt("summary-min-messages", 10)),
                         Math.max(0, getConfig().getInt("summary-delay-seconds", 5)),
                         Math.max(0, getConfig().getInt("summary-rate-limit-minutes", 10)),
                         Math.max(0, getConfig().getInt("summary-cache-minutes", 30)),
                         Math.max(200, getConfig().getInt("summary-max-input-chars", 8000)));
         java.nio.file.Path data = getDataFolder().toPath();
-        chatLog =
-                new ChatLog(
-                        data.resolve("chat-log.tsv"),
-                        Math.max(1, getConfig().getInt("chat-log-hours", 24)),
-                        Math.max(256, getConfig().getInt("chat-log-max-bytes", 524288)));
+        int logHours = Math.max(1, getConfig().getInt("chat-log-hours", 24));
+        int logBytes = Math.max(256, getConfig().getInt("chat-log-max-bytes", 524288));
+        chatLog = new ChatLog(data.resolve("chat-log.tsv"), logHours, logBytes);
         chatLog.compact(System.currentTimeMillis());
+        lifeLog = new LifeLog(data.resolve("life-log.tsv"), logHours, logBytes, enabledLifeKinds());
+        getServer()
+                .getServicesManager()
+                .register(PlayerLifeLog.class, lifeLog, this, ServicePriority.Normal);
+        getServer().getPluginManager().registerEvents(new AdvancementLifeListener(lifeLog), this);
+        voiceFeed = new SummaryVoiceFeed(getLogger(), voiceChannelIds, publicChat());
         AbsenceTracker absence = new AbsenceTracker(data.resolve("last-quit.tsv"));
         absence.load();
+        SummarySent sent = new SummarySent(data.resolve("summary-sent.tsv"));
+        sent.load();
         ChatSummaryService service =
                 new ChatSummaryService(
                         chatLog,
+                        lifeLog,
+                        sent,
                         new SummaryCache(),
                         new SummaryRateLimit(),
                         summaryLimits,
@@ -556,6 +595,75 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
         summaryCoordinator = new SummaryCoordinator(this, absence, service, summaryLimits);
         getServer().getPluginManager().registerEvents(summaryCoordinator, this);
         summaryModel();
+    }
+
+    private Set<String> voiceChannelIds() {
+        LinkedHashSet<String> ids = new LinkedHashSet<>();
+        for (String raw : getConfig().getStringList("summary-voice-text-channel-ids")) {
+            if (raw != null && !raw.isBlank()) {
+                ids.add(raw.strip());
+            }
+        }
+        return Set.copyOf(ids);
+    }
+
+    private Set<LifeKind> enabledLifeKinds() {
+        EnumSet<LifeKind> kinds = EnumSet.noneOf(LifeKind.class);
+        if (getConfig().getBoolean("summary-event-ticket", true)) {
+            kinds.add(LifeKind.TICKET);
+        }
+        if (getConfig().getBoolean("summary-event-gacha-rare", true)) {
+            kinds.add(LifeKind.GACHA_RARE);
+        }
+        if (getConfig().getBoolean("summary-event-achievement", true)) {
+            kinds.add(LifeKind.ACHIEVEMENT);
+        }
+        if (getConfig().getBoolean("summary-event-auction-won", true)) {
+            kinds.add(LifeKind.AUCTION_WON);
+        }
+        if (getConfig().getBoolean("summary-event-craft-epic", true)) {
+            kinds.add(LifeKind.CRAFT_EPIC);
+        }
+        return kinds;
+    }
+
+    private boolean injectEvent(org.bukkit.command.CommandSender sender, String[] args) {
+        LifeKind kind;
+        try {
+            kind = LifeKind.valueOf(args[1].trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException ex) {
+            sender.sendMessage("種類は TICKET GACHA_RARE ACHIEVEMENT AUCTION_WON CRAFT_EPIC");
+            return true;
+        }
+        if (lifeLog == null || !lifeLog.enabled(kind)) {
+            sender.sendMessage("その出来事はオフです");
+            return true;
+        }
+        String text = String.join(" ", java.util.Arrays.copyOfRange(args, 2, args.length));
+        UUID id = sender instanceof Player player ? player.getUniqueId() : new UUID(0L, 0L);
+        lifeLog.record(id, kind, text, System.currentTimeMillis());
+        sender.sendMessage("injected event " + kind.name());
+        return true;
+    }
+
+    private void tryHookVoice() {
+        if (voiceHooked || voiceFeed == null) {
+            return;
+        }
+        if (Bukkit.getPluginManager().getPlugin("DiscordSRV") == null) {
+            if (!voiceWaitLogged) {
+                voiceWaitLogged = true;
+                getLogger().info("summary vc waiting: DiscordSRV is not loaded. mc and linked Discord stay on.");
+            }
+            return;
+        }
+        try {
+            voiceHooked = voiceFeed.trySubscribe();
+        } catch (Throwable ex) {
+            voiceHooked = true;
+            Throwable shown = ex.getCause() == null ? ex : ex.getCause();
+            getLogger().info("summary vc skipped: " + shown.getClass().getSimpleName() + ". mc and dc stay on.");
+        }
     }
 
     private SummaryModel summaryModel() {

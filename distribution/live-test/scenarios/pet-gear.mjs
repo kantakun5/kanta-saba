@@ -7,8 +7,8 @@ import crypto from "node:crypto";
 // Chest-window slots: 0 head, 1 chest, 2 legs, 3 weapon, 4 summary, 5 carry.
 // Player inventory is 9-35 and the hotbar is 36-44.
 // Saved gear is BukkitValues fuguplayerux:pet_gear_head|chest|legs|weapon.
-// Iron helmet 4% + iron chestplate 8% = 12% less damage taken.
-// An iron sword's tooltip attack is 6, so the pet bonus is +3.
+// Iron helmet (2) + iron chestplate (6) use the vanilla armor formula, not the old 12%.
+// An iron sword's tooltip attack is 6, and the pet adds all of it.
 // Outgoing hits use `damage <zombie> 4 minecraft:mob_attack by <wolf>`, which raises
 // the same EntityDamageByEntityEvent (ENTITY_ATTACK) as a melee swing. Wolf AI is not used.
 // Armor is not rendered, and a wolf does not show a held sword. Screenshots are still taken.
@@ -23,7 +23,13 @@ const HORSE = `@e[type=minecraft:horse,tag=${TAG},limit=1]`;
 const KEY_HEAD = "fuguplayerux:pet_gear_head";
 const KEY_CHEST = "fuguplayerux:pet_gear_chest";
 const KEY_WEAPON = "fuguplayerux:pet_gear_weapon";
-const SWORD_BONUS = 3;
+const SWORD_BONUS = 6;
+
+function vanillaLeft(damage, armor, toughness) {
+  const denom = 2 + toughness / 4;
+  const points = Math.min(20, Math.max(armor / 5, armor - damage / denom));
+  return round3(damage * (1 - points / 25));
+}
 const HURT_GAP_MS = 1300;
 
 function strip(text) {
@@ -854,7 +860,7 @@ export async function run(ctx) {
         );
       }
       const armored = await measureLoss(WOLF, amount, "", prepareWolf);
-      const expected = round3(plain.loss * 0.88);
+      const expected = vanillaLeft(plain.loss, 8, 0);
       const tolerance = Math.max(0.15, plain.loss * 0.025);
       assertNear(
         armored.loss,
@@ -863,7 +869,7 @@ export async function run(ctx) {
         "iron helmet+chestplate taken",
         `plain=${plain.loss} armored=${armored.loss}`
       );
-      return `amount=${amount} plain=${plain.loss} armored=${armored.loss} expected=${expected} (12%)`;
+      return `amount=${amount} plain=${plain.loss} armored=${armored.loss} expected=${expected} (armor 8 toughness 0)`;
     }, 90_000);
 
     await ctx.step("sword adds damage dealt", async () => {

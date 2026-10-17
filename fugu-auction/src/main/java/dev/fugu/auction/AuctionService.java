@@ -737,13 +737,18 @@ final class AuctionService {
                                                 busy = false;
                                                 return true;
                                             }
+                                            boolean justDelivered = false;
                                             if (!lot.itemDelivered) {
                                                 if (!give(win.playerId, lot.itemBytes, true)) {
                                                     busy = false;
                                                     return true;
                                                 }
                                                 lot.itemDelivered = true;
+                                                justDelivered = true;
                                                 store.save(lot);
+                                            }
+                                            if (justDelivered) {
+                                                LifeNotes.won(win.playerId, win.playerName);
                                             }
                                             plugin
                                                     .getLogger()

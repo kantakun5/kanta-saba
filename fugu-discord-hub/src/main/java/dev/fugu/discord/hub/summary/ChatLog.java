@@ -25,7 +25,7 @@ public final class ChatLog {
     }
 
     public void append(String source, String sender, String message, long epochMs) {
-        if (!"mc".equals(source) && !"dc".equals(source)) {
+        if (!SummarySources.chatSource(source)) {
             return;
         }
         if (!PublicChat.keep(message)) {
@@ -109,7 +109,7 @@ public final class ChatLog {
             if (parts.length < 4) {
                 continue;
             }
-            if (!"mc".equals(parts[1]) && !"dc".equals(parts[1])) {
+            if (!SummarySources.chatSource(parts[1])) {
                 continue;
             }
             try {

@@ -43,7 +43,10 @@ public final class MoneyTopCommand implements CommandExecutor {
         }
         String viewerId = sender instanceof Player player ? player.getUniqueId().toString() : null;
         boolean excluded = viewerId != null && excludePlayerIds.contains(viewerId);
-        long ttlMs = MoneyTopSettings.cacheSeconds(plugin.getConfig().getInt("money-top-cache-seconds", 60)) * 1000L;
+        long ttlMs =
+                MoneyTopSettings.cacheSeconds(
+                                plugin.getConfig().getInt("money-top-cache-seconds", MoneyTopSettings.DEFAULT_CACHE_SECONDS))
+                        * 1000L;
         List<CashTopService.Row> cached = cache.fresh(System.currentTimeMillis(), ttlMs);
         if (cached != null) {
             deliver(sender, cached, viewerId, excluded, scale);

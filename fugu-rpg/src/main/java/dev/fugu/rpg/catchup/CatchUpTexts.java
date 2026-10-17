@@ -45,10 +45,29 @@ public final class CatchUpTexts {
         return "後から来た分、経験値とドロップが少し増える (今 +" + formatPercent(fraction) + "%)";
     }
 
+    public static String mobDamage(double xpFraction) {
+        return "モブから受けるダメージ -" + formatPercent(CatchUpMath.mobDamageReduction(xpFraction)) + "%";
+    }
+
+    public static boolean showMobDamage(boolean enabled, double fraction, boolean mobDamageReduction) {
+        if (!enabled || !mobDamageReduction || !(fraction > 0d)) {
+            return false;
+        }
+        return !"0".equals(formatPercent(CatchUpMath.mobDamageReduction(fraction)));
+    }
+
     public static List<String> lines(
-            boolean enabled, long progress, long expected, double fraction, boolean active) {
-        List<String> out = new ArrayList<>(2);
+            boolean enabled,
+            long progress,
+            long expected,
+            double fraction,
+            boolean active,
+            boolean mobDamageReduction) {
+        List<String> out = new ArrayList<>(3);
         out.add(status(enabled, progress, expected, fraction));
+        if (showMobDamage(enabled, fraction, mobDamageReduction)) {
+            out.add(mobDamage(fraction));
+        }
         if (showAfk(enabled, expected, fraction, active)) {
             out.add(AFK);
         }

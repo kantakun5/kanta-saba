@@ -23,7 +23,9 @@ public record MarketRules(
         int fxMaxAgeDays,
         int fxMaxJumpBps,
         int historyLimit,
-        int capProfitJobsRatioScaled) {
+        int capProfitJobsRatioScaled,
+        boolean salesSignalEnabled,
+        long salesCoinsPerBp) {
 
     public static MarketRules defaults() {
         return new MarketRules(
@@ -48,6 +50,8 @@ public record MarketRules(
                 5,
                 800,
                 24,
-                5_000);
+                5_000,
+                true,
+                100L);
     }
 }

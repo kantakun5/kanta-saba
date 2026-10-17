@@ -12,14 +12,16 @@ import org.bukkit.command.TabCompleter;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-/** /difficulty — operating day + uncapped +2%/day boost (I-063). */
+/** /difficulty — operating day, plus HP/attack and drop/XP multipliers capped with LevelledMobs. */
 public final class DifficultyCommand implements CommandExecutor, TabCompleter {
     private final ServerDayService service;
     private final DifficultyGui gui;
+    private final MobDayCap scaling;
 
-    public DifficultyCommand(ServerDayService service, DifficultyGui gui) {
+    public DifficultyCommand(ServerDayService service, DifficultyGui gui, MobDayCap scaling) {
         this.service = Objects.requireNonNull(service, "service");
         this.gui = Objects.requireNonNull(gui, "gui");
+        this.scaling = Objects.requireNonNull(scaling, "scaling");
     }
 
     @Override
@@ -41,7 +43,14 @@ public final class DifficultyCommand implements CommandExecutor, TabCompleter {
             return true;
         }
         if (args[0].equalsIgnoreCase("help")) {
-            sender.sendMessage("/difficulty — 稼働日とモブ強化％（上限なし +8%/日）");
+            sender.sendMessage(
+                    "/difficulty — 稼働日。体力・攻撃は "
+                            + scaling.capDay()
+                            + " 日で"
+                            + scaling.capLabel()
+                            + "。ドロップ・経験値も同じ日（+"
+                            + scaling.dropPercentPerDay()
+                            + "%/日）");
             if (sender.hasPermission("fugu.difficulty.admin")) {
                 sender.sendMessage("/difficulty setday <n> — OP: 稼働日を強制設定（スモーク用）");
             }
@@ -84,17 +93,11 @@ public final class DifficultyCommand implements CommandExecutor, TabCompleter {
         }
         long remH = remMs / (60L * 60L * 1000L);
         long remM = (remMs / (60L * 1000L)) % 60L;
-        sender.sendMessage(
-                "稼働日 Day "
-                        + s.currentDay()
-                        + " ｜ モブ強化 +"
-                        + s.difficultyPercent()
-                        + "%（上限なし・+8%/稼働日）");
+        sender.sendMessage(scaling.statusLine(s.currentDay()));
         sender.sendMessage(
                 String.format(
                         Locale.ROOT,
-                        "倍率 x%.2f ｜ 次の日まで 約 %dh %dm（サーバー停止中は進まない）",
-                        s.difficultyMultiplier(),
+                        "次の日まで 約 %dh %dm（サーバー停止中は進まない）",
                         remH,
                         remM));
     }

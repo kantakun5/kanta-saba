@@ -21,7 +21,9 @@ import java.util.concurrent.TimeUnit;
 public final class MediaGatewayMain {
     public static void main(String[] args) throws Exception {
         int port = 8787;
-        String secret = "dev-only-change-me";
+        String inlineSecret = null;
+        Path secretFile = null;
+        boolean production = false;
         String deploymentId = "deploy-s3-paper-26.2-87";
         long ttl = 120;
         long assetTtl = 3600;
@@ -31,21 +33,33 @@ public final class MediaGatewayMain {
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
                 case "--port" -> port = Integer.parseInt(args[++i]);
-                case "--secret" -> secret = args[++i];
+                case "--secret" -> inlineSecret = args[++i];
+                case "--secret-file" -> secretFile = Path.of(args[++i]);
+                case "--production" -> production = true;
                 case "--deployment-id" -> deploymentId = args[++i];
                 case "--ttl-seconds" -> ttl = Long.parseLong(args[++i]);
                 case "--asset-ttl-seconds" -> assetTtl = Long.parseLong(args[++i]);
                 case "--max-bytes" -> maxBytes = Integer.parseInt(args[++i]);
                 case "--discord-webhook-url" -> webhookUrl = args[++i];
                 case "--discord-webhook-file" -> webhookFile = Path.of(args[++i]);
-                default -> throw new IllegalArgumentException("unknown arg: " + args[i]);
+                default -> throw new IllegalArgumentException("unknown arg");
             }
+        }
+        GatewaySecret.Decision secretDecision = GatewaySecret.resolve(production, inlineSecret, secretFile);
+        if (!secretDecision.ok()) {
+            System.err.println("MediaGateway refused to start: " + secretDecision.code());
+            System.exit(1);
+            throw new IllegalStateException(secretDecision.code());
         }
         if ((webhookUrl == null || webhookUrl.isBlank())
                 && java.nio.file.Files.isRegularFile(webhookFile)) {
             webhookUrl = java.nio.file.Files.readString(webhookFile).trim();
         }
-        final String controlSecret = secret;
+        if (secretDecision.warning() != null) {
+            System.err.println(secretDecision.warning());
+        }
+        final String controlSecret = secretDecision.secret();
+        String secret = controlSecret;
         TokenService tokens = new TokenService(secret, deploymentId, ttl);
         final int maxBody = maxBytes;
         InspectService inspect = new InspectService(maxBody);
@@ -220,8 +234,9 @@ public final class MediaGatewayMain {
                     String method = ex.getRequestMethod();
                     if ("GET".equalsIgnoreCase(method) && bytesPath) {
                         String auth = ex.getRequestHeaders().getFirst("Authorization");
+                        String accept = ex.getRequestHeaders().getFirst("Accept");
                         GatewayActions.Reply reply =
-                                GatewayActions.previewBytes(tokens, assets, dep, id, auth);
+                                GatewayActions.previewBytes(tokens, assets, dep, id, auth, accept);
                         writeReply(ex, reply);
                         return;
                     }
@@ -439,7 +454,9 @@ public final class MediaGatewayMain {
                         + " assetTtlSec="
                         + assets.assetTtlSeconds()
                         + " discord="
-                        + discord.enabled());
+                        + discord.enabled()
+                        + " production="
+                        + production);
     }
 
     private static byte[] readLimited(InputStream in, int limitPlusOne) throws IOException {

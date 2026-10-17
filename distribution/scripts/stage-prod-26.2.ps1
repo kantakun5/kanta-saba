@@ -484,15 +484,28 @@ if ($StageS9) {
     Copy-Item $MediaGw.FullName (Join-Path $GwDir "FuguMediaGateway.jar") -Force
     $startGw = @"
 @echo off
+setlocal
 set JAVA_HOME=C:\fugu-work\tools\jdk-25
 set PATH=%JAVA_HOME%\bin;%PATH%
-rem Put Discord webhook URL (one line) in discord-webhook.url next to this bat — never commit secrets.
-java -jar "%~dp0FuguMediaGateway.jar" --port 8787 --secret "dev-only-change-me" --deployment-id "deploy-s3-paper-26.2-87" --asset-ttl-seconds 3600 --discord-webhook-file "%~dp0discord-webhook.url"
+set "SECRET_FILE=%~dp0media-gateway.secret"
+if not exist "%SECRET_FILE%" (
+  echo media-gateway.secret is missing next to this script. Put one line in that file. Do not commit it.
+  exit /b 1
+)
+rem Webhook URL stays in discord-webhook.url. This bat does not print the secret.
+java -jar "%~dp0FuguMediaGateway.jar" --port 8787 --production --secret-file "%SECRET_FILE%" --deployment-id "deploy-s3-paper-26.2-87" --asset-ttl-seconds 3600 --discord-webhook-file "%~dp0discord-webhook.url"
 "@
     Set-Content -Path (Join-Path $GwDir "start-gateway.bat") -Value $startGw -Encoding ascii
     $example = Join-Path $GwDir "discord-webhook.url.example"
     if (-not (Test-Path $example)) {
       Set-Content -Path $example -Value "https://discord.com/api/webhooks/CHANGE_ME" -Encoding ascii
+    }
+    $secretExample = Join-Path $GwDir "media-gateway.secret.example"
+    if (-not (Test-Path $secretExample)) {
+      Set-Content -Path $secretExample -Value "change-me" -Encoding ascii
+    }
+    if (-not (Test-Path (Join-Path $GwDir "media-gateway.secret"))) {
+      Write-Host "WARN: media-gateway.secret is missing. start-gateway.bat will exit until that one-line file exists. Do not commit it. Do not echo it."
     }
     Write-Host "Staged media-gateway/FuguMediaGateway.jar + start-gateway.bat"
   } else {

@@ -1,9 +1,11 @@
 package dev.fugu.paper.menu;
 
 import dev.fugu.core.difficulty.ServerDayCore;
+import dev.fugu.paper.difficulty.MobDayCap;
 import dev.fugu.paper.difficulty.ServerDayService;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -24,11 +26,13 @@ public final class DifficultyGui {
 
     private final JavaPlugin plugin;
     private final ServerDayService service;
+    private final MobDayCap scaling;
     private final NamespacedKey actionKey;
 
-    public DifficultyGui(JavaPlugin plugin, ServerDayService service) {
+    public DifficultyGui(JavaPlugin plugin, ServerDayService service, MobDayCap scaling) {
         this.plugin = plugin;
         this.service = service;
+        this.scaling = Objects.requireNonNull(scaling, "scaling");
         this.actionKey = new NamespacedKey(plugin, "diff_menu");
     }
 
@@ -53,8 +57,7 @@ public final class DifficultyGui {
                         "Day " + s.currentDay(),
                         NamedTextColor.GOLD,
                         List.of(
-                                "モブ強化 +" + s.difficultyPercent() + "%（上限なし・+8%/日）",
-                                String.format(Locale.ROOT, "倍率 x%.2f", s.difficultyMultiplier()),
+                                scaling.statusLine(s.currentDay()),
                                 String.format(Locale.ROOT, "次の日まで 約 %dh %dm", remH, remM),
                                 "停止中は進まない / /time set 無効")));
         inv.setItem(

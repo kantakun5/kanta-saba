@@ -155,6 +155,9 @@ public final class PetGearListener implements Listener {
 
     @EventHandler(ignoreCancelled = true, priority = EventPriority.HIGH)
     public void onDamaged(EntityDamageEvent event) {
+        if (!settings.enabled()) {
+            return;
+        }
         if (!(event.getEntity() instanceof LivingEntity living) || !isGearPet(living)) {
             return;
         }
@@ -167,12 +170,8 @@ public final class PetGearListener implements Listener {
         } catch (IllegalStateException ex) {
             return;
         }
-        double percent = PetArmorMath.total(
-                PetArmorMath.piece(settings, material(gear, PetGearSlot.HEAD), PetGearSlot.HEAD),
-                PetArmorMath.piece(settings, material(gear, PetGearSlot.CHEST), PetGearSlot.CHEST),
-                PetArmorMath.piece(settings, material(gear, PetGearSlot.LEGS), PetGearSlot.LEGS),
-                settings.maxReductionPercent());
-        double next = PetGearCombat.incoming(event.getDamage(), percent);
+        double next = PetGearCombat.incoming(
+                event, piece(gear, PetGearSlot.HEAD), piece(gear, PetGearSlot.CHEST), piece(gear, PetGearSlot.LEGS));
         if (Double.isFinite(next) && next < event.getDamage()) {
             event.setDamage(next);
         }
@@ -180,21 +179,20 @@ public final class PetGearListener implements Listener {
 
     @EventHandler(ignoreCancelled = true, priority = EventPriority.NORMAL)
     public void onAttack(EntityDamageByEntityEvent event) {
-        if (!PetGearCombat.weaponApplies(event.getCause())) {
+        if (!settings.enabled() || !PetGearCombat.weaponApplies(event.getCause())) {
             return;
         }
         if (!(event.getDamager() instanceof LivingEntity pet)) {
             return;
         }
-        if (!PetSpecies.weaponBonusApplies(pet.getType())) {
+        if (!PetSpecies.canHoldWeapon(pet.getType())) {
             return;
         }
         ItemStack weapon = store.readWeapon(pet);
         if (weapon == null) {
             return;
         }
-        double bonus = PetWeaponMath.appliedBonus(
-                PetGearItems.attackDamage(weapon), settings.weaponDamageFraction(), true);
+        double bonus = PetGearItems.weaponBonus(weapon, event.getEntity().getType(), settings.weaponDamageFraction());
         double next = PetGearCombat.outgoing(event.getDamage(), bonus);
         if (Double.isFinite(next) && next > event.getDamage()) {
             event.setDamage(next);
@@ -348,8 +346,7 @@ public final class PetGearListener implements Listener {
             return;
         }
         ItemStack incoming = gui.strip(cursor);
-        if (incoming == null || !PetGearRules.accepts(slot, incoming.getType())) {
-            player.sendMessage(texts.rejected(slot));
+        if (!gearFits(player, pet, slot, incoming)) {
             return;
         }
         ItemStack previousSlot = empty ? null : current.clone();
@@ -420,6 +417,10 @@ public final class PetGearListener implements Listener {
         if (pet == null) {
             return;
         }
+        if (dest == PetGearSlot.WEAPON && !PetSpecies.canHoldWeapon(pet.getType())) {
+            player.sendMessage(texts.weaponSpecies());
+            return;
+        }
         ItemStack taken = moving.clone();
         event.getClickedInventory().setItem(event.getSlot(), null);
         top.setItem(raw, gui.display(taken, dest, pet.getType()));
@@ -448,6 +449,10 @@ public final class PetGearListener implements Listener {
         }
         Entity pet = livePet(player, holder);
         if (pet == null) {
+            return;
+        }
+        if (!hotbarEmpty && slot == PetGearSlot.WEAPON && !PetSpecies.canHoldWeapon(pet.getType())) {
+            player.sendMessage(texts.weaponSpecies());
             return;
         }
         ItemStack oldHotbar = hotbarEmpty ? null : hotbar.clone();
@@ -578,11 +583,27 @@ public final class PetGearListener implements Listener {
         return PetSpecies.canHaveGear(living.getType(), living instanceof Tameable);
     }
 
-    private static org.bukkit.Material material(ItemStack[] gear, PetGearSlot slot) {
-        if (gear == null || slot.ordinal() >= gear.length || gear[slot.ordinal()] == null) {
+    private boolean gearFits(Player player, Entity pet, PetGearSlot slot, ItemStack incoming) {
+        if (incoming == null || !PetGearRules.accepts(slot, incoming.getType())) {
+            player.sendMessage(texts.rejected(slot));
+            return false;
+        }
+        if (slot == PetGearSlot.WEAPON && !PetSpecies.canHoldWeapon(pet.getType())) {
+            player.sendMessage(texts.weaponSpecies());
+            return false;
+        }
+        return true;
+    }
+
+    private static ItemStack piece(ItemStack[] gear, PetGearSlot slot) {
+        if (gear == null || slot.ordinal() >= gear.length) {
             return null;
         }
-        return gear[slot.ordinal()].getType();
+        ItemStack stack = gear[slot.ordinal()];
+        if (stack == null || stack.isEmpty()) {
+            return null;
+        }
+        return stack;
     }
 
     private static boolean canFit(Player player, ItemStack stack) {

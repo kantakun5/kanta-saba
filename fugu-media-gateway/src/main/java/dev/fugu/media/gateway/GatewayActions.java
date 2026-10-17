@@ -107,11 +107,21 @@ public final class GatewayActions {
     }
 
     /**
-     * Serves a still PNG. Consumes the read token only after a preview encodes, so a bad image
-     * does not burn the token on a decode failure that the clicker may not retry — actually the
-     * token is consumed before encode so a decompression bomb cannot be replayed.
+     * Serves a still PNG, or an animation when {@code accept} asks for {@link AnimPng#CONTENT_TYPE}.
+     * The read token is consumed before encode so a decompression bomb cannot be replayed.
      */
-    public static Reply previewBytes(TokenService tokens, AssetStore assets, String deploymentId, String assetId, String bearer) {
+    public static Reply previewBytes(
+            TokenService tokens, AssetStore assets, String deploymentId, String assetId, String bearer) {
+        return previewBytes(tokens, assets, deploymentId, assetId, bearer, null);
+    }
+
+    public static Reply previewBytes(
+            TokenService tokens,
+            AssetStore assets,
+            String deploymentId,
+            String assetId,
+            String bearer,
+            String accept) {
         if (bearer == null || !bearer.regionMatches(true, 0, "Bearer ", 0, 7)) {
             return Reply.json(401, "{\"ok\":false,\"code\":\"NO_TOKEN\"}");
         }
@@ -144,9 +154,12 @@ public final class GatewayActions {
         if (raw.isEmpty()) {
             return Reply.json(404, "{\"ok\":false,\"code\":\"UNKNOWN_ASSET\"}");
         }
-        PreviewPng.Result preview = PreviewPng.encode(raw.get());
+        PreviewPng.Result preview = PreviewEncoder.encode(raw.get(), PreviewEncoder.wantsAnimation(accept));
         if (!preview.ok()) {
             return Reply.json(415, "{\"ok\":false,\"code\":\"" + preview.code() + "\"}");
+        }
+        if (preview.animation()) {
+            return new Reply(200, AnimPng.CONTENT_TYPE, preview.png());
         }
         return Reply.png(preview.png());
     }

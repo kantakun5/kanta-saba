@@ -29,9 +29,14 @@ public final class PetSpecies {
         return tameable;
     }
 
-    /** Wolf, fox, and cat melee. Other pets can hold a weapon; it does not add damage. */
-    public static boolean weaponBonusApplies(EntityType type) {
+    /** Wolf, fox, and cat may be given a weapon. Other species are refused. */
+    public static boolean canHoldWeapon(EntityType type) {
         return type == EntityType.WOLF || type == EntityType.FOX || type == EntityType.CAT;
+    }
+
+    /** Same three species. A weapon already stored on anyone else adds nothing. */
+    public static boolean weaponBonusApplies(EntityType type) {
+        return canHoldWeapon(type);
     }
 
     /** Foxes render the main-hand item in their mouth. Wolves do not. */

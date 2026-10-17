@@ -18,6 +18,12 @@ class SummaryLogicTest {
         assertEquals(ChatSummaryGate.Auto.TOO_FEW, ChatSummaryGate.decide(0L, 10_000, 5_000, 3, 20));
         assertEquals(ChatSummaryGate.Auto.SEND, ChatSummaryGate.decide(0L, 10_000, 5_000, 20, 20));
         assertEquals(ChatSummaryGate.Auto.SEND, ChatSummaryGate.decide(0L, 0, 0, 1, 1));
+        long hour = 3_600_000L;
+        assertEquals(
+                ChatSummaryGate.Auto.TOO_RECENT,
+                ChatSummaryGate.decide(0L, 59 * 60_000L, hour, 10, 10));
+        assertEquals(ChatSummaryGate.Auto.TOO_FEW, ChatSummaryGate.decide(0L, hour, hour, 9, 10));
+        assertEquals(ChatSummaryGate.Auto.SEND, ChatSummaryGate.decide(0L, hour, hour, 10, 10));
     }
 
     @Test
@@ -34,10 +40,11 @@ class SummaryLogicTest {
     @Test
     void cacheReusesTheSameTailOnlyInsideTheWindow() {
         SummaryCache cache = new SummaryCache();
-        cache.put(0, 50, 3, List.of("不在中の会話", "森"));
-        assertEquals(List.of("不在中の会話", "森"), cache.get(1_000, 50, 3, 30 * 60_000L).orElseThrow());
-        assertTrue(cache.get(1_000, 51, 3, 30 * 60_000L).isEmpty());
-        assertTrue(cache.get(31 * 60_000L, 50, 3, 30 * 60_000L).isEmpty());
+        cache.put(0, 10L, 50, 3, List.of("不在中の会話", "森"));
+        assertEquals(List.of("不在中の会話", "森"), cache.get(1_000, 10L, 50, 3, 30 * 60_000L).orElseThrow());
+        assertTrue(cache.get(1_000, 11L, 50, 3, 30 * 60_000L).isEmpty());
+        assertTrue(cache.get(1_000, 10L, 51, 3, 30 * 60_000L).isEmpty());
+        assertTrue(cache.get(31 * 60_000L, 10L, 50, 3, 30 * 60_000L).isEmpty());
     }
 
     @Test
@@ -82,7 +89,10 @@ class SummaryLogicTest {
         assertTrue(user.contains("[uuid]"));
         assertTrue(user.contains("[secret]"));
         assertTrue(user.contains("話してよい名前"));
+        assertTrue(user.contains("[Discord]"));
         assertTrue(SummaryPrompt.SYSTEM.contains("書かない"));
+        assertTrue(SummaryPrompt.SYSTEM.contains("Discord"));
+        assertTrue(SummaryPrompt.SYSTEM.contains("出来事"));
         assertFalse(SummaryPrompt.SYSTEM.toLowerCase().contains("kimi"));
 
         List<String> chat = SummaryPrompt.chatLines("不在中の会話\n" + "あ".repeat(200));

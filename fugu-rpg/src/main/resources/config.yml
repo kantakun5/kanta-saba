@@ -62,4 +62,6 @@ catch-up:
   afk-seconds: 60
   # これより短い移動は視線だけとみなす
   move-blocks: 0.25
+  # 追いつきが効いているあいだ、モブからのダメージを経験値補正の半分だけ減らす（最大 12.5%）。false でこの軽減だけ切る
+  mob-damage-reduction: true
 

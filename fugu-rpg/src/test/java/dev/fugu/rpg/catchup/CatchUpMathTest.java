@@ -61,4 +61,23 @@ class CatchUpMathTest {
         assertEquals(0, CatchUpMath.extraCount(-3, 0.25d, 0.0d));
         assertEquals(0, CatchUpMath.extraCount(10, Double.NaN, 0.0d));
     }
+
+    @Test
+    void mobDamageCutIsHalfTheXpBonusAndIgnoresOtherSources() {
+        assertEquals(0.125d, CatchUpMath.mobDamageReduction(0.25d), 1e-9);
+        assertEquals(0.05d, CatchUpMath.mobDamageReduction(0.10d), 1e-9);
+        assertEquals(0d, CatchUpMath.mobDamageReduction(0d), 0);
+        assertEquals(0d, CatchUpMath.mobDamageReduction(-0.2d), 0);
+        assertEquals(0d, CatchUpMath.mobDamageReduction(Double.NaN), 0);
+        assertEquals(0.125d, CatchUpMath.mobDamageReduction(0.40d), 1e-9);
+
+        assertEquals(7d, CatchUpMath.incomingDamage(8d, 0.25d, true), 1e-9);
+        assertEquals(95d, CatchUpMath.incomingDamage(100d, 0.10d, true), 1e-9);
+        assertEquals(100d, CatchUpMath.incomingDamage(100d, 0d, true), 0);
+        assertEquals(8d, CatchUpMath.incomingDamage(8d, 0.25d, false), 0);
+        assertEquals(8d, CatchUpMath.reducedMobDamage(8d, 0d), 0);
+        assertEquals(0d, CatchUpMath.reducedMobDamage(0d, 0.25d), 0);
+        assertEquals(-3d, CatchUpMath.incomingDamage(-3d, 0.25d, true), 0);
+        assertEquals(87.5d, CatchUpMath.incomingDamage(100d, 0.40d, true), 1e-9);
+    }
 }

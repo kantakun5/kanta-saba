@@ -1,14 +1,18 @@
 package dev.fugu.playerux;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.fugu.api.economy.CashTopService;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 
 class MoneyTopTextsTest {
@@ -72,6 +76,36 @@ class MoneyTopTextsTest {
                 SetOf(MoneyTopSettings.CANONICAL_TREASURY, UUID.fromString(hidden).toString()),
                 excludes.ids());
         assertEquals(List.of("not-a-uuid", "nope"), excludes.invalid());
+    }
+
+    @Test
+    void defaultCacheIsTenSecondsAndEscrowStaysOffTheBoard() throws Exception {
+        assertEquals(10, MoneyTopSettings.DEFAULT_CACHE_SECONDS);
+        assertEquals(10, MoneyTopSettings.cacheSeconds(MoneyTopSettings.DEFAULT_CACHE_SECONDS));
+        String escrow = "00000000-0000-0000-0000-000000000002";
+        try (InputStream in = MoneyTopSettings.class.getClassLoader().getResourceAsStream("config.yml")) {
+            assertTrue(in != null);
+            YamlConfiguration yaml = new YamlConfiguration();
+            yaml.loadFromString(new String(in.readAllBytes(), StandardCharsets.UTF_8));
+            assertEquals(10, yaml.getInt("money-top-cache-seconds"));
+            MoneyTopSettings.Excludes excludes =
+                    MoneyTopSettings.excludes(
+                            yaml.getString("treasury-player-uuid"), yaml.getStringList("money-top-hidden-players"));
+            assertTrue(excludes.ids().contains(MoneyTopSettings.CANONICAL_TREASURY));
+            assertTrue(excludes.ids().contains(escrow));
+            List<CashTopService.Row> rows =
+                    List.of(
+                            new CashTopService.Row(MoneyTopSettings.CANONICAL_TREASURY, 9_000L),
+                            new CashTopService.Row(escrow, 8_000L),
+                            new CashTopService.Row("player", 100L));
+            List<CashTopService.Row> shown =
+                    rows.stream().filter(row -> !excludes.ids().contains(row.playerId())).toList();
+            List<String> lines = MoneyTopTexts.lines(shown, null, false, 10, 2, null);
+            assertTrue(lines.stream().noneMatch(line -> line.contains(escrow)));
+            assertTrue(lines.stream().noneMatch(line -> line.contains(MoneyTopSettings.CANONICAL_TREASURY)));
+            assertTrue(lines.stream().anyMatch(line -> line.contains("player")));
+            assertFalse(excludes.invalid().contains(escrow));
+        }
     }
 
     private static java.util.Set<String> SetOf(String a, String b) {

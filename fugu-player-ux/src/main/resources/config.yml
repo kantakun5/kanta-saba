@@ -10,7 +10,7 @@ mirror-cast-ms: 3000
 treasury-player-uuid: "00000000-0000-0000-0000-000000000001"
 currency-id: fugu_coin
 currency-scale: 2
-money-top-cache-seconds: 60
+money-top-cache-seconds: 10
 # 株の預かり口座（FuguMarket）
 money-top-hidden-players:
   - "00000000-0000-0000-0000-000000000002"
@@ -21,30 +21,8 @@ deathkeep-fallback-minor: 100
 deathkeep-ttl-ms: 172800000
 deathkeep-expiry-sweep-ticks: 6000
 pet-gear:
-  max-reduction-percent: 27
-  weapon-damage-fraction: 0.5
-  armor-reduction-percent:
-    leather:
-      head: 3
-      chest: 5
-      legs: 4
-    gold:
-      head: 3
-      chest: 5
-      legs: 4
-    chainmail:
-      head: 3
-      chest: 5
-      legs: 4
-    iron:
-      head: 4
-      chest: 8
-      legs: 6
-    diamond:
-      head: 5
-      chest: 10
-      legs: 8
-    netherite:
-      head: 6
-      chest: 12
-      legs: 9
+  # false にすると、被ダメージの軽減と武器の上乗せを止める。装備の出し入れは残る
+  # 以前の max-reduction-percent と armor-reduction-percent は使わない
+  enabled: true
+  # 1 で武器の攻撃力をそのまま足す。0 で武器の上乗せだけ止める
+  weapon-damage-fraction: 1.0

@@ -72,7 +72,7 @@ final class CraftListener implements Listener {
         }
         int count = progress.count(player);
         ItemStack stamped = new ItemStack(type, amount);
-        items.apply(stamped, roll(gear, count));
+        items.apply(stamped, roll(player, gear, count));
         event.setCurrentItem(stamped);
         commit(player, count + amount, type, 0);
         List<SlotSnap> storage = snap(player.getInventory().getStorageContents());
@@ -146,7 +146,7 @@ final class CraftListener implements Listener {
         int running = count;
         for (int n = 0; n < yield; n++) {
             ItemStack one = new ItemStack(type);
-            items.apply(one, roll(gear, running));
+            items.apply(one, roll(player, gear, running));
             if (!player.getInventory().addItem(one).isEmpty()) {
                 for (ItemStack stack : placed) {
                     player.getInventory().removeItem(stack);
@@ -170,7 +170,7 @@ final class CraftListener implements Listener {
                 continue;
             }
             int amount = Math.max(1, after.getAmount());
-            items.apply(after, roll(gear, count));
+            items.apply(after, roll(player, gear, count));
             player.getInventory().setItem(i, after);
             count += amount;
             stamped += amount;
@@ -184,7 +184,7 @@ final class CraftListener implements Listener {
             Player player, List<SlotSnap> storageBefore, SlotSnap cursorBefore, Material type, GearKind gear, int countBefore) {
         ItemStack cursor = player.getItemOnCursor();
         if (needsStamp(cursorBefore, cursor, type)) {
-            items.apply(cursor, roll(gear, countBefore));
+            items.apply(cursor, roll(player, gear, countBefore));
             player.setItemOnCursor(cursor);
         }
         ItemStack[] storage = player.getInventory().getStorageContents();
@@ -195,14 +195,21 @@ final class CraftListener implements Listener {
             if (!needsStamp(storageBefore.get(i), after, type)) {
                 continue;
             }
-            items.apply(after, roll(gear, running));
+            items.apply(after, roll(player, gear, running));
             player.getInventory().setItem(i, after);
             running += Math.max(1, after.getAmount());
         }
     }
 
-    private AffixRecord roll(GearKind gear, int count) {
-        return roller.roll(gear, CraftLevel.level(count, tables.thresholds()), RollSource.of(ThreadLocalRandom.current()), tables);
+    private AffixRecord roll(Player player, GearKind gear, int count) {
+        AffixRecord record =
+                roller.roll(
+                        gear,
+                        CraftLevel.level(count, tables.thresholds()),
+                        RollSource.of(ThreadLocalRandom.current()),
+                        tables);
+        CraftLife.note(player, record.rarity());
+        return record;
     }
 
     private void commit(Player player, int count, Material type, int statisticAmount) {

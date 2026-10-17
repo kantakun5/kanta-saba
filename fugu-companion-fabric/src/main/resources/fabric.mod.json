@@ -3,7 +3,7 @@
   "id": "fugu-companion",
   "version": "${version}",
   "name": "Fugu Companion",
-  "description": "Clipboard and file upload to MediaGateway, plus click-to-load Discord image preview",
+  "description": "Clipboard and file upload to MediaGateway, plus click-to-load Discord image preview (still WebP and animated GIF)",
   "authors": ["fugu"],
   "license": "All-Rights-Reserved",
   "environment": "client",

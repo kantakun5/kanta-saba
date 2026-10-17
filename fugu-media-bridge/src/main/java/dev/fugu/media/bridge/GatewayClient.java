@@ -16,6 +16,7 @@ public final class GatewayClient {
     private final String baseUrl;
     private final int connectTimeoutMs;
     private final int readTimeoutMs;
+    private final String secret;
 
     public GatewayClient(JavaPlugin plugin) {
         this.plugin = plugin;
@@ -23,6 +24,19 @@ public final class GatewayClient {
         this.baseUrl = base.endsWith("/") ? base.substring(0, base.length() - 1) : base;
         this.connectTimeoutMs = plugin.getConfig().getInt("connect-timeout-ms", 1500);
         this.readTimeoutMs = plugin.getConfig().getInt("read-timeout-ms", 2000);
+        MediaSecret.Decision decision =
+                MediaSecret.fromConfig(
+                        plugin.getConfig().getBoolean("production", false),
+                        plugin.getConfig().getString("shared-secret", ""),
+                        plugin.getConfig().getString("shared-secret-file", ""),
+                        plugin.getDataFolder().toPath());
+        if (!decision.ok()) {
+            throw new IllegalStateException(decision.code());
+        }
+        this.secret = decision.secret();
+        if (decision.warning() != null) {
+            plugin.getLogger().warning(decision.warning());
+        }
     }
 
     public CompletableFuture<Optional<String>> healthAsync() {
@@ -60,7 +74,6 @@ public final class GatewayClient {
         return CompletableFuture.supplyAsync(
                 () -> {
                     try {
-                        String secret = plugin.getConfig().getString("shared-secret", "dev-only-change-me");
                         String json =
                                 "{\"assetId\":\""
                                         + assetId.replace("\"", "")
@@ -97,7 +110,6 @@ public final class GatewayClient {
         return CompletableFuture.supplyAsync(
                 () -> {
                     try {
-                        String secret = plugin.getConfig().getString("shared-secret", "dev-only-change-me");
                         String body = deleteWithSecret("/v1/assets/" + assetId.replace("\"", ""), secret);
                         if (body.contains("\"ok\":true")) {
                             return DeleteResult.success();
@@ -126,7 +138,6 @@ public final class GatewayClient {
         return CompletableFuture.supplyAsync(
                 () -> {
                     try {
-                        String secret = plugin.getConfig().getString("shared-secret", "dev-only-change-me");
                         String json =
                                 "{\"url\":\""
                                         + jsonEscape(url)
@@ -147,7 +158,6 @@ public final class GatewayClient {
         return CompletableFuture.supplyAsync(
                 () -> {
                     try {
-                        String secret = plugin.getConfig().getString("shared-secret", "dev-only-change-me");
                         String json = "{\"sub\":\"" + jsonEscape(subject) + "\"}";
                         String body =
                                 postJsonWithSecret(

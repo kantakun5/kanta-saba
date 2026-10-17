@@ -13,7 +13,7 @@ softdepend:
 commands:
   fugudiscord:
     description: Fugu Discord Hub status / identity / presence / catch-up
-    usage: /fugudiscord <status|adopt|presence|catchup|inject|summary>
+    usage: /fugudiscord <status|adopt|presence|catchup|inject|inject-event|summary>
     permission: fugu.discord.admin
   chatsound:
     description: Toggle inbound chat notification sound (D-067)

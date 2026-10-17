@@ -68,7 +68,27 @@ public final class CatchUpBonus {
 
     public List<String> lines(UUID id) {
         Snapshot s = snapshot(id);
-        return CatchUpTexts.lines(s.enabled, s.progressXp, s.expectedXp, s.fraction, s.active);
+        return CatchUpTexts.lines(
+                s.enabled,
+                s.progressXp,
+                s.expectedXp,
+                s.fraction,
+                s.active,
+                settings.mobDamageReduction());
+    }
+
+    /**
+     * Damage from a mob after the catch-up cut. Callers pass only mob hits. Idle players and a
+     * disabled cut keep {@code damage}.
+     */
+    public double scaleMobDamage(UUID id, double damage, long nowMillis) {
+        if (!(damage > 0d) || Double.isNaN(damage)) {
+            return damage;
+        }
+        if (!settings.mobDamageReduction() || !settings.enabled() || !activity.active(id, nowMillis)) {
+            return damage;
+        }
+        return CatchUpMath.reducedMobDamage(damage, snapshot(id, nowMillis).fraction);
     }
 
     /** XP the player should receive. Idle or caught-up players keep {@code base}. */

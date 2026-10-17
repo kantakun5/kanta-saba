@@ -426,6 +426,7 @@ public final class SlotService {
                 pullService
                         .pending()
                         .enqueue(playerId, GachaTicketItems.create(rarity, SlotMath.TICKET_PAYOUT));
+                LifeNotes.ticket(playerId, player == null ? "" : player.getName(), rarity);
             }
         }
     }

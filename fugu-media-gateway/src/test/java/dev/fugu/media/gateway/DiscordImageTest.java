@@ -148,7 +148,7 @@ class PreviewPngTest {
         webp[9] = 'E';
         webp[10] = 'B';
         webp[11] = 'P';
-        assertEquals("PREVIEW_UNSUPPORTED", PreviewPng.encode(webp).code());
+        assertEquals("BAD_IMAGE", PreviewPng.encode(webp).code());
         assertEquals("EDGE", PreviewPng.dimensionCode(8193, 10));
         assertEquals("TOO_MANY_PIXELS", PreviewPng.dimensionCode(4000, 4000));
         assertEquals(null, PreviewPng.dimensionCode(64, 64));

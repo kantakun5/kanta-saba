@@ -154,7 +154,9 @@ public final class FuguRpgPlugin extends JavaPlugin {
                                 + "% perDay="
                                 + catchUpSettings.xpPerServerDay()
                                 + " grace="
-                                + catchUpSettings.graceDays());
+                                + catchUpSettings.graceDays()
+                                + " mobCut="
+                                + (catchUpSettings.mobDamageReduction() ? "on" : "off"));
     }
 
     @Override

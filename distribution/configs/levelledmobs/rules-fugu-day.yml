@@ -9,7 +9,12 @@
 # the closing quote on the health-bar indicator lines. LevelledMobs then
 # refuses the whole file.
 #
-# Curve: mob level = %fugu_server_day%; +8% HP/damage per day after Day 1; NO CAP.
+# Curve: mob level = %fugu_server_day%, capped at day 26.
+# Day 1 is +0%. From day 2, HP / attack / ranged / creeper are +8%/day.
+# Item drops and XP are +4%/day. Both stop on the same day (26):
+# HP and attack are 3.0x, drops and XP are 2.0x.
+# LevelledMobs 4.5.3.2 has no min() or max(). clamp(value, low, high)
+# is min(high, max(value, low)). output-cap also stops the level at 26.
 # Bosses / Mythic / hunt tags: stop-processing (D-070).
 
 presets:
@@ -21,7 +26,8 @@ presets:
         match-variable: true
         recheck-players: true
         decrease-output: false
-        # intentionally no output-cap (user: 強化上限撤廃)
+        # Day 26 = 1 + 0.08 * 25 = 3.0x. Later days stay on this level.
+        output-cap: 26
         preserve-entity: 30s
     settings:
       minLevel: 1
@@ -29,12 +35,12 @@ presets:
       construct-level: '%player-variable-mod%'
       attribute-modifier:
         merge: false
-        max-health: '(%max-health% * ((%mob-lvl% - 1) * 0.08))'
-        attack-damage: '(%attack-damage% * ((%mob-lvl% - 1) * 0.08))'
-        ranged-attack-damage: '(%ranged-attack-damage% * ((%mob-lvl% - 1) * 0.08))'
-        creeper-blast-damage: '(%creeper-blast-damage% * ((%mob-lvl% - 1) * 0.08))'
-        item-drop: '(%item-drop% * ((%mob-lvl% - 1) * 0.04))'
-        xp-drop: '(%xp-drop% * ((%mob-lvl% - 1) * 0.04))'
+        max-health: '(%max-health% * ((clamp(%mob-lvl%, 1, 26) - 1) * 0.08))'
+        attack-damage: '(%attack-damage% * ((clamp(%mob-lvl%, 1, 26) - 1) * 0.08))'
+        ranged-attack-damage: '(%ranged-attack-damage% * ((clamp(%mob-lvl%, 1, 26) - 1) * 0.08))'
+        creeper-blast-damage: '(%creeper-blast-damage% * ((clamp(%mob-lvl%, 1, 26) - 1) * 0.08))'
+        item-drop: '(%item-drop% * ((clamp(%mob-lvl%, 1, 26) - 1) * 0.04))'
+        xp-drop: '(%xp-drop% * ((clamp(%mob-lvl%, 1, 26) - 1) * 0.04))'
         movement-speed: 0.0
 
 default-rule:

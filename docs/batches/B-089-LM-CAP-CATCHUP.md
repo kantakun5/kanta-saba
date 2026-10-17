@@ -1,6 +1,6 @@
 # B-089 — 日数モブの上限と追いつき
 
-状態: **実装中**（2026-10-18。ライブとコミットは親）
+状態: **CLOSED**（2026-10-18。検証ライブ `lm-cap-catchup` 2 回 PASS）
 
 波: **第2波**（B-088〜B-091）。第1波をコミットしたあと並列。ステージ・ライブ・コミットは親が 1 本ずつ。そのあと B-092。
 
@@ -96,7 +96,7 @@ LevelledMobs は日数を持たない。`rules-fugu-day.yml` の preset `fugu-da
 - [x] 被ダメ軽減が経験値ボーナスの半分、最大 12.5%
 - [x] 500XP/日と 1〜3 日目が変わっていない
 - [x] `:fugu-rpg:test` が成功する（75 件、失敗 0）
-- [x] STATUS は未変更。コアと `/difficulty` の実装も未変更。合成スクリプトだけ、ルール文の検査を足した
+- [x] STATUS は未変更。コアの式は未変更。`/difficulty status` の上限表示は結果の「status 表示」。合成スクリプトだけ、ルール文の検査を足した
 
 ## 実装チャットへの依頼文
 
@@ -109,5 +109,7 @@ B-089。第1波コミット後。`rules-fugu-day.yml` の `player-variable-mod` 
 | 2026-10-18 | 日数の出どころを固定 | LM は `%fugu_server_day%`。実体は `ServerDayCore`。操作は既存の `/difficulty setday` |
 | 2026-10-18 | 実装 | 上限は `output-cap: 26` と式の `clamp(%mob-lvl%, 1, 26)`。4.5.3.2 に `min()` / `max()` は無い。`clamp(値, 下限, 上限)` は `min(上限, max(値, 下限))`。体力・攻撃は 26 日で 3 倍、ドロップと XP は同じ日で 2 倍。合成は一時ファイルで通過 |
 | 2026-10-18 | コマンド | 実効日 `/difficulty setday <n>`（1 未満は 1、その日の先頭）。リセット `/difficulty setday 1`。別サブコマンドは無い。実装は `fugu-core-plugin` なので未編集。`/difficulty status` の％は上限なしのまま（追いつきの目安XPもこの稼働日） |
+| 2026-10-18 | status 表示 | `/difficulty status` と稼働日メニューは、設定の上限日・%/日（既定 26 / 8% / 4%）で体力・攻撃とドロップ・経験値を出す。26 日以降は「上限 3.0倍」（ドロップは x2.0）。追いつきの稼働日と `%fugu_difficulty_pct%` は上限なしのまま。`:fugu-core-plugin:test` 39 件、失敗は既存 2 件のみ |
 | 2026-10-18 | 被ダメ | `catch-up.mob-damage-reduction` 既定 true。経験値ボーナスの半分、最大 12.5%。モブだけ。`/progress` に `モブから受けるダメージ -12.5%`。`:fugu-rpg:test` 75 件、失敗 0。500XP/日と猶予 3 日は同じ |
 | 2026-10-18 | ライブ | `distribution/live-test/scenarios/lm-cap-catchup.mjs` を書いた。未実行。終わったら `/difficulty setday` で元の日へ |
+| 2026-10-18 | PASS x2 | 検証。11 日は体力 36・攻撃 5.4。26 日と 40 日は体力 60・攻撃 9 で頭打ち。`/difficulty status` は 40 日で「上限 3.0倍」。追いつきの対モブ被ダメだけ小さく、落下とプレイヤー攻撃は同じ。終わったら稼働日 14 に戻した。初回はゾンビの武器と回復不足で落ちたので、シナリオ側で武器を外し、攻撃を待ってから読むようにした |

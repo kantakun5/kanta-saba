@@ -39,7 +39,18 @@ public final class MarketSettings {
                 clamp(config.getInt("fx-max-age-days", defaults.fxMaxAgeDays()), 1, 30, defaults.fxMaxAgeDays()),
                 clamp(config.getInt("fx-max-jump-bps", defaults.fxMaxJumpBps()), 0, 10_000, defaults.fxMaxJumpBps()),
                 clamp(config.getInt("history-points", defaults.historyLimit()), 2, 48, defaults.historyLimit()),
-                jobsRatioScaled(defaults.capProfitJobsRatioScaled()));
+                jobsRatioScaled(defaults.capProfitJobsRatioScaled()),
+                config.getBoolean("sales-signal-enabled", defaults.salesSignalEnabled()),
+                salesCoinsPerBp(defaults.salesCoinsPerBp()));
+    }
+
+    /** Whole coins for 1 bp of sales signal. Out of range falls back to the default. */
+    private long salesCoinsPerBp(long fallback) {
+        long value = config.getLong("sales-coins-per-bp", fallback);
+        if (value < 1L || value > 1_000_000L) {
+            return fallback;
+        }
+        return value;
     }
 
     /** Parts per 10_000. 5_000 is half of today's Jobs gross. Out of range falls back to the default. */

@@ -37,10 +37,15 @@ class CatchUpTextsTest {
                 CatchUpTexts.join(0.25d));
         assertTrue(CatchUpTexts.showJoin(0.25d));
         assertFalse(CatchUpTexts.showJoin(0d));
-        List<String> idle = CatchUpTexts.lines(true, 0, 4000, 0.25d, false);
-        assertEquals(2, idle.size());
-        assertEquals(CatchUpTexts.AFK, idle.get(1));
-        assertEquals(1, CatchUpTexts.lines(true, 0, 4000, 0.25d, true).size());
-        assertEquals(1, CatchUpTexts.lines(true, 4000, 4000, 0d, false).size());
+        List<String> idle = CatchUpTexts.lines(true, 0, 4000, 0.25d, false, true);
+        assertEquals(3, idle.size());
+        assertEquals("モブから受けるダメージ -12.5%", idle.get(1));
+        assertEquals(CatchUpTexts.AFK, idle.get(2));
+        List<String> playing = CatchUpTexts.lines(true, 0, 4000, 0.25d, true, true);
+        assertEquals(2, playing.size());
+        assertEquals("モブから受けるダメージ -12.5%", playing.get(1));
+        assertEquals("モブから受けるダメージ -5%", CatchUpTexts.mobDamage(0.10d));
+        assertEquals(1, CatchUpTexts.lines(true, 0, 4000, 0.25d, true, false).size());
+        assertEquals(1, CatchUpTexts.lines(true, 4000, 4000, 0d, false, true).size());
     }
 }

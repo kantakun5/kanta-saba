@@ -120,7 +120,7 @@ $merged = $default.Replace($mob, "`n" + $preset + "`n`n" + "mob-groups:`n")
 $banner = @"
 default-rule:
   use-preset:
-    # Fugu I-063: operating day = level; +8%/day, no cap. LM nametag stays off.
+    # Fugu I-063: operating day = level; +8%/day HP, cap at day 26 (3.0x). LM nametag stays off.
     - fugu-day-scaling
     - nametag-disabled
 
@@ -174,6 +174,15 @@ if (-not $merged.Contains("- fugu-day-scaling")) { throw "default-rule missing f
 if (-not $merged.Contains("fugu_hunt_boss")) { throw "hunt skip missing" }
 if (-not $merged.Contains("fugu_hunt_add")) { throw "hunt add skip missing" }
 if (-not $merged.Contains("stop-processing: true")) { throw "stop-processing missing" }
+foreach ($needle in @(
+    "output-cap: 26",
+    "clamp(%mob-lvl%, 1, 26)",
+    "* 0.08))",
+    "* 0.04))"
+  )) {
+  if (-not $overlay.Contains($needle)) { throw "overlay missing $needle" }
+  if (-not $merged.Contains($needle)) { throw "merged rules missing $needle" }
+}
 
 $dir = Split-Path -Parent $OutFile
 if ($dir -and -not (Test-Path -LiteralPath $dir)) {

@@ -3,9 +3,10 @@ package dev.fugu.playerux;
 import org.bukkit.Material;
 
 /**
- * Weapon bonus is a fraction of the sword or axe attack damage (the tooltip value, which is the
- * item's attack-damage attribute plus the player's base 1). Sharpness is not included. Durability
- * is not reduced.
+ * Weapon bonus is the tooltip attack (the item's attack attribute plus the base 1), plus
+ * Sharpness and target Smite or Bane of Arthropods, then the craft {@code attack} percent.
+ * {@code weapon-damage-fraction} scales that total and defaults to 1. Fire Aspect is not added.
+ * Durability is not reduced.
  */
 public final class PetWeaponMath {
     private PetWeaponMath() {}
@@ -22,6 +23,44 @@ public final class PetWeaponMath {
             return 0;
         }
         return bonus(attackDamage, fraction);
+    }
+
+    /** Java 1.9 Sharpness is {@code level * 0.5 + 0.5}. Smite and Bane are {@code 2.5} per level. */
+    public static double enchantBonus(int sharpness, int smite, int bane, boolean undead, boolean arthropod) {
+        double extra = 0;
+        if (sharpness > 0) {
+            extra += sharpness * 0.5d + 0.5d;
+        }
+        if (undead && smite > 0) {
+            extra += smite * 2.5d;
+        }
+        if (arthropod && bane > 0) {
+            extra += bane * 2.5d;
+        }
+        return extra;
+    }
+
+    /**
+     * {@code (attack + enchant) * (1 + attackPercent/100) * fraction}. The attack percent comes
+     * from {@code affix_body} and is not already inside {@code attackDamage}.
+     */
+    public static double outgoing(
+            double attackDamage,
+            int sharpness,
+            int smite,
+            int bane,
+            boolean undead,
+            boolean arthropod,
+            int attackPercent,
+            double fraction) {
+        if (!Double.isFinite(attackDamage) || attackDamage <= 0) {
+            return 0;
+        }
+        double sum = attackDamage + enchantBonus(sharpness, smite, bane, undead, arthropod);
+        if (attackPercent > 0) {
+            sum *= 1.0d + attackPercent / 100.0d;
+        }
+        return bonus(sum, fraction);
     }
 
     /**

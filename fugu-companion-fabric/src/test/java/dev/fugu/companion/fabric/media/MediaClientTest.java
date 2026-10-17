@@ -1,6 +1,7 @@
 package dev.fugu.companion.fabric.media;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -57,6 +58,28 @@ class MediaClientTest {
     }
 
     @Test
+    void animationClockLoopsAndRejectsTooManyFrames() {
+        assertEquals(0, AnimPayload.indexAt(new int[] {100, 300}, 0));
+        assertEquals(0, AnimPayload.indexAt(new int[] {100, 300}, 99));
+        assertEquals(1, AnimPayload.indexAt(new int[] {100, 300}, 100));
+        assertEquals(1, AnimPayload.indexAt(new int[] {100, 300}, 399));
+        assertEquals(0, AnimPayload.indexAt(new int[] {100, 300}, 400));
+        assertEquals(0, AnimPayload.indexAt(new int[] {100}, 5000));
+
+        byte[] png = new byte[] {(byte) 0x89, 0x50, 0x4E, 0x47, 0, 0, 0, 0};
+        AnimPayload.Parsed one = AnimPayload.parse(clip(1, png, 40));
+        assertTrue(one.ok());
+        assertEquals(40, one.frames().get(0).delayMs());
+        assertEquals(AnimPayload.MIN_DELAY_MS, AnimPayload.parse(clip(1, png, 5)).frames().get(0).delayMs());
+        AnimPayload.Parsed zero = AnimPayload.parse(clip(1, png, 0));
+        assertEquals(AnimPayload.ZERO_DELAY_MS, zero.frames().get(0).delayMs());
+        AnimPayload.Parsed tooMany = AnimPayload.parse(clip(AnimPayload.MAX_FRAMES + 1, png, 100));
+        assertFalse(tooMany.ok());
+        assertEquals("TOO_MANY_FRAMES", tooMany.code());
+        assertEquals("BAD_IMAGE", AnimPayload.parse(new byte[] {'F', 'A', 'N', 'I', 0, 1, 0, 0}).code());
+    }
+
+    @Test
     void assetIdMustBeCanonicalUuid() {
         String id = UUID.randomUUID().toString();
         assertNull(MediaPreviewClient.rejectAssetId(id));
@@ -77,6 +100,20 @@ class MediaClientTest {
         buf.flip();
         buf.get(out);
         return out;
+    }
+
+    private static byte[] clip(int frames, byte[] png, int delayMs) {
+        int total = 8 + frames * (8 + png.length);
+        ByteBuffer buf = ByteBuffer.allocate(total);
+        buf.putInt(AnimPayload.MAGIC);
+        buf.putShort((short) AnimPayload.VERSION);
+        buf.putShort((short) frames);
+        for (int i = 0; i < frames; i++) {
+            buf.putInt(delayMs);
+            buf.putInt(png.length);
+            buf.put(png);
+        }
+        return buf.array();
     }
 
     private static void put(ByteBuffer buf, String value) {

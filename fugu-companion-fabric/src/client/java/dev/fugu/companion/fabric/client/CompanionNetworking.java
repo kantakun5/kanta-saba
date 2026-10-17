@@ -94,6 +94,7 @@ public final class CompanionNetworking {
         try {
             HelloC2S hello =
                     new HelloC2S(
+                            // Handshake mod version stays 0.1.0. Changing it refuses join. The jar version is separate.
                             1, 1, "0.1.0", List.of("hud", FovS2C.FEATURE, "media"), "cc-s0-s3-v1", 0L);
             ClientPlayNetworking.send(new HelloPayload(hello.encode()));
         } catch (Exception ex) {

@@ -48,6 +48,7 @@ import dev.fugu.paper.currency.CurrencyServiceRegistrar;
 import dev.fugu.paper.operation.OperationServiceRegistrar;
 import dev.fugu.paper.difficulty.DifficultyCommand;
 import dev.fugu.paper.difficulty.FuguDifficultyExpansion;
+import dev.fugu.paper.difficulty.MobDayCap;
 import dev.fugu.paper.difficulty.ServerDayQueryRegistrar;
 import dev.fugu.paper.difficulty.ServerDayService;
 import dev.fugu.paper.difficulty.ServerDayTicker;
@@ -636,8 +637,10 @@ public final class FuguCorePlugin extends JavaPlugin {
                             }
                         };
                 ServerDayQueryRegistrar.register(this, registeredServerDayQuery);
-                difficultyGui = new DifficultyGui(this, serverDayService);
-                DifficultyCommand difficultyCmd = new DifficultyCommand(serverDayService, difficultyGui);
+                MobDayCap mobDayCap = MobDayCap.fromConfig(getConfig());
+                difficultyGui = new DifficultyGui(this, serverDayService, mobDayCap);
+                DifficultyCommand difficultyCmd =
+                        new DifficultyCommand(serverDayService, difficultyGui, mobDayCap);
                 var difficultyCommand = getCommand("difficulty");
                 if (difficultyCommand != null) {
                     difficultyCommand.setExecutor(difficultyCmd);

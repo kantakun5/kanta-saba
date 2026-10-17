@@ -1,0 +1,23 @@
+# Prints how to expose MediaGateway TCP 8787 through playit.
+# Does not start playit, does not create a tunnel, and does not change the game tunnel.
+$ErrorActionPreference = "Stop"
+Write-Host "This script only prints steps. It does not run playit and does not stay running."
+Write-Host ""
+Write-Host "Do NOT edit the Minecraft TCP tunnel atoms-buy.tun.ply.gg (local 127.0.0.1:25565)."
+Write-Host "Add a second tunnel:"
+Write-Host "  1. Keep the Playit.gg agent running (the one already used for the game)."
+Write-Host "  2. Open https://playit.gg/account/tunnels and create a tunnel."
+Write-Host "  3. Type: TCP. Local address: 127.0.0.1. Local port: 8787."
+Write-Host "  4. Leave the gateway bound to 127.0.0.1:8787. Playit forwards to that port."
+Write-Host "  5. Copy the new public host:port. Do not reuse atoms-buy.tun.ply.gg."
+Write-Host "  6. In plugins/FuguMediaBridge/config.yml set:"
+Write-Host "       gateway-base-url: `"http://PUBLIC_HOST:PUBLIC_PORT`""
+Write-Host "     No path, no userinfo. Players' click-to-view uses this URL."
+Write-Host "  7. On each Companion PC, set config/fugu-companion/media.properties"
+Write-Host "       gateway=http://PUBLIC_HOST:PUBLIC_PORT"
+Write-Host "     That URL is what file upload (O) and clipboard upload (U) call."
+Write-Host "  8. Create media-gateway.secret (one line, not committed) and start via start-gateway.bat."
+Write-Host "     --production refuses the dev placeholder. See docs/ops/MEDIA-GATEWAY-PLAYIT.md."
+Write-Host ""
+Write-Host "Full notes: docs/ops/MEDIA-GATEWAY-PLAYIT.md"
+exit 0

@@ -4,7 +4,9 @@ import github.scarsz.discordsrv.api.ListenerPriority;
 import github.scarsz.discordsrv.api.Subscribe;
 import github.scarsz.discordsrv.api.events.DiscordGuildMessagePostProcessEvent;
 import github.scarsz.discordsrv.api.events.GameChatMessagePostProcessEvent;
+import dev.fugu.discord.hub.summary.SummarySources;
 import java.util.Objects;
+import java.util.Set;
 import java.util.logging.Logger;
 
 /**
@@ -16,6 +18,7 @@ public final class DiscordSrvEmojiBridge {
     private final EmojiCatalog catalog;
     private final BidirectionalChatBridge chat;
     private final PublicChatSink sink;
+    private final Set<String> voiceChannelIds;
     private Object api;
     private Object listener;
 
@@ -23,11 +26,13 @@ public final class DiscordSrvEmojiBridge {
             Logger logger,
             EmojiCatalog catalog,
             BidirectionalChatBridge chat,
-            PublicChatSink sink) {
+            PublicChatSink sink,
+            Set<String> voiceChannelIds) {
         this.logger = Objects.requireNonNull(logger, "logger");
         this.catalog = Objects.requireNonNull(catalog, "catalog");
         this.chat = Objects.requireNonNull(chat, "chat");
         this.sink = sink == null ? PublicChatSink.NONE : sink;
+        this.voiceChannelIds = voiceChannelIds == null ? Set.of() : Set.copyOf(voiceChannelIds);
     }
 
     /** @return false when DiscordSRV is not ready yet */
@@ -44,7 +49,7 @@ public final class DiscordSrvEmojiBridge {
             if (apiObj == null) {
                 return false;
             }
-            Listener hook = new Listener(logger, catalog, chat, sink);
+            Listener hook = new Listener(logger, catalog, chat, sink, voiceChannelIds);
             apiObj.getClass().getMethod("subscribe", Object.class).invoke(apiObj, hook);
             this.api = apiObj;
             this.listener = hook;
@@ -74,16 +79,19 @@ public final class DiscordSrvEmojiBridge {
         private final EmojiCatalog catalog;
         private final BidirectionalChatBridge chat;
         private final PublicChatSink sink;
+        private final Set<String> voiceChannelIds;
 
         Listener(
                 Logger logger,
                 EmojiCatalog catalog,
                 BidirectionalChatBridge chat,
-                PublicChatSink sink) {
+                PublicChatSink sink,
+                Set<String> voiceChannelIds) {
             this.logger = logger;
             this.catalog = catalog;
             this.chat = chat;
             this.sink = sink;
+            this.voiceChannelIds = voiceChannelIds == null ? Set.of() : voiceChannelIds;
         }
 
         @Subscribe(priority = ListenerPriority.MONITOR)
@@ -133,9 +141,24 @@ public final class DiscordSrvEmojiBridge {
                 return;
             }
             String shown = EmojiText.toMinecraft(raw);
+            String channelId = channelId(event);
+            if (SummarySources.voiceChannel(channelId, voiceChannelIds)) {
+                return;
+            }
             chat.record(
                     BidirectionalChatBridge.Direction.DISCORD_TO_MINECRAFT, author, shown);
-            sink.accept("dc", author, shown, System.currentTimeMillis());
+            sink.accept(SummarySources.DC, author, shown, System.currentTimeMillis());
+        }
+
+        private static String channelId(DiscordGuildMessagePostProcessEvent event) {
+            try {
+                if (event.getChannel() == null || event.getChannel().getId() == null) {
+                    return "";
+                }
+                return event.getChannel().getId();
+            } catch (RuntimeException ex) {
+                return "";
+            }
         }
     }
 }

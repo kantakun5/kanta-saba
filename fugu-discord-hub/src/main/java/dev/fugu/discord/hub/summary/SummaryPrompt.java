@@ -13,9 +13,10 @@ import java.util.regex.Pattern;
 /** Builds the Kimi prompt and clamps the reply. The prompt is not logged. */
 public final class SummaryPrompt {
     public static final String SYSTEM =
-            "あなたは友達サーバーの公開チャットをまとめる係です。\n"
-                    + "材料だけを見て、日本語で短くまとめてください。\n"
-                    + "話題、誰が話したか、約束や予定を入れてください。\n"
+            "あなたは友達サーバーの不在中の記録をまとめる係です。\n"
+                    + "材料は、ゲームのチャット、つながっているDiscord、VCの文字チャット、サーバーの出来事です。\n"
+                    + "行の出典はゲーム、Discord、VC、出来事です。\n"
+                    + "話題、誰が話したか、約束や予定、チケット、ガチャ、実績、落札、作業台の出来事を短く入れてください。\n"
                     + "材料に無いことは書かないでください。\n"
                     + "名前は材料に出たものだけを使ってください。\n"
                     + "前置きは書かず、1行に1つの話題を書いてください。";
@@ -42,11 +43,7 @@ public final class SummaryPrompt {
             if (out.length() >= maxChars) {
                 break;
             }
-            out.append(CLOCK.format(Instant.ofEpochMilli(line.epochMs())));
-            out.append(' ');
-            out.append(redact(line.sender()));
-            out.append(": ");
-            out.append(redact(line.message()));
+            out.append(render(line));
             out.append('\n');
         }
         if (out.length() > maxChars) {
@@ -115,17 +112,20 @@ public final class SummaryPrompt {
     }
 
     private static String render(ChatLog.Line line) {
-        return CLOCK.format(Instant.ofEpochMilli(line.epochMs()))
-                + " "
-                + line.sender()
-                + ": "
-                + line.message();
+        String clock = CLOCK.format(Instant.ofEpochMilli(line.epochMs()));
+        String label = SummarySources.label(line.source());
+        if (SummarySources.EVENT.equals(line.source())) {
+            return clock + " [" + label + "] " + redact(line.message());
+        }
+        return clock + " [" + label + "] " + redact(line.sender()) + ": " + redact(line.message());
     }
 
     private static Set<String> names(List<ChatLog.Line> lines) {
         Set<String> names = new LinkedHashSet<>();
         for (ChatLog.Line line : lines) {
-            if (line.sender() != null && !line.sender().isBlank()) {
+            if (SummarySources.EVENT.equals(line.source())) {
+                addEventName(line.message(), names);
+            } else if (line.sender() != null && !line.sender().isBlank()) {
                 names.add(redact(line.sender()));
             }
             if (names.size() >= 30) {
@@ -133,6 +133,14 @@ public final class SummaryPrompt {
             }
         }
         return names;
+    }
+
+    private static void addEventName(String message, Set<String> names) {
+        String text = message == null ? "" : message;
+        int mark = text.indexOf('が');
+        if (mark > 0 && mark <= 48) {
+            names.add(redact(text.substring(0, mark)));
+        }
     }
 
     private static List<String> wrap(String line, int maxChars, int room) {

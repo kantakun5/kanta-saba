@@ -1,0 +1,5 @@
+Test-only fixtures. Not shipped in the gateway jar.
+
+static.webp — libwebp example test.webp, copied from the Glavo/jwebp 0.2.0 test resources.
+animated.webp — animated-random_lossy.webp from the same tag's test resources.
+The decoder dependency org.glavo:webp:0.2.0 is Apache-2.0.

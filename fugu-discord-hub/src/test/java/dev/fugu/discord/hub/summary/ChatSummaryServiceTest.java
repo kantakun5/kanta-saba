@@ -1,16 +1,20 @@
 package dev.fugu.discord.hub.summary;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.fugu.api.summary.LifeKind;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -73,8 +77,9 @@ class ChatSummaryServiceTest {
         ChatLog log = log();
         log.append("mc", "ann", "hello", now.get());
         ChatSummaryService service = service(now, new AtomicInteger(), false, null, log);
-        assertInstanceOf(
-                ChatSummaryService.Note.class, service.manual(UUID.randomUUID()).future().join());
+        ChatSummaryService.Note off =
+                assertInstanceOf(ChatSummaryService.Note.class, service.manual(UUID.randomUUID()).future().join());
+        assertEquals("会話のまとめはオフです", off.text());
         assertInstanceOf(
                 ChatSummaryService.Silent.class, service.auto(UUID.randomUUID(), 0L).join());
     }
@@ -90,6 +95,8 @@ class ChatSummaryServiceTest {
         ChatSummaryService service =
                 new ChatSummaryService(
                         log,
+                        null,
+                        null,
                         new SummaryCache(),
                         new SummaryRateLimit(),
                         limits,
@@ -124,8 +131,109 @@ class ChatSummaryServiceTest {
         assertFalseSecret(note.text());
     }
 
+    @Test
+    void absenceRangeNeedsOneHourAndTenItemsAndSkipsEarlierLines() {
+        AtomicLong now = new AtomicLong(10 * 3_600_000L);
+        AtomicInteger calls = new AtomicInteger();
+        AtomicReference<String> prompt = new AtomicReference<>();
+        ChatLog log = log();
+        LifeLog life = life();
+        SummarySent sent = new SummarySent(dir.resolve("sent-" + UUID.randomUUID() + ".tsv"));
+        SummaryLimits limits = new SummaryLimits(true, 60, 10, 0, 10, 30, 8000);
+        ChatSummaryService service =
+                new ChatSummaryService(
+                        log,
+                        life,
+                        sent,
+                        new SummaryCache(),
+                        new SummaryRateLimit(),
+                        limits,
+                        () ->
+                                (system, user) -> {
+                                    calls.incrementAndGet();
+                                    prompt.set(user);
+                                    return "森で会う";
+                                },
+                        now::get,
+                        Runnable::run);
+        UUID player = UUID.randomUUID();
+        long quit = now.get() - 60 * 60_000L;
+        log.append("mc", "ann", "before-marker", quit);
+        for (int i = 0; i < 6; i++) {
+            log.append("mc", "ann", "after " + i, quit + 1_000L + i);
+        }
+        life.record(UUID.randomUUID(), LifeKind.TICKET, "アンがレアチケットを手に入れた", quit + 2_000L);
+        life.record(UUID.randomUUID(), LifeKind.GACHA_RARE, "アンがガチャでレアを引いた", quit + 3_000L);
+        life.record(UUID.randomUUID(), LifeKind.ACHIEVEMENT, "アンが実績「石」を達成した", quit + 4_000L);
+        assertInstanceOf(ChatSummaryService.Silent.class, service.auto(player, quit).join());
+        assertEquals(0, calls.get());
+
+        long tooSoon = now.get() - 59 * 60_000L;
+        for (int i = 0; i < 10; i++) {
+            log.append("mc", "bee", "soon " + i, tooSoon + 10L + i);
+        }
+        assertInstanceOf(ChatSummaryService.Silent.class, service.auto(player, tooSoon).join());
+        assertEquals(0, calls.get());
+
+        log.append("dc", "bee", "tenth", quit + 5_000L);
+        assertInstanceOf(ChatSummaryService.Lines.class, service.auto(player, quit).join());
+        assertEquals(1, calls.get());
+        assertTrue(prompt.get().contains("after 0"));
+        assertTrue(prompt.get().contains("レアチケット"));
+        assertTrue(prompt.get().contains("[Discord]"));
+        assertTrue(prompt.get().contains("[出来事]"));
+        assertFalse(prompt.get().contains("before-marker"));
+        assertInstanceOf(ChatSummaryService.Silent.class, service.auto(player, quit).join());
+        assertEquals(1, calls.get());
+    }
+
+    @Test
+    void differentRangesDoNotShareTheCache() {
+        AtomicLong now = new AtomicLong(8_000L);
+        AtomicInteger calls = new AtomicInteger();
+        List<String> prompts = new ArrayList<>();
+        ChatLog log = log();
+        log.append("mc", "ann", "early-marker", 2_000L);
+        log.append("mc", "bee", "late-marker", 6_000L);
+        List<Runnable> queued = new ArrayList<>();
+        SummaryLimits limits = new SummaryLimits(true, 0, 1, 0, 10, 30, 8000);
+        ChatSummaryService service =
+                new ChatSummaryService(
+                        log,
+                        null,
+                        null,
+                        new SummaryCache(),
+                        new SummaryRateLimit(),
+                        limits,
+                        () ->
+                                (system, user) -> {
+                                    calls.incrementAndGet();
+                                    prompts.add(user);
+                                    return "森で会う";
+                                },
+                        now::get,
+                        queued::add);
+        service.auto(UUID.randomUUID(), 1_000L);
+        service.auto(UUID.randomUUID(), 4_000L);
+        assertEquals(2, queued.size());
+        queued.get(0).run();
+        queued.get(1).run();
+        assertEquals(2, calls.get());
+        assertTrue(prompts.get(0).contains("early-marker"));
+        assertFalse(prompts.get(1).contains("early-marker"));
+        assertTrue(prompts.get(1).contains("late-marker"));
+    }
+
     private ChatLog log() {
         return new ChatLog(dir.resolve("chat-" + UUID.randomUUID() + ".tsv"), 24, 50_000);
+    }
+
+    private LifeLog life() {
+        return new LifeLog(
+                dir.resolve("life-" + UUID.randomUUID() + ".tsv"),
+                24,
+                50_000,
+                EnumSet.allOf(LifeKind.class));
     }
 
     private ChatSummaryService service(AtomicLong now, AtomicInteger calls, boolean enabled, IOException failure) {
@@ -137,6 +245,8 @@ class ChatSummaryServiceTest {
         SummaryLimits limits = new SummaryLimits(enabled, 180, 20, 5, 10, 30, 8000);
         return new ChatSummaryService(
                 log,
+                null,
+                null,
                 new SummaryCache(),
                 new SummaryRateLimit(),
                 limits,

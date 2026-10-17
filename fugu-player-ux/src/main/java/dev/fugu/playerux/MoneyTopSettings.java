@@ -9,6 +9,7 @@ import java.util.UUID;
 /** Config for {@code /baltop}. The canonical treasury is always excluded. */
 public final class MoneyTopSettings {
     public static final String CANONICAL_TREASURY = "00000000-0000-0000-0000-000000000001";
+    public static final int DEFAULT_CACHE_SECONDS = 10;
 
     private MoneyTopSettings() {}
 

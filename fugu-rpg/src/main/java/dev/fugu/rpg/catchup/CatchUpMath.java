@@ -80,4 +80,41 @@ public final class CatchUpMath {
         }
         return whole;
     }
+
+    /**
+     * Largest fraction of mob damage removed while a catch-up bonus is active. Half of
+     * {@link #HARD_CAP_PERCENT}.
+     */
+    public static final double MAX_MOB_DAMAGE_REDUCTION = 0.125d;
+
+    /**
+     * Share of incoming mob damage to remove. {@code 0} when there is no XP bonus. Half of
+     * {@code xpBonusFraction}, and never above {@link #MAX_MOB_DAMAGE_REDUCTION}.
+     */
+    public static double mobDamageReduction(double xpBonusFraction) {
+        if (!(xpBonusFraction > 0d) || Double.isNaN(xpBonusFraction) || Double.isInfinite(xpBonusFraction)) {
+            return 0d;
+        }
+        double half = xpBonusFraction * 0.5d;
+        if (half > MAX_MOB_DAMAGE_REDUCTION) {
+            return MAX_MOB_DAMAGE_REDUCTION;
+        }
+        return half;
+    }
+
+    /** Mob hits are reduced. Player hits and the environment are not. */
+    public static double incomingDamage(double damage, double xpBonusFraction, boolean fromMob) {
+        if (!fromMob) {
+            return damage;
+        }
+        return reducedMobDamage(damage, xpBonusFraction);
+    }
+
+    /** {@code damage} after {@link #mobDamageReduction(double)}. Non-positive values stay put. */
+    public static double reducedMobDamage(double damage, double xpBonusFraction) {
+        if (!(damage > 0d) || Double.isNaN(damage)) {
+            return damage;
+        }
+        return damage * (1.0d - mobDamageReduction(xpBonusFraction));
+    }
 }

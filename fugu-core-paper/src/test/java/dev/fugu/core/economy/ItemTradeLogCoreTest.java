@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.fugu.api.economy.AnonymousAggregateSnapshot;
 import dev.fugu.api.economy.AnonymousAggregateSnapshot.ItemFlow;
 import dev.fugu.api.economy.ItemTradeLogService;
+import dev.fugu.api.economy.ItemTradeVolume;
 import dev.fugu.core.FuguCore;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -220,6 +221,48 @@ final class ItemTradeLogCoreTest {
             assertTrue(json.contains("\"basketIndex\":"));
             assertTrue(json.indexOf("\"catalog\":") < json.indexOf("\"itemFlows\":"));
             assertTrue(json.contains("\"id\":\"minecraft:blaze_rod\",\"buyQty\":4,\"sellQty\":4,\"buyMinor\":150,\"sellMinor\":40,\"trades\":3"));
+        }
+    }
+
+    @Test
+    void volumeBetweenSumsBothDirectionsInsideTheWindow() throws Exception {
+        try (FuguCore core = FuguCore.openInMemory()) {
+            insert(core, "minecraft:bread", ItemTradeLogService.SERVER_SHOP, ItemTradeLogService.SELL, 1, 500L, "2026-10-18T00:00:00Z");
+            insert(core, "minecraft:bread", ItemTradeLogService.SERVER_SHOP, ItemTradeLogService.SELL, 2, 250L, "2026-10-18T01:00:00Z");
+            insert(core, "minecraft:bread", ItemTradeLogService.SIGN_SHOP, ItemTradeLogService.BUY, 1, 150L, "2026-10-18T01:10:00Z");
+            insert(core, "minecraft:iron_ingot", ItemTradeLogService.MINION, ItemTradeLogService.SELL, 4, 1_000L, "2026-10-18T01:20:00Z");
+            insert(core, "minecraft:carrot", ItemTradeLogService.SIGN_SHOP, ItemTradeLogService.BUY, 3, 80L, "2026-10-18T01:30:00Z");
+            insert(core, "minecraft:wheat", ItemTradeLogService.VILLAGER, ItemTradeLogService.BUY, 1, 0L, "2026-10-18T01:40:00Z");
+            insert(core, "custom:not_catalog", ItemTradeLogService.SERVER_SHOP, ItemTradeLogService.SELL, 1, 40L, "2026-10-18T01:50:00Z");
+            insert(core, "minecraft:stick", ItemTradeLogService.SERVER_SHOP, ItemTradeLogService.SELL, 1, 100L, "2026-10-18T02:00:00Z");
+
+            ItemTradeLogService log = core.itemTradeLog();
+            assertEquals(
+                    List.of(),
+                    log.volumeBetween(Instant.parse("2026-10-18T02:00:00Z"), Instant.parse("2026-10-18T01:00:00Z")));
+            assertEquals(
+                    List.of(),
+                    log.volumeBetween(Instant.parse("2026-10-18T01:00:00Z"), Instant.parse("2026-10-18T01:00:00Z")));
+            assertEquals(
+                    List.of(
+                            new ItemTradeVolume("custom:not_catalog", 40L),
+                            new ItemTradeVolume("minecraft:bread", 400L),
+                            new ItemTradeVolume("minecraft:carrot", 80L),
+                            new ItemTradeVolume("minecraft:iron_ingot", 1_000L)),
+                    log.volumeBetween(Instant.parse("2026-10-18T00:30:00Z"), Instant.parse("2026-10-18T02:00:00Z")));
+        }
+    }
+
+    @Test
+    void recordIsReadableOnTheNextWindow() throws Exception {
+        try (FuguCore core = FuguCore.openInMemory()) {
+            Instant start = Instant.now().minusSeconds(2);
+            ItemTradeLogService log = core.itemTradeLog();
+            log.record("minecraft:bread", ItemTradeLogService.SERVER_SHOP, ItemTradeLogService.SELL, 2, 250L);
+            core.engine().submitAndJoin(() -> null);
+            assertEquals(
+                    List.of(new ItemTradeVolume("minecraft:bread", 250L)),
+                    log.volumeBetween(start, Instant.now().plusSeconds(5)));
         }
     }
 

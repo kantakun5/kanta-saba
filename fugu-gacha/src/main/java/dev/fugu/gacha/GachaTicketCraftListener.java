@@ -85,6 +85,7 @@ public final class GachaTicketCraftListener implements Listener {
         if (event.getWhoClicked() instanceof Player player) {
             player.sendMessage("§aクラフト: §r" + next.get().rarityLabel() + "§a チケット ×1");
             GachaFx.ticketAcquired(player, next.get(), plugin);
+            LifeNotes.ticket(player.getUniqueId(), player.getName(), next.get());
         }
     }
 
@@ -100,6 +101,7 @@ public final class GachaTicketCraftListener implements Listener {
         if (event.getWhoClicked() instanceof Player player) {
             player.sendMessage(
                     "§a分解: §r" + lower.get().rarityLabel() + "§a チケット ×" + GachaTicketUpgrade.INPUT_COUNT);
+            LifeNotes.ticket(player.getUniqueId(), player.getName(), lower.get());
         }
     }
 
