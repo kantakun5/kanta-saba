@@ -14,6 +14,7 @@ final class HornItems {
     private final NamespacedKey soundKey;
     private final NamespacedKey originalKey;
     private final NamespacedKey volumeKey;
+    private final NamespacedKey volumeSelfKey;
     private final MusicInstrument silent;
     private final int defaultVolume;
     private final int minVolume;
@@ -23,6 +24,7 @@ final class HornItems {
         this.soundKey = new NamespacedKey(plugin, "sound");
         this.originalKey = new NamespacedKey(plugin, "original_instrument");
         this.volumeKey = new NamespacedKey(plugin, "volume");
+        this.volumeSelfKey = new NamespacedKey(plugin, "volume_self");
         this.silent = silent;
         this.defaultVolume = settings.defaultVolume;
         this.minVolume = settings.minVolume;
@@ -85,14 +87,51 @@ final class HornItems {
         }
     }
 
-    int volume(Player player) {
-        Integer stored = player.getPersistentDataContainer().get(volumeKey, PersistentDataType.INTEGER);
-        return HornAssignmentCodec.decodeVolume(stored, defaultVolume, minVolume, maxVolume);
+    int volumeSelf(Player player) {
+        return resolved(player).self();
     }
 
-    void setVolume(Player player, int volume) {
-        int clamped = HornAssignmentCodec.decodeVolume(volume, defaultVolume, minVolume, maxVolume);
-        player.getPersistentDataContainer().set(volumeKey, PersistentDataType.INTEGER, clamped);
+    int volumeOthers(Player player) {
+        return resolved(player).others();
+    }
+
+    void setSelf(Player player, int volume) {
+        migrate(player);
+        player.getPersistentDataContainer()
+                .set(volumeSelfKey, PersistentDataType.INTEGER, clamped(volume));
+    }
+
+    void setOthers(Player player, int volume) {
+        migrate(player);
+        player.getPersistentDataContainer().set(volumeKey, PersistentDataType.INTEGER, clamped(volume));
+    }
+
+    private PlayerVolumes.Resolved resolved(Player player) {
+        migrate(player);
+        var container = player.getPersistentDataContainer();
+        return PlayerVolumes.resolve(
+                container.get(volumeSelfKey, PersistentDataType.INTEGER),
+                container.get(volumeKey, PersistentDataType.INTEGER),
+                defaultVolume,
+                minVolume,
+                maxVolume);
+    }
+
+    private void migrate(Player player) {
+        var container = player.getPersistentDataContainer();
+        PlayerVolumes.Resolved resolved = PlayerVolumes.resolve(
+                container.get(volumeSelfKey, PersistentDataType.INTEGER),
+                container.get(volumeKey, PersistentDataType.INTEGER),
+                defaultVolume,
+                minVolume,
+                maxVolume);
+        if (resolved.writeSelf()) {
+            container.set(volumeSelfKey, PersistentDataType.INTEGER, resolved.self());
+        }
+    }
+
+    private int clamped(int volume) {
+        return HornAssignmentCodec.decodeVolume(volume, defaultVolume, minVolume, maxVolume);
     }
 
     private static boolean isHorn(ItemStack stack) {

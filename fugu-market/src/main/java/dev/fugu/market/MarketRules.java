@@ -22,7 +22,8 @@ public record MarketRules(
         int cooldownSeconds,
         int fxMaxAgeDays,
         int fxMaxJumpBps,
-        int historyLimit) {
+        int historyLimit,
+        int capProfitJobsRatioScaled) {
 
     public static MarketRules defaults() {
         return new MarketRules(
@@ -36,7 +37,7 @@ public record MarketRules(
                 100_000L,
                 200_000L,
                 2_000_000L,
-                80,
+                40,
                 800,
                 2_000L,
                 40,
@@ -46,6 +47,7 @@ public record MarketRules(
                 15,
                 5,
                 800,
-                24);
+                24,
+                5_000);
     }
 }

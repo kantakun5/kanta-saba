@@ -7,6 +7,10 @@ import java.util.UUID;
 /** Pure auction rules: integer bids, 2% FLOOR, debounce, +15s extension, restart, stable keys. */
 public final class AuctionLogic {
     public static final int DEFAULT_TAX_PERCENT = 2;
+
+    /** Same sentence as the /trade tax lore. Shown under the auction tax line. */
+    public static final String TAX_DESTINATION = "税の半分は国庫へ、半分は消える";
+
     public static final long DEFAULT_DEBOUNCE_MS = 500L;
     public static final long DEFAULT_EXTEND_WITHIN_MS = 10_000L;
     public static final long DEFAULT_EXTEND_BY_MS = 15_000L;

@@ -48,7 +48,10 @@ final class SoundboardCommand implements io.papermc.paper.command.brigadier.Basi
             return starting(List.of("help", "volume"), prefix);
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("volume")) {
-            return starting(List.of("0", "100"), args[1]);
+            return starting(List.of("self", "others", "0", "100"), args[1]);
+        }
+        if (args.length == 3 && args[0].equalsIgnoreCase("volume") && isCategory(args[1])) {
+            return starting(List.of("0", "100"), args[2]);
         }
         return List.of();
     }
@@ -72,7 +75,13 @@ final class SoundboardCommand implements io.papermc.paper.command.brigadier.Basi
                 ? player.getInventory().getItemInOffHand()
                 : player.getInventory().getItem(horn.hotbarSlot);
         String current = stack == null ? null : runtime.horns.readSound(stack);
-        runtime.gui.open(player, horn, runtime.sounds, current);
+        runtime.gui.open(
+                player,
+                horn,
+                runtime.sounds,
+                current,
+                runtime.horns.volumeSelf(player),
+                runtime.horns.volumeOthers(player));
     }
 
     private void volume(CommandSender sender, SoundboardRuntime runtime, String[] args) {
@@ -81,37 +90,96 @@ final class SoundboardCommand implements io.papermc.paper.command.brigadier.Basi
             return;
         }
         if (args.length == 1) {
-            player.sendMessage(SoundboardMessages.info(SoundboardTexts.volumeShow(runtime.horns.volume(player))));
+            player.sendMessage(SoundboardMessages.info(
+                    SoundboardTexts.volumeShow(runtime.horns.volumeSelf(player), runtime.horns.volumeOthers(player))));
             return;
         }
-        if (args.length != 2) {
-            invalidVolume(player);
+        if (args.length == 2) {
+            Integer parsed = HornAssignmentCodec.parseVolume(
+                    args[1], runtime.settings.minVolume, runtime.settings.maxVolume);
+            if (parsed == null) {
+                invalidVolume(player);
+                return;
+            }
+            applyOthers(player, runtime, parsed);
             return;
         }
-        Integer parsed = HornAssignmentCodec.parseVolume(
-                args[1], runtime.settings.minVolume, runtime.settings.maxVolume);
-        if (parsed == null) {
-            invalidVolume(player);
+        if (args.length == 3 && isCategory(args[1])) {
+            Integer parsed = HornAssignmentCodec.parseVolume(
+                    args[2], runtime.settings.minVolume, runtime.settings.maxVolume);
+            if (parsed == null) {
+                invalidVolume(player);
+                return;
+            }
+            if (args[1].equalsIgnoreCase("self")) {
+                applySelf(player, runtime, parsed);
+            } else {
+                applyOthers(player, runtime, parsed);
+            }
             return;
         }
-        runtime.horns.setVolume(player, parsed);
-        if (parsed == 0) {
-            player.sendMessage(SoundboardMessages.success(SoundboardTexts.volumeMuted()));
+        invalidVolume(player);
+    }
+
+    private static void applySelf(Player player, SoundboardRuntime runtime, int volume) {
+        runtime.horns.setSelf(player, volume);
+        if (volume == 0) {
+            player.sendMessage(SoundboardMessages.success(SoundboardTexts.volumeMutedSelf()));
         } else {
-            player.sendMessage(SoundboardMessages.success(SoundboardTexts.volumeSet(parsed)));
+            player.sendMessage(SoundboardMessages.success(SoundboardTexts.volumeSetSelf(volume)));
         }
+        refreshIfOpen(player, runtime);
+    }
+
+    private static void applyOthers(Player player, SoundboardRuntime runtime, int volume) {
+        runtime.horns.setOthers(player, volume);
+        if (volume == 0) {
+            player.sendMessage(SoundboardMessages.success(SoundboardTexts.volumeMutedOthers()));
+        } else {
+            player.sendMessage(SoundboardMessages.success(SoundboardTexts.volumeSetOthers(volume)));
+        }
+        refreshIfOpen(player, runtime);
+    }
+
+    private static void refreshIfOpen(Player player, SoundboardRuntime runtime) {
+        if (!(player.getOpenInventory().getTopInventory().getHolder() instanceof SoundboardGui.Holder holder)) {
+            return;
+        }
+        ItemStack stack = handStack(player, holder.horn());
+        String current = stack.getType() == Material.GOAT_HORN ? runtime.horns.readSound(stack) : null;
+        runtime.gui.refresh(
+                player,
+                runtime.sounds,
+                current,
+                runtime.horns.volumeSelf(player),
+                runtime.horns.volumeOthers(player));
     }
 
     private static void invalidVolume(Player player) {
         player.sendMessage(SoundboardMessages.failure(SoundboardTexts.volumeInvalid()));
-        player.sendMessage(SoundboardMessages.gray(SoundboardTexts.volumeUsage()));
+        player.sendMessage(SoundboardMessages.gray(SoundboardTexts.volumeUsageSelf()));
+        player.sendMessage(SoundboardMessages.gray(SoundboardTexts.volumeUsageOthers()));
     }
 
     private static void help(CommandSender sender) {
         sender.sendMessage(SoundboardMessages.warning(SoundboardTexts.helpTitle()));
         sender.sendMessage(SoundboardMessages.info(SoundboardTexts.helpAssign()));
         sender.sendMessage(SoundboardMessages.info(SoundboardTexts.helpVolumeShow()));
+        sender.sendMessage(SoundboardMessages.info(SoundboardTexts.helpVolumeSelf()));
+        sender.sendMessage(SoundboardMessages.info(SoundboardTexts.helpVolumeOthers()));
         sender.sendMessage(SoundboardMessages.info(SoundboardTexts.helpVolumeSet()));
+    }
+
+    private static boolean isCategory(String token) {
+        return token != null && (token.equalsIgnoreCase("self") || token.equalsIgnoreCase("others"));
+    }
+
+    private static ItemStack handStack(Player player, HeldHorn horn) {
+        if (horn.hand == EquipmentSlot.OFF_HAND) {
+            return player.getInventory().getItemInOffHand();
+        }
+        ItemStack stack = player.getInventory().getItem(horn.hotbarSlot);
+        return stack == null ? ItemStack.empty() : stack;
     }
 
     private static HeldHorn findHorn(Player player) {

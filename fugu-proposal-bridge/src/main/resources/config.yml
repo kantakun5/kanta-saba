@@ -11,9 +11,13 @@ auto-apply-within-guardrail: true
 # Early-game bootstrap (JST): 15-min schedule + dual approve off until this instant
 bootstrap-until: "2026-08-12T02:00:00+09:00"
 bootstrap-schedule-interval-ticks: 18000
-# After bootstrap: ~24h (20tps)
+# After bootstrap the interval is a safety net (~24h). Trades also schedule a pass,
+# at least jev-min-gap-millis apart, for dirty items whose 24h cooldown has elapsed.
+# /fuguprice reset-to-table pauses automatic passes until the next 02:00 Asia/Tokyo.
 schedule-enabled: true
 schedule-initial-delay-ticks: 600
 schedule-interval-ticks: 1728000
+jev-min-gap-millis: 600000
+jev-poll-ticks: 1200
 # false during bootstrap (auto); true after bootstrap-until → dual OP approve
 require-dual-approve: true

@@ -2,8 +2,11 @@ package dev.fugu.soundboard;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -81,21 +84,52 @@ class SoundboardTextsTest {
         assertEquals("角笛サウンドボード", SoundboardTexts.guiTitle());
         assertEquals("左クリックで割り当て", SoundboardTexts.clickAssign());
         assertEquals("右クリックで試し聞き（自分だけ）", SoundboardTexts.clickPreview());
+        assertEquals("試し聞きはいつも聞こえます", SoundboardTexts.previewAlways());
         assertEquals("▶ この角笛に割り当て中", SoundboardTexts.assignedMarker());
+        assertEquals("自分の音", SoundboardTexts.ownVolumeName());
+        assertEquals("みんなの音", SoundboardTexts.othersVolumeName());
+        assertTrue(SoundboardTexts.ownVolumeName().codePointCount(0, SoundboardTexts.ownVolumeName().length()) <= 10);
+        assertTrue(SoundboardTexts.othersVolumeName().codePointCount(0, SoundboardTexts.othersVolumeName().length()) <= 10);
+        assertEquals("いま 40（0〜100）", SoundboardTexts.volumeNow(40));
+        assertEquals("左クリックで 10 上げる", SoundboardTexts.volumeUp());
+        assertEquals("右クリックで 10 下げる", SoundboardTexts.volumeDown());
         assertEquals("ヤギの角笛を手に持ってから使ってください", SoundboardTexts.needHorn());
         assertEquals("角笛に 沈思 を割り当てました", SoundboardTexts.assigned("沈思"));
-        assertEquals("音量を 40 にしました", SoundboardTexts.volumeSet(40));
-        assertEquals("音量を 0 にしました。ほかの人の角笛は聞こえません", SoundboardTexts.volumeMuted());
+        assertEquals("自分の音を 40 にしました", SoundboardTexts.volumeSetSelf(40));
+        assertEquals("自分の音を 0 にしました。自分の角笛は聞こえません", SoundboardTexts.volumeMutedSelf());
+        assertEquals("みんなの音を 50 にしました", SoundboardTexts.volumeSetOthers(50));
+        assertEquals("みんなの音を 0 にしました。ほかの人の角笛は聞こえません", SoundboardTexts.volumeMutedOthers());
         assertEquals("音量は 0〜100 の半角数字で", SoundboardTexts.volumeInvalid());
-        assertEquals("使い方: /soundboard volume <0〜100>", SoundboardTexts.volumeUsage());
-        assertEquals("いまの音量: 100（0〜100）", SoundboardTexts.volumeShow(100));
+        assertEquals("使い方: /soundboard volume self <0〜100>", SoundboardTexts.volumeUsageSelf());
+        assertEquals("使い方: /soundboard volume others <0〜100>", SoundboardTexts.volumeUsageOthers());
+        assertEquals("自分の音: 100、みんなの音: 80（0〜100）", SoundboardTexts.volumeShow(100, 80));
         assertEquals("サウンドボード", SoundboardTexts.helpTitle());
         assertEquals("/soundboard  ヤギの角笛を手に持って使うと、音を選んで割り当てられます", SoundboardTexts.helpAssign());
-        assertEquals("/soundboard volume  いまの音量を表示します", SoundboardTexts.helpVolumeShow());
+        assertEquals("/soundboard volume  自分の音とみんなの音を表示します", SoundboardTexts.helpVolumeShow());
         assertEquals(
-                "/soundboard volume <0〜100>  ほかの人の角笛の音量を自分用に変えます（0 で聞こえない）",
+                "/soundboard volume self <0〜100>  自分の音を変えます（0 で自分の角笛は聞こえない）",
+                SoundboardTexts.helpVolumeSelf());
+        assertEquals(
+                "/soundboard volume others <0〜100>  みんなの音を変えます（0 でほかの人の角笛は聞こえない）",
+                SoundboardTexts.helpVolumeOthers());
+        assertEquals(
+                "/soundboard volume <0〜100>  みんなの音を変えます（0 で聞こえない）",
                 SoundboardTexts.helpVolumeSet());
         assertEquals("custom.sound", SoundboardTexts.displayName("custom.sound"));
         assertEquals("", SoundboardTexts.description("custom.sound"));
+    }
+
+    @Test
+    void scarySoundsStayInTheConfiguredList() throws Exception {
+        assertEquals("クリーパーの点火", SoundboardTexts.displayName("entity.creeper.primed"));
+        assertEquals("ガストの叫び", SoundboardTexts.displayName("entity.ghast.scream"));
+        String yaml;
+        try (InputStream in = SoundboardTextsTest.class.getClassLoader().getResourceAsStream("config.yml")) {
+            assertNotNull(in);
+            yaml = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
+        for (String key : KEYS) {
+            assertTrue(yaml.contains("- " + key), key);
+        }
     }
 }

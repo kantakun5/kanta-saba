@@ -48,7 +48,10 @@ public final class ItemTradeLogCore implements ItemTradeLogService {
         if (targetId == null || targetId.isBlank()) {
             return "blank target";
         }
-        if (!SERVER_SHOP.equals(channel) && !SIGN_SHOP.equals(channel) && !VILLAGER.equals(channel)) {
+        if (!SERVER_SHOP.equals(channel)
+                && !SIGN_SHOP.equals(channel)
+                && !VILLAGER.equals(channel)
+                && !MINION.equals(channel)) {
             return "channel";
         }
         if (!BUY.equals(direction) && !SELL.equals(direction)) {
@@ -86,6 +89,19 @@ public final class ItemTradeLogCore implements ItemTradeLogService {
             ps.setLong(5, amountMinor);
             ps.setString(6, createdAt);
             ps.executeUpdate();
+        }
+        long marked = Instant.parse(createdAt).getEpochSecond();
+        try (PreparedStatement dirty =
+                c.prepareStatement(
+                        """
+                        INSERT INTO price_oracle_dirty(target_id, marked_epoch_sec)
+                        VALUES (?, ?)
+                        ON CONFLICT(target_id) DO UPDATE SET
+                          marked_epoch_sec = excluded.marked_epoch_sec
+                        """)) {
+            dirty.setString(1, targetId);
+            dirty.setLong(2, marked);
+            dirty.executeUpdate();
         }
     }
 }

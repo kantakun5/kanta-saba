@@ -16,31 +16,37 @@ import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
 
 final class SoundboardGui {
-    private final JavaPlugin plugin;
     private final NamespacedKey menuKey;
+    private final NamespacedKey volumeTargetKey;
     private final org.bukkit.MusicInstrument silent;
     private final int guiSize;
 
     SoundboardGui(JavaPlugin plugin, org.bukkit.MusicInstrument silent, int guiSize) {
-        this.plugin = plugin;
         this.menuKey = new NamespacedKey(plugin, "menu_sound");
+        this.volumeTargetKey = new NamespacedKey(plugin, "volume_target");
         this.silent = silent;
         this.guiSize = guiSize;
     }
 
-    void open(Player player, HeldHorn horn, List<String> sounds, String currentKey) {
+    void open(
+            Player player,
+            HeldHorn horn,
+            List<String> sounds,
+            String currentKey,
+            int selfVolume,
+            int othersVolume) {
         Holder holder = new Holder(horn);
         Inventory inventory = Bukkit.createInventory(holder, guiSize, SoundboardMessages.guiTitle());
         holder.inventory = inventory;
-        fill(inventory, sounds, currentKey);
+        fill(inventory, sounds, currentKey, selfVolume, othersVolume);
         player.openInventory(inventory);
     }
 
-    void refresh(Player player, List<String> sounds, String currentKey) {
+    void refresh(Player player, List<String> sounds, String currentKey, int selfVolume, int othersVolume) {
         if (!(player.getOpenInventory().getTopInventory().getHolder() instanceof Holder)) {
             return;
         }
-        fill(player.getOpenInventory().getTopInventory(), sounds, currentKey);
+        fill(player.getOpenInventory().getTopInventory(), sounds, currentKey, selfVolume, othersVolume);
     }
 
     String soundKey(ItemStack stack) {
@@ -51,15 +57,49 @@ final class SoundboardGui {
         return HornAssignmentCodec.decodeSoundKey(raw);
     }
 
-    private void fill(Inventory inventory, List<String> sounds, String currentKey) {
+    String volumeTarget(ItemStack stack) {
+        if (stack == null || !stack.hasItemMeta()) {
+            return null;
+        }
+        String raw = stack.getItemMeta().getPersistentDataContainer().get(volumeTargetKey, PersistentDataType.STRING);
+        if ("self".equals(raw) || "others".equals(raw)) {
+            return raw;
+        }
+        return null;
+    }
+
+    private void fill(Inventory inventory, List<String> sounds, String currentKey, int selfVolume, int othersVolume) {
         ItemStack filler = filler();
         for (int slot = 0; slot < inventory.getSize(); slot++) {
             inventory.setItem(slot, filler);
         }
-        int limit = Math.min(sounds.size(), inventory.getSize());
+        int limit = Math.min(sounds.size(), PlayerVolumes.soundSlots(inventory.getSize()));
         for (int slot = 0; slot < limit; slot++) {
             inventory.setItem(slot, icon(sounds.get(slot), sounds.get(slot).equals(currentKey)));
         }
+        int selfSlot = inventory.getSize() - 3;
+        int othersSlot = inventory.getSize() - 2;
+        if (selfSlot >= 0) {
+            inventory.setItem(selfSlot, volumeControl("self", selfVolume));
+        }
+        if (othersSlot >= 0) {
+            inventory.setItem(othersSlot, volumeControl("others", othersVolume));
+        }
+    }
+
+    private ItemStack volumeControl(String target, int volume) {
+        ItemStack stack = new ItemStack(Material.GRAY_STAINED_GLASS_PANE);
+        String name = "self".equals(target) ? SoundboardTexts.ownVolumeName() : SoundboardTexts.othersVolumeName();
+        List<net.kyori.adventure.text.Component> lore = new ArrayList<>();
+        lore.add(SoundboardMessages.gray(SoundboardTexts.volumeNow(volume)));
+        lore.add(SoundboardMessages.aqua(SoundboardTexts.volumeUp()));
+        lore.add(SoundboardMessages.darkAqua(SoundboardTexts.volumeDown()));
+        stack.editMeta(meta -> {
+            meta.displayName(SoundboardMessages.itemName(name));
+            meta.lore(lore);
+            meta.getPersistentDataContainer().set(volumeTargetKey, PersistentDataType.STRING, target);
+        });
+        return stack;
     }
 
     private ItemStack icon(String soundKey, boolean current) {
@@ -72,6 +112,7 @@ final class SoundboardGui {
         lore.add(SoundboardMessages.blankLine());
         lore.add(SoundboardMessages.aqua(SoundboardTexts.clickAssign()));
         lore.add(SoundboardMessages.darkAqua(SoundboardTexts.clickPreview()));
+        lore.add(SoundboardMessages.gray(SoundboardTexts.previewAlways()));
         if (current) {
             lore.add(SoundboardMessages.marker());
         }

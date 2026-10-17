@@ -28,11 +28,12 @@ class AffixRollerTest {
     @Test
     void levelFiveWeightBoundaries() {
         double[] weights = tables.weightsFor(5);
-        assertEquals(Rarity.COMMON, AffixRoller.pickRarity(weights, 0.399));
-        assertEquals(Rarity.UNCOMMON, AffixRoller.pickRarity(weights, 0.40));
-        assertEquals(Rarity.RARE, AffixRoller.pickRarity(weights, 0.70));
-        assertEquals(Rarity.EPIC, AffixRoller.pickRarity(weights, 0.88));
-        assertEquals(Rarity.LEGENDARY, AffixRoller.pickRarity(weights, 0.97));
+        double total = 103.0;
+        assertEquals(Rarity.COMMON, AffixRoller.pickRarity(weights, 40.0 / total - 1.0e-6));
+        assertEquals(Rarity.UNCOMMON, AffixRoller.pickRarity(weights, 40.0 / total + 1.0e-6));
+        assertEquals(Rarity.RARE, AffixRoller.pickRarity(weights, 70.0 / total + 1.0e-6));
+        assertEquals(Rarity.EPIC, AffixRoller.pickRarity(weights, 88.0 / total + 1.0e-6));
+        assertEquals(Rarity.LEGENDARY, AffixRoller.pickRarity(weights, 97.0 / total + 1.0e-6));
     }
 
     @Test
@@ -64,11 +65,19 @@ class AffixRollerTest {
     }
 
     @Test
-    void bowsAndCrossbowsOnlyGetDurability() {
+    void bowsAndCrossbowsRollAttackAndDurability() {
         for (GearKind gear : List.of(GearKind.BOW, GearKind.CROSSBOW)) {
-            for (int seed = 0; seed < 40; seed++) {
-                AffixRecord record = roller.roll(gear, 5, RollSource.of(new Random(seed)), tables);
-                assertEquals(List.of(AffixKind.DURABILITY), kinds(record));
+            assertEquals(List.of(AffixKind.ATTACK, AffixKind.DURABILITY), AffixKind.applicable(gear));
+            AffixRecord attack = roller.roll(gear, 1, new ScriptedRolls().doubles(0.0).ints(0), tables);
+            assertEquals(List.of(AffixKind.ATTACK), kinds(attack));
+            assertEquals(2, attack.affixes().get(0).percent());
+            AffixRecord both = roller.roll(gear, 5, new ScriptedRolls().doubles(0.99).ints(0), tables);
+            assertEquals(List.of(AffixKind.ATTACK, AffixKind.DURABILITY), kinds(both));
+            for (int seed = 0; seed < 20; seed++) {
+                AffixRecord record = roller.roll(gear, 3, RollSource.of(new Random(seed)), tables);
+                for (AffixKind kind : kinds(record)) {
+                    assertTrue(kind == AffixKind.ATTACK || kind == AffixKind.DURABILITY, kind.name());
+                }
             }
         }
     }
@@ -98,8 +107,8 @@ class AffixRollerTest {
                 List.of(AffixKind.MINING, AffixKind.DURABILITY, AffixKind.LUCK), AffixKind.applicable(GearKind.HOE));
         assertEquals(List.of(AffixKind.ATTACK, AffixKind.DURABILITY), AffixKind.applicable(GearKind.MACE));
         assertEquals(List.of(AffixKind.ATTACK, AffixKind.DURABILITY), AffixKind.applicable(GearKind.SPEAR));
-        assertEquals(List.of(AffixKind.DURABILITY), AffixKind.applicable(GearKind.BOW));
-        assertEquals(List.of(AffixKind.DURABILITY), AffixKind.applicable(GearKind.CROSSBOW));
+        assertEquals(List.of(AffixKind.ATTACK, AffixKind.DURABILITY), AffixKind.applicable(GearKind.BOW));
+        assertEquals(List.of(AffixKind.ATTACK, AffixKind.DURABILITY), AffixKind.applicable(GearKind.CROSSBOW));
         assertEquals(List.of(AffixKind.DURABILITY), AffixKind.applicable(GearKind.HELMET));
         assertEquals(List.of(AffixKind.DURABILITY), AffixKind.applicable(GearKind.CHESTPLATE));
         assertEquals(List.of(AffixKind.DURABILITY, AffixKind.MOVE), AffixKind.applicable(GearKind.LEGGINGS));
@@ -115,7 +124,12 @@ class AffixRollerTest {
                 new AffixRecord(
                         Rarity.EPIC,
                         List.of(new RolledAffix(AffixKind.ATTACK, 6), new RolledAffix(AffixKind.DURABILITY, 20)));
+        assertEquals("attack=6,durability=20", original.encodeBody());
         assertEquals(original, AffixRecord.decode(original.rarity().id(), original.encodeBody()));
+        assertEquals(
+                "attack=6,luck=2",
+                new AffixRecord(Rarity.RARE, List.of(new RolledAffix(AffixKind.ATTACK, 6), new RolledAffix(AffixKind.LUCK, 2)))
+                        .encodeBody());
         AffixRecord decoded = AffixRecord.decode("EPIC", "attack=6,attack=9,nope=1,durability=20");
         assertEquals(original, decoded);
         assertNull(AffixRecord.decode("nope", "attack=2"));

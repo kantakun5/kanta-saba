@@ -19,7 +19,7 @@ public final class SlotAnnounce {
                 + mult
                 + " を当てた！ 賭け金 "
                 + stake
-                + " → +"
+                + " → "
                 + profit;
     }
 
@@ -49,7 +49,7 @@ public final class SlotAnnounce {
                             .append(Component.text(" で ×" + result.profitMultiplier() + " を当てた！", NamedTextColor.GREEN))
                             .append(
                                     Component.text(
-                                            " 賭け金 " + stake + " → +" + profit, NamedTextColor.GRAY)),
+                                            " 賭け金 " + stake + " → " + profit, NamedTextColor.GRAY)),
                     coinPlain(playerName, result.displayLine(), result.profitMultiplier(), stake, profit));
         }
         if (result.ticketBonuses() == null) {

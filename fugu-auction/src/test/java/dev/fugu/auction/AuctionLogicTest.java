@@ -51,6 +51,7 @@ class AuctionLogicTest {
         assertEquals(2L, AuctionLogic.burnMinor(3, 50));
         assertEquals(5L, AuctionLogic.treasuryMinor(10, 50));
         assertEquals(5L, AuctionLogic.burnMinor(10, 50));
+        assertEquals("税の半分は国庫へ、半分は消える", AuctionLogic.TAX_DESTINATION);
         assertEquals("4.9", AuctionLogic.formatMinor(490, 2));
         assertEquals("0.1", AuctionLogic.formatMinor(10, 2));
         assertEquals("5", AuctionLogic.formatMinor(500, 2));

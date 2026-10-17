@@ -27,7 +27,18 @@ public final class SellJournal {
         this.logger = logger;
     }
 
-    public record Pending(String operationId, UUID owner, String dayKey, long amountMinor, String currencyId) {}
+    public record Sale(String targetId, int quantity, long amountMinor) {}
+
+    public record Pending(
+            String operationId, UUID owner, String dayKey, long amountMinor, String currencyId, List<Sale> sales) {
+        public Pending {
+            sales = sales == null ? List.of() : List.copyOf(sales);
+        }
+
+        public Pending(String operationId, UUID owner, String dayKey, long amountMinor, String currencyId) {
+            this(operationId, owner, dayKey, amountMinor, currencyId, List.of());
+        }
+    }
 
     public boolean write(Pending pending) {
         if (!valid(pending)) {
@@ -55,6 +66,10 @@ public final class SellJournal {
                 writer.newLine();
                 writer.write(pending.currencyId());
                 writer.newLine();
+                for (Sale sale : pending.sales()) {
+                    writer.write("sale " + sale.targetId() + " " + sale.quantity() + " " + sale.amountMinor());
+                    writer.newLine();
+                }
             }
             move(tmp, file);
             return true;
@@ -111,7 +126,16 @@ public final class SellJournal {
             String day = lines.get(4).trim();
             long amount = Long.parseLong(lines.get(5).trim());
             String currency = lines.get(6).trim();
-            Pending pending = new Pending(op, owner, day, amount, currency);
+            ArrayList<Sale> sales = new ArrayList<>();
+            for (int i = 7; i < lines.size(); i++) {
+                Sale sale = sale(lines.get(i));
+                if (sale == null) {
+                    logger.warning("minion sell journal skipped " + file.getFileName());
+                    return null;
+                }
+                sales.add(sale);
+            }
+            Pending pending = new Pending(op, owner, day, amount, currency, sales);
             if (!valid(pending) || !file.getFileName().toString().equals(op + ".txt")) {
                 logger.warning("minion sell journal skipped " + file.getFileName());
                 return null;
@@ -132,6 +156,26 @@ public final class SellJournal {
             return null;
         }
         return file;
+    }
+
+    private static Sale sale(String line) {
+        if (line == null) {
+            return null;
+        }
+        String[] parts = line.trim().split(" ");
+        if (parts.length != 4 || !"sale".equals(parts[0]) || parts[1].isBlank() || parts[1].indexOf(' ') >= 0) {
+            return null;
+        }
+        try {
+            int qty = Integer.parseInt(parts[2]);
+            long minor = Long.parseLong(parts[3]);
+            if (qty < 1 || minor < 0L) {
+                return null;
+            }
+            return new Sale(parts[1], qty, minor);
+        } catch (NumberFormatException ex) {
+            return null;
+        }
     }
 
     static boolean valid(Pending pending) {

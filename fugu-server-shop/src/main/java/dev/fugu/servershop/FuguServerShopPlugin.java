@@ -23,6 +23,11 @@ public final class FuguServerShopPlugin extends JavaPlugin {
             getCommand("shop").setExecutor(cmd);
             getCommand("shop").setTabCompleter(cmd);
         }
+        if (getCommand("fuguprice") != null) {
+            FuguPriceCommand prices = new FuguPriceCommand();
+            getCommand("fuguprice").setExecutor(prices);
+            getCommand("fuguprice").setTabCompleter(prices);
+        }
         getLogger()
                 .info(
                         "FuguServerShop enabled categories="
@@ -31,8 +36,10 @@ public final class FuguServerShopPlugin extends JavaPlugin {
                                 + getConfig().getInt("buy-bps")
                                 + " sellBps="
                                 + getConfig().getInt("sell-bps")
-                                + " enchantBonusMajorPerLevel="
-                                + getConfig().getInt("enchant-bonus-major-per-level")
+                                + " enchantBonusBase="
+                                + getConfig().getInt("enchant-bonus-base")
+                                + " enchantBonusCap="
+                                + getConfig().getInt("enchant-bonus-cap-major")
                                 + " bags="
                                 + bags.listings().size()
                                 + " tickets="

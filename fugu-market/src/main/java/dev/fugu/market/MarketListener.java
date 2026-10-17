@@ -1,26 +1,54 @@
 package dev.fugu.market;
 
+import io.papermc.paper.event.player.AsyncChatEvent;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.inventory.ClickType;
-import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.player.AsyncPlayerChatEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 
 public final class MarketListener implements Listener {
     private final MarketGui gui;
     private final MarketBroker broker;
+    private final MarketAmountPrompt prompts;
 
-    public MarketListener(MarketGui gui, MarketBroker broker) {
+    public MarketListener(MarketGui gui, MarketBroker broker, MarketAmountPrompt prompts) {
         this.gui = gui;
         this.broker = broker;
+        this.prompts = prompts;
     }
 
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
         broker.remember(event.getPlayer().getUniqueId());
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        prompts.clear(event.getPlayer().getUniqueId());
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onChat(AsyncChatEvent event) {
+        String text = PlainTextComponentSerializer.plainText().serialize(event.message());
+        if (prompts.consider(event.getPlayer(), text)) {
+            event.setCancelled(true);
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onLegacyChat(AsyncPlayerChatEvent event) {
+        if (prompts.consider(event.getPlayer(), event.getMessage())) {
+            event.setCancelled(true);
+        }
     }
 
     @EventHandler(ignoreCancelled = true)
@@ -82,6 +110,17 @@ public final class MarketListener implements Listener {
     private void onDetail(Player player, MarketGui.Holder holder, int slot) {
         if (slot == MarketGui.BACK) {
             gui.openList(player);
+            return;
+        }
+        if (holder.instrumentId == null) {
+            return;
+        }
+        if (slot == MarketGui.BUY_CUSTOM) {
+            prompts.begin(player, holder.instrumentId, MarketBook.Side.BUY);
+            return;
+        }
+        if (slot == MarketGui.SELL_CUSTOM) {
+            prompts.begin(player, holder.instrumentId, MarketBook.Side.SELL);
             return;
         }
         Long coins = null;

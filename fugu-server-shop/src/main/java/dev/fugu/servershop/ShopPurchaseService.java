@@ -370,6 +370,11 @@ public final class ShopPurchaseService {
             player.sendMessage(Component.text("金額が大きすぎます", NamedTextColor.RED));
             return;
         }
+        if (!quoted.priced()) {
+            inFlight.remove(player.getUniqueId());
+            player.sendMessage(Component.text(ShopTexts.noPrice(), NamedTextColor.RED));
+            return;
+        }
         if (quoted.totalSellMinor() < 1L) {
             inFlight.remove(player.getUniqueId());
             player.sendMessage(Component.text("この品は買い取れません", NamedTextColor.RED));
@@ -710,9 +715,7 @@ public final class ShopPurchaseService {
                     line =
                             line.append(
                                     Component.text(
-                                            "（エンチャント Lv合計 "
-                                                    + enchantLevels
-                                                    + "  +"
+                                            "（エンチャント +"
                                                     + pricing.formatMinor(enchantBonusTotal)
                                                     + "）",
                                             NamedTextColor.GOLD));

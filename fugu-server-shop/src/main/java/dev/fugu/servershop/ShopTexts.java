@@ -40,6 +40,14 @@ public final class ShopTexts {
         return "この品は買い取れません";
     }
 
+    public static String noPrice() {
+        return "このアイテムは値段が決まっていないので売れません";
+    }
+
+    public static String enchantHint(int base, int cap) {
+        return "エンチャントは1つあたり√レベル×" + base + "（上限" + cap + "）";
+    }
+
     public static String priceChanged() {
         return "価格が更新されました。もう一度選んでください";
     }

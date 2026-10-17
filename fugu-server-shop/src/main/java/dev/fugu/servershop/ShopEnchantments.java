@@ -23,13 +23,13 @@ final class ShopEnchantments {
 
     private ShopEnchantments() {}
 
-    static int totalLevels(ItemStack stack) {
+    static int[] levels(ItemStack stack) {
         if (stack == null || stack.getType().isAir() || !stack.hasItemMeta()) {
-            return 0;
+            return new int[0];
         }
         ItemMeta meta = stack.getItemMeta();
         if (meta == null) {
-            return 0;
+            return new int[0];
         }
         Map<Enchantment, Integer> levels = new LinkedHashMap<>();
         levels.putAll(meta.getEnchants());
@@ -39,11 +39,25 @@ final class ShopEnchantments {
             }
         }
         applyTrueLevel(meta, levels);
-        int sum = 0;
+        int[] out = new int[levels.size()];
+        int n = 0;
         for (int lv : levels.values()) {
             if (lv > 0) {
-                sum = Math.addExact(sum, lv);
+                out[n++] = lv;
             }
+        }
+        if (n == out.length) {
+            return out;
+        }
+        int[] trimmed = new int[n];
+        System.arraycopy(out, 0, trimmed, 0, n);
+        return trimmed;
+    }
+
+    static int totalLevels(ItemStack stack) {
+        int sum = 0;
+        for (int lv : levels(stack)) {
+            sum = Math.addExact(sum, lv);
         }
         return sum;
     }

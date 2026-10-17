@@ -1,16 +1,18 @@
 package dev.fugu.minion;
 
 /**
- * Unit sell price the server shop would pay for one plain stack: Oracle (or the shop fallback)
- * through {@link MinionSellSpread}, plus the shop's per-level enchant bonus.
+ * Unit sell price the server shop would pay: Oracle through {@link MinionSellSpread}, plus the
+ * shop's per-enchantment bonus. Items with no oracle price are not sold.
  */
 public final class MinionPriceMath {
-    public record ShopRates(int scale, int buyBps, int sellBps, long fallbackMinor, int enchantMajorPerLevel) {}
+    public record ShopRates(
+            int scale, int buyBps, int sellBps, long fallbackMinor, int enchantBase, int enchantCapMajor) {}
 
     private MinionPriceMath() {}
 
     /** @return null when {@code scale} is outside 0..9 (refuse the batch) */
-    public static ShopRates rates(int scale, int buyBps, int sellBps, long fallbackMinor, int enchantMajorPerLevel) {
+    public static ShopRates rates(
+            int scale, int buyBps, int sellBps, long fallbackMinor, int enchantBase, int enchantCapMajor) {
         if (scale < 0 || scale > 9) {
             return null;
         }
@@ -19,19 +21,22 @@ public final class MinionPriceMath {
                 Math.max(1, buyBps),
                 Math.max(0, sellBps),
                 Math.max(1L, fallbackMinor),
-                Math.max(0, enchantMajorPerLevel));
+                Math.max(0, enchantBase),
+                Math.max(0, enchantCapMajor));
     }
 
     /**
-     * @param oracleMajor null when the oracle has no quote; the shop fallback minor is used instead
+     * @param oracleMajor null when the oracle has no quote; the item is not sold
      * @return 0 when the shop would not pay
      */
-    public static long unitSellMinor(ShopRates rates, Double oracleMajor, int enchantLevels) {
-        long oracleMinor =
-                oracleMajor == null ? rates.fallbackMinor() : majorToMinor(oracleMajor, rates.scale());
+    public static long unitSellMinor(ShopRates rates, Double oracleMajor, int[] enchantLevels) {
+        if (oracleMajor == null || !Double.isFinite(oracleMajor) || oracleMajor <= 0.0d) {
+            return 0L;
+        }
+        long oracleMinor = majorToMinor(oracleMajor, rates.scale());
         long buy = MinionSellSpread.buyMinor(oracleMinor, rates.buyBps());
         long sell = MinionSellSpread.sellMinor(oracleMinor, rates.sellBps(), buy);
-        long bonus = enchantBonusMinor(enchantLevels, rates.enchantMajorPerLevel(), rates.scale());
+        long bonus = enchantBonusMinor(enchantLevels, rates.enchantBase(), rates.enchantCapMajor(), rates.scale());
         try {
             long each = Math.addExact(Math.max(0L, sell), Math.max(0L, bonus));
             return each < 1L ? 0L : each;
@@ -40,12 +45,37 @@ public final class MinionPriceMath {
         }
     }
 
-    public static long enchantBonusMinor(int totalLevels, int majorPerLevel, int scale) {
-        if (totalLevels <= 0 || majorPerLevel <= 0 || scale < 0) {
+    /** Same formula as the server shop: round(base * sqrt(level)) per enchantment, then the cap. */
+    public static long enchantBonusMinor(int[] levels, int baseMajor, int capMajor, int scale) {
+        if (levels == null || baseMajor <= 0 || scale < 0) {
             return 0L;
         }
-        long major = Math.multiplyExact((long) totalLevels, (long) majorPerLevel);
+        long major = 0L;
+        for (int level : levels) {
+            if (level <= 0) {
+                continue;
+            }
+            major = Math.addExact(major, Math.round(baseMajor * Math.sqrt(level)));
+        }
+        if (capMajor >= 0 && major > capMajor) {
+            major = capMajor;
+        }
+        if (major <= 0L) {
+            return 0L;
+        }
         return Math.multiplyExact(major, pow10(scale));
+    }
+
+    /** {@code capCoins <= 0} means no daily cap. */
+    public static long roomMinor(long capCoins, int scale, long spent, long reserved) {
+        if (capCoins <= 0L) {
+            return Long.MAX_VALUE;
+        }
+        long cap = capMinor(capCoins, scale);
+        long used = Math.max(0L, spent);
+        long hold = Math.max(0L, reserved);
+        long room = cap - used - hold;
+        return room < 1L ? 0L : room;
     }
 
     /** Daily cap in minor units. {@code coins} is ふぐコイン (major). */

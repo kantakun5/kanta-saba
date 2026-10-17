@@ -16,8 +16,14 @@ class AffixEffectsTest {
         assertEquals("affix_attack", attack.key());
         assertEquals("multiply_scalar_1", attack.operation());
         assertEquals("mainhand", attack.slotGroup());
+        assertEquals(attack, AffixEffects.binding(AffixKind.ATTACK, GearKind.BOW));
+        assertEquals(attack, AffixEffects.binding(AffixKind.ATTACK, GearKind.CROSSBOW));
         assertEquals(0.02, AffixEffects.scalar(2), 1.0e-9);
         assertEquals(0.08, AffixEffects.scalar(8), 1.0e-9);
+        assertEquals(2.16, AffixEffects.scaledProjectileDamage(2.0, 8), 1.0e-9);
+        assertEquals(2.06, AffixEffects.scaledProjectileDamage(2.0, 3), 1.0e-9);
+        assertEquals(2.0, AffixEffects.scaledProjectileDamage(2.0, 0), 1.0e-9);
+        assertEquals(0.0, AffixEffects.scaledProjectileDamage(0.0, 8), 1.0e-9);
 
         AffixEffects.AttributeBinding mining = AffixEffects.binding(AffixKind.MINING, GearKind.PICKAXE);
         assertEquals("block_break_speed", mining.attribute());
@@ -35,7 +41,8 @@ class AffixEffectsTest {
         AffixEffects.AttributeBinding feet = AffixEffects.binding(AffixKind.MOVE, GearKind.BOOTS);
         assertEquals("affix_move_feet", feet.key());
         assertEquals("feet", feet.slotGroup());
-        assertEquals(0.01, AffixEffects.scalar(1), 1.0e-9);
+        assertEquals(0.02, AffixEffects.scalar(2), 1.0e-9);
+        assertEquals(0.10, AffixEffects.scalar(10), 1.0e-9);
 
         assertNull(AffixEffects.binding(AffixKind.DURABILITY, GearKind.SWORD));
         assertNull(AffixEffects.binding(AffixKind.FALL, GearKind.BOOTS));

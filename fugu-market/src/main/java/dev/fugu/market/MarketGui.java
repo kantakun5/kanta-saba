@@ -16,10 +16,12 @@ import org.bukkit.inventory.meta.ItemMeta;
 public final class MarketGui {
     static final int[] LIST_SLOTS = {10, 11, 12, 13, 14, 19, 20, 21, 22, 23};
     static final int DETAIL_ICON = 4;
+    static final int BUY_CUSTOM = 10;
     static final int BUY_100 = 11;
     static final int BUY_1000 = 12;
     static final int SELL_100 = 14;
     static final int SELL_1000 = 15;
+    static final int SELL_CUSTOM = 16;
     static final int BACK = 18;
     static final int CONFIRM_INFO = 11;
     static final int CONFIRM_YES = 13;
@@ -36,13 +38,14 @@ public final class MarketGui {
         Inventory inventory = Bukkit.createInventory(holder, 54, title(MarketTexts.listTitle()));
         holder.inventory = inventory;
         fillFrame(inventory, 54);
-        inventory.setItem(4, item(Material.BOOK, MarketTexts.listHint(), List.of(MarketTexts.help3())));
+        long cap = profitCap(player);
+        inventory.setItem(4, item(Material.BOOK, MarketTexts.listHint(), List.of(MarketTexts.help3(), MarketTexts.profitCapStatus(cap))));
         int i = 0;
         for (MarketCatalog.Def def : MarketCatalog.ALL) {
             if (i >= LIST_SLOTS.length) {
                 break;
             }
-            inventory.setItem(LIST_SLOTS[i], instrumentIcon(player, def));
+            inventory.setItem(LIST_SLOTS[i], instrumentIcon(player, def, cap));
             i++;
         }
         player.openInventory(inventory);
@@ -60,11 +63,14 @@ public final class MarketGui {
         Inventory inventory = Bukkit.createInventory(holder, 27, title(def.name()));
         holder.inventory = inventory;
         fillFrame(inventory, 27);
-        inventory.setItem(DETAIL_ICON, instrumentIcon(player, def));
+        long cap = profitCap(player);
+        inventory.setItem(DETAIL_ICON, instrumentIcon(player, def, cap));
+        inventory.setItem(BUY_CUSTOM, item(Material.OAK_SIGN, MarketTexts.buyCustom(), List.of("チャットに整数", "cancel で戻る")));
         inventory.setItem(BUY_100, item(Material.LIME_DYE, MarketTexts.buy(10_000L), List.of()));
         inventory.setItem(BUY_1000, item(Material.LIME_DYE, MarketTexts.buy(100_000L), List.of()));
         inventory.setItem(SELL_100, item(Material.RED_DYE, MarketTexts.sell(10_000L), List.of()));
         inventory.setItem(SELL_1000, item(Material.RED_DYE, MarketTexts.sell(100_000L), List.of()));
+        inventory.setItem(SELL_CUSTOM, item(Material.OAK_SIGN, MarketTexts.sellCustom(), List.of("チャットに整数", "cancel で戻る")));
         inventory.setItem(BACK, item(Material.ARROW, MarketTexts.back(), List.of()));
         player.openInventory(inventory);
     }
@@ -98,12 +104,14 @@ public final class MarketGui {
         fillFrame(inventory, 27);
         String action =
                 side == MarketBook.Side.BUY ? MarketTexts.confirmBuy(amountMinor) : MarketTexts.confirmSell(amountMinor);
-        inventory.setItem(
-                CONFIRM_INFO,
-                item(
-                        Material.PAPER,
-                        action,
-                        List.of(MarketTexts.playPrice(MarketMath.unitMinor(broker.rules().baseUnitMinor(), inst.index)), MarketTexts.feeLine(fee))));
+        List<String> lore = new ArrayList<>();
+        lore.add(MarketTexts.playPrice(MarketMath.unitMinor(broker.rules().baseUnitMinor(), inst.index)));
+        lore.add(MarketTexts.feeLine(fee));
+        lore.add(MarketTexts.feeDestination());
+        if (side == MarketBook.Side.SELL) {
+            lore.add(MarketTexts.profitCapStatus(profitCap(player)));
+        }
+        inventory.setItem(CONFIRM_INFO, item(Material.PAPER, action, lore));
         inventory.setItem(CONFIRM_YES, item(Material.LIME_WOOL, MarketTexts.confirmYes(), List.of()));
         inventory.setItem(CONFIRM_NO, item(Material.RED_WOOL, MarketTexts.confirmNo(), List.of()));
         player.openInventory(inventory);
@@ -122,7 +130,11 @@ public final class MarketGui {
         }
     }
 
-    private ItemStack instrumentIcon(Player player, MarketCatalog.Def def) {
+    private long profitCap(Player player) {
+        return broker.profitCapMinor(player.getUniqueId(), System.currentTimeMillis());
+    }
+
+    private ItemStack instrumentIcon(Player player, MarketCatalog.Def def, long profitCapMinor) {
         MarketBook.Inst inst = broker.book().instrument(def.id());
         List<String> lore = new ArrayList<>();
         long unit = inst == null ? 0L : MarketMath.unitMinor(broker.rules().baseUnitMinor(), inst.index);
@@ -143,12 +155,15 @@ public final class MarketGui {
             MarketBook.Refuse gate = broker.book().tradable(inst, System.currentTimeMillis(), broker.rules());
             if (gate == MarketBook.Refuse.STALE) {
                 lore.add(MarketTexts.waiting());
+            } else if (gate == MarketBook.Refuse.BAND) {
+                lore.add(MarketTexts.bandHalt(inst.bandHaltUntilMs));
             } else if (gate == MarketBook.Refuse.HALTED) {
                 lore.add(MarketTexts.halted());
             }
         } else {
             lore.add(MarketTexts.waiting());
         }
+        lore.add(MarketTexts.profitCapStatus(profitCapMinor));
         lore.add(MarketTexts.position(broker.book().positionCost(player.getUniqueId(), def.id())));
         lore.add(MarketTexts.listHint());
         return item(icon(def.id()), def.name(), lore);

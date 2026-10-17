@@ -33,7 +33,7 @@ enum AffixKind {
             return false;
         }
         if (gear == GearKind.BOW || gear == GearKind.CROSSBOW) {
-            return this == DURABILITY;
+            return this == ATTACK || this == DURABILITY;
         }
         return switch (this) {
             case ATTACK -> gear == GearKind.SWORD || gear == GearKind.AXE || gear == GearKind.MACE || gear == GearKind.SPEAR;

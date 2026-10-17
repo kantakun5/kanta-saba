@@ -1,17 +1,59 @@
 package dev.fugu.gacha;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
 class SlotStakeOddsTest {
     @Test
-    void everyBandKeepsRtp() {
-        for (long stake : SlotStakeOdds.STAKE_MINOR) {
-            double rtp = SlotStakeOdds.rtpNumerator(stake) * 100.0 / SlotMath.DENOMINATOR;
-            assertEquals(98.70, rtp, 0.001, "stake=" + stake);
+    void everyBandCashReturnIsNinetyEightPercent() {
+        long[] stakes = {1L, 100L, 1_000L, 10_000L, 50_000L, 100_000L, 900_000L, 1_000_000L};
+        for (long stake : stakes) {
+            double rtp = cashReturn(stake);
+            assertTrue(rtp >= 0.975 && rtp <= 0.985, "stake=" + stake + " rtp=" + rtp);
+            assertEquals(0.98, rtp, 1.0e-12, "stake=" + stake);
         }
+    }
+
+    @Test
+    void winPaysMultiplierInclusiveOfStake() {
+        assertEquals(2, SlotMath.Symbol.APPLE.profitMultiplier());
+        assertEquals(4, SlotMath.Symbol.EMERALD.profitMultiplier());
+        assertEquals(8, SlotMath.Symbol.BELL.profitMultiplier());
+        assertEquals(10, SlotMath.Symbol.FIREWORK.profitMultiplier());
+        assertEquals(12, SlotMath.Symbol.DIAMOND.profitMultiplier());
+        assertEquals(20, SlotMath.Symbol.GOLD.profitMultiplier());
+        assertEquals(50, SlotMath.Symbol.TOTEM.profitMultiplier());
+        long stake = 10_000L;
+        for (SlotMath.Symbol symbol : SlotMath.Symbol.values()) {
+            long mult = symbol.profitMultiplier();
+            long payout = SlotMath.cashPayoutMinor(mult, stake);
+            long extra = SlotMath.winProfitTransferMinor(mult, stake);
+            assertEquals(mult * stake, payout, symbol.name());
+            assertEquals(payout, stake + extra, symbol.name());
+            assertTrue(stake + mult * stake > payout, symbol.name());
+        }
+        assertEquals(0L, SlotMath.cashPayoutMinor(0L, stake));
+        assertEquals(0L, SlotMath.winProfitTransferMinor(0L, stake));
+    }
+
+    /** Exact table expectation: lose pays 0, a win pays multiplier × stake. */
+    private static double cashReturn(long stake) {
+        int[] wins = SlotStakeOdds.winWeights(stake);
+        SlotMath.Symbol[] symbols = SlotMath.Symbol.values();
+        long returned = 0L;
+        int weight = 0;
+        for (int i = 0; i < symbols.length; i++) {
+            returned += (long) wins[i] * SlotMath.cashPayoutMinor(symbols[i].profitMultiplier(), stake);
+            weight += wins[i];
+        }
+        int lose = SlotStakeOdds.loseWeight(stake);
+        returned += (long) lose * SlotMath.cashPayoutMinor(0L, stake);
+        weight += lose;
+        assertEquals(SlotMath.DENOMINATOR, weight, "stake=" + stake);
+        return returned / ((double) stake * SlotMath.DENOMINATOR);
     }
 
     @Test
@@ -65,6 +107,9 @@ class SlotStakeOddsTest {
         assertTrue(joined.contains("低額ほど小当たり"));
         assertTrue(joined.contains("トーテム"));
         assertTrue(joined.contains("宝箱"));
+        assertTrue(joined.contains("98.00"));
+        assertTrue(joined.contains("賭け金込み"));
+        assertFalse(joined.contains("賭け金+"));
     }
 
     private static int sum(int[] weights) {

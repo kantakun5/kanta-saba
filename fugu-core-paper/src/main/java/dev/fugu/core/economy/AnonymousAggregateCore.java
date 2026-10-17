@@ -28,7 +28,7 @@ public final class AnonymousAggregateCore implements AnonymousAggregateService {
                     "minecraft:iron_ingot",
                     "minecraft:coal",
                     "minecraft:ender_pearl");
-    static final double[] BASKET_SEED = {3.0, 4.0, 10.0, 2.0, 50.0};
+    static final double[] BASKET_SEED = {3.0, 4.0, 10.0, 2.0, 125.0};
 
     private final SingleWriterSqliteEngine engine;
 

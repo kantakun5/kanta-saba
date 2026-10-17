@@ -5,10 +5,12 @@ import dev.fugu.api.economy.AnonymousAggregateSnapshot;
 import dev.fugu.api.economy.PriceOracleService;
 import dev.fugu.proposal.ProposalDocument;
 import dev.fugu.proposal.ProposalVerifier;
+import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
@@ -25,6 +27,9 @@ public final class FuguAiCommand implements CommandExecutor, TabCompleter {
     private final FuguProposalBridgePlugin plugin;
     private final WorkerClient worker;
     private final ProposalInbox inbox;
+    private final Object autoLock = new Object();
+    private long lastAutoMillis;
+    private boolean autoBusy;
 
     public FuguAiCommand(FuguProposalBridgePlugin plugin, WorkerClient worker, ProposalInbox inbox) {
         this.plugin = plugin;
@@ -183,8 +188,22 @@ public final class FuguAiCommand implements CommandExecutor, TabCompleter {
         runPullAsync(sender);
     }
 
-    /** Background D-047 loop: snapshot → worker → verify → auto-apply (no dual approve). */
+    /** Startup and the long safety-net pass: the whole catalog. */
     void scheduledPullAndAutoApply() {
+        runAuto(true);
+    }
+
+    /** Debounced pass for items traded since the last evaluation. */
+    void scheduledDirty() {
+        runAuto(false);
+    }
+
+    /**
+     * Background loop: snapshot → worker → verify → auto-apply. Full passes run at startup and on
+     * the safety-net interval. Dirty passes run after trades, at least {@link JevCadence#MIN_GAP_MILLIS}
+     * apart, and only for items whose 24h cooldown has elapsed. A table reset pauses both.
+     */
+    private void runAuto(boolean full) {
         if (!plugin.getConfig().getBoolean("auto-apply-within-guardrail", true)) {
             plugin.getLogger().info("schedule skip: auto-apply disabled");
             return;
@@ -194,19 +213,46 @@ public final class FuguAiCommand implements CommandExecutor, TabCompleter {
             plugin.getLogger().warning("schedule skip: AnonymousAggregateService missing");
             return;
         }
+        PriceOracleService oracle = Bukkit.getServicesManager().load(PriceOracleService.class);
+        long nowSec = Instant.now().getEpochSecond();
+        long pausedUntil = oracle == null ? 0L : oracle.jevPausedUntilEpochSec();
+        if (JevCadence.paused(nowSec, pausedUntil)) {
+            plugin.getLogger().info("schedule skip: jev paused until " + pausedUntil);
+            return;
+        }
+        final List<String> only;
+        if (!full) {
+            if (oracle == null) {
+                return;
+            }
+            List<String> ready = oracle.readyDirtyTargets(nowSec);
+            if (ready.isEmpty()) {
+                return;
+            }
+            only = ready;
+        } else {
+            only = null;
+        }
+        long gap = Math.max(0L, plugin.getConfig().getLong("jev-min-gap-millis", JevCadence.MIN_GAP_MILLIS));
+        synchronized (autoLock) {
+            long nowMs = System.currentTimeMillis();
+            if (autoBusy || !JevCadence.gapOpen(nowMs, lastAutoMillis, gap)) {
+                return;
+            }
+            autoBusy = true;
+            lastAutoMillis = nowMs;
+        }
         try {
             boolean up = worker.healthAsync().orTimeout(3, TimeUnit.SECONDS).join().isPresent();
             if (!up) {
                 plugin.getLogger().warning("schedule skip: worker DOWN");
                 return;
             }
-        } catch (Exception ex) {
-            plugin.getLogger().warning("schedule skip: worker health " + ex.getMessage());
-            return;
-        }
-        try {
             AnonymousAggregateSnapshot snap = svc.get().snapshot(deploymentId());
             String aggJson = snap.toJson();
+            if (only != null) {
+                aggJson = CatalogSlice.retain(aggJson, Set.copyOf(only));
+            }
             Optional<String> json =
                     worker.proposeAsync(aggJson)
                             .orTimeout(
@@ -219,18 +265,33 @@ public final class FuguAiCommand implements CommandExecutor, TabCompleter {
             Bukkit.getScheduler()
                     .runTask(
                             plugin,
-                            () -> ingestScheduled(json.get()));
+                            () -> {
+                                boolean applied = ingestScheduled(json.get());
+                                if (!applied || oracle == null) {
+                                    return;
+                                }
+                                if (full) {
+                                    oracle.clearAllDirty();
+                                } else {
+                                    oracle.clearDirtyTargets(only);
+                                }
+                            });
         } catch (Exception ex) {
             plugin.getLogger().warning("schedule pull failed: " + ex.getMessage());
+        } finally {
+            synchronized (autoLock) {
+                autoBusy = false;
+            }
         }
     }
 
-    private void ingestScheduled(String proposalJson) {
+    /** @return true when the proposal was accepted and applied */
+    private boolean ingestScheduled(String proposalJson) {
         ProposalDocument doc = ProposalDocument.parseJson(proposalJson);
         ProposalVerifier.Result v = verifier().verify(doc);
         if (!v.ok()) {
             plugin.getLogger().warning("schedule REJECT " + v.code() + " " + v.detail());
-            return;
+            return false;
         }
         inbox.putPending(doc.proposalId(), proposalJson);
         PriceOracleService.ApplyResult applied = OracleApplier.apply(doc, "auto:scheduler");
@@ -242,6 +303,7 @@ public final class FuguAiCommand implements CommandExecutor, TabCompleter {
                                     + doc.proposalId()
                                     + " "
                                     + OracleApplier.humanizeDetail(applied.detail()));
+            return true;
         } else {
             inbox.markApplyFailed(doc.proposalId(), applied.code() + " " + applied.detail());
             plugin.getLogger()
@@ -250,6 +312,7 @@ public final class FuguAiCommand implements CommandExecutor, TabCompleter {
                                     + applied.code()
                                     + " "
                                     + applied.detail());
+            return false;
         }
     }
 

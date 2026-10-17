@@ -9,6 +9,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
+import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCreativeEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
@@ -93,6 +94,16 @@ final class SoundboardListener implements Listener {
                 || event.getClickedInventory() != event.getView().getTopInventory()) {
             return;
         }
+        String target = runtime.gui.volumeTarget(event.getCurrentItem());
+        if (target != null) {
+            ClickType click = event.getClick();
+            if (click == ClickType.LEFT || click == ClickType.SHIFT_LEFT) {
+                changeVolume(player, runtime, holder, target, PlayerVolumes.GUI_STEP);
+            } else if (click == ClickType.RIGHT || click == ClickType.SHIFT_RIGHT) {
+                changeVolume(player, runtime, holder, target, -PlayerVolumes.GUI_STEP);
+            }
+            return;
+        }
         String key = runtime.gui.soundKey(event.getCurrentItem());
         if (key == null || !runtime.known(key)) {
             return;
@@ -143,7 +154,38 @@ final class SoundboardListener implements Listener {
         }
         putHand(player, horn, stack);
         player.sendMessage(SoundboardMessages.success(SoundboardTexts.assigned(SoundboardTexts.displayName(key))));
-        runtime.gui.refresh(player, runtime.sounds, key);
+        runtime.gui.refresh(
+                player,
+                runtime.sounds,
+                key,
+                runtime.horns.volumeSelf(player),
+                runtime.horns.volumeOthers(player));
+    }
+
+    private void changeVolume(
+            Player player, SoundboardRuntime runtime, SoundboardGui.Holder holder, String target, int delta) {
+        int min = runtime.settings.minVolume;
+        int max = runtime.settings.maxVolume;
+        boolean self = "self".equals(target);
+        int current = self ? runtime.horns.volumeSelf(player) : runtime.horns.volumeOthers(player);
+        int next = PlayerVolumes.step(current, delta, min, max);
+        if (self) {
+            runtime.horns.setSelf(player, next);
+            player.sendMessage(SoundboardMessages.success(
+                    next == 0 ? SoundboardTexts.volumeMutedSelf() : SoundboardTexts.volumeSetSelf(next)));
+        } else {
+            runtime.horns.setOthers(player, next);
+            player.sendMessage(SoundboardMessages.success(
+                    next == 0 ? SoundboardTexts.volumeMutedOthers() : SoundboardTexts.volumeSetOthers(next)));
+        }
+        ItemStack stack = handItem(player, holder.horn());
+        String currentKey = stack.getType() == Material.GOAT_HORN ? runtime.horns.readSound(stack) : null;
+        runtime.gui.refresh(
+                player,
+                runtime.sounds,
+                currentKey,
+                runtime.horns.volumeSelf(player),
+                runtime.horns.volumeOthers(player));
     }
 
     private static ItemStack handItem(Player player, EquipmentSlot hand) {

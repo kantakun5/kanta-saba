@@ -566,6 +566,26 @@ public final class SlotMath {
         return best;
     }
 
+    /**
+     * Minor returned to the player. A win pays {@code profitMultiplier × stake} and that figure
+     * already includes the stake. A loss pays 0.
+     */
+    public static long cashPayoutMinor(long profitMultiplier, long stakeMinor) {
+        if (profitMultiplier <= 0L || stakeMinor <= 0L) {
+            return 0L;
+        }
+        return profitMultiplier * stakeMinor;
+    }
+
+    /** Extra transfer after the held stake is released, so the stake is not paid twice. */
+    public static long winProfitTransferMinor(long profitMultiplier, long stakeMinor) {
+        long payout = cashPayoutMinor(profitMultiplier, stakeMinor);
+        if (payout <= stakeMinor) {
+            return 0L;
+        }
+        return payout - stakeMinor;
+    }
+
     public static long rtpNumerator() {
         return SlotStakeOdds.rtpNumerator(SlotStakeOdds.REFERENCE_STAKE_MINOR);
     }

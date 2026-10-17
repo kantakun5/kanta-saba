@@ -92,17 +92,22 @@ const REPEAT_GAP_MS = 180;
 const REPEAT_SAFE_MS = 700;
 
 const ASSIGNED = "角笛に ネコ を割り当てました";
-const VOLUME_MUTED = "音量を 0 にしました。ほかの人の角笛は聞こえません";
-const VOLUME_50 = "音量を 50 にしました";
-const VOLUME_100 = "音量を 100 にしました";
+const VOLUME_MUTED = "みんなの音を 0 にしました。ほかの人の角笛は聞こえません";
+const VOLUME_50 = "みんなの音を 50 にしました";
+const VOLUME_100 = "みんなの音を 100 にしました";
 const HELP_LINES = [
   { text: "サウンドボード", color: "yellow" },
   { text: "/soundboard  ヤギの角笛を手に持って使うと、音を選んで割り当てられます", color: "white" },
-  { text: "/soundboard volume  いまの音量を表示します", color: "white" },
+  { text: "/soundboard volume  自分の音とみんなの音を表示します", color: "white" },
   {
-    text: "/soundboard volume <0〜100>  ほかの人の角笛の音量を自分用に変えます（0 で聞こえない）",
+    text: "/soundboard volume self <0〜100>  自分の音を変えます（0 で自分の角笛は聞こえない）",
     color: "white",
   },
+  {
+    text: "/soundboard volume others <0〜100>  みんなの音を変えます（0 でほかの人の角笛は聞こえない）",
+    color: "white",
+  },
+  { text: "/soundboard volume <0〜100>  みんなの音を変えます（0 で聞こえない）", color: "white" },
 ];
 
 const HORN_SPECS = [
@@ -1764,7 +1769,7 @@ export async function run(ctx) {
             `help missing ${missing.join(" || ")}; saw=${watch.rows.map((row) => row.text).join(" | ") || "(none)"}`
           );
         }
-        return "4 help lines, title yellow, body white";
+        return `${HELP_LINES.length} help lines, title yellow, body white`;
       },
       20_000
     );

@@ -1,6 +1,8 @@
 package dev.fugu.proposal.bridge;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
@@ -9,7 +11,7 @@ public final class FuguProposalBridgePlugin extends JavaPlugin {
     private WorkerClient worker;
     private ProposalInbox inbox;
     private FuguAiCommand command;
-    private BukkitTask scheduleTask;
+    private final List<BukkitTask> scheduleTasks = new ArrayList<>();
 
     @Override
     public void onEnable() {
@@ -38,10 +40,10 @@ public final class FuguProposalBridgePlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
-        if (scheduleTask != null) {
-            scheduleTask.cancel();
-            scheduleTask = null;
+        for (BukkitTask task : scheduleTasks) {
+            task.cancel();
         }
+        scheduleTasks.clear();
     }
 
     /** Early-game window: 15-min cadence until bootstrap-until (default 2026-08-12 02:00 JST). */
@@ -87,20 +89,31 @@ public final class FuguProposalBridgePlugin extends JavaPlugin {
         }
         long initialDelay =
                 Math.max(20L * 30L, getConfig().getLong("schedule-initial-delay-ticks", 20L * 60L));
-        scheduleTask =
+        long poll = Math.max(20L * 30L, getConfig().getLong("jev-poll-ticks", 1_200L));
+        scheduleTasks.add(
+                Bukkit.getScheduler()
+                        .runTaskLaterAsynchronously(
+                                this, () -> command.scheduledPullAndAutoApply(), initialDelay));
+        scheduleTasks.add(
+                Bukkit.getScheduler()
+                        .runTaskTimerAsynchronously(
+                                this, () -> command.scheduledDirty(), initialDelay + poll, poll));
+        scheduleTasks.add(
                 Bukkit.getScheduler()
                         .runTaskTimerAsynchronously(
                                 this,
                                 () -> command.scheduledPullAndAutoApply(),
-                                initialDelay,
-                                interval);
+                                initialDelay + interval,
+                                interval));
         getLogger()
                 .info(
                         "oracle schedule started delayTicks="
                                 + initialDelay
-                                + " intervalTicks="
+                                + " pollTicks="
+                                + poll
+                                + " safetyTicks="
                                 + interval
-                                + (bootstrapActive() ? " (bootstrap 15m)" : " (steady)"));
+                                + (bootstrapActive() ? " (bootstrap safety)" : " (24h safety net)"));
     }
 
     public WorkerClient worker() {

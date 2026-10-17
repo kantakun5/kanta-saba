@@ -11,7 +11,9 @@ flush-interval-ticks: 1
 reconcile-delay-ticks: 5
 # Jobs daily progressive tax (D-050). Boundaries are fugu-coin major.
 # Rates and the treasury share are basis points (5% = 500, 50% = 5000). No decimals.
-# 0 through 500 is 0%, above 500 through 2000 is 5%, above 2000 is 10%.
+# 0 through 2000 is 0%, above 2000 through 6000 is 5%,
+# above 6000 through 12000 is 10%, above 12000 is 20%.
+# A coin exactly on a boundary stays in the lower rate.
 # Tax is FLOOR(slice * rate / 10000) in minor units. Treasury is floor(tax * share / 10000);
 # the odd minor is burned. The last bracket is open-ended (omit up-to-major).
 tax:
@@ -19,8 +21,10 @@ tax:
   treasury-share-bps: 5000
   treasury-player-uuid: "00000000-0000-0000-0000-000000000001"
   brackets:
-    - up-to-major: 500
-      rate-bps: 0
     - up-to-major: 2000
+      rate-bps: 0
+    - up-to-major: 6000
       rate-bps: 500
-    - rate-bps: 1000
+    - up-to-major: 12000
+      rate-bps: 1000
+    - rate-bps: 2000

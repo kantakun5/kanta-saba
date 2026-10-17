@@ -5,6 +5,8 @@ public interface ItemTradeLogService {
     String SERVER_SHOP = "server_shop";
     String SIGN_SHOP = "sign_shop";
     String VILLAGER = "villager";
+    /** Minion chest autosell. Counted like the other channels. */
+    String MINION = "minion";
     String BUY = "buy";
     String SELL = "sell";
 

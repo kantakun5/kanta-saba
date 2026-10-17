@@ -11,9 +11,13 @@ public final class FuguPotionsPlugin extends JavaPlugin {
     @Override
     public void onEnable() {
         saveDefaultConfig();
-        PotionItems items = new PotionItems(this);
+        PotionTuning tuning = PotionTuningConfig.load(getConfig());
+        if (!tuning.rejected().isEmpty()) {
+            getLogger().warning("potion config reset to default: " + String.join(", ", tuning.rejected()));
+        }
+        PotionItems items = new PotionItems(this, tuning);
         catalog = PotionCatalog.load(this, items);
-        service = new PotionService(this, items);
+        service = new PotionService(this, items, tuning);
         getServer()
                 .getServicesManager()
                 .register(PotionItemService.class, catalog, this, ServicePriority.Normal);

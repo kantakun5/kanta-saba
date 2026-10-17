@@ -1,6 +1,6 @@
 # 何分ごとに、オンのミニオンがリンクしたチェストを売る
 interval-minutes: 10
-# 1人あたりの1日の上限（ふぐコイン）。店に売却の日次上限は無い。区切りは東京 02:00
-daily-cap-coins: 5000
+# 1人あたりの1日の上限（ふぐコイン）。0 は上限なし。上限があるときの区切りは東京 02:00
+daily-cap-coins: 0
 # 店の config に currency-id が無いときだけ使う
 currency-id: fugu_coin

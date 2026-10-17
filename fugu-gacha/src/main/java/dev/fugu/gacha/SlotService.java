@@ -23,7 +23,8 @@ import org.bukkit.plugin.RegisteredServiceProvider;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
- * House slot (D-041 thin): hold stake → item reels → capture or release+profit. Tickets are extras.
+ * House slot (D-041 thin): hold stake → item reels → capture, or release plus (multiplier − 1).
+ * The shown multiplier already includes the stake. Tickets are extras.
  * Not a full casino_wager_status FSM.
  */
 public final class SlotService {
@@ -31,15 +32,18 @@ public final class SlotService {
     private final JavaPlugin plugin;
     private final SlotReelGui reelGui;
     private final GachaPullService pullService;
+    private final CasinoWagerGate dailyWagers;
     private final CurrencyId currencyId;
     private final UUID treasury;
     private final int scale;
     private final Map<UUID, PendingSpin> pendingByPlayer = new ConcurrentHashMap<>();
 
-    public SlotService(JavaPlugin plugin, SlotReelGui reelGui, GachaPullService pullService) {
+    public SlotService(
+            JavaPlugin plugin, SlotReelGui reelGui, GachaPullService pullService, CasinoWagerGate dailyWagers) {
         this.plugin = plugin;
         this.reelGui = reelGui;
         this.pullService = pullService;
+        this.dailyWagers = dailyWagers;
         this.currencyId = new CurrencyId(plugin.getConfig().getString("currency-id", "fugu_coin"));
         this.treasury =
                 UUID.fromString(
@@ -162,6 +166,12 @@ public final class SlotService {
             onFail.run();
             return;
         }
+        CasinoWagerGate.Attempt wager = dailyWagers.begin(player.getUniqueId(), stakeMinor);
+        if (!wager.accepted()) {
+            player.sendMessage(wager.message());
+            onFail.run();
+            return;
+        }
 
         String idem = "slot-" + player.getUniqueId() + "-" + System.currentTimeMillis();
         player.sendMessage(
@@ -190,7 +200,8 @@ public final class SlotService {
                                                                 err,
                                                                 show,
                                                                 onFail,
-                                                                skipSettleFx)));
+                                                                skipSettleFx,
+                                                                wager)));
     }
 
     private void afterHold(
@@ -201,21 +212,25 @@ public final class SlotService {
             Throwable err,
             SpinShow show,
             Runnable onFail,
-            boolean skipSettleFx) {
+            boolean skipSettleFx,
+            CasinoWagerGate.Attempt wager) {
         if (err != null
                 || hold == null
                 || hold.errorCode() != FuguErrorCode.OK
                 || hold.operationId().isEmpty()) {
+            dailyWagers.refund(wager);
             player.sendMessage("スロット開始失敗: 残高不足または仮押さえ失敗");
             onFail.run();
             return;
         }
         if (pendingByPlayer.containsKey(player.getUniqueId())) {
             releaseQuiet(eco, hold.operationId().get(), "slot-rel-dup-" + hold.operationId().get().value());
+            dailyWagers.refund(wager);
             player.sendMessage("スロット開始失敗: セッション競合");
             onFail.run();
             return;
         }
+        dailyWagers.attach(wager, hold.operationId().get().value());
 
         SlotMath.SpinResult result = SlotMath.roll(stakeMinor);
         if (SlotLuck.current().active()) {
@@ -267,39 +282,46 @@ public final class SlotService {
         }
         pending.settled = true;
         pendingByPlayer.remove(playerId);
+        dailyWagers.commit(pending.hold.value());
 
         Player player = Bukkit.getPlayer(playerId);
         ActiveEconomy eco = pending.eco;
-        long profitMinor = pending.result.profitMultiplier() * pending.stakeMinor;
-        boolean coinWin = profitMinor > 0L;
+        long payoutMinor =
+                SlotMath.cashPayoutMinor(pending.result.profitMultiplier(), pending.stakeMinor);
+        long extraMinor =
+                SlotMath.winProfitTransferMinor(pending.result.profitMultiplier(), pending.stakeMinor);
+        boolean coinWin = pending.result.coinWin();
 
         CompletableFuture<Void> chain;
         if (coinWin) {
             chain =
                     requireOk(
-                                    eco.currency.releaseHoldAsync(
-                                            new CurrencyService.ReleaseRequest(
-                                                    new IdempotencyKey("slot-rel-" + pending.hold.value()),
-                                                    pending.hold,
-                                                    eco.ctx)),
-                                    "slot-release")
-                            .thenCompose(
-                                    ignored ->
-                                            requireOk(
-                                                    eco.currency.transferAsync(
-                                                            new CurrencyService.TransferRequest(
-                                                                    new IdempotencyKey(
-                                                                            "slot-win-"
-                                                                                    + playerId
-                                                                                    + "-"
-                                                                                    + pending.hold.value()),
-                                                                    new PlayerId(treasury.toString()),
-                                                                    new PlayerId(playerId.toString()),
-                                                                    Money.ofMinor(
-                                                                            currencyId, profitMinor),
-                                                                    eco.ctx,
-                                                                    "slot_win")),
-                                                    "slot-win-transfer"));
+                            eco.currency.releaseHoldAsync(
+                                    new CurrencyService.ReleaseRequest(
+                                            new IdempotencyKey("slot-rel-" + pending.hold.value()),
+                                            pending.hold,
+                                            eco.ctx)),
+                            "slot-release");
+            if (extraMinor > 0L) {
+                long extraPay = extraMinor;
+                chain =
+                        chain.thenCompose(
+                                ignored ->
+                                        requireOk(
+                                                eco.currency.transferAsync(
+                                                        new CurrencyService.TransferRequest(
+                                                                new IdempotencyKey(
+                                                                        "slot-win-"
+                                                                                + playerId
+                                                                                + "-"
+                                                                                + pending.hold.value()),
+                                                                new PlayerId(treasury.toString()),
+                                                                new PlayerId(playerId.toString()),
+                                                                Money.ofMinor(currencyId, extraPay),
+                                                                eco.ctx,
+                                                                "slot_win")),
+                                                "slot-win-transfer"));
+            }
         } else {
             chain =
                     requireOk(
@@ -311,7 +333,7 @@ public final class SlotService {
                             "slot-capture");
         }
 
-        final long profitMsg = profitMinor;
+        final long profitMsg = payoutMinor;
         final long stakeMsg = pending.stakeMinor;
         final SlotMath.SpinResult resultMsg = pending.result;
         final boolean skipFx = pending.skipSettleFx;
@@ -354,10 +376,11 @@ public final class SlotService {
                                                 player.sendMessage(
                                                         "§a当たり! "
                                                                 + resultMsg.displayLine()
-                                                                + "  受け取り +"
-                                                                + BlackjackMath.formatMinor(
-                                                                        profitMsg, scale)
-                                                                + "（賭け金返却済み）");
+                                                                + "  ×"
+                                                                + resultMsg.profitMultiplier()
+                                                                + "  受け取り "
+                                                                + BlackjackMath.formatMinor(profitMsg, scale)
+                                                                + "（賭け金込み）");
                                             } else {
                                                 player.sendMessage(
                                                         "§7はずれ  "
@@ -485,6 +508,7 @@ public final class SlotService {
                                                                                 + player.getUniqueId()
                                                                                 + " amount="
                                                                                 + hold.amount().amountMinor());
+                                                        dailyWagers.voidHold(hold.operationId().value());
                                                         if (player.isOnline()) {
                                                             player.sendMessage(
                                                                     "§eスロットの未精算の賭け金 "

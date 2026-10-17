@@ -1,13 +1,18 @@
 package dev.fugu.core.economy;
 
 import dev.fugu.api.economy.PriceOracleService;
+import dev.fugu.api.economy.PriceOracleService.BasePrice;
+import dev.fugu.api.economy.PriceOracleService.TableReset;
 import dev.fugu.core.db.SingleWriterSqliteEngine;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -22,6 +27,87 @@ public final class PriceOracleCore implements PriceOracleService {
     public static final Instant BOOTSTRAP_UNTIL = Instant.parse("2026-08-11T17:00:00Z");
     public static final long BOOTSTRAP_COOLDOWN_SEC = 900L;
 
+    static final ZoneId TOKYO = ZoneId.of("Asia/Tokyo");
+
+    /**
+     * Approved base prices (major coins). {@code seedOne} inserts missing rows only; stored prices
+     * stay until {@link #resetToTable}.
+     */
+    static final List<BasePrice> BASE_TABLE =
+            List.of(
+                    new BasePrice("minecraft:diamond", 375.0),
+                    new BasePrice("minecraft:iron_ingot", 10.0),
+                    new BasePrice("minecraft:gold_ingot", 25.0),
+                    new BasePrice("minecraft:copper_ingot", 3.0),
+                    new BasePrice("minecraft:coal", 2.0),
+                    new BasePrice("minecraft:charcoal", 2.0),
+                    new BasePrice("minecraft:redstone", 3.0),
+                    new BasePrice("minecraft:lapis_lazuli", 4.0),
+                    new BasePrice("minecraft:emerald", 80.0),
+                    new BasePrice("minecraft:nether_quartz", 6.0),
+                    new BasePrice("minecraft:netherite_scrap", 2500.0),
+                    new BasePrice("minecraft:oak_log", 4.0),
+                    new BasePrice("minecraft:spruce_log", 4.0),
+                    new BasePrice("minecraft:oak_planks", 1.0),
+                    new BasePrice("minecraft:cobblestone", 0.5),
+                    new BasePrice("minecraft:stone", 0.8),
+                    new BasePrice("minecraft:dirt", 0.2),
+                    new BasePrice("minecraft:sand", 0.4),
+                    new BasePrice("minecraft:gravel", 0.4),
+                    new BasePrice("minecraft:glass", 1.2),
+                    new BasePrice("minecraft:netherrack", 0.3),
+                    new BasePrice("minecraft:end_stone", 2.0),
+                    new BasePrice("minecraft:bread", 3.0),
+                    new BasePrice("minecraft:wheat", 1.5),
+                    new BasePrice("minecraft:carrot", 1.2),
+                    new BasePrice("minecraft:potato", 1.2),
+                    new BasePrice("minecraft:sugar_cane", 1.5),
+                    new BasePrice("minecraft:pumpkin", 5.0),
+                    new BasePrice("minecraft:melon_slice", 0.8),
+                    new BasePrice("minecraft:beef", 4.0),
+                    new BasePrice("minecraft:porkchop", 4.0),
+                    new BasePrice("minecraft:chicken", 3.0),
+                    new BasePrice("minecraft:string", 2.5),
+                    new BasePrice("minecraft:leather", 6.0),
+                    new BasePrice("minecraft:bone", 2.0),
+                    new BasePrice("minecraft:gunpowder", 8.0),
+                    new BasePrice("minecraft:rotten_flesh", 0.8),
+                    new BasePrice("minecraft:ender_pearl", 125.0),
+                    new BasePrice("minecraft:blaze_rod", 250.0),
+                    new BasePrice("minecraft:slime_ball", 40.0),
+                    new BasePrice("minecraft:feather", 1.0),
+                    new BasePrice("minecraft:spider_eye", 3.0),
+                    new BasePrice("minecraft:elytra", 15000.0),
+                    new BasePrice("minecraft:netherite_ingot", 10000.0),
+                    new BasePrice("minecraft:mace", 8750.0),
+                    new BasePrice("minecraft:heavy_core", 7500.0),
+                    new BasePrice("minecraft:nether_star", 6250.0),
+                    new BasePrice("minecraft:enchanted_golden_apple", 5000.0),
+                    new BasePrice("minecraft:conduit", 4000.0),
+                    new BasePrice("minecraft:netherite_upgrade_smithing_template", 3125.0),
+                    new BasePrice("minecraft:ancient_debris", 2400.0),
+                    new BasePrice("minecraft:trident", 1875.0),
+                    new BasePrice("minecraft:wither_skeleton_skull", 1750.0),
+                    new BasePrice("minecraft:heart_of_the_sea", 1250.0),
+                    new BasePrice("minecraft:shulker_shell", 1000.0),
+                    new BasePrice("minecraft:totem_of_undying", 625.0),
+                    new BasePrice("minecraft:ghast_tear", 625.0),
+                    new BasePrice("minecraft:echo_shard", 625.0),
+                    new BasePrice("minecraft:sponge", 625.0),
+                    new BasePrice("minecraft:wet_sponge", 625.0),
+                    new BasePrice("minecraft:golden_apple", 250.0),
+                    new BasePrice("minecraft:nautilus_shell", 250.0),
+                    new BasePrice("minecraft:phantom_membrane", 250.0),
+                    new BasePrice("minecraft:ender_eye", 250.0),
+                    new BasePrice("minecraft:breeze_rod", 250.0),
+                    new BasePrice("minecraft:dragon_breath", 125.0),
+                    new BasePrice("minecraft:rabbit_foot", 40.0),
+                    new BasePrice("minecraft:prismarine_crystals", 40.0),
+                    new BasePrice("minecraft:prismarine_shard", 15.0),
+                    new BasePrice("minecraft:honey_bottle", 15.0),
+                    new BasePrice("minecraft:honeycomb", 10.0),
+                    new BasePrice("minecraft:amethyst_shard", 10.0));
+
     private final SingleWriterSqliteEngine engine;
 
     /** Active apply ±% cap (∞ during bootstrap, else 3%). */
@@ -32,6 +118,16 @@ public final class PriceOracleCore implements PriceOracleService {
     /** Active apply cooldown (15m during bootstrap, else 24h). */
     public static long effectiveCooldownSec() {
         return Instant.now().isBefore(BOOTSTRAP_UNTIL) ? BOOTSTRAP_COOLDOWN_SEC : COOLDOWN_SEC;
+    }
+
+    /** Next 02:00 Asia/Tokyo strictly after {@code now}. */
+    public static long nextTokyoBoundaryEpoch(Instant now) {
+        ZonedDateTime zoned = now.atZone(TOKYO);
+        ZonedDateTime boundary = zoned.toLocalDate().atTime(2, 0).atZone(TOKYO);
+        if (!zoned.isBefore(boundary)) {
+            boundary = boundary.plusDays(1);
+        }
+        return boundary.toEpochSecond();
     }
 
     public PriceOracleCore(SingleWriterSqliteEngine engine) {
@@ -47,49 +143,9 @@ public final class PriceOracleCore implements PriceOracleService {
         Connection c = engine.connection();
         long now = System.currentTimeMillis() / 1000L;
         int inserted = 0;
-        // Existing anchors kept (tests + heuristic). Basket D-050 includes ender_pearl.
-        inserted += seedOne(c, "minecraft:diamond", 100.0, now);
-        inserted += seedOne(c, "minecraft:iron_ingot", 10.0, now);
-        inserted += seedOne(c, "minecraft:gold_ingot", 25.0, now);
-        inserted += seedOne(c, "minecraft:copper_ingot", 3.0, now);
-        inserted += seedOne(c, "minecraft:coal", 2.0, now);
-        inserted += seedOne(c, "minecraft:charcoal", 2.0, now);
-        inserted += seedOne(c, "minecraft:redstone", 3.0, now);
-        inserted += seedOne(c, "minecraft:lapis_lazuli", 4.0, now);
-        inserted += seedOne(c, "minecraft:emerald", 80.0, now);
-        inserted += seedOne(c, "minecraft:nether_quartz", 6.0, now);
-        inserted += seedOne(c, "minecraft:netherite_scrap", 400.0, now);
-        inserted += seedOne(c, "minecraft:oak_log", 4.0, now);
-        inserted += seedOne(c, "minecraft:spruce_log", 4.0, now);
-        inserted += seedOne(c, "minecraft:oak_planks", 1.0, now);
-        inserted += seedOne(c, "minecraft:cobblestone", 0.5, now);
-        inserted += seedOne(c, "minecraft:stone", 0.8, now);
-        inserted += seedOne(c, "minecraft:dirt", 0.2, now);
-        inserted += seedOne(c, "minecraft:sand", 0.4, now);
-        inserted += seedOne(c, "minecraft:gravel", 0.4, now);
-        inserted += seedOne(c, "minecraft:glass", 1.2, now);
-        inserted += seedOne(c, "minecraft:netherrack", 0.3, now);
-        inserted += seedOne(c, "minecraft:end_stone", 2.0, now);
-        inserted += seedOne(c, "minecraft:bread", 3.0, now);
-        inserted += seedOne(c, "minecraft:wheat", 1.5, now);
-        inserted += seedOne(c, "minecraft:carrot", 1.2, now);
-        inserted += seedOne(c, "minecraft:potato", 1.2, now);
-        inserted += seedOne(c, "minecraft:sugar_cane", 1.5, now);
-        inserted += seedOne(c, "minecraft:pumpkin", 5.0, now);
-        inserted += seedOne(c, "minecraft:melon_slice", 0.8, now);
-        inserted += seedOne(c, "minecraft:beef", 4.0, now);
-        inserted += seedOne(c, "minecraft:porkchop", 4.0, now);
-        inserted += seedOne(c, "minecraft:chicken", 3.0, now);
-        inserted += seedOne(c, "minecraft:string", 2.5, now);
-        inserted += seedOne(c, "minecraft:leather", 6.0, now);
-        inserted += seedOne(c, "minecraft:bone", 2.0, now);
-        inserted += seedOne(c, "minecraft:gunpowder", 8.0, now);
-        inserted += seedOne(c, "minecraft:rotten_flesh", 0.8, now);
-        inserted += seedOne(c, "minecraft:ender_pearl", 50.0, now);
-        inserted += seedOne(c, "minecraft:blaze_rod", 40.0, now);
-        inserted += seedOne(c, "minecraft:slime_ball", 12.0, now);
-        inserted += seedOne(c, "minecraft:feather", 1.0, now);
-        inserted += seedOne(c, "minecraft:spider_eye", 3.0, now);
+        for (BasePrice row : BASE_TABLE) {
+            inserted += seedOne(c, row.targetId(), row.price(), now);
+        }
         return inserted;
     }
 
@@ -270,5 +326,194 @@ public final class PriceOracleCore implements PriceOracleService {
             log.executeUpdate();
         }
         return ApplyResult.ok(maxVersion, detail.toString());
+    }
+
+    @Override
+    public List<BasePrice> baseTable() {
+        return BASE_TABLE;
+    }
+
+    @Override
+    public TableReset resetToTable(String targetId) {
+        return engine.submitAndJoin(() -> resetToTableLocked(targetId));
+    }
+
+    @Override
+    public long jevPausedUntilEpochSec() {
+        return engine.submitAndJoin(this::pausedUntilLocked);
+    }
+
+    @Override
+    public List<String> readyDirtyTargets(long nowEpochSec) {
+        return engine.submitAndJoin(() -> readyDirtyLocked(nowEpochSec));
+    }
+
+    @Override
+    public void clearDirtyTargets(List<String> targetIds) {
+        if (targetIds == null || targetIds.isEmpty()) {
+            return;
+        }
+        engine.submitAndJoin(
+                () -> {
+                    clearDirtyLocked(targetIds);
+                    return null;
+                });
+    }
+
+    @Override
+    public void clearAllDirty() {
+        engine.submitAndJoin(
+                () -> {
+                    try (PreparedStatement ps =
+                            engine.connection().prepareStatement("DELETE FROM price_oracle_dirty")) {
+                        ps.executeUpdate();
+                    }
+                    return null;
+                });
+    }
+
+    private TableReset resetToTableLocked(String targetId) throws Exception {
+        String normalized = normalizeTarget(targetId);
+        List<BasePrice> rows = new ArrayList<>();
+        if (normalized == null) {
+            rows.addAll(BASE_TABLE);
+        } else {
+            for (BasePrice row : BASE_TABLE) {
+                if (row.targetId().equals(normalized)) {
+                    rows.add(row);
+                    break;
+                }
+            }
+        }
+        if (rows.isEmpty()) {
+            return new TableReset(0, 0L);
+        }
+        Connection c = engine.connection();
+        long now = System.currentTimeMillis() / 1000L;
+        int written = 0;
+        StringBuilder detail = new StringBuilder();
+        for (BasePrice row : rows) {
+            upsertTablePrice(c, row);
+            written++;
+            if (detail.length() > 0) {
+                detail.append(';');
+            }
+            detail.append(row.targetId()).append("->").append(row.price());
+        }
+        long until = nextTokyoBoundaryEpoch(Instant.ofEpochSecond(now));
+        try (PreparedStatement ps =
+                c.prepareStatement(
+                        """
+                        UPDATE price_oracle_control
+                        SET jev_paused_until_epoch_sec = ?
+                        WHERE id = 1
+                        """)) {
+            ps.setLong(1, until);
+            if (ps.executeUpdate() != 1) {
+                throw new IllegalStateException("price_oracle_control");
+            }
+        }
+        try (PreparedStatement log =
+                c.prepareStatement(
+                        """
+                        INSERT INTO price_oracle_apply_log(
+                          apply_id, proposal_id, deployment_id, applied_epoch_sec, detail_json)
+                        VALUES (?, 'admin-reset', '', ?, ?)
+                        """)) {
+            log.setString(1, UUID.randomUUID().toString());
+            log.setLong(2, now);
+            log.setString(3, "{\"reset\":\"" + detail.toString().replace("\"", "'") + "\"}");
+            log.executeUpdate();
+        }
+        return new TableReset(written, until);
+    }
+
+    private static int upsertTablePrice(Connection c, BasePrice row) throws Exception {
+        try (PreparedStatement ps =
+                c.prepareStatement(
+                        """
+                        INSERT INTO price_oracle_catalog(
+                          target_id, price, version, updated_epoch_sec, last_proposal_id, updated_by)
+                        VALUES (?, ?, 0, ?, 'admin-reset', 'admin-reset')
+                        ON CONFLICT(target_id) DO UPDATE SET
+                          price = excluded.price,
+                          last_proposal_id = 'admin-reset',
+                          updated_by = 'admin-reset'
+                        """)) {
+            ps.setString(1, row.targetId());
+            ps.setDouble(2, row.price());
+            ps.setLong(3, System.currentTimeMillis() / 1000L);
+            return ps.executeUpdate();
+        }
+    }
+
+    /** Null means every table row. */
+    static String normalizeTarget(String targetId) {
+        if (targetId == null) {
+            return null;
+        }
+        String trimmed = targetId.trim().toLowerCase(Locale.ROOT);
+        if (trimmed.isEmpty() || "all".equals(trimmed) || "--all".equals(trimmed) || "*".equals(trimmed)) {
+            return null;
+        }
+        if (!trimmed.contains(":")) {
+            trimmed = "minecraft:" + trimmed;
+        }
+        return trimmed;
+    }
+
+    private long pausedUntilLocked() throws Exception {
+        try (PreparedStatement ps =
+                        engine.connection()
+                                .prepareStatement(
+                                        "SELECT jev_paused_until_epoch_sec FROM price_oracle_control WHERE id = 1");
+                ResultSet rs = ps.executeQuery()) {
+            if (!rs.next()) {
+                return 0L;
+            }
+            return rs.getLong(1);
+        }
+    }
+
+    private List<String> readyDirtyLocked(long nowEpochSec) throws Exception {
+        if (nowEpochSec < pausedUntilLocked()) {
+            return List.of();
+        }
+        long cooldown = effectiveCooldownSec();
+        List<String> out = new ArrayList<>();
+        try (PreparedStatement ps =
+                        engine.connection()
+                                .prepareStatement(
+                                        """
+                                        SELECT d.target_id, c.version, c.updated_epoch_sec
+                                        FROM price_oracle_dirty d
+                                        JOIN price_oracle_catalog c ON c.target_id = d.target_id
+                                        ORDER BY d.target_id
+                                        """);
+                ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                long version = rs.getLong(2);
+                long updated = rs.getLong(3);
+                if (version >= 1 && nowEpochSec - updated < cooldown) {
+                    continue;
+                }
+                out.add(rs.getString(1));
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    private void clearDirtyLocked(List<String> targetIds) throws Exception {
+        try (PreparedStatement ps =
+                engine.connection().prepareStatement("DELETE FROM price_oracle_dirty WHERE target_id = ?")) {
+            for (String targetId : targetIds) {
+                if (targetId == null || targetId.isBlank()) {
+                    continue;
+                }
+                ps.setString(1, targetId);
+                ps.addBatch();
+            }
+            ps.executeBatch();
+        }
     }
 }

@@ -7,27 +7,29 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 
 class MinionPriceMathTest {
-    private static final MinionPriceMath.ShopRates RATES = MinionPriceMath.rates(2, 12_000, 8_000, 100L, 20);
+    private static final MinionPriceMath.ShopRates RATES = MinionPriceMath.rates(2, 12_000, 8_000, 100L, 45, 2000);
 
     @Test
     void oracleMajor_matchesShopSpread() {
-        assertEquals(8_000L, MinionPriceMath.unitSellMinor(RATES, 100.0d, 0));
+        assertEquals(8_000L, MinionPriceMath.unitSellMinor(RATES, 100.0d, new int[0]));
     }
 
     @Test
-    void missingOracle_usesShopFallback() {
-        assertEquals(80L, MinionPriceMath.unitSellMinor(RATES, null, 0));
+    void missingOracle_isNotSold() {
+        assertEquals(0L, MinionPriceMath.unitSellMinor(RATES, null, new int[0]));
+        assertEquals(0L, MinionPriceMath.unitSellMinor(RATES, null, new int[] {5}));
     }
 
     @Test
-    void enchantBonus_addsShopMajorPerLevel() {
-        assertEquals(10_000L, MinionPriceMath.unitSellMinor(RATES, 100.0d, 1));
-        assertEquals(2_000L, MinionPriceMath.enchantBonusMinor(1, 20, 2));
+    void enchantBonus_matchesShopSqrtFormula() {
+        assertEquals(12_500L, MinionPriceMath.unitSellMinor(RATES, 100.0d, new int[] {1}));
+        assertEquals(4_500L, MinionPriceMath.enchantBonusMinor(new int[] {1}, 45, 2000, 2));
+        assertEquals(200_000L, MinionPriceMath.enchantBonusMinor(new int[] {2500}, 45, 2000, 2));
     }
 
     @Test
     void badScale_refusesRates() {
-        assertNull(MinionPriceMath.rates(10, 12_000, 8_000, 100L, 20));
+        assertNull(MinionPriceMath.rates(10, 12_000, 8_000, 100L, 45, 2000));
     }
 
     @Test
@@ -36,6 +38,8 @@ class MinionPriceMathTest {
         assertEquals("5000.00", MinionPriceMath.formatMinor(500_000L, 2));
         assertEquals("0.80", MinionPriceMath.formatMinor(80L, 2));
         assertEquals(0L, MinionPriceMath.capMinor(0L, 2));
+        assertEquals(Long.MAX_VALUE, MinionPriceMath.roomMinor(0L, 2, 100L, 0L));
+        assertEquals(0L, MinionPriceMath.roomMinor(5_000L, 2, 500_000L, 0L));
     }
 
     @Test

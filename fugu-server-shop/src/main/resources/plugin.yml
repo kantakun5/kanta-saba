@@ -17,6 +17,11 @@ commands:
     usage: /shop [buy|sell]
     aliases: [servershop, ssho]
     permission: fugu.servershop.use
+  fuguprice:
+    description: 保存されている値段を値段表へ戻す
+    usage: /fuguprice reset-to-table [--all|<item>]
+    permission: fugu.servershop.admin
+    permission-message: 権限がありません
 permissions:
   fugu.servershop.use:
     default: true

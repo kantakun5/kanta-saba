@@ -1,5 +1,7 @@
 package dev.fugu.gacha;
 
+import java.io.File;
+import java.time.Instant;
 import org.bukkit.NamespacedKey;
 import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -13,6 +15,7 @@ public final class FuguGachaPlugin extends JavaPlugin {
     private BlackjackService blackjackService;
     private SlotService slotService;
     private SlotMachineManager slotMachineManager;
+    private CasinoWagerBook casinoWagers;
     private NamespacedKey ticketUpgradeRecipeKey;
     private NamespacedKey ticketDowngradeRecipeKey;
 
@@ -29,10 +32,17 @@ public final class FuguGachaPlugin extends JavaPlugin {
         resourcePackService.start();
         GachaReelGui reelGui = new GachaReelGui(this, pullService);
         pullService.setReelGui(reelGui);
-        coinflipService = new CoinflipService(this);
-        blackjackService = new BlackjackService(this);
+        casinoWagers = CasinoWagerBook.load(new File(getDataFolder(), "casino-wagers.yml"), getLogger());
+        CasinoWagerGate wagerGate =
+                new CasinoWagerGate(
+                        casinoWagers,
+                        new BukkitJobsGross(getLogger()),
+                        CasinoWagerGate.settings(this),
+                        Instant::now);
+        coinflipService = new CoinflipService(this, wagerGate);
+        blackjackService = new BlackjackService(this, wagerGate);
         SlotReelGui slotReelGui = new SlotReelGui(this);
-        slotService = new SlotService(this, slotReelGui, pullService);
+        slotService = new SlotService(this, slotReelGui, pullService, wagerGate);
         slotService.start();
         SlotMachineStore slotStore = new SlotMachineStore(getDataFolder(), getLogger());
         slotMachineManager = new SlotMachineManager(this, slotService, slotStore);
@@ -100,6 +110,9 @@ public final class FuguGachaPlugin extends JavaPlugin {
     public void onDisable() {
         if (slotService != null) {
             slotService.shutdown();
+        }
+        if (casinoWagers != null) {
+            casinoWagers.save();
         }
         if (slotMachineManager != null) {
             slotMachineManager.shutdown();

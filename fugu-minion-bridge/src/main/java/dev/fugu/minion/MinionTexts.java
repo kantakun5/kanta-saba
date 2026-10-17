@@ -17,6 +17,10 @@ public final class MinionTexts {
         return "ミニオンの自動売却は" + (on ? "オン" : "オフ") + "です（今日 " + spent + " / " + cap + "）";
     }
 
+    public static String statusOpen(boolean on, String spent) {
+        return "ミニオンの自動売却は" + (on ? "オン" : "オフ") + "です（今日 " + spent + "、上限なし）";
+    }
+
     public static String statusBare(boolean on) {
         return "ミニオンの自動売却は" + (on ? "オン" : "オフ") + "です";
     }

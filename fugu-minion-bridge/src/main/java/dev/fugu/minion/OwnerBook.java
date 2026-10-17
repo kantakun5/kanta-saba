@@ -40,6 +40,11 @@ public final class OwnerBook {
         return row.minor;
     }
 
+    public boolean counted(UUID playerId, String dayKey, String operationId) {
+        DaySpend row = spent.get(playerId);
+        return row != null && row.day.equals(dayKey) && operationId != null && row.ops.contains(operationId);
+    }
+
     /** @return false when this operation was already counted for that day */
     public boolean addSpent(UUID playerId, String dayKey, String operationId, long minor) {
         if (minor < 1L || operationId == null || operationId.isBlank()) {

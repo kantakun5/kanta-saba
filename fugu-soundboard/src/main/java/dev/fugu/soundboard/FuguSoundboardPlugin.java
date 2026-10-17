@@ -39,10 +39,11 @@ public final class FuguSoundboardPlugin extends JavaPlugin {
             getLogger().warning("Skipping unknown sound key: " + skipped);
         }
         List<String> active = selection.active();
-        if (active.size() > settings.guiSize) {
+        int menuSounds = PlayerVolumes.soundSlots(settings.guiSize);
+        if (active.size() > menuSounds) {
             getLogger().warning(
-                    "Sound list has " + active.size() + " entries; the menu shows the first " + settings.guiSize);
-            active = active.subList(0, settings.guiSize);
+                    "Sound list has " + active.size() + " entries; the menu shows the first " + menuSounds);
+            active = active.subList(0, menuSounds);
         }
         Map<String, Sound> byKey = new LinkedHashMap<>();
         for (String key : active) {

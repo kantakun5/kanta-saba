@@ -9,8 +9,8 @@ import org.bukkit.entity.Player;
 
 /**
  * Plays a positioned sound ({@code sound_effect} / ClientboundSoundPacket) at the horn user's feet.
- * Each listener gets their own packet volume so the client attenuation matches {@link SoundFalloff}.
- * Preview ignores the listener volume setting so a player at 0 can still hear the choice.
+ * The source hears their own slider. Every other listener hears that listener's others slider.
+ * Preview ignores both sliders so a player at 0 can still hear the choice.
  */
 final class SoundPlayback {
     private final SoundboardSettings settings;
@@ -28,11 +28,11 @@ final class SoundPlayback {
             if (!listener.getWorld().equals(source.getWorld())) {
                 continue;
             }
-            double distance = listener.getUniqueId().equals(source.getUniqueId())
-                    ? 0.0d
-                    : listener.getLocation().distance(origin);
+            boolean listenerIsSource = listener.getUniqueId().equals(source.getUniqueId());
+            double distance = listenerIsSource ? 0.0d : listener.getLocation().distance(origin);
+            int setting = listenerIsSource ? horns.volumeSelf(listener) : horns.volumeOthers(listener);
             OptionalDouble packet = SoundFalloff.packetVolume(
-                    distance, horns.volume(listener), settings.rangeBlocks, settings.attenuationBlocks);
+                    distance, setting, settings.rangeBlocks, settings.attenuationBlocks);
             if (packet.isEmpty()) {
                 continue;
             }
@@ -45,7 +45,16 @@ final class SoundPlayback {
     }
 
     void preview(Player player, Sound sound) {
-        player.playSound(player.getLocation(), sound, settings.category, settings.previewVolume, settings.pitch);
+        player.playSound(
+                player.getLocation(), sound, settings.category, previewLoudness(settings.previewVolume), settings.pitch);
+    }
+
+    /** Configured preview loudness. Player sliders are not an input, including 0. */
+    static float previewLoudness(float configuredPreview) {
+        if (!Float.isFinite(configuredPreview) || !(configuredPreview > 0.0f)) {
+            return 1.0f;
+        }
+        return configuredPreview;
     }
 
     Sound sound(Map<String, Sound> byKey, String key) {

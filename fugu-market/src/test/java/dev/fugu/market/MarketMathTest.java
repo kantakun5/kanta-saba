@@ -86,5 +86,36 @@ class MarketMathTest {
         assertEquals("持ち分が足りません", MarketTexts.refuse(MarketBook.Refuse.POSITION));
         assertEquals("更新待ちです", MarketTexts.refuse(MarketBook.Refuse.STALE));
         assertEquals("値段が変わったので、もう一度", MarketTexts.refuse(MarketBook.Refuse.QUOTE_CHANGED));
+        assertEquals("手数料の半分は国庫へ、半分は消える", MarketTexts.feeDestination());
+        assertEquals("今日の利益の上限です（上限 2000.00）", MarketTexts.profitCapRefuse(200_000L));
+        assertEquals("今日の利益の上限  2000.00", MarketTexts.profitCapStatus(200_000L));
+        long until = MarketDay.atTokyo(2026, 10, 13, 2);
+        assertEquals("取引停止中（1日の値幅の端。2026-10-13 02:00まで）", MarketTexts.bandHalt(until));
+    }
+
+    @Test
+    void noiseDefaultIsFortyBasisPoints() {
+        assertEquals(40, MarketRules.defaults().noiseBps());
+        assertEquals(5_000, MarketRules.defaults().capProfitJobsRatioScaled());
+    }
+
+    @Test
+    void profitCapIsTheLargerOfFloorAndHalfTheJobsGross() {
+        assertEquals(100_000L, MarketMath.profitCapMinor(100_000L, 0L, 5_000));
+        assertEquals(100_000L, MarketMath.profitCapMinor(100_000L, 50_000L, 5_000));
+        assertEquals(200_000L, MarketMath.profitCapMinor(100_000L, 400_000L, 5_000));
+        assertEquals(100_000L, MarketMath.profitCapMinor(100_000L, 400_000L, 0));
+    }
+
+    @Test
+    void dailyBandEdgeAndNextMorning() {
+        assertTrue(MarketMath.atDailyBand(10_000L, 10_800L, 800));
+        assertTrue(MarketMath.atDailyBand(10_000L, 9_200L, 800));
+        assertFalse(MarketMath.atDailyBand(10_000L, 10_799L, 800));
+        assertFalse(MarketMath.atDailyBand(2_100L, 2_000L, 800));
+        long afternoon = MarketDay.atTokyo(2026, 10, 12, 15);
+        assertEquals(MarketDay.atTokyo(2026, 10, 13, 2), MarketDay.nextRolloverMs(afternoon));
+        assertEquals(MarketDay.atTokyo(2026, 10, 12, 2), MarketDay.nextRolloverMs(MarketDay.atTokyo(2026, 10, 12, 1)));
+        assertEquals(MarketDay.atTokyo(2026, 10, 13, 2), MarketDay.nextRolloverMs(MarketDay.atTokyo(2026, 10, 12, 2)));
     }
 }

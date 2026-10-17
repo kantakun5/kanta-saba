@@ -47,7 +47,8 @@ public final class MarketBook {
         CAP_ISSUE,
         CAP_ORDER,
         BUSY,
-        NO_UNITS
+        NO_UNITS,
+        BAND
     }
 
     public static final class Inst {
@@ -64,6 +65,8 @@ public final class MarketBook {
         public String officialText = "";
         public boolean admin;
         public boolean halted;
+        /** Fiction only. New trades stop while {@code now < bandHaltUntilMs}. Zero means clear. */
+        public long bandHaltUntilMs;
         public String lastRealToken = "";
         public long lastRealScaled;
         public long lastRealQuotedAt;
@@ -221,6 +224,20 @@ public final class MarketBook {
             String dayKey,
             MarketRules rules,
             Long shownGeneration) {
+        return tryAccept(
+                player, instrumentId, side, coins, nowMs, dayKey, rules, shownGeneration, rules.capProfitMinor());
+    }
+
+    public Attempt tryAccept(
+            UUID player,
+            String instrumentId,
+            Side side,
+            long coins,
+            long nowMs,
+            String dayKey,
+            MarketRules rules,
+            Long shownGeneration,
+            long profitCapMinor) {
         if (inFlight() != null) {
             return Attempt.no(Refuse.BUSY);
         }
@@ -258,7 +275,7 @@ public final class MarketBook {
         Attempt attempt =
                 side == Side.BUY
                         ? acceptBuy(player, inst, amount, nowMs, rules)
-                        : acceptSell(player, inst, amount, nowMs, dayKey, rules);
+                        : acceptSell(player, inst, amount, nowMs, dayKey, rules, profitCapMinor);
         if (attempt.refuse() == Refuse.OK) {
             armCooldown(player, def.id(), nowMs, rules);
             prune();
@@ -270,10 +287,13 @@ public final class MarketBook {
         if (inst.index <= 0) {
             return Refuse.STALE;
         }
+        MarketCatalog.Def def = MarketCatalog.find(inst.id);
+        if (def != null && def.kind() == MarketCatalog.Kind.FICTION && inst.bandHaltUntilMs > nowMs) {
+            return Refuse.BAND;
+        }
         if (inst.halted) {
             return Refuse.HALTED;
         }
-        MarketCatalog.Def def = MarketCatalog.find(inst.id);
         if (def != null && def.kind() != MarketCatalog.Kind.FICTION && !inst.admin) {
             if (MarketMath.stale(inst.quotedAtMs, nowMs, rules.fxMaxAgeDays())) {
                 return Refuse.STALE;
@@ -313,6 +333,7 @@ public final class MarketBook {
         if (!dayKey.equals(inst.dayKey)) {
             inst.dayKey = dayKey;
             inst.dayOpen = Math.max(inst.index, 1L);
+            inst.bandHaltUntilMs = 0L;
         }
         long next = MarketMath.applyStep(Math.max(inst.index, 1L), deltaBps);
         next = MarketMath.clampDaily(inst.dayOpen, next, rules.dailyMoveBps());
@@ -321,6 +342,9 @@ public final class MarketBook {
         }
         if (next < 1L) {
             next = 1L;
+        }
+        if (MarketMath.atDailyBand(inst.dayOpen, next, rules.dailyMoveBps())) {
+            inst.bandHaltUntilMs = MarketDay.nextRolloverMs(nowMs);
         }
         boolean changed = next != inst.index;
         inst.index = next;
@@ -376,6 +400,20 @@ public final class MarketBook {
         inst.updatedAtMs = nowMs;
         inst.generation++;
         push(inst, rules.historyLimit());
+        return true;
+    }
+
+    /** Clears a fiction band halt. FX jump halts stay. False when it was not halted, or not fiction. */
+    public boolean clearBandHalt(String id, long nowMs) {
+        Inst inst = instrument(id);
+        MarketCatalog.Def def = MarketCatalog.find(id);
+        if (inst == null || def == null || def.kind() != MarketCatalog.Kind.FICTION) {
+            return false;
+        }
+        if (inst.bandHaltUntilMs <= nowMs) {
+            return false;
+        }
+        inst.bandHaltUntilMs = 0L;
         return true;
     }
 
@@ -574,7 +612,7 @@ public final class MarketBook {
     }
 
     private Attempt acceptSell(
-            UUID player, Inst inst, long amount, long nowMs, String dayKey, MarketRules rules) {
+            UUID player, Inst inst, long amount, long nowMs, String dayKey, MarketRules rules, long profitCapMinor) {
         Pos pos = positions.get(key(player, inst.id));
         if (pos == null || pos.costMinor < amount || pos.unitsScaled <= 0) {
             return Attempt.no(Refuse.POSITION);
@@ -597,7 +635,8 @@ public final class MarketBook {
         long fee = MarketMath.feeMinor(proceeds, rules.feeBps());
         long profit = MarketMath.netProfitMinor(proceeds, fee, amount);
         long used = profitMinor.getOrDefault(key(player, dayKey), 0L);
-        if (profit > 0 && used + profit > rules.capProfitMinor()) {
+        long cap = profitCapMinor < 0 ? 0L : profitCapMinor;
+        if (profit > 0 && used + profit > cap) {
             return Attempt.no(Refuse.CAP_PROFIT);
         }
         long fromEscrow = Math.min(Math.max(0L, escrowMinor), proceeds);

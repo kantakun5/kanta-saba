@@ -51,6 +51,34 @@ final class MinionStackRules {
         return filledContainer(meta);
     }
 
+    static int[] enchantLevelList(ItemStack stack) {
+        if (stack == null || stack.getType().isAir() || !stack.hasItemMeta()) {
+            return new int[0];
+        }
+        ItemMeta meta = stack.getItemMeta();
+        if (meta == null) {
+            return new int[0];
+        }
+        try {
+            Map<Enchantment, Integer> levels = enchantMap(meta);
+            int[] out = new int[levels.size()];
+            int n = 0;
+            for (int level : levels.values()) {
+                if (level > 0) {
+                    out[n++] = level;
+                }
+            }
+            if (n == out.length) {
+                return out;
+            }
+            int[] trimmed = new int[n];
+            System.arraycopy(out, 0, trimmed, 0, n);
+            return trimmed;
+        } catch (RuntimeException ex) {
+            return new int[0];
+        }
+    }
+
     static int enchantLevels(ItemStack stack) {
         if (stack == null || stack.getType().isAir() || !stack.hasItemMeta()) {
             return 0;
@@ -60,14 +88,7 @@ final class MinionStackRules {
             return 0;
         }
         try {
-            Map<Enchantment, Integer> levels = new LinkedHashMap<>();
-            levels.putAll(meta.getEnchants());
-            if (meta instanceof EnchantmentStorageMeta storage) {
-                for (Map.Entry<Enchantment, Integer> entry : storage.getStoredEnchants().entrySet()) {
-                    levels.merge(entry.getKey(), entry.getValue(), Math::max);
-                }
-            }
-            applyTrueLevel(meta, levels);
+            Map<Enchantment, Integer> levels = enchantMap(meta);
             int sum = 0;
             for (int level : levels.values()) {
                 if (level > 0) {
@@ -104,6 +125,18 @@ final class MinionStackRules {
             }
         }
         return false;
+    }
+
+    private static Map<Enchantment, Integer> enchantMap(ItemMeta meta) {
+        Map<Enchantment, Integer> levels = new LinkedHashMap<>();
+        levels.putAll(meta.getEnchants());
+        if (meta instanceof EnchantmentStorageMeta storage) {
+            for (Map.Entry<Enchantment, Integer> entry : storage.getStoredEnchants().entrySet()) {
+                levels.merge(entry.getKey(), entry.getValue(), Math::max);
+            }
+        }
+        applyTrueLevel(meta, levels);
+        return levels;
     }
 
     private static void applyTrueLevel(ItemMeta meta, Map<Enchantment, Integer> levels) {

@@ -48,6 +48,31 @@ class MarketStoreTest {
     }
 
     @Test
+    void bandHaltSurvivesARestartAndOldLinesStayClear() throws Exception {
+        long now = MarketDay.atTokyo(2026, 10, 12, 15);
+        String day = MarketDay.dayKey(now);
+        MarketBook book = new MarketBook();
+        book.ensure(day);
+        MarketRules rules = MarketRules.defaults();
+        book.move("FUGU", 100_000, now + 61_000L, day, rules);
+        assertTrue(book.instrument("FUGU").bandHaltUntilMs > now);
+        Path dir = Files.createTempDirectory("fugu-market-halt");
+        Path file = dir.resolve("market.book");
+        new MarketStore(file).save(book);
+        MarketBook loaded = new MarketStore(file).load(day);
+        assertEquals(book.instrument("FUGU").bandHaltUntilMs, loaded.instrument("FUGU").bandHaltUntilMs);
+        assertEquals(MarketBook.Refuse.BAND, loaded.tradable(loaded.instrument("FUGU"), now + 120_000L, rules));
+
+        Path oldFile = dir.resolve("old.book");
+        Files.writeString(
+                oldFile,
+                "v1\nI FUGU 10000 10000 2026-10-12 1 0 0 0 0 0 0 0 - - 0 0\nH FUGU 10000\n");
+        MarketBook old = new MarketStore(oldFile).load(day);
+        assertEquals(0L, old.instrument("FUGU").bandHaltUntilMs);
+        assertEquals(MarketBook.Refuse.OK, old.tradable(old.instrument("FUGU"), now, rules));
+    }
+
+    @Test
     void unreadableBookThrows() throws Exception {
         Path dir = Files.createTempDirectory("fugu-market-bad");
         Path file = dir.resolve("market.book");

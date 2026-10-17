@@ -33,7 +33,8 @@ public final class FuguMarketPlugin extends JavaPlugin {
         }
         broker = new MarketBroker(this, book, store, settings, new MarketEconomy(settings));
         MarketGui gui = new MarketGui(broker);
-        getServer().getPluginManager().registerEvents(new MarketListener(gui, broker), this);
+        MarketAmountPrompt prompts = new MarketAmountPrompt(this, broker, gui);
+        getServer().getPluginManager().registerEvents(new MarketListener(gui, broker, prompts), this);
         MarketCommand command = new MarketCommand(broker, gui, settings, this::requestTick, this::requestFetch);
         if (getCommand("kabu") != null) {
             getCommand("kabu").setExecutor(command);

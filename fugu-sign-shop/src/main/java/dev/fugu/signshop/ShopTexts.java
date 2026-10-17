@@ -39,4 +39,9 @@ public final class ShopTexts {
                 + tax
                 + "）";
     }
+
+    /** Next chat line after a taxed receipt. Same sentence as the /trade tax lore. */
+    public static String taxDestination() {
+        return "税の半分は国庫へ、半分は消える";
+    }
 }

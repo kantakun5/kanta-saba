@@ -29,4 +29,14 @@ public final class MarketDay {
     public static long atTokyo(int year, int month, int day, int hour) {
         return ZonedDateTime.of(year, month, day, hour, 0, 0, 0, ZONE).toInstant().toEpochMilli();
     }
+
+    /** The next 02:00 strictly after {@code epochMs}. An exact 02:00 waits until the following morning. */
+    public static long nextRolloverMs(long epochMs) {
+        ZonedDateTime zoned = Instant.ofEpochMilli(epochMs).atZone(ZONE);
+        ZonedDateTime roll = zoned.toLocalDate().atTime(ROLLOVER).atZone(ZONE);
+        if (!zoned.isBefore(roll)) {
+            roll = roll.plusDays(1);
+        }
+        return roll.toInstant().toEpochMilli();
+    }
 }

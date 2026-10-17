@@ -4,6 +4,7 @@ import dev.fugu.api.economy.PriceOracleService;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -17,7 +18,7 @@ import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.plugin.java.JavaPlugin;
 
-/** {@code /bukka}: five Oracle prices, the basket total, and yesterday / last week when we have them. */
+/** {@code /bukka}: five Oracle prices, the basket total, a wage guide, and yesterday / last week. */
 public final class PriceBasketCommand implements CommandExecutor {
     static final String PERMISSION = "fugu.bukka.use";
 
@@ -56,8 +57,18 @@ public final class PriceBasketCommand implements CommandExecutor {
     }
 
     public static PriceBasketSettings.Loaded loadSettings(JavaPlugin plugin) {
+        return PriceBasketSettings.parse(
+                plugin.getConfig().getInt("currency-scale", 2),
+                plugin.getConfig().getString("day-zone", "Asia/Tokyo"),
+                plugin.getConfig().getInt("history-days", 21),
+                plugin.getConfig().getInt("snapshot-period-minutes", 20),
+                mapRows(plugin, "items"),
+                mapRows(plugin, "wage-guide"));
+    }
+
+    private static List<Map<String, Object>> mapRows(JavaPlugin plugin, String key) {
         List<Map<String, Object>> rows = new ArrayList<>();
-        for (Map<?, ?> raw : plugin.getConfig().getMapList("items")) {
+        for (Map<?, ?> raw : plugin.getConfig().getMapList(key)) {
             Map<String, Object> row = new LinkedHashMap<>();
             for (Map.Entry<?, ?> entry : raw.entrySet()) {
                 if (entry.getKey() != null) {
@@ -66,17 +77,12 @@ public final class PriceBasketCommand implements CommandExecutor {
             }
             rows.add(row);
         }
-        return PriceBasketSettings.parse(
-                plugin.getConfig().getInt("currency-scale", 2),
-                plugin.getConfig().getString("day-zone", "Asia/Tokyo"),
-                plugin.getConfig().getInt("history-days", 21),
-                plugin.getConfig().getInt("snapshot-period-minutes", 20),
-                rows);
+        return rows;
     }
 
     private static PriceBasketReport.Outcome capture(JavaPlugin plugin) {
         PriceBasketSettings settings = loadSettings(plugin).settings();
-        LocalDate today = LocalDate.now(settings.zone());
+        LocalDate today = PriceBasketDay.businessDay(Instant.now(), settings.zone());
         PriceBasketOracle.Read read = PriceBasketOracle.read(quotes(), settings.items());
         Path path = plugin.getDataFolder().toPath().resolve(PriceBasketHistory.FILE_NAME);
         PriceBasketHistory.LoadedFile loaded = PriceBasketHistory.load(path, settings.scale());

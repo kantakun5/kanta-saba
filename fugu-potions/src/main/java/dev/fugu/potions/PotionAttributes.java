@@ -14,21 +14,23 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 final class PotionAttributes {
     private final JavaPlugin plugin;
+    private final PotionTuning tuning;
     private final Map<String, NamespacedKey> keys = new HashMap<>();
     private final Set<String> missingAttributes = new HashSet<>();
 
-    PotionAttributes(JavaPlugin plugin) {
+    PotionAttributes(JavaPlugin plugin, PotionTuning tuning) {
         this.plugin = plugin;
+        this.tuning = tuning == null ? PotionTuning.defaults() : tuning;
     }
 
     void apply(Player player, PotionKind kind) {
-        for (PotionLogic.ModifierSpec spec : PotionLogic.modifiers(kind)) {
+        for (PotionLogic.ModifierSpec spec : tuning.modifiers(kind)) {
             ensure(player, spec);
         }
     }
 
     void clearKind(Player player, PotionKind kind) {
-        for (PotionLogic.ModifierSpec spec : PotionLogic.modifiers(kind)) {
+        for (PotionLogic.ModifierSpec spec : tuning.modifiers(kind)) {
             remove(player, spec.attribute(), spec.key());
         }
     }

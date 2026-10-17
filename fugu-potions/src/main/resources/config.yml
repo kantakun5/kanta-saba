@@ -1,56 +1,117 @@
-# 極端ポーションの店売りと醸造。
+# 極端ポーションの店売り、醸造、強さ、秒数。
 # shop-price はふぐコインの整数（買うだけ。売値は付けない）。
 # brew-ingredient は奇妙なポーションに足す材料。enabled: false の種類は店にも醸造にも出さない。
+# duration-seconds は効果の秒数。1〜86400 の整数以外は、その種類の既定に戻す。
+# tuning は強さ。数値でない、または範囲外の値は、その項目だけ既定に戻す。
 kinds:
   amplify:
     enabled: true
-    shop-price: 300
+    shop-price: 600
     brew-ingredient: amethyst_shard
+    duration-seconds: 60
   low_gravity:
     enabled: true
     shop-price: 150
     brew-ingredient: feather
+    duration-seconds: 60
   high_gravity:
     enabled: true
     shop-price: 80
     brew-ingredient: iron_ingot
+    duration-seconds: 60
   shrink:
     enabled: true
     shop-price: 150
     brew-ingredient: brown_mushroom
+    duration-seconds: 45
   grow:
     enabled: true
     shop-price: 150
     brew-ingredient: red_mushroom
+    duration-seconds: 45
   dealt_up:
     enabled: true
-    shop-price: 250
+    shop-price: 500
     brew-ingredient: flint
+    duration-seconds: 30
   taken_up:
     enabled: true
     shop-price: 60
     brew-ingredient: bone
+    duration-seconds: 30
   food_double:
     enabled: true
     shop-price: 150
     brew-ingredient: bread
+    duration-seconds: 90
   food_half:
     enabled: true
     shop-price: 60
     brew-ingredient: rotten_flesh
+    duration-seconds: 90
   poop_smell:
     enabled: true
     shop-price: 50
     brew-ingredient: cocoa_beans
+    duration-seconds: 45
   poop_slip:
     enabled: true
     shop-price: 50
     brew-ingredient: slime_ball
+    duration-seconds: 30
   fov_wide:
     enabled: true
     shop-price: 120
-    brew-ingredient: ender_eye
+    brew-ingredient: glass_pane
+    duration-seconds: 45
   fov_narrow:
     enabled: true
     shop-price: 80
     brew-ingredient: spyglass
+    duration-seconds: 45
+
+tuning:
+  # 与ダメは 1.4 で +40%。ボスだけ 1.2 で +20%。0 以下、または 100 を超えると既定。
+  dealt-multiplier: 1.4
+  dealt-boss-multiplier: 1.2
+  taken-multiplier: 1.4
+  # 属性の加算スカラー。-0.5 は重力 0.5 倍、+0.8 は重力 1.8 倍。-1 以下は既定。
+  low-gravity-scalar: -0.5
+  high-gravity-scalar: 0.8
+  # 低重力の安全落下距離への加算。0 未満は既定。
+  low-gravity-safe-fall: 6
+  # 高重力中の落下ダメージ倍率。1 未満は既定 1.8。低重力の式は変えない。
+  high-gravity-fall-multiplier: 1.8
+  # 体の大きさへの加算。-0.5 は半分、+0.5 は 1.5 倍。-1 以下は既定。
+  shrink-scale: -0.5
+  grow-scale: 0.5
+  # 視野の倍率。0.6〜1.4 の外は既定。
+  fov-wide-multiplier: 1.4
+  fov-narrow-multiplier: 0.6
+  fov-fade-ticks: 10
+  # スリップの加速と、水平速度の上限。加算は上限より小さくする。
+  slip-add: 0.04
+  slip-cap: 0.35
+  # 満腹2倍で、1 食あたり余分に増える満腹度の上限。
+  food-double-extra-cap: 8
+  food-double-saturation-multiplier: 2
+  food-half-divisor: 2
+  # 大きくなるときの頭上チェック（幅 0.9、高さ 2.7）。
+  grown-width: 0.9
+  grown-height: 2.7
+  # 効果2倍が上げられる段の上限。resistance は 4 でほぼ無敵なので既定は 2。
+  amplify-caps:
+    speed: 4
+    slowness: 3
+    haste: 4
+    mining_fatigue: 2
+    strength: 3
+    weakness: 2
+    jump_boost: 3
+    regeneration: 3
+    resistance: 2
+    absorption: 4
+    poison: 3
+    hunger: 3
+    luck: 3
+    unluck: 3

@@ -15,13 +15,13 @@ import org.junit.jupiter.api.Test;
 class PotionOfferTest {
     @Test
     void defaultPricesMatchThePlan() {
-        assertOffer(PotionKind.AMPLIFY, 300, "amethyst_shard");
-        assertOffer(PotionKind.DEALT_UP, 250, "flint");
+        assertOffer(PotionKind.AMPLIFY, 600, "amethyst_shard");
+        assertOffer(PotionKind.DEALT_UP, 500, "flint");
         assertOffer(PotionKind.LOW_GRAVITY, 150, "feather");
         assertOffer(PotionKind.GROW, 150, "red_mushroom");
         assertOffer(PotionKind.SHRINK, 150, "brown_mushroom");
         assertOffer(PotionKind.FOOD_DOUBLE, 150, "bread");
-        assertOffer(PotionKind.FOV_WIDE, 120, "ender_eye");
+        assertOffer(PotionKind.FOV_WIDE, 120, "glass_pane");
         assertOffer(PotionKind.FOV_NARROW, 80, "spyglass");
         assertOffer(PotionKind.HIGH_GRAVITY, 80, "iron_ingot");
         assertOffer(PotionKind.TAKEN_UP, 60, "bone");
@@ -102,7 +102,7 @@ class PotionOfferTest {
                         "rotten_flesh",
                         "cocoa_beans",
                         "slime_ball",
-                        "ender_eye",
+                        "glass_pane",
                         "spyglass",
                         "blaze_powder",
                         "nether_wart",

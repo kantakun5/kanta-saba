@@ -26,6 +26,7 @@ class MinionTextsTest {
                 MinionTexts.toggled(true));
         assertEquals("ミニオンの自動売却をオフにしました", MinionTexts.toggled(false));
         assertEquals("ミニオンの自動売却はオフです（今日 0.00 / 5000.00）", MinionTexts.status(false, "0.00", "5000.00"));
+        assertEquals("ミニオンの自動売却はオンです（今日 1.00、上限なし）", MinionTexts.statusOpen(true, "1.00"));
         assertEquals("売れる荷物はありません", MinionTexts.nothing());
         assertEquals("今日の自動売却の上限です", MinionTexts.capped());
     }

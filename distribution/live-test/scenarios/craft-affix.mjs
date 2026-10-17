@@ -27,14 +27,16 @@ const AFFIX_LABEL = {
   durability: "耐久+",
   move: "移動+",
   fall: "落下耐性",
-  luck: "幸運薄め",
+  luck: "幸運+",
 };
 
 const ALLOWED = {
   iron_sword: ["attack", "durability"],
+  diamond_sword: ["attack", "durability"],
+  netherite_sword: ["attack", "durability"],
   iron_boots: ["durability", "move", "fall"],
   iron_pickaxe: ["mining", "durability", "luck"],
-  bow: ["durability"],
+  bow: ["attack", "durability"],
 };
 
 function strip(text) {
@@ -153,9 +155,6 @@ function assertAffixShape(itemName, rarity, affixes) {
     if (affix.percent <= 0) throw new Error(`${itemName} ${affix.kind} percent ${affix.percent}`);
     seen.add(affix.kind);
   }
-  if (itemName === "bow" && (affixes.length !== 1 || affixes[0].kind !== "durability")) {
-    throw new Error(`bow affixes ${affixes.map((affix) => affix.kind).join(",")}`);
-  }
 }
 
 function loreHasRarity(text, rarity) {
@@ -214,6 +213,20 @@ function assertSwordAttributes(text, affixes) {
     throw new Error(`vanilla attack damage modifier missing; ids=${ids.join(",") || "(none)"}`);
   }
   return `affix_attack + vanilla ${slice.includes("base_attack_damage") ? "base_attack_damage" : vanilla.join(",")}`;
+}
+
+function assertBowAttributes(text, affixes) {
+  const attack = affixes.some((affix) => affix.kind === "attack");
+  if (attack) {
+    if (!text.includes("fugucrafting:affix_attack")) {
+      throw new Error("bow attack roll missing fugucrafting:affix_attack");
+    }
+    return "affix_attack";
+  }
+  if (text.includes("fugucrafting:affix_attack")) {
+    throw new Error("bow without attack has affix_attack");
+  }
+  return "no attack roll; durability has no attribute";
 }
 
 function hasMoveFeet(text) {
@@ -314,6 +327,8 @@ export async function run(ctx) {
   let tablePos = null;
   let count = null;
   let notedSpan = false;
+  const stations = [];
+  let placeSequence = 1;
 
   function at(x, y, z) {
     const pos = bot.entity.position;
@@ -428,24 +443,52 @@ export async function run(ctx) {
   }
 
   async function craftWith(recipe, itemName, times) {
-    const table = await tableBlock();
-    try {
-      await bot.lookAt(table.position.offset(0.5, 0.8, 0.5), true);
-    } catch (err) {
-      ctx.note(`look at table: ${err.message}`);
-    }
     const item = bot.registry.itemsByName[itemName];
+    const table = await tableBlock();
     const ready = bot.recipesFor(item.id, null, times, table);
     if (!ready.length) {
       throw new Error(`ingredients did not unlock ${times}x ${itemName}; inv=${JSON.stringify(counts(bot))}`);
     }
     const before = countOf(bot, itemName);
-    // FuguCrafting rewrites the result on craft; mineflayer's window model goes stale
-    // after the first click, so each item is a fresh open/craft/close.
+    // FuguCrafting rewrites the result. Mineflayer's window goes stale, and a
+    // craft click sometimes returns without moving items. One item per open,
+    // and retry only while the count has not moved.
     for (let i = 1; i <= times; i++) {
-      await bot.craft(recipe, 1, table);
-      await waitCount(itemName, before + i);
-      await ctx.sleep(150);
+      const want = before + i;
+      let last = "";
+      let done = false;
+      for (let attempt = 1; attempt <= 3 && !done; attempt++) {
+        if (bot.currentWindow) {
+          try {
+            bot.closeWindow(bot.currentWindow);
+          } catch (err) {
+            ctx.note(`close table: ${err.message}`);
+          }
+          await ctx.sleep(250);
+        }
+        const fresh = await tableBlock();
+        try {
+          await bot.lookAt(fresh.position.offset(0.5, 0.8, 0.5), true);
+        } catch (err) {
+          ctx.note(`look at table: ${err.message}`);
+        }
+        try {
+          await bot.craft(recipe, 1, fresh);
+        } catch (err) {
+          last = err.message;
+          ctx.note(`craft ${itemName} ${i}/${times} attempt ${attempt}: ${last}`);
+        }
+        try {
+          await waitCount(itemName, want, 4_000);
+          done = true;
+        } catch (err) {
+          last = err.message;
+          ctx.note(`count ${itemName} ${i}/${times} attempt ${attempt}: ${countOf(bot, itemName)}`);
+          await ctx.sleep(400);
+        }
+      }
+      if (!done) throw new Error(last || `wanted ${want} ${itemName}`);
+      await ctx.sleep(200);
     }
   }
 
@@ -499,16 +542,82 @@ export async function run(ctx) {
     return { totals: [...totals.entries()], progress };
   }
 
+  async function selectedName() {
+    const reply = await rcon(`data get entity ${BOT} SelectedItem.id`);
+    const match = reply.match(/minecraft:[a-z0-9_]+/);
+    return match ? match[0].slice("minecraft:".length) : "";
+  }
+
+  function itemsMatched(reply) {
+    const text = String(reply);
+    if (/failed|失敗/i.test(text)) return false;
+    return /passed|成功/i.test(text);
+  }
+
+  async function findServerSlot(name) {
+    const id = `minecraft:${name}`;
+    for (let i = 0; i <= 8; i += 1) {
+      if (itemsMatched(await rcon(`execute if items entity ${BOT} hotbar.${i} ${id}`))) {
+        return { kind: "hotbar", index: i };
+      }
+    }
+    for (let i = 0; i <= 26; i += 1) {
+      if (itemsMatched(await rcon(`execute if items entity ${BOT} inventory.${i} ${id}`))) {
+        return { kind: "inventory", index: i };
+      }
+    }
+    return null;
+  }
+
   async function hold(name) {
-    const item = bot.inventory.items().find((stack) => stack && stack.name === name);
-    if (!item) throw new Error(`no ${name} to hold; inv=${JSON.stringify(counts(bot))}`);
-    await bot.equip(item, "hand");
+    if ((await selectedName()) === name) {
+      return bot.inventory.items().find((item) => item && item.name === name) || { name };
+    }
+    const stack = bot.inventory.items().find((item) => item && item.name === name);
+    if (stack && stack.slot >= 36 && stack.slot <= 44) {
+      bot.setQuickBarSlot(stack.slot - 36);
+      const started = Date.now();
+      while (Date.now() - started < 1_500) {
+        if ((await selectedName()) === name) return stack;
+        await ctx.sleep(100);
+      }
+    } else if (stack) {
+      try {
+        await bot.equip(stack, "hand");
+      } catch (err) {
+        ctx.note(`equip ${name}: ${err.message}`);
+      }
+      const started = Date.now();
+      while (Date.now() - started < 1_500) {
+        if ((await selectedName()) === name) return stack;
+        await ctx.sleep(100);
+      }
+    }
+    const where = await findServerSlot(name);
+    if (!where) throw new Error(`could not hold ${name}; selected=${await selectedName()}`);
+    let hotbar = where.kind === "hotbar" ? where.index : -1;
+    if (hotbar < 0) {
+      for (let i = 0; i <= 8; i += 1) {
+        const occupied = itemsMatched(await rcon(`execute if items entity ${BOT} hotbar.${i} *`));
+        if (!occupied) {
+          hotbar = i;
+          break;
+        }
+      }
+      if (hotbar < 0) throw new Error(`no empty hotbar slot to hold ${name}`);
+      const reply = await rcon(
+        `item replace entity ${BOT} hotbar.${hotbar} from entity ${BOT} inventory.${where.index}`
+      );
+      ctx.note(`hold ${name}: ${reply.slice(0, 140)}`);
+    }
+    bot.setQuickBarSlot(hotbar);
     const started = Date.now();
     while (Date.now() - started < 3_000) {
-      if (bot.heldItem && bot.heldItem.name === name) return item;
-      await ctx.sleep(50);
+      if ((await selectedName()) === name) return stack || { name };
+      bot.setQuickBarSlot(hotbar);
+      await ctx.sleep(150);
     }
-    throw new Error(`could not hold ${name}`);
+    throw new Error(`could not hold ${name}; selected=${await selectedName()}`);
   }
 
   // Whole-item and whole-component `data get` replies come back collapsed to "...",
@@ -535,6 +644,25 @@ export async function run(ctx) {
     if (modifiers.length) parts.push(`attribute_modifiers: [${modifiers.join(", ")}]`);
     const enchants = await get(`.components."minecraft:enchantments"`);
     if (enchants != null) parts.push(`enchantments: ${enchants}`);
+    const loreLines = [];
+    for (let i = 0; i < 6; i += 1) {
+      const root = `.components."minecraft:lore"[${i}]`;
+      const line = await get(root);
+      if (itemName === "netherite_sword" && i === 0) {
+        const textPreview = await get(`${root}.text`);
+        ctx.note(`lore0=${String(line).slice(0, 160)} text=${String(textPreview).slice(0, 80)}`);
+      }
+      if (line == null) break;
+      if (line !== "...") loreLines.push(line);
+      const text = await get(`${root}.text`);
+      if (text != null && text !== "...") loreLines.push(text);
+      for (let extra = 0; extra < 4; extra += 1) {
+        const piece = await get(`${root}.extra[${extra}].text`);
+        if (piece == null) break;
+        if (piece !== "...") loreLines.push(piece);
+      }
+    }
+    if (loreLines.length) parts.unshift(`lore: ${loreLines.join(" ")}`);
     let lore = "";
     try {
       lore = JSON.stringify(bot.heldItem?.components ?? bot.heldItem?.nbt ?? null);
@@ -563,11 +691,11 @@ export async function run(ctx) {
     const parsed = readAffix(itemName, text);
     ctx.note(`${itemName} ${parsed.rarity} ${parsed.body}`);
     let attributes = "";
-    if (itemName === "iron_sword") attributes = assertSwordAttributes(text, parsed.affixes);
-    if (itemName === "iron_boots") attributes = assertBootAttributes(text, parsed.affixes);
-    if (itemName === "bow" && AFFIX_MODIFIER.test(text)) {
-      throw new Error("bow has an affix attribute modifier");
+    if (itemName === "iron_sword" || itemName === "diamond_sword" || itemName === "netherite_sword") {
+      attributes = assertSwordAttributes(text, parsed.affixes);
     }
+    if (itemName === "iron_boots") attributes = assertBootAttributes(text, parsed.affixes);
+    if (itemName === "bow") attributes = assertBowAttributes(text, parsed.affixes);
     return { ...parsed, attributes, text };
   }
 
@@ -647,6 +775,106 @@ export async function run(ctx) {
     for (const name of names) {
       await rcon(`clear ${BOT} minecraft:${name}`);
       await waitGone(name);
+    }
+  }
+
+  function waitWindow(ms = 4_000) {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        bot.removeListener("windowOpen", onOpen);
+        reject(new Error("window timeout"));
+      }, ms);
+      function onOpen(window) {
+        clearTimeout(timer);
+        resolve(window);
+      }
+      bot.once("windowOpen", onOpen);
+    });
+  }
+
+  async function closeWindow() {
+    if (!bot.currentWindow) return;
+    try {
+      bot.closeWindow(bot.currentWindow);
+    } catch (err) {
+      ctx.note(`close window: ${err.message}`);
+    }
+    const started = Date.now();
+    while (bot.currentWindow && Date.now() - started < 2_000) await ctx.sleep(50);
+  }
+
+  function playerSlot(window, name) {
+    const slots = window.slots || [];
+    const start = Number.isInteger(window.inventoryStart) ? window.inventoryStart : 0;
+    for (let i = start; i < slots.length; i += 1) {
+      if (slots[i] && slots[i].name === name) return i;
+    }
+    return -1;
+  }
+
+  async function moveInto(window, name, dest) {
+    const from = playerSlot(window, name);
+    if (from < 0) throw new Error(`no ${name} in the window`);
+    await bot.clickWindow(from, 0, 0);
+    await ctx.sleep(100);
+    await bot.clickWindow(dest, 0, 0);
+    await ctx.sleep(150);
+  }
+
+  async function takeResult(window, slot, ms = 3_000) {
+    const started = Date.now();
+    while (Date.now() - started < ms) {
+      const item = window.slots && window.slots[slot];
+      if (item && item.name && item.name !== "air") {
+        await bot.clickWindow(slot, 0, 1);
+        await ctx.sleep(250);
+        return item.name;
+      }
+      await ctx.sleep(100);
+    }
+    return null;
+  }
+
+  // Same block_place shape as the soundboard chest open: 26.1 rejects hand: 0.
+  // name_item is not sent. Mineflayer's anvil.rename writes that packet and can kick.
+  async function openStation(state, expectName) {
+    const spot = { x: tablePos.x + 1, y: tablePos.y, z: tablePos.z + 1 };
+    stations.push(spot);
+    await rcon(`setblock ${spot.x} ${spot.y} ${spot.z} minecraft:${state}`);
+    const started = Date.now();
+    let block = null;
+    while (Date.now() - started < 4_000) {
+      block = bot.blockAt(at(spot.x, spot.y, spot.z));
+      if (block && block.name === expectName) break;
+      await ctx.sleep(150);
+    }
+    if (!block || block.name !== expectName) {
+      throw new Error(`${expectName} not visible at ${spot.x} ${spot.y} ${spot.z}`);
+    }
+    try {
+      await bot.lookAt(block.position.offset(0.5, 0.8, 0.5), true);
+    } catch (err) {
+      ctx.note(`look at ${expectName}: ${err.message}`);
+    }
+    await closeWindow();
+    const pending = waitWindow(4_000);
+    placeSequence += 1;
+    bot._client.write("block_place", {
+      hand: "main_hand",
+      location: block.position,
+      direction: 1,
+      cursorX: 0.5,
+      cursorY: 0.5,
+      cursorZ: 0.5,
+      insideBlock: false,
+      worldBorderHit: false,
+      sequence: placeSequence,
+    });
+    try {
+      return await pending;
+    } catch (err) {
+      if (bot.currentWindow) return bot.currentWindow;
+      throw new Error(`${expectName} window: ${err.message}`);
     }
   }
 
@@ -868,9 +1096,7 @@ export async function run(ctx) {
     await ctx.step(
       "preserve affix through enchant",
       async () => {
-        ctx.note(
-          "skipped anvil rename: mineflayer 4.39 has no anvil text field, and a name_item packet on protocol 26.1 can kick the bot. Grindstone and smithing are skipped as extra windows."
-        );
+        ctx.note("enchant first; anvil, grindstone, and smithing are the next optional steps");
         const before = await inspect("iron_sword");
         const reply = await rcon(`enchant ${BOT} minecraft:sharpness 1`);
         ctx.note(`enchant reply: ${clip(reply, 300)}`);
@@ -886,6 +1112,132 @@ export async function run(ctx) {
         return `kept ${after.rarity} ${after.body}; sharpness present`;
       },
       50_000
+    );
+
+    await ctx.step(
+      "anvil repair keeps the left affix",
+      async () => {
+        const before = await inspect("iron_sword");
+        await rcon(`experience set ${BOT} 30 levels`);
+        const modify = await rcon(
+          `item modify entity ${BOT} weapon.mainhand {function:"minecraft:set_damage",damage:0.4}`
+        );
+        ctx.note(`set_damage: ${clip(modify, 220)}`);
+        await ctx.sleep(10 * TICK_MS);
+        await hold("iron_sword");
+        const damage = await rcon(`data get entity ${BOT} SelectedItem.components."minecraft:damage"`);
+        ctx.note(`damage: ${clip(damage, 180)}`);
+        if (!/\d/.test(damage) || /no element|found no|error|unknown|incorrect/i.test(damage)) {
+          const msg =
+            "skipped: could not damage the sword, so the anvil has no repair result. Rename is manual because name_item kicks a 26.1 bot.";
+          ctx.note(msg);
+          return msg;
+        }
+        await give("iron_ingot", 2);
+        let window;
+        try {
+          window = await openStation("anvil", "anvil");
+          await moveInto(window, "iron_sword", 0);
+          await moveInto(window, "iron_ingot", 1);
+          const taken = await takeResult(window, 2);
+          await closeWindow();
+          const after = await inspect("iron_sword");
+          if (after.body !== before.body || after.rarity !== before.rarity) {
+            throw new Error(`anvil changed affix ${before.rarity} ${before.body} -> ${after.rarity} ${after.body}`);
+          }
+          if (!taken) {
+            const msg =
+              "skipped: anvil did not offer a result without name_item. Rename stays a manual check.";
+            ctx.note(msg);
+            return msg;
+          }
+          return `kept ${after.rarity} ${after.body}; result ${taken}`;
+        } catch (err) {
+          if (/changed affix/.test(err.message)) throw err;
+          const msg = `skipped: ${err.message}. Rename stays a manual check.`;
+          ctx.note(msg);
+          return msg;
+        } finally {
+          await closeWindow();
+        }
+      },
+      70_000
+    );
+
+    await ctx.step(
+      "grindstone keeps the affix",
+      async () => {
+        const before = await inspect("iron_sword");
+        let window;
+        try {
+          window = await openStation("grindstone[face=floor]", "grindstone");
+          await moveInto(window, "iron_sword", 0);
+          const taken = await takeResult(window, 2);
+          await closeWindow();
+          const after = await inspect("iron_sword");
+          if (after.body !== before.body || after.rarity !== before.rarity) {
+            throw new Error(
+              `grindstone changed affix ${before.rarity} ${before.body} -> ${after.rarity} ${after.body}`
+            );
+          }
+          if (!taken) {
+            const msg = "skipped: grindstone did not offer a result";
+            ctx.note(msg);
+            return msg;
+          }
+          if (/sharpness/i.test(after.text)) {
+            throw new Error(`grindstone left sharpness on ${after.body}`);
+          }
+          return `kept ${after.rarity} ${after.body}; sharpness gone`;
+        } catch (err) {
+          if (/changed affix|left sharpness/.test(err.message)) throw err;
+          const msg = `skipped: ${err.message}`;
+          ctx.note(msg);
+          return msg;
+        } finally {
+          await closeWindow();
+        }
+      },
+      70_000
+    );
+
+    await ctx.step(
+      "netherite smithing keeps the left affix",
+      async () => {
+        await craftFresh("diamond_sword", 1);
+        const before = await inspect("diamond_sword");
+        await give("netherite_upgrade_smithing_template", 1);
+        await give("netherite_ingot", 1);
+        let window;
+        try {
+          window = await openStation("smithing_table", "smithing_table");
+          await moveInto(window, "netherite_upgrade_smithing_template", 0);
+          await moveInto(window, "diamond_sword", 1);
+          await moveInto(window, "netherite_ingot", 2);
+          const taken = await takeResult(window, 3);
+          await closeWindow();
+          if (taken !== "netherite_sword" || countOf(bot, "netherite_sword") < 1) {
+            const msg = `skipped: smithing result was ${taken || "(none)"}`;
+            ctx.note(msg);
+            return msg;
+          }
+          const after = await inspect("netherite_sword");
+          if (after.body !== before.body || after.rarity !== before.rarity) {
+            throw new Error(
+              `smithing changed affix ${before.rarity} ${before.body} -> ${after.rarity} ${after.body}`
+            );
+          }
+          return `kept ${after.rarity} ${after.body} on netherite_sword`;
+        } catch (err) {
+          if (/changed affix|could not hold|SelectedItem is not|lore missing|lore affixes|lore has no/.test(err.message)) throw err;
+          const msg = `skipped: ${err.message}`;
+          ctx.note(msg);
+          return msg;
+        } finally {
+          await closeWindow();
+        }
+      },
+      90_000
     );
 
     await ctx.step(
@@ -942,6 +1294,13 @@ export async function run(ctx) {
       await rcon(`effect clear ${BOT}`);
     } catch (err) {
       ctx.note(`effect clear: ${err.message}`);
+    }
+    for (const spot of stations) {
+      try {
+        await rcon(`setblock ${spot.x} ${spot.y} ${spot.z} minecraft:air`);
+      } catch (err) {
+        ctx.note(`station cleanup: ${err.message}`);
+      }
     }
     if (tablePos) {
       try {

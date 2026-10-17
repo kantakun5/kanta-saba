@@ -11,6 +11,8 @@ import java.util.UUID;
 public final class PotionLogic {
     public static final int FOOD_LEVEL_MAX = 20;
     public static final int FOOD_DOUBLE_EXTRA_CAP = 8;
+    public static final double FOOD_DOUBLE_SATURATION = 2.0;
+    public static final int FOOD_HALF_DIVISOR = 2;
     public static final double DEALT_MULTIPLIER = 1.4;
     public static final double DEALT_BOSS_MULTIPLIER = 1.2;
     public static final double TAKEN_MULTIPLIER = 1.4;
@@ -26,6 +28,8 @@ public final class PotionLogic {
     public static final double LOW_GRAVITY_SCALAR = -0.5;
     public static final double HIGH_GRAVITY_SCALAR = 0.8;
     public static final double LOW_GRAVITY_SAFE_FALL = 6.0;
+    /** Fall damage multiplier while high gravity is active. Low gravity keeps the safe-fall bonus. */
+    public static final double HIGH_GRAVITY_FALL_MULTIPLIER = 1.8;
     public static final double SHRINK_SCALE = -0.5;
     public static final double GROW_SCALE = 0.5;
 
@@ -81,16 +85,29 @@ public final class PotionLogic {
         boolean blocked(int x, int y, int z);
     }
 
+    private final PotionTuning tuning;
     private final Map<UUID, EnumMap<PotionKind, Long>> ends = new LinkedHashMap<>();
     private final Map<UUID, Map<String, AmplifyMark>> amplify = new LinkedHashMap<>();
 
-    public static long durationMillis(PotionKind kind) {
+    public PotionLogic() {
+        this(PotionTuning.defaults());
+    }
+
+    public PotionLogic(PotionTuning tuning) {
+        this.tuning = tuning == null ? PotionTuning.defaults() : tuning;
+    }
+
+    public static int defaultDurationSeconds(PotionKind kind) {
         return switch (kind) {
-            case AMPLIFY, LOW_GRAVITY, HIGH_GRAVITY -> 60_000L;
-            case SHRINK, GROW, POOP_SMELL, FOV_WIDE, FOV_NARROW -> 45_000L;
-            case DEALT_UP, TAKEN_UP, POOP_SLIP -> 30_000L;
-            case FOOD_DOUBLE, FOOD_HALF -> 90_000L;
+            case AMPLIFY, LOW_GRAVITY, HIGH_GRAVITY -> 60;
+            case SHRINK, GROW, POOP_SMELL, FOV_WIDE, FOV_NARROW -> 45;
+            case DEALT_UP, TAKEN_UP, POOP_SLIP -> 30;
+            case FOOD_DOUBLE, FOOD_HALF -> 90;
         };
+    }
+
+    public static long durationMillis(PotionKind kind) {
+        return PotionTuning.defaults().durationMillis(kind);
     }
 
     public static PotionKind opposite(PotionKind kind) {
@@ -110,18 +127,7 @@ public final class PotionLogic {
     }
 
     public static List<ModifierSpec> modifiers(PotionKind kind) {
-        return switch (kind) {
-            case LOW_GRAVITY -> List.of(
-                    new ModifierSpec("low_gravity_gravity", "gravity", LOW_GRAVITY_SCALAR, Operation.ADD_SCALAR),
-                    new ModifierSpec(
-                            "low_gravity_safe_fall", "safe_fall_distance", LOW_GRAVITY_SAFE_FALL, Operation.ADD_NUMBER));
-            case HIGH_GRAVITY -> List.of(
-                    new ModifierSpec("high_gravity_gravity", "gravity", HIGH_GRAVITY_SCALAR, Operation.ADD_SCALAR));
-            case SHRINK -> List.of(new ModifierSpec("shrink_scale", "scale", SHRINK_SCALE, Operation.ADD_NUMBER));
-            case GROW -> List.of(new ModifierSpec("grow_scale", "scale", GROW_SCALE, Operation.ADD_NUMBER));
-            case AMPLIFY, DEALT_UP, TAKEN_UP, FOOD_DOUBLE, FOOD_HALF, POOP_SMELL, POOP_SLIP, FOV_WIDE, FOV_NARROW ->
-                    List.of();
-        };
+        return PotionTuning.defaults().modifiers(kind);
     }
 
     public static List<String> allModifierKeys() {
@@ -138,11 +144,7 @@ public final class PotionLogic {
     }
 
     public static double fovMultiplier(PotionKind kind) {
-        return switch (kind) {
-            case FOV_WIDE -> FOV_WIDE_MULTIPLIER;
-            case FOV_NARROW -> FOV_NARROW_MULTIPLIER;
-            default -> 1.0;
-        };
+        return PotionTuning.defaults().fovMultiplier(kind);
     }
 
     public boolean has(UUID playerId, PotionKind kind, long nowMillis) {
@@ -153,11 +155,11 @@ public final class PotionLogic {
     public DrinkResult drink(UUID playerId, PotionKind kind, long nowMillis) {
         List<Expired> expired = expirePlayer(playerId, nowMillis);
         EnumMap<PotionKind, Long> active = ends.computeIfAbsent(playerId, id -> new EnumMap<>(PotionKind.class));
-        long end = nowMillis + durationMillis(kind);
+        long end = nowMillis + tuning.durationMillis(kind);
         Long existing = active.get(kind);
         if (existing != null && existing > nowMillis) {
             active.put(kind, end);
-            return new DrinkResult(kind, true, null, expired, kind == PotionKind.AMPLIFY);
+            return new DrinkResult(kind, true, null, expired, false);
         }
         PotionKind opposite = opposite(kind);
         PotionKind replaced = null;
@@ -223,16 +225,26 @@ public final class PotionLogic {
         }
     }
 
+    /** A second cup while amplify is already active only extends the timer. */
+    public static boolean amplifyDrinkAllowed(boolean alreadyActive, boolean anyEffectCanRise) {
+        return alreadyActive || anyEffectCanRise;
+    }
+
     public static List<AmplifyChange> planAmplify(List<EffectView> effects) {
+        return planAmplify(effects, PotionTuning.defaults());
+    }
+
+    public static List<AmplifyChange> planAmplify(List<EffectView> effects, PotionTuning tuning) {
         if (effects == null || effects.isEmpty()) {
             return List.of();
         }
+        PotionTuning use = tuning == null ? PotionTuning.defaults() : tuning;
         ArrayList<AmplifyChange> out = new ArrayList<>();
         for (EffectView effect : effects) {
             if (effect == null || effect.infinite() || effect.durationTicks() < 0) {
                 continue;
             }
-            Integer cap = AMPLIFY_CAPS.get(effect.effectKey());
+            Integer cap = use.amplifyCap(effect.effectKey());
             if (cap == null || effect.amplifier() >= cap) {
                 continue;
             }
@@ -247,11 +259,15 @@ public final class PotionLogic {
     }
 
     public static Integer adjustFoodLevel(int currentFood, int proposedFood, FoodMode mode) {
+        return adjustFoodLevel(currentFood, proposedFood, mode, PotionTuning.defaults());
+    }
+
+    public static Integer adjustFoodLevel(int currentFood, int proposedFood, FoodMode mode, PotionTuning tuning) {
         int delta = proposedFood - currentFood;
         if (delta <= 0 || mode == null) {
             return null;
         }
-        long increased = (long) currentFood + scaledFoodDelta(delta, mode);
+        long increased = (long) currentFood + scaledFoodDelta(delta, mode, tuning);
         if (increased < 0L) {
             return 0;
         }
@@ -262,10 +278,16 @@ public final class PotionLogic {
     }
 
     public static float adjustSaturation(float currentSaturation, float vanillaGain, int newFoodLevel, FoodMode mode) {
+        return adjustSaturation(currentSaturation, vanillaGain, newFoodLevel, mode, PotionTuning.defaults());
+    }
+
+    public static float adjustSaturation(
+            float currentSaturation, float vanillaGain, int newFoodLevel, FoodMode mode, PotionTuning tuning) {
+        PotionTuning use = tuning == null ? PotionTuning.defaults() : tuning;
         float gain = Math.max(0f, vanillaGain);
         float adjusted = switch (mode) {
-            case DOUBLE -> gain * 2f;
-            case HALF -> (float) Math.floor(gain / 2.0);
+            case DOUBLE -> gain * (float) use.foodDoubleSaturationMultiplier();
+            case HALF -> (float) Math.floor(gain / (double) use.foodHalfDivisor());
         };
         float saturation = currentSaturation + adjusted;
         if (saturation < 0f) {
@@ -279,32 +301,63 @@ public final class PotionLogic {
     }
 
     public static double scaleDamage(double damage, boolean attackerDealtUp, boolean victimBoss, boolean victimTakenUp) {
+        return scaleDamage(damage, attackerDealtUp, victimBoss, victimTakenUp, PotionTuning.defaults());
+    }
+
+    public static double scaleDamage(
+            double damage, boolean attackerDealtUp, boolean victimBoss, boolean victimTakenUp, PotionTuning tuning) {
+        PotionTuning use = tuning == null ? PotionTuning.defaults() : tuning;
         double multiplier = 1.0;
         if (attackerDealtUp) {
-            multiplier *= victimBoss ? DEALT_BOSS_MULTIPLIER : DEALT_MULTIPLIER;
+            multiplier *= victimBoss ? use.dealtBossMultiplier() : use.dealtMultiplier();
         }
         if (victimTakenUp) {
-            multiplier *= TAKEN_MULTIPLIER;
+            multiplier *= use.takenMultiplier();
         }
         return damage * multiplier;
     }
 
+    /** High gravity multiplies fall damage. Other causes, and low gravity, are unchanged. */
+    public static double scaleFallDamage(double damage, boolean highGravity) {
+        return scaleFallDamage(damage, highGravity, PotionTuning.defaults());
+    }
+
+    public static double scaleFallDamage(double damage, boolean highGravity, PotionTuning tuning) {
+        if (!highGravity || !Double.isFinite(damage) || damage <= 0.0d) {
+            return damage;
+        }
+        PotionTuning use = tuning == null ? PotionTuning.defaults() : tuning;
+        return damage * use.highGravityFallMultiplier();
+    }
+
     public static Motion slip(
             Motion velocity, boolean onGround, boolean flying, boolean gliding, boolean inWater, boolean falling) {
+        return slip(velocity, onGround, flying, gliding, inWater, falling, PotionTuning.defaults());
+    }
+
+    public static Motion slip(
+            Motion velocity,
+            boolean onGround,
+            boolean flying,
+            boolean gliding,
+            boolean inWater,
+            boolean falling,
+            PotionTuning tuning) {
         if (velocity == null || !onGround || flying || gliding || inWater || falling) {
             return velocity;
         }
+        PotionTuning use = tuning == null ? PotionTuning.defaults() : tuning;
         double speed = Math.hypot(velocity.x(), velocity.z());
-        if (speed < SLIP_MOVE_EPSILON || speed >= SLIP_CAP) {
+        if (speed < SLIP_MOVE_EPSILON || speed >= use.slipCap()) {
             return velocity;
         }
         double nx = velocity.x() / speed;
         double nz = velocity.z() / speed;
-        double x = velocity.x() + nx * SLIP_ADD;
-        double z = velocity.z() + nz * SLIP_ADD;
+        double x = velocity.x() + nx * use.slipAdd();
+        double z = velocity.z() + nz * use.slipAdd();
         double next = Math.hypot(x, z);
-        if (next > SLIP_CAP) {
-            double scale = SLIP_CAP / next;
+        if (next > use.slipCap()) {
+            double scale = use.slipCap() / next;
             x *= scale;
             z *= scale;
         }
@@ -312,14 +365,20 @@ public final class PotionLogic {
     }
 
     public static boolean headroomClear(double feetX, double feetY, double feetZ, BlockGrid grid) {
+        return headroomClear(feetX, feetY, feetZ, grid, PotionTuning.defaults());
+    }
+
+    public static boolean headroomClear(
+            double feetX, double feetY, double feetZ, BlockGrid grid, PotionTuning tuning) {
         if (grid == null) {
             return false;
         }
-        double half = GROWN_WIDTH / 2.0;
+        PotionTuning use = tuning == null ? PotionTuning.defaults() : tuning;
+        double half = use.grownWidth() / 2.0;
         double minX = feetX - half;
         double maxX = feetX + half;
         double minY = feetY;
-        double maxY = feetY + GROWN_HEIGHT;
+        double maxY = feetY + use.grownHeight();
         double minZ = feetZ - half;
         double maxZ = feetZ + half;
         int x0 = minIndex(minX);
@@ -340,10 +399,11 @@ public final class PotionLogic {
         return true;
     }
 
-    private static long scaledFoodDelta(int delta, FoodMode mode) {
+    private static long scaledFoodDelta(int delta, FoodMode mode, PotionTuning tuning) {
+        PotionTuning use = tuning == null ? PotionTuning.defaults() : tuning;
         return switch (mode) {
-            case DOUBLE -> (long) delta + Math.min(delta, FOOD_DOUBLE_EXTRA_CAP);
-            case HALF -> delta / 2L;
+            case DOUBLE -> (long) delta + Math.min(delta, use.foodDoubleExtraCap());
+            case HALF -> delta / (long) use.foodHalfDivisor();
         };
     }
 

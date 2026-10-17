@@ -38,7 +38,17 @@ public final class MarketSettings {
                 clamp(config.getInt("trade-cooldown-seconds", defaults.cooldownSeconds()), 0, 3_600, defaults.cooldownSeconds()),
                 clamp(config.getInt("fx-max-age-days", defaults.fxMaxAgeDays()), 1, 30, defaults.fxMaxAgeDays()),
                 clamp(config.getInt("fx-max-jump-bps", defaults.fxMaxJumpBps()), 0, 10_000, defaults.fxMaxJumpBps()),
-                clamp(config.getInt("history-points", defaults.historyLimit()), 2, 48, defaults.historyLimit()));
+                clamp(config.getInt("history-points", defaults.historyLimit()), 2, 48, defaults.historyLimit()),
+                jobsRatioScaled(defaults.capProfitJobsRatioScaled()));
+    }
+
+    /** Parts per 10_000. 5_000 is half of today's Jobs gross. Out of range falls back to the default. */
+    private int jobsRatioScaled(int fallback) {
+        double raw = config.getDouble("cap-profit-jobs-ratio", fallback / 10_000d);
+        if (Double.isNaN(raw) || raw < 0d || raw > 10d) {
+            return fallback;
+        }
+        return (int) Math.round(raw * 10_000d);
     }
 
     public boolean allowAdminPrice() {

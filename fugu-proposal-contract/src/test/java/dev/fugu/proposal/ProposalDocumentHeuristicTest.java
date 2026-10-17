@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
@@ -77,5 +78,59 @@ class ProposalDocumentHeuristicTest {
         assertTrue(
                 doc.proposals().stream().allMatch(p -> p.proposed() >= p.current() - 1e-9),
                 "bootstrap should not propose broad deflation");
+    }
+
+    @Test
+    void heuristicSkipsItemsThatMissTheTradeMinimum() {
+        ProposalDocument doc =
+                ProposalDocument.fromAggregateSigned(
+                        "secret",
+                        "deploy-x",
+                        1_700_000_000L,
+                        0.4,
+                        3,
+                        400_000L,
+                        50_000L,
+                        10_000L,
+                        1.0,
+                        List.of(
+                                new ProposalDocument.CatalogPrice("minecraft:diamond", 200.0, 3),
+                                new ProposalDocument.CatalogPrice("minecraft:iron_ingot", 20.0, 2),
+                                new ProposalDocument.CatalogPrice("minecraft:netherite_scrap", 2500.0, 0)),
+                        Map.of(
+                                "minecraft:diamond", new long[] {3, 16},
+                                "minecraft:iron_ingot", new long[] {1, 20},
+                                "minecraft:netherite_scrap", new long[] {9, 64}),
+                        PriceTradeRules.COMMON_MIN_TRADES,
+                        PriceTradeRules.COMMON_MIN_QTY,
+                        "test",
+                        List.of());
+        assertTrue(doc.proposals().stream().anyMatch(p -> "minecraft:diamond".equals(p.targetId())));
+        assertTrue(doc.proposals().stream().noneMatch(p -> "minecraft:iron_ingot".equals(p.targetId())));
+        assertTrue(doc.proposals().stream().noneMatch(p -> "minecraft:netherite_scrap".equals(p.targetId())));
+        assertEquals("", doc.noChangeReason());
+    }
+
+    @Test
+    void knownTradesDoNotInventStandInPrices() {
+        ProposalDocument doc =
+                ProposalDocument.fromAggregateSigned(
+                        "secret",
+                        "deploy-x",
+                        1_700_000_000L,
+                        0.4,
+                        3,
+                        400_000L,
+                        0L,
+                        0L,
+                        1.0,
+                        List.of(new ProposalDocument.CatalogPrice("minecraft:coal", 2.0, 0)),
+                        Map.of(),
+                        3,
+                        16,
+                        "test",
+                        List.of());
+        assertTrue(doc.proposals().isEmpty());
+        assertEquals("few-trades", doc.noChangeReason());
     }
 }

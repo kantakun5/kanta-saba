@@ -20,14 +20,15 @@ final class SlotStakeOdds {
 
     /**
      * Win weights per band, {@link SlotMath.Symbol} declaration order. Lose = 10000 − sum.
-     * Each band's expected return is 9870 / 10000 = 98.70%.
+     * A win pays multiplier × stake (stake included), so each band's cash return is
+     * 9800 / 10000 = 98%. Apple is 35 lighter than the old 98.70% profit-only table.
      */
     private static final int[][] WIN_WEIGHTS = {
-        {1415, 450, 250, 80, 70, 35, 18},
-        {1205, 320, 200, 90, 90, 55, 30},
-        {340, 230, 160, 100, 120, 90, 55},
-        {210, 150, 120, 90, 110, 111, 69},
-        {90, 80, 80, 70, 90, 120, 91}
+        {1380, 450, 250, 80, 70, 35, 18},
+        {1170, 320, 200, 90, 90, 55, 30},
+        {305, 230, 160, 100, 120, 90, 55},
+        {175, 150, 120, 90, 110, 111, 69},
+        {55, 80, 80, 70, 90, 120, 91}
     };
 
     private SlotStakeOdds() {}
@@ -115,6 +116,7 @@ final class SlotStakeOdds {
         };
     }
 
+    /** Weight × multiplier. This is the cash-return numerator: a win pays multiplier × stake. */
     static long rtpNumerator(long stakeMinor) {
         int[] wins = WIN_WEIGHTS[bandIndex(stakeMinor)];
         SlotMath.Symbol[] symbols = SlotMath.Symbol.values();
@@ -132,6 +134,7 @@ final class SlotStakeOdds {
                 "理論RTP ≈ "
                         + String.format(Locale.ROOT, "%.2f", rtpNumerator(REFERENCE_STAKE_MINOR) * 100.0 / SlotMath.DENOMINATOR)
                         + "%（どの賭け金でも）");
+        lines.add("当たりは賭け金×倍率（込み）。はずれは没収");
         lines.add("§7低額ほど小当たり、高額ほど金・トーテム");
         for (long stake : STAKE_MINOR) {
             int[] wins = WIN_WEIGHTS[bandIndex(stake)];
@@ -150,7 +153,7 @@ final class SlotStakeOdds {
                             + "%");
         }
         for (SlotMath.Symbol symbol : SlotMath.Symbol.values()) {
-            lines.add("§7" + symbol.label() + "×3 §f→ 賭け金+" + symbol.profitMultiplier() + "倍");
+            lines.add("§7" + symbol.label() + "×3 §f→ ×" + symbol.profitMultiplier() + "（賭け金込み）");
         }
         lines.add("§7はずれ §f→ 賭け金没収");
         lines.add(

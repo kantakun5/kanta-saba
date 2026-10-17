@@ -37,7 +37,7 @@ final class AnonymousAggregateCoreTest {
                         new AnonymousAggregateSnapshot.CatalogQuote("minecraft:oak_log", 4.0, 0),
                         new AnonymousAggregateSnapshot.CatalogQuote("minecraft:iron_ingot", 10.0, 0),
                         new AnonymousAggregateSnapshot.CatalogQuote("minecraft:coal", 2.0, 0),
-                        new AnonymousAggregateSnapshot.CatalogQuote("minecraft:ender_pearl", 50.0, 0));
+                        new AnonymousAggregateSnapshot.CatalogQuote("minecraft:ender_pearl", 125.0, 0));
         assertEquals(1.0, AnonymousAggregateCore.basketIndex(catalog), 1e-9);
     }
 

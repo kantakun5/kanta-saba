@@ -1,6 +1,7 @@
 package dev.fugu.market;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -203,6 +204,98 @@ class MarketBookTest {
     }
 
     @Test
+    void jobsGrossRaisesTheProfitCapAndALossDoesNotGiveItBack() {
+        MarketRules rules = quiet(1_000_000L, 2_000_000L, 100_000L, 200_000L, 4_000_000L);
+        int ratio = MarketRules.defaults().capProfitJobsRatioScaled();
+        assertEquals(100_000L, MarketMath.profitCapMinor(rules.capProfitMinor(), 0L, ratio));
+        long raised = MarketMath.profitCapMinor(rules.capProfitMinor(), 400_000L, ratio);
+        assertEquals(200_000L, raised);
+
+        book.adminFx("USDJPY", "150", now, rules);
+        fillBuy("USDJPY", 1_000, rules);
+        book.adminFx("USDJPY", "300", now + 1_000, rules);
+        MarketBook.Order first = acceptCap("USDJPY", MarketBook.Side.SELL, 1_000, rules, raised);
+        assertEquals(99_000L, first.profitMinor);
+        finishSell(first, rules);
+        assertEquals(99_000L, book.profitMinor.get(MarketBook.key(player, day)));
+
+        book.adminFx("USDJPY", "300", now + 2_000, rules);
+        fillBuy("USDJPY", 100, rules);
+        book.adminFx("USDJPY", "150", now + 3_000, rules);
+        MarketBook.Order loss = acceptCap("USDJPY", MarketBook.Side.SELL, 100, rules, raised);
+        assertEquals(0L, loss.profitMinor);
+        finishSell(loss, rules);
+        assertEquals(99_000L, book.profitMinor.get(MarketBook.key(player, day)));
+
+        book.adminFx("USDJPY", "150", now + 4_000, rules);
+        fillBuy("USDJPY", 1_000, rules);
+        book.adminFx("USDJPY", "300", now + 5_000, rules);
+        assertEquals(
+                MarketBook.Refuse.CAP_PROFIT,
+                book.tryAccept(player, "USDJPY", MarketBook.Side.SELL, 1_000, now, day, rules, null, 100_000L).refuse());
+        assertEquals(99_000L, book.profitMinor.get(MarketBook.key(player, day)));
+        assertEquals(100_000L, book.positionCost(player, "USDJPY"));
+
+        MarketBook.Order second = acceptCap("USDJPY", MarketBook.Side.SELL, 1_000, rules, raised);
+        assertEquals(99_000L, second.profitMinor);
+    }
+
+    @Test
+    void customAmountUsesTheSameOrderCap() {
+        MarketRules rules = quiet();
+        assertEquals(MarketBook.Refuse.CAP_ORDER, acceptRefuse("FUGU", MarketBook.Side.BUY, 5_001, rules));
+        MarketBook.Order custom = accept(player, "FUGU", MarketBook.Side.BUY, 250, rules, null);
+        assertEquals(25_000L, custom.amountMinor);
+        assertEquals(MarketAmount.Kind.OK, MarketAmount.parse("250", 5_000).kind());
+        assertEquals(250L, MarketAmount.parse("250", 5_000).coins());
+        assertEquals(MarketAmount.Kind.OVER_ORDER, MarketAmount.parse("5001", 5_000).kind());
+        assertEquals(MarketAmount.Kind.CANCEL, MarketAmount.parse("cancel", 5_000).kind());
+        assertEquals(MarketAmount.Kind.CANCEL, MarketAmount.parse("キャンセル", 5_000).kind());
+        assertEquals(MarketAmount.Kind.BAD, MarketAmount.parse("12.50", 5_000).kind());
+    }
+
+    @Test
+    void fictionBandHaltsUntilTheNextMorning() {
+        MarketRules rules = quiet();
+        book.move("FUGU", 900, now, day, rules);
+        MarketBook.Inst fugu = book.instrument("FUGU");
+        long until = MarketDay.nextRolloverMs(now);
+        assertEquals(10_800L, fugu.index);
+        assertFalse(fugu.halted);
+        assertEquals(until, fugu.bandHaltUntilMs);
+        assertEquals(MarketBook.Refuse.BAND, book.tradable(fugu, now + 1_000, rules));
+        assertEquals(MarketBook.Refuse.BAND, acceptRefuse("FUGU", MarketBook.Side.BUY, 100, rules));
+
+        book.move("FUGU", -50, now + 2_000, day, rules);
+        assertTrue(fugu.index < 10_800L);
+        assertEquals(until, fugu.bandHaltUntilMs);
+        assertEquals(MarketBook.Refuse.BAND, book.tradable(fugu, until - 1, rules));
+        assertEquals(MarketBook.Refuse.OK, book.tradable(fugu, until, rules));
+
+        book.move("SAKURA", -900, now, day, rules);
+        assertEquals(9_200L, book.instrument("SAKURA").index);
+        assertEquals(until, book.instrument("SAKURA").bandHaltUntilMs);
+
+        assertTrue(book.clearBandHalt("FUGU", now + 1_000));
+        assertEquals(0L, fugu.bandHaltUntilMs);
+        assertEquals(MarketBook.Refuse.OK, book.tradable(fugu, now + 1_000, rules));
+
+        long nextAt = MarketDay.atTokyo(2026, 10, 13, 3);
+        String next = MarketDay.dayKey(nextAt);
+        book.move("SAKURA", 0, nextAt, next, rules);
+        assertEquals(0L, book.instrument("SAKURA").bandHaltUntilMs);
+        assertEquals(MarketBook.Refuse.OK, book.tradable(book.instrument("SAKURA"), nextAt, rules));
+
+        book.noteOfficial("USDJPY", new FxPrint("100", MarketMath.scaleRate("100"), now, "2026-10-12"), rules, now);
+        book.noteOfficial("USDJPY", new FxPrint("110", MarketMath.scaleRate("110"), now, "2026-10-12"), rules, now + 1);
+        assertTrue(book.instrument("USDJPY").halted);
+        assertEquals(0L, book.instrument("USDJPY").bandHaltUntilMs);
+        assertEquals(MarketBook.Refuse.HALTED, book.tradable(book.instrument("USDJPY"), now + 120_000, rules));
+        assertFalse(book.clearBandHalt("USDJPY", now + 120_000));
+        assertTrue(book.instrument("USDJPY").halted);
+    }
+
+    @Test
     void dayRollResetsTheOpenBeforeTheMove() {
         MarketRules rules = quiet();
         String next = MarketDay.dayKey(MarketDay.atTokyo(2026, 10, 13, 3));
@@ -217,6 +310,19 @@ class MarketBookTest {
         MarketBook.Attempt attempt = book.tryAccept(who, id, side, coins, now, day, rules, generation);
         assertEquals(MarketBook.Refuse.OK, attempt.refuse());
         return attempt.order();
+    }
+
+    private MarketBook.Order acceptCap(String id, MarketBook.Side side, long coins, MarketRules rules, long cap) {
+        MarketBook.Attempt attempt = book.tryAccept(player, id, side, coins, now, day, rules, null, cap);
+        assertEquals(MarketBook.Refuse.OK, attempt.refuse());
+        return attempt.order();
+    }
+
+    private void finishSell(MarketBook.Order sell, MarketRules rules) {
+        assertTrue(book.markSellEscrowPaid(sell.id));
+        assertTrue(book.markSellGrossPaid(sell.id));
+        assertEquals(0L, book.beginSweep(sell.id, rules));
+        assertNull(book.inFlight());
     }
 
     private MarketBook.Refuse acceptRefuse(String id, MarketBook.Side side, long coins, MarketRules rules) {
@@ -256,7 +362,8 @@ class MarketBookTest {
                 0,
                 defaults.fxMaxAgeDays(),
                 defaults.fxMaxJumpBps(),
-                defaults.historyLimit());
+                defaults.historyLimit(),
+                defaults.capProfitJobsRatioScaled());
     }
 
     private static MarketRules rules(int blackout, int cooldown, int noise) {
@@ -282,6 +389,7 @@ class MarketBookTest {
                 cooldown,
                 defaults.fxMaxAgeDays(),
                 defaults.fxMaxJumpBps(),
-                defaults.historyLimit());
+                defaults.historyLimit(),
+                defaults.capProfitJobsRatioScaled());
     }
 }

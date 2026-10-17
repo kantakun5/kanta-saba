@@ -117,6 +117,8 @@ public final class MarketStore {
                     .append(inst.lastRealScaled)
                     .append(' ')
                     .append(inst.lastRealQuotedAt)
+                    .append(' ')
+                    .append(inst.bandHaltUntilMs)
                     .append('\n');
             out.append("H ").append(inst.id).append(' ');
             if (inst.history.isEmpty()) {
@@ -247,6 +249,7 @@ public final class MarketStore {
         inst.lastRealToken = dash(p[14]);
         inst.lastRealScaled = Long.parseLong(p[15]);
         inst.lastRealQuotedAt = Long.parseLong(p[16]);
+        inst.bandHaltUntilMs = p.length > 17 ? Long.parseLong(p[17]) : 0L;
         book.instruments.put(inst.id, inst);
     }
 

@@ -10,10 +10,12 @@ cap-player-coins: 20000
 cap-order-coins: 5000
 cap-server-coins: 40000
 cap-profit-coins: 1000
+# Realized-profit cap is the larger of cap-profit-coins and today's Jobs gross times this ratio.
+cap-profit-jobs-ratio: 0.5
 cap-issue-coins: 2000
 escrow-surplus-coins: 20000
 tick-minutes: 10
-noise-bps: 80
+noise-bps: 40
 daily-move-bps: 800
 floor-index: 2000
 signal-cap-bps: 40

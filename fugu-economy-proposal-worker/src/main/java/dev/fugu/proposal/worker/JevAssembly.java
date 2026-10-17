@@ -1,5 +1,6 @@
 package dev.fugu.proposal.worker;
 
+import dev.fugu.proposal.PriceTradeRules;
 import dev.fugu.proposal.ProposalDocument;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -265,7 +266,8 @@ final class JevAssembly {
             if (answer.probabilities() == null || answer.probabilities().length != LEVELS) {
                 throw new IllegalArgumentException("levels " + entry.getKey());
             }
-            GatedPercent gated = gate(entry.getKey(), percentFromScore(answer.score()), signals);
+            GatedPercent gated =
+                    gate(entry.getKey(), entry.getValue().price(), percentFromScore(answer.score()), signals);
             if (holdBeforeConfidence(gated) != null) {
                 continue;
             }
@@ -356,7 +358,8 @@ final class JevAssembly {
             if (answer.probabilities() == null || answer.probabilities().length != LEVELS) {
                 throw new IllegalArgumentException("levels " + entry.getKey());
             }
-            GatedPercent gated = gate(entry.getKey(), percentFromScore(answer.score()), signals);
+            GatedPercent gated =
+                    gate(entry.getKey(), entry.getValue().price(), percentFromScore(answer.score()), signals);
             double confidence = scoreConfidence(answer.probabilities());
             String early = holdBeforeConfidence(gated);
             String hold;
@@ -409,10 +412,11 @@ final class JevAssembly {
 
     /**
      * Enough trades and quantity keep {@code percent}. Otherwise a negative percent with heavy
-     * holdings is clamped to {@code -heavyCutMax}; every other move is {@code few_trades}. Null
-     * signals skips the gate.
+     * holdings is clamped to {@code -heavyCutMax} for common items only; every other move is
+     * {@code few_trades}. A catalog price of at least {@link PriceTradeRules#RARE_PRICE} needs the
+     * rare minimums and never uses the holdings cut. Null signals skips the gate.
      */
-    private static GatedPercent gate(String id, double percent, TradeSignals signals) {
+    private static GatedPercent gate(String id, double price, double percent, TradeSignals signals) {
         if (signals == null) {
             return new GatedPercent(percent, false);
         }
@@ -421,10 +425,12 @@ final class JevAssembly {
         long buyQty = row == null ? 0 : row.buyQty();
         long sellQty = row == null ? 0 : row.sellQty();
         TradeGate limits = signals.gate();
-        if (trades >= limits.minTrades() && buyQty + sellQty >= limits.minQty()) {
+        int minTrades = PriceTradeRules.minTrades(price, limits.minTrades());
+        long minQty = PriceTradeRules.minQty(price, limits.minQty());
+        if (trades >= minTrades && buyQty + sellQty >= minQty) {
             return new GatedPercent(percent, false);
         }
-        if (percent < 0 && signals.holdingsKnown() && heavyHeld(row, limits)) {
+        if (!PriceTradeRules.rare(price) && percent < 0 && signals.holdingsKnown() && heavyHeld(row, limits)) {
             return new GatedPercent(Math.max(percent, -limits.heavyCutMax()), false);
         }
         return new GatedPercent(percent, true);

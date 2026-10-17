@@ -1,6 +1,7 @@
 package dev.fugu.potions;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.util.List;
@@ -48,7 +49,9 @@ class PotionTextsTest {
 
         assertEquals("効果2倍：付いている効果が1段強まった（60秒）", PotionTexts.drank(PotionKind.AMPLIFY));
         assertEquals("効果2倍が切れた。元の強さに戻った", PotionTexts.expired(PotionKind.AMPLIFY));
-        assertEquals("効果2倍：さらに1段強まった（60秒）", PotionTexts.refreshed(PotionKind.AMPLIFY));
+        assertEquals("効果2倍：時間が延びた（60秒）", PotionTexts.refreshed(PotionKind.AMPLIFY));
+        assertFalse(PotionTexts.refreshed(PotionKind.AMPLIFY).contains("さらに1段"));
+        assertFalse(PotionTexts.drank(PotionKind.AMPLIFY).contains("さらに1段"));
         assertEquals("低重力になった（60秒）", PotionTexts.drank(PotionKind.LOW_GRAVITY));
         assertEquals("低重力が切れた", PotionTexts.expired(PotionKind.LOW_GRAVITY));
         assertEquals("高重力の効果を上書き。低重力になった（60秒）", PotionTexts.overwritten(PotionKind.LOW_GRAVITY, PotionKind.HIGH_GRAVITY));

@@ -113,16 +113,6 @@ final class MinionBatchRunner {
         if (rates == null) {
             return MinionTexts.noShop();
         }
-        long capMinor;
-        try {
-            capMinor = MinionPriceMath.capMinor(capCoins, rates.scale());
-        } catch (ArithmeticException ex) {
-            logger.warning("minion daily cap overflow");
-            return MinionTexts.noShop();
-        }
-        if (capMinor < 1L) {
-            return MinionTexts.capped();
-        }
         String day = MinionDay.dayKey(Instant.now());
         Set<UUID> pendingOwners = new HashSet<>();
         Map<UUID, Long> reserved = new HashMap<>();
@@ -157,7 +147,9 @@ final class MinionBatchRunner {
             }
             long room;
             try {
-                room = capMinor - book.spent(owner, day) - reserved.getOrDefault(owner, 0L);
+                room =
+                        MinionPriceMath.roomMinor(
+                                capCoins, rates.scale(), book.spent(owner, day), reserved.getOrDefault(owner, 0L));
             } catch (ArithmeticException ex) {
                 sawCap = true;
                 continue;
@@ -230,8 +222,12 @@ final class MinionBatchRunner {
             return false;
         }
         String opId = "minion-sell-" + UUID.randomUUID();
+        ArrayList<SellJournal.Sale> sales = new ArrayList<>();
+        for (MinionSellPlanner.Take take : plan.takes()) {
+            sales.add(new SellJournal.Sale(take.materialKey(), take.count(), take.minor()));
+        }
         SellJournal.Pending pending =
-                new SellJournal.Pending(opId, owner, day, plan.totalMinor(), ledger.currencyId());
+                new SellJournal.Pending(opId, owner, day, plan.totalMinor(), ledger.currencyId(), sales);
         if (!journal.write(pending)) {
             undo(taken);
             return false;
@@ -345,6 +341,11 @@ final class MinionBatchRunner {
                                 + (result == null ? "error" : result.errorCode()));
                 return;
             }
+            if (!book.counted(pending.owner(), pending.dayKey(), pending.operationId())) {
+                for (SellJournal.Sale sale : pending.sales()) {
+                    MinionTradeLog.record(plugin, sale.targetId(), sale.quantity(), sale.amountMinor());
+                }
+            }
             boolean fresh =
                     book.addSpent(
                             pending.owner(), pending.dayKey(), pending.operationId(), pending.amountMinor());
@@ -445,7 +446,7 @@ final class MinionBatchRunner {
             String materialKey = stack.getType().getKey().toString();
             long unit =
                     MinionPriceMath.unitSellMinor(
-                            rates, oracleMajor(materialKey), MinionStackRules.enchantLevels(stack));
+                            rates, oracleMajor(materialKey), MinionStackRules.enchantLevelList(stack));
             if (unit < 1L) {
                 continue;
             }

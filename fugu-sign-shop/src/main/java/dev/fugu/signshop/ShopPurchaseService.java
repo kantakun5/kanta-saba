@@ -481,10 +481,12 @@ public final class ShopPurchaseService {
                 actor.sendMessage(ShopTexts.bought(item, 1, paid));
             } else {
                 actor.sendMessage(ShopTexts.sold(item, 1, netText, taxText, taxPercent));
+                actor.sendMessage(ShopTexts.taxDestination());
             }
         }
         if (shopSellsItem) {
             tellOwner(shop, actor.getUniqueId(), ShopTexts.ownerSold(item, 1, netText, taxText, taxPercent));
+            tellOwner(shop, actor.getUniqueId(), ShopTexts.taxDestination());
         }
         repaintSign(shop);
         Optional<SignTradeLogDecision.Row> logged =

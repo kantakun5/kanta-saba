@@ -909,7 +909,7 @@ class JevClientTest {
 
     private static String seedAggregate() {
         String[][] items = {
-            {"minecraft:diamond", "100"},
+            {"minecraft:diamond", "375"},
             {"minecraft:iron_ingot", "10"},
             {"minecraft:gold_ingot", "25"},
             {"minecraft:copper_ingot", "3"},
@@ -919,7 +919,7 @@ class JevClientTest {
             {"minecraft:lapis_lazuli", "4"},
             {"minecraft:emerald", "80"},
             {"minecraft:nether_quartz", "6"},
-            {"minecraft:netherite_scrap", "400"},
+            {"minecraft:netherite_scrap", "2500"},
             {"minecraft:oak_log", "4"},
             {"minecraft:spruce_log", "4"},
             {"minecraft:oak_planks", "1"},
@@ -946,9 +946,9 @@ class JevClientTest {
             {"minecraft:bone", "2"},
             {"minecraft:gunpowder", "8"},
             {"minecraft:rotten_flesh", "0.8"},
-            {"minecraft:ender_pearl", "50"},
-            {"minecraft:blaze_rod", "40"},
-            {"minecraft:slime_ball", "12"},
+            {"minecraft:ender_pearl", "125"},
+            {"minecraft:blaze_rod", "250"},
+            {"minecraft:slime_ball", "40"},
             {"minecraft:feather", "1"},
             {"minecraft:spider_eye", "3"}
         };

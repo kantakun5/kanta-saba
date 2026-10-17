@@ -3,6 +3,7 @@ package dev.fugu.crafting;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
+import org.bukkit.entity.AbstractArrow;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -10,6 +11,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockDropItemEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.EntityShootBowEvent;
 import org.bukkit.event.player.PlayerItemDamageEvent;
 import org.bukkit.inventory.ItemStack;
 
@@ -26,6 +28,18 @@ final class EffectListener implements Listener {
         if (AffixEffects.cancelDurabilityLoss(percent, ThreadLocalRandom.current().nextDouble())) {
             event.setCancelled(true);
         }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onShoot(EntityShootBowEvent event) {
+        if (!(event.getProjectile() instanceof AbstractArrow arrow)) {
+            return;
+        }
+        int percent = AffixEffects.percent(items.read(event.getBow()), AffixKind.ATTACK);
+        if (percent <= 0) {
+            return;
+        }
+        arrow.setDamage(AffixEffects.scaledProjectileDamage(arrow.getDamage(), percent));
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)

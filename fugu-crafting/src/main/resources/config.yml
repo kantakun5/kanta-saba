@@ -3,9 +3,10 @@ level-thresholds: [0, 20, 60, 150, 300]
 
 # Rarity weights. Order: common, uncommon, rare, epic, legendary.
 # Levels 2 through 4 are a straight line between level 1 and level 5.
+# Level 5 sums to 103. Rolls divide by that sum, so legendary is 6/103.
 rarity-weights:
   level-1: [60, 25, 10, 4, 1]
-  level-5: [40, 30, 18, 9, 3]
+  level-5: [40, 30, 18, 9, 6]
 
 # Affix slots per rarity. Rare gains one extra slot at rare-second-slot-chance.
 slots:
@@ -21,6 +22,6 @@ affix-percents:
   attack: [2, 3, 4, 6, 8]
   mining: [5, 8, 12, 16, 20]
   durability: [5, 10, 15, 20, 25]
-  move: [1, 2, 3, 4, 5]
+  move: [2, 4, 6, 8, 10]
   fall: [5, 10, 15, 20, 25]
   luck: [2, 3, 5, 7, 10]

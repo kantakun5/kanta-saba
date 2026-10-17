@@ -13,6 +13,9 @@ import java.util.Set;
 public final class PriceBasketSettings {
     public record Item(String id, String label, int qty, long fallbackMinor) {}
 
+    /** One row of the /bukka wage guide. {@code perHour} is whole fugu-coins per hour. */
+    public record Wage(String name, long perHour) {}
+
     public record Loaded(PriceBasketSettings settings, List<String> warnings) {}
 
     private static final int MAX_ITEMS = 8;
@@ -24,18 +27,25 @@ public final class PriceBasketSettings {
     private final int historyDays;
     private final int snapshotPeriodMinutes;
     private final List<Item> items;
+    private final List<Wage> wages;
 
     private PriceBasketSettings(
-            int scale, ZoneId zone, int historyDays, int snapshotPeriodMinutes, List<Item> items) {
+            int scale,
+            ZoneId zone,
+            int historyDays,
+            int snapshotPeriodMinutes,
+            List<Item> items,
+            List<Wage> wages) {
         this.scale = scale;
         this.zone = zone;
         this.historyDays = historyDays;
         this.snapshotPeriodMinutes = snapshotPeriodMinutes;
         this.items = List.copyOf(items);
+        this.wages = List.copyOf(wages);
     }
 
     public static PriceBasketSettings defaults() {
-        return new PriceBasketSettings(2, ZoneId.of("Asia/Tokyo"), 21, 20, defaultItems(2));
+        return new PriceBasketSettings(2, ZoneId.of("Asia/Tokyo"), 21, 20, defaultItems(2), defaultWages());
     }
 
     public static Loaded parse(
@@ -44,6 +54,16 @@ public final class PriceBasketSettings {
             int rawHistoryDays,
             int rawSnapshotMinutes,
             List<Map<String, Object>> rows) {
+        return parse(rawScale, zoneRaw, rawHistoryDays, rawSnapshotMinutes, rows, null);
+    }
+
+    public static Loaded parse(
+            int rawScale,
+            String zoneRaw,
+            int rawHistoryDays,
+            int rawSnapshotMinutes,
+            List<Map<String, Object>> rows,
+            List<Map<String, Object>> wageRows) {
         List<String> warnings = new ArrayList<>();
         int scale = rawScale;
         if (scale < 0 || scale > 4) {
@@ -61,10 +81,11 @@ public final class PriceBasketSettings {
             warnings.add("snapshot-period-minutes rejected; using 20");
             snapshot = 20;
         }
+        List<Wage> wages = wages(wageRows, warnings);
         if (rows == null || rows.isEmpty()) {
             warnings.add("items empty; using defaults");
             return new Loaded(
-                    new PriceBasketSettings(scale, zone, historyDays, snapshot, defaultItems(scale)),
+                    new PriceBasketSettings(scale, zone, historyDays, snapshot, defaultItems(scale), wages),
                     List.copyOf(warnings));
         }
         List<Item> items = new ArrayList<>();
@@ -120,7 +141,7 @@ public final class PriceBasketSettings {
             items.addAll(defaultItems(scale));
         }
         return new Loaded(
-                new PriceBasketSettings(scale, zone, historyDays, snapshot, items), List.copyOf(warnings));
+                new PriceBasketSettings(scale, zone, historyDays, snapshot, items, wages), List.copyOf(warnings));
     }
 
     public int scale() {
@@ -143,13 +164,86 @@ public final class PriceBasketSettings {
         return items;
     }
 
+    public List<Wage> wages() {
+        return wages;
+    }
+
+    private static List<Wage> defaultWages() {
+        return List.of(
+                new Wage("鉱夫（石掘り）", 2_000L),
+                new Wage("ハンター", 2_000L),
+                new Wage("漁師", 1_800L),
+                new Wage("農家", 1_500L),
+                new Wage("木こり", 800L));
+    }
+
+    /**
+     * Empty means the packaged list. {@code saveDefaultConfig} does not merge a new key into an old file,
+     * so a missing {@code wage-guide} still shows the five jobs.
+     */
+    private static List<Wage> wages(List<Map<String, Object>> rows, List<String> warnings) {
+        if (rows == null || rows.isEmpty()) {
+            return defaultWages();
+        }
+        List<Wage> out = new ArrayList<>();
+        for (Map<String, Object> row : rows) {
+            if (row == null) {
+                warnings.add("wage row skipped");
+                continue;
+            }
+            String name = cleanWageName(asText(row.get("name")), warnings);
+            Long perHour = asPositiveLong(row.get("per-hour"));
+            if (name == null || perHour == null) {
+                if (name != null) {
+                    warnings.add("bad wage " + clip(name));
+                }
+                continue;
+            }
+            out.add(new Wage(name, perHour));
+        }
+        if (out.isEmpty()) {
+            warnings.add("wage-guide empty; using defaults");
+            return defaultWages();
+        }
+        return List.copyOf(out);
+    }
+
+    private static String cleanWageName(String raw, List<String> warnings) {
+        String cleaned = raw.replace('\r', ' ').replace('\n', ' ').trim();
+        if (cleaned.isEmpty()) {
+            warnings.add("wage name empty");
+            return null;
+        }
+        if (cleaned.codePointCount(0, cleaned.length()) > MAX_LABEL) {
+            warnings.add("wage name too long");
+            return null;
+        }
+        return cleaned;
+    }
+
+    private static Long asPositiveLong(Object raw) {
+        if (raw instanceof Byte || raw instanceof Short || raw instanceof Integer || raw instanceof Long) {
+            long value = ((Number) raw).longValue();
+            return value > 0L ? value : null;
+        }
+        if (raw instanceof String text) {
+            try {
+                long value = Long.parseLong(text.trim());
+                return value > 0L ? value : null;
+            } catch (NumberFormatException ex) {
+                return null;
+            }
+        }
+        return null;
+    }
+
     private static List<Item> defaultItems(int scale) {
         return List.of(
                 mustItem("minecraft:bread", "パン", 3.0, scale),
                 mustItem("minecraft:oak_log", "オーク原木", 4.0, scale),
                 mustItem("minecraft:iron_ingot", "鉄インゴット", 10.0, scale),
                 mustItem("minecraft:coal", "石炭", 2.0, scale),
-                mustItem("minecraft:ender_pearl", "エンドパール", 50.0, scale));
+                mustItem("minecraft:ender_pearl", "エンドパール", 125.0, scale));
     }
 
     private static Item mustItem(String id, String label, double major, int scale) {

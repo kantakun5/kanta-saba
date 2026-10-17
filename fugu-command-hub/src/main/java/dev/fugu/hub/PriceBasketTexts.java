@@ -96,4 +96,12 @@ public final class PriceBasketTexts {
     public static String failed() {
         return "物価を出せませんでした。少し待ってからもう一度";
     }
+
+    public static String wageHeader() {
+        return "目安（レベル1、税の前、ふぐコイン/時）";
+    }
+
+    public static String wageLine(String name, long perHour) {
+        return name + "  約" + perHour;
+    }
 }

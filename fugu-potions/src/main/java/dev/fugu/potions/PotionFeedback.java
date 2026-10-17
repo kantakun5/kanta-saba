@@ -51,10 +51,10 @@ final class PotionFeedback {
         return styled(PotionTexts.name(kind), nameColor(kind), false);
     }
 
-    static List<Component> lore(PotionKind kind) {
+    static List<Component> lore(PotionKind kind, PotionTuning tuning) {
         return List.of(
-                styled(PotionTexts.loreFirst(kind), NamedTextColor.GRAY, false),
-                styled(PotionTexts.loreSecond(kind), NamedTextColor.YELLOW, false));
+                styled(PotionTexts.loreFirst(kind, tuning), NamedTextColor.GRAY, false),
+                styled(PotionTexts.loreSecond(kind, tuning), NamedTextColor.YELLOW, false));
     }
 
     static DrinkCue cue(PotionKind kind) {

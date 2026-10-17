@@ -26,14 +26,19 @@ public final class PotionTexts {
     }
 
     public static String loreFirst(PotionKind kind) {
+        return loreFirst(kind, PotionTuning.defaults());
+    }
+
+    public static String loreFirst(PotionKind kind, PotionTuning tuning) {
+        PotionTuning use = tuning == null ? PotionTuning.defaults() : tuning;
         return switch (kind) {
             case AMPLIFY -> "付いている効果を1段強める（悪いのも）";
             case LOW_GRAVITY -> "ジャンプが高く、落下がゆっくり";
             case HIGH_GRAVITY -> "ジャンプが低く、落下が速い";
-            case SHRINK -> "体が半分くらいの大きさになる";
-            case GROW -> "体が1.5倍くらいに大きくなる";
-            case DEALT_UP -> "与えるダメージが40%増える";
-            case TAKEN_UP -> "受けるダメージが40%増える";
+            case SHRINK -> shrinkLore(use);
+            case GROW -> "体が" + timesLabel(use.growScale()) + "くらいに大きくなる";
+            case DEALT_UP -> "与えるダメージが" + percentUp(use.dealtMultiplier()) + "増える";
+            case TAKEN_UP -> "受けるダメージが" + percentUp(use.takenMultiplier()) + "増える";
             case FOOD_DOUBLE -> "食べたときの満腹度の回復が2倍";
             case FOOD_HALF -> "食べたときの満腹度の回復が半分";
             case POOP_SMELL -> "体から臭いパーティクルが出る（害なし）";
@@ -44,20 +49,26 @@ public final class PotionTexts {
     }
 
     public static String loreSecond(PotionKind kind) {
+        return loreSecond(kind, PotionTuning.defaults());
+    }
+
+    public static String loreSecond(PotionKind kind, PotionTuning tuning) {
+        PotionTuning use = tuning == null ? PotionTuning.defaults() : tuning;
+        int seconds = use.durationSeconds(kind);
         return switch (kind) {
-            case AMPLIFY -> "60秒。そのあと元の強さに戻る";
-            case LOW_GRAVITY -> "60秒・天井に頭をぶつけやすい";
-            case HIGH_GRAVITY -> "60秒・高所からの落下は痛い";
-            case SHRINK -> "45秒・切れると元の大きさに戻る";
-            case GROW -> "45秒・頭上が狭いと飲めない";
-            case DEALT_UP -> "30秒・ボスには20%まで";
-            case TAKEN_UP -> "30秒・デバフ。HPに注意";
-            case FOOD_DOUBLE -> "90秒・増える分は1食+8まで";
-            case FOOD_HALF -> "90秒・腹持ちが悪くなる";
-            case POOP_SMELL -> "45秒・ほかの人にも見える";
-            case POOP_SLIP -> "30秒・崖から落ちても死なない";
-            case FOV_WIDE -> "45秒・設定で演出を切れる";
-            case FOV_NARROW -> "45秒・設定で演出を切れる";
+            case AMPLIFY -> seconds + "秒。そのあと元の強さに戻る";
+            case LOW_GRAVITY -> seconds + "秒・天井に頭をぶつけやすい";
+            case HIGH_GRAVITY -> seconds + "秒・高所からの落下は痛い";
+            case SHRINK -> seconds + "秒・切れると元の大きさに戻る";
+            case GROW -> seconds + "秒・頭上が狭いと飲めない";
+            case DEALT_UP -> seconds + "秒・ボスには" + percentUp(use.dealtBossMultiplier()) + "まで";
+            case TAKEN_UP -> seconds + "秒・デバフ。HPに注意";
+            case FOOD_DOUBLE -> seconds + "秒・増える分は1食+" + use.foodDoubleExtraCap() + "まで";
+            case FOOD_HALF -> seconds + "秒・腹持ちが悪くなる";
+            case POOP_SMELL -> seconds + "秒・ほかの人にも見える";
+            case POOP_SLIP -> seconds + "秒・崖から落ちても死なない";
+            case FOV_WIDE -> seconds + "秒・設定で演出を切れる";
+            case FOV_NARROW -> seconds + "秒・設定で演出を切れる";
         };
     }
 
@@ -98,20 +109,24 @@ public final class PotionTexts {
     }
 
     public static String drank(PotionKind kind) {
+        return drank(kind, PotionTuning.defaults().durationSeconds(kind));
+    }
+
+    public static String drank(PotionKind kind, int seconds) {
         return switch (kind) {
-            case AMPLIFY -> "効果2倍：付いている効果が1段強まった（60秒）";
-            case LOW_GRAVITY -> "低重力になった（60秒）";
-            case HIGH_GRAVITY -> "高重力になった（60秒）";
-            case SHRINK -> "小さくなった（45秒）";
-            case GROW -> "大きくなった（45秒）";
-            case DEALT_UP -> "与ダメ増になった（30秒）";
-            case TAKEN_UP -> "被ダメ増になった（30秒）";
-            case FOOD_DOUBLE -> "満腹2倍になった（90秒）";
-            case FOOD_HALF -> "満腹半分になった（90秒）";
-            case POOP_SMELL -> "臭いパーティクルが出はじめた（45秒）";
-            case POOP_SLIP -> "足元が滑るようになった（30秒）";
-            case FOV_WIDE -> "広視野になった（45秒）";
-            case FOV_NARROW -> "狭視野になった（45秒）";
+            case AMPLIFY -> "効果2倍：付いている効果が1段強まった（" + seconds + "秒）";
+            case LOW_GRAVITY -> "低重力になった（" + seconds + "秒）";
+            case HIGH_GRAVITY -> "高重力になった（" + seconds + "秒）";
+            case SHRINK -> "小さくなった（" + seconds + "秒）";
+            case GROW -> "大きくなった（" + seconds + "秒）";
+            case DEALT_UP -> "与ダメ増になった（" + seconds + "秒）";
+            case TAKEN_UP -> "被ダメ増になった（" + seconds + "秒）";
+            case FOOD_DOUBLE -> "満腹2倍になった（" + seconds + "秒）";
+            case FOOD_HALF -> "満腹半分になった（" + seconds + "秒）";
+            case POOP_SMELL -> "臭いパーティクルが出はじめた（" + seconds + "秒）";
+            case POOP_SLIP -> "足元が滑るようになった（" + seconds + "秒）";
+            case FOV_WIDE -> "広視野になった（" + seconds + "秒）";
+            case FOV_NARROW -> "狭視野になった（" + seconds + "秒）";
         };
     }
 
@@ -133,36 +148,44 @@ public final class PotionTexts {
     }
 
     public static String refreshed(PotionKind kind) {
+        return refreshed(kind, PotionTuning.defaults().durationSeconds(kind));
+    }
+
+    public static String refreshed(PotionKind kind, int seconds) {
         return switch (kind) {
-            case AMPLIFY -> "効果2倍：さらに1段強まった（60秒）";
-            case LOW_GRAVITY -> "低重力：かけ直し（60秒）";
-            case HIGH_GRAVITY -> "高重力：かけ直し（60秒）";
-            case SHRINK -> "小さくなる：かけ直し（45秒）";
-            case GROW -> "大きくなる：かけ直し（45秒）";
-            case DEALT_UP -> "与ダメ増：かけ直し（30秒）";
-            case TAKEN_UP -> "被ダメ増：かけ直し（30秒）";
-            case FOOD_DOUBLE -> "満腹2倍：かけ直し（90秒）";
-            case FOOD_HALF -> "満腹半分：かけ直し（90秒）";
-            case POOP_SMELL -> "うんこ（臭い）：かけ直し（45秒）";
-            case POOP_SLIP -> "うんこ（スリップ）：かけ直し（30秒）";
-            case FOV_WIDE -> "広視野：かけ直し（45秒）";
-            case FOV_NARROW -> "狭視野：かけ直し（45秒）";
+            case AMPLIFY -> "効果2倍：時間が延びた（" + seconds + "秒）";
+            case LOW_GRAVITY -> "低重力：かけ直し（" + seconds + "秒）";
+            case HIGH_GRAVITY -> "高重力：かけ直し（" + seconds + "秒）";
+            case SHRINK -> "小さくなる：かけ直し（" + seconds + "秒）";
+            case GROW -> "大きくなる：かけ直し（" + seconds + "秒）";
+            case DEALT_UP -> "与ダメ増：かけ直し（" + seconds + "秒）";
+            case TAKEN_UP -> "被ダメ増：かけ直し（" + seconds + "秒）";
+            case FOOD_DOUBLE -> "満腹2倍：かけ直し（" + seconds + "秒）";
+            case FOOD_HALF -> "満腹半分：かけ直し（" + seconds + "秒）";
+            case POOP_SMELL -> "うんこ（臭い）：かけ直し（" + seconds + "秒）";
+            case POOP_SLIP -> "うんこ（スリップ）：かけ直し（" + seconds + "秒）";
+            case FOV_WIDE -> "広視野：かけ直し（" + seconds + "秒）";
+            case FOV_NARROW -> "狭視野：かけ直し（" + seconds + "秒）";
         };
     }
 
     public static String overwritten(PotionKind applied, PotionKind removed) {
+        return overwritten(applied, removed, PotionTuning.defaults().durationSeconds(applied));
+    }
+
+    public static String overwritten(PotionKind applied, PotionKind removed, int seconds) {
         return switch (applied) {
-            case LOW_GRAVITY -> "高重力の効果を上書き。低重力になった（60秒）";
-            case HIGH_GRAVITY -> "低重力の効果を上書き。高重力になった（60秒）";
-            case SHRINK -> "大きくなるの効果を上書き。小さくなった（45秒）";
-            case GROW -> "小さくなるの効果を上書き。大きくなった（45秒）";
-            case DEALT_UP -> "被ダメ増の効果を上書き。与ダメ増になった（30秒）";
-            case TAKEN_UP -> "与ダメ増の効果を上書き。被ダメ増になった（30秒）";
-            case FOOD_DOUBLE -> "満腹半分の効果を上書き。満腹2倍になった（90秒）";
-            case FOOD_HALF -> "満腹2倍の効果を上書き。満腹半分になった（90秒）";
-            case FOV_WIDE -> "狭視野の効果を上書き。広視野になった（45秒）";
-            case FOV_NARROW -> "広視野の効果を上書き。狭視野になった（45秒）";
-            case AMPLIFY, POOP_SMELL, POOP_SLIP -> drank(applied);
+            case LOW_GRAVITY -> "高重力の効果を上書き。低重力になった（" + seconds + "秒）";
+            case HIGH_GRAVITY -> "低重力の効果を上書き。高重力になった（" + seconds + "秒）";
+            case SHRINK -> "大きくなるの効果を上書き。小さくなった（" + seconds + "秒）";
+            case GROW -> "小さくなるの効果を上書き。大きくなった（" + seconds + "秒）";
+            case DEALT_UP -> "被ダメ増の効果を上書き。与ダメ増になった（" + seconds + "秒）";
+            case TAKEN_UP -> "与ダメ増の効果を上書き。被ダメ増になった（" + seconds + "秒）";
+            case FOOD_DOUBLE -> "満腹半分の効果を上書き。満腹2倍になった（" + seconds + "秒）";
+            case FOOD_HALF -> "満腹2倍の効果を上書き。満腹半分になった（" + seconds + "秒）";
+            case FOV_WIDE -> "狭視野の効果を上書き。広視野になった（" + seconds + "秒）";
+            case FOV_NARROW -> "広視野の効果を上書き。狭視野になった（" + seconds + "秒）";
+            case AMPLIFY, POOP_SMELL, POOP_SLIP -> drank(applied, seconds);
         };
     }
 
@@ -246,6 +269,30 @@ public final class PotionTexts {
             }
         }
         return out;
+    }
+
+    private static String shrinkLore(PotionTuning tuning) {
+        double times = 1.0d + tuning.shrinkScale();
+        if (Math.abs(times - 0.5d) < 1.0e-9) {
+            return "体が半分くらいの大きさになる";
+        }
+        return "体が" + timesLabel(tuning.shrinkScale()) + "くらいの大きさになる";
+    }
+
+    private static String percentUp(double multiplier) {
+        return Math.round((multiplier - 1.0d) * 100.0d) + "%";
+    }
+
+    private static String timesLabel(double addedScale) {
+        double times = 1.0d + addedScale;
+        if (Math.abs(times - Math.rint(times)) < 1.0e-9) {
+            return ((long) Math.rint(times)) + "倍";
+        }
+        String text = Double.toString(times);
+        if (text.endsWith(".0")) {
+            text = text.substring(0, text.length() - 2);
+        }
+        return text + "倍";
     }
 
     public static String labels(List<PotionKind> kinds) {

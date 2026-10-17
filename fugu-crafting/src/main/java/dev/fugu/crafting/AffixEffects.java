@@ -5,9 +5,11 @@ import java.util.List;
 
 /**
  * Attack uses {@code multiply_scalar_1} so the percent applies to total damage (base 1 plus the
- * weapon's flat bonus). Mining and movement use {@code add_scalar}: those attributes start at 1.0
- * and 0.1, so the scalar is a percent of that base. Legs and feet use different modifier keys so
- * both can apply at once.
+ * weapon's flat bonus). Bows and crossbows use that same modifier. Arrow damage does not read
+ * {@code attack_damage}, so {@link #scaledProjectileDamage} applies the same percent to the
+ * projectile's damage when it is shot. Mining and movement use {@code add_scalar}: those
+ * attributes start at 1.0 and 0.1, so the scalar is a percent of that base. Legs and feet use
+ * different modifier keys so both can apply at once. There is no defensive affix.
  */
 final class AffixEffects {
     private AffixEffects() {}
@@ -48,6 +50,14 @@ final class AffixEffects {
 
     static boolean cancelDurabilityLoss(int percent, double roll01) {
         return percent > 0 && roll01 < percent / 100.0;
+    }
+
+    /** Same ratio as attack's {@code multiply_scalar_1}: the shot's damage grows by the percent. */
+    static double scaledProjectileDamage(double damage, int percent) {
+        if (damage <= 0.0 || percent <= 0) {
+            return damage;
+        }
+        return damage * (1.0 + percent / 100.0);
     }
 
     static double reducedFallDamage(double damage, int percent) {

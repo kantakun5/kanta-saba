@@ -42,13 +42,13 @@ final class CraftTables {
         percents[AffixKind.ATTACK.ordinal()] = new int[] {2, 3, 4, 6, 8};
         percents[AffixKind.MINING.ordinal()] = new int[] {5, 8, 12, 16, 20};
         percents[AffixKind.DURABILITY.ordinal()] = new int[] {5, 10, 15, 20, 25};
-        percents[AffixKind.MOVE.ordinal()] = new int[] {1, 2, 3, 4, 5};
+        percents[AffixKind.MOVE.ordinal()] = new int[] {2, 4, 6, 8, 10};
         percents[AffixKind.FALL.ordinal()] = new int[] {5, 10, 15, 20, 25};
         percents[AffixKind.LUCK.ordinal()] = new int[] {2, 3, 5, 7, 10};
         return new CraftTables(
                 new int[] {0, 20, 60, 150, 300},
                 new double[] {60, 25, 10, 4, 1},
-                new double[] {40, 30, 18, 9, 3},
+                new double[] {40, 30, 18, 9, 6},
                 slots,
                 0.5,
                 percents);

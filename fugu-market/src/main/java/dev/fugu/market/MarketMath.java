@@ -97,9 +97,8 @@ public final class MarketMath {
         if (dayOpen <= 0) {
             return Math.max(0L, next);
         }
-        int cap = Math.max(0, Math.min(dailyMoveBps, 10_000));
-        long lo = Math.multiplyExact(dayOpen, 10_000L - cap) / 10_000L;
-        long hi = Math.multiplyExact(dayOpen, 10_000L + cap) / 10_000L;
+        long lo = bandLow(dayOpen, dailyMoveBps);
+        long hi = bandHigh(dayOpen, dailyMoveBps);
         if (next < lo) {
             return lo;
         }
@@ -107,6 +106,54 @@ public final class MarketMath {
             return hi;
         }
         return next;
+    }
+
+    /**
+     * True when {@code index} sits on the daily band edge, and that edge is strictly away from the
+     * open. A degenerate band (the edge collapses onto the open) is not a hit.
+     */
+    public static boolean atDailyBand(long dayOpen, long index, int dailyMoveBps) {
+        if (dayOpen <= 0 || index <= 0 || dailyMoveBps <= 0) {
+            return false;
+        }
+        long lo = bandLow(dayOpen, dailyMoveBps);
+        long hi = bandHigh(dayOpen, dailyMoveBps);
+        if (lo >= dayOpen || hi <= dayOpen) {
+            return false;
+        }
+        return index == lo || index == hi;
+    }
+
+    /**
+     * Larger of the coin floor and today's Jobs gross times {@code ratioScaled} (parts per 10_000).
+     * A missing Jobs row is gross 0, so the floor stands. Losses are not an input.
+     */
+    public static long profitCapMinor(long floorMinor, long jobsGrossMinor, int ratioScaled) {
+        long floor = Math.max(0L, floorMinor);
+        if (jobsGrossMinor <= 0 || ratioScaled <= 0) {
+            return floor;
+        }
+        long jobsPart;
+        try {
+            jobsPart = Math.multiplyExact(jobsGrossMinor, (long) ratioScaled) / 10_000L;
+        } catch (ArithmeticException ex) {
+            return Long.MAX_VALUE;
+        }
+        return Math.max(floor, jobsPart);
+    }
+
+    private static int bandCap(int dailyMoveBps) {
+        return Math.max(0, Math.min(dailyMoveBps, 10_000));
+    }
+
+    private static long bandLow(long dayOpen, int dailyMoveBps) {
+        int cap = bandCap(dailyMoveBps);
+        return Math.multiplyExact(dayOpen, 10_000L - cap) / 10_000L;
+    }
+
+    private static long bandHigh(long dayOpen, int dailyMoveBps) {
+        int cap = bandCap(dailyMoveBps);
+        return Math.multiplyExact(dayOpen, 10_000L + cap) / 10_000L;
     }
 
     public static int clampSignal(long raw, int perUnit, int cap) {

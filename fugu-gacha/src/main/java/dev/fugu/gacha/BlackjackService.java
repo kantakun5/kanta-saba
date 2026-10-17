@@ -28,14 +28,16 @@ import org.bukkit.plugin.java.JavaPlugin;
  */
 public final class BlackjackService {
     private final JavaPlugin plugin;
+    private final CasinoWagerGate dailyWagers;
     private final CurrencyId currencyId;
     private final UUID treasury;
     private final int scale;
     private final int decks;
     private final Map<UUID, Session> sessions = new ConcurrentHashMap<>();
 
-    public BlackjackService(JavaPlugin plugin) {
+    public BlackjackService(JavaPlugin plugin, CasinoWagerGate dailyWagers) {
         this.plugin = plugin;
+        this.dailyWagers = dailyWagers;
         this.currencyId = new CurrencyId(plugin.getConfig().getString("currency-id", "fugu_coin"));
         this.treasury =
                 UUID.fromString(
@@ -123,6 +125,11 @@ public final class BlackjackService {
             player.sendMessage("FuguCore が利用できません / 経済が有効ではありません");
             return;
         }
+        CasinoWagerGate.Attempt wager = dailyWagers.begin(player.getUniqueId(), stake);
+        if (!wager.accepted()) {
+            player.sendMessage(wager.message());
+            return;
+        }
         String idem = "bj-deal-" + player.getUniqueId() + "-" + System.currentTimeMillis();
         player.sendMessage(
                 "BJ 仮押さえ中… 賭け金="
@@ -150,7 +157,8 @@ public final class BlackjackService {
                                                                 stake,
                                                                 hold,
                                                                 err,
-                                                                forceDealerAce)));
+                                                                forceDealerAce,
+                                                                wager)));
     }
 
     private void afterDealHold(
@@ -159,16 +167,19 @@ public final class BlackjackService {
             long stake,
             CurrencyService.PostingResult hold,
             Throwable err,
-            boolean forceDealerAce) {
+            boolean forceDealerAce,
+            CasinoWagerGate.Attempt wager) {
         if (err != null
                 || hold == null
                 || hold.errorCode() != FuguErrorCode.OK
                 || hold.operationId().isEmpty()) {
+            dailyWagers.refund(wager);
             player.sendMessage("BJ開始失敗: 残高不足または仮押さえ失敗");
             return;
         }
         if (sessions.containsKey(player.getUniqueId())) {
             release(eco, hold.operationId().get(), "bj-rel-dup-" + hold.operationId().get().value());
+            dailyWagers.refund(wager);
             player.sendMessage("BJ開始失敗: セッション競合");
             return;
         }
@@ -283,6 +294,12 @@ public final class BlackjackService {
             player.sendMessage("保険額が小さすぎます");
             return;
         }
+        CasinoWagerGate.Attempt wager = dailyWagers.begin(player.getUniqueId(), half);
+        if (!wager.accepted()) {
+            player.sendMessage(wager.message());
+            player.sendMessage("保険は見送りできます — /blackjack no");
+            return;
+        }
         String idem = "bj-ins-" + player.getUniqueId() + "-" + System.currentTimeMillis();
         player.sendMessage("保険 仮押さえ中… " + BlackjackMath.formatMinor(half, scale));
         eco.currency
@@ -302,7 +319,7 @@ public final class BlackjackService {
                                                 plugin,
                                                 () ->
                                                         afterInsuranceHold(
-                                                                player, eco, session, half, hold, err)));
+                                                                player, eco, session, half, hold, err, wager)));
     }
 
     private void afterInsuranceHold(
@@ -311,18 +328,21 @@ public final class BlackjackService {
             Session session,
             long half,
             CurrencyService.PostingResult hold,
-            Throwable err) {
+            Throwable err,
+            CasinoWagerGate.Attempt wager) {
         Session live = sessions.get(player.getUniqueId());
         if (live != session || !session.awaitingInsurance) {
             if (hold != null && hold.operationId().isPresent()) {
                 release(eco, hold.operationId().get(), "bj-rel-ins-stale");
             }
+            dailyWagers.refund(wager);
             return;
         }
         if (err != null
                 || hold == null
                 || hold.errorCode() != FuguErrorCode.OK
                 || hold.operationId().isEmpty()) {
+            dailyWagers.refund(wager);
             player.sendMessage("保険失敗: 残高不足 — /blackjack no で続行可");
             return;
         }
@@ -414,6 +434,12 @@ public final class BlackjackService {
             player.sendMessage("経済が有効ではありません");
             return;
         }
+        CasinoWagerGate.Attempt wager = dailyWagers.begin(player.getUniqueId(), session.stakeMinor);
+        if (!wager.accepted()) {
+            player.sendMessage(wager.message());
+            player.sendMessage("ヒットかスタンドはできます");
+            return;
+        }
         String idem = "bj-dbl-" + player.getUniqueId() + "-" + System.currentTimeMillis();
         player.sendMessage("ダブル 仮押さえ中…");
         eco.currency
@@ -433,7 +459,7 @@ public final class BlackjackService {
                                                 plugin,
                                                 () ->
                                                         afterDoubleHold(
-                                                                player, eco, session, hold, err)));
+                                                                player, eco, session, hold, err, wager)));
     }
 
     private void afterDoubleHold(
@@ -441,12 +467,14 @@ public final class BlackjackService {
             ActiveEconomy eco,
             Session session,
             CurrencyService.PostingResult hold,
-            Throwable err) {
+            Throwable err,
+            CasinoWagerGate.Attempt wager) {
         Session live = sessions.get(player.getUniqueId());
         if (live != session || !session.awaitingPlayer) {
             if (hold != null && hold.operationId().isPresent()) {
                 release(eco, hold.operationId().get(), "bj-rel-stale-" + hold.operationId().get().value());
             }
+            dailyWagers.refund(wager);
             player.sendMessage("ダブル失敗: セッション無効");
             return;
         }
@@ -454,6 +482,7 @@ public final class BlackjackService {
                 || hold == null
                 || hold.errorCode() != FuguErrorCode.OK
                 || hold.operationId().isEmpty()) {
+            dailyWagers.refund(wager);
             player.sendMessage("ダブル失敗: 残高不足");
             return;
         }

@@ -24,7 +24,8 @@ public final class MigrationRunner {
                     new Migration(8, "V8__server_day", "/db/migration/V8__server_day.sql"),
                     new Migration(9, "V9__item_trade_log", "/db/migration/V9__item_trade_log.sql"),
                     new Migration(10, "V10__item_holdings", "/db/migration/V10__item_holdings.sql"),
-                    new Migration(11, "V11__jobs_daily_income", "/db/migration/V11__jobs_daily_income.sql"));
+                    new Migration(11, "V11__jobs_daily_income", "/db/migration/V11__jobs_daily_income.sql"),
+                    new Migration(12, "V12__price_oracle_jev", "/db/migration/V12__price_oracle_jev.sql"));
 
     private MigrationRunner() {}
 

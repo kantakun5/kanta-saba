@@ -2,9 +2,9 @@
 // The parent runs: live-test.ps1 -Scenario price-basket
 //
 // Shows /bukka for the five Oracle prices (same numbers as /fuguai prices),
-// the basket total, then yesterday and seven Tokyo days ago after a fixture
-// row is planted in plugins/FuguCommandHub/bukka-daily.txt. The original file
-// is put back before the scenario returns. fugubot2 and fugubot3 are not joined.
+// the wage guide, the basket total, then yesterday and seven business days ago
+// (Tokyo 02:00) after a fixture row is planted in plugins/FuguCommandHub/bukka-daily.txt.
+// The original file is put back before the scenario returns. fugubot2 and fugubot3 are not joined.
 // Permission is default true, so the bot is not opped. One player command, so
 // the 11s spam gap does not apply. RCON commands are not player chat.
 
@@ -38,11 +38,34 @@ function assertVerify(serverHome) {
 
 function tokyoDate(offsetDays) {
   const shifted = new Date(Date.now() + 9 * 60 * 60 * 1000);
-  shifted.setUTCDate(shifted.getUTCDate() + offsetDays);
-  const y = shifted.getUTCFullYear();
-  const m = String(shifted.getUTCMonth() + 1).padStart(2, "0");
-  const d = String(shifted.getUTCDate()).padStart(2, "0");
+  let year = shifted.getUTCFullYear();
+  let month = shifted.getUTCMonth();
+  let day = shifted.getUTCDate();
+  if (shifted.getUTCHours() < 2) {
+    const prev = new Date(Date.UTC(year, month, day) - 24 * 60 * 60 * 1000);
+    year = prev.getUTCFullYear();
+    month = prev.getUTCMonth();
+    day = prev.getUTCDate();
+  }
+  const base = new Date(Date.UTC(year, month, day));
+  base.setUTCDate(base.getUTCDate() + offsetDays);
+  const y = base.getUTCFullYear();
+  const m = String(base.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(base.getUTCDate()).padStart(2, "0");
   return `${y}-${m}-${d}`;
+}
+
+const WAGE_LINES = [
+  "目安（レベル1、税の前、ふぐコイン/時）",
+  "鉱夫（石掘り）  約2000",
+  "ハンター  約2000",
+  "漁師  約1800",
+  "農家  約1500",
+  "木こり  約800",
+];
+
+function assertWages(flat) {
+  for (const line of WAGE_LINES) assertLine(flat, line);
 }
 
 function minorFromOracleText(text) {
@@ -188,10 +211,11 @@ export async function run(ctx) {
           fs.renameSync(file, parked);
         }
         const blob = await rcon("bukka");
-        if (blob.includes("時給") || blob.includes("初期値") || blob.includes("（昨日") || blob.includes("（先週")) {
+        if (blob.includes("初期値") || blob.includes("（昨日") || blob.includes("（先週")) {
           throw new Error(`unexpected basket text: ${blob.slice(0, 900)}`);
         }
         assertLine(blob, "物価かご（1個ずつ、ふぐコイン）");
+        assertWages(blob);
         for (const item of ITEMS) assertLine(blob, itemLine(item.label, priced.minors.get(item.id), ""));
         assertLine(blob, `合計  ${coins(priced.total)}`);
         assertLine(blob, "昨日と先週の差は、記録が溜まってから出ます");
@@ -226,10 +250,11 @@ export async function run(ctx) {
         days.set(tokyoDate(-7), dayLine(tokyoDate(-7), week));
         fs.writeFileSync(file, historyText(days), "utf8");
         const blob = await rcon("bukka");
-        if (blob.includes("時給") || blob.includes("初期値")) {
+        if (blob.includes("初期値")) {
           throw new Error(`delta basket used a fallback: ${blob.slice(0, 900)}`);
         }
         assertLine(blob, "物価かご（1個ずつ、ふぐコイン）");
+        assertWages(blob);
         for (const line of deltaLines) assertLine(blob, line);
         assertLine(blob, deltaTotal);
         if (blob.includes("記録が溜まって")) throw new Error("history footer still shown");
@@ -252,8 +277,11 @@ export async function run(ctx) {
         await ctx.sleep(400);
         const got = lines.slice(start);
         const blob = got.join("\n");
-        if (blob.includes("時給") || blob.includes("初期値")) {
+        if (blob.includes("初期値")) {
           throw new Error(`player basket: ${blob.slice(0, 900)}`);
+        }
+        for (const line of WAGE_LINES) {
+          if (!got.includes(line)) throw new Error(`player missing [${line}] in ${blob.slice(0, 900)}`);
         }
         for (const line of deltaLines) {
           if (!got.includes(line)) throw new Error(`player missing [${line}] in ${blob.slice(0, 900)}`);

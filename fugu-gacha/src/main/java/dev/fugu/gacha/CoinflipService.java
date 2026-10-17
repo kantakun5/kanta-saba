@@ -15,6 +15,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.RegisteredServiceProvider;
@@ -26,12 +27,14 @@ import org.bukkit.plugin.java.JavaPlugin;
  */
 public final class CoinflipService {
     private final JavaPlugin plugin;
+    private final CasinoWagerGate dailyWagers;
     private final CurrencyId currencyId;
     private final int scale;
     private final Map<UUID, Pending> pendingByTarget = new ConcurrentHashMap<>();
 
-    public CoinflipService(JavaPlugin plugin) {
+    public CoinflipService(JavaPlugin plugin, CasinoWagerGate dailyWagers) {
         this.plugin = plugin;
+        this.dailyWagers = dailyWagers;
         this.currencyId = new CurrencyId(plugin.getConfig().getString("currency-id", "fugu_coin"));
         this.scale = plugin.getConfig().getInt("currency-scale", 2);
     }
@@ -75,6 +78,11 @@ public final class CoinflipService {
         long max = plugin.getConfig().getLong("coinflip-max-stake-minor", 1_000_000L);
         if (minor > max) {
             challenger.sendMessage("上限超過 (最大=" + max + ")");
+            return;
+        }
+        Optional<String> over = dailyWagers.rejection(challenger.getUniqueId(), minor);
+        if (over.isPresent()) {
+            challenger.sendMessage(over.get());
             return;
         }
         purgeExpired();
@@ -150,6 +158,20 @@ public final class CoinflipService {
         }
         ControlContext ctx = status.adoptedContext().get();
         CurrencyService currency = currencyRsp.getProvider();
+        CasinoWagerGate.Attempt challengerUse = dailyWagers.begin(challenger.getUniqueId(), pending.amountMinor);
+        if (!challengerUse.accepted()) {
+            challenger.sendMessage(challengerUse.message());
+            target.sendMessage(challenger.getName() + " の今日の賭け上限を超えたため、成立しません");
+            return;
+        }
+        CasinoWagerGate.Attempt targetUse = dailyWagers.begin(target.getUniqueId(), pending.amountMinor);
+        if (!targetUse.accepted()) {
+            dailyWagers.refund(challengerUse);
+            target.sendMessage(targetUse.message());
+            challenger.sendMessage(target.getName() + " の今日の賭け上限を超えたため、成立しません");
+            return;
+        }
+        AtomicBoolean locked = new AtomicBoolean(false);
         Money stake = Money.ofMinor(currencyId, pending.amountMinor);
         String base = "cf-" + pending.challengerId + "-" + pending.targetId + "-" + System.currentTimeMillis();
 
@@ -200,6 +222,7 @@ public final class CoinflipService {
                                                                             Settle.fail(
                                                                                     "承認者の 仮押さえ失敗（挑戦者分は返却）"));
                                                 }
+                                                locked.set(true);
                                                 boolean challengerWins = CoinflipMath.challengerWins();
                                                 OperationId cOp = holdC.operationId().get();
                                                 OperationId tOp = holdT.operationId().get();
@@ -263,13 +286,19 @@ public final class CoinflipService {
                                 Bukkit.getScheduler()
                                         .runTask(
                                                 plugin,
-                                                () ->
-                                                        announce(
-                                                                challenger,
-                                                                target,
-                                                                pending.amountMinor,
-                                                                settle,
-                                                                err)));
+                                                () -> {
+                                                    if ((err != null || settle == null || !settle.ok)
+                                                            && !locked.get()) {
+                                                        dailyWagers.refund(challengerUse);
+                                                        dailyWagers.refund(targetUse);
+                                                    }
+                                                    announce(
+                                                            challenger,
+                                                            target,
+                                                            pending.amountMinor,
+                                                            settle,
+                                                            err);
+                                                }));
     }
 
     private void announce(

@@ -167,7 +167,13 @@ public final class EconomyProposalWorkerMain {
             }
         }
         ProposalDocument heuristic =
-                heuristic(secret, deploymentId, now, aggregateJson, jev != null && !catalog.isEmpty());
+                heuristic(
+                        secret,
+                        deploymentId,
+                        now,
+                        aggregateJson,
+                        jev != null && !catalog.isEmpty(),
+                        tradeGate);
         assertSchema(heuristic);
         return heuristic;
     }
@@ -205,7 +211,12 @@ public final class EconomyProposalWorkerMain {
     }
 
     private static ProposalDocument heuristic(
-            String secret, String deploymentId, long now, String aggregateJson, boolean jevConfigured) {
+            String secret,
+            String deploymentId,
+            long now,
+            String aggregateJson,
+            boolean jevConfigured,
+            JevAssembly.TradeGate tradeGate) {
         JevAssembly.Metrics m = metrics(aggregateJson);
         List<ProposalDocument.CatalogPrice> catalog = ProposalDocument.parseCatalog(aggregateJson);
         List<String> warnings = new ArrayList<>();
@@ -220,6 +231,15 @@ public final class EconomyProposalWorkerMain {
             warnings.add("empty-catalog");
         }
         String period = "live-" + Instant.ofEpochSecond(now).toString().substring(0, 10);
+        JevAssembly.TradeSignals signals = JevClient.tradeSignals(aggregateJson, tradeGate);
+        Map<String, long[]> activity = null;
+        if (signals != null) {
+            activity = new LinkedHashMap<>();
+            for (Map.Entry<String, JevAssembly.ItemSignals> entry : signals.byId().entrySet()) {
+                JevAssembly.ItemSignals row = entry.getValue();
+                activity.put(entry.getKey(), new long[] {row.trades(), row.buyQty() + row.sellQty()});
+            }
+        }
         return ProposalDocument.fromAggregateSigned(
                 secret,
                 deploymentId,
@@ -231,6 +251,9 @@ public final class EconomyProposalWorkerMain {
                 m.sinkVolumeMinor(),
                 m.basketIndex(),
                 catalog,
+                activity,
+                tradeGate.minTrades(),
+                tradeGate.minQty(),
                 period,
                 warnings);
     }

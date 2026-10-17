@@ -220,9 +220,8 @@ public final class ShopGui {
                                     Component.text("左クリック ×1 / シフトでそのスロット全部", NamedTextColor.GRAY)
                                             .decoration(TextDecoration.ITALIC, false),
                                     Component.text(
-                                                    "エンチャントはレベル合計×"
-                                                            + pricing.enchantMajorPerLevel()
-                                                            + "コイン加算",
+                                                    ShopTexts.enchantHint(
+                                                            pricing.enchantBase(), pricing.enchantCapMajor()),
                                                     NamedTextColor.GOLD)
                                             .decoration(TextDecoration.ITALIC, false),
                                     Component.text("中身のあるシュルカー等は不可", NamedTextColor.DARK_GRAY)
@@ -513,9 +512,8 @@ public final class ShopGui {
                                         .decoration(TextDecoration.ITALIC, false),
                                 Component.text(
                                                 holder.mode == Mode.SELL
-                                                        ? "エンチャント Lv合計×"
-                                                                + pricing.enchantMajorPerLevel()
-                                                                + "コイン"
+                                                        ? ShopTexts.enchantHint(
+                                                                pricing.enchantBase(), pricing.enchantCapMajor())
                                                         : "サーバーから買う（通貨が消える）",
                                                 holder.mode == Mode.SELL
                                                         ? NamedTextColor.GOLD
@@ -560,9 +558,8 @@ public final class ShopGui {
                                 Component.text("下のインベントリをクリック（なんでも）", NamedTextColor.GRAY)
                                         .decoration(TextDecoration.ITALIC, false),
                                 Component.text(
-                                                "エンチャント Lv合計×"
-                                                        + pricing.enchantMajorPerLevel()
-                                                        + "コイン加算",
+                                                ShopTexts.enchantHint(
+                                                        pricing.enchantBase(), pricing.enchantCapMajor()),
                                                 NamedTextColor.GOLD)
                                         .decoration(TextDecoration.ITALIC, false)));
         if (holder.mode == Mode.BUY) {

@@ -25,15 +25,18 @@ import org.bukkit.util.Vector;
 
 final class PotionService {
     private final FuguPotionsPlugin plugin;
-    private final PotionLogic logic = new PotionLogic();
+    private final PotionTuning tuning;
+    private final PotionLogic logic;
     private final PotionAttributes attributes;
     private final PotionItems items;
     private final Map<UUID, Integer> saturationGeneration = new HashMap<>();
     private int phase;
 
-    PotionService(FuguPotionsPlugin plugin, PotionItems items) {
+    PotionService(FuguPotionsPlugin plugin, PotionItems items, PotionTuning tuning) {
         this.plugin = plugin;
-        this.attributes = new PotionAttributes(plugin);
+        this.tuning = tuning == null ? PotionTuning.defaults() : tuning;
+        this.logic = new PotionLogic(this.tuning);
+        this.attributes = new PotionAttributes(plugin, this.tuning);
         this.items = items;
     }
 
@@ -57,7 +60,7 @@ final class PotionService {
     }
 
     boolean canAmplify(Player player) {
-        return player != null && !PotionLogic.planAmplify(effectViews(player)).isEmpty();
+        return player != null && !PotionLogic.planAmplify(effectViews(player), tuning).isEmpty();
     }
 
     void drink(Player player, PotionKind kind) {
@@ -73,13 +76,14 @@ final class PotionService {
         if (result.applyAmplify()) {
             applyAmplify(player);
         }
+        int seconds = tuning.durationSeconds(kind);
         String line;
         if (result.refreshed()) {
-            line = PotionTexts.refreshed(kind);
+            line = PotionTexts.refreshed(kind, seconds);
         } else if (result.replaced() != null) {
-            line = PotionTexts.overwritten(kind, result.replaced());
+            line = PotionTexts.overwritten(kind, result.replaced(), seconds);
         } else {
-            line = PotionTexts.drank(kind);
+            line = PotionTexts.drank(kind, seconds);
         }
         if (PotionLogic.fov(kind)) {
             sendFov(player, kind);
@@ -118,7 +122,7 @@ final class PotionService {
             return;
         }
         int current = player.getFoodLevel();
-        Integer next = PotionLogic.adjustFoodLevel(current, event.getFoodLevel(), mode);
+        Integer next = PotionLogic.adjustFoodLevel(current, event.getFoodLevel(), mode, tuning);
         if (next == null) {
             return;
         }
@@ -127,7 +131,7 @@ final class PotionService {
         if (food == null) {
             return;
         }
-        float target = PotionLogic.adjustSaturation(player.getSaturation(), food.saturation(), next, mode);
+        float target = PotionLogic.adjustSaturation(player.getSaturation(), food.saturation(), next, mode, tuning);
         UUID id = player.getUniqueId();
         int generation = saturationGeneration.merge(id, 1, Integer::sum);
         plugin.getServer().getScheduler().runTask(plugin, () -> applySaturation(id, generation, target));
@@ -174,7 +178,8 @@ final class PotionService {
                     player.isFlying(),
                     player.isGliding(),
                     player.isInWater(),
-                    falling);
+                    falling,
+                    tuning);
             if (next.x() == velocity.getX() && next.z() == velocity.getZ()) {
                 continue;
             }
@@ -217,8 +222,16 @@ final class PotionService {
         }
     }
 
+    double scaleDamage(double damage, boolean attackerDealtUp, boolean victimBoss, boolean victimTakenUp) {
+        return PotionLogic.scaleDamage(damage, attackerDealtUp, victimBoss, victimTakenUp, tuning);
+    }
+
+    double scaleFall(double damage) {
+        return PotionLogic.scaleFallDamage(damage, true, tuning);
+    }
+
     private void applyAmplify(Player player) {
-        List<PotionLogic.AmplifyChange> changes = PotionLogic.planAmplify(effectViews(player));
+        List<PotionLogic.AmplifyChange> changes = PotionLogic.planAmplify(effectViews(player), tuning);
         ArrayList<PotionLogic.AmplifyChange> applied = new ArrayList<>();
         for (PotionLogic.AmplifyChange change : changes) {
             NamespacedKey key = NamespacedKey.fromString(change.effectKey());
@@ -305,7 +318,8 @@ final class PotionService {
         if (world == null) {
             return false;
         }
-        return PotionLogic.headroomClear(feet.getX(), feet.getY(), feet.getZ(), (x, y, z) -> blocked(world, x, y, z));
+        return PotionLogic.headroomClear(
+                feet.getX(), feet.getY(), feet.getZ(), (x, y, z) -> blocked(world, x, y, z), tuning);
     }
 
     private boolean sendFov(Player player, PotionKind kind) {
@@ -316,10 +330,10 @@ final class PotionService {
             }
             return service.sendFov(
                     player,
-                    PotionLogic.fovMultiplier(kind),
-                    PotionLogic.FOV_FADE_TICKS,
-                    PotionLogic.FOV_HOLD_TICKS,
-                    PotionLogic.FOV_FADE_TICKS);
+                    tuning.fovMultiplier(kind),
+                    tuning.fovFadeTicks(),
+                    tuning.fovHoldTicks(kind),
+                    tuning.fovFadeTicks());
         } catch (LinkageError ex) {
             return false;
         }

@@ -26,7 +26,8 @@ final class ShopRatesReader {
                 shop.getConfig().getInt("buy-bps", 12_000),
                 shop.getConfig().getInt("sell-bps", 8_000),
                 shop.getConfig().getLong("oracle-fallback-minor", 100L),
-                shop.getConfig().getInt("enchant-bonus-major-per-level", 20));
+                shop.getConfig().getInt("enchant-bonus-base", 45),
+                shop.getConfig().getInt("enchant-bonus-cap-major", 2000));
     }
 
     static String currencyId(String fallback) {

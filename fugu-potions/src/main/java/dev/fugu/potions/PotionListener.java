@@ -41,7 +41,8 @@ final class PotionListener implements Listener {
             return;
         }
         Player player = event.getPlayer();
-        if (kind == PotionKind.AMPLIFY && !service.canAmplify(player)) {
+        if (kind == PotionKind.AMPLIFY
+                && !PotionLogic.amplifyDrinkAllowed(service.active(player, PotionKind.AMPLIFY), service.canAmplify(player))) {
             event.setCancelled(true);
             player.sendMessage(PotionFeedback.chat(PotionTexts.unusable(PotionKind.AMPLIFY)));
             return;
@@ -63,8 +64,21 @@ final class PotionListener implements Listener {
             return;
         }
         boolean boss = BossSignals.isHuntBoss(event.getEntity());
-        double next = PotionLogic.scaleDamage(event.getDamage(), dealt, boss, taken);
-        event.setDamage(next);
+        event.setDamage(service.scaleDamage(event.getDamage(), dealt, boss, taken));
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onFall(EntityDamageEvent event) {
+        if (event.getCause() != EntityDamageEvent.DamageCause.FALL) {
+            return;
+        }
+        if (!(event.getEntity() instanceof Player player)) {
+            return;
+        }
+        if (!service.active(player, PotionKind.HIGH_GRAVITY)) {
+            return;
+        }
+        event.setDamage(service.scaleFall(event.getDamage()));
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = false)

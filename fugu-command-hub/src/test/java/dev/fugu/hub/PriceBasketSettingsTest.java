@@ -30,9 +30,13 @@ class PriceBasketSettingsTest {
             assertEquals(1, item.qty());
             sum += item.fallbackMinor();
         }
-        assertEquals(6900L, sum);
+        assertEquals(14400L, sum);
         assertEquals(300L, settings.items().get(0).fallbackMinor());
-        assertEquals(5000L, settings.items().get(4).fallbackMinor());
+        assertEquals(12500L, settings.items().get(4).fallbackMinor());
+        assertEquals(
+                List.of("鉱夫（石掘り）", "ハンター", "漁師", "農家", "木こり"),
+                settings.wages().stream().map(PriceBasketSettings.Wage::name).toList());
+        assertEquals(List.of(2_000L, 2_000L, 1_800L, 1_500L, 800L), perHour(settings));
     }
 
     @Test
@@ -44,9 +48,12 @@ class PriceBasketSettingsTest {
         assertTrue(yaml.contains("snapshot-period-minutes: 20"));
         assertFalse(yaml.contains("時給"));
         PriceBasketSettings.Loaded loaded =
-                PriceBasketSettings.parse(2, "Asia/Tokyo", 21, 20, readItemRows(yaml));
+                PriceBasketSettings.parse(2, "Asia/Tokyo", 21, 20, readItemRows(yaml), readWageRows(yaml));
         assertTrue(loaded.warnings().isEmpty(), loaded.warnings().toString());
         assertEquals(PriceBasketSettings.defaults().items(), loaded.settings().items());
+        assertEquals(PriceBasketSettings.defaults().wages(), loaded.settings().wages());
+        assertTrue(yaml.contains("鉱夫（石掘り）"));
+        assertTrue(yaml.contains("per-hour: 800"));
     }
 
     @Test
@@ -73,7 +80,7 @@ class PriceBasketSettingsTest {
                         Map.of("id", "minecraft:oak_log", "name", "オーク原木", "qty", 1, "fallback-major", 4),
                         Map.of("id", "minecraft:iron_ingot", "name", "鉄インゴット", "qty", 1, "fallback-major", 10),
                         Map.of("id", "minecraft:coal", "name", "石炭", "qty", 1, "fallback-major", 2),
-                        Map.of("id", "minecraft:ender_pearl", "name", "エンドパール", "qty", 1, "fallback-major", 50));
+                        Map.of("id", "minecraft:ender_pearl", "name", "エンドパール", "qty", 1, "fallback-major", 125));
         PriceBasketSettings.Loaded loaded = PriceBasketSettings.parse(2, "Asia/Tokyo", 21, 20, rows);
         assertEquals(PriceBasketSettings.defaults().items(), loaded.settings().items());
         assertTrue(loaded.warnings().stream().anyMatch(warning -> warning.contains("duplicate")));
@@ -116,6 +123,24 @@ class PriceBasketSettingsTest {
         assertEquals(600L, PriceBasketMoney.lineMinor(300L, 2).orElseThrow());
     }
 
+    @Test
+    void brokenWagesFallBackToTheFiveJobs() {
+        PriceBasketSettings.Loaded loaded =
+                PriceBasketSettings.parse(
+                        2,
+                        "Asia/Tokyo",
+                        21,
+                        20,
+                        List.of(Map.of("id", "minecraft:bread", "name", "パン", "qty", 1, "fallback-major", 3)),
+                        List.of(Map.of("name", " ", "per-hour", 1), Map.of("name", "木こり", "per-hour", 0)));
+        assertEquals(PriceBasketSettings.defaults().wages(), loaded.settings().wages());
+        assertTrue(loaded.warnings().stream().anyMatch(warning -> warning.contains("wage")));
+    }
+
+    private static List<Long> perHour(PriceBasketSettings settings) {
+        return settings.wages().stream().map(PriceBasketSettings.Wage::perHour).toList();
+    }
+
     private static List<String> labels(PriceBasketSettings settings) {
         return settings.items().stream().map(PriceBasketSettings.Item::label).toList();
     }
@@ -156,6 +181,53 @@ class PriceBasketSettingsTest {
                 continue;
             }
             if ("qty".equals(key) || "fallback-major".equals(key)) {
+                current.put(key, Integer.valueOf(value));
+            } else {
+                current.put(key, value);
+            }
+        }
+        if (current != null) {
+            rows.add(current);
+        }
+        return rows;
+    }
+
+    private static List<Map<String, Object>> readWageRows(String yaml) {
+        List<Map<String, Object>> rows = new ArrayList<>();
+        Map<String, Object> current = null;
+        boolean inWages = false;
+        for (String raw : yaml.split("\\R")) {
+            if (raw.startsWith("wage-guide:")) {
+                inWages = true;
+                continue;
+            }
+            if (!inWages) {
+                continue;
+            }
+            if (!raw.isBlank() && !raw.startsWith(" ") && !raw.startsWith("-")) {
+                break;
+            }
+            String line = raw.trim();
+            if (line.startsWith("- ")) {
+                if (current != null) {
+                    rows.add(current);
+                }
+                current = new LinkedHashMap<>();
+                line = line.substring(2).trim();
+            }
+            if (current == null || line.isEmpty() || line.startsWith("#")) {
+                continue;
+            }
+            int colon = line.indexOf(':');
+            if (colon < 0) {
+                continue;
+            }
+            String key = line.substring(0, colon).trim();
+            String value = line.substring(colon + 1).trim();
+            if (value.isEmpty()) {
+                continue;
+            }
+            if ("per-hour".equals(key)) {
                 current.put(key, Integer.valueOf(value));
             } else {
                 current.put(key, value);

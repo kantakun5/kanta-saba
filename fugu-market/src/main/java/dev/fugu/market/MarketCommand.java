@@ -95,6 +95,40 @@ public final class MarketCommand implements CommandExecutor, TabCompleter {
         }
         if (args.length == 2 && "status".equalsIgnoreCase(args[1])) {
             sender.sendMessage(MarketTexts.adminStatus(broker.book().escrowMinor(), broker.book().issuedMinor()));
+            if (sender instanceof Player player) {
+                sender.sendMessage(MarketTexts.profitCapStatus(broker.profitCapMinor(player.getUniqueId(), System.currentTimeMillis())));
+            }
+            return true;
+        }
+        if (args.length == 3 && "resume".equalsIgnoreCase(args[1])) {
+            MarketCatalog.Def def = MarketCatalog.find(args[2]);
+            if (def == null || def.kind() != MarketCatalog.Kind.FICTION) {
+                sender.sendMessage(MarketTexts.adminFictionOnly());
+                return true;
+            }
+            if (!broker.book().clearBandHalt(def.id(), System.currentTimeMillis())) {
+                sender.sendMessage(MarketTexts.notHalted());
+                return true;
+            }
+            broker.save();
+            sender.sendMessage(MarketTexts.adminResumed(def.name()));
+            return true;
+        }
+        if (args.length == 3 && "band".equalsIgnoreCase(args[1])) {
+            MarketCatalog.Def def = MarketCatalog.find(args[2]);
+            if (def == null || def.kind() != MarketCatalog.Kind.FICTION) {
+                sender.sendMessage(MarketTexts.adminFictionOnly());
+                return true;
+            }
+            long now = System.currentTimeMillis();
+            broker.book().move(def.id(), 100_000, now, MarketDay.dayKey(now), broker.rules());
+            MarketBook.Inst inst = broker.book().instrument(def.id());
+            if (inst == null || inst.bandHaltUntilMs <= now) {
+                sender.sendMessage(MarketTexts.adminBandMiss());
+                return true;
+            }
+            broker.save();
+            sender.sendMessage(MarketTexts.adminBand(def.name()));
             return true;
         }
         if (args.length == 3 && "clear".equalsIgnoreCase(args[1])) {
@@ -141,6 +175,8 @@ public final class MarketCommand implements CommandExecutor, TabCompleter {
             return true;
         }
         sender.sendMessage(MarketTexts.adminUsage());
+        sender.sendMessage(MarketTexts.adminResumeUsage());
+        sender.sendMessage(MarketTexts.adminBandUsage());
         return true;
     }
 
@@ -161,13 +197,23 @@ public final class MarketCommand implements CommandExecutor, TabCompleter {
             return out;
         }
         if (args.length == 2 && "admin".equalsIgnoreCase(args[0]) && sender.hasPermission("fugu.market.admin")) {
-            add(out, args[1], "fx", "clear", "tick", "status", "fetch");
+            add(out, args[1], "fx", "clear", "tick", "status", "fetch", "resume", "band");
             return out;
         }
         if (args.length == 3
                 && "admin".equalsIgnoreCase(args[0])
                 && ("fx".equalsIgnoreCase(args[1]) || "clear".equalsIgnoreCase(args[1]))) {
             add(out, args[2], "USDJPY", "EURJPY");
+        }
+        if (args.length == 3
+                && "admin".equalsIgnoreCase(args[0])
+                && ("resume".equalsIgnoreCase(args[1]) || "band".equalsIgnoreCase(args[1]))
+                && sender.hasPermission("fugu.market.admin")) {
+            for (MarketCatalog.Def def : MarketCatalog.ALL) {
+                if (def.kind() == MarketCatalog.Kind.FICTION) {
+                    add(out, args[2], def.id());
+                }
+            }
         }
         return out;
     }

@@ -22,6 +22,7 @@ final class SlotOddsPanel {
                                 SlotStakeOdds.rtpNumerator(stakeMinor) * 100.0 / SlotMath.DENOMINATOR)
                         + "%  当たり "
                         + formatPct(SlotStakeOdds.hitPercent(stakeMinor)));
+        lines.add("倍率は賭け金込み");
         for (SlotMath.Symbol symbol : SlotMath.Symbol.values()) {
             lines.add(
                     symbol.label()

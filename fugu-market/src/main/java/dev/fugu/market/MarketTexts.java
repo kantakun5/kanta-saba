@@ -1,5 +1,9 @@
 package dev.fugu.market;
 
+import java.time.Instant;
+import java.time.ZonedDateTime;
+import java.util.Locale;
+
 /** Player-facing copy. Wording is locked in docs/design/MARKET-COPY.md. */
 public final class MarketTexts {
     private MarketTexts() {}
@@ -95,8 +99,95 @@ public final class MarketTexts {
             case BUSY -> "前の注文が終わっていません";
             case NO_UNITS -> "数量が小さすぎます";
             case UNKNOWN -> "その銘柄はありません";
+            case BAND -> "取引停止中";
             case OK -> "";
         };
+    }
+
+    public static String explain(MarketBook.Refuse refuse, long bandUntilMs, long profitCapMinor) {
+        if (refuse == MarketBook.Refuse.BAND) {
+            return bandHalt(bandUntilMs);
+        }
+        if (refuse == MarketBook.Refuse.CAP_PROFIT) {
+            return profitCapRefuse(profitCapMinor);
+        }
+        return refuse(refuse);
+    }
+
+    public static String bandHalt(long untilMs) {
+        return "取引停止中（1日の値幅の端。" + formatUntil(untilMs) + "まで）";
+    }
+
+    public static String profitCapRefuse(long capMinor) {
+        return "今日の利益の上限です（上限 " + MarketMath.formatMinor(capMinor) + "）";
+    }
+
+    public static String profitCapStatus(long capMinor) {
+        return "今日の利益の上限  " + MarketMath.formatMinor(capMinor);
+    }
+
+    public static String feeDestination() {
+        return "手数料の半分は国庫へ、半分は消える";
+    }
+
+    public static String buyCustom() {
+        return "金額を指定して買う";
+    }
+
+    public static String sellCustom() {
+        return "金額を指定して売る";
+    }
+
+    public static String amountPrompt() {
+        return "コインの数をチャットに入力（例 250）。cancel で戻る。";
+    }
+
+    public static String amountCancel() {
+        return "金額入力をキャンセルしました";
+    }
+
+    public static String amountTimeout() {
+        return "金額の入力が時間切れです";
+    }
+
+    public static String adminResumeUsage() {
+        return "使い方: /kabu admin resume <銘柄>";
+    }
+
+    public static String adminBandUsage() {
+        return "使い方: /kabu admin band <銘柄>";
+    }
+
+    public static String adminFictionOnly() {
+        return "これは架空の会社だけです";
+    }
+
+    public static String notHalted() {
+        return "この銘柄は止まっていません";
+    }
+
+    public static String adminResumed(String name) {
+        return "取引停止を消した " + name;
+    }
+
+    public static String adminBand(String name) {
+        return "架空の値段を値幅の端まで動かした " + name;
+    }
+
+    public static String adminBandMiss() {
+        return "値幅の端には届きませんでした";
+    }
+
+    private static String formatUntil(long epochMs) {
+        ZonedDateTime zoned = Instant.ofEpochMilli(epochMs).atZone(MarketDay.ZONE);
+        return String.format(
+                Locale.US,
+                "%04d-%02d-%02d %02d:%02d",
+                zoned.getYear(),
+                zoned.getMonthValue(),
+                zoned.getDayOfMonth(),
+                zoned.getHour(),
+                zoned.getMinute());
     }
 
     public static String adminSet(String name, String token) {

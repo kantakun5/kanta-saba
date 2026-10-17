@@ -19,25 +19,35 @@ public final class ShopPricing {
             String source) {}
 
     public record BuybackQuote(
-            Quote unit, int amount, int enchantLevels, long enchantBonusPerItemMinor, long totalSellMinor) {}
+            Quote unit,
+            int amount,
+            int enchantLevels,
+            long enchantBonusPerItemMinor,
+            long totalSellMinor,
+            boolean priced) {}
 
     private final int scale;
     private final int buyBps;
     private final int sellBps;
     private final long fallbackMinor;
-    private final int enchantMajorPerLevel;
+    private final int enchantBase;
+    private final int enchantCapMajor;
 
     public ShopPricing(JavaPlugin plugin) {
         this.scale = Math.max(0, plugin.getConfig().getInt("currency-scale", 2));
         this.buyBps = Math.max(1, plugin.getConfig().getInt("buy-bps", 12_000));
         this.sellBps = Math.max(0, plugin.getConfig().getInt("sell-bps", 8_000));
         this.fallbackMinor = Math.max(1L, plugin.getConfig().getLong("oracle-fallback-minor", 100L));
-        this.enchantMajorPerLevel =
-                Math.max(0, plugin.getConfig().getInt("enchant-bonus-major-per-level", 20));
+        this.enchantBase = Math.max(0, plugin.getConfig().getInt("enchant-bonus-base", 45));
+        this.enchantCapMajor = Math.max(0, plugin.getConfig().getInt("enchant-bonus-cap-major", 2000));
     }
 
-    public int enchantMajorPerLevel() {
-        return enchantMajorPerLevel;
+    public int enchantBase() {
+        return enchantBase;
+    }
+
+    public int enchantCapMajor() {
+        return enchantCapMajor;
     }
 
     public int scale() {
@@ -64,11 +74,37 @@ public final class ShopPricing {
     }
 
     public BuybackQuote quoteBuyback(ItemStack stack, int amount) {
-        Quote unit = quote(stack.getType());
-        int levels = ShopEnchantments.totalLevels(stack);
-        long bonus = ShopBuyback.enchantBonusMinor(levels, enchantMajorPerLevel, scale);
+        int[] each = ShopEnchantments.levels(stack);
+        int levels = 0;
+        for (int level : each) {
+            levels = Math.addExact(levels, level);
+        }
+        long bonus = ShopBuyback.enchantBonusMinor(each, enchantBase, enchantCapMajor, scale);
+        Quote unit = oracleQuote(stack.getType());
+        if (unit == null) {
+            String targetId = stack.getType().getKey().toString();
+            Quote none = new Quote(stack.getType(), targetId, 0L, 0L, 0L, 0L, "none");
+            return new BuybackQuote(none, amount, levels, bonus, 0L, false);
+        }
         long total = ShopBuyback.totalSellMinor(unit.sellMinor(), amount, bonus);
-        return new BuybackQuote(unit, amount, levels, bonus, total);
+        return new BuybackQuote(unit, amount, levels, bonus, total, true);
+    }
+
+    /** Null when the oracle has no price. Sell must not use the display fallback. */
+    private Quote oracleQuote(Material material) {
+        String targetId = material.getKey().toString();
+        PriceOracleService oracle = Bukkit.getServicesManager().load(PriceOracleService.class);
+        if (oracle == null) {
+            return null;
+        }
+        Optional<PriceOracleService.Quote> q = oracle.getQuote(targetId);
+        if (q.isEmpty()) {
+            return null;
+        }
+        long oracleMinor = majorToMinor(q.get().price());
+        long buy = ShopSpread.buyMinor(oracleMinor, buyBps);
+        long sell = ShopSpread.sellMinor(oracleMinor, sellBps, buy);
+        return new Quote(material, targetId, oracleMinor, buy, sell, q.get().version(), "oracle");
     }
 
     public boolean matches(Material material, long buyMinor, long sellMinor, long version, String source) {

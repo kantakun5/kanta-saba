@@ -174,6 +174,8 @@ class ShopTaxTest {
     @Test
     void copyFromTaxDesign() {
         assertEquals("購入: ダイヤモンド ×1  −100.00 ふぐコイン", ShopTexts.bought("ダイヤモンド", 1, "100.00"));
+        assertEquals("税の半分は国庫へ、半分は消える", ShopTexts.taxDestination());
+        assertFalse(ShopTexts.bought("ダイヤモンド", 1, "100.00").contains("国庫"));
         assertEquals(
                 "売上: ダイヤモンド ×1  +98.00 ふぐコイン（税 2%: 2.00）",
                 ShopTexts.ownerSold("ダイヤモンド", 1, "98.00", "2.00", 2));

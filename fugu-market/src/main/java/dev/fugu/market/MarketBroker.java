@@ -38,6 +38,8 @@ public final class MarketBroker {
     public void trade(Player player, String instrumentId, MarketBook.Side side, long coins, Long shownGeneration) {
         book.rememberPlayer(player.getUniqueId());
         long now = System.currentTimeMillis();
+        MarketRules rules = rules();
+        long cap = MarketJobs.profitCapMinor(player.getUniqueId(), MarketDay.dayKey(now), rules);
         MarketBook.Attempt attempt =
                 book.tryAccept(
                         player.getUniqueId(),
@@ -46,10 +48,13 @@ public final class MarketBroker {
                         coins,
                         now,
                         MarketDay.dayKey(now),
-                        rules(),
-                        shownGeneration);
+                        rules,
+                        shownGeneration,
+                        cap);
         if (attempt.refuse() != MarketBook.Refuse.OK) {
-            player.sendMessage(MarketTexts.refuse(attempt.refuse()));
+            MarketBook.Inst inst = book.instrument(instrumentId);
+            long until = inst == null ? 0L : inst.bandHaltUntilMs;
+            player.sendMessage(MarketTexts.explain(attempt.refuse(), until, cap));
             return;
         }
         if (!save()) {
@@ -147,6 +152,7 @@ public final class MarketBroker {
                                                 return;
                                             }
                                             tell(order.player, MarketTexts.bought(name(order), order.amountMinor, order.feeMinor));
+                                            tell(order.player, MarketTexts.feeDestination());
                                             stop();
                                         }));
     }
@@ -259,6 +265,11 @@ public final class MarketBroker {
     private void tellSold(MarketBook.Order order) {
         long net = order.proceedsMinor - order.feeMinor;
         tell(order.player, MarketTexts.sold(name(order), order.amountMinor, net, order.feeMinor, order.profitMinor));
+        tell(order.player, MarketTexts.feeDestination());
+    }
+
+    public long profitCapMinor(UUID player, long nowMs) {
+        return MarketJobs.profitCapMinor(player, MarketDay.dayKey(nowMs), rules());
     }
 
     private void rollbackUnsent(MarketBook.Order order) {

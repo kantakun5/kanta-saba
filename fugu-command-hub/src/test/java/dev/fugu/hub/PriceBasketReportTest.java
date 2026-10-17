@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -32,6 +33,11 @@ class PriceBasketReportTest {
         assertEquals("相場が無い品は初期値です", PriceBasketTexts.partialFallback());
         assertEquals("昨日と先週の差は、記録が溜まってから出ます", PriceBasketTexts.noHistoryYet());
         assertEquals("権限がありません (fugu.bukka.use)", PriceBasketTexts.noPermission());
+        assertEquals("目安（レベル1、税の前、ふぐコイン/時）", PriceBasketTexts.wageHeader());
+        assertEquals("木こり" + GAP + "約800", PriceBasketTexts.wageLine("木こり", 800L));
+        assertTrue(PriceBasketTexts.wageHeader().contains("目安"));
+        assertTrue(PriceBasketTexts.wageHeader().contains("レベル1"));
+        assertTrue(PriceBasketTexts.wageHeader().contains("税の前"));
         assertFalse(PriceBasketTexts.header(true).contains("時給"));
         assertFalse(PriceBasketTexts.noHistoryYet().contains("時給"));
     }
@@ -47,21 +53,21 @@ class PriceBasketReportTest {
                         TODAY);
         assertTrue(outcome.save());
         assertEquals(
-                List.of(
+                withGuide(
                         "物価かご（1個ずつ、ふぐコイン）",
                         row("パン", "3", ""),
                         row("オーク原木", "4", ""),
                         row("鉄インゴット", "10", ""),
                         row("石炭", "2", ""),
-                        row("エンドパール", "50", ""),
-                        "合計" + GAP + "69",
+                        row("エンドパール", "125", ""),
+                        "合計" + GAP + "144",
                         "昨日と先週の差は、記録が溜まってから出ます"),
                 outcome.lines());
-        assertNoWage(outcome.lines());
+        assertGuide(outcome.lines());
         Map<String, Long> today = outcome.history().units(TODAY).orElseThrow();
         assertEquals(300L, today.get("minecraft:bread"));
         assertEquals(1000L, today.get("minecraft:iron_ingot"));
-        assertEquals(5000L, today.get("minecraft:ender_pearl"));
+        assertEquals(12500L, today.get("minecraft:ender_pearl"));
     }
 
     @Test
@@ -93,7 +99,7 @@ class PriceBasketReportTest {
                         true,
                         TODAY);
         assertEquals(
-                List.of(
+                withGuide(
                         "物価かご（1個ずつ、ふぐコイン）",
                         row("パン", "3", "昨日 -1、先週 +1"),
                         row("オーク原木", "4", "昨日 ±0、先週 +1"),
@@ -106,7 +112,7 @@ class PriceBasketReportTest {
         assertTrue(outcome.history().units(TODAY.minusDays(30)).isEmpty());
         assertTrue(outcome.history().units(TODAY.minusDays(1)).isPresent());
         assertEquals(1020L, outcome.history().units(TODAY).orElseThrow().get("minecraft:iron_ingot"));
-        assertNoWage(outcome.lines());
+        assertGuide(outcome.lines());
     }
 
     @Test
@@ -178,7 +184,7 @@ class PriceBasketReportTest {
         assertSame(history, down.history());
         assertEquals("相場が読めないので、初期値です", down.lines().get(0));
         assertTrue(down.lines().get(2).endsWith("（初期値）"));
-        assertEquals("合計" + GAP + "69", down.lines().get(7));
+        assertEquals("合計" + GAP + "144", down.lines().get(7));
         assertFalse(String.join("\n", down.lines()).contains("記録が溜まって"));
 
         PriceBasketReport.Outcome fresh =
@@ -190,7 +196,8 @@ class PriceBasketReportTest {
                         PriceBasketHistory.empty(),
                         true,
                         TODAY);
-        assertTrue(fresh.lines().get(fresh.lines().size() - 1).contains("記録が溜まって"));
+        assertTrue(String.join("\n", fresh.lines()).contains("記録が溜まって"));
+        assertTrue(String.join("\n", fresh.lines()).contains("目安"));
         assertFalse(fresh.save());
     }
 
@@ -211,8 +218,36 @@ class PriceBasketReportTest {
         assertFalse(outcome.save());
         assertSame(history, outcome.history());
         assertEquals(
-                List.of("物価かご（ふぐコイン）", "パン ×2" + GAP + "6（昨日 -2）", "合計" + GAP + "6（昨日 -2）"),
+                withGuide("物価かご（ふぐコイン）", "パン ×2" + GAP + "6（昨日 -2）", "合計" + GAP + "6（昨日 -2）"),
                 outcome.lines());
+    }
+
+    @Test
+    void wageGuideFollowsConfig() {
+        PriceBasketSettings.Loaded loaded =
+                PriceBasketSettings.parse(
+                        2,
+                        "Asia/Tokyo",
+                        21,
+                        20,
+                        List.of(Map.of("id", "minecraft:bread", "name", "パン", "qty", 1, "fallback-major", 3)),
+                        List.of(
+                                Map.of("name", "木こり", "per-hour", 900),
+                                Map.of("name", "農家", "per-hour", 1)));
+        PriceBasketReport.Outcome outcome =
+                PriceBasketReport.compose(
+                        loaded.settings(),
+                        live(Map.of("minecraft:bread", 3.0)),
+                        PriceBasketHistory.empty(),
+                        false,
+                        TODAY);
+        String text = String.join("\n", outcome.lines());
+        assertTrue(text.contains("目安"));
+        assertTrue(text.contains("木こり" + GAP + "約900"));
+        assertTrue(text.contains("農家" + GAP + "約1"));
+        assertFalse(text.contains("鉱夫"));
+        assertFalse(text.contains("約800"));
+        assertFalse(text.contains("約2000"));
     }
 
     @Test
@@ -245,7 +280,7 @@ class PriceBasketReportTest {
                 "minecraft:oak_log", 4.0,
                 "minecraft:iron_ingot", 10.0,
                 "minecraft:coal", 2.0,
-                "minecraft:ender_pearl", 50.0);
+                "minecraft:ender_pearl", 125.0);
     }
 
     private static Map<String, Double> shiftedIron() {
@@ -268,7 +303,29 @@ class PriceBasketReportTest {
         return line;
     }
 
-    private static void assertNoWage(List<String> lines) {
-        assertFalse(String.join("\n", lines).contains("時給"));
+    private static List<String> withGuide(String... lines) {
+        List<String> all = new ArrayList<>(List.of(lines));
+        all.add(PriceBasketTexts.wageHeader());
+        for (PriceBasketSettings.Wage wage : PriceBasketSettings.defaults().wages()) {
+            all.add(PriceBasketTexts.wageLine(wage.name(), wage.perHour()));
+        }
+        return all;
+    }
+
+    private static void assertGuide(List<String> lines) {
+        String text = String.join("\n", lines);
+        assertTrue(text.contains("目安"));
+        assertTrue(text.contains("レベル1"));
+        assertTrue(text.contains("税の前"));
+        assertTrue(text.contains("鉱夫（石掘り）"));
+        assertTrue(text.contains("ハンター"));
+        assertTrue(text.contains("漁師"));
+        assertTrue(text.contains("農家"));
+        assertTrue(text.contains("木こり"));
+        assertTrue(text.contains("約2000"));
+        assertTrue(text.contains("約1800"));
+        assertTrue(text.contains("約1500"));
+        assertTrue(text.contains("約800"));
+        assertFalse(text.contains("時給"));
     }
 }

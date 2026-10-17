@@ -51,7 +51,10 @@ public final class PriceBasketReport {
             PriceBasketHistory history,
             LocalDate today) {
         if (settings.items().isEmpty()) {
-            return new Rendered(List.of(PriceBasketTexts.emptyBasket()), Map.of());
+            List<String> lines = new ArrayList<>();
+            lines.add(PriceBasketTexts.emptyBasket());
+            lines.addAll(wageLines(settings));
+            return new Rendered(List.copyOf(lines), Map.of());
         }
         List<Row> rows = new ArrayList<>();
         LinkedHashMap<String, Long> units = new LinkedHashMap<>();
@@ -132,8 +135,21 @@ public final class PriceBasketReport {
         if (!anyDelta && !historyHasCompare) {
             lines.add(PriceBasketTexts.noHistoryYet());
         }
+        lines.addAll(wageLines(settings));
         Map<String, Long> stored = units.isEmpty() ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(units));
         return new Rendered(List.copyOf(lines), stored);
+    }
+
+    private static List<String> wageLines(PriceBasketSettings settings) {
+        if (settings.wages() == null || settings.wages().isEmpty()) {
+            return List.of();
+        }
+        List<String> lines = new ArrayList<>();
+        lines.add(PriceBasketTexts.wageHeader());
+        for (PriceBasketSettings.Wage wage : settings.wages()) {
+            lines.add(PriceBasketTexts.wageLine(wage.name(), wage.perHour()));
+        }
+        return lines;
     }
 
     private static Row priceRow(

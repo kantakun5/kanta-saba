@@ -10,9 +10,15 @@ import org.bukkit.potion.PotionType;
 
 public final class PotionItems {
     private final NamespacedKey kindKey;
+    private final PotionTuning tuning;
 
     public PotionItems(Plugin plugin) {
+        this(plugin, PotionTuning.defaults());
+    }
+
+    public PotionItems(Plugin plugin, PotionTuning tuning) {
         this.kindKey = new NamespacedKey(plugin, "kind");
+        this.tuning = tuning == null ? PotionTuning.defaults() : tuning;
     }
 
     public ItemStack create(PotionKind kind, int count) {
@@ -22,7 +28,7 @@ public final class PotionItems {
         meta.clearCustomEffects();
         meta.setColor(PotionFeedback.liquid(kind));
         meta.displayName(PotionFeedback.itemName(kind));
-        meta.lore(PotionFeedback.lore(kind));
+        meta.lore(PotionFeedback.lore(kind, tuning));
         meta.getPersistentDataContainer().set(kindKey, PersistentDataType.STRING, kind.id());
         stack.setItemMeta(meta);
         return stack;

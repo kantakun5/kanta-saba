@@ -9,18 +9,18 @@ final class PotionOffers {
 
     private static final List<Offer> DEFAULTS =
             List.of(
-                    offer(PotionKind.AMPLIFY, 300, "amethyst_shard"),
+                    offer(PotionKind.AMPLIFY, 600, "amethyst_shard"),
                     offer(PotionKind.LOW_GRAVITY, 150, "feather"),
                     offer(PotionKind.HIGH_GRAVITY, 80, "iron_ingot"),
                     offer(PotionKind.SHRINK, 150, "brown_mushroom"),
                     offer(PotionKind.GROW, 150, "red_mushroom"),
-                    offer(PotionKind.DEALT_UP, 250, "flint"),
+                    offer(PotionKind.DEALT_UP, 500, "flint"),
                     offer(PotionKind.TAKEN_UP, 60, "bone"),
                     offer(PotionKind.FOOD_DOUBLE, 150, "bread"),
                     offer(PotionKind.FOOD_HALF, 60, "rotten_flesh"),
                     offer(PotionKind.POOP_SMELL, 50, "cocoa_beans"),
                     offer(PotionKind.POOP_SLIP, 50, "slime_ball"),
-                    offer(PotionKind.FOV_WIDE, 120, "ender_eye"),
+                    offer(PotionKind.FOV_WIDE, 120, "glass_pane"),
                     offer(PotionKind.FOV_NARROW, 80, "spyglass"));
 
     private PotionOffers() {}

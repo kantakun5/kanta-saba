@@ -3,8 +3,10 @@ currency-scale: 2
 # 購入 = Oracle × 120%、買取 = Oracle × 80%（往復で必ず損）
 buy-bps: 12000
 sell-bps: 8000
-# エンチャントレベル合計 × この値（ふぐコイン）を買取に加算
-enchant-bonus-major-per-level: 20
+# エンチャント1つあたり round(係数 × sqrt(レベル)) ふぐコイン。1個あたりの合計上限。
+# 旧 enchant-bonus-major-per-level は使わない。
+enchant-bonus-base: 45
+enchant-bonus-cap-major: 2000
 shift-click-qty: 16
 debounce-ms: 400
 oracle-fallback-minor: 100

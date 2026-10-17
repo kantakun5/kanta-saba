@@ -1,6 +1,6 @@
 # 物価かご。値段は Price Oracle の1個あたり（ショップの購入120%は掛けない）。
 # 初期値は Core の seed と同じ。Oracle が取れないときだけ出し、「初期値」と書く。
-# 職業ごとの目安は、数字が決まるまで出さない。
+# 仕事ごとの目安。レベル1、税の前。単位はふぐコイン/時。リストが空ならコードの5職。
 currency-scale: 2
 day-zone: Asia/Tokyo
 history-days: 21
@@ -25,4 +25,15 @@ items:
   - id: minecraft:ender_pearl
     name: エンドパール
     qty: 1
-    fallback-major: 50
+    fallback-major: 125
+wage-guide:
+  - name: 鉱夫（石掘り）
+    per-hour: 2000
+  - name: ハンター
+    per-hour: 2000
+  - name: 漁師
+    per-hour: 1800
+  - name: 農家
+    per-hour: 1500
+  - name: 木こり
+    per-hour: 800

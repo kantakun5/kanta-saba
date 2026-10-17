@@ -131,7 +131,9 @@ final class AuctionTexts {
                         .append(white("（" + percent + "%）→ 出品者 "))
                         .append(who(seller))
                         .append(white(" へ "))
-                        .append(coins(netCoins)));
+                        .append(coins(netCoins))
+                        .append(Component.newline())
+                        .append(white(AuctionLogic.TAX_DESTINATION)));
     }
 
     static Component delivered(Component item) {

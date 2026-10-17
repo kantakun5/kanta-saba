@@ -593,6 +593,49 @@ class JevAssemblyTest {
         assertTrue(gated.proposals().isEmpty());
     }
 
+    @Test
+    void rarePriceNeedsTenTradesAndIgnoresHoldingsCut() {
+        JevAssembly.TradeSignals heavy =
+                new JevAssembly.TradeSignals(
+                        true,
+                        Map.of("minecraft:elytra", new JevAssembly.ItemSignals(0, 0, 0, 500L, 3L)),
+                        JevAssembly.TradeGate.DEFAULT);
+        assertEquals(
+                "few_trades",
+                hold(
+                        JevAssembly.classify(
+                                List.of(item("minecraft:elytra", 15_000)),
+                                Map.of("minecraft:elytra", answerForPercent(-2.5)),
+                                heavy),
+                        "minecraft:elytra"));
+        JevAssembly.TradeSignals shortOfRare =
+                signalsOf(aggregate(flow("minecraft:elytra", 9, 64, 0), null));
+        assertEquals(
+                "few_trades",
+                hold(
+                        JevAssembly.classify(
+                                List.of(item("minecraft:elytra", 15_000)),
+                                Map.of("minecraft:elytra", answerForPercent(1)),
+                                shortOfRare),
+                        "minecraft:elytra"));
+        ProposalDocument enough =
+                assemble(
+                        List.of(item("minecraft:elytra", 15_000)),
+                        Map.of("minecraft:elytra", answerForPercent(1)),
+                        signalsOf(aggregate(flow("minecraft:elytra", 10, 64, 0), null)));
+        assertEquals(
+                List.of("minecraft:elytra"),
+                enough.proposals().stream().map(ProposalDocument.PriceProposal::targetId).toList());
+        ProposalDocument common =
+                assemble(
+                        List.of(item("minecraft:coal", 999)),
+                        Map.of("minecraft:coal", answerForPercent(1)),
+                        signalsOf(aggregate(flow("minecraft:coal", 3, 16, 0), null)));
+        assertEquals(
+                List.of("minecraft:coal"),
+                common.proposals().stream().map(ProposalDocument.PriceProposal::targetId).toList());
+    }
+
     private static String hold(List<JevAssembly.Diagnosis> rows, String id) {
         return row(rows, id).hold();
     }

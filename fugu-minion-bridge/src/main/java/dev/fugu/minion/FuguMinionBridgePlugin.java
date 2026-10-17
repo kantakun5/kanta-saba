@@ -11,15 +11,15 @@ public final class FuguMinionBridgePlugin extends JavaPlugin {
     private MinionBatchRunner runner;
     private int taskId = -1;
     private int intervalMinutes = 10;
-    private long capCoins = 5_000L;
+    private long capCoins;
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
         intervalMinutes = MinionSchedule.minutes(getConfig().getInt("interval-minutes", 10));
-        capCoins = getConfig().getLong("daily-cap-coins", 5_000L);
+        capCoins = getConfig().getLong("daily-cap-coins", 0L);
         if (capCoins < 0L) {
-            capCoins = 5_000L;
+            capCoins = 0L;
         }
         String currency = getConfig().getString("currency-id", "fugu_coin");
         if (currency == null || currency.isBlank()) {
@@ -84,12 +84,13 @@ public final class FuguMinionBridgePlugin extends JavaPlugin {
             return MinionTexts.statusBare(on);
         }
         try {
-            long cap = MinionPriceMath.capMinor(capCoins, rates.scale());
             long spent = book.spent(playerId, MinionDay.dayKey(Instant.now()));
-            return MinionTexts.status(
-                    on,
-                    MinionPriceMath.formatMinor(spent, rates.scale()),
-                    MinionPriceMath.formatMinor(cap, rates.scale()));
+            String spentText = MinionPriceMath.formatMinor(spent, rates.scale());
+            if (capCoins <= 0L) {
+                return MinionTexts.statusOpen(on, spentText);
+            }
+            long cap = MinionPriceMath.capMinor(capCoins, rates.scale());
+            return MinionTexts.status(on, spentText, MinionPriceMath.formatMinor(cap, rates.scale()));
         } catch (ArithmeticException ex) {
             return MinionTexts.statusBare(on);
         }

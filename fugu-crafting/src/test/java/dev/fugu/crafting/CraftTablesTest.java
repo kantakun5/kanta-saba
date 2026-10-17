@@ -15,7 +15,7 @@ class CraftTablesTest {
         CraftTables tables = CraftTables.defaults();
         assertArrayEquals(new int[] {0, 20, 60, 150, 300}, tables.thresholds());
         assertArrayEquals(new double[] {60, 25, 10, 4, 1}, tables.weightsFor(1));
-        assertArrayEquals(new double[] {40, 30, 18, 9, 3}, tables.weightsFor(5));
+        assertArrayEquals(new double[] {40, 30, 18, 9, 6}, tables.weightsFor(5));
         assertEquals(1, tables.slots(Rarity.COMMON));
         assertEquals(1, tables.slots(Rarity.UNCOMMON));
         assertEquals(1, tables.slots(Rarity.RARE));
@@ -28,8 +28,11 @@ class CraftTablesTest {
         assertEquals(20, tables.percent(AffixKind.MINING, Rarity.LEGENDARY));
         assertEquals(5, tables.percent(AffixKind.DURABILITY, Rarity.COMMON));
         assertEquals(25, tables.percent(AffixKind.DURABILITY, Rarity.LEGENDARY));
-        assertEquals(1, tables.percent(AffixKind.MOVE, Rarity.COMMON));
-        assertEquals(5, tables.percent(AffixKind.MOVE, Rarity.LEGENDARY));
+        assertEquals(2, tables.percent(AffixKind.MOVE, Rarity.COMMON));
+        assertEquals(4, tables.percent(AffixKind.MOVE, Rarity.UNCOMMON));
+        assertEquals(6, tables.percent(AffixKind.MOVE, Rarity.RARE));
+        assertEquals(8, tables.percent(AffixKind.MOVE, Rarity.EPIC));
+        assertEquals(10, tables.percent(AffixKind.MOVE, Rarity.LEGENDARY));
         assertEquals(5, tables.percent(AffixKind.FALL, Rarity.COMMON));
         assertEquals(25, tables.percent(AffixKind.FALL, Rarity.LEGENDARY));
         assertEquals(2, tables.percent(AffixKind.LUCK, Rarity.COMMON));
@@ -39,17 +42,18 @@ class CraftTablesTest {
     @Test
     void weightsInterpolateLinearlyByLevel() {
         CraftTables tables = CraftTables.defaults();
-        assertArrayEquals(new double[] {55, 26.25, 12, 5.25, 1.5}, tables.weightsFor(2));
-        assertArrayEquals(new double[] {50, 27.5, 14, 6.5, 2}, tables.weightsFor(3));
-        assertArrayEquals(new double[] {45, 28.75, 16, 7.75, 2.5}, tables.weightsFor(4));
+        assertArrayEquals(new double[] {55, 26.25, 12, 5.25, 2.25}, tables.weightsFor(2));
+        assertArrayEquals(new double[] {50, 27.5, 14, 6.5, 3.5}, tables.weightsFor(3));
+        assertArrayEquals(new double[] {45, 28.75, 16, 7.75, 4.75}, tables.weightsFor(4));
         assertArrayEquals(tables.weightsFor(1), tables.weightsFor(0));
         assertArrayEquals(tables.weightsFor(5), tables.weightsFor(9));
+        double[] sums = {100.0, 100.75, 101.5, 102.25, 103.0};
         for (int level = 1; level <= 5; level++) {
             double sum = 0.0;
             for (double weight : tables.weightsFor(level)) {
                 sum += weight;
             }
-            assertEquals(100.0, sum, 1.0e-9);
+            assertEquals(sums[level - 1], sum, 1.0e-9);
         }
     }
 

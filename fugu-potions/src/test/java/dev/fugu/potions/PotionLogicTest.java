@@ -110,7 +110,7 @@ class PotionLogicTest {
     }
 
     @Test
-    void amplifyRefreshAddsAnotherLevelAndKeepsTheOriginal() {
+    void amplifyRefreshExtendsTimeWithoutAnotherStep() {
         PotionLogic logic = new PotionLogic();
         UUID player = UUID.randomUUID();
         PotionLogic.DrinkResult first = logic.drink(player, PotionKind.AMPLIFY, 0L);
@@ -122,13 +122,10 @@ class PotionLogicTest {
 
         PotionLogic.DrinkResult refresh = logic.drink(player, PotionKind.AMPLIFY, 10_000L);
         assertTrue(refresh.refreshed());
-        assertTrue(refresh.applyAmplify());
+        assertFalse(refresh.applyAmplify());
         assertTrue(logic.has(player, PotionKind.AMPLIFY, 61_000L));
         assertTrue(logic.has(player, PotionKind.AMPLIFY, 69_999L));
         assertFalse(logic.has(player, PotionKind.AMPLIFY, 70_000L));
-
-        logic.rememberAmplify(player, List.of(new PotionLogic.AmplifyChange("minecraft:speed", 1, 2, 180)));
-        logic.rememberAmplify(player, List.of());
 
         List<PotionLogic.Expired> expired = logic.expire(70_000L);
         assertEquals(1, expired.size());
@@ -138,10 +135,16 @@ class PotionLogicTest {
             marks.put(mark.effectKey(), mark);
         }
         assertEquals(0, marks.get("minecraft:speed").originalAmplifier());
-        assertEquals(2, marks.get("minecraft:speed").appliedAmplifier());
+        assertEquals(1, marks.get("minecraft:speed").appliedAmplifier());
         assertEquals(2, marks.get("minecraft:strength").originalAmplifier());
         assertEquals(3, marks.get("minecraft:strength").appliedAmplifier());
         assertTrue(logic.expire(70_000L).isEmpty());
+        assertFalse(PotionTexts.refreshed(PotionKind.AMPLIFY).contains("さらに1段"));
+        assertEquals("効果2倍：時間が延びた（60秒）", PotionTexts.refreshed(PotionKind.AMPLIFY));
+
+        assertTrue(PotionLogic.amplifyDrinkAllowed(true, false));
+        assertFalse(PotionLogic.amplifyDrinkAllowed(false, false));
+        assertTrue(PotionLogic.amplifyDrinkAllowed(false, true));
 
         PotionLogic.DrinkResult again = logic.drink(player, PotionKind.AMPLIFY, 70_000L);
         assertTrue(again.applyAmplify());
@@ -234,6 +237,10 @@ class PotionLogicTest {
         assertEquals(19.6, PotionLogic.scaleDamage(10, true, false, true), 1e-9);
         assertEquals(16.8, PotionLogic.scaleDamage(10, true, true, true), 1e-9);
         assertEquals(0.0, PotionLogic.scaleDamage(0, true, false, true), 1e-9);
+        assertEquals(18.0, PotionLogic.scaleFallDamage(10, true), 1e-9);
+        assertEquals(10.0, PotionLogic.scaleFallDamage(10, false), 1e-9);
+        assertEquals(0.0, PotionLogic.scaleFallDamage(0, true), 1e-9);
+        assertEquals(PotionLogic.HIGH_GRAVITY_FALL_MULTIPLIER, 1.8, 0.0);
     }
 
     @Test

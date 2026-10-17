@@ -63,7 +63,7 @@ public final class SoundboardTexts {
     }
 
     public static String commandDescription() {
-        return "角笛に音を割り当て、聞く音量を変える";
+        return "角笛に音を割り当て、自分の音とみんなの音を変える";
     }
 
     public static String displayName(String soundKey) {
@@ -90,6 +90,30 @@ public final class SoundboardTexts {
         return "右クリックで試し聞き（自分だけ）";
     }
 
+    public static String previewAlways() {
+        return "試し聞きはいつも聞こえます";
+    }
+
+    public static String ownVolumeName() {
+        return "自分の音";
+    }
+
+    public static String othersVolumeName() {
+        return "みんなの音";
+    }
+
+    public static String volumeNow(int volume) {
+        return "いま " + volume + "（0〜100）";
+    }
+
+    public static String volumeUp() {
+        return "左クリックで 10 上げる";
+    }
+
+    public static String volumeDown() {
+        return "右クリックで 10 下げる";
+    }
+
     public static String assignedMarker() {
         return "▶ この角笛に割り当て中";
     }
@@ -106,24 +130,36 @@ public final class SoundboardTexts {
         return "角笛に " + displayName + " を割り当てました";
     }
 
-    public static String volumeSet(int volume) {
-        return "音量を " + volume + " にしました";
+    public static String volumeSetSelf(int volume) {
+        return "自分の音を " + volume + " にしました";
     }
 
-    public static String volumeMuted() {
-        return "音量を 0 にしました。ほかの人の角笛は聞こえません";
+    public static String volumeMutedSelf() {
+        return "自分の音を 0 にしました。自分の角笛は聞こえません";
+    }
+
+    public static String volumeSetOthers(int volume) {
+        return "みんなの音を " + volume + " にしました";
+    }
+
+    public static String volumeMutedOthers() {
+        return "みんなの音を 0 にしました。ほかの人の角笛は聞こえません";
     }
 
     public static String volumeInvalid() {
         return "音量は 0〜100 の半角数字で";
     }
 
-    public static String volumeUsage() {
-        return "使い方: /soundboard volume <0〜100>";
+    public static String volumeUsageSelf() {
+        return "使い方: /soundboard volume self <0〜100>";
     }
 
-    public static String volumeShow(int volume) {
-        return "いまの音量: " + volume + "（0〜100）";
+    public static String volumeUsageOthers() {
+        return "使い方: /soundboard volume others <0〜100>";
+    }
+
+    public static String volumeShow(int self, int others) {
+        return "自分の音: " + self + "、みんなの音: " + others + "（0〜100）";
     }
 
     public static String helpTitle() {
@@ -135,11 +171,19 @@ public final class SoundboardTexts {
     }
 
     public static String helpVolumeShow() {
-        return "/soundboard volume  いまの音量を表示します";
+        return "/soundboard volume  自分の音とみんなの音を表示します";
+    }
+
+    public static String helpVolumeSelf() {
+        return "/soundboard volume self <0〜100>  自分の音を変えます（0 で自分の角笛は聞こえない）";
+    }
+
+    public static String helpVolumeOthers() {
+        return "/soundboard volume others <0〜100>  みんなの音を変えます（0 でほかの人の角笛は聞こえない）";
     }
 
     public static String helpVolumeSet() {
-        return "/soundboard volume <0〜100>  ほかの人の角笛の音量を自分用に変えます（0 で聞こえない）";
+        return "/soundboard volume <0〜100>  みんなの音を変えます（0 で聞こえない）";
     }
 
     public static String playersOnly() {

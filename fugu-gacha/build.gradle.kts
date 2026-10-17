@@ -11,6 +11,7 @@ dependencies {
     compileOnly(libs.paper.api)
 
     testImplementation(project(":fugu-contracts"))
+    testImplementation(project(":fugu-core-api"))
     testImplementation(project(":fugu-companion-bridge"))
     testImplementation(libs.paper.api)
     testImplementation(libs.junit.jupiter)

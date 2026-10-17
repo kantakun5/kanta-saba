@@ -298,9 +298,52 @@ public final class ProposalDocument {
             List<CatalogPrice> catalog,
             String analysisPeriod,
             List<String> warnings) {
+        return fromAggregateSigned(
+                secret,
+                deploymentId,
+                nowSec,
+                gini,
+                playerCount,
+                totalSupplyMinor,
+                sourceVolumeMinor,
+                sinkVolumeMinor,
+                basketIndex,
+                catalog,
+                null,
+                PriceTradeRules.COMMON_MIN_TRADES,
+                PriceTradeRules.COMMON_MIN_QTY,
+                analysisPeriod,
+                warnings);
+    }
+
+    /**
+     * Same heuristic as the catalog overload. When {@code tradeActivity} is non-null, an item is
+     * skipped unless it meets {@link PriceTradeRules} (trades and quantity; holdings do not count).
+     * A missing id is zero trades. The diamond/iron stand-in is used only when activity is unknown.
+     * Values are {@code [trades, quantity]}.
+     */
+    public static ProposalDocument fromAggregateSigned(
+            String secret,
+            String deploymentId,
+            long nowSec,
+            double gini,
+            int playerCount,
+            long totalSupplyMinor,
+            long sourceVolumeMinor,
+            long sinkVolumeMinor,
+            double basketIndex,
+            List<CatalogPrice> catalog,
+            Map<String, long[]> tradeActivity,
+            int commonMinTrades,
+            long commonMinQty,
+            String analysisPeriod,
+            List<String> warnings) {
         List<CatalogPrice> live = catalog == null ? List.of() : catalog;
+        if (tradeActivity != null) {
+            live = eligible(live, tradeActivity, commonMinTrades, commonMinQty);
+        }
         List<CatalogPrice> picked = pickTargets(live);
-        if (picked.isEmpty()) {
+        if (picked.isEmpty() && tradeActivity == null) {
             picked =
                     List.of(
                             new CatalogPrice("minecraft:diamond", 100.0, 0),
@@ -351,7 +394,7 @@ public final class ProposalDocument {
                         new Observation("sink_volume_minor", sinkVolumeMinor, 1.0),
                         new Observation("imbalance_ratio", round4(imbalance), 0.8),
                         new Observation("basket_index", round4(basketIndex), 0.7));
-        String noChange = props.isEmpty() ? "empty-catalog" : "";
+        String noChange = props.isEmpty() ? (tradeActivity != null ? "few-trades" : "empty-catalog") : "";
         ProposalDocument unsigned =
                 new ProposalDocument(
                         SCHEMA_VERSION,
@@ -366,6 +409,23 @@ public final class ProposalDocument {
                         noChange,
                         "");
         return ProposalSigner.sign(unsigned, secret);
+    }
+
+    private static List<CatalogPrice> eligible(
+            List<CatalogPrice> catalog, Map<String, long[]> activity, int commonMinTrades, long commonMinQty) {
+        List<CatalogPrice> out = new ArrayList<>();
+        for (CatalogPrice item : catalog) {
+            if (item == null || item.targetId() == null) {
+                continue;
+            }
+            long[] row = activity.get(item.targetId());
+            long trades = row == null || row.length < 1 ? 0L : row[0];
+            long qty = row == null || row.length < 2 ? 0L : row[1];
+            if (PriceTradeRules.enough(item.price(), trades, qty, commonMinTrades, commonMinQty)) {
+                out.add(item);
+            }
+        }
+        return out;
     }
 
     static List<CatalogPrice> pickTargets(List<CatalogPrice> catalog) {

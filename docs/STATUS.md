@@ -1,6 +1,6 @@
 # Fugu 実装ステータス（正本）
 
-更新: 2026-10-12  
+更新: 2026-10-18  
 対象ランタイム: 本番 `C:\Users\12100f\Desktop\26.2 - コピー` / 検証 `C:\Users\12100f\Desktop\26.2`（Paper 26.2-87）
 
 このファイルが **「いま何が終わっていて、次は何か」** の唯一の正本。  
@@ -25,10 +25,30 @@ S5〜S10 ゲートは [progress/S5-S10-IMPLEMENTATION.md](progress/S5-S10-IMPLEM
 | **村人** | Oracle 購読 + ぶつぶつ（D-049） | **LIVE PASS（2026-08-09）** → [ops/VILLAGER-SMOKE.md](ops/VILLAGER-SMOKE.md) |
 | **8/10 以降の積み上げ** | `/menu`・職スキル・チケ・Enchant・イカれモブ・`/shop`・バッグ・ハント・スロット | **コードはある。** バッグとハントは本番可（`min-players=1`）。詳細は下の「積み上げ」節 |
 
-## いまここ（2026-10-11）
+## いまここ（2026-10-18）
 
 S0〜S10 の縦スライスは閉じた。フル D-022 は後回しのまま。8/10 以降は体験を先に積んだ。  
 地図: [progress/ROUTE-VS-NOW.md](progress/ROUTE-VS-NOW.md)。
+
+**いまの実装バッチ（2026-10-18）:** 第1波は検証ライブ 2 回 PASS で **CLOSED**。コミットは親。第2波は第1波のコミット後。本番は最後の 1 本で、そのときのユーザー OK が要る。
+
+第1波（検証済み）:
+- [B-081](batches/B-081-PRICE-TABLE.md) 値段表 — 済（CLOSED）。`price-table` PASS x2（2026-10-18）
+- [B-082](batches/B-082-TAX-BUKKA.md) 税と物価 — 済（CLOSED）。`tax` と `price-basket` 各 PASS x2（2026-10-18）
+- [B-083](batches/B-083-MARKET-TUNING.md) 株の調整 — 済（CLOSED）。`market-tuning` PASS x2（2026-10-18）
+- [B-084](batches/B-084-CASINO-LIMITS.md) カジノ — 済（CLOSED）。`casino-limits` PASS x2（2026-10-18）
+- [B-085](batches/B-085-POTION-TUNING.md) ポーション — 済（CLOSED）。`potion-tuning` PASS x2（2026-10-18）
+- [B-086](batches/B-086-CRAFT-TUNING.md) 作業台 — 済（CLOSED）。`craft-affix` PASS x2（2026-10-18）。金床の改名は [ops/VISUAL-CHECKS.md](ops/VISUAL-CHECKS.md)
+- [B-087](batches/B-087-SOUNDBOARD-VOLUME.md) 角笛の音量 — 済（CLOSED）。`soundboard-volume` PASS x2（2026-10-18）
+
+第2波（次。第1波のコミット後）:
+- [B-088](batches/B-088-PET-GEAR-VANILLA.md) ペット装備と所持金トップ — 計画。`fugu-player-ux`
+- [B-089](batches/B-089-LM-CAP-CATCHUP.md) 日数モブと追いつき — 計画。`distribution/configs/levelledmobs/`、`fugu-rpg`
+- [B-090](batches/B-090-CHAT-SUMMARY-SOURCES.md) 会話まとめ — 計画。`fugu-discord-hub`、`fugu-core-api`
+- [B-091](batches/B-091-MEDIA-WEBP-GIF.md) webp と動く GIF — 計画。`fugu-media-gateway`、`fugu-media-bridge`、`fugu-companion-fabric`
+
+最後:
+- [B-092](batches/B-092-PROD-DEPLOY.md) 本番に載せる — 計画。CLOSED と、そのときの OK のあと
 
 **いまの実装バッチ（2026-10-12、並列）:** 全部 **CLOSED**。検証ライブ 2 回 PASS。本番未配備。回帰の smoke `20261012-023047`（7/7）と tax `20261012-023153`（8/8）も PASS。
 - [B-072](batches/B-072-CATCH-UP.md) 後発プレイヤー補正（I-063）— 済（CLOSED）。`fugu-rpg`
@@ -40,7 +60,7 @@ S0〜S10 の縦スライスは閉じた。フル D-022 は後回しのまま。8
 - [B-079](batches/B-079-MARKET-SPIKE.md) 株と為替の下調べ（I-052）— 済（CLOSED）。本物の株は規約で不可（moomoo 含む）。判断: 本物の為替＋架空の株、手数料は半分国庫・半分消滅
 - [B-080](batches/B-080-MARKET.md) 株と為替の売買（I-052）— 済（CLOSED）。新モジュール `fugu-market`
 
-**その後（ユーザー判断待ち）:** 待つのは、本番配備（下の 2026-10-11 分と今回の 2026-10-12 分は検証まで）、実クライアントの確認（`/soundboard` を 1 回開く、Discord 画像、Companion 0.1.1）、メディアゲートウェイの公開、本番への Kimi キー配置（`plugins/FuguDiscordHub/kimi-api-key.txt`）、LevelledMobs の日数倍率を本番に載せるか（[B-062](batches/B-062-LM-RULES.md)。検証は復旧済み）、本番の `companion-required=true`（2026-10-10 の判断。配備のときに設定）。
+**その後（ユーザー判断待ち）:** 本番へまとめて載せる作業は [B-092](batches/B-092-PROD-DEPLOY.md)。中身は、検証まで終わった 2026-10-11 分と 2026-10-12 分、実クライアントの確認（`/soundboard`、Discord 画像、Companion）、メディアゲートウェイの公開、本番への Kimi キー配置（`plugins/FuguDiscordHub/kimi-api-key.txt`。値は書かない）、LevelledMobs は [B-089](batches/B-089-LM-CAP-CATCHUP.md) の `/difficulty setday` のあと、`companion-required=true` と `link-required=true` は載せた日。着手時にあらためて OK が要る。
 
 **I-050 AH 製品 spike:** [B-055-AUCTION-SPIKE.md](batches/B-055-AUCTION-SPIKE.md) **CLOSED Fallback（2026-09-07）** — AuctionHousePlugin 1.5.1 不採用。手順 [ops/S-AUCTION-SPIKE.md](ops/S-AUCTION-SPIKE.md)。
 

@@ -5,13 +5,26 @@ public final class ShopBuyback {
     private ShopBuyback() {}
 
     /**
-     * Extra payout for enchantments. {@code majorPerLevel} is ふぐコイン (major units), e.g. 20.
+     * Per enchantment {@code round(baseMajor * sqrt(level))}, summed, then capped at {@code
+     * capMajor} coins. Both are ふぐコイン (major).
      */
-    public static long enchantBonusMinor(int totalLevels, int majorPerLevel, int scale) {
-        if (totalLevels <= 0 || majorPerLevel <= 0 || scale < 0) {
+    public static long enchantBonusMinor(int[] levels, int baseMajor, int capMajor, int scale) {
+        if (levels == null || baseMajor <= 0 || scale < 0) {
             return 0L;
         }
-        long major = Math.multiplyExact((long) totalLevels, (long) majorPerLevel);
+        long major = 0L;
+        for (int level : levels) {
+            if (level <= 0) {
+                continue;
+            }
+            major = Math.addExact(major, Math.round(baseMajor * Math.sqrt(level)));
+        }
+        if (capMajor >= 0 && major > capMajor) {
+            major = capMajor;
+        }
+        if (major <= 0L) {
+            return 0L;
+        }
         return Math.multiplyExact(major, pow10(scale));
     }
 

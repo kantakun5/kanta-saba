@@ -5,8 +5,9 @@
 // Core sqlite is opened read-only, same as holdings.mjs. Paper is the single
 // writer, so this scenario does not delete today's jobs_daily_income row.
 // Coin checks are deltas from the before-state. A zero Tokyo day (rolls at
-// 02:00) makes the first `fugujobs grant fugubot1 600` land as player +595.00,
-// treasury +2.50, sink +2.50. A later row uses the same marginal brackets.
+// 02:00) makes the first `fugujobs grant fugubot1 600` land as player +600.00
+// (0% through 2000). Brackets: 2000 at 0%, 6000 at 5%, 12000 at 10%, above at 20%.
+// A coin on a boundary stays in the lower rate. A later row uses the same bands.
 //
 // Sign copy follows TAX-COPY: the buyer line is `購入:` at the displayed price,
 // and `（税 2%: 2.00）` is on the owner's `売上:` line. The sign's 4th line
@@ -22,8 +23,9 @@ export const budgetMs = 10 * 60 * 1000;
 
 const COMMAND_GAP_MS = 11_000;
 const UNIT = 100;
-const BAND_500 = 500 * UNIT;
 const BAND_2000 = 2000 * UNIT;
+const BAND_6000 = 6000 * UNIT;
+const BAND_12000 = 12000 * UNIT;
 const GRANT_600 = 600 * UNIT;
 const SHOP_PRICE = 100 * UNIT;
 const TRADE_OFFER = 100 * UNIT;
@@ -34,9 +36,10 @@ const SINK = "system:sink";
 const PLUS_100_SLOT = 39;
 const CONFIRM_SLOT = 45;
 const BRACKETS = [
-  { upTo: BAND_500, rateBps: 0 },
-  { upTo: BAND_2000, rateBps: 500 },
-  { upTo: null, rateBps: 1000 },
+  { upTo: BAND_2000, rateBps: 0 },
+  { upTo: BAND_6000, rateBps: 500 },
+  { upTo: BAND_12000, rateBps: 1000 },
+  { upTo: null, rateBps: 2000 },
 ];
 
 function strip(text) {
@@ -105,11 +108,12 @@ function flatTax(priceMinor, percent = 2) {
 function assertSpecTable() {
   const first = taxOnPayout(0, GRANT_600);
   const firstSplit = splitTax(first);
-  if (first !== 500 || firstSplit.treasury !== 250 || firstSplit.burn !== 250) {
+  if (first !== 0 || firstSplit.treasury !== 0 || firstSplit.burn !== 0) {
     throw new Error(`zero-day 600 table drifted tax=${first} treasury=${firstSplit.treasury} burn=${firstSplit.burn}`);
   }
-  if (taxOnPayout(GRANT_600, GRANT_600) !== 3_000) throw new Error("second 600 table drifted");
-  if (taxOnPayout(120_000, 90_000) !== 5_000) throw new Error("cross-2000 table drifted");
+  if (taxOnPayout(BAND_2000, 100 * UNIT) !== 500) throw new Error("100 coins above 2000 drifted");
+  if (taxOnPayout(BAND_6000, 100 * UNIT) !== 1_000) throw new Error("100 coins above 6000 drifted");
+  if (taxOnPayout(BAND_12000, 100 * UNIT) !== 2_000) throw new Error("100 coins above 12000 drifted");
   const shop = flatTax(SHOP_PRICE);
   const shopSplit = splitTax(shop);
   if (shop !== 200 || shopSplit.treasury !== 100 || shopSplit.burn !== 100) {
@@ -118,11 +122,15 @@ function assertSpecTable() {
 }
 
 function isFiveNotice(line) {
-  return line.includes("500") && line.includes("税 5%") && line.includes("超えた");
+  return line.includes("2000") && line.includes("税 5%") && line.includes("超えた");
 }
 
 function isTenNotice(line) {
-  return line.includes("2000") && line.includes("税 10%") && line.includes("超えた");
+  return line.includes("6000") && line.includes("税 10%") && line.includes("超えた");
+}
+
+function isTwentyNotice(line) {
+  return line.includes("12000") && line.includes("税 20%") && line.includes("超えた");
 }
 
 function tokyoDayKey(now = new Date()) {
@@ -441,8 +449,9 @@ export async function run(ctx) {
     const parts = splitTax(tax);
     const afterGross = beforeRow.gross + payoutMinor;
     const afterTax = beforeRow.tax + tax;
-    const wantFive = beforeRow.gross <= BAND_500 && afterGross > BAND_500;
-    const wantTen = beforeRow.gross <= BAND_2000 && afterGross > BAND_2000;
+    const wantFive = beforeRow.gross <= BAND_2000 && afterGross > BAND_2000;
+    const wantTen = beforeRow.gross <= BAND_6000 && afterGross > BAND_6000;
+    const wantTwenty = beforeRow.gross <= BAND_12000 && afterGross > BAND_12000;
     const mark = chatOf(bot).lines.length;
     const reply = await rcon(`fugujobs grant ${bot.username} ${amountText}`);
     ctx.note(`grant ${bot.username} ${amountText}: ${reply.slice(0, 180)}`);
@@ -481,7 +490,7 @@ export async function run(ctx) {
           + `gross ${row.gross} tax ${row.tax} recent=${row.recent || "none"}`
       );
     }
-    if (wantFive || wantTen) {
+    if (wantFive || wantTen || wantTwenty) {
       try {
         await until(
           `grant ${amountText} notice`,
@@ -489,6 +498,7 @@ export async function run(ctx) {
             const fresh = chatOf(bot).lines.slice(mark);
             if (wantFive && !fresh.some(isFiveNotice)) return null;
             if (wantTen && !fresh.some(isTenNotice)) return null;
+            if (wantTwenty && !fresh.some(isTwentyNotice)) return null;
             return fresh;
           },
           10_000
@@ -503,26 +513,31 @@ export async function run(ctx) {
     const fresh = chatOf(bot).lines.slice(mark);
     const fiveLines = fresh.filter(isFiveNotice);
     const tenLines = fresh.filter(isTenNotice);
+    const twentyLines = fresh.filter(isTwentyNotice);
     const five = fiveLines.length;
     const ten = tenLines.length;
-    if (five !== (wantFive ? 1 : 0) || ten !== (wantTen ? 1 : 0)) {
+    const twenty = twentyLines.length;
+    if (five !== (wantFive ? 1 : 0) || ten !== (wantTen ? 1 : 0) || twenty !== (wantTwenty ? 1 : 0)) {
       throw new Error(
-        `notices 5%=${five} want ${wantFive ? 1 : 0}, 10%=${ten} want ${wantTen ? 1 : 0}; chat=${fresh.slice(-8).join(" | ").slice(0, 500)}`
+        `notices 5%=${five} want ${wantFive ? 1 : 0}, 10%=${ten} want ${wantTen ? 1 : 0}, 20%=${twenty} want ${wantTwenty ? 1 : 0}; chat=${fresh.slice(-8).join(" | ").slice(0, 500)}`
       );
     }
-    if (wantFive && !fiveLines[0].includes("今日の Jobs 収入が 500 ふぐコインを超えた。ここから税 5%")) {
+    if (wantFive && !fiveLines[0].includes("今日の Jobs 収入が 2000 ふぐコインを超えた。ここから税 5%")) {
       throw new Error(`5% notice wording: ${fiveLines[0]}`);
     }
-    if (wantTen && !tenLines[0].includes("今日の Jobs 収入が 2000 ふぐコインを超えた。ここから税 10%")) {
+    if (wantTen && !tenLines[0].includes("今日の Jobs 収入が 6000 ふぐコインを超えた。ここから税 10%")) {
       throw new Error(`10% notice wording: ${tenLines[0]}`);
+    }
+    if (wantTwenty && !twentyLines[0].includes("今日の Jobs 収入が 12000 ふぐコインを超えた。ここから税 20%")) {
+      throw new Error(`20% notice wording: ${twentyLines[0]}`);
     }
     const zeroDay = beforeRow.gross === 0 && payoutMinor === GRANT_600;
     const summary =
       `${zeroDay ? "zero-day " : `prior gross ${coins(beforeRow.gross)} `}`
       + `player ${majorFixed(settled.dp)} treasury ${majorFixed(settled.dt)} sink ${majorFixed(settled.ds)} `
       + `jobs ${coins(beforeRow.gross)}->${coins(afterGross)} tax ${coins(beforeRow.tax)}->${coins(afterTax)} `
-      + `notice5=${five} notice10=${ten}`;
-    return { summary, fresh, wantFive, wantTen, beforeGross: beforeRow.gross, afterGross, afterTax, tax, parts };
+      + `notice5=${five} notice10=${ten} notice20=${twenty}`;
+    return { summary, fresh, wantFive, wantTen, wantTwenty, beforeGross: beforeRow.gross, afterGross, afterTax, tax, parts };
   }
 
   async function signText(block) {
@@ -683,10 +698,14 @@ export async function run(ctx) {
         const taxLine = `今日の税  ${coins(row.tax)} ふぐコイン`;
         if (!text.includes(grossLine)) throw new Error(`missing ${grossLine}; saw ${text.slice(0, 400)}`);
         if (!text.includes(taxLine)) throw new Error(`missing ${taxLine}; saw ${text.slice(0, 400)}`);
-        if (row.gross > BAND_2000) {
-          if (!text.includes("税 10% の段階です")) throw new Error(`missing top band; saw ${text.slice(0, 400)}`);
-        } else if (!text.includes("次の段階（税 ")) {
-          throw new Error(`missing next stage; saw ${text.slice(0, 400)}`);
+        if (row.gross > BAND_12000) {
+          if (!text.includes("税 20% の段階です")) throw new Error(`missing top band; saw ${text.slice(0, 400)}`);
+        } else if (row.gross > BAND_6000) {
+          if (!text.includes("次の段階（税 20%）")) throw new Error(`missing 20% next stage; saw ${text.slice(0, 400)}`);
+        } else if (row.gross > BAND_2000) {
+          if (!text.includes("次の段階（税 10%）")) throw new Error(`missing 10% next stage; saw ${text.slice(0, 400)}`);
+        } else if (!text.includes("次の段階（税 5%）")) {
+          throw new Error(`missing 5% next stage; saw ${text.slice(0, 400)}`);
         }
         return `${grossLine}; ${taxLine}`;
       },
@@ -697,41 +716,65 @@ export async function run(ctx) {
       "jobs grant 600 again",
       async () => {
         const result = await grantSettled(bots.fugubot1, GRANT_600, "600");
-        if (result.wantFive) {
-          throw new Error(`second grant still counted as the first 500 crossing: ${result.summary}`);
+        if (result.beforeGross + GRANT_600 <= BAND_2000 && (result.wantFive || result.wantTen || result.wantTwenty)) {
+          throw new Error(`second 600 crossed a bracket from ${coins(result.beforeGross)}: ${result.summary}`);
         }
-        if (result.wantTen) await shotJobs("ジョブズ税のお知らせ");
+        if (result.wantFive || result.wantTen || result.wantTwenty) await shotJobs("ジョブズ税のお知らせ");
         ctx.note(`second grant chat: ${result.fresh.slice(-6).join(" | ").slice(0, 500)}`);
-        return `${result.summary}; 500 notice not repeated`;
+        return `${result.summary}; bracket notice not repeated unless this grant crossed`;
       },
       40_000
     );
 
     await ctx.step(
-      "jobs cross 2000",
+      "jobs cross 12000",
       async () => {
         const uuid = uuids.fugubot1;
         const before = readIncome(uuid);
         let payout = TOP_SLICE;
         let label = "100";
-        if (before.gross <= BAND_2000) {
-          payout = BAND_2000 - before.gross + TOP_SLICE;
+        if (before.gross <= BAND_12000) {
+          payout = BAND_12000 - before.gross + TOP_SLICE;
           label = grantAmount(payout);
         } else {
           ctx.note(
-            `fugubot1 gross ${coins(before.gross)} is already past 2000, so this grant stays in the 10% band and must not repeat the notice`
+            `fugubot1 gross ${coins(before.gross)} is already past 12000, so this grant stays in the 20% band and must not repeat the notice`
           );
         }
         const result = await grantSettled(bots.fugubot1, payout, label);
-        if (before.gross <= BAND_2000 && !result.wantTen) {
+        if (before.gross <= BAND_2000 && !result.wantFive) {
           throw new Error(`crossing grant did not count as a 2000 cross: ${result.summary}`);
         }
-        if (result.wantTen) await shotJobs("ジョブズ税のお知らせ");
+        if (before.gross <= BAND_6000 && !result.wantTen) {
+          throw new Error(`crossing grant did not count as a 6000 cross: ${result.summary}`);
+        }
+        if (before.gross <= BAND_12000 && !result.wantTwenty) {
+          throw new Error(`crossing grant did not count as a 12000 cross: ${result.summary}`);
+        }
+        if (result.wantTwenty) await shotJobs("ジョブズ税のお知らせ");
         if (!jobsShot) await shotJobs("ジョブズ税");
         ctx.note(`cross grant ${label} chat: ${result.fresh.slice(-6).join(" | ").slice(0, 500)}`);
+        if (result.afterGross > BAND_12000) {
+          const mark = chatOf(bots.fugubot1).lines.length;
+          await command(bots.fugubot1, "/tax", (text) => text.includes("今日の税（Jobs）") || text.includes("読めませんでした"));
+          await until(
+            "/tax lines after cross",
+            () => {
+              const body = chatOf(bots.fugubot1).lines.slice(mark).join("\n");
+              if (body.includes("読めませんでした")) return body;
+              if (body.includes("今日の税（Jobs）") && body.includes("リセットまで") && body.includes("東京 02:00")) return body;
+              return null;
+            },
+            8_000
+          );
+          const text = chatOf(bots.fugubot1).lines.slice(mark).join("\n");
+          if (!text.includes("税 20% の段階です")) {
+            throw new Error(`missing 20% stage after the cross; saw ${text.slice(0, 400)}`);
+          }
+        }
         return result.summary;
       },
-      40_000
+      70_000
     );
 
     await ctx.step(
@@ -903,6 +946,13 @@ export async function run(ctx) {
         }
         if (!sold.includes("（税 2%: 2.00）") || !sold.includes("98.00")) {
           throw new Error(`owner line: ${sold}`);
+        }
+        const destination = chatOf(bots.fugubot2)
+          .lines.slice(ownerMark)
+          .find((line) => line.includes("税の半分は国庫へ、半分は消える"));
+        if (!destination) {
+          const ownerLines = chatOf(bots.fugubot2).lines.slice(ownerMark).slice(-6).join(" | ");
+          throw new Error(`owner missing tax destination; chat=${ownerLines.slice(0, 400)}`);
         }
         if (itemName && (!bought.includes(itemName) || !sold.includes(itemName))) {
           throw new Error(`item ${itemName} missing; buyer=${bought} owner=${sold}`);
