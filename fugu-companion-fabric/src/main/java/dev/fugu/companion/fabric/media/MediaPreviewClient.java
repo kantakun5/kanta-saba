@@ -75,6 +75,20 @@ public final class MediaPreviewClient {
     }
 
     public static Fetch fetch(String gatewayBase, String assetId, String token, int connectMs, int readMs) {
+        return fetch(gatewayBase, assetId, token, connectMs, readMs, true);
+    }
+
+    /** Still PNG only. The gateway keeps animation for clients that ask for it. */
+    public static Fetch fetchStill(String gatewayBase, String assetId, String token, int connectMs, int readMs) {
+        return fetch(gatewayBase, assetId, token, connectMs, readMs, false);
+    }
+
+    public static String acceptHeader(boolean animation) {
+        return animation ? AnimPayload.CONTENT_TYPE + ", image/png" : "image/png";
+    }
+
+    private static Fetch fetch(
+            String gatewayBase, String assetId, String token, int connectMs, int readMs, boolean animation) {
         if (rejectGateway(gatewayBase) != null) {
             return Fetch.fail("BAD_GATEWAY");
         }
@@ -93,7 +107,7 @@ public final class MediaPreviewClient {
             conn.setConnectTimeout(connectMs);
             conn.setReadTimeout(readMs);
             conn.setRequestProperty("Authorization", "Bearer " + token);
-            conn.setRequestProperty("Accept", AnimPayload.CONTENT_TYPE + ", image/png");
+            conn.setRequestProperty("Accept", acceptHeader(animation));
             int status = conn.getResponseCode();
             if (status >= 300 && status < 400) {
                 return Fetch.fail("REDIRECT");
@@ -127,7 +141,7 @@ public final class MediaPreviewClient {
             }
             return Fetch.fail("BAD_TYPE");
         } catch (Exception ex) {
-            return Fetch.fail("IO");
+            return Fetch.fail(PreviewMessages.ioCode(ex));
         } finally {
             if (conn != null) {
                 conn.disconnect();

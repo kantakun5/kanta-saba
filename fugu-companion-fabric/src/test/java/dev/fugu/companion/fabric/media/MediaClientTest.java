@@ -6,8 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.net.SocketTimeoutException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -77,6 +79,31 @@ class MediaClientTest {
         assertFalse(tooMany.ok());
         assertEquals("TOO_MANY_FRAMES", tooMany.code());
         assertEquals("BAD_IMAGE", AnimPayload.parse(new byte[] {'F', 'A', 'N', 'I', 0, 1, 0, 0}).code());
+    }
+
+    @Test
+    void uploadFailureIsJapaneseAndDoesNotEchoTheExceptionText() {
+        assertEquals(
+                UploadMessages.UPLOAD_TIMEOUT,
+                UploadMessages.ioFailure(new SocketTimeoutException("Read timed out")));
+        assertEquals(
+                UploadMessages.UPLOAD_TIMEOUT,
+                UploadMessages.ioFailure(new IllegalStateException("connect timed out")));
+        String other = UploadMessages.ioFailure(new IllegalStateException("secret-value"));
+        assertEquals("アップロードに失敗しました（IllegalStateException）", other);
+        assertFalse(other.contains("secret"));
+        assertEquals(UploadMessages.STILL_PICKING, UploadMessages.repeat(true));
+        assertEquals(UploadMessages.UPLOADING, UploadMessages.repeat(false));
+        assertEquals("アップロードに失敗しました（BAD_IMAGE）", UploadMessages.rejected("BAD_IMAGE"));
+        assertEquals(120_000L, UploadMessages.PICK_TIMEOUT_MS);
+    }
+
+    @Test
+    void chosenFileIgnoresBlankAndFilterPatterns() {
+        assertNull(ChosenImageFile.path(null, "a.png"));
+        assertNull(ChosenImageFile.path("C:\\pic", "  "));
+        assertNull(ChosenImageFile.path("C:\\pic", "*.png"));
+        assertEquals(Path.of("C:\\pic").resolve("a.png"), ChosenImageFile.path("C:\\pic", "a.png"));
     }
 
     @Test

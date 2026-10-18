@@ -53,11 +53,19 @@ class FovPlaybackTest {
     }
 
     @Test
-    void degreesClampOnlyWhileMultiplierDiffersFromOne() {
+    void degreesFollowMultiplierInsideSafetyBounds() {
         assertEquals(98f, FovDegrees.scale(70f, 1.4d), 0.05f);
-        assertEquals(110f, FovDegrees.scale(110f, 1.4d));
-        assertEquals(30f, FovDegrees.scale(30f, 0.6d));
+        assertEquals(154f, FovDegrees.scale(110f, 1.4d), 0.001f);
+        assertEquals(18f, FovDegrees.scale(30f, 0.6d), 0.001f);
+        assertEquals(154f, FovDegrees.scale(110f, 1.4d, 0d), 0.001f);
+        assertEquals(18f, FovDegrees.scale(30f, 0.6d, 0d), 0.001f);
+        assertEquals(154f, FovDegrees.scale(110f, 1.4d, 1d), 0.001f);
+        assertEquals(1.4d, FovDegrees.withoutFovEffectScale(1.4d, 0d), 1.0e-9);
+        assertEquals(0.6d, FovDegrees.withoutFovEffectScale(0.6d, 0d), 1.0e-9);
+        assertEquals(1f, FovDegrees.scale(0.5f, 0.6d));
+        assertEquals(179f, FovDegrees.scale(200f, 1.4d));
         assertEquals(150f, FovDegrees.scale(150f, 1.0d));
         assertTrue(FovDegrees.scale(70f, 0.6d) >= FovDegrees.MIN_DEGREES);
+        assertTrue(FovDegrees.scale(70f, 1.4d) <= FovDegrees.MAX_DEGREES);
     }
 }

@@ -30,7 +30,9 @@ S5〜S10 ゲートは [progress/S5-S10-IMPLEMENTATION.md](progress/S5-S10-IMPLEM
 S0〜S10 の縦スライスは閉じた。フル D-022 は後回しのまま。8/10 以降は体験を先に積んだ。  
 地図: [progress/ROUTE-VS-NOW.md](progress/ROUTE-VS-NOW.md)。
 
-**いまの実装バッチ（2026-10-18）:** 第1波と第2波は検証ライブ PASS で **CLOSED**。コミットは親。次は [B-092](batches/B-092-PROD-DEPLOY.md) の本番配備。着手にはユーザー OK が要る。
+**いまの実装バッチ（2026-10-18）:** [B-094](batches/B-094-MEDIA-IN-GAME-PICKER.md) 画像選択をゲーム内の一覧にする — CLOSED。小さい窓で一覧を開くと描画が止まる件を直した（既定キーは J。jar 差し替えはゲームを止めてから。本番は未変更。メモは [B-091](batches/B-091-MEDIA-WEBP-GIF.md) 結果）。送った画像のクリック閲覧も同じサーフェス掴みで止まったので、`setScreen` だけにして jar を 14:32 に作り直した（同じ B-091 の結果）。mods への差し替えはゲームが止まったあと。[B-093](batches/B-093-MEDIA-FILE-DIALOG.md) は CLOSED。第1波と第2波は検証ライブ PASS で CLOSED。次は [B-092](batches/B-092-PROD-DEPLOY.md)（ユーザー OK が要る）。
+
+playit トンネル `practically-terrier.tun.ply.gg:58136` → `127.0.0.1:8787` は 2026-10-18 に `/health` OK を確認した。B-092 の本番配備はユーザーの OK 待ち。
 
 第1波（検証済み）:
 - [B-081](batches/B-081-PRICE-TABLE.md) 値段表 — 済（CLOSED）。`price-table` PASS x2（2026-10-18）

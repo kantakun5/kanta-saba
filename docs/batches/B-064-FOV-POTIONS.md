@@ -1,6 +1,8 @@
 # B — FOV ポーション（D-052 の 2a / 2b）と Companion の FOV 信号
 
-状態: **CLOSED**（2026-10-10。サーバー側はライブ PASS。見た目はユーザーの目視待ち。Companion の配布物の版上げは本番配備のときに）  
+状態: **CLOSED**（2026-10-10。サーバー側はライブ PASS。見た目はユーザーの目視待ち。Companion の配布物の版上げは本番配備のときに）
+
+**2026-10-18 訂正:** 効果中に 30〜110° で止める、とはしない。倍率は常に掛け、安全域は 1〜179° だけ（設定 110 × 1.4 = 154、設定 30 × 0.6 = 18）。バニラの「視野の変化」は倍率に掛けない。0% でも広視野・狭視野は掛かる。狭視野はデバフなので、この設定では避けられない。ミルクで戻すことと、Companion の「FOV演出」オフ・「動きを減らす」は残す。  
 前提: ユーザー判断「Companion は強制導入する」（[STATUS.md](../STATUS.md) C 節）/ [B-063-EXTREME-POTIONS.md](B-063-EXTREME-POTIONS.md) / 設計 [plans/07-RPG-PROGRESSION.md](../../plans/07-RPG-PROGRESSION.md) §2
 
 ## ゴール
@@ -11,7 +13,7 @@
 | 2b | FOV 狭める | 45s | 狭める方向へ（目安 −0.4 倍ぶん、下限あり） |
 
 1. Companion の通信に **サーバー → クライアントの FOV 信号** を足す（`fugu-companion-bridge` の protocol と、`fugu-companion-fabric` のクライアント）
-2. クライアントは信号を受けて FOV に倍率を掛け、**なめらかに**寄せる・戻す。上限と下限で必ず止める
+2. クライアントは信号を受けて FOV に倍率を掛け、**なめらかに**寄せる・戻す。2026-10-18 以降、視野スライダーの 30〜110 では止めない。投影の安全域 1〜179° だけ。バニラの「視野の変化」では倍率を消さない
 3. クライアント設定に「FOV 演出を使わない」（opt-out）と「動きを減らす」（倍率を半分、切り替えを遅く）を足す
 4. `fugu-potions` に 2 種を足し、飲んだら信号を送る。切れた・ミルク・死亡・ログアウト・停止で「戻す」信号を送る（クライアント側もタイムアウトで必ず戻す）
 
@@ -59,7 +61,7 @@
 
 ## 結果（2026-10-10）
 
-**C1（コミット b24a9a2）**: 通信の種類 6 番 `fugu:fov_s2c`（protocol v1）。中身は倍率（0.6〜1.4 に丸め）、寄せる 0〜100 tick、保つ 0〜12000 tick、戻す 0〜100 tick。サーバー側は Bukkit サービス `CompanionFovService`（`sendFov` は Companion の無い人や古い版には送らず false、`resetFov`）。クライアントは `Camera.calculateFov` に倍率を掛け、効果中は 30〜110° で止める。保つ時間を過ぎたら信号が無くても戻す。設定は `config/fugu-companion/fov.properties`（`fovEffect`、`reduceMotion`）と、既定キー無しの切替 2 つ。golden vector を更新。
+**C1（コミット b24a9a2）**: 通信の種類 6 番 `fugu:fov_s2c`（protocol v1）。中身は倍率（0.6〜1.4 に丸め）、寄せる 0〜100 tick、保つ 0〜12000 tick、戻す 0〜100 tick。サーバー側は Bukkit サービス `CompanionFovService`（`sendFov` は Companion の無い人や古い版には送らず false、`resetFov`）。クライアントは `Camera.calculateFov` に倍率を掛ける。当初は効果中を 30〜110° で止めていた（2026-10-18 に外した。安全域は 1〜179°。バニラの「視野の変化」は倍率に掛けない）。保つ時間を過ぎたら信号が無くても戻す。設定は `config/fugu-companion/fov.properties`（`fovEffect`、`reduceMotion`）と、既定キー無しの切替 2 つ。golden vector を更新。
 
 **C2**: `fov_wide` 1.4 / `fov_narrow` 0.6、45 秒、10 tick で寄せて 10 tick で戻す。かけ直し・上書きで再送、切れた・ミルク・死亡・ログアウト・停止で `resetFov`。`fugu-companion-bridge` は `compileOnly` で、jar に Companion のクラスは入らない。
 

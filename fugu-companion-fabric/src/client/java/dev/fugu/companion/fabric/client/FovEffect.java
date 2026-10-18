@@ -6,7 +6,10 @@ import dev.fugu.companion.protocol.FovS2C;
 import java.nio.file.Path;
 import net.minecraft.client.Minecraft;
 
-/** Applies a received FOV signal. Opt-out still receives the packet and does not change the view. */
+/**
+ * Applies a received FOV signal. Opt-out still receives the packet and does not change the view.
+ * The vanilla FOV Effects slider is read and then ignored, so 0% cannot zero a potion multiplier.
+ */
 public final class FovEffect {
     private static final FovPlayback PLAYBACK = new FovPlayback();
 
@@ -31,7 +34,19 @@ public final class FovEffect {
                         tick(client) + partialTick,
                         FovClientSettings.fovEffect(),
                         FovClientSettings.reduceMotion());
-        return FovDegrees.scale(baseDegrees, multiplier);
+        return FovDegrees.scale(baseDegrees, multiplier, vanillaFovEffectScale(client));
+    }
+
+    /** Live slider value. {@link FovDegrees#scale} does not multiply by it. */
+    private static double vanillaFovEffectScale(Minecraft client) {
+        if (client.options == null) {
+            return 0.0d;
+        }
+        Object raw = client.options.fovEffectScale().get();
+        if (raw instanceof Double scale && Double.isFinite(scale)) {
+            return scale;
+        }
+        return 0.0d;
     }
 
     private static double tick(Minecraft client) {

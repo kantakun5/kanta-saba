@@ -64,7 +64,8 @@ class PotionTextsTest {
         assertEquals("足元が滑るようになった（30秒）", PotionTexts.drank(PotionKind.POOP_SLIP));
         assertEquals("足元の滑りが止まった", PotionTexts.expired(PotionKind.POOP_SLIP));
         assertEquals("視野が広がる。遠くまで見やすい", PotionTexts.loreFirst(PotionKind.FOV_WIDE));
-        assertEquals("45秒・設定で演出を切れる", PotionTexts.loreSecond(PotionKind.FOV_NARROW));
+        assertEquals("45秒・FOV演出オフで見た目だけ止まる", PotionTexts.loreSecond(PotionKind.FOV_WIDE));
+        assertEquals("45秒・視野の変化では切れない", PotionTexts.loreSecond(PotionKind.FOV_NARROW));
         assertEquals("広視野になった（45秒）", PotionTexts.drank(PotionKind.FOV_WIDE));
         assertEquals("狭視野になった（45秒）", PotionTexts.drank(PotionKind.FOV_NARROW));
         assertEquals("広視野が切れた。視野が元に戻った", PotionTexts.expired(PotionKind.FOV_WIDE));

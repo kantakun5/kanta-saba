@@ -6,6 +6,8 @@ import dev.fugu.companion.client.media.ClipboardImageReader;
 import dev.fugu.companion.client.media.MediaSessionParse;
 import dev.fugu.companion.client.media.MediaUploadClient;
 import dev.fugu.companion.fabric.media.ImageFileCheck;
+import dev.fugu.companion.fabric.media.ImageFolderList;
+import dev.fugu.companion.fabric.media.UploadMessages;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -26,7 +28,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * I-005 upload (clipboard U, file O) and click-to-load preview, plus job skill slots
+ * I-005 upload (clipboard U, file J) and click-to-load preview, plus job skill slots
  * ({@code /js1}, {@code /js2}; defaults R / G).
  * Keys are rebindable in Controls.
  */
@@ -34,7 +36,6 @@ public final class FuguCompanionClient implements ClientModInitializer {
     private static final Logger LOG = LoggerFactory.getLogger("fugu-companion");
     private static final AtomicReference<MediaSessionParse.Session> SESSION = new AtomicReference<>();
     private static final AtomicBoolean BUSY = new AtomicBoolean(false);
-    private static final AtomicBoolean PICKING = new AtomicBoolean(false);
 
     private KeyMapping uploadKey;
     private KeyMapping pickFileKey;
@@ -53,6 +54,8 @@ public final class FuguCompanionClient implements ClientModInitializer {
 
         CompanionNetworking.register();
         MediaPreviewNetworking.register();
+        InlineThumbs.register();
+        InlineThumbs.reload(Minecraft.getInstance());
         MoneyHudOverlay.register();
         InventoryEnchantOverlay.register();
         SlotOddsHudOverlay.register();
@@ -62,6 +65,8 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                 () -> {
                                     CompanionNetworking.onPlayJoin();
                                     ClientUpdateProbe.onJoin(client);
+                                    InlineThumbs.reload(client);
+                                    InlineThumbs.rescan(client);
                                 }));
         ClientPlayConnectionEvents.DISCONNECT.register(
                 (handler, client) ->
@@ -70,6 +75,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                     ClientUpdateProbe.onDisconnect();
                                     CompanionHudState.get().reset();
                                     FovEffect.clear();
+                                    InlineThumbs.clear(client);
                                 }));
         ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register((client, level) -> FovEffect.clear());
 
@@ -85,7 +91,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                         new KeyMapping(
                                 "key.fugu-companion.pick_file",
                                 InputConstants.Type.KEYSYM,
-                                GLFW.GLFW_KEY_O,
+                                GLFW.GLFW_KEY_J,
                                 KeyMapping.Category.MISC));
         jobSkill1Key =
                 KeyMappingHelper.registerKeyMapping(
@@ -120,6 +126,8 @@ public final class FuguCompanionClient implements ClientModInitializer {
                 client -> {
                     FovClientSettings.ensureLoaded(
                             client.gameDirectory == null ? null : client.gameDirectory.toPath());
+                    InlineThumbs.ensure(client);
+                    InlineThumbs.tick(client);
                     CompanionNetworking.clientTick();
                     while (uploadKey.consumeClick()) {
                         try {
@@ -142,8 +150,11 @@ public final class FuguCompanionClient implements ClientModInitializer {
                             ensureConfig(client);
                             onPickFile(client);
                         } catch (Throwable t) {
-                            LOG.warn("file pick failed", t);
-                            PICKING.set(false);
+                            Throwable cause = t.getCause();
+                            LOG.warn(
+                                    "file pick failed: {} cause={}",
+                                    t.getClass().getSimpleName(),
+                                    cause == null ? "-" : cause.getClass().getSimpleName());
                             tell(client, "ファイル選択に失敗しました");
                         }
                     }
@@ -165,7 +176,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                     }
                 });
         LOG.info(
-                "Fugu Companion keys: upload=U, file=O, jobskill1=R (/js1), jobskill2=G (/js2); FOV effect on; money HUD enabled");
+                "Fugu Companion keys: upload=U, file=J, jobskill1=R (/js1), jobskill2=G (/js2); FOV effect on; money HUD enabled");
     }
 
     private void ensureConfig(Minecraft client) {
@@ -184,6 +195,12 @@ public final class FuguCompanionClient implements ClientModInitializer {
                         gateway=http://127.0.0.1:8787
                         autoComplete=true
                         autoDiscord=true
+                        # imageFolders は ; 区切り。空ならピクチャ、ダウンロード、デスクトップ、スクリーンショット
+                        imageFolders=
+                        # inlineThumbnails=false でチャットの小さい画像を出さない
+                        inlineThumbnails=true
+                        # inlineThumbHeightLines はサムネの高さ（チャットの行数、2〜10、既定 4）
+                        inlineThumbHeightLines=4
                         """,
                         StandardCharsets.UTF_8);
             }
@@ -223,27 +240,33 @@ public final class FuguCompanionClient implements ClientModInitializer {
                 return;
             }
         }
-        tell(client, "clipboard に画像がありません（スクショをコピーして U、ファイルは O）");
+        tell(client, "clipboard に画像がありません（スクショをコピーして U、ファイルは J）");
     }
 
     private void onPickFile(Minecraft client) {
         if (client.player == null) {
             return;
         }
-        if (BUSY.get() || !PICKING.compareAndSet(false, true)) {
-            tell(client, "upload 中…");
+        if (client.gui.screen() instanceof ImagePickScreen) {
+            tell(client, UploadMessages.STILL_PICKING);
             return;
         }
-        LocalImagePicker.choose(
-                client,
-                path -> {
-                    PICKING.set(false);
-                    uploadFile(client, path);
-                },
-                () -> {
-                    PICKING.set(false);
-                    tell(client, "ファイル選択をキャンセルしました");
-                });
+        if (BUSY.get()) {
+            tell(client, UploadMessages.UPLOADING);
+            return;
+        }
+        client.mouseHandler.releaseMouse();
+        LOG.info("image picker opening");
+        tell(client, UploadMessages.CHOOSE);
+        Path gameDir = client.gameDirectory == null ? Path.of(".") : client.gameDirectory.toPath();
+        // setScreen only. setScreenAndShow calls renderFrame from this tick; if that render
+        // throws, the window surface stays acquired and later frames are never presented.
+        client.gui.setScreen(
+                new ImagePickScreen(
+                        gameDir,
+                        path -> uploadFile(client, path),
+                        () -> tell(client, "ファイル選択をキャンセルしました"),
+                        message -> tell(client, message)));
     }
 
     private void uploadFile(Minecraft client, Path path) {
@@ -251,7 +274,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
             return;
         }
         if (!BUSY.compareAndSet(false, true)) {
-            tell(client, "upload 中…");
+            tell(client, UploadMessages.UPLOADING);
             return;
         }
         String subject = client.player.getUUID().toString();
@@ -264,8 +287,8 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                     return;
                                 }
                                 long size = Files.size(path);
-                                if (size <= 0 || size > ImageFileCheck.MAX_BYTES) {
-                                    client.execute(() -> tell(client, "画像が大きすぎます（上限 2MB）"));
+                                if (ImageFolderList.sizeProblem(size) != null) {
+                                    client.execute(() -> tell(client, ImageFolderList.TOO_LARGE));
                                     return;
                                 }
                                 byte[] body = Files.readAllBytes(path);
@@ -299,7 +322,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
             return;
         }
         if (!BUSY.compareAndSet(false, true)) {
-            tell(client, "upload 中…");
+            tell(client, UploadMessages.UPLOADING);
             return;
         }
         String subject = client.player.getUUID().toString();
@@ -340,7 +363,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
             client.execute(
                     () -> {
                         if (!r.ok()) {
-                            tell(client, "upload FAIL " + r.code());
+                            tell(client, UploadMessages.rejected(r.code()));
                             return;
                         }
                         String id = r.assetId();
@@ -356,7 +379,8 @@ public final class FuguCompanionClient implements ClientModInitializer {
                         }
                     });
         } catch (Exception ex) {
-            client.execute(() -> tell(client, "upload IO " + ex.getMessage()));
+            String message = UploadMessages.ioFailure(ex);
+            client.execute(() -> tell(client, message));
         }
     }
 

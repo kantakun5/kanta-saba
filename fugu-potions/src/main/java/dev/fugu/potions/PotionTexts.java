@@ -67,8 +67,8 @@ public final class PotionTexts {
             case FOOD_HALF -> seconds + "秒・腹持ちが悪くなる";
             case POOP_SMELL -> seconds + "秒・ほかの人にも見える";
             case POOP_SLIP -> seconds + "秒・崖から落ちても死なない";
-            case FOV_WIDE -> seconds + "秒・設定で演出を切れる";
-            case FOV_NARROW -> seconds + "秒・設定で演出を切れる";
+            case FOV_WIDE -> seconds + "秒・FOV演出オフで見た目だけ止まる";
+            case FOV_NARROW -> seconds + "秒・視野の変化では切れない";
         };
     }
 

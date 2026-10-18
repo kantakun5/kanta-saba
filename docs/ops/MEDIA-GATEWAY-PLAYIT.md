@@ -42,7 +42,7 @@ gateway-base-url: "http://公開ホスト:公開ポート"
 
 パスもユーザー情報も付けない。クリック表示の offer はこの URL を Companion に渡す。Paper 自身もこの URL へ import / read-token を送るので、その PC からこの URL に届くこと。
 
-アップロード（キー O / U）は各クライアントの `config/fugu-companion/media.properties`:
+アップロード（ファイルは既定キー J、クリップボードは U）は各クライアントの `config/fugu-companion/media.properties`:
 
 ```properties
 gateway=http://公開ホスト:公開ポート

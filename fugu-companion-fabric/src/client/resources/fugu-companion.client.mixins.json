@@ -4,7 +4,10 @@
   "package": "dev.fugu.companion.fabric.client.mixin",
   "compatibilityLevel": "JAVA_25",
   "client": [
-    "CameraFovMixin"
+    "CameraFovMixin",
+    "ChatThumbMixin",
+    "ChatMessagesAccessor",
+    "ChatScreenMixin"
   ],
   "injectors": {
     "defaultRequire": 1

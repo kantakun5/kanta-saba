@@ -18,7 +18,7 @@ public final class MediaPreviewNetworking {
         ClientPlayNetworking.registerGlobalReceiver(
                 OfferPayload.TYPE,
                 (payload, context) ->
-                        context.client().execute(() -> MediaPreviewController.onFrame(context.client(), payload.data())));
+                        context.client().execute(() -> InlineThumbs.onOffer(context.client(), payload.data())));
     }
 
     public record OfferPayload(byte[] data) implements CustomPacketPayload {
