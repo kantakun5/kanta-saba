@@ -1395,6 +1395,16 @@ body.nav-open {
   margin: 0;
 }
 
+/* Home: keep the lead, CTA, and cards close together. */
+.home-hero {
+  margin-bottom: 0;
+  padding-bottom: 0;
+}
+
+.home-cta {
+  margin: 8px 0 40px;
+}
+
 .gate-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
