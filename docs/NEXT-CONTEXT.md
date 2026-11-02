@@ -35,13 +35,14 @@
 - **B-123 は CLOSED（2026-11-02）。** 固有トレーダーに売却タブ。GUI下段を購入/売却/納品の3タブにし、`traders.yml` の `buyback` にテーマ別の買取品目を定義。売却は Oracle × 80%、普通アイテムのみ、1クリック1個/Shift+クリック最大16個。売却1回でなじみ度 +1、1日5回まで（購入の +1 は維持）。売却コインは source reward、取引ログは `villager` / `sell`。`trader-progression` 2回連続PASS（売却タブ10品、小麦1.20/個、5回で評価上限、なじみ度72→77）。詳細は [B-123](batches/B-123-TRADER-SELL-TAB.md)。
 - **B-124 は CLOSED（2026-11-02）。** 闇市のみ全アイテム買取。`blackmarket: buyback-all: true` で、闇市の売却タブはプレイヤーの普通アイテムをMaterialごとに表示（54枠）。他の7人はテーマ別 `buyback` を評価0から全件表示。売却は Oracle × 80%、評価 +1/日5回はB-123のまま。`trader-progression` 2回連続PASS（食料品Tier0の売却タブ10品、闇市で土4・腐った肉3・ダイヤ2、土0.16/個、評価1/20）。DBで `sell` 行と評価カウンタ1を確認。詳細は [B-124](batches/B-124-BLACKMARKET-SELL-ALL.md)。
 - **B-110d-1 は CLOSED（2026-11-02）。** サーバーショップの検索・数量・価格内訳。`/shop search <語>`（Material名・日本語alias・カテゴリ名）、`/shop buy|sell <item> [qty]`（1〜2304）、商品loreに `Oracle → 買値×1.20 / 売値×0.80`。`config.yml` に `redstone` / `nether` / `end` カテゴリを追加し、`NETHER_QUARTZ` を `QUARTZ` に修正。`:fugu-server-shop:test` PASS、`server-shop-search` 2回連続PASS（ダイヤ検索・内訳、鉱石11品、3個購入1,350.00、2個売却600.00、0件検索）。詳細は [B-110d-1](batches/B-110d-1-SERVER-SHOP-SEARCH.md)。
+- **B-110d-2 は CLOSED（2026-11-02）。** 看板店の公開一覧・検索・売り切れ通知。`/fugushop browse [page]`、`/fugushop search <語>`、`shops.yml` の `soldOutNotified`。販売=売り切れ、買取=買取枠満杯をオンライン即時／オフライン次ログインで通知。入荷でフラグ解除し、30秒ポーリングでは再通知しない。`sign-shop-browse` 2回連続PASS。詳細は [B-110d-2](batches/B-110d-2-SIGN-SHOP-BROWSE.md)。
 - **B-095 は CLOSED。** サーバーが公開 URL を渡し、クライアントが受信するところまで実クライアントで確認済み。
 - **B-096 は CLOSED（主要目的）。** チャットサムネの既定 200×72 GUI px、旧キー移行、設定キーは実装・テスト済み。ユーザーが大きくなったことと、プレビューが元画像全体を表示することを確認。
 - **B-097 は CLOSED（ローカル・プレビュー）。** プレビューは元画像全体を表示。ローカル接続の upload は同一秒で完了。ユーザーが「かなり早くなった」「表示も改善された」と確認。
 - **B-098 は主要目的 CLOSED。** 3.2MB→465KBの自動圧縮、`[画像]`行の即時表示、サムネ/プレビュー、Discord投稿を実クライアントで確認。1.5MB/2秒の厳密計測と東京HTTPSは任意。
 - **B-099 は CLOSED（取得フォールバック）。** 死んだローカルGatewayから公開URLへの upload / サムネ / プレビューのフォールバックを実クライアントで確認。1.5MBの厳密計測と東京HTTPSは任意。
 - **B-109c は CLOSED。** エンチャント付きのボート/トロッコ、チェスト付きの中身、サンゴ、落下砂、エンチャント土＋クワ、クラフトの合算（255超え・呪い）、食べ物/ポーションの常時エンチャントを実クライアントで確認済み（2026-10-29）。
-- **B-109 / B-109b / B-109c はすべて CLOSED。B-110 / B-111 / B-110b / B-110c-1 / B-110c-2 / B-110d-1 / B-122 / B-123 / B-124 も実装・検証済み（2026-11-02）。** 次は **B-092 本番配備（ユーザーの明示 OK 待ち）**、B-110d-2（看板店公開一覧・売り切れ通知）、B-121（次のMMOジョブ / Hunter P2）、B-111b（test-harness / deploymentId）。
+- **B-109 / B-109b / B-109c はすべて CLOSED。B-110 / B-111 / B-110b / B-110c-1 / B-110c-2 / B-110d-1 / B-110d-2 / B-122 / B-123 / B-124 も実装・検証済み（2026-11-02）。** 次は **B-092 本番配備（ユーザーの明示 OK 待ち）**、B-121（次のMMOジョブ / Hunter P2）、B-111b（test-harness / deploymentId）。
 - **外部プレイヤーは同じ速さにならない。** ローカル短絡は loopback 接続のときだけ。外部は公開 playit URL 経由のまま。
 - **B-092 の本番配備は、ユーザーの明示的な「本番へ載せてよい」OK 待ち。** それまで本番・playit・秘密・DB は触らない。
 - **追加の jar 再差し替えはしない。** 0.1.6-S9 で主要な不満は解消済み。残りは任意確認。
@@ -54,11 +55,11 @@
 
 | 項目 | 状態 |
 |------|------|
-| 検証サーバー | PID 9892 / `127.0.0.1:1123` / 起動中（2026-11-02 B-110d-1 最終jar・サーバーショップ検索） |
+| 検証サーバー | PID 24760 / `127.0.0.1:1123` / 起動中（2026-11-02 B-110d-2 最終jar・看板店一覧） |
 | FuguCombat | `0.1.0-COMBAT` / Hunter P1 / 自然湧きイカれモブ強化＋参加者分配 / 検証済み |
 | FuguRpg | `0.1.0-S8` / B-110 Hunt参加者ゲート・支援スコア / 検証済み |
 | FuguServerShop | `0.1.0-SHOP` / B-110d-1 検索・数量・価格内訳 / 検証2回PASS |
-| FuguSignShop | `0.1.0-S6F` / B-110b 取引整合性・`shops.yml` 安全保存 / 検証2回PASS |
+| FuguSignShop | `0.1.0-S6F` / B-110d-2 公開一覧・売り切れ通知 / 検証2回PASS |
 | FuguVillagerBridge | `0.1.0-VILLAGER` / B-110b capture後付与 / 検証2回PASS |
 | FuguCore | B-111のPhase A/PricOracle修正とB-110bの `SettlementGuard` をPaper jarへ反映済み |
 | MediaGateway | PID 2636 / `127.0.0.1:8787` / **production + secret file**（2026-10-25 B-108） |
@@ -98,6 +99,7 @@
 - B-123: 売却評価は1日5回まで（トレーダーごと）。売却は普通アイテムのみで、エンチャント・ポーション・中身入りコンテナは買取しない。売却価格はOracle × 80%。買取品目は `traders.yml` の `buyback` で変更できる。
 - B-124: 闇市だけ `blackmarket: buyback-all: true` で全普通アイテム買取。他の7人はテーマ別 `buyback` を評価0から全件表示。
 - B-110d-1: `/shop search <語>` / `/shop buy|sell <item> [qty]`。日本語aliasは `ShopSearch` の内蔵表。カテゴリは `config.yml` の `categories` で追加できる。既存の `NETHER_QUARTZ` は `QUARTZ` に修正済み。
+- B-110d-2: `/fugushop browse [page]` / `/fugushop search <語>`。売り切れ通知は `shops.yml` の `soldOutNotified`。オンラインは即時、オフラインは次ログイン。入荷で解除。
 - B-110: `-Stage` はGradleの `Note: Some input files use or override a deprecated API.` を外側のPowerShellがエラー扱いして止まる。検証はビルド済み `FuguRpg.jar` を直接コピーした。stageのGradle stderrマージを修正（次回の `-Stage` で確認）。
 - B-110: 本番の `hunt.min-players` は4へ変更する（B-092時）。検証は1。
 - B-110: ボス周りの死んだコード（`incomingMultiplier` / `hardened` / `HARDEN_TAG` / `stanceSeconds` / `SCAR` / `RIPPLE` など）は意図的に残している。ボス深掘り時に実装/削除を決める。

@@ -105,7 +105,11 @@ public final class ShopListener implements Listener {
         if (holder instanceof Container container) {
             Block block = container.getBlock();
             store.byChest(block.getWorld().getName(), block.getX(), block.getY(), block.getZ())
-                    .ifPresent(plugin::repaintSign);
+                    .ifPresent(
+                            shop -> {
+                                plugin.repaintSign(shop);
+                                plugin.notifier().refresh(shop);
+                            });
             return;
         }
         // double chest / other: ignore

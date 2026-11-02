@@ -16,6 +16,7 @@ import org.jetbrains.annotations.NotNull;
 public final class SignShopPlugin extends JavaPlugin {
     private ShopStore store;
     private ShopPricing pricing;
+    private ShopNotifier notifier;
     private int currencyScale;
     private int taxPercent;
 
@@ -33,6 +34,7 @@ public final class SignShopPlugin extends JavaPlugin {
 
         store = new ShopStore(new File(getDataFolder(), "shops.yml"), getLogger());
         store.load();
+        notifier = new ShopNotifier(this, store);
         if (store.readOnly()) {
             getLogger()
                     .severe(
@@ -45,6 +47,7 @@ public final class SignShopPlugin extends JavaPlugin {
         getServer()
                 .getPluginManager()
                 .registerEvents(new ShopListener(this, store, purchases), this);
+        getServer().getPluginManager().registerEvents(notifier, this);
 
         getServer().getScheduler().runTask(this, this::refreshAllVisuals);
         // Keep ORACLE shop signs in sync when catalog changes (light poll).
@@ -59,6 +62,7 @@ public final class SignShopPlugin extends JavaPlugin {
                                     refreshPriceLabel(shop);
                                 }
                             }
+                            notifier.refreshAll();
                         },
                         20L * 30,
                         20L * 30);
@@ -88,6 +92,10 @@ public final class SignShopPlugin extends JavaPlugin {
 
     public ShopPricing pricing() {
         return pricing;
+    }
+
+    public ShopNotifier notifier() {
+        return notifier;
     }
 
     public int currencyScale() {
@@ -185,7 +193,7 @@ public final class SignShopPlugin extends JavaPlugin {
             return true;
         }
         if (args.length == 0) {
-            player.sendMessage("/fugushop <create|mode|change|remove|info|list|refresh>");
+            player.sendMessage("/fugushop <create|mode|change|remove|info|list|browse|search|refresh>");
             return true;
         }
         switch (args[0].toLowerCase()) {
@@ -195,11 +203,14 @@ public final class SignShopPlugin extends JavaPlugin {
             case "remove" -> removeLooking(player);
             case "info" -> infoLooking(player);
             case "list" -> listOwn(player);
+            case "browse", "一覧" -> browse(player, args);
+            case "search", "検索" -> search(player, args);
             case "refresh" -> {
                 refreshAllVisuals();
+                notifier.refreshAll();
                 player.sendMessage("看板と商品表示を再配置しました");
             }
-            default -> player.sendMessage("/fugushop <create|mode|change|remove|info|list|refresh>");
+            default -> player.sendMessage("/fugushop <create|mode|change|remove|info|list|browse|search|refresh>");
         }
         return true;
     }
@@ -399,7 +410,8 @@ public final class SignShopPlugin extends JavaPlugin {
                         mode,
                         pricingMode,
                         null,
-                        null);
+                        null,
+                        false);
         ShopVisuals.paintSign(signBlock, record, pricing);
         ShopVisuals.FloatingVisuals floating = ShopVisuals.spawnFloating(record, pricing);
         if (floating != null) {
@@ -496,6 +508,68 @@ public final class SignShopPlugin extends JavaPlugin {
                         + r.pricingMode()
                         + " stock="
                         + stock);
+    }
+
+    private void browse(Player player, String[] args) {
+        List<ShopBrowser.Entry> entries = ShopBrowser.browse(store, ShopVisuals::stockForSign);
+        if (entries.isEmpty()) {
+            player.sendMessage("看板店がありません");
+            return;
+        }
+        int pageSize = 8;
+        int pages = Math.max(1, (entries.size() + pageSize - 1) / pageSize);
+        int page = 1;
+        if (args.length >= 2) {
+            try {
+                page = Integer.parseInt(args[1]);
+            } catch (NumberFormatException ex) {
+                player.sendMessage("ページが不正です: " + args[1]);
+                return;
+            }
+        }
+        page = Math.max(1, Math.min(page, pages));
+        player.sendMessage("看板店一覧 " + entries.size() + "件 " + page + "/" + pages);
+        int from = (page - 1) * pageSize;
+        int to = Math.min(entries.size(), from + pageSize);
+        for (int i = from; i < to; i++) {
+            player.sendMessage((i + 1) + ". " + ShopBrowser.line(entries.get(i), pricing));
+        }
+        if (pages > 1) {
+            player.sendMessage("ページ: /fugushop browse <1-" + pages + ">");
+        }
+    }
+
+    private void search(Player player, String[] args) {
+        String query = join(args, 1);
+        if (query.isBlank()) {
+            player.sendMessage("使い方: /fugushop search <商品名|店主名>");
+            return;
+        }
+        List<ShopBrowser.Entry> entries =
+                ShopBrowser.search(store, query, ShopVisuals::stockForSign);
+        if (entries.isEmpty()) {
+            player.sendMessage("見つかりません: " + query);
+            return;
+        }
+        player.sendMessage("検索: " + query + " " + entries.size() + "件");
+        int limit = Math.min(20, entries.size());
+        for (int i = 0; i < limit; i++) {
+            player.sendMessage((i + 1) + ". " + ShopBrowser.line(entries.get(i), pricing));
+        }
+        if (entries.size() > limit) {
+            player.sendMessage("残りは /fugushop browse で確認してください");
+        }
+    }
+
+    private static String join(String[] args, int from) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = from; i < args.length; i++) {
+            if (sb.length() > 0) {
+                sb.append(' ');
+            }
+            sb.append(args[i]);
+        }
+        return sb.toString().trim();
     }
 
     private void listOwn(Player player) {

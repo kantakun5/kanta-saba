@@ -30,7 +30,7 @@ public final class ShopPurchaseService {
     private static final AccountId UNUSED_SINK = new AccountId("unused:sink");
     private static final String TAX_REASON = "sign_shop_tax";
 
-    private final JavaPlugin plugin;
+    private final SignShopPlugin plugin;
     private final ShopStore store;
     private final CurrencyId currencyId;
     private final long debounceMs;
@@ -42,7 +42,7 @@ public final class ShopPurchaseService {
     private final Map<UUID, Boolean> inFlight = new ConcurrentHashMap<>();
 
     public ShopPurchaseService(
-            JavaPlugin plugin,
+            SignShopPlugin plugin,
             ShopStore store,
             CurrencyId currencyId,
             long debounceMs,
@@ -554,6 +554,7 @@ public final class ShopPurchaseService {
             tellOwner(shop, actor.getUniqueId(), ShopTexts.taxDestination());
         }
         repaintSign(shop);
+        plugin.notifier().checkAfterTrade(shop);
         Optional<SignTradeLogDecision.Row> logged =
                 SignTradeLogDecision.afterCapture(
                         true, direction, ShopPricing.targetId(shop.template()), 1, price);

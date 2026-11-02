@@ -162,6 +162,7 @@ public final class ShopStore {
             yaml.set(path + ".unitPriceMinor", record.unitPriceMinor());
             yaml.set(path + ".mode", record.mode().name());
             yaml.set(path + ".pricingMode", record.pricingMode().name());
+            yaml.set(path + ".soldOutNotified", record.soldOutNotified());
             yaml.set(path + ".template", encodeItem(record.template()));
             record.displayEntityId()
                     .ifPresent(id -> yaml.set(path + ".displayEntityId", id.toString()));
@@ -314,7 +315,8 @@ public final class ShopStore {
                 ShopMode.fromStored(sec.getString("mode")),
                 PricingMode.fromStored(sec.getString("pricingMode")),
                 displayId,
-                priceLabelId);
+                priceLabelId,
+                sec.getBoolean("soldOutNotified", false));
     }
 
     private static String encodeItem(ItemStack stack) {
