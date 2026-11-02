@@ -1,12 +1,13 @@
 # knt5.com
 
-公開ハブ（Minecraft 案内・インストーラー）と、ログインして使うアプリを **knt5.com** に載せます。マンション回線（CGNAT）でもポート開放なしです。
+公開ハブ（Minecraft 案内・制作物一覧・インストーラー）と、ログインして使うワークスペースを **knt5.com** に載せます。マンション回線（CGNAT）でもポート開放なしです。
 
 ## 構成
 
 ```
 distribution/patchnotes-site/
   index.html          … 公開ハブ（/）
+  projects/index.html … 制作物一覧（/projects）
   fugu/index.html     … Minecraft 案内（/fugu）
   fugu/slot.html      … スロット確率
   styles.css
