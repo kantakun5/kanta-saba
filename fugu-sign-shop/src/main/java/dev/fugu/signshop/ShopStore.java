@@ -1,7 +1,12 @@
 package dev.fugu.signshop;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
@@ -18,50 +23,130 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.io.BukkitObjectInputStream;
 import org.bukkit.util.io.BukkitObjectOutputStream;
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 
-/** YAML shop registry under plugin data folder. */
+/**
+ * YAML shop registry under plugin data folder.
+ *
+ * <p>Writes are atomic: the new file goes to {@code shops.yml.tmp}, the previous good file is copied
+ * to {@code shops.yml.bak}, then the temp file replaces the target. If the file cannot be parsed,
+ * the store tries the backup and otherwise becomes read-only so an empty in-memory map can never
+ * overwrite the existing shops.
+ */
 public final class ShopStore {
     private final File file;
+    private final File backupFile;
     private final Logger logger;
     private final Map<UUID, ShopRecord> byId = new LinkedHashMap<>();
     private final Map<String, UUID> bySignKey = new LinkedHashMap<>();
     private final Map<String, UUID> byChestKey = new LinkedHashMap<>();
+    private boolean readOnly;
 
     public ShopStore(File file, Logger logger) {
         this.file = file;
+        File parent = file.getParentFile();
+        this.backupFile =
+                new File(parent == null ? new File(".") : parent, file.getName() + ".bak");
         this.logger = logger;
     }
 
+    public synchronized boolean readOnly() {
+        return readOnly;
+    }
+
     public synchronized void load() {
-        byId.clear();
-        bySignKey.clear();
-        byChestKey.clear();
         if (!file.isFile()) {
+            if (backupFile.isFile()) {
+                if (loadFrom(backupFile)) {
+                    logger.warning("shops.yml missing; loaded backup " + backupFile.getName());
+                    return;
+                }
+            }
+            clear();
+            readOnly = false;
             return;
         }
-        try {
-            YamlConfiguration yaml = YamlConfiguration.loadConfiguration(file);
-            ConfigurationSection shops = yaml.getConfigurationSection("shops");
-            if (shops == null) {
-                return;
-            }
-            for (String key : shops.getKeys(false)) {
-                ConfigurationSection sec = shops.getConfigurationSection(key);
-                if (sec == null) {
-                    continue;
-                }
-                ShopRecord record = fromSection(sec);
-                index(record);
-            }
+        if (loadFrom(file)) {
+            readOnly = false;
             logger.info("Loaded " + byId.size() + " sign shops");
+            return;
+        }
+        logger.severe("Failed to load shops.yml; trying backup");
+        if (backupFile.isFile() && loadFrom(backupFile)) {
+            preserveCorrupt(file);
+            readOnly = false;
+            logger.warning("Recovered sign shops from " + backupFile.getName());
+            return;
+        }
+        readOnly = true;
+        logger.severe("shops.yml is unreadable and no usable backup exists; sign-shop edits are disabled");
+    }
+
+    /**
+     * Loads one YAML file into a temporary map first. The current in-memory state is replaced only
+     * after the whole file parses.
+     */
+    private boolean loadFrom(File source) {
+        Map<UUID, ShopRecord> loadedById = new LinkedHashMap<>();
+        Map<String, UUID> loadedBySign = new LinkedHashMap<>();
+        Map<String, UUID> loadedByChest = new LinkedHashMap<>();
+        try {
+            if (source.length() == 0L) {
+                throw new IOException("empty file");
+            }
+            YamlConfiguration yaml = ShopYamlFile.read(source);
+            if (yaml.contains("shops") && !yaml.isConfigurationSection("shops")) {
+                throw new IllegalArgumentException("shops must be a section");
+            }
+            ConfigurationSection shops = yaml.getConfigurationSection("shops");
+            if (shops != null) {
+                for (String key : shops.getKeys(false)) {
+                    ConfigurationSection sec = shops.getConfigurationSection(key);
+                    if (sec == null) {
+                        continue;
+                    }
+                    ShopRecord record = fromSection(sec);
+                    loadedById.put(record.shopId(), record);
+                    loadedBySign.put(
+                            key(record.worldName(), record.signX(), record.signY(), record.signZ()),
+                            record.shopId());
+                    loadedByChest.put(
+                            key(record.worldName(), record.chestX(), record.chestY(), record.chestZ()),
+                            record.shopId());
+                }
+            }
         } catch (Exception ex) {
-            logger.log(Level.SEVERE, "Failed to load shops.yml", ex);
+            logger.log(Level.SEVERE, "Failed to parse " + source.getName() + ": " + ex.getMessage(), ex);
+            return false;
+        }
+        byId.clear();
+        byId.putAll(loadedById);
+        bySignKey.clear();
+        bySignKey.putAll(loadedBySign);
+        byChestKey.clear();
+        byChestKey.putAll(loadedByChest);
+        return true;
+    }
+
+    /** Keeps the unreadable file for diagnosis before the next save replaces it. */
+    private void preserveCorrupt(File source) {
+        Path copy =
+                source.toPath()
+                        .resolveSibling(
+                                source.getName() + ".corrupt-" + System.currentTimeMillis());
+        try {
+            Files.copy(source.toPath(), copy, StandardCopyOption.REPLACE_EXISTING);
+            logger.warning("Saved unreadable shops.yml as " + copy.getFileName());
+        } catch (IOException ex) {
+            logger.log(Level.WARNING, "Could not preserve unreadable shops.yml", ex);
         }
     }
 
-    public synchronized void save() {
+    /** @return true when the file was replaced. */
+    public synchronized boolean save() {
+        if (readOnly) {
+            logger.warning("shops.yml save skipped: store is read-only");
+            return false;
+        }
         YamlConfiguration yaml = new YamlConfiguration();
         for (ShopRecord record : byId.values()) {
             String path = "shops." + record.shopId();
@@ -83,14 +168,18 @@ public final class ShopStore {
             record.priceLabelEntityId()
                     .ifPresent(id -> yaml.set(path + ".priceLabelEntityId", id.toString()));
         }
+        Path target = file.toPath();
         try {
-            File parent = file.getParentFile();
-            if (parent != null) {
-                parent.mkdirs();
-            }
-            yaml.save(file);
+            ShopYamlFile.write(file, backupFile, yaml);
+            return true;
         } catch (IOException ex) {
             logger.log(Level.SEVERE, "Failed to save shops.yml", ex);
+            try {
+                Files.deleteIfExists(target.resolveSibling(file.getName() + ".tmp"));
+            } catch (IOException ignored) {
+                // best effort
+            }
+            return false;
         }
     }
 
@@ -112,24 +201,38 @@ public final class ShopStore {
         return id == null ? Optional.empty() : Optional.ofNullable(byId.get(id));
     }
 
-    public synchronized void put(ShopRecord record) {
-        ShopRecord previous = byId.put(record.shopId(), record);
+    /** @return true when the record was stored and persisted. */
+    public synchronized boolean put(ShopRecord record) {
+        Snapshot before = snapshot();
+        ShopRecord previous = byId.get(record.shopId());
         if (previous != null) {
-            bySignKey.remove(key(previous.worldName(), previous.signX(), previous.signY(), previous.signZ()));
-            byChestKey.remove(key(previous.worldName(), previous.chestX(), previous.chestY(), previous.chestZ()));
+            bySignKey.remove(
+                    key(previous.worldName(), previous.signX(), previous.signY(), previous.signZ()));
+            byChestKey.remove(
+                    key(previous.worldName(), previous.chestX(), previous.chestY(), previous.chestZ()));
         }
         index(record);
-        save();
+        if (!save()) {
+            restore(before);
+            return false;
+        }
+        return true;
     }
 
+    /** @return true when the record existed, was removed, and the file was persisted. */
     public synchronized boolean remove(UUID shopId) {
-        ShopRecord previous = byId.remove(shopId);
+        ShopRecord previous = byId.get(shopId);
         if (previous == null) {
             return false;
         }
+        Snapshot before = snapshot();
+        byId.remove(shopId);
         bySignKey.remove(key(previous.worldName(), previous.signX(), previous.signY(), previous.signZ()));
         byChestKey.remove(key(previous.worldName(), previous.chestX(), previous.chestY(), previous.chestZ()));
-        save();
+        if (!save()) {
+            restore(before);
+            return false;
+        }
         return true;
     }
 
@@ -143,11 +246,40 @@ public final class ShopStore {
         return out;
     }
 
+    private void clear() {
+        byId.clear();
+        bySignKey.clear();
+        byChestKey.clear();
+    }
+
+    private Snapshot snapshot() {
+        return new Snapshot(
+                new LinkedHashMap<>(byId),
+                new LinkedHashMap<>(bySignKey),
+                new LinkedHashMap<>(byChestKey));
+    }
+
+    private void restore(Snapshot snapshot) {
+        byId.clear();
+        byId.putAll(snapshot.byId);
+        bySignKey.clear();
+        bySignKey.putAll(snapshot.bySignKey);
+        byChestKey.clear();
+        byChestKey.putAll(snapshot.byChestKey);
+    }
+
+    private record Snapshot(
+            Map<UUID, ShopRecord> byId,
+            Map<String, UUID> bySignKey,
+            Map<String, UUID> byChestKey) {}
+
     private void index(ShopRecord record) {
         byId.put(record.shopId(), record);
-        bySignKey.put(key(record.worldName(), record.signX(), record.signY(), record.signZ()), record.shopId());
+        bySignKey.put(
+                key(record.worldName(), record.signX(), record.signY(), record.signZ()), record.shopId());
         byChestKey.put(
-                key(record.worldName(), record.chestX(), record.chestY(), record.chestZ()), record.shopId());
+                key(record.worldName(), record.chestX(), record.chestY(), record.chestZ()),
+                record.shopId());
     }
 
     private static String key(String world, int x, int y, int z) {

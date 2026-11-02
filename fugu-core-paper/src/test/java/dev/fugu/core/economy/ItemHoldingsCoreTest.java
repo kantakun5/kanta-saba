@@ -86,7 +86,7 @@ final class ItemHoldingsCoreTest {
                                             return rs.getInt(1);
                                         }
                                     });
-            assertEquals(12, version);
+            assertEquals(13, version);
             int indexes =
                     core.engine()
                             .submitAndJoin(

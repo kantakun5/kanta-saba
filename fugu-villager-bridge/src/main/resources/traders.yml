@@ -1,0 +1,949 @@
+# Fugu 固有トレーダー定義（B-110c / B-122）
+# price-minor はふぐコインの最小単位（scale=2 なので 100 = 1.00 コイン）。
+# price-minor が無い商品は Oracle 価格 × price-multiplier。
+# min-tier が無い商品は Tier0 から購入できる。
+# 名前・ジャンル・価格・在庫・報酬は仮。デザイン確定後に差し替える。
+progression:
+  tiers: [0, 20, 60, 140, 300]
+  discounts-bps: [0, 200, 400, 600, 800]
+  purchase-limit-base: 1
+  purchase-limit-per-tier: 1
+  delivery-secret: "fugu-trader-delivery-v1"
+  sell-rate-bps: 8000
+  sell-rep-per-sale: 1
+  sell-rep-daily-cap: 5
+
+traders:
+  weapons:
+    name: "ガルド"
+    genre: "武器屋"
+    profession: WEAPONSMITH
+    type: PLAINS
+    model: "weapons"
+    price-multiplier: 1.25
+    items:
+      - material: STONE_SWORD
+        stock: 8
+      - material: STONE_AXE
+        stock: 8
+      - material: IRON_SWORD
+        stock: 8
+      - material: IRON_AXE
+        stock: 8
+      - material: BOW
+        stock: 8
+      - material: CROSSBOW
+        stock: 6
+      - material: ARROW
+        amount: 32
+        stock: 16
+      - material: SPECTRAL_ARROW
+        amount: 16
+        stock: 8
+      - material: DIAMOND_SWORD
+        stock: 4
+        min-tier: 1
+      - material: DIAMOND_AXE
+        stock: 4
+        min-tier: 1
+      - material: TRIDENT
+        stock: 2
+        price-minor: 800000
+        min-tier: 2
+      - material: TIPPED_ARROW
+        amount: 8
+        potion-type: HARMING
+        stock: 8
+        price-minor: 48000
+        min-tier: 2
+      - material: BOW
+        enchantment: power
+        level: 3
+        stock: 2
+        price-minor: 600000
+        min-tier: 3
+      - material: IRON_SWORD
+        enchantment: sharpness
+        level: 3
+        stock: 2
+        price-minor: 500000
+        min-tier: 3
+      - material: NETHERITE_SWORD
+        stock: 1
+        price-minor: 5000000
+        min-tier: 4
+      - material: DIAMOND_AXE
+        enchantment: efficiency
+        level: 4
+        stock: 1
+        price-minor: 1200000
+        min-tier: 4
+      - material: TRIDENT
+        enchantment: loyalty
+        level: 2
+        stock: 1
+        price-minor: 2000000
+        min-tier: 4
+    buyback:
+      - material: IRON_INGOT
+      - material: GOLD_INGOT
+      - material: DIAMOND
+      - material: EMERALD
+      - material: COAL
+      - material: REDSTONE
+    deliveries:
+      - key: iron_for_blades
+        require:
+          - material: IRON_INGOT
+            amount: 8
+          - material: COAL
+            amount: 8
+        coins-minor: 18000
+        rep: 8
+        tier-bonus:
+          - min-tier: 2
+            coins-multiplier-bps: 15000
+            rep-bonus: 2
+            item:
+              material: IRON_BLOCK
+              amount: 1
+          - min-tier: 4
+            coins-multiplier-bps: 20000
+            rep-bonus: 4
+            item:
+              material: DIAMOND
+              amount: 2
+
+  armor:
+    name: "ベルカ"
+    genre: "防具屋"
+    profession: ARMORER
+    type: PLAINS
+    model: "armor"
+    price-multiplier: 1.25
+    items:
+      - material: LEATHER_HELMET
+        stock: 8
+      - material: LEATHER_CHESTPLATE
+        stock: 8
+      - material: LEATHER_LEGGINGS
+        stock: 8
+      - material: LEATHER_BOOTS
+        stock: 8
+      - material: CHAINMAIL_HELMET
+        stock: 8
+      - material: CHAINMAIL_CHESTPLATE
+        stock: 8
+      - material: IRON_HELMET
+        stock: 6
+      - material: IRON_CHESTPLATE
+        stock: 6
+      - material: IRON_LEGGINGS
+        stock: 6
+      - material: IRON_BOOTS
+        stock: 6
+      - material: DIAMOND_HELMET
+        stock: 3
+        min-tier: 1
+      - material: DIAMOND_BOOTS
+        stock: 3
+        min-tier: 1
+      - material: SHIELD
+        stock: 6
+        min-tier: 1
+      - material: DIAMOND_CHESTPLATE
+        stock: 3
+        min-tier: 2
+      - material: DIAMOND_LEGGINGS
+        stock: 3
+        min-tier: 2
+      - material: DIAMOND_HORSE_ARMOR
+        stock: 2
+        min-tier: 2
+      - material: TURTLE_HELMET
+        stock: 2
+        min-tier: 2
+      - material: DIAMOND_CHESTPLATE
+        enchantment: protection
+        level: 3
+        stock: 1
+        price-minor: 1500000
+        min-tier: 3
+      - material: NETHERITE_HELMET
+        stock: 1
+        price-minor: 3000000
+        min-tier: 4
+      - material: NETHERITE_BOOTS
+        stock: 1
+        price-minor: 4000000
+        min-tier: 4
+    buyback:
+      - material: LEATHER
+      - material: IRON_INGOT
+      - material: STRING
+      - material: RABBIT_HIDE
+    deliveries:
+      - key: iron_for_armor
+        require:
+          - material: IRON_INGOT
+            amount: 16
+          - material: LEATHER
+            amount: 8
+        coins-minor: 22000
+        rep: 8
+        tier-bonus:
+          - min-tier: 2
+            coins-multiplier-bps: 15000
+            rep-bonus: 2
+            item:
+              material: GOLDEN_APPLE
+              amount: 1
+          - min-tier: 4
+            coins-multiplier-bps: 20000
+            rep-bonus: 4
+            item:
+              material: DIAMOND
+              amount: 2
+
+  food:
+    name: "マロン"
+    genre: "食料品"
+    profession: FARMER
+    type: PLAINS
+    model: "food"
+    price-multiplier: 1.10
+    items:
+      - material: BREAD
+        amount: 8
+        stock: 16
+      - material: COOKED_BEEF
+        amount: 8
+        stock: 16
+      - material: COOKED_PORKCHOP
+        amount: 8
+        stock: 16
+      - material: COOKED_CHICKEN
+        amount: 8
+        stock: 16
+      - material: COOKED_MUTTON
+        amount: 8
+        stock: 16
+      - material: COOKED_RABBIT
+        amount: 8
+        stock: 16
+      - material: BAKED_POTATO
+        amount: 8
+        stock: 16
+      - material: APPLE
+        amount: 8
+        stock: 16
+      - material: CARROT
+        amount: 8
+        stock: 16
+      - material: COOKIE
+        amount: 16
+        stock: 16
+      - material: GOLDEN_CARROT
+        amount: 4
+        stock: 8
+        min-tier: 1
+      - material: PUMPKIN_PIE
+        amount: 4
+        stock: 8
+        min-tier: 1
+      - material: CAKE
+        stock: 4
+        min-tier: 1
+      - material: HONEY_BOTTLE
+        amount: 4
+        stock: 8
+        min-tier: 1
+      - material: GOLDEN_APPLE
+        stock: 4
+        min-tier: 2
+      - material: COOKED_SALMON
+        amount: 8
+        stock: 12
+        min-tier: 2
+      - material: COOKED_COD
+        amount: 8
+        stock: 12
+        min-tier: 2
+      - material: MELON_SLICE
+        amount: 8
+        stock: 12
+        min-tier: 2
+      - material: CHORUS_FRUIT
+        amount: 4
+        stock: 6
+        price-minor: 100000
+        min-tier: 3
+      - material: ENCHANTED_GOLDEN_APPLE
+        stock: 1
+        price-minor: 1500000
+        min-tier: 4
+    buyback:
+      - material: WHEAT
+      - material: CARROT
+      - material: POTATO
+      - material: BEETROOT
+      - material: PUMPKIN
+      - material: MELON_SLICE
+      - material: APPLE
+      - material: EGG
+      - material: SUGAR_CANE
+      - material: COCOA_BEANS
+    deliveries:
+      - key: wheat_bread
+        require:
+          - material: WHEAT
+            amount: 32
+          - material: BREAD
+            amount: 8
+        coins-minor: 12000
+        rep: 8
+        tier-bonus:
+          - min-tier: 2
+            coins-multiplier-bps: 15000
+            rep-bonus: 2
+            item:
+              material: GOLDEN_APPLE
+              amount: 1
+          - min-tier: 4
+            coins-multiplier-bps: 20000
+            rep-bonus: 4
+            item:
+              material: ENCHANTED_GOLDEN_APPLE
+              amount: 1
+
+  potion:
+    name: "リラ"
+    genre: "薬屋"
+    profession: CLERIC
+    type: SWAMP
+    model: "potion"
+    price-multiplier: 1.30
+    items:
+      - material: POTION
+        potion-type: HEALING
+        stock: 8
+        price-minor: 150000
+      - material: POTION
+        potion-type: FIRE_RESISTANCE
+        stock: 6
+        price-minor: 200000
+      - material: POTION
+        potion-type: NIGHT_VISION
+        stock: 8
+        price-minor: 120000
+      - material: POTION
+        potion-type: WATER_BREATHING
+        stock: 6
+        price-minor: 180000
+      - material: POTION
+        potion-type: SWIFTNESS
+        stock: 8
+        price-minor: 160000
+      - material: MILK_BUCKET
+        stock: 8
+        price-minor: 50000
+      - material: POTION
+        potion-type: STRENGTH
+        stock: 8
+        price-minor: 180000
+      - material: POTION
+        potion-type: LONG_SWIFTNESS
+        stock: 8
+        price-minor: 220000
+      - material: POTION
+        potion-type: LONG_NIGHT_VISION
+        stock: 6
+        price-minor: 200000
+      - material: POTION
+        potion-type: STRONG_HEALING
+        stock: 4
+        price-minor: 300000
+        min-tier: 1
+      - material: POTION
+        potion-type: REGENERATION
+        stock: 6
+        price-minor: 250000
+        min-tier: 1
+      - material: POTION
+        potion-type: LEAPING
+        stock: 8
+        price-minor: 150000
+        min-tier: 1
+      - material: POTION
+        potion-type: INVISIBILITY
+        stock: 4
+        price-minor: 220000
+        min-tier: 1
+      - material: SPLASH_POTION
+        potion-type: HEALING
+        stock: 6
+        price-minor: 250000
+        min-tier: 2
+      - material: POTION
+        potion-type: LONG_FIRE_RESISTANCE
+        stock: 4
+        price-minor: 300000
+        min-tier: 2
+      - material: GOLDEN_APPLE
+        stock: 4
+        price-minor: 500000
+        min-tier: 2
+      - material: POTION
+        potion-type: SLOW_FALLING
+        stock: 6
+        price-minor: 200000
+        min-tier: 2
+      - material: POTION
+        potion-type: STRONG_REGENERATION
+        stock: 3
+        price-minor: 450000
+        min-tier: 3
+      - material: LINGERING_POTION
+        potion-type: HEALING
+        stock: 4
+        price-minor: 350000
+        min-tier: 3
+      - material: POTION
+        potion-type: LONG_WATER_BREATHING
+        stock: 4
+        price-minor: 300000
+        min-tier: 3
+      - material: ENCHANTED_GOLDEN_APPLE
+        stock: 1
+        price-minor: 1500000
+        min-tier: 4
+      - material: SPLASH_POTION
+        potion-type: STRONG_HEALING
+        stock: 2
+        price-minor: 450000
+        min-tier: 4
+      - material: LINGERING_POTION
+        potion-type: STRONG_REGENERATION
+        stock: 2
+        price-minor: 600000
+        min-tier: 4
+    buyback:
+      - material: NETHER_WART
+      - material: GLASS_BOTTLE
+      - material: BLAZE_POWDER
+      - material: GHAST_TEAR
+      - material: GLOWSTONE_DUST
+      - material: REDSTONE
+      - material: SUGAR
+      - material: RABBIT_FOOT
+      - material: PHANTOM_MEMBRANE
+    deliveries:
+      - key: brewing_supplies
+        require:
+          - material: GLASS_BOTTLE
+            amount: 8
+          - material: NETHER_WART
+            amount: 8
+        coins-minor: 15000
+        rep: 8
+        tier-bonus:
+          - min-tier: 2
+            coins-multiplier-bps: 15000
+            rep-bonus: 2
+            item:
+              material: GOLDEN_APPLE
+              amount: 1
+          - min-tier: 4
+            coins-multiplier-bps: 20000
+            rep-bonus: 4
+            item:
+              material: ENCHANTED_GOLDEN_APPLE
+              amount: 1
+
+  ores:
+    name: "ドルガ"
+    genre: "鉱石商"
+    profession: TOOLSMITH
+    type: DESERT
+    model: "ores"
+    price-multiplier: 1.15
+    items:
+      - material: COAL
+        amount: 16
+        stock: 16
+      - material: CHARCOAL
+        amount: 16
+        stock: 16
+      - material: IRON_INGOT
+        amount: 8
+        stock: 16
+      - material: COPPER_INGOT
+        amount: 16
+        stock: 16
+      - material: GOLD_INGOT
+        amount: 8
+        stock: 12
+      - material: REDSTONE
+        amount: 16
+        stock: 16
+      - material: LAPIS_LAZULI
+        amount: 8
+        stock: 12
+      - material: QUARTZ
+        amount: 8
+        stock: 12
+      - material: RAW_IRON
+        amount: 8
+        stock: 12
+      - material: RAW_COPPER
+        amount: 16
+        stock: 12
+      - material: DIAMOND
+        amount: 2
+        stock: 6
+        min-tier: 1
+      - material: EMERALD
+        amount: 2
+        stock: 6
+        min-tier: 1
+      - material: OBSIDIAN
+        amount: 4
+        stock: 8
+        min-tier: 2
+      - material: AMETHYST_SHARD
+        amount: 8
+        stock: 12
+        min-tier: 2
+      - material: RAW_GOLD
+        amount: 8
+        stock: 8
+        min-tier: 2
+      - material: ANCIENT_DEBRIS
+        stock: 1
+        price-minor: 800000
+        min-tier: 3
+      - material: NETHERITE_SCRAP
+        stock: 1
+        price-minor: 400000
+        min-tier: 3
+      - material: ECHO_SHARD
+        stock: 1
+        price-minor: 500000
+        min-tier: 3
+      - material: NETHERITE_INGOT
+        stock: 1
+        price-minor: 2000000
+        min-tier: 4
+      - material: ANCIENT_DEBRIS
+        amount: 2
+        stock: 1
+        price-minor: 1500000
+        min-tier: 4
+    buyback:
+      - material: RAW_IRON
+      - material: RAW_COPPER
+      - material: RAW_GOLD
+      - material: COAL
+      - material: REDSTONE
+      - material: LAPIS_LAZULI
+      - material: QUARTZ
+      - material: AMETHYST_SHARD
+      - material: DIAMOND
+      - material: EMERALD
+    deliveries:
+      - key: ore_sample
+        require:
+          - material: RAW_IRON
+            amount: 16
+          - material: COAL
+            amount: 16
+        coins-minor: 16000
+        rep: 8
+        tier-bonus:
+          - min-tier: 2
+            coins-multiplier-bps: 15000
+            rep-bonus: 2
+            item:
+              material: DIAMOND
+              amount: 1
+          - min-tier: 4
+            coins-multiplier-bps: 20000
+            rep-bonus: 4
+            item:
+              material: NETHERITE_SCRAP
+              amount: 1
+
+  magic:
+    name: "セラ"
+    genre: "魔術師"
+    profession: LIBRARIAN
+    type: JUNGLE
+    model: "magic"
+    price-multiplier: 1.50
+    items:
+      - material: LAPIS_LAZULI
+        amount: 16
+        stock: 12
+      - material: AMETHYST_SHARD
+        amount: 8
+        stock: 12
+      - material: ENDER_PEARL
+        amount: 4
+        stock: 8
+      - material: BLAZE_ROD
+        amount: 4
+        stock: 8
+      - material: EXPERIENCE_BOTTLE
+        amount: 8
+        stock: 8
+      - material: GLOWSTONE_DUST
+        amount: 8
+        stock: 12
+      - material: REDSTONE
+        amount: 16
+        stock: 16
+      - material: GUNPOWDER
+        amount: 8
+        stock: 12
+      - material: ENCHANTED_BOOK
+        enchantment: unbreaking
+        level: 2
+        stock: 6
+        price-minor: 800000
+        min-tier: 1
+      - material: ENCHANTED_BOOK
+        enchantment: sharpness
+        level: 3
+        stock: 4
+        price-minor: 1200000
+        min-tier: 1
+      - material: GHAST_TEAR
+        stock: 2
+        price-minor: 200000
+        min-tier: 1
+      - material: ENCHANTED_BOOK
+        enchantment: protection
+        level: 3
+        stock: 4
+        price-minor: 1000000
+        min-tier: 2
+      - material: ENCHANTED_BOOK
+        enchantment: efficiency
+        level: 3
+        stock: 4
+        price-minor: 900000
+        min-tier: 2
+      - material: ENCHANTED_BOOK
+        enchantment: mending
+        level: 1
+        stock: 2
+        price-minor: 2000000
+        min-tier: 2
+      - material: PHANTOM_MEMBRANE
+        amount: 2
+        stock: 4
+        price-minor: 100000
+        min-tier: 2
+      - material: ENCHANTED_BOOK
+        enchantment: fortune
+        level: 2
+        stock: 2
+        price-minor: 1500000
+        min-tier: 3
+      - material: ENCHANTED_BOOK
+        enchantment: looting
+        level: 3
+        stock: 2
+        price-minor: 1400000
+        min-tier: 3
+      - material: NAUTILUS_SHELL
+        stock: 1
+        price-minor: 300000
+        min-tier: 3
+      - material: ECHO_SHARD
+        stock: 1
+        price-minor: 500000
+        min-tier: 3
+      - material: ENCHANTED_BOOK
+        enchantment: silk_touch
+        level: 1
+        stock: 1
+        price-minor: 2500000
+        min-tier: 4
+      - material: ENCHANTED_BOOK
+        enchantment: respiration
+        level: 3
+        stock: 1
+        price-minor: 1200000
+        min-tier: 4
+      - material: ENCHANTED_BOOK
+        enchantment: channeling
+        level: 1
+        stock: 1
+        price-minor: 1000000
+        min-tier: 4
+      - material: DRAGON_BREATH
+        amount: 2
+        stock: 2
+        price-minor: 300000
+        min-tier: 4
+    buyback:
+      - material: LAPIS_LAZULI
+      - material: AMETHYST_SHARD
+      - material: ENDER_PEARL
+      - material: BLAZE_ROD
+      - material: GLOWSTONE_DUST
+      - material: GUNPOWDER
+      - material: EXPERIENCE_BOTTLE
+      - material: GHAST_TEAR
+    deliveries:
+      - key: arcane_materials
+        require:
+          - material: LAPIS_LAZULI
+            amount: 16
+          - material: AMETHYST_SHARD
+            amount: 8
+        coins-minor: 20000
+        rep: 8
+        tier-bonus:
+          - min-tier: 1
+            coins-multiplier-bps: 12500
+            rep-bonus: 1
+            item:
+              material: EXPERIENCE_BOTTLE
+              amount: 8
+          - min-tier: 3
+            coins-multiplier-bps: 17500
+            rep-bonus: 3
+            item:
+              material: ENCHANTED_BOOK
+              enchantment: mending
+              level: 1
+
+  blocks:
+    name: "トビ"
+    genre: "建築士"
+    profession: MASON
+    type: SAVANNA
+    model: "blocks"
+    price-multiplier: 1.10
+    items:
+      - material: OAK_LOG
+        amount: 16
+        stock: 32
+      - material: SPRUCE_LOG
+        amount: 16
+        stock: 32
+      - material: BIRCH_LOG
+        amount: 16
+        stock: 32
+      - material: JUNGLE_LOG
+        amount: 16
+        stock: 32
+      - material: ACACIA_LOG
+        amount: 16
+        stock: 32
+      - material: DARK_OAK_LOG
+        amount: 16
+        stock: 32
+      - material: STONE
+        amount: 32
+        stock: 32
+      - material: STONE_BRICKS
+        amount: 32
+        stock: 32
+      - material: GLASS
+        amount: 16
+        stock: 32
+      - material: SAND
+        amount: 32
+        stock: 32
+      - material: GRAVEL
+        amount: 32
+        stock: 32
+      - material: DIRT
+        amount: 32
+        stock: 32
+      - material: WHITE_CONCRETE
+        amount: 16
+        stock: 32
+        min-tier: 1
+      - material: TERRACOTTA
+        amount: 16
+        stock: 32
+        min-tier: 1
+      - material: GLASS_PANE
+        amount: 16
+        stock: 32
+        min-tier: 1
+      - material: WHITE_DYE
+        amount: 16
+        stock: 16
+        min-tier: 1
+      - material: DEEPSLATE
+        amount: 32
+        stock: 32
+        min-tier: 2
+      - material: DEEPSLATE_BRICKS
+        amount: 32
+        stock: 32
+        min-tier: 2
+      - material: BRICKS
+        amount: 32
+        stock: 32
+        min-tier: 2
+      - material: QUARTZ_BLOCK
+        amount: 16
+        stock: 16
+        min-tier: 2
+      - material: SEA_LANTERN
+        amount: 8
+        stock: 16
+        min-tier: 3
+      - material: PRISMARINE
+        amount: 16
+        stock: 16
+        min-tier: 3
+      - material: SPONGE
+        amount: 4
+        stock: 8
+        min-tier: 4
+      - material: DARK_PRISMARINE
+        amount: 16
+        stock: 16
+        min-tier: 4
+    buyback:
+      - material: OAK_LOG
+      - material: SPRUCE_LOG
+      - material: BIRCH_LOG
+      - material: STONE
+      - material: SAND
+      - material: GRAVEL
+      - material: DIRT
+      - material: GLASS
+      - material: COBBLESTONE
+    deliveries:
+      - key: builder_materials
+        require:
+          - material: OAK_LOG
+            amount: 32
+          - material: STONE
+            amount: 32
+        coins-minor: 10000
+        rep: 8
+        tier-bonus:
+          - min-tier: 2
+            coins-multiplier-bps: 15000
+            rep-bonus: 2
+            item:
+              material: GLASS
+              amount: 16
+          - min-tier: 4
+            coins-multiplier-bps: 20000
+            rep-bonus: 4
+            item:
+              material: WHITE_CONCRETE
+              amount: 16
+
+  blackmarket:
+    name: "ザン"
+    genre: "闇市"
+    profession: NITWIT
+    type: TAIGA
+    model: "blackmarket"
+    price-multiplier: 2.00
+    items:
+      - material: NETHERITE_SCRAP
+        amount: 1
+        stock: 4
+        price-minor: 400000
+      - material: DRAGON_BREATH
+        amount: 4
+        stock: 4
+        price-minor: 500000
+      - material: ANCIENT_DEBRIS
+        amount: 2
+        stock: 4
+        price-minor: 1000000
+      - material: GHAST_TEAR
+        amount: 2
+        stock: 4
+        price-minor: 200000
+      - material: PHANTOM_MEMBRANE
+        amount: 4
+        stock: 4
+        price-minor: 100000
+      - material: WITHER_SKELETON_SKULL
+        stock: 2
+        price-minor: 500000
+      - material: BLAZE_ROD
+        amount: 4
+        stock: 8
+        price-minor: 120000
+      - material: ENDER_PEARL
+        amount: 4
+        stock: 8
+        price-minor: 150000
+      - material: MAGMA_CREAM
+        amount: 4
+        stock: 8
+        price-minor: 100000
+      - material: ENCHANTED_GOLDEN_APPLE
+        stock: 2
+        price-minor: 1500000
+        min-tier: 1
+      - material: TOTEM_OF_UNDYING
+        stock: 2
+        price-minor: 3000000
+        min-tier: 2
+      - material: NETHERITE_INGOT
+        stock: 2
+        price-minor: 2000000
+        min-tier: 2
+      - material: NETHER_STAR
+        stock: 1
+        price-minor: 4000000
+        min-tier: 3
+      - material: HEART_OF_THE_SEA
+        stock: 1
+        price-minor: 800000
+        min-tier: 3
+      - material: TRIDENT
+        stock: 1
+        price-minor: 1000000
+        min-tier: 3
+      - material: ELYTRA
+        stock: 1
+        price-minor: 5000000
+        min-tier: 4
+      - material: MACE
+        stock: 1
+        price-minor: 10000000
+        min-tier: 4
+      - material: DRAGON_EGG
+        stock: 1
+        price-minor: 20000000
+        min-tier: 4
+    buyback-all: true
+    deliveries:
+      - key: blackmarket_tribute
+        require:
+          - material: GOLD_BLOCK
+            amount: 8
+          - material: NETHERITE_SCRAP
+            amount: 2
+        coins-minor: 100000
+        rep: 12
+        tier-bonus:
+          - min-tier: 2
+            coins-multiplier-bps: 15000
+            rep-bonus: 2
+            item:
+              material: TOTEM_OF_UNDYING
+              amount: 1
+          - min-tier: 4
+            coins-multiplier-bps: 20000
+            rep-bonus: 4
+            item:
+              material: ELYTRA
+              amount: 1

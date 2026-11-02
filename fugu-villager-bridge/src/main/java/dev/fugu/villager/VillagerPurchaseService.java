@@ -10,6 +10,8 @@ import dev.fugu.contracts.ids.OperationId;
 import dev.fugu.contracts.ids.PlayerId;
 import dev.fugu.contracts.money.Money;
 import dev.fugu.contracts.state.CoreLocalState;
+import dev.fugu.contracts.trade.SettlementGuard;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -84,7 +86,7 @@ public final class VillagerPurchaseService {
             player.sendMessage("この枠はコイン購入対象外です");
             return;
         }
-        VillagerPricing.Quote live = pricing.priceOf(villager, player, recipe);
+        VillagerPricing.Quote live = liveQuote(villager, player, recipe);
         if (live.soldOut()) {
             inFlight.remove(player.getUniqueId());
             player.sendMessage(
@@ -96,7 +98,7 @@ public final class VillagerPurchaseService {
             refreshGui(player, villager);
             return;
         }
-        if (!pricing.matches(
+        if (!liveMatches(
                 villager,
                 player,
                 recipe,
@@ -107,6 +109,28 @@ public final class VillagerPurchaseService {
             player.sendMessage("価格が更新されました");
             refreshGui(player, villager);
             return;
+        }
+        Optional<TraderItem> traderItem = plugin.traders().itemFor(villager, recipe);
+        if (traderItem.isPresent()) {
+            String traderId = plugin.traderKeys().traderId(villager);
+            int tier = plugin.traders().tier(player, traderId);
+            if (traderItem.get().minTier() > tier) {
+                inFlight.remove(player.getUniqueId());
+                player.sendMessage("この商品はまだ解放されていません");
+                refreshGui(player, villager);
+                return;
+            }
+            int limit = plugin.traders().purchaseLimit(tier);
+            String period = TraderRestockService.dayKey(Instant.now());
+            int bought =
+                    plugin.traders()
+                            .purchased(player, traderId, traderItem.get().key(), period);
+            if (bought >= limit) {
+                inFlight.remove(player.getUniqueId());
+                player.sendMessage("本日の購入上限に達しました（" + bought + "/" + limit + "）");
+                refreshGui(player, villager);
+                return;
+            }
         }
         ItemStack result = recipe.getResult().clone();
         if (!InventoryFit.canFit(player.getInventory(), result)) {
@@ -194,8 +218,20 @@ public final class VillagerPurchaseService {
                 player.sendMessage("交換失敗: 材料または空き不足");
                 return;
             }
+            SettlementGuard guard = new SettlementGuard();
+            guard.reserved();
             VillagerBarter.removeItems(player.getInventory(), give);
-            player.getInventory().addItem(result);
+            guard.captured();
+            Map<Integer, ItemStack> leftover = player.getInventory().addItem(result.clone());
+            guard.delivered();
+            if (!leftover.isEmpty()) {
+                leftover.values()
+                        .forEach(
+                                stack ->
+                                        player.getWorld()
+                                                .dropItemNaturally(player.getLocation(), stack));
+                player.sendMessage("インベントリがいっぱいのため、はみ出した分を足元に落としました");
+            }
             VillagerTradeLogDecision.afterItemOnly(
                             true, VillagerPricing.targetId(result), result.getAmount())
                     .ifPresent(row -> ItemTradeLogHook.record(plugin, row));
@@ -218,6 +254,61 @@ public final class VillagerPurchaseService {
 
     private void refreshGui(Player player, AbstractVillager villager) {
         plugin.tradeGui().refresh(player, villager);
+    }
+
+    private VillagerPricing.Quote liveQuote(
+            AbstractVillager villager, Player player, MerchantRecipe recipe) {
+        return plugin.traders()
+                .quote(villager, player, recipe)
+                .orElseGet(() -> pricing.priceOf(villager, player, recipe));
+    }
+
+    private boolean liveMatches(
+            AbstractVillager villager,
+            Player player,
+            MerchantRecipe recipe,
+            long expectedMinor,
+            long expectedVersion,
+            String source) {
+        Optional<VillagerPricing.Quote> trader = plugin.traders().quote(villager, player, recipe);
+        if (trader.isPresent()) {
+            return plugin.traders().matches(trader.get(), expectedMinor, expectedVersion, source);
+        }
+        return pricing.matches(villager, player, recipe, expectedMinor, expectedVersion, source);
+    }
+
+    private void afterTraderPurchase(
+            Player player, AbstractVillager villager, MerchantRecipe recipe, long amountMinor) {
+        Optional<TraderItem> item = plugin.traders().itemFor(villager, recipe);
+        if (item.isEmpty()) {
+            return;
+        }
+        String traderId = plugin.traderKeys().traderId(villager);
+        if (traderId == null) {
+            return;
+        }
+        String period = TraderRestockService.dayKey(Instant.now());
+        int tier = plugin.traders().tier(player, traderId);
+        int limit = plugin.traders().purchaseLimit(tier);
+        if (!plugin.traders()
+                .tryRecordPurchase(player, traderId, item.get().key(), period, limit)) {
+            plugin.getLogger()
+                    .warning(
+                            "trader purchase count not recorded player="
+                                    + player.getUniqueId()
+                                    + " trader="
+                                    + traderId);
+        }
+        plugin.traders().addReputation(player, traderId, 1);
+        var daily = plugin.dailyProgress();
+        if (daily != null) {
+            PlayerId playerId = new PlayerId(player.getUniqueId().toString());
+            daily.onObjective(playerId, "trader_buy", 1);
+            int coins = (int) Math.min(Integer.MAX_VALUE, amountMinor / 100L);
+            if (coins > 0) {
+                daily.onObjective(playerId, "trader_spend", coins);
+            }
+        }
     }
 
     private void beginHoldAndSettle(
@@ -311,47 +402,57 @@ public final class VillagerPurchaseService {
 
     private void settle(
             Player player, CurrencyService currency, ControlContext ctx, Held held, Throwable err) {
+        if (err != null || held == null || !held.ok) {
+            player.sendMessage(
+                    "失敗: "
+                            + (err != null
+                                    ? err.getMessage()
+                                    : held == null ? "?" : held.message));
+            inFlight.remove(player.getUniqueId());
+            return;
+        }
+        Entity entity = Bukkit.getEntity(held.villagerId);
+        if (!(entity instanceof AbstractVillager villager) || !villager.isValid()) {
+            release(currency, ctx, held.holdOp, player, "村人消失（残高は返却）");
+            inFlight.remove(player.getUniqueId());
+            return;
+        }
+        MerchantRecipe recipe = villager.getRecipes().get(held.recipeIndex);
+        boolean barterTrade = !held.give.isEmpty();
+        if (barterTrade) {
+            VillagerBarter.Quote again = barter.priceOf(villager, player, recipe);
+            if (again.soldOut()) {
+                release(currency, ctx, held.holdOp, player, "売り切れ（残高は返却）");
+                inFlight.remove(player.getUniqueId());
+                return;
+            }
+            if (!VillagerBarter.hasItems(player.getInventory(), held.give)) {
+                release(currency, ctx, held.holdOp, player, "材料不足（残高は返却）");
+                inFlight.remove(player.getUniqueId());
+                return;
+            }
+        } else {
+            VillagerPricing.Quote again = liveQuote(villager, player, recipe);
+            if (again.soldOut()) {
+                release(currency, ctx, held.holdOp, player, "売り切れ（残高は返却）");
+                inFlight.remove(player.getUniqueId());
+                return;
+            }
+        }
+        if (!InventoryFit.canFit(player.getInventory(), held.item)) {
+            release(currency, ctx, held.holdOp, player, "インベントリ満杯（残高は返却）");
+            inFlight.remove(player.getUniqueId());
+            return;
+        }
+
+        // Reserve barter inputs before capture. Result items are delivered only after capture
+        // succeeds, so a failed capture can never leave the player with free goods.
+        SettlementGuard guard = new SettlementGuard();
+        guard.reserved();
+        if (barterTrade) {
+            VillagerBarter.removeItems(player.getInventory(), held.give);
+        }
         try {
-            if (err != null || held == null || !held.ok) {
-                player.sendMessage(
-                        "失敗: "
-                                + (err != null
-                                        ? err.getMessage()
-                                        : held == null ? "?" : held.message));
-                return;
-            }
-            Entity entity = Bukkit.getEntity(held.villagerId);
-            if (!(entity instanceof AbstractVillager villager) || !villager.isValid()) {
-                release(currency, ctx, held.holdOp, player, "村人消失（残高は返却）");
-                return;
-            }
-            MerchantRecipe recipe = villager.getRecipes().get(held.recipeIndex);
-            boolean barterTrade = !held.give.isEmpty();
-            if (barterTrade) {
-                VillagerBarter.Quote again = barter.priceOf(villager, player, recipe);
-                if (again.soldOut()) {
-                    release(currency, ctx, held.holdOp, player, "売り切れ（残高は返却）");
-                    return;
-                }
-                if (!VillagerBarter.hasItems(player.getInventory(), held.give)) {
-                    release(currency, ctx, held.holdOp, player, "材料不足（残高は返却）");
-                    return;
-                }
-            } else {
-                VillagerPricing.Quote again = pricing.priceOf(villager, player, recipe);
-                if (again.soldOut()) {
-                    release(currency, ctx, held.holdOp, player, "売り切れ（残高は返却）");
-                    return;
-                }
-            }
-            if (!InventoryFit.canFit(player.getInventory(), held.item)) {
-                release(currency, ctx, held.holdOp, player, "インベントリ満杯（残高は返却）");
-                return;
-            }
-            if (barterTrade) {
-                VillagerBarter.removeItems(player.getInventory(), held.give);
-            }
-            player.getInventory().addItem(held.item);
             currency
                     .captureHoldAsync(
                             new CurrencyService.CaptureRequest(
@@ -369,19 +470,48 @@ public final class VillagerPurchaseService {
                                                                         && cap != null
                                                                         && cap.errorCode()
                                                                                 == FuguErrorCode.OK;
-                                                        Optional<VillagerTradeLogDecision.Row> logged =
-                                                                VillagerTradeLogDecision.afterCapture(
-                                                                        captureOk,
-                                                                        VillagerPricing.targetId(held.item),
-                                                                        held.item.getAmount(),
-                                                                        held.amountMinor);
                                                         if (!captureOk) {
-                                                            player.sendMessage(
-                                                                    "capture 失敗（アイテムは付与済み・要確認）");
+                                                            guard.compensated();
+                                                            if (barterTrade) {
+                                                                returnToPlayer(player, held.give);
+                                                            }
+                                                            release(
+                                                                    currency,
+                                                                    ctx,
+                                                                    held.holdOp,
+                                                                    player,
+                                                                    "決済失敗（材料は返却）");
+                                                            inFlight.remove(player.getUniqueId());
                                                             return;
                                                         }
+                                                        guard.captured();
+                                                        Optional<VillagerTradeLogDecision.Row> logged =
+                                                                VillagerTradeLogDecision.afterCapture(
+                                                                        true,
+                                                                        VillagerPricing.targetId(
+                                                                                held.item),
+                                                                        held.item.getAmount(),
+                                                                        held.amountMinor);
                                                         logged.ifPresent(
-                                                                row -> ItemTradeLogHook.record(plugin, row));
+                                                                row ->
+                                                                        ItemTradeLogHook.record(
+                                                                                plugin, row));
+                                                        Map<Integer, ItemStack> leftover =
+                                                                player.getInventory()
+                                                                        .addItem(held.item.clone());
+                                                        if (!leftover.isEmpty()) {
+                                                            leftover.values()
+                                                                    .forEach(
+                                                                            stack ->
+                                                                                    player.getWorld()
+                                                                                            .dropItemNaturally(
+                                                                                                    player
+                                                                                                            .getLocation(),
+                                                                                                    stack));
+                                                            player.sendMessage(
+                                                                    "インベントリがいっぱいのため、はみ出した分を足元に落としました");
+                                                        }
+                                                        guard.delivered();
                                                         MerchantRecipe r =
                                                                 villager
                                                                         .getRecipes()
@@ -391,6 +521,11 @@ public final class VillagerPurchaseService {
                                                                 player,
                                                                 held.recipeIndex,
                                                                 r);
+                                                        afterTraderPurchase(
+                                                                player,
+                                                                villager,
+                                                                r,
+                                                                held.amountMinor);
                                                         player.sendMessage(
                                                                 (barterTrade ? "交換完了 " : "購入完了 ")
                                                                         + held.item
@@ -403,9 +538,34 @@ public final class VillagerPurchaseService {
                                                                         + "/"
                                                                         + r.getMaxUses());
                                                         refreshGui(player, villager);
+                                                        inFlight.remove(player.getUniqueId());
                                                     }));
-        } finally {
+        } catch (RuntimeException ex) {
+            if (guard.stage() == SettlementGuard.Stage.DELIVERED) {
+                plugin.getLogger()
+                        .log(
+                                java.util.logging.Level.SEVERE,
+                                "villager post-delivery failure",
+                                ex);
+            } else {
+                guard.compensated();
+                if (barterTrade) {
+                    returnToPlayer(player, held.give);
+                }
+                release(currency, ctx, held.holdOp, player, "決済失敗（材料は返却）");
+            }
             inFlight.remove(player.getUniqueId());
+        }
+    }
+
+    private void returnToPlayer(Player player, List<ItemStack> items) {
+        for (ItemStack stack : items) {
+            Map<Integer, ItemStack> leftover = player.getInventory().addItem(stack.clone());
+            leftover.values()
+                    .forEach(
+                            over ->
+                                    player.getWorld()
+                                            .dropItemNaturally(player.getLocation(), over));
         }
     }
 

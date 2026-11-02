@@ -21,4 +21,12 @@ final class VillagerTradeLogDecision {
         }
         return afterCapture(true, targetId, quantity, 0L);
     }
+
+    /** A player sold an item to a fixed trader. The coin amount is the gross sale value. */
+    static Optional<Row> afterSale(String targetId, int quantity, long amountMinor) {
+        if (targetId == null || targetId.isBlank() || quantity <= 0 || amountMinor < 0) {
+            return Optional.empty();
+        }
+        return Optional.of(new Row(targetId, "sell", quantity, amountMinor));
+    }
 }

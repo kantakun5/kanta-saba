@@ -33,6 +33,12 @@ public final class SignShopPlugin extends JavaPlugin {
 
         store = new ShopStore(new File(getDataFolder(), "shops.yml"), getLogger());
         store.load();
+        if (store.readOnly()) {
+            getLogger()
+                    .severe(
+                            "FuguSignShop is running read-only because shops.yml could not be loaded. "
+                                    + "Fix or restore shops.yml (backup: shops.yml.bak), then restart.");
+        }
 
         ShopPurchaseService purchases =
                 new ShopPurchaseService(this, store, currencyId, debounceMs, pricing);
@@ -120,7 +126,9 @@ public final class SignShopPlugin extends JavaPlugin {
 
     public void destroyShop(ShopRecord shop) {
         ShopVisuals.teardown(shop);
-        store.remove(shop.shopId());
+        if (!store.remove(shop.shopId())) {
+            getLogger().warning("Failed to persist removal of shop " + shop.shopId());
+        }
     }
 
     public void refreshAllVisuals() {
@@ -157,7 +165,9 @@ public final class SignShopPlugin extends JavaPlugin {
                     updated.withFloatingEntities(
                             floating.item().getUniqueId(), floating.priceLabel().getUniqueId());
         }
-        store.put(updated);
+        if (!store.readOnly() && !store.put(updated)) {
+            getLogger().warning("Failed to persist refreshed shop " + updated.shopId());
+        }
         return updated;
     }
 
@@ -257,7 +267,10 @@ public final class SignShopPlugin extends JavaPlugin {
         }
 
         ShopRecord updated = record.withMode(next);
-        store.put(updated);
+        if (!store.put(updated)) {
+            player.sendMessage("保存できませんでした。店データを確認してください");
+            return;
+        }
         refreshVisuals(updated);
         player.sendMessage("モードを " + next.label() + " に変更しました");
     }
@@ -301,7 +314,10 @@ public final class SignShopPlugin extends JavaPlugin {
             pricingMode = PricingMode.MANUAL;
         }
         ShopRecord updated = record.withOffer(template, minor, pricingMode);
-        store.put(updated);
+        if (!store.put(updated)) {
+            player.sendMessage("保存できませんでした。店データを確認してください");
+            return;
+        }
         refreshVisuals(updated);
         ShopPricing.Quote q = pricing.quoteFor(updated);
         player.sendMessage(
@@ -391,7 +407,11 @@ public final class SignShopPlugin extends JavaPlugin {
                     record.withFloatingEntities(
                             floating.item().getUniqueId(), floating.priceLabel().getUniqueId());
         }
-        store.put(record);
+        if (!store.put(record)) {
+            ShopVisuals.teardown(record);
+            player.sendMessage("保存できませんでした。店データを確認してください");
+            return;
+        }
         ShopPricing.Quote q = pricing.quoteFor(record);
         player.sendMessage(
                 "店を作成しました（"

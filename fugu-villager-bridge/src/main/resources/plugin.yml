@@ -7,13 +7,15 @@ depend:
   - FuguCore
 commands:
   fuguvillager:
-    description: Villager Oracle bridge status / prices / smoke
-    usage: "/fuguvillager <status|prices|quote|spawn-smoke>"
+    description: Villager Oracle bridge / fixed traders / spawn commands
+    usage: "/fuguvillager <status|prices|quote|traders|spawn|remove|restock|reload|models|rep|repadd|represet|spawn-smoke>"
     permission: fugu.villager.use
 permissions:
   fugu.villager.use:
     default: true
   fugu.villager.buy:
+    default: true
+  fugu.villager.sell:
     default: true
   fugu.villager.admin:
     default: op

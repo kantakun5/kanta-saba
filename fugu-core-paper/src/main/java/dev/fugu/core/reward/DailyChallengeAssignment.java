@@ -12,7 +12,10 @@ public final class DailyChallengeAssignment {
             List.of(
                     new ObjectiveDef("walk_meters", 500, "歩く"),
                     new ObjectiveDef("eat_food", 8, "食べる"),
-                    new ObjectiveDef("deal_damage", 40, "ダメ与える"));
+                    new ObjectiveDef("deal_damage", 40, "ダメ与える"),
+                    new ObjectiveDef("deliver_items", 1, "納品する"),
+                    new ObjectiveDef("trader_buy", 3, "トレーダーから買う"),
+                    new ObjectiveDef("trader_spend", 500, "トレーダーで使う"));
 
     private DailyChallengeAssignment() {}
 

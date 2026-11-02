@@ -2,6 +2,7 @@ package dev.fugu.paper.reward;
 
 import dev.fugu.api.currency.CurrencyService;
 import dev.fugu.api.operation.OperationService;
+import dev.fugu.api.reward.DailyChallengeProgressService;
 import dev.fugu.contracts.control.ControlContext;
 import dev.fugu.contracts.error.FuguErrorCode;
 import dev.fugu.contracts.ids.AccountId;
@@ -19,15 +20,19 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Logger;
+import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.entity.Player;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitTask;
 
 /** Daily challenge assign / track / claim (D-033 MVP). */
-public final class DailyChallengeService {
+public final class DailyChallengeService implements DailyChallengeProgressService {
     public static final long SHARED_COIN_MINOR = 5_000L;
     public static final long PERSONAL_COIN_MINOR = 3_000L;
 
@@ -38,11 +43,28 @@ public final class DailyChallengeService {
     private final RewardDefinition bonusUncommonTicket;
     private final ControlContext controlContext;
     private final CurrencyId currencyId;
+    private final long sharedCoinMinor;
+    private final long personalCoinMinor;
     private final String secret;
     private final Clock clock;
     private final Logger logger;
     /** Fractional walk meters pending flush per player. */
     private final ConcurrentHashMap<UUID, Double> walkCarry = new ConcurrentHashMap<>();
+    /** Assignments + progress for the current period, so objective events do not re-read SQLite. */
+    private final ConcurrentHashMap<UUID, CachedDay> dayCache = new ConcurrentHashMap<>();
+    /** Coalesced progress writes: at most one row per player/slot is flushed per second. */
+    private final ConcurrentHashMap<PendingKey, PendingWrite> pendingWrites = new ConcurrentHashMap<>();
+
+    private final Object dayLock = new Object();
+    private final Object flushLock = new Object();
+    private volatile BukkitTask flushTask;
+
+    private record CachedDay(String periodId, DailyChallengeCore.PlayerDay day) {}
+
+    private record PendingKey(String playerId, String slot) {}
+
+    private record PendingWrite(
+            String periodId, String playerId, String slot, int progress, int targetN) {}
 
     public DailyChallengeService(
             DailyChallengeCore store,
@@ -52,6 +74,8 @@ public final class DailyChallengeService {
             RewardDefinition bonusUncommonTicket,
             ControlContext controlContext,
             CurrencyId currencyId,
+            long sharedCoinMinor,
+            long personalCoinMinor,
             String secret,
             Clock clock,
             Logger logger) {
@@ -62,20 +86,110 @@ public final class DailyChallengeService {
         this.bonusUncommonTicket = Objects.requireNonNull(bonusUncommonTicket);
         this.controlContext = Objects.requireNonNull(controlContext);
         this.currencyId = Objects.requireNonNull(currencyId);
+        this.sharedCoinMinor = Math.max(0L, sharedCoinMinor);
+        this.personalCoinMinor = Math.max(0L, personalCoinMinor);
         this.secret = Objects.requireNonNull(secret);
         this.clock = Objects.requireNonNull(clock);
         this.logger = Objects.requireNonNull(logger);
     }
 
     public void ensureFor(PlayerId playerId) {
-        String periodId = currentPeriodId();
-        store.ensureAssignments(periodId, playerId.value(), secret, Instant.now(clock));
+        dayFor(playerId);
     }
 
     public Snapshot snapshot(PlayerId playerId) {
-        ensureFor(playerId);
-        DailyChallengeCore.PlayerDay day = store.loadDay(currentPeriodId(), playerId.value());
-        return Snapshot.from(day);
+        return Snapshot.from(dayFor(playerId));
+    }
+
+    /**
+     * Returns the cached day, loading (and creating assignments) once per player per period. The
+     * cache is cleared by claim/smoke, so persisted claim flags are read back at most once.
+     */
+    private DailyChallengeCore.PlayerDay dayFor(PlayerId playerId) {
+        UUID id = UUID.fromString(playerId.value());
+        String periodId = currentPeriodId();
+        CachedDay cached = dayCache.get(id);
+        if (cached != null && cached.periodId().equals(periodId)) {
+            return cached.day();
+        }
+        synchronized (dayLock) {
+            cached = dayCache.get(id);
+            if (cached != null && cached.periodId().equals(periodId)) {
+                return cached.day();
+            }
+            store.ensureAssignments(periodId, playerId.value(), secret, Instant.now(clock));
+            DailyChallengeCore.PlayerDay loaded =
+                    store.loadDay(periodId, playerId.value());
+            dayCache.put(id, new CachedDay(periodId, loaded));
+            return loaded;
+        }
+    }
+
+    /** Starts the 1s coalescing flush. Writes run off the main thread. */
+    public void startFlush(JavaPlugin plugin) {
+        if (flushTask != null) {
+            return;
+        }
+        flushTask =
+                Bukkit.getScheduler()
+                        .runTaskTimerAsynchronously(
+                                plugin, this::flushAll, 20L, 20L);
+    }
+
+    public void stopFlush() {
+        if (flushTask != null) {
+            flushTask.cancel();
+            flushTask = null;
+        }
+        flushAll();
+    }
+
+    public void forget(UUID playerId) {
+        if (playerId == null) {
+            return;
+        }
+        flushPlayer(playerId.toString());
+        walkCarry.remove(playerId);
+        dayCache.remove(playerId);
+    }
+
+    private void flushAll() {
+        for (Map.Entry<PendingKey, PendingWrite> entry : pendingWrites.entrySet()) {
+            writePending(entry.getKey(), entry.getValue());
+        }
+    }
+
+    private void flushPlayer(String playerId) {
+        for (Map.Entry<PendingKey, PendingWrite> entry : pendingWrites.entrySet()) {
+            if (entry.getKey().playerId().equals(playerId)) {
+                writePending(entry.getKey(), entry.getValue());
+            }
+        }
+    }
+
+    private void writePending(PendingKey key, PendingWrite write) {
+        synchronized (flushLock) {
+            PendingWrite current = pendingWrites.get(key);
+            if (current == null || !current.equals(write)) {
+                return;
+            }
+            try {
+                store.setProgress(
+                        write.periodId(),
+                        write.playerId(),
+                        write.slot(),
+                        write.progress(),
+                        write.targetN(),
+                        Instant.now(clock));
+                pendingWrites.remove(key, write);
+            } catch (RuntimeException ex) {
+                logger.fine(
+                        "daily progress flush failed player="
+                                + write.playerId()
+                                + " slot="
+                                + write.slot());
+            }
+        }
     }
 
     public void onObjective(Player player, String objectiveKey, int amount) {
@@ -83,13 +197,28 @@ public final class DailyChallengeService {
             return;
         }
         PlayerId playerId = new PlayerId(player.getUniqueId().toString());
-        ensureFor(playerId);
         String periodId = currentPeriodId();
-        DailyChallengeCore.PlayerDay day = store.loadDay(periodId, playerId.value());
         Instant now = Instant.now(clock);
-        bumpIfMatch(day.shared(), day.progressShared(), periodId, playerId.value(), objectiveKey, amount, now);
-        bumpIfMatch(day.personal0(), day.progress0(), periodId, playerId.value(), objectiveKey, amount, now);
-        bumpIfMatch(day.personal1(), day.progress1(), periodId, playerId.value(), objectiveKey, amount, now);
+        synchronized (dayLock) {
+            DailyChallengeCore.PlayerDay day = dayFor(playerId);
+            DailyChallengeCore.PlayerDay next =
+                    applyObjective(day, periodId, playerId.value(), objectiveKey, amount, now);
+            if (next != day) {
+                dayCache.put(player.getUniqueId(), new CachedDay(periodId, next));
+            }
+        }
+    }
+
+    @Override
+    public void onObjective(PlayerId playerId, String objectiveKey, int amount) {
+        if (playerId == null || amount <= 0) {
+            return;
+        }
+        Player player = Bukkit.getPlayer(UUID.fromString(playerId.value()));
+        if (player == null) {
+            return;
+        }
+        onObjective(player, objectiveKey, amount);
     }
 
     public void onWalkMeters(Player player, double meters) {
@@ -108,6 +237,7 @@ public final class DailyChallengeService {
     }
 
     public ClaimBatchResult claim(PlayerId playerId, ClaimTarget target) {
+        flushPlayer(playerId.value());
         ensureFor(playerId);
         List<ClaimResult> results = new ArrayList<>();
         switch (target) {
@@ -122,10 +252,12 @@ public final class DailyChallengeService {
                 results.add(claimBonus(playerId));
             }
         }
+        dayCache.remove(UUID.fromString(playerId.value()));
         return new ClaimBatchResult(results);
     }
 
     public void smokeComplete(PlayerId playerId, ClaimTarget target) {
+        flushPlayer(playerId.value());
         ensureFor(playerId);
         String periodId = currentPeriodId();
         DailyChallengeCore.PlayerDay day = store.loadDay(periodId, playerId.value());
@@ -162,6 +294,7 @@ public final class DailyChallengeService {
                         now);
             }
         }
+        dayCache.remove(UUID.fromString(playerId.value()));
     }
 
     private ClaimResult claimOne(PlayerId playerId, String slot) {
@@ -177,7 +310,7 @@ public final class DailyChallengeService {
         }
         Instant now = Instant.now(clock);
         long coinMinor =
-                DailyChallengeCore.SLOT_SHARED.equals(slot) ? SHARED_COIN_MINOR : PERSONAL_COIN_MINOR;
+                DailyChallengeCore.SLOT_SHARED.equals(slot) ? sharedCoinMinor : personalCoinMinor;
         String claimKey = slot;
         String idem = "daily-" + periodId + "-" + playerId.value() + "-" + claimKey;
         CurrencyService.PostingResult coin =
@@ -242,18 +375,125 @@ public final class DailyChallengeService {
         return ClaimResult.ok(claimKey, 0L, false, true);
     }
 
-    private void bumpIfMatch(
+    private DailyChallengeCore.PlayerDay applyObjective(
+            DailyChallengeCore.PlayerDay day,
+            String periodId,
+            String playerId,
+            String objectiveKey,
+            int amount,
+            Instant now) {
+        DailyChallengeCore.PlayerDay next = day;
+        next =
+                bumpSlot(
+                        next,
+                        next.shared(),
+                        next.progressShared(),
+                        DailyChallengeCore.SLOT_SHARED,
+                        periodId,
+                        playerId,
+                        objectiveKey,
+                        amount,
+                        now);
+        next =
+                bumpSlot(
+                        next,
+                        next.personal0(),
+                        next.progress0(),
+                        DailyChallengeCore.SLOT_PERSONAL0,
+                        periodId,
+                        playerId,
+                        objectiveKey,
+                        amount,
+                        now);
+        next =
+                bumpSlot(
+                        next,
+                        next.personal1(),
+                        next.progress1(),
+                        DailyChallengeCore.SLOT_PERSONAL1,
+                        periodId,
+                        playerId,
+                        objectiveKey,
+                        amount,
+                        now);
+        return next;
+    }
+
+    private DailyChallengeCore.PlayerDay bumpSlot(
+            DailyChallengeCore.PlayerDay day,
             DailyChallengeCore.AssignmentRow assign,
             DailyChallengeCore.ProgressRow progress,
+            String slot,
             String periodId,
             String playerId,
             String objectiveKey,
             int amount,
             Instant now) {
         if (progress.completed() || !assign.objectiveKey().equals(objectiveKey)) {
-            return;
+            return day;
         }
-        store.addProgress(periodId, playerId, assign.slot(), amount, assign.targetN(), now);
+        int nextProgress = Math.min(assign.targetN(), progress.progress() + amount);
+        boolean completed = nextProgress >= assign.targetN();
+        pendingWrites.put(
+                new PendingKey(playerId, slot),
+                new PendingWrite(periodId, playerId, slot, nextProgress, assign.targetN()));
+        DailyChallengeCore.ProgressRow updated =
+                new DailyChallengeCore.ProgressRow(
+                        periodId,
+                        playerId,
+                        slot,
+                        nextProgress,
+                        completed ? now.toString() : null);
+        return withProgress(day, slot, updated);
+    }
+
+    private static DailyChallengeCore.PlayerDay withProgress(
+            DailyChallengeCore.PlayerDay day, String slot, DailyChallengeCore.ProgressRow progress) {
+        return switch (slot) {
+            case DailyChallengeCore.SLOT_SHARED ->
+                    new DailyChallengeCore.PlayerDay(
+                            day.periodId(),
+                            day.playerId(),
+                            day.shared(),
+                            day.personal0(),
+                            day.personal1(),
+                            progress,
+                            day.progress0(),
+                            day.progress1(),
+                            day.claimedShared(),
+                            day.claimedPersonal0(),
+                            day.claimedPersonal1(),
+                            day.claimedBonus());
+            case DailyChallengeCore.SLOT_PERSONAL0 ->
+                    new DailyChallengeCore.PlayerDay(
+                            day.periodId(),
+                            day.playerId(),
+                            day.shared(),
+                            day.personal0(),
+                            day.personal1(),
+                            day.progressShared(),
+                            progress,
+                            day.progress1(),
+                            day.claimedShared(),
+                            day.claimedPersonal0(),
+                            day.claimedPersonal1(),
+                            day.claimedBonus());
+            case DailyChallengeCore.SLOT_PERSONAL1 ->
+                    new DailyChallengeCore.PlayerDay(
+                            day.periodId(),
+                            day.playerId(),
+                            day.shared(),
+                            day.personal0(),
+                            day.personal1(),
+                            day.progressShared(),
+                            day.progress0(),
+                            progress,
+                            day.claimedShared(),
+                            day.claimedPersonal0(),
+                            day.claimedPersonal1(),
+                            day.claimedBonus());
+            default -> throw new IllegalArgumentException(slot);
+        };
     }
 
     private static boolean tracks(Player player) {

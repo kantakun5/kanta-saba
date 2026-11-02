@@ -21,8 +21,10 @@ import dev.fugu.contracts.state.ClaimStatus;
 import dev.fugu.contracts.state.EntitlementStatus;
 import dev.fugu.core.FuguCore;
 import dev.fugu.core.currency.CurrencyCore;
+import dev.fugu.core.operation.OperationCoordinator;
 import dev.fugu.paper.claim.ClaimEvidenceWriter;
 import dev.fugu.paper.claim.EntitlementItemPayload;
+import dev.fugu.paper.claim.MailboxCounts;
 import dev.fugu.paper.claim.MailboxPendingQueryRegistrar;
 import dev.fugu.paper.claim.PhaseAAutoVerifyListener;
 import dev.fugu.paper.claim.PlayerdataPaths;
@@ -59,6 +61,8 @@ import dev.fugu.api.economy.ItemHoldingsService;
 import dev.fugu.api.economy.ItemTradeLogService;
 import dev.fugu.api.economy.JobsDailyIncomeService;
 import dev.fugu.api.economy.PriceOracleService;
+import dev.fugu.api.reward.DailyChallengeProgressService;
+import dev.fugu.api.trader.TraderStateService;
 import dev.fugu.paper.economy.AnonymousAggregateServiceRegistrar;
 import dev.fugu.paper.economy.CashTopServiceRegistrar;
 import dev.fugu.paper.economy.ItemHoldingsServiceRegistrar;
@@ -71,12 +75,14 @@ import dev.fugu.paper.reward.AchievementRewardListener;
 import dev.fugu.paper.reward.AchievementRewardService;
 import dev.fugu.paper.reward.DailyChallengeCommand;
 import dev.fugu.paper.reward.DailyChallengeListener;
+import dev.fugu.paper.reward.DailyChallengeProgressServiceRegistrar;
 import dev.fugu.paper.reward.DailyChallengeService;
 import dev.fugu.paper.reward.LoginRewardCommand;
 import dev.fugu.paper.reward.LoginRewardGui;
 import dev.fugu.paper.reward.LoginRewardGuiListener;
 import dev.fugu.paper.reward.LoginRewardListener;
 import dev.fugu.paper.reward.LoginRewardService;
+import dev.fugu.paper.trader.TraderStateServiceRegistrar;
 import dev.fugu.paper.reward.OnlineBonusCommand;
 import dev.fugu.paper.reward.OnlineBonusGui;
 import dev.fugu.paper.reward.OnlineBonusGuiListener;
@@ -137,6 +143,7 @@ public final class FuguCorePlugin extends JavaPlugin {
     private DifficultyGui difficultyGui;
     private CoordsGui coordsGui;
     private MailboxClaimOrchestrator mailbox;
+    private MailboxCounts mailboxCounts;
     private FuguVaultEconomy registeredVaultEconomy;
     private CurrencyService registeredCurrencyService;
     private AnonymousAggregateService registeredAnonymousAggregates;
@@ -145,6 +152,8 @@ public final class FuguCorePlugin extends JavaPlugin {
     private ItemTradeLogService registeredItemTradeLog;
     private ItemHoldingsService registeredItemHoldings;
     private JobsDailyIncomeService registeredJobsDailyIncome;
+    private TraderStateService registeredTraderState;
+    private DailyChallengeProgressService registeredDailyProgress;
     private ControlPlaneService registeredControlPlane;
     private OperationService registeredOperationService;
     private MailboxPendingQuery registeredMailboxPendingQuery;
@@ -205,7 +214,19 @@ public final class FuguCorePlugin extends JavaPlugin {
             controlContext = adopted.adoptedContext();
             economyActive = desireActive && adopted.localState().name().equals("ACTIVE");
 
-            boolean companionRequired = getConfig().getBoolean("companion-required", false);
+            boolean companionRequiredConfigured =
+                    getConfig().getBoolean("companion-required", false);
+            boolean companionRequired = companionRequiredConfigured;
+            if (companionRequiredConfigured) {
+                // The client sends hello in PLAY, but this listener runs during CONFIGURE.
+                // Until configuration-phase hello is wired, enforcing true would kick every
+                // player, including Companion users. Fail open loudly instead.
+                getLogger()
+                        .severe(
+                                "companion-required=true is not supported yet: configuration-phase hello is not wired. "
+                                        + "Ignoring the requirement (fail-open) to avoid kicking everyone.");
+                companionRequired = false;
+            }
             long timeoutMillis = getConfig().getLong("companion-timeout-millis", 8_000L);
             String clientContractId = getConfig().getString("client-contract-id", "cc-s0-s3-v1");
             List<String> features = getConfig().getStringList("required-features");
@@ -270,24 +291,57 @@ public final class FuguCorePlugin extends JavaPlugin {
             ItemHoldingsServiceRegistrar.register(this, registeredItemHoldings);
             registeredJobsDailyIncome = core.jobsDailyIncome();
             JobsDailyIncomeServiceRegistrar.register(this, registeredJobsDailyIncome);
+            registeredTraderState = core.traderState();
+            TraderStateServiceRegistrar.register(this, registeredTraderState);
             registeredControlPlane = core.controlPlane();
             ControlPlaneServiceRegistrar.register(this, registeredControlPlane);
             registeredOperationService = core.operations();
             OperationServiceRegistrar.register(this, registeredOperationService);
-            registeredMailboxPendingQuery =
-                    playerId -> {
-                        if (mailbox == null || controlContext == null || playerId == null) {
-                            return 0;
-                        }
-                        try {
-                            return mailbox
-                                    .listAvailable(new PlayerId(playerId.toString()), controlContext)
-                                    .size();
-                        } catch (RuntimeException ex) {
-                            getLogger().log(Level.FINE, "mailbox pending count failed", ex);
-                            return 0;
-                        }
-                    };
+            mailboxCounts =
+                    new MailboxCounts(
+                            this,
+                            playerId -> {
+                                if (mailbox == null
+                                        || controlContext == null
+                                        || playerId == null) {
+                                    return MailboxCounts.UNKNOWN;
+                                }
+                                try {
+                                    return mailbox
+                                            .availableCount(
+                                                    new PlayerId(playerId.toString()),
+                                                    controlContext)
+                                            .orElse(MailboxCounts.UNKNOWN);
+                                } catch (RuntimeException ex) {
+                                    getLogger()
+                                            .log(
+                                                    Level.FINE,
+                                                    "mailbox pending count failed",
+                                                    ex);
+                                    return MailboxCounts.UNKNOWN;
+                                }
+                            });
+            mailboxCounts.start();
+            if (core.operations() instanceof OperationCoordinator coordinator) {
+                coordinator.addEntitlementListener(
+                        playerId -> {
+                            UUID id;
+                            try {
+                                id = UUID.fromString(playerId.value());
+                            } catch (IllegalArgumentException ex) {
+                                return;
+                            }
+                            Bukkit.getScheduler()
+                                    .runTask(
+                                            this,
+                                            () -> {
+                                                if (mailboxCounts != null) {
+                                                    mailboxCounts.invalidate(id);
+                                                }
+                                            });
+                        });
+            }
+            registeredMailboxPendingQuery = mailboxCounts::count;
             MailboxPendingQueryRegistrar.register(this, registeredMailboxPendingQuery);
 
             RewardDefinition commonTicket =
@@ -408,8 +462,9 @@ public final class FuguCorePlugin extends JavaPlugin {
                 for (Player online : getServer().getOnlinePlayers()) {
                     onlineBonusService.onJoin(online);
                 }
-                OnlineBonusGui onlineGui = new OnlineBonusGui(this, onlineBonusService);
-                OnlineBonusCommand onlineCmd = new OnlineBonusCommand(onlineBonusService, onlineGui);
+                OnlineBonusGui onlineGui = new OnlineBonusGui(this, onlineBonusService, currencyScale);
+                OnlineBonusCommand onlineCmd =
+                        new OnlineBonusCommand(onlineBonusService, onlineGui, currencyScale);
                 getServer()
                         .getPluginManager()
                         .registerEvents(new OnlineBonusGuiListener(onlineGui, onlineCmd), this);
@@ -445,6 +500,10 @@ public final class FuguCorePlugin extends JavaPlugin {
                                     0L,
                                     "item",
                                     GachaTicketRarity.UNCOMMON.entitlementPayloadJson(1));
+                    long dailySharedCoin =
+                            Math.max(0L, getConfig().getLong("daily-challenge-shared-coin-minor", 5_000L));
+                    long dailyPersonalCoin =
+                            Math.max(0L, getConfig().getLong("daily-challenge-personal-coin-minor", 3_000L));
                     dailyChallengeService =
                             new DailyChallengeService(
                                     core.dailyChallenge(),
@@ -454,12 +513,19 @@ public final class FuguCorePlugin extends JavaPlugin {
                                     dailyBonusUncommon,
                                     controlContext,
                                     currencyId,
+                                    dailySharedCoin,
+                                    dailyPersonalCoin,
                                     dailySecret,
                                     Clock.system(ZoneId.of("Asia/Tokyo")),
                                     getLogger());
                     dailyChallengeGui = new DailyChallengeGui(this, dailyChallengeService);
                     dailyChallengeCommand =
-                            new DailyChallengeCommand(dailyChallengeService, dailyChallengeGui);
+                            new DailyChallengeCommand(
+                                    dailyChallengeService, dailyChallengeGui, currencyScale);
+                    dailyChallengeService.startFlush(this);
+                    registeredDailyProgress = dailyChallengeService;
+                    DailyChallengeProgressServiceRegistrar.register(
+                            this, registeredDailyProgress);
                     var dailyCommand = getCommand("daily");
                     if (dailyCommand != null) {
                         dailyCommand.setExecutor(dailyChallengeCommand);
@@ -563,7 +629,8 @@ public final class FuguCorePlugin extends JavaPlugin {
                                 registeredCurrencyService,
                                 controlContext,
                                 currencyId,
-                                sidebarEnabled);
+                                sidebarEnabled,
+                                currencyScale);
                 if (registeredCurrencyService instanceof CurrencyCore currencyCore) {
                     currencyCore.addCommitListener(
                             playerId ->
@@ -745,10 +812,19 @@ public final class FuguCorePlugin extends JavaPlugin {
         ServerDayQueryRegistrar.unregister(this, registeredServerDayQuery);
         registeredServerDayQuery = null;
         serverDayService = null;
-        dailyChallengeService = null;
+        if (dailyChallengeService != null) {
+            DailyChallengeProgressServiceRegistrar.unregister(this, registeredDailyProgress);
+            registeredDailyProgress = null;
+            dailyChallengeService.stopFlush();
+            dailyChallengeService = null;
+        }
         achievementRewardService = null;
         MailboxPendingQueryRegistrar.unregister(this, registeredMailboxPendingQuery);
         registeredMailboxPendingQuery = null;
+        if (mailboxCounts != null) {
+            mailboxCounts.stop();
+            mailboxCounts = null;
+        }
         ControlPlaneServiceRegistrar.unregister(this, registeredControlPlane);
         registeredControlPlane = null;
         OperationServiceRegistrar.unregister(this, registeredOperationService);
@@ -757,6 +833,8 @@ public final class FuguCorePlugin extends JavaPlugin {
         registeredPriceOracle = null;
         JobsDailyIncomeServiceRegistrar.unregister(this, registeredJobsDailyIncome);
         registeredJobsDailyIncome = null;
+        TraderStateServiceRegistrar.unregister(this, registeredTraderState);
+        registeredTraderState = null;
         ItemHoldingsServiceRegistrar.unregister(this, registeredItemHoldings);
         registeredItemHoldings = null;
         ItemTradeLogServiceRegistrar.unregister(this, registeredItemTradeLog);
@@ -1441,6 +1519,9 @@ public final class FuguCorePlugin extends JavaPlugin {
                         + result.entitlementId().orElse("none")
                         + " key="
                         + key);
+        if (mailboxCounts != null) {
+            mailboxCounts.invalidate(player.getUniqueId());
+        }
     }
 
     private void listMailbox(Player player) {
@@ -1472,6 +1553,9 @@ public final class FuguCorePlugin extends JavaPlugin {
             if (claimOne(sender, player, true) == ClaimStep.EMPTY) {
                 sender.sendMessage("mailbox empty");
             }
+            if (mailboxCounts != null) {
+                mailboxCounts.invalidate(player.getUniqueId());
+            }
             return;
         }
         int claimed = 0;
@@ -1494,6 +1578,9 @@ public final class FuguCorePlugin extends JavaPlugin {
                             + claimed
                             + " 件受け取りました claimStatus=CLAIMED saveObserved=true"
                             + (left > 0 ? " remaining=" + left : ""));
+        }
+        if (mailboxCounts != null) {
+            mailboxCounts.invalidate(player.getUniqueId());
         }
     }
 
@@ -1575,8 +1662,17 @@ public final class FuguCorePlugin extends JavaPlugin {
                             + entry.entitlementType()
                             + " payload="
                             + entry.payloadJson());
+            ItemStack[] before = player.getInventory().getStorageContents();
+            for (int i = 0; i < before.length; i++) {
+                if (before[i] != null) {
+                    before[i] = before[i].clone();
+                }
+            }
             var leftover = player.getInventory().addItem(gift);
             if (!leftover.isEmpty()) {
+                // addItem may have added part of the stack. Roll the inventory back before
+                // quarantining, otherwise a later claim after making space grants it again.
+                player.getInventory().setStorageContents(before);
                 sender.sendMessage("claim aborted: inventory full");
                 core.delivery()
                         .completeClaim(

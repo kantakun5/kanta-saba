@@ -3,4 +3,6 @@ currency-scale: 2
 # Used when result item has no Price Oracle quote: emeraldCount * this
 emerald-fallback-minor: 100
 treasury-player-uuid: "00000000-0000-0000-0000-000000000001"
+# Shift+click sell amount in the fixed-trader sell tab.
+sell-shift-qty: 16
 enabled: true

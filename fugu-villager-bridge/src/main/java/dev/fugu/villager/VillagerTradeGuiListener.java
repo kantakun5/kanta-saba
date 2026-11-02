@@ -1,5 +1,7 @@
 package dev.fugu.villager;
 
+import org.bukkit.Bukkit;
+import org.bukkit.entity.AbstractVillager;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -28,6 +30,45 @@ public final class VillagerTradeGuiListener implements Listener {
             return;
         }
         ItemStack current = event.getCurrentItem();
+        var tab = plugin.tradeGui().readTab(current);
+        if (tab.isPresent()) {
+            var clicked = tab.get();
+            Bukkit.getScheduler()
+                    .runTask(
+                            plugin,
+                            () -> {
+                                var entity = Bukkit.getEntity(clicked.villagerId());
+                                if (entity instanceof AbstractVillager villager
+                                        && villager.isValid()) {
+                                    plugin.tradeGui().open(player, villager, clicked.tab());
+                                } else {
+                                    player.closeInventory();
+                                }
+                            });
+            return;
+        }
+        if (plugin.tradeGui().readDelivery(current).isPresent()) {
+            var villagerId = plugin.tradeGui().readVillagerId(current);
+            if (villagerId.isPresent()) {
+                plugin.traderDelivery().deliver(player, villagerId.get());
+            }
+            return;
+        }
+        var sell = plugin.tradeGui().readSell(current);
+        if (sell.isPresent()) {
+            if (!player.hasPermission("fugu.villager.sell") && !player.isOp()) {
+                player.sendMessage("permission fugu.villager.sell が必要");
+                return;
+            }
+            int amount =
+                    event.isShiftClick()
+                            ? Math.max(
+                                    1,
+                                    plugin.getConfig().getInt("sell-shift-qty", 16))
+                            : 1;
+            plugin.traderSell().sell(player, sell.get(), amount);
+            return;
+        }
         VillagerTradeGui.OptionalOffer offer = plugin.tradeGui().readOffer(current);
         if (!offer.isPresent()) {
             return;

@@ -31,17 +31,256 @@ public final class FuguVillagerCommand implements CommandExecutor, TabCompleter 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (args.length == 0) {
-            sender.sendMessage("/fuguvillager <status|prices|quote|spawn-smoke>");
+            sender.sendMessage(
+                    "/fuguvillager <status|prices|quote|traders|spawn|remove|restock|reload|models|rep|repadd|represet|spawn-smoke>");
             return true;
         }
         switch (args[0].toLowerCase(Locale.ROOT)) {
             case "status" -> status(sender);
             case "prices" -> prices(sender);
             case "quote" -> quote(sender, args);
+            case "traders" -> traders(sender);
+            case "spawn" -> spawn(sender, args);
+            case "remove" -> remove(sender);
+            case "restock" -> restock(sender);
+            case "reload" -> reload(sender);
+            case "models" -> models(sender);
+            case "rep" -> rep(sender, args);
+            case "repadd" -> repAdd(sender, args);
+            case "represet" -> repReset(sender, args);
             case "spawn-smoke" -> spawnSmoke(sender);
-            default -> sender.sendMessage("/fuguvillager <status|prices|quote|spawn-smoke>");
+            default -> sender.sendMessage(
+                    "/fuguvillager <status|prices|quote|traders|spawn|remove|restock|reload|models|rep|repadd|represet|spawn-smoke>");
         }
         return true;
+    }
+
+    private void repReset(CommandSender sender, String[] args) {
+        if (!admin(sender)) {
+            return;
+        }
+        if (args.length < 3) {
+            sender.sendMessage("使い方: /fuguvillager represet <player> <traderId>");
+            return;
+        }
+        Player target = org.bukkit.Bukkit.getPlayer(args[1]);
+        if (target == null) {
+            sender.sendMessage("プレイヤーがいません: " + args[1]);
+            return;
+        }
+        TraderDefinition def = plugin.traders().get(args[2]).orElse(null);
+        if (def == null) {
+            sender.sendMessage("トレーダーがありません: " + args[2]);
+            return;
+        }
+        plugin.traders().reset(target, def.id());
+        sender.sendMessage(
+                "なじみ度・納品・購入回数をリセットしました "
+                        + target.getName()
+                        + " / "
+                        + def.id());
+    }
+
+    private void repAdd(CommandSender sender, String[] args) {
+        if (!admin(sender)) {
+            return;
+        }
+        if (args.length < 4) {
+            sender.sendMessage("使い方: /fuguvillager repadd <player> <traderId> <points>");
+            return;
+        }
+        Player target = org.bukkit.Bukkit.getPlayer(args[1]);
+        if (target == null) {
+            sender.sendMessage("プレイヤーがいません: " + args[1]);
+            return;
+        }
+        TraderDefinition def = plugin.traders().get(args[2]).orElse(null);
+        if (def == null) {
+            sender.sendMessage("トレーダーがありません: " + args[2]);
+            return;
+        }
+        int points;
+        try {
+            points = Integer.parseInt(args[3]);
+        } catch (NumberFormatException ex) {
+            sender.sendMessage("ポイントが不正です: " + args[3]);
+            return;
+        }
+        int now = plugin.traders().addReputation(target, def.id(), points);
+        sender.sendMessage(
+                "なじみ度を追加しました "
+                        + target.getName()
+                        + " / "
+                        + def.id()
+                        + " / "
+                        + now);
+    }
+
+    private void rep(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("プレイヤー専用");
+            return;
+        }
+        if (args.length >= 2) {
+            TraderDefinition def = plugin.traders().get(args[1]).orElse(null);
+            if (def == null) {
+                player.sendMessage("トレーダーがありません: " + args[1]);
+                return;
+            }
+            player.sendMessage(repLine(player, def));
+            return;
+        }
+        if (plugin.traders().all().isEmpty()) {
+            player.sendMessage("固有トレーダーが読み込まれていません");
+            return;
+        }
+        for (TraderDefinition def : plugin.traders().all()) {
+            player.sendMessage(repLine(player, def));
+        }
+    }
+
+    private String repLine(Player player, TraderDefinition def) {
+        int tier = plugin.traders().tier(player, def.id());
+        int rep = plugin.traders().reputation(player, def.id());
+        int next = plugin.traders().progression().nextTierPoints(tier);
+        int limit = plugin.traders().purchaseLimit(tier);
+        String delivery =
+                plugin.traders()
+                        .deliveryFor(player, def)
+                        .map(offer -> offer.completed() ? "納品済み" : "納品未")
+                        .orElse("納品なし");
+        return def.id()
+                + " / "
+                + def.displayName()
+                + " / なじみ度 "
+                + rep
+                + (next > 0 ? "/" + next : " (MAX)")
+                + "（"
+                + plugin.traders().progression().tierName(tier)
+                + "） 割引 "
+                + plugin.traders().progression().formatDiscount(tier)
+                + " / 本日上限 "
+                + limit
+                + " / "
+                + delivery;
+    }
+
+    private void models(CommandSender sender) {
+        if (!admin(sender)) {
+            return;
+        }
+        sender.sendMessage(
+                "BetterModel available="
+                        + plugin.betterModel().available()
+                        + " keys="
+                        + plugin.betterModel().keys());
+    }
+
+    private void traders(CommandSender sender) {
+        if (plugin.traders().all().isEmpty()) {
+            sender.sendMessage("固有トレーダーが読み込まれていません");
+            return;
+        }
+        sender.sendMessage("固有トレーダー " + plugin.traders().all().size() + "人");
+        for (TraderDefinition def : plugin.traders().all()) {
+            sender.sendMessage(
+                    "  "
+                            + def.id()
+                            + " / "
+                            + def.displayName()
+                            + " / "
+                            + def.items().size()
+                            + "品 / ×"
+                            + def.priceMultiplier());
+        }
+    }
+
+    private void spawn(CommandSender sender, String[] args) {
+        if (!admin(sender)) {
+            return;
+        }
+        if (args.length < 2) {
+            sender.sendMessage("使い方: /fuguvillager spawn <id> [world] <x> <y> <z>");
+            return;
+        }
+        String id = args[1];
+        try {
+            if (args.length == 2) {
+                if (!(sender instanceof Player player)) {
+                    sender.sendMessage("座標を指定してください");
+                    return;
+                }
+                Villager villager = plugin.traderSpawn().spawn(player, id);
+                sender.sendMessage(
+                        "スポーンしました " + id + " uuid=" + villager.getUniqueId());
+                return;
+            }
+            if (args.length == 5 && sender instanceof Player player) {
+                Location location = coordinates(player.getWorld(), args, 2);
+                Villager villager = plugin.traderSpawn().spawnAt(location, id);
+                sender.sendMessage(
+                        "スポーンしました " + id + " uuid=" + villager.getUniqueId());
+                return;
+            }
+            if (args.length == 6) {
+                var world = org.bukkit.Bukkit.getWorld(args[2]);
+                if (world == null) {
+                    sender.sendMessage("ワールドがありません: " + args[2]);
+                    return;
+                }
+                Location location = coordinates(world, args, 3);
+                Villager villager = plugin.traderSpawn().spawnAt(location, id);
+                sender.sendMessage(
+                        "スポーンしました " + id + " uuid=" + villager.getUniqueId());
+                return;
+            }
+            sender.sendMessage("使い方: /fuguvillager spawn <id> [world] <x> <y> <z>");
+        } catch (IllegalArgumentException ex) {
+            sender.sendMessage("スポーンできません: " + ex.getMessage());
+        }
+    }
+
+    private static Location coordinates(org.bukkit.World world, String[] args, int start) {
+        double x = Double.parseDouble(args[start]);
+        double y = Double.parseDouble(args[start + 1]);
+        double z = Double.parseDouble(args[start + 2]);
+        return new Location(world, x, y, z);
+    }
+
+    private void remove(CommandSender sender) {
+        if (!admin(sender)) {
+            return;
+        }
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("プレイヤー専用");
+            return;
+        }
+        plugin.traderSpawn().removeLookedAt(player);
+    }
+
+    private void restock(CommandSender sender) {
+        if (!admin(sender)) {
+            return;
+        }
+        int changed = plugin.traderRestock().restockAll(true);
+        sender.sendMessage("固有トレーダーの在庫をリセットしました: " + changed + "人");
+    }
+
+    private void reload(CommandSender sender) {
+        if (!admin(sender)) {
+            return;
+        }
+        plugin.traders().reload();
+        plugin.traderSpawn().rebuildAll();
+        sender.sendMessage("traders.yml を再読込しました: " + plugin.traders().all().size() + "人");
+    }
+
+    private boolean admin(CommandSender sender) {
+        if (sender.hasPermission("fugu.villager.admin") || sender.isOp()) {
+            return true;
+        }
+        sender.sendMessage("permission fugu.villager.admin が必要");
+        return false;
     }
 
     private void status(CommandSender sender) {
@@ -236,13 +475,63 @@ public final class FuguVillagerCommand implements CommandExecutor, TabCompleter 
     public List<String> onTabComplete(
             CommandSender sender, Command command, String alias, String[] args) {
         if (args.length == 1) {
-            return List.of("status", "prices", "quote", "spawn-smoke").stream()
+            return List.of(
+                            "status",
+                            "prices",
+                            "quote",
+                            "traders",
+                            "spawn",
+                            "remove",
+                            "restock",
+                            "reload",
+                            "models",
+                            "rep",
+                            "repadd",
+                            "represet",
+                            "spawn-smoke")
+                    .stream()
                     .filter(s -> s.startsWith(args[0].toLowerCase(Locale.ROOT)))
                     .toList();
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("quote")) {
             return List.of("minecraft:diamond", "minecraft:iron_ingot").stream()
                     .filter(s -> s.startsWith(args[1].toLowerCase(Locale.ROOT)))
+                    .toList();
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("spawn")) {
+            return plugin.traders().all().stream()
+                    .map(TraderDefinition::id)
+                    .filter(s -> s.startsWith(args[1].toLowerCase(Locale.ROOT)))
+                    .toList();
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("rep")) {
+            return plugin.traders().all().stream()
+                    .map(TraderDefinition::id)
+                    .filter(s -> s.startsWith(args[1].toLowerCase(Locale.ROOT)))
+                    .toList();
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("repadd")) {
+            return org.bukkit.Bukkit.getOnlinePlayers().stream()
+                    .map(org.bukkit.entity.Player::getName)
+                    .filter(s -> s.toLowerCase(Locale.ROOT).startsWith(args[1].toLowerCase(Locale.ROOT)))
+                    .toList();
+        }
+        if (args.length == 3 && args[0].equalsIgnoreCase("repadd")) {
+            return plugin.traders().all().stream()
+                    .map(TraderDefinition::id)
+                    .filter(s -> s.startsWith(args[2].toLowerCase(Locale.ROOT)))
+                    .toList();
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("represet")) {
+            return org.bukkit.Bukkit.getOnlinePlayers().stream()
+                    .map(org.bukkit.entity.Player::getName)
+                    .filter(s -> s.toLowerCase(Locale.ROOT).startsWith(args[1].toLowerCase(Locale.ROOT)))
+                    .toList();
+        }
+        if (args.length == 3 && args[0].equalsIgnoreCase("represet")) {
+            return plugin.traders().all().stream()
+                    .map(TraderDefinition::id)
+                    .filter(s -> s.startsWith(args[2].toLowerCase(Locale.ROOT)))
                     .toList();
         }
         return List.of();

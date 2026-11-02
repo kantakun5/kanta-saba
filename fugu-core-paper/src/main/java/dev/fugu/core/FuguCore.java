@@ -24,6 +24,7 @@ import dev.fugu.core.economy.ItemTradeLogCore;
 import dev.fugu.core.economy.JobsDailyIncomeCore;
 import dev.fugu.core.economy.PriceOracleCore;
 import dev.fugu.core.db.SingleWriterSqliteEngine;
+import dev.fugu.core.trader.TraderStateCore;
 import dev.fugu.core.delivery.DeliveryCore;
 import dev.fugu.core.entitlement.EntitlementCore;
 import dev.fugu.core.migration.MigrationRunner;
@@ -56,6 +57,7 @@ public final class FuguCore implements AutoCloseable {
     private final OnlineBonusCore onlineBonus;
     private final DailyChallengeCore dailyChallenge;
     private final ServerDayCore serverDay;
+    private final TraderStateCore traderState;
     private final ControlPlaneService controlPlaneView;
 
     private FuguCore(SingleWriterSqliteEngine engine) {
@@ -81,6 +83,7 @@ public final class FuguCore implements AutoCloseable {
         this.onlineBonus = new OnlineBonusCore(engine);
         this.dailyChallenge = new DailyChallengeCore(engine);
         this.serverDay = new ServerDayCore(engine);
+        this.traderState = new TraderStateCore(engine);
         this.currencyCore.ensureFixtureCurrencyAndAccounts();
         this.priceOracleCore.ensureSeedCatalog();
         this.itemHoldingsCore.warmTrackedIds();
@@ -188,6 +191,10 @@ public final class FuguCore implements AutoCloseable {
 
     public ServerDayCore serverDay() {
         return serverDay;
+    }
+
+    public TraderStateCore traderState() {
+        return traderState;
     }
 
     @Override

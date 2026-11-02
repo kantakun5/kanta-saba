@@ -11,6 +11,7 @@ import dev.fugu.contracts.ids.OperationId;
 import dev.fugu.contracts.ids.PlayerId;
 import dev.fugu.contracts.money.Money;
 import dev.fugu.contracts.state.CoreLocalState;
+import dev.fugu.contracts.trade.SettlementGuard;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -230,7 +231,6 @@ public final class ShopPurchaseService {
             String idem,
             boolean shopSellsItem) {
         boolean handed = false;
-        OperationId holdId = null;
         try {
             boolean netHeld = price - tax > 0;
             if (!actor.isOnline()) {
@@ -253,44 +253,48 @@ public final class ShopPurchaseService {
                 }
                 return;
             }
-            if (netHeld) {
-                holdId = result.operationId().get();
-            }
-            if (!reserveItem(actor, shop, shopSellsItem)) {
+            OperationId holdId = netHeld ? result.operationId().get() : null;
+
+            SettlementGuard guard = new SettlementGuard();
+            Reserved reserved = reserveItem(actor, shop, shopSellsItem);
+            if (reserved == null) {
                 if (holdId != null) {
                     release(currency, ctx, holdId, payer);
                 }
                 return;
             }
+            guard.reserved();
             handed = true;
-            OperationId held = holdId;
-            String keyBase = "s6f-tax-" + (held != null ? held.value() : idem);
-            long treasuryShare = ShopTax.Shares.of(tax, treasurySharePercent).treasuryMinor();
-            ShopTax.route(
-                            tax,
-                            treasurySharePercent,
-                            minor -> payTreasury(currency, ctx, payer, keyBase + "-treasury", minor),
-                            (step, minor) -> sink(currency, ctx, payer, minor, keyBase + "-" + step),
-                            ShopTax.FallbackMark.memory())
-                    .thenApply(routed -> logTreasury(routed, treasuryShare, shop.shopId()))
-                    .whenComplete(
-                            (routed, err) ->
-                                    Bukkit.getScheduler()
-                                            .runTask(
-                                                    plugin,
-                                                    () ->
-                                                            afterTax(
-                                                                    actor,
-                                                                    shop,
-                                                                    currency,
-                                                                    ctx,
-                                                                    payer,
-                                                                    price,
-                                                                    tax,
-                                                                    held,
-                                                                    shopSellsItem,
-                                                                    routed,
-                                                                    err)));
+            if (holdId == null) {
+                guard.captured();
+                deliverAndTax(
+                        actor,
+                        shop,
+                        currency,
+                        ctx,
+                        payer,
+                        price,
+                        tax,
+                        shopSellsItem,
+                        reserved,
+                        idem,
+                        null,
+                        guard);
+                return;
+            }
+            capture(
+                    currency,
+                    ctx,
+                    holdId,
+                    actor,
+                    shop,
+                    payer,
+                    price,
+                    tax,
+                    shopSellsItem,
+                    reserved,
+                    idem,
+                    guard);
         } finally {
             if (!handed) {
                 inFlight.remove(actor.getUniqueId());
@@ -298,132 +302,36 @@ public final class ShopPurchaseService {
         }
     }
 
-    private void afterTax(
-            Player actor,
-            ShopRecord shop,
-            CurrencyService currency,
-            ControlContext ctx,
-            UUID payer,
-            long price,
-            long tax,
-            OperationId holdId,
-            boolean shopSellsItem,
-            ShopTax.RouteResult routed,
-            Throwable err) {
-        boolean capturing = false;
-        try {
-            boolean taxOk = err == null && routed != null && routed.ok();
-            if (!taxOk) {
-                undoItem(actor, shop, shopSellsItem);
-                if (holdId != null) {
-                    release(currency, ctx, holdId, payer);
-                }
-                if (actor.isOnline()) {
-                    actor.sendMessage(shopSellsItem ? "決済エラー（hold）" : "売却に失敗しました");
-                }
-                return;
-            }
-            if (holdId == null) {
-                finish(actor, shop, shopSellsItem, price, tax);
-                return;
-            }
-            capturing = true;
-            capture(currency, ctx, holdId, actor, shop, shopSellsItem, price, tax);
-        } finally {
-            if (!capturing) {
-                inFlight.remove(actor.getUniqueId());
-            }
-        }
-    }
-
-    private boolean reserveItem(Player actor, ShopRecord shop, boolean shopSellsItem) {
+    private Reserved reserveItem(Player actor, ShopRecord shop, boolean shopSellsItem) {
         ItemStack template = shop.template();
+        ItemStack one = template.clone();
+        one.setAmount(1);
         if (shopSellsItem) {
             Inventory inv = ChestStock.inventoryOf(resolveChest(shop));
             int removed = ChestStock.removeSimilar(inv, template, 1);
             if (removed < 1) {
-                actor.sendMessage("在庫が足りませんでした（返金）");
-                return false;
+                actor.sendMessage("在庫が足りませんでした");
+                return null;
             }
-            ItemStack give = template.clone();
-            give.setAmount(1);
-            Map<Integer, ItemStack> leftover = actor.getInventory().addItem(give);
-            if (!leftover.isEmpty()) {
-                for (ItemStack stack : leftover.values()) {
-                    inv.addItem(stack);
-                }
-                actor.sendMessage("インベントリがいっぱいです（返金）");
-                return false;
+            if (ChestStock.freeSpaceFor(actor.getInventory(), one) < 1) {
+                ChestStock.addOne(inv, one);
+                actor.sendMessage("インベントリがいっぱいです");
+                return null;
             }
-            return true;
+            return new Reserved(one, true);
         }
         int taken = ChestStock.removeSimilar(actor.getInventory(), template, 1);
         if (taken < 1) {
-            actor.sendMessage("アイテムが足りませんでした（取引取消）");
-            return false;
+            actor.sendMessage("アイテムが足りませんでした");
+            return null;
         }
         Inventory chestInv = ChestStock.inventoryOf(resolveChest(shop));
-        if (!ChestStock.addOne(chestInv, template)) {
-            ItemStack give = template.clone();
-            give.setAmount(1);
-            Map<Integer, ItemStack> left = actor.getInventory().addItem(give);
-            if (!left.isEmpty()) {
-                for (ItemStack stack : left.values()) {
-                    actor.getWorld().dropItemNaturally(actor.getLocation(), stack);
-                }
-            }
-            actor.sendMessage("店のチェストに入りませんでした（取引取消）");
-            return false;
+        if (!ChestStock.canAddOne(chestInv, template)) {
+            returnToActor(actor, one);
+            actor.sendMessage("店のチェストに入りませんでした");
+            return null;
         }
-        return true;
-    }
-
-    private void undoItem(Player actor, ShopRecord shop, boolean shopSellsItem) {
-        ItemStack template = shop.template();
-        if (shopSellsItem) {
-            if (!actor.isOnline()) {
-                plugin.getLogger()
-                        .warning("sign-shop tax failure; buyer offline shop=" + shop.shopId());
-                return;
-            }
-            int taken = ChestStock.removeSimilar(actor.getInventory(), template, 1);
-            if (taken < 1) {
-                plugin.getLogger()
-                        .warning("sign-shop could not take item back after tax failure shop=" + shop.shopId());
-                return;
-            }
-            Inventory chest = ChestStock.inventoryOf(resolveChest(shop));
-            if (!ChestStock.addOne(chest, template)) {
-                ItemStack give = template.clone();
-                give.setAmount(1);
-                actor.getWorld().dropItemNaturally(actor.getLocation(), give);
-            }
-            return;
-        }
-        Inventory chest = ChestStock.inventoryOf(resolveChest(shop));
-        int taken = ChestStock.removeSimilar(chest, template, 1);
-        if (taken < 1) {
-            plugin.getLogger()
-                    .warning("sign-shop could not return item from chest after tax failure shop=" + shop.shopId());
-            return;
-        }
-        if (!actor.isOnline()) {
-            ItemStack give = template.clone();
-            give.setAmount(1);
-            Block block = resolveChest(shop);
-            if (block != null) {
-                block.getWorld().dropItemNaturally(block.getLocation(), give);
-            }
-            return;
-        }
-        ItemStack give = template.clone();
-        give.setAmount(1);
-        Map<Integer, ItemStack> left = actor.getInventory().addItem(give);
-        if (!left.isEmpty()) {
-            for (ItemStack stack : left.values()) {
-                actor.getWorld().dropItemNaturally(actor.getLocation(), stack);
-            }
-        }
+        return new Reserved(one, false);
     }
 
     private void capture(
@@ -432,9 +340,13 @@ public final class ShopPurchaseService {
             OperationId holdId,
             Player actor,
             ShopRecord shop,
-            boolean shopSellsItem,
+            UUID payer,
             long price,
-            long tax) {
+            long tax,
+            boolean shopSellsItem,
+            Reserved reserved,
+            String idem,
+            SettlementGuard guard) {
         String capKey = "s6f-cap-" + holdId.value();
         currency
                 .captureHoldAsync(new CurrencyService.CaptureRequest(new IdempotencyKey(capKey), holdId, ctx))
@@ -444,30 +356,183 @@ public final class ShopPurchaseService {
                                         .runTask(
                                                 plugin,
                                                 () -> {
+                                                    boolean captureOk =
+                                                            capErr == null
+                                                                    && cap != null
+                                                                    && cap.errorCode() == FuguErrorCode.OK;
+                                                    if (!captureOk) {
+                                                        plugin.getLogger()
+                                                                .warning(
+                                                                        "capture failed hold="
+                                                                                + holdId
+                                                                                + " err="
+                                                                                + (capErr != null ? capErr : cap));
+                                                        guard.compensated();
+                                                        returnReserved(actor, shop, reserved);
+                                                        release(currency, ctx, holdId, payer);
+                                                        if (actor.isOnline()) {
+                                                            actor.sendMessage(
+                                                                    "決済に失敗しました。アイテムと代金は戻しました");
+                                                        }
+                                                        inFlight.remove(actor.getUniqueId());
+                                                        return;
+                                                    }
                                                     try {
-                                                        boolean captureOk =
-                                                                capErr == null
-                                                                        && cap != null
-                                                                        && cap.errorCode() == FuguErrorCode.OK;
-                                                        if (!captureOk) {
+                                                        guard.captured();
+                                                        deliverAndTax(
+                                                                actor,
+                                                                shop,
+                                                                currency,
+                                                                ctx,
+                                                                payer,
+                                                                price,
+                                                                tax,
+                                                                shopSellsItem,
+                                                                reserved,
+                                                                idem,
+                                                                holdId,
+                                                                guard);
+                                                    } catch (RuntimeException ex) {
+                                                        plugin.getLogger()
+                                                                .log(
+                                                                        Level.SEVERE,
+                                                                        "sign-shop settlement failed after capture",
+                                                                        ex);
+                                                        if (guard.stage()
+                                                                != SettlementGuard.Stage.DELIVERED) {
+                                                            guard.compensated();
+                                                            returnReserved(actor, shop, reserved);
+                                                        }
+                                                        inFlight.remove(actor.getUniqueId());
+                                                    }
+                                                }));
+    }
+
+    private void deliverAndTax(
+            Player actor,
+            ShopRecord shop,
+            CurrencyService currency,
+            ControlContext ctx,
+            UUID payer,
+            long price,
+            long tax,
+            boolean shopSellsItem,
+            Reserved reserved,
+            String idem,
+            OperationId holdId,
+            SettlementGuard guard) {
+        if (!deliverReserved(actor, shop, reserved)) {
+            plugin.getLogger()
+                    .severe(
+                            "sign-shop could not deliver reserved item shop="
+                                    + shop.shopId()
+                                    + " actor="
+                                    + actor.getUniqueId());
+        }
+        guard.delivered();
+        String keyBase = "s6f-tax-" + (holdId != null ? holdId.value() : idem);
+        long treasuryShare = ShopTax.Shares.of(tax, treasurySharePercent).treasuryMinor();
+        ShopTax.route(
+                        tax,
+                        treasurySharePercent,
+                        minor -> payTreasury(currency, ctx, payer, keyBase + "-treasury", minor),
+                        (step, minor) -> sink(currency, ctx, payer, minor, keyBase + "-" + step),
+                        ShopTax.FallbackMark.memory())
+                .thenApply(routed -> logTreasury(routed, treasuryShare, shop.shopId()))
+                .whenComplete(
+                        (routed, err) ->
+                                Bukkit.getScheduler()
+                                        .runTask(
+                                                plugin,
+                                                () -> {
+                                                    try {
+                                                        if (err != null
+                                                                || routed == null
+                                                                || !routed.ok()) {
                                                             plugin.getLogger()
                                                                     .warning(
-                                                                            "capture failed hold="
-                                                                                    + holdId
+                                                                            "sign-shop tax route failed after settlement shop="
+                                                                                    + shop.shopId()
                                                                                     + " err="
-                                                                                    + (capErr != null ? capErr : cap));
-                                                            if (actor.isOnline()) {
-                                                                actor.sendMessage(
-                                                                        "確定に失敗しました。運営に連絡 hold="
-                                                                                + holdId.value());
-                                                            }
-                                                            return;
+                                                                                    + (err != null
+                                                                                            ? err
+                                                                                            : routed));
                                                         }
-                                                        finish(actor, shop, shopSellsItem, price, tax);
+                                                        finish(
+                                                                actor,
+                                                                shop,
+                                                                shopSellsItem,
+                                                                price,
+                                                                tax);
                                                     } finally {
                                                         inFlight.remove(actor.getUniqueId());
                                                     }
                                                 }));
+    }
+
+    private boolean deliverReserved(Player actor, ShopRecord shop, Reserved reserved) {
+        ItemStack one = reserved.item().clone();
+        one.setAmount(1);
+        if (reserved.fromChest()) {
+            if (!actor.isOnline()) {
+                return dropAtChest(shop, one);
+            }
+            Map<Integer, ItemStack> leftover = actor.getInventory().addItem(one);
+            if (leftover.isEmpty()) {
+                return true;
+            }
+            leftover.values()
+                    .forEach(stack -> actor.getWorld().dropItemNaturally(actor.getLocation(), stack));
+            actor.sendMessage("インベントリがいっぱいのため、はみ出した分を足元に落としました");
+            return true;
+        }
+        Inventory chest = ChestStock.inventoryOf(resolveChest(shop));
+        if (ChestStock.addOne(chest, one)) {
+            return true;
+        }
+        // The shop bought the item and the player was already paid. Never return the item to the
+        // seller here, or the same item would be both paid for and kept.
+        if (dropAtChest(shop, one)) {
+            if (actor.isOnline()) {
+                actor.sendMessage("店のチェストが満杯のため、店の前に落としました");
+            }
+            return true;
+        }
+        return false;
+    }
+
+    private void returnReserved(Player actor, ShopRecord shop, Reserved reserved) {
+        ItemStack one = reserved.item().clone();
+        one.setAmount(1);
+        if (reserved.fromChest()) {
+            Inventory chest = ChestStock.inventoryOf(resolveChest(shop));
+            if (!ChestStock.addOne(chest, one)) {
+                dropAtChest(shop, one);
+            }
+            return;
+        }
+        if (actor.isOnline()) {
+            returnToActor(actor, one);
+            return;
+        }
+        dropAtChest(shop, one);
+    }
+
+    private void returnToActor(Player actor, ItemStack one) {
+        Map<Integer, ItemStack> leftover = actor.getInventory().addItem(one.clone());
+        if (!leftover.isEmpty()) {
+            leftover.values()
+                    .forEach(stack -> actor.getWorld().dropItemNaturally(actor.getLocation(), stack));
+        }
+    }
+
+    private boolean dropAtChest(ShopRecord shop, ItemStack one) {
+        Block block = resolveChest(shop);
+        if (block == null) {
+            return false;
+        }
+        block.getWorld().dropItemNaturally(block.getLocation().add(0.5, 1.0, 0.5), one.clone());
+        return true;
     }
 
     private void finish(Player actor, ShopRecord shop, boolean shopSellsItem, long price, long tax) {
@@ -654,6 +719,8 @@ public final class ShopPurchaseService {
         }
         ShopVisuals.paintSign(loc.getBlock(), shop, signShop.pricing());
     }
+
+    private record Reserved(ItemStack item, boolean fromChest) {}
 
     private static boolean okHold(CurrencyService.PostingResult result) {
         return result != null
