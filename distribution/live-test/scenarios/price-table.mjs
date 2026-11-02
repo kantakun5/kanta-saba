@@ -2,7 +2,7 @@
 //
 // 1. /fuguprice reset-to-table --all, then stored netherite_scrap base is 2500.
 // 2. /shop sell of 1 netherite scrap pays 2000.00 (80% of 2500).
-// 3. A stick has no table price and is refused. The balance does not move.
+// 3. A barrier has no table price and is refused. The balance does not move.
 // 4. A trident with Impaling I pays the oracle sell plus round(45 * sqrt(1)) = 45.
 // 5. A miner minion linked to a chest sells 1 coal, and item_trade_log records channel minion.
 //
@@ -415,18 +415,18 @@ export async function run(ctx) {
     );
 
     await ctx.step(
-      "refuse unpriced stick",
+      "refuse unpriced barrier",
       async () => {
         await clearHotbar();
-        await rcon(`give ${BOT} minecraft:stick 1`);
-        await waitItem("stick");
+        await rcon(`give ${BOT} minecraft:barrier 1`);
+        await waitItem("barrier");
         const before = balanceOf(uuid());
         const beforeId = maxTradeId();
         const window = await openShop();
         await ctx.sleep(600);
         const start = Number.isFinite(window.inventoryStart) ? window.inventoryStart : 54;
-        const slot = findSlot(window, "stick", start);
-        if (slot < 0) throw new Error(`stick not in sell window [${slotNames(window, start, start + 36)}]`);
+        const slot = findSlot(window, "barrier", start);
+        if (slot < 0) throw new Error(`barrier not in sell window [${slotNames(window, start, start + 36)}]`);
         const heard = ctx.bots.waitMessage(bot, (line) => strip(line).includes("値段が決まっていない") || strip(line).includes("売却:"), 20_000);
         await click(slot);
         const line = strip(await heard);
@@ -435,9 +435,9 @@ export async function run(ctx) {
         await ctx.sleep(800);
         const after = balanceOf(uuid());
         if (after !== before) throw new Error(`balance moved ${after - before}`);
-        if (countItem(bot, "stick") < 1) throw new Error("stick was consumed");
-        const rows = query("SELECT id FROM item_trade_log WHERE id > ? AND target_id = 'minecraft:stick'", [beforeId]);
-        if (rows.length) throw new Error("unpriced stick was logged");
+        if (countItem(bot, "barrier") < 1) throw new Error("barrier was consumed");
+        const rows = query("SELECT id FROM item_trade_log WHERE id > ? AND target_id = 'minecraft:barrier'", [beforeId]);
+        if (rows.length) throw new Error("unpriced barrier was logged");
         return line;
       },
       60_000
@@ -469,6 +469,9 @@ export async function run(ctx) {
         );
         await rcon(`setblock ${chest.x} ${chest.y} ${chest.z} minecraft:chest`);
         await ctx.sleep(500);
+        // Make repeated runs idempotent: old minions/links must not leak in.
+        await rcon(`axminions reset ${BOT}`);
+        await ctx.sleep(300);
         const gave = await rcon(`axminions give ${BOT} miner 1`);
         ctx.note(gave.slice(0, 180));
         if (/disabled|拒否|unknown|不明/i.test(gave)) throw new Error(gave);
@@ -501,7 +504,10 @@ export async function run(ctx) {
         const linkSlot = 11;
         const linkHeard = ctx.bots.waitMessage(
           bot,
-          (line) => strip(line).includes("接続を開始しました") || strip(line).includes("接続"),
+          (line) => {
+            const text = strip(line);
+            return text.includes("接続を開始しました") || text.includes("接続") || text.includes("解除");
+          },
           12_000
         );
         await click(linkSlot);
@@ -509,7 +515,10 @@ export async function run(ctx) {
         if (started.includes("解除しました")) {
           const again = ctx.bots.waitMessage(
             bot,
-            (line) => strip(line).includes("接続を開始しました") || strip(line).includes("接続"),
+            (line) => {
+              const text = strip(line);
+              return text.includes("接続を開始しました") || text.includes("接続") || text.includes("解除");
+            },
             12_000
           );
           await click(linkSlot);
@@ -539,6 +548,7 @@ export async function run(ctx) {
         bot.chat("/minionsell status");
         const statusLine = strip(await shown);
         if (!statusLine.includes("上限なし")) throw new Error(statusLine);
+        const minionBefore = balanceOf(uuid());
         const beforeId = maxTradeId();
         const runReply = await rcon("minionsell run");
         ctx.note(runReply.slice(0, 200));
@@ -560,7 +570,9 @@ export async function run(ctx) {
           throw new Error(`minion row ${JSON.stringify(row)}`);
         }
         if (Number(row.amount_minor) !== 160) throw new Error(`minion amount ${row.amount_minor} want 160`);
-        return `minion coal 1.60; ${statusLine}`;
+        // The real payout must land in the owner's balance, not only in item_trade_log.
+        await untilBalance(uuid(), minionBefore, 160);
+        return `minion coal 1.60; balance +160; ${statusLine}`;
       },
       150_000
     );

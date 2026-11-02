@@ -6,6 +6,7 @@ import dev.fugu.contracts.codec.CanonicalJson;
 import dev.fugu.contracts.error.FuguErrorCode;
 import dev.fugu.contracts.ids.EntitlementId;
 import dev.fugu.contracts.ids.OperationId;
+import dev.fugu.contracts.ids.PlayerId;
 import dev.fugu.contracts.state.OperationStatus;
 import dev.fugu.core.admission.AdmissionGate;
 import dev.fugu.core.control.ControlPlane;
@@ -15,8 +16,11 @@ import dev.fugu.core.entitlement.EntitlementCore;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
 
 public final class OperationCoordinator implements OperationService {
     private final SingleWriterSqliteEngine engine;
@@ -24,6 +28,7 @@ public final class OperationCoordinator implements OperationService {
     private final ControlPlane controlPlane;
     private final CurrencyCore currencyCore;
     private final EntitlementCore entitlementCore;
+    private final List<Consumer<PlayerId>> entitlementListeners = new CopyOnWriteArrayList<>();
 
     public OperationCoordinator(
             SingleWriterSqliteEngine engine,
@@ -36,6 +41,13 @@ public final class OperationCoordinator implements OperationService {
         this.controlPlane = controlPlane;
         this.currencyCore = currencyCore;
         this.entitlementCore = entitlementCore;
+    }
+
+    /** Called after a reward creates an AVAILABLE entitlement (runs on the writer thread). */
+    public void addEntitlementListener(Consumer<PlayerId> listener) {
+        if (listener != null) {
+            entitlementListeners.add(listener);
+        }
     }
 
     @Override
@@ -120,6 +132,13 @@ public final class OperationCoordinator implements OperationService {
                         request.playerId(),
                         request.entitlementType(),
                         request.entitlementPayloadJson());
+        for (Consumer<PlayerId> listener : entitlementListeners) {
+            try {
+                listener.accept(request.playerId());
+            } catch (RuntimeException ignored) {
+                // A UI cache hook must never fail the reward transaction.
+            }
+        }
         return OperationResult.ok(operationId, OperationStatus.COMMITTED, entitlementId.value(), false);
     }
 

@@ -1,5 +1,7 @@
 # S5-1 — Jobs / CMILib / AxMinions 互換 spike 手順
 
+> **履歴（2026-10-24）:** `fugu-spike-jobs` のコードは [B-104](../batches/B-104-SPIKE-CLEANUP.md) で削除済み。この文書は当時の手順・結果。
+
 親: [S5-JOBS-AXMINIONS.md](../progress/S5-JOBS-AXMINIONS.md)  
 対象ランタイム: `C:\Users\12100f\Desktop\26.2`  
 方針: 詳細パラメーターは触らない。同時 load・event 観測・SHA 固定・seller 非到達だけ。

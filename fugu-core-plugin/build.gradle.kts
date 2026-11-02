@@ -4,6 +4,8 @@ plugins {
     `java-library`
 }
 
+version = "0.1.0-S3"
+
 dependencies {
     implementation(project(":fugu-core-paper"))
     implementation(project(":fugu-rewards-bridge"))
@@ -65,6 +67,7 @@ tasks.jar {
 tasks.processResources {
     val props = mapOf("version" to version.toString())
     inputs.properties(props)
+    filteringCharset = "UTF-8"
     filesMatching("plugin.yml") {
         expand(props)
     }

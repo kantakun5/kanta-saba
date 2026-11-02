@@ -24,6 +24,19 @@ public final class PreflightVerifier {
     }
 
     public PreflightResult verify(Map<String, Object> manifest) {
+        return verify(manifest, null, null);
+    }
+
+    /**
+     * Shape verification plus optional runtime identity checks.
+     *
+     * @param expectedDeploymentId value from the staged FuguCore config, or null
+     * @param expectedClientContractId value from the staged FuguCore config, or null
+     */
+    public PreflightResult verify(
+            Map<String, Object> manifest,
+            String expectedDeploymentId,
+            String expectedClientContractId) {
         Objects.requireNonNull(manifest, "manifest");
         List<Finding> findings = new ArrayList<>();
 
@@ -49,24 +62,39 @@ public final class PreflightVerifier {
                     findings.add(new Finding("ARTIFACTS", "artifact entries must be objects"));
                     continue;
                 }
-                Object participation = art.get("bom_participation");
-                if (participation != null) {
+                Object id = art.get("id");
+                if (!(id instanceof String idText) || idText.isBlank()) {
+                    findings.add(new Finding("ARTIFACTS", "artifact id required"));
+                }
+                Object version = art.get("version");
+                if (!(version instanceof String versionText) || versionText.isBlank()) {
+                    findings.add(new Finding("ARTIFACTS", "artifact version required"));
+                }
+                Object participation = first(art, "bom_participation", "bomParticipation");
+                if (participation == null) {
+                    findings.add(new Finding("BOM", "bomParticipation required"));
+                } else {
                     try {
                         BomParticipation.parseExact(String.valueOf(participation));
                     } catch (RuntimeException ex) {
-                        findings.add(new Finding("BOM", "invalid bom_participation: " + participation));
+                        findings.add(new Finding("BOM", "invalid bomParticipation: " + participation));
                     }
                 }
-                Object migration = art.get("migration_classification");
+                Object migration = first(art, "migration_classification", "migrationClassification");
                 if (migration != null) {
                     try {
                         MigrationClassification.parseExact(String.valueOf(migration));
                     } catch (RuntimeException ex) {
-                        findings.add(new Finding("MIGRATION", "invalid migration_classification: " + migration));
+                        findings.add(
+                                new Finding(
+                                        "MIGRATION",
+                                        "invalid migrationClassification: " + migration));
                     }
                 }
                 Object sha = art.get("sha256");
-                if (sha != null) {
+                if (sha == null) {
+                    findings.add(new Finding("HASH", "artifact sha256 required"));
+                } else {
                     String s = String.valueOf(sha);
                     boolean ok =
                             s.length() == 64
@@ -75,18 +103,48 @@ public final class PreflightVerifier {
                     if (!ok) {
                         findings.add(new Finding("HASH", "artifact sha256 must be 64 hex chars or placeholder"));
                     }
+                    if ("REQUIRED_SERVER".equals(String.valueOf(participation))
+                            && "UNVERIFIED_PLACEHOLDER".equals(s)) {
+                        findings.add(
+                                new Finding(
+                                        "HASH",
+                                        "REQUIRED_SERVER artifact cannot be UNVERIFIED_PLACEHOLDER: "
+                                                + id));
+                    }
                 }
             }
         }
 
         Object claimedDeployment = first(manifest, PlatformManifestHasher.DEPLOYMENT_ID_FIELD, "deploymentId");
-        if (claimedDeployment instanceof String claimed && manifest.containsKey(PlatformManifestHasher.DEPLOYMENT_ID_FIELD)) {
-            String expected = PlatformManifestHasher.deploymentId(manifest);
-            if (!expected.equals(claimed)) {
-                findings.add(new Finding("DEPLOYMENT_ID", "deployment_id does not match canonical hash"));
-            }
-        } else if (claimedDeployment == null) {
+        if (!(claimedDeployment instanceof String claimed) || claimed.isBlank()) {
             findings.add(new Finding("DEPLOYMENT_ID", "deployment_id required"));
+        } else {
+            if (expectedDeploymentId != null && !expectedDeploymentId.equals(claimed)) {
+                findings.add(
+                        new Finding(
+                                "DEPLOYMENT_ID",
+                                "deployment_id " + claimed + " does not match runtime " + expectedDeploymentId));
+            }
+            if (manifest.containsKey(PlatformManifestHasher.DEPLOYMENT_ID_FIELD)) {
+                String expected = PlatformManifestHasher.deploymentId(manifest);
+                if (!expected.equals(claimed)) {
+                    findings.add(new Finding("DEPLOYMENT_ID", "deployment_id does not match canonical hash"));
+                }
+            }
+        }
+
+        Object claimedClient =
+                first(
+                        manifest,
+                        PlatformManifestHasher.CLIENT_CONTRACT_ID_FIELD,
+                        "clientContractId");
+        if (!(claimedClient instanceof String client) || client.isBlank()) {
+            findings.add(new Finding("CLIENT_CONTRACT_ID", "client_contract_id required"));
+        } else if (expectedClientContractId != null && !expectedClientContractId.equals(client)) {
+            findings.add(
+                    new Finding(
+                            "CLIENT_CONTRACT_ID",
+                            "client_contract_id " + client + " does not match runtime " + expectedClientContractId));
         }
 
         FuguErrorCode code = findings.isEmpty() ? FuguErrorCode.OK : FuguErrorCode.PREFLIGHT_FAILED;
@@ -115,7 +173,7 @@ public final class PreflightVerifier {
         return finish(code, findings);
     }
 
-    private static Object first(Map<String, Object> manifest, String a, String b) {
+    private static Object first(Map<?, ?> manifest, String a, String b) {
         if (manifest.containsKey(a)) {
             return manifest.get(a);
         }

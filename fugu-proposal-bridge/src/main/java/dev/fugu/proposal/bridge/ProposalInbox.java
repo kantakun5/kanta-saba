@@ -29,17 +29,37 @@ public final class ProposalInbox {
             String applyDetail) {}
 
     private final Map<String, Entry> byId = new ConcurrentHashMap<>();
+    private static final int MAX_ENTRIES = 500;
+    private static final long MAX_AGE_MS = 24L * 60L * 60L * 1000L;
 
-    public void putPending(String proposalId, String json) {
-        byId.put(
-                proposalId,
-                new Entry(
+    public boolean putPending(String proposalId, String json) {
+        if (byId.containsKey(proposalId)) {
+            return false;
+        }
+        prune(System.currentTimeMillis());
+        if (byId.size() >= MAX_ENTRIES) {
+            byId.entrySet().stream()
+                    .min((a, b) -> Long.compare(a.getValue().notedAtEpochMs(), b.getValue().notedAtEpochMs()))
+                    .map(Map.Entry::getKey)
+                    .ifPresent(byId::remove);
+        }
+        return byId.putIfAbsent(
                         proposalId,
-                        json,
-                        Status.PENDING,
-                        ConcurrentHashMap.newKeySet(),
-                        System.currentTimeMillis(),
-                        ""));
+                        new Entry(
+                                proposalId,
+                                json,
+                                Status.PENDING,
+                                ConcurrentHashMap.newKeySet(),
+                                System.currentTimeMillis(),
+                                ""))
+                == null;
+    }
+
+    /** Drops entries older than 24h so a pull loop cannot grow the inbox forever. */
+    public int prune(long nowEpochMs) {
+        int before = byId.size();
+        byId.entrySet().removeIf(e -> nowEpochMs - e.getValue().notedAtEpochMs() > MAX_AGE_MS);
+        return before - byId.size();
     }
 
     public Optional<Entry> get(String id) {
@@ -55,7 +75,7 @@ public final class ProposalInbox {
     }
 
     /** @param requiredApprovers 1 = single OP enough; 2 = dual (S10-3 default). */
-    public Optional<Entry> approve(String id, UUID actor, int requiredApprovers) {
+    public synchronized Optional<Entry> approve(String id, UUID actor, int requiredApprovers) {
         Entry e = byId.get(id);
         if (e == null) {
             return Optional.empty();
@@ -82,7 +102,28 @@ public final class ProposalInbox {
         return Optional.of(updated);
     }
 
-    public Optional<Entry> markApplied(String id, String detail) {
+    public synchronized Optional<Entry> reopen(String id) {
+        Entry e = byId.get(id);
+        if (e == null) {
+            return Optional.empty();
+        }
+        if (e.status() != Status.ACCEPTED_STUB) {
+            return Optional.of(e);
+        }
+        Status next = e.approvers().isEmpty() ? Status.PENDING : Status.APPROVED_PARTIAL;
+        Entry updated =
+                new Entry(
+                        e.proposalId(),
+                        e.json(),
+                        next,
+                        e.approvers(),
+                        e.notedAtEpochMs(),
+                        e.applyDetail());
+        byId.put(id, updated);
+        return Optional.of(updated);
+    }
+
+    public synchronized Optional<Entry> markApplied(String id, String detail) {
         Entry e = byId.get(id);
         if (e == null) {
             return Optional.empty();
@@ -99,7 +140,7 @@ public final class ProposalInbox {
         return Optional.of(updated);
     }
 
-    public Optional<Entry> markApplyFailed(String id, String detail) {
+    public synchronized Optional<Entry> markApplyFailed(String id, String detail) {
         Entry e = byId.get(id);
         if (e == null) {
             return Optional.empty();
@@ -116,7 +157,7 @@ public final class ProposalInbox {
         return Optional.of(updated);
     }
 
-    public void reject(String id) {
+    public synchronized void reject(String id) {
         Entry e = byId.get(id);
         if (e == null) {
             return;

@@ -23,9 +23,16 @@ public final class DeathKeepPricing {
     private final double keepRate;
 
     public DeathKeepPricing(JavaPlugin plugin) {
-        this.scale = Math.max(0, plugin.getConfig().getInt("currency-scale", 2));
-        this.fallbackMinor = Math.max(1L, plugin.getConfig().getLong("deathkeep-fallback-minor", 100L));
-        this.keepRate = plugin.getConfig().getDouble("deathkeep-rate", 0.8d);
+        this(
+                plugin.getConfig().getInt("currency-scale", 2),
+                plugin.getConfig().getLong("deathkeep-fallback-minor", 100L),
+                plugin.getConfig().getDouble("deathkeep-rate", 0.8d));
+    }
+
+    DeathKeepPricing(int scale, long fallbackMinor, double keepRate) {
+        this.scale = Math.max(0, scale);
+        this.fallbackMinor = Math.max(1L, fallbackMinor);
+        this.keepRate = Math.max(0.0d, Math.min(1.0d, keepRate));
     }
 
     public ItemQuote quoteItem(ItemStack stack) {
@@ -95,13 +102,31 @@ public final class DeathKeepPricing {
             maxVersion = Math.max(maxVersion, q.oracleVersion());
             count++;
         }
-        long fee = (long) Math.ceil(totalValue * keepRate);
-        return new SelectionQuote(fee, maxVersion, count);
+        return new SelectionQuote(keepFee(totalValue), maxVersion, count);
+    }
+
+    public double keepRate() {
+        return keepRate;
+    }
+
+    public long keepFee(long totalValue) {
+        return (long) Math.ceil(Math.max(0L, totalValue) * keepRate);
+    }
+
+    public int keepRatePercent() {
+        return (int) Math.round(keepRate * 100.0d);
+    }
+
+    public String keepRatePercentLabel() {
+        return java.math.BigDecimal.valueOf(keepRate * 100.0d)
+                .stripTrailingZeros()
+                .toPlainString();
     }
 
     public String formatMinor(long minor) {
-        int div = (int) Math.pow(10, scale);
-        return String.format(java.util.Locale.ROOT, "%.2f", minor / (double) div);
+        int digits = Math.max(0, Math.min(6, scale));
+        double divisor = Math.pow(10, digits);
+        return String.format(java.util.Locale.ROOT, "%." + digits + "f", minor / divisor);
     }
 
     private long majorToMinor(double major) {

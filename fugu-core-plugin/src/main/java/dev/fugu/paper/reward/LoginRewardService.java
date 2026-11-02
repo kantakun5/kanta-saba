@@ -94,6 +94,10 @@ public final class LoginRewardService {
                 playerId.value(), LoginRewardPeriods.periodId(current), Instant.now(clock));
     }
 
+    public int uncommonChancePercent() {
+        return uncommonChancePercent;
+    }
+
     public Status status(PlayerId playerId) {
         Objects.requireNonNull(playerId, "playerId");
         openCurrentPeriod(playerId);

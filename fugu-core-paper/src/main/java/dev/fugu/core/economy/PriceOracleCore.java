@@ -4,6 +4,10 @@ import dev.fugu.api.economy.PriceOracleService;
 import dev.fugu.api.economy.PriceOracleService.BasePrice;
 import dev.fugu.api.economy.PriceOracleService.TableReset;
 import dev.fugu.core.db.SingleWriterSqliteEngine;
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -11,11 +15,14 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /** SQLite-backed Price Oracle catalog. */
 public final class PriceOracleCore implements PriceOracleService {
@@ -44,7 +51,7 @@ public final class PriceOracleCore implements PriceOracleService {
                     new BasePrice("minecraft:redstone", 3.0),
                     new BasePrice("minecraft:lapis_lazuli", 4.0),
                     new BasePrice("minecraft:emerald", 80.0),
-                    new BasePrice("minecraft:nether_quartz", 6.0),
+                    new BasePrice("minecraft:quartz", 6.0),
                     new BasePrice("minecraft:netherite_scrap", 2500.0),
                     new BasePrice("minecraft:oak_log", 4.0),
                     new BasePrice("minecraft:spruce_log", 4.0),
@@ -109,6 +116,13 @@ public final class PriceOracleCore implements PriceOracleService {
                     new BasePrice("minecraft:amethyst_shard", 10.0));
 
     private final SingleWriterSqliteEngine engine;
+    /**
+     * Full catalog cache. Gameplay threads (shop GUI, death keep, villager pricing) read this
+     * instead of waiting on the single writer for every quote.
+     */
+    private volatile Map<String, Quote> catalogCache = Map.of();
+
+    private volatile boolean catalogWarm;
 
     /** Active apply ±% cap (∞ during bootstrap, else 3%). */
     public static double effectiveMaxDelta() {
@@ -136,7 +150,9 @@ public final class PriceOracleCore implements PriceOracleService {
 
     /** Idempotent basket seed (DEF-050 / D-047). version=0 so cooldown does not block first apply. */
     public int ensureSeedCatalog() {
-        return engine.submitAndJoin(this::ensureSeedCatalogLocked);
+        int inserted = engine.submitAndJoin(this::ensureSeedCatalogLocked);
+        refreshCatalogQuietly();
+        return inserted;
     }
 
     private int ensureSeedCatalogLocked() throws Exception {
@@ -146,7 +162,73 @@ public final class PriceOracleCore implements PriceOracleService {
         for (BasePrice row : BASE_TABLE) {
             inserted += seedOne(c, row.targetId(), row.price(), now);
         }
+        inserted += seedCsvCatalogLocked(c, now);
         return inserted;
+    }
+
+    /**
+     * Seeds the reviewed full item table. {@code INSERT OR IGNORE} keeps any
+     * price already changed by a proposal or an admin.
+     */
+    private static int seedCsvCatalogLocked(Connection c, long now) throws Exception {
+        int inserted = 0;
+        for (BasePrice row : readCsvCatalog()) {
+            inserted += seedOne(c, row.targetId(), row.price(), now);
+        }
+        return inserted;
+    }
+
+    /** Returns the full reviewed catalog, with the 72 approved bases taking precedence. */
+    private static List<BasePrice> fullCatalog() throws Exception {
+        LinkedHashMap<String, BasePrice> rows = new LinkedHashMap<>();
+        for (BasePrice row : BASE_TABLE) {
+            rows.put(row.targetId(), row);
+        }
+        for (BasePrice row : readCsvCatalog()) {
+            rows.putIfAbsent(row.targetId(), row);
+        }
+        return List.copyOf(rows.values());
+    }
+
+    private static List<BasePrice> readCsvCatalog() throws Exception {
+        InputStream in = PriceOracleCore.class.getResourceAsStream("/prices/oracle-base.csv");
+        if (in == null) {
+            return List.of();
+        }
+        List<BasePrice> rows = new ArrayList<>();
+        try (BufferedReader reader =
+                new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
+            String line;
+            boolean header = true;
+            while ((line = reader.readLine()) != null) {
+                if (header) {
+                    header = false;
+                    continue;
+                }
+                if (line.isBlank()) {
+                    continue;
+                }
+                String[] parts = line.split(",", -1);
+                if (parts.length < 2) {
+                    continue;
+                }
+                String targetId = parts[0].trim();
+                if (!targetId.startsWith("minecraft:")) {
+                    continue;
+                }
+                double price;
+                try {
+                    price = Double.parseDouble(parts[1].trim());
+                } catch (NumberFormatException ex) {
+                    continue;
+                }
+                if (!Double.isFinite(price) || price <= 0.0d) {
+                    continue;
+                }
+                rows.add(new BasePrice(targetId, price));
+            }
+        }
+        return List.copyOf(rows);
     }
 
     private static int seedOne(Connection c, String targetId, double price, long now) throws Exception {
@@ -166,13 +248,31 @@ public final class PriceOracleCore implements PriceOracleService {
 
     @Override
     public List<Quote> listQuotes() {
-        return engine.submitAndJoin(this::listQuotesLocked);
+        return engine.submitAndJoin(
+                () -> {
+                    List<Quote> quotes = listQuotesLocked();
+                    rememberCatalog(quotes);
+                    return quotes;
+                });
     }
 
     @Override
     public Optional<Quote> getQuote(String targetId) {
         if (targetId == null || targetId.isBlank()) {
             return Optional.empty();
+        }
+        Quote cached = catalogCache.get(targetId);
+        if (cached != null) {
+            return Optional.of(cached);
+        }
+        if (catalogWarm) {
+            return Optional.empty();
+        }
+        // First lookup after startup: one read builds the whole cache.
+        listQuotes();
+        Quote loaded = catalogCache.get(targetId);
+        if (loaded != null) {
+            return Optional.of(loaded);
         }
         return engine.submitAndJoin(() -> getQuoteLocked(targetId));
     }
@@ -186,7 +286,11 @@ public final class PriceOracleCore implements PriceOracleService {
         if (request.changes() == null || request.changes().isEmpty()) {
             return ApplyResult.fail("EMPTY", "no price changes");
         }
-        return engine.submitAndJoin(() -> applyLocked(request));
+        ApplyResult result = engine.submitAndJoin(() -> applyLocked(request));
+        if (result.ok()) {
+            refreshCatalogQuietly();
+        }
+        return result;
     }
 
     private List<Quote> listQuotesLocked() throws Exception {
@@ -211,6 +315,28 @@ public final class PriceOracleCore implements PriceOracleService {
             }
         }
         return List.copyOf(out);
+    }
+
+    private void rememberCatalog(List<Quote> quotes) {
+        Map<String, Quote> next = new ConcurrentHashMap<>();
+        for (Quote quote : quotes) {
+            next.put(quote.targetId(), quote);
+        }
+        catalogCache = next;
+        catalogWarm = true;
+    }
+
+    /**
+     * Rebuilds the cache after a committed write. A cache failure must not turn a successful
+     * price apply/reset into a rollback, so this swallows the error and lets the next read retry.
+     */
+    private void refreshCatalogQuietly() {
+        try {
+            List<Quote> quotes = engine.submitAndJoin(this::listQuotesLocked);
+            rememberCatalog(quotes);
+        } catch (RuntimeException ex) {
+            catalogWarm = false;
+        }
     }
 
     private Optional<Quote> getQuoteLocked(String targetId) throws Exception {
@@ -240,92 +366,123 @@ public final class PriceOracleCore implements PriceOracleService {
     private ApplyResult applyLocked(ApplyRequest request) throws Exception {
         Connection c = engine.connection();
         long now = System.currentTimeMillis() / 1000L;
+        long pausedUntil = pausedUntilLocked();
+        if (now < pausedUntil) {
+            return ApplyResult.fail("PAUSED", "until=" + pausedUntil);
+        }
         String actor = request.actorNote() == null ? "bridge" : request.actorNote();
         StringBuilder detail = new StringBuilder();
         long maxVersion = 0;
-        for (PriceChange ch : request.changes()) {
-            if (ch.targetId() == null || ch.targetId().isBlank()) {
-                return ApplyResult.fail("BAD_TARGET", "blank targetId");
-            }
-            if (!Double.isFinite(ch.from())
-                    || !Double.isFinite(ch.to())
-                    || ch.from() <= 0
-                    || ch.to() <= 0) {
-                return ApplyResult.fail("BAD_NUM", ch.targetId());
-            }
-            double delta = Math.abs(ch.to() - ch.from()) / ch.from();
-            double maxDelta = effectiveMaxDelta();
-            if (Double.isFinite(maxDelta) && delta > maxDelta + 1e-9) {
-                return ApplyResult.fail(
-                        "GUARDRAIL", ch.targetId() + " delta=" + delta + " > " + maxDelta);
-            }
-            Optional<Quote> existing = getQuoteLocked(ch.targetId());
-            if (existing.isPresent()) {
-                Quote liveQ = existing.get();
-                long cooldownSec = effectiveCooldownSec();
-                if (liveQ.version() >= 1
-                        && now - liveQ.updatedEpochSec() < cooldownSec) {
-                    return ApplyResult.fail(
-                            "COOLDOWN",
-                            ch.targetId()
-                                    + " waitSec="
-                                    + (cooldownSec - (now - liveQ.updatedEpochSec())));
+        try (java.sql.Statement save = c.createStatement()) {
+            save.execute("SAVEPOINT price_apply");
+        }
+        try {
+            for (PriceChange ch : request.changes()) {
+                if (ch.targetId() == null || ch.targetId().isBlank()) {
+                    throw new ApplyFailure(ApplyResult.fail("BAD_TARGET", "blank targetId"));
                 }
-                double live = liveQ.price();
-                double vsFromLive = Math.abs(ch.from() - live) / live;
-                if (Double.isFinite(maxDelta) && vsFromLive > maxDelta + 1e-9) {
-                    return ApplyResult.fail(
-                            "STALE",
-                            ch.targetId() + " live=" + live + " proposalFrom=" + ch.from());
+                if (!Double.isFinite(ch.from())
+                        || !Double.isFinite(ch.to())
+                        || ch.from() <= 0
+                        || ch.to() <= 0) {
+                    throw new ApplyFailure(ApplyResult.fail("BAD_NUM", ch.targetId()));
                 }
-                double vsLive = Math.abs(ch.to() - live) / live;
-                if (Double.isFinite(maxDelta) && vsLive > maxDelta + 1e-9) {
-                    return ApplyResult.fail("GUARDRAIL_LIVE", ch.targetId() + " vsLive=" + vsLive);
+                double delta = Math.abs(ch.to() - ch.from()) / ch.from();
+                double maxDelta = effectiveMaxDelta();
+                if (Double.isFinite(maxDelta) && delta > maxDelta + 1e-9) {
+                    throw new ApplyFailure(
+                            ApplyResult.fail(
+                                    "GUARDRAIL", ch.targetId() + " delta=" + delta + " > " + maxDelta));
                 }
+                Optional<Quote> existing = getQuoteLocked(ch.targetId());
+                if (existing.isPresent()) {
+                    Quote liveQ = existing.get();
+                    long cooldownSec = effectiveCooldownSec();
+                    if (liveQ.version() >= 1 && now - liveQ.updatedEpochSec() < cooldownSec) {
+                        throw new ApplyFailure(
+                                ApplyResult.fail(
+                                        "COOLDOWN",
+                                        ch.targetId()
+                                                + " waitSec="
+                                                + (cooldownSec - (now - liveQ.updatedEpochSec()))));
+                    }
+                    double live = liveQ.price();
+                    double vsFromLive = Math.abs(ch.from() - live) / live;
+                    if (Double.isFinite(maxDelta) && vsFromLive > maxDelta + 1e-9) {
+                        throw new ApplyFailure(
+                                ApplyResult.fail(
+                                        "STALE",
+                                        ch.targetId() + " live=" + live + " proposalFrom=" + ch.from()));
+                    }
+                    double vsLive = Math.abs(ch.to() - live) / live;
+                    if (Double.isFinite(maxDelta) && vsLive > maxDelta + 1e-9) {
+                        throw new ApplyFailure(
+                                ApplyResult.fail(
+                                        "GUARDRAIL_LIVE", ch.targetId() + " vsLive=" + vsLive));
+                    }
+                }
+                long nextVersion = existing.map(q -> q.version() + 1).orElse(1L);
+                maxVersion = Math.max(maxVersion, nextVersion);
+                try (PreparedStatement upsert =
+                        c.prepareStatement(
+                                """
+                                INSERT INTO price_oracle_catalog(
+                                  target_id, price, version, updated_epoch_sec, last_proposal_id, updated_by)
+                                VALUES (?, ?, ?, ?, ?, ?)
+                                ON CONFLICT(target_id) DO UPDATE SET
+                                  price = excluded.price,
+                                  version = excluded.version,
+                                  updated_epoch_sec = excluded.updated_epoch_sec,
+                                  last_proposal_id = excluded.last_proposal_id,
+                                  updated_by = excluded.updated_by
+                                """)) {
+                    upsert.setString(1, ch.targetId());
+                    upsert.setDouble(2, ch.to());
+                    upsert.setLong(3, nextVersion);
+                    upsert.setLong(4, now);
+                    upsert.setString(5, request.proposalId());
+                    upsert.setString(6, actor);
+                    upsert.executeUpdate();
+                }
+                if (detail.length() > 0) {
+                    detail.append(';');
+                }
+                detail.append(ch.targetId()).append(':').append(ch.from()).append("->").append(ch.to());
             }
-            long nextVersion = existing.map(q -> q.version() + 1).orElse(1L);
-            maxVersion = Math.max(maxVersion, nextVersion);
-            try (PreparedStatement upsert =
+            try (PreparedStatement log =
                     c.prepareStatement(
                             """
-                            INSERT INTO price_oracle_catalog(
-                              target_id, price, version, updated_epoch_sec, last_proposal_id, updated_by)
-                            VALUES (?, ?, ?, ?, ?, ?)
-                            ON CONFLICT(target_id) DO UPDATE SET
-                              price = excluded.price,
-                              version = excluded.version,
-                              updated_epoch_sec = excluded.updated_epoch_sec,
-                              last_proposal_id = excluded.last_proposal_id,
-                              updated_by = excluded.updated_by
+                            INSERT INTO price_oracle_apply_log(
+                              apply_id, proposal_id, deployment_id, applied_epoch_sec, detail_json)
+                            VALUES (?, ?, ?, ?, ?)
                             """)) {
-                upsert.setString(1, ch.targetId());
-                upsert.setDouble(2, ch.to());
-                upsert.setLong(3, nextVersion);
-                upsert.setLong(4, now);
-                upsert.setString(5, request.proposalId());
-                upsert.setString(6, actor);
-                upsert.executeUpdate();
+                log.setString(1, UUID.randomUUID().toString());
+                log.setString(2, request.proposalId());
+                log.setString(3, request.deploymentId() == null ? "" : request.deploymentId());
+                log.setLong(4, now);
+                log.setString(5, "{\"changes\":\"" + detail.toString().replace("\"", "'") + "\"}");
+                log.executeUpdate();
             }
-            if (detail.length() > 0) {
-                detail.append(';');
+            try (java.sql.Statement release = c.createStatement()) {
+                release.execute("RELEASE SAVEPOINT price_apply");
             }
-            detail.append(ch.targetId()).append(':').append(ch.from()).append("->").append(ch.to());
+            return ApplyResult.ok(maxVersion, detail.toString());
+        } catch (ApplyFailure failure) {
+            try (java.sql.Statement rollback = c.createStatement()) {
+                rollback.execute("ROLLBACK TO SAVEPOINT price_apply");
+                rollback.execute("RELEASE SAVEPOINT price_apply");
+            }
+            return failure.result;
         }
-        try (PreparedStatement log =
-                c.prepareStatement(
-                        """
-                        INSERT INTO price_oracle_apply_log(
-                          apply_id, proposal_id, deployment_id, applied_epoch_sec, detail_json)
-                        VALUES (?, ?, ?, ?, ?)
-                        """)) {
-            log.setString(1, UUID.randomUUID().toString());
-            log.setString(2, request.proposalId());
-            log.setString(3, request.deploymentId() == null ? "" : request.deploymentId());
-            log.setLong(4, now);
-            log.setString(5, "{\"changes\":\"" + detail.toString().replace("\"", "'") + "\"}");
-            log.executeUpdate();
+    }
+
+    private static final class ApplyFailure extends RuntimeException {
+        private final ApplyResult result;
+
+        ApplyFailure(ApplyResult result) {
+            super(result.code());
+            this.result = result;
         }
-        return ApplyResult.ok(maxVersion, detail.toString());
     }
 
     @Override
@@ -335,7 +492,11 @@ public final class PriceOracleCore implements PriceOracleService {
 
     @Override
     public TableReset resetToTable(String targetId) {
-        return engine.submitAndJoin(() -> resetToTableLocked(targetId));
+        TableReset reset = engine.submitAndJoin(() -> resetToTableLocked(targetId));
+        if (reset.written() > 0) {
+            refreshCatalogQuietly();
+        }
+        return reset;
     }
 
     @Override
@@ -374,11 +535,15 @@ public final class PriceOracleCore implements PriceOracleService {
 
     private TableReset resetToTableLocked(String targetId) throws Exception {
         String normalized = normalizeTarget(targetId);
+        List<BasePrice> all = fullCatalog();
+        if (all.isEmpty()) {
+            all = BASE_TABLE;
+        }
         List<BasePrice> rows = new ArrayList<>();
         if (normalized == null) {
-            rows.addAll(BASE_TABLE);
+            rows.addAll(all);
         } else {
-            for (BasePrice row : BASE_TABLE) {
+            for (BasePrice row : all) {
                 if (row.targetId().equals(normalized)) {
                     rows.add(row);
                     break;

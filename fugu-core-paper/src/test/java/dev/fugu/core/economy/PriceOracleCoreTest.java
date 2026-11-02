@@ -63,8 +63,75 @@ final class PriceOracleCoreTest {
     }
 
     @Test
-    void seedIncludesBasketEnderPearl() {
+    void failedMultiChangeDoesNotCommitEarlierChanges() {
         try (FuguCore core = FuguCore.openInMemory()) {
+            PriceOracleService oracle = core.priceOracle();
+            var first =
+                    oracle.apply(
+                            new PriceOracleService.ApplyRequest(
+                                    "p1",
+                                    "deploy-x",
+                                    "test",
+                                    List.of(
+                                            new PriceOracleService.PriceChange(
+                                                    "minecraft:diamond", 375.0, 382.5))));
+            assertTrue(first.ok(), first.detail());
+
+            double emeraldBefore = oracle.getQuote("minecraft:emerald").orElseThrow().price();
+            var mixed =
+                    oracle.apply(
+                            new PriceOracleService.ApplyRequest(
+                                    "p2",
+                                    "deploy-x",
+                                    "test",
+                                    List.of(
+                                            new PriceOracleService.PriceChange(
+                                                    "minecraft:emerald",
+                                                    emeraldBefore,
+                                                    emeraldBefore + 1.0),
+                                            new PriceOracleService.PriceChange(
+                                                    "minecraft:diamond", 382.5, 386.25))));
+            assertFalse(mixed.ok());
+            assertEquals("COOLDOWN", mixed.code());
+            assertEquals(
+                    emeraldBefore,
+                    oracle.getQuote("minecraft:emerald").orElseThrow().price(),
+                    1e-9);
+        }
+    }
+
+    @Test
+    void resetAllWritesFullReviewedCatalog() {
+        try (FuguCore core = FuguCore.openInMemory()) {
+            PriceOracleService oracle = core.priceOracle();
+            var reset = oracle.resetToTable("--all");
+            assertTrue(reset.written() >= 1_400, () -> "written=" + reset.written());
+            assertTrue(oracle.getQuote("minecraft:acacia_boat").isPresent());
+        }
+    }
+
+    @Test
+    void applyDuringResetPauseIsRejected() {
+        try (FuguCore core = FuguCore.openInMemory()) {
+            PriceOracleService oracle = core.priceOracle();
+            oracle.resetToTable("minecraft:diamond");
+            var result =
+                    oracle.apply(
+                            new PriceOracleService.ApplyRequest(
+                                    "p-pause",
+                                    "deploy-x",
+                                    "test",
+                                    List.of(
+                                            new PriceOracleService.PriceChange(
+                                                    "minecraft:emerald", 80.0, 82.0))));
+            assertFalse(result.ok());
+            assertEquals("PAUSED", result.code());
+            assertEquals(80.0, oracle.getQuote("minecraft:emerald").orElseThrow().price(), 1e-9);
+        }
+    }
+
+    @Test
+    void seedIncludesBasketEnderPearl() {        try (FuguCore core = FuguCore.openInMemory()) {
             PriceOracleService oracle = core.priceOracle();
             assertTrue(oracle.getQuote("minecraft:ender_pearl").isPresent());
             assertEquals(125.0, oracle.getQuote("minecraft:ender_pearl").orElseThrow().price(), 1e-9);
@@ -120,6 +187,19 @@ final class PriceOracleCoreTest {
     }
 
     @Test
+    void seedCoversTheFullGachaItemPool() {
+        try (FuguCore core = FuguCore.openInMemory()) {
+            PriceOracleCore oracle = (PriceOracleCore) core.priceOracle();
+            oracle.ensureSeedCatalog();
+            assertTrue(oracle.listQuotes().size() >= 1_400);
+            assertTrue(oracle.getQuote("minecraft:quartz").isPresent());
+            assertTrue(oracle.getQuote("minecraft:grass_block").isPresent());
+            assertEquals(6.0, oracle.getQuote("minecraft:quartz").orElseThrow().price(), 1e-9);
+            assertEquals(375.0, oracle.getQuote("minecraft:diamond").orElseThrow().price(), 1e-9);
+        }
+    }
+
+    @Test
     void resetToTableOverwritesAndPausesUntilNextTokyoBoundary() {
         try (FuguCore core = FuguCore.openInMemory()) {
             PriceOracleService oracle = core.priceOracle();
@@ -137,6 +217,9 @@ final class PriceOracleCoreTest {
                                 return null;
                             });
             long before = oracle.getQuote("minecraft:diamond").orElseThrow().version();
+            // The test writes straight to SQLite; refresh the in-memory catalog first.
+            oracle.listQuotes();
+            before = oracle.getQuote("minecraft:diamond").orElseThrow().version();
             var one = oracle.resetToTable("diamond");
             assertEquals(1, one.written());
             assertEquals(375.0, oracle.getQuote("minecraft:diamond").orElseThrow().price(), 1e-9);
@@ -149,7 +232,9 @@ final class PriceOracleCoreTest {
             assertEquals(until, oracle.jevPausedUntilEpochSec());
             assertEquals(0, oracle.resetToTable("not_a_real_item").written());
             var all = oracle.resetToTable("--all");
-            assertEquals(PriceOracleCore.BASE_TABLE.size(), all.written());
+            assertTrue(
+                    all.written() >= 1_400,
+                    () -> "expected full catalog, written=" + all.written());
             assertEquals(2500.0, oracle.getQuote("minecraft:netherite_scrap").orElseThrow().price(), 1e-9);
         }
     }

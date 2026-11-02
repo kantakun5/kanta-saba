@@ -57,14 +57,14 @@ class PlayerdataPathsTest {
     @Test
     void liveWorldFolderUsesModernLayoutWhenPresent() {
         Path world = Path.of("C:/Users/12100f/Desktop/26.2/world");
-        if (!Files.isDirectory(world.resolve("players"))) {
-            return;
-        }
+        org.junit.jupiter.api.Assumptions.assumeTrue(
+                Files.isDirectory(world.resolve("players")), "live world/players is absent");
         UUID id = UUID.fromString("7f6ea1ec-386e-3cbd-a126-cc5c3d13273f");
         Path dim = world.resolve("dimensions").resolve("minecraft").resolve("overworld");
         Path fromDim = Files.isDirectory(dim) ? PlayerdataPaths.resolve(dim, id) : PlayerdataPaths.resolve(world, id);
         Path expected = world.resolve("players").resolve("data").resolve(id + ".dat");
+        org.junit.jupiter.api.Assumptions.assumeTrue(
+                Files.isRegularFile(fromDim), "live player dat is absent: " + fromDim);
         assertEquals(expected.toAbsolutePath().normalize(), fromDim.toAbsolutePath().normalize());
-        assertTrue(Files.isRegularFile(fromDim), "expected live player dat at " + fromDim);
     }
 }

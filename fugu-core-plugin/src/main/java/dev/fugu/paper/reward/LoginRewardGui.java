@@ -71,7 +71,7 @@ public final class LoginRewardGui {
                             NamedTextColor.AQUA,
                             unclaimed));
         }
-        inv.setItem(22, actionItem(Material.BARRIER, ACTION_CLOSE, "閉じる", NamedTextColor.RED, List.of()));
+        inv.setItem(26, actionItem(Material.BARRIER, ACTION_CLOSE, "閉じる", NamedTextColor.RED, List.of()));
 
         int slot = 18;
         for (LocalDate day : unclaimed) {
@@ -105,7 +105,7 @@ public final class LoginRewardGui {
                         NamedTextColor.AQUA));
         lore.add(Component.text("未受取 " + status.unclaimed().size() + "日", NamedTextColor.GOLD));
         lore.add(Component.empty());
-        lore.add(Component.text("コモン×1 + 10% アンコモン", NamedTextColor.DARK_GRAY));
+        lore.add(Component.text("コモン×1 + " + service.uncommonChancePercent() + "% アンコモン", NamedTextColor.DARK_GRAY));
         lore.add(Component.text("累計7→Rare / 30→Epic", NamedTextColor.DARK_GRAY));
         lore.add(Component.text("Tokyo 02:00 区切り", NamedTextColor.DARK_GRAY));
         meta.lore(lore);

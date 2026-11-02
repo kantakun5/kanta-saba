@@ -5,6 +5,10 @@ import java.util.Objects;
 
 /** Deterministic Paper-side checks — no AI trust. */
 public final class ProposalVerifier {
+    /** Worker proposals are 1h; allow clock skew but never multi-day signatures. */
+    public static final long MAX_TTL_SEC = 7_200L;
+    public static final long MAX_FUTURE_SKEW_SEC = 300L;
+
     public record Result(boolean ok, String code, String detail) {
         static Result fail(String code, String detail) {
             return new Result(false, code, detail);
@@ -42,6 +46,13 @@ public final class ProposalVerifier {
         }
         if (nowEpochSec > doc.expiresEpochSec()) {
             return Result.fail("EXPIRED", "proposal expired");
+        }
+        if (doc.createdEpochSec() > nowEpochSec + MAX_FUTURE_SKEW_SEC) {
+            return Result.fail("CREATED_FUTURE", "createdEpochSec is in the future");
+        }
+        long ttl = doc.expiresEpochSec() - doc.createdEpochSec();
+        if (ttl <= 0 || ttl > MAX_TTL_SEC) {
+            return Result.fail("TTL", "proposal ttl out of range: " + ttl);
         }
         if (containsForbidden(doc)) {
             return Result.fail("FORBIDDEN_CONTENT", "command/sql/url-like content rejected");

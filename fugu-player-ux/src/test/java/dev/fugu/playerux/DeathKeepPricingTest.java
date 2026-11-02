@@ -7,11 +7,19 @@ import org.junit.jupiter.api.Test;
 class DeathKeepPricingTest {
     @Test
     void keepFeeIsEightyPercentWithFallbackUnit() {
-        long unit = 100L;
-        int amount = 2;
-        long total = unit * amount;
-        long fee = (long) Math.ceil(total * 0.8d);
-        assertEquals(160L, fee);
+        DeathKeepPricing pricing = new DeathKeepPricing(2, 100L, 0.8d);
+        assertEquals(160L, pricing.keepFee(200L));
+        assertEquals(80, pricing.keepRatePercent());
+        assertEquals("80", pricing.keepRatePercentLabel());
+        assertEquals("1.60", pricing.formatMinor(160L));
+    }
+
+    @Test
+    void keepFeeHonoursFractionalRateAndCurrencyScale() {
+        DeathKeepPricing pricing = new DeathKeepPricing(3, 100L, 0.855d);
+        assertEquals(171L, pricing.keepFee(200L));
+        assertEquals("85.5", pricing.keepRatePercentLabel());
+        assertEquals("0.171", pricing.formatMinor(171L));
     }
 
     @Test

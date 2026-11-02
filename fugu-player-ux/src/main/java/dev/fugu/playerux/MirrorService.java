@@ -48,7 +48,10 @@ public final class MirrorService {
                                     String.valueOf(System.currentTimeMillis()),
                                     ok -> {
                                         if (!ok) {
-                                            player.sendMessage("残高不足（1,500 ふぐコイン必要）");
+                                            player.sendMessage(
+                                                    "残高不足（"
+                                                            + CoinText.format(plugin, cost)
+                                                            + " ふぐコイン必要）");
                                             plugin.mirrorCooldownUntil().remove(player.getUniqueId());
                                             return;
                                         }

@@ -17,6 +17,10 @@ softdepend:
   - FuguSignShop
   - FuguTrade
   - FuguAuction
+  - FuguCrafting
+  - FuguSoundboard
+  - FuguJobsBridge
+  - FuguMarket
   - Jobs
 commands:
   menu:

@@ -4,6 +4,7 @@ rtp-min-radius: 500
 rtp-max-radius: 3000
 rtp-search-attempts: 32
 mirror-cost-minor: 150000
+# 未使用（鏡のテレポート料金は mirror-cost-minor。ショップで売る場合の価格候補）
 mirror-shop-price-minor: 5000000
 mirror-cooldown-ms: 300000
 mirror-cast-ms: 3000

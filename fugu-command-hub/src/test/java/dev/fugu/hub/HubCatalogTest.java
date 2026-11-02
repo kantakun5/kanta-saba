@@ -46,11 +46,13 @@ class HubCatalogTest {
                     "trade",
                     "auction",
                     "tax",
-                    "bukka"
+                    "bukka",
+                    "craftlevel",
+                    "soundboard"
                 }) {
             assertTrue(commands.contains(need), "missing " + need);
         }
-        assertEquals(37, HubCatalog.entries().size());
+        assertEquals(39, HubCatalog.entries().size());
         HubCatalog.Entry tax =
                 HubCatalog.entries().stream()
                         .filter(e -> "tax".equals(e.command()))
@@ -70,6 +72,40 @@ class HubCatalogTest {
         assertEquals("5品の今の値段", bukka.lore());
         assertEquals("", bukka.plugin());
         assertEquals("fugu.bukka.use", bukka.permission());
+
+        HubCatalog.Entry craft =
+                HubCatalog.entries().stream()
+                        .filter(e -> "craftlevel".equals(e.command()))
+                        .findFirst()
+                        .orElseThrow();
+        assertEquals(35, craft.slot());
+        assertEquals("FuguCrafting", craft.plugin());
+        assertEquals("SMITHING_TABLE", craft.material());
+
+        HubCatalog.Entry soundboard =
+                HubCatalog.entries().stream()
+                        .filter(e -> "soundboard".equals(e.command()))
+                        .findFirst()
+                        .orElseThrow();
+        assertEquals(46, soundboard.slot());
+        assertEquals("FuguSoundboard", soundboard.plugin());
+        assertEquals("GOAT_HORN", soundboard.material());
+    }
+
+    @Test
+    void contentEntriesUseColumnsOneToEight() {
+        for (HubCatalog.Entry entry : HubCatalog.entries()) {
+            if ("close".equals(entry.command())) {
+                assertEquals(53, entry.slot());
+                continue;
+            }
+            if (entry.slot() == 0) {
+                continue; // root icon
+            }
+            assertTrue(
+                    entry.slot() % 9 >= 1 && entry.slot() % 9 <= 8,
+                    "slot " + entry.slot() + " is in column 0: " + entry.command());
+        }
     }
 
     @Test
@@ -98,5 +134,9 @@ class HubCatalogTest {
         assertTrue(yml.contains("fugu.bukka.use"));
         assertTrue(yml.contains("権限がありません (fugu.bukka.use)"));
         assertTrue(!yml.contains("時給"));
+        assertTrue(yml.contains("FuguCrafting"));
+        assertTrue(yml.contains("FuguSoundboard"));
+        assertTrue(yml.contains("FuguJobsBridge"));
+        assertTrue(yml.contains("FuguMarket"));
     }
 }

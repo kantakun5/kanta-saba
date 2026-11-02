@@ -583,7 +583,20 @@ export async function run(ctx) {
         }
         ctx.note(`version: ${version.replace(/\s+/g, " ").slice(0, 300)}`);
         if (!/Paper/i.test(version)) throw new Error(`version is not Paper: ${version.slice(0, 200)}`);
-        const logText = readNewLog();
+        let logText = readNewLog();
+        const waitFor = [
+          /ViaVersion/i,
+          /FuguCore enabled/,
+          /FuguJobsBridge enabled/,
+          /FuguSignShop enabled/,
+          /FuguTrade enabled/,
+          /FuguAuction enabled/,
+        ];
+        const readyBy = Date.now() + 30_000;
+        while (Date.now() < readyBy && !waitFor.every((re) => re.test(logText))) {
+          await ctx.sleep(500);
+          logText = readNewLog();
+        }
         if (!/ViaVersion/i.test(logText)) throw new Error("this run's log has no ViaVersion");
         if (/migration failed|FuguCore failed to start/i.test(logText)) {
           throw new Error("FuguCore failed during startup");

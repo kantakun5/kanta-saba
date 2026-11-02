@@ -59,6 +59,28 @@ public final class DailyChallengeCore {
                 () -> addProgressLocked(periodId, playerId, slot, delta, targetN, nowUtc));
     }
 
+    /** Absolute write used by the in-memory day cache (no read-back each objective). */
+    public ProgressRow setProgress(
+            String periodId,
+            String playerId,
+            String slot,
+            int progress,
+            int targetN,
+            Instant nowUtc) {
+        Objects.requireNonNull(periodId, "periodId");
+        Objects.requireNonNull(playerId, "playerId");
+        Objects.requireNonNull(slot, "slot");
+        Objects.requireNonNull(nowUtc, "nowUtc");
+        int capped = Math.max(0, Math.min(targetN, progress));
+        String completed = capped >= targetN ? nowUtc.toString() : null;
+        engine.submitAndJoin(
+                () -> {
+                    upsertProgressLocked(periodId, playerId, slot, capped, completed);
+                    return null;
+                });
+        return new ProgressRow(periodId, playerId, slot, capped, completed);
+    }
+
     public Optional<ProgressRow> loadProgress(String periodId, String playerId, String slot) {
         return engine.submitAndJoin(() -> loadProgressLocked(periodId, playerId, slot));
     }

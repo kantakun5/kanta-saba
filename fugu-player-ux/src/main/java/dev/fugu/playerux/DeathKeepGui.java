@@ -74,8 +74,8 @@ public final class DeathKeepGui {
             ItemStack display = stack.clone();
             ItemMeta meta = display.getItemMeta();
             DeathKeepPricing.ItemQuote quote = pricing.quoteItem(display);
-            long keepFee = (long) Math.ceil(quote.totalMinor() * 0.8d);
-            boolean selected = escrow.isSelected(i);
+            long keepFee = pricing.keepFee(quote.totalMinor());
+            String keepPercent = pricing.keepRatePercentLabel();            boolean selected = escrow.isSelected(i);
             List<Component> lore = new ArrayList<>();
             lore.add(Component.empty());
             if (selected) {
@@ -92,7 +92,7 @@ public final class DeathKeepGui {
             lore.add(Component.empty());
             lore.add(Component.text("価値  " + pricing.formatMinor(quote.totalMinor()) + " coin", NamedTextColor.GRAY)
                     .decoration(TextDecoration.ITALIC, false));
-            lore.add(Component.text("料金  " + pricing.formatMinor(keepFee) + " coin（80%）", NamedTextColor.GOLD)
+            lore.add(Component.text("料金  " + pricing.formatMinor(keepFee) + " coin（" + keepPercent + "%）", NamedTextColor.GOLD)
                     .decoration(TextDecoration.ITALIC, false));
             BagSoftDep.appendKeepPreview(display, lore);
             meta.lore(lore);
@@ -187,7 +187,7 @@ public final class DeathKeepGui {
                         Component.text("③ 選ばなかったものは死亡地点へ", NamedTextColor.WHITE)
                                 .decoration(TextDecoration.ITALIC, false),
                         Component.empty(),
-                        Component.text("料金 = 価値の 80%", NamedTextColor.GOLD)
+                        Component.text("料金 = 価値の " + pricing.keepRatePercentLabel() + "%", NamedTextColor.GOLD)
                                 .decoration(TextDecoration.ITALIC, false),
                         Component.text("保管期限 残り約 " + remainingHours + " 時間", NamedTextColor.AQUA)
                                 .decoration(TextDecoration.ITALIC, false),

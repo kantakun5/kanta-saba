@@ -61,7 +61,7 @@ public final class DifficultyGui {
                                 String.format(Locale.ROOT, "次の日まで 約 %dh %dm", remH, remM),
                                 "停止中は進まない / /time set 無効")));
         inv.setItem(
-                22,
+                26,
                 MenuItems.button(actionKey, Material.BARRIER, CLOSE, "閉じる", NamedTextColor.RED, List.of()));
         player.openInventory(inv);
     }

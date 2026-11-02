@@ -1,13 +1,21 @@
 worker-base-url: "http://127.0.0.1:8788"
+# Keep false; the worker secret must not cross a public tunnel.
+allow-remote-worker: false
 shared-secret: "dev-only-change-me"
+# Verify servers may set this true while using the dev secret. Production must keep false.
+allow-dev-secret: false
+# Set true on production; a dev secret is then refused even with allow-dev-secret.
+production: false
 deployment-id: "deploy-s3-paper-26.2-87"
 connect-timeout-ms: 1500
 # health / short GETs
 read-timeout-ms: 5000
 # propose timeout; Jev is usually a few seconds, the cap stays for a slow call
 propose-timeout-ms: 120000
-# D-047: apply within ±3% without dual OP approve
-auto-apply-within-guardrail: true
+# D-047: auto-apply is OFF by default. Human approval (dual OP after bootstrap) is the
+# production path. Set true only when you explicitly accept automatic ±3% changes and
+# dual approval is not required.
+auto-apply-within-guardrail: false
 # Early-game bootstrap (JST): 15-min schedule + dual approve off until this instant
 bootstrap-until: "2026-08-12T02:00:00+09:00"
 bootstrap-schedule-interval-ticks: 18000
@@ -21,3 +29,5 @@ jev-min-gap-millis: 600000
 jev-poll-ticks: 1200
 # false during bootstrap (auto); true after bootstrap-until → dual OP approve
 require-dual-approve: true
+# Optional UUID allowlist. Empty = any OP with fugu.ai.approve may approve.
+approver-allowlist: []

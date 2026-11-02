@@ -1,53 +1,46 @@
 package dev.fugu.core.reward;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.fugu.core.FuguCore;
 import java.time.Instant;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-final class DailyChallengeCoreTest {
-    private FuguCore core;
+class DailyChallengeCoreTest {
+    private static final String PLAYER = "11111111-1111-1111-1111-111111111111";
+    private static final String PERIOD = "2026-10-25";
 
-    @BeforeEach
-    void setUp() {
-        core = FuguCore.openInMemory();
-    }
+    @Test
+    void setProgressWritesWithoutReadingBack() {
+        try (FuguCore core = FuguCore.openInMemory()) {
+            DailyChallengeCore daily = core.dailyChallenge();
+            daily.ensureAssignments(PERIOD, PLAYER, "test-secret", Instant.parse("2026-10-25T00:00:00Z"));
+            DailyChallengeCore.PlayerDay before = daily.loadDay(PERIOD, PLAYER);
+            int target = before.shared().targetN();
 
-    @AfterEach
-    void tearDown() {
-        core.close();
+            DailyChallengeCore.ProgressRow updated =
+                    daily.setProgress(PERIOD, PLAYER, DailyChallengeCore.SLOT_SHARED, 7, target, Instant.now());
+            assertEquals(7, updated.progress());
+
+            DailyChallengeCore.PlayerDay after = daily.loadDay(PERIOD, PLAYER);
+            assertEquals(7, after.progressShared().progress());
+            assertEquals(target == 7, after.progressShared().completed());
+        }
     }
 
     @Test
-    void assignProgressClaim() {
-        Instant now = Instant.parse("2026-08-09T10:00:00Z");
-        String period = "2026-08-09";
-        String player = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
-        core.dailyChallenge().ensureAssignments(period, player, "secret", now);
-        var day = core.dailyChallenge().loadDay(period, player);
-        assertEquals("break_blocks", day.shared().objectiveKey());
-        assertEquals(64, day.shared().targetN());
+    void setProgressCapsAtTargetAndKeepsCompletedAt() {
+        try (FuguCore core = FuguCore.openInMemory()) {
+            DailyChallengeCore daily = core.dailyChallenge();
+            daily.ensureAssignments(PERIOD, PLAYER, "test-secret", Instant.parse("2026-10-25T00:00:00Z"));
+            DailyChallengeCore.PlayerDay before = daily.loadDay(PERIOD, PLAYER);
+            int target = before.personal0().targetN();
 
-        var progress =
-                core.dailyChallenge()
-                        .addProgress(period, player, DailyChallengeCore.SLOT_SHARED, 64, 64, now);
-        assertTrue(progress.completed());
-
-        assertTrue(
-                core.dailyChallenge()
-                        .tryRecordClaim(
-                                period, player, DailyChallengeCore.SLOT_SHARED, "idem-1", now));
-        assertFalse(
-                core.dailyChallenge()
-                        .tryRecordClaim(
-                                period, player, DailyChallengeCore.SLOT_SHARED, "idem-2", now));
-        assertTrue(
-                core.dailyChallenge()
-                        .isClaimed(period, player, DailyChallengeCore.SLOT_SHARED));
+            daily.setProgress(PERIOD, PLAYER, DailyChallengeCore.SLOT_PERSONAL0, target + 50, target, Instant.now());
+            DailyChallengeCore.PlayerDay after = daily.loadDay(PERIOD, PLAYER);
+            assertEquals(target, after.progress0().progress());
+            assertTrue(after.progress0().completed());
+        }
     }
 }

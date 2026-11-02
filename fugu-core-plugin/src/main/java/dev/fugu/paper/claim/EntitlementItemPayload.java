@@ -2,6 +2,7 @@ package dev.fugu.paper.claim;
 
 import dev.fugu.paper.ticket.GachaTicketItems;
 import dev.fugu.paper.ticket.GachaTicketRarity;
+import java.util.Base64;
 import java.util.Locale;
 import java.util.Optional;
 import org.bukkit.Material;
@@ -9,7 +10,11 @@ import org.bukkit.inventory.ItemStack;
 
 /** Entitlement payload parser: {"id":"minecraft:diamond"|"fugu:gacha_ticket_common","count":1}. */
 public final class EntitlementItemPayload {
-    public record Parsed(String materialKey, int count) {
+    public record Parsed(String materialKey, int count, String itemB64) {
+        public Parsed(String materialKey, int count) {
+            this(materialKey, count, null);
+        }
+
         public Optional<GachaTicketRarity> gachaTicket() {
             return GachaTicketRarity.fromItemId(materialKey);
         }
@@ -46,10 +51,24 @@ public final class EntitlementItemPayload {
         if (count < 1) {
             return Optional.empty();
         }
-        return Optional.of(new Parsed(id, count));
+        String itemB64 = extractString(payloadJson, "item_b64");
+        return Optional.of(new Parsed(id, count, itemB64));
     }
 
     public static Optional<ItemStack> toItemStack(Parsed parsed) {
+        if (parsed.itemB64() != null && !parsed.itemB64().isBlank()) {
+            try {
+                byte[] bytes = Base64.getDecoder().decode(parsed.itemB64());
+                ItemStack stack = ItemStack.deserializeBytes(bytes);
+                if (stack != null && !stack.getType().isAir()) {
+                    stack.setAmount(Math.max(1, parsed.count()));
+                    return Optional.of(stack);
+                }
+            } catch (RuntimeException ignored) {
+                // malformed custom payload; fall through to empty
+            }
+            return Optional.empty();
+        }
         Optional<GachaTicketRarity> ticket = parsed.gachaTicket();
         if (ticket.isPresent()) {
             return Optional.of(GachaTicketItems.create(ticket.get(), parsed.count()));

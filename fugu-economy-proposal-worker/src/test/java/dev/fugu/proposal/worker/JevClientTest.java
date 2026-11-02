@@ -650,6 +650,7 @@ class JevClientTest {
                         HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/v1/propose"))
                                 .timeout(Duration.ofSeconds(15))
                                 .header("Content-Type", "application/json")
+                                .header("X-Fugu-Proposal-Secret", "secret")
                                 .POST(HttpRequest.BodyPublishers.ofString(GATE_AGG, StandardCharsets.UTF_8))
                                 .build();
                 HttpResponse<String> res =
@@ -664,6 +665,20 @@ class JevClientTest {
                 ProposalDocument overridden = proposalFromWorker(res.body());
                 assertEquals(List.of("minecraft:bone", "minecraft:coal"), targetIds(overridden));
                 assertEquals(2.01, overridden.proposals().get(1).proposed(), 1e-9);
+
+                HttpRequest unauth =
+                        HttpRequest.newBuilder(
+                                        URI.create("http://127.0.0.1:" + port + "/v1/propose"))
+                                .timeout(Duration.ofSeconds(10))
+                                .header("Content-Type", "application/json")
+                                .POST(
+                                        HttpRequest.BodyPublishers.ofString(
+                                                GATE_AGG, StandardCharsets.UTF_8))
+                                .build();
+                assertEquals(
+                        401,
+                        http.send(unauth, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+                                .statusCode());
             } finally {
                 http.close();
             }
@@ -718,6 +733,7 @@ class JevClientTest {
                     HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/v1/propose"))
                             .timeout(Duration.ofSeconds(90))
                             .header("Content-Type", "application/json")
+                            .header("X-Fugu-Proposal-Secret", "dev-only-change-me")
                             .POST(HttpRequest.BodyPublishers.ofString(aggregate, StandardCharsets.UTF_8))
                             .build();
             HttpResponse<String> res =

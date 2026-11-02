@@ -11,12 +11,40 @@ public final class FuguProposalBridgePlugin extends JavaPlugin {
     private WorkerClient worker;
     private ProposalInbox inbox;
     private FuguAiCommand command;
+    private String sharedSecret;
+    private String deploymentId;
+    private final PullGate pullGate = new PullGate();
     private final List<BukkitTask> scheduleTasks = new ArrayList<>();
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
-        worker = new WorkerClient(this);
+        String secret = getConfig().getString("shared-secret", "");
+        boolean production = getConfig().getBoolean("production", false);
+        boolean allowDevSecret = getConfig().getBoolean("allow-dev-secret", false);
+        if (!ProposalSecretPolicy.allowed(secret, allowDevSecret, production)) {
+            getLogger()
+                    .severe(
+                            "FuguProposalBridge disabled: shared-secret is blank or the development default. "
+                                    + "Set a real shared-secret; allow-dev-secret is only for a non-production verify server.");
+            Bukkit.getPluginManager().disablePlugin(this);
+            return;
+        }
+        if (allowDevSecret && ProposalSecretPolicy.DEV_SECRET.equals(secret)) {
+            getLogger()
+                    .severe(
+                            "FuguProposalBridge is using the DEVELOPMENT shared secret. "
+                                    + "This is verify-only; set a real secret before production.");
+        }
+        this.sharedSecret = secret;
+        this.deploymentId = getConfig().getString("deployment-id", "deploy-s3-paper-26.2-87");
+        try {
+            worker = new WorkerClient(this);
+        } catch (IllegalStateException ex) {
+            getLogger().severe("FuguProposalBridge disabled: " + ex.getMessage());
+            Bukkit.getPluginManager().disablePlugin(this);
+            return;
+        }
         inbox = new ProposalInbox();
         command = new FuguAiCommand(this, worker, inbox);
         if (getCommand("fuguai") != null) {
@@ -27,7 +55,7 @@ public final class FuguProposalBridgePlugin extends JavaPlugin {
         getLogger()
                 .info(
                         "FuguProposalBridge enabled autoApply="
-                                + getConfig().getBoolean("auto-apply-within-guardrail", true)
+                                + getConfig().getBoolean("auto-apply-within-guardrail", false)
                                 + " schedule="
                                 + getConfig().getBoolean("schedule-enabled", true)
                                 + " bootstrap="
@@ -122,5 +150,17 @@ public final class FuguProposalBridgePlugin extends JavaPlugin {
 
     public ProposalInbox inbox() {
         return inbox;
+    }
+
+    public PullGate pullGate() {
+        return pullGate;
+    }
+
+    public String sharedSecret() {
+        return sharedSecret;
+    }
+
+    public String deploymentId() {
+        return deploymentId;
     }
 }

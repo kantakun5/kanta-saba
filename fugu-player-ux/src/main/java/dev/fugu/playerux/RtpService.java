@@ -50,7 +50,10 @@ public final class RtpService {
                         String.valueOf(System.currentTimeMillis()),
                         ok -> {
                             if (!ok) {
-                                player.sendMessage("残高不足または決済失敗（2,500 ふぐコイン必要）");
+                                player.sendMessage(
+                                        "残高不足または決済失敗（"
+                                                + CoinText.format(plugin, cost)
+                                                + " ふぐコイン必要）");
                                 plugin.rtpCooldownUntil().remove(player.getUniqueId());
                                 return;
                             }

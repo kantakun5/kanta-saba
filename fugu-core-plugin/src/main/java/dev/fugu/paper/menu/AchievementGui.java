@@ -85,7 +85,7 @@ public final class AchievementGui {
                             List.of(counts[0] + "/" + counts[1], "クリックでチャット一覧")));
         }
         inv.setItem(
-                22,
+                26,
                 MenuItems.button(actionKey, Material.BARRIER, CLOSE, "閉じる", NamedTextColor.RED, List.of()));
         player.openInventory(inv);
     }

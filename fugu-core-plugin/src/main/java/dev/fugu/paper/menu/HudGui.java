@@ -55,7 +55,7 @@ public final class HudGui {
                             actionKey, Material.REDSTONE, PERF, "TPS / MSPT", NamedTextColor.RED, List.of("OP のみ")));
         }
         inv.setItem(
-                22,
+                26,
                 MenuItems.button(actionKey, Material.BARRIER, CLOSE, "閉じる", NamedTextColor.RED, List.of()));
         player.openInventory(inv);
     }

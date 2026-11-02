@@ -4,8 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.fugu.api.control.ControlPlaneService;
-import dev.fugu.api.delivery.DeliveryService;
 import dev.fugu.api.operation.OperationService;
+import dev.fugu.api.delivery.DeliveryService;
 import dev.fugu.contracts.control.ControlContext;
 import dev.fugu.contracts.ids.CurrencyId;
 import dev.fugu.contracts.ids.DeploymentId;
@@ -18,11 +18,15 @@ import dev.fugu.core.FuguCore;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class PhaseAClaimOrchestrationEvidenceTest {
+    private static final UUID TEST_PLAYER =
+            UUID.fromString("00000000-0000-0000-0000-0000000000a1");
+
     @TempDir Path temp;
 
     @Test
@@ -30,15 +34,9 @@ class PhaseAClaimOrchestrationEvidenceTest {
         Path evidenceRoot = resolveEvidenceRoot();
         Files.createDirectories(evidenceRoot);
 
-        Path liveWorld = Path.of("C:/Users/12100f/Desktop/26.2/world");
-        boolean liveModern = PlayerdataPaths.isModernLayout(liveWorld);
-        UUID liveId = UUID.fromString("7f6ea1ec-386e-3cbd-a126-cc5c3d13273f");
-        boolean liveDat =
-                liveModern && Files.isRegularFile(PlayerdataPaths.resolve(liveWorld, liveId));
-
         try (FuguCore core = FuguCore.open(temp.resolve("phase-a.db"))) {
             ControlContext ctx = activate(core);
-            PlayerId player = new PlayerId(liveId.toString());
+            PlayerId player = new PlayerId(TEST_PLAYER.toString());
             CurrencyId coin = new CurrencyId("fugu_coin");
 
             OperationService.OperationResult grant =
@@ -99,30 +97,68 @@ class PhaseAClaimOrchestrationEvidenceTest {
                                             false));
             assertEquals(ClaimStatus.QUARANTINED, quarantined.claimStatus().orElse(null));
 
+            String claimedStatus = claimed.claimStatus().orElseThrow().name();
+            String claimedEntitlement =
+                    claimed.entitlementStatus().map(Enum::name).orElse("");
+            String quarantinedStatus = quarantined.claimStatus().orElseThrow().name();
+            String quarantinedEntitlement =
+                    quarantined.entitlementStatus().map(Enum::name).orElse("");
+
             String json =
                     """
                     {
                       "capturedAt": "%s",
-                      "liveModernLayout": %s,
-                      "liveDatExists": %s,
-                      "claimStatus": "CLAIMED",
+                      "playerId": "%s",
+                      "grantStatus": "%s",
+                      "entitlementId": "%s",
+                      "claimAttemptId": "%s",
+                      "claimStatus": "%s",
+                      "entitlementStatus": "%s",
                       "saveObserved": true,
                       "forceNosave": false,
-                      "nosaveClaimStatus": "QUARANTINED"
+                      "nosaveGrantStatus": "%s",
+                      "nosaveEntitlementId": "%s",
+                      "nosaveClaimAttemptId": "%s",
+                      "nosaveClaimStatus": "%s",
+                      "nosaveEntitlementStatus": "%s",
+                      "nosaveSaveObserved": false
                     }
                     """
-                            .formatted(java.time.Instant.now(), liveModern, liveDat);
+                            .formatted(
+                                    Instant.now(),
+                                    player.value(),
+                                    grant.errorCode(),
+                                    entitlementId.value(),
+                                    started.claimAttemptId().orElseThrow().value(),
+                                    claimedStatus,
+                                    claimedEntitlement,
+                                    grant2.errorCode(),
+                                    entitlementId2.value(),
+                                    started2.claimAttemptId().orElseThrow().value(),
+                                    quarantinedStatus,
+                                    quarantinedEntitlement);
             Files.writeString(
                     evidenceRoot.resolve("phase-a-orchestration.json"), json, StandardCharsets.UTF_8);
             Files.writeString(
                     evidenceRoot.resolve("last-claim-claimed.json"),
-                    "{\"claimStatus\":\"CLAIMED\",\"saveObserved\":true,\"forceNosave\":false}\n",
+                    """
+                    {"claimStatus":"%s","entitlementStatus":"%s","saveObserved":true,"forceNosave":false}
+                    """
+                            .formatted(claimedStatus, claimedEntitlement),
                     StandardCharsets.UTF_8);
             Files.writeString(
                     evidenceRoot.resolve("last-claim-nosave.json"),
-                    "{\"claimStatus\":\"QUARANTINED\",\"saveObserved\":false,\"forceNosave\":true}\n",
+                    """
+                    {"claimStatus":"%s","entitlementStatus":"%s","saveObserved":false,"forceNosave":true}
+                    """
+                            .formatted(quarantinedStatus, quarantinedEntitlement),
                     StandardCharsets.UTF_8);
-            assertTrue(liveModern && liveDat, "live Paper 26.2 world must use players/data");
+
+            String written =
+                    Files.readString(
+                            evidenceRoot.resolve("phase-a-orchestration.json"), StandardCharsets.UTF_8);
+            assertTrue(written.contains("\"claimStatus\": \"" + claimedStatus + "\""));
+            assertTrue(written.contains("\"nosaveClaimStatus\": \"" + quarantinedStatus + "\""));
         }
     }
 

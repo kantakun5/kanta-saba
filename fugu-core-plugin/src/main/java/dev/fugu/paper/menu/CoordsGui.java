@@ -58,7 +58,7 @@ public final class CoordsGui {
                 MenuItems.button(
                         actionKey, Material.GRAY_DYE, HIDDEN, "TAB: 隠す", NamedTextColor.GRAY, List.of()));
         inv.setItem(
-                22,
+                26,
                 MenuItems.button(actionKey, Material.BARRIER, CLOSE, "閉じる", NamedTextColor.RED, List.of()));
         player.openInventory(inv);
     }

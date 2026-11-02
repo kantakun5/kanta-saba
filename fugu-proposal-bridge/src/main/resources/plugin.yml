@@ -12,7 +12,10 @@ commands:
     permission: fugu.ai.use
 permissions:
   fugu.ai.use:
-    default: true
+    default: op
+  fugu.ai.pull:
+    default: op
+    description: "Ask the proposal worker for a new proposal (paid Jev call)"
   fugu.ai.approve:
-    default: true
+    default: op
     description: "Approve proposals (dual stub → Oracle apply within guardrail)"

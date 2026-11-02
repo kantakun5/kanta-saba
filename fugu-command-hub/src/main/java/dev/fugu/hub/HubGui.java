@@ -8,7 +8,6 @@ import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
-import org.bukkit.command.PluginCommand;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
@@ -48,8 +47,22 @@ public final class HubGui {
             inv.setItem(i, filler);
         }
         int pending = 0;
+        Holder holder = inv.getHolder() instanceof Holder h ? h : null;
         if (Bukkit.getPluginManager().isPluginEnabled("FuguCore")) {
             pending = MailboxIcons.pendingCount(player);
+            if (pending == MailboxIcons.UNKNOWN && holder != null && !holder.retryScheduled) {
+                holder.retryScheduled = true;
+                Bukkit.getScheduler()
+                        .runTaskLater(
+                                plugin,
+                                () -> {
+                                    holder.retryScheduled = false;
+                                    if (player.isOnline()) {
+                                        refresh(player);
+                                    }
+                                },
+                                20L);
+            }
         }
         for (HubCatalog.Entry entry : HubCatalog.entries()) {
             if (!visible(player, entry)) {
@@ -87,7 +100,8 @@ public final class HubGui {
     }
 
     static boolean visible(Player player, HubCatalog.Entry entry) {
-        if (entry.plugin() != null && !entry.plugin().isBlank()) {
+        boolean pluginBacked = entry.plugin() != null && !entry.plugin().isBlank();
+        if (pluginBacked) {
             Plugin other = Bukkit.getPluginManager().getPlugin(entry.plugin());
             if (other == null || !other.isEnabled()) {
                 return false;
@@ -104,9 +118,15 @@ public final class HubGui {
                 || "noop".equals(entry.command())) {
             return true;
         }
+        if (pluginBacked) {
+            // Paper Brigadier commands (for example FuguSoundboard's /soundboard)
+            // are not visible through Bukkit.getPluginCommand. The enabled-plugin
+            // check above is the source of truth for these buttons.
+            return true;
+        }
         String root = entry.command().split(" ")[0].toLowerCase(Locale.ROOT);
-        PluginCommand cmd = Bukkit.getPluginCommand(root);
-        return cmd != null;
+        return Bukkit.getPluginCommand(root) != null
+                || Bukkit.getCommandMap().getCommand(root) != null;
     }
 
     public String readAction(ItemStack stack) {
@@ -119,6 +139,7 @@ public final class HubGui {
 
     public static final class Holder implements InventoryHolder {
         private Inventory inventory;
+        private boolean retryScheduled;
 
         @Override
         public Inventory getInventory() {

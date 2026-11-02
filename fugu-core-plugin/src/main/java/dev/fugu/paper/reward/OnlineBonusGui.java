@@ -2,7 +2,6 @@ package dev.fugu.paper.reward;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -27,11 +26,13 @@ public final class OnlineBonusGui {
 
     private final JavaPlugin plugin;
     private final OnlineBonusService service;
+    private final int currencyScale;
     private final NamespacedKey actionKey;
 
-    public OnlineBonusGui(JavaPlugin plugin, OnlineBonusService service) {
+    public OnlineBonusGui(JavaPlugin plugin, OnlineBonusService service, int currencyScale) {
         this.plugin = plugin;
         this.service = service;
+        this.currencyScale = Math.max(0, currencyScale);
         this.actionKey = new NamespacedKey(plugin, "onlinebonus_action");
     }
 
@@ -63,7 +64,7 @@ public final class OnlineBonusGui {
         } else {
             inv.setItem(13, waitingItem(snap));
         }
-        inv.setItem(22, actionItem(Material.BARRIER, ACTION_CLOSE, "閉じる", NamedTextColor.RED));
+        inv.setItem(26, actionItem(Material.BARRIER, ACTION_CLOSE, "閉じる", NamedTextColor.RED));
     }
 
     private ItemStack infoItem(OnlineBonusService.Snapshot snap) {
@@ -101,7 +102,7 @@ public final class OnlineBonusGui {
         lore.add(
                 Component.text(
                         "15分 → +"
-                                + String.format(Locale.ROOT, "%.2f", snap.coinMinorPer15() / 100.0)
+                                + CoinText.format(snap.coinMinorPer15(), currencyScale)
                                 + " coin",
                         NamedTextColor.DARK_GRAY));
         lore.add(Component.text("60分 → Common ticket", NamedTextColor.DARK_GRAY));
@@ -121,7 +122,7 @@ public final class OnlineBonusGui {
                 List.of(
                         Component.text(
                                 "1枠 = +"
-                                        + String.format(Locale.ROOT, "%.2f", snap.coinMinorPer15() / 100.0)
+                                        + CoinText.format(snap.coinMinorPer15(), currencyScale)
                                         + " coin",
                                 NamedTextColor.GRAY),
                         Component.text(

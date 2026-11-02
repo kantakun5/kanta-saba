@@ -30,7 +30,7 @@ public final class DailyChallengeListener implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onQuit(PlayerQuitEvent event) {
-        // walkCarry is per-session; leave residual — fine for MVP
+        service.forget(event.getPlayer().getUniqueId());
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)

@@ -121,7 +121,10 @@ public final class LoginRewardCommand implements CommandExecutor, TabCompleter {
         player.sendMessage("§e/loginreward status§r — テキストで未受取と streak");
         player.sendMessage("§e/loginreward claim§r — いちばん古い未受取を1日分");
         player.sendMessage("§e/loginreward claim all§r — バックログをまとめて受け取る");
-        player.sendMessage("§7報酬: §7コモン§r×1 + 10% §aアンコモン§r / 累計7→レア・30→エピック");
+        player.sendMessage(
+                "§7報酬: §7コモン§r×1 + "
+                        + service.uncommonChancePercent()
+                        + "% §aアンコモン§r / 累計7→レア・30→エピック");
         player.sendMessage("§7チケット手渡し: /gacha ticket give <rarity> [amount]");
         player.sendMessage("§7日区切り: Asia/Tokyo 02:00（D-032）");
         if (player.hasPermission("fugu.admin")) {

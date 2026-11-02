@@ -27,9 +27,6 @@ public final class FuguAiCommand implements CommandExecutor, TabCompleter {
     private final FuguProposalBridgePlugin plugin;
     private final WorkerClient worker;
     private final ProposalInbox inbox;
-    private final Object autoLock = new Object();
-    private long lastAutoMillis;
-    private boolean autoBusy;
 
     public FuguAiCommand(FuguProposalBridgePlugin plugin, WorkerClient worker, ProposalInbox inbox) {
         this.plugin = plugin;
@@ -89,13 +86,11 @@ public final class FuguAiCommand implements CommandExecutor, TabCompleter {
     }
 
     private ProposalVerifier verifier() {
-        return new ProposalVerifier(
-                plugin.getConfig().getString("shared-secret", "dev-only-change-me"),
-                plugin.getConfig().getString("deployment-id", "deploy-s3-paper-26.2-87"));
+        return new ProposalVerifier(plugin.sharedSecret(), plugin.deploymentId());
     }
 
     private String deploymentId() {
-        return plugin.getConfig().getString("deployment-id", "deploy-s3-paper-26.2-87");
+        return plugin.deploymentId();
     }
 
     private Optional<AnonymousAggregateService> aggregates() {
@@ -179,13 +174,46 @@ public final class FuguAiCommand implements CommandExecutor, TabCompleter {
     }
 
     private void pull(CommandSender sender) {
+        if (!sender.hasPermission("fugu.ai.pull") && !sender.isOp()) {
+            sender.sendMessage("permission fugu.ai.pull が必要（op または LuckPerms）");
+            return;
+        }
         Optional<AnonymousAggregateService> svc = aggregates();
         if (svc.isEmpty()) {
             sender.sendMessage("AnonymousAggregateService 未登録（FuguCore）");
             return;
         }
+        PriceOracleService oracle = Bukkit.getServicesManager().load(PriceOracleService.class);
+        long nowSec = Instant.now().getEpochSecond();
+        if (oracle != null && JevCadence.paused(nowSec, oracle.jevPausedUntilEpochSec())) {
+            sender.sendMessage("価格表リセット後の停止中です（次の 02:00 JST まで）");
+            return;
+        }
+        long cooldownMs =
+                Math.max(1_000L, plugin.getConfig().getLong("manual-pull-cooldown-ms", 60_000L));
+        long gapMs =
+                Math.max(
+                        0L,
+                        plugin.getConfig()
+                                .getLong("jev-min-gap-millis", JevCadence.MIN_GAP_MILLIS));
+        PullGate.Result gate =
+                plugin.pullGate().tryBegin(System.currentTimeMillis(), cooldownMs, gapMs);
+        if (gate.decision() == PullGate.Decision.BUSY) {
+            sender.sendMessage("提案の取得は既に実行中です");
+            return;
+        }
+        if (gate.decision() == PullGate.Decision.COOLDOWN) {
+            long seconds = Math.max(1L, (gate.retryAfterMs() + 999L) / 1000L);
+            sender.sendMessage("クールダウン中です（あと " + seconds + " 秒）");
+            return;
+        }
         sender.sendMessage("aggregate → worker pull…");
-        runPullAsync(sender);
+        try {
+            runPullAsync(sender);
+        } catch (RuntimeException ex) {
+            plugin.pullGate().end();
+            sender.sendMessage("pull 開始失敗: " + ex.getClass().getSimpleName());
+        }
     }
 
     /** Startup and the long safety-net pass: the whole catalog. */
@@ -203,11 +231,11 @@ public final class FuguAiCommand implements CommandExecutor, TabCompleter {
      * the safety-net interval. Dirty passes run after trades, at least {@link JevCadence#MIN_GAP_MILLIS}
      * apart, and only for items whose 24h cooldown has elapsed. A table reset pauses both.
      */
+    private boolean autoApplyEnabled() {
+        return plugin.getConfig().getBoolean("auto-apply-within-guardrail", false);
+    }
+
     private void runAuto(boolean full) {
-        if (!plugin.getConfig().getBoolean("auto-apply-within-guardrail", true)) {
-            plugin.getLogger().info("schedule skip: auto-apply disabled");
-            return;
-        }
         Optional<AnonymousAggregateService> svc = aggregates();
         if (svc.isEmpty()) {
             plugin.getLogger().warning("schedule skip: AnonymousAggregateService missing");
@@ -234,13 +262,10 @@ public final class FuguAiCommand implements CommandExecutor, TabCompleter {
             only = null;
         }
         long gap = Math.max(0L, plugin.getConfig().getLong("jev-min-gap-millis", JevCadence.MIN_GAP_MILLIS));
-        synchronized (autoLock) {
-            long nowMs = System.currentTimeMillis();
-            if (autoBusy || !JevCadence.gapOpen(nowMs, lastAutoMillis, gap)) {
-                return;
-            }
-            autoBusy = true;
-            lastAutoMillis = nowMs;
+        PullGate.Result gate =
+                plugin.pullGate().tryBegin(System.currentTimeMillis(), gap, gap);
+        if (gate.decision() != PullGate.Decision.STARTED) {
+            return;
         }
         try {
             boolean up = worker.healthAsync().orTimeout(3, TimeUnit.SECONDS).join().isPresent();
@@ -279,9 +304,7 @@ public final class FuguAiCommand implements CommandExecutor, TabCompleter {
         } catch (Exception ex) {
             plugin.getLogger().warning("schedule pull failed: " + ex.getMessage());
         } finally {
-            synchronized (autoLock) {
-                autoBusy = false;
-            }
+            plugin.pullGate().end();
         }
     }
 
@@ -293,7 +316,17 @@ public final class FuguAiCommand implements CommandExecutor, TabCompleter {
             plugin.getLogger().warning("schedule REJECT " + v.code() + " " + v.detail());
             return false;
         }
-        inbox.putPending(doc.proposalId(), proposalJson);
+        if (!inbox.putPending(doc.proposalId(), proposalJson)) {
+            plugin.getLogger()
+                    .info("schedule duplicate proposalId=" + doc.proposalId() + " skipped");
+            // Keep the dirty target so a later pass can replace/retry it.
+            return false;
+        }
+        if (plugin.requireDualApprove() || !autoApplyEnabled()) {
+            plugin.getLogger()
+                    .info("schedule PENDING proposalId=" + doc.proposalId() + " await approval");
+            return true;
+        }
         PriceOracleService.ApplyResult applied = OracleApplier.apply(doc, "auto:scheduler");
         if (applied.ok()) {
             inbox.markApplied(doc.proposalId(), applied.detail());
@@ -341,28 +374,33 @@ public final class FuguAiCommand implements CommandExecutor, TabCompleter {
                                                                 .runTask(
                                                                         plugin,
                                                                         () -> {
-                                                                            if (err != null) {
-                                                                                sender.sendMessage(
-                                                                                        "pull 失敗: "
-                                                                                                + err
-                                                                                                        .getClass()
-                                                                                                        .getSimpleName()
-                                                                                                + " "
-                                                                                                + err
-                                                                                                        .getMessage());
-                                                                                return;
+                                                                            try {
+                                                                                if (err != null) {
+                                                                                    sender.sendMessage(
+                                                                                            "pull 失敗: "
+                                                                                                    + err
+                                                                                                            .getClass()
+                                                                                                            .getSimpleName()
+                                                                                                    + " "
+                                                                                                    + err
+                                                                                                            .getMessage());
+                                                                                    return;
+                                                                                }
+                                                                                if (json.isEmpty()) {
+                                                                                    sender.sendMessage(
+                                                                                            "pull 失敗（worker 応答不良。logs を確認）");
+                                                                                    return;
+                                                                                }
+                                                                                ingest(
+                                                                                        sender,
+                                                                                        json.get(),
+                                                                                        false);
+                                                                            } finally {
+                                                                                plugin.pullGate().end();
                                                                             }
-                                                                            if (json.isEmpty()) {
-                                                                                sender.sendMessage(
-                                                                                        "pull 失敗（worker 応答不良。logs を確認）");
-                                                                                return;
-                                                                            }
-                                                                            ingest(
-                                                                                    sender,
-                                                                                    json.get(),
-                                                                                    false);
                                                                         }));
                             } catch (Exception ex) {
+                                plugin.pullGate().end();
                                 Bukkit.getScheduler()
                                         .runTask(
                                                 plugin,
@@ -387,7 +425,11 @@ public final class FuguAiCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage("forge-test FAIL（通ってしまった）");
             return;
         }
-        inbox.putPending(doc.proposalId(), proposalJson);
+        if (!inbox.putPending(doc.proposalId(), proposalJson)) {
+            sender.sendMessage(
+                    "REJECT DUPLICATE 同じ proposalId が既にあります（内容は上書きしません）");
+            return;
+        }
         sender.sendMessage(
                 "OK pull proposalId="
                         + doc.proposalId()
@@ -409,7 +451,15 @@ public final class FuguAiCommand implements CommandExecutor, TabCompleter {
                 sender.sendMessage("  obs " + o.metric() + "=" + o.value());
             }
         }
-        if (plugin.getConfig().getBoolean("auto-apply-within-guardrail", true)) {
+        if (plugin.requireDualApprove() || !autoApplyEnabled()) {
+            sender.sendMessage(
+                    "承認待ち（自動適用は"
+                            + (plugin.requireDualApprove() ? "dual approve 必須" : "無効")
+                            + "）");
+            promptApprove(sender, doc.proposalId());
+            return;
+        }
+        if (autoApplyEnabled()) {
             PriceOracleService.ApplyResult applied = OracleApplier.apply(doc, "auto:ingest");
             if (applied.ok()) {
                 inbox.markApplied(doc.proposalId(), applied.detail());
@@ -456,13 +506,19 @@ public final class FuguAiCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage("inbox empty — /fuguai pull");
             return;
         }
+        int shown = 0;
         for (ProposalInbox.Entry e : inbox.list()) {
+            if (shown >= 50) {
+                sender.sendMessage("  … 残り " + (inbox.size() - shown) + " 件");
+                break;
+            }
             sender.sendMessage(
                     e.proposalId()
                             + " status="
                             + e.status()
                             + " approvers="
                             + e.approvers().size());
+            shown++;
         }
     }
 
@@ -486,7 +542,15 @@ public final class FuguAiCommand implements CommandExecutor, TabCompleter {
                                 sender.sendMessage(
                                         "  obs " + o.metric() + "=" + o.value());
                             }
+                            int shown = 0;
                             for (ProposalDocument.PriceProposal p : doc.proposals()) {
+                                if (shown >= 50) {
+                                    sender.sendMessage(
+                                            "  … 残り "
+                                                    + (doc.proposals().size() - shown)
+                                                    + " 件");
+                                    break;
+                                }
                                 sender.sendMessage(
                                         "  "
                                                 + p.targetId()
@@ -496,9 +560,19 @@ public final class FuguAiCommand implements CommandExecutor, TabCompleter {
                                                 + p.proposed()
                                                 + " risk="
                                                 + p.risk());
+                                shown++;
                             }
                             if (!doc.warnings().isEmpty()) {
-                                sender.sendMessage("  warnings=" + String.join(",", doc.warnings()));
+                                List<String> warnings = doc.warnings();
+                                String joined =
+                                        String.join(
+                                                ",",
+                                                warnings.subList(
+                                                        0, Math.min(50, warnings.size())));
+                                if (warnings.size() > 50) {
+                                    joined += ",…";
+                                }
+                                sender.sendMessage("  warnings=" + joined);
                             }
                             if (e.applyDetail() != null && !e.applyDetail().isBlank()) {
                                 sender.sendMessage("  apply=" + e.applyDetail());
@@ -521,7 +595,11 @@ public final class FuguAiCommand implements CommandExecutor, TabCompleter {
             return;
         }
         sender.sendMessage("Price Oracle (" + quotes.size() + ")");
+        int shown = 0;
         for (PriceOracleService.Quote q : quotes) {
+            if (shown >= 50) {
+                break;
+            }
             sender.sendMessage(
                     "  "
                             + q.targetId()
@@ -531,6 +609,10 @@ public final class FuguAiCommand implements CommandExecutor, TabCompleter {
                             + q.version()
                             + " prop="
                             + q.lastProposalId());
+            shown++;
+        }
+        if (quotes.size() > shown) {
+            sender.sendMessage("  … 残り " + (quotes.size() - shown) + " 件");
         }
     }
 
@@ -542,6 +624,12 @@ public final class FuguAiCommand implements CommandExecutor, TabCompleter {
         if (!sender.hasPermission("fugu.ai.approve") && !sender.isOp()) {
             sender.sendMessage(
                     "permission fugu.ai.approve が必要（LuckPermsなら付与するか OP に）");
+            return;
+        }
+        if (!ApproverPolicy.allowed(
+                player.getUniqueId(),
+                plugin.getConfig().getStringList("approver-allowlist"))) {
+            sender.sendMessage("このプレイヤーは承認者リストに含まれていません");
             return;
         }
         Optional<ProposalInbox.Entry> target;
@@ -597,6 +685,32 @@ public final class FuguAiCommand implements CommandExecutor, TabCompleter {
 
     private void applyToOracle(CommandSender sender, ProposalInbox.Entry e, String actor) {
         ProposalDocument doc = ProposalDocument.parseJson(e.json());
+        ProposalVerifier.Result verify = verifier().verify(doc);
+        if (!verify.ok()) {
+            inbox.reject(e.proposalId());
+            sender.sendMessage(
+                    "REJECT " + verify.code() + " " + verify.detail() + "（適用しません）");
+            return;
+        }
+        if (!e.proposalId().equals(doc.proposalId())) {
+            inbox.reject(e.proposalId());
+            sender.sendMessage("REJECT PROPOSAL_ID（inbox と本文が一致しません）");
+            return;
+        }
+        int need = plugin.requiredApprovers();
+        if (e.approvers().size() < need) {
+            inbox.reopen(e.proposalId());
+            sender.sendMessage(
+                    "承認が足りません（" + e.approvers().size() + "/" + need + "）");
+            return;
+        }
+        PriceOracleService oracle = Bukkit.getServicesManager().load(PriceOracleService.class);
+        if (oracle != null
+                && JevCadence.paused(
+                        Instant.now().getEpochSecond(), oracle.jevPausedUntilEpochSec())) {
+            sender.sendMessage("価格表リセット後の停止中です（次の 02:00 JST まで）");
+            return;
+        }
         PriceOracleService.ApplyResult result = OracleApplier.apply(doc, "dual:" + actor);
         if (!result.ok()) {
             inbox.markApplyFailed(e.proposalId(), result.code() + " " + result.detail());

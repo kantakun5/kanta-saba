@@ -40,7 +40,8 @@ public final class EconomyMenuGui {
         Inventory inv = Bukkit.createInventory(holder, 27, TITLE);
         holder.inventory = inv;
         MenuItems.fill(inv);
-        int pending = mailboxPending == null ? 0 : Math.max(0, mailboxPending.applyAsInt(player));
+        int pending = mailboxPending == null ? 0 : mailboxPending.applyAsInt(player);
+        boolean unknown = pending < 0;
         boolean hasMail = pending > 0;
         inv.setItem(
                 10,
@@ -62,7 +63,11 @@ public final class EconomyMenuGui {
                         MAILBOX,
                         "郵便一覧",
                         hasMail,
-                        List.of("/fugu mailbox", hasMail ? "未受取 " + pending + " 件" : "空")));
+                        List.of(
+                                "/fugu mailbox",
+                                unknown
+                                        ? "未受取を確認中…"
+                                        : hasMail ? "未受取 " + pending + " 件" : "空")));
         inv.setItem(
                 14,
                 MailboxIcons.button(
@@ -71,14 +76,18 @@ public final class EconomyMenuGui {
                         hasMail ? "受け取る（未受取あり）" : "受け取る",
                         hasMail,
                         List.of(
-                                hasMail ? "赤い丸 = まだ受け取っていないアイテム" : "未受取なし",
+                                unknown
+                                        ? "未受取を確認中…"
+                                        : hasMail
+                                                ? "赤い丸 = まだ受け取っていないアイテム"
+                                                : "未受取なし",
                                 "クリックで全部受け取る")));
         inv.setItem(
                 16,
                 MenuItems.button(
                         actionKey, Material.COMPASS, STATUS, "サーバー状態", NamedTextColor.YELLOW, List.of("/fugu status")));
         inv.setItem(
-                22,
+                26,
                 MenuItems.button(actionKey, Material.BARRIER, CLOSE, "閉じる", NamedTextColor.RED, List.of()));
         player.openInventory(inv);
     }

@@ -16,10 +16,13 @@ import org.jetbrains.annotations.Nullable;
 public final class DailyChallengeCommand implements CommandExecutor, TabCompleter {
     private final DailyChallengeService service;
     private final DailyChallengeGui gui;
+    private final int currencyScale;
 
-    public DailyChallengeCommand(DailyChallengeService service, DailyChallengeGui gui) {
+    public DailyChallengeCommand(
+            DailyChallengeService service, DailyChallengeGui gui, int currencyScale) {
         this.service = Objects.requireNonNull(service);
         this.gui = Objects.requireNonNull(gui);
+        this.currencyScale = Math.max(0, currencyScale);
     }
 
     @Override
@@ -149,7 +152,7 @@ public final class DailyChallengeCommand implements CommandExecutor, TabComplete
                 StringBuilder msg = new StringBuilder("§aデイリー§r ").append(r.claimKey());
                 if (r.coinMinor() > 0) {
                     msg.append(" +")
-                            .append(String.format(Locale.ROOT, "%.2f", r.coinMinor() / 100.0))
+                            .append(CoinText.format(r.coinMinor(), currencyScale))
                             .append(" coin");
                 }
                 if (r.commonTicket()) {

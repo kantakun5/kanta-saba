@@ -5,6 +5,8 @@ currency-id: fugu_coin
 currency-scale: 2
 reward-amount-minor: 100
 reward-item-payload: '{"id":"minecraft:diamond","count":1}'
+# WARNING: configuration-phase hello is not wired yet. Keep false.
+# true is currently ignored with a SEVERE log (fail-open); it will not enforce Companion.
 companion-required: false
 companion-timeout-millis: 8000
 client-contract-id: cc-s0-s3-v1
@@ -14,6 +16,9 @@ required-features:
 companion-hud-enabled: true
 # 5 ticks ≈ 4 updates/sec
 companion-hud-interval-ticks: 5
+# Balance is read at most once per this window per player. 0 = every tick (old behavior).
+# Transactions invalidate the cache immediately via the currency commit listener.
+companion-hud-balance-cache-ms: 5000
 # Large vanilla sidebar. Off by default — Companion overlay is the money HUD.
 companion-sidebar-enabled: false
 coords-share-cooldown-ms: 3000
@@ -108,6 +113,9 @@ achievement-rewards:
     ticket-rarity: epic
     ticket-count: 1
 daily-challenge-enabled: true
+# D-033 reward amounts in minor units (scale 2 → 5000 = 50.00 coin).
+daily-challenge-shared-coin-minor: 5000
+daily-challenge-personal-coin-minor: 3000
 # D-033: deterministic assignment seed (change in prod)
 daily-challenge-secret: "fugu-daily-dev-secret"
 vault-exclusive: true

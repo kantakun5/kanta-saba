@@ -10,12 +10,14 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Semaphore;
 
 /**
  * External EconomyProposalWorker. Aggregate JSON in → signed proposal out. Optional Jev; always
@@ -77,6 +79,7 @@ public final class EconomyProposalWorkerMain {
             throw new IllegalStateException(
                     "jev-required but no API key (TYPESAFE_API_KEY or --jev-key-file)");
         }
+        final Semaphore proposeGate = new Semaphore(2);
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0);
         server.createContext(
                 "/health",
@@ -88,8 +91,35 @@ public final class EconomyProposalWorkerMain {
                         writeJson(ex, 405, "{\"ok\":false,\"code\":\"METHOD\"}");
                         return;
                     }
-                    String body = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+                    String supplied = ex.getRequestHeaders().getFirst("X-Fugu-Proposal-Secret");
+                    if (!secretMatches(supplied, hmacSecret)) {
+                        writeJson(ex, 401, "{\"ok\":false,\"code\":\"NO_AUTH\"}");
+                        return;
+                    }
+                    String length = ex.getRequestHeaders().getFirst("Content-Length");
+                    if (length != null) {
+                        try {
+                            if (Long.parseLong(length) > 1_048_576L) {
+                                writeJson(ex, 413, "{\"ok\":false,\"code\":\"BODY_TOO_LARGE\"}");
+                                return;
+                            }
+                        } catch (NumberFormatException ignored) {
+                            // The limited reader below handles malformed lengths.
+                        }
+                    }
+                    if (!proposeGate.tryAcquire()) {
+                        writeJson(ex, 429, "{\"ok\":false,\"code\":\"BUSY\"}");
+                        return;
+                    }
                     try {
+                        String body =
+                                new String(
+                                        ex.getRequestBody().readNBytes(1_048_577),
+                                        StandardCharsets.UTF_8);
+                        if (body.length() > 1_048_576) {
+                            writeJson(ex, 413, "{\"ok\":false,\"code\":\"BODY_TOO_LARGE\"}");
+                            return;
+                        }
                         ProposalDocument doc =
                                 buildProposal(hmacSecret, dep, body, jev, requireJev, tradeGate);
                         writeJson(ex, 200, "{\"ok\":true,\"proposal\":" + doc.toJson() + "}");
@@ -101,6 +131,8 @@ public final class EconomyProposalWorkerMain {
                                 "{\"ok\":false,\"code\":\"PROPOSE_FAIL\",\"detail\":\""
                                         + esc(safe(err.getMessage()))
                                         + "\"}");
+                    } finally {
+                        proposeGate.release();
                     }
                 });
         server.setExecutor(Executors.newCachedThreadPool());
@@ -644,6 +676,15 @@ public final class EconomyProposalWorkerMain {
             return "";
         }
         return s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", " ").replace("\r", " ");
+    }
+
+    private static boolean secretMatches(String supplied, String expected) {
+        if (supplied == null || expected == null) {
+            return false;
+        }
+        return MessageDigest.isEqual(
+                supplied.getBytes(StandardCharsets.UTF_8),
+                expected.getBytes(StandardCharsets.UTF_8));
     }
 
     private static String num(double v) {

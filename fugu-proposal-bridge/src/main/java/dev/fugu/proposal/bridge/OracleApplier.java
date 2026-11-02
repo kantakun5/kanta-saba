@@ -31,8 +31,11 @@ final class OracleApplier {
                 return PriceOracleService.ApplyResult.fail("PROP_TYPE", p.targetType());
             }
             // Rebase onto live catalog so worker hard-coded anchors stay valid after seed/apply.
-            double live =
-                    svc.getQuote(p.targetId()).map(PriceOracleService.Quote::price).orElse(p.current());
+            java.util.Optional<PriceOracleService.Quote> liveQuote = svc.getQuote(p.targetId());
+            if (liveQuote.isEmpty()) {
+                return PriceOracleService.ApplyResult.fail("NO_QUOTE", p.targetId());
+            }
+            double live = liveQuote.get().price();
             double ratio = p.current() <= 0 ? 1.0 : (p.proposed() / p.current());
             double to = round2(live * ratio);
             if (Double.isFinite(maxDelta)) {

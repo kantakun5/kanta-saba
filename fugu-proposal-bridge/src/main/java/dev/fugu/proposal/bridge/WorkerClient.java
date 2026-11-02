@@ -4,8 +4,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URI;
-import java.nio.charset.StandardCharsets;
-import java.util.Optional;
+import java.nio.charset.StandardCharsets;import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -15,14 +14,20 @@ public final class WorkerClient {
     private final int connectTimeoutMs;
     private final int readTimeoutMs;
     private final int proposeTimeoutMs;
+    private final String secret;
 
     public WorkerClient(JavaPlugin plugin) {
         this.plugin = plugin;
         String base = plugin.getConfig().getString("worker-base-url", "http://127.0.0.1:8788");
         this.baseUrl = base.endsWith("/") ? base.substring(0, base.length() - 1) : base;
+        if (!isLoopback(baseUrl)
+                && !plugin.getConfig().getBoolean("allow-remote-worker", false)) {
+            throw new IllegalStateException("WORKER_BASE_URL_NOT_LOOPBACK");
+        }
         this.connectTimeoutMs = plugin.getConfig().getInt("connect-timeout-ms", 1500);
         this.readTimeoutMs = plugin.getConfig().getInt("read-timeout-ms", 5000);
         this.proposeTimeoutMs = plugin.getConfig().getInt("propose-timeout-ms", 120_000);
+        this.secret = plugin.getConfig().getString("shared-secret", "");
     }
 
     public CompletableFuture<Optional<String>> healthAsync() {
@@ -80,6 +85,19 @@ public final class WorkerClient {
         return baseUrl;
     }
 
+    static boolean isLoopback(String url) {
+        try {
+            String host = URI.create(url).getHost();
+            return host != null
+                    && ("127.0.0.1".equals(host)
+                            || "localhost".equalsIgnoreCase(host)
+                            || "::1".equals(host)
+                            || "[::1]".equals(host));
+        } catch (RuntimeException ex) {
+            return false;
+        }
+    }
+
     public int proposeTimeoutMs() {
         return proposeTimeoutMs;
     }
@@ -106,6 +124,9 @@ public final class WorkerClient {
         conn.setRequestMethod("POST");
         conn.setDoOutput(true);
         conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+        if (secret != null && !secret.isBlank()) {
+            conn.setRequestProperty("X-Fugu-Proposal-Secret", secret);
+        }
         byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
         conn.setFixedLengthStreamingMode(bytes.length);
         try (OutputStream out = conn.getOutputStream()) {

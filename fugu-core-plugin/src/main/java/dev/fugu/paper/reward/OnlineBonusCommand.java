@@ -15,10 +15,12 @@ import org.jetbrains.annotations.Nullable;
 public final class OnlineBonusCommand implements CommandExecutor, TabCompleter {
     private final OnlineBonusService service;
     private final OnlineBonusGui gui;
+    private final int currencyScale;
 
-    public OnlineBonusCommand(OnlineBonusService service, OnlineBonusGui gui) {
+    public OnlineBonusCommand(OnlineBonusService service, OnlineBonusGui gui, int currencyScale) {
         this.service = Objects.requireNonNull(service);
         this.gui = Objects.requireNonNull(gui);
+        this.currencyScale = Math.max(0, currencyScale);
     }
 
     @Override
@@ -97,7 +99,7 @@ public final class OnlineBonusCommand implements CommandExecutor, TabCompleter {
                 "§a連続接続ボーナス§r 15分枠×"
                         + result.granted15()
                         + " (+"
-                        + String.format(Locale.ROOT, "%.2f", result.coinMinor() / 100.0)
+                        + CoinText.format(result.coinMinor(), currencyScale)
                         + " coin) / 60分枠×"
                         + result.granted60()
                         + " Common ticket — /fugu claim");

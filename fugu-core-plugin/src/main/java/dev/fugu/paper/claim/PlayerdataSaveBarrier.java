@@ -39,13 +39,18 @@ public final class PlayerdataSaveBarrier {
             return false;
         }
         long after = readMtime(dat);
-        boolean ok = after >= before;
+        boolean ok = advanced(before, after);
         if (!ok) {
             logger.warning("playerdata mtime did not advance for " + player.getUniqueId() + " path=" + dat);
         } else {
             logger.info("playerdata save observed path=" + dat + " mtime=" + after);
         }
         return ok;
+    }
+
+    /** Fail closed when the mtime did not advance or could not be read. */
+    static boolean advanced(long before, long after) {
+        return after >= 0 && (before < 0 || after > before);
     }
 
     private static long readMtime(Path dat) {
