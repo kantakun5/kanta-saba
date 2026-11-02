@@ -5,10 +5,10 @@ plugins {
 version = "0.1.0-S9"
 
 dependencies {
-    compileOnly(project(":fugu-contracts"))
-    compileOnly(project(":fugu-core-api"))
     compileOnly(libs.paper.api)
     compileOnly(files(rootProject.file("distribution/artifacts/DiscordSRV-Build-1.30.5.jar")))
+    compileOnly(project(":fugu-contracts"))
+    testImplementation(project(":fugu-contracts"))
 
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)

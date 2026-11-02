@@ -74,6 +74,10 @@ public final class MediaCommand implements CommandExecutor {
             sender.sendMessage("players only");
             return;
         }
+        if (!player.hasPermission("fugu.media.session") && !player.isOp()) {
+            sender.sendMessage("permission fugu.media.session が必要（管理者のみ）");
+            return;
+        }
         sender.sendMessage("upload session 発行中…");
         client.issueTokenAsync(player.getUniqueId().toString())
                 .orTimeout(3, java.util.concurrent.TimeUnit.SECONDS)
@@ -145,11 +149,6 @@ public final class MediaCommand implements CommandExecutor {
                                                                                             body)));
                                                     sender.sendMessage(
                                                             "CLI: ClipboardUploadMain --session-file <path>");
-                                                    String preview =
-                                                            token.length() > 20
-                                                                    ? token.substring(0, 20) + "…"
-                                                                    : token;
-                                                    sender.sendMessage("tokenPreview=" + preview);
                                                 }));
     }
 
@@ -162,19 +161,71 @@ public final class MediaCommand implements CommandExecutor {
             sender.sendMessage("/media complete <assetId>");
             return;
         }
-        String assetId = args[1].trim();
-        if (assetId.isEmpty() || assetId.length() > 80) {
+        String assetId = ImageIds.canonicalUuid(args[1].trim());
+        if (assetId == null) {
             sender.sendMessage("assetId が不正");
             return;
         }
-        // Metadata only — Paper does not fetch or decode bytes
-        assets.note(assetId, player.getUniqueId(), player.getName());
-        sender.sendMessage(
-                "OK complete assetId="
-                        + assetId
-                        + " noted="
-                        + assets.size()
-                        + "（バイナリ未受信）");
+        if (!plugin.completeGate()
+                .allow(player.getUniqueId().toString(), System.currentTimeMillis())) {
+            sender.sendMessage("complete の連打は控えてください");
+            return;
+        }
+        sender.sendMessage("Gateway で所有者を確認中…");
+        client.assetMetaAsync(assetId)
+                .orTimeout(5, java.util.concurrent.TimeUnit.SECONDS)
+                .whenComplete(
+                        (meta, err) ->
+                                Bukkit.getScheduler()
+                                        .runTask(
+                                                plugin,
+                                                () -> {
+                                                    if (err != null || meta == null || !meta.ok()) {
+                                                        String code =
+                                                                err != null
+                                                                        ? err.getClass()
+                                                                                .getSimpleName()
+                                                                        : meta == null
+                                                                                ? "?"
+                                                                                : meta.code();
+                                                        sender.sendMessage(
+                                                                "complete 失敗: "
+                                                                        + code
+                                                                        + "（Gateway で確認できません）");
+                                                        return;
+                                                    }
+                                                    if (!MediaOwnership.owns(
+                                                            meta.subject(),
+                                                            player.getUniqueId())) {
+                                                        sender.sendMessage(
+                                                                "この画像の所有者ではありません");
+                                                        return;
+                                                    }
+                                                    AssetRegistry.NoteResult noted =
+                                                            assets.note(
+                                                                    assetId,
+                                                                    player.getUniqueId(),
+                                                                    player.getName());
+                                                    if (noted
+                                                            == AssetRegistry.NoteResult
+                                                                    .OWNED_BY_OTHER) {
+                                                        sender.sendMessage(
+                                                                "この画像は他のプレイヤーが登録済みです");
+                                                        return;
+                                                    }
+                                                    sender.sendMessage(
+                                                            "OK complete assetId="
+                                                                    + assetId
+                                                                    + " noted="
+                                                                    + assets.size()
+                                                                    + "（バイナリ未受信）");
+                                                    // Announce the image now; Discord posting must not
+                                                    // delay the chat line.
+                                                    Bukkit.broadcast(
+                                                            ImageChat.component(
+                                                                    player.getName(), assetId),
+                                                            "fugu.media.use");
+                                                }));
     }
 
     private void info(CommandSender sender, String[] args) {
@@ -182,16 +233,25 @@ public final class MediaCommand implements CommandExecutor {
             sender.sendMessage("/media info <assetId>");
             return;
         }
-        assets.get(args[1].trim())
+        assets.get(ImageIds.canonicalUuid(args[1].trim()))
                 .ifPresentOrElse(
-                        e ->
-                                sender.sendMessage(
-                                        "asset="
-                                                + e.assetId()
-                                                + " player="
-                                                + e.playerName()
-                                                + " at="
-                                                + e.notedAtEpochMs()),
+                        e -> {
+                            boolean admin =
+                                    !(sender instanceof Player player)
+                                            || player.isOp()
+                                            || player.hasPermission("fugu.media.admin");
+                            boolean owner =
+                                    sender instanceof Player player
+                                            && e.playerId().equals(player.getUniqueId());
+                            boolean show = MediaVisibility.showOwner(admin, owner);
+                            sender.sendMessage(
+                                    "asset="
+                                            + e.assetId()
+                                            + " player="
+                                            + (show ? e.playerName() : "(hidden)")
+                                            + " at="
+                                            + (show ? e.notedAtEpochMs() : "(hidden)"));
+                        },
                         () -> sender.sendMessage("unknown assetId（Paper レジストリ）"));
     }
 
@@ -204,13 +264,28 @@ public final class MediaCommand implements CommandExecutor {
             sender.sendMessage("/media discord <assetId>");
             return;
         }
-        String assetId = args[1].trim();
-        if (assets.get(assetId).isEmpty()) {
+        String assetId = ImageIds.canonicalUuid(args[1].trim());
+        if (assetId == null) {
+            sender.sendMessage("assetId が不正");
+            return;
+        }
+        var entry = assets.get(assetId);
+        if (entry.isEmpty()) {
             sender.sendMessage("先に /media complete <assetId> が必要（Paper メタ登録）");
             return;
         }
+        boolean admin = player.isOp() || player.hasPermission("fugu.media.admin");
+        if (!admin && !entry.get().playerId().equals(player.getUniqueId())) {
+            sender.sendMessage("自分の画像だけ Discord に投稿できます");
+            return;
+        }
+        if (!plugin.discordGate()
+                .allow(player.getUniqueId().toString(), System.currentTimeMillis())) {
+            sender.sendMessage("Discord 投稿の連打は控えてください");
+            return;
+        }
         sender.sendMessage("Discord 投稿依頼中…（Gateway が送信・Paper はバイナリ無し）");
-        String caption = "MC:" + player.getName() + " assetId=" + assetId;
+        String caption = "MC:" + player.getName();
         client.discordPostAsync(assetId, caption)
                 .orTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
                 .whenComplete(
@@ -261,9 +336,6 @@ public final class MediaCommand implements CommandExecutor {
                                                                                     : " "
                                                                                             + link)),
                                                             "fugu.media.use");
-                                                    Bukkit.broadcast(
-                                                            ImageChat.component(player.getName(), assetId),
-                                                            "fugu.media.use");
                                                 }));
     }
 
@@ -297,9 +369,28 @@ public final class MediaCommand implements CommandExecutor {
             sender.sendMessage("/media forget <assetId>");
             return;
         }
-        String assetId = args[1].trim();
-        if (assetId.isEmpty() || assetId.length() > 80) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("players only");
+            return;
+        }
+        String assetId = ImageIds.canonicalUuid(args[1].trim());
+        if (assetId == null) {
             sender.sendMessage("assetId が不正");
+            return;
+        }
+        boolean admin = player.isOp() || player.hasPermission("fugu.media.admin");
+        var entry = assets.get(assetId);
+        ForgetPolicy.Decision decision =
+                ForgetPolicy.decide(
+                        admin,
+                        entry.map(e -> e.playerId()).orElse(null),
+                        player.getUniqueId());
+        if (decision == ForgetPolicy.Decision.UNKNOWN) {
+            sender.sendMessage("不明な画像です");
+            return;
+        }
+        if (decision == ForgetPolicy.Decision.NOT_OWNER) {
+            sender.sendMessage("自分の画像だけ削除できます");
             return;
         }
         sender.sendMessage("Gateway 削除依頼中…（Paper はメタのみ除去）");
@@ -311,48 +402,31 @@ public final class MediaCommand implements CommandExecutor {
                                         .runTask(
                                                 plugin,
                                                 () -> {
-                                                    boolean local = assets.forget(assetId);
-                                                    if (err != null || res == null || !res.ok()) {
-                                                        String code =
-                                                                err != null
-                                                                        ? err.getMessage()
-                                                                        : res == null
-                                                                                ? "?"
-                                                                                : res.code();
-                                                        // Already gone on gateway is still a successful propagation
-                                                        if (res != null
-                                                                && ("ASSET_DELETED".equals(res.code())
-                                                                        || "ASSET_EXPIRED"
-                                                                                .equals(res.code())
-                                                                        || "UNKNOWN_ASSET"
-                                                                                .equals(res.code()))) {
-                                                            sender.sendMessage(
-                                                                    "OK forget assetId="
-                                                                            + assetId
-                                                                            + " gateway="
-                                                                            + res.code()
-                                                                            + " paper="
-                                                                            + (local
-                                                                                    ? "removed"
-                                                                                    : "absent"));
-                                                            return;
-                                                        }
+                                                    boolean gatewayOk =
+                                                            err == null && res != null && res.ok();
+                                                    String code =
+                                                            err != null
+                                                                    ? err.getMessage()
+                                                                    : res == null
+                                                                            ? "?"
+                                                                            : res.code();
+                                                    if (!ForgetFlow.removeLocal(
+                                                            gatewayOk,
+                                                            res == null ? null : res.code())) {
                                                         sender.sendMessage(
                                                                 "forget 失敗: "
                                                                         + code
-                                                                        + " paper="
-                                                                        + (local
-                                                                                ? "removed"
-                                                                                : "absent"));
+                                                                        + " paper=kept（再試行できます）");
                                                         return;
                                                     }
+                                                    boolean local = assets.forget(assetId);
                                                     sender.sendMessage(
                                                             "OK forget assetId="
                                                                     + assetId
-                                                                    + " gateway=DELETED paper="
-                                                                    + (local
-                                                                            ? "removed"
-                                                                            : "absent"));
+                                                                    + " gateway="
+                                                                    + (gatewayOk ? "DELETED" : code)
+                                                                    + " paper="
+                                                                    + (local ? "removed" : "absent"));
                                                 }));
     }
 }

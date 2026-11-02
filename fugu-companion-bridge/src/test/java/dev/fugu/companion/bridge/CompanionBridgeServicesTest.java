@@ -102,9 +102,12 @@ class CompanionBridgeServicesTest {
 
     @Test
     void hudPublisherEmitsAbsoluteBalanceAndSequence() {
+        java.util.concurrent.atomic.AtomicInteger balanceCalls =
+                new java.util.concurrent.atomic.AtomicInteger();
         CurrencyService currencyService = new CurrencyService() {
             @Override
             public BalanceResult getBalance(BalanceRequest request) {
+                balanceCalls.incrementAndGet();
                 return BalanceResult.ok(Money.ofMinor(request.currencyId(), 250L));
             }
 
@@ -118,10 +121,14 @@ class CompanionBridgeServicesTest {
         ControlContext ctx = new ControlContext(new DeploymentId("d1"), 1L);
         StateS2C first = publisher.snapshot(new PlayerId("p1"), ctx);
         StateS2C second = publisher.snapshot(new PlayerId("p1"), ctx);
+        StateS2C cached = publisher.snapshotWithBalance(999L);
         assertEquals(250L, first.balanceMinor());
         assertEquals(1L, first.sequence());
         assertEquals(2L, second.sequence());
         assertEquals(20.0d, first.tps());
         assertEquals(11.0d, first.mspt());
+        assertEquals(999L, cached.balanceMinor());
+        assertEquals(3L, cached.sequence());
+        assertEquals(2, balanceCalls.get());
     }
 }

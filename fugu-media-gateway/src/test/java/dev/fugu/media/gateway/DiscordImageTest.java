@@ -11,6 +11,7 @@ import java.io.ByteArrayOutputStream;
 import java.net.InetAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.util.Random;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
@@ -135,6 +136,40 @@ class PreviewPngTest {
         BufferedImage out = ImageIO.read(new ByteArrayInputStream(result.png()));
         assertTrue(out.getWidth() <= PreviewPng.PREVIEW_EDGE);
         assertTrue(out.getWidth() >= 2000);
+    }
+
+    @Test
+    void shrinksNoisyJpegPreviewUntilItFitsTheLimit() throws Exception {
+        BufferedImage image = new BufferedImage(1600, 1200, BufferedImage.TYPE_INT_RGB);
+        Random random = new Random(7);
+        for (int y = 0; y < image.getHeight(); y++) {
+            for (int x = 0; x < image.getWidth(); x++) {
+                image.setRGB(x, y, random.nextInt(0x1000000));
+            }
+        }
+        ByteArrayOutputStream jpeg = new ByteArrayOutputStream();
+        assertTrue(ImageIO.write(image, "jpg", jpeg));
+        assertTrue(jpeg.size() <= InspectService.DEFAULT_MAX_BYTES);
+
+        PreviewPng.Result result = PreviewPng.encode(jpeg.toByteArray());
+
+        assertTrue(result.ok(), result.code());
+        assertTrue(result.png().length <= InspectService.DEFAULT_MAX_BYTES);
+        BufferedImage out = ImageIO.read(new ByteArrayInputStream(result.png()));
+        assertTrue(Math.max(out.getWidth(), out.getHeight()) <= PreviewPng.PREVIEW_EDGE);
+    }
+
+    @Test
+    void thumbnailResizeCapsTheLongEdge() throws Exception {
+        BufferedImage image = new BufferedImage(1000, 500, BufferedImage.TYPE_INT_RGB);
+        ByteArrayOutputStream png = new ByteArrayOutputStream();
+        assertTrue(ImageIO.write(image, "png", png));
+
+        PreviewPng.Result result = PreviewPng.resize(png.toByteArray(), 512);
+
+        assertTrue(result.ok(), result.code());
+        BufferedImage out = ImageIO.read(new ByteArrayInputStream(result.png()));
+        assertEquals(512, Math.max(out.getWidth(), out.getHeight()));
     }
 
     @Test

@@ -30,13 +30,16 @@ public final class DiscordUsernameResolver {
             return Optional.empty();
         }
         String cached = cache.get(minecraftUuid);
-        if (cached != null && !cached.isBlank()) {
+        if (cached != null
+                && !cached.isBlank()
+                && !LinkedChatFormatter.isSnowflake(cached)) {
             return Optional.of(cached);
         }
         try {
             Optional<String> resolved = lookup.apply(minecraftUuid);
-            resolved.filter(s -> !s.isBlank()).ifPresent(name -> cache.put(minecraftUuid, name));
-            return resolved.filter(s -> !s.isBlank());
+            resolved.filter(s -> !s.isBlank() && !LinkedChatFormatter.isSnowflake(s))
+                    .ifPresent(name -> cache.put(minecraftUuid, name));
+            return resolved.filter(s -> !s.isBlank() && !LinkedChatFormatter.isSnowflake(s));
         } catch (RuntimeException ex) {
             logger.fine("discord username resolve failed: " + ex.getMessage());
             return Optional.empty();
@@ -44,7 +47,10 @@ public final class DiscordUsernameResolver {
     }
 
     public void put(UUID minecraftUuid, String username) {
-        if (minecraftUuid != null && username != null && !username.isBlank()) {
+        if (minecraftUuid != null
+                && username != null
+                && !username.isBlank()
+                && !LinkedChatFormatter.isSnowflake(username)) {
             cache.put(minecraftUuid, username);
         }
     }

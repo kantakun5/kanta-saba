@@ -102,6 +102,8 @@ class SummaryLogicTest {
         for (int i = 1; i < chat.size(); i++) {
             assertTrue(chat.get(i).length() <= 80);
         }
+        List<String> redacted = SummaryPrompt.chatLines("606298990576664596 が参加");
+        assertTrue(redacted.stream().noneMatch(line -> line.contains("606298990576664596")));
         assertFalse(HubTexts.SUMMARY_FAIL.contains("!"));
     }
 }

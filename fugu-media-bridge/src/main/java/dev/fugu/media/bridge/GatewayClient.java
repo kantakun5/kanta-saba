@@ -1,41 +1,76 @@
 package dev.fugu.media.bridge;
 
+import dev.fugu.contracts.media.MediaGrant;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URI;
-import java.nio.charset.StandardCharsets;
-import java.util.Optional;
+import java.nio.charset.StandardCharsets;import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /** HTTP client to external MediaGateway. Never sends/receives image payloads for gameplay. */
 public final class GatewayClient {
     private final JavaPlugin plugin;
-    private final String baseUrl;
+    private final String controlBaseUrl;
+    private final String publicBaseUrl;
     private final int connectTimeoutMs;
     private final int readTimeoutMs;
     private final String secret;
+    private final String deploymentId;
+    private final long grantTtlSeconds;
 
     public GatewayClient(JavaPlugin plugin) {
         this.plugin = plugin;
-        String base = plugin.getConfig().getString("gateway-base-url", "http://127.0.0.1:8787");
-        this.baseUrl = base.endsWith("/") ? base.substring(0, base.length() - 1) : base;
+        String control =
+                plugin.getConfig().getString("control-base-url", "http://127.0.0.1:8787");
+        String publicUrl = plugin.getConfig().getString("public-gateway-url", "");
+        if (publicUrl == null || publicUrl.isBlank()) {
+            publicUrl = plugin.getConfig().getString("gateway-base-url", control);
+        }
+        this.controlBaseUrl = normalize(control);
+        this.publicBaseUrl = normalize(publicUrl);
+        if (!isLoopback(controlBaseUrl)
+                && !plugin.getConfig().getBoolean("allow-remote-control", false)) {
+            throw new IllegalStateException("CONTROL_BASE_URL_NOT_LOOPBACK");
+        }
         this.connectTimeoutMs = plugin.getConfig().getInt("connect-timeout-ms", 1500);
         this.readTimeoutMs = plugin.getConfig().getInt("read-timeout-ms", 2000);
+        this.deploymentId =
+                plugin.getConfig().getString("deployment-id", "deploy-s3-paper-26.2-87");
+        this.grantTtlSeconds = Math.max(60L, plugin.getConfig().getLong("grant-ttl-seconds", 600L));
         MediaSecret.Decision decision =
                 MediaSecret.fromConfig(
                         plugin.getConfig().getBoolean("production", false),
                         plugin.getConfig().getString("shared-secret", ""),
                         plugin.getConfig().getString("shared-secret-file", ""),
-                        plugin.getDataFolder().toPath());
+                        plugin.getDataFolder().toPath(),
+                        plugin.getConfig().getBoolean("allow-dev-secret", false));
         if (!decision.ok()) {
             throw new IllegalStateException(decision.code());
         }
         this.secret = decision.secret();
         if (decision.warning() != null) {
             plugin.getLogger().warning(decision.warning());
+        }
+    }
+
+    private static String normalize(String value) {
+        String trimmed = value == null ? "" : value.trim();
+        return trimmed.endsWith("/") ? trimmed.substring(0, trimmed.length() - 1) : trimmed;
+    }
+
+    static boolean isLoopback(String url) {
+        try {
+            String host = URI.create(url).getHost();
+            return host != null
+                    && ("127.0.0.1".equals(host)
+                            || "localhost".equalsIgnoreCase(host)
+                            || "::1".equals(host)
+                            || "[::1]".equals(host));
+        } catch (RuntimeException ex) {
+            return false;
         }
     }
 
@@ -59,12 +94,53 @@ public final class GatewayClient {
                 () -> {
                     try {
                         String json = "{\"sub\":\"" + playerId.replace("\"", "") + "\"}";
-                        String body = postJson("/v1/token", json);
+                        String body = postJsonWithSecret("/v1/token", json, secret);
                         String token = extractJsonString(body, "token");
                         return Optional.ofNullable(token);
                     } catch (Exception ex) {
                         plugin.getLogger().warning("token issue failed: " + ex.getMessage());
                         return Optional.empty();
+                    }
+                });
+    }
+
+    /** Short-lived grant bound to one player UUID. The client sends it to /v1/token. */
+    public String issueGrant(String playerId) {
+        return MediaGrant.issue(secret, deploymentId, playerId, grantTtlSeconds);
+    }
+
+    public record AssetMetaResult(
+            boolean ok, String code, String subject, int bytes, String mime) {
+        static AssetMetaResult ok(String subject, int bytes, String mime) {
+            return new AssetMetaResult(true, "OK", subject, bytes, mime);
+        }
+
+        static AssetMetaResult fail(String code) {
+            return new AssetMetaResult(false, code, null, 0, null);
+        }
+    }
+
+    /** Ownership check for /media complete. Requires the control secret. */
+    public CompletableFuture<AssetMetaResult> assetMetaAsync(String assetId) {
+        String canonical = ImageIds.canonicalUuid(assetId);
+        if (canonical == null) {
+            return CompletableFuture.completedFuture(AssetMetaResult.fail("BAD_ASSET"));
+        }
+        return CompletableFuture.supplyAsync(
+                () -> {
+                    try {
+                        String body = getWithSecret("/v1/assets/" + canonical + "/meta", secret);
+                        if (body.contains("\"ok\":true")) {
+                            return AssetMetaResult.ok(
+                                    extractJsonString(body, "sub"),
+                                    extractJsonInt(body, "bytes"),
+                                    extractJsonString(body, "mime"));
+                        }
+                        String code = extractJsonString(body, "code");
+                        return AssetMetaResult.fail(code == null ? "FAIL" : code);
+                    } catch (Exception ex) {
+                        plugin.getLogger().warning("asset meta failed: " + ex.getClass().getSimpleName());
+                        return AssetMetaResult.fail("IO");
                     }
                 });
     }
@@ -107,10 +183,14 @@ public final class GatewayClient {
 
     /** Ask gateway to delete local asset copy (Paper never held bytes). */
     public CompletableFuture<DeleteResult> deleteAssetAsync(String assetId) {
+        String canonical = ImageIds.canonicalUuid(assetId);
+        if (canonical == null) {
+            return CompletableFuture.completedFuture(DeleteResult.fail("BAD_ASSET", "invalid assetId"));
+        }
         return CompletableFuture.supplyAsync(
                 () -> {
                     try {
-                        String body = deleteWithSecret("/v1/assets/" + assetId.replace("\"", ""), secret);
+                        String body = deleteWithSecret("/v1/assets/" + canonical, secret);
                         if (body.contains("\"ok\":true")) {
                             return DeleteResult.success();
                         }
@@ -200,7 +280,7 @@ public final class GatewayClient {
     }
 
     private String get(String path) throws IOException {
-        HttpURLConnection conn = (HttpURLConnection) URI.create(baseUrl + path).toURL().openConnection();
+        HttpURLConnection conn = (HttpURLConnection) URI.create(controlBaseUrl + path).toURL().openConnection();
         conn.setConnectTimeout(connectTimeoutMs);
         conn.setReadTimeout(readTimeoutMs);
         conn.setRequestMethod("GET");
@@ -215,8 +295,23 @@ public final class GatewayClient {
         }
     }
 
-    private String postJson(String path, String json) throws IOException {
-        return postJsonWithSecret(path, json, null, 15_000);
+    private String getWithSecret(String path, String secret) throws IOException {
+        HttpURLConnection conn = (HttpURLConnection) URI.create(controlBaseUrl + path).toURL().openConnection();
+        conn.setConnectTimeout(connectTimeoutMs);
+        conn.setReadTimeout(readTimeoutMs);
+        conn.setRequestMethod("GET");
+        if (secret != null && !secret.isBlank()) {
+            conn.setRequestProperty("X-Fugu-Media-Secret", secret);
+        }
+        try (InputStream in =
+                conn.getResponseCode() >= 400 ? conn.getErrorStream() : conn.getInputStream()) {
+            if (in == null) {
+                return "";
+            }
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        } finally {
+            conn.disconnect();
+        }
     }
 
     private String postJsonWithSecret(String path, String json, String secret) throws IOException {
@@ -224,7 +319,7 @@ public final class GatewayClient {
     }
 
     private String postJsonWithSecret(String path, String json, String secret, int readMs) throws IOException {
-        HttpURLConnection conn = (HttpURLConnection) URI.create(baseUrl + path).toURL().openConnection();
+        HttpURLConnection conn = (HttpURLConnection) URI.create(controlBaseUrl + path).toURL().openConnection();
         conn.setConnectTimeout(connectTimeoutMs);
         conn.setReadTimeout(Math.max(readTimeoutMs, readMs));
         conn.setRequestMethod("POST");
@@ -250,7 +345,7 @@ public final class GatewayClient {
     }
 
     private String deleteWithSecret(String path, String secret) throws IOException {
-        HttpURLConnection conn = (HttpURLConnection) URI.create(baseUrl + path).toURL().openConnection();
+        HttpURLConnection conn = (HttpURLConnection) URI.create(controlBaseUrl + path).toURL().openConnection();
         conn.setConnectTimeout(connectTimeoutMs);
         conn.setReadTimeout(Math.max(readTimeoutMs, 5000));
         conn.setRequestMethod("DELETE");
@@ -310,6 +405,14 @@ public final class GatewayClient {
     }
 
     public String baseUrl() {
-        return baseUrl;
+        return publicBaseUrl;
+    }
+
+    public String publicBaseUrl() {
+        return publicBaseUrl;
+    }
+
+    public String controlBaseUrl() {
+        return controlBaseUrl;
     }
 }

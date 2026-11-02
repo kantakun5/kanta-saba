@@ -73,10 +73,11 @@ public final class SummaryPrompt {
     }
 
     public static List<String> chatLines(String modelText) {
-        List<String> body = clampBody(modelText, BODY_LINES, LINE_CHARS);
-        if (body.isEmpty()) {
+        List<String> clipped = clampBody(modelText, BODY_LINES, LINE_CHARS);
+        if (clipped.isEmpty()) {
             return List.of();
         }
+        List<String> body = clipped.stream().map(SummaryPrompt::redact).toList();
         List<String> lines = new ArrayList<>();
         lines.add(HubTexts.SUMMARY_HEADER);
         lines.addAll(body);

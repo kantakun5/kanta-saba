@@ -2,6 +2,9 @@ package dev.fugu.soundboard;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -18,14 +21,23 @@ import org.bukkit.plugin.java.JavaPlugin;
 final class SoundboardGui {
     private final NamespacedKey menuKey;
     private final NamespacedKey volumeTargetKey;
+    private final NamespacedKey pageKey;
     private final org.bukkit.MusicInstrument silent;
     private final int guiSize;
+    private final CustomSoundCatalog custom;
+    private final Map<UUID, Integer> lastPage = new ConcurrentHashMap<>();
 
-    SoundboardGui(JavaPlugin plugin, org.bukkit.MusicInstrument silent, int guiSize) {
+    SoundboardGui(
+            JavaPlugin plugin,
+            org.bukkit.MusicInstrument silent,
+            int guiSize,
+            CustomSoundCatalog custom) {
         this.menuKey = new NamespacedKey(plugin, "menu_sound");
         this.volumeTargetKey = new NamespacedKey(plugin, "volume_target");
+        this.pageKey = new NamespacedKey(plugin, "menu_page");
         this.silent = silent;
         this.guiSize = guiSize;
+        this.custom = custom;
     }
 
     void open(
@@ -35,18 +47,43 @@ final class SoundboardGui {
             String currentKey,
             int selfVolume,
             int othersVolume) {
-        Holder holder = new Holder(horn);
+        Holder holder = new Holder(horn, player.getUniqueId());
         Inventory inventory = Bukkit.createInventory(holder, guiSize, SoundboardMessages.guiTitle());
         holder.inventory = inventory;
-        fill(inventory, sounds, currentKey, selfVolume, othersVolume);
+        holder.page = lastPage.getOrDefault(player.getUniqueId(), 0);
+        fill(holder, inventory, sounds, currentKey, selfVolume, othersVolume);
         player.openInventory(inventory);
     }
 
     void refresh(Player player, List<String> sounds, String currentKey, int selfVolume, int othersVolume) {
-        if (!(player.getOpenInventory().getTopInventory().getHolder() instanceof Holder)) {
+        if (!(player.getOpenInventory().getTopInventory().getHolder() instanceof Holder holder)) {
             return;
         }
-        fill(player.getOpenInventory().getTopInventory(), sounds, currentKey, selfVolume, othersVolume);
+        fill(holder, holder.getInventory(), sounds, currentKey, selfVolume, othersVolume);
+    }
+
+    /** Forces one page change on an already-open menu. */
+    boolean turnPage(Player player, int delta, List<String> sounds, String currentKey, int self, int others) {
+        if (!(player.getOpenInventory().getTopInventory().getHolder() instanceof Holder holder)) {
+            return false;
+        }
+        int perPage = SoundboardPaging.perPage(holder.getInventory().getSize());
+        int next = SoundboardPaging.clampPage(holder.page + delta, sounds.size(), perPage);
+        if (next == holder.page) {
+            return false;
+        }
+        holder.page = next;
+        fill(holder, holder.getInventory(), sounds, currentKey, self, others);
+        return true;
+    }
+
+    String pageAction(ItemStack stack) {
+        if (stack == null || !stack.hasItemMeta()) {
+            return null;
+        }
+        return stack.getItemMeta()
+                .getPersistentDataContainer()
+                .get(pageKey, PersistentDataType.STRING);
     }
 
     String soundKey(ItemStack stack) {
@@ -68,14 +105,37 @@ final class SoundboardGui {
         return null;
     }
 
-    private void fill(Inventory inventory, List<String> sounds, String currentKey, int selfVolume, int othersVolume) {
+    private void fill(
+            Holder holder,
+            Inventory inventory,
+            List<String> sounds,
+            String currentKey,
+            int selfVolume,
+            int othersVolume) {
         ItemStack filler = filler();
         for (int slot = 0; slot < inventory.getSize(); slot++) {
             inventory.setItem(slot, filler);
         }
-        int limit = Math.min(sounds.size(), PlayerVolumes.soundSlots(inventory.getSize()));
-        for (int slot = 0; slot < limit; slot++) {
-            inventory.setItem(slot, icon(sounds.get(slot), sounds.get(slot).equals(currentKey)));
+        int perPage = SoundboardPaging.perPage(inventory.getSize());
+        int page = SoundboardPaging.clampPage(holder.page, sounds.size(), perPage);
+        holder.page = page;
+        if (holder.getInventory() != null) {
+            lastPage.put(holder.playerId, page);
+        }
+        int from = SoundboardPaging.from(page, perPage);
+        int to = SoundboardPaging.to(page, perPage, sounds.size());
+        for (int i = from; i < to; i++) {
+            inventory.setItem(i - from, icon(sounds.get(i), sounds.get(i).equals(currentKey)));
+        }
+        int pages = SoundboardPaging.pageCount(sounds.size(), perPage);
+        if (pages > 1 && perPage + 2 < inventory.getSize() - 3) {
+            if (page > 0) {
+                inventory.setItem(perPage, pageButton("prev", "前のページ", Material.ARROW));
+            }
+            inventory.setItem(perPage + 1, pageIndicator(page + 1, pages));
+            if (page < pages - 1) {
+                inventory.setItem(perPage + 2, pageButton("next", "次のページ", Material.ARROW));
+            }
         }
         int selfSlot = inventory.getSize() - 3;
         int othersSlot = inventory.getSize() - 2;
@@ -85,6 +145,34 @@ final class SoundboardGui {
         if (othersSlot >= 0) {
             inventory.setItem(othersSlot, volumeControl("others", othersVolume));
         }
+        inventory.setItem(inventory.getSize() - 1, closeButton());
+    }
+
+    private ItemStack closeButton() {
+        ItemStack stack = new ItemStack(Material.BARRIER);
+        stack.editMeta(meta -> {
+            meta.displayName(SoundboardMessages.itemName("閉じる"));
+            meta.getPersistentDataContainer().set(pageKey, PersistentDataType.STRING, "close");
+        });
+        return stack;
+    }
+
+    private ItemStack pageButton(String action, String name, Material material) {
+        ItemStack stack = new ItemStack(material);
+        stack.editMeta(meta -> {
+            meta.displayName(SoundboardMessages.itemName(name));
+            meta.getPersistentDataContainer().set(pageKey, PersistentDataType.STRING, action);
+        });
+        return stack;
+    }
+
+    private ItemStack pageIndicator(int page, int pages) {
+        ItemStack stack = new ItemStack(Material.PAPER);
+        stack.editMeta(meta -> {
+            meta.displayName(SoundboardMessages.itemName("ページ " + page + "/" + pages));
+            meta.lore(List.of(SoundboardMessages.gray("矢印で前後に移動")));
+        });
+        return stack;
     }
 
     private ItemStack volumeControl(String target, int volume) {
@@ -105,7 +193,10 @@ final class SoundboardGui {
     private ItemStack icon(String soundKey, boolean current) {
         ItemStack stack = new ItemStack(Material.GOAT_HORN);
         List<net.kyori.adventure.text.Component> lore = new ArrayList<>();
-        String description = SoundboardTexts.description(soundKey);
+        String customDescription = custom.description(soundKey);
+        String description = customDescription == null || customDescription.isBlank()
+                ? SoundboardTexts.description(soundKey)
+                : customDescription;
         if (!description.isEmpty()) {
             lore.add(SoundboardMessages.gray(description));
         }
@@ -117,7 +208,11 @@ final class SoundboardGui {
             lore.add(SoundboardMessages.marker());
         }
         stack.editMeta(meta -> {
-            meta.displayName(SoundboardMessages.itemName(SoundboardTexts.displayName(soundKey)));
+            String customName = custom.displayName(soundKey);
+            String display = customName == null || customName.isBlank()
+                    ? SoundboardTexts.displayName(soundKey)
+                    : customName;
+            meta.displayName(SoundboardMessages.itemName(display));
             meta.lore(lore);
             meta.setEnchantmentGlintOverride(current);
             meta.getPersistentDataContainer().set(menuKey, PersistentDataType.STRING, soundKey);
@@ -142,10 +237,13 @@ final class SoundboardGui {
 
     static final class Holder implements InventoryHolder {
         private final HeldHorn horn;
+        private final UUID playerId;
         private Inventory inventory;
+        private int page;
 
-        Holder(HeldHorn horn) {
+        Holder(HeldHorn horn, UUID playerId) {
             this.horn = horn;
+            this.playerId = playerId;
         }
 
         HeldHorn horn() {

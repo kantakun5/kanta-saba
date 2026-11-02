@@ -19,4 +19,8 @@ public final class AllowlistDiscordLinkSource implements DiscordLinkSource {
     public Optional<String> discordId(UUID minecraftUuid) {
         return Optional.ofNullable(links.get(minecraftUuid));
     }
+
+    public int size() {
+        return links.size();
+    }
 }

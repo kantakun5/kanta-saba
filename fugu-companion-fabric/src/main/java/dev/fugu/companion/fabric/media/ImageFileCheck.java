@@ -19,16 +19,14 @@ public final class ImageFileCheck {
     private ImageFileCheck() {}
 
     public static Result check(byte[] body, String filename) {
-        if (body == null || body.length == 0) {
-            return Result.fail("EMPTY");
-        }
-        if (body.length > MAX_BYTES) {
+        if (body != null && body.length > MAX_BYTES) {
             return Result.fail("OVERSIZED");
         }
-        String magic = detect(body);
-        if (magic == null) {
-            return Result.fail("BAD_MAGIC");
+        Result format = checkFormat(body);
+        if (!format.ok()) {
+            return format;
         }
+        String magic = format.mime();
         String ext = extension(filename);
         if (ext != null) {
             String expected = mimeForExtension(ext);
@@ -40,6 +38,15 @@ public final class ImageFileCheck {
             }
         }
         return Result.ok(magic);
+    }
+
+    /** Magic check without the 2 MiB limit. Used after client-side compression. */
+    public static Result checkFormat(byte[] body) {
+        if (body == null || body.length == 0) {
+            return Result.fail("EMPTY");
+        }
+        String magic = detect(body);
+        return magic == null ? Result.fail("BAD_MAGIC") : Result.ok(magic);
     }
 
     static String detect(byte[] body) {

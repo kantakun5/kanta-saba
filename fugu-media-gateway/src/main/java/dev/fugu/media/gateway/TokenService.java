@@ -3,8 +3,6 @@ package dev.fugu.media.gateway;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Instant;
-import java.util.HexFormat;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import javax.crypto.Mac;
@@ -147,11 +145,5 @@ public final class TokenService {
             return -1;
         }
         return Long.parseLong(json.substring(start, end));
-    }
-
-    /** Test helper: fingerprint without leaking secret. */
-    public String secretFingerprint() {
-        return HexFormat.of().formatHex(hmac("fingerprint".getBytes(StandardCharsets.UTF_8))).substring(0, 8)
-                .toUpperCase(Locale.ROOT);
     }
 }

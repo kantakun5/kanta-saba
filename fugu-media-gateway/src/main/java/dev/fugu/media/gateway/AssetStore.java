@@ -22,29 +22,79 @@ public final class AssetStore {
 
     private final Path root;
     private final long assetTtlSeconds;
+    private final long maxTotalBytes;
+    private final long maxSubjectBytes;
     private final LongSupplier nowEpochSec;
     private final Map<String, AssetMeta> metas = new ConcurrentHashMap<>();
     private final Map<String, Boolean> consumedJti = new ConcurrentHashMap<>();
     private final Map<String, GoneReason> tombstones = new ConcurrentHashMap<>();
 
+    public static final class QuotaExceededException extends IOException {
+        QuotaExceededException(String message) {
+            super(message);
+        }
+    }
+
+    public static final long DEFAULT_MAX_SUBJECT_BYTES = 32L * 1024L * 1024L;
+
     public AssetStore(Path root) throws IOException {
-        this(root, 3600L, () -> System.currentTimeMillis() / 1000L);
+        this(root, 3600L, () -> System.currentTimeMillis() / 1000L, Long.MAX_VALUE, DEFAULT_MAX_SUBJECT_BYTES);
     }
 
     public AssetStore(Path root, long assetTtlSeconds) throws IOException {
-        this(root, assetTtlSeconds, () -> System.currentTimeMillis() / 1000L);
+        this(root, assetTtlSeconds, () -> System.currentTimeMillis() / 1000L, Long.MAX_VALUE, DEFAULT_MAX_SUBJECT_BYTES);
     }
 
     public AssetStore(Path root, long assetTtlSeconds, LongSupplier nowEpochSec) throws IOException {
+        this(root, assetTtlSeconds, nowEpochSec, Long.MAX_VALUE, DEFAULT_MAX_SUBJECT_BYTES);
+    }
+
+    public AssetStore(
+            Path root, long assetTtlSeconds, LongSupplier nowEpochSec, long maxTotalBytes)
+            throws IOException {
+        this(root, assetTtlSeconds, nowEpochSec, maxTotalBytes, DEFAULT_MAX_SUBJECT_BYTES);
+    }
+
+    public AssetStore(
+            Path root,
+            long assetTtlSeconds,
+            LongSupplier nowEpochSec,
+            long maxTotalBytes,
+            long maxSubjectBytes)
+            throws IOException {
         this.root = root;
         this.assetTtlSeconds = Math.max(1L, assetTtlSeconds);
         this.nowEpochSec = nowEpochSec;
+        this.maxTotalBytes = maxTotalBytes <= 0 ? Long.MAX_VALUE : maxTotalBytes;
+        this.maxSubjectBytes = maxSubjectBytes <= 0 ? Long.MAX_VALUE : maxSubjectBytes;
         Files.createDirectories(root);
         reloadFromDisk();
     }
 
     public long assetTtlSeconds() {
         return assetTtlSeconds;
+    }
+
+    public long maxTotalBytes() {
+        return maxTotalBytes;
+    }
+
+    public long maxSubjectBytes() {
+        return maxSubjectBytes;
+    }
+
+    public long liveBytes() {
+        return metas.values().stream().mapToLong(AssetMeta::bytes).sum();
+    }
+
+    public long liveBytesForSubject(String subject) {
+        if (subject == null) {
+            return 0L;
+        }
+        return metas.values().stream()
+                .filter(meta -> subject.equals(meta.subject()))
+                .mapToLong(AssetMeta::bytes)
+                .sum();
     }
 
     public int liveCount() {
@@ -101,10 +151,32 @@ public final class AssetStore {
         if (jti == null || jti.isBlank()) {
             return false;
         }
+        if (consumedJti.size() > 100_000) {
+            // Tokens live at most a few minutes; clearing old jtis cannot make a live token
+            // replayable in practice.
+            consumedJti.clear();
+        }
         return consumedJti.putIfAbsent(jti, Boolean.TRUE) == null;
     }
 
-    public AssetMeta put(byte[] body, String mime, String subject) throws IOException {
+    public synchronized AssetMeta put(byte[] body, String mime, String subject) throws IOException {
+        long live = liveBytes();
+        if (body.length > maxTotalBytes - live) {
+            throw new QuotaExceededException(
+                    "asset quota exceeded: live=" + live + " add=" + body.length + " max=" + maxTotalBytes);
+        }
+        long subjectLive = liveBytesForSubject(subject);
+        if (body.length > maxSubjectBytes - subjectLive) {
+            throw new QuotaExceededException(
+                    "subject quota exceeded: subject="
+                            + subject
+                            + " live="
+                            + subjectLive
+                            + " add="
+                            + body.length
+                            + " max="
+                            + maxSubjectBytes);
+        }
         String id = UUID.randomUUID().toString();
         Path file = root.resolve(id + extensionFor(mime));
         Files.write(file, body);
@@ -162,9 +234,11 @@ public final class AssetStore {
 
     /** Explicit delete: remove bytes and leave a DELETED tombstone. */
     public boolean delete(String assetId) throws IOException {
-        if (assetId == null || assetId.isBlank()) {
+        String canonical = GatewayActions.canonicalUuid(assetId);
+        if (canonical == null) {
             return false;
         }
+        assetId = canonical;
         if (tombstones.containsKey(assetId) && !metas.containsKey(assetId)) {
             return false;
         }
@@ -189,14 +263,20 @@ public final class AssetStore {
     }
 
     private void deleteInternal(String assetId, GoneReason reason) throws IOException {
-        AssetMeta meta = metas.remove(assetId);
+        AssetMeta meta = metas.get(assetId);
         if (meta != null) {
             Path file = root.resolve(assetId + extensionFor(meta.mime()));
+            // Delete bytes first. If Windows refuses (file lock), keep the meta so a retry
+            // or a later purge can remove it instead of resurrecting it on reload.
             Files.deleteIfExists(file);
+            metas.remove(assetId, meta);
         } else {
             for (String ext : new String[] {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bin"}) {
                 Files.deleteIfExists(root.resolve(assetId + ext));
             }
+        }
+        if (tombstones.size() > 100_000) {
+            tombstones.clear();
         }
         tombstones.put(assetId, reason);
     }

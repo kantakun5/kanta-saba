@@ -22,7 +22,7 @@ import org.slf4j.LoggerFactory;
  */
 public final class ImagePickScreen extends Screen {
     private static final Logger LOG = LoggerFactory.getLogger("fugu-companion");
-    private static final String HINT = "クリックで送信。この画面に画像をドロップしても送れます";
+    private static final String HINT = "クリックで送信。2MB超は自動圧縮。画像をドロップしても送れます";
     private static final String LOADING = "読み込み中…";
     private static final String EMPTY = "このフォルダに画像がありません";
     private static final String MISSING = "フォルダがありません";
@@ -428,7 +428,7 @@ public final class ImagePickScreen extends Screen {
             if (!Files.isRegularFile(path)) {
                 return UNREADABLE;
             }
-            return ImageFolderList.sizeProblem(Files.size(path));
+            return ImageFolderList.inputSizeProblem(Files.size(path));
         } catch (IOException ex) {
             return UNREADABLE;
         }
@@ -472,8 +472,9 @@ public final class ImagePickScreen extends Screen {
                 } else if ((index & 1) == 1) {
                     graphics.fill(8, rowY, width - 14, rowY + rowH - 1, 0x40202020);
                 }
-                boolean huge = ImageFolderList.sizeProblem(entry.size()) != null;
-                int color = huge ? 0xFFFF8080 : 0xFFF2F2F2;
+                boolean huge = ImageFolderList.inputSizeProblem(entry.size()) != null;
+                boolean compress = ImageFolderList.needsCompression(entry.size());
+                int color = huge ? 0xFFFF8080 : compress ? 0xFFFFCC66 : 0xFFF2F2F2;
                 int nameMax = Math.max(8, right - dateW - 8 - sizeW - 16);
                 graphics.text(font, trim(entry.name(), nameMax), 12, rowY + 1, color);
                 graphics.text(

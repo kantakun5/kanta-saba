@@ -15,3 +15,8 @@ commands:
 permissions:
   fugu.media.use:
     default: true
+  fugu.media.session:
+    default: op
+    description: "Mint a media upload token for CLI/session use"
+  fugu.media.admin:
+    default: op

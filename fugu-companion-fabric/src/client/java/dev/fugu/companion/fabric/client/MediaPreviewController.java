@@ -1,6 +1,7 @@
 package dev.fugu.companion.fabric.client;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import dev.fugu.companion.client.media.MediaGatewayState;
 import dev.fugu.companion.fabric.media.MediaOfferDecoder;
 import dev.fugu.companion.fabric.media.MediaPreviewClient;
 import dev.fugu.companion.fabric.media.PreviewDecode;
@@ -46,6 +47,12 @@ public final class MediaPreviewController {
             tell(client, PreviewMessages.LOADING);
             return;
         }
+        String selectedGateway = MediaGatewayState.fetchGateway(offer.gatewayUrl());
+        if (MediaPreviewClient.rejectGateway(selectedGateway) != null) {
+            selectedGateway = offer.gatewayUrl();
+        }
+        final String gateway = selectedGateway;
+        LOG.info("media preview fetch gateway={}", gateway);
         ImagePreviewScreen screen = new ImagePreviewScreen(message -> tell(client, message));
         try {
             // setScreen only. setScreenAndShow calls renderFrame from this task; if that render
@@ -66,7 +73,7 @@ public final class MediaPreviewController {
         LOADER.execute(
                 () -> {
                     try {
-                        load(client, screen, offer);
+                        load(client, screen, offer, gateway);
                     } catch (Throwable t) {
                         LOG.warn("preview load failed: {}", t.getClass().getSimpleName());
                         client.execute(
@@ -81,9 +88,19 @@ public final class MediaPreviewController {
                 });
     }
 
-    private static void load(Minecraft client, ImagePreviewScreen screen, MediaOfferDecoder.Offer offer) {
+    private static void load(
+            Minecraft client, ImagePreviewScreen screen, MediaOfferDecoder.Offer offer, String gateway) {
+        List<String> gateways = MediaGatewayState.fetchOrder(offer.gatewayUrl());
         MediaPreviewClient.Fetch fetch =
-                MediaPreviewClient.fetch(offer.gatewayUrl(), offer.assetId(), offer.readToken(), 3000, 20_000);
+                MediaPreviewClient.fetchWithFallback(
+                        gateways,
+                        offer.assetId(),
+                        offer.readToken(),
+                        3000,
+                        20_000,
+                        true,
+                        0,
+                        next -> LOG.info("media preview fetch fallback next={}", next));
         PreviewDecode.Plan plan = PreviewDecode.from(fetch);
         if (!plan.ok()) {
             client.execute(

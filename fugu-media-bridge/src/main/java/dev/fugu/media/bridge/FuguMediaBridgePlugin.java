@@ -1,6 +1,7 @@
 package dev.fugu.media.bridge;
 
 import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class FuguMediaBridgePlugin extends JavaPlugin {
@@ -10,6 +11,8 @@ public final class FuguMediaBridgePlugin extends JavaPlugin {
     private RateGate inboundGate;
     private RateGate showGate;
     private RateGate discordGate;
+    private RateGate completeGate;
+    private String mediaConfigUrl = "";
 
     @Override
     public void onEnable() {
@@ -26,8 +29,35 @@ public final class FuguMediaBridgePlugin extends JavaPlugin {
         inboundGate = new RateGate(3, 10_000);
         showGate = new RateGate(3, 10_000);
         discordGate = new RateGate(8, 10_000);
+        completeGate = new RateGate(5, 10_000);
+        mediaConfigUrl = GatewayOrigin.accept(client.baseUrl()).orElse("");
+        if (mediaConfigUrl.isEmpty()) {
+            getLogger()
+                    .warning(
+                            "media config hint disabled: gateway-base-url is not a plain http(s) origin");
+        }
         DiscordImageOffers.attach(this);
         getServer().getMessenger().registerOutgoingPluginChannel(this, MediaOfferFrame.CHANNEL);
+        getServer().getMessenger().registerOutgoingPluginChannel(this, MediaConfigFrame.CHANNEL);
+        getServer().getPluginManager().registerEvents(new MediaConfigListener(this), this);
+        if (!mediaConfigUrl.isEmpty()) {
+            for (Player player : getServer().getOnlinePlayers()) {
+                Bukkit.getScheduler().runTaskLater(this, () -> sendMediaConfig(player), 1L);
+            }
+            // The upload grant is short-lived. Refresh it while the player stays online.
+            Bukkit.getScheduler()
+                    .runTaskTimer(
+                            this,
+                            () -> {
+                                if (!mediaConfigUrl.isEmpty()) {
+                                    for (Player player : getServer().getOnlinePlayers()) {
+                                        sendMediaConfig(player, false);
+                                    }
+                                }
+                            },
+                            20L * 120L,
+                            20L * 120L);
+        }
         if (getCommand("media") != null) {
             getCommand("media").setExecutor(new MediaCommand(this, client, assets));
         }
@@ -40,7 +70,9 @@ public final class FuguMediaBridgePlugin extends JavaPlugin {
                         "FuguMediaBridge enabled (B-074 click-to-load) gateway="
                                 + client.baseUrl()
                                 + " channel="
-                                + MediaOfferFrame.CHANNEL);
+                                + MediaOfferFrame.CHANNEL
+                                + " config-channel="
+                                + MediaConfigFrame.CHANNEL);
     }
 
     @Override
@@ -53,6 +85,38 @@ public final class FuguMediaBridgePlugin extends JavaPlugin {
         }
         if (client != null) {
             getServer().getMessenger().unregisterOutgoingPluginChannel(this, MediaOfferFrame.CHANNEL);
+        }
+        getServer().getMessenger().unregisterOutgoingPluginChannel(this, MediaConfigFrame.CHANNEL);
+    }
+
+    /** Send the validated public origin to one Companion after play phase starts. */
+    public void sendMediaConfig(Player player) {
+        sendMediaConfig(player, true);
+    }
+
+    private void sendMediaConfig(Player player, boolean log) {
+        if (!isEnabled() || mediaConfigUrl.isEmpty() || player == null || !player.isOnline()) {
+            return;
+        }
+        try {
+            String grant = client.issueGrant(player.getUniqueId().toString());
+            player.sendPluginMessage(
+                    this,
+                    MediaConfigFrame.CHANNEL,
+                    MediaConfigFrame.encode(new MediaConfigFrame.Config(mediaConfigUrl, grant)));
+            if (log) {
+                getLogger()
+                        .info(
+                                "media config sent player="
+                                        + player.getUniqueId()
+                                        + " gateway="
+                                        + mediaConfigUrl);
+            }
+        } catch (RuntimeException ex) {
+            getLogger()
+                    .warning(
+                            "media config send failed: "
+                                    + ex.getClass().getSimpleName());
         }
     }
 
@@ -111,5 +175,9 @@ public final class FuguMediaBridgePlugin extends JavaPlugin {
 
     public RateGate discordGate() {
         return discordGate;
+    }
+
+    public RateGate completeGate() {
+        return completeGate;
     }
 }

@@ -2,7 +2,6 @@ package dev.fugu.soundboard;
 
 import org.bukkit.GameMode;
 import org.bukkit.Material;
-import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
@@ -33,7 +32,13 @@ final class SoundboardListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = false)
     public void onUse(PlayerInteractEvent event) {
-        if (event.getAction() != Action.RIGHT_CLICK_AIR) {
+        Action action = event.getAction();
+        if (action != Action.RIGHT_CLICK_AIR && action != Action.RIGHT_CLICK_BLOCK) {
+            return;
+        }
+        if (action == Action.RIGHT_CLICK_BLOCK
+                && event.getClickedBlock() != null
+                && event.getClickedBlock().getType().isInteractable()) {
             return;
         }
         if (event.useItemInHand() == Event.Result.DENY) {
@@ -70,7 +75,7 @@ final class SoundboardListener implements Listener {
         if (!runtime.repeats.accept(player.getUniqueId(), System.currentTimeMillis(), runtime.settings.repeatWindowMillis)) {
             return;
         }
-        Sound sound = runtime.playback.sound(runtime.byKey, key);
+        String sound = runtime.playback.sound(runtime.byKey, key);
         if (sound == null) {
             return;
         }
@@ -94,6 +99,41 @@ final class SoundboardListener implements Listener {
                 || event.getClickedInventory() != event.getView().getTopInventory()) {
             return;
         }
+        String pageAction = runtime.gui.pageAction(event.getCurrentItem());
+        if (pageAction != null) {
+            if ("close".equals(pageAction)) {
+                player.closeInventory();
+                plugin.getServer()
+                        .getScheduler()
+                        .runTask(
+                                plugin,
+                                () -> {
+                                    if (player.isOnline()
+                                            && plugin.getServer()
+                                                    .getPluginManager()
+                                                    .isPluginEnabled("FuguCommandHub")) {
+                                        player.performCommand("menu");
+                                    }
+                                });
+                return;
+            }
+            int delta = "prev".equals(pageAction) ? -1 : "next".equals(pageAction) ? 1 : 0;
+            if (delta != 0) {
+                ItemStack stack = handItem(player, holder.horn());
+                String currentKey =
+                        stack != null && stack.getType() == Material.GOAT_HORN
+                                ? runtime.horns.readSound(stack)
+                                : null;
+                runtime.gui.turnPage(
+                        player,
+                        delta,
+                        runtime.sounds,
+                        currentKey,
+                        runtime.horns.volumeSelf(player),
+                        runtime.horns.volumeOthers(player));
+            }
+            return;
+        }
         String target = runtime.gui.volumeTarget(event.getCurrentItem());
         if (target != null) {
             ClickType click = event.getClick();
@@ -113,7 +153,7 @@ final class SoundboardListener implements Listener {
             return;
         }
         if (event.getClick().isRightClick()) {
-            Sound sound = runtime.playback.sound(runtime.byKey, key);
+            String sound = runtime.playback.sound(runtime.byKey, key);
             if (sound != null) {
                 runtime.playback.preview(player, sound);
             }
@@ -153,7 +193,7 @@ final class SoundboardListener implements Listener {
             return;
         }
         putHand(player, horn, stack);
-        player.sendMessage(SoundboardMessages.success(SoundboardTexts.assigned(SoundboardTexts.displayName(key))));
+        player.sendMessage(SoundboardMessages.success(SoundboardTexts.assigned(displayName(runtime, key))));
         runtime.gui.refresh(
                 player,
                 runtime.sounds,
@@ -217,5 +257,10 @@ final class SoundboardListener implements Listener {
         } else {
             player.getInventory().setItem(horn.hotbarSlot, stack);
         }
+    }
+
+    private static String displayName(SoundboardRuntime runtime, String key) {
+        String custom = runtime.custom.displayName(key);
+        return custom == null || custom.isBlank() ? SoundboardTexts.displayName(key) : custom;
     }
 }

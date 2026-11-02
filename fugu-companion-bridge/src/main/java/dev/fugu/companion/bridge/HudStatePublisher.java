@@ -43,6 +43,11 @@ public final class HudStatePublisher {
         CurrencyService.BalanceResult balance =
                 currencyService.getBalance(new CurrencyService.BalanceRequest(playerId, currencyId, controlContext));
         long balanceMinor = balance.balance().map(m -> m.amountMinor()).orElse(0L);
+        return snapshotWithBalance(balanceMinor);
+    }
+
+    /** Builds a snapshot from an already-cached balance; never touches SQLite. */
+    public StateS2C snapshotWithBalance(long balanceMinor) {
         long seq = sequence.incrementAndGet();
         return new StateS2C(
                 seq,

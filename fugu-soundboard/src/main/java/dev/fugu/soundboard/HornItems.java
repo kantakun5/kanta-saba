@@ -19,8 +19,13 @@ final class HornItems {
     private final int defaultVolume;
     private final int minVolume;
     private final int maxVolume;
+    private final CustomSoundCatalog custom;
 
-    HornItems(JavaPlugin plugin, MusicInstrument silent, SoundboardSettings settings) {
+    HornItems(
+            JavaPlugin plugin,
+            MusicInstrument silent,
+            SoundboardSettings settings,
+            CustomSoundCatalog custom) {
         this.soundKey = new NamespacedKey(plugin, "sound");
         this.originalKey = new NamespacedKey(plugin, "original_instrument");
         this.volumeKey = new NamespacedKey(plugin, "volume");
@@ -29,6 +34,7 @@ final class HornItems {
         this.defaultVolume = settings.defaultVolume;
         this.minVolume = settings.minVolume;
         this.maxVolume = settings.maxVolume;
+        this.custom = custom;
     }
 
     String readSound(ItemStack stack) {
@@ -58,7 +64,11 @@ final class HornItems {
                 }
             }
             pdc.set(soundKey, PersistentDataType.STRING, encoded);
-            meta.lore(List.of(SoundboardMessages.hornLore(SoundboardTexts.displayName(encoded))));
+            String customName = custom.displayName(encoded);
+            String display = customName == null || customName.isBlank()
+                    ? SoundboardTexts.displayName(encoded)
+                    : customName;
+            meta.lore(List.of(SoundboardMessages.hornLore(display)));
             if (silent != null) {
                 meta.setInstrument(silent);
             }

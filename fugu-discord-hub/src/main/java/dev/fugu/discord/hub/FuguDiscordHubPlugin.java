@@ -19,6 +19,7 @@ import dev.fugu.discord.hub.link.AllowlistDiscordLinkSource;
 import dev.fugu.discord.hub.link.DiscordLinkGate;
 import dev.fugu.discord.hub.link.DiscordLinkSource;
 import dev.fugu.discord.hub.link.DiscordSrvLinkSource;
+import dev.fugu.discord.hub.link.LinkEnforcementPolicy;
 import dev.fugu.discord.hub.link.LinkGraceKickListener;
 import dev.fugu.discord.hub.link.RequiredLinkJoinListener;
 import dev.fugu.discord.hub.presence.DiscordSrvPresenceLookup;
@@ -158,16 +159,18 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
                                     this,
                                     () -> {
                                         String shown = EmojiText.toMinecraft(event.message());
+                                        String sender =
+                                                LinkedChatFormatter.safeDiscordSender(
+                                                        event.sender());
                                         String line =
-                                                LinkedChatFormatter.plainUnlinked(
-                                                        event.sender(), shown);
+                                                LinkedChatFormatter.plainUnlinked(sender, shown);
                                         Bukkit.broadcastMessage(line);
                                         chatSound.notifyOthers(null);
                                         if (PublicChat.keep(shown)) {
                                             publicChat()
                                                     .accept(
                                                             "dc",
-                                                            event.sender(),
+                                                            sender,
                                                             shown,
                                                             System.currentTimeMillis());
                                         }
@@ -196,7 +199,18 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
         registerPlaceholderExpansion();
 
         if (linkRequired) {
-            registerLinkEnforcement();
+            DiscordLinkSource source = linkSource.get();
+            boolean attached = source instanceof DiscordSrvLinkSource;
+            int allowlistSize =
+                    source instanceof AllowlistDiscordLinkSource allow ? allow.size() : 0;
+            if (LinkEnforcementPolicy.shouldEnforce(true, attached, allowlistSize)) {
+                registerLinkEnforcement();
+            } else {
+                getLogger()
+                        .severe(
+                                "link-required=true is FAIL-OPEN: DiscordSRV link source is not attached and allowlist-links is empty. "
+                                        + "Enforcement starts only after DiscordSRV attaches.");
+            }
         } else {
             getLogger().info("Link enforcement=off");
         }
@@ -255,6 +269,9 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
                         src -> {
                             linkSource.set(src);
                             getLogger().info("Attached DiscordSRV AccountLinkManager");
+                            if (linkRequired) {
+                                registerLinkEnforcement();
+                            }
                         });
     }
 
@@ -292,17 +309,17 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
         if (snowflake.isEmpty()) {
             return Optional.empty();
         }
-        // Prefer config override map mc-uuid=username; else use snowflake as last-resort label
-        // until JDA username lookup is wired (friend-add username is the design target).
+        // Prefer config override map mc-uuid=username or snowflake=username. Never expose the
+        // numeric snowflake in Minecraft chat.
         String mapped = getConfig().getString("discord-usernames." + minecraftUuid);
-        if (mapped != null && !mapped.isBlank()) {
+        if (mapped != null && !mapped.isBlank() && !LinkedChatFormatter.isSnowflake(mapped)) {
             return Optional.of(mapped.trim());
         }
         mapped = getConfig().getString("discord-usernames." + snowflake.get());
-        if (mapped != null && !mapped.isBlank()) {
+        if (mapped != null && !mapped.isBlank() && !LinkedChatFormatter.isSnowflake(mapped)) {
             return Optional.of(mapped.trim());
         }
-        return snowflake;
+        return Optional.empty();
     }
 
     private AllowlistDiscordLinkSource buildAllowlist() {
@@ -402,7 +419,9 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
                         "youLinked="
                                 + src.isLinked(player.getUniqueId())
                                 + " discordId="
-                                + src.discordId(player.getUniqueId()).orElse("-"));
+                                + src.discordId(player.getUniqueId())
+                                        .map(PresenceBridge::maskDiscordId)
+                                        .orElse("-"));
                 if (identityAdopter != null) {
                     var person = identityAdopter.resolveMinecraft(player.getUniqueId());
                     sender.sendMessage(
@@ -466,7 +485,7 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
                 sender.sendMessage(
                         e.minecraftUuid()
                                 + " discord="
-                                + e.discordId()
+                                + e.maskedDiscordId()
                                 + " "
                                 + e.presence());
                 n++;

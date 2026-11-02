@@ -62,6 +62,12 @@ class ImageFolderListTest {
         assertEquals(ImageFolderList.TOO_LARGE, ImageFolderList.sizeProblem(ImageFileCheck.MAX_BYTES + 1));
         assertEquals(ImageFolderList.TOO_LARGE, ImageFolderList.sizeProblem(0));
         assertEquals(ImageFolderList.TOO_LARGE, ImageFolderList.sizeProblem(-1));
+        assertNull(ImageFolderList.inputSizeProblem(ImageCompress.MAX_INPUT_BYTES));
+        assertEquals(
+                ImageFolderList.INPUT_TOO_LARGE,
+                ImageFolderList.inputSizeProblem(ImageCompress.MAX_INPUT_BYTES + 1));
+        assertTrue(ImageFolderList.needsCompression(ImageFileCheck.MAX_BYTES + 1));
+        assertFalse(ImageFolderList.needsCompression(ImageFileCheck.MAX_BYTES));
         assertEquals("0 B", ImageFolderList.formatSize(0));
         assertEquals("1023 B", ImageFolderList.formatSize(1023));
         assertEquals("1 KB", ImageFolderList.formatSize(1024));

@@ -5,7 +5,9 @@ import java.net.HttpURLConnection;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 /** Fetches a still PNG or a bounded animation from the configured gateway. Never follows redirects. */
 public final class MediaPreviewClient {
@@ -75,20 +77,75 @@ public final class MediaPreviewClient {
     }
 
     public static Fetch fetch(String gatewayBase, String assetId, String token, int connectMs, int readMs) {
-        return fetch(gatewayBase, assetId, token, connectMs, readMs, true);
+        return fetch(gatewayBase, assetId, token, connectMs, readMs, true, 0);
     }
 
     /** Still PNG only. The gateway keeps animation for clients that ask for it. */
     public static Fetch fetchStill(String gatewayBase, String assetId, String token, int connectMs, int readMs) {
-        return fetch(gatewayBase, assetId, token, connectMs, readMs, false);
+        return fetch(gatewayBase, assetId, token, connectMs, readMs, false, 0);
+    }
+
+    /** Still PNG, downscaled by the gateway for the chat thumbnail. */
+    public static Fetch fetchStill(
+            String gatewayBase,
+            String assetId,
+            String token,
+            int connectMs,
+            int readMs,
+            int maxEdge) {
+        return fetch(gatewayBase, assetId, token, connectMs, readMs, false, maxEdge);
     }
 
     public static String acceptHeader(boolean animation) {
         return animation ? AnimPayload.CONTENT_TYPE + ", image/png" : "image/png";
     }
 
+    /**
+     * A token is consumed when a gateway answers. Only retry failures that happened before an
+     * HTTP response (connection refused, timeout); retrying TOKEN_REPLAY/OVERSIZED would hide the
+     * real error and always fail on the next gateway.
+     */
+    public static boolean retryable(Fetch fetch) {
+        return fetch != null
+                && !fetch.ok()
+                && ("IO".equals(fetch.code()) || "TIMEOUT".equals(fetch.code()));
+    }
+
+    public static Fetch fetchWithFallback(
+            List<String> gateways,
+            String assetId,
+            String token,
+            int connectMs,
+            int readMs,
+            boolean animation,
+            int maxEdge,
+            Consumer<String> onFallback) {
+        if (gateways == null || gateways.isEmpty()) {
+            return Fetch.fail("BAD_GATEWAY");
+        }
+        Fetch last = null;
+        for (int i = 0; i < gateways.size(); i++) {
+            String gateway = gateways.get(i);
+            Fetch fetch = fetch(gateway, assetId, token, connectMs, readMs, animation, maxEdge);
+            if (fetch.ok() || !retryable(fetch)) {
+                return fetch;
+            }
+            last = fetch;
+            if (i + 1 < gateways.size() && onFallback != null) {
+                onFallback.accept(gateways.get(i + 1));
+            }
+        }
+        return last == null ? Fetch.fail("BAD_GATEWAY") : last;
+    }
+
     private static Fetch fetch(
-            String gatewayBase, String assetId, String token, int connectMs, int readMs, boolean animation) {
+            String gatewayBase,
+            String assetId,
+            String token,
+            int connectMs,
+            int readMs,
+            boolean animation,
+            int maxEdge) {
         if (rejectGateway(gatewayBase) != null) {
             return Fetch.fail("BAD_GATEWAY");
         }
@@ -98,8 +155,12 @@ public final class MediaPreviewClient {
         if (token == null || token.isBlank() || token.indexOf('\r') >= 0 || token.indexOf('\n') >= 0) {
             return Fetch.fail("NO_TOKEN");
         }
+        if (maxEdge != 0 && (maxEdge < 64 || maxEdge > 2048)) {
+            return Fetch.fail("BAD_MAX_EDGE");
+        }
         String base = gatewayBase.endsWith("/") ? gatewayBase.substring(0, gatewayBase.length() - 1) : gatewayBase.trim();
-        URI uri = URI.create(base + "/v1/assets/" + assetId + "/bytes");
+        String suffix = maxEdge == 0 ? "" : "?maxEdge=" + maxEdge;
+        URI uri = URI.create(base + "/v1/assets/" + assetId + "/bytes" + suffix);
         HttpURLConnection conn = null;
         try {
             conn = (HttpURLConnection) uri.toURL().openConnection();

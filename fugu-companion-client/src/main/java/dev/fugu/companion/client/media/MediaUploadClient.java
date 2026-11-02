@@ -61,8 +61,8 @@ public final class MediaUploadClient {
         return new UploadResult(false, err == null ? "HTTP_" + code : err, null, json);
     }
 
-    /** Mint a short-lived upload token from Gateway (loopback S9; no Paper hop). */
-    public Optional<String> issueToken(String subject) throws IOException {
+    /** Mint a short-lived upload token from Gateway using a Paper-issued grant. */
+    public Optional<String> issueToken(String subject, String grant) throws IOException {
         HttpURLConnection conn =
                 (HttpURLConnection) URI.create(baseUrl + "/v1/token").toURL().openConnection();
         conn.setConnectTimeout(connectTimeoutMs);
@@ -70,7 +70,10 @@ public final class MediaUploadClient {
         conn.setRequestMethod("POST");
         conn.setDoOutput(true);
         conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-        String sub = subject == null || subject.isBlank() ? "anonymous" : subject.replace("\"", "");
+        if (grant != null && !grant.isBlank()) {
+            conn.setRequestProperty("Authorization", "Bearer " + grant.trim());
+        }
+        String sub = subject == null || subject.isBlank() ? "" : subject.replace("\"", "");
         byte[] payload = ("{\"sub\":\"" + sub + "\"}").getBytes(StandardCharsets.UTF_8);
         conn.setFixedLengthStreamingMode(payload.length);
         try (OutputStream out = conn.getOutputStream()) {
@@ -84,6 +87,11 @@ public final class MediaUploadClient {
             return Optional.empty();
         }
         return Optional.ofNullable(extract(json, "token"));
+    }
+
+    /** Legacy unauthenticated mint. Only a gateway started with --allow-anonymous-token accepts it. */
+    public Optional<String> issueToken(String subject) throws IOException {
+        return issueToken(subject, null);
     }
 
     public String baseUrl() {

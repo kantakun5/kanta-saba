@@ -3,14 +3,18 @@ package dev.fugu.companion.fabric.client;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.fugu.companion.client.CompanionHudState;
 import dev.fugu.companion.client.media.ClipboardImageReader;
+import dev.fugu.companion.client.media.MediaGatewaySetting;
+import dev.fugu.companion.client.media.MediaGatewayState;
 import dev.fugu.companion.client.media.MediaSessionParse;
 import dev.fugu.companion.client.media.MediaUploadClient;
+import dev.fugu.companion.fabric.media.ImageCompress;
 import dev.fugu.companion.fabric.media.ImageFileCheck;
 import dev.fugu.companion.fabric.media.ImageFolderList;
 import dev.fugu.companion.fabric.media.UploadMessages;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -43,7 +47,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
     private KeyMapping jobSkill2Key;
     private KeyMapping fovEffectKey;
     private KeyMapping reduceMotionKey;
-    private String gatewayUrl = "http://127.0.0.1:8787";
+    private String fileGatewayUrl = MediaGatewaySetting.DEFAULT_GATEWAY;
     private boolean autoComplete = true;
     private boolean autoDiscord = true;
     private boolean configLoaded;
@@ -54,6 +58,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
 
         CompanionNetworking.register();
         MediaPreviewNetworking.register();
+        MediaConfigNetworking.register();
         InlineThumbs.register();
         InlineThumbs.reload(Minecraft.getInstance());
         MoneyHudOverlay.register();
@@ -63,6 +68,18 @@ public final class FuguCompanionClient implements ClientModInitializer {
                 (handler, sender, client) ->
                         client.execute(
                                 () -> {
+                                    ensureConfig(client);
+                                    MediaGatewayState.localGateway(fileGatewayUrl);
+                                    String address =
+                                            client.getCurrentServer() == null
+                                                    ? null
+                                                    : client.getCurrentServer().ip;
+                                    MediaGatewayState.localServer(
+                                            MediaGatewaySetting.isLoopbackAddress(address));
+                                    LOG.info(
+                                            "media routing localServer={} localGateway={}",
+                                            MediaGatewayState.localServer(),
+                                            MediaGatewayState.localGateway());
                                     CompanionNetworking.onPlayJoin();
                                     ClientUpdateProbe.onJoin(client);
                                     InlineThumbs.reload(client);
@@ -72,6 +89,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                 (handler, client) ->
                         client.execute(
                                 () -> {
+                                    MediaGatewayState.clear();
                                     ClientUpdateProbe.onDisconnect();
                                     CompanionHudState.get().reset();
                                     FovEffect.clear();
@@ -199,8 +217,9 @@ public final class FuguCompanionClient implements ClientModInitializer {
                         imageFolders=
                         # inlineThumbnails=false でチャットの小さい画像を出さない
                         inlineThumbnails=true
-                        # inlineThumbHeightLines はサムネの高さ（チャットの行数、2〜10、既定 4）
-                        inlineThumbHeightLines=4
+                        # サムネの最大枠（GUI 単位。GUI スケールを掛ける前の px）
+                        inlineThumbWidthPx=200
+                        inlineThumbHeightPx=72
                         """,
                         StandardCharsets.UTF_8);
             }
@@ -208,12 +227,13 @@ public final class FuguCompanionClient implements ClientModInitializer {
             try (var in = Files.newInputStream(cfg)) {
                 p.load(in);
             }
-            gatewayUrl = p.getProperty("gateway", gatewayUrl).trim();
+            fileGatewayUrl = p.getProperty("gateway", fileGatewayUrl).trim();
+            MediaGatewayState.localGateway(fileGatewayUrl);
             autoComplete = Boolean.parseBoolean(p.getProperty("autoComplete", "true"));
             autoDiscord = Boolean.parseBoolean(p.getProperty("autoDiscord", "true"));
             LOG.info(
                     "media config gateway={} autoComplete={} autoDiscord={}",
-                    gatewayUrl,
+                    fileGatewayUrl,
                     autoComplete,
                     autoDiscord);
         } catch (Exception ex) {
@@ -235,8 +255,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
             var parsed = MediaSessionParse.parse(text.get());
             if (parsed.isPresent()) {
                 SESSION.set(parsed.get());
-                gatewayUrl = parsed.get().gatewayUrl();
-                tell(client, "session cached gateway=" + gatewayUrl);
+                tell(client, "session cached gateway=" + parsed.get().gatewayUrl());
                 return;
             }
         }
@@ -287,25 +306,53 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                     return;
                                 }
                                 long size = Files.size(path);
-                                if (ImageFolderList.sizeProblem(size) != null) {
-                                    client.execute(() -> tell(client, ImageFolderList.TOO_LARGE));
+                                String inputProblem = ImageFolderList.inputSizeProblem(size);
+                                if (inputProblem != null) {
+                                    client.execute(() -> tell(client, inputProblem));
                                     return;
                                 }
-                                byte[] body = Files.readAllBytes(path);
+                                if (size > ImageFileCheck.MAX_BYTES) {
+                                    client.execute(() -> tell(client, UploadMessages.COMPRESSING));
+                                }
+                                byte[] raw = Files.readAllBytes(path);
                                 String name =
                                         path.getFileName() == null ? "" : path.getFileName().toString();
-                                ImageFileCheck.Result checked = ImageFileCheck.check(body, name);
-                                if (!checked.ok()) {
+                                ImageCompress.Result compressed = ImageCompress.compress(raw, name);
+                                if (!compressed.ok()) {
                                     client.execute(
                                             () ->
                                                     tell(
                                                             client,
-                                                            "png / jpg / gif / webp だけ送れます（"
-                                                                    + checked.code()
-                                                                    + "）"));
+                                                            UploadMessages.compressionFailure(
+                                                                    compressed.code())));
                                     return;
                                 }
-                                uploadNow(client, body, checked.mime(), subject);
+                                ImageFileCheck.Result checked =
+                                        ImageFileCheck.checkFormat(compressed.bytes());
+                                if (!checked.ok()
+                                        || !checked.mime().equals(compressed.mime())
+                                        || compressed.outputBytes() > ImageFileCheck.MAX_BYTES) {
+                                    client.execute(
+                                            () ->
+                                                    tell(
+                                                            client,
+                                                            UploadMessages.compressionFailure(
+                                                                    checked.ok()
+                                                                            ? "STILL_TOO_LARGE"
+                                                                            : checked.code())));
+                                    return;
+                                }
+                                if (compressed.changed()) {
+                                    client.execute(
+                                            () ->
+                                                    tell(
+                                                            client,
+                                                            UploadMessages.compressed(
+                                                                    compressed.originalBytes(),
+                                                                    compressed.outputBytes(),
+                                                                    compressed.note())));
+                                }
+                                uploadNow(client, compressed.bytes(), compressed.mime(), subject);
                             } catch (Exception ex) {
                                 client.execute(() -> tell(client, "ファイルを読めません"));
                             } finally {
@@ -330,7 +377,46 @@ public final class FuguCompanionClient implements ClientModInitializer {
                 new Thread(
                         () -> {
                             try {
-                                uploadNow(client, png, "image/png", subject);
+                                if (png.length > ImageFileCheck.MAX_BYTES) {
+                                    client.execute(() -> tell(client, UploadMessages.COMPRESSING));
+                                }
+                                ImageCompress.Result compressed =
+                                        ImageCompress.compress(png, "clipboard.png");
+                                if (!compressed.ok()) {
+                                    client.execute(
+                                            () ->
+                                                    tell(
+                                                            client,
+                                                            UploadMessages.compressionFailure(
+                                                                    compressed.code())));
+                                    return;
+                                }
+                                ImageFileCheck.Result checked =
+                                        ImageFileCheck.checkFormat(compressed.bytes());
+                                if (!checked.ok()
+                                        || !checked.mime().equals(compressed.mime())
+                                        || compressed.outputBytes() > ImageFileCheck.MAX_BYTES) {
+                                    client.execute(
+                                            () ->
+                                                    tell(
+                                                            client,
+                                                            UploadMessages.compressionFailure(
+                                                                    checked.ok()
+                                                                            ? "STILL_TOO_LARGE"
+                                                                            : checked.code())));
+                                    return;
+                                }
+                                if (compressed.changed()) {
+                                    client.execute(
+                                            () ->
+                                                    tell(
+                                                            client,
+                                                            UploadMessages.compressed(
+                                                                    compressed.originalBytes(),
+                                                                    compressed.outputBytes(),
+                                                                    compressed.note())));
+                                }
+                                uploadNow(client, compressed.bytes(), compressed.mime(), subject);
                             } finally {
                                 BUSY.set(false);
                             }
@@ -341,55 +427,99 @@ public final class FuguCompanionClient implements ClientModInitializer {
     }
 
     private void uploadNow(Minecraft client, byte[] body, String mime, String subject) {
-        String gw = resolveGateway();
+        MediaSessionParse.Session cached = SESSION.get();
+        List<String> gateways =
+                MediaGatewaySetting.uploadOrder(
+                        MediaGatewayState.serverGateway(),
+                        cached == null ? null : cached.gatewayUrl(),
+                        fileGatewayUrl,
+                        MediaGatewayState.localServer());
+        LOG.info(
+                "media upload gateway={} candidates={} localServer={}",
+                gateways.get(0),
+                gateways.size(),
+                MediaGatewayState.localServer());
         client.execute(() -> tell(client, "一撃 upload… (" + body.length + " bytes)"));
-        try {
-            MediaUploadClient api = new MediaUploadClient(gw, 3000, 20000);
-            Optional<String> minted = api.issueToken(subject);
-            String token = minted.orElse(null);
-            if (token == null) {
-                MediaSessionParse.Session cached = SESSION.get();
-                if (cached != null) {
-                    token = cached.token();
+        Exception last = null;
+        for (int i = 0; i < gateways.size(); i++) {
+            String gateway = gateways.get(i);
+            try {
+                if (uploadVia(client, gateway, body, mime, subject)) {
+                    return;
                 }
-            } else {
-                SESSION.set(new MediaSessionParse.Session(api.baseUrl(), token, subject));
+            } catch (Exception ex) {
+                last = ex;
+                LOG.warn(
+                        "media upload failed gateway={} error={}",
+                        gateway,
+                        ex.getClass().getSimpleName());
             }
-            if (token == null || token.isBlank()) {
-                client.execute(() -> tell(client, "token 発行失敗（Gateway 起動？）"));
-                return;
+            if (i + 1 < gateways.size()) {
+                LOG.info("media upload fallback next={}", gateways.get(i + 1));
+                client.execute(() -> tell(client, "送り先を切り替えます…"));
             }
-            MediaUploadClient.UploadResult r = api.uploadBytes(token, body, mime);
-            client.execute(
-                    () -> {
-                        if (!r.ok()) {
-                            tell(client, UploadMessages.rejected(r.code()));
-                            return;
-                        }
-                        String id = r.assetId();
-                        tell(client, "UPLOAD_OK assetId=" + id);
-                        if (autoComplete) {
-                            runCommand(client, "media complete " + id);
-                        }
-                        if (autoDiscord) {
-                            runCommand(client, "media discord " + id);
-                        }
-                        if (!autoComplete && !autoDiscord) {
-                            tell(client, "→ /media complete " + id);
-                        }
-                    });
-        } catch (Exception ex) {
-            String message = UploadMessages.ioFailure(ex);
-            client.execute(() -> tell(client, message));
         }
+        String message = last == null ? "token 発行失敗（Gateway 起動？）" : UploadMessages.ioFailure(last);
+        client.execute(() -> tell(client, message));
     }
 
-    private String resolveGateway() {
-        MediaSessionParse.Session cached = SESSION.get();
-        if (cached != null && cached.gatewayUrl() != null && !cached.gatewayUrl().isBlank()) {
-            return cached.gatewayUrl();
+    /** Returns false when a token could not be minted, so the caller can try the next gateway. */
+    private boolean uploadVia(
+            Minecraft client, String gateway, byte[] body, String mime, String subject)
+            throws Exception {
+        MediaUploadClient api = new MediaUploadClient(gateway, 3000, 20000);
+        String grant =
+                sameGateway(api.baseUrl(), MediaGatewayState.serverGateway())
+                                || (MediaGatewayState.localServer()
+                                        && sameGateway(
+                                                api.baseUrl(), MediaGatewayState.localGateway()))
+                        ? MediaGatewayState.serverGrant()
+                        : "";
+        Optional<String> minted = api.issueToken(subject, grant);
+        String token = minted.orElse(null);
+        if (token == null) {
+            MediaSessionParse.Session cached = SESSION.get();
+            if (cached != null && sameGateway(api.baseUrl(), cached.gatewayUrl())) {
+                token = cached.token();
+            }
+        } else {
+            SESSION.set(new MediaSessionParse.Session(api.baseUrl(), token, subject));
         }
-        return gatewayUrl;
+        if (token == null || token.isBlank()) {
+            LOG.info("media token unavailable gateway={}", gateway);
+            return false;
+        }
+        MediaUploadClient.UploadResult r = api.uploadBytes(token, body, mime);
+        client.execute(
+                () -> {
+                    if (!r.ok()) {
+                        tell(client, UploadMessages.rejected(r.code()));
+                        return;
+                    }
+                    String id = r.assetId();
+                    tell(client, "UPLOAD_OK assetId=" + id);
+                    if (autoComplete) {
+                        runCommand(client, "media complete " + id);
+                    }
+                    if (autoDiscord) {
+                        runCommand(client, "media discord " + id);
+                    }
+                    if (!autoComplete && !autoDiscord) {
+                        tell(client, "→ /media complete " + id);
+                    }
+                });
+        return true;
+    }
+
+    private static boolean sameGateway(String first, String second) {
+        if (first == null || second == null) {
+            return false;
+        }
+        return stripTrailingSlash(first).equals(stripTrailingSlash(second));
+    }
+
+    private static String stripTrailingSlash(String value) {
+        return value.endsWith("/") ? value.substring(0, value.length() - 1) : value;
     }
 
     private static void runCommand(Minecraft client, String commandWithoutSlash) {

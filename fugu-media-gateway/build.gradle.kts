@@ -8,6 +8,7 @@ plugins {
 version = "0.1.0-S9"
 
 dependencies {
+    implementation(project(":fugu-contracts"))
     // Pure Java WebP decoder. Published 0.2.0 is Apache-2.0 (later main moved to MPL-2.0; do not float).
     implementation("org.glavo:webp:0.2.0")
 
@@ -20,6 +21,7 @@ application {
 }
 
 tasks.jar {
+    dependsOn(":fugu-contracts:jar")
     archiveBaseName.set("FuguMediaGateway")
     archiveVersion.set("0.1.0-S9")
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE

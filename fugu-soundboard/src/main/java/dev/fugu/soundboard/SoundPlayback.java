@@ -3,7 +3,6 @@ package dev.fugu.soundboard;
 import java.util.Map;
 import java.util.OptionalDouble;
 import org.bukkit.Location;
-import org.bukkit.Sound;
 import org.bukkit.SoundCategory;
 import org.bukkit.entity.Player;
 
@@ -21,7 +20,7 @@ final class SoundPlayback {
         this.horns = horns;
     }
 
-    void playToListeners(Player source, Sound sound) {
+    void playToListeners(Player source, String soundKey) {
         Location origin = source.getLocation();
         SoundCategory category = settings.category;
         for (Player listener : source.getServer().getOnlinePlayers()) {
@@ -40,13 +39,17 @@ final class SoundPlayback {
             if (!Float.isFinite(volume) || !(volume > 0.0f)) {
                 continue;
             }
-            listener.playSound(origin, sound, category, volume, settings.pitch);
+            listener.playSound(origin, soundKey, category, volume, settings.pitch);
         }
     }
 
-    void preview(Player player, Sound sound) {
+    void preview(Player player, String soundKey) {
         player.playSound(
-                player.getLocation(), sound, settings.category, previewLoudness(settings.previewVolume), settings.pitch);
+                player.getLocation(),
+                soundKey,
+                settings.category,
+                previewLoudness(settings.previewVolume),
+                settings.pitch);
     }
 
     /** Configured preview loudness. Player sliders are not an input, including 0. */
@@ -57,7 +60,7 @@ final class SoundPlayback {
         return configuredPreview;
     }
 
-    Sound sound(Map<String, Sound> byKey, String key) {
+    String sound(Map<String, String> byKey, String key) {
         if (key == null) {
             return null;
         }

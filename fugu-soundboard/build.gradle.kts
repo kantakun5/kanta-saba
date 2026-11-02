@@ -8,6 +8,7 @@ dependencies {
     compileOnly(libs.paper.api)
 
     testImplementation(libs.junit.jupiter)
+    testImplementation(libs.paper.api)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 

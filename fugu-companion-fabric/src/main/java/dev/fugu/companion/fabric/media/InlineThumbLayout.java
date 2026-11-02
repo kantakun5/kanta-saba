@@ -5,9 +5,9 @@ package dev.fugu.companion.fabric.media;
  * The texture is that box in physical pixels, capped on the long side.
  */
 public final class InlineThumbLayout {
-    public static final int LINES = 4;
+    public static final int LINES = InlineThumbSettings.DEFAULT_LINES;
     public static final int FONT_PX = 9;
-    public static final int MAX_WIDTH = 140;
+    public static final int MAX_WIDTH = InlineThumbSettings.MAX_WIDTH_PX;
     /** Longest side of a chat-thumb texture. */
     public static final int TEXTURE_EDGE = 512;
     private static final double INTEGER_EPSILON = 0.001;
@@ -31,13 +31,34 @@ public final class InlineThumbLayout {
         return lineHeight(chatLineSpacing) * InlineThumbSettings.clampLines(lineCount);
     }
 
-    /** Usable thumb width inside the chat column. At least 1. */
+    /** Usable thumb width inside the chat column, using the default configured width. */
     public static int maxWidth(int innerWidth) {
+        return maxWidth(innerWidth, InlineThumbSettings.DEFAULT_WIDTH_PX);
+    }
+
+    /**
+     * Usable thumb width inside the chat column. {@code configuredWidth} is the GUI-unit
+     * cap from {@code inlineThumbWidthPx}; the chat column still wins on narrow screens.
+     */
+    public static int maxWidth(int innerWidth, int configuredWidth) {
+        int cap = configuredWidth <= 0 ? InlineThumbSettings.DEFAULT_WIDTH_PX : configuredWidth;
+        cap = Math.min(cap, MAX_WIDTH);
         int room = innerWidth - 8;
         if (room < 1) {
             return 1;
         }
-        return Math.min(MAX_WIDTH, room);
+        return Math.min(cap, room);
+    }
+
+    /**
+     * Chat rows needed for a pixel height. Rounds to the nearest row, then clamps to
+     * 2..10. The actual height is {@code rows * lineHeight}, which may differ slightly
+     * from the configured height when chat line spacing is not zero.
+     */
+    public static int rowsForHeight(int heightPx, int lineHeight) {
+        int line = Math.max(1, lineHeight);
+        int rows = (int) Math.round(Math.max(1, heightPx) / (double) line);
+        return InlineThumbSettings.clampLines(rows);
     }
 
     public static int spaceCount(int spaceWidthPx, int targetPx) {

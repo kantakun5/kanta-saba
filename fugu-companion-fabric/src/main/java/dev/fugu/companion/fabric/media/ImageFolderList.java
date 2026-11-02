@@ -31,6 +31,7 @@ import java.util.concurrent.TimeUnit;
  */
 public final class ImageFolderList {
     public static final String TOO_LARGE = "画像が大きすぎます（上限 2MB）";
+    public static final String INPUT_TOO_LARGE = "画像が大きすぎます（圧縮上限 25MB）";
     /** Newest files kept from one folder. The list never walks into child folders. */
     public static final int MAX_LISTED = 500;
     static final long LIST_BUDGET_NANOS = TimeUnit.SECONDS.toNanos(2);
@@ -250,12 +251,24 @@ public final class ImageFolderList {
                         || ext.equals("webp"));
     }
 
-    /** Same gate as upload: empty or over {@link ImageFileCheck#MAX_BYTES}. */
+    /** Same gate as the gateway's final upload limit: empty or over 2 MiB. */
     public static String sizeProblem(long size) {
         if (size <= 0 || size > ImageFileCheck.MAX_BYTES) {
             return TOO_LARGE;
         }
         return null;
+    }
+
+    /** Picker gate: larger still images are allowed because the client compresses them. */
+    public static String inputSizeProblem(long size) {
+        if (size <= 0 || size > ImageCompress.MAX_INPUT_BYTES) {
+            return INPUT_TOO_LARGE;
+        }
+        return null;
+    }
+
+    public static boolean needsCompression(long size) {
+        return size > ImageFileCheck.MAX_BYTES;
     }
 
     public static String formatSize(long bytes) {

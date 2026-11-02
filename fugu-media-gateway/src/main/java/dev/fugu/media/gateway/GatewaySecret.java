@@ -33,13 +33,23 @@ public final class GatewaySecret {
      * @param file path of {@code --secret-file}, or null when omitted
      */
     public static Decision resolve(boolean production, String inline, Path file) {
-        if (file != null) {
-            return fromFile(production, file);
-        }
-        return fromInline(production, inline);
+        return resolve(production, inline, file, false);
     }
 
-    private static Decision fromFile(boolean production, Path file) {
+    /**
+     * @param inline value of {@code --secret}, or null when the flag was omitted
+     * @param file path of {@code --secret-file}, or null when omitted
+     * @param allowDevSecret explicit opt-in for local development only
+     */
+    public static Decision resolve(
+            boolean production, String inline, Path file, boolean allowDevSecret) {
+        if (file != null) {
+            return fromFile(production, file, allowDevSecret);
+        }
+        return fromInline(production, inline, allowDevSecret);
+    }
+
+    private static Decision fromFile(boolean production, Path file, boolean allowDevSecret) {
         try {
             if (!Files.isRegularFile(file)) {
                 return Decision.fail("SECRET_FILE_MISSING");
@@ -49,23 +59,25 @@ public final class GatewaySecret {
                 return Decision.fail("SECRET_TOO_LONG");
             }
             String text = Files.readString(file, StandardCharsets.UTF_8);
-            return accept(production, firstLine(text));
+            return accept(production, firstLine(text), allowDevSecret);
         } catch (IOException ex) {
             return Decision.fail("SECRET_UNREADABLE");
         }
     }
 
-    private static Decision fromInline(boolean production, String inline) {
+    private static Decision fromInline(
+            boolean production, String inline, boolean allowDevSecret) {
         if (inline == null || inline.isBlank()) {
-            if (production) {
-                return Decision.fail("EMPTY_SECRET");
+            if (allowDevSecret && !production) {
+                return Decision.ready(DEV, WARNING);
             }
-            return Decision.ready(DEV, WARNING);
+            return Decision.fail("EMPTY_SECRET");
         }
-        return accept(production, inline.trim());
+        return accept(production, inline.trim(), allowDevSecret);
     }
 
-    private static Decision accept(boolean production, String secret) {
+    private static Decision accept(
+            boolean production, String secret, boolean allowDevSecret) {
         if (secret == null || secret.isBlank()) {
             return Decision.fail("EMPTY_SECRET");
         }
@@ -73,7 +85,7 @@ public final class GatewaySecret {
             return Decision.fail("SECRET_CHARS");
         }
         if (DEV.equals(secret)) {
-            if (production) {
+            if (production || !allowDevSecret) {
                 return Decision.fail("DEV_SECRET_REFUSED");
             }
             return Decision.ready(DEV, WARNING);

@@ -1,6 +1,7 @@
 package dev.fugu.discord.hub.presence;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.UUID;
@@ -38,5 +39,22 @@ class PresenceBridgeTest {
                 PresenceBridge.DiscordPresence.IDLE,
                 bridge.get(mc).orElseThrow().presence());
         assertTrue(bridge.snapshot().stream().anyMatch(e -> e.minecraftUuid().equals(mc)));
+    }
+
+    @Test
+    void masksDiscordIdForDisplay() {
+        assertEquals("6062…4596", PresenceBridge.maskDiscordId("606298990576664596"));
+        assertEquals("…", PresenceBridge.maskDiscordId("123"));
+        assertEquals("", PresenceBridge.maskDiscordId(null));
+    }
+
+    @Test
+    void entryToStringDoesNotLeakTheSnowflake() {
+        PresenceBridge bridge = new PresenceBridge(60_000L);
+        UUID mc = UUID.randomUUID();
+        bridge.put(mc, "606298990576664596", PresenceBridge.DiscordPresence.ONLINE);
+        String text = bridge.get(mc).orElseThrow().toString();
+        assertFalse(text.contains("606298990576664596"));
+        assertTrue(text.contains("6062…4596"));
     }
 }

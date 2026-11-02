@@ -188,11 +188,15 @@ public final class ChatSummaryService {
             List<ChatLog.Line> snapshot = List.copyOf(lines);
             executor.execute(
                     () -> {
-                        Answer answer = callModel(snapshot, rangeStart);
-                        synchronized (gate) {
-                            inFlight.remove(key, created);
+                        try {
+                            created.complete(callModel(snapshot, rangeStart));
+                        } catch (RuntimeException ex) {
+                            created.complete(new Note(HubTexts.SUMMARY_FAIL));
+                        } finally {
+                            synchronized (gate) {
+                                inFlight.remove(key, created);
+                            }
                         }
-                        created.complete(answer);
                     });
             return created;
         }

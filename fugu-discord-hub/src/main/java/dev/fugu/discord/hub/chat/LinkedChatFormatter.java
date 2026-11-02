@@ -16,6 +16,9 @@ public final class LinkedChatFormatter {
         Objects.requireNonNull(minecraftName, "minecraftName");
         Objects.requireNonNull(discordUsername, "discordUsername");
         Objects.requireNonNull(message, "message");
+        if (isSnowflake(discordUsername)) {
+            return formatUnlinked(minecraftName, message);
+        }
         return Component.text()
                 .append(Component.text(minecraftName, NamedTextColor.WHITE))
                 .append(Component.text(":", DISCORD_ID_COLOR))
@@ -36,6 +39,9 @@ public final class LinkedChatFormatter {
     }
 
     public static String plainLinked(String minecraftName, String discordUsername, String message) {
+        if (isSnowflake(discordUsername)) {
+            return plainUnlinked(minecraftName, message);
+        }
         return minecraftName + ":" + discordUsername + ":" + message;
     }
 
@@ -45,13 +51,52 @@ public final class LinkedChatFormatter {
 
     public static Component format(
             String minecraftName, Optional<String> discordUsername, String message, boolean fromMinecraft) {
-        if (discordUsername.isPresent() && !discordUsername.get().isBlank()) {
+        String display = displayName(discordUsername, minecraftName, fromMinecraft);
+        if (isDisplayable(discordUsername)) {
             String mc = minecraftName == null || minecraftName.isBlank() ? "?" : minecraftName;
-            return formatLinked(mc, discordUsername.get(), message);
+            return formatLinked(mc, display, message);
         }
-        String sender = fromMinecraft
-                ? (minecraftName == null || minecraftName.isBlank() ? "?" : minecraftName)
-                : "?";
-        return formatUnlinked(sender, message);
+        return formatUnlinked(display, message);
+    }
+
+    /**
+     * Never expose a numeric Discord snowflake. Unresolved Discord senders get a generic label.
+     */
+    public static String displayName(
+            Optional<String> discordUsername, String minecraftName, boolean fromMinecraft) {
+        if (isDisplayable(discordUsername)) {
+            return discordUsername.get();
+        }
+        if (fromMinecraft) {
+            return minecraftName == null || minecraftName.isBlank() ? "?" : minecraftName;
+        }
+        return "Discord";
+    }
+
+    public static boolean isSnowflake(String value) {
+        return value != null && value.strip().matches("\\d{17,20}");
+    }
+
+    public static String safeDiscordSender(String sender) {
+        if (sender == null || sender.isBlank() || isSnowflake(sender)) {
+            return "Discord";
+        }
+        return sender.strip();
+    }
+
+    public static boolean isDisplayable(Optional<String> discordUsername) {
+        return discordUsername != null
+                && discordUsername.isPresent()
+                && !discordUsername.get().isBlank()
+                && !isSnowflake(discordUsername.get());
+    }
+
+    /** Safe plain line for the legacy AsyncPlayerChatEvent body. */
+    public static String plainChatLine(
+            String minecraftName, Optional<String> discordUsername, String message, boolean fromMinecraft) {
+        if (isDisplayable(discordUsername)) {
+            return plainLinked(minecraftName, discordUsername.get(), message);
+        }
+        return plainUnlinked(displayName(discordUsername, minecraftName, fromMinecraft), message);
     }
 }

@@ -11,6 +11,7 @@ public final class UploadMessages {
     public static final String UPLOADING = "upload 中…";
     public static final String PICK_TIMEOUT = "ファイル選択がタイムアウトしました";
     public static final String UPLOAD_TIMEOUT = "アップロードがタイムアウトしました";
+    public static final String COMPRESSING = "画像を圧縮しています…";
 
     private UploadMessages() {}
 
@@ -35,6 +36,29 @@ public final class UploadMessages {
     public static String rejected(String code) {
         String safe = code == null || code.isBlank() ? "FAIL" : code;
         return "アップロードに失敗しました（" + safe + "）";
+    }
+
+    public static String compressed(int originalBytes, int outputBytes, String note) {
+        String suffix = note != null && note.contains("ALPHA_LOST") ? "（透過は白背景）" : "";
+        return "圧縮しました "
+                + ImageFolderList.formatSize(originalBytes)
+                + " → "
+                + ImageFolderList.formatSize(outputBytes)
+                + suffix;
+    }
+
+    public static String compressionFailure(String code) {
+        String safe = code == null || code.isBlank() ? "FAIL" : code;
+        return switch (safe) {
+            case "GIF_OVERSIZED" -> "GIFは2MBまでです";
+            case "WEBP_OVERSIZED" -> "WebPは2MBまでです";
+            case "INPUT_TOO_LARGE" -> "画像が大きすぎます（圧縮上限 25MB）";
+            case "STILL_TOO_LARGE" -> "圧縮しても2MB未満にできませんでした";
+            case "TOO_MANY_PIXELS" -> "画像の解像度が大きすぎます";
+            case "BAD_IMAGE", "BAD_MAGIC", "BAD_TYPE" -> "png / jpg / gif / webp だけ送れます";
+            case "EMPTY" -> "画像が空です";
+            default -> "画像を圧縮できませんでした（" + safe + "）";
+        };
     }
 
     static boolean isTimeout(Throwable error) {

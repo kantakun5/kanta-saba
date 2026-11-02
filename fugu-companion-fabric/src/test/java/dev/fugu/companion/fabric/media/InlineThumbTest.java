@@ -12,32 +12,96 @@ import org.junit.jupiter.api.Test;
 
 class InlineThumbTest {
     @Test
-    void fitsInsideFourLinesAndDoesNotUpscale() {
+    void fitsInsideDefaultBoxAndDoesNotUpscale() {
         assertEquals(9, InlineThumbLayout.lineHeight(0));
-        assertEquals(36, InlineThumbLayout.blockHeight(0));
+        assertEquals(72, InlineThumbLayout.blockHeight(0));
         assertEquals(18, InlineThumbLayout.lineHeight(1));
-        assertEquals(140, InlineThumbLayout.maxWidth(320));
+        assertEquals(200, InlineThumbLayout.maxWidth(320));
         assertEquals(92, InlineThumbLayout.maxWidth(100));
         assertEquals(1, InlineThumbLayout.maxWidth(4));
         assertEquals(35, InlineThumbLayout.spaceCount(4, 140));
         assertEquals(10, InlineThumbLayout.spaceCount(0, 10));
         assertEquals(1, InlineThumbLayout.spaceCount(4, 1));
         assertFalse(InlineThumbLayout.blockFull(0, 27, 9));
-        assertTrue(InlineThumbLayout.blockFull(0, 36, 9));
+        assertTrue(InlineThumbLayout.blockFull(0, 72, 9));
 
-        InlineThumbLayout.Box wide = InlineThumbLayout.fit(400, 200, 140, 36);
-        assertEquals(72, wide.width());
-        assertEquals(36, wide.height());
-        InlineThumbLayout.Box tall = InlineThumbLayout.fit(100, 400, 140, 36);
-        assertEquals(9, tall.width());
-        assertEquals(36, tall.height());
-        InlineThumbLayout.Box square = InlineThumbLayout.fit(1000, 1000, 140, 36);
-        assertEquals(36, square.width());
-        assertEquals(36, square.height());
-        InlineThumbLayout.Box small = InlineThumbLayout.fit(20, 10, 140, 36);
+        InlineThumbLayout.Box wide = InlineThumbLayout.fit(400, 200, 200, 72);
+        assertEquals(144, wide.width());
+        assertEquals(72, wide.height());
+        InlineThumbLayout.Box tall = InlineThumbLayout.fit(100, 400, 200, 72);
+        assertEquals(18, tall.width());
+        assertEquals(72, tall.height());
+        InlineThumbLayout.Box square = InlineThumbLayout.fit(1000, 1000, 200, 72);
+        assertEquals(72, square.width());
+        assertEquals(72, square.height());
+        InlineThumbLayout.Box small = InlineThumbLayout.fit(20, 10, 200, 72);
         assertEquals(20, small.width());
         assertEquals(10, small.height());
-        assertEquals(new InlineThumbLayout.Box(1, 1), InlineThumbLayout.fit(0, 10, 140, 36));
+        assertEquals(new InlineThumbLayout.Box(1, 1), InlineThumbLayout.fit(0, 10, 200, 72));
+    }
+
+    @Test
+    void sizingDefaultsToLargeGuiBoxAndMigratesTheOldFour() {
+        InlineThumbSettings.Sizing defaults = InlineThumbSettings.sizing(new Properties());
+        assertEquals(200, defaults.widthPx());
+        assertEquals(72, defaults.heightPx());
+        assertEquals(0, defaults.heightLines());
+        assertTrue(defaults.useHeightPx());
+
+        Properties oldDefault = new Properties();
+        oldDefault.setProperty(InlineThumbSettings.HEIGHT_KEY, "4");
+        InlineThumbSettings.Sizing migrated = InlineThumbSettings.sizing(oldDefault);
+        assertEquals(72, migrated.heightPx());
+        assertTrue(migrated.useHeightPx());
+
+        Properties oldSix = new Properties();
+        oldSix.setProperty(InlineThumbSettings.HEIGHT_KEY, "6");
+        InlineThumbSettings.Sizing legacy = InlineThumbSettings.sizing(oldSix);
+        assertEquals(0, legacy.heightPx());
+        assertEquals(6, legacy.heightLines());
+        assertFalse(legacy.useHeightPx());
+
+        Properties both = new Properties();
+        both.setProperty(InlineThumbSettings.WIDTH_PX_KEY, "240");
+        both.setProperty(InlineThumbSettings.HEIGHT_PX_KEY, "90");
+        both.setProperty(InlineThumbSettings.HEIGHT_KEY, "6");
+        InlineThumbSettings.Sizing preferred = InlineThumbSettings.sizing(both);
+        assertEquals(240, preferred.widthPx());
+        assertEquals(90, preferred.heightPx());
+        assertEquals(0, preferred.heightLines());
+        assertTrue(preferred.useHeightPx());
+    }
+
+    @Test
+    void thumbSettingValuesClampToTheirRanges() {
+        assertEquals(200, InlineThumbSettings.widthPx((String) null));
+        assertEquals(200, InlineThumbSettings.widthPx(""));
+        assertEquals(200, InlineThumbSettings.widthPx("nope"));
+        assertEquals(32, InlineThumbSettings.widthPx("1"));
+        assertEquals(240, InlineThumbSettings.widthPx(" 240 "));
+        assertEquals(320, InlineThumbSettings.widthPx("999"));
+
+        assertEquals(0, InlineThumbSettings.heightPx((String) null));
+        assertEquals(0, InlineThumbSettings.heightPx(""));
+        assertEquals(0, InlineThumbSettings.heightPx("nope"));
+        assertEquals(0, InlineThumbSettings.heightPx("0"));
+        assertEquals(18, InlineThumbSettings.heightPx("1"));
+        assertEquals(72, InlineThumbSettings.heightPx("72"));
+        assertEquals(90, InlineThumbSettings.heightPx("999"));
+
+        assertEquals(8, InlineThumbSettings.heightLines((String) null));
+        assertEquals(7, InlineThumbSettings.heightLines(" 7 "));
+        assertEquals(2, InlineThumbSettings.heightLines("1"));
+        assertEquals(10, InlineThumbSettings.heightLines("11"));
+    }
+
+    @Test
+    void thumbHeightRoundsToWholeChatRows() {
+        assertEquals(8, InlineThumbLayout.rowsForHeight(72, 9));
+        assertEquals(4, InlineThumbLayout.rowsForHeight(72, 18));
+        assertEquals(3, InlineThumbLayout.rowsForHeight(72, 27));
+        assertEquals(10, InlineThumbLayout.rowsForHeight(90, 9));
+        assertEquals(2, InlineThumbLayout.rowsForHeight(1, 9));
     }
 
     @Test
@@ -153,10 +217,10 @@ class InlineThumbTest {
         assertTrue(InlineThumbSettings.enabled(properties));
         properties.setProperty(InlineThumbSettings.KEY, "false");
         assertFalse(InlineThumbSettings.enabled(properties));
-        assertEquals(4, InlineThumbSettings.heightLines((String) null));
-        assertEquals(4, InlineThumbSettings.heightLines(""));
-        assertEquals(4, InlineThumbSettings.heightLines("nope"));
-        assertEquals(4, InlineThumbSettings.heightLines(properties));
+        assertEquals(8, InlineThumbSettings.heightLines((String) null));
+        assertEquals(8, InlineThumbSettings.heightLines(""));
+        assertEquals(8, InlineThumbSettings.heightLines("nope"));
+        assertEquals(8, InlineThumbSettings.heightLines(properties));
         assertEquals(7, InlineThumbSettings.heightLines(" 7 "));
         assertEquals(2, InlineThumbSettings.heightLines("1"));
         assertEquals(10, InlineThumbSettings.heightLines("11"));

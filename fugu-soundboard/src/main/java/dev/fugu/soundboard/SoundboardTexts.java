@@ -186,6 +186,54 @@ public final class SoundboardTexts {
         return "/soundboard volume <0〜100>  みんなの音を変えます（0 で聞こえない）";
     }
 
+    public static String helpReload() {
+        return "/soundboard reload  設定とカスタム音を読み直します（管理者）";
+    }
+
+    public static String helpImportDiscord() {
+        return "/soundboard importdiscord  Discord のサウンドボードを取り込みます（管理者）";
+    }
+
+    public static String reloadDone() {
+        return "サウンドボードを読み直しました";
+    }
+
+    public static String adminOnly() {
+        return "この操作は管理者だけが使えます";
+    }
+
+    public static String importStarted() {
+        return "Discord のサウンドボードを取り込み中…";
+    }
+
+    public static String importRunning() {
+        return "取り込みはすでに実行中です";
+    }
+
+    public static String importNoGuild() {
+        return "discord.guild-id が未設定です";
+    }
+
+    public static String importNoToken() {
+        return "Discord の Bot トークンが見つかりません（discord.token-file）";
+    }
+
+    public static String importNoFfmpeg() {
+        return "ffmpeg が見つかりません（discord.ffmpeg-path）";
+    }
+
+    public static String importNoSounds() {
+        return "取り込めるサウンドがありませんでした";
+    }
+
+    public static String importDone(int count) {
+        return "Discord のサウンドを " + count + " 件取り込みました。リソースパックを再送します";
+    }
+
+    public static String importFailed() {
+        return "Discord の取り込みに失敗しました。サーバーログを確認してください";
+    }
+
     public static String playersOnly() {
         return "プレイヤーだけが使えます";
     }

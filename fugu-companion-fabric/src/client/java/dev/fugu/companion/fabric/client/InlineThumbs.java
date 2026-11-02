@@ -1,6 +1,7 @@
 package dev.fugu.companion.fabric.client;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import dev.fugu.companion.client.media.MediaGatewayState;
 import dev.fugu.companion.fabric.media.InlineThumbLayout;
 import dev.fugu.companion.fabric.media.InlineThumbSettings;
 import dev.fugu.companion.fabric.media.InlineThumbStatus;
@@ -56,6 +57,8 @@ public final class InlineThumbs {
     private static final int CACHE = 32;
     private static final int MAX_AUTOS = 24;
     private static final int MAX_ATTEMPTS = 3;
+    /** Chat thumbnails are small; keep the gateway response near the texture cap. */
+    private static final int THUMB_FETCH_EDGE = 512;
     private static final long SWALLOW_MS = 2_000L;
     private static final float ALPHA_EPSILON = 1.0E-5f;
 
@@ -70,13 +73,17 @@ public final class InlineThumbs {
     private static final ArrayDeque<Job> QUEUE = new ArrayDeque<>();
     private static final Map<String, Phase> PHASE = new HashMap<>();
     private static final Map<String, String> CHAT_TO_ASSET = new HashMap<>();
+    /** Spacer rows fixed when the message was added. Drawing must not recompute them. */
+    private static final Map<String, Integer> RESERVED_ROWS = new HashMap<>();
     private static final Set<String> LIVE = new HashSet<>();
     private static final Set<String> FETCHING = new HashSet<>();
     private static final ThumbLru<Thumb> CACHE_LRU = new ThumbLru<>(CACHE);
     private static final ConcurrentLinkedQueue<Decoded> PENDING = new ConcurrentLinkedQueue<>();
 
     private static volatile boolean enabled = true;
-    private static volatile int heightLines = InlineThumbSettings.DEFAULT_LINES;
+    private static volatile int heightLines;
+    private static volatile int thumbWidthPx = InlineThumbSettings.DEFAULT_WIDTH_PX;
+    private static volatile int thumbHeightPx = InlineThumbSettings.DEFAULT_HEIGHT_PX;
     private static boolean settingsLoaded;
     private static boolean expanding;
     private static boolean renderLogged;
@@ -85,6 +92,7 @@ public final class InlineThumbs {
     private static boolean scaleSeen;
     private static int seenGui = 1;
     private static long seenChatBits = Double.doubleToLongBits(1.0);
+    private static long seenChatSpacingBits = Double.doubleToLongBits(0.0);
     private static long lastSentAt;
     private static long notBefore;
     private static long swallowUntil;
@@ -175,13 +183,18 @@ public final class InlineThumbs {
     public static void reload(Minecraft client) {
         settingsLoaded = true;
         enabled = true;
-        heightLines = InlineThumbSettings.DEFAULT_LINES;
+        thumbWidthPx = InlineThumbSettings.DEFAULT_WIDTH_PX;
+        thumbHeightPx = InlineThumbSettings.DEFAULT_HEIGHT_PX;
+        heightLines = 0;
         if (client == null || client.gameDirectory == null) {
             return;
         }
         Path cfg = client.gameDirectory.toPath().resolve("config").resolve("fugu-companion").resolve("media.properties");
         if (!Files.isRegularFile(cfg)) {
-            LOG.info("inline thumbnails on (no media.properties yet)");
+            LOG.info(
+                    "inline thumbnails on ({}x{} GUI px, no media.properties yet)",
+                    thumbWidthPx,
+                    thumbHeightPx);
             return;
         }
         try {
@@ -190,7 +203,11 @@ public final class InlineThumbs {
                 properties.load(in);
             }
             enabled = InlineThumbSettings.enabled(properties);
-            heightLines = InlineThumbSettings.heightLines(properties);
+            InlineThumbSettings.Sizing sizing = InlineThumbSettings.sizing(properties);
+            thumbWidthPx = sizing.widthPx();
+            thumbHeightPx = sizing.heightPx();
+            heightLines = sizing.heightLines();
+
             StringBuilder extra = new StringBuilder();
             if (properties.getProperty(InlineThumbSettings.KEY) == null) {
                 extra.append(System.lineSeparator())
@@ -198,19 +215,40 @@ public final class InlineThumbs {
                         .append("=true")
                         .append(System.lineSeparator());
             }
-            if (properties.getProperty(InlineThumbSettings.HEIGHT_KEY) == null) {
+            if (properties.getProperty(InlineThumbSettings.WIDTH_PX_KEY) == null) {
                 extra.append(System.lineSeparator())
-                        .append("# inlineThumbHeightLines はサムネの高さ（チャットの行数、2〜10、既定 4）")
+                        .append("# inlineThumbWidthPx / inlineThumbHeightPx はサムネの最大枠（GUI 単位。GUI スケールを掛ける前の px）")
                         .append(System.lineSeparator())
-                        .append(InlineThumbSettings.HEIGHT_KEY)
+                        .append(InlineThumbSettings.WIDTH_PX_KEY)
                         .append('=')
-                        .append(InlineThumbSettings.DEFAULT_LINES)
+                        .append(InlineThumbSettings.DEFAULT_WIDTH_PX)
                         .append(System.lineSeparator());
             }
-            if (!extra.isEmpty()) {
+            String legacy = properties.getProperty(InlineThumbSettings.HEIGHT_KEY);
+            if (properties.getProperty(InlineThumbSettings.HEIGHT_PX_KEY) == null
+                    && (legacy == null || legacy.isBlank() || "4".equals(legacy.trim()))) {
+                extra.append(System.lineSeparator())
+                        .append(InlineThumbSettings.HEIGHT_PX_KEY)
+                        .append('=')
+                        .append(InlineThumbSettings.DEFAULT_HEIGHT_PX)
+                        .append(System.lineSeparator());
+            }
+            if (extra.length() > 0) {
                 Files.writeString(cfg, extra.toString(), StandardCharsets.UTF_8, StandardOpenOption.APPEND);
             }
-            LOG.info("inline thumbnails {} ({} lines)", enabled ? "on" : "off", heightLines);
+            if (sizing.useHeightPx()) {
+                LOG.info(
+                        "inline thumbnails {} ({}x{} GUI px)",
+                        enabled ? "on" : "off",
+                        thumbWidthPx,
+                        thumbHeightPx);
+            } else {
+                LOG.info(
+                        "inline thumbnails {} ({} GUI px wide, {} lines)",
+                        enabled ? "on" : "off",
+                        thumbWidthPx,
+                        heightLines);
+            }
         } catch (Exception ex) {
             LOG.warn("inline thumb settings failed: {}", ex.getClass().getSimpleName());
         }
@@ -388,8 +426,8 @@ public final class InlineThumbs {
         return "media show " + id;
     }
 
-    public static List<Component> spacerLines(Font font, int innerWidth, String command) {
-        int target = InlineThumbLayout.maxWidth(innerWidth);
+    public static List<Component> spacerLines(Font font, int innerWidth, int lineHeight, String command) {
+        int target = InlineThumbLayout.maxWidth(innerWidth, thumbWidthPx);
         int spaceWidth = 4;
         if (font != null) {
             int measured = font.width(" ");
@@ -407,7 +445,11 @@ public final class InlineThumbs {
             }
         }
         Style style = Style.EMPTY.withClickEvent(new ClickEvent.RunCommand(command));
-        int rows = heightLines;
+        int rows = reservedRows(lineHeight);
+        String chatId = MediaLineRef.commandTarget(command);
+        if (chatId != null) {
+            RESERVED_ROWS.put(chatId, rows);
+        }
         List<Component> lines = new ArrayList<>(rows);
         for (int i = 0; i < rows; i++) {
             lines.add(Component.literal(text).withStyle(style));
@@ -436,6 +478,7 @@ public final class InlineThumbs {
         }
         PHASE.keySet().removeIf(id -> !spaced.contains(id));
         CHAT_TO_ASSET.keySet().removeIf(id -> !spaced.contains(id));
+        RESERVED_ROWS.keySet().removeIf(id -> !spaced.contains(id));
         if (enabled) {
             for (String id : spaced) {
                 if (PHASE.get(id) == Phase.READY && !hasTexture(id)) {
@@ -503,8 +546,7 @@ public final class InlineThumbs {
             }
             int lineBottom = chatBottom - i * lineHeight;
             int lineTop = lineBottom - lineHeight;
-            if (groupId != null
-                    && (!groupId.equals(id) || InlineThumbLayout.blockFull(top, bottom, lineHeight, heightLines))) {
+            if (groupId != null && !groupId.equals(id)) {
                 drawGroup(graphics, font, groupId, top, bottom, groupAlpha, innerWidth);
                 groupId = null;
             }
@@ -545,6 +587,7 @@ public final class InlineThumbs {
         PHASE.clear();
         LIVE.clear();
         CHAT_TO_ASSET.clear();
+        RESERVED_ROWS.clear();
         FETCHING.clear();
         swallowUntil = 0L;
         releaseAll(client, CACHE_LRU.retain(Set.of()));
@@ -585,7 +628,7 @@ public final class InlineThumbs {
                 phase = null;
             }
             if (thumb != null) {
-                int maxW = InlineThumbLayout.maxWidth(innerWidth);
+                int maxW = InlineThumbLayout.maxWidth(innerWidth, thumbWidthPx);
                 int maxH = bottom - top;
                 InlineThumbLayout.Box box = InlineThumbLayout.fit(thumb.width, thumb.height, maxW, maxH);
                 applyFilter(thumb, box.width(), box.height());
@@ -725,10 +768,15 @@ public final class InlineThumbs {
         PHASE.put(chatId, Phase.LOADING);
         int captured = epoch;
         int capturedScale = scaleEpoch;
-        int maxW = InlineThumbLayout.MAX_WIDTH;
-        int maxH = InlineThumbLayout.blockHeight(chatSpacing(client), heightLines);
+        int maxW = Math.min(InlineThumbLayout.MAX_WIDTH, thumbWidthPx);
+        int lineHeight = InlineThumbLayout.lineHeight(chatSpacing(client));
+        int rows = RESERVED_ROWS.getOrDefault(chatId, reservedRows(lineHeight));
+        int maxH = lineHeight * Math.max(1, rows);
         double pixels = pixelsPerUnit(client);
-        String gateway = offer.gatewayUrl();
+        List<String> ordered = MediaGatewayState.fetchOrder(offer.gatewayUrl());
+        List<String> gateways = ordered.isEmpty() ? List.of(offer.gatewayUrl()) : ordered;
+        final String gateway = gateways.get(0);
+        LOG.info("media thumb fetch gateway={}", gateway);
         String token = offer.readToken();
         LOADER.execute(
                 () -> {
@@ -739,7 +787,15 @@ public final class InlineThumbs {
                             return;
                         }
                         MediaPreviewClient.Fetch fetch =
-                                MediaPreviewClient.fetchStill(gateway, asset, token, 3000, 20_000);
+                                MediaPreviewClient.fetchWithFallback(
+                                        gateways,
+                                        asset,
+                                        token,
+                                        3000,
+                                        20_000,
+                                        false,
+                                        THUMB_FETCH_EDGE,
+                                        next -> LOG.info("media thumb fetch fallback next={}", next));
                         PreviewDecode.Plan plan = PreviewDecode.from(fetch);
                         if (!plan.ok() || plan.pngs().isEmpty()) {
                             PENDING.add(new Decoded(captured, capturedScale, chatId, asset, null, false));
@@ -873,38 +929,50 @@ public final class InlineThumbs {
         }
     }
 
-    /** Drops baked thumbs when the window GUI scale or chat scale changes, then fetches again. */
+    /** Drops baked thumbs when the window GUI scale, chat scale, or chat line spacing changes. */
     private static void followScale(Minecraft client) {
         int gui;
         double chat;
+        double spacing;
         try {
             if (client.getWindow() == null) {
                 return;
             }
             gui = client.getWindow().getGuiScale();
             chat = chatScale(client);
+            spacing = chatSpacing(client);
         } catch (Throwable t) {
             return;
         }
         int guiKey = Math.max(1, gui);
         long chatKey = Double.doubleToLongBits(chat);
+        long spacingKey = Double.doubleToLongBits(spacing);
         if (!scaleSeen) {
             scaleSeen = true;
             seenGui = guiKey;
             seenChatBits = chatKey;
+            seenChatSpacingBits = spacingKey;
             return;
         }
-        if (seenGui == guiKey && seenChatBits == chatKey) {
+        if (seenGui == guiKey && seenChatBits == chatKey && seenChatSpacingBits == spacingKey) {
             return;
         }
         seenGui = guiKey;
         seenChatBits = chatKey;
+        seenChatSpacingBits = spacingKey;
         scaleEpoch++;
         try {
             forgetTextures(client);
         } catch (Throwable t) {
             logFail("thumb scale", t);
         }
+    }
+
+    private static int reservedRows(int lineHeight) {
+        if (thumbHeightPx > 0) {
+            return InlineThumbLayout.rowsForHeight(thumbHeightPx, lineHeight);
+        }
+        return InlineThumbSettings.clampLines(heightLines);
     }
 
     private static void applyFilter(Thumb thumb, int displayWidth, int displayHeight) {

@@ -2,6 +2,7 @@ package dev.fugu.companion.fabric.client;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import dev.fugu.companion.fabric.media.AnimPayload;
+import dev.fugu.companion.fabric.media.PreviewLayout;
 import dev.fugu.companion.fabric.media.PreviewMessages;
 import java.util.List;
 import java.util.function.Consumer;
@@ -146,15 +147,22 @@ public final class ImagePreviewScreen extends Screen {
             }
             int frameW = Math.max(1, srcW[shown]);
             int frameH = Math.max(1, srcH[shown]);
-            int maxW = Math.max(1, width - 40);
-            int maxH = Math.max(1, height - 70);
-            float scale = Math.min(1f, Math.min(maxW / (float) frameW, maxH / (float) frameH));
-            int dw = Math.max(1, Math.round(frameW * scale));
-            int dh = Math.max(1, Math.round(frameH * scale));
-            int x = (width - dw) / 2;
-            int y = Math.max(8, (height - 36 - dh) / 2);
+            PreviewLayout layout = PreviewLayout.fit(frameW, frameH, width, height);
+            // The 10-arg blit uses width/height as both destination and source size. Use the
+            // 12-arg overload so the whole texture is sampled and only the destination is fitted.
             graphics.blit(
-                    RenderPipelines.GUI_TEXTURED, textureIds[shown], x, y, 0f, 0f, dw, dh, frameW, frameH);
+                    RenderPipelines.GUI_TEXTURED,
+                    textureIds[shown],
+                    layout.x(),
+                    layout.y(),
+                    0f,
+                    0f,
+                    layout.width(),
+                    layout.height(),
+                    layout.uWidth(),
+                    layout.vHeight(),
+                    layout.textureWidth(),
+                    layout.textureHeight());
             if (delays.length > 1) {
                 graphics.centeredText(
                         font,

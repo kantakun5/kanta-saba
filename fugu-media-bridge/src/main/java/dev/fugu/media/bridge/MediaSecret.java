@@ -29,20 +29,29 @@ public final class MediaSecret {
     private MediaSecret() {}
 
     public static Decision fromConfig(boolean production, String inline, String fileSetting, Path dataFolder) {
+        return fromConfig(production, inline, fileSetting, dataFolder, false);
+    }
+
+    public static Decision fromConfig(
+            boolean production,
+            String inline,
+            String fileSetting,
+            Path dataFolder,
+            boolean allowDevSecret) {
         if (fileSetting != null && !fileSetting.isBlank()) {
             Path file = resolve(fileSetting.trim(), dataFolder);
             if (file == null) {
                 return Decision.fail("SECRET_PATH");
             }
-            return fromFile(production, file);
+            return fromFile(production, file, allowDevSecret);
         }
         if (inline == null || inline.isBlank()) {
-            if (production) {
-                return Decision.fail("EMPTY_SECRET");
+            if (allowDevSecret && !production) {
+                return Decision.ready(DEV, WARNING);
             }
-            return Decision.ready(DEV, WARNING);
+            return Decision.fail("EMPTY_SECRET");
         }
-        return accept(production, inline.trim());
+        return accept(production, inline.trim(), allowDevSecret);
     }
 
     private static Path resolve(String setting, Path dataFolder) {
@@ -61,7 +70,7 @@ public final class MediaSecret {
         return resolved;
     }
 
-    private static Decision fromFile(boolean production, Path file) {
+    private static Decision fromFile(boolean production, Path file, boolean allowDevSecret) {
         try {
             if (!Files.isRegularFile(file)) {
                 return Decision.fail("SECRET_FILE_MISSING");
@@ -70,13 +79,14 @@ public final class MediaSecret {
                 return Decision.fail("SECRET_TOO_LONG");
             }
             String text = Files.readString(file, StandardCharsets.UTF_8);
-            return accept(production, firstLine(text));
+            return accept(production, firstLine(text), allowDevSecret);
         } catch (IOException ex) {
             return Decision.fail("SECRET_UNREADABLE");
         }
     }
 
-    private static Decision accept(boolean production, String secret) {
+    private static Decision accept(
+            boolean production, String secret, boolean allowDevSecret) {
         if (secret == null || secret.isBlank()) {
             return Decision.fail("EMPTY_SECRET");
         }
@@ -84,7 +94,7 @@ public final class MediaSecret {
             return Decision.fail("SECRET_CHARS");
         }
         if (DEV.equals(secret)) {
-            if (production) {
+            if (production || !allowDevSecret) {
                 return Decision.fail("DEV_SECRET_REFUSED");
             }
             return Decision.ready(DEV, WARNING);

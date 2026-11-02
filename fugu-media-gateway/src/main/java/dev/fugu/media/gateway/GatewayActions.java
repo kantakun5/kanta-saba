@@ -4,10 +4,12 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.Semaphore;
 
 /** Import / read-token / preview. HTTP layer in {@link MediaGatewayMain} delegates here. */
 public final class GatewayActions {
     public static final String READ_AUDIENCE = "media-read";
+    private static final Semaphore PREVIEW_GATE = new Semaphore(2);
 
     public record Reply(int status, String contentType, byte[] body) {
         public static Reply json(int status, String json) {
@@ -122,6 +124,17 @@ public final class GatewayActions {
             String assetId,
             String bearer,
             String accept) {
+        return previewBytes(tokens, assets, deploymentId, assetId, bearer, accept, 0);
+    }
+
+    public static Reply previewBytes(
+            TokenService tokens,
+            AssetStore assets,
+            String deploymentId,
+            String assetId,
+            String bearer,
+            String accept,
+            int maxEdge) {
         if (bearer == null || !bearer.regionMatches(true, 0, "Bearer ", 0, 7)) {
             return Reply.json(401, "{\"ok\":false,\"code\":\"NO_TOKEN\"}");
         }
@@ -154,14 +167,29 @@ public final class GatewayActions {
         if (raw.isEmpty()) {
             return Reply.json(404, "{\"ok\":false,\"code\":\"UNKNOWN_ASSET\"}");
         }
-        PreviewPng.Result preview = PreviewEncoder.encode(raw.get(), PreviewEncoder.wantsAnimation(accept));
-        if (!preview.ok()) {
-            return Reply.json(415, "{\"ok\":false,\"code\":\"" + preview.code() + "\"}");
+        if (!PREVIEW_GATE.tryAcquire()) {
+            return Reply.json(429, "{\"ok\":false,\"code\":\"BUSY\"}");
         }
-        if (preview.animation()) {
-            return new Reply(200, AnimPng.CONTENT_TYPE, preview.png());
+        try {
+            boolean allowAnim = maxEdge <= 0 && PreviewEncoder.wantsAnimation(accept);
+            PreviewPng.Result preview = PreviewEncoder.encode(raw.get(), allowAnim);
+            if (!preview.ok()) {
+                return Reply.json(415, "{\"ok\":false,\"code\":\"" + preview.code() + "\"}");
+            }
+            if (maxEdge > 0) {
+                PreviewPng.Result thumb = PreviewPng.resize(preview.png(), maxEdge);
+                if (!thumb.ok()) {
+                    return Reply.json(415, "{\"ok\":false,\"code\":\"" + thumb.code() + "\"}");
+                }
+                return Reply.png(thumb.png());
+            }
+            if (preview.animation()) {
+                return new Reply(200, AnimPng.CONTENT_TYPE, preview.png());
+            }
+            return Reply.png(preview.png());
+        } finally {
+            PREVIEW_GATE.release();
         }
-        return Reply.png(preview.png());
     }
 
     private static boolean validSubject(String subject) {

@@ -10,6 +10,7 @@ import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 
 final class SoundboardCommand implements io.papermc.paper.command.brigadier.BasicCommand {
+    private static final String ADMIN_PERMISSION = "fugu.soundboard.admin";
     private final FuguSoundboardPlugin plugin;
 
     SoundboardCommand(FuguSoundboardPlugin plugin) {
@@ -37,6 +38,22 @@ final class SoundboardCommand implements io.papermc.paper.command.brigadier.Basi
             volume(sender, runtime, args);
             return;
         }
+        if (sub.equals("reload")) {
+            if (!requireAdmin(sender)) {
+                return;
+            }
+            if (plugin.reloadAll()) {
+                sender.sendMessage(SoundboardMessages.success(SoundboardTexts.reloadDone()));
+            }
+            return;
+        }
+        if (sub.equals("importdiscord")) {
+            if (!requireAdmin(sender)) {
+                return;
+            }
+            new DiscordSoundImporter(plugin).importAsync(sender);
+            return;
+        }
         help(sender);
     }
 
@@ -45,7 +62,7 @@ final class SoundboardCommand implements io.papermc.paper.command.brigadier.Basi
             io.papermc.paper.command.brigadier.CommandSourceStack stack, String[] args) {
         if (args.length <= 1) {
             String prefix = args.length == 0 ? "" : args[0];
-            return starting(List.of("help", "volume"), prefix);
+            return starting(List.of("help", "volume", "reload", "importdiscord"), prefix);
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("volume")) {
             return starting(List.of("self", "others", "0", "100"), args[1]);
@@ -168,6 +185,16 @@ final class SoundboardCommand implements io.papermc.paper.command.brigadier.Basi
         sender.sendMessage(SoundboardMessages.info(SoundboardTexts.helpVolumeSelf()));
         sender.sendMessage(SoundboardMessages.info(SoundboardTexts.helpVolumeOthers()));
         sender.sendMessage(SoundboardMessages.info(SoundboardTexts.helpVolumeSet()));
+        sender.sendMessage(SoundboardMessages.info(SoundboardTexts.helpReload()));
+        sender.sendMessage(SoundboardMessages.info(SoundboardTexts.helpImportDiscord()));
+    }
+
+    private static boolean requireAdmin(CommandSender sender) {
+        if (sender.hasPermission(ADMIN_PERMISSION)) {
+            return true;
+        }
+        sender.sendMessage(SoundboardMessages.failure(SoundboardTexts.adminOnly()));
+        return false;
     }
 
     private static boolean isCategory(String token) {

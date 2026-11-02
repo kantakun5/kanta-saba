@@ -32,9 +32,7 @@ public final class MinecraftChatListener implements Listener {
         String raw = event.getMessage();
         Optional<String> discordUser = usernames.resolve(player.getUniqueId());
         String display =
-                discordUser.isPresent()
-                        ? LinkedChatFormatter.plainLinked(player.getName(), discordUser.get(), raw)
-                        : LinkedChatFormatter.plainUnlinked(player.getName(), raw);
+                LinkedChatFormatter.plainChatLine(player.getName(), discordUser, raw, true);
         // Show full D-068 line as the chat body (no separate name prefix).
         event.setFormat("%2$s");
         event.setMessage(display);

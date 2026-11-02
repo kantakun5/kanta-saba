@@ -3,15 +3,22 @@ package dev.fugu.media.gateway;
 import com.sun.net.httpserver.Headers;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import dev.fugu.contracts.media.MediaGrant;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.time.Instant;
 import java.util.Optional;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -28,6 +35,11 @@ public final class MediaGatewayMain {
         long ttl = 120;
         long assetTtl = 3600;
         int maxBytes = InspectService.DEFAULT_MAX_BYTES;
+        long maxTotalBytes = 256L * 1024L * 1024L;
+        long maxSubjectBytes = 32L * 1024L * 1024L;
+        boolean allowAnonymousToken = false;
+        boolean allowDevSecret = false;
+        Path packRoot = Path.of("packs");
         String webhookUrl = System.getenv("FUGU_DISCORD_WEBHOOK");
         Path webhookFile = Path.of("discord-webhook.url");
         for (int i = 0; i < args.length; i++) {
@@ -40,12 +52,18 @@ public final class MediaGatewayMain {
                 case "--ttl-seconds" -> ttl = Long.parseLong(args[++i]);
                 case "--asset-ttl-seconds" -> assetTtl = Long.parseLong(args[++i]);
                 case "--max-bytes" -> maxBytes = Integer.parseInt(args[++i]);
+                case "--max-total-bytes" -> maxTotalBytes = Long.parseLong(args[++i]);
+                case "--max-subject-bytes" -> maxSubjectBytes = Long.parseLong(args[++i]);
+                case "--allow-anonymous-token" -> allowAnonymousToken = true;
+                case "--allow-dev-secret" -> allowDevSecret = true;
+                case "--pack-root" -> packRoot = Path.of(args[++i]);
                 case "--discord-webhook-url" -> webhookUrl = args[++i];
                 case "--discord-webhook-file" -> webhookFile = Path.of(args[++i]);
                 default -> throw new IllegalArgumentException("unknown arg");
             }
         }
-        GatewaySecret.Decision secretDecision = GatewaySecret.resolve(production, inlineSecret, secretFile);
+        GatewaySecret.Decision secretDecision =
+                GatewaySecret.resolve(production, inlineSecret, secretFile, allowDevSecret);
         if (!secretDecision.ok()) {
             System.err.println("MediaGateway refused to start: " + secretDecision.code());
             System.exit(1);
@@ -58,13 +76,30 @@ public final class MediaGatewayMain {
         if (secretDecision.warning() != null) {
             System.err.println(secretDecision.warning());
         }
+        if (production && allowAnonymousToken) {
+            System.err.println("MediaGateway refused: --allow-anonymous-token is not allowed with --production");
+            System.exit(1);
+            return;
+        }
+        final boolean anonymousTokensAllowed = allowAnonymousToken;
         final String controlSecret = secretDecision.secret();
         String secret = controlSecret;
         TokenService tokens = new TokenService(secret, deploymentId, ttl);
+        TokenRateGate tokenGate = new TokenRateGate(10, 60_000L);
+        TokenRateGate uploadGate = new TokenRateGate(20, 60_000L);
+        TokenRateGate discordPostGate = new TokenRateGate(10, 10_000L);
+        TokenRateGate grantUseGate = new TokenRateGate(8, 600_000L);
         final int maxBody = maxBytes;
         InspectService inspect = new InspectService(maxBody);
         Path assetRoot = Path.of("media-assets");
-        AssetStore assets = new AssetStore(assetRoot, assetTtl);
+        AssetStore assets =
+                new AssetStore(
+                        assetRoot,
+                        assetTtl,
+                        () -> System.currentTimeMillis() / 1000L,
+                        maxTotalBytes,
+                        maxSubjectBytes);
+        Path packs = packRoot.toAbsolutePath().normalize();
         DiscordWebhookPoster discord = new DiscordWebhookPoster(webhookUrl == null ? "" : webhookUrl);
         ScheduledExecutorService sweeper = Executors.newSingleThreadScheduledExecutor(r -> {
             Thread t = new Thread(r, "fugu-media-ttl-sweeper");
@@ -98,7 +133,14 @@ public final class MediaGatewayMain {
                                         + assets.assetTtlSeconds()
                                         + ",\"assets\":"
                                         + assets.liveCount()
+                                        + ",\"liveBytes\":"
+                                        + assets.liveBytes()
+                                        + ",\"maxTotalBytes\":"
+                                        + assets.maxTotalBytes()
+                                        + ",\"maxSubjectBytes\":"
+                                        + assets.maxSubjectBytes()
                                         + "}"));
+        server.createContext("/packs/", ex -> servePack(ex, packs));
         String dep = deploymentId;
         server.createContext(
                 "/v1/token",
@@ -107,12 +149,61 @@ public final class MediaGatewayMain {
                         writeJson(ex, 405, "{\"ok\":false,\"code\":\"METHOD\"}");
                         return;
                     }
-                    String body = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
-                    String sub = TokenService.extractString(body.isBlank() ? "{\"sub\":\"anonymous\"}" : body, "sub");
-                    if (sub == null || sub.isBlank()) {
-                        sub = "anonymous";
+                    Headers headers = ex.getRequestHeaders();
+                    String control = headers.getFirst("X-Fugu-Media-Secret");
+                    String auth = headers.getFirst("Authorization");
+                    String sub;
+                    if (secretMatches(control, controlSecret)) {
+                        String body = readSmallJsonOrNull(ex);
+                        if (body == null) {
+                            writeJson(ex, 413, "{\"ok\":false,\"code\":\"BODY_TOO_LARGE\"}");
+                            return;
+                        }
+                        sub = TokenService.extractString(body.isBlank() ? "{\"sub\":\"\"}" : body, "sub");
+                    } else if (auth != null && auth.regionMatches(true, 0, "Bearer ", 0, 7)) {
+                        String grant = auth.substring(7).trim();
+                        MediaGrant.Parsed parsed =
+                                MediaGrant.parse(
+                                        controlSecret,
+                                        grant,
+                                        dep,
+                                        Instant.now().getEpochSecond());
+                        if (parsed.error().isPresent()) {
+                            writeJson(ex, 401, "{\"ok\":false,\"code\":\"BAD_GRANT\"}");
+                            return;
+                        }
+                        String drained = readSmallJsonOrNull(ex);
+                        if (drained == null) {
+                            writeJson(ex, 413, "{\"ok\":false,\"code\":\"BODY_TOO_LARGE\"}");
+                            return;
+                        }
+                        MediaGrant.Claims claims = parsed.claims().orElseThrow();
+                        if (!grantUseGate.allow(claims.jti(), System.currentTimeMillis())) {
+                            writeJson(ex, 429, "{\"ok\":false,\"code\":\"GRANT_REPLAY\"}");
+                            return;
+                        }
+                        sub = claims.subject();
+                    } else if (anonymousTokensAllowed) {
+                        String body = readSmallJsonOrNull(ex);
+                        if (body == null) {
+                            writeJson(ex, 413, "{\"ok\":false,\"code\":\"BODY_TOO_LARGE\"}");
+                            return;
+                        }
+                        sub = TokenService.extractString(body.isBlank() ? "{\"sub\":\"\"}" : body, "sub");
+                    } else {
+                        writeJson(ex, 401, "{\"ok\":false,\"code\":\"NO_AUTH\"}");
+                        return;
                     }
-                    String token = tokens.issue(sub, "media-upload");
+                    String canonicalSub = GatewayActions.canonicalUuid(sub);
+                    if (canonicalSub == null) {
+                        writeJson(ex, 400, "{\"ok\":false,\"code\":\"BAD_SUB\"}");
+                        return;
+                    }
+                    if (!tokenGate.allow(canonicalSub, System.currentTimeMillis())) {
+                        writeJson(ex, 429, "{\"ok\":false,\"code\":\"RATE_LIMIT\"}");
+                        return;
+                    }
+                    String token = tokens.issue(canonicalSub, "media-upload");
                     writeJson(
                             ex,
                             200,
@@ -129,7 +220,17 @@ public final class MediaGatewayMain {
                         writeJson(ex, 405, "{\"ok\":false,\"code\":\"METHOD\"}");
                         return;
                     }
-                    String body = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+                    if (!secretMatches(
+                            ex.getRequestHeaders().getFirst("X-Fugu-Media-Secret"),
+                            controlSecret)) {
+                        writeJson(ex, 401, "{\"ok\":false,\"code\":\"BAD_SECRET\"}");
+                        return;
+                    }
+                    String body = readSmallJsonOrNull(ex);
+                    if (body == null) {
+                        writeJson(ex, 413, "{\"ok\":false,\"code\":\"BODY_TOO_LARGE\"}");
+                        return;
+                    }
                     String token = TokenService.extractString(body, "token");
                     Optional<String> err = tokens.validate(token, "media-upload", dep);
                     if (err.isPresent()) {
@@ -146,6 +247,11 @@ public final class MediaGatewayMain {
                         return;
                     }
                     Headers headers = ex.getRequestHeaders();
+                    String control = headers.getFirst("X-Fugu-Media-Secret");
+                    if (!secretMatches(control, controlSecret)) {
+                        writeJson(ex, 401, "{\"ok\":false,\"code\":\"BAD_SECRET\"}");
+                        return;
+                    }
                     String ctype = headers.getFirst("Content-Type");
                     byte[] raw = readLimited(ex.getRequestBody(), maxBody + 1);
                     InspectService.Result result = inspect.inspect(raw, ctype);
@@ -168,6 +274,17 @@ public final class MediaGatewayMain {
                         writeJson(ex, 405, "{\"ok\":false,\"code\":\"METHOD\"}");
                         return;
                     }
+                    String length = ex.getRequestHeaders().getFirst("Content-Length");
+                    if (length != null) {
+                        try {
+                            if (Long.parseLong(length) > maxBody) {
+                                writeJson(ex, 413, "{\"ok\":false,\"code\":\"OVERSIZED\"}");
+                                return;
+                            }
+                        } catch (NumberFormatException ignored) {
+                            // Let the body reader handle a malformed length.
+                        }
+                    }
                     String auth = ex.getRequestHeaders().getFirst("Authorization");
                     if (auth == null || !auth.regionMatches(true, 0, "Bearer ", 0, 7)) {
                         writeJson(ex, 401, "{\"ok\":false,\"code\":\"NO_TOKEN\"}");
@@ -180,6 +297,10 @@ public final class MediaGatewayMain {
                         return;
                     }
                     TokenService.Claims claims = parsed.claims().orElseThrow();
+                    if (!uploadGate.allow(claims.subject(), System.currentTimeMillis())) {
+                        writeJson(ex, 429, "{\"ok\":false,\"code\":\"RATE_LIMIT\"}");
+                        return;
+                    }
                     if (!assets.consumeJti(claims.jti())) {
                         writeJson(ex, 401, "{\"ok\":false,\"code\":\"TOKEN_REPLAY\"}");
                         return;
@@ -188,9 +309,10 @@ public final class MediaGatewayMain {
                     byte[] raw = readLimited(ex.getRequestBody(), maxBody + 1);
                     InspectService.Result result = inspect.inspect(raw, ctype);
                     if (!result.ok()) {
+                        int status = "OVERSIZED".equals(result.code()) ? 413 : 400;
                         writeJson(
                                 ex,
-                                400,
+                                status,
                                 "{\"ok\":false,\"code\":\""
                                         + result.code()
                                         + "\",\"detail\":\""
@@ -213,6 +335,8 @@ public final class MediaGatewayMain {
                                         + ",\"expires\":"
                                         + meta.expiresEpochSec()
                                         + "}");
+                    } catch (AssetStore.QuotaExceededException quota) {
+                        writeJson(ex, 507, "{\"ok\":false,\"code\":\"QUOTA\"}");
                     } catch (IOException ioe) {
                         writeJson(ex, 500, "{\"ok\":false,\"code\":\"STORE_FAIL\"}");
                     }
@@ -235,14 +359,34 @@ public final class MediaGatewayMain {
                     if ("GET".equalsIgnoreCase(method) && bytesPath) {
                         String auth = ex.getRequestHeaders().getFirst("Authorization");
                         String accept = ex.getRequestHeaders().getFirst("Accept");
+                        int maxEdge = 0;
+                        String query = ex.getRequestURI().getRawQuery();
+                        if (query != null) {
+                            for (String part : query.split("&")) {
+                                if (!part.startsWith("maxEdge=")) {
+                                    continue;
+                                }
+                                try {
+                                    maxEdge = Integer.parseInt(part.substring("maxEdge=".length()));
+                                } catch (NumberFormatException ex2) {
+                                    writeJson(ex, 400, "{\"ok\":false,\"code\":\"BAD_MAX_EDGE\"}");
+                                    return;
+                                }
+                                if (maxEdge < 64 || maxEdge > 2048) {
+                                    writeJson(ex, 400, "{\"ok\":false,\"code\":\"BAD_MAX_EDGE\"}");
+                                    return;
+                                }
+                            }
+                        }
                         GatewayActions.Reply reply =
-                                GatewayActions.previewBytes(tokens, assets, dep, id, auth, accept);
+                                GatewayActions.previewBytes(
+                                        tokens, assets, dep, id, auth, accept, maxEdge);
                         writeReply(ex, reply);
                         return;
                     }
                     if ("POST".equalsIgnoreCase(method) && readTokenPath) {
                         String hdr = ex.getRequestHeaders().getFirst("X-Fugu-Media-Secret");
-                        if (hdr == null || !hdr.equals(controlSecret)) {
+                        if (!secretMatches(hdr, controlSecret)) {
                             writeJson(ex, 401, "{\"ok\":false,\"code\":\"BAD_SECRET\"}");
                             return;
                         }
@@ -271,28 +415,40 @@ public final class MediaGatewayMain {
                             return;
                         }
                         AssetStore.AssetMeta m = meta.get();
-                        writeJson(
-                                ex,
-                                200,
-                                "{\"ok\":true,\"assetId\":\""
-                                        + m.assetId()
-                                        + "\",\"mime\":\""
-                                        + m.mime()
-                                        + "\",\"bytes\":"
-                                        + m.bytes()
-                                        + ",\"sub\":\""
-                                        + escape(m.subject())
-                                        + "\",\"expires\":"
-                                        + m.expiresEpochSec()
-                                        + "}");
+                        boolean trusted =
+                                secretMatches(
+                                        ex.getRequestHeaders().getFirst("X-Fugu-Media-Secret"),
+                                        controlSecret);
+                        StringBuilder json =
+                                new StringBuilder(
+                                        "{\"ok\":true,\"assetId\":\""
+                                                + m.assetId()
+                                                + "\",\"mime\":\""
+                                                + m.mime()
+                                                + "\",\"bytes\":"
+                                                + m.bytes());
+                        if (trusted) {
+                            json.append(",\"sub\":\"")
+                                    .append(escape(m.subject()))
+                                    .append("\",\"expires\":")
+                                    .append(m.expiresEpochSec());
+                        }
+                        json.append('}');
+                        writeJson(ex, 200, json.toString());
                         return;
                     }
                     if ("DELETE".equalsIgnoreCase(method) && !metaPath && parts.length == 4) {
                         String hdr = ex.getRequestHeaders().getFirst("X-Fugu-Media-Secret");
-                        if (hdr == null || !hdr.equals(controlSecret)) {
+                        if (!secretMatches(hdr, controlSecret)) {
                             writeJson(ex, 401, "{\"ok\":false,\"code\":\"BAD_SECRET\"}");
                             return;
                         }
+                        String canonicalId = GatewayActions.canonicalUuid(id);
+                        if (canonicalId == null) {
+                            writeJson(ex, 400, "{\"ok\":false,\"code\":\"BAD_ASSET\"}");
+                            return;
+                        }
+                        id = canonicalId;
                         try {
                             boolean deleted = assets.delete(id);
                             if (!deleted) {
@@ -332,7 +488,7 @@ public final class MediaGatewayMain {
                         return;
                     }
                     String hdr = ex.getRequestHeaders().getFirst("X-Fugu-Media-Secret");
-                    if (hdr == null || !hdr.equals(controlSecret)) {
+                    if (!secretMatches(hdr, controlSecret)) {
                         writeJson(ex, 401, "{\"ok\":false,\"code\":\"BAD_SECRET\"}");
                         return;
                     }
@@ -358,15 +514,23 @@ public final class MediaGatewayMain {
                         return;
                     }
                     String hdr = ex.getRequestHeaders().getFirst("X-Fugu-Media-Secret");
-                    if (hdr == null || !hdr.equals(controlSecret)) {
+                    if (!secretMatches(hdr, controlSecret)) {
                         writeJson(ex, 401, "{\"ok\":false,\"code\":\"BAD_SECRET\"}");
+                        return;
+                    }
+                    if (!discordPostGate.allow("post", System.currentTimeMillis())) {
+                        writeJson(ex, 429, "{\"ok\":false,\"code\":\"RATE_LIMIT\"}");
                         return;
                     }
                     if (!discord.enabled()) {
                         writeJson(ex, 503, "{\"ok\":false,\"code\":\"DISCORD_DISABLED\"}");
                         return;
                     }
-                    String req = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+                    String req = readSmallJsonOrNull(ex);
+                    if (req == null) {
+                        writeJson(ex, 413, "{\"ok\":false,\"code\":\"BODY_TOO_LARGE\"}");
+                        return;
+                    }
                     String assetId = TokenService.extractString(req, "assetId");
                     String caption = TokenService.extractString(req, "caption");
                     if (assetId == null || assetId.isBlank()) {
@@ -440,15 +604,21 @@ public final class MediaGatewayMain {
                                         + "\"}");
                     }
                 });
-        server.setExecutor(Executors.newCachedThreadPool());
+        ThreadPoolExecutor httpExecutor =
+                new ThreadPoolExecutor(
+                        16,
+                        16,
+                        0L,
+                        TimeUnit.MILLISECONDS,
+                        new ArrayBlockingQueue<>(256),
+                        new ThreadPoolExecutor.AbortPolicy());
+        server.setExecutor(httpExecutor);
         server.start();
         System.out.println(
                 "MediaGateway listening on http://127.0.0.1:"
                         + port
                         + " deployment="
                         + deploymentId
-                        + " secretFp="
-                        + tokens.secretFingerprint()
                         + " assets="
                         + assetRoot.toAbsolutePath()
                         + " assetTtlSec="
@@ -472,6 +642,70 @@ public final class MediaGatewayMain {
         return new String(raw, StandardCharsets.UTF_8);
     }
 
+    /** Returns null when the body is over 8 KiB, so callers can return 413. */
+    private static String readSmallJsonOrNull(HttpExchange ex) throws IOException {
+        byte[] raw = ex.getRequestBody().readNBytes(8193);
+        if (raw.length > 8192) {
+            return null;
+        }
+        return new String(raw, StandardCharsets.UTF_8);
+    }
+
+    /** Public read-only resource packs (currently the Discord soundboard pack). */
+    private static final Semaphore PACK_GATE = new Semaphore(8);
+    private static final TokenRateGate PACK_RATE = new TokenRateGate(30, 10_000L);
+
+    private static void servePack(HttpExchange ex, Path root) throws IOException {
+        if (!"GET".equalsIgnoreCase(ex.getRequestMethod())) {
+            writeJson(ex, 405, "{\"ok\":false,\"code\":\"METHOD\"}");
+            return;
+        }
+        String path = ex.getRequestURI().getPath();
+        String prefix = "/packs/";
+        if (!path.startsWith(prefix)) {
+            writeJson(ex, 404, "{\"ok\":false,\"code\":\"NOT_FOUND\"}");
+            return;
+        }
+        String name = path.substring(prefix.length());
+        if (name.isBlank()
+                || name.contains("/")
+                || name.contains("\\")
+                || name.startsWith(".")
+                || !name.matches("[A-Za-z0-9._-]+\\.zip")) {
+            writeJson(ex, 404, "{\"ok\":false,\"code\":\"NOT_FOUND\"}");
+            return;
+        }
+        Path file = root.resolve(name).normalize();
+        if (!file.startsWith(root) || !Files.isRegularFile(file)) {
+            writeJson(ex, 404, "{\"ok\":false,\"code\":\"NOT_FOUND\"}");
+            return;
+        }
+        long size = Files.size(file);
+        if (size <= 0 || size > 64L * 1024L * 1024L) {
+            writeJson(ex, 413, "{\"ok\":false,\"code\":\"PACK_TOO_LARGE\"}");
+            return;
+        }
+        if (!PACK_RATE.allow("packs", System.currentTimeMillis())) {
+            writeJson(ex, 429, "{\"ok\":false,\"code\":\"RATE_LIMIT\"}");
+            return;
+        }
+        if (!PACK_GATE.tryAcquire()) {
+            writeJson(ex, 429, "{\"ok\":false,\"code\":\"BUSY\"}");
+            return;
+        }
+        try {
+            ex.getResponseHeaders().set("Content-Type", "application/zip");
+            ex.getResponseHeaders().set("Cache-Control", "no-store");
+            ex.sendResponseHeaders(200, size);
+            try (InputStream in = Files.newInputStream(file);
+                    OutputStream out = ex.getResponseBody()) {
+                in.transferTo(out);
+            }
+        } finally {
+            PACK_GATE.release();
+        }
+    }
+
     private static void writeReply(HttpExchange ex, GatewayActions.Reply reply) throws IOException {
         ex.getResponseHeaders().add("Content-Type", reply.contentType());
         ex.getResponseHeaders().add("Cache-Control", "no-store");
@@ -484,6 +718,7 @@ public final class MediaGatewayMain {
     private static void writeJson(HttpExchange ex, int status, String json) throws IOException {
         byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
         ex.getResponseHeaders().add("Content-Type", "application/json; charset=utf-8");
+        ex.getResponseHeaders().add("Cache-Control", "no-store");
         ex.sendResponseHeaders(status, bytes.length);
         try (OutputStream os = ex.getResponseBody()) {
             os.write(bytes);
@@ -492,5 +727,15 @@ public final class MediaGatewayMain {
 
     private static String escape(String s) {
         return s.replace("\\", "\\\\").replace("\"", "\\\"");
+    }
+
+    /** Constant-time comparison for the shared control secret. */
+    private static boolean secretMatches(String supplied, String expected) {
+        if (supplied == null || expected == null) {
+            return false;
+        }
+        return MessageDigest.isEqual(
+                supplied.getBytes(StandardCharsets.UTF_8),
+                expected.getBytes(StandardCharsets.UTF_8));
     }
 }

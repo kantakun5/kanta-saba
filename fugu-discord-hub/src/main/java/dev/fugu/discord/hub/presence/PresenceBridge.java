@@ -20,7 +20,35 @@ public final class PresenceBridge {
     }
 
     public record Entry(
-            UUID minecraftUuid, String discordId, DiscordPresence presence, long updatedAtMillis) {}
+            UUID minecraftUuid, String discordId, DiscordPresence presence, long updatedAtMillis) {
+        public String maskedDiscordId() {
+            return maskDiscordId(discordId);
+        }
+
+        @Override
+        public String toString() {
+            return "Entry[minecraftUuid="
+                    + minecraftUuid
+                    + ", discordId="
+                    + maskedDiscordId()
+                    + ", presence="
+                    + presence
+                    + ", updatedAtMillis="
+                    + updatedAtMillis
+                    + "]";
+        }
+    }
+
+    public static String maskDiscordId(String discordId) {
+        if (discordId == null || discordId.isBlank()) {
+            return "";
+        }
+        String trimmed = discordId.trim();
+        if (trimmed.length() <= 8) {
+            return "…";
+        }
+        return trimmed.substring(0, 4) + "…" + trimmed.substring(trimmed.length() - 4);
+    }
 
     private final Map<UUID, Entry> byMinecraft = new ConcurrentHashMap<>();
     private final long ttlMillis;

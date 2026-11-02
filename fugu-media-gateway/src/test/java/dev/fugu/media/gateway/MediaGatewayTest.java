@@ -119,4 +119,81 @@ class AssetStoreTest {
         assertEquals(AssetStore.GoneReason.DELETED, store.goneReason(meta.assetId()).orElseThrow());
         assertFalse(store.delete(meta.assetId()));
     }
+
+    @Test
+    void deleteRejectsNonCanonicalAssetIds() throws Exception {
+        AssetStore store = new AssetStore(tmp, 3600L);
+        assertFalse(store.delete("../escape"));
+        assertFalse(store.delete("..\\escape"));
+        assertFalse(store.delete("not-a-uuid"));
+    }
+
+    @Test
+    void rejectsWhenTotalQuotaWouldBeExceeded() throws Exception {
+        byte[] png = InspectService.tinyPng();
+        AssetStore store =
+                new AssetStore(
+                        tmp,
+                        3600L,
+                        () -> System.currentTimeMillis() / 1000L,
+                        png.length + 1L);
+        store.put(png, "image/png", "p");
+        org.junit.jupiter.api.Assertions.assertThrows(
+                AssetStore.QuotaExceededException.class,
+                () -> store.put(png, "image/png", "p"));
+        assertEquals(png.length, store.liveBytes());
+    }
+
+    @Test
+    void rejectsWhenSubjectQuotaWouldBeExceeded() throws Exception {
+        byte[] png = InspectService.tinyPng();
+        AssetStore store =
+                new AssetStore(
+                        tmp,
+                        3600L,
+                        () -> System.currentTimeMillis() / 1000L,
+                        Long.MAX_VALUE,
+                        png.length + 1L);
+        store.put(png, "image/png", "alice");
+        org.junit.jupiter.api.Assertions.assertThrows(
+                AssetStore.QuotaExceededException.class,
+                () -> store.put(png, "image/png", "alice"));
+        store.put(png, "image/png", "bob");
+        assertEquals(png.length, store.liveBytesForSubject("alice"));
+        assertEquals(png.length, store.liveBytesForSubject("bob"));
+    }
+
+    @Test
+    void concurrentPutsCannotExceedTheQuota() throws Exception {
+        byte[] png = InspectService.tinyPng();
+        long max = png.length * 3L;
+        AssetStore store =
+                new AssetStore(tmp, 3600L, () -> System.currentTimeMillis() / 1000L, max);
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(8);
+        try {
+            var tasks = new java.util.ArrayList<java.util.concurrent.Future<Boolean>>();
+            for (int i = 0; i < 8; i++) {
+                tasks.add(
+                        pool.submit(
+                                () -> {
+                                    try {
+                                        store.put(png, "image/png", "p");
+                                        return true;
+                                    } catch (AssetStore.QuotaExceededException ex) {
+                                        return false;
+                                    }
+                                }));
+            }
+            int success = 0;
+            for (var task : tasks) {
+                if (task.get()) {
+                    success++;
+                }
+            }
+            assertEquals(3, success);
+            assertTrue(store.liveBytes() <= max);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
 }

@@ -11,7 +11,7 @@ min-volume: 0
 max-volume: 100
 pitch: 1.0
 preview-volume: 1.0
-gui-size: 27
+gui-size: 54
 sound-category: RECORDS
 sounds:
   - item.goat_horn.sound.0
@@ -38,3 +38,25 @@ sounds:
   - ui.toast.challenge_complete
   - entity.firework_rocket.blast
   - entity.player.burp
+
+# Discord などから取り込んだ Ogg は custom/sounds.yml に並ぶ。
+# パックは custom が空でなければ自動で作り、参加時に送る。
+custom-pack:
+  enabled: true
+  http-port: 8167
+  # 空なら LAN の IP を使う。外部公開するときは公開 URL を入れる。
+  public-base-url: ""
+  # MediaGateway の /packs/ にコピーする場合のパス。
+  gateway-pack-path: ""
+  required: false
+  prompt: "Fugu サウンドボード"
+  send-on-join: true
+
+# 管理者の /soundboard importdiscord 用。トークンは config に書かず、
+# plugins/FuguSoundboard/discord-bot-token.txt に置く。
+discord:
+  guild-id: ""
+  token-file: "discord-bot-token.txt"
+  ffmpeg-path: "ffmpeg"
+  include-default-sounds: false
+  max-sounds: 24

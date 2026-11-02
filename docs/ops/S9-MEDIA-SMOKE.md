@@ -52,8 +52,10 @@ powershell -File "C:\Users\12100f\Desktop\じさく\distribution\scripts\stage-p
 Gateway 起動中:
 
 ```powershell
+# B-108: /v1/inspect は control secret 必須。値は表示しない。
+$secret = (Get-Content .\media-gateway.secret -Raw).Trim()
 # 不正 magic → REJECT
-curl -s -X POST "http://127.0.0.1:8787/v1/inspect" -H "Content-Type: application/octet-stream" --data-binary "@fake.exe"
+curl -s -X POST "http://127.0.0.1:8787/v1/inspect" -H "X-Fugu-Media-Secret: $secret" -H "Content-Type: application/octet-stream" --data-binary "@fake.exe"
 ```
 
 ## S9-1 実画像 upload（Companion CLI 相当）

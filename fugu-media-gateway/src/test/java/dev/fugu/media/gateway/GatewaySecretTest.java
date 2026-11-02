@@ -16,13 +16,17 @@ class GatewaySecretTest {
     private static final String SAMPLE = "unit-test-secret-ok";
 
     @Test
-    void devDefaultWarnsAndIsNotProduction() {
-        GatewaySecret.Decision decision = GatewaySecret.resolve(false, null, null);
+    void devDefaultIsRefusedUnlessExplicitlyAllowed() {
+        assertEquals("EMPTY_SECRET", GatewaySecret.resolve(false, null, null).code());
+        assertEquals(
+                "DEV_SECRET_REFUSED",
+                GatewaySecret.resolve(false, GatewaySecret.DEV, null).code());
+        GatewaySecret.Decision decision = GatewaySecret.resolve(false, null, null, true);
         assertTrue(decision.ok());
         assertEquals(GatewaySecret.DEV, decision.secret());
         assertEquals(GatewaySecret.WARNING, decision.warning());
-        assertFalse(decision.warning().contains("production secret is"));
-        GatewaySecret.Decision explicit = GatewaySecret.resolve(false, GatewaySecret.DEV, null);
+        GatewaySecret.Decision explicit =
+                GatewaySecret.resolve(false, GatewaySecret.DEV, null, true);
         assertTrue(explicit.ok());
         assertEquals(GatewaySecret.WARNING, explicit.warning());
     }

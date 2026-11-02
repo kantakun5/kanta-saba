@@ -57,6 +57,14 @@ class MediaClientTest {
         webp[10] = 'B';
         webp[11] = 'P';
         assertEquals("image/webp", ImageFileCheck.check(webp, "a.webp").mime());
+
+        byte[] largePng = new byte[ImageFileCheck.MAX_BYTES + 1];
+        largePng[0] = (byte) 0x89;
+        largePng[1] = 0x50;
+        largePng[2] = 0x4E;
+        largePng[3] = 0x47;
+        assertEquals("OVERSIZED", ImageFileCheck.check(largePng, "large.png").code());
+        assertTrue(ImageFileCheck.checkFormat(largePng).ok());
     }
 
     @Test
@@ -95,6 +103,13 @@ class MediaClientTest {
         assertEquals(UploadMessages.STILL_PICKING, UploadMessages.repeat(true));
         assertEquals(UploadMessages.UPLOADING, UploadMessages.repeat(false));
         assertEquals("アップロードに失敗しました（BAD_IMAGE）", UploadMessages.rejected("BAD_IMAGE"));
+        assertEquals("GIFは2MBまでです", UploadMessages.compressionFailure("GIF_OVERSIZED"));
+        assertEquals("WebPは2MBまでです", UploadMessages.compressionFailure("WEBP_OVERSIZED"));
+        assertEquals("圧縮しても2MB未満にできませんでした", UploadMessages.compressionFailure("STILL_TOO_LARGE"));
+        assertTrue(UploadMessages.compressed(6 * 1024 * 1024, 800 * 1024, "JPEG 1920px q88")
+                .contains("6.0 MB"));
+        assertTrue(UploadMessages.compressed(3 * 1024 * 1024, 900 * 1024, "ALPHA_LOST")
+                .contains("透過は白背景"));
         assertEquals(120_000L, UploadMessages.PICK_TIMEOUT_MS);
     }
 
@@ -104,6 +119,15 @@ class MediaClientTest {
         assertNull(ChosenImageFile.path("C:\\pic", "  "));
         assertNull(ChosenImageFile.path("C:\\pic", "*.png"));
         assertEquals(Path.of("C:\\pic").resolve("a.png"), ChosenImageFile.path("C:\\pic", "a.png"));
+    }
+
+    @Test
+    void onlyTransportFailuresAreRetriedOnTheNextGateway() {
+        assertTrue(MediaPreviewClient.retryable(MediaPreviewClient.Fetch.fail("IO")));
+        assertTrue(MediaPreviewClient.retryable(MediaPreviewClient.Fetch.fail("TIMEOUT")));
+        assertFalse(MediaPreviewClient.retryable(MediaPreviewClient.Fetch.fail("BAD_IMAGE")));
+        assertFalse(MediaPreviewClient.retryable(MediaPreviewClient.Fetch.fail("TOKEN_REPLAY")));
+        assertFalse(MediaPreviewClient.retryable(MediaPreviewClient.Fetch.fail("OVERSIZED")));
     }
 
     @Test

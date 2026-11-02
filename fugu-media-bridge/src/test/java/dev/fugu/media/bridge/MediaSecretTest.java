@@ -16,12 +16,18 @@ class MediaSecretTest {
     private static final String SAMPLE = "unit-test-secret-ok";
 
     @Test
-    void devDefaultWarnsAndIsNotProduction(@TempDir Path tmp) {
-        MediaSecret.Decision decision = MediaSecret.fromConfig(false, MediaSecret.DEV, "", tmp);
+    void devDefaultIsRefusedUnlessExplicitlyAllowed(@TempDir Path tmp) {
+        assertEquals("DEV_SECRET_REFUSED", MediaSecret.fromConfig(false, MediaSecret.DEV, "", tmp).code());
+        assertEquals(
+                "EMPTY_SECRET",
+                MediaSecret.fromConfig(false, "", "", tmp).code());
+        MediaSecret.Decision decision =
+                MediaSecret.fromConfig(false, MediaSecret.DEV, "", tmp, true);
         assertTrue(decision.ok());
         assertEquals(MediaSecret.DEV, decision.secret());
         assertEquals(MediaSecret.WARNING, decision.warning());
-        MediaSecret.Decision blank = MediaSecret.fromConfig(false, "", "", tmp);
+        MediaSecret.Decision blank =
+                MediaSecret.fromConfig(false, "", "", tmp, true);
         assertTrue(blank.ok());
         assertEquals(MediaSecret.WARNING, blank.warning());
     }

@@ -4,6 +4,7 @@ import dev.fugu.contracts.error.FuguErrorCode;
 import dev.fugu.contracts.ids.PersonId;
 import dev.fugu.contracts.ids.PrincipalId;
 import dev.fugu.identity.IdentityRegistry;
+import dev.fugu.discord.hub.presence.PresenceBridge;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -64,7 +65,7 @@ public final class LinkIdentityAdopter {
                         "identity CONFLICT mc="
                                 + minecraftUuid
                                 + " discord="
-                                + discordId
+                                + PresenceBridge.maskDiscordId(discordId)
                                 + " persons="
                                 + mcPerson.get().value()
                                 + "/"
@@ -109,7 +110,7 @@ public final class LinkIdentityAdopter {
                             + " mc="
                             + minecraftUuid
                             + " discord="
-                            + discordId
+                            + PresenceBridge.maskDiscordId(discordId)
                             + " revision="
                             + registry.revision());
             return new Result(Outcome.ADOPTED, person, registry.revision(), "ok");

@@ -1,11 +1,22 @@
+# Paper -> Gateway control calls. Keep this loopback; the secret must never cross the
+# public playit tunnel. The Companion only receives public-gateway-url below.
+control-base-url: "http://127.0.0.1:8787"
+# If true, control calls may leave loopback. Keep false; the secret must not cross the public tunnel.
+allow-remote-control: false
+# Companion upload origin. Leave blank to fall back to gateway-base-url.
+public-gateway-url: ""
+# Legacy/public fallback. Used when public-gateway-url is blank.
 gateway-base-url: "http://127.0.0.1:8787"
 # Dev placeholder. It is not a production secret. Must match the gateway.
-# production: true refuses this value, a blank secret, and a missing secret file.
+# production: true refuses this value unless allow-dev-secret is explicitly true on a non-production verify server.
 # shared-secret-file is one line, relative to this plugin folder or an absolute path. Do not commit it.
 shared-secret: "dev-only-change-me"
 shared-secret-file: ""
 production: false
+allow-dev-secret: false
 deployment-id: "deploy-s3-paper-26.2-87"
+# Paper-issued upload grant lifetime. The plugin refreshes it every 2 minutes.
+grant-ttl-seconds: 600
 connect-timeout-ms: 1500
 read-timeout-ms: 2000
 # DiscordSRV attachment listener. Click-to-load only; bytes stay on the gateway.

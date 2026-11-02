@@ -50,8 +50,17 @@ public final class FuguDiscordExpansion extends PlaceholderExpansion {
             case "discordid", "discord_id" ->
                     plugin.presenceBridge()
                             .get(player.getUniqueId())
-                            .map(PresenceBridge.Entry::discordId)
+                            .map(PresenceBridge.Entry::maskedDiscordId)
                             .orElse("");
+            case "discordid_full", "discord_id_full" -> {
+                if (!plugin.getConfig().getBoolean("expose-discord-id", false)) {
+                    yield "";
+                }
+                yield plugin.presenceBridge()
+                        .get(player.getUniqueId())
+                        .map(PresenceBridge.Entry::discordId)
+                        .orElse("");
+            }
             default -> null;
         };
     }

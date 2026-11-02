@@ -9,10 +9,26 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class AssetRegistry {
     public record Entry(String assetId, UUID playerId, String playerName, long notedAtEpochMs) {}
 
+    public enum NoteResult {
+        ADDED,
+        ALREADY_OWNED,
+        OWNED_BY_OTHER
+    }
+
     private final Map<String, Entry> byId = new ConcurrentHashMap<>();
 
-    public void note(String assetId, UUID playerId, String playerName) {
-        byId.put(assetId, new Entry(assetId, playerId, playerName, System.currentTimeMillis()));
+    /**
+     * Records an asset. The first owner wins; a later caller cannot take over the asset.
+     */
+    public NoteResult note(String assetId, UUID playerId, String playerName) {
+        Entry next = new Entry(assetId, playerId, playerName, System.currentTimeMillis());
+        Entry existing = byId.putIfAbsent(assetId, next);
+        if (existing == null) {
+            return NoteResult.ADDED;
+        }
+        return existing.playerId().equals(playerId)
+                ? NoteResult.ALREADY_OWNED
+                : NoteResult.OWNED_BY_OTHER;
     }
 
     public Optional<Entry> get(String assetId) {

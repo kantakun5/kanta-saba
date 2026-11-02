@@ -98,14 +98,37 @@ public final class PreviewPng {
         if (image == null) {
             return Result.fail("BAD_IMAGE");
         }
-        byte[] png = writeUnscaled(scale(image, maxEdge));
-        if (png == null) {
-            return Result.fail("ENCODE");
+        int edge = Math.max(1, maxEdge);
+        while (edge >= 64) {
+            byte[] png = writeUnscaled(scale(image, edge));
+            if (png == null) {
+                return Result.fail("ENCODE");
+            }
+            if (png.length <= InspectService.DEFAULT_MAX_BYTES) {
+                return Result.ok(png);
+            }
+            if (edge == 64) {
+                break;
+            }
+            edge = Math.max(64, (edge * 4) / 5);
         }
-        if (png.length > InspectService.DEFAULT_MAX_BYTES) {
-            return Result.fail("OVERSIZED");
+        return Result.fail("OVERSIZED");
+    }
+
+    /** Resize an already-encoded still PNG for the chat thumbnail endpoint. */
+    public static Result resize(byte[] png, int maxEdge) {
+        if (png == null || png.length == 0) {
+            return Result.fail("EMPTY");
         }
-        return Result.ok(png);
+        try {
+            BufferedImage image = ImageIO.read(new ByteArrayInputStream(png));
+            if (image == null) {
+                return Result.fail("BAD_IMAGE");
+            }
+            return writeScaled(image, Math.max(64, Math.min(maxEdge, PREVIEW_EDGE)));
+        } catch (IOException | RuntimeException ex) {
+            return Result.fail("BAD_IMAGE");
+        }
     }
 
     static byte[] writeUnscaled(BufferedImage image) {

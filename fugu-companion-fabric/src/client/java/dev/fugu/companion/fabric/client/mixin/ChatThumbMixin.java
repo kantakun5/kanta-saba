@@ -87,7 +87,7 @@ public abstract class ChatThumbMixin {
                         int inner = scale <= 0 ? 1 : Mth.floor(getWidth() / scale);
                         String command = InlineThumbs.commandString(content, id);
                         Font font = minecraft == null ? null : minecraft.font;
-                        for (Component line : InlineThumbs.spacerLines(font, inner, command)) {
+                        for (Component line : InlineThumbs.spacerLines(font, inner, getLineHeight(), command)) {
                             addMessage(line, null, source, null);
                         }
                     } finally {

@@ -30,7 +30,7 @@ public final class DiscordSrvLinkSource implements DiscordLinkSource {
             }
             return Optional.of(new DiscordSrvLinkSource(logger, manager));
         } catch (ReflectiveOperationException ex) {
-            logger.warning("DiscordSRV link source unavailable: " + ex.getMessage());
+            logger.fine("DiscordSRV link source unavailable: " + ex.getMessage());
             return Optional.empty();
         }
     }

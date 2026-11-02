@@ -1,5 +1,7 @@
 package dev.fugu.soundboard;
 
+import java.io.IOException;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -10,12 +12,12 @@ import org.bukkit.Sound;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class FuguSoundboardPlugin extends JavaPlugin {
-    private SoundboardRuntime runtime;
-    private SoundboardCommand command;
-
-    public FuguSoundboardPlugin() {
-        command = new SoundboardCommand(this);
-    }
+    private volatile SoundboardRuntime runtime;
+    private volatile SoundboardPackSettings packSettings;
+    private volatile DiscordImportSettings discordSettings;
+    private volatile ResourcePackHost packHost;
+    private final SoundboardCommand command = new SoundboardCommand(this);
+    private final RepeatFilter repeats = new RepeatFilter();
 
     @Override
     public void onLoad() {
@@ -25,7 +27,72 @@ public final class FuguSoundboardPlugin extends JavaPlugin {
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        if (!reloadAll()) {
+            return;
+        }
+        getServer().getPluginManager().registerEvents(new SoundboardListener(this), this);
+        getServer()
+                .getPluginManager()
+                .registerEvents(new SoundboardPackListener(this), this);
+        getLogger().info("FuguSoundboard enabled (" + runtime.sounds.size() + " sounds)");
+    }
+
+    @Override
+    public void onDisable() {
+        runtime = null;
+        ResourcePackHost host = packHost;
+        packHost = null;
+        if (host != null) {
+            host.stop();
+        }
+    }
+
+    /**
+     * Reloads config, the custom-sound manifest, the pack, and the runtime.
+     * Listeners keep calling {@link #runtime()}, so they do not need re-registering.
+     */
+    boolean reloadAll() {
+        try {
+            reloadConfig();
+        } catch (RuntimeException ex) {
+            getLogger().warning("Failed to reload config: " + ex.getClass().getSimpleName());
+        }
         SoundboardSettings settings = SoundboardSettings.load(getConfig(), getLogger());
+        CustomSoundCatalog custom = CustomSoundCatalog.load(getDataFolder().toPath(), getLogger());
+        SoundboardPackSettings nextPack = SoundboardPackSettings.load(getConfig(), getLogger());
+        DiscordImportSettings nextDiscord = DiscordImportSettings.load(getConfig(), getLogger());
+        SoundboardPackSettings oldPack = packSettings;
+        packSettings = nextPack;
+        discordSettings = nextDiscord;
+
+        ResourcePackHost nextHost = null;
+        ResourcePackHost oldHost = packHost;
+        if (nextPack.enabled() && !custom.isEmpty()) {
+            try {
+                byte[] pack = ResourcePackBuilder.build(custom);
+                if (oldHost != null && nextPack.equals(oldPack) && oldHost.running()) {
+                    oldHost.reload(pack);
+                    nextHost = oldHost;
+                } else {
+                    if (oldHost != null) {
+                        oldHost.stop();
+                    }
+                    ResourcePackHost host = new ResourcePackHost(this, nextPack);
+                    if (host.start(pack)) {
+                        nextHost = host;
+                    }
+                }
+            } catch (IOException ex) {
+                if (oldHost != null) {
+                    oldHost.stop();
+                }
+                getLogger().warning("Failed to build custom sound pack: " + ex.getClass().getSimpleName());
+            }
+        } else if (oldHost != null) {
+            oldHost.stop();
+        }
+        packHost = nextHost;
+
         MusicInstrument silent = Instruments.registry().get(NamespacedKey.fromString(SilentHorn.KEY));
         if (silent == null) {
             getLogger().severe(
@@ -34,40 +101,66 @@ public final class FuguSoundboardPlugin extends JavaPlugin {
         } else if (!SilentHorn.clientVolumeUnderflowsToZero() || !SilentHorn.cooldownTicksFloorToZero()) {
             getLogger().severe("Silent instrument constants no longer underflow to a silent, cooldown-free horn.");
         }
-        SoundKeyList.Selection selection = SoundKeyList.select(settings.configuredSounds, this::registered);
+
+        SoundKeyList.Selection selection =
+                SoundKeyList.select(settings.configuredSounds, key -> registeredVanilla(key) || custom.known(key));
         for (String skipped : selection.skipped()) {
             getLogger().warning("Skipping unknown sound key: " + skipped);
         }
-        List<String> active = selection.active();
-        int menuSounds = PlayerVolumes.soundSlots(settings.guiSize);
-        if (active.size() > menuSounds) {
-            getLogger().warning(
-                    "Sound list has " + active.size() + " entries; the menu shows the first " + menuSounds);
-            active = active.subList(0, menuSounds);
-        }
-        Map<String, Sound> byKey = new LinkedHashMap<>();
-        for (String key : active) {
-            Sound sound = Registry.SOUND_EVENT.get(SoundKeys.parse(key));
-            if (sound != null) {
-                byKey.put(key, sound);
+        List<String> active = new ArrayList<>(selection.active());
+        for (CustomSoundCatalog.Entry entry : custom.entries()) {
+            if (!active.contains(entry.key())) {
+                active.add(entry.key());
             }
         }
-        List<String> sounds = List.copyOf(byKey.keySet());
-        HornItems horns = new HornItems(this, silent, settings);
-        RepeatFilter repeats = new RepeatFilter();
-        SoundboardGui gui = new SoundboardGui(this, silent, settings.guiSize);
+        Map<String, String> byKey = new LinkedHashMap<>();
+        for (String key : active) {
+            if (registeredVanilla(key) || custom.known(key)) {
+                byKey.put(key, key);
+            }
+        }
+
+        HornItems horns = new HornItems(this, silent, settings, custom);
+        SoundboardGui gui = new SoundboardGui(this, silent, settings.guiSize, custom);
         SoundPlayback playback = new SoundPlayback(settings, horns);
-        runtime = new SoundboardRuntime(settings, sounds, byKey, repeats, horns, gui, playback);
-        getServer().getPluginManager().registerEvents(new SoundboardListener(this), this);
-        getLogger().info("FuguSoundboard enabled (" + sounds.size() + " sounds)");
+        runtime = new SoundboardRuntime(
+                settings,
+                List.copyOf(byKey.keySet()),
+                byKey,
+                repeats,
+                horns,
+                gui,
+                playback,
+                custom,
+                nextHost);
+        if (nextHost != null) {
+            nextHost.sendToAll();
+        }
+        return true;
     }
 
     SoundboardRuntime runtime() {
         return runtime;
     }
 
-    private boolean registered(String canonical) {
+    ResourcePackHost packHost() {
+        return packHost;
+    }
+
+    SoundboardPackSettings packSettings() {
+        return packSettings;
+    }
+
+    DiscordImportSettings discordSettings() {
+        return discordSettings;
+    }
+
+    private boolean registeredVanilla(String canonical) {
         NamespacedKey key = SoundKeys.parse(canonical);
-        return key != null && Registry.SOUND_EVENT.get(key) != null;
+        if (key == null) {
+            return false;
+        }
+        Sound sound = Registry.SOUND_EVENT.get(key);
+        return sound != null;
     }
 }
