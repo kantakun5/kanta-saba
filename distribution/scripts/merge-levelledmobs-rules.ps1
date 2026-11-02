@@ -8,7 +8,8 @@
 param(
   [Parameter(Mandatory = $true)][string]$OutFile,
   [string]$Jar = "",
-  [string]$Overlay = ""
+  [string]$Overlay = "",
+  [switch]$AllowProduction
 )
 
 $ErrorActionPreference = "Stop"
@@ -92,7 +93,9 @@ function Assert-Bytes([string]$Text, [byte[]]$Needle, [string]$Label) {
   throw "missing $Label"
 }
 
-Assert-NotProduction $OutFile
+if (-not $AllowProduction) {
+  Assert-NotProduction $OutFile
+}
 if (-not (Test-Path -LiteralPath $Jar)) { throw "missing jar: $Jar" }
 if (-not (Test-Path -LiteralPath $Overlay)) { throw "missing overlay: $Overlay" }
 

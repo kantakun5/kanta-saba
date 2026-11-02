@@ -1,17 +1,21 @@
 # B-092 — 本番に載せる
 
-状態: **計画**（2026-10-18）
+状態: **計画（ユーザーの本番 OK 待ち）**（2026-10-18、2026-10-22 更新）
 
-波: **最後**。B-081〜B-091 が CLOSED になり、その時点でユーザーが本番への OK を出してから。第1波・第2波とは並列にしない。
+波: **最後**。B-081〜B-098 が CLOSED になり、その時点でユーザーが本番への OK を出してから。第1波・第2波とは並列にしない。
 
 このバッチは機能を足さない。検証まで終わったものを、本番へまとめて移す。
+
+> **P0注意（2026-10-24）:** `companion-required=true` はまだ使えない。クライアントの `hello` は PLAY 入場後に送られるが、サーバーは CONFIGURE 中に待つため、true にすると Companion 利用者も全員 `MISSING_MOD` で切断される。当面は false。configuration-phase hello の実装は別バッチ。
+>
+> **P0注意（2026-10-25）:** B-106 で Trade / link-required / LevelledMobs のP0は直した。**B-107（stage停止・config保持・lock検証・preflight実走・live-test -Stage）も CLOSED**。本番 stage はユーザーの明示 OK 待ち。
 
 ## 決定事項
 
 全部のスイッチを付けてステージする。そのあと設定を入れる。
 
-- `companion-required: true`（載せた日から必須）
-- Discord とつないだ人だけ入れる（`link-required: true`）
+- `companion-required: false`（当面。**configuration-phase hello が未実装**のため、true にすると Companion 利用者も全員キックされる。実装後に true へ切り替える）
+- Discord とつないだ人だけ入れる（`link-required: true`。DiscordSRV 未attach＋allowlist空の間は B-106 の fail-open でキックしない。attach 後に enforcement 開始）
 - 本番に Kimi のキーを置く。親がコピーする。値は印刷しない
 - 画像の仕組みを playit で公開する（B-091 の手順）
 - Companion の配布版を新しくする
@@ -34,7 +38,7 @@
 
 ## 非ゴール
 
-- B-081〜B-091 の未完了を、このバッチの中で実装すること
+- B-081〜B-098 の未完了を、このバッチの中で実装すること
 - dual approval、完全な maintenance FSM、verified cold backup
 - プレイヤー DB のコピー、上書き、移行
 - キー、合言葉、webhook URL をチャット・ログ・git に出すこと
@@ -47,7 +51,7 @@
 機能モジュールは触らない。OK のあと、親が次だけを操作する。
 
 - `distribution/scripts/stage-prod-26.2.ps1` の本番 Target（`C:\Users\12100f\Desktop\26.2 - コピー`）
-- 本番の設定（`companion-required`、`link-required`、Kimi のキーファイル、gateway の合言葉ファイル）
+- 本番の設定（`companion-required`、`link-required`、Kimi のキーファイル、gateway の合言葉ファイル、`FuguSoundboard` の `custom-pack.public-base-url` / `gateway-pack-path`、`FuguRpg` の `hunt.enabled: true` / `hunt.min-players: 4`）
 - `distribution/packwiz/` と Companion のインストーラ
 - B-091 の playit 手順に沿った、gateway 用 TCP トンネル
 
@@ -65,31 +69,57 @@
 
 | 順番 | やること |
 |------|----------|
-| 0 | B-081〜B-091 が CLOSED。ユーザーが「本番へ載せてよい」と言う。この一言が無いときは止める |
+| 0 | B-081〜B-098 が CLOSED。ユーザーが「本番へ載せてよい」と言う。この一言が無いときは止める |
 | 1 | 検証と同じスイッチで、本番 Target へ stage する。プレイヤー DB は含めない |
-| 2 | 同じ日に `companion-required: true` と `link-required: true` |
+| 2 | 同じ日に `companion-required: false`（configuration-phase hello 実装まで。true は全員キック）と `link-required: true` |
 | 3 | 親が Kimi のキーを本番の `plugins/FuguDiscordHub/kimi-api-key.txt` へコピーする。コマンドの出力に中身を出さない |
-| 4 | gateway の合言葉は B-091 のファイル経由。playit の TCP を gateway の待受へ向ける。ゲーム用トンネルとは別 |
-| 5 | Companion の packwiz ピンとインストーラを、この日のビルドに合わせる |
-| 6 | 本番で `/difficulty status` を見る。ユーザーが決めた n で `/difficulty setday <n>`。そのあと `-ApplyLevelledMobsRules` |
-| 7 | ユーザーが画像、視野、角笛を実クライアントで見る。代理で合格にしない |
+| 4 | gateway の合言葉は B-091 のファイル経由。playit の TCP を gateway の待受へ向ける。ゲーム用トンネルとは別。`start-gateway.bat` の `--pack-root "%~dp0packs"` と、`FuguSoundboard` の `gateway-pack-path: media-gateway/packs/FuguSoundboardPack.zip` / `public-base-url: http://<gateway公開URL>/packs` を合わせる |
+| 5 | Companion の packwiz ピンとインストーラを `FuguCompanion-0.1.6-S9.jar` に合わせる（`pins.json`、installer-manifest、packwiz、patchnotes の latest を作り直す） |
+| 6 | 本番で `/difficulty status` を見る。ユーザーが決めた n で `/difficulty setday <n>`。そのあと `-ApplyLevelledMobsRules`（B-106 の `-AllowProduction` で本番パスが通る） |
+| 7 | ユーザーが画像（B-095 の公開 URL 受信、B-096 のサムネイルサイズ、B-097 のプレビュー全体表示、B-098 の圧縮/即時行を含む）、視野、角笛、サウンドボードの追加音（B-101）を実クライアントで見る。代理で合格にしない |
 | 8 | 計画を閉じたあとの進捗投稿は、今までどおり自動 |
+
+## B-108 で追加された本番設定
+
+B-092 の前に、次を本番へ入れる。値は画面に出さない。
+
+- **MediaGateway の secret**: `media-gateway/media-gateway.secret` と `plugins/FuguMediaBridge/media-gateway.secret` に同じランダム値（16文字以上）を置く。`start-gateway.bat` は `--production --secret-file` で起動する
+- **MediaBridge**: `plugins/FuguMediaBridge/config.yml` を次にする
+  - `control-base-url: "http://127.0.0.1:8787"`（Paper → Gateway の制御は loopback。公開 URL に secret を送らない）
+  - `public-gateway-url: "http://<公開ホスト>:<ポート>"`（Companion に配る URL）
+  - `production: true`
+  - `shared-secret: ""`
+  - `shared-secret-file: "media-gateway.secret"`
+  - `allow-dev-secret: false`
+- **ProposalBridge**: `plugins/FuguProposalBridge/config.yml` を次にする
+  - `production: true`
+  - `allow-dev-secret: false`
+  - `shared-secret` は本番用のランダム値（または `shared-secret-file`）
+  - `auto-apply-within-guardrail: false`（人間承認を必須にする）
+  - `require-dual-approve: true`
+  - 必要なら `approver-allowlist` に承認者の UUID を列挙する
+- **Worker**: `ai-worker/proposal-secret.txt` に ProposalBridge と同じ secret を置く。`start-worker.bat` は `--secret-file` で読む
+- **DiscordSRV**: `distribution/scripts/apply-discordsrv-chat-formats.ps1 -Target <本番>` を実行し、MC 名の二重表示と `%name%`（ニックネーム）を消す
+- **公開前の確認**: `distribution/scripts/security-smoke.ps1` を実行し、無認証 `/v1/token` が 401、公開 meta に `sub` が無いことを確認する
 
 ## 手順
 
 1. OK が会話にあることを確認する。無いなら本番のファイルを変えない
-2. 上の表の順。検証 Target と本番 Target をコマンドに明示する
-3. 秘密はコピー先のパスだけを結果に書く。値は書かない
-4. 目視が終わるまで、画像・視野・角笛を合格にしない
-5. CLOSED は、stage が終わり、設定が入り、目視は「ユーザー待ち」か「ユーザーが合格」と結果に書いたあと
+2. **本番を止めてから stage する。** `stage-prod-26.2.ps1` は `session.lock` / `server-port` を見て、起動中なら何も書かずに止まる（B-107）
+3. stage は `artifacts.lock.json` の必須 jar / SHA を検証し、Paper / FuguCore / Vault の preflight が通ってから target を書き換える（B-107）
+4. stage は既存の `FuguCore/config.yml` を保持する。既定へ戻したいときだけ `-ResetCoreConfig` を付ける（B-107）
+5. 上の表の順。検証 Target と本番 Target をコマンドに明示する
+6. 秘密はコピー先のパスだけを結果に書く。値は書かない
+7. 目視が終わるまで、画像・視野・角笛を合格にしない
+8. CLOSED は、stage が終わり、設定が入り、目視は「ユーザー待ち」か「ユーザーが合格」と結果に書いたあと
 
 ## テスト
 
-このバッチに単体テストは無い。直前の検証ライブが B-081〜B-091 の各計画に残っていることを、着手時に確認する。
+このバッチに単体テストは無い。直前の検証ライブが B-081〜B-098 の各計画に残っていることを、着手時に確認する。
 
 本番で親が見るもの:
 
-- サーバーが起動し、`companion-required` と `link-required` が true
+- サーバーが起動し、`link-required` が true。`companion-required` は false のまま（true は configuration-phase hello 実装後）
 - `/difficulty setday` のあとで rules を置いたこと
 - キーファイルが本番にあり、中身を表示していないこと
 
@@ -99,9 +129,10 @@
 
 ユーザーへの目視:
 
-1. 画像（png に加え、webp と動く GIF）
-2. 視野ポーション
-3. 角笛を 1 回開く（自分用と他人用の音量）
+1. 画像（png に加え、webp と動く GIF）。送り先がサーバーの公開 URL になること（B-095）
+2. チャットサムネイルの既定サイズと設定変更（B-096）、プレビューが元画像全体を表示すること（B-097）、2MB超の圧縮と`[画像]`行の即時表示（B-098）
+3. 視野ポーション
+4. 角笛を 1 回開く（自分用と他人用の音量）
 
 ## 完了条件
 
@@ -112,12 +143,12 @@
 - [ ] gateway の playit を開いた
 - [ ] Companion のピンとインストーラを更新した
 - [ ] `setday` のあとで日数モブを有効にした
-- [ ] 目視 3 件はユーザーの結果だけを書いた
+- [ ] 目視 5 件はユーザーの結果だけを書いた
 - [ ] 進捗投稿の自動は残っている
 
 ## 実装チャットへの依頼文
 
-B-092 は、B-081〜B-091 が CLOSED で、ユーザーが本番 OK を出したあとの親の作業。機能コードは書かない。OK が無いなら本番 Target を触らない。秘密の値は読まない、出さない。日数は `/difficulty setday` のあとで `-ApplyLevelledMobsRules`。画像・視野・角笛の合格はユーザーの目視だけ。進捗投稿は自動のまま。
+B-092 は、B-081〜B-098 が CLOSED で、ユーザーが本番 OK を出したあとの親の作業。機能コードは書かない。OK が無いなら本番 Target を触らない。秘密の値は読まない、出さない。日数は `/difficulty setday` のあとで `-ApplyLevelledMobsRules`。画像（B-095 の公開 URL 受信、B-096 のサムネイルサイズ、B-097 のプレビュー全体表示、B-098 の圧縮/即時行）、視野、角笛の合格はユーザーの目視だけ。進捗投稿は自動のまま。
 
 ## 結果
 

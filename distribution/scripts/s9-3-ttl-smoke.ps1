@@ -1,4 +1,6 @@
 # S9-3 asset TTL + DELETE smoke (Gateway only; no Paper required)
+# Verifies that an asset really expires after --asset-ttl-seconds, that a new
+# read token is refused after expiry, and that DELETE leaves a DELETED tombstone.
 $ErrorActionPreference = "Stop"
 $JavaHome = "C:\fugu-work\tools\jdk-25"
 $env:JAVA_HOME = $JavaHome
@@ -7,7 +9,46 @@ $env:GRADLE_USER_HOME = "C:\gradle-home-fugu"
 $Root = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 Set-Location $Root
 
-& .\gradlew.bat :fugu-media-gateway:jar :fugu-companion-client:jar --quiet
+function Invoke-Capture {
+    param(
+        [string]$Method,
+        [string]$Uri,
+        [hashtable]$Headers = @{},
+        [string]$Body,
+        [string]$ContentType
+    )
+    try {
+        $params = @{ UseBasicParsing = $true; Method = $Method; Uri = $Uri; Headers = $Headers }
+        if ($Body) { $params.Body = $Body }
+        if ($ContentType) { $params.ContentType = $ContentType }
+        $r = Invoke-WebRequest @params
+        return @{ status = [int]$r.StatusCode; body = [string]$r.Content }
+    } catch {
+        $resp = $_.Exception.Response
+        if (-not $resp) { throw }
+        $code = [int]$resp.StatusCode
+        $stream = $resp.GetResponseStream()
+        $text = ""
+        if ($stream) {
+            $reader = New-Object IO.StreamReader($stream, [Text.Encoding]::UTF8)
+            $text = $reader.ReadToEnd()
+            $reader.Close()
+        }
+        if ([string]::IsNullOrWhiteSpace($text) -and $_.ErrorDetails) {
+            $text = [string]$_.ErrorDetails.Message
+        }
+        return @{ status = $code; body = $text }
+    }
+}
+
+$prev = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+& .\gradlew.bat :fugu-media-gateway:jar :fugu-companion-client:jar --quiet 2>&1 |
+    ForEach-Object { Write-Host "$_" }
+$buildCode = $LASTEXITCODE
+$ErrorActionPreference = $prev
+if ($buildCode -ne 0) { throw "gradle build failed: exit=$buildCode" }
+
 $GwJar = Get-ChildItem "$env:LOCALAPPDATA\Temp\fugu-build\fugu-media-gateway\libs\FuguMediaGateway*.jar" |
   Sort-Object LastWriteTime -Descending | Select-Object -First 1
 $ClientJar = Get-ChildItem "$env:LOCALAPPDATA\Temp\fugu-build\fugu-companion-client\libs\FuguCompanionClient*.jar" |
@@ -15,19 +56,24 @@ $ClientJar = Get-ChildItem "$env:LOCALAPPDATA\Temp\fugu-build\fugu-companion-cli
 if (-not $GwJar) { throw "gateway jar missing" }
 if (-not $ClientJar) { throw "companion client jar missing" }
 
-$Secret = "dev-only-change-me"
+$Secret = ([guid]::NewGuid().ToString("N") + [guid]::NewGuid().ToString("N"))
+$Subject = "00000000-0000-0000-0000-0000000000a1"
 $Port = 8791
+$TtlSeconds = 8
 $Work = Join-Path $env:TEMP ("s9-3-gw-" + [guid]::NewGuid().ToString("N").Substring(0, 8))
 New-Item -ItemType Directory -Force -Path $Work | Out-Null
+$gwOut = Join-Path $Work "gateway.out.log"
+$gwErr = Join-Path $Work "gateway.err.log"
 $proc = Start-Process -PassThru -WorkingDirectory $Work -FilePath "java" -ArgumentList @(
   "-jar", $GwJar.FullName,
   "--port", "$Port",
   "--secret", $Secret,
   "--deployment-id", "deploy-s3-paper-26.2-87",
-  "--asset-ttl-seconds", "8"
-)
+  "--asset-ttl-seconds", "$TtlSeconds"
+) -RedirectStandardOutput $gwOut -RedirectStandardError $gwErr
 try {
   $deadline = (Get-Date).AddSeconds(20)
+  $h = ""
   do {
     Start-Sleep -Milliseconds 300
     try {
@@ -35,67 +81,117 @@ try {
       if ($h -match '"ok":true') { break }
     } catch {}
   } while ((Get-Date) -lt $deadline)
-  if (-not $h -or $h -notmatch '"ok":true') { throw "gateway health failed: $h" }
-  if ($h -notmatch '"assetTtlSec":8') { throw "assetTtl missing: $h" }
+  if (-not $h -or $h -notmatch '"ok":true') {
+    $errText = ""
+    if (Test-Path $gwErr) { $errText = (Get-Content $gwErr -ErrorAction SilentlyContinue | Select-Object -Last 5) -join " | " }
+    throw "gateway health failed: $h err=$errText"
+  }
+  if ($h -notmatch ('"assetTtlSec":' + $TtlSeconds)) { throw "assetTtl missing: $h" }
   Write-Host "health=$h"
 
-  $tokenJson = (Invoke-WebRequest -UseBasicParsing -Method POST -Uri "http://127.0.0.1:$Port/v1/token" `
-    -ContentType "application/json" -Body '{"sub":"s9-3"}').Content
-  if ($tokenJson -notmatch '"token":"([^"]+)"') { throw "no token" }
-  $token = $Matches[1]
+  function New-UploadToken {
+    $r = Invoke-Capture POST "http://127.0.0.1:$Port/v1/token" `
+      -Headers @{ "X-Fugu-Media-Secret" = $Secret } -ContentType "application/json" `
+      -Body ('{"sub":"' + $Subject + '"}')
+    if ($r.status -ne 200 -or $r.body -notmatch '"token":"([^"]+)"') {
+      throw "no token: $($r.status) $($r.body)"
+    }
+    return $Matches[1]
+  }
 
   $png = Join-Path $env:TEMP "s9-3-tiny.png"
   [IO.File]::WriteAllBytes($png, [Convert]::FromBase64String(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="))
-  $up = & java -cp $ClientJar.FullName dev.fugu.companion.client.media.MediaUploadMain `
-    --url "http://127.0.0.1:$Port" --token $token --file $png --content-type "image/png"
-  if ($LASTEXITCODE -ne 0) { throw "upload failed: $up" }
-  $line = ($up | Out-String)
-  if ($line -notmatch 'assetId=([0-9a-f\-]{36})') { throw "no assetId: $line" }
-  $id = $Matches[1]
-  Write-Host "assetId=$id"
 
-  $meta = (Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:$Port/v1/assets/$id/meta").Content
-  if ($meta -notmatch '"expires":') { throw "meta missing expires: $meta" }
-  Write-Host "meta_ok=$meta"
-
-  $del = Invoke-WebRequest -UseBasicParsing -Method DELETE -Uri "http://127.0.0.1:$Port/v1/assets/$id" `
-    -Headers @{ "X-Fugu-Media-Secret" = $Secret }
-  if ($del.Content -notmatch '"deleted":true') { throw "delete fail: $($del.Content)" }
-  Write-Host "delete_ok=$($del.Content)"
-
-  try {
-    Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:$Port/v1/assets/$id/meta" | Out-Null
-    throw "expected 410 after delete"
-  } catch {
-    if ($_.Exception.Message -eq "expected 410 after delete") { throw }
-    $resp = $_.Exception.Response
-    if (-not $resp) { throw }
-    $code = [int]$resp.StatusCode
-    $stream = $resp.GetResponseStream()
-    $body = ""
-    if ($stream) {
-      $reader = New-Object IO.StreamReader($stream, [Text.Encoding]::UTF8)
-      $body = $reader.ReadToEnd()
-      $reader.Close()
-    }
-    # Some PowerShell hosts leave ErrorDetails instead
-    if ([string]::IsNullOrWhiteSpace($body) -and $_.ErrorDetails) {
-      $body = [string]$_.ErrorDetails.Message
-    }
-    if ($code -ne 410 -or ($body -notmatch 'ASSET_DELETED' -and $body -notmatch 'ASSET_EXPIRED')) {
-      # Accept 410 alone if body unreadable but status proves gone path
-      if ($code -eq 410) {
-        Write-Host "gone_ok status=410 body=$body"
-      } else {
-        throw "expected 410 ASSET_DELETED got $code $body"
-      }
-    } else {
-      Write-Host "gone_ok=$body"
-    }
+  function Upload-Asset {
+    $uploadToken = New-UploadToken
+    $up = & java -cp $ClientJar.FullName dev.fugu.companion.client.media.MediaUploadMain `
+      --url "http://127.0.0.1:$Port" --token $uploadToken --file $png --content-type "image/png"
+    if ($LASTEXITCODE -ne 0) { throw "upload failed: $up" }
+    $line = ($up | Out-String)
+    if ($line -notmatch 'assetId=([0-9a-f\-]{36})') { throw "no assetId: $line" }
+    return $Matches[1]
   }
 
-  Write-Host "S9-3 CLI smoke PASS (TTL config + DELETE + tombstone)"
+  # --- TTL asset: upload, read once, wait past expiry, then refuse a new token ---
+  $ttlId = Upload-Asset
+  Write-Host "ttl_assetId=$ttlId"
+  $meta = Invoke-Capture GET "http://127.0.0.1:$Port/v1/assets/$ttlId/meta" `
+    -Headers @{ "X-Fugu-Media-Secret" = $Secret }
+  if ($meta.status -ne 200 -or $meta.body -notmatch '"expires":(\d+)') {
+    throw "meta missing expires: $($meta.status) $($meta.body)"
+  }
+  $expires = [int64]$Matches[1]
+
+  $read = Invoke-Capture POST "http://127.0.0.1:$Port/v1/assets/$ttlId/read-token" `
+    -Headers @{ "X-Fugu-Media-Secret" = $Secret } -ContentType "application/json" `
+    -Body ('{"sub":"' + $Subject + '"}')
+  if ($read.status -ne 200 -or $read.body -notmatch '"readToken":"([^"]+)"') {
+    throw "read-token failed: $($read.status) $($read.body)"
+  }
+  $readToken = $Matches[1]
+  $before = Invoke-Capture GET "http://127.0.0.1:$Port/v1/assets/$ttlId/bytes" `
+    -Headers @{ Authorization = "Bearer $readToken" }
+  if ($before.status -ne 200) { throw "pre-expiry bytes failed: $($before.status) $($before.body)" }
+
+  $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+  $wait = [Math]::Max(1, $expires - $now + 2)
+  Write-Host "ttl_wait_seconds=$wait"
+  Start-Sleep -Seconds $wait
+
+  $expiredMeta = Invoke-Capture GET "http://127.0.0.1:$Port/v1/assets/$ttlId/meta" `
+    -Headers @{ "X-Fugu-Media-Secret" = $Secret }
+  if ($expiredMeta.status -ne 410 -or $expiredMeta.body -notmatch 'ASSET_EXPIRED') {
+    throw "expected 410 ASSET_EXPIRED after ttl: $($expiredMeta.status) $($expiredMeta.body)"
+  }
+  $expiredToken = Invoke-Capture POST "http://127.0.0.1:$Port/v1/assets/$ttlId/read-token" `
+    -Headers @{ "X-Fugu-Media-Secret" = $Secret } -ContentType "application/json" `
+    -Body ('{"sub":"' + $Subject + '"}')
+  if ($expiredToken.status -ne 410 -or $expiredToken.body -notmatch 'ASSET_EXPIRED') {
+    throw "expected 410 ASSET_EXPIRED for new read token: $($expiredToken.status) $($expiredToken.body)"
+  }
+  Write-Host "ttl_expired_ok=$($expiredMeta.body)"
+
+  # --- DELETE asset: upload, delete, meta must be a DELETED tombstone ---
+  $delId = Upload-Asset
+  Write-Host "delete_assetId=$delId"
+  $del = Invoke-Capture DELETE "http://127.0.0.1:$Port/v1/assets/$delId" `
+    -Headers @{ "X-Fugu-Media-Secret" = $Secret }
+  if ($del.status -ne 200 -or $del.body -notmatch '"deleted":true') {
+    throw "delete fail: $($del.status) $($del.body)"
+  }
+  $delMeta = Invoke-Capture GET "http://127.0.0.1:$Port/v1/assets/$delId/meta" `
+    -Headers @{ "X-Fugu-Media-Secret" = $Secret }
+  if ($delMeta.status -ne 410 -or $delMeta.body -notmatch 'ASSET_DELETED') {
+    throw "expected 410 ASSET_DELETED after delete: $($delMeta.status) $($delMeta.body)"
+  }
+  Write-Host "delete_ok=$($del.body)"
+
+  $evidenceRoot = Join-Path $Root "distribution\spikes\evidence\s9-media"
+  New-Item -ItemType Directory -Force -Path $evidenceRoot | Out-Null
+  $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
+  $evidencePath = Join-Path $evidenceRoot "s9-3-ttl-smoke-$stamp.json"
+  $json = @{
+    capturedAt = (Get-Date).ToUniversalTime().ToString("o")
+    assetTtlSec = $TtlSeconds
+    ttlAssetId = $ttlId
+    expiresEpochSec = $expires
+    ttlWaitSeconds = $wait
+    preExpiryBytesStatus = $before.status
+    expiredMetaStatus = $expiredMeta.status
+    expiredMetaBody = $expiredMeta.body
+    expiredReadTokenStatus = $expiredToken.status
+    expiredReadTokenBody = $expiredToken.body
+    deleteAssetId = $delId
+    deleteStatus = $del.status
+    deleteBody = $del.body
+    deleteMetaStatus = $delMeta.status
+    deleteMetaBody = $delMeta.body
+    pass = $true
+  } | ConvertTo-Json -Compress
+  [IO.File]::WriteAllText($evidencePath, $json + "`n", [Text.Encoding]::UTF8)
+  Write-Host "evidence=$evidencePath"
+  Write-Host "S9-3 CLI smoke PASS (TTL expiry + read-token refusal + DELETE tombstone)"
 } finally {
   if ($proc -and -not $proc.HasExited) { Stop-Process -Id $proc.Id -Force }
 }

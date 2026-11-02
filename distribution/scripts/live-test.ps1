@@ -726,8 +726,8 @@ try {
   Assert-NotExposed $script:ServerPort
 
   if ($Stage) {
-    Write-Host "STAGE stage-prod-26.2.ps1 -StageNext"
-    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "stage-prod-26.2.ps1") -Target $script:TargetFull -StageNext
+    Write-Host "STAGE stage-prod-26.2.ps1 -StageNext -StageS5 -StageS6F -StageS9 -StageS10"
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "stage-prod-26.2.ps1") -Target $script:TargetFull -StageNext -StageS5 -StageS6F -StageS9 -StageS10
     if ($LASTEXITCODE -ne 0) { throw "stage failed exit=$LASTEXITCODE" }
   }
 

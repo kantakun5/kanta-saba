@@ -20,11 +20,138 @@ param(
   [switch]$StageS10,
   # Rewrite plugins/LevelledMobs/rules.yml from the pinned jar + overlay. Always on for verify;
   # production needs this switch because it turns day scaling on at the current server day.
-  [switch]$ApplyLevelledMobsRules
+  [switch]$ApplyLevelledMobsRules,
+  # Overwrite an existing plugins/FuguCore/config.yml with the source default. Off by default so
+  # production tuning (server-day-cap, secrets, phase-a-auto-verify) survives a re-stage.
+  [switch]$ResetCoreConfig
 )
 
 $ErrorActionPreference = "Stop"
 $Root = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
+
+function Invoke-Gradle {
+  param([string[]]$Tasks)
+  $prev = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  & .\gradlew.bat @Tasks --no-daemon 2>&1 | ForEach-Object { Write-Host "$_" }
+  $code = $LASTEXITCODE
+  $ErrorActionPreference = $prev
+  if ($code -ne 0) { throw "gradle jar failed (exit=$code)" }
+}
+
+function Test-LockHeld([string]$Path) {
+  if (-not (Test-Path -LiteralPath $Path)) { return $false }
+  $stream = $null
+  try {
+    $stream = [System.IO.File]::Open(
+      $Path,
+      [System.IO.FileMode]::Open,
+      [System.IO.FileAccess]::ReadWrite,
+      [System.IO.FileShare]::None
+    )
+    return $false
+  } catch {
+    return $true
+  } finally {
+    if ($stream) { $stream.Dispose() }
+  }
+}
+
+function Test-PortListen([int]$Port) {
+  $pattern = "^\s*TCP\s+\S+:$Port\s+\S+\s+LISTENING\s+\d+"
+  foreach ($line in @(& netstat.exe -ano -p tcp)) {
+    if ($line -match $pattern) { return $true }
+  }
+  $probe = $null
+  try {
+    $probe = New-Object System.Net.Sockets.TcpListener ([System.Net.IPAddress]::Loopback, $Port)
+    $probe.Start()
+    return $false
+  } catch {
+    return $true
+  } finally {
+    if ($null -ne $probe) {
+      try { $probe.Stop() } catch { }
+    }
+  }
+}
+
+function Get-ServerProperty([string]$Path, [string]$Key, [string]$Default) {
+  if (-not (Test-Path -LiteralPath $Path)) { return $Default }
+  foreach ($line in Get-Content -LiteralPath $Path) {
+    if ($line -match ("^\s*" + [regex]::Escape($Key) + "\s*=\s*(.*)$")) {
+      return $matches[1].Trim()
+    }
+  }
+  return $Default
+}
+
+# Do not rely on a Japanese string literal here: Windows PowerShell 5.1 reads a BOM-less
+# UTF-8 script as ANSI. "26.2 - " catches the production folder name; the byte check also
+# catches "コピー" if the script is read as UTF-8.
+function Test-ProductionPath([string]$PathText) {
+  $full = [System.IO.Path]::GetFullPath($PathText)
+  foreach ($piece in @($PathText, $full) + @($full -split "[\\/]")) {
+    if ([string]::IsNullOrEmpty($piece)) { continue }
+    if ($piece.StartsWith("26.2 - ")) { return $true }
+  }
+  $bytes = [System.Text.Encoding]::UTF8.GetBytes($full)
+  $needle = [byte[]](0xE3, 0x82, 0xB3, 0xE3, 0x83, 0x94, 0xE3, 0x83, 0xBC)
+  for ($i = 0; $i -le $bytes.Length - $needle.Length; $i++) {
+    $match = $true
+    for ($j = 0; $j -lt $needle.Length; $j++) {
+      if ($bytes[$i + $j] -ne $needle[$j]) { $match = $false; break }
+    }
+    if ($match) { return $true }
+  }
+  return $false
+}
+
+function Assert-TargetServerStopped([string]$TargetPath) {
+  $props = Join-Path $TargetPath "server.properties"
+  if (-not (Test-Path -LiteralPath $props)) {
+    Write-Host "STOP-CHECK no server.properties (fresh target)"
+    return
+  }
+  $levelName = Get-ServerProperty $props "level-name" "world"
+  $serverPort = [int](Get-ServerProperty $props "server-port" "25565")
+  $lock = Join-Path $TargetPath (Join-Path $levelName "session.lock")
+  if (Test-LockHeld $lock) {
+    throw "REFUSAL: $TargetPath is running (session.lock held: $lock). Stop the server before staging."
+  }
+  if (Test-PortListen $serverPort) {
+    throw "REFUSAL: $TargetPath is running (port $serverPort is listening). Stop the server before staging."
+  }
+  Write-Host "STOP-CHECK ok target=$TargetPath port=$serverPort"
+}
+
+if (Test-Path -LiteralPath $Target) {
+  Assert-TargetServerStopped $Target
+}
+
+# Every pinned local artifact must exist and match artifacts.lock.json before any target write.
+$LockPath = Join-Path $Root "distribution\artifacts.lock.json"
+if (-not (Test-Path -LiteralPath $LockPath)) { throw "Missing $LockPath" }
+$Lock = Get-Content -LiteralPath $LockPath -Raw | ConvertFrom-Json
+$LockedCount = 0
+foreach ($artifact in $Lock.artifacts) {
+  if (-not $artifact.localPath) { continue }
+  if ($artifact.sha256 -notmatch '^[0-9a-fA-F]{64}$') { continue }
+  $pin = Join-Path $Root $artifact.localPath
+  if (-not (Test-Path -LiteralPath $pin)) {
+    throw "LOCK missing $($artifact.id): $pin"
+  }
+  $pinHash = (Get-FileHash -LiteralPath $pin -Algorithm SHA256).Hash.ToLower()
+  if ($pinHash -ne $artifact.sha256.ToLower()) {
+    throw "LOCK sha mismatch $($artifact.id): got=$pinHash expected=$($artifact.sha256.ToLower())"
+  }
+  $LockedCount++
+}
+Write-Host "LOCK verified $LockedCount pinned artifacts"
+
+$PlatformManifestPath = Join-Path $Root "distribution\manifests\platform-s0-s3.json"
+if (-not (Test-Path -LiteralPath $PlatformManifestPath)) { throw "Missing $PlatformManifestPath" }
+$PlatformManifest = Get-Content -LiteralPath $PlatformManifestPath -Raw | ConvertFrom-Json
 
 $JavaHome = "C:\fugu-work\tools\jdk-25"
 if (-not (Test-Path (Join-Path $JavaHome "bin\java.exe"))) {
@@ -42,10 +169,14 @@ $PaperSrc = Join-Path $Root "distribution\artifacts\paper-26.2-87.jar"
 if (-not (Test-Path $PaperSrc)) { throw "Missing $PaperSrc" }
 
 if (-not $SkipBuild) {
-  $buildTasks = @(":fugu-core-plugin:jar")
+  # MobBridge and Companion are copied below on every stage; build them every time.
+  $buildTasks = @(
+    ":fugu-core-plugin:jar",
+    ":fugu-mob-bridge:jar",
+    ":fugu-companion-fabric:jar"
+  )
   if (-not $SkipDiscord) { $buildTasks += ":fugu-discord-hub:jar" }
   if ($StageS5) { $buildTasks += ":fugu-jobs-bridge:jar" }
-  if ($StageS6) { $buildTasks += ":fugu-spike-quickshop:jar" }
   if ($StageS6F) { $buildTasks += ":fugu-sign-shop:jar" }
   if ($StageNext) {
     $buildTasks += ":fugu-player-ux:jar"
@@ -64,6 +195,7 @@ if (-not $SkipBuild) {
     $buildTasks += ":fugu-soundboard:jar"
     $buildTasks += ":fugu-minion-bridge:jar"
     $buildTasks += ":fugu-market:jar"
+    $buildTasks += ":fugu-combat:jar"
   }
   if ($StageS9) {
     $buildTasks += ":fugu-media-bridge:jar"
@@ -76,44 +208,65 @@ if (-not $SkipBuild) {
   }
   Write-Host ("Building " + ($buildTasks -join " ") + "...")
   Set-Location $Root
-  & .\gradlew.bat @buildTasks --no-daemon
-  if ($LASTEXITCODE -ne 0) { throw "gradle jar failed" }
+  Invoke-Gradle $buildTasks
 }
 
 $CoreJar = Get-ChildItem "$env:LOCALAPPDATA\Temp\fugu-build\fugu-core-plugin\libs\FuguCore*.jar" |
   Sort-Object LastWriteTime -Descending | Select-Object -First 1
 if (-not $CoreJar) { throw "FuguCore jar not found" }
+$CoreVersion = ($PlatformManifest.artifacts | Where-Object { $_.id -eq "fugu-core-plugin" }).version
+if ($CoreVersion -and $CoreJar.Name -notmatch [regex]::Escape($CoreVersion)) {
+  throw "FuguCore jar version mismatch: selected $($CoreJar.Name), manifest expects $CoreVersion"
+}
 
 $Plugins = Join-Path $Target "plugins"
-New-Item -ItemType Directory -Force -Path $Plugins | Out-Null
-
-Copy-Item $PaperSrc (Join-Path $Target "paper.jar") -Force
-Copy-Item $CoreJar.FullName (Join-Path $Plugins "FuguCore.jar") -Force
 
 $VaultSrc = Join-Path $Root "distribution\artifacts\VaultUnlocked-2.20.2.jar"
-if (Test-Path $VaultSrc) {
-  Copy-Item $VaultSrc (Join-Path $Plugins "VaultUnlocked-2.20.2.jar") -Force
-  Write-Host "Staged VaultUnlocked-2.20.2.jar"
-} else {
-  Write-Host "WARN: VaultUnlocked not in distribution/artifacts yet — place jar under plugins/ manually"
+if (-not (Test-Path -LiteralPath $VaultSrc)) {
+  throw "Missing pinned $VaultSrc (run distribution/scripts/pin-vault.ps1)"
 }
 
-# S0 preflight: verify Paper/Vault/FuguCore hashes against platform manifest (fail stage on mismatch).
+# S0 preflight runs on a temporary copy, so a failure cannot leave a half-staged target.
 $Preflight = Join-Path $PSScriptRoot "run-preflight-local.ps1"
-if (Test-Path $Preflight) {
-  Write-Host "Running local preflight..."
-  & powershell -ExecutionPolicy Bypass -File $Preflight -Target $Target
-  if ($LASTEXITCODE -ne 0) { throw "preflight failed — aborting stage" }
+if (-not (Test-Path -LiteralPath $Preflight)) { throw "Missing $Preflight" }
+$PreflightDir = Join-Path $env:TEMP ("fugu-stage-preflight-" + [guid]::NewGuid().ToString("N"))
+try {
+  New-Item -ItemType Directory -Force -Path (Join-Path $PreflightDir "plugins") | Out-Null
+  Copy-Item $PaperSrc (Join-Path $PreflightDir "paper.jar") -Force
+  Copy-Item $CoreJar.FullName (Join-Path $PreflightDir "plugins\FuguCore.jar") -Force
+  Copy-Item $VaultSrc (Join-Path $PreflightDir "plugins\VaultUnlocked-2.20.2.jar") -Force
+  $ConfigForPreflight = Join-Path $Target "plugins\FuguCore\config.yml"
+  if (-not (Test-Path -LiteralPath $ConfigForPreflight)) {
+    $ConfigForPreflight = Join-Path $Root "fugu-core-plugin\src\main\resources\config.yml"
+  }
+  Write-Host "Running local preflight (temp target)..."
+  & powershell -ExecutionPolicy Bypass -File $Preflight -Target $PreflightDir -ConfigPath $ConfigForPreflight -ReleaseTarget $Target
+  if ($LASTEXITCODE -ne 0) { throw "preflight failed — aborting stage (target untouched)" }
+} finally {
+  Remove-Item -LiteralPath $PreflightDir -Recurse -Force -ErrorAction SilentlyContinue
 }
+
+New-Item -ItemType Directory -Force -Path $Plugins | Out-Null
+Copy-Item $PaperSrc (Join-Path $Target "paper.jar") -Force
+Copy-Item $CoreJar.FullName (Join-Path $Plugins "FuguCore.jar") -Force
+Copy-Item $VaultSrc (Join-Path $Plugins "VaultUnlocked-2.20.2.jar") -Force
+Write-Host "Staged VaultUnlocked-2.20.2.jar"
 
 # Controller snapshot required for ACTIVE boot (S1).
 & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "controller-set-desired.ps1") `
   -Target $Target -DesiredState ACTIVE
 
-# Refresh plugin config defaults for S0-S3 server finish (scale=2, companion-required=false).
+# Keep production tuning. Only seed a missing config, or overwrite on explicit -ResetCoreConfig.
 $FuguData = Join-Path $Plugins "FuguCore"
 New-Item -ItemType Directory -Force -Path $FuguData | Out-Null
-Copy-Item (Join-Path $Root "fugu-core-plugin\src\main\resources\config.yml") (Join-Path $FuguData "config.yml") -Force
+$CoreConfig = Join-Path $FuguData "config.yml"
+$CoreConfigSrc = Join-Path $Root "fugu-core-plugin\src\main\resources\config.yml"
+if ($ResetCoreConfig -or -not (Test-Path -LiteralPath $CoreConfig)) {
+  Copy-Item $CoreConfigSrc $CoreConfig -Force
+  Write-Host "Seeded FuguCore/config.yml"
+} else {
+  Write-Host "Kept existing FuguCore/config.yml (pass -ResetCoreConfig to overwrite)"
+}
 
 if ($SkipDiscord) {
   Write-Host "SkipDiscord: leaving DiscordSRV / FuguDiscordHub untouched under plugins/"
@@ -126,7 +279,7 @@ if ($SkipDiscord) {
     Copy-Item $DiscordSrc (Join-Path $Plugins "DiscordSRV-Build-1.30.5.jar") -Force
     Write-Host "Staged DiscordSRV-Build-1.30.5.jar (run apply-discordsrv-secrets.ps1 for BotToken)"
   } else {
-    Write-Host "WARN: DiscordSRV not pinned — run distribution/scripts/pin-discordsrv.ps1"
+    throw "DiscordSRV not pinned — run distribution/scripts/pin-discordsrv.ps1"
   }
 
   $HubJar = Get-ChildItem "$env:LOCALAPPDATA\Temp\fugu-build\fugu-discord-hub\libs\FuguDiscordHub*.jar" -ErrorAction SilentlyContinue |
@@ -134,8 +287,7 @@ if ($SkipDiscord) {
   if (-not $HubJar -and -not $SkipBuild) {
     Write-Host "Building FuguDiscordHub..."
     Set-Location $Root
-    & .\gradlew.bat :fugu-discord-hub:jar --no-daemon
-    if ($LASTEXITCODE -ne 0) { throw "discord hub jar failed" }
+    Invoke-Gradle @(":fugu-discord-hub:jar")
     $HubJar = Get-ChildItem "$env:LOCALAPPDATA\Temp\fugu-build\fugu-discord-hub\libs\FuguDiscordHub*.jar" |
       Sort-Object LastWriteTime -Descending | Select-Object -First 1
   }
@@ -143,7 +295,7 @@ if ($SkipDiscord) {
     Copy-Item $HubJar.FullName (Join-Path $Plugins "FuguDiscordHub.jar") -Force
     Write-Host "Staged FuguDiscordHub.jar"
   } else {
-    Write-Host "WARN: FuguDiscordHub jar missing — build :fugu-discord-hub:jar"
+    throw "FuguDiscordHub jar missing — build :fugu-discord-hub:jar"
   }
 
   $PapiSrc = Join-Path $Root "distribution\artifacts\PlaceholderAPI-2.12.3.jar"
@@ -151,7 +303,7 @@ if ($SkipDiscord) {
     Copy-Item $PapiSrc (Join-Path $Plugins "PlaceholderAPI-2.12.3.jar") -Force
     Write-Host "Staged PlaceholderAPI-2.12.3.jar"
   } else {
-    Write-Host "WARN: PlaceholderAPI not pinned — run distribution/scripts/pin-placeholderapi.ps1"
+    throw "PlaceholderAPI not pinned — run distribution/scripts/pin-placeholderapi.ps1"
   }
 
   $TabSrc = Join-Path $Root "distribution\artifacts\TAB.v6.1.0.jar"
@@ -167,8 +319,18 @@ if ($SkipDiscord) {
       Write-Host "Seeded TAB groups.yml with %fugudiscord_presence%"
     }
   } else {
-    Write-Host "WARN: TAB not pinned — run distribution/scripts/pin-tab.ps1"
+    throw "TAB not pinned — run distribution/scripts/pin-tab.ps1"
   }
+}
+
+# Keep DiscordSRV from prefixing Fugu's D-068 body with the MC name again.
+$DiscordFormats = Join-Path $PSScriptRoot "apply-discordsrv-chat-formats.ps1"
+$DiscordMessages = Join-Path $Plugins "DiscordSRV\messages.yml"
+if ((Test-Path -LiteralPath $DiscordFormats) -and (Test-Path -LiteralPath $DiscordMessages)) {
+  $fmtArgs = @{ Target = $Target }
+  if (Test-ProductionPath $Target) { $fmtArgs.AllowProduction = $true }
+  & powershell -NoProfile -ExecutionPolicy Bypass -File $DiscordFormats @fmtArgs
+  if ($LASTEXITCODE -ne 0) { throw "DiscordSRV chat format patch failed" }
 }
 
 # I-063: LevelledMobs (independent of Discord stack)
@@ -184,14 +346,22 @@ if (Test-Path $LmSrc) {
     Copy-Item $LmSeed $LmSeedOut -Force
     Write-Host "Seeded LevelledMobs/rules-fugu-day.yml"
   }
-  if ($ApplyLevelledMobsRules -or -not ($Target -like "*コピー*")) {
+  if ($ApplyLevelledMobsRules -or -not (Test-ProductionPath $Target)) {
     $LmMerge = Join-Path $Root "distribution\scripts\merge-levelledmobs-rules.ps1"
-    & $LmMerge -OutFile (Join-Path $LmData "rules.yml") -Jar $LmSrc -Overlay $LmSeed
+    $lmArgs = @{
+      OutFile = (Join-Path $LmData "rules.yml")
+      Jar = $LmSrc
+      Overlay = $LmSeed
+    }
+    if ($ApplyLevelledMobsRules -and (Test-ProductionPath $Target)) {
+      $lmArgs.AllowProduction = $true
+    }
+    & $LmMerge @lmArgs
   } else {
     Write-Host "LevelledMobs rules.yml left unchanged on production (pass -ApplyLevelledMobsRules after the day check)"
   }
 } else {
-  Write-Host "WARN: LevelledMobs not pinned — run distribution/scripts/pin-levelledmobs.ps1"
+  throw "LevelledMobs not pinned — run distribution/scripts/pin-levelledmobs.ps1"
 }
 
 # I-063: crazy mobs + HP nametag + pack spawn (do not clobber existing config.yml)
@@ -201,7 +371,7 @@ if ($MobJar) {
   Copy-Item $MobJar.FullName (Join-Path $Plugins "FuguMobBridge.jar") -Force
   Write-Host "Staged FuguMobBridge.jar"
 } else {
-  Write-Host "WARN: FuguMobBridge jar missing — build :fugu-mob-bridge:jar"
+  throw "FuguMobBridge jar missing — build :fugu-mob-bridge:jar (refusing to stage an old jar)"
 }
 
 # Companion Fabric client (host copies from here into the Fabric mods folder)
@@ -214,14 +384,7 @@ if ($CompJar) {
   Copy-Item $CompJar.FullName (Join-Path $ClientMods "FuguCompanion.jar") -Force
   Write-Host "Staged client-mods/FuguCompanion.jar"
 } else {
-  Write-Host "WARN: FuguCompanion jar missing — build :fugu-companion-fabric:remapJar"
-}
-
-# Spike-only plugin must NOT ship to production home (unless S5-1 explicitly stages it).
-$Spike = Join-Path $Plugins "FuguSpikeHandshake.jar"
-if (Test-Path $Spike) {
-  Remove-Item $Spike -Force
-  Write-Host "Removed spike plugin from production plugins/"
+  throw "FuguCompanion jar missing — build :fugu-companion-fabric:jar (refusing to stage an old jar)"
 }
 
 # Vault permission provider. Part of the baseline stack: Jobs Reborn requires one, and TAB's
@@ -231,7 +394,7 @@ if (Test-Path $LuckPermsSrc) {
   Copy-Item $LuckPermsSrc (Join-Path $Plugins "LuckPerms-Bukkit-5.5.65.jar") -Force
   Write-Host "Staged LuckPerms-Bukkit-5.5.65.jar"
 } else {
-  Write-Host "WARN: LuckPerms not pinned — run distribution/scripts/pin-luckperms.ps1"
+  throw "LuckPerms not pinned — run distribution/scripts/pin-luckperms.ps1"
 }
 
 if ($StageS5) {
@@ -245,7 +408,7 @@ if ($StageS5) {
       Copy-Item $srcPath (Join-Path $Plugins $pair.dst) -Force
       Write-Host "Staged $($pair.dst)"
     } else {
-      Write-Host "WARN: missing $($pair.src) — run pin-cmilib / pin-jobs / pin-axminions"
+      throw "Missing $($pair.src) — run pin-cmilib / pin-jobs / pin-axminions"
     }
   }
   $JobsBridge = Get-ChildItem "$env:LOCALAPPDATA\Temp\fugu-build\fugu-jobs-bridge\libs\FuguJobsBridge*.jar" -ErrorAction SilentlyContinue |
@@ -254,7 +417,7 @@ if ($StageS5) {
     Copy-Item $JobsBridge.FullName (Join-Path $Plugins "FuguJobsBridge.jar") -Force
     Write-Host "Staged FuguJobsBridge.jar"
   } else {
-    Write-Host "WARN: FuguJobsBridge jar missing — build :fugu-jobs-bridge:jar"
+    throw "FuguJobsBridge jar missing — build :fugu-jobs-bridge:jar"
   }
 
   # S5-4: seed AxMinions type configs. AxMinions re-extracts seller.yml from its jar on boot,
@@ -280,27 +443,11 @@ if ($StageS5) {
     Copy-Item $AxConfigSeed $AxConfigOut -Force
     Write-Host "Seeded AxMinions config.yml (place-permissions=true)"
   }
-
-  # S5-1 tracer is superseded by FuguJobsBridge.
-  $SpikeJobsPath = Join-Path $Plugins "FuguSpikeJobs.jar"
-  if (Test-Path $SpikeJobsPath) {
-    try {
-      Remove-Item $SpikeJobsPath -Force -ErrorAction Stop
-      Write-Host "Removed FuguSpikeJobs.jar (replaced by FuguJobsBridge)"
-    } catch {
-      Write-Host "WARN: could not remove FuguSpikeJobs.jar (server running?) — delete after /stop"
-    }
-  }
 } else {
   $JobsBridgePath = Join-Path $Plugins "FuguJobsBridge.jar"
   if (Test-Path $JobsBridgePath) {
     Remove-Item $JobsBridgePath -Force
     Write-Host "Removed FuguJobsBridge.jar (StageS5 not set)"
-  }
-  $SpikeJobsPath = Join-Path $Plugins "FuguSpikeJobs.jar"
-  if (Test-Path $SpikeJobsPath) {
-    Remove-Item $SpikeJobsPath -Force
-    Write-Host "Removed FuguSpikeJobs.jar (StageS5 not set)"
   }
 }
 
@@ -310,14 +457,14 @@ if ($StageS6) {
     Copy-Item $QsSrc (Join-Path $Plugins "QuickShop-Hikari-6.2.0.11.jar") -Force
     Write-Host "Staged QuickShop-Hikari-6.2.0.11.jar"
   } else {
-    Write-Host "WARN: missing QuickShop-Hikari — run distribution/scripts/pin-quickshop.ps1"
+    throw "missing QuickShop-Hikari — run distribution/scripts/pin-quickshop.ps1"
   }
   $PeSrc = Join-Path $Root "distribution\artifacts\packetevents-spigot-2.13.0.jar"
   if (Test-Path $PeSrc) {
     Copy-Item $PeSrc (Join-Path $Plugins "packetevents-spigot-2.13.0.jar") -Force
     Write-Host "Staged packetevents-spigot-2.13.0.jar"
   } else {
-    Write-Host "WARN: missing packetevents — run distribution/scripts/pin-packetevents.ps1"
+    throw "missing packetevents — run distribution/scripts/pin-packetevents.ps1"
   }
   $QsInteractSeed = Join-Path $Root "distribution\configs\quickshop\interaction.yml"
   $QsInteractOut = Join-Path $Plugins "QuickShop-Hikari\interaction.yml"
@@ -334,16 +481,8 @@ if ($StageS6) {
       Write-Host "Set QuickShop display-protocol=packetevents"
     }
   }
-  $SpikeQs = Get-ChildItem "$env:LOCALAPPDATA\Temp\fugu-build\fugu-spike-quickshop\libs\FuguSpikeQuickShop*.jar" -ErrorAction SilentlyContinue |
-    Sort-Object LastWriteTime -Descending | Select-Object -First 1
-  if ($SpikeQs) {
-    Copy-Item $SpikeQs.FullName (Join-Path $Plugins "FuguSpikeQuickShop.jar") -Force
-    Write-Host "Staged FuguSpikeQuickShop.jar"
-  } else {
-    Write-Host "WARN: FuguSpikeQuickShop jar missing — build :fugu-spike-quickshop:jar"
-  }
 } else {
-  foreach ($name in @("QuickShop-Hikari-6.2.0.11.jar", "FuguSpikeQuickShop.jar", "packetevents-spigot-2.13.0.jar")) {
+  foreach ($name in @("QuickShop-Hikari-6.2.0.11.jar", "packetevents-spigot-2.13.0.jar")) {
     $p = Join-Path $Plugins $name
     if (Test-Path $p) {
       Remove-Item $p -Force
@@ -359,7 +498,7 @@ if ($StageS6F) {
     Copy-Item $SignShop.FullName (Join-Path $Plugins "FuguSignShop.jar") -Force
     Write-Host "Staged FuguSignShop.jar"
   } else {
-    Write-Host "WARN: FuguSignShop jar missing — build :fugu-sign-shop:jar"
+    throw "FuguSignShop jar missing — build :fugu-sign-shop:jar"
   }
 } else {
   $SignShopPath = Join-Path $Plugins "FuguSignShop.jar"
@@ -386,7 +525,8 @@ if ($StageNext) {
     @{ Module = "fugu-crafting"; Name = "FuguCrafting.jar"; Pattern = "FuguCrafting*.jar" },
     @{ Module = "fugu-soundboard"; Name = "FuguSoundboard.jar"; Pattern = "FuguSoundboard*.jar" },
     @{ Module = "fugu-minion-bridge"; Name = "FuguMinionBridge.jar"; Pattern = "FuguMinionBridge*.jar" },
-    @{ Module = "fugu-market"; Name = "FuguMarket.jar"; Pattern = "FuguMarket*.jar" }
+    @{ Module = "fugu-market"; Name = "FuguMarket.jar"; Pattern = "FuguMarket*.jar" },
+    @{ Module = "fugu-combat"; Name = "FuguCombat.jar"; Pattern = "FuguCombat*.jar" }
   )
   foreach ($entry in $nextJars) {
     $jar = Get-ChildItem "$env:LOCALAPPDATA\Temp\fugu-build\$($entry.Module)\libs\$($entry.Pattern)" -ErrorAction SilentlyContinue |
@@ -395,7 +535,7 @@ if ($StageNext) {
       Copy-Item $jar.FullName (Join-Path $Plugins $entry.Name) -Force
       Write-Host ("Staged " + $entry.Name)
     } else {
-      Write-Host ("WARN: " + $entry.Name + " missing — build :" + $entry.Module + ":jar")
+      throw ("Missing " + $entry.Name + " — build :" + $entry.Module + ":jar")
     }
   }
   $AuctionCfg = Join-Path $Plugins "FuguAuction\config.yml"
@@ -403,24 +543,6 @@ if ($StageNext) {
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $AuctionCfg) | Out-Null
     Copy-Item (Join-Path $Root "fugu-auction\src\main\resources\config.yml") $AuctionCfg
     Write-Host "Seeded FuguAuction/config.yml"
-  }
-  $MmMobsSrc = Join-Path $Root "distribution\configs\mythicmobs\Mobs\FuguHunt.yml"
-  $MmSkillsSrc = Join-Path $Root "distribution\configs\mythicmobs\Skills\FuguHunt.yml"
-  if (Test-Path $MmMobsSrc) {
-    $MmMobs = Join-Path $Plugins "MythicMobs\Mobs"
-    $MmSkills = Join-Path $Plugins "MythicMobs\Skills"
-    New-Item -ItemType Directory -Force -Path $MmMobs | Out-Null
-    New-Item -ItemType Directory -Force -Path $MmSkills | Out-Null
-    Copy-Item $MmMobsSrc (Join-Path $MmMobs "FuguHunt.yml") -Force
-    if (Test-Path $MmSkillsSrc) {
-      Copy-Item $MmSkillsSrc (Join-Path $MmSkills "FuguHunt.yml") -Force
-    }
-    Write-Host "Seeded MythicMobs FuguHunt pack"
-  }
-  $MmJar = Join-Path $Root "distribution\artifacts\MythicMobs-5.13.0.jar"
-  if (Test-Path $MmJar) {
-    Copy-Item $MmJar (Join-Path $Plugins "MythicMobs-5.13.0.jar") -Force
-    Write-Host "Staged MythicMobs-5.13.0.jar"
   }
   & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "build-gacha-resourcepack.ps1")
   $RpDir = Join-Path $Target "resourcepacks"
@@ -434,7 +556,7 @@ if ($StageNext) {
   }
 
   $ProdPackUrlFile = Join-Path $Root "distribution\configs\FuguGacha\prod-public-base-url.txt"
-  if ($Target -like "*コピー*" -and (Test-Path $ProdPackUrlFile)) {
+  if ((Test-ProductionPath $Target) -and (Test-Path $ProdPackUrlFile)) {
     $ProdPackUrl = (Get-Content $ProdPackUrlFile -Raw).Trim()
     if ($ProdPackUrl) {
       $GachaConfig = Join-Path $Plugins "FuguGacha\config.yml"
@@ -458,7 +580,7 @@ if ($StageNext) {
     }
   }
 } else {
-  foreach ($name in @("FuguPlayerUx.jar", "FuguGacha.jar", "FuguEnchantBridge.jar", "FuguRpg.jar", "FuguVillagerBridge.jar", "FuguServerShop.jar", "FuguBags.jar", "FuguCommandHub.jar", "FuguTrade.jar", "FuguAuction.jar", "FuguHoldings.jar", "FuguPotions.jar", "FuguCrafting.jar", "FuguSoundboard.jar", "FuguMinionBridge.jar", "FuguMarket.jar")) {
+  foreach ($name in @("FuguPlayerUx.jar", "FuguGacha.jar", "FuguEnchantBridge.jar", "FuguRpg.jar", "FuguVillagerBridge.jar", "FuguServerShop.jar", "FuguBags.jar", "FuguCommandHub.jar", "FuguTrade.jar", "FuguAuction.jar", "FuguHoldings.jar", "FuguPotions.jar", "FuguCrafting.jar", "FuguSoundboard.jar", "FuguMinionBridge.jar", "FuguMarket.jar", "FuguCombat.jar")) {
     $p = Join-Path $Plugins $name
     if (Test-Path $p) {
       Remove-Item $p -Force
@@ -474,17 +596,19 @@ if ($StageS9) {
     Copy-Item $MediaBridge.FullName (Join-Path $Plugins "FuguMediaBridge.jar") -Force
     Write-Host "Staged FuguMediaBridge.jar"
   } else {
-    Write-Host "WARN: FuguMediaBridge jar missing — build :fugu-media-bridge:jar"
+    throw "FuguMediaBridge jar missing — build :fugu-media-bridge:jar"
   }
   $MediaGw = Get-ChildItem "$env:LOCALAPPDATA\Temp\fugu-build\fugu-media-gateway\libs\FuguMediaGateway*.jar" -ErrorAction SilentlyContinue |
     Sort-Object LastWriteTime -Descending | Select-Object -First 1
   $GwDir = Join-Path $Target "media-gateway"
   New-Item -ItemType Directory -Force -Path $GwDir | Out-Null
+  New-Item -ItemType Directory -Force -Path (Join-Path $GwDir "packs") | Out-Null
   if ($MediaGw) {
     Copy-Item $MediaGw.FullName (Join-Path $GwDir "FuguMediaGateway.jar") -Force
     $startGw = @"
 @echo off
 setlocal
+cd /d "%~dp0"
 set JAVA_HOME=C:\fugu-work\tools\jdk-25
 set PATH=%JAVA_HOME%\bin;%PATH%
 set "SECRET_FILE=%~dp0media-gateway.secret"
@@ -493,7 +617,7 @@ if not exist "%SECRET_FILE%" (
   exit /b 1
 )
 rem Webhook URL stays in discord-webhook.url. This bat does not print the secret.
-java -jar "%~dp0FuguMediaGateway.jar" --port 8787 --production --secret-file "%SECRET_FILE%" --deployment-id "deploy-s3-paper-26.2-87" --asset-ttl-seconds 3600 --discord-webhook-file "%~dp0discord-webhook.url"
+java -Dsun.net.httpserver.maxReqTime=15 -Dsun.net.httpserver.maxRspTime=30 -jar "%~dp0FuguMediaGateway.jar" --port 8787 --production --secret-file "%SECRET_FILE%" --deployment-id "deploy-s3-paper-26.2-87" --asset-ttl-seconds 3600 --max-total-bytes 268435456 --max-subject-bytes 33554432 --pack-root "%~dp0packs" --discord-webhook-file "%~dp0discord-webhook.url"
 "@
     Set-Content -Path (Join-Path $GwDir "start-gateway.bat") -Value $startGw -Encoding ascii
     $example = Join-Path $GwDir "discord-webhook.url.example"
@@ -509,7 +633,7 @@ java -jar "%~dp0FuguMediaGateway.jar" --port 8787 --production --secret-file "%S
     }
     Write-Host "Staged media-gateway/FuguMediaGateway.jar + start-gateway.bat"
   } else {
-    Write-Host "WARN: FuguMediaGateway jar missing — build :fugu-media-gateway:jar"
+    throw "FuguMediaGateway jar missing — build :fugu-media-gateway:jar"
   }
 } else {
   $MediaBridgePath = Join-Path $Plugins "FuguMediaBridge.jar"
@@ -526,7 +650,7 @@ if ($StageS10) {
     Copy-Item $PropBridge.FullName (Join-Path $Plugins "FuguProposalBridge.jar") -Force
     Write-Host "Staged FuguProposalBridge.jar"
   } else {
-    Write-Host "WARN: FuguProposalBridge jar missing — build :fugu-proposal-bridge:jar"
+    throw "FuguProposalBridge jar missing — build :fugu-proposal-bridge:jar"
   }
   $WorkerJar = Get-ChildItem "$env:LOCALAPPDATA\Temp\fugu-build\fugu-economy-proposal-worker\libs\FuguEconomyProposalWorker*.jar" -ErrorAction SilentlyContinue |
     Sort-Object LastWriteTime -Descending | Select-Object -First 1
@@ -536,19 +660,33 @@ if ($StageS10) {
     Copy-Item $WorkerJar.FullName (Join-Path $AiDir "FuguEconomyProposalWorker.jar") -Force
     $startW = @"
 @echo off
+setlocal
+cd /d "%~dp0"
 set JAVA_HOME=C:\fugu-work\tools\jdk-25
 set PATH=%JAVA_HOME%\bin;%PATH%
+set "SECRET_FILE=%~dp0proposal-secret.txt"
+if not exist "%SECRET_FILE%" (
+  echo proposal-secret.txt is missing next to this script. Put the bridge shared-secret in it. Do not commit it.
+  exit /b 1
+)
 rem Optional: place typesafe-api-key.txt next to this bat (never commit). Or set TYPESAFE_API_KEY.
-java -jar "%~dp0FuguEconomyProposalWorker.jar" --port 8788 --secret "dev-only-change-me" --deployment-id "deploy-s3-paper-26.2-87" --jev-key-file "%~dp0typesafe-api-key.txt"
+java -jar "%~dp0FuguEconomyProposalWorker.jar" --port 8788 --secret-file "%SECRET_FILE%" --deployment-id "deploy-s3-paper-26.2-87" --jev-key-file "%~dp0typesafe-api-key.txt"
 "@
     Set-Content -Path (Join-Path $AiDir "start-worker.bat") -Value $startW -Encoding ascii
     $gitignoreKey = Join-Path $AiDir "typesafe-api-key.txt.example"
     if (-not (Test-Path $gitignoreKey)) {
       Set-Content -Path $gitignoreKey -Value "PASTE_TYPESAFE_API_KEY_HERE" -Encoding ascii
     }
+    $secretExample = Join-Path $AiDir "proposal-secret.txt.example"
+    if (-not (Test-Path $secretExample)) {
+      Set-Content -Path $secretExample -Value "CHANGE_ME_TO_THE_BRIDGE_SHARED_SECRET" -Encoding ascii
+    }
+    if (-not (Test-Path (Join-Path $AiDir "proposal-secret.txt"))) {
+      Write-Host "WARN: ai-worker/proposal-secret.txt is missing. start-worker.bat exits until you copy the bridge shared-secret there. Do not commit it."
+    }
     Write-Host "Staged ai-worker/FuguEconomyProposalWorker.jar + start-worker.bat"
   } else {
-    Write-Host "WARN: FuguEconomyProposalWorker jar missing"
+    throw "FuguEconomyProposalWorker jar missing — build :fugu-economy-proposal-worker:jar"
   }
 } else {
   $pb = Join-Path $Plugins "FuguProposalBridge.jar"
@@ -636,9 +774,15 @@ Ops (S0-S3):
   /fugu status|balance|reward [key]|mailbox|claim [nosave]
 
 Progress: $Root\docs\STATUS.md
-Do NOT put disposable spike jars (FuguSpikeHandshake) here.
+Do NOT put disposable spike jars here.
 Spike/evidence stays under monorepo distribution\spikes\
 "@ | Set-Content -Path $readme -Encoding utf8
+
+$PreflightEvidence = Join-Path $Root "distribution\spikes\evidence\s0-preflight\preflight-local.json"
+if (Test-Path -LiteralPath $PreflightEvidence) {
+  Copy-Item -LiteralPath $PreflightEvidence -Destination (Join-Path $Target "fugu-preflight.json") -Force
+  Write-Host "Copied preflight evidence -> fugu-preflight.json"
+}
 
 # Manifest for this stage
 $manifest = Join-Path $Target "fugu-stage.json"
@@ -648,13 +792,41 @@ $vaultHash = if (Test-Path (Join-Path $Plugins "VaultUnlocked-2.20.2.jar")) {
   (Get-FileHash (Join-Path $Plugins "VaultUnlocked-2.20.2.jar") -Algorithm SHA256).Hash.ToLower()
 } else { $null }
 
+$stagedArtifacts = @()
+$paperItem = Get-Item -LiteralPath (Join-Path $Target "paper.jar")
+$stagedArtifacts += [pscustomobject]@{
+  path = "paper.jar"
+  sha256 = $paperHash
+  bytes = $paperItem.Length
+}
+foreach ($jar in (Get-ChildItem -LiteralPath $Plugins -Filter "*.jar" -File | Sort-Object Name)) {
+  $stagedArtifacts += [pscustomobject]@{
+    path = ("plugins/" + $jar.Name)
+    sha256 = (Get-FileHash -LiteralPath $jar.FullName -Algorithm SHA256).Hash.ToLower()
+    bytes = $jar.Length
+  }
+}
+foreach ($extra in @("client-mods\FuguCompanion.jar", "media-gateway\FuguMediaGateway.jar", "ai-worker\FuguEconomyProposalWorker.jar")) {
+  $extraPath = Join-Path $Target $extra
+  if (Test-Path -LiteralPath $extraPath) {
+    $item = Get-Item -LiteralPath $extraPath
+    $stagedArtifacts += [pscustomobject]@{
+      path = $extra.Replace("\", "/")
+      sha256 = (Get-FileHash -LiteralPath $extraPath -Algorithm SHA256).Hash.ToLower()
+      bytes = $item.Length
+    }
+  }
+}
+
 @{
   stagedAt = (Get-Date).ToString("o")
   monorepo = $Root
+  target = $Target
   paper = @{ version = "26.2-87"; sha256 = $paperHash }
   fuguCore = @{ file = $CoreJar.Name; sha256 = $coreHash }
   vaultUnlocked = if ($vaultHash) { @{ version = "2.20.2"; sha256 = $vaultHash } } else { $null }
-} | ConvertTo-Json -Depth 5 | Set-Content -Path $manifest -Encoding utf8
+  artifacts = $stagedArtifacts
+} | ConvertTo-Json -Depth 6 | Set-Content -Path $manifest -Encoding utf8
 
 Write-Host "Staged production runtime -> $Target"
 Get-ChildItem $Target | Format-Table Name,Length

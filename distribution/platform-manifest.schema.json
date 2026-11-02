@@ -7,6 +7,7 @@
   "required": [
     "deploymentId",
     "clientContractId",
+    "productionPolicies",
     "artifacts",
     "apiVersions",
     "sqliteProfile"
@@ -25,6 +26,14 @@
       "type": "string",
       "minLength": 1,
       "description": "Handshake-accepted client protocol/pack contract. Independent of deploymentId."
+    },
+    "productionPolicies": {
+      "type": "object",
+      "required": ["approval_policy_id"],
+      "properties": {
+        "approval_policy_id": { "type": "string", "minLength": 1 },
+        "notes": { "type": "string" }
+      }
     },
     "artifacts": {
       "type": "array",

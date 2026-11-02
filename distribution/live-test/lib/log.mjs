@@ -4,6 +4,10 @@ const ERROR_RE = /\bERROR\b|\bSEVERE\b|Exception/;
 const STACK_RE = /^\s*at\s|^\s*\.\.\.\s|^\t?at\s|^\s*Caused by:|^\s*Suppressed:/;
 const FUGU_VIA_RE = /ViaVersion|ViaBackwards|\bFugu[A-Za-z]|dev\.fugu|\[Fugu/;
 const NOTABLE_RE = /BetterModel|bettermodel|PacketEvents|packetevents/i;
+// Verify always runs FuguProposalBridge with the development secret. The
+// plugin logs this as ERROR on purpose, but it is not a test failure.
+const EXPECTED_VERIFY_RE =
+  /\[FuguProposalBridge\] FuguProposalBridge is using the DEVELOPMENT shared secret/;
 
 export function openLog(file, startOffset) {
   let offset = Number(startOffset);
@@ -48,8 +52,9 @@ export function openLog(file, startOffset) {
         i += 1;
       }
       const joined = block.join("\n");
+      const expected = EXPECTED_VERIFY_RE.test(joined);
       blocks.push({
-        fuguOrVia: block.some((line) => FUGU_VIA_RE.test(line)),
+        fuguOrVia: !expected && block.some((line) => FUGU_VIA_RE.test(line)),
         notable: NOTABLE_RE.test(joined),
         text: joined.slice(0, 1500),
       });

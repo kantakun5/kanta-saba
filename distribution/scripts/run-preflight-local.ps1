@@ -1,7 +1,13 @@
-# Run PreflightVerifier against platform-s0-s3.json + local staged jars.
+# Run PreflightVerifier against the real platform manifest + staged jars.
+# The verifier is a Java entry point (dev.fugu.preflight.PreflightMain), not a PowerShell hash check.
 param(
   [string]$Target = "C:\Users\12100f\Desktop\26.2",
-  [string]$EvidenceDir = ""
+  [string]$EvidenceDir = "",
+  [string]$Manifest = "",
+  [string]$ConfigPath = "",
+  [string]$ExpectDeploymentId = "",
+  [string]$ExpectClientContractId = "",
+  [string]$ReleaseTarget = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -11,58 +17,58 @@ if (-not $EvidenceDir) {
 }
 New-Item -ItemType Directory -Force -Path $EvidenceDir | Out-Null
 
+if (-not $Manifest) {
+  $Manifest = Join-Path $Root "distribution\manifests\platform-s0-s3.json"
+}
+if (-not (Test-Path -LiteralPath $Manifest)) { throw "Missing manifest $Manifest" }
+if (-not (Test-Path -LiteralPath $Target)) { throw "Missing target $Target" }
+
 $env:JAVA_HOME = "C:\fugu-work\tools\jdk-25"
 if (-not (Test-Path "$env:JAVA_HOME\bin\java.exe")) {
   $env:JAVA_HOME = Join-Path $Root "tools\jdk-25"
 }
+if (-not (Test-Path "$env:JAVA_HOME\bin\java.exe")) { throw "Missing JDK 25" }
 $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
 $env:GRADLE_USER_HOME = "C:\gradle-home-fugu"
 
+# Runtime identity comes from the staged Core config (or the source default when staging a fresh home).
+$configCandidates = @()
+if ($ConfigPath) { $configCandidates += $ConfigPath }
+$configCandidates += (Join-Path $Target "plugins\FuguCore\config.yml")
+$configCandidates += (Join-Path $Root "fugu-core-plugin\src\main\resources\config.yml")
+$configFile = $configCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+if (-not $configFile) { throw "No FuguCore config.yml found for runtime identity" }
+$configText = Get-Content -LiteralPath $configFile -Raw -Encoding UTF8
+if (-not $ExpectDeploymentId) {
+  if ($configText -match '(?m)^\s*deployment-id:\s*([^\r\n#]+)') {
+    $ExpectDeploymentId = $Matches[1].Trim().Trim('"').Trim("'")
+  }
+}
+if (-not $ExpectClientContractId) {
+  if ($configText -match '(?m)^\s*client-contract-id:\s*([^\r\n#]+)') {
+    $ExpectClientContractId = $Matches[1].Trim().Trim('"').Trim("'")
+  }
+}
+if (-not $ExpectDeploymentId) { throw "deployment-id is missing from $configFile" }
+if (-not $ExpectClientContractId) { throw "client-contract-id is missing from $configFile" }
+
 Set-Location $Root
-& .\gradlew.bat :fugu-preflight:jar --no-daemon
-if ($LASTEXITCODE -ne 0) { throw "preflight jar failed" }
+& .\gradlew.bat :fugu-preflight:test :fugu-preflight:installDist --no-daemon
+if ($LASTEXITCODE -ne 0) { throw "preflight build/test failed" }
 
-# Use a small Java main via gradle test or classpath invoke.
-# Prefer dedicated runner class if present; else hash-check in PowerShell + call ArtifactHashVerifier via junit.
+$runner = Join-Path $env:LOCALAPPDATA "Temp\fugu-build\fugu-preflight\install\fugu-preflight\bin\fugu-preflight.bat"
+if (-not (Test-Path -LiteralPath $runner)) { throw "preflight runner missing: $runner" }
 
-$paper = Join-Path $Target "paper.jar"
-$vault = Join-Path $Target "plugins\VaultUnlocked-2.20.2.jar"
-$core = Join-Path $Target "plugins\FuguCore.jar"
-$manifest = Join-Path $Root "distribution\manifests\platform-s0-s3.json"
-
-foreach ($p in @($paper, $vault, $core, $manifest)) {
-  if (-not (Test-Path $p)) { throw "Missing $p" }
-}
-
-$checks = @()
-function Add-Check($id, $ok, $detail) {
-  $script:checks += [pscustomobject]@{ id = $id; ok = [bool]$ok; detail = $detail }
-  if ($ok) { Write-Host "PASS $id" } else { Write-Host "FAIL $id — $detail" }
-}
-
-$paperHash = (Get-FileHash $paper -Algorithm SHA256).Hash.ToLower()
-$vaultHash = (Get-FileHash $vault -Algorithm SHA256).Hash.ToLower()
-$coreHash = (Get-FileHash $core -Algorithm SHA256).Hash.ToLower()
-$manifestObj = Get-Content $manifest -Raw | ConvertFrom-Json
-
-$expectedPaper = ($manifestObj.artifacts | Where-Object { $_.id -eq "paper-server" }).sha256
-$expectedVault = ($manifestObj.artifacts | Where-Object { $_.id -eq "vault-unlocked" }).sha256
-Add-Check "paper-sha" ($paperHash -eq $expectedPaper) "got=$paperHash expected=$expectedPaper"
-Add-Check "vault-sha" ($vaultHash -eq $expectedVault) "got=$vaultHash expected=$expectedVault"
-Add-Check "core-present" ($coreHash.Length -eq 64) "sha=$coreHash"
-
-& .\gradlew.bat :fugu-preflight:test --tests dev.fugu.preflight.PreflightVerifierTest --no-daemon
-Add-Check "preflight-unit" ($LASTEXITCODE -eq 0) "PreflightVerifierTest"
-
-$payload = [ordered]@{
-  capturedAt = (Get-Date).ToString("o")
-  paperSha256 = $paperHash
-  vaultSha256 = $vaultHash
-  fuguCoreSha256 = $coreHash
-  checks = $checks
-  passed = -not ($checks | Where-Object { -not $_.ok })
-}
 $out = Join-Path $EvidenceDir "preflight-local.json"
-($payload | ConvertTo-Json -Depth 6) | Set-Content -Path $out -Encoding utf8
-Write-Host "Wrote $out"
-if (-not $payload.passed) { exit 1 }
+$runnerArgs = @(
+  "--manifest", $Manifest,
+  "--target", $Target,
+  "--evidence", $out,
+  "--expect-deployment-id", $ExpectDeploymentId,
+  "--expect-client-contract-id", $ExpectClientContractId
+)
+if ($ReleaseTarget) { $runnerArgs += @("--release-target", $ReleaseTarget) }
+& $runner @runnerArgs
+$code = $LASTEXITCODE
+Write-Host "Wrote $out (config=$configFile)"
+if ($code -ne 0) { exit 1 }

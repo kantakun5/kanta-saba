@@ -34,10 +34,6 @@ include(
     "fugu-rewards-bridge",
     "fugu-discord-hub",
     "fugu-test-harness",
-    "fugu-spike-handshake",
-    "fugu-spike-jobs",
-    "fugu-spike-quickshop",
-    "fugu-spike-auction",
     "fugu-jobs-bridge",
     "fugu-sign-shop",
     "fugu-player-ux",
@@ -62,4 +58,5 @@ include(
     "fugu-soundboard",
     "fugu-minion-bridge",
     "fugu-market",
+    "fugu-combat",
 )

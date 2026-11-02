@@ -1,6 +1,6 @@
 # Fugu 実装ステータス（正本）
 
-更新: 2026-10-18  
+更新: 2026-11-01  
 対象ランタイム: 本番 `C:\Users\12100f\Desktop\26.2 - コピー` / 検証 `C:\Users\12100f\Desktop\26.2`（Paper 26.2-87）
 
 このファイルが **「いま何が終わっていて、次は何か」** の唯一の正本。  
@@ -23,16 +23,55 @@ S5〜S10 ゲートは [progress/S5-S10-IMPLEMENTATION.md](progress/S5-S10-IMPLEM
 | **S9** | Media Gateway | **S9-0〜S9-3 + I-005 LIVE PASS** → [ops/S9-MEDIA-SMOKE.md](ops/S9-MEDIA-SMOKE.md) |
 | **S10** | AI workers（proposal-only） | **S10-0〜S10-3 LIVE PASS**。経済モデルは 2026-10-10 から Jev → [ops/S10-AI-SMOKE.md](ops/S10-AI-SMOKE.md) |
 | **村人** | Oracle 購読 + ぶつぶつ（D-049） | **LIVE PASS（2026-08-09）** → [ops/VILLAGER-SMOKE.md](ops/VILLAGER-SMOKE.md) |
-| **8/10 以降の積み上げ** | `/menu`・職スキル・チケ・Enchant・イカれモブ・`/shop`・バッグ・ハント・スロット | **コードはある。** バッグとハントは本番可（`min-players=1`）。詳細は下の「積み上げ」節 |
+| **8/10 以降の積み上げ** | `/menu`・職スキル・チケ・Enchant・イカれモブ・`/shop`・バッグ・ハント・スロット | **コードはある。** バッグとハントは本番可（ハントはB-110で参加者ゲート、検証1/本番4）。詳細は下の「積み上げ」節 |
 
-## いまここ（2026-10-18）
+## いまここ（2026-11-02）
 
 S0〜S10 の縦スライスは閉じた。フル D-022 は後回しのまま。8/10 以降は体験を先に積んだ。  
-地図: [progress/ROUTE-VS-NOW.md](progress/ROUTE-VS-NOW.md)。
+地図: [progress/ROUTE-VS-NOW.md](progress/ROUTE-VS-NOW.md)。  
+コンテキスト圧縮後の引き継ぎは、まず [NEXT-CONTEXT.md](NEXT-CONTEXT.md) を読む。
+
+2026-11-02 B-110b **CLOSED**: 村人・看板店の取引整合性。`SettlementGuard` で reserve→capture→deliver を強制し、村人はバーター材料をcapture前に予約して結果はcapture後に付与、看板店は hold→reserve→capture→deliver→tax に変更。capture失敗時は材料返却＋hold release。`shops.yml` は tmp→`.bak`→atomic move、load失敗は `.bak`→read-only、破損本体は退避。単体テストPASS、`tax` と `villager-integrity` が各2回連続PASS（看板店 buyer -100.00 / owner +98.00 / treasury +1.00 / sink +1.00、村人 ダイヤ −375.00、バーター 石炭64個＋−247.00）。検証へ最終jarをステージし、PID 21780で11店舗ロードを確認。本番未変更。コミット済み（2895ee9）。詳細は [B-110b](batches/B-110b-TRADE-INTEGRITY.md)。深さは [B-110c](batches/B-110c-FIXED-TRADERS.md) / [B-110d](batches/B-110c-SHOP-DEPTH.md)。
+
+2026-11-02 B-110c **実装・検証済み（B-110c-1/B-110c-2、目視待ち）**: 固有トレーダー8人（武器屋ガルド / 防具屋ベルカ / 食料品マロン / 薬屋リラ / 鉱石商ドルガ / 魔術師セラ / 建築士トビ / 闇市ザン）。`/fuguvillager spawn <id>` でコマンド設置、`traders.yml` で固定ラインナップ・価格倍率・在庫を定義。トレーダーは無敵・AIなし・永続で、ダメージ/リード/名札/繁殖/転職を拒否。在庫は02:00 JST区切り＋`/fuguvillager restock`。`trader-smoke` が2回連続PASS（食料品パン8個26.40・uses 1/16→0、薬屋ポーション1,500.00・uses 1/8）。Sonnet 5.5で8人分の仮テクスチャ＋bbmodelを作成し、BetterModelへ接続。`trader-all` で8人全員のモデル適用を確認（`20261102-112410-trader-all.json`）。本番未変更。コミット済み（2895ee9）。ユーザーの実クライアント目視待ち。詳細は [B-110c](batches/B-110c-FIXED-TRADERS.md)。
+
+2026-11-02 B-122 **CLOSED**: トレーダー進行（評価・納品・デイリー）。Core V13 `trader_player_state` / `trader_purchase_count`、`TraderStateService`、`DailyChallengeProgressService` を追加。なじみ度はプレイヤー×トレーダーで永続化し、ティア 0/20/60/140/300、割引 0/2/4/6/8%、1日の購入上限 1+ティア。一部商品は `min-tier` で解放。納品はトレーダーごとに1日1回で、コイン＋なじみ度＋ティア別アイテム報酬（満杯は郵便）。デイリー個人プールに `deliver_items` / `trader_buy` / `trader_spend` を追加。**品揃えを全トレーダー17〜24品へ拡張**（Tier0は全員8品以上、Tierが上がるほど追加）。`trader-progression` が2回連続PASS（Tier0 26.40→上限、Tier1 25.88・上限2、Tier2 納品+180.00・なじみ度+10・金リンゴ・上限3）。拡張後の再検証も2回連続PASS（`20261102-135822` / `20261102-140131`）し、食料品GUIはTier0で20枠（解放10＋ロック10）、Tier2で解放18＋ロック2、納品ボタンは27枠の最終26を確認。Core/Villager/Pluginの単体テストPASS。本番未変更。コミット済み（2895ee9）。詳細は [B-122](batches/B-122-TRADER-PROGRESSION.md)。
+
+2026-11-02 B-123 **CLOSED**: 固有トレーダーに売却タブを追加。GUI下段を購入/売却/納品の3タブにし、`traders.yml` の `buyback` にテーマ別の買取品目を定義。売却は Oracle × 80%、普通アイテムのみ、1クリック1個/Shift+クリックで最大16個。売却1回でなじみ度 +1、1日5回まで（購入の +1 は維持）。売却コインは source reward、取引ログは `villager` / `sell`。`trader-progression` 2回連続PASS（売却タブ10品、小麦1.20/個、5回で評価上限、なじみ度72→77）。DBで `sell` 行6件と評価カウンタ5を確認。単体テストPASS。本番未変更。コミット済み（2895ee9）。詳細は [B-123](batches/B-123-TRADER-SELL-TAB.md)。
+
+2026-11-02 B-124 **CLOSED**: 闇市のみ全アイテム買取に変更。`blackmarket: buyback-all: true` で、闇市の売却タブはプレイヤーの普通アイテムをMaterialごとに表示（54枠）。他の7人はテーマ別 `buyback` を評価0から全件表示。売却は Oracle × 80%、評価 +1/日5回はB-123のまま。`trader-progression` 2回連続PASS（食料品Tier0の売却タブ10品、闇市で土4・腐った肉3・ダイヤ2、土0.16/個、評価1/20）。DBで `sell` 行と評価カウンタ1を確認。単体テストPASS。本番未変更。コミット済み（2895ee9）。詳細は [B-124](batches/B-124-BLACKMARKET-SELL-ALL.md)。
+
+2026-11-01 B-120 **実装・検証済み**: MMO戦闘プロトタイプ Hunter P1。専用ボス／2フェーズ／ボスバー／40×40アリーナは撤去し、自然湧きのイカれモブ全部を強化（HP +50%、与ダメ +20%、移動 +10%、`fugu_combat_crazy_elite` / `fugu_elite`）して、最大HPの1%以上与えた参加者全員にコイン20〜40＋スキル12%個人抽選（ピティ20）を分配。スキルはインベントリ優先で、満杯／オフラインはCore郵便（`item_b64`）へ。`/elite` はテスト湧き専用。ユーザー確認は1〜3, 5〜8が問題なし、4（2人分配）は `fugubot1` 25コイン / `fugubot2` 24コインでPASS。クリエイティブ／スペクテイターは仕様で対象外。LevelledMobsがテスト湧きのHP+50%を後から上書きする件は保留。本番未変更。コミット済み（0cecb8d）。詳細は [B-120](batches/B-120-MMO-HUNTER-P1.md)。
+
+2026-11-01 B-110 **実装・検証済み**: Huntの参加者をアリーナ参加者に限定。全オンラインseedと別ワールドへの強制テレポートを撤去し、`guardTick` / `contain` / `stopFlight` / HUD / ボスバー / 報酬を参加者だけにした。基礎報酬はダメージまたは支援を必須（30秒在席だけを削除）。支援は使用点＋実効（実効×2）に分離。Mythic経路、22:00自動開始、未登録の `HuntEncounterCommand`、`hunt.scheduled-*` を削除し、`hunt.enabled` をkill switch化。ボス周りの死んだコード（`incomingMultiplier` / `hardened` / `HARDEN_TAG` / `stanceSeconds` / `SCAR` / `RIPPLE` など）はボス深掘り用に残す。`:fugu-rpg:test` と3ボットの `hunt-participation` がPASS（アリーナ内2＋場外1、場外は報酬なし、内側2人にコイン97/82、ダメージ/支援MVP）。検証サーバーはPID 12872。未コミット。詳細は [B-110](batches/B-110-HUNT-GATE.md)。
+
+2026-11-01 B-111 **実装・検証済み（B-111b除く）**: Phase A evidenceを実DBのclaim結果（CLAIMED/FULFILLED、QUARANTINED/AVAILABLE）から生成し、固定文字列とskip時書き込みを廃止。TTL smokeはTTL 8秒を実際に待ち、`ASSET_EXPIRED`、期限後のread-token拒否、DELETEの`ASSET_DELETED`を2回連続PASS（evidence `20261101-230435` / `20261101-230534`）。`resetToTable("--all")`を全カタログ（BASE_TABLE 72＋CSV 1,434）へ修正しテスト追加。`:fugu-core-plugin:test` / `:fugu-core-paper:test` / `:fugu-core-api:test` PASS。docsはB-110のHunt変更とB-111を反映。FuguCoreのPaper jarは次回stageで反映。B-111b（test-harness/deploymentId）は後回し。未コミット。詳細は [B-111](batches/B-111-EVIDENCE-DOCS.md)。
+
+2026-10-29 B-109c **CLOSED**: エンチャント付きボート/トロッコの復元、チェスト付きの中身が二重にドロップする問題の修正、サンゴの死骸へのスナップショット引き継ぎ、落下砂・砂利・コンクリートパウダーの着地先への引き継ぎ、エンチャント土＋クワのスナップショット上書き防止、クラフトのエンチャント合算（255超え・呪い保持）、食べ物/ポーションの常時エンチャント（死亡まで）を実装。ユーザーが検証サーバーで全項目を確認し、チェスト付きの中身も1個ずつ戻ることを確認。B-109 / B-109b / B-109c は CLOSED。B-110 / B-111 は実装・検証済み（2026-11-01）。次は B-092 本番配備（ユーザー OK 待ち）。
+
+2026-10-21 検証: `7596c9e` を検証へステージ。`smoke` / `potion-tuning` / `media-webp-gif` 各 2 回 PASS。
+
+2026-10-21 B-095: `media-gateway-config` 2 回、`smoke` 2 回 PASS。サーバーログ `media config sent ... gateway=http://127.0.0.1:8787`、スクショで `/media status` の URL を確認。
+
+2026-10-22 B-095: 実クライアントで `media upload gateway=http://127.0.0.1:8787` となり、公開 URL が使われていなかった。設定送信がクライアントの JOIN 前に落ちるため、1 / 40 / 100 / 200 tick の再送に修正。21:14:37 に `media config received gateway=http://practically-terrier.tun.ply.gg:58136`、21:15:29 に `media upload gateway=http://practically-terrier.tun.ply.gg:58136`、21:15:47 に `UPLOAD_OK`。証拠は `distribution/spikes/evidence/live-test/20261022-211529-b095-client/`。B-095 は CLOSED。
+
+2026-10-22 B-096: チャットサムネイルを 200×72 GUI px（16:9 で 128×72、旧 64×36 の 2 倍）に。`inlineThumbWidthPx` / `inlineThumbHeightPx` を追加し、旧 `inlineThumbHeightLines=4` は新高さキーが無いとき 72 px として読む。ユーザーはチャットが大きくなったことを確認。ただし、クリックで開くプレビューが元画像の左上だけを超拡大し、アップロードに約18秒かかってチャットが消えた。B-097 で修正済み（2026-10-22 確認）。
+
+2026-10-22 B-097: プレビューの左上拡大は、`ImagePreviewScreen` の10引数 `blit` が描画先と切り出し元を同じ `dw/dh` にしていたのが原因。12引数版にして元画像全体を渡す `PreviewLayout` に修正。読み込みは、loopback 接続のときだけ `media.properties` の `127.0.0.1:8787` を upload / 取得に使い、upload の失敗時は公開 URL に戻すようにした（取得側のフォールバックは未実装）。`media config received` は公開 URL のまま。`FuguCompanion-0.1.4-S9.jar`（SHA256 `5A88B73A984F6D451EAA0F6FE339B5C6A8A2B64D210D6D55936772328A3D8774`）をビルドし、`.minecraft/mods` へ差し替えた。2026-10-22 実クライアントで、ユーザーが「かなり早くなった」「表示も改善された」と確認。プレビューは元画像全体。ローカル upload は 391,204 bytes を 21:37:57 に送り、`UPLOAD_OK` が同一秒。B-097 は CLOSED（取得側の公開 URL フォールバックは B-099 で実装済み）。外部プレイヤーは loopback ではないので公開 URL 経由のままで、ローカルと同じ速さにはならない。
+
+2026-10-22 B-098 調査: 外部プレイヤーの媒体トンネルが Mumbai2 `209.25.143.16`（`data_center_id 28`、ping 140ms）に落ち、ゲーム用は Tokyo1 `69.9.190.16`（`data_center_id 16`、11〜18ms）、Asia は Singapore1（`data_center_id 18`、90ms）。直接 upload は約40Mbps、媒体は約0.7Mbps。回線ではなく媒体トンネルの経路が主因の候補。新しい無料トンネル / Playit Premium の東京・アジア / サムネ endpoint を比較する計画を [B-098](batches/B-098-MEDIA-EXTERNAL-SPEED.md) に作成。2026-10-23、TCP Asia `signaling-exporters.tun.ply.gg:19791` が HTTP 200。同じ562KB PNGで Asia 3.22秒（約175KB/s）、Mumbai 4.37秒（約129KB/s）。さらに既存の `practically-terrier.tun.ply.gg` を Asia に変更でき、ホスト名・ポート58136のまま A レコードだけ `209.25.142.16`（Singapore）に変わった。同じ562KB upload は 2.73秒（約206KB/s）で、サーバー設定は変更不要。2026-10-23 00:30、実クライアントを `192.168.11.12:1123`（`localServer=false`）で入れて 468,605 bytes の画像が成功、`UPLOAD_OK` 約3秒、Discord OK 約2秒後、サムネ取得 00:30:23。6MB 画像は2MB上限超過で `SocketException`。ユーザー目視でサムネ・プレビューともOK、体感も改善。2026-10-23、0.1.5-S9で (a) 2MB超のpreflight/PNG・JPEG自動圧縮、(b) `[画像]`行の即時表示、(c) `maxEdge=512` サムネ、(d) Gatewayの413/PreviewPng再試行を実装。`FuguCompanion-0.1.6-S9.jar`（SHA256 `736790A9F210DB164CA1F4A0F05F82BE5FC1D8ACA16073275C24AC004D2E4507`）を `.minecraft/mods` にインストール済み。Gatewayは新jarで再起動済み（PID 9392、開発モード）。Paper pluginは `FuguMediaBridge.jar` に差し替え、Paperを再起動済み（PID 7892、`FuguMediaBridge enabled gateway=http://practically-terrier.tun.ply.gg:58136`）。2026-10-23 18:50 / 18:54 の再送で、3.2MB→465KBの圧縮、`[画像]`即時、サムネ・プレビュー、Discord投稿を実クライアントで確認。ユーザー「いいねできてる」。**B-098 は主要目的 CLOSED**。1.5MB/2秒の厳密計測と東京HTTPSは任意。本番は未着手。
+
+2026-10-24 B-099: 画像取得の公開URLフォールバック。`FuguCompanion-0.1.6-S9.jar`（SHA256 `736790A9F210DB164CA1F4A0F05F82BE5FC1D8ACA16073275C24AC004D2E4507`）をインストール。検証は `127.0.0.1:1123` で一時 `gateway=8788` にし、upload は `ConnectException` → `fallback next=公開URL` → `UPLOAD_OK`、サムネ/プレビューも `fallback next=公開URL` を確認。ユーザーが画像を開いて表示を確認。`media.properties` は `8787` に戻した。**B-099 CLOSED**。1.5MB/2秒の厳密計測と東京HTTPSは任意。
+
+2026-10-24 B-100 棚卸し: 全モジュールをサブエージェント3本で確認。P0として、ガチャ共通チケット店の連打二重付与、`stage-prod-26.2.ps1` の `FuguMobBridge` / `FuguCompanion` ビルド漏れ、`companion-required=true` の全員キック危険を修正。ガチャは `PurchaseGuard` + テスト、stageはビルドタスク追加 + jar欠落時throw、Companion必須は当面false（configuration-phase hello未実装）。詳細は [B-100](batches/B-100-PRE-PROD-CLEANUP.md) / [棚卸し](audits/2026-10-24-module-review.md)。次は core claim / playerdata、media forget / Gateway body上限、bags/lotのアトミック保存。その後、soundboardのブロック右クリック、HuntModelPack gate、ChatSummary future、Gateway body上限、plugin.yml版も修正し、8プラグイン + Gatewayを検証環境へ反映。Paper PID 7892、Gateway PID 9392で再起動し、`Done`、`companionRequired=false`、全プラグインロード、エラー/Ambiguousなしを確認。18:07、`/menu` に `/craftlevel` と `/soundboard` を追加した `FuguCommandHub` を反映し、Paper PID 11832 で再起動。Paper Brigadier コマンドは `Bukkit.getPluginCommand` で見えないため、`HubGui.visible` はプラグイン有効なら表示するよう修正。続けて B-101 の MVP（Discord 音 → Ogg → リソースパック → 角笛）を実装。`custom/sounds.yml`、`pack.mcmeta`/`sounds.json` 生成、`8167` 配信、参加時 `addResourcePack`、`gui-size: 54`、`/soundboard reload`、`/soundboard importdiscord`（Bot トークン + ffmpeg）を追加。`FuguGacha` のパックも `addResourcePack` に変更して共存。検証サーバー Paper PID 20720、MediaGateway PID 14464。2026-10-24 ユーザーが実クライアントで「アヒル」を鳴らせた。`/soundboard reload` が `getConfig()` のキャッシュを読み直していなかったため `reloadConfig()` を追加。実ギルド音の取り込みは 401 Unauthorized のため、トークン形状（長さ・ドット数・空白）と Discord のエラーコードをログに出す診断を追加。**その後、実ギルド24音の取り込み・割り当て・再生に成功。B-101 は CLOSED**。パックは 524,870 bytes、24 Ogg、公開 URL は 200。**第2ラウンド cleanup**: 極上/宝箱の保存失敗を fail-closed、preflight の `bomParticipation`/`migrationClassification`、`MigrationClassification` の schema 値、`hunt.boss-scale`/`chogath-scale` と GUI hint、RTP/鏡の実額文言、Companion/media-bridge の未使用依存を整理。FuguGacha/FuguRpg/FuguPlayerUx を反映し、DiscordSRV もトークン修正後に再接続（`Login Successful`）。**B-102**: 価格オラクルを1,434アイテムに拡張。`distribution/tools/generate-oracle-prices.py` でレシピ・タグ・ガチャの `item-pool.txt` からCSVを生成し、`PriceOracleCore` が `prices/oracle-base.csv` を `INSERT OR IGNORE` でシード。検証DBは **1,435行**、既存72件の価格は維持。Paper PID 7640。**看板ORACLE店の価格表示を実クライアントで確認し、B-102 は CLOSED**。村人取引は同じオラクル経由で任意確認。**B-103**: HUD残高を5秒キャッシュ＋非同期取得に変更。5tickごとの同期DBアクセスを最大0.2回/秒/プレイヤーに削減。Paper PID 6008。実クライアントで確認し、**B-103 は CLOSED**。**B-105** で浅い実装を6本のサブエージェントで棚卸し。**B-106** でP0 3件（Trade SETTLING cancel / link-required fail-open / LevelledMobs本番）を修正。FuguTrade / FuguDiscordHub を Paper PID 7316 で反映。**B-107**: B-092 release gate を実装。stage の停止ガード（`session.lock` / `server-port`）、Core config 保持＋`-ResetCoreConfig`、`artifacts.lock.json` の14ピン検証、`PreflightMain` による実 manifest + staged jar の preflight、`fugu-stage.json` の全 jar SHA、`live-test -Stage` の S5/S6F/S9/S10 保持。temp target で full stage（32 jars / 36 artifacts）と preflight を実走し、実検証サーバーの preflight も PASS。**B-107 は CLOSED**。**B-108** でセキュリティを強化（`/v1/token` の grant/secret 認証、`AssetStore` quota、`/media complete` の所有者確認、`/media forget` の順序、`/fuguai` の op 限定、auto-apply 既定 off + dual approve、proposal TTL/replay、PriceOracle の部分適用防止、Discord snowflake 非表示）。`security-smoke.ps1` 42 checks PASS、公開 playit でも無認証 `/v1/token` 401 と grant 経由 upload を確認。実クライアントで**サムネイルとクリックプレビューを確認**し、**B-108 は CLOSED**。**B-109** で同期DBと表示を修正（`/menu` の mailbox 非同期キャッシュ、`PriceOracle.getQuote` のメモリキャッシュ、DailyChallenge の日次キャッシュ + 1秒合算 flush、税/デスキープ/ログイン/極上/再抽選/HUD の設定値・scale 対応、Soundboard の45音ページング、釣りチケットの絶対確率表示）。`./gradlew test` 成功、`security-smoke.ps1` 42 PASS。検証サーバーに反映済みで、**GUI の実クライアント目視待ち**。**B-109b** で実クライアント指摘を追補（階段の二重ドロップ、壺・書見台のエンチャント保持、UI右下統一と閉じる→親画面、`/shop` チケットの購入後refresh）。次: B-110 コンテンツ、B-111 証拠/docs。B-092 本番配備はユーザーの明示 OK 待ち。
+
+**いまの実装バッチ（2026-10-22）:** [B-095](batches/B-095-MEDIA-GATEWAY-AUTO.md) 画像の送り先をサーバーが教える — **CLOSED（実クライアント確認済み）**。[B-096](batches/B-096-MEDIA-THUMB-SIZE.md) チャットサムネイルの大きさ — **CLOSED（主要目的。既定 200×72 をユーザー確認済み。設定変更・GUIスケール・OFF・行間の追加目視は任意で、今はやらない）**。[B-097](batches/B-097-MEDIA-PREVIEW-PERF.md) プレビューの左上拡大と読み込み遅延 — **CLOSED（プレビュー全体表示とローカル短絡をユーザー確認済み。取得側フォールバックは B-099 で実装済み）**。外部高速化は [B-098](batches/B-098-MEDIA-EXTERNAL-SPEED.md) で **主要目的 CLOSED**（Asia / 圧縮 / 即時行 / サムネ）。1.5MB/2秒の厳密計測と東京HTTPSは任意。本番・playit・秘密は触らない。
 
 **いまの実装バッチ（2026-10-18）:** [B-094](batches/B-094-MEDIA-IN-GAME-PICKER.md) 画像選択をゲーム内の一覧にする — CLOSED。小さい窓で一覧を開くと描画が止まる件を直した（既定キーは J。jar 差し替えはゲームを止めてから。本番は未変更。メモは [B-091](batches/B-091-MEDIA-WEBP-GIF.md) 結果）。送った画像のクリック閲覧も同じサーフェス掴みで止まったので、`setScreen` だけにして jar を 14:32 に作り直した（同じ B-091 の結果）。mods への差し替えはゲームが止まったあと。[B-093](batches/B-093-MEDIA-FILE-DIALOG.md) は CLOSED。第1波と第2波は検証ライブ PASS で CLOSED。次は [B-092](batches/B-092-PROD-DEPLOY.md)（ユーザー OK が要る）。
 
-playit トンネル `practically-terrier.tun.ply.gg:58136` → `127.0.0.1:8787` は 2026-10-18 に `/health` OK を確認した。B-092 の本番配備はユーザーの OK 待ち。
+playit トンネル `practically-terrier.tun.ply.gg:58136` → `127.0.0.1:8787` は 2026-10-18 と 2026-10-22 に `/health` HTTP 200 を確認した。B-097 の `/health` 実測はローカル 18〜19ms、公開 URL 176〜861ms。B-092 の本番配備はユーザーの OK 待ち。B-092 の目視確認には B-095 の公開 URL 受信、B-096 のサムネイルサイズ、B-097 のプレビュー全体表示を足す（B-096 / B-097 は 2026-10-22 に確認済み。ローカル短絡は検証接続だけ。公開 URL 経由の外部速度は別）。
+
+2026-10-21: デザイン以外の作業を opencode に渡す。分担・決まり・目標・順番は [OPENCODE-HANDOFF.md](OPENCODE-HANDOFF.md)（リポジトリ根の `AGENTS.md` から読ませる）。
 
 第1波（検証済み）:
 - [B-081](batches/B-081-PRICE-TABLE.md) 値段表 — 済（CLOSED）。`price-table` PASS x2（2026-10-18）
@@ -119,7 +158,7 @@ playit トンネル `practically-terrier.tun.ply.gg:58136` → `127.0.0.1:8787` 
 ### A. 工程 15 の残り — **CLOSED（2026-08-21）**
 
 1. **最強バックパック（I-071 / D-036）** — 自作 `FuguBags`。`/shop` 仮価格。**本番＋検証** → [ops/BAG-SMOKE.md](ops/BAG-SMOKE.md)
-2. **協力ハント（I-065）** — `/hunt start` 可。**暫定 `min-players=1`（本番も）。** 仕様は 3 人以上（D-034）。検証見た目は BetterModel ニッキルム。本番見た目は巨大ゾンビのまま → [ops/HUNT-SMOKE.md](ops/HUNT-SMOKE.md)
+2. **協力ハント（I-065）** — `/hunt start` 可。B-110で参加者はアリーナ参加者、`min-players` は検証1/本番4、30秒在席だけの報酬は廃止、22:00自動開始は削除。検証見た目は BetterModel ニッキルム。本番見た目は巨大ゾンビのまま → [ops/HUNT-SMOKE.md](ops/HUNT-SMOKE.md)
 
 ### B. 原案にあって未着手
 
@@ -146,7 +185,8 @@ playit トンネル `practically-terrier.tun.ply.gg:58136` → `127.0.0.1:8787` 
 
 dual approval、完全 maintenance FSM、verified cold backup、本番 `companion-required=true`。  
 身内運用なら触らない選択もあり。触るならコンテンツ追加を止めて戻る。  
-**2026-10-10 ユーザー判断:** Companion は本番で強制導入する（`companion-required=true` は次の本番配備で設定）。これで FOV ポーションと、Companion 前提の表示（アクションバーを戦闘ステータスに使わない）を使ってよい。dual approval・FSM・cold backup は引き続き後回し。
+**2026-10-10 ユーザー判断:** Companion は本番で強制導入する（`companion-required=true` は次の本番配備で設定）。これで FOV ポーションと、Companion 前提の表示（アクションバーを戦闘ステータスに使わない）を使ってよい。dual approval・FSM・cold backup は引き続き後回し。  
+**2026-10-24 追記:** `companion-required=true` はまだ設定しない。クライアントの hello が PLAY 後に送られ、サーバーは CONFIGURE 中に待つため、true だと Companion 利用者も全員切断される。当面 false。configuration-phase hello の実装後に true へ。
 
 ### 運用（実装対象ではない）
 
@@ -180,7 +220,7 @@ dual approval、完全 maintenance FSM、verified cold backup、本番 `companio
 
 | 項目 | 結果 |
 |------|------|
-| companion-required=true 実機キック | **PASS**（`MISSING_MOD` → restore 後通常参加） |
+| companion-required=true 実機キック | **バニラのキックのみ PASS**（`MISSING_MOD`）。Companion利用者の受け入れは configuration-phase hello 未実装のため未確認。true は当面使わない |
 | login 報酬 LIVE 証拠の固定保存 | **PASS**（`replay=true`） |
 | vault-exclusive 競合スモーク | **対象外**（競合 Economy 非搭載） |
 | BootGate deploymentId 照合 | **意図的に薄い**（ACTIVE のみ） |
@@ -363,11 +403,11 @@ include 一覧の正は `settings.gradle.kts`。設計名との対応は [ROUTE-
 | 項目 | 内容 |
 |------|------|
 | 状態 | **本番＋検証**（A-15 CLOSED 2026-08-21）。見た目は [HUNT-NIKILLUM-LOOK CLOSED](batches/HUNT-NIKILLUM-LOOK.md) |
-| 暫定 | `min-players=1`（仕様は 3 人以上） |
-| アリーナ | 本番 `world 18000, 180, 18000`（床直径 ~48、**プラグイン高さ 24**）。円形ディープスレートは消さない。待機中もバリア囲い。自然湧きなし。場外は円柱に戻す |
+| 参加者 | B-110でアリーナ参加者に限定。`min-players` は検証1 / 本番4 |
+| アリーナ | 本番 `world 18000, 180, 18000`（床直径 ~48、**プラグイン高さ 24**）。円形ディープスレートは消さない。待機中もバリア囲い。自然湧きなし。場外は参加者だけ円柱に戻す（非参加者・別ワールドは追いかけない） |
 | キット | **2026-08-22** 本番 jar も nikillum 4技。検証は BetterModel。チョガスは [HUNT-CHOGATH](batches/HUNT-CHOGATH.md)。四肢離れは [HUNT-MODEL-LIMBS CLOSED](batches/HUNT-MODEL-LIMBS.md)。ニッキルムは `/hunt start nikillum`。場外は [HUNT-ARENA-GUARD CLOSED](batches/HUNT-ARENA-GUARD.md)。円形は [HUNT-ARENA-STAGE CLOSED](batches/HUNT-ARENA-STAGE.md)。待機バリアは [HUNT-ARENA-HOLD CLOSED](batches/HUNT-ARENA-HOLD.md)。本番見た目は巨大ゾンビ。詳細 [ops/HUNT-SMOKE.md](ops/HUNT-SMOKE.md) |
 
-人数を 3 に戻すのは別バッチ。
+本番の `hunt.min-players: 4` はB-092時に設定する。
 
 ### スロット（I-051 深化）
 
@@ -410,7 +450,7 @@ include 一覧の正は `settings.gradle.kts`。設計名との対応は [ROUTE-
 | 項目 | 内容 |
 |------|------|
 | ネザー | チェスト確率を END と同じ扱い |
-| 釣り | `CAUGHT_FISH` で **1/50**。宝釣りで上昇し **Lv2048でダート15%**。当たり時は D-030 重みでレア1枚 |
+| 釣り | `CAUGHT_FISH` で **1/50**。宝釣りでゲートが上昇し **Lv2048で20%**（当たり時は D-030 重みでレア1枚。ダート絶対は通常 **11.26%** / Nether・End **11.67%**） |
 | 手順 | [ops/GACHA-TICKET-SMOKE.md](ops/GACHA-TICKET-SMOKE.md) の釣り行を参照 |
 
 ### EnchantBridge 拡張（2026-08-11）

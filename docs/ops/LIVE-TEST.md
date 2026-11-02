@@ -20,7 +20,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File distribution\scripts\live-te
 |------|------|
 | `-Scenario` | 必須。`distribution/live-test/scenarios/<名前>.mjs` |
 | `-Target` | 既定は検証。パスに `コピー` を含む、またはどこかのフォルダ名が `26.2 - ` で始まる指定は終了コード 2。そのパスのファイルは開かない |
-| `-Stage` | 起動前に `stage-prod-26.2.ps1 -Target <検証> -StageNext` を呼ぶ。通常の smoke では付けない |
+| `-Stage` | 起動前に `stage-prod-26.2.ps1 -Target <検証> -StageNext -StageS5 -StageS6F -StageS9 -StageS10` を呼ぶ。S5/S6F/S9/S10 の jar を消さない。通常の smoke では付けない |
 | `-KeepServer` | デバッグ用。Paper を止めず、`server.properties` も Via jar も戻さない。evidence に `keepServer: true`。マーカーが残るので、次の通常実行が先に戻す |
 | `-NoShots` | ボット視点の撮影を全部スキップする。Chromium の確認もしない。evidence の `shots` は空 |
 
