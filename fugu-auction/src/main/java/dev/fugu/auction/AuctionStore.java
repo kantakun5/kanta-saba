@@ -2,6 +2,10 @@ package dev.fugu.auction;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
@@ -85,9 +89,9 @@ final class AuctionStore {
         }
     }
 
-    synchronized void save(AuctionLot lot) {
+    synchronized boolean save(AuctionLot lot) {
         if (lot == null || lot.id == null) {
-            return;
+            return false;
         }
         YamlConfiguration yaml = new YamlConfiguration();
         yaml.set("lot.id", lot.id.toString());
@@ -125,9 +129,34 @@ final class AuctionStore {
             i++;
         }
         try {
-            yaml.save(file);
+            saveAtomically(yaml, file.toPath());
+            return true;
         } catch (IOException ex) {
             logger.warning("auction lot.yml save failed");
+            return false;
+        }
+    }
+
+    private static void saveAtomically(YamlConfiguration yaml, Path target) throws IOException {
+        Path dir = target.toAbsolutePath().getParent();
+        if (dir == null) {
+            throw new IOException("lot.yml has no parent directory");
+        }
+        Files.createDirectories(dir);
+        Path tmp = Files.createTempFile(dir, "lot.yml.", ".tmp");
+        try {
+            yaml.save(tmp.toFile());
+            try {
+                Files.move(
+                        tmp,
+                        target,
+                        StandardCopyOption.REPLACE_EXISTING,
+                        StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException ex) {
+                Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(tmp);
         }
     }
 

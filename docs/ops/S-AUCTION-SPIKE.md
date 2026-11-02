@@ -1,5 +1,7 @@
 # S-AUCTION-SPIKE — AuctionHousePlugin 製品判定（I-050 / D-055）
 
+> **履歴（2026-10-24）:** `fugu-spike-auction` のコードは [B-104](../batches/B-104-SPIKE-CLEANUP.md) で削除済み。この文書は当時の手順・結果。
+
 親: [B-055-AUCTION-SPIKE.md](../batches/B-055-AUCTION-SPIKE.md)  
 対象ランタイム: `C:\Users\12100f\Desktop\26.2`（検証のみ）  
 本番 `C:\Users\12100f\Desktop\26.2 - コピー` は触らない。  

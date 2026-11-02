@@ -241,8 +241,12 @@ final class AuctionService {
         created.phase = AuctionLot.Phase.ANNOUNCE;
         created.announceEndsAtMs = System.currentTimeMillis() + announceMs;
         created.controlEpoch = ctx.get().controlEpoch();
+        if (!store.save(created)) {
+            player.getInventory().addItem(taken);
+            tell(player, "出品に失敗しました（保存エラー）");
+            return;
+        }
         lot = created;
-        store.save(lot);
         publish();
         Component shown = AuctionTexts.item(taken);
         broadcast(AuctionTexts.announced(created.sellerName, shown, AuctionLogic.formatBidCoins(minor, scale)));

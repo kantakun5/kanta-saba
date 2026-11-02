@@ -50,6 +50,7 @@ public final class GachaPullService implements GachaTicketShopService {
     private final GachaRerollCosts rerollCosts;
     private final GokujoPrizePool gokujoPrizes;
     private final GokujoWinStore gokujoWins;
+    private final PurchaseGuard ticketPurchases = new PurchaseGuard();
     private GachaReelGui reelGui;
 
     public GachaPullService(JavaPlugin plugin) {
@@ -85,6 +86,10 @@ public final class GachaPullService implements GachaTicketShopService {
                                 + sessions.size()
                                 + " gokujoWin%="
                                 + gokujoPrizes.winChancePercent());
+    }
+
+    public List<String> itemIds() {
+        return prizes.itemIds();
     }
 
     public void setReelGui(GachaReelGui reelGui) {
@@ -126,19 +131,22 @@ public final class GachaPullService implements GachaTicketShopService {
                         + " エンチャ");
         lines.add(
                 "§7コモン店: "
-                        + (TICKET_SHOP_COST_MINOR / 100.0)
-                        + " coin / 日次"
+                        + rerollCosts.formatCoin(TICKET_SHOP_COST_MINOR)
+                        + " / 日次"
                         + TICKET_SHOP_DAILY_CAP
                         + "枚 — /gacha buy");
         lines.addAll(gokujoPrizes.oddsLines());
         lines.add(
                 "§7再抽選: 土基準 アイテム"
-                        + (GachaRerollCosts.DEFAULT_DIRT_ITEM / 100.0)
+                        + rerollCosts.formatCoin(
+                                rerollCosts.cost(GachaTicketItems.Rarity.DIRT, GachaRerollMode.ITEM))
                         + " / エンチャ"
-                        + (GachaRerollCosts.DEFAULT_DIRT_ENCHANT / 100.0)
+                        + rerollCosts.formatCoin(
+                                rerollCosts.cost(GachaTicketItems.Rarity.DIRT, GachaRerollMode.ENCHANT))
                         + " / Lv"
-                        + (GachaRerollCosts.DEFAULT_DIRT_LEVEL / 100.0)
-                        + " coin×レア倍率・開封1回 / 無料スピン "
+                        + rerollCosts.formatCoin(
+                                rerollCosts.cost(GachaTicketItems.Rarity.DIRT, GachaRerollMode.LEVEL))
+                        + " ×レア倍率・開封1回 / 無料スピン "
                         + freeSpinChancePercent()
                         + "%");
         return lines;
@@ -190,105 +198,160 @@ public final class GachaPullService implements GachaTicketShopService {
     }
 
     public void buyCommonTicket(Player player, int amount) {
-        if (amount < 1 || amount > TICKET_SHOP_DAILY_CAP) {
-            player.sendMessage("枚数は 1.." + TICKET_SHOP_DAILY_CAP);
+        buyCommonTicket(player, amount, null);
+    }
+
+    public void buyCommonTicket(Player player, int amount, Runnable after) {
+        if (player == null) {
+            if (after != null) {
+                after.run();
+            }
             return;
         }
-        String period = currentPeriodId();
-        int bought = shop.boughtToday(player.getUniqueId(), period);
-        if (bought + amount > TICKET_SHOP_DAILY_CAP) {
-            player.sendMessage(
-                    "日次上限 "
-                            + TICKET_SHOP_DAILY_CAP
-                            + "（今日 "
-                            + bought
-                            + "/"
-                            + TICKET_SHOP_DAILY_CAP
-                            + "）");
+        UUID playerId = player.getUniqueId();
+        if (!ticketPurchases.enter(playerId)) {
+            player.sendMessage("§e購入処理中です§r — 少し待ってからもう一度");
+            if (after != null) {
+                after.run();
+            }
             return;
         }
-        RegisteredServiceProvider<CurrencyService> currencyRsp =
-                Bukkit.getServicesManager().getRegistration(CurrencyService.class);
-        RegisteredServiceProvider<ControlPlaneService> controlRsp =
-                Bukkit.getServicesManager().getRegistration(ControlPlaneService.class);
-        if (currencyRsp == null || controlRsp == null) {
-            player.sendMessage("FuguCore が利用できません");
-            return;
-        }
-        Optional<ControlContext> ctxOpt = activeContext(controlRsp.getProvider());
-        if (ctxOpt.isEmpty()) {
-            player.sendMessage("経済が有効ではありません");
-            return;
-        }
-        ControlContext ctx = ctxOpt.get();
-        long cost = TICKET_SHOP_COST_MINOR * amount;
-        String idem = "gacha-shop-" + player.getUniqueId() + "-" + period + "-" + (bought + amount);
-        currencyRsp
-                .getProvider()
-                .holdFundsAsync(
-                        new CurrencyService.HoldRequest(
-                                new IdempotencyKey(idem),
-                                new PlayerId(player.getUniqueId().toString()),
-                                new PlayerId(treasury.toString()),
-                                Money.ofMinor(currencyId, cost),
-                                ctx,
-                                "gacha_ticket_shop",
-                                Optional.empty()))
-                .thenCompose(
-                        hold -> {
-                            if (hold == null
-                                    || hold.errorCode() != FuguErrorCode.OK
-                                    || hold.operationId().isEmpty()) {
-                                return CompletableFuture.completedFuture(Optional.<OperationId>empty());
-                            }
-                            return currencyRsp
-                                    .getProvider()
-                                    .captureHoldAsync(
-                                            new CurrencyService.CaptureRequest(
-                                                    new IdempotencyKey("gacha-shop-cap-" + idem),
-                                                    hold.operationId().get(),
-                                                    ctx))
-                                    .thenApply(
-                                            cap -> {
-                                                if (cap != null && cap.errorCode() == FuguErrorCode.OK) {
-                                                    return hold.operationId();
-                                                }
-                                                return Optional.<OperationId>empty();
-                                            });
-                        })
-                .whenComplete(
-                        (op, err) ->
-                                Bukkit.getScheduler()
-                                        .runTask(
-                                                plugin,
-                                                () -> {
+        boolean handedOff = false;
+        try {
+            if (amount < 1 || amount > TICKET_SHOP_DAILY_CAP) {
+                player.sendMessage("枚数は 1.." + TICKET_SHOP_DAILY_CAP);
+                return;
+            }
+            String period = currentPeriodId();
+            int bought = shop.boughtToday(playerId, period);
+            if (bought + amount > TICKET_SHOP_DAILY_CAP) {
+                player.sendMessage(
+                        "日次上限 "
+                                + TICKET_SHOP_DAILY_CAP
+                                + "（今日 "
+                                + bought
+                                + "/"
+                                + TICKET_SHOP_DAILY_CAP
+                                + "）");
+                return;
+            }
+            RegisteredServiceProvider<CurrencyService> currencyRsp =
+                    Bukkit.getServicesManager().getRegistration(CurrencyService.class);
+            RegisteredServiceProvider<ControlPlaneService> controlRsp =
+                    Bukkit.getServicesManager().getRegistration(ControlPlaneService.class);
+            if (currencyRsp == null || controlRsp == null) {
+                player.sendMessage("FuguCore が利用できません");
+                return;
+            }
+            Optional<ControlContext> ctxOpt = activeContext(controlRsp.getProvider());
+            if (ctxOpt.isEmpty()) {
+                player.sendMessage("経済が有効ではありません");
+                return;
+            }
+            ControlContext ctx = ctxOpt.get();
+            long cost = TICKET_SHOP_COST_MINOR * amount;
+            String idem = "gacha-shop-" + playerId + "-" + period + "-" + (bought + amount);
+            CompletableFuture<Optional<OperationId>> purchase =
+                    currencyRsp
+                            .getProvider()
+                            .holdFundsAsync(
+                                    new CurrencyService.HoldRequest(
+                                            new IdempotencyKey(idem),
+                                            new PlayerId(playerId.toString()),
+                                            new PlayerId(treasury.toString()),
+                                            Money.ofMinor(currencyId, cost),
+                                            ctx,
+                                            "gacha_ticket_shop",
+                                            Optional.empty()))
+                            .thenCompose(
+                                    hold -> {
+                                        if (hold == null
+                                                || hold.errorCode() != FuguErrorCode.OK
+                                                || hold.operationId().isEmpty()) {
+                                            return CompletableFuture.completedFuture(
+                                                    Optional.<OperationId>empty());
+                                        }
+                                        return currencyRsp
+                                                .getProvider()
+                                                .captureHoldAsync(
+                                                        new CurrencyService.CaptureRequest(
+                                                                new IdempotencyKey(
+                                                                        "gacha-shop-cap-" + idem),
+                                                                hold.operationId().get(),
+                                                                ctx))
+                                                .thenApply(
+                                                        cap -> {
+                                                            if (cap != null
+                                                                    && cap.errorCode()
+                                                                            == FuguErrorCode.OK) {
+                                                                return hold.operationId();
+                                                            }
+                                                            return Optional.<OperationId>empty();
+                                                        });
+                                    });
+            purchase.whenComplete(
+                    (op, err) ->
+                            Bukkit.getScheduler()
+                                    .runTask(
+                                            plugin,
+                                            () -> {
+                                                try {
                                                     if (err != null || op == null || op.isEmpty()) {
                                                         player.sendMessage("購入失敗（残高不足など）");
                                                         return;
                                                     }
-                                                    shop.recordPurchase(player.getUniqueId(), period, amount);
+                                                    shop.recordPurchase(playerId, period, amount);
                                                     ItemStack tickets =
                                                             GachaTicketItems.create(
-                                                                    GachaTicketItems.Rarity.COMMON, amount);
+                                                                    GachaTicketItems.Rarity.COMMON,
+                                                                    amount);
                                                     deliverOrPending(player, tickets);
                                                     player.sendMessage(
                                                             "§a"
                                                                     + GachaJaNames.ticketRarity(
-                                                                            GachaTicketItems.Rarity.COMMON)
+                                                                            GachaTicketItems.Rarity
+                                                                                    .COMMON)
                                                                     + "§rチケット×"
                                                                     + amount
                                                                     + " 購入（今日 "
-                                                                    + shop.boughtToday(
-                                                                            player.getUniqueId(), period)
+                                                                    + shop.boughtToday(playerId, period)
                                                                     + "/"
                                                                     + TICKET_SHOP_DAILY_CAP
                                                                     + "）");
-                                                }));
+                                                } finally {
+                                                    ticketPurchases.leave(playerId);
+                                                    if (after != null) {
+                                                        after.run();
+                                                    }
+                                                }
+                                            }));
+            handedOff = true;
+        } catch (RuntimeException ex) {
+            plugin.getLogger()
+                    .warning(
+                            "gacha ticket purchase failed player="
+                                    + playerId
+                                    + " error="
+                                    + ex.getClass().getSimpleName());
+            player.sendMessage("購入失敗（処理エラー）");
+        } finally {
+            if (!handedOff) {
+                ticketPurchases.leave(playerId);
+                if (after != null) {
+                    after.run();
+                }
+            }
+        }
     }
 
     @Override
     public void buyCommonTickets(Player player, int amount) {
         buyCommonTicket(player, amount);
+    }
+
+    @Override
+    public void buyCommonTickets(Player player, int amount, Runnable after) {
+        buyCommonTicket(player, amount, after);
     }
 
     @Override
@@ -304,6 +367,19 @@ public final class GachaPullService implements GachaTicketShopService {
     @Override
     public long unitCostMinor() {
         return TICKET_SHOP_COST_MINOR;
+    }
+
+    @Override
+    public String formatMinor(long minor) {
+        return rerollCosts.formatCoin(minor).replace(" coin", "");
+    }
+
+    public long pullCostMinor() {
+        return plugin.getConfig().getLong("common-pull-cost-minor", 10_000L);
+    }
+
+    public String formatCoin(long minor) {
+        return rerollCosts.formatCoin(minor);
     }
 
     public void pullCommon(Player player) {
@@ -419,12 +495,25 @@ public final class GachaPullService implements GachaTicketShopService {
                 plugin.getConfig().getBoolean("gokujo.debug-always-hit", false)
                         || gokujoPrizes.rollHit();
         if (!hit) {
-            GachaFx.gokujoMiss(player);
+            GachaFx.gokujoMiss(player, gokujoPrizes.winChanceLabel());
             plugin.getLogger().info("gokujo MISS player=" + player.getName());
             return;
         }
         GokujoPrizePool.Prize prize = gokujoPrizes.rollPrize();
-        GokujoWinStore.Claim claim = gokujoWins.recordWin(player.getUniqueId(), player.getName(), prize);
+        Optional<GokujoWinStore.Claim> recorded =
+                gokujoWins.recordWin(player.getUniqueId(), player.getName(), prize);
+        if (recorded.isEmpty()) {
+            player.sendMessage(
+                    "§c景品の記録に失敗しました。管理者に連絡してください（チケットは消費済み）");
+            plugin.getLogger()
+                    .severe(
+                            "GOKUJO WIN NOT RECORDED player="
+                                    + player.getName()
+                                    + " prize="
+                                    + prize.id());
+            return;
+        }
+        GokujoWinStore.Claim claim = recorded.get();
         GachaFx.gokujoWin(player, prize.label(), plugin);
         player.sendMessage(
                 "§6✦ 極上当選§r: §e"
@@ -494,7 +583,11 @@ public final class GachaPullService implements GachaTicketShopService {
         if (before.get().fulfilled()) {
             return true;
         }
-        gokujoWins.fulfill(claimId, by, note);
+        Optional<GokujoWinStore.Claim> fulfilled = gokujoWins.fulfill(claimId, by, note);
+        if (fulfilled.isEmpty()) {
+            plugin.getLogger().severe("gokujo FULFILL NOT RECORDED claim=" + claimId);
+            return false;
+        }
         Player online = Bukkit.getPlayer(before.get().playerId());
         if (online != null && online.isOnline()) {
             online.sendMessage(

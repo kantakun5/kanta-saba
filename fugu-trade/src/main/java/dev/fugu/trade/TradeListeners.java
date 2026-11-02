@@ -37,6 +37,24 @@ final class TradeListeners implements Listener {
                 return;
             }
             String action = picker.readAction(event.getCurrentItem());
+            if ("close".equals(action)) {
+                player.closeInventory();
+                picker.plugin()
+                        .getServer()
+                        .getScheduler()
+                        .runTask(
+                                picker.plugin(),
+                                () -> {
+                                    if (player.isOnline()
+                                            && picker.plugin()
+                                                    .getServer()
+                                                    .getPluginManager()
+                                                    .isPluginEnabled("FuguCommandHub")) {
+                                        player.performCommand("menu");
+                                    }
+                                });
+                return;
+            }
             if (action != null && action.startsWith(TradePickerGui.PLAYER_PREFIX)) {
                 String name = action.substring(TradePickerGui.PLAYER_PREFIX.length());
                 player.closeInventory();

@@ -27,9 +27,9 @@ public final class EnchantHands {
         if (main > 0 && off > 0) {
             long prod = (long) main * (long) off;
             long max = (long) softCap * (long) softCap;
-            return (int) Math.min(max, prod);
+            return addConsumed(player, enchantment, softCap, (int) Math.min(max, prod));
         }
-        return Math.max(main, off);
+        return addConsumed(player, enchantment, softCap, Math.max(main, off));
     }
 
     /** Higher of main/off soft levels, capped at {@code softCap} (no product). */
@@ -47,9 +47,9 @@ public final class EnchantHands {
                         softCap);
         int best = Math.max(main, off);
         if (softCap <= 0 || softCap == Integer.MAX_VALUE) {
-            return best;
+            return addConsumed(player, enchantment, softCap, best);
         }
-        return Math.min(softCap, best);
+        return addConsumed(player, enchantment, softCap, Math.min(softCap, best));
     }
 
     /** Soft-capped sum of main + off (defense-safe stacking). */
@@ -66,7 +66,7 @@ public final class EnchantHands {
                         EnchantLevels.level(player.getInventory().getItemInOffHand(), enchantment),
                         softCap);
         long sum = (long) main + (long) off;
-        return (int) Math.min(Integer.MAX_VALUE, sum);
+        return addConsumed(player, enchantment, softCap, (int) Math.min(Integer.MAX_VALUE, sum));
     }
 
     /**
@@ -136,6 +136,20 @@ public final class EnchantHands {
         }
         long sum = armorSum(player, enchantment, softCap);
         sum += mainOffSum(player, enchantment, softCap);
+        return (int) Math.min(Integer.MAX_VALUE, sum);
+    }
+
+    /** Consumed food/potion enchant, soft-capped so one meal cannot exceed the gear cap. */
+    static int consumed(Player player, Enchantment enchantment, int softCap) {
+        if (player == null || enchantment == null) {
+            return 0;
+        }
+        return soft(ConsumedEnchantStore.level(player, enchantment), softCap);
+    }
+
+    private static int addConsumed(
+            Player player, Enchantment enchantment, int softCap, int current) {
+        long sum = (long) Math.max(0, current) + consumed(player, enchantment, softCap);
         return (int) Math.min(Integer.MAX_VALUE, sum);
     }
 

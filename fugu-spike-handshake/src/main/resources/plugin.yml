@@ -1,7 +1,0 @@
-name: FuguSpikeHandshake
-version: "${version}"
-main: dev.fugu.spike.handshake.SpikeHandshakePlugin
-description: S0 configuration-phase handshake spike (D-012)
-api-version: "1.21"
-authors:
-  - Fugu

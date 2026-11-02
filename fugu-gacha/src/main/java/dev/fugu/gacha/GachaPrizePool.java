@@ -63,6 +63,11 @@ public final class GachaPrizePool {
         return items.size();
     }
 
+    /** Admin tool: current item pool, one material id per line (B-102 price seed). */
+    public List<String> itemIds() {
+        return items.stream().map(m -> m.getKey().toString()).toList();
+    }
+
     public int enchantCount() {
         return enchants.size();
     }

@@ -1,0 +1,36 @@
+name: FuguCombat
+version: "${version}"
+main: dev.fugu.combat.FuguCombatPlugin
+api-version: "1.21"
+authors: [Fugu]
+description: Job-linked MMO combat prototype (Hunter P1).
+depend: [FuguCore]
+softdepend: [Jobs, FuguEnchantBridge, FuguMobBridge, FuguCommandHub]
+
+commands:
+  class:
+    description: 戦闘ジョブを選ぶ
+    usage: /class
+    permission: fugu.combat.use
+  loadout:
+    description: スキルアイテムとクールダウンを確認する
+    usage: /loadout
+    permission: fugu.combat.use
+  passives:
+    description: 戦闘パッシブツリーを開く
+    usage: /passives
+    permission: fugu.combat.use
+  elite:
+    description: 精英アリーナを開く／管理する
+    usage: /elite
+    permission: fugu.combat.use
+  fuguskill:
+    description: ロードアウトのスキルを発動する（裏方）
+    usage: /fuguskill <1-5>
+    permission: fugu.combat.use
+
+permissions:
+  fugu.combat.use:
+    default: true
+  fugu.combat.admin:
+    default: op

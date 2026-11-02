@@ -1,5 +1,7 @@
 # A — バッグ本番 + ハント本番（工程 15 残り）
 
+> 2026-11-01: B-110でHuntの参加者ゲートを実装。`min-players` は検証1/本番4、22:00自動開始は削除。以下の「3に戻す」「毎日22:00」はB-110で置き換え済み。
+
 状態: **CLOSED**（2026-08-21）  
 進捗正本: [STATUS.md](../STATUS.md)  
 地図: [progress/ROUTE-VS-NOW.md](../progress/ROUTE-VS-NOW.md)  

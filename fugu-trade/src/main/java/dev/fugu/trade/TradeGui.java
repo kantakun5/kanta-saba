@@ -124,7 +124,7 @@ final class TradeGui {
                         "出すコイン " + TradeLogic.formatMinor(myCoins, scale),
                         NamedTextColor.YELLOW,
                         List.of(
-                                "税 2% FLOOR = " + TradeLogic.formatMinor(myTax, scale),
+                                "税 " + taxPercent + "% FLOOR = " + TradeLogic.formatMinor(myTax, scale),
                                 "ネット相手へ " + TradeLogic.formatMinor(TradeLogic.netMinor(myCoins, taxPercent), scale))));
         inv.setItem(
                 TradeSlots.COIN_PARTNER,
@@ -139,7 +139,7 @@ final class TradeGui {
                 button(
                         Material.PAPER,
                         "noop",
-                        "取引税 2%（切り下げ）",
+                        "取引税 " + taxPercent + "%（切り下げ）",
                         NamedTextColor.GRAY,
                         List.of("出したコインにだけ付く", "アイテムのみは税 0", "税の半分は国庫へ、半分は消える")));
 
@@ -192,9 +192,25 @@ final class TradeGui {
                         session.partnerName(viewer),
                         NamedTextColor.AQUA,
                         List.of(theyConfirmed ? "確認済み" : "未確認", theyFinal ? "最終確認済み" : "")));
-        inv.setItem(
-                TradeSlots.CANCEL,
-                button(Material.RED_CONCRETE, ACT_CANCEL, "キャンセル", NamedTextColor.RED, List.of("双方にアイテムを返す")));
+        if (session.phase() == TradeSession.Phase.SETTLING) {
+            inv.setItem(
+                    TradeSlots.CANCEL,
+                    button(
+                            Material.CLOCK,
+                            "noop",
+                            "精算中…",
+                            NamedTextColor.YELLOW,
+                            List.of("キャンセルできません")));
+        } else {
+            inv.setItem(
+                    TradeSlots.CANCEL,
+                    button(
+                            Material.RED_CONCRETE,
+                            ACT_CANCEL,
+                            "キャンセル",
+                            NamedTextColor.RED,
+                            List.of("双方にアイテムを返す")));
+        }
     }
 
     String readAction(ItemStack stack) {

@@ -17,18 +17,25 @@ public final class GachaRerollCosts {
     private final long dirtItem;
     private final long dirtEnchant;
     private final long dirtLevel;
+    private final int currencyScale;
 
     public GachaRerollCosts(long dirtItem, long dirtEnchant, long dirtLevel) {
+        this(dirtItem, dirtEnchant, dirtLevel, 2);
+    }
+
+    public GachaRerollCosts(long dirtItem, long dirtEnchant, long dirtLevel, int currencyScale) {
         this.dirtItem = Math.max(0L, dirtItem);
         this.dirtEnchant = Math.max(0L, dirtEnchant);
         this.dirtLevel = Math.max(0L, dirtLevel);
+        this.currencyScale = Math.max(0, Math.min(6, currencyScale));
     }
 
     public static GachaRerollCosts fromConfig(FileConfiguration config) {
         return new GachaRerollCosts(
                 config.getLong("reroll-cost-dirt-item-minor", DEFAULT_DIRT_ITEM),
                 config.getLong("reroll-cost-dirt-enchant-minor", DEFAULT_DIRT_ENCHANT),
-                config.getLong("reroll-cost-dirt-level-minor", DEFAULT_DIRT_LEVEL));
+                config.getLong("reroll-cost-dirt-level-minor", DEFAULT_DIRT_LEVEL),
+                config.getInt("currency-scale", 2));
     }
 
     public long cost(GachaTicketItems.Rarity rarity, GachaRerollMode mode) {
@@ -62,7 +69,8 @@ public final class GachaRerollCosts {
     }
 
     public String formatCoin(long minor) {
-        return String.format(Locale.ROOT, "%.2f coin", minor / 100.0);
+        double divisor = Math.pow(10.0, currencyScale);
+        return String.format(Locale.ROOT, "%." + currencyScale + "f coin", minor / divisor);
     }
 
     private static long scale(long base, double mult) {

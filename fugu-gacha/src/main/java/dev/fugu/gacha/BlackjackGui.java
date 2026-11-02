@@ -132,7 +132,7 @@ public final class BlackjackGui {
             }
         }
         inv.setItem(
-                22,
+                26,
                 GachaGuiItems.button(actionKey, Material.BARRIER, CLOSE, "閉じる", NamedTextColor.RED, List.of()));
     }
 

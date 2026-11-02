@@ -1,5 +1,6 @@
 package dev.fugu.enchant;
 
+import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class FuguEnchantBridgePlugin extends JavaPlugin {
@@ -45,6 +46,15 @@ public final class FuguEnchantBridgePlugin extends JavaPlugin {
         EnchantLoreListener loreListener = new EnchantLoreListener(loreService, this);
         getServer().getPluginManager().registerEvents(loreListener, this);
         loreListener.start();
+        getServer()
+                .getPluginManager()
+                .registerEvents(new CraftEnchantListener(loreService, bridgeConfig), this);
+        getServer()
+                .getPluginManager()
+                .registerEvents(new ConsumedEnchantListener(bridgeConfig), this);
+        for (Player online : getServer().getOnlinePlayers()) {
+            ConsumedEnchantStore.warm(online);
+        }
         dropRecovery = new DroppedEnchantItemListener(this, loreService, dropRecoveryConfig);
         getServer().getPluginManager().registerEvents(dropRecovery, this);
         dropRecovery.start();
@@ -53,6 +63,9 @@ public final class FuguEnchantBridgePlugin extends JavaPlugin {
         tools.setLoreService(loreService);
         getServer().getPluginManager().registerEvents(placedSnapshots, this);
         placedSnapshots.start();
+        getServer()
+                .getPluginManager()
+                .registerEvents(new PlacedVehicleSnapshotListener(this, loreService, bridgeConfig), this);
         getServer()
                 .getPluginManager()
                 .registerEvents(

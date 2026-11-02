@@ -1,0 +1,31 @@
+enabled: true
+
+soul:
+  base-cap: 100
+  per-kill: 10
+  per-elite-kill: 50
+  per-skill-hit: 1
+
+combat:
+  crit-base-percent: 5.0
+  crit-damage-base-percent: 50.0
+  skill-damage-cap: 250.0
+  global-cooldown-cap-percent: 60.0
+
+crazy:
+  # 自然湧きのイカれモブ全部に乗る
+  buff:
+    health-percent: 50
+    damage-percent: 20
+    speed-percent: 10
+  participation-min-percent: 1.0
+  drop-chance: 0.12
+  pity: 20
+  skill-level-min: 1
+  skill-level-max: 2
+  coins-min: 20
+  coins-max: 40
+
+rewards:
+  currency-id: fugu_coin
+  currency-scale: 2

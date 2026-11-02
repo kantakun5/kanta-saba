@@ -15,6 +15,11 @@ public final class TradeLogic {
 
     private TradeLogic() {}
 
+    /** Cancelling is only safe before the settlement chain starts. */
+    public static boolean canCancel(TradeSession.Phase phase) {
+        return phase == TradeSession.Phase.OFFERING;
+    }
+
     public static long taxMinor(long offeredMinor, int taxPercent) {
         if (offeredMinor <= 0 || taxPercent <= 0) {
             return 0L;

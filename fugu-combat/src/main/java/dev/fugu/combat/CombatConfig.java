@@ -1,0 +1,101 @@
+package dev.fugu.combat;
+
+import org.bukkit.configuration.file.FileConfiguration;
+import org.bukkit.plugin.java.JavaPlugin;
+
+/** Typed view of config.yml. */
+public final class CombatConfig {
+    private final JavaPlugin plugin;
+
+    public CombatConfig(JavaPlugin plugin) {
+        this.plugin = plugin;
+    }
+
+    private FileConfiguration config() {
+        return plugin.getConfig();
+    }
+
+    public boolean enabled() {
+        return config().getBoolean("enabled", true);
+    }
+
+    public int soulBaseCap() {
+        return Math.max(1, config().getInt("soul.base-cap", 100));
+    }
+
+    public int soulPerKill() {
+        return Math.max(0, config().getInt("soul.per-kill", 10));
+    }
+
+    public int soulPerEliteKill() {
+        return Math.max(0, config().getInt("soul.per-elite-kill", 50));
+    }
+
+    public int soulPerSkillHit() {
+        return Math.max(0, config().getInt("soul.per-skill-hit", 1));
+    }
+
+    public double critBasePercent() {
+        return Math.max(0.0, config().getDouble("combat.crit-base-percent", 5.0));
+    }
+
+    public double critDamageBasePercent() {
+        return Math.max(0.0, config().getDouble("combat.crit-damage-base-percent", 50.0));
+    }
+
+    public double skillDamageCap() {
+        return Math.max(1.0, config().getDouble("combat.skill-damage-cap", 250.0));
+    }
+
+    public int globalCooldownCapPercent() {
+        return Math.max(0, Math.min(90, config().getInt("combat.global-cooldown-cap-percent", 60)));
+    }
+
+    public int crazyHealthPercent() {
+        return Math.max(0, config().getInt("crazy.buff.health-percent", 50));
+    }
+
+    public int crazyDamagePercent() {
+        return Math.max(0, config().getInt("crazy.buff.damage-percent", 20));
+    }
+
+    public int crazySpeedPercent() {
+        return Math.max(0, config().getInt("crazy.buff.speed-percent", 10));
+    }
+
+    public double participationMinPercent() {
+        return Math.max(0.0, Math.min(100.0, config().getDouble("crazy.participation-min-percent", 1.0)));
+    }
+
+    public double dropChance() {
+        return Math.max(0.0, Math.min(1.0, config().getDouble("crazy.drop-chance", 0.12)));
+    }
+
+    public int pity() {
+        return Math.max(0, config().getInt("crazy.pity", 20));
+    }
+
+    public int skillLevelMin() {
+        return Math.max(1, Math.min(5, config().getInt("crazy.skill-level-min", 1)));
+    }
+
+    public int skillLevelMax() {
+        return Math.max(skillLevelMin(), Math.min(5, config().getInt("crazy.skill-level-max", 2)));
+    }
+
+    public int coinMin() {
+        return Math.max(0, config().getInt("crazy.coins-min", 20));
+    }
+
+    public int coinMax() {
+        return Math.max(coinMin(), config().getInt("crazy.coins-max", 40));
+    }
+
+    public String currencyId() {
+        return config().getString("rewards.currency-id", "fugu_coin");
+    }
+
+    public int currencyScale() {
+        return Math.max(0, config().getInt("rewards.currency-scale", 2));
+    }
+}

@@ -7,7 +7,6 @@ depend:
   - FuguCore
 softdepend:
   - Jobs
-  - MythicMobs
   - FuguGacha
   - BetterModel
 commands:
@@ -50,7 +49,4 @@ permissions:
     default: true
   fugu.hunt.admin:
     description: Set hunt arena and force stop
-    default: op
-  fugu.hunt.encounter:
-    description: Legacy alias of hunt admin start
     default: op

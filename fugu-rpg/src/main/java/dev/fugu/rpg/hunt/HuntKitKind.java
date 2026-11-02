@@ -6,19 +6,22 @@ import org.bukkit.configuration.file.FileConfiguration;
 
 /** Which hunt boss to spawn. Nikillum stays available. */
 public enum HuntKitKind {
-    NIKILLUM("nikillum", "ニッキルム", "nikillum", 5.0),
-    CHOGATH("chogath", "チョガス", "chogath", 2.2);
+    NIKILLUM("nikillum", "ニッキルム", "nikillum", 5.0, "nikillum 4技。横に歩く。職が正解"),
+    CHOGATH("chogath", "チョガス", "chogath", 2.2, "chogath 4技。地割れ・棘。横に歩く。職スキルが正解");
 
     private final String id;
     private final String displayName;
     private final String modelId;
     private final double bossScale;
+    private final String hint;
 
-    HuntKitKind(String id, String displayName, String modelId, double bossScale) {
+    HuntKitKind(
+            String id, String displayName, String modelId, double bossScale, String hint) {
         this.id = id;
         this.displayName = displayName;
         this.modelId = modelId;
         this.bossScale = bossScale;
+        this.hint = hint;
     }
 
     public String id() {
@@ -35,6 +38,22 @@ public enum HuntKitKind {
 
     public double bossScale() {
         return bossScale;
+    }
+
+    /** Per-kit scale from config, falling back to the built-in value. */
+    public double bossScale(FileConfiguration config) {
+        if (config == null) {
+            return bossScale;
+        }
+        double configured =
+                this == CHOGATH
+                        ? config.getDouble("hunt.chogath-scale", bossScale)
+                        : config.getDouble("hunt.boss-scale", bossScale);
+        return Double.isFinite(configured) && configured > 0.0d ? configured : bossScale;
+    }
+
+    public String hint() {
+        return hint;
     }
 
     public boolean hasDefeatClip() {

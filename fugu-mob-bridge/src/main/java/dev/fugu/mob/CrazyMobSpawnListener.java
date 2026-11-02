@@ -63,7 +63,7 @@ public final class CrazyMobSpawnListener implements Listener {
         applyCrazy(monster);
     }
 
-    void applyCrazy(LivingEntity mob) {
+    public void applyCrazy(LivingEntity mob) {
         mob.getPersistentDataContainer().set(crazyKey, PersistentDataType.BYTE, (byte) 1);
         mob.addScoreboardTag(TAG);
         if (config.glow()) {

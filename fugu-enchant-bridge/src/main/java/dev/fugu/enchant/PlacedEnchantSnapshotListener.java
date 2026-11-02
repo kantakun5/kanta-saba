@@ -10,12 +10,20 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.Container;
-import org.bukkit.block.TileState;
+import org.bukkit.block.DecoratedPot;
+import org.bukkit.block.Lectern;
+import org.bukkit.block.data.Bisected;
+import org.bukkit.block.data.type.Bed;
+import org.bukkit.block.data.type.Door;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.enchantments.Enchantment;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.FallingBlock;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -26,8 +34,12 @@ import org.bukkit.event.block.BlockFadeEvent;
 import org.bukkit.event.block.BlockPhysicsEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.EntityChangeBlockEvent;
+import org.bukkit.event.entity.EntityDropItemEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
+import org.bukkit.event.entity.EntityRemoveEvent;
+import org.bukkit.event.entity.EntitySpawnEvent;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
@@ -41,6 +53,7 @@ public final class PlacedEnchantSnapshotListener implements Listener {
     private final EnchantBridgeConfig config;
     private final Map<String, byte[]> snapshots = new ConcurrentHashMap<>();
     private final File storeFile;
+    private final NamespacedKey fallingKey;
 
     public PlacedEnchantSnapshotListener(
             JavaPlugin plugin, EnchantLoreService lore, EnchantBridgeConfig config) {
@@ -48,6 +61,7 @@ public final class PlacedEnchantSnapshotListener implements Listener {
         this.lore = lore;
         this.config = config;
         this.storeFile = new File(plugin.getDataFolder(), "placed-enchant-snapshots.yml");
+        this.fallingKey = new NamespacedKey(plugin, "placed_falling_item");
     }
 
     public void start() {
@@ -64,6 +78,11 @@ public final class PlacedEnchantSnapshotListener implements Listener {
             return;
         }
         ItemStack hand = event.getItemInHand();
+        // Hoe tilling / axe stripping fire BlockPlaceEvent with the tool in hand. Only block items
+        // may own a placed-block snapshot, otherwise farmland would restore a duplicated hoe.
+        if (hand == null || hand.getType().isAir() || !hand.getType().isBlock()) {
+            return;
+        }
         if (!EnchantLevels.hasAny(hand)) {
             snapshots.remove(key(event.getBlockPlaced().getLocation()));
             return;
@@ -72,8 +91,15 @@ public final class PlacedEnchantSnapshotListener implements Listener {
             snapshots.remove(key(event.getBlockPlaced().getLocation()));
             return;
         }
-        snapshots.put(key(event.getBlockPlaced().getLocation()), hand.clone().serializeAsBytes());
+        snapshots.put(key(event.getBlockPlaced().getLocation()), one(hand).serializeAsBytes());
         save();
+    }
+
+    /** A placed block always represents exactly one item, even when placed from a stack. */
+    static ItemStack one(ItemStack stack) {
+        ItemStack copy = stack.clone();
+        copy.setAmount(1);
+        return copy;
     }
 
     /** Drops any snapshot at this block (e.g. after Infinity refunded the place). */
@@ -100,6 +126,57 @@ public final class PlacedEnchantSnapshotListener implements Listener {
             return false;
         }
         return snapshots.containsKey(key(loc));
+    }
+
+    /** Exact or paired half (door/bed/tall plant) snapshot. */
+    public boolean hasSnapshot(Block block) {
+        return block != null && snapshotKey(block) != null;
+    }
+
+    private String snapshotKey(Block block) {
+        String exact = key(block.getLocation());
+        if (snapshots.containsKey(exact)) {
+            return exact;
+        }
+        Block other = pairedHalf(block);
+        if (other != null) {
+            String paired = key(other.getLocation());
+            if (snapshots.containsKey(paired)) {
+                return paired;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The other half of a two-block item. The snapshot is stored at the half that was placed;
+     * breaking the opposite half must still restore the same enchanted item.
+     */
+    private static Block pairedHalf(Block block) {
+        if (block == null) {
+            return null;
+        }
+        var data = block.getBlockData();
+        if (data instanceof Door door) {
+            return block.getRelative(
+                    door.getHalf() == Bisected.Half.TOP
+                            ? org.bukkit.block.BlockFace.DOWN
+                            : org.bukkit.block.BlockFace.UP);
+        }
+        if (data instanceof Bisected bisected) {
+            return block.getRelative(
+                    bisected.getHalf() == Bisected.Half.TOP
+                            ? org.bukkit.block.BlockFace.DOWN
+                            : org.bukkit.block.BlockFace.UP);
+        }
+        if (data instanceof Bed bed) {
+            org.bukkit.block.BlockFace other =
+                    bed.getPart() == Bed.Part.HEAD
+                            ? bed.getFacing().getOppositeFace()
+                            : bed.getFacing();
+            return block.getRelative(other);
+        }
+        return null;
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
@@ -129,10 +206,18 @@ public final class PlacedEnchantSnapshotListener implements Listener {
             return;
         }
         Block block = event.getBlock();
-        if (!hasSnapshot(block.getLocation())) {
+        String locKey = snapshotKey(block);
+        if (locKey == null) {
             return;
         }
         if (!block.getType().isAir()) {
+            return;
+        }
+        byte[] bytes = snapshots.get(locKey);
+        if (bytes != null && isFallingSnapshot(bytes)) {
+            // Vanilla is about to spawn a FallingBlock here. Move the snapshot onto the entity
+            // instead of dropping now, so the landing block carries it (no vanilla+enchanted pair).
+            scheduleFallingTransfer(block);
             return;
         }
         restoreSnapshot(block, null);
@@ -143,7 +228,18 @@ public final class PlacedEnchantSnapshotListener implements Listener {
         if (!config.enabled()) {
             return;
         }
-        if (!hasSnapshot(event.getBlock().getLocation())) {
+        if (event.getEntity() instanceof FallingBlock falling) {
+            byte[] carried =
+                    falling.getPersistentDataContainer()
+                            .get(fallingKey, PersistentDataType.BYTE_ARRAY);
+            if (carried != null && carried.length > 0 && !event.getTo().isAir()) {
+                snapshots.put(key(event.getBlock().getLocation()), carried);
+                falling.getPersistentDataContainer().remove(fallingKey);
+                save();
+            }
+            return;
+        }
+        if (!hasSnapshot(event.getBlock())) {
             return;
         }
         if (!event.getTo().isAir()) {
@@ -157,7 +253,182 @@ public final class PlacedEnchantSnapshotListener implements Listener {
         if (!config.enabled()) {
             return;
         }
+        Material oldType = event.getBlock().getType();
+        Material newType = event.getNewState().getType();
+        if (isCoral(oldType) && isCoral(newType)) {
+            // Live coral -> dead coral. Keep the snapshot on the dead coral; breaking it later
+            // returns the original enchanted coral (no extra vanilla block).
+            return;
+        }
         restoreSnapshot(event.getBlock(), null);
+    }
+
+    /** FallingBlock spawn: take over the snapshot from the source block. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onFallingSpawn(EntitySpawnEvent event) {
+        if (!config.enabled() || !(event.getEntity() instanceof FallingBlock falling)) {
+            return;
+        }
+        Location source = fallingSource(falling);
+        if (source == null) {
+            return;
+        }
+        byte[] bytes = snapshots.get(key(source));
+        if (bytes == null || bytes.length == 0 || !isFallingSnapshot(bytes)) {
+            return;
+        }
+        falling.getPersistentDataContainer().set(fallingKey, PersistentDataType.BYTE_ARRAY, bytes);
+        // We drop the enchanted item ourselves; suppress the plain vanilla sand/gravel drop.
+        suppressVanillaDrop(falling);
+        snapshots.remove(key(source));
+        save();
+    }
+
+    /** FallingBlock died without placing its block (torch/slab edge, void, explosion). */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onFallingRemove(EntityRemoveEvent event) {
+        if (!config.enabled() || !(event.getEntity() instanceof FallingBlock falling)) {
+            return;
+        }
+        if (event.getCause() == EntityRemoveEvent.Cause.UNLOAD) {
+            return;
+        }
+        byte[] bytes =
+                falling.getPersistentDataContainer()
+                        .get(fallingKey, PersistentDataType.BYTE_ARRAY);
+        if (bytes == null || bytes.length == 0) {
+            return;
+        }
+        falling.getPersistentDataContainer().remove(fallingKey);
+        dropRestored(falling.getLocation(), bytes);
+    }
+
+    /** Vanilla item drop from a falling block: replace it with the enchanted item. */
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onFallingDrop(EntityDropItemEvent event) {
+        if (!config.enabled() || !(event.getEntity() instanceof FallingBlock falling)) {
+            return;
+        }
+        byte[] bytes =
+                falling.getPersistentDataContainer()
+                        .get(fallingKey, PersistentDataType.BYTE_ARRAY);
+        if (bytes == null || bytes.length == 0) {
+            return;
+        }
+        event.setCancelled(true);
+        falling.getPersistentDataContainer().remove(fallingKey);
+        dropRestored(falling.getLocation(), bytes);
+    }
+
+    private void scheduleFallingTransfer(Block source) {
+        Location loc = source.getLocation();
+        plugin.getServer()
+                .getScheduler()
+                .runTask(
+                        plugin,
+                        () -> {
+                            if (!snapshots.containsKey(key(loc))) {
+                                return;
+                            }
+                            FallingBlock falling = nearbyFalling(source);
+                            if (falling != null) {
+                                byte[] bytes = snapshots.remove(key(loc));
+                                if (bytes != null) {
+                                    falling.getPersistentDataContainer()
+                                            .set(
+                                                    fallingKey,
+                                                    PersistentDataType.BYTE_ARRAY,
+                                                    bytes);
+                                    suppressVanillaDrop(falling);
+                                    save();
+                                }
+                                return;
+                            }
+                            restoreSnapshot(source, null);
+                        });
+    }
+
+    private FallingBlock nearbyFalling(Block source) {
+        World world = source.getWorld();
+        if (world == null) {
+            return null;
+        }
+        Location center = source.getLocation().add(0.5, 0.5, 0.5);
+        FallingBlock loose = null;
+        for (Entity entity : world.getNearbyEntities(center, 2.0, 3.0, 2.0)) {
+            if (!(entity instanceof FallingBlock falling)) {
+                continue;
+            }
+            Location src = fallingSource(falling);
+            if (src != null && sameBlock(src, source)) {
+                return falling;
+            }
+            if (sameBlock(falling.getLocation(), source)) {
+                loose = falling;
+            }
+        }
+        return loose;
+    }
+
+    private static Location fallingSource(FallingBlock falling) {
+        Location origin = falling.getOrigin();
+        return origin != null ? origin : falling.getLocation();
+    }
+
+    /** Vanilla {@code setDropItem} is old API; keep the call in one suppressed place. */
+    @SuppressWarnings("deprecation")
+    private static void suppressVanillaDrop(FallingBlock falling) {
+        falling.setDropItem(false);
+    }
+
+    private static boolean sameBlock(Location a, Block b) {
+        return a != null
+                && b != null
+                && a.getWorld() != null
+                && a.getWorld().equals(b.getWorld())
+                && a.getBlockX() == b.getX()
+                && a.getBlockY() == b.getY()
+                && a.getBlockZ() == b.getZ();
+    }
+
+    private boolean isFallingSnapshot(byte[] bytes) {
+        try {
+            ItemStack stack = ItemStack.deserializeBytes(bytes);
+            return stack != null && isFallingMaterial(stack.getType());
+        } catch (RuntimeException ex) {
+            return false;
+        }
+    }
+
+    static boolean isFallingMaterial(Material material) {
+        if (material == null) {
+            return false;
+        }
+        return switch (material) {
+            case SAND, RED_SAND, GRAVEL, SUSPICIOUS_SAND, SUSPICIOUS_GRAVEL -> true;
+            default -> material.name().endsWith("_CONCRETE_POWDER");
+        };
+    }
+
+    static boolean isCoral(Material material) {
+        return material != null && material.name().contains("CORAL");
+    }
+
+    private void dropRestored(Location location, byte[] bytes) {
+        if (location == null || location.getWorld() == null) {
+            return;
+        }
+        try {
+            ItemStack restored = ItemStack.deserializeBytes(bytes);
+            if (restored == null || restored.getType().isAir()) {
+                return;
+            }
+            restored.setAmount(1);
+            lore.refresh(restored);
+            location.getWorld().dropItemNaturally(location, restored);
+        } catch (RuntimeException ignored) {
+            // bad row
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -195,20 +466,23 @@ public final class PlacedEnchantSnapshotListener implements Listener {
         if (block == null) {
             return false;
         }
-        String locKey = key(block.getLocation());
-        byte[] bytes = snapshots.remove(locKey);
+        String locKey = snapshotKey(block);
+        if (locKey == null) {
+            return false;
+        }
+        byte[] bytes = snapshots.get(locKey);
         if (bytes == null || bytes.length == 0) {
             return false;
         }
-        save();
         ItemStack restored = ItemStack.deserializeBytes(bytes);
         if (restored == null || restored.getType().isAir()) {
             return false;
         }
+        // Snapshots written before B-109b may carry the whole hand stack.
+        restored.setAmount(1);
         var state = block.getState(false);
-        if (state instanceof TileState && !(state instanceof Container)) {
-            return false;
-        }
+        // Decorated pots and lecterns are TileStates but not Containers. They still need the
+        // enchanted item back; only containers get their live contents copied in.
         lore.refresh(restored);
         Container container = containerOverride;
         if (container == null && state instanceof Container c) {
@@ -217,6 +491,25 @@ public final class PlacedEnchantSnapshotListener implements Listener {
         if (container != null) {
             restoreCurrentContents(restored, container);
         }
+        if (state instanceof Lectern lectern) {
+            ItemStack book = lectern.getInventory().getItem(0);
+            if (book != null && !book.getType().isAir()) {
+                block.getWorld()
+                        .dropItemNaturally(
+                                block.getLocation().add(0.5, 0.5, 0.5), book.clone());
+            }
+        }
+        if (state instanceof DecoratedPot pot) {
+            for (ItemStack item : pot.getInventory().getContents()) {
+                if (item != null && !item.getType().isAir()) {
+                    block.getWorld()
+                            .dropItemNaturally(
+                                    block.getLocation().add(0.5, 0.5, 0.5), item.clone());
+                }
+            }
+        }
+        snapshots.remove(locKey);
+        save();
         block.getWorld()
                 .dropItemNaturally(
                         block.getLocation().add(0.5, 0.5, 0.5), restored);
@@ -239,16 +532,27 @@ public final class PlacedEnchantSnapshotListener implements Listener {
             return;
         }
         YamlConfiguration yaml = YamlConfiguration.loadConfiguration(storeFile);
+        boolean normalized = false;
         for (String k : yaml.getKeys(false)) {
             String encoded = yaml.getString(k);
             if (encoded == null || encoded.isBlank()) {
                 continue;
             }
             try {
-                snapshots.put(k, Base64.getDecoder().decode(encoded));
-            } catch (IllegalArgumentException ignored) {
+                byte[] decoded = Base64.getDecoder().decode(encoded);
+                ItemStack stack = ItemStack.deserializeBytes(decoded);
+                if (stack != null && stack.getAmount() > 1) {
+                    stack.setAmount(1);
+                    decoded = stack.serializeAsBytes();
+                    normalized = true;
+                }
+                snapshots.put(k, decoded);
+            } catch (RuntimeException ignored) {
                 // bad row; skip
             }
+        }
+        if (normalized) {
+            save();
         }
     }
 

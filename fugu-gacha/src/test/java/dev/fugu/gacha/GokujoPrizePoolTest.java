@@ -13,7 +13,18 @@ class GokujoPrizePoolTest {
     void defaultsFromEmptyConfig() {
         GokujoPrizePool pool = GokujoPrizePool.fromConfig(new YamlConfiguration());
         assertEquals(0.0001, pool.winChancePercent(), 1e-12);
+        assertEquals("0.0001", pool.winChanceLabel());
         assertEquals(4, pool.prizes().size());
+    }
+
+    @Test
+    void winChanceLabelKeepsSmallPrecision() {
+        GokujoPrizePool small =
+                new GokujoPrizePool(0.00005, List.of(new GokujoPrizePool.Prize("a", "A", 1)));
+        assertEquals("0.00005", small.winChanceLabel());
+        GokujoPrizePool half =
+                new GokujoPrizePool(0.5, List.of(new GokujoPrizePool.Prize("a", "A", 1)));
+        assertEquals("0.5", half.winChanceLabel());
     }
 
     @Test

@@ -100,6 +100,9 @@ public final class ShopGui {
     }
 
     public void refresh(Player player, Holder holder) {
+        if (player.getOpenInventory().getTopInventory().getHolder() != holder) {
+            return;
+        }
         fill(player, holder, holder.inventory);
         player.updateInventory();
     }
@@ -167,7 +170,13 @@ public final class ShopGui {
                     Component.text(tickets.title(), NamedTextColor.AQUA)
                             .decoration(TextDecoration.ITALIC, false));
             List<Component> lore = new ArrayList<>();
-            lore.add(Component.text("Common 100コイン・日5枚", NamedTextColor.GRAY)
+            lore.add(Component.text(
+                            "Common "
+                                    + TicketSoftDep.unitCostLabel()
+                                    + " コイン・日"
+                                    + TicketSoftDep.dailyCap()
+                                    + "枚",
+                            NamedTextColor.GRAY)
                     .decoration(TextDecoration.ITALIC, false));
             if (!TicketSoftDep.available()) {
                 lore.add(Component.text("FuguGacha が起動していません", NamedTextColor.RED)

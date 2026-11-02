@@ -61,14 +61,8 @@ public final class GachaMenusListener implements Listener {
         switch (action) {
             case GachaMenuGui.CLOSE -> GachaGuiItems.closeToHub(menu.plugin(), player);
             case GachaMenuGui.PULL -> GachaGuiItems.run(menu.plugin(), player, "gacha pull");
-            case GachaMenuGui.BUY1 -> {
-                menu.pullService().buyCommonTicket(player, 1);
-                refillMenu(player);
-            }
-            case GachaMenuGui.BUY5 -> {
-                menu.pullService().buyCommonTicket(player, 5);
-                refillMenu(player);
-            }
+            case GachaMenuGui.BUY1 -> menu.pullService().buyCommonTicket(player, 1, () -> refillMenu(player));
+            case GachaMenuGui.BUY5 -> menu.pullService().buyCommonTicket(player, 5, () -> refillMenu(player));
             case GachaMenuGui.CLAIM -> GachaGuiItems.run(menu.plugin(), player, "gacha claim");
             case GachaMenuGui.RESUME -> GachaGuiItems.run(menu.plugin(), player, "gacha resume");
             case GachaMenuGui.ODDS -> {

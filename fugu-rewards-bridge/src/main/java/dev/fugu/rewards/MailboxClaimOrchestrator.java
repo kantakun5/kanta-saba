@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 
 /**
  * Mailbox listing + claim orchestration helpers over Core entitlement/delivery APIs.
@@ -37,6 +38,22 @@ public final class MailboxClaimOrchestrator {
             }
         }
         return List.copyOf(available);
+    }
+
+    /** Empty when the lookup failed — callers must show "unknown", not "zero". */
+    public OptionalInt availableCount(PlayerId playerId, ControlContext controlContext) {
+        EntitlementService.MailboxResult result =
+                entitlementService.listMailbox(new EntitlementService.MailboxRequest(playerId, controlContext));
+        if (!result.errorCode().isOk()) {
+            return OptionalInt.empty();
+        }
+        int count = 0;
+        for (EntitlementService.MailboxEntry entry : result.entries()) {
+            if (entry.status() == EntitlementStatus.AVAILABLE) {
+                count++;
+            }
+        }
+        return OptionalInt.of(count);
     }
 
     public DeliveryService.ClaimResult claimOne(

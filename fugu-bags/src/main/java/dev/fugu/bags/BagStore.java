@@ -1,6 +1,10 @@
 package dev.fugu.bags;
 
 import java.io.File;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.Base64;
 import java.util.Map;
 import java.util.UUID;
@@ -80,9 +84,32 @@ public final class BagStore {
             if (!plugin.getDataFolder().exists()) {
                 plugin.getDataFolder().mkdirs();
             }
-            yaml.save(storeFile);
+            saveAtomically(yaml, storeFile.toPath());
         } catch (Exception ex) {
             plugin.getLogger().log(Level.WARNING, "Failed to save bags.yml", ex);
+        }
+    }
+
+    private static void saveAtomically(YamlConfiguration yaml, Path target) throws Exception {
+        Path dir = target.toAbsolutePath().getParent();
+        if (dir == null) {
+            throw new IllegalStateException("bags.yml has no parent directory");
+        }
+        Files.createDirectories(dir);
+        Path tmp = Files.createTempFile(dir, "bags.yml.", ".tmp");
+        try {
+            yaml.save(tmp.toFile());
+            try {
+                Files.move(
+                        tmp,
+                        target,
+                        StandardCopyOption.REPLACE_EXISTING,
+                        StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException ex) {
+                Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(tmp);
         }
     }
 

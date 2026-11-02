@@ -54,17 +54,6 @@ public final class JobsMembership {
         }
     }
 
-    public Optional<JobSkillType> resolveSkill(Player player) {
-        List<String> jobs = joinedJobNames(player);
-        for (String name : jobs) {
-            Optional<JobSkillType> skill = JobSkillType.fromJobName(name);
-            if (skill.isPresent()) {
-                return skill;
-            }
-        }
-        return Optional.empty();
-    }
-
     public List<JobSkillType> resolveAllSkills(Player player) {
         List<JobSkillType> out = new ArrayList<>();
         for (String name : joinedJobNames(player)) {

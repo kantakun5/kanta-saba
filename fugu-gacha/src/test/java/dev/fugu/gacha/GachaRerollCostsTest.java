@@ -27,5 +27,9 @@ final class GachaRerollCostsTest {
     @Test
     void formatCoinShowsMajor() {
         assertEquals("1500.00 coin", costs.formatCoin(150_000));
+        assertEquals("150000 coin", new GachaRerollCosts(150_000, 100_000, 100_000, 0).formatCoin(150_000));
+        assertEquals(
+                "150.000 coin",
+                new GachaRerollCosts(150_000, 100_000, 100_000, 3).formatCoin(150_000));
     }
 }

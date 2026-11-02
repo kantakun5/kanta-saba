@@ -13,7 +13,7 @@ reach:
   atk07-max-angle-deg: 18.0
   directional-debounce-ms: 250
 
-# I-065 協力ハント。D-034 の本仕様は min-players: 3。少人数のうちは 1。
+# I-065 協力ハント。min-players はアリーナ参加者数。検証 1 / 本番 4。
 hunt:
   enabled: true
   # Observation only. true writes info lines. Combat ignores this. Default off.
@@ -27,13 +27,11 @@ hunt:
   timeout-minutes: 20
   vote-timeout-seconds: 90
   vote-cooldown-hours: 6
-  scheduled-enabled: true
-  scheduled-hour: 22
-  timezone: Asia/Tokyo
   kit: nikillum
-  mythic-mob: FuguGiantZombie
   boss-health: 400
+  # ニッキルムの見た目の大きさ。チョガスは chogath-scale。
   boss-scale: 5.0
+  chogath-scale: 2.2
   model-id: nikillum
   # Extra multiplier on top of entity Scale (5). Keep 1 so the mesh stays giant-zombie sized.
   model-scale: 1.0

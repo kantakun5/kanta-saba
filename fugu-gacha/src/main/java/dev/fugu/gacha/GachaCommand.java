@@ -1,5 +1,9 @@
 package dev.fugu.gacha;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -12,6 +16,7 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -56,6 +61,25 @@ public final class GachaCommand implements CommandExecutor, TabCompleter {
             case "odds" -> {
                 for (String line : pullService.oddsLines()) {
                     sender.sendMessage(line);
+                }
+                yield true;
+            }
+            case "dumpitems" -> {
+                if (!sender.hasPermission("fugu.gacha.admin")) {
+                    sender.sendMessage("§cpermission denied");
+                    yield true;
+                }
+                JavaPlugin plugin = (JavaPlugin) Bukkit.getPluginManager().getPlugin("FuguGacha");
+                if (plugin == null) {
+                    sender.sendMessage("§cFuguGacha plugin not found");
+                    yield true;
+                }
+                Path out = plugin.getDataFolder().toPath().resolve("item-pool.txt");
+                try {
+                    Files.write(out, pullService.itemIds(), StandardCharsets.UTF_8);
+                    sender.sendMessage("§a wrote " + out + " (" + pullService.itemIds().size() + ")");
+                } catch (IOException ex) {
+                    sender.sendMessage("§c write failed: " + ex.getClass().getSimpleName());
                 }
                 yield true;
             }
@@ -140,7 +164,10 @@ public final class GachaCommand implements CommandExecutor, TabCompleter {
                 sender.sendMessage("すでに発送済: " + claimId);
                 return true;
             }
-            pullService.fulfillGokujo(claimId, sender.getName(), note);
+            if (!pullService.fulfillGokujo(claimId, sender.getName(), note)) {
+                sender.sendMessage("§c発送記録に失敗しました（保存エラー）: " + claimId);
+                return true;
+            }
             sender.sendMessage("§a極上 claim §f" + claimId + " §aを発送済にしました");
             return true;
         }

@@ -4,11 +4,8 @@ import dev.fugu.contracts.ids.CurrencyId;
 import dev.fugu.rpg.jobskill.EncounterGate;
 import dev.fugu.rpg.jobskill.JobSkillModes;
 import dev.fugu.rpg.jobskill.JobSkillType;
-import java.time.LocalDate;
-import java.time.LocalTime;
-import java.time.ZoneId;
-import java.time.ZonedDateTime;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -27,7 +24,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.util.Vector;
 import org.bukkit.plugin.java.JavaPlugin;
 
-/** Hunt encounter controller. min-players defaults to 1 while the server is quiet. */
+/** Hunt encounter controller. Participants are the players inside the arena. */
 public final class HuntService {
     public static final String PREFIX = "§6[Hunt] §r";
 
@@ -72,6 +69,25 @@ public final class HuntService {
         return Math.max(1, plugin.getConfig().getInt("hunt.min-players", 1));
     }
 
+    public boolean enabled() {
+        return plugin.getConfig().getBoolean("hunt.enabled", true);
+    }
+
+    public boolean isParticipant(UUID playerId) {
+        return active != null && encounterGate.isInEncounter(playerId);
+    }
+
+    /** Players who are currently inside the arena and eligible to take part. */
+    private List<Player> arenaParticipants() {
+        List<Player> out = new ArrayList<>();
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            if (guarded(player) && inArena(player.getLocation())) {
+                out.add(player);
+            }
+        }
+        return out;
+    }
+
     public double arenaRadius() {
         return plugin.getConfig().getDouble("hunt.arena-radius", HuntArena.DEFAULT_RADIUS);
     }
@@ -108,8 +124,16 @@ public final class HuntService {
         if (!active() || player == null || player.getGameMode() == GameMode.SPECTATOR) {
             return;
         }
+        if (!encounterGate.isInEncounter(player.getUniqueId())) {
+            return;
+        }
         Optional<Location> arena = store.arena();
         if (arena.isEmpty()) {
+            return;
+        }
+        if (player.getWorld() == null
+                || arena.get().getWorld() == null
+                || !player.getWorld().getUID().equals(arena.get().getWorld().getUID())) {
             return;
         }
         Location here = player.getLocation();
@@ -124,11 +148,19 @@ public final class HuntService {
         if (!active() || player.getGameMode() == GameMode.SPECTATOR || event.getTo() == null) {
             return;
         }
+        if (!encounterGate.isInEncounter(player.getUniqueId())) {
+            return;
+        }
         Optional<Location> arena = store.arena();
         if (arena.isEmpty()) {
             return;
         }
         Location to = event.getTo();
+        if (to.getWorld() == null
+                || arena.get().getWorld() == null
+                || !to.getWorld().getUID().equals(arena.get().getWorld().getUID())) {
+            return;
+        }
         if (HuntArena.inside(arena.get(), to, arenaRadius(), arenaHeight())) {
             return;
         }
@@ -150,7 +182,14 @@ public final class HuntService {
     }
 
     public void stopFlight(Player player) {
-        if (!active() || !guarded(player)) {
+        if (!active() || !guarded(player) || !encounterGate.isInEncounter(player.getUniqueId())) {
+            return;
+        }
+        Optional<Location> arena = store.arena();
+        if (arena.isEmpty()
+                || player.getWorld() == null
+                || arena.get().getWorld() == null
+                || !player.getWorld().getUID().equals(arena.get().getWorld().getUID())) {
             return;
         }
         if (player.isGliding()) {
@@ -199,14 +238,19 @@ public final class HuntService {
         String arenaTxt =
                 arena.map(l -> l.getWorld().getName() + " " + l.getBlockX() + "," + l.getBlockY() + "," + l.getBlockZ())
                         .orElse("未設定（OP が /hunt arena here）");
-        String enc = active == null ? "待機中" : "戦闘中 encounter=" + active.id;
+        String enc =
+                !enabled()
+                        ? "無効"
+                        : active == null ? "待機中" : "戦闘中 encounter=" + active.id;
         return PREFIX
                 + enc
                 + "  必要人数="
                 + minPlayers()
-                + "（暫定・本仕様は3）  オンライン="
+                + "（アリーナ参加者）  アリーナ="
+                + arenaParticipants().size()
+                + "人  オンライン="
                 + Bukkit.getOnlinePlayers().size()
-                + "  アリーナ="
+                + "人  アリーナ="
                 + arenaTxt;
     }
 
@@ -216,8 +260,9 @@ public final class HuntService {
                 arena.map(l -> l.getWorld().getName() + " " + l.getBlockX() + "," + l.getBlockY() + "," + l.getBlockZ())
                         .orElse("未設定");
         return List.of(
-                active == null ? "状態: 待機中" : "状態: 戦闘中",
-                "必要 " + minPlayers() + "人（暫定）",
+                !enabled() ? "状態: 無効" : active == null ? "状態: 待機中" : "状態: 戦闘中",
+                "必要 " + minPlayers() + "人（アリーナ参加者）",
+                "アリーナ参加者 " + arenaParticipants().size() + "人",
                 "オンライン " + Bukkit.getOnlinePlayers().size() + "人",
                 "アリーナ " + arenaTxt);
     }
@@ -234,7 +279,11 @@ public final class HuntService {
             return PREFIX + "§cアリーナ未設定";
         }
         player.teleport(arena.get());
-        touch(player.getUniqueId(), System.currentTimeMillis());
+        if (active != null && guarded(player) && inArena(player.getLocation())) {
+            encounterGate.add(player.getUniqueId());
+            touch(player.getUniqueId(), System.currentTimeMillis());
+            return PREFIX + "アリーナへ移動した（参加者）";
+        }
         return PREFIX + "アリーナへ移動した";
     }
 
@@ -242,27 +291,40 @@ public final class HuntService {
         return HuntKitKind.fromConfig(plugin.getConfig());
     }
 
+    /** The kit in the current encounter, or the configured default when idle. */
+    public HuntKitKind currentKit() {
+        Active current = active;
+        return current == null ? defaultKit() : current.kit.kind();
+    }
+
     public String start(String reason) {
         return start(reason, defaultKit());
     }
 
     public String start(String reason, HuntKitKind kind) {
+        if (!enabled()) {
+            return PREFIX + "§cHuntは無効";
+        }
         if (active != null) {
             return PREFIX + "§cすでに進行中";
-        }
-        int online = Bukkit.getOnlinePlayers().size();
-        if (!HuntRules.enoughPlayers(online, minPlayers())) {
-            return PREFIX + "§c人数不足（" + online + "/" + minPlayers() + "）";
         }
         Optional<Location> arena = store.arena();
         if (arena.isEmpty()) {
             return PREFIX + "§c先に OP が /hunt arena here";
         }
+        List<Player> participants = arenaParticipants();
+        if (!HuntRules.enoughPlayers(participants.size(), minPlayers())) {
+            return PREFIX
+                    + "§c人数不足（アリーナ "
+                    + participants.size()
+                    + "/"
+                    + minPlayers()
+                    + "）";
+        }
         HuntKitKind kitKind = kind == null ? defaultKit() : kind;
         HuntSpawner.Spawned spawned =
                 spawner.spawn(
                         arena.get(),
-                        plugin.getConfig().getString("hunt.mythic-mob", "FuguGiantZombie"),
                         plugin.getConfig().getDouble("hunt.boss-health", 400.0),
                         plugin.getConfig().getInt("hunt.initial-adds", 4),
                         kitKind);
@@ -273,10 +335,12 @@ public final class HuntService {
         active = new Active(id, spawned.bossId(), adds, System.currentTimeMillis(), kit);
         stats.clear();
         long now = System.currentTimeMillis();
-        for (Player p : Bukkit.getOnlinePlayers()) {
+        List<UUID> participantIds = new ArrayList<>();
+        for (Player p : participants) {
+            participantIds.add(p.getUniqueId());
             touch(p.getUniqueId(), now);
         }
-        encounterGate.startGlobal();
+        encounterGate.startMembers(participantIds);
         jobSkillModes.clearHuntSwaps();
         startBar();
         ensureTicker();
@@ -304,7 +368,9 @@ public final class HuntService {
                 + id
                 + " kit="
                 + kitKind.id()
-                + (spawned.mythic() ? " mythic" : HuntBetterModel.available() ? " model" : " vanilla");
+                + " participants="
+                + participants.size()
+                + (HuntBetterModel.available() ? " model" : " vanilla");
     }
 
     public void ensureTicker() {
@@ -342,9 +408,12 @@ public final class HuntService {
             HuntFx.cagePulse(arena.get(), arenaRadius(), arenaHeight());
         }
         containBoss();
-        for (Player p : Bukkit.getOnlinePlayers()) {
-            contain(p);
-            stopFlight(p);
+        for (UUID id : encounterGate.members()) {
+            Player p = Bukkit.getPlayer(id);
+            if (p != null && p.isOnline()) {
+                contain(p);
+                stopFlight(p);
+            }
         }
     }
 
@@ -358,13 +427,19 @@ public final class HuntService {
         clearHud();
         active = null;
         stats.clear();
-        encounterGate.stopGlobal();
+        encounterGate.clear();
         ensureStage();
         Bukkit.broadcast(Component.text("[Hunt] 終了（" + reason + "）", NamedTextColor.YELLOW));
         return PREFIX + "停止した";
     }
 
     public String vote(Player player) {
+        if (!enabled()) {
+            return PREFIX + "§cHuntは無効";
+        }
+        if (!guarded(player) || !inArena(player.getLocation())) {
+            return PREFIX + "§cアリーナ内で投票してください";
+        }
         long now = System.currentTimeMillis();
         long cdUntil = store.voteCooldownUntilMs();
         if (now < cdUntil) {
@@ -374,12 +449,21 @@ public final class HuntService {
         if (active != null) {
             return PREFIX + "§c戦闘中は投票できない";
         }
+        List<Player> eligible = arenaParticipants();
+        Set<UUID> eligibleIds = new HashSet<>();
+        for (Player p : eligible) {
+            eligibleIds.add(p.getUniqueId());
+        }
+        voteYes.retainAll(eligibleIds);
+        if (eligible.isEmpty()) {
+            return PREFIX + "§cアリーナに誰もいない";
+        }
         if (voteStartedMs <= 0L) {
             voteStartedMs = now;
             voteYes.clear();
         }
         voteYes.add(player.getUniqueId());
-        int online = Bukkit.getOnlinePlayers().size();
+        int online = eligible.size();
         if (HuntRules.majority(voteYes.size(), online)) {
             voteStartedMs = 0L;
             voteYes.clear();
@@ -397,31 +481,43 @@ public final class HuntService {
         if (!enc.bossId.equals(victimId) && !enc.addIds.contains(victimId)) {
             return;
         }
+        Player p = Bukkit.getPlayer(playerId);
+        if (p == null || !guarded(p) || !encounterGate.isInEncounter(playerId) || !inArena(p.getLocation())) {
+            return;
+        }
         Stats s = touch(playerId, System.currentTimeMillis());
         if (enc.bossId.equals(victimId)) {
             s.damage += amount;
         }
-        Player p = Bukkit.getPlayer(playerId);
-        if (p != null) {
-            refreshHud(p);
-        }
+        refreshHud(p);
     }
 
-    public void onMove(UUID playerId) {
-        if (active == null) {
+    public void onMove(Player player) {
+        if (active == null || player == null) {
             return;
         }
-        touch(playerId, System.currentTimeMillis());
+        if (!guarded(player) || !inArena(player.getLocation())) {
+            return;
+        }
+        encounterGate.add(player.getUniqueId());
+        touch(player.getUniqueId(), System.currentTimeMillis());
+        refreshHud(player);
     }
 
     public void onSkill(Player player, JobSkillType skill) {
-        if (active == null) {
+        if (active == null || !enabled() || player == null) {
+            return;
+        }
+        if (!guarded(player) || !encounterGate.isInEncounter(player.getUniqueId())) {
+            return;
+        }
+        if (!inArena(player.getLocation())) {
             return;
         }
         Stats s = touch(player.getUniqueId(), System.currentTimeMillis());
-        s.support += HuntSupportScore.forSkill(skill);
+        s.supportUse += HuntSupportScore.forSkill(skill);
         if (active.kit.answer(player, skill)) {
-            s.support += HuntSupportScore.interruptBonus();
+            s.supportEffective += HuntSupportScore.interruptBonus();
         }
         refreshHud(player);
     }
@@ -554,40 +650,9 @@ public final class HuntService {
         HuntDebug.line(plugin, message);
     }
 
-    public void tickScheduleClock() {
-        if (!plugin.getConfig().getBoolean("hunt.scheduled-enabled", true)) {
-            return;
-        }
-        if (active != null) {
-            return;
-        }
-        ZoneId zone = ZoneId.of(plugin.getConfig().getString("hunt.timezone", "Asia/Tokyo"));
-        ZonedDateTime now = ZonedDateTime.now(zone);
-        int hour = plugin.getConfig().getInt("hunt.scheduled-hour", 22);
-        if (now.toLocalTime().getHour() != hour) {
-            return;
-        }
-        if (now.toLocalTime().isAfter(LocalTime.of(hour, 2))) {
-            return;
-        }
-        String today = LocalDate.from(now).toString();
-        if (today.equals(store.lastScheduledDate())) {
-            return;
-        }
-        if (!HuntRules.enoughPlayers(Bukkit.getOnlinePlayers().size(), minPlayers())) {
-            return;
-        }
-        if (store.arena().isEmpty()) {
-            return;
-        }
-        store.setLastScheduledDate(today);
-        start("22:00");
-    }
-
     private void tick() {
         long now = System.currentTimeMillis();
         expireVote(now);
-        tickScheduleClock();
         Active enc = active;
         if (enc == null) {
             return;
@@ -615,22 +680,24 @@ public final class HuntService {
     }
 
     private void refreshHudAll() {
-        for (Player p : Bukkit.getOnlinePlayers()) {
-            refreshHud(p);
+        for (UUID id : encounterGate.members()) {
+            Player p = Bukkit.getPlayer(id);
+            if (p != null && p.isOnline()) {
+                refreshHud(p);
+            }
         }
     }
 
     private void refreshHud(Player player) {
         Active enc = active;
-        if (enc == null) {
+        if (enc == null || player == null || !encounterGate.isInEncounter(player.getUniqueId())) {
             return;
         }
         Stats s = stats.get(player.getUniqueId());
-        HuntHud.status(
-                player,
-                s == null ? 0 : s.support,
-                s == null ? 0.0d : s.damage,
-                enc.kit.hudHint());
+        if (s == null) {
+            return;
+        }
+        HuntHud.status(player, s.supportScore(), s.damage, enc.kit.hudHint());
     }
 
     public boolean isEncounter(String encounterId) {
@@ -665,12 +732,12 @@ public final class HuntService {
                     new HuntSettlement.Participant(
                             e.getKey(),
                             s.damage,
-                            s.support,
+                            s.supportUse,
+                            s.supportEffective,
                             s.lastActivityMs,
                             Math.max(0L, now - s.firstSeenMs)));
         }
-        HuntSettlement.Result result =
-                HuntSettlement.settle(parts, now, afkMs(), 30_000L);
+        HuntSettlement.Result result = HuntSettlement.settle(parts, now, afkMs());
         int minCoins = plugin.getConfig().getInt("hunt.coin-min", 80);
         int maxCoins = plugin.getConfig().getInt("hunt.coin-max", 150);
         for (UUID id : result.eligible()) {
@@ -693,8 +760,9 @@ public final class HuntService {
                 }
             }
         }
-        for (Player p : Bukkit.getOnlinePlayers()) {
-            if (!result.eligible().contains(p.getUniqueId())) {
+        for (UUID id : stats.keySet()) {
+            Player p = Bukkit.getPlayer(id);
+            if (p != null && !result.eligible().contains(id)) {
                 p.sendMessage(PREFIX + "今回は報酬資格なし（AFKまたは貢献不足）");
             }
         }
@@ -704,7 +772,7 @@ public final class HuntService {
         clearHud();
         active = null;
         stats.clear();
-        encounterGate.stopGlobal();
+        encounterGate.clear();
         ensureStage();
         Bukkit.broadcast(Component.text("[Hunt] 撃破！報酬は郵便 /fugu claim（" + reason + "）", NamedTextColor.GOLD));
     }
@@ -714,7 +782,7 @@ public final class HuntService {
                 playerId,
                 (id, cur) -> {
                     if (cur == null) {
-                        return new Stats(now, now, 0.0d, 0);
+                        return new Stats(now, now);
                     }
                     cur.lastActivityMs = now;
                     return cur;
@@ -723,8 +791,11 @@ public final class HuntService {
 
     private void clearHud() {
         HuntHud.clearAll();
-        for (Player p : Bukkit.getOnlinePlayers()) {
-            HuntHud.clear(p);
+        for (UUID id : encounterGate.members()) {
+            Player p = Bukkit.getPlayer(id);
+            if (p != null) {
+                HuntHud.clear(p);
+            }
         }
     }
 
@@ -737,8 +808,11 @@ public final class HuntService {
                         1f,
                         BossBar.Color.RED,
                         BossBar.Overlay.NOTCHED_10);
-        for (Player p : Bukkit.getOnlinePlayers()) {
-            p.showBossBar(bar);
+        for (UUID id : encounterGate.members()) {
+            Player p = Bukkit.getPlayer(id);
+            if (p != null) {
+                p.showBossBar(bar);
+            }
         }
     }
 
@@ -749,8 +823,11 @@ public final class HuntService {
         double max = Math.max(1.0, boss.getMaxHealth());
         bar.progress((float) Math.max(0.0, Math.min(1.0, boss.getHealth() / max)));
         bar.name(Component.text((active == null ? "ハント" : active.kit.kind().displayName()) + " " + phase.displayJa(), NamedTextColor.DARK_RED));
-        for (Player p : Bukkit.getOnlinePlayers()) {
-            p.showBossBar(bar);
+        for (UUID id : encounterGate.members()) {
+            Player p = Bukkit.getPlayer(id);
+            if (p != null) {
+                p.showBossBar(bar);
+            }
         }
     }
 
@@ -784,7 +861,7 @@ public final class HuntService {
             clearBar();
             clearHud();
             active = null;
-            encounterGate.stopGlobal();
+            encounterGate.clear();
         }
     }
 
@@ -821,13 +898,16 @@ public final class HuntService {
         private final long firstSeenMs;
         private long lastActivityMs;
         private double damage;
-        private int support;
+        private int supportUse;
+        private int supportEffective;
 
-        private Stats(long firstSeenMs, long lastActivityMs, double damage, int support) {
+        private Stats(long firstSeenMs, long lastActivityMs) {
             this.firstSeenMs = firstSeenMs;
             this.lastActivityMs = lastActivityMs;
-            this.damage = damage;
-            this.support = support;
+        }
+
+        private int supportScore() {
+            return supportUse + supportEffective * 2;
         }
     }
 }

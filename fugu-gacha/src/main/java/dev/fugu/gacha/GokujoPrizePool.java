@@ -79,6 +79,13 @@ public final class GokujoPrizePool {
         return winChancePercent;
     }
 
+    /** Display label without trailing zeros: 0.0001, 0.5, 100. */
+    public String winChanceLabel() {
+        return java.math.BigDecimal.valueOf(winChancePercent)
+                .stripTrailingZeros()
+                .toPlainString();
+    }
+
     public List<Prize> prizes() {
         return prizes;
     }
@@ -115,9 +122,9 @@ public final class GokujoPrizePool {
         lines.add(
                 String.format(
                         Locale.ROOT,
-                        "§7当たりゲート: §e%.4f%%§7（ハズレ %.4f%%）",
-                        winChancePercent,
-                        100.0 - winChancePercent));
+                        "§7当たりゲート: §e%s%%§7（ハズレ %.4f%%）",
+                        winChanceLabel(),
+                        Math.max(0.0, 100.0 - winChancePercent)));
         lines.add("§7当たり後の景品（仮・等確率想定可）:");
         int total = prizes.stream().mapToInt(Prize::weight).sum();
         for (Prize p : prizes) {

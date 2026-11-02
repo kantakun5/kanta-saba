@@ -124,7 +124,7 @@ public final class HuntListener implements Listener {
         if (dx * dx + dz * dz < 0.04) {
             return;
         }
-        hunt.onMove(event.getPlayer().getUniqueId());
+        hunt.onMove(event.getPlayer());
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)

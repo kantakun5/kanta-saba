@@ -17,9 +17,9 @@ import java.util.Enumeration;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.logging.Level;
 import java.util.logging.Logger;
-import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.entity.Player;
@@ -28,6 +28,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 /** Self-host gacha ticket resource pack and push it to joining players. */
 public final class GachaResourcePackService {
     static final String DEFAULT_ZIP_NAME = "FuguGachaTickets.zip";
+    static final UUID PACK_ID = UUID.nameUUIDFromBytes("fugu-gacha-ticket-pack-v1".getBytes());
 
     private final JavaPlugin plugin;
     private final Logger logger;
@@ -139,7 +140,7 @@ public final class GachaResourcePackService {
         if (!enabled || player == null || downloadUrl.isBlank() || packSha1.length == 0) {
             return;
         }
-        player.setResourcePack(downloadUrl, packSha1, Component.text(prompt), required);
+        player.addResourcePack(PACK_ID, downloadUrl, packSha1, prompt, required);
     }
 
     private void servePack(HttpExchange exchange) throws IOException {

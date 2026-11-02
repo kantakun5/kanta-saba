@@ -17,7 +17,7 @@
 | 極上 | 開封はエンチャガチャと別。**0.0001%** 当たり → 仮景品抽選（Nitro/Amazon3000/旅行券/SSD）。ハズレは演出のみ。当選は `gokujo-wins.yml` + `/gacha gokujo list\|fulfill` |
 | 見た目 | レア別 CustomModelData + `resourcepacks/FuguGachaTickets.zip`（`-StageNext` で stage）。26.2 は `assets/minecraft/items/paper.json`（min/max_format 88）必須。zip は `/` 区切り必須（`Compress-Archive` 禁止） |
 | レア | 10段（Dirt→Poteto→Common→Uncommon→Rare→Epic→Ultimate→Legendary→God→かんたもりもり） |
-| 釣り | `CAUGHT_FISH` で **1/50** ゲート。開水域の **宝釣り** で上昇し、**Lv2048でダート絶対15%**。当たり時は D-030 重みでレア1枚（Nether/End=END重み） |
+| 釣り | `CAUGHT_FISH` で **1/50** ゲート。開水域の **宝釣り** で上昇し、**Lv2048でゲート20%**。当たり時は D-030 重みでレア1枚（Nether/End=END重み）。ダート絶対は通常 **11.26%** / Nether・End **11.67%** |
 | Creative | 拒否 |
 | 満杯 | **空きスロット必須**（無いと開封不可）。景品が収まらない場合のみ pending → `/gacha claim` |
 

@@ -68,7 +68,7 @@ public final class GachaFx {
     }
 
     /** Miss on real-world gokujo pull (ticket already consumed). */
-    public static void gokujoMiss(Player player) {
+    public static void gokujoMiss(Player player, String winChanceLabel) {
         player.showTitle(
                 Title.title(
                         Component.text("ハズレ…", NamedTextColor.DARK_GRAY),
@@ -76,7 +76,7 @@ public final class GachaFx {
                         Title.Times.times(Duration.ofMillis(200), Duration.ofMillis(2200), Duration.ofMillis(500))));
         playSound(player, "minecraft:block.anvil.land", 0.45f, 0.55f);
         playSound(player, "minecraft:entity.villager.no", 0.7f, 0.8f);
-        player.sendMessage("§8極上ガチャ§7: §cハズレ§7（0.0001%の壁）");
+        player.sendMessage("§8極上ガチャ§7: §cハズレ§7（" + winChanceLabel + "%の壁）");
     }
 
     /** Win on real-world gokujo pull — max dopamine. */

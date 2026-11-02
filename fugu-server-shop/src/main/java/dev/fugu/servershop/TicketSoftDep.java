@@ -23,12 +23,19 @@ final class TicketSoftDep {
     }
 
     static void buyCommon(Player player, int amount) {
+        buyCommon(player, amount, null);
+    }
+
+    static void buyCommon(Player player, int amount, Runnable after) {
         var svc = service();
         if (svc == null) {
             player.sendMessage(Component.text("ガチャが有効ではありません", NamedTextColor.RED));
+            if (after != null) {
+                after.run();
+            }
             return;
         }
-        svc.buyCommonTickets(player, amount);
+        svc.buyCommonTickets(player, amount, after);
     }
 
     static int remainingToday(UUID playerId) {
@@ -47,6 +54,11 @@ final class TicketSoftDep {
     static long unitCostMinor() {
         var svc = service();
         return svc == null ? 10_000L : svc.unitCostMinor();
+    }
+
+    static String unitCostLabel() {
+        var svc = service();
+        return svc == null ? "100.00" : svc.formatMinor(svc.unitCostMinor());
     }
 
     static ItemStack displayIcon() {
@@ -72,7 +84,7 @@ final class TicketSoftDep {
                 .decoration(TextDecoration.ITALIC, false));
         lore.add(Component.text(
                         "1枚  "
-                                + formatMajor(unitCostMinor())
+                                + unitCostLabel()
                                 + " ふぐコイン",
                         NamedTextColor.GREEN)
                 .decoration(TextDecoration.ITALIC, false));
@@ -87,10 +99,6 @@ final class TicketSoftDep {
                         NamedTextColor.AQUA)
                 .decoration(TextDecoration.ITALIC, false));
         return lore;
-    }
-
-    private static String formatMajor(long minor) {
-        return (minor / 100L) + ".00";
     }
 
     private static dev.fugu.gacha.GachaTicketShopService service() {

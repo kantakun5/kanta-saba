@@ -1,6 +1,7 @@
 # B — オークション製品 spike（I-050 / D-055）
 
 状態: **CLOSED Fallback**（2026-09-07）  
+> **履歴（2026-10-24）:** `fugu-spike-auction` のコードは [B-104](B-104-SPIKE-CLEANUP.md) で削除済み。この文書は当時の手順・結果。
 実装はこの計画書のゴール・非ゴール・ロックした判断だけ。  
 進捗正本: [STATUS.md](../STATUS.md)  
 設計: [plans/06-MARKET-CASINO.md](../../plans/06-MARKET-CASINO.md) §5 / D-040 / D-055  

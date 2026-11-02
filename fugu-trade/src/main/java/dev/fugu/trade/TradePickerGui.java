@@ -83,8 +83,24 @@ final class TradePickerGui {
             }
         }
         if (others.isEmpty()) {
-            player.sendMessage("他にオンラインのプレイヤーがいません");
+            ItemStack empty = new ItemStack(Material.BARRIER);
+            var emptyMeta = empty.getItemMeta();
+            emptyMeta.displayName(Component.text("他にオンラインのプレイヤーがいません", NamedTextColor.RED)
+                    .decoration(TextDecoration.ITALIC, false));
+            emptyMeta.lore(List.of(
+                    Component.text("/trade <名前> でも可", NamedTextColor.GRAY)
+                            .decoration(TextDecoration.ITALIC, false)));
+            empty.setItemMeta(emptyMeta);
+            inv.setItem(22, empty);
         }
+        ItemStack close = new ItemStack(Material.BARRIER);
+        var closeMeta = close.getItemMeta();
+        closeMeta.displayName(Component.text("閉じる", NamedTextColor.RED)
+                .decoration(TextDecoration.ITALIC, false));
+        closeMeta.getPersistentDataContainer()
+                .set(actionKey, PersistentDataType.STRING, "close");
+        close.setItemMeta(closeMeta);
+        inv.setItem(53, close);
         player.openInventory(inv);
     }
 

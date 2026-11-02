@@ -1,5 +1,7 @@
 # S6-1 — QuickShop-Hikari 互換 spike
 
+> **履歴（2026-10-24）:** `fugu-spike-quickshop` のコードは [B-104](../batches/B-104-SPIKE-CLEANUP.md) で削除済み。この文書は当時の手順・結果。
+
 親: [S6-MARKET.md](../progress/S6-MARKET.md)  
 対象ランタイム: `C:\Users\12100f\Desktop\26.2`  
 方針: Bridge は作らない。決済前 hook・shop ID・在庫・二重決済の可否だけ実測。

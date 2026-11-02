@@ -80,8 +80,9 @@ ticket-resource-pack:
 # Dirt 15.0/25.0, Poteto 7.0/10.0, Common 3.0/5.0, Uncommon 1.2/2.0, Rare 0.30/0.60, Epic 0.09/0.18
 # Ultimate 0.03/0.06, Legendary 0.008/0.01, God 0.0025/0.0030, かんたもりもり 0.0009/0.0010
 #
-# Fishing: base 1/50 gate; open-water 宝釣り scales so Dirt absolute = 15% at Lv2048;
-# on hit, one ticket via D-030 weights (Nether/End use END weights).
+# Fishing: base 1/50 gate; open-water 宝釣り scales the gate to 20% at Lv2048.
+# On a hit, one ticket uses the weights below; Dirt absolute is ~11.27% at Lv2048
+# (20% gate × 15/26.63 weight share), not 15%. Nether/End use END weights.
 
 # Legacy smoke table kept for reference; live pulls use D-031 item×enchant pool
 rarity-weights:

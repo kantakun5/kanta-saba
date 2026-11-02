@@ -40,17 +40,19 @@ public final class GachaFishingListener implements Listener {
         World.Environment env = player.getWorld().getEnvironment();
         boolean endLike = env == World.Environment.THE_END || env == World.Environment.NETHER;
         int luck = GachaFishingOdds.effectiveLuck(player, openWater);
-        double gate = GachaFishingOdds.ticketChance(luck, endLike);
+        double gate = GachaFishingOdds.ticketChance(luck);
         if (ThreadLocalRandom.current().nextDouble() >= gate) {
             return;
         }
         GachaTicketItems.Rarity rarity = GachaFishingOdds.rollRarity(endLike);
         pullService.deliverTicket(player, rarity, 1);
+        double absolute =
+                GachaFishingOdds.rarityAbsoluteChance(luck, endLike, rarity);
         player.sendMessage(
                 "§e釣りチケット§r "
                         + GachaJaNames.ticketRarity(rarity)
                         + "（"
-                        + formatPct(gate)
+                        + formatPct(absolute)
                         + "% / 宝釣り"
                         + luck
                         + (openWater ? "" : "・閉水域")
@@ -58,6 +60,7 @@ public final class GachaFishingListener implements Listener {
     }
 
     private static String formatPct(double chance01) {
-        return String.format(Locale.ROOT, "%.2f", chance01 * 100.0);
+        double pct = chance01 * 100.0;
+        return String.format(Locale.ROOT, pct < 0.1 ? "%.4f" : "%.2f", pct);
     }
 }

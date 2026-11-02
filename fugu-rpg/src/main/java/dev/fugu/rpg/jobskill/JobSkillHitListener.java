@@ -12,14 +12,9 @@ import org.bukkit.event.player.PlayerQuitEvent;
 
 /** Weaponsmith 砥ぎ: next N melee hits deal extra damage. */
 public final class JobSkillHitListener implements Listener {
-    static final int HITS = 3;
     static final double BONUS = 1.35;
 
     private final Map<UUID, Integer> remaining = new ConcurrentHashMap<>();
-
-    public void arm(Player player) {
-        arm(player, HITS);
-    }
 
     public void arm(Player player, int hits) {
         remaining.put(player.getUniqueId(), Math.max(1, hits));

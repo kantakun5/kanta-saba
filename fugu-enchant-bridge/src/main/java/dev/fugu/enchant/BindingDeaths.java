@@ -119,15 +119,28 @@ public final class BindingDeaths {
         if (meta == null) {
             return;
         }
-        if (EnchantTrueLevels.TRUE_KEY == null || EnchantTrueLevels.TRUE_LEVEL == null) {
-            return;
+        boolean changed = false;
+        // B-109c keeps one true-level key per enchantment; remove it too or the stripped curse
+        // would still be read by EnchantLevels.
+        NamespacedKey perEnchant = EnchantTrueLevels.keyFor(Enchantment.BINDING_CURSE);
+        if (perEnchant != null
+                && meta.getPersistentDataContainer()
+                        .has(perEnchant, PersistentDataType.INTEGER)) {
+            meta.getPersistentDataContainer().remove(perEnchant);
+            changed = true;
         }
-        String storedKey =
-                meta.getPersistentDataContainer()
-                        .get(EnchantTrueLevels.TRUE_KEY, PersistentDataType.STRING);
-        if (storedKey != null && EnchantTrueLevels.matches(Enchantment.BINDING_CURSE, storedKey)) {
-            meta.getPersistentDataContainer().remove(EnchantTrueLevels.TRUE_KEY);
-            meta.getPersistentDataContainer().remove(EnchantTrueLevels.TRUE_LEVEL);
+        if (EnchantTrueLevels.TRUE_KEY != null && EnchantTrueLevels.TRUE_LEVEL != null) {
+            String storedKey =
+                    meta.getPersistentDataContainer()
+                            .get(EnchantTrueLevels.TRUE_KEY, PersistentDataType.STRING);
+            if (storedKey != null
+                    && EnchantTrueLevels.matches(Enchantment.BINDING_CURSE, storedKey)) {
+                meta.getPersistentDataContainer().remove(EnchantTrueLevels.TRUE_KEY);
+                meta.getPersistentDataContainer().remove(EnchantTrueLevels.TRUE_LEVEL);
+                changed = true;
+            }
+        }
+        if (changed) {
             stack.setItemMeta(meta);
         }
     }

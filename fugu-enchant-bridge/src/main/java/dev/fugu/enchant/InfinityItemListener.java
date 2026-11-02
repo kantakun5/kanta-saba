@@ -47,6 +47,11 @@ public final class InfinityItemListener implements Listener {
         }
         EquipmentSlot hand = event.getHand() == null ? EquipmentSlot.HAND : event.getHand();
         ItemStack placed = event.getItemInHand();
+        // Only real block items can be refunded by a place. Hoe tilling / axe stripping also fire
+        // BlockPlaceEvent with a tool; refunding that would duplicate the tool.
+        if (placed == null || placed.getType().isAir() || !placed.getType().isBlock()) {
+            return;
+        }
         int soft = softInfinity(placed);
         if (soft <= 0) {
             return;

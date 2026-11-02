@@ -104,11 +104,6 @@ public final class JobSkillService {
         return UseResult.ok(skill, hunt);
     }
 
-    public JobSkillType resolveSkill(Player caster) {
-        Optional<JobSkillType> joined = jobs.resolveSkill(caster);
-        return joined.orElse(JobSkillType.GENERIC);
-    }
-
     public List<JobSkillType> listSkills(Player caster) {
         List<JobSkillType> all = jobs.resolveAllSkills(caster);
         if (all.isEmpty()) {

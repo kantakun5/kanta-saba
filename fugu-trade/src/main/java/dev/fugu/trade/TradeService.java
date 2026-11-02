@@ -157,6 +157,10 @@ final class TradeService {
             player.sendMessage("取引中ではありません");
             return;
         }
+        if (session.phase() == TradeSession.Phase.SETTLING) {
+            player.sendMessage("精算中はキャンセルできません");
+            return;
+        }
         cancel(session, player.getName() + " がキャンセルしました");
     }
 
@@ -166,6 +170,10 @@ final class TradeService {
         }
         if (session.phase() == TradeSession.Phase.CAPTURED) {
             tryGiveCaptured(session);
+            return;
+        }
+        if (!TradeLogic.canCancel(session.phase())) {
+            // SETTLING: the async hold/tax/capture chain is already running.
             return;
         }
         economy.activeContext()

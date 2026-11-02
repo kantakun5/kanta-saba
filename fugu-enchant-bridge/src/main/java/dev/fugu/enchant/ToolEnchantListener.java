@@ -296,7 +296,7 @@ public final class ToolEnchantListener implements Listener {
         Block block = event.getBlock();
         // Enchanted placed blocks: snapshot listener restores the enchanted item — do not also
         // drop a plain silk block.
-        if (placedSnapshots != null && placedSnapshots.hasSnapshot(block.getLocation())) {
+        if (placedSnapshots != null && placedSnapshots.hasSnapshot(block)) {
             return;
         }
         Material type = block.getType();

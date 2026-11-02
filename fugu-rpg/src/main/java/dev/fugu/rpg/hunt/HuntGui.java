@@ -56,7 +56,7 @@ public final class HuntGui {
             inv.setItem(i, filler);
         }
         List<String> status = new ArrayList<>(hunt.menuLore());
-        status.add("nikillum 4技。横に歩く。職が正解");
+        status.add(hunt.currentKit().hint());
         status.add("遠いと瞬移。着地の円から出て");
         status.add("中央下: 支援 / ダメ");
         status.add("第1: のこぎり／回転はさみ");

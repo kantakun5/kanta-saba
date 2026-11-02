@@ -837,8 +837,11 @@ public final class HuntBossKit {
     }
 
     private boolean smithWindow(Player caster) {
+        if (!busy) {
+            return false;
+        }
         HuntHud.flash(caster, "支援+  砥ぎ — 隙に備え");
-        return !busy;
+        return true;
     }
 
     private boolean personalSurvive(Player caster) {

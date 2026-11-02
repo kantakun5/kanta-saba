@@ -1,6 +1,6 @@
 package dev.fugu.rpg.hunt;
 
-/** Pure hunt gates (D-034 / D-052). min-players is config; design default is 3. */
+/** Pure hunt gates (D-034 / D-052). min-players is config; design default is 4 for production. */
 public final class HuntRules {
     private HuntRules() {}
 
@@ -11,7 +11,7 @@ public final class HuntRules {
         return online >= minPlayers;
     }
 
-    /** Strict majority: more than half of currently online players. */
+    /** Strict majority: more than half of currently eligible players. */
     public static boolean majority(int yesVotes, int online) {
         return online > 0 && yesVotes * 2 > online;
     }
@@ -23,9 +23,9 @@ public final class HuntRules {
         return nowMs - lastActivityMs >= afkMs;
     }
 
-    public static boolean contributed(
-            double damage, int supportScore, long presentMs, long minPresentMs) {
-        return damage > 0.0d || supportScore > 0 || presentMs >= minPresentMs;
+    /** Base rewards require actual damage or support. Presence alone is not enough. */
+    public static boolean contributed(double damage, int supportScore) {
+        return damage > 0.0d || supportScore > 0;
     }
 
     public static boolean eligible(
@@ -33,10 +33,8 @@ public final class HuntRules {
             long lastActivityMs,
             long afkMs,
             double damage,
-            int supportScore,
-            long presentMs,
-            long minPresentMs) {
+            int supportScore) {
         return !afk(nowMs, lastActivityMs, afkMs)
-                && contributed(damage, supportScore, presentMs, minPresentMs);
+                && contributed(damage, supportScore);
     }
 }

@@ -26,7 +26,7 @@ public final class GachaFishingOdds {
     private GachaFishingOdds() {}
 
     /** Absolute ticket gate chance in {@code [0, 1]} after Luck of the Sea. */
-    public static double ticketChance(int luckLevel, boolean endLike) {
+    public static double ticketChance(int luckLevel) {
         int luck = Math.max(0, Math.min(LUCK_CAP, luckLevel));
         double t = luck / (double) LUCK_CAP;
         // 1× at luck0 → GATE_MULTIPLIER_AT_MAX at luck2048
@@ -34,14 +34,20 @@ public final class GachaFishingOdds {
         return Math.min(1.0, BASE_CHANCE * mult);
     }
 
-    /** Absolute Dirt chance = gate × Dirt weight share. */
-    public static double dirtAbsoluteChance(int luckLevel, boolean endLike) {
+    /** Absolute chance for one rarity = gate × that rarity's weight share. */
+    public static double rarityAbsoluteChance(
+            int luckLevel, boolean endLike, GachaTicketItems.Rarity rarity) {
         double sum = weightSum(endLike);
-        if (sum <= 0.0) {
+        if (sum <= 0.0 || rarity == null) {
             return 0.0;
         }
-        double dirt = GachaChestListener.chance(GachaTicketItems.Rarity.DIRT, endLike);
-        return ticketChance(luckLevel, endLike) * (dirt / sum);
+        double weight = GachaChestListener.chance(rarity, endLike);
+        return ticketChance(luckLevel) * (weight / sum);
+    }
+
+    /** Absolute Dirt chance = gate × Dirt weight share. */
+    public static double dirtAbsoluteChance(int luckLevel, boolean endLike) {
+        return rarityAbsoluteChance(luckLevel, endLike, GachaTicketItems.Rarity.DIRT);
     }
 
     /**

@@ -138,6 +138,11 @@ public final class ArmorEnchantListener implements Listener {
             pieces++;
             soft += offSoft;
         }
+        int consumedSoft = EnchantHands.consumed(victim, Enchantment.THORNS, softCap);
+        if (consumedSoft > 0) {
+            pieces++;
+            soft += consumedSoft;
+        }
         if (pieces <= 0) {
             return;
         }

@@ -40,7 +40,7 @@ public final class HuntGuardListener implements Listener {
         if (!(event.getEntity() instanceof Player player) || !event.isGliding()) {
             return;
         }
-        if (hunt.active() && HuntService.guarded(player)) {
+        if (hunt.active() && hunt.isParticipant(player.getUniqueId()) && HuntService.guarded(player)) {
             event.setCancelled(true);
             player.setGliding(false);
         }
@@ -48,7 +48,7 @@ public final class HuntGuardListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onFly(PlayerToggleFlightEvent event) {
-        if (event.isFlying() && hunt.active() && HuntService.guarded(event.getPlayer())) {
+        if (event.isFlying() && hunt.active() && hunt.isParticipant(event.getPlayer().getUniqueId()) && HuntService.guarded(event.getPlayer())) {
             event.setCancelled(true);
             event.getPlayer().setAllowFlight(false);
             event.getPlayer().setFlying(false);
@@ -95,7 +95,7 @@ public final class HuntGuardListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onTeleport(PlayerTeleportEvent event) {
-        if (!hunt.active() || !HuntService.guarded(event.getPlayer())) {
+        if (!hunt.active() || !hunt.isParticipant(event.getPlayer().getUniqueId()) || !HuntService.guarded(event.getPlayer())) {
             return;
         }
         PlayerTeleportEvent.TeleportCause cause = event.getCause();
@@ -107,7 +107,7 @@ public final class HuntGuardListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onPortal(PlayerPortalEvent event) {
-        if (!hunt.active() || !HuntService.guarded(event.getPlayer())) {
+        if (!hunt.active() || !hunt.isParticipant(event.getPlayer().getUniqueId()) || !HuntService.guarded(event.getPlayer())) {
             return;
         }
         if (hunt.inArena(event.getPlayer().getLocation(), 2.0)) {
@@ -120,7 +120,7 @@ public final class HuntGuardListener implements Listener {
         if (!(event.getEntity() instanceof Player player)) {
             return;
         }
-        if (hunt.active() && HuntService.guarded(player) && hunt.inArena(player.getLocation(), 2.0)) {
+        if (hunt.active() && hunt.isParticipant(player.getUniqueId()) && HuntService.guarded(player) && hunt.inArena(player.getLocation(), 2.0)) {
             event.setCancelled(true);
         }
     }
@@ -145,7 +145,7 @@ public final class HuntGuardListener implements Listener {
     }
 
     private boolean blockedTerrain(Player player, Location at) {
-        if (!HuntService.guarded(player)) {
+        if (!HuntService.guarded(player) || !hunt.isParticipant(player.getUniqueId())) {
             return false;
         }
         Block block = at == null ? null : at.getBlock();

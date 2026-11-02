@@ -56,8 +56,9 @@ final class CraftListener implements Listener {
         if (!gear.craftTarget()) {
             return;
         }
-        if (event.isShiftClick()) {
-            shift(event, player, crafting, type, gear);
+        boolean shift = event.isShiftClick();
+        if (shift) {
+            shift(event, player, crafting, type, gear, shown);
             return;
         }
         single(event, player, type, gear, shown);
@@ -71,7 +72,11 @@ final class CraftListener implements Listener {
             amount = event.getRecipe().getResult().getAmount();
         }
         int count = progress.count(player);
-        ItemStack stamped = new ItemStack(type, amount);
+        ItemStack stamped =
+                shown != null && shown.getType() == type
+                        ? shown.clone()
+                        : new ItemStack(type, amount);
+        stamped.setAmount(amount);
         items.apply(stamped, roll(player, gear, count));
         event.setCurrentItem(stamped);
         commit(player, count + amount, type, 0);
@@ -90,16 +95,22 @@ final class CraftListener implements Listener {
     }
 
     private void shift(
-            CraftItemEvent event, Player player, CraftingInventory crafting, Material type, GearKind gear) {
+            CraftItemEvent event,
+            Player player,
+            CraftingInventory crafting,
+            Material type,
+            GearKind gear,
+            ItemStack template) {
         event.setCancelled(true);
         List<SlotSnap> matrix = snap(crafting.getMatrix());
         List<SlotSnap> storage = snap(player.getInventory().getStorageContents());
         int yield = Math.max(1, event.getRecipe().getResult().getAmount());
+        ItemStack copy = template == null ? null : template.clone();
         plugin.getServer()
                 .getScheduler()
                 .runTask(
                         plugin,
-                        () -> finishShift(player, matrix, storage, type, gear, yield));
+                        () -> finishShift(player, matrix, storage, type, gear, yield, copy));
     }
 
     private void finishShift(
@@ -108,25 +119,32 @@ final class CraftListener implements Listener {
             List<SlotSnap> storage,
             Material type,
             GearKind gear,
-            int yield) {
+            int yield,
+            ItemStack template) {
         if (!player.isOnline()) {
             return;
         }
         if (player.getOpenInventory().getTopInventory() instanceof CraftingInventory open
                 && same(open.getMatrix(), matrix)) {
-            giveEach(player, open, type, gear, yield);
+            giveEach(player, open, type, gear, yield, template);
             return;
         }
         stampInserted(player, storage, type, gear);
     }
 
-    private void giveEach(Player player, CraftingInventory crafting, Material type, GearKind gear, int yield) {
+    private void giveEach(
+            Player player,
+            CraftingInventory crafting,
+            Material type,
+            GearKind gear,
+            int yield,
+            ItemStack template) {
         int possible = ShiftCraft.craftsPossible(ingredientAmounts(crafting.getMatrix()));
         int actions = ShiftCraft.actionsThatFit(possible, yield, emptyStorage(player));
         int count = progress.count(player);
         int given = 0;
         for (int action = 0; action < actions; action++) {
-            int placed = tryGive(player, type, gear, yield, count);
+            int placed = tryGive(player, type, gear, yield, count, template);
             if (placed <= 0) {
                 break;
             }
@@ -141,11 +159,21 @@ final class CraftListener implements Listener {
         }
     }
 
-    private int tryGive(Player player, Material type, GearKind gear, int yield, int count) {
+    private int tryGive(
+            Player player,
+            Material type,
+            GearKind gear,
+            int yield,
+            int count,
+            ItemStack template) {
         ArrayList<ItemStack> placed = new ArrayList<>();
         int running = count;
         for (int n = 0; n < yield; n++) {
-            ItemStack one = new ItemStack(type);
+            ItemStack one =
+                    template != null && template.getType() == type
+                            ? template.clone()
+                            : new ItemStack(type);
+            one.setAmount(1);
             items.apply(one, roll(player, gear, running));
             if (!player.getInventory().addItem(one).isEmpty()) {
                 for (ItemStack stack : placed) {

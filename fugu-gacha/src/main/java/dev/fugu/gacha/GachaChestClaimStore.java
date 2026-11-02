@@ -40,15 +40,27 @@ public final class GachaChestClaimStore {
                 yaml.set(path(playerId, block), true);
             }
         }
-        save();
+        if (!save()) {
+            // Do not roll when the claim cannot be persisted; otherwise the same
+            // chest can pay out again after a restart.
+            for (Block block : blocks) {
+                if (block != null) {
+                    yaml.set(path(playerId, block), null);
+                }
+            }
+            logger.warning("chest-claims.yml is not writable; skipping this chest roll");
+            return false;
+        }
         return true;
     }
 
-    public void save() {
+    public boolean save() {
         try {
             yaml.save(file);
+            return true;
         } catch (IOException ex) {
             logger.log(Level.WARNING, "chest-claims.yml save failed", ex);
+            return false;
         }
     }
 

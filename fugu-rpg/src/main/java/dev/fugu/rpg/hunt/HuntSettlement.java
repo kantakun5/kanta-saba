@@ -12,19 +12,21 @@ public final class HuntSettlement {
     public record Participant(
             UUID playerId,
             double damage,
-            int supportScore,
+            int supportUse,
+            int supportEffective,
             long lastActivityMs,
-            long presentMs) {}
+            long presentMs) {
+        /** Use points plus effective bonus, weighted twice so real interrupts win. */
+        public int supportScore() {
+            return supportUse + supportEffective * 2;
+        }
+    }
 
     public record Result(List<UUID> eligible, Optional<UUID> damageMvp, Optional<UUID> supportMvp) {}
 
     private HuntSettlement() {}
 
-    public static Result settle(
-            List<Participant> participants,
-            long nowMs,
-            long afkMs,
-            long minPresentMs) {
+    public static Result settle(List<Participant> participants, long nowMs, long afkMs) {
         Objects.requireNonNull(participants, "participants");
         List<Participant> ok = new ArrayList<>();
         for (Participant p : participants) {
@@ -33,9 +35,7 @@ public final class HuntSettlement {
                     p.lastActivityMs(),
                     afkMs,
                     p.damage(),
-                    p.supportScore(),
-                    p.presentMs(),
-                    minPresentMs)) {
+                    p.supportScore())) {
                 ok.add(p);
             }
         }

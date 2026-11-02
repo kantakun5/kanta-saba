@@ -19,6 +19,14 @@ import org.junit.jupiter.api.Test;
 
 class TradeLogicTest {
     @Test
+    void cancelIsOnlySafeBeforeSettlement() {
+        assertTrue(TradeLogic.canCancel(TradeSession.Phase.OFFERING));
+        assertFalse(TradeLogic.canCancel(TradeSession.Phase.SETTLING));
+        assertFalse(TradeLogic.canCancel(TradeSession.Phase.CAPTURED));
+        assertFalse(TradeLogic.canCancel(TradeSession.Phase.DONE));
+    }
+
+    @Test
     void taxFloorTwoPercent() {
         assertEquals(0L, TradeLogic.taxMinor(0, 2));
         assertEquals(0L, TradeLogic.taxMinor(1, 2));

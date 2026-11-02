@@ -38,7 +38,7 @@ public final class GokujoWinStore {
         this.yaml = YamlConfiguration.loadConfiguration(file);
     }
 
-    public Claim recordWin(
+    public Optional<Claim> recordWin(
             UUID playerId, String playerName, GokujoPrizePool.Prize prize) {
         String claimId = UUID.randomUUID().toString().substring(0, 8);
         long now = System.currentTimeMillis();
@@ -49,9 +49,29 @@ public final class GokujoWinStore {
         yaml.set(path + ".prizeLabel", prize.label());
         yaml.set(path + ".createdAtMs", now);
         yaml.set(path + ".fulfilled", false);
-        save();
-        return new Claim(
-                claimId, playerId, playerName, prize.id(), prize.label(), now, false, null, 0L, null);
+        if (!save()) {
+            // Never hand out a claim id that is not durable.
+            yaml.set(path, null);
+            logger.severe(
+                    "GOKUJO WIN RECORD FAILED player="
+                            + playerName
+                            + " prize="
+                            + prize.id()
+                            + " (gokujo-wins.yml is not writable)");
+            return Optional.empty();
+        }
+        return Optional.of(
+                new Claim(
+                        claimId,
+                        playerId,
+                        playerName,
+                        prize.id(),
+                        prize.label(),
+                        now,
+                        false,
+                        null,
+                        0L,
+                        null));
     }
 
     public List<Claim> listOpen() {
@@ -93,7 +113,14 @@ public final class GokujoWinStore {
         yaml.set(path + ".fulfilledBy", by == null ? "?" : by);
         yaml.set(path + ".fulfilledAtMs", now);
         yaml.set(path + ".note", note == null ? "" : note);
-        save();
+        if (!save()) {
+            yaml.set(path + ".fulfilled", false);
+            yaml.set(path + ".fulfilledBy", null);
+            yaml.set(path + ".fulfilledAtMs", null);
+            yaml.set(path + ".note", null);
+            logger.severe("GOKUJO FULFILL RECORD FAILED claim=" + c.claimId());
+            return Optional.empty();
+        }
         return Optional.of(
                 new Claim(
                         c.claimId(),
@@ -108,11 +135,13 @@ public final class GokujoWinStore {
                         note));
     }
 
-    public void save() {
+    public boolean save() {
         try {
             yaml.save(file);
+            return true;
         } catch (IOException ex) {
             logger.log(Level.WARNING, "gokujo-wins.yml save failed", ex);
+            return false;
         }
     }
 

@@ -76,7 +76,7 @@ public final class GachaMenuGui {
                         PULL,
                         "コインで回す",
                         NamedTextColor.AQUA,
-                        List.of("/gacha pull", "100 coin")));
+                        List.of("/gacha pull", pullService.formatCoin(pullService.pullCostMinor()))));
         inv.setItem(
                 11,
                 GachaGuiItems.button(
@@ -85,7 +85,13 @@ public final class GachaMenuGui {
                         BUY1,
                         "チケット買う ×1",
                         NamedTextColor.GREEN,
-                        List.of("/gacha buy 1", "Common 100 coin・日次5枚")));
+                        List.of(
+                                "/gacha buy 1",
+                                "Common "
+                                        + pullService.formatCoin(pullService.unitCostMinor())
+                                        + "・日次"
+                                        + pullService.dailyCap()
+                                        + "枚")));
         inv.setItem(
                 12,
                 GachaGuiItems.button(
@@ -159,7 +165,7 @@ public final class GachaMenuGui {
                         NamedTextColor.WHITE,
                         List.of("/slot odds", "筐体に座ってプレイ")));
         inv.setItem(
-                22,
+                26,
                 GachaGuiItems.button(
                         actionKey, Material.BARRIER, CLOSE, "閉じる", NamedTextColor.RED, List.of()));
     }

@@ -43,6 +43,10 @@ public final class HuntModelPack implements Listener {
         if (!plugin.getConfig().getBoolean("hunt.model-pack-enabled", true)) {
             return;
         }
+        if (!HuntBetterModel.available()) {
+            plugin.getLogger().info("hunt pack skipped: BetterModel is not enabled");
+            return;
+        }
         zipFile =
                 plugin.getDataFolder()
                         .getParentFile()

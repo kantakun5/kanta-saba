@@ -11,7 +11,7 @@ import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.configuration.file.YamlConfiguration;
 
-/** Persists arena, vote cooldown, and last 22:00 fire date. */
+/** Persists arena and vote cooldown. */
 public final class HuntStateStore {
     private final File file;
     private final YamlConfiguration yaml;
@@ -62,15 +62,6 @@ public final class HuntStateStore {
 
     public void setVoteCooldownUntilMs(long epochMs) {
         yaml.set("vote-cooldown-until", epochMs);
-        save();
-    }
-
-    public String lastScheduledDate() {
-        return yaml.getString("last-scheduled-date", "");
-    }
-
-    public void setLastScheduledDate(String isoDate) {
-        yaml.set("last-scheduled-date", isoDate);
         save();
     }
 

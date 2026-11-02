@@ -56,6 +56,13 @@ public final class ShopGuiListener implements Listener {
         }
         switch (action) {
             case "close" -> {
+                if (holder.view != ShopGui.View.HOME) {
+                    holder.view = ShopGui.View.HOME;
+                    holder.categoryId = null;
+                    holder.page = 0;
+                    gui.refresh(player, holder);
+                    return;
+                }
                 player.closeInventory();
                 JavaPlugin plugin = gui.plugin();
                 plugin.getServer()
@@ -159,7 +166,6 @@ public final class ShopGuiListener implements Listener {
             return;
         }
         int qty = click.isShiftClick() ? remaining : 1;
-        TicketSoftDep.buyCommon(player, qty);
-        gui.refresh(player, holder);
+        TicketSoftDep.buyCommon(player, qty, () -> gui.refresh(player, holder));
     }
 }

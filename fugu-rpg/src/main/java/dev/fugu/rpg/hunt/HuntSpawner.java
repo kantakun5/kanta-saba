@@ -2,7 +2,6 @@ package dev.fugu.rpg.hunt;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.UUID;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -15,14 +14,14 @@ import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Zombie;
 import org.bukkit.plugin.Plugin;
 
-/** Spawns the hunt boss. BetterModel nikillum if present, else Mythic, else scaled zombie. */
+/** Spawns the hunt boss. BetterModel appearance when present, else a scaled zombie. */
 public final class HuntSpawner {
     public static final String BOSS_TAG = "fugu_hunt_boss";
     public static final String ADD_TAG = "fugu_hunt_add";
     public static final String ENCOUNTER_TAG = "fugu_hunt_encounter";
     public static final String STEALTH_TAG = "fugu_hunt_stealth";
 
-    public record Spawned(UUID bossId, List<UUID> addIds, boolean mythic) {}
+    public record Spawned(UUID bossId, List<UUID> addIds) {}
 
     private final Plugin plugin;
 
@@ -30,24 +29,8 @@ public final class HuntSpawner {
         this.plugin = plugin;
     }
 
-    public Spawned spawn(Location loc, String mythicInternalName, double bossHealth, int addCount) {
-        return spawn(loc, mythicInternalName, bossHealth, addCount, HuntKitKind.NIKILLUM);
-    }
-
-    public Spawned spawn(
-            Location loc, String mythicInternalName, double bossHealth, int addCount, HuntKitKind kind) {
-        HuntKitKind kit = kind == null ? HuntKitKind.NIKILLUM : kind;
-        if (HuntBetterModel.available()) {
-            return spawnVanilla(loc, bossHealth, addCount, kit);
-        }
-        if (Bukkit.getPluginManager().isPluginEnabled("MythicMobs")) {
-            Spawned mythic = spawnMythic(loc, mythicInternalName);
-            if (mythic != null) {
-                return mythic;
-            }
-            plugin.getLogger().warning("Mythic spawn failed — falling back to vanilla hunt boss");
-        }
-        return spawnVanilla(loc, bossHealth, addCount, kit);
+    public Spawned spawn(Location loc, double bossHealth, int addCount, HuntKitKind kind) {
+        return spawnVanilla(loc, bossHealth, addCount, kind == null ? HuntKitKind.NIKILLUM : kind);
     }
 
     public Zombie spawnAdd(Location loc, double health) {
@@ -89,36 +72,9 @@ public final class HuntSpawner {
         }
     }
 
-    private Spawned spawnMythic(Location loc, String internalName) {
-        String world = loc.getWorld().getName();
-        String coords =
-                String.format(Locale.ROOT, "%s,%.2f,%.2f,%.2f", world, loc.getX(), loc.getY(), loc.getZ());
-        boolean ok =
-                Bukkit.dispatchCommand(
-                        Bukkit.getConsoleSender(),
-                        "mythicmobs:mythicmobs mobs spawn " + internalName + " 1 " + coords);
-        if (!ok) {
-            ok =
-                    Bukkit.dispatchCommand(
-                            Bukkit.getConsoleSender(),
-                            "mm mobs spawn " + internalName + " 1 " + coords);
-        }
-        if (!ok) {
-            return null;
-        }
-        LivingEntity found = findNearbyBoss(loc, 8.0);
-        if (found == null) {
-            return null;
-        }
-        found.addScoreboardTag(BOSS_TAG);
-        found.addScoreboardTag("boss");
-        found.addScoreboardTag(ENCOUNTER_TAG);
-        return new Spawned(found.getUniqueId(), List.of(), true);
-    }
-
     private Spawned spawnVanilla(Location loc, double bossHealth, int addCount, HuntKitKind kind) {
         HuntKitKind kit = kind == null ? HuntKitKind.NIKILLUM : kind;
-        double scale = kit.bossScale();
+        double scale = kit.bossScale(plugin.getConfig());
         Zombie boss =
                 loc.getWorld()
                         .spawn(
@@ -149,7 +105,7 @@ public final class HuntSpawner {
             Location at = loc.clone().add(Math.cos(ang) * 4.5, 0, Math.sin(ang) * 4.5);
             adds.add(spawnAdd(at, Math.max(20.0, bossHealth / 12.0)).getUniqueId());
         }
-        return new Spawned(boss.getUniqueId(), List.copyOf(adds), false);
+        return new Spawned(boss.getUniqueId(), List.copyOf(adds));
     }
 
     private static void prepZombie(Zombie z, double health, double damage, boolean giant, double scale) {
@@ -185,17 +141,6 @@ public final class HuntSpawner {
         if (inst != null) {
             inst.setBaseValue(value);
         }
-    }
-
-    private static LivingEntity findNearbyBoss(Location loc, double radius) {
-        for (Entity e : loc.getWorld().getNearbyEntities(loc, radius, radius, radius)) {
-            if (e instanceof LivingEntity living
-                    && (living.getScoreboardTags().contains(BOSS_TAG)
-                            || (living.customName() != null))) {
-                return living;
-            }
-        }
-        return null;
     }
 
     private static void remove(UUID id) {
