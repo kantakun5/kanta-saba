@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "deploymentId": "deploy-s3-paper-26.2-87",
+  "deploymentId": "ba1ed6aa84dae8a2857d5e7d2a6201c7a2529855ec58a9c0096e67fe09ff9fad",
   "clientContractId": "cc-s0-s3-v1",
   "productionPolicies": {
     "approval_policy_id": "fixture-s0-s3",
@@ -27,9 +27,9 @@
       "id": "fugu-core-plugin",
       "version": "0.1.0-S3",
       "source": "plugins/FuguCore.jar",
-      "sha256": "COMPUTE_AT_PREFLIGHT",
+      "sha256": "73926f41a9da16b7f6943a3f5f5db6af9f0878c7a7a7f7bac0cae4713340d80b",
       "bomParticipation": "REQUIRED_SERVER",
-      "notes": "Filled/verified against staged FuguCore.jar at preflight time when path provided"
+      "notes": "Pinned for the canonical verification fixture. Regenerate this manifest when FuguCore.jar changes."
     },
     {
       "id": "fabric-loader",

@@ -3,6 +3,7 @@ package dev.fugu.preflight;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import dev.fugu.contracts.manifest.PlatformManifestHasher;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -25,11 +26,13 @@ public final class PreflightMain {
         Path manifestPath = path(options, "--manifest");
         Path target = path(options, "--target");
         Path evidencePath = path(options, "--evidence");
-        if (manifestPath == null || target == null || evidencePath == null) {
+        boolean printDeploymentId = options.containsKey("--print-deployment-id");
+        if (manifestPath == null || target == null || (!printDeploymentId && evidencePath == null)) {
             System.err.println(
                     "usage: PreflightMain --manifest <json> --target <server-home> --evidence <json>"
                             + " [--expect-deployment-id <id>] [--expect-client-contract-id <id>]"
-                            + " [--release-target <server-home>]");
+                            + " [--release-target <server-home>]"
+                            + " | --manifest <json> --target <server-home> --print-deployment-id");
             System.exit(2);
             return;
         }
@@ -37,9 +40,13 @@ public final class PreflightMain {
         try {
             ObjectMapper mapper = new ObjectMapper();
             mapper.enable(SerializationFeature.INDENT_OUTPUT);
+            String manifestText = Files.readString(manifestPath);
+            if (!manifestText.isEmpty() && manifestText.charAt(0) == '\uFEFF') {
+                manifestText = manifestText.substring(1);
+            }
             Map<String, Object> manifest =
                     mapper.readValue(
-                            Files.readString(manifestPath),
+                            manifestText,
                             new TypeReference<Map<String, Object>>() {});
 
             Map<String, Path> overrides = new LinkedHashMap<>();
@@ -54,16 +61,25 @@ public final class PreflightMain {
             }
             addOverride(findings, overrides, "vault-unlocked", vault);
 
+            ArtifactHashVerifier.Result hashes =
+                    new ArtifactHashVerifier().verify(manifest, overrides);
+            Map<String, String> resolved = resolvedHashes(hashes);
+
+            if (printDeploymentId) {
+                String id = PlatformManifestHasher.deploymentId(manifest, resolved);
+                System.out.println(id);
+                System.exit(0);
+                return;
+            }
+
             PreflightVerifier.PreflightResult shape =
                     new PreflightVerifier()
                             .verify(
                                     manifest,
                                     blankToNull(options.get("--expect-deployment-id")),
-                                    blankToNull(options.get("--expect-client-contract-id")));
+                                    blankToNull(options.get("--expect-client-contract-id")),
+                                    resolved);
             findings.addAll(shape.findings());
-
-            ArtifactHashVerifier.Result hashes =
-                    new ArtifactHashVerifier().verify(manifest, overrides);
             for (ArtifactHashVerifier.ArtifactCheck check : hashes.checks()) {
                 if (!check.matched()) {
                     findings.add(
@@ -82,6 +98,13 @@ public final class PreflightMain {
             evidence.put("hashTarget", hashTarget);
             evidence.put("releaseTarget", Objects.toString(releaseTarget, ""));
             evidence.put("deploymentId", text(manifest.get("deploymentId")));
+            try {
+                evidence.put(
+                        "canonicalDeploymentId",
+                        PlatformManifestHasher.deploymentId(manifest, resolved));
+            } catch (RuntimeException ex) {
+                evidence.put("canonicalDeploymentId", "");
+            }
             evidence.put("clientContractId", text(manifest.get("clientContractId")));
             evidence.put("passed", passed);
             evidence.put("errorCode", passed ? "OK" : "PREFLIGHT_FAILED");
@@ -143,6 +166,16 @@ public final class PreflightMain {
             return;
         }
         overrides.put(id, path);
+    }
+
+    private static Map<String, String> resolvedHashes(ArtifactHashVerifier.Result result) {
+        Map<String, String> resolved = new LinkedHashMap<>();
+        for (ArtifactHashVerifier.ArtifactCheck check : result.checks()) {
+            if (check.matched() && check.actualSha256() != null && !check.actualSha256().isBlank()) {
+                resolved.put(check.id(), check.actualSha256());
+            }
+        }
+        return resolved;
     }
 
     private static Path findFirst(Path dir, String glob) {

@@ -28,7 +28,7 @@
 
 - **B-120 Hunter P1 は実装・検証済み（2026-11-01）。** 自然湧きのイカれモブ強化、参加者分配、スキルアイテムの郵便フォールバックまで確認済み。2人分配は `fugubot1` 25コイン / `fugubot2` 24コインでPASS。本番未変更。コミット済み（0cecb8d）。詳細は [B-120](batches/B-120-MMO-HUNTER-P1.md)。
 - **B-110 Hunt参加者ゲートは実装・検証済み（2026-11-01）。** 全オンラインseed・別ワールドへの強制テレポート・30秒在席だけの報酬を撤去。支援は使用点＋実効（実効×2）、基礎報酬はダメージ/支援必須。Mythic経路と22:00自動開始を削除し、`hunt.enabled` をkill switch化。3ボットの `hunt-participation` がPASS（場外は報酬なし、内側2人にコイン97/82、ダメージ/支援MVP）。ボス周りの死んだコードはボス深掘り用に残す。詳細は [B-110](batches/B-110-HUNT-GATE.md)。
-- **B-111 は実装・検証済み（2026-11-01、B-111b除く）。** Phase A evidenceを実DBのclaim結果（CLAIMED/FULFILLED、QUARANTINED/AVAILABLE）から生成し、固定文字列とskip時書き込みを廃止。TTL smokeはTTL 8秒を実際に待ち、`ASSET_EXPIRED`、期限後のread-token拒否、DELETEの`ASSET_DELETED`を2回連続PASS。`resetToTable("--all")`を全カタログ（BASE_TABLE 72＋CSV 1,434）へ修正。`:fugu-core-plugin:test` / `:fugu-core-paper:test` / `:fugu-core-api:test` PASS。FuguCoreのPaper jarは次回stage。詳細は [B-111](batches/B-111-EVIDENCE-DOCS.md)。
+- **B-111 は実装・検証済み（2026-11-01）。B-111bも2026-11-02にCLOSED。** Phase A evidenceを実DBのclaim結果（CLAIMED/FULFILLED、QUARANTINED/AVAILABLE）から生成し、固定文字列とskip時書き込みを廃止。TTL smokeはTTL 8秒を実際に待ち、`ASSET_EXPIRED`、期限後のread-token拒否、DELETEの`ASSET_DELETED`を2回連続PASS。`resetToTable("--all")`を全カタログ（BASE_TABLE 72＋CSV 1,434）へ修正。`:fugu-core-plugin:test` / `:fugu-core-paper:test` / `:fugu-core-api:test` PASS。FuguCoreのPaper jarは次回stage。詳細は [B-111](batches/B-111-EVIDENCE-DOCS.md) / [B-111b](batches/B-111b-CANONICAL-BOM.md)。
 - **B-110b は CLOSED（2026-11-02）。** 村人・看板店の取引を reserve→capture→deliver に統一。capture前にアイテムを渡さず、失敗時は材料返却＋hold release。`shops.yml` は atomic保存＋`.bak`＋read-only＋破損退避。`tax` と `villager-integrity` が各2回連続PASS（看板店 buyer -100 / owner +98 / treasury +1 / sink +1、村人 ダイヤ −375 / バーター石炭64＋−247）。検証へ最終jarをステージ済み。詳細は [B-110b](batches/B-110b-TRADE-INTEGRITY.md)。深さは [B-110c](batches/B-110c-FIXED-TRADERS.md)。
 - **B-110c-1 / B-110c-2 は実装・検証済み（2026-11-02、目視待ち）。** 固有トレーダー8人を `traders.yml` で定義し、`/fuguvillager spawn <id>` で設置。無敵・AIなし・永続、02:00 JST在庫リセット、固定ラインナップ。`trader-smoke` 2回連続PASS（食料品パン26.40、薬屋ポーション1,500.00）。Sonnet 5.5の仮テクスチャ8枚＋bbmodelを `distribution/spikes/villager-traders/` に作成し、検証BetterModelへ接続。`trader-all` で8人全員のモデル適用を確認。**実クライアントの目視待ち。** 詳細は [B-110c](batches/B-110c-FIXED-TRADERS.md)。
 - **B-122 は CLOSED（2026-11-02）。** トレーダー進行。Core V13 `trader_player_state` / `trader_purchase_count`、`TraderStateService`、`DailyChallengeProgressService`。なじみ度はプレイヤー×トレーダーで永続化し、ティア 0/20/60/140/300、割引 0/2/4/6/8%、購入上限 1+ティア、`min-tier` 商品解放。納品は1日1回でコイン＋なじみ度＋ティア別アイテム報酬。デイリーに `deliver_items` / `trader_buy` / `trader_spend`。**品揃えは全トレーダー17〜24品（Tier0は8品以上）へ拡張済み。** 拡張後の `trader-progression` も2回連続PASSし、食料品GUI 20枠（Tier0解放10＋ロック10、Tier2解放18＋ロック2）・納品ボタン最終枠26を確認（Tier0 26.40→上限、Tier1 25.88・上限2、Tier2 なじみ度+10・金リンゴ・上限3）。詳細は [B-122](batches/B-122-TRADER-PROGRESSION.md)。
@@ -42,7 +42,7 @@
 - **B-098 は主要目的 CLOSED。** 3.2MB→465KBの自動圧縮、`[画像]`行の即時表示、サムネ/プレビュー、Discord投稿を実クライアントで確認。1.5MB/2秒の厳密計測と東京HTTPSは任意。
 - **B-099 は CLOSED（取得フォールバック）。** 死んだローカルGatewayから公開URLへの upload / サムネ / プレビューのフォールバックを実クライアントで確認。1.5MBの厳密計測と東京HTTPSは任意。
 - **B-109c は CLOSED。** エンチャント付きのボート/トロッコ、チェスト付きの中身、サンゴ、落下砂、エンチャント土＋クワ、クラフトの合算（255超え・呪い）、食べ物/ポーションの常時エンチャントを実クライアントで確認済み（2026-10-29）。
-- **B-109 / B-109b / B-109c はすべて CLOSED。B-110 / B-111 / B-110b / B-110c-1 / B-110c-2 / B-110d-1 / B-110d-2 / B-122 / B-123 / B-124 も実装・検証済み（2026-11-02）。** 次は **B-092 本番配備（ユーザーの明示 OK 待ち）**、B-121（次のMMOジョブ / Hunter P2）、B-111b（test-harness / deploymentId）。
+- **B-109 / B-109b / B-109c はすべて CLOSED。B-110 / B-111 / B-111b / B-110b / B-110c-1 / B-110c-2 / B-110d-1 / B-110d-2 / B-122 / B-123 / B-124 も実装・検証済み（2026-11-02）。** 次は **B-092 本番配備（ユーザーの明示 OK 待ち）**、B-121（次のMMOジョブ / Hunter P2）。
 - **外部プレイヤーは同じ速さにならない。** ローカル短絡は loopback 接続のときだけ。外部は公開 playit URL 経由のまま。
 - **B-092 の本番配備は、ユーザーの明示的な「本番へ載せてよい」OK 待ち。** それまで本番・playit・秘密・DB は触らない。
 - **追加の jar 再差し替えはしない。** 0.1.6-S9 で主要な不満は解消済み。残りは任意確認。
@@ -88,7 +88,8 @@
 ### 未確認・既知の制限
 
 - B-111: Phase A evidence は実DBのclaim結果から生成（CLAIMED/FULFILLED、QUARANTINED/AVAILABLE）。TTL smoke はTTL 8秒待ちで2回連続PASS。`resetToTable("--all")` は全カタログに修正。`FuguCore` のPaper jarはB-110bのstageで反映済み。
-- B-111: B-111b（test-harness統合テスト、`deploymentId` canonical BOM hash）は後回し。
+- B-111: B-111b（test-harness統合テスト、`deploymentId` canonical BOM hash）は2026-11-02にCLOSED。`deploymentId` はサーバーBOMの64桁hex。詳細は [B-111b](batches/B-111b-CANONICAL-BOM.md)。
+- B-111b: `distribution/manifests/platform-s0-s3.json` は現行FuguCore hashに固定済み（`ba1ed6aa...`）。FuguCore.jarが変わったらmanifestを再生成する。controller/configのcanonical ID切替はB-092で行う。
 - B-110b: capture失敗のライブ注入は未実施。`SettlementGuard` の単体テストとコード経路で確認。reserve後・capture前にサーバーが落ちると、メモリ上の予約アイテムは失われる（永続ジャーナルはB-110c以降）。
 - B-110b: `tax.mjs` はプラグインenable行が出るまで最大30秒待つよう修正。従来は起動直後に判定して落ちることがあった。
 - B-110c: 名前・価格・在庫は仮。`traders.yml` で変更できる。検証サーバーでは8人ともBetterModelの仮モデルを適用済み。
@@ -174,7 +175,7 @@
 11. **B-120のLevelledMobsテスト個体のHP上書きを今は直さない。** テスト湧きだけの問題として保留。必要になったら `MobPostLevelEvent` で再適用する計画を書く。
 12. **広いテストを走らせない。** 触ったモジュールだけ。既知の環境依存失敗2件はこの環境のワールド前提。
 13. **B-110のボス周りの死んだコードを今は消さない。** ボス深掘りで実装/削除を決める。
-14. **B-111bを今は進めない。** test-harness統合テストと `deploymentId` canonical BOM hashはB-111本体の後。
+14. **B-111bは2026-11-02にCLOSED。** test-harness統合テストと `deploymentId` canonical BOM hashは実装・検証済み。
 
 ---
 

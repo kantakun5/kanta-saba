@@ -1,6 +1,6 @@
 # B-111 証拠・TTL smoke・docs鮮度
 
-状態: **実装・検証済み（2026-11-01、B-111b除く）**  
+状態: **実装・検証済み（2026-11-01、B-111bは2026-11-02にCLOSED）**  
 親: `docs/audits/2026-10-24-shallow-review.md`（グループE #4, #11, #12）  
 目的: リリース前に「証拠が本物か」「TTLが本当に切れるか」「docsがコードと合っているか」を揃える。
 
@@ -15,8 +15,8 @@
 
 ## 2. 非ゴール
 
-- test-harness の統合テスト強化（B-111b）。
-- `deploymentId` の canonical BOM hash 移行（B-111b）。
+- test-harness の統合テスト強化（B-111b、2026-11-02 CLOSED）。
+- `deploymentId` の canonical BOM hash 移行（B-111b、2026-11-02 CLOSED）。
 - B-110 の Hunt 修正。
 
 ## 3. 実装
@@ -102,7 +102,7 @@
 
 ## 5. 既知の制限
 
-- B-111b（test-harness統合テスト、`deploymentId` canonical BOM hash）は後回し。
+- B-111b（test-harness統合テスト、`deploymentId` canonical BOM hash）は2026-11-02にCLOSED。詳細は [B-111b](B-111b-CANONICAL-BOM.md)。
 - `FuguCore` のPaper jarは次回stageで反映（B-111のPhase A/PricOracle修正はソース・テストのみ）。
 - `-Stage` のGradle `Note:` 問題はB-110でstageスクリプトを修正済み（次回の `-Stage` で確認）。
 - 本番、playit、秘密、プレイヤーDBは未変更。

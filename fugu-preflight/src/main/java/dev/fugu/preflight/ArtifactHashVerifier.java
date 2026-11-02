@@ -20,7 +20,7 @@ import java.util.Objects;
  * (latter still requires the file to exist when a path is provided).
  */
 public final class ArtifactHashVerifier {
-    public record ArtifactCheck(String id, Path path, boolean matched, String message) {}
+    public record ArtifactCheck(String id, Path path, boolean matched, String message, String actualSha256) {}
 
     public record Result(boolean passed, List<ArtifactCheck> checks) {}
 
@@ -33,7 +33,7 @@ public final class ArtifactHashVerifier {
         List<ArtifactCheck> checks = new ArrayList<>();
         Object artifacts = manifest.get("artifacts");
         if (!(artifacts instanceof List<?> list)) {
-            return new Result(false, List.of(new ArtifactCheck("*", null, false, "artifacts missing")));
+            return new Result(false, List.of(new ArtifactCheck("*", null, false, "artifacts missing", null)));
         }
         for (Object item : list) {
             if (!(item instanceof Map<?, ?> art)) {
@@ -46,25 +46,25 @@ public final class ArtifactHashVerifier {
                 path = Path.of(source);
             }
             if ("UNVERIFIED_PLACEHOLDER".equals(expected)) {
-                checks.add(new ArtifactCheck(id, path, true, "skipped UNVERIFIED_PLACEHOLDER"));
+                checks.add(new ArtifactCheck(id, path, true, "skipped UNVERIFIED_PLACEHOLDER", null));
                 continue;
             }
             if (path == null) {
                 if ("COMPUTE_AT_PREFLIGHT".equals(expected)) {
-                    checks.add(new ArtifactCheck(id, null, true, "no path provided for COMPUTE_AT_PREFLIGHT"));
+                    checks.add(new ArtifactCheck(id, null, true, "no path provided for COMPUTE_AT_PREFLIGHT", null));
                     continue;
                 }
-                checks.add(new ArtifactCheck(id, null, false, "no local path for required hash check"));
+                checks.add(new ArtifactCheck(id, null, false, "no local path for required hash check", null));
                 continue;
             }
             if (!Files.isRegularFile(path)) {
-                checks.add(new ArtifactCheck(id, path, false, "file missing: " + path));
+                checks.add(new ArtifactCheck(id, path, false, "file missing: " + path, null));
                 continue;
             }
             try {
                 String actual = sha256Hex(path);
                 if ("COMPUTE_AT_PREFLIGHT".equals(expected)) {
-                    checks.add(new ArtifactCheck(id, path, true, "present sha256=" + actual));
+                    checks.add(new ArtifactCheck(id, path, true, "present sha256=" + actual, actual));
                     continue;
                 }
                 boolean ok = expected.equalsIgnoreCase(actual);
@@ -73,9 +73,10 @@ public final class ArtifactHashVerifier {
                                 id,
                                 path,
                                 ok,
-                                ok ? "sha256 matched" : "expected " + expected + " got " + actual));
+                                ok ? "sha256 matched" : "expected " + expected + " got " + actual,
+                                actual));
             } catch (IOException | NoSuchAlgorithmException ex) {
-                checks.add(new ArtifactCheck(id, path, false, "hash failed: " + ex.getMessage()));
+                checks.add(new ArtifactCheck(id, path, false, "hash failed: " + ex.getMessage(), null));
             }
         }
         boolean passed = checks.stream().allMatch(ArtifactCheck::matched);

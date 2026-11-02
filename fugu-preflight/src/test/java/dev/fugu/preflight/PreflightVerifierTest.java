@@ -105,14 +105,6 @@ class PreflightVerifierTest {
     }
 
     @Test
-    void acceptsMatchingRuntimeIdentity() {
-        Map<String, Object> manifest = validManifest();
-        PreflightVerifier.PreflightResult result =
-                new PreflightVerifier().verify(manifest, "dep", "client");
-        assertTrue(result.passed());
-    }
-
-    @Test
     void rejectsRuntimeIdentityMismatch() {
         Map<String, Object> manifest = validManifest();
         PreflightVerifier.PreflightResult result =
@@ -122,26 +114,68 @@ class PreflightVerifierTest {
         assertTrue(result.findings().stream().anyMatch(f -> "CLIENT_CONTRACT_ID".equals(f.code())));
     }
 
+    @Test
+    void acceptsMatchingRuntimeIdentity() {
+        Map<String, Object> manifest = validManifest();
+        PreflightVerifier.PreflightResult result =
+                new PreflightVerifier()
+                        .verify(
+                                manifest,
+                                String.valueOf(manifest.get("deploymentId")),
+                                "client");
+        assertTrue(result.passed());
+    }
+
+    @Test
+    void rejectsStaticDeploymentId() {
+        Map<String, Object> manifest = validManifest();
+        manifest.put("deploymentId", "deploy-s3-paper-26.2-87");
+        PreflightVerifier.PreflightResult result = new PreflightVerifier().verify(manifest);
+        assertFalse(result.passed());
+        assertTrue(result.findings().stream().anyMatch(f -> "DEPLOYMENT_ID".equals(f.code())));
+    }
+
+    @Test
+    void acceptsResolvedComputeAtPreflight() {
+        Map<String, Object> manifest = validManifest();
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> artifacts =
+                (List<Map<String, Object>>) manifest.get("artifacts");
+        artifacts.get(0).put("sha256", "COMPUTE_AT_PREFLIGHT");
+        String resolved = "c".repeat(64);
+        String id =
+                dev.fugu.contracts.manifest.PlatformManifestHasher.deploymentId(
+                        manifest, Map.of("paper-server", resolved));
+        manifest.put("deploymentId", id);
+        PreflightVerifier.PreflightResult result =
+                new PreflightVerifier()
+                        .verify(manifest, null, null, Map.of("paper-server", resolved));
+        assertTrue(result.passed(), result.findings().toString());
+    }
+
     private static Map<String, Object> validManifest() {
         Map<String, Object> manifest = new LinkedHashMap<>();
         manifest.put("schemaVersion", 1);
-        manifest.put("deploymentId", "dep");
         manifest.put("clientContractId", "client");
         manifest.put(
                 "artifacts",
                 List.of(
-                        Map.of(
-                                "id",
-                                "paper-server",
-                                "version",
-                                "1",
-                                "sha256",
-                                "a".repeat(64),
-                                "bomParticipation",
-                                "REQUIRED_SERVER",
-                                "migrationClassification",
-                                "backward-compatible")));
+                        new LinkedHashMap<>(
+                                Map.of(
+                                        "id",
+                                        "paper-server",
+                                        "version",
+                                        "1",
+                                        "sha256",
+                                        "a".repeat(64),
+                                        "bomParticipation",
+                                        "REQUIRED_SERVER",
+                                        "migrationClassification",
+                                        "backward-compatible"))));
         manifest.put("productionPolicies", Map.of("approval_policy_id", "default"));
+        manifest.put(
+                "deploymentId",
+                dev.fugu.contracts.manifest.PlatformManifestHasher.deploymentId(manifest));
         return manifest;
     }
 }

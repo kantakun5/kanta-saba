@@ -37,7 +37,20 @@ public final class PreflightVerifier {
             Map<String, Object> manifest,
             String expectedDeploymentId,
             String expectedClientContractId) {
+        return verify(manifest, expectedDeploymentId, expectedClientContractId, Map.of());
+    }
+
+    /**
+     * Shape verification plus canonical server-BOM identity. {@code resolvedShaById} supplies
+     * actual hashes for REQUIRED_SERVER artifacts marked COMPUTE_AT_PREFLIGHT.
+     */
+    public PreflightResult verify(
+            Map<String, Object> manifest,
+            String expectedDeploymentId,
+            String expectedClientContractId,
+            Map<String, String> resolvedShaById) {
         Objects.requireNonNull(manifest, "manifest");
+        Map<String, String> resolved = resolvedShaById == null ? Map.of() : resolvedShaById;
         List<Finding> findings = new ArrayList<>();
 
         Object schemaVersion = first(manifest, "schema_version", "schemaVersion");
@@ -125,11 +138,16 @@ public final class PreflightVerifier {
                                 "DEPLOYMENT_ID",
                                 "deployment_id " + claimed + " does not match runtime " + expectedDeploymentId));
             }
-            if (manifest.containsKey(PlatformManifestHasher.DEPLOYMENT_ID_FIELD)) {
-                String expected = PlatformManifestHasher.deploymentId(manifest);
+            try {
+                String expected = PlatformManifestHasher.deploymentId(manifest, resolved);
                 if (!expected.equals(claimed)) {
-                    findings.add(new Finding("DEPLOYMENT_ID", "deployment_id does not match canonical hash"));
+                    findings.add(new Finding("DEPLOYMENT_ID", "deployment_id does not match canonical server BOM hash"));
                 }
+            } catch (RuntimeException ex) {
+                findings.add(
+                        new Finding(
+                                "DEPLOYMENT_ID",
+                                "canonical server BOM hash unavailable: " + ex.getMessage()));
             }
         }
 

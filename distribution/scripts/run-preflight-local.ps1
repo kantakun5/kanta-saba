@@ -31,7 +31,8 @@ if (-not (Test-Path "$env:JAVA_HOME\bin\java.exe")) { throw "Missing JDK 25" }
 $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
 $env:GRADLE_USER_HOME = "C:\gradle-home-fugu"
 
-# Runtime identity comes from the staged Core config (or the source default when staging a fresh home).
+# Runtime identity comes from the canonical manifest. The client contract id still comes from
+# the staged Core config. An explicit -ExpectDeploymentId overrides the computed value.
 $configCandidates = @()
 if ($ConfigPath) { $configCandidates += $ConfigPath }
 $configCandidates += (Join-Path $Target "plugins\FuguCore\config.yml")
@@ -39,18 +40,20 @@ $configCandidates += (Join-Path $Root "fugu-core-plugin\src\main\resources\confi
 $configFile = $configCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
 if (-not $configFile) { throw "No FuguCore config.yml found for runtime identity" }
 $configText = Get-Content -LiteralPath $configFile -Raw -Encoding UTF8
-if (-not $ExpectDeploymentId) {
-  if ($configText -match '(?m)^\s*deployment-id:\s*([^\r\n#]+)') {
-    $ExpectDeploymentId = $Matches[1].Trim().Trim('"').Trim("'")
-  }
-}
 if (-not $ExpectClientContractId) {
   if ($configText -match '(?m)^\s*client-contract-id:\s*([^\r\n#]+)') {
     $ExpectClientContractId = $Matches[1].Trim().Trim('"').Trim("'")
   }
 }
-if (-not $ExpectDeploymentId) { throw "deployment-id is missing from $configFile" }
 if (-not $ExpectClientContractId) { throw "client-contract-id is missing from $configFile" }
+if (-not $ExpectDeploymentId) {
+  $compute = Join-Path $PSScriptRoot "compute-deployment-id.ps1"
+  if (-not (Test-Path -LiteralPath $compute)) { throw "Missing $compute" }
+  $ExpectDeploymentId = (& $compute -Manifest $Manifest -Target $Target | Select-Object -Last 1).Trim()
+}
+if ($ExpectDeploymentId -notmatch '^[0-9a-fA-F]{64}$') {
+  throw "deployment id must be canonical 64 hex (got $ExpectDeploymentId)"
+}
 
 Set-Location $Root
 & .\gradlew.bat :fugu-preflight:test :fugu-preflight:installDist --no-daemon
