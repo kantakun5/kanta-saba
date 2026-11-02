@@ -48,7 +48,7 @@ categories:
       - LAPIS_LAZULI
       - DIAMOND
       - EMERALD
-      - NETHER_QUARTZ
+      - QUARTZ
       - NETHERITE_SCRAP
   crops:
     title: 作物
@@ -93,3 +93,36 @@ categories:
       - SLIME_BALL
       - BLAZE_ROD
       - ENDER_PEARL
+  redstone:
+    title: レッドストーン
+    icon: REDSTONE
+    items:
+      - REDSTONE
+      - REDSTONE_BLOCK
+      - GLOWSTONE_DUST
+      - GLOWSTONE
+      - GUNPOWDER
+      - SLIME_BALL
+      - HONEY_BOTTLE
+  nether:
+    title: ネザー
+    icon: NETHERRACK
+    items:
+      - NETHERRACK
+      - NETHER_BRICK
+      - QUARTZ
+      - BLAZE_ROD
+      - MAGMA_CREAM
+      - NETHER_WART
+      - SOUL_SAND
+      - GLOWSTONE
+  end:
+    title: エンド
+    icon: END_STONE
+    items:
+      - END_STONE
+      - ENDER_PEARL
+      - CHORUS_FRUIT
+      - POPPED_CHORUS_FRUIT
+      - SHULKER_SHELL
+      - ELYTRA

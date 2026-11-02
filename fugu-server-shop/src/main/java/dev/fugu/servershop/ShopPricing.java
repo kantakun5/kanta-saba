@@ -54,6 +54,14 @@ public final class ShopPricing {
         return scale;
     }
 
+    public int buyBps() {
+        return buyBps;
+    }
+
+    public int sellBps() {
+        return sellBps;
+    }
+
     public Quote quote(Material material) {
         String targetId = material.getKey().toString();
         PriceOracleService oracle = Bukkit.getServicesManager().load(PriceOracleService.class);

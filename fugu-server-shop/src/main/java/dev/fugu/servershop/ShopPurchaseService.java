@@ -136,6 +136,11 @@ public final class ShopPurchaseService {
             gui.refresh(player, holder);
             return;
         }
+        if (!"oracle".equals(quoted.source())) {
+            inFlight.remove(player.getUniqueId());
+            player.sendMessage(Component.text("この品は買い取れません（Oracle価格なし）", NamedTextColor.RED));
+            return;
+        }
         if (quoted.sellMinor() < 1L) {
             inFlight.remove(player.getUniqueId());
             player.sendMessage(Component.text("この品は買い取れません", NamedTextColor.RED));
@@ -168,6 +173,127 @@ public final class ShopPurchaseService {
         }
         ItemStack restore = new ItemStack(material, take);
         postSell(player, holder, restore, -1, take, total, 0, 0L);
+    }
+
+    /** Command path: buy one material without a GUI quote snapshot. */
+    public void buyByCommand(Player player, Material material, int qty) {
+        if (!begin(player)) {
+            return;
+        }
+        if (!isItem(material) || qty < 1) {
+            inFlight.remove(player.getUniqueId());
+            player.sendMessage(Component.text("数量が不正です", NamedTextColor.RED));
+            return;
+        }
+        ShopPricing.Quote quoted = pricing.quote(material);
+        if (quoted.buyMinor() < 1L) {
+            inFlight.remove(player.getUniqueId());
+            player.sendMessage(Component.text("この品は購入できません", NamedTextColor.RED));
+            return;
+        }
+        long total;
+        try {
+            total = Math.multiplyExact(quoted.buyMinor(), qty);
+        } catch (ArithmeticException ex) {
+            inFlight.remove(player.getUniqueId());
+            player.sendMessage(Component.text("数量が大きすぎます", NamedTextColor.RED));
+            return;
+        }
+        ItemStack give = new ItemStack(material, qty);
+        if (!InventoryFit.canFit(player.getInventory(), give)) {
+            inFlight.remove(player.getUniqueId());
+            player.sendMessage(Component.text("インベントリの空きが足りません", NamedTextColor.RED));
+            return;
+        }
+        Optional<Active> eco = economy();
+        if (eco.isEmpty()) {
+            inFlight.remove(player.getUniqueId());
+            player.sendMessage(Component.text("経済が ACTIVE ではありません", NamedTextColor.RED));
+            return;
+        }
+        String idem =
+                "server-shop-buy-cmd-"
+                        + player.getUniqueId()
+                        + "-"
+                        + material.name()
+                        + "-"
+                        + qty
+                        + "-"
+                        + System.currentTimeMillis();
+        eco.get()
+                .currency
+                .postSinkChargeAsync(
+                        new CurrencyService.PostingRequest(
+                                new IdempotencyKey(idem),
+                                new PlayerId(player.getUniqueId().toString()),
+                                UNUSED,
+                                Money.ofMinor(currencyId, total),
+                                eco.get().ctx,
+                                "server_shop_buy"))
+                .whenComplete(
+                        (result, error) ->
+                                Bukkit.getScheduler()
+                                        .runTask(
+                                                plugin,
+                                                () ->
+                                                        afterBuy(
+                                                                player,
+                                                                null,
+                                                                material,
+                                                                qty,
+                                                                total,
+                                                                give,
+                                                                result,
+                                                                error)));
+    }
+
+    /** Command path: sell plain material from the inventory at the Oracle sell price. */
+    public void sellByCommand(Player player, Material material, int qty) {
+        if (!begin(player)) {
+            return;
+        }
+        if (!isItem(material) || qty < 1) {
+            inFlight.remove(player.getUniqueId());
+            player.sendMessage(Component.text("数量が不正です", NamedTextColor.RED));
+            return;
+        }
+        ShopPricing.Quote quoted = pricing.quote(material);
+        if (!"oracle".equals(quoted.source())) {
+            inFlight.remove(player.getUniqueId());
+            player.sendMessage(Component.text("この品は買い取れません（Oracle価格なし）", NamedTextColor.RED));
+            return;
+        }
+        if (quoted.sellMinor() < 1L) {
+            inFlight.remove(player.getUniqueId());
+            player.sendMessage(Component.text("この品は買い取れません", NamedTextColor.RED));
+            return;
+        }
+        ItemStack template = new ItemStack(material);
+        int have = InventoryFit.count(player.getInventory(), template);
+        int take = Math.min(qty, have);
+        if (take < 1) {
+            inFlight.remove(player.getUniqueId());
+            player.sendMessage(Component.text("持っていません", NamedTextColor.RED));
+            return;
+        }
+        long total;
+        try {
+            total = Math.multiplyExact(quoted.sellMinor(), take);
+        } catch (ArithmeticException ex) {
+            inFlight.remove(player.getUniqueId());
+            player.sendMessage(Component.text("数量が大きすぎます", NamedTextColor.RED));
+            return;
+        }
+        int removed = InventoryFit.remove(player.getInventory(), template, take);
+        if (removed < take) {
+            if (removed > 0) {
+                player.getInventory().addItem(new ItemStack(material, removed));
+            }
+            inFlight.remove(player.getUniqueId());
+            player.sendMessage(Component.text("売却に失敗しました", NamedTextColor.RED));
+            return;
+        }
+        postSell(player, null, new ItemStack(material, take), -1, take, total, 0, 0L);
     }
 
     public void tryBuyBag(Player player, ShopGui.Holder holder, String rarity, ItemStack clicked) {
@@ -765,6 +891,18 @@ public final class ShopPurchaseService {
                                         Money.ofMinor(currencyId, total),
                                         active.ctx,
                                         "server_shop_buy_refund")));
+    }
+
+    private static boolean isItem(Material material) {
+        if (material == null || material == Material.AIR) {
+            return false;
+        }
+        try {
+            new ItemStack(material);
+            return true;
+        } catch (RuntimeException ex) {
+            return false;
+        }
     }
 
     private boolean begin(Player player) {

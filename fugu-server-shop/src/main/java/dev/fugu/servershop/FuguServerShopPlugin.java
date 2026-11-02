@@ -19,7 +19,7 @@ public final class FuguServerShopPlugin extends JavaPlugin {
         purchases = new ShopPurchaseService(this, pricing, gui, bags);
         getServer().getPluginManager().registerEvents(new ShopGuiListener(gui, purchases), this);
         if (getCommand("shop") != null) {
-            ShopCommand cmd = new ShopCommand(gui);
+            ShopCommand cmd = new ShopCommand(gui, purchases, catalog);
             getCommand("shop").setExecutor(cmd);
             getCommand("shop").setTabCompleter(cmd);
         }

@@ -37,7 +37,8 @@ public final class ShopGui {
 
     public enum View {
         HOME,
-        LIST
+        LIST,
+        SEARCH
     }
 
     private final JavaPlugin plugin;
@@ -88,9 +89,29 @@ public final class ShopGui {
     public void openCategory(Player player, Holder holder, String categoryId, int page) {
         holder.view = View.LIST;
         holder.categoryId = categoryId;
+        holder.searchQuery = null;
         holder.page = Math.max(0, page);
         fill(player, holder, holder.inventory);
         player.updateInventory();
+    }
+
+    public void openSearch(Player player, String query, Mode mode) {
+        Holder holder = new Holder(player.getUniqueId(), View.SEARCH, null, 0, mode);
+        holder.searchQuery = query == null ? "" : query.trim();
+        Inventory inv = Bukkit.createInventory(holder, 54, TITLE);
+        holder.inventory = inv;
+        fill(player, holder, inv);
+        player.openInventory(inv);
+    }
+
+    public void openPage(Player player, Holder holder, int page) {
+        if (holder.view == View.SEARCH) {
+            holder.page = Math.max(0, page);
+            fill(player, holder, holder.inventory);
+            player.updateInventory();
+            return;
+        }
+        openCategory(player, holder, holder.categoryId, page);
     }
 
     public void setMode(Player player, Holder holder, Mode mode) {
@@ -100,6 +121,9 @@ public final class ShopGui {
     }
 
     public void refresh(Player player, Holder holder) {
+        if (holder == null) {
+            return;
+        }
         if (player.getOpenInventory().getTopInventory().getHolder() != holder) {
             return;
         }
@@ -251,6 +275,10 @@ public final class ShopGui {
             fillPotionList(inv, holder);
             return;
         }
+        if (holder.view == View.SEARCH) {
+            fillMaterials(player, inv, holder, ShopSearch.search(catalog, holder.searchQuery));
+            return;
+        }
         ShopCatalog.Category cat = catalog.byId(holder.categoryId);
         if (cat == null) {
             holder.view = View.HOME;
@@ -258,7 +286,28 @@ public final class ShopGui {
             return;
         }
         List<Material> items = cat.items();
+        fillMaterials(player, inv, holder, items);
+    }
+
+    private void fillMaterials(
+            Player player, Inventory inv, Holder holder, List<Material> items) {
         int from = holder.page * ITEMS_PER_PAGE;
+        if (items.isEmpty()) {
+            ItemStack empty = new ItemStack(Material.BARRIER);
+            ItemMeta meta = empty.getItemMeta();
+            if (meta != null) {
+                meta.displayName(
+                        Component.text("該当なし", NamedTextColor.RED)
+                                .decoration(TextDecoration.ITALIC, false));
+                meta.lore(
+                        List.of(
+                                Component.text("別の語で検索してください", NamedTextColor.GRAY)
+                                        .decoration(TextDecoration.ITALIC, false)));
+                empty.setItemMeta(meta);
+            }
+            inv.setItem(22, empty);
+            return;
+        }
         for (int i = 0; i < ITEMS_PER_PAGE && from + i < items.size(); i++) {
             Material mat = items.get(from + i);
             ShopPricing.Quote q = pricing.quote(mat);
@@ -298,6 +347,11 @@ public final class ShopGui {
             lore.add(
                     Component.text("シフトクリック ×16", NamedTextColor.DARK_AQUA)
                             .decoration(TextDecoration.ITALIC, false));
+            lore.add(
+                    Component.text(
+                                    breakdown(q),
+                                    NamedTextColor.DARK_GRAY)
+                            .decoration(TextDecoration.ITALIC, false));
             if (holder.mode == Mode.SELL) {
                 lore.add(
                         Component.text("エンチャント付きは下のインベントリから", NamedTextColor.GOLD)
@@ -323,6 +377,29 @@ public final class ShopGui {
             stack.setItemMeta(meta);
             inv.setItem(i, stack);
         }
+    }
+
+    private String breakdown(ShopPricing.Quote quote) {
+        if (!"oracle".equals(quote.source())) {
+            return "内訳: Oracle価格なし（フォールバック "
+                    + pricing.formatMinor(quote.oracleMinor())
+                    + "）";
+        }
+        return "内訳: Oracle "
+                + pricing.formatMinor(quote.oracleMinor())
+                + " → 買値 "
+                + pricing.formatMinor(quote.buyMinor())
+                + " (×"
+                + ratio(pricing.buyBps())
+                + ") / 売値 "
+                + pricing.formatMinor(quote.sellMinor())
+                + " (×"
+                + ratio(pricing.sellBps())
+                + ")";
+    }
+
+    private static String ratio(int bps) {
+        return String.format(java.util.Locale.ROOT, "%.2f", bps / 10_000.0);
     }
 
     private void fillBagList(Inventory inv, Holder holder) {
@@ -466,16 +543,21 @@ public final class ShopGui {
 
     private void fillChrome(Inventory inv, Holder holder) {
         boolean list = holder.view == View.LIST;
+        boolean search = holder.view == View.SEARCH;
         boolean bagsList = ShopBagCatalog.CATEGORY_ID.equals(holder.categoryId);
         boolean ticketsList = ShopTicketCatalog.CATEGORY_ID.equals(holder.categoryId);
         boolean potionsList = ShopPotionRules.CATEGORY_ID.equals(holder.categoryId);
         ShopCatalog.Category cat =
                 list && !bagsList && !ticketsList && !potionsList ? catalog.byId(holder.categoryId) : null;
+        List<Material> searchItems =
+                search ? ShopSearch.search(catalog, holder.searchQuery) : List.of();
         int pages =
-                cat == null
-                        ? 1
-                        : Math.max(1, (cat.items().size() + ITEMS_PER_PAGE - 1) / ITEMS_PER_PAGE);
-        if (list && holder.page > 0) {
+                search
+                        ? Math.max(1, (searchItems.size() + ITEMS_PER_PAGE - 1) / ITEMS_PER_PAGE)
+                        : cat == null
+                                ? 1
+                                : Math.max(1, (cat.items().size() + ITEMS_PER_PAGE - 1) / ITEMS_PER_PAGE);
+        if ((list || search) && holder.page > 0) {
             inv.setItem(
                     SLOT_PREV,
                     chrome(
@@ -486,7 +568,15 @@ public final class ShopGui {
                             List.of()));
         }
         String infoTitle;
-        if (list && cat != null) {
+        if (search) {
+            infoTitle =
+                    "検索: "
+                            + holder.searchQuery
+                            + "  "
+                            + searchItems.size()
+                            + "件"
+                            + (pages > 1 ? "  " + (holder.page + 1) + "/" + pages : "");
+        } else if (list && cat != null) {
             infoTitle = cat.title() + "  " + (holder.page + 1) + "/" + pages;
         } else if (bagsList) {
             infoTitle = bags.title();
@@ -528,7 +618,7 @@ public final class ShopGui {
                                                         ? NamedTextColor.GOLD
                                                         : NamedTextColor.DARK_GRAY)
                                         .decoration(TextDecoration.ITALIC, false))));
-        if (list && holder.page + 1 < pages) {
+        if ((list || search) && holder.page + 1 < pages) {
             inv.setItem(
                     SLOT_NEXT,
                     chrome(
@@ -538,7 +628,7 @@ public final class ShopGui {
                             NamedTextColor.YELLOW,
                             List.of()));
         }
-        if (list) {
+        if (list || search) {
             inv.setItem(
                     SLOT_HOME,
                     chrome(
@@ -688,6 +778,7 @@ public final class ShopGui {
         final UUID playerId;
         View view;
         String categoryId;
+        String searchQuery;
         int page;
         Mode mode;
         Inventory inventory;

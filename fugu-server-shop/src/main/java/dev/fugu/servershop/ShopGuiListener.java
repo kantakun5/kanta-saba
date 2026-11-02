@@ -86,8 +86,8 @@ public final class ShopGuiListener implements Listener {
             }
             case "mode_buy" -> gui.setMode(player, holder, ShopGui.Mode.BUY);
             case "mode_sell" -> gui.setMode(player, holder, ShopGui.Mode.SELL);
-            case "page_prev" -> gui.openCategory(player, holder, holder.categoryId, holder.page - 1);
-            case "page_next" -> gui.openCategory(player, holder, holder.categoryId, holder.page + 1);
+            case "page_prev" -> gui.openPage(player, holder, holder.page - 1);
+            case "page_next" -> gui.openPage(player, holder, holder.page + 1);
             case "cat" -> {
                 String cat = gui.readCategory(clicked);
                 if (cat != null) {

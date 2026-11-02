@@ -14,7 +14,7 @@ softdepend:
 commands:
   shop:
     description: Open the server shop GUI
-    usage: /shop [buy|sell]
+    usage: /shop [buy|sell|search] [item] [qty]
     aliases: [servershop, ssho]
     permission: fugu.servershop.use
   fuguprice:
