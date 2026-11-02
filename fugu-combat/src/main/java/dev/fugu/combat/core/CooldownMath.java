@@ -15,6 +15,12 @@ public final class CooldownMath {
         return Math.max(0L, expiryMillis - nowMillis);
     }
 
+    /** Subtracts a flat reduction, never going below {@code nowMillis}. */
+    public static long reducedExpiry(long expiryMillis, long reduceMillis, long nowMillis) {
+        long reduced = expiryMillis - Math.max(0L, reduceMillis);
+        return Math.max(nowMillis, reduced);
+    }
+
     public static boolean ready(long expiryMillis, long nowMillis) {
         return expiryMillis <= nowMillis;
     }

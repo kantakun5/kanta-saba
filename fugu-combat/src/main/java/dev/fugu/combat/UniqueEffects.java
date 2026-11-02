@@ -27,9 +27,19 @@ public final class UniqueEffects {
                 case 2 -> "固有II: マークが周囲に伝播";
                 default -> "固有III: マーク敵の被ダメ +10%";
             };
+            case HunterSkills.BACKSTEP -> switch (tier) {
+                case 1 -> "固有I: 次の攻撃 +10%";
+                case 2 -> "固有II: CD -2s";
+                default -> "固有III: 強化2回";
+            };
+            case HunterSkills.RAIN -> switch (tier) {
+                case 1 -> "固有I: 半径 +1m";
+                case 2 -> "固有II: 持続 +2s";
+                default -> "固有III: 鈍足II";
+            };
             case HunterSkills.ULT -> switch (tier) {
                 case 1 -> "固有I: なし";
-                case 2 -> "固有II: 貫通";
+                case 2 -> "固有II: 射程 +5m";
                 default -> "固有III: 撃破でCD -10s";
             };
             default -> "";

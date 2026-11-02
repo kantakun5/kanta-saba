@@ -265,6 +265,26 @@ public final class CombatGui {
         player.sendMessage("§e空きスロットがありません。先に外してください。");
     }
 
+    /** Explicit slot binding for commands and live tests. */
+    public boolean setLoadoutSlot(Player player, int slot, String skillId) {
+        if (player == null || slot < 0 || slot >= 6) {
+            return false;
+        }
+        String value = skillId == null ? "" : skillId.trim();
+        if (!value.isBlank() && !statsService.owns(player, value)) {
+            player.sendMessage("§cそのスキルアイテムを持っていません");
+            return false;
+        }
+        CombatPlayer data = store.getOrCreate(player);
+        data.ensureLoadout();
+        data.setLoadoutSlot(slot, value);
+        passives.apply(player);
+        store.save(data);
+        player.sendMessage(
+                "§aスロット " + (slot + 1) + " = " + (value.isBlank() ? "空" : value));
+        return true;
+    }
+
     private void clearSlot(Player player, String rawSlot) {
         try {
             int slot = Integer.parseInt(rawSlot);

@@ -5,6 +5,7 @@ import dev.fugu.combat.core.CombatPlayer;
 import dev.fugu.combat.core.CombatStats;
 import dev.fugu.combat.core.DamageMath;
 import dev.fugu.combat.core.HunterSkills;
+import dev.fugu.combat.core.HunterTiers;
 import dev.fugu.combat.core.SkillDefinition;
 import dev.fugu.combat.core.SkillItem;
 import java.util.List;
@@ -42,7 +43,8 @@ public final class SkillService {
     private final SoulService souls;
     private final PassiveService passives;
     private final Map<UUID, Mark> marks = new ConcurrentHashMap<>();
-    private final Map<UUID, Long> backstepUntil = new ConcurrentHashMap<>();
+    private final Map<UUID, BackstepState> backstepState = new ConcurrentHashMap<>();
+    private final Map<UUID, Integer> ultKills = new ConcurrentHashMap<>();
     private final List<Trap> traps = new CopyOnWriteArrayList<>();
     private final List<Rain> rains = new CopyOnWriteArrayList<>();
     private final ThreadLocal<Boolean> skillDamage = ThreadLocal.withInitial(() -> false);
@@ -82,7 +84,8 @@ public final class SkillService {
         traps.clear();
         rains.clear();
         marks.clear();
-        backstepUntil.clear();
+        backstepState.clear();
+        ultKills.clear();
         skillDamage.remove();
     }
 
@@ -160,6 +163,21 @@ public final class SkillService {
                 item.skillId(),
                 definition.cooldownMillis(),
                 stats::cooldownPercent);
+        if (definition.id().equals(HunterSkills.BACKSTEP)) {
+            long reduction = HunterTiers.backstepCooldownReductionMillis(item.uniqueTier());
+            if (reduction > 0L) {
+                cooldowns.reduce(player.getUniqueId(), item.skillId(), reduction);
+            }
+        }
+        if (definition.id().equals(HunterSkills.ULT)) {
+            Integer kills = ultKills.remove(player.getUniqueId());
+            long reduction =
+                    HunterTiers.ultCooldownReductionMillis(
+                            item.uniqueTier(), kills == null ? 0 : kills);
+            if (reduction > 0L) {
+                cooldowns.reduce(player.getUniqueId(), item.skillId(), reduction);
+            }
+        }
         return true;
     }
 
@@ -168,7 +186,7 @@ public final class SkillService {
             case HunterSkills.RAPID -> rapid(player, item, stats);
             case HunterSkills.TRAP -> trap(player, item);
             case HunterSkills.MARK -> mark(player, item);
-            case HunterSkills.BACKSTEP -> backstep(player);
+            case HunterSkills.BACKSTEP -> backstep(player, item);
             case HunterSkills.RAIN -> rain(player, item);
             case HunterSkills.ULT -> ult(player, item, stats);
             default -> false;
@@ -254,11 +272,16 @@ public final class SkillService {
         return true;
     }
 
-    private boolean backstep(Player player) {
+    private boolean backstep(Player player, SkillItem item) {
         Vector backward =
                 player.getLocation().getDirection().setY(0).normalize().multiply(-1.1).setY(0.25);
         player.setVelocity(backward);
-        backstepUntil.put(player.getUniqueId(), System.currentTimeMillis() + 5_000L);
+        backstepState.put(
+                player.getUniqueId(),
+                new BackstepState(
+                        System.currentTimeMillis() + 5_000L,
+                        HunterTiers.backstepCharges(item.uniqueTier()),
+                        HunterTiers.backstepBonusPercent(item.uniqueTier())));
         player.getWorld().spawnParticle(Particle.CLOUD, player.getLocation(), 12, 0.3, 0.1, 0.3, 0.02);
         player.playSound(player.getLocation(), Sound.ENTITY_ENDERMAN_TELEPORT, 0.6f, 1.4f);
         player.sendActionBar(Component.text("バックステップ", NamedTextColor.AQUA));
@@ -271,16 +294,24 @@ public final class SkillService {
         if (targetBlock != null) {
             center = targetBlock.getLocation().add(0.5, 1.0, 0.5);
         }
-        rains.add(new Rain(player.getUniqueId(), center, System.currentTimeMillis() + 4_000L, item));
+        rains.add(
+                new Rain(
+                        player.getUniqueId(),
+                        center,
+                        System.currentTimeMillis() + HunterTiers.rainDurationMillis(4_000L, item.uniqueTier()),
+                        HunterTiers.rainRadius(3.0, item.uniqueTier()),
+                        item));
         player.playSound(center, Sound.ENTITY_ARROW_SHOOT, 1.0f, 0.7f);
         player.sendActionBar(Component.text("ボルトの雨", NamedTextColor.GREEN));
         return true;
     }
 
     private boolean ult(Player player, SkillItem item, CombatStats stats) {
+        int tier = item.uniqueTier();
+        int range = (int) Math.round(HunterTiers.ultRange(20.0, tier));
         Location origin = player.getLocation().clone();
         Vector direction = origin.getDirection().setY(0).normalize();
-        for (int i = 1; i <= 20; i++) {
+        for (int i = 1; i <= range; i++) {
             player.getWorld()
                     .spawnParticle(
                             Particle.ELECTRIC_SPARK,
@@ -291,13 +322,15 @@ public final class SkillService {
                             0,
                             0);
         }
-        List<Entity> nearby = player.getWorld().getNearbyEntities(origin, 20, 10, 20).stream().toList();
+        List<Entity> nearby =
+                player.getWorld().getNearbyEntities(origin, range, 10, range).stream().toList();
+        int kills = 0;
         for (Entity entity : nearby) {
             if (!(entity instanceof LivingEntity living) || entity instanceof Player || living.isDead()) {
                 continue;
             }
             Vector to = living.getLocation().toVector().subtract(origin.toVector());
-            if (to.lengthSquared() > 400) {
+            if (to.lengthSquared() > (double) range * range) {
                 continue;
             }
             Vector flat = to.clone().setY(0);
@@ -308,7 +341,11 @@ public final class SkillService {
                 continue;
             }
             damageSkill(player, living, crossbowBase(), 0.8, item, stats);
+            if (living.isDead()) {
+                kills++;
+            }
         }
+        ultKills.put(player.getUniqueId(), kills);
         player.playSound(origin, Sound.ENTITY_FIREWORK_ROCKET_BLAST, 1.0f, 0.8f);
         player.sendActionBar(Component.text("百獣の斉射！", NamedTextColor.GOLD));
         return true;
@@ -370,12 +407,28 @@ public final class SkillService {
             marks.remove(victim.getUniqueId());
             return 0.0;
         }
-        return mark.tier() >= 3 ? 25.0 : 15.0;
+        return HunterTiers.markBonusPercent(mark.tier());
     }
 
     public double consumeBackstep(Player player) {
-        Long until = backstepUntil.remove(player.getUniqueId());
-        return until != null && until >= System.currentTimeMillis() ? 20.0 : 0.0;
+        UUID id = player.getUniqueId();
+        BackstepState state = backstepState.get(id);
+        if (state == null) {
+            return 0.0;
+        }
+        if (state.expiry() < System.currentTimeMillis() || state.charges() <= 0) {
+            backstepState.remove(id);
+            return 0.0;
+        }
+        if (state.charges() <= 1) {
+            backstepState.remove(id);
+        } else {
+            backstepState.put(
+                    id,
+                    new BackstepState(
+                            state.expiry(), state.charges() - 1, state.bonusPercent()));
+        }
+        return state.bonusPercent();
     }
 
     private void applyMark(LivingEntity target, long durationMillis, int tier) {
@@ -443,7 +496,8 @@ public final class SkillService {
             if ((now / 500L) % 2L != 0L) {
                 continue;
             }
-            for (Entity entity : rain.center().getWorld().getNearbyEntities(rain.center(), 3.0, 3.0, 3.0)) {
+            for (Entity entity : rain.center().getWorld().getNearbyEntities(
+                    rain.center(), rain.radius(), rain.radius(), rain.radius())) {
                 if (!(entity instanceof LivingEntity living) || entity instanceof Player || living.isDead()) {
                     continue;
                 }
@@ -453,8 +507,22 @@ public final class SkillService {
                 }
                 CombatStats stats = statsService.stats(owner);
                 damageSkill(owner, living, 5.0, 1.0, rain.item(), stats);
+                if (HunterTiers.rainSlows(rain.item().uniqueTier())) {
+                    living.addPotionEffect(
+                            new PotionEffect(
+                                    PotionEffectType.SLOWNESS, 40, 1, false, true, true));
+                }
             }
-            rain.center().getWorld().spawnParticle(Particle.CRIT, rain.center(), 10, 2.0, 0.3, 2.0, 0.05);
+            rain.center()
+                    .getWorld()
+                    .spawnParticle(
+                            Particle.CRIT,
+                            rain.center(),
+                            10,
+                            rain.radius(),
+                            0.3,
+                            rain.radius(),
+                            0.05);
         }
         marks.entrySet().removeIf(entry -> entry.getValue().expiry() <= now);
     }
@@ -471,6 +539,7 @@ public final class SkillService {
         runSkillDamage(() -> victim.damage(damage, owner));
         int duration = trap.item().uniqueTier() >= 2 ? 60 : 40;
         victim.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, duration, 100, false, true, true));
+        applyBleed(trap.owner(), victim);
         victim.getWorld().spawnParticle(Particle.EXPLOSION, victim.getLocation(), 3, 0.3, 0.3, 0.3, 0);
         owner.playSound(victim.getLocation(), Sound.BLOCK_TRIPWIRE_ATTACH, 1.0f, 0.7f);
         if (trap.item().uniqueTier() >= 3) {
@@ -484,9 +553,41 @@ public final class SkillService {
         souls.add(owner, config.soulPerSkillHit());
     }
 
+    /** Trap bleed: three 1-damage ticks over three seconds. No soul gain. */
+    private void applyBleed(UUID ownerId, LivingEntity victim) {
+        for (int tick = 1; tick <= 3; tick++) {
+            plugin.getServer()
+                    .getScheduler()
+                    .runTaskLater(
+                            plugin,
+                            () -> {
+                                if (victim == null || victim.isDead() || !victim.isValid()) {
+                                    return;
+                                }
+                                Player owner = plugin.getServer().getPlayer(ownerId);
+                                if (owner == null || !owner.isOnline()) {
+                                    return;
+                                }
+                                runSkillDamage(() -> victim.damage(1.0, owner));
+                                victim.getWorld()
+                                        .spawnParticle(
+                                                Particle.CRIT,
+                                                victim.getLocation().add(0, 1, 0),
+                                                2,
+                                                0.15,
+                                                0.15,
+                                                0.15,
+                                                0.01);
+                            },
+                            tick * 20L);
+        }
+    }
+
     private record Mark(long expiry, int tier) {}
+
+    private record BackstepState(long expiry, int charges, double bonusPercent) {}
 
     private record Trap(UUID owner, Location location, long expiry, SkillItem item) {}
 
-    private record Rain(UUID owner, Location center, long expiry, SkillItem item) {}
+    private record Rain(UUID owner, Location center, long expiry, double radius, SkillItem item) {}
 }

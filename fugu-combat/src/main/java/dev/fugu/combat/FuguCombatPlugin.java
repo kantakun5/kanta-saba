@@ -49,7 +49,9 @@ public final class FuguCombatPlugin extends JavaPlugin {
         ClassService classService = new ClassService(store, itemFactory, passives);
         CombatGui gui =
                 new CombatGui(store, itemFactory, stats, classService, passives, cooldowns, crazy);
-        CombatCommand command = new CombatCommand(gui, skills, crazy);
+        CombatCommand command =
+                new CombatCommand(
+                        gui, skills, crazy, classService, itemFactory, cooldowns, souls);
 
         getServer().getPluginManager().registerEvents(damage, this);
         getServer()
@@ -72,7 +74,7 @@ public final class FuguCombatPlugin extends JavaPlugin {
         getServer().getScheduler().runTaskTimer(this, store::flush, 400L, 400L);
         getLogger()
                 .info(
-                        "FuguCombat enabled (Hunter P1, souls="
+                        "FuguCombat enabled (Hunter P1 + B-121a unique fixes, souls="
                                 + config.soulBaseCap()
                                 + "; "
                                 + crazy.describe()

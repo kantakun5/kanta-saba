@@ -43,6 +43,21 @@ public final class CooldownService {
                 .put(skillId, System.currentTimeMillis() + effective);
     }
 
+    /** Flat reduction for skill effects such as the Ult tier III kill refund. */
+    public void reduce(UUID playerId, String skillId, long reduceMillis) {
+        if (playerId == null || skillId == null || reduceMillis <= 0L) {
+            return;
+        }
+        Map<String, Long> map = expiry.get(playerId);
+        if (map == null) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        map.computeIfPresent(
+                skillId,
+                (ignored, until) -> CooldownMath.reducedExpiry(until, reduceMillis, now));
+    }
+
     public void clear(UUID playerId) {
         if (playerId != null) {
             expiry.remove(playerId);

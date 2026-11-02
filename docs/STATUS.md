@@ -1,6 +1,6 @@
 # Fugu 実装ステータス（正本）
 
-更新: 2026-11-01  
+更新: 2026-11-02  
 対象ランタイム: 本番 `C:\Users\12100f\Desktop\26.2 - コピー` / 検証 `C:\Users\12100f\Desktop\26.2`（Paper 26.2-87）
 
 このファイルが **「いま何が終わっていて、次は何か」** の唯一の正本。  
@@ -31,6 +31,10 @@ S0〜S10 の縦スライスは閉じた。フル D-022 は後回しのまま。8
 地図: [progress/ROUTE-VS-NOW.md](progress/ROUTE-VS-NOW.md)。  
 コンテキスト圧縮後の引き継ぎは、まず [NEXT-CONTEXT.md](NEXT-CONTEXT.md) を読む。
 
+2026-11-02 B-121a **CLOSED**: Hunter P1の固有効果の欠落修正。罠に出血3秒（1ダメージ×3、ソウルなし）、狩人の印を15/20/20/25%、Ult固有IIを射程25m・固有IIIを撃破1体につきCD-10秒（最大30秒）、雨に半径+1m/持続+2秒/鈍足II、バックステップに+10%/CD-2秒/2回を実装。`UniqueEffects` の文言も実装に合わせた。テスト口として `/class hunter`、`/loadout set`、`/elite give ... [nostats]`、`/elite souls`、`/elite cd` を追加。`:fugu-combat:test` PASS、`hunter-p1-fixes` 2回連続PASS（罠出血80→77、印glowing 188tick、Ult CD 59.1秒、雨95→70.2→64.7→64.7、バクステCD 5.6秒）。検証サーバーは新jarで再起動（PID 25932）。フルstageはmanifestのFuguCore SHA不一致（`73926f41` vs ビルド`ef019e0e`）で止まったため、検証には `FuguCombat.jar` のみ直接配置した。manifest再生成はB-092で行う。本番未変更。詳細は [B-121](batches/B-121-HUNTER-P2.md)。
+
+2026-11-02 B-121 **計画確定（B-121a CLOSED、B-121b/c未着手）**: Hunter P2を3批次で実施する。**B-121a**（P1欠落修正、CLOSED）→ **B-121b**（投網＋炸裂矢、通常7＋Ultにして6枠から選択）→ **B-121c**（狩人の証によるLv5強化と進化6種: 連弩／捕縛罠／狩猟印／残影／雷嵐／百獣の王）。証はコインなし、分解でレアリティ別1〜4、Lv1→5で7証、進化4証の合計11証/スキル。新スキルは投網（CC）＋炸裂矢（AoE）。本番未変更。詳細は [B-121](batches/B-121-HUNTER-P2.md)。
+
 2026-11-02 B-110b **CLOSED**: 村人・看板店の取引整合性。`SettlementGuard` で reserve→capture→deliver を強制し、村人はバーター材料をcapture前に予約して結果はcapture後に付与、看板店は hold→reserve→capture→deliver→tax に変更。capture失敗時は材料返却＋hold release。`shops.yml` は tmp→`.bak`→atomic move、load失敗は `.bak`→read-only、破損本体は退避。単体テストPASS、`tax` と `villager-integrity` が各2回連続PASS（看板店 buyer -100.00 / owner +98.00 / treasury +1.00 / sink +1.00、村人 ダイヤ −375.00、バーター 石炭64個＋−247.00）。検証へ最終jarをステージし、PID 21780で11店舗ロードを確認。本番未変更。コミット済み（2895ee9）。詳細は [B-110b](batches/B-110b-TRADE-INTEGRITY.md)。深さは [B-110c](batches/B-110c-FIXED-TRADERS.md) / [B-110d](batches/B-110c-SHOP-DEPTH.md)。
 
 2026-11-02 B-110c **実装・検証済み（B-110c-1/B-110c-2、目視待ち）**: 固有トレーダー8人（武器屋ガルド / 防具屋ベルカ / 食料品マロン / 薬屋リラ / 鉱石商ドルガ / 魔術師セラ / 建築士トビ / 闇市ザン）。`/fuguvillager spawn <id>` でコマンド設置、`traders.yml` で固定ラインナップ・価格倍率・在庫を定義。トレーダーは無敵・AIなし・永続で、ダメージ/リード/名札/繁殖/転職を拒否。在庫は02:00 JST区切り＋`/fuguvillager restock`。`trader-smoke` が2回連続PASS（食料品パン8個26.40・uses 1/16→0、薬屋ポーション1,500.00・uses 1/8）。Sonnet 5.5で8人分の仮テクスチャ＋bbmodelを作成し、BetterModelへ接続。`trader-all` で8人全員のモデル適用を確認（`20261102-112410-trader-all.json`）。本番未変更。コミット済み（2895ee9）。ユーザーの実クライアント目視待ち。詳細は [B-110c](batches/B-110c-FIXED-TRADERS.md)。
@@ -45,7 +49,7 @@ S0〜S10 の縦スライスは閉じた。フル D-022 は後回しのまま。8
 
 2026-11-02 B-110d-2 **CLOSED**: 看板店の公開一覧・検索・売り切れ通知。`/fugushop browse [page]`、`/fugushop search <語>`、`shops.yml` の `soldOutNotified`。販売=売り切れ、買取=買取枠満杯をオンライン即時／オフライン次ログインで通知。入荷でフラグ解除し、30秒ポーリングでは再通知しない。`sign-shop-browse` 2回連続PASS（一覧・検索、オンライン通知、入荷解除、オフライン再ログイン、クリーンアップ）。本番未変更。コミット済み（c6749e7）。詳細は [B-110d-2](batches/B-110d-2-SIGN-SHOP-BROWSE.md)。
 
-2026-11-02 B-111b **CLOSED**: `deploymentId` をサーバーBOMのcanonical SHA-256（64桁hex）へ移行。対象は `schemaVersion` / `apiVersions.coreServiceApi` / `sqliteProfile` / `REQUIRED_SERVER` artifacts（id/version/sha256）。camelCase/snake_caseの自己IDを除外し、`COMPUTE_AT_PREFLIGHT` をstaged jarの実SHAで解決。`PreflightVerifier` はcanonical hashを照合し、未解決hashはfail-closed。`--print-deployment-id`、`compute-deployment-id.ps1`、`controller-set-desired.ps1` の固定ID廃止、`run-preflight-local.ps1` のcanonical ID対応を追加。`CoreFaultIntegrationTest` で実Coreのcrash-before-commit/duplicate submitを検証。`:fugu-contracts:test` / `:fugu-preflight:test` / `:fugu-test-harness:test` / `:fugu-core-paper:test` PASS、preflight 2回連続PASS。本番未変更、コミットはまだ。詳細は [B-111b](batches/B-111b-CANONICAL-BOM.md)。
+2026-11-02 B-111b **CLOSED**: `deploymentId` をサーバーBOMのcanonical SHA-256（64桁hex）へ移行。対象は `schemaVersion` / `apiVersions.coreServiceApi` / `sqliteProfile` / `REQUIRED_SERVER` artifacts（id/version/sha256）。camelCase/snake_caseの自己IDを除外し、`COMPUTE_AT_PREFLIGHT` をstaged jarの実SHAで解決。`PreflightVerifier` はcanonical hashを照合し、未解決hashはfail-closed。`--print-deployment-id`、`compute-deployment-id.ps1`、`controller-set-desired.ps1` の固定ID廃止、`run-preflight-local.ps1` のcanonical ID対応を追加。`CoreFaultIntegrationTest` で実Coreのcrash-before-commit/duplicate submitを検証。`:fugu-contracts:test` / `:fugu-preflight:test` / `:fugu-test-harness:test` / `:fugu-core-paper:test` PASS、preflight 2回連続PASS。本番未変更。コミット済み（46d8e38）。詳細は [B-111b](batches/B-111b-CANONICAL-BOM.md)。
 
 2026-11-01 B-120 **実装・検証済み**: MMO戦闘プロトタイプ Hunter P1。専用ボス／2フェーズ／ボスバー／40×40アリーナは撤去し、自然湧きのイカれモブ全部を強化（HP +50%、与ダメ +20%、移動 +10%、`fugu_combat_crazy_elite` / `fugu_elite`）して、最大HPの1%以上与えた参加者全員にコイン20〜40＋スキル12%個人抽選（ピティ20）を分配。スキルはインベントリ優先で、満杯／オフラインはCore郵便（`item_b64`）へ。`/elite` はテスト湧き専用。ユーザー確認は1〜3, 5〜8が問題なし、4（2人分配）は `fugubot1` 25コイン / `fugubot2` 24コインでPASS。クリエイティブ／スペクテイターは仕様で対象外。LevelledMobsがテスト湧きのHP+50%を後から上書きする件は保留。本番未変更。コミット済み（0cecb8d）。詳細は [B-120](batches/B-120-MMO-HUNTER-P1.md)。
 

@@ -3,7 +3,7 @@ version: "${version}"
 main: dev.fugu.combat.FuguCombatPlugin
 api-version: "1.21"
 authors: [Fugu]
-description: Job-linked MMO combat prototype (Hunter P1).
+description: Job-linked MMO combat (Hunter P1 + B-121a unique fixes).
 depend: [FuguCore]
 softdepend: [Jobs, FuguEnchantBridge, FuguMobBridge, FuguCommandHub]
 

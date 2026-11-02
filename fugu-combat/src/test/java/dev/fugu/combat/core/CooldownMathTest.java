@@ -21,4 +21,11 @@ final class CooldownMathTest {
         assertTrue(CooldownMath.ready(900L, 1_000L));
         assertFalse(CooldownMath.ready(1_500L, 1_000L));
     }
+
+    @Test
+    void reducedExpiryNeverGoesBelowNow() {
+        assertEquals(5_000L, CooldownMath.reducedExpiry(15_000L, 10_000L, 1_000L));
+        assertEquals(1_000L, CooldownMath.reducedExpiry(15_000L, 30_000L, 1_000L));
+        assertEquals(15_000L, CooldownMath.reducedExpiry(15_000L, 0L, 1_000L));
+    }
 }
