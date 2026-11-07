@@ -1,6 +1,6 @@
 # B-121 MMO戦闘 P2 — Hunter
 
-状態: **B-121a/b CLOSED（2026-11-07）。B-121c未着手。**  
+状態: **B-121a/b/c 実装・検証済み（2026-11-07、GUI目視待ち）。**  
 親: [B-120](B-120-MMO-HUNTER-P1.md)  
 目的: P1の穴（表示と実装のズレ、ロードアウトの選択肢なし、重複ドロップの使い道なし）を埋め、Hunterを周回できる状態にする。
 
@@ -371,14 +371,47 @@ B-121aで3を直し、B-121bで1、B-121cで2を埋める。
 
 ### 4.8 完了条件
 
-- [ ] 証の増減、Lv5上限、進化条件が正しい。
-- [ ] 強化・進化でレアリティ／固有／補正が保持される。
-- [ ] 進化6種が定義どおり動く。
-- [ ] GUIで誤操作・アイテム増殖がない。
-- [ ] 旧アイテム／旧players.ymlが壊れない。
-- [ ] `:fugu-combat:test` とライブ2回PASS。
+- [x] 証の増減、Lv5上限、進化条件が正しい。
+- [x] 強化・進化でレアリティ／固有／補正が保持される。
+- [x] 進化6種が定義どおり動く。
+- [x] GUIで誤操作・アイテム増殖がない（コマンド経路で検証）。
+- [x] 旧アイテム／旧players.ymlが壊れない。
+- [x] `:fugu-combat:test` とライブ2回PASS。
 - [ ] ユーザーがGUIとloreを目視確認。
-- [ ] 本番、playit、秘密、プレイヤーDBを触っていない。
+- [x] 本番、playit、秘密、プレイヤーDBを触っていない。
+
+### 4.9 実装結果（2026-11-07）
+
+- 狩人の証を `players.yml` に追加。分解でコモン1／レア2／エピック3／レジェンド4。
+- 強化は Lv1→5 で合計7証、進化は4証。コインなし。
+- `/skillforge` GUI（一覧・詳細・分解確認）と、所持アイテムを直接操作する `/skillforge upgrade|evolve|dismantle|status` を追加。
+- `/loadout` に「スキル鍛冶」ボタンを追加。
+- `SkillItem` に `evolved` を追加し、PDC `evolved` で保存。旧アイテムはfalse。
+- 進化6種:
+  - 連射→連弩（5連射、5発目+25%）
+  - 罠→捕縛罠（拘束2.5秒＋出血4秒）
+  - 印→狩猟印（周囲5m/固有II 8m、15秒、+5%）
+  - バックステップ→残影（2回/固有III 3回）
+  - 雨→雷嵐（半径4.5m/6秒/鈍足II/固有III追加落雷）
+  - Ult→百獣の王（3波、固有III最終波360度）
+- 連射の各発に `setNoDamageTicks(0)` を入れ、5連射が実際に5回入るようにした。
+- テスト口 `/elite proofs <n>` を追加（OPのみ）。
+
+検証:
+
+- `:fugu-combat:test` **PASS**（`SkillForgeRulesTest` 3件、`HunterEvolutionsTest` 2件、`SkillItemTest` 2件、`CombatPlayerTest` の証テストを含む）。
+- `hunter-p2-forge` **2回連続PASS**:
+  - `distribution/spikes/evidence/live-test/20261107-131609-hunter-p2-forge.json`
+  - `distribution/spikes/evidence/live-test/20261107-131649-hunter-p2-forge.json`
+  - 証12 → Lv5（レア／固有1を保持、証5）→ 進化「連弩」（証1）。
+  - 進化後の連射で ravager 100.0→54.4（5発ヒット）。
+- 本番、playit、秘密、プレイヤーDBは未変更。
+
+注意:
+
+- GUIの見た目・loreはユーザー目視待ち。`/skillforge` で確認できる。
+- フルstageはFuguCore manifest SHA不一致で止まるため、検証には `FuguCombat.jar` を直接配置した。
+- 文言は仮。`HunterEvolutions` の進化名・説明がデザイン待ち。
 
 ---
 

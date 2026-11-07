@@ -39,6 +39,8 @@ final class HunterTiersTest {
     void backstepTiers() {
         assertEquals(1, HunterTiers.backstepCharges(2));
         assertEquals(2, HunterTiers.backstepCharges(3));
+        assertEquals(2, HunterTiers.evolvedBackstepCharges(1));
+        assertEquals(3, HunterTiers.evolvedBackstepCharges(3));
         assertEquals(20.0, HunterTiers.backstepBonusPercent(0));
         assertEquals(30.0, HunterTiers.backstepBonusPercent(1));
         assertEquals(0L, HunterTiers.backstepCooldownReductionMillis(1));

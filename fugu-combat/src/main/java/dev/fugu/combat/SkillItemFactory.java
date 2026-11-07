@@ -1,6 +1,7 @@
 package dev.fugu.combat;
 
 import dev.fugu.combat.core.HunterSkills;
+import dev.fugu.combat.core.HunterEvolutions;
 import dev.fugu.combat.core.Rarity;
 import dev.fugu.combat.core.SkillDefinition;
 import dev.fugu.combat.core.SkillItem;
@@ -28,6 +29,7 @@ public final class SkillItemFactory {
     private final NamespacedKey skillLevelKey;
     private final NamespacedKey rarityKey;
     private final NamespacedKey uniqueTierKey;
+    private final NamespacedKey evolvedKey;
     private final NamespacedKey statPrefix;
 
     public SkillItemFactory(JavaPlugin plugin) {
@@ -35,6 +37,7 @@ public final class SkillItemFactory {
         this.skillLevelKey = new NamespacedKey(plugin, "skill_level");
         this.rarityKey = new NamespacedKey(plugin, "rarity");
         this.uniqueTierKey = new NamespacedKey(plugin, "unique_tier");
+        this.evolvedKey = new NamespacedKey(plugin, "evolved");
         this.statPrefix = new NamespacedKey(plugin, "stat_");
     }
 
@@ -52,9 +55,11 @@ public final class SkillItemFactory {
             return stack;
         }
         Rarity rarity = item.rarity();
+        String evolvedName = item.evolved() ? HunterEvolutions.name(item.skillId()) : null;
+        String skillName = evolvedName == null ? definition.get().name() : evolvedName;
         meta.displayName(
                 Component.text(
-                                "[" + rarity.display() + "] " + definition.get().name() + " Lv." + item.level(),
+                                "[" + rarity.display() + "] " + skillName + " Lv." + item.level(),
                                 rarity.color())
                         .decoration(TextDecoration.ITALIC, false));
         List<Component> lore = new ArrayList<>();
@@ -63,7 +68,17 @@ public final class SkillItemFactory {
                 line(
                         "ソウル " + definition.get().soulCost() + " / CD " + formatSeconds(definition.get().cooldownSeconds()),
                         NamedTextColor.GRAY));
-        lore.add(line(definition.get().description(), NamedTextColor.WHITE));
+        String evolvedDescription =
+                item.evolved() ? HunterEvolutions.description(item.skillId()) : null;
+        lore.add(
+                line(
+                        evolvedDescription == null
+                                ? definition.get().description()
+                                : evolvedDescription,
+                        NamedTextColor.WHITE));
+        if (item.evolved()) {
+            lore.add(line("進化: " + definition.get().name() + " → " + skillName, NamedTextColor.GOLD));
+        }
         int tier = item.uniqueTier();
         String unique = UniqueEffects.text(item.skillId(), tier);
         if (!unique.isBlank()) {
@@ -81,6 +96,7 @@ public final class SkillItemFactory {
         pdc.set(skillLevelKey, PersistentDataType.INTEGER, item.level());
         pdc.set(rarityKey, PersistentDataType.STRING, rarity.id());
         pdc.set(uniqueTierKey, PersistentDataType.INTEGER, tier);
+        pdc.set(evolvedKey, PersistentDataType.BYTE, item.evolved() ? (byte) 1 : (byte) 0);
         for (Map.Entry<StatKey, Integer> entry : item.stats().entrySet()) {
             pdc.set(statKey(entry.getKey()), PersistentDataType.INTEGER, entry.getValue());
         }
@@ -104,6 +120,8 @@ public final class SkillItemFactory {
         int level = pdc.getOrDefault(skillLevelKey, PersistentDataType.INTEGER, 1);
         Rarity rarity = Rarity.fromId(pdc.get(rarityKey, PersistentDataType.STRING));
         int uniqueTier = pdc.getOrDefault(uniqueTierKey, PersistentDataType.INTEGER, rarity.uniqueTier());
+        boolean evolved =
+                pdc.getOrDefault(evolvedKey, PersistentDataType.BYTE, (byte) 0) != 0;
         Map<StatKey, Integer> stats = new LinkedHashMap<>();
         for (StatKey key : StatKey.values()) {
             Integer value = pdc.get(statKey(key), PersistentDataType.INTEGER);
@@ -111,7 +129,7 @@ public final class SkillItemFactory {
                 stats.put(key, value);
             }
         }
-        return Optional.of(new SkillItem(skillId, level, rarity, uniqueTier, stats));
+        return Optional.of(new SkillItem(skillId, level, rarity, uniqueTier, stats, evolved));
     }
 
     public boolean isSkillItem(ItemStack stack) {

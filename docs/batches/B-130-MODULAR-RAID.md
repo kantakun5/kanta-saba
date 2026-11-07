@@ -172,7 +172,7 @@ Layout（純データ）
   - `20261107-130250-raidmap-p0-spike-shots/02-upper-room.png`
   - `20261107-130344-raidmap-p0-spike-shots/01-bottom-room.png`
   - `20261107-130344-raidmap-p0-spike-shots/02-upper-room.png`
-- 検証サーバーは `FuguRaid` 入りで再起動済み（PID 23952、`127.0.0.1:1123`）。
+- 検証サーバーは `FuguRaid` 入りで再起動済み（PID 18856、`127.0.0.1:1123`）。
 - 本番、playit、秘密、プレイヤーDBは未変更。
 
 ### 注意

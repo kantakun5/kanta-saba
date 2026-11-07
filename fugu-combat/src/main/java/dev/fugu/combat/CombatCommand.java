@@ -27,6 +27,8 @@ public final class CombatCommand implements CommandExecutor, TabCompleter {
     private final SkillItemFactory items;
     private final CooldownService cooldowns;
     private final SoulService souls;
+    private final SkillForgeGui forge;
+    private final SkillForgeService forgeService;
 
     public CombatCommand(
             CombatGui gui,
@@ -35,7 +37,9 @@ public final class CombatCommand implements CommandExecutor, TabCompleter {
             ClassService classes,
             SkillItemFactory items,
             CooldownService cooldowns,
-            SoulService souls) {
+            SoulService souls,
+            SkillForgeGui forge,
+            SkillForgeService forgeService) {
         this.gui = gui;
         this.skills = skills;
         this.crazy = crazy;
@@ -43,6 +47,8 @@ public final class CombatCommand implements CommandExecutor, TabCompleter {
         this.items = items;
         this.cooldowns = cooldowns;
         this.souls = souls;
+        this.forge = forge;
+        this.forgeService = forgeService;
     }
 
     @Override
@@ -85,6 +91,7 @@ public final class CombatCommand implements CommandExecutor, TabCompleter {
             }
             case "passives" -> gui.openPassives(player);
             case "fuguskill" -> cast(player, args);
+            case "skillforge" -> skillforge(player, args);
             case "elite" -> elite(player, args);
             default -> {
                 return true;
@@ -110,8 +117,27 @@ public final class CombatCommand implements CommandExecutor, TabCompleter {
         }
     }
 
-    private void elite(Player player, String[] args) {
+    private void skillforge(Player player, String[] args) {
         if (args.length == 0) {
+            forge.openList(player);
+            return;
+        }
+        int slot = player.getInventory().getHeldItemSlot();
+        String sub = args[0].toLowerCase(Locale.ROOT);
+        switch (sub) {
+            case "upgrade" -> report(player, forgeService.upgrade(player, slot));
+            case "evolve" -> report(player, forgeService.evolve(player, slot));
+            case "dismantle" -> report(player, forgeService.dismantle(player, slot));
+            case "status" -> player.sendMessage("§e" + forgeService.status(player, slot));
+            default -> player.sendMessage("§e/skillforge [upgrade|evolve|dismantle|status]");
+        }
+    }
+
+    private static void report(Player player, SkillForgeService.Result result) {
+        player.sendMessage((result.ok() ? "§a" : "§c") + result.message());
+    }
+
+    private void elite(Player player, String[] args) {        if (args.length == 0) {
             gui.openElite(player);
             return;
         }
@@ -140,7 +166,25 @@ public final class CombatCommand implements CommandExecutor, TabCompleter {
             setSouls(player, args);
             return;
         }
-        player.sendMessage("§e/elite [spawn|give|cd|souls|status]");
+        if ("proofs".equals(sub)) {
+            setProofs(player, args);
+            return;
+        }
+        player.sendMessage("§e/elite [spawn|give|cd|souls|proofs|status]");
+    }
+
+    private void setProofs(Player player, String[] args) {
+        if (args.length < 2) {
+            player.sendMessage("§e/elite proofs <0-999>");
+            return;
+        }
+        try {
+            int amount = Integer.parseInt(args[1]);
+            forgeService.setProofs(player, amount);
+            player.sendMessage("§a狩人の証 = " + forgeService.proofs(player));
+        } catch (NumberFormatException ex) {
+            player.sendMessage("§e数字で指定");
+        }
     }
 
     private void setSouls(Player player, String[] args) {
@@ -261,9 +305,12 @@ public final class CombatCommand implements CommandExecutor, TabCompleter {
         if ("fuguskill".equals(name) && args.length == 1) {
             return filter(List.of("1", "2", "3", "4", "5", "6"), args[0]);
         }
+        if ("skillforge".equals(name) && args.length == 1) {
+            return filter(List.of("upgrade", "evolve", "dismantle", "status"), args[0]);
+        }
         if ("elite".equals(name)) {
             if (args.length == 1) {
-                return filter(List.of("spawn", "give", "cd", "souls", "status"), args[0]);
+                return filter(List.of("spawn", "give", "cd", "souls", "proofs", "status"), args[0]);
             }
             if (args.length == 2 && "give".equalsIgnoreCase(args[0])) {
                 return filter(HunterSkills.all().stream().map(SkillDefinition::id).toList(), args[1]);
@@ -273,6 +320,9 @@ public final class CombatCommand implements CommandExecutor, TabCompleter {
             }
             if (args.length == 2 && "souls".equalsIgnoreCase(args[0])) {
                 return filter(List.of("100"), args[1]);
+            }
+            if (args.length == 2 && "proofs".equalsIgnoreCase(args[0])) {
+                return filter(List.of("0", "12", "100"), args[1]);
             }
             if (args.length == 3 && "give".equalsIgnoreCase(args[0])) {
                 return filter(List.of("1", "2", "3", "4", "5"), args[2]);

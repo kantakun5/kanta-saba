@@ -12,6 +12,7 @@ public final class CombatPlayer {
     private CombatJob job;
     private int souls;
     private int passivePoints;
+    private int proofs;
     private final Set<String> passives = new LinkedHashSet<>();
     private final List<String> loadout = new ArrayList<>();
     private int pity;
@@ -56,6 +57,18 @@ public final class CombatPlayer {
 
     public void addPassivePoints(int amount) {
         passivePoints = Math.max(0, passivePoints + amount);
+    }
+
+    public int proofs() {
+        return proofs;
+    }
+
+    public void proofs(int proofs) {
+        this.proofs = Math.max(0, proofs);
+    }
+
+    public void addProofs(int amount) {
+        proofs = Math.max(0, proofs + amount);
     }
 
     public Set<String> passives() {

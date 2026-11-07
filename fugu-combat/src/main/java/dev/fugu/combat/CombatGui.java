@@ -2,6 +2,7 @@ package dev.fugu.combat;
 
 import dev.fugu.combat.core.CombatJob;
 import dev.fugu.combat.core.CombatPlayer;
+import dev.fugu.combat.core.HunterEvolutions;
 import dev.fugu.combat.core.HunterSkills;
 import dev.fugu.combat.core.SkillDefinition;
 import dev.fugu.combat.core.SkillItem;
@@ -110,7 +111,7 @@ public final class CombatGui {
                     guiSlot,
                     GuiUtil.item(
                             definition.get().ultimate() ? Material.NETHER_STAR : Material.PAPER,
-                            "[" + (slot + 1) + "] " + definition.get().name(),
+                            "[" + (slot + 1) + "] " + displayName(item.orElse(null), definition.get()),
                             loadoutLore(player, definition.get(), item.orElse(null)),
                             "loadout:clear:" + slot));
         }
@@ -128,10 +129,17 @@ public final class CombatGui {
                     index++,
                     GuiUtil.item(
                             definition.get().ultimate() ? Material.NETHER_STAR : Material.PAPER,
-                            "所持: " + definition.get().name() + " Lv." + entry.getValue().level(),
+                            "所持: " + displayName(entry.getValue(), definition.get()) + " Lv." + entry.getValue().level(),
                             ownedLore(entry.getValue(), definition.get()),
                             "loadout:assign:" + entry.getKey()));
         }
+        inventory.setItem(
+                49,
+                GuiUtil.item(
+                        Material.ANVIL,
+                        "スキル鍛冶",
+                        List.of("狩人の証で強化・進化", "分解して証を集める"),
+                        "forge:open"));
         player.openInventory(inventory);
     }
 
@@ -216,6 +224,11 @@ public final class CombatGui {
         if (action.equals("class:hunter")) {
             classService.select(player, CombatJob.HUNTER);
             player.closeInventory();
+            return;
+        }
+        if (action.equals("forge:open")) {
+            player.closeInventory();
+            player.performCommand("skillforge");
             return;
         }
         if (action.startsWith("passive:")) {
@@ -305,11 +318,24 @@ public final class CombatGui {
         return out;
     }
 
+    private String displayName(SkillItem item, SkillDefinition definition) {
+        if (item != null && item.evolved()) {
+            String evolved = HunterEvolutions.name(item.skillId());
+            if (evolved != null) {
+                return evolved;
+            }
+        }
+        return definition.name();
+    }
+
     private List<String> loadoutLore(Player player, SkillDefinition definition, SkillItem item) {
         List<String> lore = new ArrayList<>();
         lore.add("属性: " + definition.element());
         if (item != null) {
             lore.add("レアリティ: " + item.rarity().display() + " / Lv." + item.level());
+            if (item.evolved()) {
+                lore.add("進化: " + definition.name() + " → " + displayName(item, definition));
+            }
             for (Map.Entry<StatKey, Integer> entry : item.stats().entrySet()) {
                 lore.add(entry.getKey().display() + " +" + entry.getValue() + (entry.getKey().flat() ? "" : "%"));
             }
@@ -325,6 +351,9 @@ public final class CombatGui {
         List<String> lore = new ArrayList<>();
         lore.add("属性: " + definition.element());
         lore.add("レアリティ: " + item.rarity().display() + " / Lv." + item.level());
+        if (item.evolved()) {
+            lore.add("進化: " + definition.name() + " → " + displayName(item, definition));
+        }
         String unique = UniqueEffects.text(item.skillId(), item.uniqueTier());
         if (!unique.isBlank()) {
             lore.add(unique);

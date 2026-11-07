@@ -49,9 +49,19 @@ public final class FuguCombatPlugin extends JavaPlugin {
         ClassService classService = new ClassService(store, itemFactory, passives);
         CombatGui gui =
                 new CombatGui(store, itemFactory, stats, classService, passives, cooldowns, crazy);
+        SkillForgeService forgeService = new SkillForgeService(this, store, itemFactory);
+        SkillForgeGui forgeGui = new SkillForgeGui(forgeService, itemFactory);
         CombatCommand command =
                 new CombatCommand(
-                        gui, skills, crazy, classService, itemFactory, cooldowns, souls);
+                        gui,
+                        skills,
+                        crazy,
+                        classService,
+                        itemFactory,
+                        cooldowns,
+                        souls,
+                        forgeGui,
+                        forgeService);
 
         getServer().getPluginManager().registerEvents(damage, this);
         getServer()
@@ -60,13 +70,14 @@ public final class FuguCombatPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new SkillItemListener(skills, itemFactory), this);
         getServer().getPluginManager().registerEvents(crazy, this);
         getServer().getPluginManager().registerEvents(participation, this);
-        getServer().getPluginManager().registerEvents(new CombatGuiListener(gui), this);
+        getServer().getPluginManager().registerEvents(new CombatGuiListener(gui, forgeGui), this);
 
         register("class", command);
         register("loadout", command);
         register("passives", command);
         register("elite", command);
         register("fuguskill", command);
+        register("skillforge", command);
 
         skills.start();
         participation.start();
@@ -74,7 +85,7 @@ public final class FuguCombatPlugin extends JavaPlugin {
         getServer().getScheduler().runTaskTimer(this, store::flush, 400L, 400L);
         getLogger()
                 .info(
-                        "FuguCombat enabled (Hunter P1 + B-121a/b, souls="
+                        "FuguCombat enabled (Hunter P1 + B-121a/b/c, souls="
                                 + config.soulBaseCap()
                                 + "; "
                                 + crazy.describe()

@@ -42,6 +42,11 @@ public final class HunterTiers {
         return tier >= 3 ? 2 : 1;
     }
 
+    /** Evolved backstep: 2 base charges, 3 at tier III. */
+    public static int evolvedBackstepCharges(int tier) {
+        return 2 + (tier >= 3 ? 1 : 0);
+    }
+
     /** Backstep next-hit bonus: 20%, +10% at tier I. */
     public static double backstepBonusPercent(int tier) {
         return 20.0 + (tier >= 1 ? 10.0 : 0.0);

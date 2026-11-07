@@ -54,6 +54,7 @@ public final class PlayerCombatStore {
             CombatJob.fromId(row.getString("job", "")).ifPresent(player::job);
             player.souls(row.getInt("souls", 0));
             player.passivePoints(row.getInt("passive-points", 0));
+            player.proofs(row.getInt("proofs", 0));
             for (String passive : row.getStringList("passives")) {
                 player.unlockPassive(passive);
             }
@@ -110,6 +111,7 @@ public final class PlayerCombatStore {
             yaml.set(base + "job", player.job() == null ? "" : player.job().id());
             yaml.set(base + "souls", player.souls());
             yaml.set(base + "passive-points", player.passivePoints());
+            yaml.set(base + "proofs", player.proofs());
             yaml.set(base + "passives", List.copyOf(player.passives()));
             player.ensureLoadout();
             yaml.set(base + "loadout", List.copyOf(player.loadout()));

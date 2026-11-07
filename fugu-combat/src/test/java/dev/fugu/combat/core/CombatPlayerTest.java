@@ -34,4 +34,13 @@ final class CombatPlayerTest {
         var rolled = StatRoll.rollFrom(Rarity.LEGENDARY, StatKey.SOUL_CAP, StatKey.SOUL_CAP);
         assertEquals(300, rolled.get(StatKey.SOUL_CAP));
     }
+
+    @Test
+    void proofsAreNonNegative() {
+        CombatPlayer player = new CombatPlayer(UUID.randomUUID());
+        player.addProofs(3);
+        assertEquals(3, player.proofs());
+        player.proofs(player.proofs() - 5);
+        assertEquals(0, player.proofs());
+    }
 }

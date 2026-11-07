@@ -10,7 +10,17 @@ public record SkillItem(
         int level,
         Rarity rarity,
         int uniqueTier,
-        Map<StatKey, Integer> stats) {
+        Map<StatKey, Integer> stats,
+        boolean evolved) {
+
+    public SkillItem(
+            String skillId,
+            int level,
+            Rarity rarity,
+            int uniqueTier,
+            Map<StatKey, Integer> stats) {
+        this(skillId, level, rarity, uniqueTier, stats, false);
+    }
 
     public SkillItem {
         if (skillId == null || skillId.isBlank()) {

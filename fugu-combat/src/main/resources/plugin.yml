@@ -3,7 +3,7 @@ version: "${version}"
 main: dev.fugu.combat.FuguCombatPlugin
 api-version: "1.21"
 authors: [Fugu]
-description: Job-linked MMO combat (Hunter P1 + B-121a/b).
+description: Job-linked MMO combat (Hunter P1 + B-121a/b/c).
 depend: [FuguCore]
 softdepend: [Jobs, FuguEnchantBridge, FuguMobBridge, FuguCommandHub]
 
@@ -26,7 +26,11 @@ commands:
     permission: fugu.combat.use
   fuguskill:
     description: ロードアウトのスキルを発動する（裏方）
-    usage: /fuguskill <1-5>
+    usage: /fuguskill <1-6>
+    permission: fugu.combat.use
+  skillforge:
+    description: スキルの強化・進化・分解を開く
+    usage: /skillforge [upgrade|evolve|dismantle|status]
     permission: fugu.combat.use
 
 permissions:
