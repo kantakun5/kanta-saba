@@ -34,8 +34,12 @@ public final class FuguRaidPlugin extends JavaPlugin {
         }
         getLogger()
                 .info(
-                        "FuguRaid enabled (P0 prototype, world="
+                        "FuguRaid enabled (P1 layout, world="
                                 + config.worldName()
+                                + ", grid="
+                                + config.layoutWidth()
+                                + "x"
+                                + config.layoutDepth()
                                 + ", module="
                                 + config.moduleSize()
                                 + "x"

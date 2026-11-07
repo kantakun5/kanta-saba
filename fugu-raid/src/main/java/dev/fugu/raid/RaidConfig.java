@@ -28,6 +28,14 @@ public final class RaidConfig {
         return Math.max(8, Math.min(25, config().getInt("raid.module.size", 16)));
     }
 
+    public int layoutWidth() {
+        return Math.max(2, Math.min(8, config().getInt("raid.layout.width", 3)));
+    }
+
+    public int layoutDepth() {
+        return Math.max(2, Math.min(8, config().getInt("raid.layout.depth", 4)));
+    }
+
     public int bottomFloorY() {
         return Math.max(-60, Math.min(300, config().getInt("raid.module.bottom-floor-y", 63)));
     }

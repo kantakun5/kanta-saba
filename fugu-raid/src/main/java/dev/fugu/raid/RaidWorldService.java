@@ -1,8 +1,11 @@
 package dev.fugu.raid;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadLocalRandom;
 import org.bukkit.Bukkit;
 import org.bukkit.Difficulty;
 import org.bukkit.GameRule;
@@ -12,16 +15,21 @@ import org.bukkit.World;
 import org.bukkit.WorldCreator;
 import org.bukkit.WorldType;
 import org.bukkit.block.Block;
+import org.bukkit.block.BlockState;
+import org.bukkit.block.Chest;
 import org.bukkit.entity.Player;
+import org.bukkit.loot.LootTables;
 import org.bukkit.plugin.java.JavaPlugin;
 
-/** Dedicated void world + one prototype module pair for B-130 P0. */
+/** Dedicated void world + P1 one-floor module layout. */
 public final class RaidWorldService {
     private final JavaPlugin plugin;
     private final RaidConfig config;
     private final RaidElevatorService elevator;
     private final Map<UUID, Location> returnLocations = new ConcurrentHashMap<>();
     private volatile boolean built;
+    private volatile RaidLayout layout;
+    private volatile List<Location> lootLocations = List.of();
 
     public RaidWorldService(
             JavaPlugin plugin, RaidConfig config, RaidElevatorService elevator) {
@@ -59,50 +67,56 @@ public final class RaidWorldService {
         return world;
     }
 
-    public void rebuild() {
+    public void rebuild(Long requestedSeed) {
+        long seed =
+                requestedSeed == null
+                        ? ThreadLocalRandom.current().nextLong()
+                        : requestedSeed;
         World world = ensureWorld();
         clearArea(world);
-        int size = config.moduleSize();
-        int height = config.interiorHeight();
-        buildRoom(world, 0, 0, config.bottomFloorY(), size, height);
-        buildRoom(world, 0, 0, config.topFloorY(), size, height);
-        elevator.clear();
-        int center = size / 2;
-        elevator.link(
-                new Location(world, center, config.bottomFloorY() + 1, center),
-                new Location(world, center, config.topFloorY() + 1, center));
+        RaidLayout next =
+                RaidLayoutGenerator.generate(
+                        config.layoutWidth(), config.layoutDepth(), seed);
+        List<Location> chests = new ArrayList<>();
+        for (RaidCell cell : next.cells()) {
+            buildModule(world, next, cell, seed, chests);
+        }
+        layout = next;
+        lootLocations = List.copyOf(chests);
         built = true;
+        elevator.clear();
+        int center = config.moduleSize() / 2;
+        world.setSpawnLocation(
+                next.entrance().x() * config.moduleSize() + center,
+                config.bottomFloorY() + 2,
+                next.entrance().z() * config.moduleSize() + center);
         plugin.getLogger()
                 .info(
-                        "Raid prototype rebuilt modules=2 sensors="
-                                + elevator.sensorCount()
-                                + " size="
-                                + size
-                                + " bottom="
-                                + config.bottomFloorY()
-                                + " top="
-                                + config.topFloorY());
+                        "Raid P1 rebuilt seed="
+                                + seed
+                                + " modules="
+                                + next.cells().size()
+                                + " chests="
+                                + lootLocations.size());
     }
 
     public void join(Player player) {
-        World world = ensureWorld();
-        if (!built) {
-            rebuild();
+        join(player, null);
+    }
+
+    public void join(Player player, Long seed) {
+        if (!built || seed != null) {
+            rebuild(seed);
         }
+        World world = ensureWorld();
         returnLocations.putIfAbsent(player.getUniqueId(), player.getLocation().clone());
-        int center = config.moduleSize() / 2;
-        Location start =
-                new Location(
-                        world,
-                        center + 0.5,
-                        config.bottomFloorY() + 2.0,
-                        center + 0.5,
-                        player.getLocation().getYaw(),
-                        player.getLocation().getPitch());
-        player.teleport(start);
+        player.teleport(entranceLocation(world));
         player.setFallDistance(0);
         player.sendMessage(
-                "§aレイド・プロトタイプへ移動しました。センサー上でジャンプ＝上、しゃがみ＝下。");
+                "§aレイドP1へ移動しました。seed="
+                        + (layout == null ? "?" : layout.seed())
+                        + " modules="
+                        + (layout == null ? 0 : layout.cells().size()));
     }
 
     public void leave(Player player) {
@@ -126,10 +140,23 @@ public final class RaidWorldService {
     }
 
     public int raidPlayerCount() {
-        return (int)
-                Bukkit.getOnlinePlayers().stream()
-                        .filter(this::isInRaid)
-                        .count();
+        return (int) Bukkit.getOnlinePlayers().stream().filter(this::isInRaid).count();
+    }
+
+    public Location entranceLocation(World world) {
+        if (layout == null) {
+            int center = config.moduleSize() / 2;
+            return new Location(
+                    world, center + 0.5, config.bottomFloorY() + 2.0, center + 0.5, 0, 0);
+        }
+        return cellCenter(world, layout.entrance());
+    }
+
+    public Location exitLocation(World world) {
+        if (layout == null) {
+            return entranceLocation(world);
+        }
+        return cellCenter(world, layout.exit());
     }
 
     public String status() {
@@ -140,27 +167,84 @@ public final class RaidWorldService {
                 + (world != null)
                 + " built="
                 + built
-                + " sensors="
-                + elevator.sensorCount()
+                + " seed="
+                + (layout == null ? "?" : layout.seed())
+                + " modules="
+                + (layout == null ? 0 : layout.cells().size())
+                + " chests="
+                + lootLocations.size()
                 + " players="
-                + raidPlayerCount();
+                + raidPlayerCount()
+                + " entrance="
+                + (layout == null ? "?" : layout.entrance().x() + "," + layout.entrance().z())
+                + " exit="
+                + (layout == null ? "?" : layout.exit().x() + "," + layout.exit().z());
+    }
+
+    public List<String> mapLines() {
+        if (layout == null) {
+            return List.of("map=empty");
+        }
+        List<String> lines = new ArrayList<>();
+        lines.add("seed=" + layout.seed() + " modules=" + layout.cells().size());
+        for (RaidCell cell : layout.cells()) {
+            StringBuilder links = new StringBuilder();
+            for (RaidDirection direction : layout.connections(cell)) {
+                if (!links.isEmpty()) {
+                    links.append(',');
+                }
+                links.append(direction.name().charAt(0));
+            }
+            lines.add(
+                    "cell="
+                            + cell.x()
+                            + ","
+                            + cell.z()
+                            + " type="
+                            + layout.type(cell).name()
+                            + " links="
+                            + links);
+        }
+        for (Location chest : lootLocations) {
+            lines.add(
+                    "chest="
+                            + chest.getBlockX()
+                            + ","
+                            + chest.getBlockY()
+                            + ","
+                            + chest.getBlockZ());
+        }
+        return lines;
     }
 
     public void shutdown() {
         returnLocations.clear();
     }
 
+    private Location cellCenter(World world, RaidCell cell) {
+        int size = config.moduleSize();
+        return new Location(
+                world,
+                cell.x() * size + size / 2 + 0.5,
+                config.bottomFloorY() + 2.0,
+                cell.z() * size + size / 2 + 0.5,
+                0,
+                0);
+    }
+
     private void clearArea(World world) {
         int size = config.moduleSize();
+        int width = config.layoutWidth() * size;
+        int depth = config.layoutDepth() * size;
         int minX = -4;
-        int maxX = size + 4;
+        int maxX = width + 4;
         int minZ = -4;
-        int maxZ = size + 4;
+        int maxZ = depth + 4;
         int minY = Math.max(world.getMinHeight(), config.bottomFloorY() - 4);
         int maxY =
                 Math.min(
                         world.getMaxHeight() - 1,
-                        config.topFloorY() + config.interiorHeight() + 5);
+                        config.bottomFloorY() + config.interiorHeight() + 5);
         for (int x = minX; x <= maxX; x++) {
             for (int y = minY; y <= maxY; y++) {
                 for (int z = minZ; z <= maxZ; z++) {
@@ -170,11 +254,26 @@ public final class RaidWorldService {
         }
     }
 
-    private void buildRoom(
-            World world, int originX, int originZ, int floorY, int size, int height) {
+    private void buildModule(
+            World world,
+            RaidLayout layout,
+            RaidCell cell,
+            long seed,
+            List<Location> chests) {
+        int size = config.moduleSize();
+        int floorY = config.bottomFloorY();
+        int height = config.interiorHeight();
+        int originX = cell.x() * size;
+        int originZ = cell.z() * size;
         for (int x = 0; x < size; x++) {
             for (int z = 0; z < size; z++) {
                 set(world, originX + x, floorY, originZ + z, Material.DEEPSLATE_TILES);
+                set(
+                        world,
+                        originX + x,
+                        floorY + height + 1,
+                        originZ + z,
+                        Material.POLISHED_DEEPSLATE);
             }
         }
         for (int y = floorY + 1; y <= floorY + height; y++) {
@@ -187,28 +286,9 @@ public final class RaidWorldService {
                 set(world, originX + size - 1, y, originZ + z, Material.STONE_BRICKS);
             }
         }
-        for (int x = 0; x < size; x++) {
-            for (int z = 0; z < size; z++) {
-                set(
-                        world,
-                        originX + x,
-                        floorY + height + 1,
-                        originZ + z,
-                        Material.POLISHED_DEEPSLATE);
-            }
+        for (RaidDirection direction : layout.connections(cell)) {
+            carveDoor(world, originX, originZ, floorY, size, direction);
         }
-        int doorStart = size / 2 - 1;
-        for (int x = doorStart; x <= doorStart + 2; x++) {
-            for (int y = floorY + 1; y <= floorY + 3; y++) {
-                set(world, originX + x, y, originZ, Material.AIR);
-            }
-        }
-        set(
-                world,
-                originX + size / 2,
-                floorY + 1,
-                originZ + size / 2,
-                Material.DAYLIGHT_DETECTOR);
         for (int x : new int[] {2, size - 3}) {
             for (int z : new int[] {2, size - 3}) {
                 set(
@@ -219,10 +299,73 @@ public final class RaidWorldService {
                         Material.SEA_LANTERN);
             }
         }
+
+        int centerX = originX + size / 2;
+        int centerZ = originZ + size / 2;
+        RaidModuleType type = layout.type(cell);
+        if (type == RaidModuleType.EXIT) {
+            set(world, centerX, floorY + 1, centerZ, Material.LODESTONE);
+            set(world, centerX, floorY + 2, centerZ, Material.SEA_LANTERN);
+        } else if (type == RaidModuleType.LOOT) {
+            int firstX = originX + size / 4;
+            int firstZ = originZ + size / 4;
+            if (placeChest(world, firstX, floorY + 1, firstZ, seed, cell, 0)) {
+                chests.add(new Location(world, firstX, floorY + 1, firstZ));
+            }
+            int secondX = originX + size * 3 / 4;
+            int secondZ = originZ + size * 3 / 4;
+            if (placeChest(world, secondX, floorY + 1, secondZ, seed, cell, 1)) {
+                chests.add(new Location(world, secondX, floorY + 1, secondZ));
+            }
+        }
+    }
+
+    private void carveDoor(
+            World world,
+            int originX,
+            int originZ,
+            int floorY,
+            int size,
+            RaidDirection direction) {
+        for (int offset = -1; offset <= 1; offset++) {
+            for (int y = floorY + 1; y <= floorY + 3; y++) {
+                int x = originX + size / 2 + offset;
+                int z = originZ + size / 2 + offset;
+                switch (direction) {
+                    case NORTH -> set(world, x, y, originZ, Material.AIR);
+                    case SOUTH -> set(world, x, y, originZ + size - 1, Material.AIR);
+                    case WEST -> set(world, originX, y, z, Material.AIR);
+                    case EAST -> set(world, originX + size - 1, y, z, Material.AIR);
+                }
+            }
+        }
+    }
+
+    private boolean placeChest(
+            World world,
+            int x,
+            int y,
+            int z,
+            long seed,
+            RaidCell cell,
+            int index) {
+        Block block = world.getBlockAt(x, y, z);
+        block.setType(Material.CHEST, false);
+        BlockState state = block.getState();
+        if (!(state instanceof Chest chest)) {
+            return false;
+        }
+        long lootSeed =
+                seed
+                        ^ (cell.x() * 341_873_128_712L)
+                        ^ (cell.z() * 132_897_987_541L)
+                        ^ (index * 2_654_435_761L);
+        chest.setLootTable(LootTables.SIMPLE_DUNGEON.getLootTable(), lootSeed);
+        chest.update(true, false);
+        return true;
     }
 
     private static void set(World world, int x, int y, int z, Material material) {
-        Block block = world.getBlockAt(x, y, z);
-        block.setType(material, false);
+        world.getBlockAt(x, y, z).setType(material, false);
     }
 }

@@ -31,6 +31,8 @@ S0〜S10 の縦スライスは閉じた。フル D-022 は後回しのまま。8
 地図: [progress/ROUTE-VS-NOW.md](progress/ROUTE-VS-NOW.md)。  
 コンテキスト圧縮後の引き継ぎは、まず [NEXT-CONTEXT.md](NEXT-CONTEXT.md) を読む。
 
+2026-11-07 B-130 P1 **CLOSED**: 1フロアのモジュールレイアウト。3×4グリッドのランダムDFS＋ループで12モジュールを生成し、入口(0,0)→出口(2,3)を接続。16×16×4、接続方向に3×3ドア、出口にロードストーン、戦利品部屋にチェスト2個（SIMPLE_DUNGEON、シード付き）。`/raid test [seed]` / `/raid map` / `/raid status` / `/raid rebuild [seed]` を追加。`RaidLayoutGeneratorTest` 4件PASS、`raidmap-p1-layout` 2回連続PASS（seed=12345、modules=12、chests=2、exit=2,3、leave距離0.0）。スクショ `20261107-132920-raidmap-p1-layout-shots/`。検証サーバーはP1入りで再起動（PID 14136）。本番未変更。詳細は [B-130](batches/B-130-MODULAR-RAID.md)。
+
 2026-11-07 B-121c **実装・検証済み（GUI目視待ち）**: スキル育成と進化。狩人の証を `players.yml` に追加し、分解でコモン1／レア2／エピック3／レジェンド4。Lv1→5で7証、進化4証（コインなし）。`/skillforge` の一覧・詳細・分解確認GUI、`/loadout` の鍛冶ボタン、`/skillforge upgrade|evolve|dismantle|status` を追加。進化6種（連弩／捕縛罠／狩猟印／残影／雷嵐／百獣の王）を実装し、PDC `evolved` で保存。連射は各発の無敵時間をリセットして5連射が実際に5回入るよう修正。`:fugu-combat:test` PASS、`hunter-p2-forge` 2回連続PASS（証12→Lv5レア固有1保持→進化「連弩」→連射100.0→54.4）。検証サーバーは新jarで再起動（PID 18856）。本番未変更。詳細は [B-121](batches/B-121-HUNTER-P2.md)。
 
 2026-11-07 B-130 P0 **CLOSED**: モジュール式レイドマップの技術スパイク。新モジュール `fugu-raid`、ボイドワールド `fugu_raid`、16×16×4の仮モジュール2つ、日照センサー（Daylight Detector）の上でジャンプ＝上／しゃがみ＝下の階移動を実装。`/raid test|leave|status|rebuild`、1秒CD、落下ダメージ0、音と粒子。`:fugu-raid:test` PASS、`raidmap-p0-spike` 2回連続PASS（Y=64.4→80.4→64.4、leave距離0.0）。スクショ `20261107-130250-raidmap-p0-spike-shots/` と `20261107-130344-...`。検証サーバーはFuguRaid入りで再起動（PID 18856）。本番未変更。詳細は [B-130](batches/B-130-MODULAR-RAID.md)。

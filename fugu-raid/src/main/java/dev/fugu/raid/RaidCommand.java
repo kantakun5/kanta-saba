@@ -29,20 +29,37 @@ public final class RaidCommand implements CommandExecutor, TabCompleter {
         }
         String sub = args.length == 0 ? "test" : args[0].toLowerCase(Locale.ROOT);
         switch (sub) {
-            case "test" -> world.join(player);
+            case "test" -> world.join(player, seedArg(player, args));
             case "leave" -> world.leave(player);
             case "status" -> player.sendMessage("§e" + world.status());
+            case "map" -> {
+                for (String line : world.mapLines()) {
+                    player.sendMessage("§7" + line);
+                }
+            }
             case "rebuild" -> {
                 if (!player.hasPermission("fugu.raid.admin")) {
                     player.sendMessage("§cOPのみ");
                     return true;
                 }
-                world.rebuild();
-                player.sendMessage("§aレイド・プロトタイプを再生成しました。");
+                world.rebuild(seedArg(player, args));
+                player.sendMessage("§aレイドP1を再生成しました。");
             }
-            default -> player.sendMessage("§e/raid [test|leave|status|rebuild]");
+            default -> player.sendMessage("§e/raid [test|leave|status|map|rebuild] [seed]");
         }
         return true;
+    }
+
+    private static Long seedArg(Player player, String[] args) {
+        if (args.length < 2) {
+            return null;
+        }
+        try {
+            return Long.parseLong(args[1]);
+        } catch (NumberFormatException ex) {
+            player.sendMessage("§eseedは数字で指定");
+            return null;
+        }
     }
 
     @Override
@@ -51,7 +68,7 @@ public final class RaidCommand implements CommandExecutor, TabCompleter {
         if (args.length == 1) {
             String prefix = args[0] == null ? "" : args[0].toLowerCase(Locale.ROOT);
             List<String> out = new ArrayList<>();
-            for (String option : List.of("test", "leave", "status", "rebuild")) {
+            for (String option : List.of("test", "leave", "status", "map", "rebuild")) {
                 if (option.startsWith(prefix)) {
                     out.add(option);
                 }

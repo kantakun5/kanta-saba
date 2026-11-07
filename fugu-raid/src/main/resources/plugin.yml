@@ -8,7 +8,7 @@ description: Modular raid map prototype (B-130 P0).
 commands:
   raid:
     description: レイドマップのテスト
-    usage: /raid <test|leave|status|rebuild>
+    usage: /raid <test|leave|status|map|rebuild> [seed]
     permission: fugu.raid.use
 
 permissions:
