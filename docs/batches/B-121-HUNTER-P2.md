@@ -1,6 +1,6 @@
 # B-121 MMO戦闘 P2 — Hunter
 
-状態: **B-121a CLOSED（2026-11-02）。B-121b/c未着手。**  
+状態: **B-121a/b CLOSED（2026-11-07）。B-121c未着手。**  
 親: [B-120](B-120-MMO-HUNTER-P1.md)  
 目的: P1の穴（表示と実装のズレ、ロードアウトの選択肢なし、重複ドロップの使い道なし）を埋め、Hunterを周回できる状態にする。
 
@@ -234,12 +234,36 @@ B-121aで3を直し、B-121bで1、B-121cで2を埋める。
 
 ### 3.5 完了条件
 
-- [ ] 投網／炸裂矢が定義どおり動く。
-- [ ] 通常7＋Ultになり、6枠から選べる。
-- [ ] スターターと既存ロードアウトが壊れない。
-- [ ] ドロップ抽選に新スキルが入る。
-- [ ] `:fugu-combat:test` とライブ2回PASS。
-- [ ] 本番、playit、秘密、プレイヤーDBを触っていない。
+- [x] 投網／炸裂矢が定義どおり動く。
+- [x] 通常7＋Ultになり、6枠から選べる。
+- [x] スターターと既存ロードアウトが壊れない。
+- [x] ドロップ抽選に新スキルが入る（`regular()` 経由）。
+- [x] `:fugu-combat:test` とライブ2回PASS。
+- [x] 本番、playit、秘密、プレイヤーDBを触っていない。
+
+### 3.6 実装結果（2026-11-07）
+
+- 投網 `hunter_net`（ソウル8／CD12秒／0.4倍／前方扇形／鈍足III＋拘束）を追加。
+- 炸裂矢 `hunter_blast`（ソウル12／CD10秒／1.6倍＋周囲0.8倍／燃焼／二爆）を追加。
+- 通常スキル7＋Ultに拡張。ロードアウトは6枠のまま、5通常＋Ultを選ぶ形。
+- `class` の説明、`CombatHud` の6枠表示、`UniqueEffects` を8スキル対応に更新。
+- ドロップ抽選は `HunterSkills.regular()` を使うため、新スキルも均等に入る。
+- 二爆と投網の2連投は、既存の被ダメ無敵時間で2発目が消えないよう `setNoDamageTicks(0)` を入れた。
+
+検証:
+
+- `:fugu-combat:test` **PASS**（`HunterSkillsTest` 2件、`HunterTiersTest` の投網/炸裂矢テストを含む）。
+- `hunter-p2-skills` **2回連続PASS**:
+  - `distribution/spikes/evidence/live-test/20261107-125532-hunter-p2-skills.json`
+  - `distribution/spikes/evidence/live-test/20261107-125613-hunter-p2-skills.json`
+  - 投網: health 91.7、拘束amp 100、鈍足amp 2。
+  - 炸裂矢: 83.4→77.2、周囲11.9、Fire 51。
+- 本番、playit、秘密、プレイヤーDBは未変更。
+
+注意:
+
+- フルstageはB-121aと同じくmanifestのFuguCore SHA不一致で止まるため、検証には `FuguCombat.jar` を直接配置した。manifest再生成はB-092で行う。
+- 文言は仮。`UniqueEffects.java` の投網／炸裂矢の行がデザイン待ち。
 
 ---
 

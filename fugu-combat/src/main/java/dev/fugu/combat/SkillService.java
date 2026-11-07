@@ -188,6 +188,8 @@ public final class SkillService {
             case HunterSkills.MARK -> mark(player, item);
             case HunterSkills.BACKSTEP -> backstep(player, item);
             case HunterSkills.RAIN -> rain(player, item);
+            case HunterSkills.NET -> net(player, item, stats);
+            case HunterSkills.BLAST -> blast(player, item, stats);
             case HunterSkills.ULT -> ult(player, item, stats);
             default -> false;
         };
@@ -304,6 +306,163 @@ public final class SkillService {
         player.playSound(center, Sound.ENTITY_ARROW_SHOOT, 1.0f, 0.7f);
         player.sendActionBar(Component.text("ボルトの雨", NamedTextColor.GREEN));
         return true;
+    }
+
+    private boolean net(Player player, SkillItem item, CombatStats stats) {
+        boolean hit = netCast(player, item, stats, false);
+        if (!hit) {
+            player.sendActionBar(Component.text("対象がいません", NamedTextColor.RED));
+            return false;
+        }
+        if (item.uniqueTier() >= 3) {
+            plugin.getServer()
+                    .getScheduler()
+                    .runTaskLater(
+                            plugin,
+                            () -> {
+                                if (player.isOnline()) {
+                                    netCast(player, item, stats, true);
+                                }
+                            },
+                            8L);
+        }
+        return true;
+    }
+
+    private boolean netCast(Player player, SkillItem item, CombatStats stats, boolean secondary) {
+        int tier = item.uniqueTier();
+        double range = HunterTiers.netRange(tier);
+        Vector direction = player.getLocation().getDirection().setY(0).normalize();
+        int hits = 0;
+        for (Entity entity :
+                player.getWorld().getNearbyEntities(player.getLocation(), range, 4.0, range)) {
+            if (!(entity instanceof LivingEntity living)
+                    || entity instanceof Player
+                    || living.isDead()) {
+                continue;
+            }
+            Vector to = living.getLocation().toVector().subtract(player.getLocation().toVector());
+            Vector flat = to.clone().setY(0);
+            if (flat.lengthSquared() < 0.01 || flat.length() > range) {
+                continue;
+            }
+            if (flat.normalize().dot(direction) < 0.5) {
+                continue;
+            }
+            if (secondary) {
+                living.setNoDamageTicks(0);
+            }
+            damageSkill(player, living, crossbowBase(), 0.4, item, stats);
+            applyNetControl(living, tier);
+            hits++;
+        }
+        if (hits > 0) {
+            player.getWorld()
+                    .spawnParticle(
+                            Particle.CRIT,
+                            player.getLocation().add(0, 1, 0),
+                            16,
+                            1.2,
+                            0.8,
+                            1.2,
+                            0.05);
+            player.playSound(player.getLocation(), Sound.BLOCK_TRIPWIRE_CLICK_ON, 1.0f, 1.3f);
+        }
+        return hits > 0;
+    }
+
+    private void applyNetControl(LivingEntity victim, int tier) {
+        int rootTicks = HunterTiers.netRootTicks(tier);
+        victim.addPotionEffect(
+                new PotionEffect(PotionEffectType.SLOWNESS, rootTicks, 100, false, true, true));
+        plugin.getServer()
+                .getScheduler()
+                .runTaskLater(
+                        plugin,
+                        () -> {
+                            if (victim.isValid() && !victim.isDead()) {
+                                victim.addPotionEffect(
+                                        new PotionEffect(
+                                                PotionEffectType.SLOWNESS,
+                                                80,
+                                                2,
+                                                false,
+                                                true,
+                                                true));
+                            }
+                        },
+                        rootTicks);
+    }
+
+    private boolean blast(Player player, SkillItem item, CombatStats stats) {
+        LivingEntity target = raycastEntity(player, 20.0);
+        if (target == null) {
+            player.sendActionBar(Component.text("対象がいません", NamedTextColor.RED));
+            return false;
+        }
+        int tier = item.uniqueTier();
+        double radius = HunterTiers.blastRadius(tier);
+        boolean burn = HunterTiers.blastBurns(tier);
+        Location center = target.getLocation().clone();
+        damageSkill(player, target, crossbowBase(), 1.6, item, stats);
+        if (burn) {
+            target.setFireTicks(60);
+        }
+        blastArea(player, center, item, stats, 0.8, radius, burn, target, false);
+        if (HunterTiers.blastDouble(tier)) {
+            plugin.getServer()
+                    .getScheduler()
+                    .runTaskLater(
+                            plugin,
+                            () -> {
+                                if (!player.isOnline()) {
+                                    return;
+                                }
+                                blastArea(
+                                        player, center, item, stats, 0.6, radius, burn, null, true);
+                                center.getWorld()
+                                        .spawnParticle(
+                                                Particle.EXPLOSION, center, 4, 0.5, 0.5, 0.5, 0);
+                                center.getWorld()
+                                        .playSound(
+                                                center,
+                                                Sound.ENTITY_GENERIC_EXPLODE,
+                                                0.8f,
+                                                1.2f);
+                            },
+                            10L);
+        }
+        center.getWorld().spawnParticle(Particle.EXPLOSION, center, 6, 0.6, 0.6, 0.6, 0);
+        center.getWorld().playSound(center, Sound.ENTITY_GENERIC_EXPLODE, 1.0f, 1.0f);
+        return true;
+    }
+
+    private void blastArea(
+            Player player,
+            Location center,
+            SkillItem item,
+            CombatStats stats,
+            double multiplier,
+            double radius,
+            boolean burn,
+            LivingEntity exclude,
+            boolean resetInvulnerability) {
+        for (Entity entity :
+                center.getWorld().getNearbyEntities(center, radius, radius, radius)) {
+            if (!(entity instanceof LivingEntity living)
+                    || entity instanceof Player
+                    || living.isDead()
+                    || living.equals(exclude)) {
+                continue;
+            }
+            if (resetInvulnerability) {
+                living.setNoDamageTicks(0);
+            }
+            damageSkill(player, living, crossbowBase(), multiplier, item, stats);
+            if (burn) {
+                living.setFireTicks(60);
+            }
+        }
     }
 
     private boolean ult(Player player, SkillItem item, CombatStats stats) {

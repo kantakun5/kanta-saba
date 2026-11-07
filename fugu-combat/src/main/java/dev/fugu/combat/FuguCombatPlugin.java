@@ -74,7 +74,7 @@ public final class FuguCombatPlugin extends JavaPlugin {
         getServer().getScheduler().runTaskTimer(this, store::flush, 400L, 400L);
         getLogger()
                 .info(
-                        "FuguCombat enabled (Hunter P1 + B-121a unique fixes, souls="
+                        "FuguCombat enabled (Hunter P1 + B-121a/b, souls="
                                 + config.soulBaseCap()
                                 + "; "
                                 + crazy.describe()

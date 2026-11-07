@@ -31,9 +31,11 @@ S0〜S10 の縦スライスは閉じた。フル D-022 は後回しのまま。8
 地図: [progress/ROUTE-VS-NOW.md](progress/ROUTE-VS-NOW.md)。  
 コンテキスト圧縮後の引き継ぎは、まず [NEXT-CONTEXT.md](NEXT-CONTEXT.md) を読む。
 
+2026-11-07 B-121b **CLOSED**: Hunterに投網（`hunter_net`: ソウル8/CD12秒/0.4倍/前方扇形/鈍足III＋拘束）と炸裂矢（`hunter_blast`: ソウル12/CD10秒/1.6倍＋周囲0.8倍/燃焼/二爆）を追加。通常スキル7＋Ultに拡張し、6枠から5通常＋Ultを選ぶ形にした。`class` の説明、`CombatHud` の6枠表示、`UniqueEffects` を8スキル対応に更新。ドロップ抽選は `HunterSkills.regular()` 経由で新スキルも均等。二爆と投網2連投は被ダメ無敵時間で2発目が消えないよう `setNoDamageTicks(0)` を追加。`:fugu-combat:test` PASS、`hunter-p2-skills` 2回連続PASS（投網 health 91.7・拘束amp100・鈍足amp2、炸裂矢 83.4→77.2・周囲11.9・Fire51）。検証サーバーは新jarで再起動（PID 23864）。本番未変更。詳細は [B-121](batches/B-121-HUNTER-P2.md)。
+
 2026-11-02 B-121a **CLOSED**: Hunter P1の固有効果の欠落修正。罠に出血3秒（1ダメージ×3、ソウルなし）、狩人の印を15/20/20/25%、Ult固有IIを射程25m・固有IIIを撃破1体につきCD-10秒（最大30秒）、雨に半径+1m/持続+2秒/鈍足II、バックステップに+10%/CD-2秒/2回を実装。`UniqueEffects` の文言も実装に合わせた。テスト口として `/class hunter`、`/loadout set`、`/elite give ... [nostats]`、`/elite souls`、`/elite cd` を追加。`:fugu-combat:test` PASS、`hunter-p1-fixes` 2回連続PASS（罠出血80→77、印glowing 188tick、Ult CD 59.1秒、雨95→70.2→64.7→64.7、バクステCD 5.6秒）。検証サーバーは新jarで再起動（PID 25932）。フルstageはmanifestのFuguCore SHA不一致（`73926f41` vs ビルド`ef019e0e`）で止まったため、検証には `FuguCombat.jar` のみ直接配置した。manifest再生成はB-092で行う。本番未変更。詳細は [B-121](batches/B-121-HUNTER-P2.md)。
 
-2026-11-02 B-121 **計画確定（B-121a CLOSED、B-121b/c未着手）**: Hunter P2を3批次で実施する。**B-121a**（P1欠落修正、CLOSED）→ **B-121b**（投網＋炸裂矢、通常7＋Ultにして6枠から選択）→ **B-121c**（狩人の証によるLv5強化と進化6種: 連弩／捕縛罠／狩猟印／残影／雷嵐／百獣の王）。証はコインなし、分解でレアリティ別1〜4、Lv1→5で7証、進化4証の合計11証/スキル。新スキルは投網（CC）＋炸裂矢（AoE）。本番未変更。詳細は [B-121](batches/B-121-HUNTER-P2.md)。
+2026-11-02 B-121 **計画確定（B-121a/b CLOSED、B-121c未着手）**: Hunter P2を3批次で実施する。**B-121a**（P1欠落修正、CLOSED）→ **B-121b**（投網＋炸裂矢、通常7＋Ultにして6枠から選択、CLOSED）→ **B-121c**（狩人の証によるLv5強化と進化6種: 連弩／捕縛罠／狩猟印／残影／雷嵐／百獣の王）。証はコインなし、分解でレアリティ別1〜4、Lv1→5で7証、進化4証の合計11証/スキル。本番未変更。詳細は [B-121](batches/B-121-HUNTER-P2.md)。
 
 2026-11-02 B-110b **CLOSED**: 村人・看板店の取引整合性。`SettlementGuard` で reserve→capture→deliver を強制し、村人はバーター材料をcapture前に予約して結果はcapture後に付与、看板店は hold→reserve→capture→deliver→tax に変更。capture失敗時は材料返却＋hold release。`shops.yml` は tmp→`.bak`→atomic move、load失敗は `.bak`→read-only、破損本体は退避。単体テストPASS、`tax` と `villager-integrity` が各2回連続PASS（看板店 buyer -100.00 / owner +98.00 / treasury +1.00 / sink +1.00、村人 ダイヤ −375.00、バーター 石炭64個＋−247.00）。検証へ最終jarをステージし、PID 21780で11店舗ロードを確認。本番未変更。コミット済み（2895ee9）。詳細は [B-110b](batches/B-110b-TRADE-INTEGRITY.md)。深さは [B-110c](batches/B-110c-FIXED-TRADERS.md) / [B-110d](batches/B-110c-SHOP-DEPTH.md)。
 

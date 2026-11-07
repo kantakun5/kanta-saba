@@ -44,4 +44,18 @@ final class HunterTiersTest {
         assertEquals(0L, HunterTiers.backstepCooldownReductionMillis(1));
         assertEquals(2_000L, HunterTiers.backstepCooldownReductionMillis(2));
     }
+
+    @Test
+    void netAndBlastTiers() {
+        assertEquals(6.0, HunterTiers.netRange(0));
+        assertEquals(7.0, HunterTiers.netRange(1));
+        assertEquals(20, HunterTiers.netRootTicks(1));
+        assertEquals(40, HunterTiers.netRootTicks(2));
+        assertEquals(3.0, HunterTiers.blastRadius(0));
+        assertEquals(4.0, HunterTiers.blastRadius(1));
+        assertFalse(HunterTiers.blastBurns(1));
+        assertTrue(HunterTiers.blastBurns(2));
+        assertFalse(HunterTiers.blastDouble(2));
+        assertTrue(HunterTiers.blastDouble(3));
+    }
 }

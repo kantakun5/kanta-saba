@@ -12,6 +12,8 @@ public final class HunterSkills {
     public static final String MARK = "hunter_mark";
     public static final String BACKSTEP = "hunter_backstep";
     public static final String RAIN = "hunter_rain";
+    public static final String NET = "hunter_net";
+    public static final String BLAST = "hunter_blast";
     public static final String ULT = "hunter_ult";
 
     private static final List<SkillDefinition> ALL =
@@ -66,6 +68,26 @@ public final class HunterSkills {
                             5.0,
                             false,
                             "範囲にボルトを降らせ、継続ダメージを与える。"),
+                    new SkillDefinition(
+                            NET,
+                            "hunter",
+                            "投網",
+                            "自然",
+                            8,
+                            12.0,
+                            0.4,
+                            false,
+                            "前方に網を投げ、敵を拘束して鈍足にする。"),
+                    new SkillDefinition(
+                            BLAST,
+                            "hunter",
+                            "炸裂矢",
+                            "雷",
+                            12,
+                            10.0,
+                            1.6,
+                            false,
+                            "着弾点で爆発し、周囲の敵も巻き込む。"),
                     new SkillDefinition(
                             ULT,
                             "hunter",

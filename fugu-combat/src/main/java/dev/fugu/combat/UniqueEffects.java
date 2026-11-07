@@ -37,6 +37,16 @@ public final class UniqueEffects {
                 case 2 -> "固有II: 持続 +2s";
                 default -> "固有III: 鈍足II";
             };
+            case HunterSkills.NET -> switch (tier) {
+                case 1 -> "固有I: 範囲 +1m";
+                case 2 -> "固有II: 拘束 +1s";
+                default -> "固有III: 2連投";
+            };
+            case HunterSkills.BLAST -> switch (tier) {
+                case 1 -> "固有I: 爆発半径 +1m";
+                case 2 -> "固有II: 燃焼3秒";
+                default -> "固有III: 二爆";
+            };
             case HunterSkills.ULT -> switch (tier) {
                 case 1 -> "固有I: なし";
                 case 2 -> "固有II: 射程 +5m";

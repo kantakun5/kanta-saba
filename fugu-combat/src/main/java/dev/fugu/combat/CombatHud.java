@@ -57,7 +57,7 @@ public final class CombatHud {
         StringBuilder out = new StringBuilder();
         out.append("ソウル ").append(souls.souls(player)).append('/').append(souls.cap(player));
         data.ensureLoadout();
-        for (int slot = 0; slot < 5; slot++) {
+        for (int slot = 0; slot < 6; slot++) {
             String skillId = data.loadout().get(slot);
             if (skillId == null || skillId.isBlank()) {
                 continue;

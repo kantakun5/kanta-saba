@@ -51,4 +51,29 @@ public final class HunterTiers {
     public static long backstepCooldownReductionMillis(int tier) {
         return tier >= 2 ? 2_000L : 0L;
     }
+
+    /** Net range: +1m at tier I. */
+    public static double netRange(int tier) {
+        return 6.0 + (tier >= 1 ? 1.0 : 0.0);
+    }
+
+    /** Net root: 1s base, +1s at tier II. */
+    public static int netRootTicks(int tier) {
+        return 20 + (tier >= 2 ? 20 : 0);
+    }
+
+    /** Blast radius: +1m at tier I. */
+    public static double blastRadius(int tier) {
+        return 3.0 + (tier >= 1 ? 1.0 : 0.0);
+    }
+
+    /** Blast tier II adds burning. */
+    public static boolean blastBurns(int tier) {
+        return tier >= 2;
+    }
+
+    /** Blast tier III adds a second explosion. */
+    public static boolean blastDouble(int tier) {
+        return tier >= 3;
+    }
 }
