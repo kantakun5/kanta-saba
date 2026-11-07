@@ -1,0 +1,12 @@
+enabled: true
+
+raid:
+  world: fugu_raid
+  # P0: one prototype module pair.
+  module:
+    size: 16
+    bottom-floor-y: 63
+    top-floor-y: 79
+    interior-height: 4
+  elevator:
+    cooldown-ms: 1000

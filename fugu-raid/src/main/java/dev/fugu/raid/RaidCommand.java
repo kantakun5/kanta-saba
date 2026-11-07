@@ -1,0 +1,63 @@
+package dev.fugu.raid;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandExecutor;
+import org.bukkit.command.CommandSender;
+import org.bukkit.command.TabCompleter;
+import org.bukkit.entity.Player;
+
+/** P0 raid commands. */
+public final class RaidCommand implements CommandExecutor, TabCompleter {
+    private final RaidWorldService world;
+
+    public RaidCommand(RaidWorldService world) {
+        this.world = world;
+    }
+
+    @Override
+    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("players only");
+            return true;
+        }
+        if (!player.hasPermission("fugu.raid.use")) {
+            player.sendMessage("§cpermission denied");
+            return true;
+        }
+        String sub = args.length == 0 ? "test" : args[0].toLowerCase(Locale.ROOT);
+        switch (sub) {
+            case "test" -> world.join(player);
+            case "leave" -> world.leave(player);
+            case "status" -> player.sendMessage("§e" + world.status());
+            case "rebuild" -> {
+                if (!player.hasPermission("fugu.raid.admin")) {
+                    player.sendMessage("§cOPのみ");
+                    return true;
+                }
+                world.rebuild();
+                player.sendMessage("§aレイド・プロトタイプを再生成しました。");
+            }
+            default -> player.sendMessage("§e/raid [test|leave|status|rebuild]");
+        }
+        return true;
+    }
+
+    @Override
+    public List<String> onTabComplete(
+            CommandSender sender, Command command, String alias, String[] args) {
+        if (args.length == 1) {
+            String prefix = args[0] == null ? "" : args[0].toLowerCase(Locale.ROOT);
+            List<String> out = new ArrayList<>();
+            for (String option : List.of("test", "leave", "status", "rebuild")) {
+                if (option.startsWith(prefix)) {
+                    out.add(option);
+                }
+            }
+            return out;
+        }
+        return List.of();
+    }
+}

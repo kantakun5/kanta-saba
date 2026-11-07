@@ -1,0 +1,18 @@
+name: FuguRaid
+version: "${version}"
+main: dev.fugu.raid.FuguRaidPlugin
+api-version: "1.21"
+authors: [Fugu]
+description: Modular raid map prototype (B-130 P0).
+
+commands:
+  raid:
+    description: レイドマップのテスト
+    usage: /raid <test|leave|status|rebuild>
+    permission: fugu.raid.use
+
+permissions:
+  fugu.raid.use:
+    default: true
+  fugu.raid.admin:
+    default: op

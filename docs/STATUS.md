@@ -31,6 +31,8 @@ S0〜S10 の縦スライスは閉じた。フル D-022 は後回しのまま。8
 地図: [progress/ROUTE-VS-NOW.md](progress/ROUTE-VS-NOW.md)。  
 コンテキスト圧縮後の引き継ぎは、まず [NEXT-CONTEXT.md](NEXT-CONTEXT.md) を読む。
 
+2026-11-07 B-130 P0 **CLOSED**: モジュール式レイドマップの技術スパイク。新モジュール `fugu-raid`、ボイドワールド `fugu_raid`、16×16×4の仮モジュール2つ、日照センサー（Daylight Detector）の上でジャンプ＝上／しゃがみ＝下の階移動を実装。`/raid test|leave|status|rebuild`、1秒CD、落下ダメージ0、音と粒子。`:fugu-raid:test` PASS、`raidmap-p0-spike` 2回連続PASS（Y=64.4→80.4→64.4、leave距離0.0）。スクショ `20261107-130250-raidmap-p0-spike-shots/` と `20261107-130344-...`。検証サーバーはFuguRaid入りで再起動（PID 23952）。本番未変更。詳細は [B-130](batches/B-130-MODULAR-RAID.md)。
+
 2026-11-07 B-121b **CLOSED**: Hunterに投網（`hunter_net`: ソウル8/CD12秒/0.4倍/前方扇形/鈍足III＋拘束）と炸裂矢（`hunter_blast`: ソウル12/CD10秒/1.6倍＋周囲0.8倍/燃焼/二爆）を追加。通常スキル7＋Ultに拡張し、6枠から5通常＋Ultを選ぶ形にした。`class` の説明、`CombatHud` の6枠表示、`UniqueEffects` を8スキル対応に更新。ドロップ抽選は `HunterSkills.regular()` 経由で新スキルも均等。二爆と投網2連投は被ダメ無敵時間で2発目が消えないよう `setNoDamageTicks(0)` を追加。`:fugu-combat:test` PASS、`hunter-p2-skills` 2回連続PASS（投網 health 91.7・拘束amp100・鈍足amp2、炸裂矢 83.4→77.2・周囲11.9・Fire51）。検証サーバーは新jarで再起動（PID 23864）。本番未変更。詳細は [B-121](batches/B-121-HUNTER-P2.md)。
 
 2026-11-02 B-121a **CLOSED**: Hunter P1の固有効果の欠落修正。罠に出血3秒（1ダメージ×3、ソウルなし）、狩人の印を15/20/20/25%、Ult固有IIを射程25m・固有IIIを撃破1体につきCD-10秒（最大30秒）、雨に半径+1m/持続+2秒/鈍足II、バックステップに+10%/CD-2秒/2回を実装。`UniqueEffects` の文言も実装に合わせた。テスト口として `/class hunter`、`/loadout set`、`/elite give ... [nostats]`、`/elite souls`、`/elite cd` を追加。`:fugu-combat:test` PASS、`hunter-p1-fixes` 2回連続PASS（罠出血80→77、印glowing 188tick、Ult CD 59.1秒、雨95→70.2→64.7→64.7、バクステCD 5.6秒）。検証サーバーは新jarで再起動（PID 25932）。フルstageはmanifestのFuguCore SHA不一致（`73926f41` vs ビルド`ef019e0e`）で止まったため、検証には `FuguCombat.jar` のみ直接配置した。manifest再生成はB-092で行う。本番未変更。詳細は [B-121](batches/B-121-HUNTER-P2.md)。

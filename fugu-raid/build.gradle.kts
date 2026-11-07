@@ -1,0 +1,32 @@
+plugins {
+    `java-library`
+}
+
+version = "0.1.0-RAID"
+
+dependencies {
+    compileOnly(project(":fugu-contracts"))
+    compileOnly(libs.paper.api)
+
+    testImplementation(project(":fugu-contracts"))
+    testImplementation(libs.paper.api)
+    testImplementation(libs.junit.jupiter)
+    testRuntimeOnly(libs.junit.platform.launcher)
+}
+
+tasks.jar {
+    archiveBaseName.set("FuguRaid")
+    archiveVersion.set("0.1.0-RAID")
+}
+
+tasks.processResources {
+    val props = mapOf("version" to version.toString())
+    inputs.properties(props)
+    filesMatching("plugin.yml") {
+        expand(props)
+    }
+}
+
+tasks.test {
+    useJUnitPlatform()
+}

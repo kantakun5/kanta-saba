@@ -59,4 +59,5 @@ include(
     "fugu-minion-bridge",
     "fugu-market",
     "fugu-combat",
+    "fugu-raid",
 )
