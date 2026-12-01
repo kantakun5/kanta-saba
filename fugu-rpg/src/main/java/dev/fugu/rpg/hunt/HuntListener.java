@@ -10,7 +10,9 @@ import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
+import java.util.Arrays;
 import org.bukkit.event.player.PlayerMoveEvent;
+import org.bukkit.event.world.ChunkLoadEvent;
 import org.bukkit.projectiles.ProjectileSource;
 
 public final class HuntListener implements Listener {
@@ -132,6 +134,12 @@ public final class HuntListener implements Listener {
         if (hunt.isHuntEntity(event.getEntity())) {
             event.blockList().clear();
         }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onChunkLoad(ChunkLoadEvent event) {
+        // BUG-038: Purge orphaned persistent hunt bosses/adds left behind after an unclean crash.
+        hunt.purgeOrphanedHuntEntities(Arrays.asList(event.getChunk().getEntities()));
     }
 
     private boolean isHuntBossDamager(EntityDamageByEntityEvent event) {

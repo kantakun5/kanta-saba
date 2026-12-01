@@ -77,7 +77,15 @@ final class CrazyPackSpawner {
         clusterCooldownUntilMs.clear();
     }
 
+    static int pruneExpired(Map<String, Long> cooldowns, long nowMs) {
+        int before = cooldowns.size();
+        cooldowns.entrySet().removeIf(e -> e.getValue() == null || e.getValue() <= nowMs);
+        return before - cooldowns.size();
+    }
+
     private void tick() {
+        long now = System.currentTimeMillis();
+        pruneExpired(clusterCooldownUntilMs, now);
         if (!config.enabled() || !config.packSpawn().enabled()) {
             return;
         }
@@ -102,7 +110,6 @@ final class CrazyPackSpawner {
             return;
         }
 
-        long now = System.currentTimeMillis();
         clusters.sort((a, b) -> Integer.compare(b.players().size(), a.players().size()));
         for (Cluster cluster : clusters) {
             String key = clusterKey(cluster);

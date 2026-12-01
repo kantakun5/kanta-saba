@@ -1,6 +1,7 @@
 package dev.fugu.enchant;
 
 import java.util.Iterator;
+import java.util.List;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -107,9 +108,21 @@ public final class BindingCurseListener implements Listener {
             return;
         }
 
-        if (event.getClick() == ClickType.NUMBER_KEY && hasBinding(current)) {
-            event.setCancelled(true);
-            return;
+        if (event.getClick() == ClickType.NUMBER_KEY) {
+            int hotbar = event.getHotbarButton();
+            ItemStack hotbarItem =
+                    hotbar >= 0 && hotbar < 9 ? player.getInventory().getItem(hotbar) : null;
+            if (hasBinding(current) || hasBinding(hotbarItem)) {
+                event.setCancelled(true);
+                return;
+            }
+        }
+
+        if (event.getClick() == ClickType.SWAP_OFFHAND) {
+            if (hasBinding(current) || hasBinding(player.getInventory().getItemInOffHand())) {
+                event.setCancelled(true);
+                return;
+            }
         }
 
         if (event.getClick() == ClickType.DROP || event.getClick() == ClickType.CONTROL_DROP) {
@@ -138,12 +151,10 @@ public final class BindingCurseListener implements Listener {
             return;
         }
         PlayerInventory inv = event.getEntity().getInventory();
-        keepBound(event, inv.getItemInMainHand());
-        keepBound(event, inv.getItemInOffHand());
-        keepBound(event, inv.getHelmet());
-        keepBound(event, inv.getChestplate());
-        keepBound(event, inv.getLeggings());
-        keepBound(event, inv.getBoots());
+        // Scan all inventory slots once (storage 0..35, armor 36..39, offhand 40) without duplicates.
+        for (ItemStack slot : inv.getContents()) {
+            keepBound(event, slot);
+        }
     }
 
     private void keepBound(PlayerDeathEvent event, ItemStack stack) {
@@ -158,18 +169,67 @@ public final class BindingCurseListener implements Listener {
         ItemStack kept = stack.clone();
         int left = BindingDeaths.consumeDeath(kept, soft, plugin);
         if (left <= 0) {
-            // Curse lifted — item drops normally this death.
+            // Curse lifted — replace the cursed drop in event.getDrops() with the uncursed stack.
+            replaceOrRemoveDrop(event.getDrops(), stack, kept);
             return;
         }
-        event.getItemsToKeep().add(kept);
-        Iterator<ItemStack> it = event.getDrops().iterator();
-        while (it.hasNext()) {
-            ItemStack drop = it.next();
-            if (drop != null && drop.isSimilar(stack)) {
-                it.remove();
-                break;
+        if (replaceOrRemoveDrop(event.getDrops(), stack, null)) {
+            event.getItemsToKeep().add(kept);
+        }
+    }
+
+    /**
+     * Removes or replaces {@code original} from {@code drops} matching both item similarity and
+     * exact stack amount first (falling back to multi-stack deduction only if stacks were merged or
+     * split). Prevents a 1-count stack from wiping a 64-count stack or duplicating items.
+     */
+    static boolean replaceOrRemoveDrop(
+            List<ItemStack> drops, ItemStack original, ItemStack replacement) {
+        if (drops == null || original == null || original.getAmount() <= 0) {
+            return false;
+        }
+        for (int i = 0; i < drops.size(); i++) {
+            ItemStack drop = drops.get(i);
+            if (drop != null
+                    && drop.getAmount() == original.getAmount()
+                    && drop.isSimilar(original)) {
+                if (replacement != null) {
+                    drops.set(i, replacement);
+                } else {
+                    drops.remove(i);
+                }
+                return true;
             }
         }
+        int needed = original.getAmount();
+        int available = 0;
+        for (ItemStack drop : drops) {
+            if (drop != null && drop.isSimilar(original)) {
+                available += drop.getAmount();
+            }
+        }
+        if (available < needed) {
+            return false;
+        }
+        Iterator<ItemStack> it = drops.iterator();
+        while (it.hasNext() && needed > 0) {
+            ItemStack drop = it.next();
+            if (drop == null || !drop.isSimilar(original)) {
+                continue;
+            }
+            int amt = drop.getAmount();
+            if (amt <= needed) {
+                needed -= amt;
+                it.remove();
+            } else {
+                drop.setAmount(amt - needed);
+                needed = 0;
+            }
+        }
+        if (replacement != null) {
+            drops.add(replacement);
+        }
+        return true;
     }
 
     private static boolean wouldRemoveFromSlot(InventoryClickEvent event) {

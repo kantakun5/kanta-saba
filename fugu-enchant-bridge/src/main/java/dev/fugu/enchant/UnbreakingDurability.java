@@ -15,6 +15,7 @@ import org.bukkit.plugin.java.JavaPlugin;
  */
 public final class UnbreakingDurability {
     public static final String PDC_KEY = "unbreaking_base_max";
+    public static final String PDC_RESIZED_V2 = "unbreaking_resized_v2";
 
     private UnbreakingDurability() {}
 
@@ -58,30 +59,32 @@ public final class UnbreakingDurability {
             oldMax = base;
         }
         int oldDamage = damageable.hasDamage() ? damageable.getDamage() : 0;
-        if (oldMax == target
-                && damageable.hasMaxDamage()
-                && meta.getPersistentDataContainer()
-                        .has(baseKey(plugin), PersistentDataType.INTEGER)) {
-            int corrected = damageAfterResize(oldMax, oldDamage, base, target);
-            if (corrected == oldDamage) {
-                return false;
-            }
+        var pdc = meta.getPersistentDataContainer();
+        boolean hasBase = pdc.has(baseKey(plugin), PersistentDataType.INTEGER);
+        boolean migrated = pdc.has(resizedKey(plugin), PersistentDataType.BYTE);
+        if (oldMax == target && damageable.hasMaxDamage() && hasBase && migrated) {
+            return false;
         }
-        int newDamage = damageAfterResize(oldMax, oldDamage, base, target);
+        boolean allowLegacyRepair = hasBase && !migrated;
+        int newDamage = damageAfterResize(oldMax, oldDamage, base, target, allowLegacyRepair);
         damageable.setMaxDamage(target);
         damageable.setDamage(newDamage);
-        damageable
-                .getPersistentDataContainer()
-                .set(baseKey(plugin), PersistentDataType.INTEGER, base);
+        pdc.set(baseKey(plugin), PersistentDataType.INTEGER, base);
+        pdc.set(resizedKey(plugin), PersistentDataType.BYTE, (byte) 1);
         stack.setItemMeta(meta);
         return true;
     }
 
     /**
      * Maps wear to damage under an expanded max pool. Preserves the durability fraction when
-     * resizing; also repairs legacy pools that kept absolute remaining (≤ base) instead of %.
+     * resizing; never repairs an already-migrated pool.
      */
     static int damageAfterResize(int oldMax, int oldDamage, int base, int target) {
+        return damageAfterResize(oldMax, oldDamage, base, target, true);
+    }
+
+    static int damageAfterResize(
+            int oldMax, int oldDamage, int base, int target, boolean allowLegacyRepair) {
         if (target <= 0) {
             return 0;
         }
@@ -90,7 +93,7 @@ public final class UnbreakingDurability {
         base = Math.max(1, base);
         int remaining = Math.max(0, oldMax - oldDamage);
         double fraction;
-        if (oldMax > base && oldMax == target && remaining <= base) {
+        if (allowLegacyRepair && oldMax > base && oldMax == target && remaining <= base) {
             fraction = Math.min(1.0, (double) remaining / base);
         } else {
             fraction = Math.min(1.0, (double) remaining / oldMax);
@@ -102,6 +105,10 @@ public final class UnbreakingDurability {
 
     static NamespacedKey baseKey(JavaPlugin plugin) {
         return new NamespacedKey(plugin, PDC_KEY);
+    }
+
+    static NamespacedKey resizedKey(JavaPlugin plugin) {
+        return new NamespacedKey(plugin, PDC_RESIZED_V2);
     }
 
     static int resolveBaseMax(ItemStack stack, Damageable damageable, JavaPlugin plugin) {

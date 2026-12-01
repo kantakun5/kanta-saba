@@ -21,6 +21,9 @@ public final class FuguMobBridgePlugin extends JavaPlugin {
         RainbowMobHandler rainbowHandler = new RainbowMobHandler(bridgeConfig, this);
         rainbowMobListener = new RainbowMobListener(bridgeConfig, rainbowHandler, this);
         getServer().getPluginManager().registerEvents(rainbowMobListener, this);
+        if (bridgeConfig.enabled() && bridgeConfig.rainbowEnabled()) {
+            rainbowHandler.reattachLoadedWorlds();
+        }
         var rgbCmd = new RainbowMobCommand(rainbowHandler);
         var rgbRegistered = getCommand("rgbmob");
         if (rgbRegistered != null) {

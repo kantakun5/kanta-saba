@@ -1,13 +1,12 @@
 package dev.fugu.gacha;
 
 import java.io.File;
-import java.io.IOException;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
-import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -16,6 +15,7 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.enchantments.Enchantment;
+import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
 /**
@@ -36,7 +36,45 @@ public final class GachaSessionStore {
             long createdAtMs,
             boolean revealed,
             boolean rerollUsed,
-            boolean freeSpin) {
+            boolean freeSpin,
+            String deliveryToken) {
+        public Session(
+                UUID playerId,
+                String ticketRarity,
+                int level,
+                boolean upside,
+                boolean pityForced,
+                String materialName,
+                String enchantLabel,
+                String enchantKey,
+                ItemStack prize,
+                long createdAtMs,
+                boolean revealed,
+                boolean rerollUsed,
+                boolean freeSpin) {
+            this(
+                    playerId,
+                    ticketRarity,
+                    level,
+                    upside,
+                    pityForced,
+                    materialName,
+                    enchantLabel,
+                    enchantKey,
+                    prize,
+                    createdAtMs,
+                    revealed,
+                    rerollUsed,
+                    freeSpin,
+                    UUID.randomUUID().toString());
+        }
+
+        public Session {
+            deliveryToken =
+                    deliveryToken == null || deliveryToken.isBlank()
+                            ? UUID.randomUUID().toString()
+                            : deliveryToken;
+        }
 
         public Session withRevealed(boolean value) {
             return new Session(
@@ -52,7 +90,8 @@ public final class GachaSessionStore {
                     createdAtMs,
                     value,
                     rerollUsed,
-                    freeSpin);
+                    freeSpin,
+                    deliveryToken);
         }
 
         public Session withRerollUsed(boolean value) {
@@ -69,7 +108,8 @@ public final class GachaSessionStore {
                     createdAtMs,
                     revealed,
                     value,
-                    freeSpin);
+                    freeSpin,
+                    deliveryToken);
         }
 
         public Session withResult(
@@ -93,7 +133,22 @@ public final class GachaSessionStore {
                     createdAtMs,
                     false,
                     markRerollUsed || rerollUsed,
-                    freeSpin);
+                    freeSpin,
+                    UUID.randomUUID().toString());
+        }
+    }
+
+    enum ClaimStatus {
+        NONE,
+        DELIVERED,
+        ENQUEUED_PENDING,
+        ALREADY_DELIVERED_CLEANED,
+        SAVE_FAILED
+    }
+
+    record ClaimResult(ClaimStatus status, Session session) {
+        static ClaimResult none() {
+            return new ClaimResult(ClaimStatus.NONE, null);
         }
     }
 
@@ -101,6 +156,8 @@ public final class GachaSessionStore {
     private final FileConfiguration yaml;
     private final Logger logger;
     private final Function<Session, ItemStack> prizeRebuilder;
+    private final GachaPendingStore.ItemCodec itemCodec;
+    private final BooleanSupplier saveHook;
     private final ConcurrentHashMap<UUID, Session> byPlayer = new ConcurrentHashMap<>();
 
     public GachaSessionStore(File dataFolder, Logger logger) {
@@ -108,31 +165,103 @@ public final class GachaSessionStore {
     }
 
     GachaSessionStore(File dataFolder, Logger logger, Function<Session, ItemStack> prizeRebuilder) {
+        this(dataFolder, logger, prizeRebuilder, GachaPendingStore.ItemCodec.BUKKIT, null);
+    }
+
+    GachaSessionStore(
+            File dataFolder,
+            Logger logger,
+            Function<Session, ItemStack> prizeRebuilder,
+            BooleanSupplier saveHook) {
+        this(dataFolder, logger, prizeRebuilder, GachaPendingStore.ItemCodec.BUKKIT, saveHook);
+    }
+
+    GachaSessionStore(
+            File dataFolder,
+            Logger logger,
+            Function<Session, ItemStack> prizeRebuilder,
+            GachaPendingStore.ItemCodec itemCodec,
+            BooleanSupplier saveHook) {
         this.file = new File(Objects.requireNonNull(dataFolder), "sessions.yml");
         this.logger = Objects.requireNonNull(logger);
         this.prizeRebuilder = Objects.requireNonNull(prizeRebuilder);
+        this.itemCodec = Objects.requireNonNull(itemCodec);
+        this.saveHook = saveHook;
         this.yaml = YamlConfiguration.loadConfiguration(file);
         loadAll();
     }
 
-    public void put(Session session) {
+    public synchronized boolean put(Session session) {
         Objects.requireNonNull(session, "session");
-        byPlayer.put(session.playerId(), session);
+        Session prev = byPlayer.get(session.playerId());
         writeSection(session);
-        save();
+        if (!saveAtomic()) {
+            if (prev != null) {
+                writeSection(prev);
+            } else {
+                yaml.set(session.playerId().toString(), null);
+            }
+            return false;
+        }
+        byPlayer.put(session.playerId(), session);
+        return true;
     }
 
     public Session get(UUID playerId) {
         return byPlayer.get(playerId);
     }
 
-    public Session take(UUID playerId) {
-        Session removed = byPlayer.remove(playerId);
-        if (removed != null) {
-            yaml.set(playerId.toString(), null);
-            save();
+    public synchronized Session take(UUID playerId) {
+        Session existing = byPlayer.get(playerId);
+        if (existing == null) {
+            return null;
         }
-        return removed;
+        yaml.set(playerId.toString(), null);
+        if (!saveAtomic()) {
+            writeSection(existing);
+            return null;
+        }
+        return byPlayer.remove(playerId);
+    }
+
+    /**
+     * Crash-atomic session completion (P-010): keeps session in YAML until the prize is either
+     * flushed via {@code player.saveData()} with its PDC delivery token or durably enqueued to
+     * {@link GachaPendingStore}.
+     */
+    synchronized ClaimResult deliverAndTake(Player player, GachaPendingStore pendingStore) {
+        if (player == null) {
+            return ClaimResult.none();
+        }
+        UUID playerId = player.getUniqueId();
+        Session session = byPlayer.get(playerId);
+        if (session == null || session.prize() == null || session.prize().getType().isAir()) {
+            return ClaimResult.none();
+        }
+        GachaDeliveryMarker.DeliveryOutcome outcome =
+                GachaDeliveryMarker.deliverOnceCrashAtomic(
+                        player,
+                        session.deliveryToken(),
+                        session.prize(),
+                        () -> take(playerId) != null,
+                        logger);
+        return switch (outcome) {
+            case DELIVERED -> new ClaimResult(ClaimStatus.DELIVERED, session);
+            case ALREADY_DELIVERED_CLEANED ->
+                    new ClaimResult(ClaimStatus.ALREADY_DELIVERED_CLEANED, session);
+            case SAVE_DATA_FAILED, YAML_CLEANUP_FAILED ->
+                    new ClaimResult(ClaimStatus.SAVE_FAILED, session);
+            case NO_FIT -> {
+                if (pendingStore == null
+                        || !pendingStore.enqueue(playerId, session.deliveryToken(), session.prize())) {
+                    yield new ClaimResult(ClaimStatus.SAVE_FAILED, session);
+                }
+                if (take(playerId) == null) {
+                    yield new ClaimResult(ClaimStatus.SAVE_FAILED, session);
+                }
+                yield new ClaimResult(ClaimStatus.ENQUEUED_PENDING, session);
+            }
+        };
     }
 
     public void markRevealed(UUID playerId) {
@@ -152,11 +281,14 @@ public final class GachaSessionStore {
     }
 
     public void save() {
-        try {
-            yaml.save(file);
-        } catch (IOException ex) {
-            logger.log(Level.WARNING, "sessions.yml save failed", ex);
+        saveAtomic();
+    }
+
+    public synchronized boolean saveAtomic() {
+        if (saveHook != null && !saveHook.getAsBoolean()) {
+            return false;
         }
+        return GachaAtomicYaml.save(file, yaml, logger, "sessions.yml");
     }
 
     private void loadAll() {
@@ -196,8 +328,13 @@ public final class GachaSessionStore {
         yaml.set(path + ".revealed", session.revealed());
         yaml.set(path + ".rerollUsed", session.rerollUsed());
         yaml.set(path + ".freeSpin", session.freeSpin());
+        yaml.set(path + ".deliveryToken", session.deliveryToken());
         if (session.prize() != null) {
-            yaml.set(path + ".prize", session.prize().clone());
+            ConfigurationSection sec = yaml.getConfigurationSection(path);
+            if (sec == null) {
+                sec = yaml.createSection(path);
+            }
+            itemCodec.write(sec, "prize", session.prize());
         } else {
             yaml.set(path + ".prize", null);
         }
@@ -219,12 +356,12 @@ public final class GachaSessionStore {
         boolean revealed = section.getBoolean("revealed", false);
         boolean rerollUsed = section.getBoolean("rerollUsed", false);
         boolean freeSpin = section.getBoolean("freeSpin", false);
-
-        ItemStack prize = null;
-        Object rawPrize = section.get("prize");
-        if (rawPrize instanceof ItemStack stack && !stack.getType().isAir()) {
-            prize = stack.clone();
+        String deliveryToken = section.getString("deliveryToken");
+        if (deliveryToken == null || deliveryToken.isBlank()) {
+            deliveryToken = "legacy-session-" + playerId + "-" + createdAtMs;
         }
+
+        ItemStack prize = itemCodec.read(section, "prize");
 
         Session draft =
                 new Session(
@@ -240,7 +377,8 @@ public final class GachaSessionStore {
                         createdAtMs,
                         revealed,
                         rerollUsed,
-                        freeSpin);
+                        freeSpin,
+                        deliveryToken);
         if (prize == null) {
             ItemStack rebuilt = prizeRebuilder.apply(draft);
             if (rebuilt == null || rebuilt.getType().isAir()) {
@@ -260,7 +398,8 @@ public final class GachaSessionStore {
                     createdAtMs,
                     revealed,
                     rerollUsed,
-                    freeSpin);
+                    freeSpin,
+                    deliveryToken);
         }
         return draft;
     }

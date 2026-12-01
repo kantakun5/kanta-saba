@@ -274,6 +274,10 @@ public final class ShopStore {
             Map<String, UUID> bySignKey,
             Map<String, UUID> byChestKey) {}
 
+    synchronized void indexForTest(ShopRecord record) {
+        index(record);
+    }
+
     private void index(ShopRecord record) {
         byId.put(record.shopId(), record);
         bySignKey.put(

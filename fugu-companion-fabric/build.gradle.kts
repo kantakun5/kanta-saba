@@ -29,6 +29,11 @@ dependencies {
     include(project(":fugu-companion-bridge"))
     include(project(":fugu-contracts"))
 
+    implementation(project(":fugu-jukebox-core"))
+    include(project(":fugu-jukebox-core"))
+    implementation("io.github.jaredmdobson:concentus:1.0.2")
+    include("io.github.jaredmdobson:concentus:1.0.2")
+
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
 }

@@ -21,6 +21,8 @@ import org.bukkit.util.Vector;
  * apply from hands).
  */
 public final class ArmorEnchantListener implements Listener {
+    private static final ThreadLocal<Boolean> IN_THORNS = ThreadLocal.withInitial(() -> Boolean.FALSE);
+
     private final EnchantBridgeConfig config;
     private final JavaPlugin plugin;
 
@@ -108,7 +110,10 @@ public final class ArmorEnchantListener implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onThorns(EntityDamageByEntityEvent event) {
-        if (!config.enabled()) {
+        if (!config.enabled() || IN_THORNS.get()) {
+            return;
+        }
+        if (event.getCause() == EntityDamageEvent.DamageCause.THORNS) {
             return;
         }
         if (!(event.getEntity() instanceof Player victim)) {
@@ -150,10 +155,18 @@ public final class ArmorEnchantListener implements Listener {
         if (ThreadLocalRandom.current().nextDouble() >= chance) {
             return;
         }
-        double incoming = Math.max(event.getFinalDamage(), event.getDamage());
+        double incoming = event.getFinalDamage();
+        if (incoming <= 0.0) {
+            return;
+        }
         double reflect = config.thornsReflectDamage(soft, softCap, incoming);
-        if (reflect > 0) {
-            attacker.damage(reflect, victim);
+        if (reflect > 0.0) {
+            IN_THORNS.set(Boolean.TRUE);
+            try {
+                attacker.damage(reflect, victim);
+            } finally {
+                IN_THORNS.set(Boolean.FALSE);
+            }
         }
     }
 

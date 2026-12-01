@@ -57,8 +57,9 @@ public final class PreflightVerifier {
         if (schemaVersion == null) {
             return finish(FuguErrorCode.UNKNOWN_SCHEMA, List.of(new Finding("SCHEMA", "schemaVersion missing")));
         }
-        if (!(schemaVersion instanceof Number n) || n.intValue() != 1) {
-            findings.add(new Finding("SCHEMA", "schema_version must be 1"));
+        // BUG-097: Accept only exact integral 1 (reject 1.5, 1.0 double, strings, etc.).
+        if (!isExactIntegralOne(schemaVersion)) {
+            findings.add(new Finding("SCHEMA", "schema_version must be integer 1"));
         }
 
         Object policies = first(manifest, "production_policies", "productionPolicies");
@@ -109,8 +110,9 @@ public final class PreflightVerifier {
                     findings.add(new Finding("HASH", "artifact sha256 required"));
                 } else {
                     String s = String.valueOf(sha);
+                    // BUG-096: Enforce strict 64-hex SHA-256 characters, not just length 64.
                     boolean ok =
-                            s.length() == 64
+                            isHex64(s)
                                     || "UNVERIFIED_PLACEHOLDER".equals(s)
                                     || "COMPUTE_AT_PREFLIGHT".equals(s);
                     if (!ok) {
@@ -176,11 +178,19 @@ public final class PreflightVerifier {
      */
     public PreflightResult verifyWithLocalArtifacts(
             Map<String, Object> manifest, Map<String, java.nio.file.Path> pathOverrides) {
-        PreflightResult shape = verify(manifest);
+        ArtifactHashVerifier.Result hashes = new ArtifactHashVerifier().verify(manifest, pathOverrides);
+        Map<String, String> resolved = new LinkedHashMap<>();
+        for (ArtifactHashVerifier.ArtifactCheck check : hashes.checks()) {
+            if (check.matched()
+                    && check.actualSha256() != null
+                    && !check.actualSha256().isBlank()) {
+                resolved.put(check.id(), check.actualSha256());
+            }
+        }
+        PreflightResult shape = verify(manifest, null, null, resolved);
         if (!shape.passed()) {
             return shape;
         }
-        ArtifactHashVerifier.Result hashes = new ArtifactHashVerifier().verify(manifest, pathOverrides);
         List<Finding> findings = new ArrayList<>(shape.findings());
         for (ArtifactHashVerifier.ArtifactCheck check : hashes.checks()) {
             if (!check.matched()) {
@@ -189,6 +199,30 @@ public final class PreflightVerifier {
         }
         FuguErrorCode code = findings.isEmpty() ? FuguErrorCode.OK : FuguErrorCode.PREFLIGHT_FAILED;
         return finish(code, findings);
+    }
+
+    static boolean isExactIntegralOne(Object value) {
+        if (value instanceof Integer || value instanceof Long || value instanceof Short || value instanceof Byte) {
+            return ((Number) value).longValue() == 1L;
+        }
+        if (value instanceof java.math.BigInteger bi) {
+            return java.math.BigInteger.ONE.equals(bi);
+        }
+        return false;
+    }
+
+    static boolean isHex64(String s) {
+        if (s == null || s.length() != 64) {
+            return false;
+        }
+        for (int i = 0; i < 64; i++) {
+            char c = s.charAt(i);
+            boolean hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+            if (!hex) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static Object first(Map<?, ?> manifest, String a, String b) {

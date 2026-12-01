@@ -63,6 +63,8 @@ public final class OperationCoordinator implements OperationService {
             return OperationResult.error(FuguErrorCode.QUEUE_FULL);
         } catch (ControlPlane.StaleEpochException ex) {
             return OperationResult.error(FuguErrorCode.STALE_CONTROL_EPOCH);
+        } catch (CurrencyCore.BalanceOverflowException ex) {
+            return OperationResult.error(FuguErrorCode.INVALID_ARGUMENT);
         } catch (RuntimeException ex) {
             if (ex instanceof SingleWriterSqliteEngine.QueueFullException
                     || ex.getCause() instanceof SingleWriterSqliteEngine.QueueFullException) {
@@ -71,6 +73,10 @@ public final class OperationCoordinator implements OperationService {
             if (ex instanceof ControlPlane.StaleEpochException
                     || ex.getCause() instanceof ControlPlane.StaleEpochException) {
                 return OperationResult.error(FuguErrorCode.STALE_CONTROL_EPOCH);
+            }
+            if (ex instanceof CurrencyCore.BalanceOverflowException
+                    || ex.getCause() instanceof CurrencyCore.BalanceOverflowException) {
+                return OperationResult.error(FuguErrorCode.INVALID_ARGUMENT);
             }
             throw ex;
         }

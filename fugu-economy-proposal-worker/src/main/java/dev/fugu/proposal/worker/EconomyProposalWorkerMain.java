@@ -5,11 +5,17 @@ import com.sun.net.httpserver.HttpServer;
 import dev.fugu.proposal.ProposalDocument;
 import dev.fugu.proposal.ProposalSchemaValidator;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -17,7 +23,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * External EconomyProposalWorker. Aggregate JSON in → signed proposal out. Optional Jev; always
@@ -36,10 +46,40 @@ public final class EconomyProposalWorkerMain {
         server.stop(0);
     }
 
+    static final String DEV_SECRET = "dev-only-change-me";
+    private static final int MAX_BODY_BYTES = 1_048_576;
+    private static final long BODY_READ_TIMEOUT_MS = 10_000L;
+    private static final int WORKER_THREADS = 16;
+    private static final ScheduledExecutorService BODY_WATCHDOG =
+            Executors.newSingleThreadScheduledExecutor(
+                    r -> {
+                        Thread t = new Thread(r, "fugu-proposal-body-watchdog");
+                        t.setDaemon(true);
+                        return t;
+                    });
+
+    /** Fail-closed startup validation for the proposal HMAC secret (BUG-060). */
+    static boolean isAcceptableSecret(String secret, boolean allowDevSecret) {
+        if (secret == null || secret.isBlank()) {
+            return false;
+        }
+        for (int i = 0; i < secret.length(); i++) {
+            char c = secret.charAt(i);
+            if (c < 0x20 || c > 0x7E) {
+                return false;
+            }
+        }
+        if (DEV_SECRET.equals(secret)) {
+            return allowDevSecret;
+        }
+        return true;
+    }
+
     static HttpServer start(String[] args) throws Exception {
         JevAssembly.TradeGate tradeGate = parseTradeGate(args);
         int port = 8788;
-        String secret = "dev-only-change-me";
+        String secret = DEV_SECRET;
+        boolean allowDevSecret = false;
         String deploymentId = "deploy-s3-paper-26.2-87";
         Path secretFile = Path.of("proposal-secret.txt");
         Path jevKeyFile = Path.of("typesafe-api-key.txt");
@@ -55,6 +95,7 @@ public final class EconomyProposalWorkerMain {
                 case "--port" -> port = Integer.parseInt(args[++i]);
                 case "--secret" -> secret = args[++i];
                 case "--secret-file" -> secretFile = Path.of(args[++i]);
+                case "--allow-dev-secret" -> allowDevSecret = true;
                 case "--deployment-id" -> deploymentId = args[++i];
                 case "--jev-key-file" -> jevKeyFile = Path.of(args[++i]);
                 case "--jev-base-url" -> jevBase = args[++i];
@@ -63,9 +104,13 @@ public final class EconomyProposalWorkerMain {
                 default -> throw new IllegalArgumentException("unknown arg: " + args[i]);
             }
         }
-        if ((secret == null || secret.isBlank() || "dev-only-change-me".equals(secret))
+        if ((secret == null || secret.isBlank() || DEV_SECRET.equals(secret))
                 && Files.isRegularFile(secretFile)) {
-            secret = Files.readString(secretFile).trim();
+            secret = Files.readString(secretFile, StandardCharsets.UTF_8).trim();
+        }
+        if (!isAcceptableSecret(secret, allowDevSecret)) {
+            throw new IllegalArgumentException(
+                    "REFUSAL: proposal secret must be non-empty printable ASCII and not '" + DEV_SECRET + "'");
         }
         String jevKey = envKey("TYPESAFE_API_KEY");
         if (jevKey.isBlank()) {
@@ -99,7 +144,7 @@ public final class EconomyProposalWorkerMain {
                     String length = ex.getRequestHeaders().getFirst("Content-Length");
                     if (length != null) {
                         try {
-                            if (Long.parseLong(length) > 1_048_576L) {
+                            if (Long.parseLong(length) > MAX_BODY_BYTES) {
                                 writeJson(ex, 413, "{\"ok\":false,\"code\":\"BODY_TOO_LARGE\"}");
                                 return;
                             }
@@ -107,19 +152,27 @@ public final class EconomyProposalWorkerMain {
                             // The limited reader below handles malformed lengths.
                         }
                     }
+                    // BUG-098: Read bounded body with deadline BEFORE acquiring worker semaphore.
+                    byte[] rawBytes;
+                    try {
+                        rawBytes = readBodyWithDeadline(ex.getRequestBody(), MAX_BODY_BYTES, BODY_READ_TIMEOUT_MS);
+                    } catch (BodyTimeoutException timeout) {
+                        writeJson(ex, 408, "{\"ok\":false,\"code\":\"BODY_TIMEOUT\"}");
+                        return;
+                    } catch (IOException readErr) {
+                        writeJson(ex, 400, "{\"ok\":false,\"code\":\"BODY_READ_ERROR\"}");
+                        return;
+                    }
+                    if (rawBytes == null) {
+                        writeJson(ex, 413, "{\"ok\":false,\"code\":\"BODY_TOO_LARGE\"}");
+                        return;
+                    }
+                    String body = new String(rawBytes, StandardCharsets.UTF_8);
                     if (!proposeGate.tryAcquire()) {
                         writeJson(ex, 429, "{\"ok\":false,\"code\":\"BUSY\"}");
                         return;
                     }
                     try {
-                        String body =
-                                new String(
-                                        ex.getRequestBody().readNBytes(1_048_577),
-                                        StandardCharsets.UTF_8);
-                        if (body.length() > 1_048_576) {
-                            writeJson(ex, 413, "{\"ok\":false,\"code\":\"BODY_TOO_LARGE\"}");
-                            return;
-                        }
                         ProposalDocument doc =
                                 buildProposal(hmacSecret, dep, body, jev, requireJev, tradeGate);
                         writeJson(ex, 200, "{\"ok\":true,\"proposal\":" + doc.toJson() + "}");
@@ -135,7 +188,14 @@ public final class EconomyProposalWorkerMain {
                         proposeGate.release();
                     }
                 });
-        server.setExecutor(Executors.newCachedThreadPool());
+        server.setExecutor(
+                Executors.newFixedThreadPool(
+                        WORKER_THREADS,
+                        r -> {
+                            Thread t = new Thread(r, "fugu-proposal-worker-http");
+                            t.setDaemon(true);
+                            return t;
+                        }));
         server.start();
         System.out.println(
                 "EconomyProposalWorker listening on http://127.0.0.1:"
@@ -354,15 +414,7 @@ public final class EconomyProposalWorkerMain {
             if (text.contains(jevKey)) {
                 throw new IllegalStateException("refusing to write diagnosis that contains the API key");
             }
-            if (out.getParent() != null) {
-                Files.createDirectories(out.getParent());
-            }
-            Files.writeString(out, text, StandardCharsets.UTF_8);
-            String written = Files.readString(out, StandardCharsets.UTF_8);
-            if (written.contains(jevKey)) {
-                Files.deleteIfExists(out);
-                throw new IllegalStateException("refusing to keep diagnosis that contains the API key");
-            }
+            writeAtomicDiagnosis(out, text, jevKey);
             System.out.println(
                     "jev-diagnose items="
                             + prices.size()
@@ -678,8 +730,88 @@ public final class EconomyProposalWorkerMain {
         return s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", " ").replace("\r", " ");
     }
 
+    static final class BodyTimeoutException extends IOException {
+        BodyTimeoutException() {
+            super("request body read timed out");
+        }
+    }
+
+    /**
+     * Reads up to {@code maxBytes} from {@code in} under a wall-clock deadline; returns {@code null}
+     * if payload exceeds {@code maxBytes}, or throws {@link BodyTimeoutException} on timeout (BUG-098).
+     */
+    static byte[] readBodyWithDeadline(InputStream in, int maxBytes, long timeoutMs)
+            throws IOException {
+        AtomicBoolean timedOut = new AtomicBoolean(false);
+        ScheduledFuture<?> killer =
+                BODY_WATCHDOG.schedule(
+                        () -> {
+                            timedOut.set(true);
+                            try {
+                                in.close();
+                            } catch (IOException ignored) {
+                            }
+                        },
+                        Math.max(1L, timeoutMs),
+                        TimeUnit.MILLISECONDS);
+        try {
+            byte[] bytes = in.readNBytes(maxBytes + 1);
+            if (timedOut.get()) {
+                throw new BodyTimeoutException();
+            }
+            if (bytes.length > maxBytes) {
+                return null;
+            }
+            return bytes;
+        } catch (IOException ex) {
+            if (timedOut.get()) {
+                throw new BodyTimeoutException();
+            }
+            throw ex;
+        } finally {
+            killer.cancel(false);
+        }
+    }
+
+    /** Writes diagnosis JSON to a sibling temp file, fsyncs, verifies no secret leak, then atomically renames (BUG-099). */
+    static void writeAtomicDiagnosis(Path out, String text, String secretToReject) throws IOException {
+        Path abs = out.toAbsolutePath();
+        Path parent = abs.getParent();
+        if (parent != null) {
+            Files.createDirectories(parent);
+        }
+        Path tmp = Files.createTempFile(parent, abs.getFileName().toString() + ".", ".tmp");
+        try {
+            byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
+            try (FileChannel ch =
+                    FileChannel.open(
+                            tmp,
+                            StandardOpenOption.WRITE,
+                            StandardOpenOption.TRUNCATE_EXISTING)) {
+                ByteBuffer buf = ByteBuffer.wrap(bytes);
+                while (buf.hasRemaining()) {
+                    ch.write(buf);
+                }
+                ch.force(true);
+            }
+            if (secretToReject != null && !secretToReject.isEmpty()) {
+                String written = Files.readString(tmp, StandardCharsets.UTF_8);
+                if (written.contains(secretToReject)) {
+                    throw new IllegalStateException("refusing to keep diagnosis that contains the API key");
+                }
+            }
+            try {
+                Files.move(tmp, abs, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException ignored) {
+                Files.move(tmp, abs, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(tmp);
+        }
+    }
+
     private static boolean secretMatches(String supplied, String expected) {
-        if (supplied == null || expected == null) {
+        if (supplied == null || expected == null || expected.isBlank()) {
             return false;
         }
         return MessageDigest.isEqual(

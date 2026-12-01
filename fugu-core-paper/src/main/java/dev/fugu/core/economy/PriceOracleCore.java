@@ -120,9 +120,14 @@ public final class PriceOracleCore implements PriceOracleService {
      * Full catalog cache. Gameplay threads (shop GUI, death keep, villager pricing) read this
      * instead of waiting on the single writer for every quote.
      */
-    private volatile Map<String, Quote> catalogCache = Map.of();
+    private static final java.util.regex.Pattern TARGET_ID_PATTERN =
+            java.util.regex.Pattern.compile("^[a-z0-9_.-]+:[a-z0-9_./-]+$");
 
-    private volatile boolean catalogWarm;
+    private record CatalogSnapshot(boolean warm, Map<String, Quote> quotes) {
+        static final CatalogSnapshot COLD = new CatalogSnapshot(false, Map.of());
+    }
+
+    private volatile CatalogSnapshot catalog = CatalogSnapshot.COLD;
 
     /** Active apply ±% cap (∞ during bootstrap, else 3%). */
     public static double effectiveMaxDelta() {
@@ -261,18 +266,15 @@ public final class PriceOracleCore implements PriceOracleService {
         if (targetId == null || targetId.isBlank()) {
             return Optional.empty();
         }
-        Quote cached = catalogCache.get(targetId);
-        if (cached != null) {
-            return Optional.of(cached);
+        // BUG-137: Only serve cache when warm; cold/invalidated cache must reload from SQLite.
+        CatalogSnapshot snap = catalog;
+        if (snap.warm()) {
+            return Optional.ofNullable(snap.quotes().get(targetId));
         }
-        if (catalogWarm) {
-            return Optional.empty();
-        }
-        // First lookup after startup: one read builds the whole cache.
         listQuotes();
-        Quote loaded = catalogCache.get(targetId);
-        if (loaded != null) {
-            return Optional.of(loaded);
+        CatalogSnapshot refreshed = catalog;
+        if (refreshed.warm()) {
+            return Optional.ofNullable(refreshed.quotes().get(targetId));
         }
         return engine.submitAndJoin(() -> getQuoteLocked(targetId));
     }
@@ -322,21 +324,63 @@ public final class PriceOracleCore implements PriceOracleService {
         for (Quote quote : quotes) {
             next.put(quote.targetId(), quote);
         }
-        catalogCache = next;
-        catalogWarm = true;
+        catalog = new CatalogSnapshot(true, Map.copyOf(next));
+    }
+
+    /** Invalidates the in-memory quote cache so reads never serve stale pre-write values. */
+    void invalidateCatalogForTest() {
+        catalog = CatalogSnapshot.COLD;
     }
 
     /**
-     * Rebuilds the cache after a committed write. A cache failure must not turn a successful
-     * price apply/reset into a rollback, so this swallows the error and lets the next read retry.
+     * Rebuilds the cache after a committed write. On failure, clears the cache immediately so
+     * subsequent reads reload from SQLite rather than returning stale prices (BUG-137).
      */
     private void refreshCatalogQuietly() {
+        catalog = CatalogSnapshot.COLD;
         try {
             List<Quote> quotes = engine.submitAndJoin(this::listQuotesLocked);
             rememberCatalog(quotes);
         } catch (RuntimeException ex) {
-            catalogWarm = false;
+            catalog = CatalogSnapshot.COLD;
         }
+    }
+
+    static boolean isValidTargetId(String targetId) {
+        return targetId != null
+                && targetId.length() <= 128
+                && TARGET_ID_PATTERN.matcher(targetId).matches();
+    }
+
+    static String jsonStringField(String key, String value) {
+        return "{\"" + jsonEscape(key) + "\":\"" + jsonEscape(value) + "\"}";
+    }
+
+    static String jsonEscape(String s) {
+        if (s == null || s.isEmpty()) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder(s.length() + 16);
+        for (int i = 0; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            switch (ch) {
+                case '"' -> sb.append("\\\"");
+                case '\\' -> sb.append("\\\\");
+                case '\b' -> sb.append("\\b");
+                case '\f' -> sb.append("\\f");
+                case '\n' -> sb.append("\\n");
+                case '\r' -> sb.append("\\r");
+                case '\t' -> sb.append("\\t");
+                default -> {
+                    if (ch < 0x20) {
+                        sb.append(String.format(Locale.ROOT, "\\u%04x", (int) ch));
+                    } else {
+                        sb.append(ch);
+                    }
+                }
+            }
+        }
+        return sb.toString();
     }
 
     private Optional<Quote> getQuoteLocked(String targetId) throws Exception {
@@ -370,6 +414,22 @@ public final class PriceOracleCore implements PriceOracleService {
         if (now < pausedUntil) {
             return ApplyResult.fail("PAUSED", "until=" + pausedUntil);
         }
+        String deployId = request.deploymentId() == null ? "" : request.deploymentId();
+        // BUG-062: Persistently enforce unique (deployment_id, proposal_id) consumption inside Core TX.
+        if (!"admin-reset".equals(request.proposalId())) {
+            try (PreparedStatement dup =
+                    c.prepareStatement(
+                            "SELECT 1 FROM price_oracle_apply_log WHERE deployment_id = ? AND proposal_id = ? LIMIT 1")) {
+                dup.setString(1, deployId);
+                dup.setString(2, request.proposalId());
+                try (ResultSet rs = dup.executeQuery()) {
+                    if (rs.next()) {
+                        return ApplyResult.fail(
+                                "DUPLICATE_PROPOSAL", "already applied: " + request.proposalId());
+                    }
+                }
+            }
+        }
         String actor = request.actorNote() == null ? "bridge" : request.actorNote();
         StringBuilder detail = new StringBuilder();
         long maxVersion = 0;
@@ -378,8 +438,8 @@ public final class PriceOracleCore implements PriceOracleService {
         }
         try {
             for (PriceChange ch : request.changes()) {
-                if (ch.targetId() == null || ch.targetId().isBlank()) {
-                    throw new ApplyFailure(ApplyResult.fail("BAD_TARGET", "blank targetId"));
+                if (!isValidTargetId(ch.targetId())) {
+                    throw new ApplyFailure(ApplyResult.fail("BAD_TARGET", "invalid targetId"));
                 }
                 if (!Double.isFinite(ch.from())
                         || !Double.isFinite(ch.to())
@@ -460,7 +520,7 @@ public final class PriceOracleCore implements PriceOracleService {
                 log.setString(2, request.proposalId());
                 log.setString(3, request.deploymentId() == null ? "" : request.deploymentId());
                 log.setLong(4, now);
-                log.setString(5, "{\"changes\":\"" + detail.toString().replace("\"", "'") + "\"}");
+                log.setString(5, jsonStringField("changes", detail.toString()));
                 log.executeUpdate();
             }
             try (java.sql.Statement release = c.createStatement()) {
@@ -587,7 +647,7 @@ public final class PriceOracleCore implements PriceOracleService {
                         """)) {
             log.setString(1, UUID.randomUUID().toString());
             log.setLong(2, now);
-            log.setString(3, "{\"reset\":\"" + detail.toString().replace("\"", "'") + "\"}");
+            log.setString(3, jsonStringField("reset", detail.toString()));
             log.executeUpdate();
         }
         return new TableReset(written, until);

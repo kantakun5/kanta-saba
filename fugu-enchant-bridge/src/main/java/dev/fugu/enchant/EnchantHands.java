@@ -25,9 +25,7 @@ public final class EnchantHands {
                         EnchantLevels.level(player.getInventory().getItemInOffHand(), enchantment),
                         softCap);
         if (main > 0 && off > 0) {
-            long prod = (long) main * (long) off;
-            long max = (long) softCap * (long) softCap;
-            return addConsumed(player, enchantment, softCap, (int) Math.min(max, prod));
+            return addConsumed(player, enchantment, softCap, saturatedProduct(main, off, softCap));
         }
         return addConsumed(player, enchantment, softCap, Math.max(main, off));
     }
@@ -122,11 +120,24 @@ public final class EnchantHands {
         int armor = armorSum(player, enchantment, softCap);
         int hands = mainOffProduct(player, enchantment, softCap);
         if (armor > 0 && hands > 0) {
-            long prod = (long) armor * (long) hands;
-            long max = (long) softCap * (long) softCap;
-            return (int) Math.min(max, prod);
+            return saturatedProduct(armor, hands, softCap);
         }
         return Math.max(armor, hands);
+    }
+
+    /** Saturated int product bounded by both softCap^2 (when capped) and Integer.MAX_VALUE. */
+    static int saturatedProduct(int a, int b, int softCap) {
+        if (a <= 0 || b <= 0) {
+            return 0;
+        }
+        long prod = (long) a * (long) b;
+        long capLimit;
+        if (softCap <= 0 || softCap == Integer.MAX_VALUE) {
+            capLimit = Integer.MAX_VALUE;
+        } else {
+            capLimit = Math.min((long) Integer.MAX_VALUE, (long) softCap * (long) softCap);
+        }
+        return (int) Math.min(capLimit, prod);
     }
 
     /** Armor (true−vanilla headroom) + hands, all additive. */

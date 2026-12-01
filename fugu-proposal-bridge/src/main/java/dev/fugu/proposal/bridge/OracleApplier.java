@@ -6,6 +6,7 @@ import dev.fugu.proposal.ProposalSchemaValidator;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalDouble;
 import java.util.logging.Logger;
 import org.bukkit.Bukkit;
 
@@ -36,14 +37,11 @@ final class OracleApplier {
                 return PriceOracleService.ApplyResult.fail("NO_QUOTE", p.targetId());
             }
             double live = liveQuote.get().price();
-            double ratio = p.current() <= 0 ? 1.0 : (p.proposed() / p.current());
-            double to = round2(live * ratio);
-            if (Double.isFinite(maxDelta)) {
-                double max = live * (1.0 + maxDelta);
-                double min = live * (1.0 - maxDelta);
-                to = Math.min(max, Math.max(min, to));
-                to = round2(to);
+            OptionalDouble computed = computeNextPrice(live, p.current(), p.proposed(), maxDelta);
+            if (computed.isEmpty()) {
+                return PriceOracleService.ApplyResult.fail("INVALID_PRICE", p.targetId());
             }
+            double to = computed.getAsDouble();
             if (Math.abs(to - live) < 1e-9) {
                 continue;
             }
@@ -146,7 +144,58 @@ final class OracleApplier {
         return String.valueOf(v);
     }
 
+    static final double MAX_SAFE_PRICE = 1_000_000_000_000.0d;
+
+    /**
+     * Computes rebased & guardrailed target price with strict finite/overflow checks so
+     * extreme values never saturate {@link Math#round(double)} to {@link Long#MAX_VALUE} (BUG-061).
+     */
+    static OptionalDouble computeNextPrice(
+            double live, double current, double proposed, double maxDelta) {
+        if (!Double.isFinite(live) || live <= 0.0 || live > MAX_SAFE_PRICE) {
+            return OptionalDouble.empty();
+        }
+        if (!Double.isFinite(proposed) || proposed <= 0.0 || proposed > MAX_SAFE_PRICE) {
+            return OptionalDouble.empty();
+        }
+        if (!Double.isFinite(current) || current < 0.0 || current > MAX_SAFE_PRICE) {
+            return OptionalDouble.empty();
+        }
+        double ratio = current <= 0.0 ? 1.0 : (proposed / current);
+        if (!Double.isFinite(ratio) || ratio <= 0.0) {
+            return OptionalDouble.empty();
+        }
+        double raw = live * ratio;
+        if (!Double.isFinite(raw) || raw <= 0.0 || raw > MAX_SAFE_PRICE) {
+            return OptionalDouble.empty();
+        }
+        double to = round2(raw);
+        if (!Double.isFinite(to) || to <= 0.0 || to > MAX_SAFE_PRICE) {
+            return OptionalDouble.empty();
+        }
+        if (Double.isFinite(maxDelta)) {
+            double max = live * (1.0 + maxDelta);
+            double min = live * (1.0 - maxDelta);
+            if (!Double.isFinite(max) || !Double.isFinite(min)) {
+                return OptionalDouble.empty();
+            }
+            to = Math.min(max, Math.max(min, to));
+            to = round2(to);
+            if (!Double.isFinite(to) || to <= 0.0 || to > MAX_SAFE_PRICE) {
+                return OptionalDouble.empty();
+            }
+        }
+        return OptionalDouble.of(to);
+    }
+
     private static double round2(double v) {
-        return Math.round(v * 100.0) / 100.0;
+        if (!Double.isFinite(v) || Math.abs(v) > MAX_SAFE_PRICE) {
+            return Double.NaN;
+        }
+        double scaled = v * 100.0;
+        if (!Double.isFinite(scaled) || Math.abs(scaled) > Long.MAX_VALUE / 2.0) {
+            return Double.NaN;
+        }
+        return Math.round(scaled) / 100.0;
     }
 }

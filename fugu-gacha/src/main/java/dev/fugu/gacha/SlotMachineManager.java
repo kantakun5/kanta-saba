@@ -21,12 +21,13 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 
 /** Place / sit / spin loop for world slot cabinets. */
 public final class SlotMachineManager {
-    final JavaPlugin plugin;
+    final Plugin plugin;
     private final SlotService slotService;
     private final SlotMachineStore store;
     final SlotSitBridge sitBridge;
@@ -77,11 +78,21 @@ public final class SlotMachineManager {
     }
 
     public SlotMachineManager(JavaPlugin plugin, SlotService slotService, SlotMachineStore store) {
+        this((Plugin) plugin, slotService, store);
+    }
+
+    SlotMachineManager(Plugin plugin, SlotService slotService, SlotMachineStore store) {
         this.plugin = plugin;
         this.slotService = slotService;
         this.store = store;
         this.sitBridge = new SlotSitBridge(plugin);
         this.companionHud = new SlotCompanionHud(plugin);
+    }
+
+    Live registerLiveForTest(SlotMachineStore.Record record, SlotMachineVisuals visuals) {
+        Live live = new Live(record, visuals);
+        byId.put(record.id(), live);
+        return live;
     }
 
     public void start() {
@@ -306,37 +317,25 @@ public final class SlotMachineManager {
         return machineId == null ? null : byId.get(machineId);
     }
 
-    /** Occupant first; if GSit sat them without occupy, resolve from the seat under them. */
+    /** Occupant first; verifies strict seat entity & block binding via {@link SlotSitBridge}. */
     public Live liveForSeated(Player player) {
-        Live occupied = liveByPlayer(player);
-        if (occupied != null) {
-            return occupied;
-        }
-        if (!sitBridge.isSitting(player)) {
+        if (player == null) {
             return null;
         }
-        Block feet = player.getLocation().getBlock();
-        for (int dy = 0; dy >= -2; dy--) {
-            Live found = liveByBlock(feet.getRelative(0, dy, 0));
-            if (found != null) {
-                return found;
+        Live occupied = liveByPlayer(player);
+        if (occupied != null) {
+            if (sitBridge.isSittingOnSeat(player, occupied.seatBlock())) {
+                return occupied;
             }
+            vacate(player);
+            return null;
         }
-        Location loc = player.getLocation();
-        Live closest = null;
-        double best = 2.6 * 2.6;
         for (Live candidate : byId.values()) {
-            Block seat = candidate.seatBlock();
-            if (seat == null || loc.getWorld() == null || !seat.getWorld().equals(loc.getWorld())) {
-                continue;
-            }
-            double distance = seat.getLocation().add(0.5, 0.5, 0.5).distanceSquared(loc);
-            if (distance < best) {
-                best = distance;
-                closest = candidate;
+            if (sitBridge.isSittingOnSeat(player, candidate.seatBlock())) {
+                return candidate;
             }
         }
-        return closest;
+        return null;
     }
 
     public boolean handleRightClick(Player player, Live live, boolean spinIfSeated) {
@@ -404,6 +403,10 @@ public final class SlotMachineManager {
         if (seat == null) {
             return true;
         }
+        UUID existingMachine = occupantToMachine.get(player.getUniqueId());
+        if (existingMachine != null && !existingMachine.equals(live.record.id())) {
+            vacate(player);
+        }
         float yaw = SlotMachineLayout.yawOf(live.facing());
         if (!sitBridge.sit(player, seat, yaw)) {
             player.sendMessage("§c座れませんでした");
@@ -417,7 +420,10 @@ public final class SlotMachineManager {
         if (live.occupant != null && !live.occupant.equals(player.getUniqueId())) {
             return false;
         }
-        if (!sitBridge.isSitting(player) && liveByPlayer(player) != live) {
+        if (!sitBridge.isSittingOnSeat(player, live.seatBlock())) {
+            if (liveByPlayer(player) == live) {
+                vacate(player);
+            }
             return false;
         }
         occupy(player, live);
@@ -425,6 +431,10 @@ public final class SlotMachineManager {
     }
 
     public void occupy(Player player, Live live) {
+        UUID existingMachine = occupantToMachine.get(player.getUniqueId());
+        if (existingMachine != null && !existingMachine.equals(live.record.id())) {
+            vacate(player);
+        }
         if (player.getUniqueId().equals(live.occupant)) {
             pushOddsHud(player);
             return;
@@ -471,6 +481,9 @@ public final class SlotMachineManager {
     }
 
     public void onGSit(Block seatBlock, Player player, boolean sittingDown) {
+        if (!sittingDown && player != null) {
+            sitBridge.clearGSitSeat(player.getUniqueId());
+        }
         Live live = liveByBlock(seatBlock);
         if (live == null) {
             return;
@@ -515,10 +528,21 @@ public final class SlotMachineManager {
         return true;
     }
 
-    private void launchSpin(Player player, Live live, long stake) {
+    boolean launchSpin(Player player, Live live, long stake) {
+        if (player == null
+                || live == null
+                || !player.getUniqueId().equals(live.occupant)
+                || !live.record.id().equals(occupantToMachine.get(player.getUniqueId()))
+                || !sitBridge.isSittingOnSeat(player, live.seatBlock())) {
+            if (player != null) {
+                vacate(player);
+                player.sendMessage("§cスロットの椅子に座ってから回してください");
+            }
+            return false;
+        }
         if (live.spinning || slotService.isSpinning(player.getUniqueId())) {
             player.sendMessage("§7まだ回っています…");
-            return;
+            return false;
         }
         live.spinning = true;
         live.spinner = player.getUniqueId();
@@ -552,6 +576,7 @@ public final class SlotMachineManager {
                     live.spinner = null;
                 },
                 true);
+        return true;
     }
 
     private void paintOccupants() {
@@ -561,7 +586,13 @@ public final class SlotMachineManager {
             }
             Player player = Bukkit.getPlayer(live.occupant);
             if (player == null || !player.isOnline()) {
+                occupantToMachine.remove(live.occupant, live.record.id());
                 live.occupant = null;
+                live.visuals.setStatus(Component.text("座ってプレイ", NamedTextColor.YELLOW));
+                continue;
+            }
+            if (player.isDead() || !sitBridge.isSittingOnSeat(player, live.seatBlock())) {
+                vacate(player);
                 continue;
             }
             long[] presets = SlotBets.presets(plugin.getConfig());
@@ -751,6 +782,20 @@ public final class SlotMachineManager {
             Object entity = seat.getClass().getMethod("getEntity").invoke(seat);
             Object block = seat.getClass().getMethod("getBlock").invoke(seat);
             if (entity instanceof Player player && block instanceof Block seatBlock) {
+                if (sittingDown) {
+                    Entity seatEntity = null;
+                    try {
+                        Object se = seat.getClass().getMethod("getSeatEntity").invoke(seat);
+                        if (se instanceof Entity e) {
+                            seatEntity = e;
+                        }
+                    } catch (ReflectiveOperationException ignored) {
+                        if (player.isInsideVehicle()) {
+                            seatEntity = player.getVehicle();
+                        }
+                    }
+                    sitBridge.recordGSitSeat(player.getUniqueId(), seatBlock, seatEntity);
+                }
                 onGSit(seatBlock, player, sittingDown);
             }
         } catch (ReflectiveOperationException ignored) {

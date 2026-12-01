@@ -15,10 +15,14 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.Damageable;
+import org.bukkit.plugin.java.JavaPlugin;
 
 /**
- * Vein / timber extras go through {@link Player#breakBlock(Block)} so Silk ticket rolls, Jobs XP,
- * Fortune, and durability match a normal break (same idea as Efficiency AoE extras).
+ * Vein / timber extras go through {@link Player#breakBlock(Block)} on the next tick after the
+ * origin block finishes breaking, re-checking tool presence and durability before every extra
+ * break so the origin drop and remaining blocks are never lost bare-handed (BUG-040).
  */
 public final class JobSkillVeinListener implements Listener {
     private static final BlockFace[] FACES = {
@@ -28,11 +32,13 @@ public final class JobSkillVeinListener implements Listener {
     static final int ORE_CAP = 24;
     static final int DIRT_CAP = 16;
 
+    private final JavaPlugin plugin;
     private final JobSkillModes modes;
     private final EncounterGate encounter;
     private final Set<UUID> breaking = new HashSet<>();
 
-    public JobSkillVeinListener(JobSkillModes modes, EncounterGate encounter) {
+    public JobSkillVeinListener(JavaPlugin plugin, JobSkillModes modes, EncounterGate encounter) {
+        this.plugin = plugin;
         this.modes = modes;
         this.encounter = encounter;
     }
@@ -51,6 +57,7 @@ public final class JobSkillVeinListener implements Listener {
             return;
         }
         Block origin = event.getBlock();
+        Material originType = origin.getType();
         List<Block> extras =
                 switch (mode) {
                     case WOODCUTTER -> collectTree(origin);
@@ -58,20 +65,89 @@ public final class JobSkillVeinListener implements Listener {
                     case DIGGER -> collectSame(origin, JobSkillMaterials::isDiggable, DIRT_CAP);
                     default -> List.of();
                 };
-        if (extras.isEmpty()) {
+        List<Block> pending = new ArrayList<>();
+        for (Block b : extras) {
+            if (!b.equals(origin) && !b.getType().isAir()) {
+                pending.add(b);
+            }
+        }
+        if (pending.isEmpty()) {
             return;
         }
-        breaking.add(player.getUniqueId());
-        try {
-            for (Block extra : extras) {
-                if (extra.equals(origin) || extra.getType().isAir()) {
-                    continue;
-                }
-                player.breakBlock(extra);
-            }
-        } finally {
-            breaking.remove(player.getUniqueId());
+        ItemStack initialTool = player.getInventory().getItemInMainHand();
+        Material expectedTool =
+                initialTool == null || initialTool.getType().isAir() ? null : initialTool.getType();
+        UUID playerId = player.getUniqueId();
+        Runnable breakExtras =
+                () -> {
+                    if (!player.isOnline() || encounter.isInEncounter(playerId)) {
+                        return;
+                    }
+                    if (!breaking.add(playerId)) {
+                        return;
+                    }
+                    try {
+                        for (Block extra : pending) {
+                            if (!player.isOnline() || encounter.isInEncounter(playerId)) {
+                                break;
+                            }
+                            if (!canContinueWithTool(expectedTool, player.getInventory().getItemInMainHand())) {
+                                break;
+                            }
+                            Material curType = extra.getType();
+                            if (curType.isAir()) {
+                                continue;
+                            }
+                            if (mode != JobSkillType.WOODCUTTER && curType != originType) {
+                                continue;
+                            }
+                            if (mode == JobSkillType.WOODCUTTER && !JobSkillMaterials.isLog(curType)) {
+                                continue;
+                            }
+                            player.breakBlock(extra);
+                        }
+                    } finally {
+                        breaking.remove(playerId);
+                    }
+                };
+        if (plugin != null) {
+            plugin.getServer().getScheduler().runTask(plugin, breakExtras);
+        } else {
+            breakExtras.run();
         }
+    }
+
+    /** Pure durability/hand check executed before every extra vein break (BUG-040). */
+    public static boolean canContinueTool(
+            String expectedToolName,
+            String currentToolName,
+            int currentDamage,
+            int maxDurability) {
+        if (expectedToolName == null || expectedToolName.isEmpty()) {
+            return true;
+        }
+        if (currentToolName == null || !expectedToolName.equals(currentToolName)) {
+            return false;
+        }
+        if (maxDurability > 0 && currentDamage >= maxDurability) {
+            return false;
+        }
+        return true;
+    }
+
+    private static boolean canContinueWithTool(Material expectedTool, ItemStack current) {
+        if (expectedTool == null) {
+            return true;
+        }
+        if (current == null || current.getType().isAir()) {
+            return false;
+        }
+        int maxDurability = current.getType().getMaxDurability();
+        int damage = 0;
+        if (maxDurability > 0 && current.getItemMeta() instanceof Damageable damageable) {
+            damage = damageable.getDamage();
+        }
+        return canContinueTool(expectedTool.name(), current.getType().name(), damage, maxDurability);
     }
 
     @EventHandler

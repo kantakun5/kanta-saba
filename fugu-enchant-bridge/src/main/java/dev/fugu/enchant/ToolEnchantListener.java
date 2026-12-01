@@ -42,7 +42,10 @@ public final class ToolEnchantListener implements Listener {
     private final EnchantBridgeConfig config;
     private final JavaPlugin plugin;
     private final NamespacedKey keyEfficiency;
+    static final int MAX_FORTUNE_EXTRA_STACKS = 64;
+
     private final Set<UUID> efficiencyAoe = new HashSet<>();
+    private final java.util.Map<String, Material> pendingSilkDrops = new java.util.HashMap<>();
     private PlacedEnchantSnapshotListener placedSnapshots;
     private EnchantLoreService loreService;
 
@@ -311,8 +314,22 @@ public final class ToolEnchantListener implements Listener {
         }
         event.setDropItems(false);
         event.setExpToDrop(0);
+        pendingSilkDrops.put(blockKey(block), type);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = false)
+    public void onBreakSilkFinalize(BlockBreakEvent event) {
+        Block block = event.getBlock();
+        Material type = pendingSilkDrops.remove(blockKey(block));
+        if (type == null || event.isCancelled()) {
+            return;
+        }
         block.getWorld()
                 .dropItemNaturally(block.getLocation().add(0.5, 0.5, 0.5), new ItemStack(type, 1));
+    }
+
+    private static String blockKey(Block block) {
+        return block.getWorld().getUID() + ":" + block.getX() + ":" + block.getY() + ":" + block.getZ();
     }
 
     /** Soft-scaled chance to run overworld gacha chest ticket rolls (FuguGacha softdepend). */
@@ -372,12 +389,29 @@ public final class ToolEnchantListener implements Listener {
         }
         int extraRolls = config.fortuneRolls(fortune);
         double chance = config.fortuneChance(fortune);
+        int[] extraPerDrop = new int[drops.size()];
+        ThreadLocalRandom rng = ThreadLocalRandom.current();
         for (int i = 0; i < extraRolls; i++) {
-            if (ThreadLocalRandom.current().nextDouble() < chance) {
-                var sample = drops.get(ThreadLocalRandom.current().nextInt(drops.size()));
-                ItemStack stack = sample.getItemStack().clone();
-                stack.setAmount(1);
+            if (rng.nextDouble() < chance) {
+                extraPerDrop[rng.nextInt(drops.size())]++;
+            }
+        }
+        int spawnedStacks = 0;
+        for (int idx = 0; idx < extraPerDrop.length && spawnedStacks < MAX_FORTUNE_EXTRA_STACKS; idx++) {
+            int remaining = extraPerDrop[idx];
+            if (remaining <= 0) {
+                continue;
+            }
+            var sample = drops.get(idx);
+            ItemStack base = sample.getItemStack();
+            int maxStack = Math.max(1, base.getMaxStackSize());
+            while (remaining > 0 && spawnedStacks < MAX_FORTUNE_EXTRA_STACKS) {
+                int chunk = Math.min(maxStack, remaining);
+                ItemStack stack = base.clone();
+                stack.setAmount(chunk);
                 event.getBlock().getWorld().dropItemNaturally(sample.getLocation(), stack);
+                remaining -= chunk;
+                spawnedStacks++;
             }
         }
     }

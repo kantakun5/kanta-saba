@@ -1,0 +1,49 @@
+﻿To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.5.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+> Configure project :fugu-companion-fabric
+Fabric Loom: 1.17.19
+
+> Task :fugu-contracts:compileJava UP-TO-DATE
+
+> Task :fugu-raid:compileJava
+gradlew.bat : C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\main\java\dev\fugu\raid\Ra
+idWorldService.java:95: 隴ｦ蜻・ [removal] GameRule縺ｮDO_MOB_SPAWNING縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        world.s
+etGameRule(GameRule.DO_MOB_SPAWNING, false);
+発生場所 行:1 文字:90
++ ... home-fugu'; & .\gradlew.bat :fugu-raid:test :fugu-raid:jar --no-daemo ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (C:\Users\12100f...AWNING, false);:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+                                  ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\main\java\dev\fugu\raid\RaidWorldService
+.java:96: 隴ｦ蜻・ [removal] GameRule縺ｮDO_DAYLIGHT_CYCLE縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        world.setGameRule(G
+ameRule.DO_DAYLIGHT_CYCLE, false);
+                                  ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\main\java\dev\fugu\raid\RaidWorldService
+.java:97: 隴ｦ蜻・ [removal] GameRule縺ｮDO_WEATHER_CYCLE縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        world.setGameRule(Ga
+meRule.DO_WEATHER_CYCLE, false);
+                                  ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\main\java\dev\fugu\raid\RaidWorldService
+.java:98: 隴ｦ蜻・ [removal] GameRule縺ｮKEEP_INVENTORY縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        world.setGameRule(Game
+Rule.KEEP_INVENTORY, true);
+                                  ^
+隴ｦ蜻・蛟・
+
+> Task :fugu-raid:processResources
+> Task :fugu-raid:classes
+> Task :fugu-raid:jar
+> Task :fugu-contracts:processResources NO-SOURCE
+> Task :fugu-contracts:classes UP-TO-DATE
+> Task :fugu-contracts:jar UP-TO-DATE
+> Task :fugu-raid:compileTestJava
+> Task :fugu-raid:processTestResources NO-SOURCE
+> Task :fugu-raid:testClasses
+> Task :fugu-raid:test
+
+[Incubating] Problems report is available at: file:///C:/Users/12100f/.local/share/opencode/worktree/779a04/quiet-wolf/build/reports/problems/problems-report.html
+
+BUILD SUCCESSFUL in 8s
+7 actionable tasks: 5 executed, 2 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.5.1/userguide/configuration_cache_enabling.html

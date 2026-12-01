@@ -46,8 +46,6 @@ public final class ChatSummaryService {
         }
     }
 
-    private record FlightKey(long rangeStart, long newest, int count) {}
-
     /** No quit on file: the retained log is the range, shared by those players. */
     static final long OPEN_RANGE = Long.MIN_VALUE;
 
@@ -61,7 +59,7 @@ public final class ChatSummaryService {
     private final LongSupplier clock;
     private final Executor executor;
     private final Object gate = new Object();
-    private final Map<FlightKey, CompletableFuture<Answer>> inFlight = new HashMap<>();
+    private final Map<Long, CompletableFuture<Answer>> inFlightManual = new HashMap<>();
 
     public ChatSummaryService(
             ChatLog log,
@@ -93,23 +91,28 @@ public final class ChatSummaryService {
         }
         long now = clock.getAsLong();
         long range = rangeStart(lastQuit);
-        List<ChatLog.Line> rows = materials(range, now);
-        ChatSummaryGate.Auto decision =
-                ChatSummaryGate.decide(lastQuit, now, limits.offlineMs(), rows.size(), limits.minMessages());
-        if (decision != ChatSummaryGate.Auto.SEND) {
-            return done(new Silent());
-        }
-        CompletableFuture<Answer> future = summarize(rows, range);
-        if (lastQuit == null || sent == null) {
-            return future;
-        }
-        long quit = lastQuit;
-        return future.whenComplete(
-                (answer, error) -> {
-                    if (answer instanceof Lines) {
-                        sent.mark(playerId, quit);
+        CompletableFuture<Answer> created = new CompletableFuture<>();
+        executor.execute(
+                () -> {
+                    try {
+                        List<ChatLog.Line> rows = materials(range, now);
+                        ChatSummaryGate.Auto decision =
+                                ChatSummaryGate.decide(
+                                        lastQuit, now, limits.offlineMs(), rows.size(), limits.minMessages());
+                        if (decision != ChatSummaryGate.Auto.SEND) {
+                            created.complete(new Silent());
+                            return;
+                        }
+                        Answer answer = summarizeOnWorker(rows, range, now);
+                        if (lastQuit != null && sent != null && answer instanceof Lines) {
+                            sent.mark(playerId, lastQuit);
+                        }
+                        created.complete(answer);
+                    } catch (RuntimeException ex) {
+                        created.complete(new Note(HubTexts.SUMMARY_FAIL));
                     }
                 });
+        return created;
     }
 
     public Manual manual(UUID playerId) {
@@ -121,17 +124,45 @@ public final class ChatSummaryService {
             return Manual.immediate(new Note(HubTexts.SUMMARY_OFF));
         }
         long now = clock.getAsLong();
-        long range = rangeStart(lastQuit);
-        List<ChatLog.Line> lines = materials(range, now);
-        if (lines.isEmpty()) {
-            return Manual.immediate(new Note(HubTexts.SUMMARY_EMPTY));
-        }
+        // BUG-058: Enforce rate limit BEFORE disk log reads and perform log I/O asynchronously.
         if (!rate.tryAccept(playerId, now, limits.rateMs())) {
             int minutes = (int) Math.max(1L, limits.rateMs() / 60_000L);
             return Manual.immediate(new Note(HubTexts.summaryRateLimit(minutes)));
         }
-        boolean cached = cacheHit(lines, range, now);
-        return new Manual(!cached, summarize(lines, range));
+        long range = rangeStart(lastQuit);
+        CompletableFuture<Answer> future;
+        boolean launched;
+        synchronized (gate) {
+            CompletableFuture<Answer> existing = inFlightManual.get(range);
+            if (existing != null) {
+                future = existing;
+                launched = false;
+            } else {
+                future = new CompletableFuture<>();
+                inFlightManual.put(range, future);
+                launched = true;
+            }
+        }
+        if (launched) {
+            executor.execute(
+                    () -> {
+                        try {
+                            List<ChatLog.Line> lines = materials(range, now);
+                            if (lines.isEmpty()) {
+                                future.complete(new Note(HubTexts.SUMMARY_EMPTY));
+                                return;
+                            }
+                            future.complete(summarizeOnWorker(lines, range, now));
+                        } catch (RuntimeException ex) {
+                            future.complete(new Note(HubTexts.SUMMARY_FAIL));
+                        } finally {
+                            synchronized (gate) {
+                                inFlightManual.remove(range, future);
+                            }
+                        }
+                    });
+        }
+        return new Manual(true, future);
     }
 
     static long rangeStart(Long lastQuit) {
@@ -158,48 +189,19 @@ public final class ChatSummaryService {
         return limits.configEnabled() && models.get() != null;
     }
 
-    private boolean cacheHit(List<ChatLog.Line> lines, long rangeStart, long now) {
+    private Answer summarizeOnWorker(List<ChatLog.Line> lines, long rangeStart, long now) {
         if (lines.isEmpty()) {
-            return false;
-        }
-        ChatLog.Line last = lines.get(lines.size() - 1);
-        return cache.get(now, rangeStart, last.epochMs(), lines.size(), limits.cacheMs()).isPresent();
-    }
-
-    private CompletableFuture<Answer> summarize(List<ChatLog.Line> lines, long rangeStart) {
-        if (lines.isEmpty()) {
-            return done(new Note(HubTexts.SUMMARY_EMPTY));
+            return new Note(HubTexts.SUMMARY_EMPTY);
         }
         long newest = lines.get(lines.size() - 1).epochMs();
         int count = lines.size();
-        long now = clock.getAsLong();
-        FlightKey key = new FlightKey(rangeStart, newest, count);
         synchronized (gate) {
             Optional<List<String>> hit = cache.get(now, rangeStart, newest, count, limits.cacheMs());
             if (hit.isPresent()) {
-                return done(new Lines(hit.get()));
+                return new Lines(hit.get());
             }
-            CompletableFuture<Answer> existing = inFlight.get(key);
-            if (existing != null) {
-                return existing;
-            }
-            CompletableFuture<Answer> created = new CompletableFuture<>();
-            inFlight.put(key, created);
-            List<ChatLog.Line> snapshot = List.copyOf(lines);
-            executor.execute(
-                    () -> {
-                        try {
-                            created.complete(callModel(snapshot, rangeStart));
-                        } catch (RuntimeException ex) {
-                            created.complete(new Note(HubTexts.SUMMARY_FAIL));
-                        } finally {
-                            synchronized (gate) {
-                                inFlight.remove(key, created);
-                            }
-                        }
-                    });
-            return created;
         }
+        return callModel(List.copyOf(lines), rangeStart);
     }
 
     private Answer callModel(List<ChatLog.Line> snapshot, long rangeStart) {
@@ -216,7 +218,9 @@ public final class ChatSummaryService {
             if (chat.isEmpty()) {
                 return new Note(HubTexts.SUMMARY_FAIL);
             }
-            cache.put(clock.getAsLong(), rangeStart, newest, count, chat);
+            synchronized (gate) {
+                cache.put(clock.getAsLong(), rangeStart, newest, count, chat);
+            }
             return new Lines(chat);
         } catch (IOException ex) {
             return new Note(HubTexts.SUMMARY_FAIL);

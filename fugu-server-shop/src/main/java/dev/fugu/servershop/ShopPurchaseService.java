@@ -35,6 +35,8 @@ public final class ShopPurchaseService {
     private final CurrencyId currencyId;
     private final long debounceMs;
     private final int shiftQty;
+    private final SellReturnStore returnStore;
+    private final Map<UUID, java.util.List<ItemStack>> unpersistedReturns = new ConcurrentHashMap<>();
     private final Map<UUID, Boolean> inFlight = new ConcurrentHashMap<>();
     private final Map<UUID, Long> lastClickMs = new ConcurrentHashMap<>();
 
@@ -47,6 +49,66 @@ public final class ShopPurchaseService {
         this.currencyId = new CurrencyId(plugin.getConfig().getString("currency-id", "fugu_coin"));
         this.debounceMs = Math.max(50L, plugin.getConfig().getLong("debounce-ms", 400L));
         this.shiftQty = Math.max(1, plugin.getConfig().getInt("shift-click-qty", 16));
+        this.returnStore = new SellReturnStore(plugin.getDataFolder(), plugin.getLogger());
+    }
+
+    public void deliverPendingReturns(Player player) {
+        if (player != null) {
+            java.util.List<ItemStack> buffered = unpersistedReturns.remove(player.getUniqueId());
+            if (buffered != null && !buffered.isEmpty()) {
+                if (!returnStore.enqueueAll(player.getUniqueId(), buffered)) {
+                    unpersistedReturns
+                            .computeIfAbsent(
+                                    player.getUniqueId(),
+                                    k -> java.util.Collections.synchronizedList(new java.util.ArrayList<>()))
+                            .addAll(buffered);
+                }
+            }
+        }
+        int count = returnStore.deliver(player);
+        if (count > 0) {
+            player.sendMessage(Component.text("保留されていた売却返却アイテム " + count + " 件を返却しました", NamedTextColor.YELLOW));
+        }
+    }
+
+    private boolean restoreOrPersist(Player player, int slot, ItemStack stack) {
+        if (player != null && player.isOnline()) {
+            java.util.List<ItemStack> leftover =
+                    InventoryFit.restoreToSlotWithLeftover(player.getInventory(), slot, stack);
+            if (!leftover.isEmpty()) {
+                boolean saved = returnStore.enqueueAll(player.getUniqueId(), leftover);
+                if (saved) {
+                    player.sendMessage(Component.text("インベントリ満杯分の返却品は次回ログイン時に自動返却されます", NamedTextColor.YELLOW));
+                } else {
+                    unpersistedReturns
+                            .computeIfAbsent(
+                                    player.getUniqueId(),
+                                    k -> java.util.Collections.synchronizedList(new java.util.ArrayList<>()))
+                            .addAll(leftover);
+                    plugin.getLogger()
+                            .severe(
+                                    "server shop sell return persist failed (online leftover) uuid="
+                                            + player.getUniqueId());
+                }
+                return saved;
+            }
+            return true;
+        } else if (player != null) {
+            boolean saved = returnStore.enqueue(player.getUniqueId(), stack);
+            if (!saved) {
+                unpersistedReturns
+                        .computeIfAbsent(
+                                player.getUniqueId(),
+                                k -> java.util.Collections.synchronizedList(new java.util.ArrayList<>()))
+                        .add(stack.clone());
+                plugin.getLogger()
+                        .severe(
+                                "server shop sell return persist failed (offline) uuid="
+                                        + player.getUniqueId());
+            }
+            return saved;
+        }
+        return false;
     }
 
     public int shiftQty() {
@@ -813,13 +875,20 @@ public final class ShopPurchaseService {
             Optional<ShopTradeLogDecision.Row> logged =
                     ShopTradeLogDecision.sell(rewardOk, restore.getType().getKey().toString(), qty, total);
             if (!rewardOk) {
+                boolean saved = restoreOrPersist(player, slot, restore);
                 if (player.isOnline()) {
-                    InventoryFit.restoreToSlot(player.getInventory(), slot, restore);
-                    player.sendMessage(Component.text("売却に失敗したので返却しました", NamedTextColor.RED));
-                } else {
+                    if (saved) {
+                        player.sendMessage(Component.text("売却に失敗したので返却しました", NamedTextColor.RED));
+                    } else {
+                        player.sendMessage(
+                                Component.text(
+                                        "売却に失敗し、一部アイテムの保管にも失敗しました。管理者に連絡してください",
+                                        NamedTextColor.RED));
+                    }
+                } else if (saved) {
                     plugin.getLogger()
-                            .warning(
-                                    "server shop sell failed and player offline uuid="
+                            .info(
+                                    "server shop sell failed while player offline; persisted return uuid="
                                             + player.getUniqueId()
                                             + " qty="
                                             + qty);

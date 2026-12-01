@@ -18,8 +18,22 @@ public final class TradeItemRules {
      * @param filledBag true when FuguBags reports a bag with contents (empty bag is allowed)
      * @param containerHasContents true when a shulker/bundle item itself has nested stacks
      */
+    public static final String BACKPACK_JUKEBOX_PDC_KEY = "fugu_jb_instance";
+
     public static boolean rejectOffer(
             boolean isBag, boolean filledBag, boolean shulkerOrBundle, boolean containerHasContents) {
+        return rejectOffer(isBag, filledBag, shulkerOrBundle, containerHasContents, false);
+    }
+
+    public static boolean rejectOffer(
+            boolean isBag,
+            boolean filledBag,
+            boolean shulkerOrBundle,
+            boolean containerHasContents,
+            boolean backpackJukebox) {
+        if (backpackJukebox) {
+            return true;
+        }
         if (isBag) {
             return filledBag;
         }
@@ -28,8 +42,21 @@ public final class TradeItemRules {
 
     public static String rejectReason(
             boolean isBag, boolean filledBag, boolean shulkerOrBundle, boolean containerHasContents) {
-        if (!rejectOffer(isBag, filledBag, shulkerOrBundle, containerHasContents)) {
+        return rejectReason(isBag, filledBag, shulkerOrBundle, containerHasContents, false);
+    }
+
+    public static String rejectReason(
+            boolean isBag,
+            boolean filledBag,
+            boolean shulkerOrBundle,
+            boolean containerHasContents,
+            boolean backpackJukebox) {
+        if (!rejectOffer(
+                isBag, filledBag, shulkerOrBundle, containerHasContents, backpackJukebox)) {
             return null;
+        }
+        if (backpackJukebox) {
+            return "背負いジュークボックスは取引できません";
         }
         if (isBag && filledBag) {
             return "内容入りバッグは取引できません（空なら可）";

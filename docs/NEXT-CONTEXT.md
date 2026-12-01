@@ -1,7 +1,7 @@
-# NEXT-CONTEXT — いまの状態・やらないこと（2026-11-02）
+# NEXT-CONTEXT — いまの状態・やらないこと（2026-12-01）
 
-更新: 2026-11-02  
-対象: B-120 Hunter P1 まで実装・検証済み。B-121 Hunter P2 は計画確定（未着手）。  
+更新: 2026-12-01  
+対象: B-130 P0〜P5・B-131 Jukebox Music＋Cloudflare 移行・B-132 全 156 件バグ一括修正すべて CLOSED（自動検証・独立パトロール・検証 `26.2` 反映＆ライブ 2 連続 PASS 完了）。人間の実クライアント目視確認および本番 `26.2 - コピー` 配備（B-092）は未実施。  
 役割: コンテキスト圧縮後の引き継ぎ。**このファイルだけ読めば、今の状態と「触らないこと」が分かる**。設計の詳細は各計画書へ。
 
 ---
@@ -42,7 +42,9 @@
 - **B-098 は主要目的 CLOSED。** 3.2MB→465KBの自動圧縮、`[画像]`行の即時表示、サムネ/プレビュー、Discord投稿を実クライアントで確認。1.5MB/2秒の厳密計測と東京HTTPSは任意。
 - **B-099 は CLOSED（取得フォールバック）。** 死んだローカルGatewayから公開URLへの upload / サムネ / プレビューのフォールバックを実クライアントで確認。1.5MBの厳密計測と東京HTTPSは任意。
 - **B-109c は CLOSED。** エンチャント付きのボート/トロッコ、チェスト付きの中身、サンゴ、落下砂、エンチャント土＋クワ、クラフトの合算（255超え・呪い）、食べ物/ポーションの常時エンチャントを実クライアントで確認済み（2026-10-29）。
-- **B-109 / B-109b / B-109c はすべて CLOSED。B-110 / B-111 / B-111b / B-110b / B-110c-1 / B-110c-2 / B-110d-1 / B-110d-2 / B-122 / B-123 / B-124 も実装・検証済み（2026-11-02）。** 次は **B-130 P2**（マルチコア生成・バッチ配置）。**B-092 本番配備はユーザーの明示 OK 待ち。**
+- **B-132 全 156 件バグ一括修正は CLOSED（2026-12-01）。** モノレポ全 16 スイープ監査 156 件（P0:17 / P1:90 / P2:49）を Wave 1〜4F で修正完了。Kimi K3.1 Pro 単独パトロール Round 1〜6 全 30 指摘解消で **GO（OK 156/156 / REOPEN 0 / MISSING 0 / P0=0 / P1=0 / P2=0）**。全 43 モジュール公式 Gradle 一括テスト **390 スイート / 1,747 テスト PASS（失敗 0・エラー 0）**、Wave 4F PS1 検証 **83/83 PASS**。新 canonical `deploymentId`（`0020c8849044bc14496c1bb38a824985515e89f3acccb5d4f0b58ae3fb346d6d`）・`controlEpoch=2` で検証 `26.2` へ全 29 Fugu JAR をステージングし、主要 5 シナリオ（`jukebox-music` / `raidmap-p5-content` / `media-gateway-config` / `casino-limits` / `tax`）各 **2 回連続＝計 10 回全 PASS（`fuguOrVia=0`）**。詳細は [B-132 検証台帳](audits/B-132-VERIFICATION.md) / [パトロール](audits/B-132-PATROL.md) / [マスター台帳](audits/2026-11-30-FULL-BUG-AUDIT.md)。
+- **B-131 Jukebox Music＋Cloudflare Tunnel は CLOSED（2026-11-30、B-132 ステージングで再検証済み）。** 詳細は [B-131](batches/B-131-JUKEBOX-MUSIC.md) / [検証台帳](audits/B-131-VERIFICATION.md) / [Cloudflare 運用](ops/MEDIA-GATEWAY-CLOUDFLARE.md)。
+- **B-109 / B-109b / B-109c はすべて CLOSED。B-110 / B-111 / B-111b / B-110b / B-110c-1 / B-110c-2 / B-110d-1 / B-110d-2 / B-122 / B-123 / B-124 も実装・検証済み（2026-11-02）。** **B-130 P0〜P5 はすべて CLOSED（2026-11-30、B-132 ステージングで再検証済み）。** 次は **人間の実クライアントによる B-130 P2〜P5 / B-131 / B-132 の目視・聴取確認**（未実施）。**B-092 本番配備はユーザーの明示 OK 待ち。**
 - **B-130 P1 は CLOSED（2026-11-07）。** 3×4の12モジュール、入口→出口、ドア、出口マーカー、戦利品チェスト2個を実装。`raidmap-p1-layout` 2回連続PASS（seed=12345、modules=12、chests=2）。スクショ `20261107-132920-raidmap-p1-layout-shots/`。検証サーバーはP1入りで再起動（PID 14136）。詳細は [B-130](batches/B-130-MODULAR-RAID.md)。
 - **B-121c は実装・検証済み（2026-11-07、GUI目視待ち）。** 狩人の証、Lv5強化、進化6種、`/skillforge` GUIを追加。`hunter-p2-forge` 2回連続PASS（証12→Lv5→連弩→連射100.0→54.4）。検証サーバーは新jarで再起動（PID 18856）。詳細は [B-121](batches/B-121-HUNTER-P2.md)。
 - **B-130 P0 は CLOSED（2026-11-07）。** `fugu-raid`、ボイドワールド `fugu_raid`、16×16×4の仮モジュール2つ、日照センサーでジャンプ上／しゃがみ下を実装。`raidmap-p0-spike` 2回連続PASS、スクショ `20261107-130250-raidmap-p0-spike-shots/`。検証サーバーはFuguRaid入りで再起動（PID 18856）。詳細は [B-130](batches/B-130-MODULAR-RAID.md)。
@@ -56,20 +58,22 @@
 
 ## 2. いまの状態
 
-最終確認時点（2026-11-02）。PID は再起動で変わるので、作業前に `Get-Process` で確認する。
+最終確認時点（2026-12-01）。PID は再起動で変わるので、作業前に `Get-Process` で確認する。
 
 | 項目 | 状態 |
 |------|------|
-| 検証サーバー | PID 14136 / `127.0.0.1:1123` / 起動中（2026-11-07 B-130 P1 / B-121c 最終jar） |
-| FuguCombat | `0.1.0-COMBAT` / Hunter P1 + B-121a/b/c / 検証済み・GUI目視待ち |
-| FuguRaid | `0.1.0-RAID` / B-130 P1 3×4レイアウト / 検証2回PASS |
-| FuguRpg | `0.1.0-S8` / B-110 Hunt参加者ゲート・支援スコア / 検証済み |
-| FuguServerShop | `0.1.0-SHOP` / B-110d-1 検索・数量・価格内訳 / 検証2回PASS |
-| FuguSignShop | `0.1.0-S6F` / B-110d-2 公開一覧・売り切れ通知 / 検証2回PASS |
-| FuguVillagerBridge | `0.1.0-VILLAGER` / B-110b capture後付与 / 検証2回PASS |
-| FuguCore | B-111のPhase A/PricOracle修正とB-110bの `SettlementGuard` をPaper jarへ反映済み |
-| MediaGateway | PID 2636 / `127.0.0.1:8787` / **production + secret file**（2026-10-25 B-108） |
-| 公開 URL | `http://practically-terrier.tun.ply.gg:58136` → `127.0.0.1:8787` |
+| 検証サーバー (`26.2`) | 停止中（2026-12-01 B-132 全 29 Fugu JAR ステージング済み・ライブ 10 回連続 PASS 後に正常停止、`server.properties`/`ops.json` 完全復元済み、`deploymentId=0020c88490...`、`controlEpoch=2`） |
+| FuguCore | `0.1.0-S3` / B-132 全修正反映済み / SHA-256 `9c2b3399...` / canonical `deploymentId=0020c8849044bc14496c1bb38a824985515e89f3acccb5d4f0b58ae3fb346d6d` / preflight PASS |
+| FuguCombat | `0.1.0-COMBAT` / Hunter P1 + B-121a/b/c + B-132 修正反映（SHA-256 `a90edf66...`） / 検証済み・GUI目視待ち |
+| FuguJukebox | `0.1.0-JUKEBOX` / B-131 全 17 要件 + B-132 修正反映（SHA-256 `97f95ae6...`） / ライブ 2 連続 10/10 PASS（実クライアント目視・聴取未実施） |
+| FuguRaid | `0.1.0-RAID` / B-130 P0〜P5 + B-132 修正反映（SHA-256 `17dc2f3b...`） / ライブ 2 連続 10/10 PASS（目視未実施） |
+| FuguRpg | `0.1.0-S8` / B-110 + B-132 永続回復ストア反映（SHA-256 `1eb43f88...`） / 単体 PASS |
+| FuguServerShop | `0.1.0-SHOP` / B-110d-1 + B-132 反映（SHA-256 `b5dff0c0...`） / `raidmap-p5-content` 内 `/shop sell` 2 連続 PASS |
+| FuguSignShop | `0.1.0-S6F` / B-110d-2 + B-132 全額 escrow & BUY `WorldSaveEvent` バリア反映（SHA-256 `f76a07da...`） / `tax` 2 連続 PASS |
+| FuguTrade / Auction / Gacha / Jobs | B-132 永続回復・WAL・原子税遷移反映済み / `tax`・`casino-limits` 各 2 連続 PASS |
+| FuguVillagerBridge | `0.1.0-VILLAGER` / B-110b + B-132 反映（SHA-256 `2372affe...`） / 単体 PASS |
+| MediaGateway | PID 9028 / `127.0.0.1:8787` / **production + secret file + `--jukebox-root` + 新 `deploymentId`**（SHA-256 `d099d368...`、`/health` ローカル・`https://media.knt5.com/health` とも HTTP 200） |
+| 公開 URL（検証 `26.2`） | `https://media.knt5.com`（Cloudflare Tunnel `fugu-media` → `127.0.0.1:8787`、日本エッジ `KIX`、1 MiB Range 10,039 KB/s・`/health` 60〜71ms、管理系 `/v1/inspect` 404 遮断。ゲーム用 `playit` `atoms-buy.tun.ply.gg` は維持。旧 playit 媒体トンネル未削除） |
 | `/health` | ローカル 18〜30ms / 公開（Asia）約0.5〜0.7秒 |
 | インストール済み Companion | `FuguCompanion-0.1.6-S9.jar`（取得フォールバック、SHA256 `BDBB5E44ED2587B5627A22F15BA341FCC77C92CB1E83C38086F71BFDA948CEA1`）。旧 0.1.5 は `mods-backup` |
 | Gateway | 新jarに更新済み（PID 9392、開発モード）。旧jarは `FuguMediaGateway-0.1.0-S9-before-b098.jar` |
@@ -95,7 +99,7 @@
 
 - B-111: Phase A evidence は実DBのclaim結果から生成（CLAIMED/FULFILLED、QUARANTINED/AVAILABLE）。TTL smoke はTTL 8秒待ちで2回連続PASS。`resetToTable("--all")` は全カタログに修正。`FuguCore` のPaper jarはB-110bのstageで反映済み。
 - B-111: B-111b（test-harness統合テスト、`deploymentId` canonical BOM hash）は2026-11-02にCLOSED。`deploymentId` はサーバーBOMの64桁hex。詳細は [B-111b](batches/B-111b-CANONICAL-BOM.md)。
-- B-111b: `distribution/manifests/platform-s0-s3.json` は現行FuguCore hashに固定済み（`ba1ed6aa...`）。FuguCore.jarが変わったらmanifestを再生成する。controller/configのcanonical ID切替はB-092で行う。
+- B-111b / B-132: `distribution/manifests/platform-s0-s3.json` は 2026-12-01 の新 `FuguCore.jar`（`9c2b3399...`）と新 canonical `deploymentId`（`0020c8849044bc14496c1bb38a824985515e89f3acccb5d4f0b58ae3fb346d6d`）へ更新済み。検証 `26.2` の controller/config/start-gateway/start-worker へ切替済み（`controlEpoch=2`）。本番 `26.2 - コピー` への切替は B-092（ユーザー明示 OK 待ち）。
 - B-110b: capture失敗のライブ注入は未実施。`SettlementGuard` の単体テストとコード経路で確認。reserve後・capture前にサーバーが落ちると、メモリ上の予約アイテムは失われる（永続ジャーナルはB-110c以降）。
 - B-110b: `tax.mjs` はプラグインenable行が出るまで最大30秒待つよう修正。従来は起動直後に判定して落ちることがあった。
 - B-110c: 名前・価格・在庫は仮。`traders.yml` で変更できる。検証サーバーでは8人ともBetterModelの仮モデルを適用済み。

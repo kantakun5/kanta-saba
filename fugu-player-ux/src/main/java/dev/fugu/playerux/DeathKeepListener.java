@@ -10,7 +10,9 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
+import org.bukkit.event.world.WorldSaveEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -19,6 +21,7 @@ public final class DeathKeepListener implements Listener {
     private final DeathLocationStore deaths;
     private final DeathEscrowStore escrowStore;
     private final DeathKeepGui gui;
+    private final DeathKeepService keepService;
     private final boolean enabled;
 
     public DeathKeepListener(
@@ -26,10 +29,20 @@ public final class DeathKeepListener implements Listener {
             DeathLocationStore deaths,
             DeathEscrowStore escrowStore,
             DeathKeepGui gui) {
+        this(plugin, deaths, escrowStore, gui, null);
+    }
+
+    public DeathKeepListener(
+            JavaPlugin plugin,
+            DeathLocationStore deaths,
+            DeathEscrowStore escrowStore,
+            DeathKeepGui gui,
+            DeathKeepService keepService) {
         this.plugin = plugin;
         this.deaths = deaths;
         this.escrowStore = escrowStore;
         this.gui = gui;
+        this.keepService = keepService;
         this.enabled = plugin.getConfig().getBoolean("deathkeep-enabled", true);
     }
 
@@ -51,11 +64,20 @@ public final class DeathKeepListener implements Listener {
             }
             captured.add(stack.clone());
         }
-        event.getDrops().removeIf(stack -> !DeathKeepPricing.isEmpty(stack) && !hasVanishing(stack));
         if (captured.isEmpty()) {
             return;
         }
+        // Persist escrow synchronously BEFORE removing drops; if save fails, keep vanilla drops.
         DeathEscrow escrow = escrowStore.create(player, loc, captured);
+        if (escrow == null) {
+            plugin.getLogger()
+                    .warning(
+                            "deathkeep escrow persist failed for "
+                                    + player.getUniqueId()
+                                    + " — leaving vanilla drops intact");
+            return;
+        }
+        event.getDrops().removeIf(stack -> !DeathKeepPricing.isEmpty(stack) && !hasVanishing(stack));
         BagSoftDep.lockEscrow(captured);
         player.sendMessage(Component.text(
                 "アイテム "
@@ -70,6 +92,14 @@ public final class DeathKeepListener implements Listener {
     }
 
     @EventHandler
+    public void onJoin(PlayerJoinEvent event) {
+        if (!enabled || keepService == null) {
+            return;
+        }
+        keepService.resumePendingDeliveries(event.getPlayer());
+    }
+
+    @EventHandler
     public void onRespawn(PlayerRespawnEvent event) {
         Player player = event.getPlayer();
         deaths.last(player.getUniqueId())
@@ -79,6 +109,9 @@ public final class DeathKeepListener implements Listener {
                                         e.displayName(), e.x(), e.y(), e.z())));
         if (!enabled) {
             return;
+        }
+        if (keepService != null) {
+            keepService.resumePendingDeliveries(player);
         }
         escrowStore.openFor(player.getUniqueId()).ifPresent(escrow -> {
             PluginTasks.runLater(
@@ -91,6 +124,14 @@ public final class DeathKeepListener implements Listener {
                     },
                     20L);
         });
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onWorldSave(WorldSaveEvent event) {
+        if (!enabled || keepService == null || event == null || event.getWorld() == null) {
+            return;
+        }
+        keepService.onWorldSaved(event.getWorld().getName());
     }
 
     static boolean hasVanishing(ItemStack stack) {

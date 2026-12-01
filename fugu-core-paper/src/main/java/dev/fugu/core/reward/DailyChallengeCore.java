@@ -230,10 +230,10 @@ public final class DailyChallengeCore {
         ProgressRow current =
                 loadProgressLocked(periodId, playerId, slot)
                         .orElse(ProgressRow.empty(periodId, playerId, slot));
-        if (current.completedAtUtc() != null) {
+        if (current.completedAtUtc() != null || delta <= 0) {
             return current;
         }
-        int next = Math.min(targetN, current.progress() + delta);
+        int next = (int) Math.min((long) targetN, Math.max(0L, (long) current.progress() + (long) delta));
         String completed = next >= targetN ? nowUtc.toString() : null;
         upsertProgressLocked(periodId, playerId, slot, next, completed);
         return new ProgressRow(periodId, playerId, slot, next, completed);

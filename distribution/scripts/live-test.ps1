@@ -32,6 +32,8 @@ $script:MarkerPath = $null
 $script:PaperPid = 0
 $script:PaperProc = $null
 $script:PaperCreated = ""
+$script:PaperWorkingDir = ""
+$script:PaperJarPath = ""
 $script:RconPassword = ""
 $script:RconPort = 25575
 $script:ServerPort = 1123
@@ -39,6 +41,7 @@ $script:PropsFile = $null
 $script:PropsBackup = $null
 $script:OpsFile = $null
 $script:OpsBackup = $null
+$script:OriginalOpsExists = $false
 $script:ExpectedPropsHash = ""
 $script:ExpectedOpsHash = ""
 $script:LockPath = $null
@@ -70,26 +73,61 @@ function Write-Utf8([string]$Path, [string]$Text) {
   [System.IO.File]::WriteAllBytes($Path, $enc.GetBytes($Text))
 }
 
+$script:CopyWord = ([char]0x30B3).ToString() + [char]0x30D4 + [char]0x30FC
+$script:CopyUtf8Bytes = [byte[]](0xE3, 0x82, 0xB3, 0xE3, 0x83, 0x94, 0xE3, 0x83, 0xBC)
+
+function Test-HasProductionMarker([string]$Text) {
+  if ([string]::IsNullOrEmpty($Text)) { return $false }
+  if ($Text.Contains($script:CopyWord)) { return $true }
+  if ($Text -match '(^|[\\/"''\s])26\.2\s*-\s*') { return $true }
+  $bytes = [System.Text.Encoding]::UTF8.GetBytes($Text)
+  for ($i = 0; $i -le $bytes.Length - $script:CopyUtf8Bytes.Length; $i++) {
+    $match = $true
+    for ($j = 0; $j -lt $script:CopyUtf8Bytes.Length; $j++) {
+      if ($bytes[$i + $j] -ne $script:CopyUtf8Bytes[$j]) { $match = $false; break }
+    }
+    if ($match) { return $true }
+  }
+  return $false
+}
+
 function Assert-NotProduction([string]$PathText) {
+  if (Test-HasProductionMarker $PathText) {
+    throw "REFUSAL: production path refused: $PathText"
+  }
   $full = [System.IO.Path]::GetFullPath($PathText)
   $pieces = @($PathText, $full) + @($full -split "[\\/]")
   foreach ($piece in $pieces) {
     if ([string]::IsNullOrEmpty($piece)) { continue }
-    if ($piece -like "*コピー*") {
+    if ((Test-HasProductionMarker $piece) -or $piece.StartsWith("26.2 - ")) {
       throw "REFUSAL: production path refused: $PathText"
     }
-    if ($piece.StartsWith("26.2 - ")) {
-      throw "REFUSAL: production path refused: $PathText"
+  }
+  if (Test-Path -LiteralPath $full) {
+    try {
+      $item = Get-Item -LiteralPath $full -Force -ErrorAction SilentlyContinue
+      if ($item -and $item.Target) {
+        foreach ($t in @($item.Target)) {
+          if (Test-HasProductionMarker ([string]$t)) {
+            throw "REFUSAL: production link target refused: $PathText -> $t"
+          }
+        }
+      }
+    } catch {
+      if ($_.Exception.Message -like "REFUSAL:*") { throw }
     }
   }
 }
 
-function Get-ServerProp([string]$Text, [string]$Key) {
+function Get-ServerProp([string]$Text, [string]$Key, [string]$Default = $null) {
+  $re = '^\s*' + [regex]::Escape($Key) + '\s*=\s*(.*)$'
   foreach ($line in ($Text -split "`r`n|`n|`r")) {
-    if ($line.StartsWith($Key + "=")) {
-      return $line.Substring($Key.Length + 1).Trim()
+    if ($line -match '^\s*#') { continue }
+    if ($line -match $re) {
+      return $Matches[1].Trim()
     }
   }
+  if ($null -ne $Default) { return $Default }
   throw "server.properties missing $Key"
 }
 
@@ -97,21 +135,28 @@ function Set-ServerProps([string]$Text, [hashtable]$Updates) {
   $nl = "`n"
   if ($Text.Contains("`r`n")) { $nl = "`r`n" }
   $lines = @($Text -split "`r`n|`n|`r", -1)
+  $hadTrailingNewline = ($lines.Length -gt 1 -and $lines[$lines.Length - 1] -eq "")
+  $out = New-Object System.Collections.Generic.List[string]
+  $limit = if ($hadTrailingNewline) { $lines.Length - 1 } else { $lines.Length }
+  for ($i = 0; $i -lt $limit; $i++) { [void]$out.Add($lines[$i]) }
   $found = @{}
-  for ($i = 0; $i -lt $lines.Length; $i++) {
+  for ($i = 0; $i -lt $out.Count; $i++) {
+    if ($out[$i] -match '^\s*#') { continue }
     foreach ($key in @($Updates.Keys)) {
-      if ($lines[$i].StartsWith($key + "=")) {
-        $lines[$i] = $key + "=" + $Updates[$key]
+      $re = '^\s*' + [regex]::Escape($key) + '\s*='
+      if ($out[$i] -match $re) {
+        $out[$i] = $key + "=" + $Updates[$key]
         $found[$key] = $true
       }
     }
   }
-  foreach ($key in @($Updates.Keys)) {
+  foreach ($key in @($Updates.Keys | Sort-Object)) {
     if (-not $found.ContainsKey($key)) {
-      throw "server.properties missing $key"
+      [void]$out.Add($key + "=" + $Updates[$key])
     }
   }
-  return ([string]::Join($nl, $lines))
+  if ($hadTrailingNewline) { [void]$out.Add("") }
+  return ([string]::Join($nl, $out.ToArray()))
 }
 
 function Test-LockHeld([string]$Path) {
@@ -157,13 +202,33 @@ function Get-ProcessCreated([int]$ProcessId) {
   return $cim.CreationDate.ToUniversalTime().ToString("o")
 }
 
-function Test-OurPaperAlive([int]$ProcessId, [string]$ExpectedCreated) {
+function Get-PaperJarFromCommandLine([string]$CmdLine) {
+  if ([string]::IsNullOrEmpty($CmdLine)) { return "" }
+  if ($CmdLine -match '(?i)-jar\s+"([^"]*paper\.jar)"') { return $Matches[1] }
+  if ($CmdLine -match '(?i)-jar\s+(\S*paper\.jar)') { return $Matches[1] }
+  return ""
+}
+
+function Test-PaperProcessMatchesTarget([string]$CmdLine, [string]$ExpectedTarget) {
+  if ([string]::IsNullOrEmpty($CmdLine) -or [string]::IsNullOrEmpty($ExpectedTarget)) { return $false }
+  if ((Test-HasProductionMarker $CmdLine) -or (Test-HasProductionMarker $ExpectedTarget)) { return $false }
+  if ($CmdLine -notmatch '(?i)paper\.jar') { return $false }
+  $jarArg = Get-PaperJarFromCommandLine $CmdLine
+  if ([string]::IsNullOrWhiteSpace($jarArg)) { return $false }
+  if (Test-HasProductionMarker $jarArg) { return $false }
+  if (-not [System.IO.Path]::IsPathRooted($jarArg)) { return $false }
+  $expectedJar = [System.IO.Path]::GetFullPath((Join-Path $ExpectedTarget "paper.jar"))
+  $actualJar = [System.IO.Path]::GetFullPath($jarArg)
+  return $actualJar.Equals($expectedJar, [System.StringComparison]::OrdinalIgnoreCase)
+}
+
+function Test-OurPaperAlive([int]$ProcessId, [string]$ExpectedCreated, [string]$ExpectedTarget = "") {
   if ($ProcessId -le 0) { return $false }
   $cim = Get-CimInstance Win32_Process -Filter "ProcessId=$ProcessId" -ErrorAction SilentlyContinue
   if (-not $cim) { return $false }
   $cmd = [string]$cim.CommandLine
-  if ($cmd -notmatch "paper\.jar") { return $false }
-  if ($cmd -match "コピー") { return $false }
+  if (-not $ExpectedTarget) { $ExpectedTarget = $script:TargetFull }
+  if (-not (Test-PaperProcessMatchesTarget $cmd $ExpectedTarget)) { return $false }
   if ($ExpectedCreated) {
     $created = ""
     if ($cim.CreationDate) { $created = $cim.CreationDate.ToUniversalTime().ToString("o") }
@@ -272,12 +337,15 @@ function Write-LiveMarker {
 {
   "version": 1,
   "target": $(Json-String $script:TargetFull),
+  "originalOpsExists": $(if ($script:OriginalOpsExists) { "true" } else { "false" }),
   "propertiesBackup": $(Json-String $script:PropsBackup),
   "opsBackup": $(Json-String $script:OpsBackup),
   "propertiesSha256": $(Json-String $script:ExpectedPropsHash),
   "opsSha256": $(Json-String $script:ExpectedOpsHash),
   "paperPid": $($script:PaperPid),
   "paperCreated": $(Json-String $script:PaperCreated),
+  "paperWorkingDir": $(Json-String $script:PaperWorkingDir),
+  "paperJarPath": $(Json-String $script:PaperJarPath),
   "rconHost": "127.0.0.1",
   "rconPort": $($script:RconPort),
   "rconPassword": $(Json-String $script:RconPassword),
@@ -290,7 +358,7 @@ function Write-LiveMarker {
   Write-Utf8 $script:MarkerPath $json
 }
 
-function Stop-MarkedPaper($Proc, [string]$Password, [int]$RconPort, [string]$ExpectedCreated) {
+function Stop-MarkedPaper($Proc, [string]$Password, [int]$RconPort, [string]$ExpectedCreated, [string]$ExpectedTarget = "") {
   $procObj = $null
   if ($Proc -is [System.Diagnostics.Process]) {
     $procObj = $Proc
@@ -304,19 +372,30 @@ function Stop-MarkedPaper($Proc, [string]$Password, [int]$RconPort, [string]$Exp
   $cim = Get-CimInstance Win32_Process -Filter "ProcessId=$($procObj.Id)" -ErrorAction SilentlyContinue
   $cmd = ""
   if ($cim) { $cmd = [string]$cim.CommandLine }
-  if ($cmd -notmatch "paper\.jar") {
+  if (Test-HasProductionMarker $cmd) {
+    throw "REFUSAL: pid $($procObj.Id) looks like production; will not kill"
+  }
+  if ($cmd -notmatch "(?i)paper\.jar") {
     Write-Host "pid $($procObj.Id) is not paper.jar; not killing"
     return
   }
-  if ($cmd -match "コピー") {
-    throw "REFUSAL: pid $($procObj.Id) looks like production; will not kill"
+  if (-not $ExpectedTarget) { $ExpectedTarget = $script:TargetFull }
+  $jarArg = Get-PaperJarFromCommandLine $cmd
+  if ($jarArg -and (Test-HasProductionMarker $jarArg)) {
+    throw "REFUSAL: pid $($procObj.Id) jar path looks like production; will not kill"
   }
-  if ($ExpectedCreated -and $cim.CreationDate) {
-    $created = $cim.CreationDate.ToUniversalTime().ToString("o")
-    if ($created -ne $ExpectedCreated) {
-      Write-Host "pid $($procObj.Id) creation does not match this live-test; not killing"
-      return
-    }
+  if (-not (Test-PaperProcessMatchesTarget $cmd $ExpectedTarget)) {
+    Write-Host "pid $($procObj.Id) does not match rooted paper.jar for $ExpectedTarget; not killing"
+    return
+  }
+  if (-not $ExpectedCreated -or -not $cim.CreationDate) {
+    Write-Host "pid $($procObj.Id) lacks creation timestamp; not killing"
+    return
+  }
+  $created = $cim.CreationDate.ToUniversalTime().ToString("o")
+  if ($created -ne $ExpectedCreated) {
+    Write-Host "pid $($procObj.Id) creation does not match this live-test; not killing"
+    return
   }
 
   foreach ($bot in @("fugubot1", "fugubot2")) {
@@ -355,11 +434,38 @@ function Restore-FromMarker([string]$MarkerFile) {
   $password = [string]$marker.rconPassword
   $rconPort = [int]$marker.rconPort
   $serverPort = [int]$marker.serverPort
+  $expectedMarkerJar = [System.IO.Path]::GetFullPath((Join-Path $script:TargetFull "paper.jar"))
+  if ($marker.PSObject.Properties["paperWorkingDir"] -and $marker.paperWorkingDir) {
+    Assert-NotProduction ([string]$marker.paperWorkingDir)
+    $mWd = [System.IO.Path]::GetFullPath([string]$marker.paperWorkingDir)
+    if (-not $mWd.Equals($script:TargetFull, [System.StringComparison]::OrdinalIgnoreCase)) {
+      throw "REFUSAL: marker paperWorkingDir ($mWd) does not match -Target ($($script:TargetFull)); refusing restore"
+    }
+  }
+  if ($marker.PSObject.Properties["paperJarPath"] -and $marker.paperJarPath) {
+    $mJarRaw = [string]$marker.paperJarPath
+    Assert-NotProduction $mJarRaw
+    if (-not [System.IO.Path]::IsPathRooted($mJarRaw)) {
+      throw "REFUSAL: marker paperJarPath is relative ($mJarRaw); refusing restore"
+    }
+    $mJar = [System.IO.Path]::GetFullPath($mJarRaw)
+    if (-not $mJar.Equals($expectedMarkerJar, [System.StringComparison]::OrdinalIgnoreCase)) {
+      throw "REFUSAL: marker paperJarPath ($mJar) does not match $expectedMarkerJar; refusing restore"
+    }
+  }
+
   $paperPid = [int]$marker.paperPid
   if ($paperPid -gt 0) {
-    Stop-MarkedPaper -Proc $paperPid -Password $password -RconPort $rconPort -ExpectedCreated ([string]$marker.paperCreated)
+    Stop-MarkedPaper -Proc $paperPid -Password $password -RconPort $rconPort -ExpectedCreated ([string]$marker.paperCreated) -ExpectedTarget $script:TargetFull
+    $cimAfter = Get-CimInstance Win32_Process -Filter "ProcessId=$paperPid" -ErrorAction SilentlyContinue
+    if ($cimAfter -and ([string]$cimAfter.CommandLine -match '(?i)paper\.jar')) {
+      if (-not (Test-PaperProcessMatchesTarget ([string]$cimAfter.CommandLine) $script:TargetFull)) {
+        throw "REFUSAL: pid $paperPid is still running with unverified/mismatched paper.jar command line; refusing restore"
+      }
+      throw "previous Paper pid $paperPid is still running; not restoring files"
+    }
   }
-  if (Test-OurPaperAlive $paperPid ([string]$marker.paperCreated)) {
+  if (Test-OurPaperAlive $paperPid ([string]$marker.paperCreated) $script:TargetFull) {
     throw "previous Paper pid $paperPid is still running; not restoring files"
   }
 
@@ -369,9 +475,25 @@ function Restore-FromMarker([string]$MarkerFile) {
     throw "previous live-test backup is missing: $($marker.propertiesBackup)"
   }
   Copy-Item -LiteralPath $marker.propertiesBackup -Destination $props -Force
-  if ($marker.opsBackup -and (Test-Path -LiteralPath $marker.opsBackup)) {
-    Copy-Item -LiteralPath $marker.opsBackup -Destination $ops -Force
+
+  $origOpsExists = $false
+  if ($null -ne $marker.PSObject.Properties["originalOpsExists"]) {
+    $origOpsExists = [bool]$marker.originalOpsExists
+  } elseif ($marker.opsBackup -and $marker.opsSha256) {
+    $origOpsExists = $true
   }
+
+  if ($origOpsExists) {
+    if (-not $marker.opsBackup -or -not (Test-Path -LiteralPath $marker.opsBackup)) {
+      throw "previous live-test ops.json backup is missing: $($marker.opsBackup)"
+    }
+    Copy-Item -LiteralPath $marker.opsBackup -Destination $ops -Force
+  } else {
+    if (Test-Path -LiteralPath $ops) {
+      Remove-Item -LiteralPath $ops -Force
+    }
+  }
+
   $jars = @()
   if ($marker.viaJars) { $jars = @($marker.viaJars) }
   foreach ($jar in $jars) {
@@ -381,12 +503,23 @@ function Restore-FromMarker([string]$MarkerFile) {
   }
 
   $propsHash = Get-Sha256 $props
-  $opsHash = Get-Sha256 $ops
   if ($propsHash -ne [string]$marker.propertiesSha256) {
     throw "previous restore did not return server.properties to $([string]$marker.propertiesSha256) (now $propsHash)"
   }
-  if ($marker.opsSha256 -and $opsHash -ne [string]$marker.opsSha256) {
-    throw "previous restore did not return ops.json to $([string]$marker.opsSha256) (now $opsHash)"
+  $opsHash = ""
+  if ($origOpsExists) {
+    if (-not (Test-Path -LiteralPath $ops)) {
+      throw "previous restore failed: ops.json is missing after copy"
+    }
+    $opsHash = Get-Sha256 $ops
+    if ($marker.opsSha256 -and $opsHash -ne [string]$marker.opsSha256) {
+      throw "previous restore did not return ops.json to $([string]$marker.opsSha256) (now $opsHash)"
+    }
+  } else {
+    if (Test-Path -LiteralPath $ops) {
+      throw "previous restore did not remove newly created ops.json"
+    }
+    $opsHash = "(absent)"
   }
   if ($marker.configBackups) {
     foreach ($item in @($marker.configBackups)) {
@@ -449,7 +582,20 @@ function Assert-NotExposed([int]$Port) {
   }
   $tailscale = Join-Path $env:ProgramFiles "Tailscale\tailscale.exe"
   if (Test-Path -LiteralPath $tailscale) {
-    $serve = & $tailscale serve status 2>&1 | Out-String
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+      $serveRaw = & $tailscale serve status 2>&1
+      $tsCode = $LASTEXITCODE
+    } finally {
+      $ErrorActionPreference = $prevEap
+    }
+    $serve = (@($serveRaw) | ForEach-Object {
+      if ($_ -is [System.Management.Automation.ErrorRecord]) { $_.ToString() } else { "$_" }
+    }) -join "`n"
+    if ($tsCode -ne 0) {
+      throw "REFUSAL: Tailscale serve status failed (exit=$tsCode); cannot verify verify port $Port is unexposed: $serve"
+    }
     if ($serve -match $pattern) {
       throw "REFUSAL: Tailscale serve points at verify port $Port. Not switching offline-mode."
     }
@@ -580,7 +726,7 @@ function Backup-ScenarioConfigs {
   foreach ($swap in $swaps) {
     if (-not $swap) { continue }
     $rel = [string]$swap.target
-    if ($rel -match "\.\." -or $rel -match "コピー" -or [System.IO.Path]::IsPathRooted($rel)) {
+    if ($rel -match "\.\." -or (Test-HasProductionMarker $rel) -or [System.IO.Path]::IsPathRooted($rel)) {
       throw "REFUSAL: bad config swap target $rel"
     }
     $target = Join-Path $script:TargetFull $rel
@@ -629,9 +775,9 @@ function Invoke-Cleanup {
   try {
     try {
       if ($script:PaperProc) {
-        Stop-MarkedPaper -Proc $script:PaperProc -Password $script:RconPassword -RconPort $script:RconPort -ExpectedCreated $script:PaperCreated
+        Stop-MarkedPaper -Proc $script:PaperProc -Password $script:RconPassword -RconPort $script:RconPort -ExpectedCreated $script:PaperCreated -ExpectedTarget $script:TargetFull
       } elseif ($script:PaperPid -gt 0) {
-        Stop-MarkedPaper -Proc $script:PaperPid -Password $script:RconPassword -RconPort $script:RconPort -ExpectedCreated $script:PaperCreated
+        Stop-MarkedPaper -Proc $script:PaperPid -Password $script:RconPassword -RconPort $script:RconPort -ExpectedCreated $script:PaperCreated -ExpectedTarget $script:TargetFull
       }
     } catch {
       Write-Host "stop: $($_.Exception.Message)"
@@ -640,7 +786,7 @@ function Invoke-Cleanup {
     if ($script:PaperProc) {
       try { $script:PaperProc.Refresh() } catch { }
       if (-not $script:PaperProc.HasExited) { $stillRunning = $true }
-    } elseif (Test-OurPaperAlive $script:PaperPid $script:PaperCreated) {
+    } elseif (Test-OurPaperAlive $script:PaperPid $script:PaperCreated $script:TargetFull) {
       $stillRunning = $true
     }
     if ($stillRunning) {
@@ -650,17 +796,28 @@ function Invoke-Cleanup {
     if ($script:PropsBackup -and $script:PropsFile) {
       Copy-Item -LiteralPath $script:PropsBackup -Destination $script:PropsFile -Force
     }
-    if ($script:OpsBackup -and $script:OpsFile -and (Test-Path -LiteralPath $script:OpsBackup)) {
-      Copy-Item -LiteralPath $script:OpsBackup -Destination $script:OpsFile -Force
+    if ($script:OriginalOpsExists) {
+      if ($script:OpsBackup -and $script:OpsFile -and (Test-Path -LiteralPath $script:OpsBackup)) {
+        Copy-Item -LiteralPath $script:OpsBackup -Destination $script:OpsFile -Force
+      }
+    } else {
+      if ($script:OpsFile -and (Test-Path -LiteralPath $script:OpsFile)) {
+        Remove-Item -LiteralPath $script:OpsFile -Force
+      }
     }
     $viaGone = Remove-ViaJars
     if ($script:PropsFile -and (Test-Path -LiteralPath $script:PropsFile)) {
       $propsAfter = Get-Sha256 $script:PropsFile
       $propsMatch = ($propsAfter -eq $script:ExpectedPropsHash)
     }
-    if ($script:OpsFile -and (Test-Path -LiteralPath $script:OpsFile)) {
-      $opsAfter = Get-Sha256 $script:OpsFile
-      $opsMatch = ($opsAfter -eq $script:ExpectedOpsHash)
+    if ($script:OriginalOpsExists) {
+      if ($script:OpsFile -and (Test-Path -LiteralPath $script:OpsFile)) {
+        $opsAfter = Get-Sha256 $script:OpsFile
+        $opsMatch = ($opsAfter -eq $script:ExpectedOpsHash)
+      }
+    } else {
+      $opsAfter = ""
+      $opsMatch = [bool]($script:OpsFile -and (-not (Test-Path -LiteralPath $script:OpsFile)))
     }
     Write-Host "properties sha256 before=$($script:ExpectedPropsHash) after=$propsAfter match=$propsMatch"
     Write-Host "ops sha256 before=$($script:ExpectedOpsHash) after=$opsAfter match=$opsMatch"
@@ -712,16 +869,28 @@ try {
     Restore-FromMarker $script:MarkerPath
   }
 
+  if (-not (Test-Path -LiteralPath $script:PropsFile)) {
+    throw "missing server.properties: $($script:PropsFile)"
+  }
   $propsText = Read-Utf8 $script:PropsFile
-  $script:ServerPort = [int](Get-ServerProp $propsText "server-port")
-  $levelName = Get-ServerProp $propsText "level-name"
+  $script:ServerPort = [int](Get-ServerProp $propsText "server-port" "25565")
+  $levelName = Get-ServerProp $propsText "level-name" "world"
+  if ([string]::IsNullOrWhiteSpace($levelName)) { $levelName = "world" }
   $script:LockPath = Join-Path $script:TargetFull (Join-Path $levelName "session.lock")
-  $listedRcon = Get-ServerProp $propsText "rcon.port"
-  if ($listedRcon) { $script:RconPort = [int]$listedRcon }
+  $listedRcon = Get-ServerProp $propsText "rcon.port" ""
+  if (-not [string]::IsNullOrWhiteSpace($listedRcon)) {
+    $parsedRcon = 0
+    if (-not [int]::TryParse($listedRcon.Trim(), [ref]$parsedRcon) -or $parsedRcon -lt 1 -or $parsedRcon -gt 65535) {
+      throw "invalid rcon.port in server.properties: '$listedRcon'"
+    }
+    $script:RconPort = $parsedRcon
+  } else {
+    $script:RconPort = 25575
+  }
 
   Assert-ServerStopped $script:LockPath $script:ServerPort
-  if (Test-PortListen 25575) {
-    throw "REFUSAL: port 25575 is already listening. Not stopping it."
+  if (Test-PortListen $script:RconPort) {
+    throw "REFUSAL: port $($script:RconPort) is already listening. Not stopping it."
   }
   Assert-NotExposed $script:ServerPort
 
@@ -771,7 +940,6 @@ try {
     $rng.Dispose()
   }
   $script:RconPassword = -join ($buf | ForEach-Object { $_.ToString("x2") })
-  $script:RconPort = 25575
 
   $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
   $evidenceDir = Join-Path $Root "distribution\spikes\evidence\live-test"
@@ -786,15 +954,24 @@ try {
 
   $propsText = Read-Utf8 $script:PropsFile
   $script:ExpectedPropsHash = Get-Sha256 $script:PropsFile
-  $script:ExpectedOpsHash = Get-Sha256 $script:OpsFile
+  $script:OriginalOpsExists = (Test-Path -LiteralPath $script:OpsFile)
+  $script:ExpectedOpsHash = ""
   $script:BackupDir = Join-Path $script:TargetFull ".fugu-live-test-backup"
   New-Item -ItemType Directory -Force -Path $script:BackupDir | Out-Null
   $script:PropsBackup = Join-Path $script:BackupDir "server.properties"
-  $script:OpsBackup = Join-Path $script:BackupDir "ops.json"
   Copy-Item -LiteralPath $script:PropsFile -Destination $script:PropsBackup -Force
-  Copy-Item -LiteralPath $script:OpsFile -Destination $script:OpsBackup -Force
   if ((Get-Sha256 $script:PropsBackup) -ne $script:ExpectedPropsHash) {
     throw "backup hash does not match server.properties"
+  }
+  if ($script:OriginalOpsExists) {
+    $script:ExpectedOpsHash = Get-Sha256 $script:OpsFile
+    $script:OpsBackup = Join-Path $script:BackupDir "ops.json"
+    Copy-Item -LiteralPath $script:OpsFile -Destination $script:OpsBackup -Force
+    if ((Get-Sha256 $script:OpsBackup) -ne $script:ExpectedOpsHash) {
+      throw "backup hash does not match ops.json"
+    }
+  } else {
+    $script:OpsBackup = ""
   }
   $script:SessionActive = $true
   Backup-ScenarioConfigs
@@ -809,7 +986,7 @@ try {
     "enforce-secure-profile" = "false"
     "enable-rcon" = "true"
     "rcon.password" = $script:RconPassword
-    "rcon.port" = "25575"
+    "rcon.port" = [string]$script:RconPort
   }
   Write-Utf8 $script:PropsFile $updated
   $check = Read-Utf8 $script:PropsFile
@@ -817,6 +994,7 @@ try {
   if ((Get-ServerProp $check "server-ip") -ne "127.0.0.1") { throw "server-ip was not bound to 127.0.0.1" }
   if ((Get-ServerProp $check "enforce-secure-profile") -ne "false") { throw "enforce-secure-profile was not set to false" }
   if ((Get-ServerProp $check "enable-rcon") -ne "true") { throw "enable-rcon was not set to true" }
+  if ((Get-ServerProp $check "rcon.port") -ne [string]$script:RconPort) { throw "rcon.port was not set to $($script:RconPort)" }
   Write-Host "TEMP properties bound to 127.0.0.1 offline-mode with rcon on port $($script:RconPort)"
 
   Enable-ScenarioConfigs
@@ -830,8 +1008,11 @@ try {
 
   $env:JAVA_HOME = $JavaHome
   $env:PATH = "$JavaHome\bin;$env:PATH"
+  $paperJarAbs = [System.IO.Path]::GetFullPath((Join-Path $script:TargetFull "paper.jar"))
+  $script:PaperWorkingDir = $script:TargetFull
+  $script:PaperJarPath = $paperJarAbs
   Write-Host "START paper pid pending"
-  $script:PaperProc = Start-Process -FilePath $JavaExe -ArgumentList '-Xms1G -Xmx2G -jar paper.jar --nogui' -WorkingDirectory $script:TargetFull -RedirectStandardOutput $paperOut -RedirectStandardError $paperErr -PassThru -WindowStyle Hidden
+  $script:PaperProc = Start-Process -FilePath $JavaExe -ArgumentList ("-Xms1G -Xmx2G -jar `"$paperJarAbs`" --nogui") -WorkingDirectory $script:TargetFull -RedirectStandardOutput $paperOut -RedirectStandardError $paperErr -PassThru -WindowStyle Hidden
   $script:PaperPid = [int]$script:PaperProc.Id
   $script:PaperCreated = Get-ProcessCreated $script:PaperPid
   Write-LiveMarker
@@ -895,8 +1076,15 @@ try {
   if ($KeepServer) {
     Write-Host "KEEP SERVER: not stopping Paper and not restoring server.properties, config.yml, or Via jars"
     $propsNow = Get-Sha256 $script:PropsFile
-    $opsNow = Get-Sha256 $script:OpsFile
-    Merge-HarnessResult -PropsMatch $false -OpsMatch ($opsNow -eq $script:ExpectedOpsHash) -ViaGone $false -PropsAfter $propsNow -OpsAfter $opsNow -ConfigMatch $false
+    $opsNow = ""
+    $opsKeepMatch = (-not $script:OriginalOpsExists -and -not (Test-Path -LiteralPath $script:OpsFile))
+    if (Test-Path -LiteralPath $script:OpsFile) {
+      $opsNow = Get-Sha256 $script:OpsFile
+      if ($script:OriginalOpsExists) {
+        $opsKeepMatch = ($opsNow -eq $script:ExpectedOpsHash)
+      }
+    }
+    Merge-HarnessResult -PropsMatch $false -OpsMatch $opsKeepMatch -ViaGone $false -PropsAfter $propsNow -OpsAfter $opsNow -ConfigMatch $false
   }
 } catch {
   $msg = $_.Exception.Message

@@ -21,7 +21,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.FireworkMeta;
 import org.bukkit.persistence.PersistentDataType;
-import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.plugin.Plugin;
 import org.bukkit.util.Vector;
 
 /** World-space slot dopamine: particles, notes, fireworks, item rain. */
@@ -235,7 +235,7 @@ public final class SlotFx {
                 new Particle.DustOptions(Color.fromRGB(255, 215, 80), 1.05f));
     }
 
-    static void win(JavaPlugin plugin, Player player, Location at, SlotMath.SpinResult result) {
+    static void win(Plugin plugin, Player player, Location at, SlotMath.SpinResult result) {
         long mult = result.profitMultiplier();
         int spec = SlotMath.coinSpectacle(result.reels()[0]);
         World world = at.getWorld();
@@ -276,7 +276,7 @@ public final class SlotFx {
         barrageFireworks(plugin, at, fireworkCount(spec), color(result.reels()[0]), spec);
     }
 
-    static void ticketBonus(JavaPlugin plugin, Player player, Location at, SlotMath.SpinResult result) {
+    static void ticketBonus(Plugin plugin, Player player, Location at, SlotMath.SpinResult result) {
         if (!result.hasTicketBonus()) {
             return;
         }
@@ -319,7 +319,7 @@ public final class SlotFx {
         }
     }
 
-    static NamespacedKey safeFireworkKey(JavaPlugin plugin) {
+    static NamespacedKey safeFireworkKey(Plugin plugin) {
         return new NamespacedKey(plugin, "slot_safe_fw");
     }
 
@@ -352,7 +352,7 @@ public final class SlotFx {
     }
 
     private static void barrageFireworks(
-            JavaPlugin plugin, Location at, int count, Color color, int spec) {
+            Plugin plugin, Location at, int count, Color color, int spec) {
         World world = at.getWorld();
         if (world == null || count < 1) {
             return;
@@ -395,7 +395,7 @@ public final class SlotFx {
     }
 
     private static void spawnSafeFirework(
-            JavaPlugin plugin, Location spawn, Color color, FireworkEffect.Type type, NamespacedKey key) {
+            Plugin plugin, Location spawn, Color color, FireworkEffect.Type type, NamespacedKey key) {
         World world = spawn.getWorld();
         if (world == null) {
             return;
@@ -423,7 +423,7 @@ public final class SlotFx {
         plugin.getServer().getScheduler().runTaskLater(plugin, firework::detonate, 1L);
     }
 
-    private static void rainGold(JavaPlugin plugin, Location at, int count) {
+    private static void rainGold(Plugin plugin, Location at, int count) {
         World world = at.getWorld();
         if (world == null) {
             return;
@@ -441,7 +441,7 @@ public final class SlotFx {
     }
 
     private static void rainTickets(
-            JavaPlugin plugin, Location at, GachaTicketItems.Rarity rarity, int count) {
+            Plugin plugin, Location at, GachaTicketItems.Rarity rarity, int count) {
         World world = at.getWorld();
         if (world == null) {
             return;

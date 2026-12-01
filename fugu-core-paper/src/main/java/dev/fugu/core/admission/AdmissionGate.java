@@ -8,28 +8,31 @@ import dev.fugu.contracts.state.CoreLocalState;
 import dev.fugu.contracts.state.EffectiveLifecycleState;
 import dev.fugu.core.control.ControlPlane;
 
+/**
+ * Evaluates admission against a single atomic {@link ControlPlane.Snapshot} so concurrent
+ * lifecycle transitions cannot produce torn context/state checks (BUG-136).
+ */
 public final class AdmissionGate implements AdmissionService {
     private final ControlPlane controlPlane;
-    private volatile ControllerDesiredState controllerDesired = ControllerDesiredState.MAINTENANCE;
 
     public AdmissionGate(ControlPlane controlPlane) {
         this.controlPlane = controlPlane;
     }
 
     public void setControllerDesired(ControllerDesiredState desired) {
-        this.controllerDesired = desired;
+        controlPlane.setControllerDesired(desired);
     }
 
     public EffectiveLifecycleState effectiveState() {
-        ControlContext adopted;
-        try {
-            adopted = controlPlane.requireAdopted();
-        } catch (IllegalStateException ex) {
+        return effectiveOf(controlPlane.snapshot());
+    }
+
+    private static EffectiveLifecycleState effectiveOf(ControlPlane.Snapshot snap) {
+        if (snap == null || snap.adopted() == null) {
             return EffectiveLifecycleState.MAINTENANCE;
         }
-        CoreLocalState local = controlPlane.localState();
-        if (controllerDesired == ControllerDesiredState.ACTIVE
-                && local == CoreLocalState.ACTIVE) {
+        if (snap.controllerDesired() == ControllerDesiredState.ACTIVE
+                && snap.localState() == CoreLocalState.ACTIVE) {
             return EffectiveLifecycleState.ACTIVE;
         }
         return EffectiveLifecycleState.MAINTENANCE;
@@ -37,16 +40,15 @@ public final class AdmissionGate implements AdmissionService {
 
     @Override
     public AdmissionResult admit(AdmissionRequest request) {
-        EffectiveLifecycleState effective = effectiveState();
-        ControlContext assigned;
-        try {
-            assigned = controlPlane.requireAdopted();
-        } catch (IllegalStateException ex) {
+        ControlPlane.Snapshot snap = controlPlane.snapshot();
+        ControlContext assigned = snap.adopted();
+        if (assigned == null) {
             return AdmissionResult.rejected(
                     FuguErrorCode.ADMISSION_REJECTED,
                     EffectiveLifecycleState.MAINTENANCE,
                     request.proposedContext());
         }
+        EffectiveLifecycleState effective = effectiveOf(snap);
         if (request.proposedContext() != null
                 && !assigned.matches(
                         request.proposedContext().deploymentId(),

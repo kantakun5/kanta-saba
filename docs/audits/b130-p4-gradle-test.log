@@ -1,0 +1,25 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.5.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+> Configure project :fugu-companion-fabric
+Fabric Loom: 1.17.19
+
+> Task :fugu-contracts:compileJava UP-TO-DATE
+> Task :fugu-core-api:compileJava UP-TO-DATE
+> Task :fugu-bags:compileJava UP-TO-DATE
+> Task :fugu-rewards-bridge:compileJava UP-TO-DATE
+> Task :fugu-raid:compileJava UP-TO-DATE
+> Task :fugu-raid:processResources UP-TO-DATE
+> Task :fugu-raid:classes UP-TO-DATE
+> Task :fugu-raid:jar
+> Task :fugu-contracts:processResources NO-SOURCE
+> Task :fugu-contracts:classes UP-TO-DATE
+> Task :fugu-contracts:jar UP-TO-DATE
+> Task :fugu-raid:compileTestJava
+> Task :fugu-raid:processTestResources NO-SOURCE
+> Task :fugu-raid:testClasses
+> Task :fugu-raid:test
+
+BUILD SUCCESSFUL in 8s
+10 actionable tasks: 3 executed, 7 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.5.1/userguide/configuration_cache_enabling.html

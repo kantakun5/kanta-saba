@@ -5,11 +5,40 @@ raid:
   layout:
     width: 3
     depth: 4
-  # P1: one floor of 16x16 modules.
+    floors: 3
+    floor-separation-x: 256
   module:
     size: 16
+    min-size: 8
+    max-size: 25
     bottom-floor-y: 63
     top-floor-y: 79
     interior-height: 4
   elevator:
     cooldown-ms: 1000
+  generation:
+    worker-threads: 0
+    batch-budget-ms: 3.0
+    max-blocks-per-tick: 4096
+  run:
+    duration-seconds: 1200
+    extract-seconds: 5
+    extract-radius: 3.0
+    timeout-keep-ratio: 0.5
+    secondary-extract: true
+    block-commands-for-op: true
+    allowed-commands:
+      - raid
+      - msg
+      - tell
+      - w
+      - r
+      - reply
+      - list
+  loot:
+    custom-treasure: true
+    rolls-multiplier: 1.0
+  mobs:
+    enabled: true
+    spawn-in-test: false
+    max-per-floor: 12

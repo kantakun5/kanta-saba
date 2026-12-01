@@ -167,12 +167,12 @@ public final class FuguVaultEconomy extends AbstractEconomy {
 
     @Override
     public EconomyResponse withdrawPlayer(OfflinePlayer player, double amount) {
-        return refuseWrite("withdrawPlayer", nameOf(player), amount);
+        return refuseWrite("withdrawPlayer", player, amount);
     }
 
     @Override
     public EconomyResponse withdrawPlayer(OfflinePlayer player, String worldName, double amount) {
-        return refuseWrite("withdrawPlayer", nameOf(player), amount);
+        return refuseWrite("withdrawPlayer", player, amount);
     }
 
     @Override
@@ -187,12 +187,12 @@ public final class FuguVaultEconomy extends AbstractEconomy {
 
     @Override
     public EconomyResponse depositPlayer(OfflinePlayer player, double amount) {
-        return refuseWrite("depositPlayer", nameOf(player), amount);
+        return refuseWrite("depositPlayer", player, amount);
     }
 
     @Override
     public EconomyResponse depositPlayer(OfflinePlayer player, String worldName, double amount) {
-        return refuseWrite("depositPlayer", nameOf(player), amount);
+        return refuseWrite("depositPlayer", player, amount);
     }
 
     @Override
@@ -288,8 +288,18 @@ public final class FuguVaultEconomy extends AbstractEconomy {
         }
     }
 
+    private EconomyResponse refuseWrite(String api, OfflinePlayer player, double amount) {
+        // BUG-138, BUG-140: Read balance directly via OfflinePlayer UUID without sync Mojang lookup or NPE.
+        double balance = (player == null || player.getUniqueId() == null) ? 0.0d : balanceOf(player.getUniqueId());
+        return refuseWriteWithBalance(api, balance, amount);
+    }
+
     private EconomyResponse refuseWrite(String api, String playerName, double amount) {
         double balance = playerName == null ? 0.0d : getBalance(playerName);
+        return refuseWriteWithBalance(api, balance, amount);
+    }
+
+    private EconomyResponse refuseWriteWithBalance(String api, double balance, double amount) {
         try {
             VaultAmountConverter.fromDoubleExact(Math.max(0.0d, amount), fractionalDigits);
         } catch (IllegalArgumentException ex) {
@@ -309,7 +319,7 @@ public final class FuguVaultEconomy extends AbstractEconomy {
                 0.0d, 0.0d, EconomyResponse.ResponseType.NOT_IMPLEMENTED, "banks not supported");
     }
 
-    private static UUID resolveUuid(String playerName) {
+    static UUID resolveUuid(String playerName) {
         if (playerName == null || playerName.isBlank()) {
             return null;
         }
@@ -321,15 +331,15 @@ public final class FuguVaultEconomy extends AbstractEconomy {
         if (offline != null && offline.getUniqueId() != null) {
             return offline.getUniqueId();
         }
-        // Offline-mode servers: Bukkit.getOfflinePlayer(name) still yields a stable UUID.
-        return Bukkit.getOfflinePlayer(playerName).getUniqueId();
+        // BUG-138: Never invoke blocking Mojang HTTP lookup on online-mode servers.
+        if (!Bukkit.getOnlineMode()) {
+            OfflinePlayer derived = Bukkit.getOfflinePlayer(playerName);
+            return derived == null ? null : derived.getUniqueId();
+        }
+        return null;
     }
 
-    private static String nameOf(OfflinePlayer player) {
-        if (player == null) {
-            return null;
-        }
-        String name = player.getName();
-        return name != null ? name : player.getUniqueId().toString();
+    public static String nameOf(OfflinePlayer player) {
+        return VaultPlayerNames.nameOf(player);
     }
 }

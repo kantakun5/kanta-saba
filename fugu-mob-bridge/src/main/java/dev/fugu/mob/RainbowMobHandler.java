@@ -12,8 +12,10 @@ import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
 import org.bukkit.enchantments.Enchantment;
+import org.bukkit.World;
 import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.Display;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.inventory.EntityEquipment;
 import org.bukkit.inventory.ItemStack;
@@ -21,6 +23,7 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.LeatherArmorMeta;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitScheduler;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.scoreboard.Scoreboard;
 import org.bukkit.scoreboard.Team;
@@ -48,13 +51,23 @@ public final class RainbowMobHandler {
     private final MobBridgeConfig config;
     private final NamespacedKey rainbowKey;
     private final JavaPlugin plugin;
+    private final BukkitScheduler scheduler;
     private final Map<UUID, BukkitTask> colorTasks = new ConcurrentHashMap<>();
     private final Map<UUID, BlockDisplay> glowDisplays = new ConcurrentHashMap<>();
 
     public RainbowMobHandler(MobBridgeConfig config, JavaPlugin plugin) {
+        this(config, new NamespacedKey(plugin, "rainbow_mob"), plugin, plugin.getServer().getScheduler());
+    }
+
+    RainbowMobHandler(
+            MobBridgeConfig config,
+            NamespacedKey rainbowKey,
+            JavaPlugin plugin,
+            BukkitScheduler scheduler) {
         this.config = config;
-        this.rainbowKey = new NamespacedKey(plugin, "rainbow_mob");
+        this.rainbowKey = rainbowKey;
         this.plugin = plugin;
+        this.scheduler = scheduler;
     }
 
     NamespacedKey rainbowKey() {
@@ -98,6 +111,65 @@ public final class RainbowMobHandler {
         spawnLongRangeGlow(mob);
     }
 
+    boolean isRainbowMob(LivingEntity mob) {
+        if (mob == null) {
+            return false;
+        }
+        if (mob.getScoreboardTags().contains(TAG)) {
+            return true;
+        }
+        return mob.getPersistentDataContainer().has(rainbowKey, PersistentDataType.BYTE);
+    }
+
+    /**
+     * Re-attaches RGB visuals, glow team, and color cycling for a persisted rainbow mob after
+     * chunk reload or server restart (BUG-083).
+     */
+    boolean reattach(LivingEntity mob) {
+        if (mob == null || !mob.isValid() || mob.isDead() || !isRainbowMob(mob)) {
+            return false;
+        }
+        if (colorTasks.containsKey(mob.getUniqueId())) {
+            return false;
+        }
+        mob.addScoreboardTag(TAG);
+        mob.setGlowing(true);
+        joinGlowTeam(mob);
+        startColorCycle(mob);
+        spawnLongRangeGlow(mob);
+        return true;
+    }
+
+    /** Cleans orphaned rainbow glow displays and re-attaches persisted rainbow mobs (BUG-083). */
+    int reattachEntities(Iterable<? extends Entity> entities) {
+        if (entities == null) {
+            return 0;
+        }
+        int attached = 0;
+        for (Entity entity : entities) {
+            if (entity instanceof BlockDisplay display
+                    && display.getScoreboardTags().contains(TAG)
+                    && !glowDisplays.containsValue(display)) {
+                discardDisplay(display);
+            } else if (entity instanceof LivingEntity living && reattach(living)) {
+                attached++;
+            }
+        }
+        return attached;
+    }
+
+    int reattachLoadedWorlds() {
+        int attached = 0;
+        for (World world : plugin.getServer().getWorlds()) {
+            attached += reattachEntities(world.getEntities());
+        }
+        return attached;
+    }
+
+    boolean isTracked(UUID mobId) {
+        return colorTasks.containsKey(mobId);
+    }
+
     void onDeath(LivingEntity mob) {
         leaveGlowTeam(mob);
         removeLongRangeGlow(mob.getUniqueId());
@@ -115,9 +187,7 @@ public final class RainbowMobHandler {
         UUID id = mob.getUniqueId();
         stopColorCycle(id);
         BukkitTask task =
-                plugin.getServer()
-                        .getScheduler()
-                        .runTaskTimer(
+                scheduler.runTaskTimer(
                                 plugin,
                                 () -> {
                                     if (!mob.isValid() || mob.isDead()) {
@@ -227,6 +297,9 @@ public final class RainbowMobHandler {
     }
 
     private static Team glowTeam() {
+        if (Bukkit.getServer() == null) {
+            return null;
+        }
         var manager = Bukkit.getScoreboardManager();
         if (manager == null) {
             return null;

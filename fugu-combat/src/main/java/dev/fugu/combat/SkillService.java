@@ -46,9 +46,12 @@ public final class SkillService {
     private final Map<UUID, BackstepState> backstepState = new ConcurrentHashMap<>();
     private final Map<UUID, Integer> ultKills = new ConcurrentHashMap<>();
     private final List<Trap> traps = new CopyOnWriteArrayList<>();
+    private static final long RAIN_TICK_INTERVAL_MS = 1_000L;
     private final List<Rain> rains = new CopyOnWriteArrayList<>();
     private final Map<Rain, Long> rainStrikeAt = new ConcurrentHashMap<>();
+    private final Map<Rain, Long> rainLastTickAt = new ConcurrentHashMap<>();
     private final ThreadLocal<Boolean> skillDamage = ThreadLocal.withInitial(() -> false);
+    private final ThreadLocal<Boolean> skillDamageLanded = ThreadLocal.withInitial(() -> false);
     private BukkitTask ticker;
 
     public SkillService(
@@ -85,10 +88,25 @@ public final class SkillService {
         traps.clear();
         rains.clear();
         rainStrikeAt.clear();
+        rainLastTickAt.clear();
         marks.clear();
         backstepState.clear();
         ultKills.clear();
         skillDamage.remove();
+        skillDamageLanded.remove();
+    }
+
+    /** Clears transient per-player state on quit (BUG-082). */
+    public void clearPlayer(UUID playerId) {
+        if (playerId == null) {
+            return;
+        }
+        backstepState.remove(playerId);
+        ultKills.remove(playerId);
+    }
+
+    static boolean shouldTickRain(Long lastTickMs, long nowMs, long intervalMs) {
+        return lastTickMs == null || nowMs - lastTickMs >= intervalMs;
     }
 
     public boolean castFromItem(Player player, ItemStack stack) {
@@ -643,20 +661,30 @@ public final class SkillService {
             player.playSound(victim.getLocation(), Sound.ENTITY_PLAYER_ATTACK_CRIT, 0.8f, 1.3f);
         }
         double finalDamage = damage;
-        runSkillDamage(() -> victim.damage(finalDamage, player));
-        souls.add(player, config.soulPerSkillHit());
+        if (runSkillDamage(() -> victim.damage(finalDamage, player))) {
+            souls.add(player, config.soulPerSkillHit());
+        }
     }
 
     public boolean isSkillDamage() {
         return Boolean.TRUE.equals(skillDamage.get());
     }
 
-    private void runSkillDamage(Runnable action) {
+    public void noteSkillDamageLanded(double finalDamage) {
+        if (Boolean.TRUE.equals(skillDamage.get()) && finalDamage > 0.0) {
+            skillDamageLanded.set(true);
+        }
+    }
+
+    private boolean runSkillDamage(Runnable action) {
         skillDamage.set(true);
+        skillDamageLanded.set(false);
         try {
             action.run();
+            return Boolean.TRUE.equals(skillDamageLanded.get());
         } finally {
             skillDamage.remove();
+            skillDamageLanded.remove();
         }
     }
 
@@ -759,11 +787,14 @@ public final class SkillService {
             if (now >= rain.expiry()) {
                 rains.remove(rain);
                 rainStrikeAt.remove(rain);
+                rainLastTickAt.remove(rain);
                 continue;
             }
-            if ((now / 500L) % 2L != 0L) {
+            // BUG-035: Fire Rain at most once per 1000ms interval instead of twice per even 500ms bucket.
+            if (!shouldTickRain(rainLastTickAt.get(rain), now, RAIN_TICK_INTERVAL_MS)) {
                 continue;
             }
+            rainLastTickAt.put(rain, now);
             Player owner = plugin.getServer().getPlayer(rain.owner());
             if (owner == null || !owner.isOnline()) {
                 continue;
@@ -826,6 +857,7 @@ public final class SkillService {
                             0.05);
         }
         marks.entrySet().removeIf(entry -> entry.getValue().expiry() <= now);
+        backstepState.entrySet().removeIf(entry -> entry.getValue().expiry() <= now);
     }
 
     private void triggerTrap(Trap trap, LivingEntity victim) {
@@ -837,7 +869,7 @@ public final class SkillService {
         double damage =
                 DamageMath.skillDamage(
                         20.0, trap.item().powerMultiplier(), stats.damagePercent(), false, 0.0);
-        runSkillDamage(() -> victim.damage(damage, owner));
+        boolean landed = runSkillDamage(() -> victim.damage(damage, owner));
         int duration =
                 trap.item().evolved()
                         ? 50 + (trap.item().uniqueTier() >= 2 ? 20 : 0)
@@ -854,7 +886,9 @@ public final class SkillService {
             }
             victim.getWorld().spawnParticle(Particle.EXPLOSION_EMITTER, victim.getLocation(), 1);
         }
-        souls.add(owner, config.soulPerSkillHit());
+        if (landed) {
+            souls.add(owner, config.soulPerSkillHit());
+        }
     }
 
     /** Trap bleed: three 1-damage ticks over three seconds. No soul gain. */

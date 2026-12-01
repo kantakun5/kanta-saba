@@ -19,6 +19,13 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 /** Charge player → treasury via hold+capture. */
 public final class EconomyClient {
+    /** Tri-state charge result so callers never treat unknown/ambiguous outcomes as uncharged. */
+    public enum ChargeOutcome {
+        CHARGED,
+        DEFINITELY_REJECTED,
+        OUTCOME_UNKNOWN
+    }
+
     private final JavaPlugin plugin;
     private final CurrencyId currencyId;
 
@@ -62,59 +69,203 @@ public final class EconomyClient {
             String reason,
             String idemSuffix,
             Consumer<Boolean> onMainThread) {
+        chargeWithOutcomeAsync(
+                payer,
+                treasury,
+                minor,
+                reason,
+                idemSuffix,
+                outcome -> {
+                    if (onMainThread != null) {
+                        onMainThread.accept(outcome == ChargeOutcome.CHARGED);
+                    }
+                });
+    }
+
+    /**
+     * Executes hold+capture and classifies the result into {@link ChargeOutcome} fail-closed:
+     * only explicit pre-hold rejections yield {@link ChargeOutcome#DEFINITELY_REJECTED}, whereas
+     * Core unavailability, exceptions, timeouts, and any post-hold non-OK capture outcome yield
+     * {@link ChargeOutcome#OUTCOME_UNKNOWN}.
+     */
+    public void chargeWithOutcomeAsync(
+            UUID playerId,
+            UUID toUuid,
+            long minor,
+            String reason,
+            String idem,
+            Consumer<ChargeOutcome> callback) {
+        if (playerId == null || toUuid == null || minor <= 0L || idem == null || idem.isBlank()) {
+            if (callback != null) {
+                PluginTasks.runSync(plugin, () -> callback.accept(ChargeOutcome.DEFINITELY_REJECTED));
+            }
+            return;
+        }
         RegisteredServiceProvider<CurrencyService> currencyRsp =
                 Bukkit.getServicesManager().getRegistration(CurrencyService.class);
         RegisteredServiceProvider<ControlPlaneService> controlRsp =
                 Bukkit.getServicesManager().getRegistration(ControlPlaneService.class);
         if (currencyRsp == null || controlRsp == null) {
-            PluginTasks.runSync(plugin, () -> onMainThread.accept(false));
+            if (callback != null) {
+                PluginTasks.runSync(plugin, () -> callback.accept(ChargeOutcome.OUTCOME_UNKNOWN));
+            }
             return;
         }
         ControlPlaneService.StatusResult status = controlRsp.getProvider().status();
         if (status.errorCode() != FuguErrorCode.OK
                 || status.localState() != CoreLocalState.ACTIVE
                 || status.adoptedContext().isEmpty()) {
-            PluginTasks.runSync(plugin, () -> onMainThread.accept(false));
+            if (callback != null) {
+                PluginTasks.runSync(plugin, () -> callback.accept(ChargeOutcome.OUTCOME_UNKNOWN));
+            }
             return;
         }
         ControlContext ctx = status.adoptedContext().get();
         CurrencyService currency = currencyRsp.getProvider();
-        String idem = reason + "-" + payer + "-" + idemSuffix;
+        String fullIdem = reason + "-" + playerId + "-" + idem;
+        try {
+            currency
+                    .holdFundsAsync(
+                            new CurrencyService.HoldRequest(
+                                    new IdempotencyKey(fullIdem),
+                                    new PlayerId(playerId.toString()),
+                                    new PlayerId(toUuid.toString()),
+                                    Money.ofMinor(currencyId, minor),
+                                    ctx,
+                                    reason,
+                                    Optional.empty()))
+                    .thenCompose(
+                            hold -> {
+                                if (hold == null) {
+                                    return CompletableFuture.completedFuture(ChargeOutcome.OUTCOME_UNKNOWN);
+                                }
+                                if (hold.errorCode() != FuguErrorCode.OK || hold.operationId().isEmpty()) {
+                                    return CompletableFuture.completedFuture(
+                                            isDefiniteHoldRejection(hold.errorCode())
+                                                    ? ChargeOutcome.DEFINITELY_REJECTED
+                                                    : ChargeOutcome.OUTCOME_UNKNOWN);
+                                }
+                                String capKey = "cap-" + hold.operationId().get().value();
+                                return currency
+                                        .captureHoldAsync(
+                                                new CurrencyService.CaptureRequest(
+                                                        new IdempotencyKey(capKey),
+                                                        hold.operationId().get(),
+                                                        ctx))
+                                        .handle(
+                                                (cap, capErr) ->
+                                                        capErr == null
+                                                                        && cap != null
+                                                                        && cap.errorCode() == FuguErrorCode.OK
+                                                                ? ChargeOutcome.CHARGED
+                                                                : ChargeOutcome.OUTCOME_UNKNOWN);
+                            })
+                    .whenComplete(
+                            (outcome, err) -> {
+                                ChargeOutcome resolved =
+                                        (err != null || outcome == null)
+                                                ? ChargeOutcome.OUTCOME_UNKNOWN
+                                                : outcome;
+                                if (callback != null) {
+                                    PluginTasks.runSync(plugin, () -> callback.accept(resolved));
+                                }
+                            });
+        } catch (RuntimeException ex) {
+            if (callback != null) {
+                PluginTasks.runSync(plugin, () -> callback.accept(ChargeOutcome.OUTCOME_UNKNOWN));
+            }
+        }
+    }
+
+    private static boolean isDefiniteHoldRejection(FuguErrorCode code) {
+        return code == FuguErrorCode.VALIDATION_FAILED
+                || code == FuguErrorCode.INVALID_ARGUMENT
+                || code == FuguErrorCode.UNAUTHENTICATED
+                || code == FuguErrorCode.PERMISSION_DENIED
+                || code == FuguErrorCode.NOT_FOUND
+                || code == FuguErrorCode.IDEMPOTENCY_CONFLICT
+                || code == FuguErrorCode.PREFLIGHT_FAILED;
+    }
+
+    /** Best-effort idempotent refund treasury -> recipient when a paid action is aborted/cancelled. */
+    public void refundAsync(
+            UUID recipient, UUID treasury, long minor, String reason, String idemSuffix) {
+        refundAsync(recipient, treasury, minor, reason, idemSuffix, null);
+    }
+
+    /**
+     * Idempotent refund treasury -> recipient with completion callback on the main thread
+     * ({@code true} only when Core returned {@link FuguErrorCode#OK}).
+     */
+    public void refundAsync(
+            UUID recipient,
+            UUID treasury,
+            long minor,
+            String reason,
+            String idemSuffix,
+            Consumer<Boolean> onMainThread) {
+        if (minor <= 0L) {
+            if (onMainThread != null) {
+                PluginTasks.runSync(plugin, () -> onMainThread.accept(true));
+            }
+            return;
+        }
+        RegisteredServiceProvider<CurrencyService> currencyRsp =
+                Bukkit.getServicesManager().getRegistration(CurrencyService.class);
+        RegisteredServiceProvider<ControlPlaneService> controlRsp =
+                Bukkit.getServicesManager().getRegistration(ControlPlaneService.class);
+        if (currencyRsp == null || controlRsp == null) {
+            plugin.getLogger()
+                    .warning("refund skipped (core unavailable): " + reason + " player=" + recipient);
+            if (onMainThread != null) {
+                PluginTasks.runSync(plugin, () -> onMainThread.accept(false));
+            }
+            return;
+        }
+        ControlPlaneService.StatusResult status = controlRsp.getProvider().status();
+        if (status.errorCode() != FuguErrorCode.OK
+                || status.localState() != CoreLocalState.ACTIVE
+                || status.adoptedContext().isEmpty()) {
+            plugin.getLogger()
+                    .warning("refund skipped (core inactive): " + reason + " player=" + recipient);
+            if (onMainThread != null) {
+                PluginTasks.runSync(plugin, () -> onMainThread.accept(false));
+            }
+            return;
+        }
+        ControlContext ctx = status.adoptedContext().get();
+        CurrencyService currency = currencyRsp.getProvider();
+        String idem = "refund-" + reason + "-" + recipient + "-" + idemSuffix;
         currency
-                .holdFundsAsync(
-                        new CurrencyService.HoldRequest(
+                .transferAsync(
+                        new CurrencyService.TransferRequest(
                                 new IdempotencyKey(idem),
-                                new PlayerId(payer.toString()),
                                 new PlayerId(treasury.toString()),
+                                new PlayerId(recipient.toString()),
                                 Money.ofMinor(currencyId, minor),
                                 ctx,
-                                reason,
-                                Optional.empty()))
-                .thenCompose(
-                        hold -> {
-                            if (hold == null
-                                    || hold.errorCode() != FuguErrorCode.OK
-                                    || hold.operationId().isEmpty()) {
-                                return CompletableFuture.completedFuture(false);
-                            }
-                            String capKey = "cap-" + hold.operationId().get().value();
-                            return currency
-                                    .captureHoldAsync(
-                                            new CurrencyService.CaptureRequest(
-                                                    new IdempotencyKey(capKey),
-                                                    hold.operationId().get(),
-                                                    ctx))
-                                    .thenApply(
-                                            cap ->
-                                                    cap != null
-                                                            && cap.errorCode() == FuguErrorCode.OK);
-                        })
+                                reason + "_refund"))
                 .whenComplete(
-                        (ok, err) ->
-                                PluginTasks.runSync(
-                                        plugin,
-                                        () ->
-                                                onMainThread.accept(
-                                                        err == null && Boolean.TRUE.equals(ok))));
+                        (res, err) -> {
+                            boolean ok =
+                                    err == null
+                                            && res != null
+                                            && res.errorCode() == FuguErrorCode.OK;
+                            if (!ok) {
+                                plugin.getLogger()
+                                        .warning(
+                                                "refund failed: "
+                                                        + idem
+                                                        + " err="
+                                                        + (err != null
+                                                                ? err.getMessage()
+                                                                : res == null
+                                                                        ? "null"
+                                                                        : res.errorCode()));
+                            }
+                            if (onMainThread != null) {
+                                PluginTasks.runSync(plugin, () -> onMainThread.accept(ok));
+                            }
+                        });
     }
 }

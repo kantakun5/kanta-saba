@@ -29,6 +29,11 @@ public final class TradeSession {
     private String rightHoldOp;
     private boolean leftTaxFallback;
     private boolean rightTaxFallback;
+    private boolean commitStarted;
+    private boolean leftTaxDone;
+    private boolean rightTaxDone;
+    private boolean leftCaptured;
+    private boolean rightCaptured;
     private final List<ItemStack> deliverLeft = new ArrayList<>();
     private final List<ItemStack> deliverRight = new ArrayList<>();
     private final long createdAtMs = System.currentTimeMillis();
@@ -291,6 +296,46 @@ public final class TradeSession {
         this.rightHoldOp = op;
     }
 
+    public synchronized boolean commitStarted() {
+        return commitStarted;
+    }
+
+    public synchronized void markCommitStarted() {
+        this.commitStarted = true;
+    }
+
+    public synchronized boolean leftTaxDone() {
+        return leftTaxDone;
+    }
+
+    public synchronized void setLeftTaxDone(boolean done) {
+        this.leftTaxDone = done;
+    }
+
+    public synchronized boolean rightTaxDone() {
+        return rightTaxDone;
+    }
+
+    public synchronized void setRightTaxDone(boolean done) {
+        this.rightTaxDone = done;
+    }
+
+    public synchronized boolean leftCaptured() {
+        return leftCaptured;
+    }
+
+    public synchronized void setLeftCaptured(boolean done) {
+        this.leftCaptured = done;
+    }
+
+    public synchronized boolean rightCaptured() {
+        return rightCaptured;
+    }
+
+    public synchronized void setRightCaptured(boolean done) {
+        this.rightCaptured = done;
+    }
+
     /** After coin capture: left offers go to right, right offers go to left. */
     public synchronized void markCapturedMoveOffers() {
         deliverRight.addAll(takeAll(leftId));
@@ -336,6 +381,42 @@ public final class TradeSession {
             String rightHold,
             ItemStack[] deliverLeftItems,
             ItemStack[] deliverRightItems) {
+        loadPersisted(
+                leftCoins,
+                rightCoins,
+                left,
+                right,
+                phase,
+                leftHold,
+                rightHold,
+                deliverLeftItems,
+                deliverRightItems,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false);
+    }
+
+    public synchronized void loadPersisted(
+            long leftCoins,
+            long rightCoins,
+            ItemStack[] left,
+            ItemStack[] right,
+            Phase phase,
+            String leftHold,
+            String rightHold,
+            ItemStack[] deliverLeftItems,
+            ItemStack[] deliverRightItems,
+            boolean commitStarted,
+            boolean leftTaxDone,
+            boolean rightTaxDone,
+            boolean leftCaptured,
+            boolean rightCaptured,
+            boolean leftTaxFallback,
+            boolean rightTaxFallback) {
         this.leftCoinsMinor = Math.max(0L, leftCoins);
         this.rightCoinsMinor = Math.max(0L, rightCoins);
         restoreItems(leftId, left);
@@ -343,6 +424,13 @@ public final class TradeSession {
         this.phase = phase == null ? Phase.OFFERING : phase;
         this.leftHoldOp = leftHold;
         this.rightHoldOp = rightHold;
+        this.commitStarted = commitStarted;
+        this.leftTaxDone = leftTaxDone;
+        this.rightTaxDone = rightTaxDone;
+        this.leftCaptured = leftCaptured;
+        this.rightCaptured = rightCaptured;
+        this.leftTaxFallback = leftTaxFallback;
+        this.rightTaxFallback = rightTaxFallback;
         confirm.onOfferChanged();
         deliverLeft.clear();
         deliverRight.clear();
@@ -363,6 +451,6 @@ public final class TradeSession {
     }
 
     static boolean isEmpty(ItemStack stack) {
-        return stack == null || stack.getType().isAir() || stack.getAmount() <= 0;
+        return stack == null || stack.getAmount() <= 0 || (stack.getType() != null && stack.getType().isAir());
     }
 }

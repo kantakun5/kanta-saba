@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Configuration-phase gate. Rejects missing mod / timeout / version / protocol / feature /
@@ -23,6 +24,8 @@ public final class ConfigurationHandshakeGate {
     private final String acceptedClientContractId;
     private final String deploymentIdDiagnostic;
     private final int timeoutMillis;
+    private final Set<Long> issuedNonces = ConcurrentHashMap.newKeySet();
+    private volatile boolean challengeIssued;
 
     public ConfigurationHandshakeGate(
             int serverProtocolMin,
@@ -64,6 +67,11 @@ public final class ConfigurationHandshakeGate {
     }
 
     public HelloS2C createChallenge(long nonce) {
+        if (nonce == 0L) {
+            throw new IllegalArgumentException("challenge nonce must be non-zero");
+        }
+        challengeIssued = true;
+        issuedNonces.add(nonce);
         return new HelloS2C(
                 serverProtocolMin,
                 serverProtocolMax,
@@ -72,6 +80,11 @@ public final class ConfigurationHandshakeGate {
                 nonce,
                 timeoutMillis,
                 deploymentIdDiagnostic);
+    }
+
+    /** Revokes an unconsumed challenge nonce on timeout or disconnect (BUG-059). */
+    public void revokeChallenge(long nonce) {
+        issuedNonces.remove(nonce);
     }
 
     public HandshakeOutcome evaluateMissingMod() {
@@ -86,10 +99,37 @@ public final class ConfigurationHandshakeGate {
     }
 
     /**
+     * Evaluates a client hello against an explicit per-connection expected challenge nonce,
+     * consuming the nonce once to prevent replay (BUG-059).
+     *
+     * @param clientReportedDeploymentId ignored for admit/reject (diagnostic only)
+     */
+    public HandshakeOutcome evaluateHello(
+            HelloC2S hello, String clientReportedDeploymentId, long expectedNonce) {
+        Objects.requireNonNull(hello, "hello");
+        if (expectedNonce == 0L
+                || hello.serverNonce() != expectedNonce
+                || !issuedNonces.remove(expectedNonce)) {
+            return HandshakeOutcome.reject(HandshakeRejectReason.NONCE_MISMATCH);
+        }
+        return evaluateHelloFields(hello, clientReportedDeploymentId);
+    }
+
+    /**
      * @param clientReportedDeploymentId ignored for admit/reject (diagnostic only)
      */
     public HandshakeOutcome evaluateHello(HelloC2S hello, String clientReportedDeploymentId) {
         Objects.requireNonNull(hello, "hello");
+        if (hello.serverNonce() == 0L) {
+            return HandshakeOutcome.reject(HandshakeRejectReason.NONCE_MISMATCH);
+        }
+        if (challengeIssued && !issuedNonces.remove(hello.serverNonce())) {
+            return HandshakeOutcome.reject(HandshakeRejectReason.NONCE_MISMATCH);
+        }
+        return evaluateHelloFields(hello, clientReportedDeploymentId);
+    }
+
+    private HandshakeOutcome evaluateHelloFields(HelloC2S hello, String clientReportedDeploymentId) {
         // deployment_id-only differences must not reject.
         Objects.requireNonNullElse(clientReportedDeploymentId, "");
 

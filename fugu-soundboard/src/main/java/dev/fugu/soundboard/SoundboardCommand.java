@@ -51,7 +51,7 @@ final class SoundboardCommand implements io.papermc.paper.command.brigadier.Basi
             if (!requireAdmin(sender)) {
                 return;
             }
-            new DiscordSoundImporter(plugin).importAsync(sender);
+            plugin.discordImporter().importAsync(sender);
             return;
         }
         help(sender);

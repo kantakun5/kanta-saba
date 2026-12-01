@@ -20,10 +20,16 @@ public final class ShopPricing {
     private final boolean oracleEnabled;
 
     public ShopPricing(JavaPlugin plugin) {
-        this.scale = Math.max(0, plugin.getConfig().getInt("currency-scale", 2));
-        this.fallbackMinor =
-                Math.max(1L, plugin.getConfig().getLong("oracle-fallback-minor", 100L));
-        this.oracleEnabled = plugin.getConfig().getBoolean("oracle-enabled", true);
+        this(
+                Math.max(0, plugin.getConfig().getInt("currency-scale", 2)),
+                Math.max(1L, plugin.getConfig().getLong("oracle-fallback-minor", 100L)),
+                plugin.getConfig().getBoolean("oracle-enabled", true));
+    }
+
+    ShopPricing(int scale, long fallbackMinor, boolean oracleEnabled) {
+        this.scale = Math.max(0, scale);
+        this.fallbackMinor = Math.max(1L, fallbackMinor);
+        this.oracleEnabled = oracleEnabled;
     }
 
     public int scale() {

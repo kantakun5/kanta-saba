@@ -15,6 +15,9 @@ import java.util.Optional;
  * Fabric Companion (I-005) and CLI / tests use this path.
  */
 public final class MediaUploadClient {
+    public static final int MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
+    public static final int MAX_RESPONSE_BYTES = 64 * 1024;
+
     public record UploadResult(boolean ok, String code, String assetId, String detail) {}
 
     private final String baseUrl;
@@ -33,60 +36,79 @@ public final class MediaUploadClient {
     }
 
     public UploadResult upload(String bearerToken, Path file, String contentType) throws IOException {
-        byte[] body = Files.readAllBytes(file);
+        // BUG-131: Pre-check file size and read bounded bytes to prevent CLI OOM on oversized files.
+        long size = Files.size(file);
+        if (size > MAX_UPLOAD_BYTES) {
+            return new UploadResult(false, "OVERSIZED", null, "file exceeds 2 MiB limit: " + size);
+        }
+        byte[] body;
+        try (InputStream in = Files.newInputStream(file)) {
+            body = in.readNBytes(MAX_UPLOAD_BYTES + 1);
+        }
+        if (body.length > MAX_UPLOAD_BYTES) {
+            return new UploadResult(false, "OVERSIZED", null, "file exceeds 2 MiB limit");
+        }
         return uploadBytes(bearerToken, body, contentType);
     }
 
     public UploadResult uploadBytes(String bearerToken, byte[] body, String contentType) throws IOException {
         HttpURLConnection conn =
                 (HttpURLConnection) URI.create(baseUrl + "/v1/upload").toURL().openConnection();
-        conn.setConnectTimeout(connectTimeoutMs);
-        conn.setReadTimeout(readTimeoutMs);
-        conn.setRequestMethod("POST");
-        conn.setDoOutput(true);
-        conn.setRequestProperty("Authorization", "Bearer " + bearerToken);
-        conn.setRequestProperty("Content-Type", contentType == null ? "application/octet-stream" : contentType);
-        conn.setFixedLengthStreamingMode(body.length);
-        try (OutputStream out = conn.getOutputStream()) {
-            out.write(body);
+        try {
+            conn.setConnectTimeout(connectTimeoutMs);
+            conn.setReadTimeout(readTimeoutMs);
+            conn.setRequestMethod("POST");
+            conn.setDoOutput(true);
+            conn.setRequestProperty("Authorization", "Bearer " + bearerToken);
+            conn.setRequestProperty(
+                    "Content-Type", contentType == null ? "application/octet-stream" : contentType);
+            conn.setFixedLengthStreamingMode(body.length);
+            try (OutputStream out = conn.getOutputStream()) {
+                out.write(body);
+            }
+            int code = conn.getResponseCode();
+            String json = readBoundedResponse(conn, code, MAX_RESPONSE_BYTES);
+            if (json == null) {
+                return new UploadResult(false, "RESPONSE_TOO_LARGE", null, "response exceeded limit");
+            }
+            if (code == 200 && json.contains("\"ok\":true")) {
+                return new UploadResult(true, "OK", extract(json, "assetId"), json);
+            }
+            String err = extract(json, "code");
+            return new UploadResult(false, err == null ? "HTTP_" + code : err, null, json);
+        } finally {
+            conn.disconnect();
         }
-        int code = conn.getResponseCode();
-        InputStream stream = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
-        String json = stream == null ? "" : new String(stream.readAllBytes(), StandardCharsets.UTF_8);
-        conn.disconnect();
-        if (code == 200 && json.contains("\"ok\":true")) {
-            return new UploadResult(true, "OK", extract(json, "assetId"), json);
-        }
-        String err = extract(json, "code");
-        return new UploadResult(false, err == null ? "HTTP_" + code : err, null, json);
     }
 
     /** Mint a short-lived upload token from Gateway using a Paper-issued grant. */
     public Optional<String> issueToken(String subject, String grant) throws IOException {
         HttpURLConnection conn =
                 (HttpURLConnection) URI.create(baseUrl + "/v1/token").toURL().openConnection();
-        conn.setConnectTimeout(connectTimeoutMs);
-        conn.setReadTimeout(readTimeoutMs);
-        conn.setRequestMethod("POST");
-        conn.setDoOutput(true);
-        conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-        if (grant != null && !grant.isBlank()) {
-            conn.setRequestProperty("Authorization", "Bearer " + grant.trim());
+        try {
+            conn.setConnectTimeout(connectTimeoutMs);
+            conn.setReadTimeout(readTimeoutMs);
+            conn.setRequestMethod("POST");
+            conn.setDoOutput(true);
+            conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+            if (grant != null && !grant.isBlank()) {
+                conn.setRequestProperty("Authorization", "Bearer " + grant.trim());
+            }
+            String sub = subject == null || subject.isBlank() ? "" : subject.replace("\"", "");
+            byte[] payload = ("{\"sub\":\"" + sub + "\"}").getBytes(StandardCharsets.UTF_8);
+            conn.setFixedLengthStreamingMode(payload.length);
+            try (OutputStream out = conn.getOutputStream()) {
+                out.write(payload);
+            }
+            int code = conn.getResponseCode();
+            String json = readBoundedResponse(conn, code, MAX_RESPONSE_BYTES);
+            if (code != 200 || json == null) {
+                return Optional.empty();
+            }
+            return Optional.ofNullable(extract(json, "token"));
+        } finally {
+            conn.disconnect();
         }
-        String sub = subject == null || subject.isBlank() ? "" : subject.replace("\"", "");
-        byte[] payload = ("{\"sub\":\"" + sub + "\"}").getBytes(StandardCharsets.UTF_8);
-        conn.setFixedLengthStreamingMode(payload.length);
-        try (OutputStream out = conn.getOutputStream()) {
-            out.write(payload);
-        }
-        int code = conn.getResponseCode();
-        InputStream stream = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
-        String json = stream == null ? "" : new String(stream.readAllBytes(), StandardCharsets.UTF_8);
-        conn.disconnect();
-        if (code != 200) {
-            return Optional.empty();
-        }
-        return Optional.ofNullable(extract(json, "token"));
     }
 
     /** Legacy unauthenticated mint. Only a gateway started with --allow-anonymous-token accepts it. */
@@ -102,17 +124,38 @@ public final class MediaUploadClient {
         HttpURLConnection conn =
                 (HttpURLConnection)
                         URI.create(baseUrl + "/v1/assets/" + assetId + "/meta").toURL().openConnection();
-        conn.setConnectTimeout(connectTimeoutMs);
-        conn.setReadTimeout(readTimeoutMs);
-        conn.setRequestMethod("GET");
-        int code = conn.getResponseCode();
-        InputStream stream = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
-        String json = stream == null ? "" : new String(stream.readAllBytes(), StandardCharsets.UTF_8);
-        conn.disconnect();
-        if (code != 200) {
-            return Optional.empty();
+        try {
+            conn.setConnectTimeout(connectTimeoutMs);
+            conn.setReadTimeout(readTimeoutMs);
+            conn.setRequestMethod("GET");
+            int code = conn.getResponseCode();
+            String json = readBoundedResponse(conn, code, MAX_RESPONSE_BYTES);
+            if (code != 200 || json == null) {
+                return Optional.empty();
+            }
+            return Optional.of(json);
+        } finally {
+            conn.disconnect();
         }
-        return Optional.of(json);
+    }
+
+    /** Bounded response reader preventing client OOM on malicious/oversized replies (BUG-128). */
+    static String readBoundedResponse(HttpURLConnection conn, int code, int maxBytes) throws IOException {
+        long cl = conn.getContentLengthLong();
+        if (cl > maxBytes) {
+            return null;
+        }
+        InputStream stream = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
+        if (stream == null) {
+            return "";
+        }
+        try (InputStream in = stream) {
+            byte[] bytes = in.readNBytes(maxBytes + 1);
+            if (bytes.length > maxBytes) {
+                return null;
+            }
+            return new String(bytes, StandardCharsets.UTF_8);
+        }
     }
 
     static String extract(String json, String key) {

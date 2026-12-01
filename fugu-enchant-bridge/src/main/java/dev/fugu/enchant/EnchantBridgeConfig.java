@@ -293,22 +293,23 @@ public final class EnchantBridgeConfig {
         return amount;
     }
 
-    /** 0 = unlimited looting rolls. */
+    /** Hard safety ceiling preventing multi-million synchronous roll loops when cap=0. */
+    public static final int HARD_MAX_LOOTING_ROLLS = 4096;
+    public static final int HARD_MAX_FORTUNE_ROLLS = 4096;
+    public static final double HARD_MAX_SWEEP_RADIUS = 32.0;
+
+    /** 0 = bounded by HARD_MAX_LOOTING_ROLLS safety ceiling. */
     public int lootingRolls(int bridgePower) {
         int power = Math.max(0, bridgePower);
-        if (lootingRollsCap <= 0) {
-            return power;
-        }
-        return Math.min(lootingRollsCap, power);
+        int limit = lootingRollsCap <= 0 ? HARD_MAX_LOOTING_ROLLS : Math.min(lootingRollsCap, HARD_MAX_LOOTING_ROLLS);
+        return Math.min(limit, power);
     }
 
-    /** 0 = unlimited fortune extra rolls (was hard 24). */
+    /** 0 = bounded by HARD_MAX_FORTUNE_ROLLS safety ceiling. */
     public int fortuneRolls(int softLevel) {
         int soft = Math.max(0, softLevel);
-        if (fortuneRollsCap <= 0) {
-            return soft;
-        }
-        return Math.min(fortuneRollsCap, soft);
+        int limit = fortuneRollsCap <= 0 ? HARD_MAX_FORTUNE_ROLLS : Math.min(fortuneRollsCap, HARD_MAX_FORTUNE_ROLLS);
+        return Math.min(limit, soft);
     }
 
     /** Fortune drop chance per extra roll. Soft saturates at ~0.95 quickly. */
@@ -328,7 +329,9 @@ public final class EnchantBridgeConfig {
             return 0.0;
         }
         int cap = softCap <= 0 || softCap == Integer.MAX_VALUE ? 2048 : softCap;
-        return sweepingEdgeRadiusAtMax * (softLevel / (double) cap);
+        int clamped = Math.min(softLevel, cap);
+        double radius = sweepingEdgeRadiusAtMax * (clamped / (double) cap);
+        return Math.min(HARD_MAX_SWEEP_RADIUS, radius);
     }
 
     /** Full cone angle in degrees (max 360). Scales with soft/softCap. */
@@ -337,7 +340,8 @@ public final class EnchantBridgeConfig {
             return 0.0;
         }
         int cap = softCap <= 0 || softCap == Integer.MAX_VALUE ? 2048 : softCap;
-        return sweepingEdgeAngleAtMax * (softLevel / (double) cap);
+        int clamped = Math.min(softLevel, cap);
+        return Math.min(360.0, sweepingEdgeAngleAtMax * (clamped / (double) cap));
     }
 
     public double efficiencyAttributeCap() {

@@ -32,10 +32,16 @@ public final class AssetRegistry {
     }
 
     public Optional<Entry> get(String assetId) {
+        if (assetId == null) {
+            return Optional.empty();
+        }
         return Optional.ofNullable(byId.get(assetId));
     }
 
     public boolean forget(String assetId) {
+        if (assetId == null) {
+            return false;
+        }
         return byId.remove(assetId) != null;
     }
 

@@ -5,8 +5,14 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.fugu.contracts.ids.DeploymentId;
 import dev.fugu.contracts.state.ControllerDesiredState;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -44,8 +50,16 @@ public final class DesiredStateSnapshot {
                 raw = raw.substring(1);
             }
             JsonNode root = MAPPER.readTree(raw);
+            if (root == null || !root.isObject()) {
+                return LoadResult.fail("controller snapshot must be a JSON object");
+            }
             String deploymentId = text(root, "deploymentId");
-            long epoch = root.path("controlEpoch").asLong(0L);
+            // BUG-143: Require strict integral long for controlEpoch (reject decimals like 1.9 or strings).
+            JsonNode epochNode = root.get("controlEpoch");
+            if (epochNode == null || !epochNode.isIntegralNumber() || !epochNode.canConvertToLong()) {
+                return LoadResult.fail("controlEpoch must be an integer >= 1");
+            }
+            long epoch = epochNode.longValue();
             String desired = text(root, "desiredState");
             if (deploymentId == null || deploymentId.isBlank()) {
                 return LoadResult.fail("deploymentId required");
@@ -66,7 +80,11 @@ public final class DesiredStateSnapshot {
     public static void write(Path file, Snapshot snapshot) throws IOException {
         Objects.requireNonNull(file, "file");
         Objects.requireNonNull(snapshot, "snapshot");
-        Files.createDirectories(file.getParent());
+        Path abs = file.toAbsolutePath();
+        Path parent = abs.getParent();
+        if (parent != null) {
+            Files.createDirectories(parent);
+        }
         String json =
                 """
                 {
@@ -79,8 +97,29 @@ public final class DesiredStateSnapshot {
                                 snapshot.deploymentId().value(),
                                 snapshot.controlEpoch(),
                                 snapshot.desiredState().name());
-        // Write UTF-8 without BOM so Jackson accepts the file on Windows.
-        Files.writeString(file, json, java.nio.charset.StandardCharsets.UTF_8);
+        // BUG-142: Write to sibling temp file, fsync, then atomically replace target.
+        Path tmp = Files.createTempFile(parent, abs.getFileName().toString() + ".", ".tmp");
+        try {
+            byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
+            try (FileChannel ch =
+                    FileChannel.open(
+                            tmp,
+                            StandardOpenOption.WRITE,
+                            StandardOpenOption.TRUNCATE_EXISTING)) {
+                ByteBuffer buf = ByteBuffer.wrap(bytes);
+                while (buf.hasRemaining()) {
+                    ch.write(buf);
+                }
+                ch.force(true);
+            }
+            try {
+                Files.move(tmp, abs, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException ignored) {
+                Files.move(tmp, abs, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(tmp);
+        }
     }
 
     private static String text(JsonNode root, String field) {

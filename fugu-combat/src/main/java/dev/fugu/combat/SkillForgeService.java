@@ -53,9 +53,12 @@ public final class SkillForgeService {
         }
         SkillItem item = optional.get();
         int gain = SkillForgeRules.proofsFor(item.rarity());
+        CombatPlayer data = store.getOrCreate(player);
+        if ((long) data.proofs() + (long) gain > Integer.MAX_VALUE) {
+            return new Result(false, "狩人の証が上限に達しているため分解できません");
+        }
         String name = displayName(item);
         player.getInventory().setItem(slot, null);
-        CombatPlayer data = store.getOrCreate(player);
         data.addProofs(gain);
         store.save(data);
         return new Result(

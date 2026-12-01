@@ -62,13 +62,19 @@ public final class JobsPaymentBridgeListener implements Listener {
     private final long reconcileDelayTicks;
     private final JobsTaxSettings taxSettings;
     private final JobsPayAccumulator accumulator = new JobsPayAccumulator();
+    private final JobsPendingLedger pendingLedger;
+    private final JobsTaxSettlement taxSettlement;
     private final AtomicLong seq = new AtomicLong();
     private final Deque<String> recent = new ArrayDeque<>();
     private final ConcurrentHashMap<UUID, CompletableFuture<Void>> chains = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, JobsPendingLedger.PendingTax> inFlightTaxes =
+            new ConcurrentHashMap<>();
+    private final java.util.Set<String> retryingIds = ConcurrentHashMap.newKeySet();
     private volatile CurrencyService currencyService;
     private volatile ControlPlaneService controlPlaneService;
     private volatile JobsDailyIncomeService incomeService;
     private int flushTaskId = -1;
+    private int retryTaskId = -1;
 
     public JobsPaymentBridgeListener(
             JavaPlugin plugin,
@@ -86,6 +92,12 @@ public final class JobsPaymentBridgeListener implements Listener {
         this.logSuccess = logSuccess;
         this.reconcileDelayTicks = Math.max(1L, reconcileDelayTicks);
         this.taxSettings = Objects.requireNonNull(taxSettings, "taxSettings");
+        java.io.File dataFolder = plugin.getDataFolder();
+        this.pendingLedger =
+                new JobsPendingLedger(
+                        dataFolder == null ? null : new java.io.File(dataFolder, "jobs-pending.txt"),
+                        this.logger);
+        this.taxSettlement = new JobsTaxSettlement(this.pendingLedger, this.logger);
         resolveServices();
     }
 
@@ -106,6 +118,10 @@ public final class JobsPaymentBridgeListener implements Listener {
                 Bukkit.getScheduler()
                         .runTaskTimer(plugin, this::flush, interval, interval)
                         .getTaskId();
+        retryTaskId =
+                Bukkit.getScheduler()
+                        .runTaskTimer(plugin, this::retryPending, 20L, 100L)
+                        .getTaskId();
     }
 
     public void stop() {
@@ -113,7 +129,14 @@ public final class JobsPaymentBridgeListener implements Listener {
             Bukkit.getScheduler().cancelTask(flushTaskId);
             flushTaskId = -1;
         }
+        if (retryTaskId >= 0) {
+            Bukkit.getScheduler().cancelTask(retryTaskId);
+            retryTaskId = -1;
+        }
         flush();
+        for (JobsPendingLedger.PendingTax tax : inFlightTaxes.values()) {
+            pendingLedger.saveTax(tax);
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -174,69 +197,172 @@ public final class JobsPaymentBridgeListener implements Listener {
     }
 
     private void settle(UUID uuid, String name, long minor) {
+        settleWithKeys(uuid, name, minor, null, null, null);
+    }
+
+    private CompletableFuture<Void> settleWithKeys(
+            UUID uuid,
+            String name,
+            long minor,
+            String existingPendingId,
+            String existingPayIdem,
+            String existingTaxBase) {
         if (minor <= 0L) {
-            return;
+            return CompletableFuture.completedFuture(null);
         }
+        boolean isRetry = existingPendingId != null;
+        String opTag =
+                existingTaxBase != null
+                        ? existingTaxBase
+                        : (seq.incrementAndGet() + "-" + UUID.randomUUID());
+        String pendingId = isRetry ? existingPendingId : opTag;
+        String payIdem =
+                existingPayIdem != null
+                        ? existingPayIdem
+                        : ("jobs_pay:" + uuid + ":" + opTag + ":" + minor);
         if (!taxSettings.enabled()) {
-            fireUntaxed(uuid, name, minor);
-            return;
+            return fireUntaxed(uuid, name, minor, pendingId, payIdem, opTag, isRetry);
         }
         if (!resolveServices() || incomeService == null) {
             if (currencyService != null && controlPlaneService != null) {
                 logger.warning(
-                        "jobs_pay dropped: JobsDailyIncomeService missing player="
+                        "jobs_pay queued: JobsDailyIncomeService missing player="
                                 + name
                                 + " minor="
                                 + minor);
-                remember("DROP missing-income player=" + name + " minor=" + minor);
+                remember("QUEUE missing-income player=" + name + " minor=" + minor);
             } else {
                 logger.warning(
-                        "jobs_pay dropped: CurrencyService/ControlPlaneService missing player="
+                        "jobs_pay queued: CurrencyService/ControlPlaneService missing player="
                                 + name
                                 + " minor="
                                 + minor);
-                remember("DROP missing-services player=" + name + " minor=" + minor);
+                remember("QUEUE missing-services player=" + name + " minor=" + minor);
             }
-            return;
+            queueFailedPay(uuid, name, minor, pendingId, payIdem, opTag, isRetry);
+            return CompletableFuture.completedFuture(null);
         }
-        chains.compute(
+        return chains.compute(
                 uuid,
                 (id, prev) -> {
                     CompletableFuture<Void> base =
                             prev == null ? CompletableFuture.completedFuture(null) : prev;
-                    return base.handle((ok, err) -> null).thenCompose(ignored -> settleOne(uuid, name, minor));
+                    return base.handle((ok, err) -> null)
+                            .thenCompose(
+                                    ignored ->
+                                            settleOne(
+                                                    uuid,
+                                                    name,
+                                                    minor,
+                                                    pendingId,
+                                                    payIdem,
+                                                    opTag,
+                                                    isRetry));
                 });
     }
 
-    private CompletableFuture<Void> settleOne(UUID uuid, String name, long minor) {
+    private void queueFailedPay(
+            UUID uuid,
+            String name,
+            long minor,
+            String pendingId,
+            String payIdem,
+            String opTag,
+            boolean isRetry) {
+        boolean saved =
+                pendingLedger.savePay(
+                        new JobsPendingLedger.PendingPay(
+                                pendingId, uuid, name, minor, payIdem, opTag));
+        if (!saved && !isRetry) {
+            accumulator.markFailed(uuid, minor);
+        }
+    }
+
+    private void retryPending() {
+        if (!resolveServices() || controlPlaneService == null) {
+            return;
+        }
+        ControlPlaneService.StatusResult status = controlPlaneService.status();
+        if (status.localState() != CoreLocalState.ACTIVE || status.adoptedContext().isEmpty()) {
+            return;
+        }
+        ControlContext ctx = status.adoptedContext().get();
+        for (JobsPendingLedger.PendingPay pay : pendingLedger.listPays()) {
+            String token = "pay:" + pay.id();
+            if (!retryingIds.add(token)) {
+                continue;
+            }
+            settleWithKeys(
+                            pay.playerId(),
+                            pay.name(),
+                            pay.minor(),
+                            pay.id(),
+                            pay.idemKey(),
+                            pay.taxBaseKey())
+                    .whenComplete((ok, err) -> retryingIds.remove(token));
+        }
+        for (JobsPendingLedger.PendingTax tax : pendingLedger.listTaxes()) {
+            String token = "tax:" + tax.id();
+            if (!retryingIds.add(token)) {
+                continue;
+            }
+            inFlightTaxes.put(tax.id(), tax);
+            splitTax(ctx, tax).whenComplete((ok, err) -> retryingIds.remove(token));
+        }
+    }
+
+    private CompletableFuture<Void> settleOne(
+            UUID uuid,
+            String name,
+            long minor,
+            String pendingId,
+            String payIdem,
+            String opTag,
+            boolean isRetry) {
         JobsDailyIncomeService income = incomeService;
         ControlPlaneService control = controlPlaneService;
         if (income == null || control == null || currencyService == null) {
-            logger.warning("jobs_pay dropped: services missing player=" + name + " minor=" + minor);
-            remember("DROP missing-services player=" + name + " minor=" + minor);
+            logger.warning("jobs_pay queued: services missing player=" + name + " minor=" + minor);
+            remember("QUEUE missing-services player=" + name + " minor=" + minor);
+            queueFailedPay(uuid, name, minor, pendingId, payIdem, opTag, isRetry);
             return CompletableFuture.completedFuture(null);
         }
         ControlPlaneService.StatusResult status = control.status();
         if (status.localState() != CoreLocalState.ACTIVE || status.adoptedContext().isEmpty()) {
             logger.warning(
-                    "jobs_pay dropped: core not ACTIVE player="
+                    "jobs_pay queued: core not ACTIVE player="
                             + name
                             + " state="
                             + status.localState());
-            remember("DROP not-active player=" + name + " minor=" + minor);
+            remember("QUEUE not-active player=" + name + " minor=" + minor);
+            queueFailedPay(uuid, name, minor, pendingId, payIdem, opTag, isRetry);
             return CompletableFuture.completedFuture(null);
         }
         ControlContext ctx = status.adoptedContext().get();
         String playerId = uuid.toString();
         String day = income.dayKey(Instant.now());
         return income.apply(playerId, day, minor, before -> taxSettings.taxOn(before, minor))
-                .thenCompose(applied -> collectAfterRecord(ctx, uuid, name, playerId, day, minor, applied))
+                .thenCompose(
+                        applied ->
+                                collectAfterRecord(
+                                        ctx,
+                                        uuid,
+                                        name,
+                                        playerId,
+                                        day,
+                                        minor,
+                                        pendingId,
+                                        payIdem,
+                                        opTag,
+                                        isRetry,
+                                        applied))
                 .exceptionally(
                         err -> {
                             logger.log(
                                     Level.WARNING,
                                     "jobs_pay tax failed player=" + name + " minor=" + minor,
                                     err);
+                            queueFailedPay(uuid, name, minor, pendingId, payIdem, opTag, isRetry);
                             return null;
                         });
     }
@@ -248,6 +374,10 @@ public final class JobsPaymentBridgeListener implements Listener {
             String playerId,
             String day,
             long gross,
+            String pendingId,
+            String payIdem,
+            String opTag,
+            boolean isRetry,
             JobsDailyIncomeService.Applied applied) {
         long tax = applied.taxDeltaMinor();
         long treasury = taxSettings.treasuryOf(tax);
@@ -259,12 +389,12 @@ public final class JobsPaymentBridgeListener implements Listener {
         }
         long treasuryPay = treasury;
         long burnPay = burn;
-        long n = seq.incrementAndGet();
-        long nano = System.nanoTime();
-        return postJobsPay(ctx, uuid, name, gross, tax, treasuryPay, burnPay, n, nano)
+        return postJobsPay(ctx, uuid, name, gross, tax, treasuryPay, burnPay, payIdem)
                 .thenCompose(
                         paid -> {
                             if (!paid) {
+                                queueFailedPay(
+                                        uuid, name, gross, pendingId, payIdem, opTag, isRetry);
                                 JobsDailyIncomeService income = incomeService;
                                 if (income == null) {
                                     logger.warning(
@@ -286,11 +416,80 @@ public final class JobsPaymentBridgeListener implements Listener {
                                                     return false;
                                                 });
                             }
+                            if (isRetry && (treasuryPay == 0L && burnPay == 0L)) {
+                                pendingLedger.removePay(pendingId);
+                            }
                             if (treasuryPay == 0L && burnPay == 0L) {
                                 return CompletableFuture.completedFuture(true);
                             }
-                            return splitTax(ctx, uuid, name, treasuryPay, burnPay, n, nano)
-                                    .thenApply(ignored -> true);
+                            String treasuryKey =
+                                    "jobs_tax_treasury:" + uuid + ":" + opTag + ":" + treasuryPay;
+                            String burnKey = "jobs_tax_burn:" + uuid + ":" + opTag + ":" + burnPay;
+                            JobsPendingLedger.PendingTax pendingTax =
+                                    new JobsPendingLedger.PendingTax(
+                                            opTag,
+                                            uuid,
+                                            name,
+                                            treasuryPay,
+                                            burnPay,
+                                            treasuryKey,
+                                            burnKey,
+                                            treasuryPay <= 0L,
+                                            burnPay <= 0L);
+                            // BUG-046: the tax row must be durable BEFORE the first tax leg moves
+                            // money, in the same atomic replace that drops the gross pay row.
+                            boolean taxPersisted =
+                                    taxSettlement.beginAfterGross(pendingId, pendingTax);
+                            if (!taxPersisted) {
+                                logger.warning(
+                                        "jobs_tax pending not yet persisted player="
+                                                + name
+                                                + " tax="
+                                                + tax
+                                                + " (in-memory, retried on the next leg save)");
+                                remember("TAX-PERSIST-RETRY player=" + name + " tax=" + tax);
+                            }
+                            inFlightTaxes.put(opTag, pendingTax);
+                            return taxSettlement
+                                    .split(
+                                            pendingTax,
+                                            () ->
+                                                    transferTreasury(
+                                                            ctx,
+                                                            uuid,
+                                                            name,
+                                                            treasuryPay,
+                                                            treasuryKey),
+                                            () -> sinkBurn(ctx, uuid, name, burnPay, burnKey))
+                                    .thenApply(
+                                            result -> {
+                                                inFlightTaxes.remove(pendingTax.id());
+                                                String line =
+                                                        "TAX player="
+                                                                + name
+                                                                + " treasury="
+                                                                + treasuryPay
+                                                                + " treasuryOk="
+                                                                + result.treasuryOk()
+                                                                + " burn="
+                                                                + burnPay
+                                                                + " burnOk="
+                                                                + result.burnOk();
+                                                if (result.allOk()) {
+                                                    if (logSuccess) {
+                                                        logger.info("jobs_tax " + line);
+                                                    } else {
+                                                        logger.fine("jobs_tax " + line);
+                                                    }
+                                                } else {
+                                                    logger.warning(
+                                                            "jobs_tax "
+                                                                    + line
+                                                                    + " (queued for retry)");
+                                                }
+                                                remember(line);
+                                                return true;
+                                            });
                         })
                 .thenAccept(
                         paid -> {
@@ -300,36 +499,47 @@ public final class JobsPaymentBridgeListener implements Listener {
                         });
     }
 
-    private void fireUntaxed(UUID uuid, String name, long minor) {
+    private CompletableFuture<Void> fireUntaxed(
+            UUID uuid,
+            String name,
+            long minor,
+            String pendingId,
+            String payIdem,
+            String opTag,
+            boolean isRetry) {
         if (!resolveServices()) {
             logger.warning(
-                    "jobs_pay dropped: CurrencyService/ControlPlaneService missing player="
+                    "jobs_pay queued: CurrencyService/ControlPlaneService missing player="
                             + name
                             + " minor="
                             + minor);
-            remember("DROP missing-services player=" + name + " minor=" + minor);
-            return;
+            remember("QUEUE missing-services player=" + name + " minor=" + minor);
+            queueFailedPay(uuid, name, minor, pendingId, payIdem, opTag, isRetry);
+            return CompletableFuture.completedFuture(null);
         }
         ControlPlaneService.StatusResult status = controlPlaneService.status();
         if (status.localState() != CoreLocalState.ACTIVE || status.adoptedContext().isEmpty()) {
             logger.warning(
-                    "jobs_pay dropped: core not ACTIVE player="
+                    "jobs_pay queued: core not ACTIVE player="
                             + name
                             + " state="
                             + status.localState());
-            remember("DROP not-active player=" + name + " minor=" + minor);
-            return;
+            remember("QUEUE not-active player=" + name + " minor=" + minor);
+            queueFailedPay(uuid, name, minor, pendingId, payIdem, opTag, isRetry);
+            return CompletableFuture.completedFuture(null);
         }
-        postJobsPay(
-                status.adoptedContext().get(),
-                uuid,
-                name,
-                minor,
-                -1L,
-                0L,
-                0L,
-                seq.incrementAndGet(),
-                System.nanoTime());
+        return postJobsPay(status.adoptedContext().get(), uuid, name, minor, -1L, 0L, 0L, payIdem)
+                .thenAccept(
+                        paid -> {
+                            if (Boolean.TRUE.equals(paid)) {
+                                if (isRetry) {
+                                    pendingLedger.removePay(pendingId);
+                                }
+                            } else {
+                                queueFailedPay(
+                                        uuid, name, minor, pendingId, payIdem, opTag, isRetry);
+                            }
+                        });
     }
 
     /**
@@ -343,14 +553,12 @@ public final class JobsPaymentBridgeListener implements Listener {
             long tax,
             long treasury,
             long burn,
-            long n,
-            long nano) {
+            String idemKey) {
         CurrencyService currency = currencyService;
         if (currency == null || minor <= 0L) {
             return CompletableFuture.completedFuture(false);
         }
-        IdempotencyKey key =
-                new IdempotencyKey("jobs_pay:" + uuid + ":" + n + ":" + minor + ":" + nano);
+        IdempotencyKey key = new IdempotencyKey(idemKey);
         CurrencyService.PostingRequest request =
                 new CurrencyService.PostingRequest(
                         key,
@@ -413,54 +621,60 @@ public final class JobsPaymentBridgeListener implements Listener {
                         });
     }
 
-    private CompletableFuture<Void> splitTax(
-            ControlContext ctx, UUID uuid, String name, long treasury, long burn, long n, long nano) {
-        CompletableFuture<Boolean> treasuryFut =
-                treasury > 0L
-                        ? transferTreasury(ctx, uuid, name, treasury, n, nano)
-                        : CompletableFuture.completedFuture(true);
-        return treasuryFut.thenCompose(
-                treasuryOk -> {
-                    CompletableFuture<Boolean> burnFut =
-                            burn > 0L
-                                    ? sinkBurn(ctx, uuid, name, burn, n, nano)
-                                    : CompletableFuture.completedFuture(true);
-                    return burnFut.thenAccept(
-                            burnOk -> {
-                                String line =
-                                        "TAX player="
-                                                + name
-                                                + " treasury="
-                                                + treasury
-                                                + " treasuryOk="
-                                                + treasuryOk
-                                                + " burn="
-                                                + burn
-                                                + " burnOk="
-                                                + burnOk;
-                                if (treasuryOk && burnOk) {
-                                    if (logSuccess) {
-                                        logger.info("jobs_tax " + line);
-                                    } else {
-                                        logger.fine("jobs_tax " + line);
-                                    }
+    private CompletableFuture<Boolean> splitTax(
+            ControlContext ctx, JobsPendingLedger.PendingTax tax) {
+        return taxSettlement
+                .split(
+                        tax,
+                        () ->
+                                transferTreasury(
+                                        ctx,
+                                        tax.playerId(),
+                                        tax.name(),
+                                        tax.treasuryMinor(),
+                                        tax.treasuryIdemKey()),
+                        () ->
+                                sinkBurn(
+                                        ctx,
+                                        tax.playerId(),
+                                        tax.name(),
+                                        tax.burnMinor(),
+                                        tax.burnIdemKey()))
+                .thenApply(
+                        result -> {
+                            inFlightTaxes.remove(tax.id());
+                            String line =
+                                    "TAX player="
+                                            + tax.name()
+                                            + " treasury="
+                                            + tax.treasuryMinor()
+                                            + " treasuryOk="
+                                            + result.treasuryOk()
+                                            + " burn="
+                                            + tax.burnMinor()
+                                            + " burnOk="
+                                            + result.burnOk();
+                            if (result.allOk()) {
+                                if (logSuccess) {
+                                    logger.info("jobs_tax " + line);
                                 } else {
-                                    logger.warning("jobs_tax " + line);
+                                    logger.fine("jobs_tax " + line);
                                 }
-                                remember(line);
-                            });
-                });
+                            } else {
+                                logger.warning("jobs_tax " + line + " (queued for retry)");
+                            }
+                            remember(line);
+                            return result.allOk();
+                        });
     }
 
     private CompletableFuture<Boolean> transferTreasury(
-            ControlContext ctx, UUID player, String name, long amount, long n, long nano) {
+            ControlContext ctx, UUID player, String name, long amount, String idemKey) {
         CurrencyService currency = currencyService;
         if (currency == null) {
             return CompletableFuture.completedFuture(false);
         }
-        IdempotencyKey key =
-                new IdempotencyKey(
-                        "jobs_tax_treasury:" + player + ":" + n + ":" + amount + ":" + nano);
+        IdempotencyKey key = new IdempotencyKey(idemKey);
         return currency
                 .transferAsync(
                         new CurrencyService.TransferRequest(
@@ -474,13 +688,12 @@ public final class JobsPaymentBridgeListener implements Listener {
     }
 
     private CompletableFuture<Boolean> sinkBurn(
-            ControlContext ctx, UUID player, String name, long amount, long n, long nano) {
+            ControlContext ctx, UUID player, String name, long amount, String idemKey) {
         CurrencyService currency = currencyService;
         if (currency == null) {
             return CompletableFuture.completedFuture(false);
         }
-        IdempotencyKey key =
-                new IdempotencyKey("jobs_tax_burn:" + player + ":" + n + ":" + amount + ":" + nano);
+        IdempotencyKey key = new IdempotencyKey(idemKey);
         return currency
                 .postSinkChargeAsync(
                         new CurrencyService.PostingRequest(

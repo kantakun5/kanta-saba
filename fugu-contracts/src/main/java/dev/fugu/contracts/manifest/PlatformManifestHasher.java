@@ -77,8 +77,19 @@ public final class PlatformManifestHasher {
                     throw new IllegalArgumentException(
                             "REQUIRED_SERVER artifact needs id and version");
                 }
-                String effective = resolved.get(id);
-                if (effective == null || effective.isBlank()) {
+                // BUG-065: Only substitute resolvedShaById when manifest declared COMPUTE_AT_PREFLIGHT.
+                String effective;
+                if ("COMPUTE_AT_PREFLIGHT".equals(sha)) {
+                    effective = resolved.get(id);
+                } else {
+                    String candidate = resolved.get(id);
+                    if (candidate != null
+                            && !candidate.isBlank()
+                            && sha != null
+                            && !candidate.equalsIgnoreCase(sha)) {
+                        throw new IllegalArgumentException(
+                                "REQUIRED_SERVER artifact " + id + " resolved sha256 conflicts with pinned sha256");
+                    }
                     effective = sha;
                 }
                 if (!isSha256(effective)) {

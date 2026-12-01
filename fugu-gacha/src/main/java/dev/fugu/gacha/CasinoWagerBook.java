@@ -130,6 +130,18 @@ final class CasinoWagerBook {
         save();
     }
 
+    synchronized java.util.Set<java.util.UUID> pendingPlayerIds() {
+        java.util.Set<java.util.UUID> ids = new java.util.LinkedHashSet<>();
+        for (Reservation reservation : pending.values()) {
+            try {
+                ids.add(java.util.UUID.fromString(reservation.playerId()));
+            } catch (IllegalArgumentException ignored) {
+                // skip malformed id
+            }
+        }
+        return ids;
+    }
+
     private boolean subtract(Reservation reservation) {
         if (reservation == null || reservation.amountMinor() <= 0L) {
             return false;
@@ -163,14 +175,54 @@ final class CasinoWagerBook {
             yaml.set(base + ".day", yamlDay(reservation.dayKey()));
             yaml.set(base + ".amount", reservation.amountMinor());
         }
+        saveAtomicYaml(yaml);
+    }
+
+    synchronized boolean saveAtomic() {
+        YamlConfiguration yaml = new YamlConfiguration();
+        for (Map.Entry<String, Long> entry : wagered.entrySet()) {
+            int split = entry.getKey().indexOf('|');
+            if (split <= 0 || split >= entry.getKey().length() - 1) {
+                continue;
+            }
+            String playerId = entry.getKey().substring(0, split);
+            String dayKey = entry.getKey().substring(split + 1);
+            yaml.set("wagered." + playerId + "." + yamlDay(dayKey), entry.getValue());
+        }
+        for (Map.Entry<String, Reservation> entry : pending.entrySet()) {
+            Reservation reservation = entry.getValue();
+            String base = "pending." + entry.getKey();
+            yaml.set(base + ".player", reservation.playerId());
+            yaml.set(base + ".day", yamlDay(reservation.dayKey()));
+            yaml.set(base + ".amount", reservation.amountMinor());
+        }
+        return saveAtomicYaml(yaml);
+    }
+
+    private boolean saveAtomicYaml(YamlConfiguration yaml) {
         try {
             File parent = file.getParentFile();
             if (parent != null) {
                 parent.mkdirs();
             }
-            yaml.save(file);
+            File tmp = new File(parent, file.getName() + ".tmp");
+            yaml.save(tmp);
+            try {
+                java.nio.file.Files.move(
+                        tmp.toPath(),
+                        file.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                        java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+            } catch (java.nio.file.AtomicMoveNotSupportedException ex) {
+                java.nio.file.Files.move(
+                        tmp.toPath(),
+                        file.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            }
+            return true;
         } catch (IOException ex) {
             logger.log(Level.WARNING, "casino-wagers.yml save failed", ex);
+            return false;
         }
     }
 

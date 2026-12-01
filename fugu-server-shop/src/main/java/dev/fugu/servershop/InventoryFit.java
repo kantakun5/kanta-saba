@@ -86,14 +86,23 @@ final class InventoryFit {
     }
 
     static void restoreToSlot(PlayerInventory inventory, int slot, ItemStack stack) {
-        if (inventory == null || stack == null || stack.getType().isAir()) {
-            return;
+        restoreToSlotWithLeftover(inventory, slot, stack);
+    }
+
+    /**
+     * Restores {@code stack} back to {@code slot} (or remaining inventory) and returns any stacks
+     * that could not fit so callers can persist/drop them instead of silently deleting items.
+     */
+    static java.util.List<ItemStack> restoreToSlotWithLeftover(
+            PlayerInventory inventory, int slot, ItemStack stack) {
+        if (inventory == null || stack == null || stack.getType().isAir() || stack.getAmount() <= 0) {
+            return java.util.List.of();
         }
         if (slot >= 0) {
             ItemStack current = inventory.getItem(slot);
             if (current == null || current.getType().isAir()) {
                 inventory.setItem(slot, stack);
-                return;
+                return java.util.List.of();
             }
             if (current.isSimilar(stack)) {
                 int room = current.getMaxStackSize() - current.getAmount();
@@ -102,15 +111,14 @@ final class InventoryFit {
                     current.setAmount(current.getAmount() + add);
                     inventory.setItem(slot, current);
                     if (add >= stack.getAmount()) {
-                        return;
+                        return java.util.List.of();
                     }
                     ItemStack leftover = stack.clone();
                     leftover.setAmount(stack.getAmount() - add);
-                    inventory.addItem(leftover);
-                    return;
+                    return new java.util.ArrayList<>(inventory.addItem(leftover).values());
                 }
             }
         }
-        inventory.addItem(stack);
+        return new java.util.ArrayList<>(inventory.addItem(stack).values());
     }
 }

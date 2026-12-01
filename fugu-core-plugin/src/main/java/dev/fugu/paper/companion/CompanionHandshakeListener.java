@@ -5,6 +5,7 @@ import dev.fugu.companion.bridge.HandshakeRejectReason;
 import dev.fugu.companion.protocol.HelloC2S;
 import io.papermc.paper.connection.PlayerConfigurationConnection;
 import io.papermc.paper.event.connection.configuration.AsyncPlayerConnectionConfigureEvent;
+import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -27,6 +28,7 @@ public final class CompanionHandshakeListener implements Listener {
     private final boolean companionRequired;
     private final long timeoutMillis;
     private final ConfigurationHandshakeGate gate;
+    private final SecureRandom random = new SecureRandom();
     private final Map<UUID, Pending> pending = new ConcurrentHashMap<>();
 
     public CompanionHandshakeListener(
@@ -60,28 +62,36 @@ public final class CompanionHandshakeListener implements Listener {
             return;
         }
 
-        Pending handshake = new Pending(Instant.now().toEpochMilli());
+        long nonce = nextNonce();
+        gate.createChallenge(nonce);
+        Pending handshake = new Pending(Instant.now().toEpochMilli(), nonce);
         pending.put(profileId, handshake);
         long deadline = System.currentTimeMillis() + timeoutMillis;
         HandshakeRejectReason rejectReason = null;
-        while (System.currentTimeMillis() < deadline) {
-            if (handshake.hello != null) {
-                var outcome = gate.evaluateHello(handshake.hello, handshake.clientDeploymentId);
-                if (outcome.accepted()) {
-                    pending.remove(profileId);
-                    logger.info("CONFIGURE accept profile=" + profileId);
-                    return;
+        try {
+            while (System.currentTimeMillis() < deadline) {
+                if (handshake.hello != null) {
+                    var outcome =
+                            gate.evaluateHello(
+                                    handshake.hello, handshake.clientDeploymentId, handshake.challengeNonce);
+                    if (outcome.accepted()) {
+                        logger.info("CONFIGURE accept profile=" + profileId);
+                        return;
+                    }
+                    rejectReason = outcome.reason().orElse(HandshakeRejectReason.FEATURE_MISMATCH);
+                    break;
                 }
-                rejectReason = outcome.reason().orElse(HandshakeRejectReason.FEATURE_MISMATCH);
-                break;
+                try {
+                    Thread.sleep(50L);
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                    rejectReason = HandshakeRejectReason.TIMEOUT;
+                    break;
+                }
             }
-            try {
-                Thread.sleep(50L);
-            } catch (InterruptedException ex) {
-                Thread.currentThread().interrupt();
-                rejectReason = HandshakeRejectReason.TIMEOUT;
-                break;
-            }
+        } finally {
+            pending.remove(profileId);
+            gate.revokeChallenge(nonce);
         }
         if (rejectReason == null) {
             rejectReason =
@@ -89,7 +99,6 @@ public final class CompanionHandshakeListener implements Listener {
                             ? HandshakeRejectReason.TIMEOUT
                             : HandshakeRejectReason.MISSING_MOD;
         }
-        pending.remove(profileId);
         logger.warning("CONFIGURE reject profile=" + profileId + " reason=" + rejectReason);
         connection.disconnect(
                 Component.text("Fugu Companion required: " + rejectReason.name(), NamedTextColor.RED));
@@ -105,14 +114,24 @@ public final class CompanionHandshakeListener implements Listener {
         }
     }
 
+    private long nextNonce() {
+        long nonce = 0L;
+        while (nonce == 0L) {
+            nonce = random.nextLong();
+        }
+        return nonce;
+    }
+
     private static final class Pending {
         final long startedAtMillis;
+        final long challengeNonce;
         volatile HelloC2S hello;
         volatile String clientDeploymentId;
         volatile boolean sawAnyPluginMessage;
 
-        Pending(long startedAtMillis) {
+        Pending(long startedAtMillis, long challengeNonce) {
             this.startedAtMillis = startedAtMillis;
+            this.challengeNonce = challengeNonce;
         }
     }
 }

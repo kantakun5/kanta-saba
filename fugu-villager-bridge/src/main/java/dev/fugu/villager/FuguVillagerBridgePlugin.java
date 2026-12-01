@@ -14,11 +14,13 @@ public final class FuguVillagerBridgePlugin extends JavaPlugin {
     private BetterModelHook betterModel;
     private TraderDeliveryService traderDelivery;
     private TraderSellService traderSell;
+    private VillagerReturnStore returnStore;
     private DailyChallengeProgressService dailyProgress;
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        returnStore = new VillagerReturnStore(getDataFolder(), getLogger());
         traderKeys = new TraderKeys(this);
         traders = new TraderCatalog(this, new VillagerPricing(this), traderKeys);
         traders.reload();
@@ -43,6 +45,7 @@ public final class FuguVillagerBridgePlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new VillagerTradeGuiListener(this), this);
         getServer().getPluginManager().registerEvents(new TraderProtectionListener(traderKeys), this);
         getServer().getPluginManager().registerEvents(traderRestock, this);
+        getServer().getPluginManager().registerEvents(returnStore, this);
         traderSpawn.reapplyAll();
         traderRestock.start();
         if (getCommand("fuguvillager") != null) {
@@ -98,6 +101,10 @@ public final class FuguVillagerBridgePlugin extends JavaPlugin {
 
     public TraderSellService traderSell() {
         return traderSell;
+    }
+
+    VillagerReturnStore returnStore() {
+        return returnStore;
     }
 
     public DailyChallengeProgressService dailyProgress() {

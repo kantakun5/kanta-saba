@@ -205,11 +205,11 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
                     source instanceof AllowlistDiscordLinkSource allow ? allow.size() : 0;
             if (LinkEnforcementPolicy.shouldEnforce(true, attached, allowlistSize)) {
                 registerLinkEnforcement();
-            } else {
-                getLogger()
-                        .severe(
-                                "link-required=true is FAIL-OPEN: DiscordSRV link source is not attached and allowlist-links is empty. "
-                                        + "Enforcement starts only after DiscordSRV attaches.");
+                if (!attached && allowlistSize == 0) {
+                    getLogger()
+                            .warning(
+                                    "link-required=true FAIL-CLOSED: DiscordSRV not yet attached and allowlist empty; denying unlinked logins until attached.");
+                }
             }
         } else {
             getLogger().info("Link enforcement=off");
@@ -260,6 +260,8 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
         }
     }
 
+    private volatile LinkGraceKickListener linkGraceListener;
+
     private void tryAttachDiscordSrvLinkSource() {
         if (linkSource.get() instanceof DiscordSrvLinkSource) {
             return;
@@ -271,8 +273,31 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
                             getLogger().info("Attached DiscordSRV AccountLinkManager");
                             if (linkRequired) {
                                 registerLinkEnforcement();
+                                reevaluateOnlinePlayersAfterAttach();
                             }
                         });
+    }
+
+    private void reevaluateOnlinePlayersAfterAttach() {
+        // BUG-057: Re-evaluate already-online players once DiscordSRV attaches.
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            if (linkGate.evaluate(player.getUniqueId()) == DiscordLinkGate.Decision.ALLOW) {
+                if (identityAdoptListener != null) {
+                    identityAdoptListener.adoptFor(player);
+                }
+                continue;
+            }
+            LinkGraceKickListener grace = linkGraceListener;
+            if (grace != null) {
+                grace.enforcePlayer(player);
+            } else {
+                getLogger().warning("Kicking unlinked player on DiscordSRV attach: " + player.getUniqueId());
+                player.kick(
+                        net.kyori.adventure.text.Component.text(
+                                "Discord account link required. Link via /discord link then reconnect.",
+                                net.kyori.adventure.text.format.NamedTextColor.RED));
+            }
+        }
     }
 
     private void registerLinkEnforcement() {
@@ -281,16 +306,15 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
         }
         linkEnforcementRegistered = true;
         if (graceSeconds > 0) {
-            getServer()
-                    .getPluginManager()
-                    .registerEvents(
-                            new LinkGraceKickListener(
-                                    this,
-                                    getLogger(),
-                                    linkGate,
-                                    graceSeconds,
-                                    identityAdoptListener),
-                            this);
+            LinkGraceKickListener listener =
+                    new LinkGraceKickListener(
+                            this,
+                            getLogger(),
+                            linkGate,
+                            graceSeconds,
+                            identityAdoptListener);
+            linkGraceListener = listener;
+            getServer().getPluginManager().registerEvents(listener, this);
             getLogger().info("Link enforcement=graceKick seconds=" + graceSeconds);
         } else {
             getServer()

@@ -1,0 +1,1097 @@
+package dev.fugu.jukebox.service;
+
+import dev.fugu.jukebox.config.JukeboxConfig;
+import dev.fugu.jukebox.core.model.Album;
+import dev.fugu.jukebox.core.model.EqProfile;
+import dev.fugu.jukebox.core.model.ListeningEntry;
+import dev.fugu.jukebox.core.model.PlayerEqState;
+import dev.fugu.jukebox.core.model.PlayerJukeboxSettings;
+import dev.fugu.jukebox.core.model.TrackMeta;
+import dev.fugu.jukebox.core.protocol.JukeboxProtocol;
+import dev.fugu.jukebox.core.security.JukeboxToken;
+import dev.fugu.jukebox.core.viz.VizFile;
+import dev.fugu.jukebox.net.JukeboxPacketSender;
+import dev.fugu.jukebox.store.JukeboxRegistry;
+import dev.fugu.jukebox.store.JukeboxRegistry.BlockKey;
+import dev.fugu.jukebox.store.LibraryStore;
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.NamespacedKey;
+import org.bukkit.World;
+import org.bukkit.entity.Player;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.logging.Logger;
+
+/**
+ * Coordinates all active PLACED, BACKPACK, and VANILLA_DISC jukebox sessions.
+ * Runs a 10Hz main-thread tick pushing +150ms VizBundle frames, per-recipient signed tokens,
+ * periodic 10-minute token refresh, NEARBY_PLAYING, token-free TAB_ROSTER, and 0-second track grabs.
+ */
+public final class PlaybackManager {
+    private static final int VIZ_LOOKAHEAD_FRAMES = 4; // 4 * 50ms = 200ms (+150ms ahead)
+    private static final int NEARBY_BROADCAST_EVERY_TICKS = 10; // every 1s (at 10Hz)
+    private static final int TAB_BROADCAST_EVERY_TICKS = 5;     // every 0.5s (at 10Hz)
+    private static final int MAX_NEARBY_ENTRIES = 32;
+
+    private final JukeboxConfig config;
+    private final LibraryStore libraryStore;
+    private final JukeboxRegistry registry;
+    private final VanillaDiscCoordinator discCoordinator;
+    private final ListeningRosterService rosterService;
+    private final WorldHologramService hologramService;
+    private final MobHeadbangService headbangService;
+    private final Logger logger;
+    private volatile JukeboxPacketSender packetSender;
+
+    private final Map<UUID, PlaybackSession> sessionsByInstance = new LinkedHashMap<>();
+    private final Map<String, UUID> instanceBySessionId = new HashMap<>();
+    private long tickCount;
+
+    public PlaybackManager(
+            JukeboxConfig config,
+            LibraryStore libraryStore,
+            JukeboxRegistry registry,
+            VanillaDiscCoordinator discCoordinator,
+            ListeningRosterService rosterService,
+            WorldHologramService hologramService,
+            MobHeadbangService headbangService,
+            Logger logger
+    ) {
+        this.config = Objects.requireNonNull(config, "config");
+        this.libraryStore = Objects.requireNonNull(libraryStore, "libraryStore");
+        this.registry = Objects.requireNonNull(registry, "registry");
+        this.discCoordinator = Objects.requireNonNull(discCoordinator, "discCoordinator");
+        this.rosterService = Objects.requireNonNull(rosterService, "rosterService");
+        this.hologramService = Objects.requireNonNull(hologramService, "hologramService");
+        this.headbangService = Objects.requireNonNull(headbangService, "headbangService");
+        this.logger = logger;
+    }
+
+    public void setPacketSender(JukeboxPacketSender sender) {
+        this.packetSender = sender;
+    }
+
+    public Collection<PlaybackSession> activeSessions() {
+        return List.copyOf(sessionsByInstance.values());
+    }
+
+    public Optional<PlaybackSession> findByInstance(UUID instanceId) {
+        return instanceId == null ? Optional.empty() : Optional.ofNullable(sessionsByInstance.get(instanceId));
+    }
+
+    public Optional<PlaybackSession> findBySessionId(String sessionId) {
+        if (sessionId == null) return Optional.empty();
+        UUID instId = instanceBySessionId.get(sessionId);
+        return instId == null ? Optional.empty() : Optional.ofNullable(sessionsByInstance.get(instId));
+    }
+
+    public Optional<PlaybackSession> findByOwner(UUID ownerUuid) {
+        if (ownerUuid == null) return Optional.empty();
+        for (PlaybackSession s : sessionsByInstance.values()) {
+            if (s.ownerUuid().equals(ownerUuid)) {
+                return Optional.of(s);
+            }
+        }
+        return Optional.empty();
+    }
+
+    public Optional<PlaybackSession> findByBlock(BlockKey key) {
+        if (key == null) return Optional.empty();
+        Optional<JukeboxRegistry.JukeboxInstance> inst = registry.findByBlock(key);
+        if (inst.isPresent()) {
+            PlaybackSession s = sessionsByInstance.get(inst.get().instanceId());
+            if (s != null) return Optional.of(s);
+        }
+        for (PlaybackSession s : sessionsByInstance.values()) {
+            if (s.mode() != PlaybackSession.Mode.BACKPACK && key.equals(s.blockKey())) {
+                return Optional.of(s);
+            }
+        }
+        return Optional.empty();
+    }
+
+    public boolean isCoverVisibleToPlayer(UUID playerUuid, String coverHash) {
+        if (playerUuid == null || coverHash == null || coverHash.isEmpty()) {
+            return false;
+        }
+        if (libraryStore.ownsCoverHash(playerUuid, coverHash)) {
+            return true;
+        }
+        if (rosterService.hasCoverHash(coverHash)) {
+            return true;
+        }
+        for (PlaybackSession s : sessionsByInstance.values()) {
+            if (coverHash.equals(s.coverHash())
+                    && (s.ownerUuid().equals(playerUuid) || s.listenersMap().containsKey(playerUuid))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public String playTrack(Player actor, UUID instanceId, String trackId) {
+        Objects.requireNonNull(actor, "actor");
+        Optional<TrackMeta> trackOpt = libraryStore.getTrack(actor.getUniqueId(), trackId);
+        if (trackOpt.isEmpty()) {
+            return "指定された曲が見つかりません";
+        }
+        JukeboxRegistry.JukeboxInstance inst = resolveControllableInstance(actor, instanceId);
+        if (inst == null) {
+            return "再生先のジュークボックスが見つかりません（設置するか /jb backpack で背負ってください）";
+        }
+        startPlayback(actor, inst, trackOpt.get(), "", List.of(trackOpt.get()), 0, 0L, false);
+        return "";
+    }
+
+    public String playAlbum(Player actor, UUID instanceId, String albumId, int startIndex) {
+        Objects.requireNonNull(actor, "actor");
+        Optional<Album> albumOpt = libraryStore.getAlbum(actor.getUniqueId(), albumId);
+        if (albumOpt.isEmpty()) {
+            return "指定されたアルバムが見つかりません";
+        }
+        List<TrackMeta> tracks = libraryStore.resolveAlbumTracks(actor.getUniqueId(), albumId);
+        if (tracks.isEmpty()) {
+            return "アルバムに曲がありません";
+        }
+        JukeboxRegistry.JukeboxInstance inst = resolveControllableInstance(actor, instanceId);
+        if (inst == null) {
+            return "再生先のジュークボックスが見つかりません（設置するか /jb backpack で背負ってください）";
+        }
+        int idx = Math.max(0, Math.min(tracks.size() - 1, startIndex));
+        startPlayback(actor, inst, tracks.get(idx), albumId, tracks, idx, 0L, false);
+        return "";
+    }
+
+    public void startPlayback(
+            Player actor,
+            JukeboxRegistry.JukeboxInstance inst,
+            TrackMeta track,
+            String albumId,
+            List<TrackMeta> queue,
+            int queueIndex,
+            long initialPosMs,
+            boolean paused
+    ) {
+        long now = System.currentTimeMillis();
+        PlaybackSession existing = sessionsByInstance.get(inst.instanceId());
+        if (existing != null) {
+            broadcastStop(existing);
+            instanceBySessionId.remove(existing.sessionId());
+        }
+
+        PlaybackSession.Mode mode = inst.state() == JukeboxRegistry.State.CARRIED
+                ? PlaybackSession.Mode.BACKPACK
+                : PlaybackSession.Mode.PLACED;
+        UUID worldUuid;
+        String worldName;
+        double x;
+        double y;
+        double z;
+        if (mode == PlaybackSession.Mode.BACKPACK) {
+            Location loc = actor.getLocation();
+            worldUuid = loc.getWorld().getUID();
+            worldName = worldKeyString(loc.getWorld());
+            x = loc.getX();
+            y = loc.getY() + 1.0;
+            z = loc.getZ();
+        } else {
+            World w = Bukkit.getWorld(inst.worldUuid());
+            worldUuid = inst.worldUuid();
+            worldName = worldKeyString(w);
+            x = inst.blockX() + 0.5;
+            y = inst.blockY() + 0.5;
+            z = inst.blockZ() + 0.5;
+        }
+
+        PlayerJukeboxSettings ownerSettings = libraryStore.getSettings(inst.ownerUuid());
+        EqProfile emitterEq = ownerSettings.eq().activeOwnProfile();
+        long eqRev = ownerSettings.eq().revision();
+
+        long epoch = 1L;
+        if (mode == PlaybackSession.Mode.PLACED && inst.blockKey() != null) {
+            VanillaDiscCoordinator.EntryState discEntry = discCoordinator.onCustomPlayStart(
+                    inst.blockKey(), inst.instanceId(), inst.ownerUuid(),
+                    track.trackId(), albumId, queueIndex, initialPosMs, paused
+            );
+            epoch = discEntry.interruptEpoch();
+        }
+
+        String sessionId = "ses_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        PlaybackSession session = new PlaybackSession(
+                sessionId,
+                inst.instanceId(),
+                inst.ownerUuid(),
+                actor.getName(),
+                mode,
+                worldUuid,
+                worldName,
+                x, y, z,
+                config.maxRangeMeters(),
+                track,
+                albumId,
+                queue,
+                queueIndex,
+                "",
+                "",
+                epoch,
+                now,
+                initialPosMs,
+                paused,
+                emitterEq,
+                eqRev
+        );
+        sessionsByInstance.put(inst.instanceId(), session);
+        instanceBySessionId.put(sessionId, inst.instanceId());
+        persistPlaybackSnapshotQuietly(inst.instanceId(), track.trackId(), albumId, queueIndex, initialPosMs, paused);
+        syncListenersForSession(session, now, true);
+    }
+
+    public String control(Player actor, UUID instanceId, String action, long positionMs) {
+        PlaybackSession session = resolveControllableSession(actor, instanceId);
+        if (session == null) {
+            return "操作可能な再生セッションがありません";
+        }
+        boolean isAdmin = actor.hasPermission("fugujukebox.admin");
+        if (!isAdmin && !session.ownerUuid().equals(actor.getUniqueId())) {
+            return "他人のジュークボックスは操作できません";
+        }
+        long now = System.currentTimeMillis();
+        switch (action.toUpperCase(java.util.Locale.ROOT)) {
+            case "PAUSE" -> {
+                session.setPaused(true, now);
+                if (session.mode() == PlaybackSession.Mode.PLACED) {
+                    discCoordinator.updateCustomPosition(session.blockKey(), session.currentPositionMs(now), true);
+                }
+                persistSessionSnapshot(session, now);
+                pushUpsertToAllListeners(session, now);
+            }
+            case "RESUME" -> {
+                session.setPaused(false, now);
+                if (session.mode() == PlaybackSession.Mode.PLACED) {
+                    discCoordinator.updateCustomPosition(session.blockKey(), session.currentPositionMs(now), false);
+                }
+                persistSessionSnapshot(session, now);
+                pushUpsertToAllListeners(session, now);
+            }
+            case "PLAY_PAUSE" -> {
+                session.setPaused(!session.paused(), now);
+                if (session.mode() == PlaybackSession.Mode.PLACED) {
+                    discCoordinator.updateCustomPosition(session.blockKey(), session.currentPositionMs(now), session.paused());
+                }
+                persistSessionSnapshot(session, now);
+                pushUpsertToAllListeners(session, now);
+            }
+            case "STOP" -> {
+                stopSession(session.instanceId());
+            }
+            case "NEXT" -> {
+                if (!advanceQueue(session, +1, now)) {
+                    return "次の曲がありません";
+                }
+            }
+            case "PREV" -> {
+                if (!advanceQueue(session, -1, now)) {
+                    session.seekTo(0L, now);
+                    persistSessionSnapshot(session, now);
+                    pushUpsertToAllListeners(session, now);
+                }
+            }
+            case "SEEK" -> {
+                if (session.mode() == PlaybackSession.Mode.VANILLA_DISC) {
+                    return "バニラレコード再生中はシークできません";
+                }
+                session.seekTo(positionMs, now);
+                if (session.mode() == PlaybackSession.Mode.PLACED) {
+                    discCoordinator.updateCustomPosition(session.blockKey(), session.currentPositionMs(now), session.paused());
+                }
+                persistSessionSnapshot(session, now);
+                pushUpsertToAllListeners(session, now);
+            }
+            default -> {
+                return "不明な操作: " + action;
+            }
+        }
+        return "";
+    }
+
+    public void stopSession(UUID instanceId) {
+        if (instanceId == null) return;
+        PlaybackSession session = sessionsByInstance.remove(instanceId);
+        if (session == null) return;
+        instanceBySessionId.remove(session.sessionId());
+        if (session.mode() == PlaybackSession.Mode.PLACED || session.mode() == PlaybackSession.Mode.VANILLA_DISC) {
+            long nextEpoch = discCoordinator.onCustomPlayStop(session.blockKey());
+            session.setInterruptEpoch(nextEpoch);
+        }
+        broadcastStop(session);
+        hologramService.remove(instanceId);
+        persistPlaybackSnapshotQuietly(instanceId, "", "", 0, 0L, false);
+    }
+
+    public void stopAllInChunk(UUID worldUuid, int chunkX, int chunkZ) {
+        List<UUID> toStop = new ArrayList<>();
+        for (PlaybackSession s : sessionsByInstance.values()) {
+            if (s.mode() != PlaybackSession.Mode.BACKPACK
+                    && worldUuid.equals(s.worldUuid())
+                    && (((int) Math.floor(s.x())) >> 4) == chunkX
+                    && (((int) Math.floor(s.z())) >> 4) == chunkZ) {
+                toStop.add(s.instanceId());
+            }
+        }
+        long now = System.currentTimeMillis();
+        for (UUID id : toStop) {
+            PlaybackSession s = sessionsByInstance.remove(id);
+            if (s != null) {
+                instanceBySessionId.remove(s.sessionId());
+                persistSessionSnapshot(s, now);
+                broadcastStop(s);
+                hologramService.remove(id);
+            }
+        }
+    }
+
+    public void moveSessionToBackpack(UUID instanceId, Player carrier) {
+        PlaybackSession session = sessionsByInstance.get(instanceId);
+        if (session == null || carrier == null) return;
+        if (session.mode() == PlaybackSession.Mode.PLACED) {
+            discCoordinator.onCustomPlayStop(session.blockKey());
+        }
+        Location loc = carrier.getLocation();
+        session.setMode(PlaybackSession.Mode.BACKPACK);
+        session.updateLocation(loc.getWorld().getUID(), worldKeyString(loc.getWorld()), loc.getX(), loc.getY() + 1.0, loc.getZ());
+        long now = System.currentTimeMillis();
+        pushUpsertToAllListeners(session, now);
+    }
+
+    public void moveSessionToPlaced(UUID instanceId, BlockKey pos) {
+        PlaybackSession session = sessionsByInstance.get(instanceId);
+        if (session == null || pos == null) return;
+        World w = Bukkit.getWorld(pos.worldUuid());
+        session.setMode(PlaybackSession.Mode.PLACED);
+        session.updateLocation(pos.worldUuid(), worldKeyString(w), pos.x() + 0.5, pos.y() + 0.5, pos.z() + 0.5);
+        long now = System.currentTimeMillis();
+        if (session.track() != null) {
+            VanillaDiscCoordinator.EntryState es = discCoordinator.onCustomPlayStart(
+                    pos, instanceId, session.ownerUuid(),
+                    session.track().trackId(), session.albumId(), session.queueIndex(),
+                    session.currentPositionMs(now), session.paused()
+            );
+            session.setInterruptEpoch(es.interruptEpoch());
+        }
+        pushUpsertToAllListeners(session, now);
+    }
+
+    /**
+     * Activates a VANILLA_DISC interrupt session so FuguCompanion routes the client-local disc
+     * through 10-band EQ + volume sync (Req 13 & JB-12).
+     */
+    public void applyVanillaDiscInterrupt(VanillaDiscCoordinator.Action action, long nowMs) {
+        if (action.type() != VanillaDiscCoordinator.ActionType.INTERRUPT_WITH_EQ) {
+            return;
+        }
+        UUID instId = action.instanceId();
+        if (instId == null) {
+            return;
+        }
+        PlaybackSession existing = sessionsByInstance.get(instId);
+        if (existing != null) {
+            broadcastStop(existing);
+            instanceBySessionId.remove(existing.sessionId());
+        }
+        BlockKey key = action.key();
+        World w = lookupWorld(key.worldUuid());
+        UUID ownerUuid = action.ownerUuid();
+        String ownerName = resolvePlayerName(ownerUuid);
+        PlayerJukeboxSettings ownerSettings = libraryStore.getSettings(ownerUuid);
+        String sessionId = "disc_" + UUID.randomUUID().toString().replace("-", "").substring(0, 10);
+        PlaybackSession discSession = new PlaybackSession(
+                sessionId,
+                instId,
+                ownerUuid,
+                ownerName,
+                PlaybackSession.Mode.VANILLA_DISC,
+                key.worldUuid(),
+                worldKeyString(w),
+                key.x() + 0.5, key.y() + 0.5, key.z() + 0.5,
+                config.maxRangeMeters(),
+                null,
+                "",
+                List.of(),
+                0,
+                action.discSoundId(),
+                action.discTitle(),
+                action.interruptEpoch(),
+                nowMs,
+                0L,
+                false,
+                ownerSettings.eq().activeOwnProfile(),
+                ownerSettings.eq().revision()
+        );
+        sessionsByInstance.put(instId, discSession);
+        instanceBySessionId.put(sessionId, instId);
+        syncListenersForSession(discSession, nowMs, true);
+    }
+
+    public void applyVanillaDiscResumeOrStop(VanillaDiscCoordinator.Action action, long nowMs) {
+        if (action.type() == VanillaDiscCoordinator.ActionType.RESUME_CUSTOM && action.resumeSnapshot() != null) {
+            VanillaDiscCoordinator.SavedCustomSnapshot snap = action.resumeSnapshot();
+            Optional<JukeboxRegistry.JukeboxInstance> instOpt = registry.findById(snap.instanceId());
+            Optional<TrackMeta> trackOpt = libraryStore.getTrack(snap.ownerUuid(), snap.trackId());
+            if (instOpt.isPresent() && trackOpt.isPresent()
+                    && instOpt.get().state() == JukeboxRegistry.State.PLACED) {
+                PlaybackSession prev = sessionsByInstance.remove(snap.instanceId());
+                if (prev != null) {
+                    instanceBySessionId.remove(prev.sessionId());
+                    broadcastStop(prev);
+                }
+                List<TrackMeta> queue = (snap.albumId() != null && !snap.albumId().isEmpty())
+                        ? libraryStore.resolveAlbumTracks(snap.ownerUuid(), snap.albumId())
+                        : List.of(trackOpt.get());
+                if (queue.isEmpty()) queue = List.of(trackOpt.get());
+                World w = lookupWorld(action.key().worldUuid());
+                PlayerJukeboxSettings ownerSettings = libraryStore.getSettings(snap.ownerUuid());
+                String sessionId = "ses_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+                PlaybackSession resumed = new PlaybackSession(
+                        sessionId,
+                        snap.instanceId(),
+                        snap.ownerUuid(),
+                        resolvePlayerName(snap.ownerUuid()),
+                        PlaybackSession.Mode.PLACED,
+                        action.key().worldUuid(),
+                        worldKeyString(w),
+                        action.key().x() + 0.5, action.key().y() + 0.5, action.key().z() + 0.5,
+                        config.maxRangeMeters(),
+                        trackOpt.get(),
+                        snap.albumId(),
+                        queue,
+                        snap.albumIndex(),
+                        "",
+                        "",
+                        action.interruptEpoch(),
+                        nowMs,
+                        snap.positionMs(),
+                        snap.paused(),
+                        ownerSettings.eq().activeOwnProfile(),
+                        ownerSettings.eq().revision()
+                );
+                sessionsByInstance.put(snap.instanceId(), resumed);
+                instanceBySessionId.put(sessionId, snap.instanceId());
+                syncListenersForSession(resumed, nowMs, true);
+                return;
+            }
+        }
+        if (action.type() == VanillaDiscCoordinator.ActionType.STOP_TO_IDLE && action.instanceId() != null) {
+            PlaybackSession prev = sessionsByInstance.remove(action.instanceId());
+            if (prev != null) {
+                instanceBySessionId.remove(prev.sessionId());
+                prev.setInterruptEpoch(action.interruptEpoch());
+                broadcastStop(prev);
+                hologramService.remove(action.instanceId());
+            }
+        }
+    }
+
+    public void onOwnerEqChanged(UUID ownerUuid, PlayerEqState newEq) {
+        long now = System.currentTimeMillis();
+        EqProfile active = newEq.activeOwnProfile();
+        for (PlaybackSession s : sessionsByInstance.values()) {
+            if (s.ownerUuid().equals(ownerUuid)) {
+                s.updateEmitterEq(active, newEq.revision());
+                pushUpsertToAllListeners(s, now);
+            }
+        }
+    }
+
+    public void onTrackCoverUpdated(UUID ownerUuid, TrackMeta updatedTrack) {
+        long now = System.currentTimeMillis();
+        for (PlaybackSession s : sessionsByInstance.values()) {
+            if (s.ownerUuid().equals(ownerUuid) && s.track() != null
+                    && s.track().trackId().equals(updatedTrack.trackId())) {
+                s.setTrack(updatedTrack);
+                pushUpsertToAllListeners(s, now);
+            }
+        }
+    }
+
+    /**
+     * Authorizes whether actorUuid may grab a track from the specified (or nearest) session.
+     * Enforces same-world & audible-range (<= maxRange) EVEN when sessionId or ownerUuid is explicit (JB-30).
+     */
+    public boolean canPlayerGrab(UUID actorUuid, String sessionId, UUID targetOwnerUuid) {
+        if (actorUuid == null) {
+            return false;
+        }
+        Player grabber = Bukkit.getPlayer(actorUuid);
+        return canPlayerGrab(grabber, sessionId, targetOwnerUuid);
+    }
+
+    public boolean canPlayerGrab(Player grabber, String sessionId, UUID targetOwnerUuid) {
+        return resolveAuthorizedGrabTarget(grabber, sessionId, targetOwnerUuid).isPresent();
+    }
+
+    private Optional<PlaybackSession> resolveAuthorizedGrabTarget(Player grabber, String sessionId, UUID targetOwnerUuid) {
+        if (grabber == null || !grabber.isOnline()) {
+            return Optional.empty();
+        }
+        PlaybackSession target = resolveRawGrabCandidate(grabber, sessionId, targetOwnerUuid);
+        if (target == null || target.track() == null || target.mode() == PlaybackSession.Mode.VANILLA_DISC) {
+            return Optional.empty();
+        }
+        if (!isPlayerInRange(grabber, target)) {
+            return Optional.empty();
+        }
+        return Optional.of(target);
+    }
+
+    private PlaybackSession resolveRawGrabCandidate(Player grabber, String sessionId, UUID targetOwnerUuid) {
+        if (sessionId != null && !sessionId.isBlank()) {
+            return findBySessionId(sessionId).orElse(null);
+        }
+        if (targetOwnerUuid != null) {
+            return findByOwner(targetOwnerUuid).orElse(null);
+        }
+        return findNearestSessionForPlayer(grabber).orElse(null);
+    }
+
+    /**
+     * Copies another player's currently playing track into grabber's library in 0 seconds (Req 17 / JB-30).
+     * Enforces same-world & audible-range (<= maxRange) EVEN when sessionId or ownerUuid is explicitly provided.
+     */
+    public String grabFromSession(Player grabber, String sessionId, UUID targetOwnerUuid, boolean autoPlay) {
+        Objects.requireNonNull(grabber, "grabber");
+        PlaybackSession target = resolveRawGrabCandidate(grabber, sessionId, targetOwnerUuid);
+        if (target == null || target.track() == null || target.mode() == PlaybackSession.Mode.VANILLA_DISC) {
+            return "取得できる再生中の曲が見つかりません";
+        }
+        if (!isPlayerInRange(grabber, target)) {
+            return "聴取範囲外の曲は取得できません";
+        }
+        try {
+            TrackMeta grabbed = libraryStore.grabTrack(target.track(), grabber.getUniqueId());
+            JukeboxPacketSender sender = packetSender;
+            if (sender != null) {
+                sender.sendLibraryPage(grabber, 0);
+                sender.sendToast(grabber, "success", "曲を取得しました: " + grabbed.title());
+            }
+            if (autoPlay) {
+                playTrack(grabber, null, grabbed.trackId());
+            }
+            return "";
+        } catch (Exception e) {
+            return "曲の取得に失敗しました: " + e.getMessage();
+        }
+    }
+
+    public void onPlayerQuit(UUID playerUuid) {
+        for (PlaybackSession s : sessionsByInstance.values()) {
+            s.listenersMap().remove(playerUuid);
+        }
+        rosterService.remove(playerUuid);
+    }
+
+    public void onPlayerHello(Player player) {
+        long now = System.currentTimeMillis();
+        for (PlaybackSession s : sessionsByInstance.values()) {
+            if (isPlayerInRange(player, s)) {
+                s.listenersMap().put(player.getUniqueId(), now);
+                sendSessionUpsert(player, s, now);
+            }
+        }
+        sendNearbyPlaying(player);
+        sendTabRoster(player);
+    }
+
+    public void shutdown() {
+        long now = System.currentTimeMillis();
+        for (PlaybackSession s : new ArrayList<>(sessionsByInstance.values())) {
+            persistSessionSnapshot(s, now);
+            broadcastStop(s);
+        }
+        sessionsByInstance.clear();
+        instanceBySessionId.clear();
+        rosterService.clear();
+        hologramService.removeAll();
+    }
+
+    /**
+     * Main-thread 10Hz heartbeat (every 2 server ticks).
+     */
+    public void tickHeadbang20Hz() {
+        headbangService.tickMainThread(sessionsByInstance.values(), System.currentTimeMillis());
+    }
+
+    public void tick10Hz() {
+        long now = System.currentTimeMillis();
+        tickCount++;
+
+        // 1. Check vanilla disc expected end timers
+        for (VanillaDiscCoordinator.Action action : discCoordinator.tick(now)) {
+            applyVanillaDiscResumeOrStop(action, now);
+        }
+
+        // 2. Update backpack positions, check track endings, update listeners, tokens, VizBundle, holograms
+        List<PlaybackSession> snapshot = new ArrayList<>(sessionsByInstance.values());
+        for (PlaybackSession s : snapshot) {
+            if (!sessionsByInstance.containsKey(s.instanceId())) {
+                continue;
+            }
+            boolean forcePositionSync = false;
+            if (s.mode() == PlaybackSession.Mode.BACKPACK) {
+                Player carrier = Bukkit.getPlayer(s.ownerUuid());
+                if (carrier == null || !carrier.isOnline()) {
+                    stopSession(s.instanceId());
+                    continue;
+                }
+                Location loc = carrier.getLocation();
+                s.updateLocation(loc.getWorld().getUID(), worldKeyString(loc.getWorld()), loc.getX(), loc.getY() + 1.0, loc.getZ());
+                if ((tickCount & 1L) == 0L && s.movedSignificantlySinceBroadcast(0.25)) {
+                    s.markLocationBroadcasted();
+                    forcePositionSync = true;
+                }
+            }
+            if (s.mode() != PlaybackSession.Mode.VANILLA_DISC && !s.paused() && s.track() != null) {
+                long dur = s.track().durationMs();
+                if (dur > 0L && s.currentPositionMs(now) >= dur + 400L) {
+                    if (!advanceQueue(s, +1, now)) {
+                        stopSession(s.instanceId());
+                        continue;
+                    }
+                }
+            }
+            syncListenersForSession(s, now, forcePositionSync);
+            if (!s.paused() && s.mode() != PlaybackSession.Mode.VANILLA_DISC) {
+                pushVizBundle(s, now);
+            }
+            hologramService.updateForSession(s);
+        }
+
+        // 3. Mob headbang runs at 20Hz via tickHeadbang20Hz() so vanilla LookControl never snaps pitch back to 0
+
+        // 4. Rebuild ListeningRoster & broadcast TAB_ROSTER / NEARBY_PLAYING
+        rebuildRoster(now);
+        if (tickCount % TAB_BROADCAST_EVERY_TICKS == 0L) {
+            broadcastTabRoster();
+        }
+        if (tickCount % NEARBY_BROADCAST_EVERY_TICKS == 0L) {
+            for (Player p : Bukkit.getOnlinePlayers()) {
+                sendNearbyPlaying(p);
+            }
+        }
+    }
+
+    private boolean advanceQueue(PlaybackSession session, int delta, long nowMs) {
+        List<TrackMeta> queue = session.queue();
+        if (queue.isEmpty()) {
+            return false;
+        }
+        int nextIdx = session.queueIndex() + delta;
+        if (nextIdx < 0 || nextIdx >= queue.size()) {
+            return false;
+        }
+        TrackMeta nextTrack = queue.get(nextIdx);
+        session.switchTrack(nextTrack, nextIdx, nowMs);
+        if (session.mode() == PlaybackSession.Mode.PLACED) {
+            VanillaDiscCoordinator.EntryState es = discCoordinator.onCustomPlayStart(
+                    session.blockKey(), session.instanceId(), session.ownerUuid(),
+                    nextTrack.trackId(), session.albumId(), nextIdx, 0L, false
+            );
+            session.setInterruptEpoch(es.interruptEpoch());
+        }
+        persistSessionSnapshot(session, nowMs);
+        pushUpsertToAllListeners(session, nowMs);
+        return true;
+    }
+
+    private void syncListenersForSession(PlaybackSession session, long nowMs, boolean forceUpsertAll) {
+        if (Bukkit.getServer() == null) {
+            return;
+        }
+        long refreshIntervalMs = config.tokenRefreshSeconds() * 1000L;
+        Set<UUID> inRangeNow = new HashSet<>();
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            if (!isPlayerInRange(player, session)) {
+                continue;
+            }
+            UUID pid = player.getUniqueId();
+            inRangeNow.add(pid);
+            Long lastMint = session.listenersMap().get(pid);
+            if (lastMint == null || forceUpsertAll) {
+                session.listenersMap().put(pid, nowMs);
+                sendSessionUpsert(player, session, nowMs);
+            } else if ((nowMs - lastMint) >= refreshIntervalMs) {
+                session.listenersMap().put(pid, nowMs);
+                sendTokenRefresh(player, session);
+            }
+        }
+        List<UUID> departed = new ArrayList<>();
+        for (UUID prev : session.listenersMap().keySet()) {
+            if (!inRangeNow.contains(prev)) {
+                departed.add(prev);
+            }
+        }
+        for (UUID left : departed) {
+            session.listenersMap().remove(left);
+            Player p = Bukkit.getPlayer(left);
+            if (p != null && p.isOnline()) {
+                sendSessionStop(p, session);
+            }
+        }
+    }
+
+    private void pushUpsertToAllListeners(PlaybackSession session, long nowMs) {
+        for (UUID pid : new ArrayList<>(session.listenersMap().keySet())) {
+            Player p = Bukkit.getPlayer(pid);
+            if (p != null && p.isOnline()) {
+                session.listenersMap().put(pid, nowMs);
+                sendSessionUpsert(p, session, nowMs);
+            }
+        }
+    }
+
+    private void broadcastStop(PlaybackSession session) {
+        for (UUID pid : new ArrayList<>(session.listenersMap().keySet())) {
+            Player p = Bukkit.getPlayer(pid);
+            if (p != null && p.isOnline()) {
+                sendSessionStop(p, session);
+            }
+        }
+        session.listenersMap().clear();
+    }
+
+    void putSessionForTesting(PlaybackSession session) {
+        sessionsByInstance.put(session.instanceId(), session);
+        instanceBySessionId.put(session.sessionId(), session.instanceId());
+    }
+
+    public static String worldKeyString(World world) {
+        if (world == null) {
+            return "minecraft:overworld";
+        }
+        NamespacedKey key = world.getKey();
+        return key != null ? key.asString() : world.getName();
+    }
+
+    void sendSessionUpsert(Player recipient, PlaybackSession s, long nowMs) {
+        JukeboxPacketSender sender = packetSender;
+        if (sender == null || !sender.hasCompletedHello(recipient.getUniqueId())) {
+            return;
+        }
+        String audioHash = s.audioHash();
+        String coverHash = s.coverHash();
+        long expSec = (nowMs / 1000L) + config.tokenTtlSeconds();
+        String audioUrl = audioHash.isEmpty() ? "" : "/v1/jukebox/audio/" + audioHash;
+        String coverUrl = coverHash.isEmpty() ? "" : "/v1/jukebox/cover/" + coverHash;
+        String audioToken = audioHash.isEmpty() ? "" : JukeboxToken.mint(
+                config.sharedSecret(), recipient.getUniqueId().toString(), config.deploymentId(),
+                audioHash, JukeboxToken.KIND_AUDIO, expSec
+        );
+        String coverToken = coverHash.isEmpty() ? "" : JukeboxToken.mint(
+                config.sharedSecret(), recipient.getUniqueId().toString(), config.deploymentId(),
+                coverHash, JukeboxToken.KIND_COVER, expSec
+        );
+        Map<String, Object> fields = new LinkedHashMap<>();
+        fields.put("sessionId", s.sessionId());
+        fields.put("instanceId", s.instanceId().toString());
+        fields.put("ownerUuid", s.ownerUuid().toString());
+        fields.put("ownerName", s.ownerName());
+        fields.put("mode", s.mode().name());
+        fields.put("world", s.worldName());
+        fields.put("x", s.x());
+        fields.put("y", s.y());
+        fields.put("z", s.z());
+        fields.put("maxRange", s.maxRange());
+        fields.put("track", s.track() != null ? JukeboxProtocol.trackMetaToMap(s.track()) : null);
+        fields.put("discSoundId", s.discSoundId());
+        fields.put("interruptEpoch", s.interruptEpoch());
+        fields.put("audioUrl", audioUrl);
+        fields.put("coverUrl", coverUrl);
+        fields.put("audioToken", audioToken);
+        fields.put("coverToken", coverToken);
+        fields.put("startedAtServerMs", s.startedAtServerMs());
+        fields.put("serverNowMs", nowMs);
+        fields.put("positionMs", s.currentPositionMs(nowMs));
+        fields.put("paused", s.paused());
+        fields.put("emitterEq", JukeboxProtocol.eqProfileToMap(s.emitterEq()));
+        fields.put("emitterEqRevision", s.emitterEqRevision());
+        sender.sendEnvelope(recipient, "SESSION_UPSERT", fields);
+    }
+
+    private void sendTokenRefresh(Player recipient, PlaybackSession s) {
+        JukeboxPacketSender sender = packetSender;
+        if (sender == null || !sender.hasCompletedHello(recipient.getUniqueId())) {
+            return;
+        }
+        String audioHash = s.audioHash();
+        String coverHash = s.coverHash();
+        if (audioHash.isEmpty() && coverHash.isEmpty()) {
+            return;
+        }
+        long expSec = (System.currentTimeMillis() / 1000L) + config.tokenTtlSeconds();
+        String audioToken = audioHash.isEmpty() ? "" : JukeboxToken.mint(
+                config.sharedSecret(), recipient.getUniqueId().toString(), config.deploymentId(),
+                audioHash, JukeboxToken.KIND_AUDIO, expSec
+        );
+        String coverToken = coverHash.isEmpty() ? "" : JukeboxToken.mint(
+                config.sharedSecret(), recipient.getUniqueId().toString(), config.deploymentId(),
+                coverHash, JukeboxToken.KIND_COVER, expSec
+        );
+        Map<String, Object> fields = new LinkedHashMap<>();
+        fields.put("sessionId", s.sessionId());
+        fields.put("audioToken", audioToken);
+        fields.put("coverToken", coverToken);
+        sender.sendEnvelope(recipient, "SESSION_TOKEN_REFRESH", fields);
+    }
+
+    private void sendSessionStop(Player recipient, PlaybackSession s) {
+        JukeboxPacketSender sender = packetSender;
+        if (sender == null || !sender.hasCompletedHello(recipient.getUniqueId())) {
+            return;
+        }
+        Map<String, Object> fields = new LinkedHashMap<>();
+        fields.put("sessionId", s.sessionId());
+        fields.put("instanceId", s.instanceId().toString());
+        fields.put("interruptEpoch", s.interruptEpoch());
+        sender.sendEnvelope(recipient, "SESSION_STOP", fields);
+    }
+
+    private void pushVizBundle(PlaybackSession s, long nowMs) {
+        JukeboxPacketSender sender = packetSender;
+        if (sender == null || s.listenersMap().isEmpty()) {
+            return;
+        }
+        String audioHash = s.audioHash();
+        if (audioHash.isEmpty()) {
+            return;
+        }
+        Optional<VizFile> vizOpt = libraryStore.loadVizFile(audioHash);
+        if (vizOpt.isEmpty() || vizOpt.get().frameCount() == 0) {
+            return;
+        }
+        VizFile viz = vizOpt.get();
+        long posMs = s.currentPositionMs(nowMs);
+        int startIdx = (int) Math.max(0L, posMs / viz.frameStepMs());
+        if (startIdx >= viz.frameCount()) {
+            return;
+        }
+        int count = Math.min(VIZ_LOOKAHEAD_FRAMES, viz.frameCount() - startIdx);
+        byte[][] frames = new byte[count][];
+        for (int i = 0; i < count; i++) {
+            frames[i] = viz.frameBytes(startIdx + i);
+        }
+        int beatEnergy = viz.isBeatNear((int) Math.min(Integer.MAX_VALUE, posMs), 60)
+                ? 255
+                : Math.min(255, ((frames[0][0] & 0xFF) + (frames[0][1] & 0xFF)) / 2);
+        JukeboxProtocol.VizBundle bundle = new JukeboxProtocol.VizBundle(
+                JukeboxProtocol.hashSessionId(s.sessionId()),
+                (long) startIdx * viz.frameStepMs(),
+                viz.frameStepMs(),
+                beatEnergy,
+                frames
+        );
+        byte[] encoded = JukeboxProtocol.encodeVizBundle(bundle);
+        for (UUID pid : s.listenersMap().keySet()) {
+            if (!sender.hasCompletedHello(pid)) continue;
+            Player p = Bukkit.getPlayer(pid);
+            if (p != null && p.isOnline()) {
+                sender.sendRawFrame(p, encoded);
+            }
+        }
+    }
+
+    private void rebuildRoster(long nowMs) {
+        Map<UUID, ListeningEntry> next = new HashMap<>();
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            PlaybackSession nearest = findNearestSessionForPlayer(player).orElse(null);
+            if (nearest == null || nearest.paused()) {
+                continue;
+            }
+            byte[] mini8 = new byte[ListeningEntry.MINI_BAND_COUNT];
+            String hash = nearest.audioHash();
+            if (!hash.isEmpty()) {
+                Optional<VizFile> vizOpt = libraryStore.loadVizFile(hash);
+                if (vizOpt.isPresent() && vizOpt.get().frameCount() > 0) {
+                    VizFile viz = vizOpt.get();
+                    int idx = (int) Math.min(viz.frameCount() - 1, Math.max(0L, nearest.currentPositionMs(nowMs) / viz.frameStepMs()));
+                    mini8 = ListeningRosterService.downsample16To8(viz.frameBytes(idx));
+                }
+            }
+            ListeningEntry entry = new ListeningEntry(
+                    player.getUniqueId().toString(),
+                    player.getName(),
+                    nearest.sessionId(),
+                    nearest.ownerUuid().toString(),
+                    nearest.ownerName(),
+                    nearest.displayTitle(),
+                    nearest.displayArtist(),
+                    nearest.coverHash(),
+                    nearest.ownerUuid().equals(player.getUniqueId()),
+                    mini8
+            );
+            next.put(player.getUniqueId(), entry);
+        }
+        rosterService.replaceAll(next);
+    }
+
+    private void broadcastTabRoster() {
+        JukeboxPacketSender sender = packetSender;
+        if (sender == null) return;
+        Map<String, Object> payload = rosterService.buildTabRosterPayload();
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            if (sender.hasCompletedHello(p.getUniqueId())) {
+                sender.sendEnvelope(p, "TAB_ROSTER", payload);
+            }
+        }
+    }
+
+    private void sendTabRoster(Player player) {
+        JukeboxPacketSender sender = packetSender;
+        if (sender == null || !sender.hasCompletedHello(player.getUniqueId())) return;
+        sender.sendEnvelope(player, "TAB_ROSTER", rosterService.buildTabRosterPayload());
+    }
+
+    public void sendNearbyPlaying(Player player) {
+        JukeboxPacketSender sender = packetSender;
+        if (sender == null || !sender.hasCompletedHello(player.getUniqueId())) return;
+        Location loc = player.getLocation();
+        List<Map<String, Object>> entries = new ArrayList<>();
+        List<PlaybackSession> sorted = new ArrayList<>(sessionsByInstance.values());
+        sorted.sort(Comparator.comparingDouble(s -> distanceSq(loc, s)));
+        for (PlaybackSession s : sorted) {
+            if (entries.size() >= MAX_NEARBY_ENTRIES) break;
+            if (s.paused() || s.track() == null || s.mode() == PlaybackSession.Mode.VANILLA_DISC) continue;
+            if (!loc.getWorld().getUID().equals(s.worldUuid())) continue;
+            double dist = Math.sqrt(distanceSq(loc, s));
+            if (dist > s.maxRange()) continue;
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("sessionId", s.sessionId());
+            m.put("ownerUuid", s.ownerUuid().toString());
+            m.put("ownerName", s.ownerName());
+            m.put("trackId", s.track().trackId());
+            m.put("title", s.track().title());
+            m.put("artist", s.track().artist());
+            m.put("coverHash", s.track().coverHash());
+            m.put("durationMs", s.track().durationMs());
+            m.put("distance", Math.round(dist * 10.0) / 10.0);
+            entries.add(m);
+        }
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("entries", entries);
+        sender.sendEnvelope(player, "NEARBY_PLAYING", payload);
+    }
+
+    private Optional<PlaybackSession> findNearestSessionForPlayer(Player player) {
+        Location loc = player.getLocation();
+        PlaybackSession best = null;
+        double bestDistSq = Double.MAX_VALUE;
+        for (PlaybackSession s : sessionsByInstance.values()) {
+            if (!loc.getWorld().getUID().equals(s.worldUuid())) continue;
+            double dSq = distanceSq(loc, s);
+            if (dSq <= s.maxRange() * s.maxRange() && dSq < bestDistSq) {
+                bestDistSq = dSq;
+                best = s;
+            }
+        }
+        return Optional.ofNullable(best);
+    }
+
+    private JukeboxRegistry.JukeboxInstance resolveControllableInstance(Player actor, UUID instanceId) {
+        boolean isAdmin = actor.hasPermission("fugujukebox.admin");
+        if (instanceId != null) {
+            Optional<JukeboxRegistry.JukeboxInstance> opt = registry.findById(instanceId);
+            if (opt.isPresent() && opt.get().state() != JukeboxRegistry.State.CONSUMED
+                    && registry.canModify(opt.get(), actor.getUniqueId(), isAdmin)) {
+                return opt.get();
+            }
+        }
+        Optional<JukeboxRegistry.JukeboxInstance> carried = registry.findCarriedByOwner(actor.getUniqueId());
+        if (carried.isPresent()) {
+            return carried.get();
+        }
+        // Find nearest placed instance owned by actor in same world
+        Location loc = actor.getLocation();
+        JukeboxRegistry.JukeboxInstance nearest = null;
+        double bestDistSq = Double.MAX_VALUE;
+        for (JukeboxRegistry.JukeboxInstance inst : registry.findAllActive()) {
+            if (inst.state() != JukeboxRegistry.State.PLACED) continue;
+            if (!inst.ownerUuid().equals(actor.getUniqueId())) continue;
+            if (!loc.getWorld().getUID().equals(inst.worldUuid())) continue;
+            double dx = (inst.blockX() + 0.5) - loc.getX();
+            double dy = (inst.blockY() + 0.5) - loc.getY();
+            double dz = (inst.blockZ() + 0.5) - loc.getZ();
+            double dSq = dx * dx + dy * dy + dz * dz;
+            if (dSq < bestDistSq) {
+                bestDistSq = dSq;
+                nearest = inst;
+            }
+        }
+        return nearest;
+    }
+
+    private PlaybackSession resolveControllableSession(Player actor, UUID instanceId) {
+        if (instanceId != null) {
+            PlaybackSession s = sessionsByInstance.get(instanceId);
+            if (s != null) return s;
+        }
+        return findByOwner(actor.getUniqueId()).orElse(null);
+    }
+
+    private boolean isPlayerInRange(Player player, PlaybackSession s) {
+        if (player == null || !player.isOnline()) return false;
+        Location loc = player.getLocation();
+        if (!loc.getWorld().getUID().equals(s.worldUuid())) return false;
+        return distanceSq(loc, s) <= s.maxRange() * s.maxRange();
+    }
+
+    private static double distanceSq(Location loc, PlaybackSession s) {
+        double dx = loc.getX() - s.x();
+        double dy = loc.getY() - s.y();
+        double dz = loc.getZ() - s.z();
+        return dx * dx + dy * dy + dz * dz;
+    }
+
+    private void persistSessionSnapshot(PlaybackSession s, long nowMs) {
+        String tid = s.track() != null ? s.track().trackId() : "";
+        persistPlaybackSnapshotQuietly(s.instanceId(), tid, s.albumId(), s.queueIndex(), s.currentPositionMs(nowMs), s.paused());
+    }
+
+    private void persistPlaybackSnapshotQuietly(
+            UUID instanceId, String trackId, String albumId, int albumIndex, long posMs, boolean paused
+    ) {
+        try {
+            registry.updatePlaybackSnapshot(instanceId, trackId, albumId, albumIndex, posMs, paused);
+        } catch (IOException e) {
+            if (logger != null) {
+                logger.fine("Snapshot persist failed: " + e.getClass().getSimpleName());
+            }
+        }
+    }
+
+    private static World lookupWorld(UUID worldUuid) {
+        if (worldUuid == null || Bukkit.getServer() == null) {
+            return null;
+        }
+        return Bukkit.getWorld(worldUuid);
+    }
+
+    private static String resolvePlayerName(UUID uuid) {
+        if (uuid == null) return "";
+        if (Bukkit.getServer() == null) return uuid.toString().substring(0, 8);
+        Player p = Bukkit.getPlayer(uuid);
+        if (p != null) return p.getName();
+        String offline = Bukkit.getOfflinePlayer(uuid).getName();
+        return offline != null ? offline : uuid.toString().substring(0, 8);
+    }
+}

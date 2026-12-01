@@ -61,11 +61,19 @@ public final class DeathKeepGuiListener implements Listener {
                 return;
             }
             if ("select_all".equals(action)) {
+                if (service.isPaying(player.getUniqueId())) {
+                    player.sendMessage(Component.text("決済中です", NamedTextColor.RED));
+                    return;
+                }
                 escrow.selectAll();
                 gui.refresh(player, escrow, top);
                 return;
             }
             if ("clear".equals(action)) {
+                if (service.isPaying(player.getUniqueId())) {
+                    player.sendMessage(Component.text("決済中です", NamedTextColor.RED));
+                    return;
+                }
                 escrow.clearSelection();
                 gui.refresh(player, escrow, top);
                 return;
@@ -86,6 +94,10 @@ public final class DeathKeepGuiListener implements Listener {
                 player.sendMessage(Component.text("全アイテムを死亡地点へドロップしました", NamedTextColor.YELLOW));
                 return;
             }
+            return;
+        }
+        if (service.isPaying(player.getUniqueId())) {
+            player.sendMessage(Component.text("決済中です", NamedTextColor.RED));
             return;
         }
         // Escrow items carry slot index only (no action key).

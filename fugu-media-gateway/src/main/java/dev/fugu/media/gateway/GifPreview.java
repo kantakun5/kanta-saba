@@ -56,26 +56,68 @@ final class GifPreview {
         }
     }
 
+    static final long MAX_CUMULATIVE_PIXELS = PreviewPng.MAX_PIXELS * 8L;
+    static final long MAX_DECODE_MS = 3_000L;
+
+    /**
+     * Validates an individual GIF frame's ImageDescriptor dimensions, offsets, and cumulative pixel
+     * budget BEFORE calling {@link ImageReader#read(int)} (BUG-127).
+     */
+    static String validateFrameBounds(
+            int frameW, int frameH, int left, int top, long cumulativePixels) {
+        String dim = PreviewPng.dimensionCode(frameW, frameH);
+        if (dim != null) {
+            return dim;
+        }
+        if (left < 0
+                || top < 0
+                || left > PreviewPng.MAX_SOURCE_EDGE
+                || top > PreviewPng.MAX_SOURCE_EDGE) {
+            return "BAD_IMAGE";
+        }
+        long pixels = (long) frameW * (long) frameH;
+        if (cumulativePixels > MAX_CUMULATIVE_PIXELS - pixels) {
+            return "TOO_MANY_PIXELS";
+        }
+        return null;
+    }
+
     private static PreviewPng.Result encodeAll(ImageReader reader, byte[] raw, int width, int height, int count)
             throws IOException {
         int edge = FrameBudget.previewEdge(width, height, count);
         BufferedImage canvas = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = canvas.createGraphics();
         List<AnimPng.Frame> frames = new ArrayList<>(count);
+        long cumulativePixels = 0L;
+        long deadlineNanos = System.nanoTime() + MAX_DECODE_MS * 1_000_000L;
         try {
             for (int i = 0; i < count; i++) {
+                if (System.nanoTime() > deadlineNanos) {
+                    return PreviewPng.Result.fail("DECODE_TIMEOUT");
+                }
                 IIOMetadata meta = reader.getImageMetadata(i);
                 Node root = meta == null ? null : meta.getAsTree(meta.getNativeMetadataFormatName());
                 IIOMetadataNode gce = find(root, "GraphicControlExtension");
                 IIOMetadataNode desc = find(root, "ImageDescriptor");
                 int left = attr(desc, "imageLeftPosition", 0);
                 int top = attr(desc, "imageTopPosition", 0);
+                int descW = attr(desc, "imageWidth", 0);
+                int descH = attr(desc, "imageHeight", 0);
+                int readerW = reader.getWidth(i);
+                int readerH = reader.getHeight(i);
+                int preW = Math.max(descW, readerW);
+                int preH = Math.max(descH, readerH);
+                String frameErr = validateFrameBounds(preW, preH, left, top, cumulativePixels);
+                if (frameErr != null) {
+                    return PreviewPng.Result.fail(frameErr);
+                }
+                cumulativePixels += (long) preW * (long) preH;
                 String disposal = gce == null ? "none" : gce.getAttribute("disposalMethod");
                 int delayCs = attr(gce, "delayTime", 0);
                 BufferedImage restore = "restoreToPrevious".equals(disposal) ? copy(canvas) : null;
                 BufferedImage frame = reader.read(i);
-                int fw = frame == null ? attr(desc, "imageWidth", 0) : frame.getWidth();
-                int fh = frame == null ? attr(desc, "imageHeight", 0) : frame.getHeight();
+                int fw = frame == null ? descW : frame.getWidth();
+                int fh = frame == null ? descH : frame.getHeight();
                 if (desc != null && !desc.getAttribute("imageWidth").isBlank()) {
                     fw = attr(desc, "imageWidth", fw);
                     fh = attr(desc, "imageHeight", fh);

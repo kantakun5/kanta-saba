@@ -56,7 +56,8 @@ public final class CombatPlayer {
     }
 
     public void addPassivePoints(int amount) {
-        passivePoints = Math.max(0, passivePoints + amount);
+        long next = (long) passivePoints + (long) amount;
+        passivePoints = (int) Math.max(0L, Math.min(Integer.MAX_VALUE, next));
     }
 
     public int proofs() {
@@ -68,7 +69,8 @@ public final class CombatPlayer {
     }
 
     public void addProofs(int amount) {
-        proofs = Math.max(0, proofs + amount);
+        long next = (long) proofs + (long) amount;
+        proofs = (int) Math.max(0L, Math.min(Integer.MAX_VALUE, next));
     }
 
     public Set<String> passives() {
@@ -114,7 +116,8 @@ public final class CombatPlayer {
     }
 
     public int incrementPity() {
-        pity = Math.max(0, pity + 1);
+        long next = (long) pity + 1L;
+        pity = (int) Math.max(0L, Math.min(Integer.MAX_VALUE, next));
         return pity;
     }
 

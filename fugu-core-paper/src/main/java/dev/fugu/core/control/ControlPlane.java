@@ -4,25 +4,50 @@ import dev.fugu.api.control.ControlPlaneService;
 import dev.fugu.contracts.control.ControlContext;
 import dev.fugu.contracts.error.FuguErrorCode;
 import dev.fugu.contracts.ids.DeploymentId;
+import dev.fugu.contracts.state.ControllerDesiredState;
 import dev.fugu.contracts.state.CoreLocalState;
 import dev.fugu.core.db.SingleWriterSqliteEngine;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 
+/**
+ * Single-writer SQLite control contract state. Publishes {@link Snapshot} atomically only after
+ * COMMIT succeeds so readers never observe uncommitted or torn (context, localState, desired)
+ * combinations (BUG-135, BUG-136).
+ */
 public final class ControlPlane implements ControlPlaneService {
+    public record Snapshot(
+            ControlContext adopted,
+            CoreLocalState localState,
+            ControllerDesiredState controllerDesired) {}
+
     private final SingleWriterSqliteEngine engine;
-    private final AtomicReference<ControlContext> adopted = new AtomicReference<>();
-    private final AtomicReference<CoreLocalState> localState =
-            new AtomicReference<>(CoreLocalState.MAINTENANCE);
+    private final AtomicReference<Snapshot> snapshot =
+            new AtomicReference<>(
+                    new Snapshot(null, CoreLocalState.MAINTENANCE, ControllerDesiredState.MAINTENANCE));
 
     public ControlPlane(SingleWriterSqliteEngine engine) {
         this.engine = engine;
         engine.submitAndJoin(() -> {
             loadOrInit();
+            return null;
+        });
+    }
+
+    public Snapshot snapshot() {
+        return snapshot.get();
+    }
+
+    public void setControllerDesired(ControllerDesiredState desired) {
+        Objects.requireNonNull(desired, "desired");
+        engine.submitAndJoin(() -> {
+            Snapshot cur = snapshot.get();
+            engine.afterCommit(() -> snapshot.set(new Snapshot(cur.adopted(), cur.localState(), desired)));
             return null;
         });
     }
@@ -34,12 +59,12 @@ public final class ControlPlane implements ControlPlaneService {
 
     @Override
     public StatusResult status() {
-        ControlContext ctx = adopted.get();
-        return new StatusResult(FuguErrorCode.OK, localState.get(), Optional.ofNullable(ctx));
+        Snapshot snap = snapshot.get();
+        return new StatusResult(FuguErrorCode.OK, snap.localState(), Optional.ofNullable(snap.adopted()));
     }
 
     public ControlContext requireAdopted() {
-        ControlContext ctx = adopted.get();
+        ControlContext ctx = snapshot.get().adopted();
         if (ctx == null) {
             throw new IllegalStateException("no adopted control contract");
         }
@@ -47,7 +72,7 @@ public final class ControlPlane implements ControlPlaneService {
     }
 
     public CoreLocalState localState() {
-        return localState.get();
+        return snapshot.get().localState();
     }
 
     public void fenceStaleOrThrow(ControlContext context) throws SQLException {
@@ -74,18 +99,23 @@ public final class ControlPlane implements ControlPlaneService {
     }
 
     private AdoptResult adoptTx(AdoptRequest request) throws SQLException {
-        ControlContext current = adopted.get();
+        Snapshot snap = snapshot.get();
+        ControlContext current = snap.adopted();
         if (current != null) {
             if (request.controlEpoch() < current.controlEpoch()) {
-                return AdoptResult.error(FuguErrorCode.STALE_CONTROL_EPOCH, current, localState.get());
+                return AdoptResult.error(FuguErrorCode.STALE_CONTROL_EPOCH, current, snap.localState());
             }
             if (request.controlEpoch() == current.controlEpoch()
                     && !request.deploymentId().equals(current.deploymentId())) {
-                return AdoptResult.error(FuguErrorCode.INVALID_ARGUMENT, current, localState.get());
+                return AdoptResult.error(FuguErrorCode.INVALID_ARGUMENT, current, snap.localState());
             }
         }
         CoreLocalState nextLocal =
                 request.desireActive() ? CoreLocalState.ACTIVE : CoreLocalState.MAINTENANCE;
+        ControllerDesiredState nextDesired =
+                request.desireActive()
+                        ? ControllerDesiredState.ACTIVE
+                        : ControllerDesiredState.MAINTENANCE;
 
         try (PreparedStatement ps =
                 engine.connection()
@@ -106,8 +136,8 @@ public final class ControlPlane implements ControlPlaneService {
             ps.executeUpdate();
         }
         ControlContext ctx = new ControlContext(request.deploymentId(), request.controlEpoch());
-        adopted.set(ctx);
-        localState.set(nextLocal);
+        Snapshot nextSnap = new Snapshot(ctx, nextLocal, nextDesired);
+        engine.afterCommit(() -> snapshot.set(nextSnap));
         return AdoptResult.ok(ctx, nextLocal);
     }
 
@@ -118,8 +148,8 @@ public final class ControlPlane implements ControlPlaneService {
                                 "SELECT deployment_id, control_epoch, core_local_state FROM control_contract WHERE id = 1")) {
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) {
-                    adopted.set(new ControlContext(new DeploymentId(rs.getString(1)), rs.getLong(2)));
-                    localState.set(CoreLocalState.MAINTENANCE);
+                    ControlContext loaded =
+                            new ControlContext(new DeploymentId(rs.getString(1)), rs.getLong(2));
                     try (PreparedStatement upd =
                             engine.connection()
                                     .prepareStatement(
@@ -128,6 +158,12 @@ public final class ControlPlane implements ControlPlaneService {
                         upd.setString(2, Instant.now().toString());
                         upd.executeUpdate();
                     }
+                    Snapshot loadedSnap =
+                            new Snapshot(
+                                    loaded,
+                                    CoreLocalState.MAINTENANCE,
+                                    ControllerDesiredState.MAINTENANCE);
+                    engine.afterCommit(() -> snapshot.set(loadedSnap));
                 }
             }
         }

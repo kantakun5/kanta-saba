@@ -4,7 +4,7 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
-import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.plugin.Plugin;
 
 /** Server-wide + Discord shout for slot payouts. */
 public final class SlotAnnounce {
@@ -28,7 +28,7 @@ public final class SlotAnnounce {
     }
 
     static void afterSettle(
-            JavaPlugin plugin,
+            Plugin plugin,
             String playerName,
             SlotMath.SpinResult result,
             long stakeMinor,
@@ -81,7 +81,7 @@ public final class SlotAnnounce {
         return raw.replaceAll("§[0-9A-FK-ORa-fk-or]", "");
     }
 
-    private static void broadcast(JavaPlugin plugin, Component rich, String plain) {
+    private static void broadcast(Plugin plugin, Component rich, String plain) {
         Bukkit.getServer().broadcast(rich);
         DiscordSrvRelay.send(plugin, plain);
         plugin.getLogger().info(plain);

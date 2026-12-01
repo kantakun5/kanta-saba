@@ -7,6 +7,7 @@ import dev.fugu.companion.client.media.MediaGatewaySetting;
 import dev.fugu.companion.client.media.MediaGatewayState;
 import dev.fugu.companion.client.media.MediaSessionParse;
 import dev.fugu.companion.client.media.MediaUploadClient;
+import dev.fugu.companion.fabric.client.jukebox.JukeboxClientMod;
 import dev.fugu.companion.fabric.media.ImageCompress;
 import dev.fugu.companion.fabric.media.ImageFileCheck;
 import dev.fugu.companion.fabric.media.ImageFolderList;
@@ -64,6 +65,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
         MoneyHudOverlay.register();
         InventoryEnchantOverlay.register();
         SlotOddsHudOverlay.register();
+        JukeboxClientMod.init();
         ClientPlayConnectionEvents.JOIN.register(
                 (handler, sender, client) ->
                         client.execute(
@@ -81,6 +83,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                             MediaGatewayState.localServer(),
                                             MediaGatewayState.localGateway());
                                     CompanionNetworking.onPlayJoin();
+                                    JukeboxClientMod.onPlayJoin(client);
                                     ClientUpdateProbe.onJoin(client);
                                     InlineThumbs.reload(client);
                                     InlineThumbs.rescan(client);
@@ -94,8 +97,13 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                     CompanionHudState.get().reset();
                                     FovEffect.clear();
                                     InlineThumbs.clear(client);
+                                    JukeboxClientMod.onDisconnect(client);
                                 }));
-        ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register((client, level) -> FovEffect.clear());
+        ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register(
+                (client, level) -> {
+                    FovEffect.clear();
+                    JukeboxClientMod.onLevelChange(client);
+                });
 
         uploadKey =
                 KeyMappingHelper.registerKeyMapping(
@@ -147,6 +155,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                     InlineThumbs.ensure(client);
                     InlineThumbs.tick(client);
                     CompanionNetworking.clientTick();
+                    JukeboxClientMod.onClientTick(client);
                     while (uploadKey.consumeClick()) {
                         try {
                             ensureConfig(client);

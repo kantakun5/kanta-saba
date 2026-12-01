@@ -31,12 +31,33 @@ public final class SafeGroundSearch {
         return null;
     }
 
+    static boolean isHazardousMaterial(Material type) {
+        if (type == null) {
+            return true;
+        }
+        return switch (type) {
+            case LAVA,
+                    MAGMA_BLOCK,
+                    FIRE,
+                    SOUL_FIRE,
+                    CAMPFIRE,
+                    SOUL_CAMPFIRE,
+                    CACTUS,
+                    SWEET_BERRY_BUSH,
+                    WITHER_ROSE,
+                    POWDER_SNOW,
+                    POINTED_DRIPSTONE,
+                    COBWEB -> true;
+            default -> false;
+        };
+    }
+
     static boolean isSafe(Block ground) {
         if (ground == null) {
             return false;
         }
         Material type = ground.getType();
-        if (!type.isSolid() || type == Material.LAVA || type == Material.MAGMA_BLOCK) {
+        if (!type.isSolid() || isHazardousMaterial(type)) {
             return false;
         }
         Block feet = ground.getRelative(0, 1, 0);
@@ -45,6 +66,9 @@ public final class SafeGroundSearch {
             return false;
         }
         if (feet.isLiquid() || head.isLiquid()) {
+            return false;
+        }
+        if (isHazardousMaterial(feet.getType()) || isHazardousMaterial(head.getType())) {
             return false;
         }
         return true;

@@ -17,6 +17,7 @@ public final class SignShopPlugin extends JavaPlugin {
     private ShopStore store;
     private ShopPricing pricing;
     private ShopNotifier notifier;
+    private ShopPurchaseService purchases;
     private int currencyScale;
     private int taxPercent;
 
@@ -42,14 +43,24 @@ public final class SignShopPlugin extends JavaPlugin {
                                     + "Fix or restore shops.yml (backup: shops.yml.bak), then restart.");
         }
 
-        ShopPurchaseService purchases =
-                new ShopPurchaseService(this, store, currencyId, debounceMs, pricing);
+        purchases = new ShopPurchaseService(this, store, currencyId, debounceMs, pricing);
         getServer()
                 .getPluginManager()
                 .registerEvents(new ShopListener(this, store, purchases), this);
         getServer().getPluginManager().registerEvents(notifier, this);
 
-        getServer().getScheduler().runTask(this, this::refreshAllVisuals);
+        getServer()
+                .getScheduler()
+                .runTask(
+                        this,
+                        () -> {
+                            refreshAllVisuals();
+                            purchases.processPendingSettlements();
+                        });
+        // Retry any pending sign-shop tax/delivery settlements automatically.
+        getServer()
+                .getScheduler()
+                .runTaskTimer(this, purchases::processPendingSettlements, 20L * 5, 20L * 5);
         // Keep ORACLE shop signs in sync when catalog changes (light poll).
         getServer()
                 .getScheduler()
@@ -81,6 +92,9 @@ public final class SignShopPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (purchases != null) {
+            purchases.flushPendingChestWorldsOnShutdown();
+        }
         if (store != null) {
             store.save();
         }
@@ -220,14 +234,7 @@ public final class SignShopPlugin extends JavaPlugin {
         if (target == null) {
             return OptionalShop.empty("チェストか看板を見てください");
         }
-        var shop =
-                store.byChest(target.getWorld().getName(), target.getX(), target.getY(), target.getZ())
-                        .or(() ->
-                                store.bySign(
-                                        target.getWorld().getName(),
-                                        target.getX(),
-                                        target.getY(),
-                                        target.getZ()));
+        var shop = ShopChestLookup.findByBlock(store, target);
         if (shop.isEmpty()) {
             return OptionalShop.empty("店が見つかりません");
         }
@@ -379,8 +386,7 @@ public final class SignShopPlugin extends JavaPlugin {
             player.sendMessage("チェスト（コンテナ）を見てください");
             return;
         }
-        if (store.byChest(target.getWorld().getName(), target.getX(), target.getY(), target.getZ())
-                .isPresent()) {
+        if (ShopChestLookup.findByChestBlock(store, target).isPresent()) {
             player.sendMessage("このチェストには既に店があります");
             return;
         }
@@ -445,14 +451,7 @@ public final class SignShopPlugin extends JavaPlugin {
             player.sendMessage("チェストか看板を見てください");
             return;
         }
-        var shop =
-                store.byChest(target.getWorld().getName(), target.getX(), target.getY(), target.getZ())
-                        .or(() ->
-                                store.bySign(
-                                        target.getWorld().getName(),
-                                        target.getX(),
-                                        target.getY(),
-                                        target.getZ()));
+        var shop = ShopChestLookup.findByBlock(store, target);
         if (shop.isEmpty()) {
             player.sendMessage("店が見つかりません");
             return;
@@ -473,14 +472,7 @@ public final class SignShopPlugin extends JavaPlugin {
             player.sendMessage("チェストか看板を見てください");
             return;
         }
-        var shop =
-                store.byChest(target.getWorld().getName(), target.getX(), target.getY(), target.getZ())
-                        .or(() ->
-                                store.bySign(
-                                        target.getWorld().getName(),
-                                        target.getX(),
-                                        target.getY(),
-                                        target.getZ()));
+        var shop = ShopChestLookup.findByBlock(store, target);
         if (shop.isEmpty()) {
             player.sendMessage("店が見つかりません");
             return;

@@ -1,0 +1,531 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.5.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+> Configure project :fugu-companion-fabric
+Fabric Loom: 1.17.19
+
+> Task :fugu-contracts:compileJava
+> Task :fugu-core-api:compileJava
+
+> Task :fugu-bags:compileJava
+繝弱・繝・ C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-bags\src\main\java\dev\fugu\bags\BagItems.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-auction:compileJava
+> Task :fugu-auction:processResources
+> Task :fugu-auction:classes
+> Task :fugu-auction:jar
+> Task :fugu-auction:compileTestJava
+> Task :fugu-auction:processTestResources NO-SOURCE
+> Task :fugu-auction:testClasses
+> Task :fugu-contracts:processResources NO-SOURCE
+> Task :fugu-contracts:classes
+> Task :fugu-contracts:jar
+> Task :fugu-core-api:processResources NO-SOURCE
+> Task :fugu-core-api:classes
+> Task :fugu-core-api:jar
+> Task :fugu-auction:test
+> Task :fugu-audit-sink:compileJava
+> Task :fugu-audit-sink:processResources NO-SOURCE
+> Task :fugu-audit-sink:classes
+> Task :fugu-audit-sink:compileTestJava
+> Task :fugu-audit-sink:processTestResources NO-SOURCE
+> Task :fugu-audit-sink:testClasses
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by org.sqlite.SQLiteJDBCLoader in an unnamed module (file:/C:/Users/12100f/.gradle/caches/modules-2/files-2.1/org.xerial/sqlite-jdbc/3.50.3.0/220f0cdfe9c5b97926a417fa11848ce8817d2135/sqlite-jdbc-3.50.3.0.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+System.Management.Automation.RemoteException
+> Task :fugu-audit-sink:test
+> Task :fugu-bags:processResources
+> Task :fugu-bags:classes
+> Task :fugu-bags:jar
+
+> Task :fugu-bags:compileTestJava
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-bags\src\test\java\dev\fugu\bags\TestRegistryAccess.java:21: 隴ｦ蜻・ [removal] RegistryAccess縺ｮ<T>getRegistry(Class<T>)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・    public <T extends Keyed> Registry<T> getRegistry(Class<T> type) {
+                                         ^
+  T縺悟梛螟画焚縺ｮ蝣ｴ蜷・
+    繝｡繧ｽ繝・ラ <T>getRegistry(Class<T>)縺ｧ螳｣險縺輔ｌ縺ｦ縺・ｋT extends Keyed
+隴ｦ蜻・蛟・
+
+> Task :fugu-bags:processTestResources
+> Task :fugu-bags:testClasses
+> Task :fugu-bags:test
+> Task :fugu-rewards-bridge:compileJava
+
+> Task :fugu-combat:compileJava
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-combat:processResources
+> Task :fugu-combat:classes
+> Task :fugu-combat:compileTestJava
+> Task :fugu-combat:processTestResources NO-SOURCE
+> Task :fugu-combat:testClasses
+> Task :fugu-combat:test
+
+> Task :fugu-command-hub:compileJava
+繝弱・繝・ C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-command-hub\src\main\java\dev\fugu\hub\MailboxIcons.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-command-hub:processResources
+> Task :fugu-command-hub:classes
+> Task :fugu-command-hub:compileTestJava
+> Task :fugu-command-hub:processTestResources NO-SOURCE
+> Task :fugu-command-hub:testClasses
+> Task :fugu-command-hub:test
+> Task :fugu-companion-bridge:compileJava
+> Task :fugu-companion-bridge:processResources NO-SOURCE
+> Task :fugu-companion-bridge:classes
+> Task :fugu-companion-bridge:jar
+> Task :fugu-companion-bridge:compileTestJava
+> Task :fugu-companion-bridge:processTestResources NO-SOURCE
+> Task :fugu-companion-bridge:testClasses
+> Task :fugu-companion-bridge:test
+> Task :fugu-companion-client:compileJava
+> Task :fugu-companion-client:processResources NO-SOURCE
+> Task :fugu-companion-client:classes
+> Task :fugu-companion-client:jar
+> Task :fugu-companion-client:compileTestJava
+> Task :fugu-companion-client:processTestResources NO-SOURCE
+> Task :fugu-companion-client:testClasses
+> Task :fugu-companion-client:test
+> Task :fugu-jukebox-core:compileJava
+> Task :fugu-companion-fabric:compileJava
+> Task :fugu-companion-fabric:processResources
+> Task :fugu-companion-fabric:classes
+> Task :fugu-companion-fabric:compileClientJava
+> Task :fugu-companion-fabric:processClientResources
+> Task :fugu-companion-fabric:clientClasses
+> Task :fugu-companion-fabric:compileTestJava
+> Task :fugu-companion-fabric:processTestResources NO-SOURCE
+> Task :fugu-companion-fabric:testClasses
+> Task :fugu-jukebox-core:processResources NO-SOURCE
+> Task :fugu-jukebox-core:classes
+> Task :fugu-jukebox-core:jar
+> Task :fugu-companion-fabric:test
+> Task :fugu-contracts:compileTestJava
+> Task :fugu-contracts:processTestResources NO-SOURCE
+> Task :fugu-contracts:testClasses
+> Task :fugu-contracts:test
+> Task :fugu-controller:compileJava
+> Task :fugu-controller:processResources NO-SOURCE
+> Task :fugu-controller:classes
+> Task :fugu-controller:jar
+> Task :fugu-controller:compileTestJava
+> Task :fugu-controller:processTestResources NO-SOURCE
+> Task :fugu-controller:testClasses
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by org.sqlite.SQLiteJDBCLoader in an unnamed module (file:/C:/Users/12100f/.gradle/caches/modules-2/files-2.1/org.xerial/sqlite-jdbc/3.50.3.0/220f0cdfe9c5b97926a417fa11848ce8817d2135/sqlite-jdbc-3.50.3.0.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+System.Management.Automation.RemoteException
+> Task :fugu-controller:test
+> Task :fugu-core-api:compileTestJava
+> Task :fugu-core-api:processTestResources NO-SOURCE
+> Task :fugu-core-api:testClasses
+> Task :fugu-core-api:test
+> Task :fugu-core-paper:compileJava
+> Task :fugu-core-paper:processResources
+> Task :fugu-core-paper:classes
+> Task :fugu-core-paper:jar
+> Task :fugu-core-paper:compileTestJava
+> Task :fugu-core-paper:processTestResources NO-SOURCE
+> Task :fugu-core-paper:testClasses
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by org.sqlite.SQLiteJDBCLoader in an unnamed module (file:/C:/Users/12100f/.gradle/caches/modules-2/files-2.1/org.xerial/sqlite-jdbc/3.50.3.0/220f0cdfe9c5b97926a417fa11848ce8817d2135/sqlite-jdbc-3.50.3.0.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+System.Management.Automation.RemoteException
+> Task :fugu-core-paper:test
+
+> Task :fugu-gacha:compileJava
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-enchant-bridge:compileJava
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-enchant-bridge\src\main\java\dev\fugu\enchant\RangedEnchantListener.java:51: 隴ｦ蜻・ [removal] LivingEntity縺ｮgetItemInUse()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            ItemStack using = player.getItemInUse();
+                                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-enchant-bridge\src\main\java\dev\fugu\enchant\RangedEnchantListener.java:111: 隴ｦ蜻・ [removal] AbstractArrow縺ｮsetKnockbackStrength(int)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            arrow.setKnockbackStrength(0);
+                 ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-enchant-bridge\src\main\java\dev\fugu\enchant\RangedEnchantListener.java:236: 隴ｦ蜻・ [removal] AbstractArrow縺ｮgetKnockbackStrength()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        clone.setKnockbackStrength(primary.getKnockbackStrength());
+                                          ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-enchant-bridge\src\main\java\dev\fugu\enchant\RangedEnchantListener.java:236: 隴ｦ蜻・ [removal] AbstractArrow縺ｮsetKnockbackStrength(int)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        clone.setKnockbackStrength(primary.getKnockbackStrength());
+             ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-enchant-bridge\src\main\java\dev\fugu\enchant\RangedEnchantListener.java:240: 隴ｦ蜻・ [removal] AbstractArrow縺ｮsetShotFromCrossbow(boolean)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        clone.setShotFromCrossbow(primary.isShotFromCrossbow());
+             ^
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+隴ｦ蜻・蛟・
+
+> Task :fugu-rpg:compileJava
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-vault-bridge:compileJava
+
+> Task :fugu-core-plugin:compileJava
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-core-plugin:processResources
+> Task :fugu-core-plugin:classes
+> Task :fugu-core-plugin:compileTestJava
+> Task :fugu-core-plugin:processTestResources NO-SOURCE
+> Task :fugu-core-plugin:testClasses
+> Task :fugu-enchant-bridge:processResources
+> Task :fugu-enchant-bridge:classes
+> Task :fugu-enchant-bridge:jar
+> Task :fugu-rewards-bridge:processResources NO-SOURCE
+> Task :fugu-rewards-bridge:classes
+> Task :fugu-rewards-bridge:jar
+> Task :fugu-vault-bridge:processResources NO-SOURCE
+> Task :fugu-vault-bridge:classes
+> Task :fugu-vault-bridge:jar
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by org.sqlite.SQLiteJDBCLoader in an unnamed module (file:/C:/Users/12100f/.gradle/caches/modules-2/files-2.1/org.xerial/sqlite-jdbc/3.50.3.0/220f0cdfe9c5b97926a417fa11848ce8817d2135/sqlite-jdbc-3.50.3.0.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+System.Management.Automation.RemoteException
+> Task :fugu-core-plugin:test
+> Task :fugu-crafting:compileJava
+> Task :fugu-crafting:processResources
+> Task :fugu-crafting:classes
+> Task :fugu-crafting:compileTestJava
+> Task :fugu-crafting:processTestResources NO-SOURCE
+> Task :fugu-crafting:testClasses
+> Task :fugu-crafting:test
+> Task :fugu-identity-registry:compileJava
+
+> Task :fugu-discord-hub:compileJava
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-discord-hub:processResources
+> Task :fugu-discord-hub:classes
+> Task :fugu-discord-hub:compileTestJava
+> Task :fugu-discord-hub:processTestResources NO-SOURCE
+> Task :fugu-discord-hub:testClasses
+> Task :fugu-identity-registry:processResources NO-SOURCE
+> Task :fugu-identity-registry:classes
+> Task :fugu-identity-registry:jar
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by org.sqlite.SQLiteJDBCLoader in an unnamed module (file:/C:/Users/12100f/.gradle/caches/modules-2/files-2.1/org.xerial/sqlite-jdbc/3.50.3.0/220f0cdfe9c5b97926a417fa11848ce8817d2135/sqlite-jdbc-3.50.3.0.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+System.Management.Automation.RemoteException
+> Task :fugu-discord-hub:test
+> Task :fugu-proposal-contract:compileJava
+> Task :fugu-economy-proposal-worker:compileJava
+> Task :fugu-economy-proposal-worker:processResources NO-SOURCE
+> Task :fugu-economy-proposal-worker:classes
+> Task :fugu-economy-proposal-worker:compileTestJava
+> Task :fugu-economy-proposal-worker:processTestResources NO-SOURCE
+> Task :fugu-economy-proposal-worker:testClasses
+> Task :fugu-proposal-contract:processResources NO-SOURCE
+> Task :fugu-proposal-contract:classes
+> Task :fugu-proposal-contract:jar
+> Task :fugu-economy-proposal-worker:test
+> Task :fugu-enchant-bridge:compileTestJava
+> Task :fugu-enchant-bridge:processTestResources
+> Task :fugu-enchant-bridge:testClasses
+> Task :fugu-enchant-bridge:test
+> Task :fugu-gacha:processResources
+> Task :fugu-gacha:classes
+
+> Task :fugu-gacha:compileTestJava
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-gacha\src\test\java\dev\fugu\gacha\GachaSafetyRegressionTest.java:220: 隴ｦ蜻・ [removal] PlayerDeathEvent縺ｮPlayerDeathEvent(@org.jetbrains.annotations.NotNull Player,@org.jetbrains.annotations.NotNull DamageSource,@org.jetbrains.annotations.NotNull List<ItemStack>,int,@org.jetbrains.annotations.Nullable String)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                    new PlayerDeathEvent(player.player, null, new ArrayList<>(), 0, "died");
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-gacha\src\test\java\dev\fugu\gacha\TestRegistryAccess.java:22: 隴ｦ蜻・ [removal] RegistryAccess縺ｮ<T>getRegistry(Class<T>)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・    public <T extends Keyed> Registry<T> getRegistry(Class<T> type) {
+                                         ^
+  T縺悟梛螟画焚縺ｮ蝣ｴ蜷・
+    繝｡繧ｽ繝・ラ <T>getRegistry(Class<T>)縺ｧ螳｣險縺輔ｌ縺ｦ縺・ｋT extends Keyed
+隴ｦ蜻・蛟・
+
+> Task :fugu-gacha:processTestResources
+> Task :fugu-gacha:testClasses
+> Task :fugu-gacha:test
+> Task :fugu-holdings:compileJava
+> Task :fugu-holdings:processResources
+> Task :fugu-holdings:classes
+> Task :fugu-holdings:compileTestJava
+> Task :fugu-holdings:processTestResources NO-SOURCE
+> Task :fugu-holdings:testClasses
+> Task :fugu-holdings:test
+> Task :fugu-identity-registry:compileTestJava
+> Task :fugu-identity-registry:processTestResources NO-SOURCE
+> Task :fugu-identity-registry:testClasses
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by org.sqlite.SQLiteJDBCLoader in an unnamed module (file:/C:/Users/12100f/.gradle/caches/modules-2/files-2.1/org.xerial/sqlite-jdbc/3.50.3.0/220f0cdfe9c5b97926a417fa11848ce8817d2135/sqlite-jdbc-3.50.3.0.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+System.Management.Automation.RemoteException
+> Task :fugu-identity-registry:test
+> Task :fugu-jobs-bridge:compileJava
+> Task :fugu-jobs-bridge:processResources
+> Task :fugu-jobs-bridge:classes
+> Task :fugu-jobs-bridge:compileTestJava
+> Task :fugu-jobs-bridge:processTestResources NO-SOURCE
+> Task :fugu-jobs-bridge:testClasses
+> Task :fugu-jobs-bridge:test
+
+> Task :fugu-jukebox:compileJava
+繝弱・繝・ C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-jukebox\src\main\java\dev\fugu\jukebox\service\BackpackProtectionListener.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-jukebox:processResources
+> Task :fugu-jukebox:classes
+> Task :fugu-jukebox:compileTestJava
+> Task :fugu-jukebox:processTestResources
+> Task :fugu-jukebox:testClasses
+> Task :fugu-jukebox:test
+> Task :fugu-jukebox-core:compileTestJava
+> Task :fugu-jukebox-core:processTestResources NO-SOURCE
+> Task :fugu-jukebox-core:testClasses
+> Task :fugu-jukebox-core:test
+> Task :fugu-market:compileJava
+> Task :fugu-market:processResources
+> Task :fugu-market:classes
+> Task :fugu-market:compileTestJava
+> Task :fugu-market:processTestResources NO-SOURCE
+> Task :fugu-market:testClasses
+> Task :fugu-market:test
+> Task :fugu-media-bridge:compileJava
+> Task :fugu-media-bridge:processResources
+> Task :fugu-media-bridge:classes
+> Task :fugu-media-bridge:compileTestJava
+> Task :fugu-media-bridge:processTestResources NO-SOURCE
+> Task :fugu-media-bridge:testClasses
+> Task :fugu-media-bridge:test
+> Task :fugu-media-gateway:compileJava
+> Task :fugu-media-gateway:processResources NO-SOURCE
+> Task :fugu-media-gateway:classes
+> Task :fugu-media-gateway:compileTestJava
+> Task :fugu-media-gateway:processTestResources
+> Task :fugu-media-gateway:testClasses
+> Task :fugu-media-gateway:test
+
+> Task :fugu-minion-bridge:compileJava
+繝弱・繝・ C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-minion-bridge\src\main\java\dev\fugu\minion\MinionStackRules.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-minion-bridge:processResources
+> Task :fugu-minion-bridge:classes
+> Task :fugu-minion-bridge:compileTestJava
+> Task :fugu-minion-bridge:processTestResources NO-SOURCE
+> Task :fugu-minion-bridge:testClasses
+> Task :fugu-minion-bridge:test
+> Task :fugu-mob-bridge:compileJava
+> Task :fugu-mob-bridge:processResources
+> Task :fugu-mob-bridge:classes
+> Task :fugu-mob-bridge:compileTestJava
+> Task :fugu-mob-bridge:processTestResources NO-SOURCE
+> Task :fugu-mob-bridge:testClasses
+> Task :fugu-mob-bridge:test
+
+> Task :fugu-player-ux:compileJava
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-player-ux:processResources
+> Task :fugu-player-ux:classes
+
+> Task :fugu-player-ux:compileTestJava
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-player-ux\src\test\java\dev\fugu\playerux\TestRegistryAccess.java:21: 隴ｦ蜻・ [removal] RegistryAccess縺ｮ<T>getRegistry(Class<T>)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・    public <T extends Keyed> Registry<T> getRegistry(Class<T> type) {
+                                         ^
+  T縺悟梛螟画焚縺ｮ蝣ｴ蜷・
+    繝｡繧ｽ繝・ラ <T>getRegistry(Class<T>)縺ｧ螳｣險縺輔ｌ縺ｦ縺・ｋT extends Keyed
+隴ｦ蜻・蛟・
+
+> Task :fugu-player-ux:processTestResources
+> Task :fugu-player-ux:testClasses
+> Task :fugu-player-ux:test
+> Task :fugu-potions:compileJava
+> Task :fugu-potions:processResources
+> Task :fugu-potions:classes
+> Task :fugu-potions:compileTestJava
+> Task :fugu-potions:processTestResources NO-SOURCE
+> Task :fugu-potions:testClasses
+> Task :fugu-potions:test
+> Task :fugu-preflight:compileJava
+> Task :fugu-preflight:processResources NO-SOURCE
+> Task :fugu-preflight:classes
+> Task :fugu-preflight:compileTestJava
+> Task :fugu-preflight:processTestResources NO-SOURCE
+> Task :fugu-preflight:testClasses
+> Task :fugu-preflight:test
+> Task :fugu-proposal-bridge:compileJava
+> Task :fugu-proposal-bridge:processResources
+> Task :fugu-proposal-bridge:classes
+> Task :fugu-proposal-bridge:compileTestJava
+> Task :fugu-proposal-bridge:processTestResources NO-SOURCE
+> Task :fugu-proposal-bridge:testClasses
+> Task :fugu-proposal-bridge:test
+> Task :fugu-proposal-contract:compileTestJava
+> Task :fugu-proposal-contract:processTestResources NO-SOURCE
+> Task :fugu-proposal-contract:testClasses
+> Task :fugu-proposal-contract:test
+
+> Task :fugu-raid:compileJava
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\main\java\dev\fugu\raid\RaidWorldService.java:180: 隴ｦ蜻・ [removal] GameRule縺ｮDO_MOB_SPAWNING縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            world.setGameRule(GameRule.DO_MOB_SPAWNING, false);
+                                      ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\main\java\dev\fugu\raid\RaidWorldService.java:181: 隴ｦ蜻・ [removal] GameRule縺ｮDO_DAYLIGHT_CYCLE縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            world.setGameRule(GameRule.DO_DAYLIGHT_CYCLE, false);
+                                      ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\main\java\dev\fugu\raid\RaidWorldService.java:182: 隴ｦ蜻・ [removal] GameRule縺ｮDO_WEATHER_CYCLE縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            world.setGameRule(GameRule.DO_WEATHER_CYCLE, false);
+                                      ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\main\java\dev\fugu\raid\RaidWorldService.java:183: 隴ｦ蜻・ [removal] GameRule縺ｮKEEP_INVENTORY縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            world.setGameRule(GameRule.KEEP_INVENTORY, true);
+                                      ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\main\java\dev\fugu\raid\RaidLootTag.java:214: 隴ｦ蜻・ [removal] ItemMeta縺ｮhasPlaceableKeys()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                && !meta.hasPlaceableKeys()
+                        ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\main\java\dev\fugu\raid\RaidLootTag.java:215: 隴ｦ蜻・ [removal] ItemMeta縺ｮhasDestroyableKeys()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                && !meta.hasDestroyableKeys();
+                        ^
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+隴ｦ蜻・蛟・
+
+> Task :fugu-raid:processResources
+> Task :fugu-raid:classes
+
+> Task :fugu-raid:compileTestJava
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:563: 隴ｦ蜻・ [removal] RegistryAccess縺ｮ<T>getRegistry(Class<T>)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                public <T extends Keyed> Registry<T> getRegistry(Class<T> type) {
+                                                     ^
+  T縺悟梛螟画焚縺ｮ蝣ｴ蜷・
+    繝｡繧ｽ繝・ラ <T>getRegistry(Class<T>)縺ｧ螳｣險縺輔ｌ縺ｦ縺・ｋT extends Keyed
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1467: 隴ｦ蜻・ [removal] PotionEffectType縺ｮgetId()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            public int getId() {
+                       ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1462: 隴ｦ蜻・ [removal] PotionEffectType縺ｮgetDurationModifier()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            public double getDurationModifier() {
+                          ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1432: 隴ｦ蜻・ [removal] Translatable縺ｮgetTranslationKey()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            public String getTranslationKey() {
+                          ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1635: 隴ｦ蜻・ [removal] Enchantment縺ｮtranslationKey()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            public String translationKey() {
+                          ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1595: 隴ｦ蜻・ [removal] Enchantment縺ｮgetDamageIncrease(int,@org.jetbrains.annotations.NotNull EntityType)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            public float getDamageIncrease(int level, EntityType entityType) {
+                         ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1590: 隴ｦ蜻・ [removal] Enchantment縺ｮgetDamageIncrease(int,@org.jetbrains.annotations.NotNull EntityCategory)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            public float getDamageIncrease(int level, EntityCategory entityCategory) {
+                         ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1585: 隴ｦ蜻・ [removal] Enchantment縺ｮgetRarity()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            public EnchantmentRarity getRarity() {
+                                     ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1530: 隴ｦ蜻・ [removal] Enchantment縺ｮgetItemTarget()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            public EnchantmentTarget getItemTarget() {
+                                     ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1515: 隴ｦ蜻・ [removal] Enchantment縺ｮgetName()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            public String getName() {
+                          ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1630: 隴ｦ蜻・ [removal] Translatable縺ｮgetTranslationKey()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            public String getTranslationKey() {
+                          ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1530: 隴ｦ蜻・ [removal] org.bukkit.enchantments縺ｮEnchantmentTarget縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            public EnchantmentTarget getItemTarget() {
+                   ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1531: 隴ｦ蜻・ [removal] org.bukkit.enchantments縺ｮEnchantmentTarget縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                return EnchantmentTarget.ALL;
+                       ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1531: 隴ｦ蜻・ [removal] EnchantmentTarget縺ｮALL縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                return EnchantmentTarget.ALL;
+                                        ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1585: 隴ｦ蜻・ [removal] io.papermc.paper.enchantments縺ｮEnchantmentRarity縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            public EnchantmentRarity getRarity() {
+                   ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1586: 隴ｦ蜻・ [removal] io.papermc.paper.enchantments縺ｮEnchantmentRarity縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                return EnchantmentRarity.COMMON;
+                       ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\test\java\dev\fugu\raid\RaidMobServiceTest.java:721: 隴ｦ蜻・ [removal] EntityDamageByEntityEvent縺ｮEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                    new EntityDamageByEntityEvent(
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\test\java\dev\fugu\raid\RaidMobServiceTest.java:759: 隴ｦ蜻・ [removal] EntityDamageByEntityEvent縺ｮEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                    new EntityDamageByEntityEvent(
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\test\java\dev\fugu\raid\RaidMobServiceTest.java:799: 隴ｦ蜻・ [removal] ProjectileHitEvent縺ｮProjectileHitEvent(@org.jetbrains.annotations.NotNull Projectile)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            fixture.mobService().onProjectileHit(new ProjectileHitEvent(ownedArrow));
+                                                 ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\test\java\dev\fugu\raid\RaidMobServiceTest.java:816: 隴ｦ蜻・ [removal] ProjectileHitEvent縺ｮProjectileHitEvent(@org.jetbrains.annotations.NotNull Projectile)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            fixture.mobService().onProjectileHit(new ProjectileHitEvent(foreignArrow));
+                                                 ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\test\java\dev\fugu\raid\RaidMobServiceTest.java:1032: 隴ｦ蜻・ [removal] EntityDamageByEntityEvent縺ｮEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                        new EntityDamageByEntityEvent(
+                        ^
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+隴ｦ蜻・1蛟・
+
+> Task :fugu-raid:processTestResources NO-SOURCE
+> Task :fugu-raid:testClasses
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::staticFieldBase has been called by dev.fugu.raid.RaidLootTagVanillaTest$PaperRuntime (file:/C:/Users/12100f/AppData/Local/Temp/fugu-build/fugu-raid/classes/java/test/)
+WARNING: Please consider reporting this to the maintainers of class dev.fugu.raid.RaidLootTagVanillaTest$PaperRuntime
+WARNING: sun.misc.Unsafe::staticFieldBase will be removed in a future release
+> Task :fugu-raid:test
+> Task :fugu-rewards-bridge:compileTestJava
+> Task :fugu-rewards-bridge:processTestResources NO-SOURCE
+> Task :fugu-rewards-bridge:testClasses
+> Task :fugu-rewards-bridge:test
+> Task :fugu-rpg:processResources
+> Task :fugu-rpg:classes
+> Task :fugu-rpg:compileTestJava
+> Task :fugu-rpg:processTestResources NO-SOURCE
+> Task :fugu-rpg:testClasses
+> Task :fugu-rpg:test
+
+> Task :fugu-server-shop:compileJava
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-server-shop:processResources
+> Task :fugu-server-shop:classes
+> Task :fugu-server-shop:compileTestJava
+> Task :fugu-server-shop:processTestResources
+> Task :fugu-server-shop:testClasses
+> Task :fugu-server-shop:test
+
+> Task :fugu-sign-shop:compileJava
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-sign-shop\src\main\java\dev\fugu\signshop\ItemNames.java:45: 隴ｦ蜻・ [removal] Material縺ｮgetTranslationKey()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        String legacy = stack.getType().getTranslationKey();
+                                       ^
+繝弱・繝・ C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-sign-shop\src\main\java\dev\fugu\signshop\ShopStore.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+隴ｦ蜻・蛟・
+
+> Task :fugu-sign-shop:processResources
+> Task :fugu-sign-shop:classes
+> Task :fugu-sign-shop:compileTestJava
+> Task :fugu-sign-shop:processTestResources NO-SOURCE
+> Task :fugu-sign-shop:testClasses
+> Task :fugu-sign-shop:test
+
+> Task :fugu-soundboard:compileJava
+繝弱・繝・ C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-soundboard\src\main\java\dev\fugu\soundboard\SoundboardListener.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-soundboard:processResources
+> Task :fugu-soundboard:classes
+> Task :fugu-soundboard:compileTestJava
+> Task :fugu-soundboard:processTestResources NO-SOURCE
+> Task :fugu-soundboard:testClasses
+> Task :fugu-soundboard:test
+> Task :fugu-test-harness:compileJava
+> Task :fugu-test-harness:processResources NO-SOURCE
+> Task :fugu-test-harness:classes
+> Task :fugu-trade:compileJava
+> Task :fugu-test-harness:compileTestJava
+> Task :fugu-test-harness:processTestResources NO-SOURCE
+> Task :fugu-test-harness:testClasses
+> Task :fugu-trade:processResources
+> Task :fugu-trade:classes
+> Task :fugu-trade:jar
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by org.sqlite.SQLiteJDBCLoader in an unnamed module (file:/C:/Users/12100f/.gradle/caches/modules-2/files-2.1/org.xerial/sqlite-jdbc/3.50.3.0/220f0cdfe9c5b97926a417fa11848ce8817d2135/sqlite-jdbc-3.50.3.0.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+System.Management.Automation.RemoteException
+> Task :fugu-test-harness:test
+> Task :fugu-trade:compileTestJava
+> Task :fugu-trade:processTestResources NO-SOURCE
+> Task :fugu-trade:testClasses
+> Task :fugu-trade:test
+> Task :fugu-vault-bridge:compileTestJava
+> Task :fugu-vault-bridge:processTestResources NO-SOURCE
+> Task :fugu-vault-bridge:testClasses
+> Task :fugu-vault-bridge:test
+
+> Task :fugu-villager-bridge:compileJava
+
+> Task :fugu-villager-bridge:processResources
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+> Task :fugu-villager-bridge:classes
+> Task :fugu-villager-bridge:compileTestJava
+> Task :fugu-villager-bridge:processTestResources
+> Task :fugu-villager-bridge:testClasses
+> Task :fugu-villager-bridge:test
+
+[Incubating] Problems report is available at: file:///C:/Users/12100f/.local/share/opencode/worktree/779a04/quiet-wolf/build/reports/problems/problems-report.html
+
+BUILD SUCCESSFUL in 1m 42s
+182 actionable tasks: 182 executed
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.5.1/userguide/configuration_cache_enabling.html

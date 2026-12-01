@@ -93,7 +93,12 @@ public final class TraderSellService {
                 plugin.tradeGui().refresh(player, villager);
                 return;
             }
-            int removed = removePlain(player.getInventory(), entry.material(), amount);
+            java.util.List<ItemStack> removedStacks =
+                    removePlainStacks(player.getInventory(), entry.material(), amount);
+            int removed = 0;
+            for (ItemStack s : removedStacks) {
+                removed += s.getAmount();
+            }
             if (removed <= 0) {
                 player.sendMessage("買取できるアイテムを持っていません");
                 return;
@@ -102,7 +107,7 @@ public final class TraderSellService {
             try {
                 total = Math.multiplyExact(live.unitMinor(), (long) removed);
             } catch (ArithmeticException ex) {
-                returnPlain(player, entry.material(), removed);
+                returnStacks(player, removedStacks, player.getLocation());
                 player.sendMessage("売却額が大きすぎます");
                 return;
             }
@@ -111,7 +116,7 @@ public final class TraderSellService {
             RegisteredServiceProvider<ControlPlaneService> controlRsp =
                     Bukkit.getServicesManager().getRegistration(ControlPlaneService.class);
             if (currencyRsp == null || controlRsp == null) {
-                returnPlain(player, entry.material(), removed);
+                returnStacks(player, removedStacks, player.getLocation());
                 player.sendMessage("FuguCore が利用できません");
                 return;
             }
@@ -119,7 +124,7 @@ public final class TraderSellService {
             if (status.errorCode() != FuguErrorCode.OK
                     || status.localState() != CoreLocalState.ACTIVE
                     || status.adoptedContext().isEmpty()) {
-                returnPlain(player, entry.material(), removed);
+                returnStacks(player, removedStacks, player.getLocation());
                 player.sendMessage("経済が ACTIVE ではありません");
                 return;
             }
@@ -136,6 +141,7 @@ public final class TraderSellService {
                             + "-"
                             + UUID.randomUUID();
             Location dropAt = player.getLocation().clone();
+            int removedCount = removed;
             async = true;
             try {
                 currency
@@ -148,7 +154,8 @@ public final class TraderSellService {
                                         ctx,
                                         "trader_sell"))
                         .whenComplete(
-                                (result, error) ->
+                                (result, error) -> {
+                                    try {
                                         Bukkit.getScheduler()
                                                 .runTask(
                                                         plugin,
@@ -158,15 +165,39 @@ public final class TraderSellService {
                                                                         villager,
                                                                         def,
                                                                         entry,
-                                                                        removed,
+                                                                        removedStacks,
+                                                                        removedCount,
                                                                         total,
                                                                         period,
                                                                         dropAt,
                                                                         result,
-                                                                        error)));
+                                                                        error));
+                                    } catch (RuntimeException ex) {
+                                        inFlight.remove(player.getUniqueId());
+                                        boolean paid =
+                                                error == null
+                                                        && result != null
+                                                        && result.errorCode() == FuguErrorCode.OK;
+                                        if (!paid && plugin.returnStore() != null) {
+                                            if (!plugin.returnStore()
+                                                    .enqueueAll(player.getUniqueId(), removedStacks)) {
+                                                plugin.getLogger()
+                                                        .severe(
+                                                                "trader sell return enqueue failed player="
+                                                                        + player.getUniqueId());
+                                            }
+                                        }
+                                        plugin.getLogger()
+                                                .log(
+                                                        Level.WARNING,
+                                                        "trader sell callback failed player="
+                                                                + player.getUniqueId(),
+                                                        ex);
+                                    }
+                                });
             } catch (RuntimeException ex) {
                 async = false;
-                returnPlain(player, entry.material(), removed, dropAt);
+                returnStacks(player, removedStacks, dropAt);
                 plugin.getLogger()
                         .log(
                                 Level.WARNING,
@@ -186,6 +217,7 @@ public final class TraderSellService {
             AbstractVillager villager,
             TraderDefinition def,
             TraderBuyback entry,
+            java.util.List<ItemStack> removedStacks,
             int quantity,
             long totalMinor,
             String period,
@@ -196,7 +228,7 @@ public final class TraderSellService {
             boolean paid =
                     error == null && result != null && result.errorCode() == FuguErrorCode.OK;
             if (!paid) {
-                returnPlain(player, entry.material(), quantity, dropAt);
+                returnStacks(player, removedStacks, dropAt);
                 FuguErrorCode code = result == null ? FuguErrorCode.INTERNAL : result.errorCode();
                 player.sendMessage("売却のコインを受け取れませんでした: " + code.name());
                 return;
@@ -282,8 +314,21 @@ public final class TraderSellService {
     }
 
     static int removePlain(PlayerInventory inv, Material material, int amount) {
-        int left = Math.max(0, amount);
         int removed = 0;
+        for (ItemStack stack : removePlainStacks(inv, material, amount)) {
+            removed += stack.getAmount();
+        }
+        return removed;
+    }
+
+    /**
+     * Removes up to {@code amount} plain items of {@code material} while preserving exact cloned
+     * stacks (durability/meta/stack sizes) for lossless rollback (BUG-090).
+     */
+    static java.util.List<ItemStack> removePlainStacks(
+            PlayerInventory inv, Material material, int amount) {
+        int left = Math.max(0, amount);
+        java.util.List<ItemStack> removed = new java.util.ArrayList<>();
         ItemStack[] contents = inv.getStorageContents();
         for (int i = 0; i < contents.length && left > 0; i++) {
             ItemStack slot = contents[i];
@@ -291,39 +336,48 @@ public final class TraderSellService {
                 continue;
             }
             int take = Math.min(left, slot.getAmount());
+            ItemStack taken = slot.clone();
+            taken.setAmount(take);
+            removed.add(taken);
             slot.setAmount(slot.getAmount() - take);
             if (slot.getAmount() <= 0) {
                 contents[i] = null;
             }
             left -= take;
-            removed += take;
         }
         inv.setStorageContents(contents);
-        return removed;
+        return java.util.List.copyOf(removed);
     }
 
-    private void returnPlain(Player player, Material material, int amount) {
-        returnPlain(player, material, amount, player.getLocation());
-    }
-
-    private void returnPlain(Player player, Material material, int amount, Location dropAt) {
-        if (amount <= 0) {
+    private void returnStacks(
+            Player player, java.util.List<ItemStack> stacks, Location dropAt) {
+        if (stacks == null || stacks.isEmpty()) {
             return;
         }
-        ItemStack stack = new ItemStack(material, amount);
-        if (player.isOnline()) {
-            Map<Integer, ItemStack> leftover = player.getInventory().addItem(stack);
-            leftover.values()
-                    .forEach(
-                            left -> {
-                                if (dropAt.getWorld() != null) {
-                                    dropAt.getWorld().dropItemNaturally(dropAt, left);
-                                }
-                            });
+        VillagerReturnStore store = plugin.returnStore();
+        if (store != null) {
+            if (!store.returnOrStore(player, stacks)) {
+                plugin.getLogger()
+                        .severe("trader sell returnOrStore persist failed player=" + player.getUniqueId());
+            }
             return;
         }
-        if (dropAt.getWorld() != null) {
-            dropAt.getWorld().dropItemNaturally(dropAt, stack);
+        for (ItemStack stack : stacks) {
+            if (stack == null || stack.getAmount() <= 0) {
+                continue;
+            }
+            if (player.isOnline()) {
+                Map<Integer, ItemStack> leftover = player.getInventory().addItem(stack.clone());
+                leftover.values()
+                        .forEach(
+                                left -> {
+                                    if (dropAt != null && dropAt.getWorld() != null) {
+                                        dropAt.getWorld().dropItemNaturally(dropAt, left);
+                                    }
+                                });
+            } else if (dropAt != null && dropAt.getWorld() != null) {
+                dropAt.getWorld().dropItemNaturally(dropAt, stack.clone());
+            }
         }
     }
 }

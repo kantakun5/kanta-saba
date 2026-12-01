@@ -6,6 +6,9 @@ version = "0.1.0-RAID"
 
 dependencies {
     compileOnly(project(":fugu-contracts"))
+    compileOnly(project(":fugu-core-api"))
+    compileOnly(project(":fugu-rewards-bridge"))
+    compileOnly(project(":fugu-bags"))
     compileOnly(libs.paper.api)
 
     testImplementation(project(":fugu-contracts"))

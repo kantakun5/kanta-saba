@@ -5,12 +5,16 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -75,14 +79,54 @@ final class DiscordSoundImporter {
         }
         sender.sendMessage(SoundboardMessages.info(SoundboardTexts.importStarted()));
         String secret = token;
+        SoundboardRuntime initialRuntime = plugin.runtime();
+        CustomSoundCatalog initialCatalog = initialRuntime == null ? null : initialRuntime.custom;
+        SoundboardPackSettings packSettings = plugin.packSettings();
         CompletableFuture.runAsync(
                 () -> {
                     try {
                         List<CustomSoundCatalog.Entry> imported = fetchAndConvert(settings, secret);
+                        if (imported.isEmpty()) {
+                            Bukkit.getScheduler()
+                                    .runTask(
+                                            plugin,
+                                            () -> {
+                                                try {
+                                                    sender.sendMessage(
+                                                            SoundboardMessages.failure(
+                                                                    SoundboardTexts.importNoSounds()));
+                                                } finally {
+                                                    running.set(false);
+                                                }
+                                            });
+                            return;
+                        }
+                        if (initialCatalog == null) {
+                            throw new IllegalStateException("custom catalog unavailable");
+                        }
+                        // BUG-056: Save catalog & build resource pack ZIP off the main thread.
+                        List<CustomSoundCatalog.Entry> next = new ArrayList<>();
+                        for (CustomSoundCatalog.Entry entry : initialCatalog.entries()) {
+                            if (!entry.id().startsWith("discord_")) {
+                                next.add(entry);
+                            }
+                        }
+                        next.addAll(imported);
+                        initialCatalog.save(next);
+                        CustomSoundCatalog refreshed =
+                                CustomSoundCatalog.load(
+                                        plugin.getDataFolder().toPath(), plugin.getLogger());
+                        byte[] prebuiltPack =
+                                (packSettings != null
+                                                && packSettings.enabled()
+                                                && !refreshed.isEmpty())
+                                        ? ResourcePackBuilder.build(refreshed)
+                                        : null;
+                        int importedCount = imported.size();
                         Bukkit.getScheduler()
                                 .runTask(
                                         plugin,
-                                        () -> finish(sender, imported));
+                                        () -> finish(sender, importedCount, refreshed, prebuiltPack));
                     } catch (Exception ex) {
                         String message = ex.getMessage() == null ? "" : ex.getMessage();
                         String shape = message.contains("401")
@@ -110,35 +154,21 @@ final class DiscordSoundImporter {
                 });
     }
 
-    private void finish(CommandSender sender, List<CustomSoundCatalog.Entry> imported) {
+    private void finish(
+            CommandSender sender,
+            int importedCount,
+            CustomSoundCatalog refreshed,
+            byte[] prebuiltPack) {
         try {
-            if (imported.isEmpty()) {
-                sender.sendMessage(SoundboardMessages.failure(SoundboardTexts.importNoSounds()));
-                return;
-            }
-            SoundboardRuntime runtime = plugin.runtime();
-            CustomSoundCatalog catalog = runtime == null ? null : runtime.custom;
-            if (catalog == null) {
-                sender.sendMessage(SoundboardMessages.failure(SoundboardTexts.importFailed()));
-                return;
-            }
-            List<CustomSoundCatalog.Entry> next = new ArrayList<>();
-            for (CustomSoundCatalog.Entry entry : catalog.entries()) {
-                if (!entry.id().startsWith("discord_")) {
-                    next.add(entry);
-                }
-            }
-            next.addAll(imported);
-            catalog.save(next);
-            if (!plugin.reloadAll()) {
+            if (!plugin.applyPrebuiltReload(refreshed, prebuiltPack)) {
                 sender.sendMessage(SoundboardMessages.failure(SoundboardTexts.importFailed()));
                 return;
             }
             sender.sendMessage(
-                    SoundboardMessages.success(SoundboardTexts.importDone(imported.size())));
+                    SoundboardMessages.success(SoundboardTexts.importDone(importedCount)));
         } catch (RuntimeException ex) {
             plugin.getLogger()
-                    .warning("Discord sound import save failed: " + ex.getClass().getSimpleName());
+                    .warning("Discord sound import apply failed: " + ex.getClass().getSimpleName());
             sender.sendMessage(SoundboardMessages.failure(SoundboardTexts.importFailed()));
         } finally {
             running.set(false);
@@ -215,12 +245,15 @@ final class DiscordSoundImporter {
                 continue;
             }
             Path temp = Files.createTempFile(folder, "discord-", ".mp3");
+            Path tempOgg = Files.createTempFile(folder, id + "-", ".ogg.tmp");
             try {
                 download(client, CDN + soundId, temp);
-                convert(settings.ffmpegPath(), temp, ogg);
-                if (!Files.isRegularFile(ogg) || Files.size(ogg) <= 0L) {
+                convert(settings.ffmpegPath(), temp, tempOgg);
+                if (!Files.isRegularFile(tempOgg) || Files.size(tempOgg) <= 0L) {
                     continue;
                 }
+                // BUG-055: Atomically replace only after conversion succeeds; preserve prior valid Ogg on error.
+                replaceAtomically(tempOgg, ogg);
             } catch (Exception ex) {
                 plugin.getLogger()
                         .warning(
@@ -229,10 +262,10 @@ final class DiscordSoundImporter {
                                         + ": "
                                         + ex.getClass().getSimpleName()
                                         + detail(ex));
-                Files.deleteIfExists(ogg);
                 continue;
             } finally {
                 Files.deleteIfExists(temp);
+                Files.deleteIfExists(tempOgg);
             }
             result.add(
                     new CustomSoundCatalog.Entry(
@@ -324,19 +357,55 @@ final class DiscordSoundImporter {
                         .header("User-Agent", "FuguSoundboard/1.0")
                         .GET()
                         .build();
-        HttpResponse<Path> response =
-                client.send(
-                        request,
-                        HttpResponse.BodyHandlers.ofFile(
-                                target,
-                                StandardOpenOption.CREATE,
-                                StandardOpenOption.TRUNCATE_EXISTING,
-                                StandardOpenOption.WRITE));
-        if (response.statusCode() != 200) {
-            throw new IOException("Discord CDN status " + response.statusCode());
+        HttpResponse<InputStream> response =
+                client.send(request, HttpResponse.BodyHandlers.ofInputStream());
+        try (InputStream in = response.body()) {
+            if (response.statusCode() != 200) {
+                throw new IOException("Discord CDN status " + response.statusCode());
+            }
+            long contentLength = response.headers().firstValueAsLong("Content-Length").orElse(-1L);
+            if (contentLength > MAX_DOWNLOAD_BYTES) {
+                throw new IOException("Discord sound is too large");
+            }
+            copyBounded(in, target, MAX_DOWNLOAD_BYTES);
         }
-        if (Files.size(target) > MAX_DOWNLOAD_BYTES) {
-            throw new IOException("Discord sound is too large");
+    }
+
+    /** Streams at most {@code maxBytes} to {@code target}, aborting immediately on overflow (BUG-054). */
+    static long copyBounded(InputStream in, Path target, long maxBytes) throws IOException {
+        long total = 0L;
+        byte[] buf = new byte[8192];
+        try (OutputStream out =
+                Files.newOutputStream(
+                        target,
+                        StandardOpenOption.CREATE,
+                        StandardOpenOption.TRUNCATE_EXISTING,
+                        StandardOpenOption.WRITE)) {
+            int n;
+            while ((n = in.read(buf)) >= 0) {
+                total += n;
+                if (total > maxBytes) {
+                    throw new IOException("Discord sound is too large");
+                }
+                out.write(buf, 0, n);
+            }
+        } catch (IOException ex) {
+            Files.deleteIfExists(target);
+            throw ex;
+        }
+        return total;
+    }
+
+    /** Atomically moves {@code tempFile} into {@code target}, preserving prior target on failure (BUG-055). */
+    static void replaceAtomically(Path tempFile, Path target) throws IOException {
+        try {
+            Files.move(
+                    tempFile,
+                    target,
+                    StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE);
+        } catch (AtomicMoveNotSupportedException ignored) {
+            Files.move(tempFile, target, StandardCopyOption.REPLACE_EXISTING);
         }
     }
 

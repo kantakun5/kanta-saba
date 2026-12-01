@@ -88,7 +88,60 @@ final class MinionBatchRunner {
         return fresh;
     }
 
+    private void reconcilePreparing() {
+        for (SellJournal.Preparing prep : journal.loadPreparing()) {
+            String opId = prep.pending().operationId();
+            if (paying.contains(opId)) {
+                continue;
+            }
+            MinionBatchRules.PreparingOutcome outcome =
+                    MinionBatchRules.evaluatePreparing(prep.takes(), this::inspectSlotCount);
+            switch (outcome) {
+                case ALL_REMOVED -> {
+                    if (journal.promoteToRemoved(prep.pending())) {
+                        logger.info("minion sell WAL recovered as REMOVED op=" + opId);
+                    }
+                }
+                case NONE_REMOVED -> {
+                    journal.delete(opId);
+                    logger.info("minion sell WAL discarded unremoved op=" + opId);
+                }
+                case DEFER -> {
+                    // World/chunk not loaded yet; keep PREPARING until next cycle.
+                }
+                case AMBIGUOUS -> {
+                    logger.warning("minion sell WAL ambiguous partial crash; quarantined op=" + opId);
+                    journal.quarantine(opId);
+                }
+            }
+        }
+    }
+
+    private int inspectSlotCount(SellJournal.SlotTake take) {
+        org.bukkit.World world = Bukkit.getWorld(take.worldId());
+        if (world == null || !world.isChunkLoaded(take.x() >> 4, take.z() >> 4)) {
+            return -1;
+        }
+        org.bukkit.block.BlockState state = world.getBlockAt(take.x(), take.y(), take.z()).getState();
+        if (!(state instanceof org.bukkit.block.Container container)) {
+            return -2;
+        }
+        Inventory inv = container.getInventory();
+        if (take.slotIndex() < 0 || take.slotIndex() >= inv.getSize()) {
+            return -2;
+        }
+        ItemStack stack = inv.getItem(take.slotIndex());
+        if (stack == null || stack.getType().isAir()) {
+            return 0;
+        }
+        if (!stack.getType().getKey().toString().equals(take.materialKey())) {
+            return 0;
+        }
+        return stack.getAmount();
+    }
+
     private int retryPending() {
+        reconcilePreparing();
         Ledger ledger = ledger();
         if (ledger == null) {
             return 0;
@@ -116,6 +169,9 @@ final class MinionBatchRunner {
         String day = MinionDay.dayKey(Instant.now());
         Set<UUID> pendingOwners = new HashSet<>();
         Map<UUID, Long> reserved = new HashMap<>();
+        for (SellJournal.Preparing prep : journal.loadPreparing()) {
+            pendingOwners.add(prep.pending().owner());
+        }
         for (SellJournal.Pending pending : journal.load()) {
             pendingOwners.add(pending.owner());
             if (day.equals(pending.dayKey())) {
@@ -199,6 +255,39 @@ final class MinionBatchRunner {
         if (sum != plan.totalMinor() || sum < 1L) {
             return false;
         }
+        // Pre-validate slots and persist write-ahead PREPARING record BEFORE touching any chest (BUG-047).
+        String opId = "minion-sell-" + UUID.randomUUID();
+        ArrayList<SellJournal.Sale> sales = new ArrayList<>();
+        ArrayList<SellJournal.SlotTake> slotTakes = new ArrayList<>();
+        for (MinionSellPlanner.Take take : plan.takes()) {
+            Slot slot = byId.get(take.id());
+            if (slot == null || slot.dropAt == null || slot.dropAt.getWorld() == null) {
+                return false;
+            }
+            ItemStack stack = slot.inventory.getItem(slot.index);
+            if (stack == null
+                    || stack.getType().isAir()
+                    || stack.getAmount() < take.count()
+                    || !stack.getType().getKey().toString().equals(take.materialKey())) {
+                return false;
+            }
+            sales.add(new SellJournal.Sale(take.materialKey(), take.count(), take.minor()));
+            slotTakes.add(
+                    new SellJournal.SlotTake(
+                            slot.dropAt.getWorld().getUID(),
+                            slot.dropAt.getBlockX(),
+                            slot.dropAt.getBlockY(),
+                            slot.dropAt.getBlockZ(),
+                            slot.index,
+                            take.materialKey(),
+                            stack.getAmount(),
+                            take.count()));
+        }
+        SellJournal.Pending pending =
+                new SellJournal.Pending(opId, owner, day, plan.totalMinor(), ledger.currencyId(), sales);
+        if (!journal.writePreparing(pending, slotTakes)) {
+            return false;
+        }
         ArrayList<Taken> taken = new ArrayList<>();
         boolean removed = true;
         try {
@@ -219,17 +308,12 @@ final class MinionBatchRunner {
             } catch (RuntimeException ex) {
                 logger.log(Level.WARNING, "minion sell restore failed owner=" + owner, ex);
             }
+            journal.delete(opId);
             return false;
         }
-        String opId = "minion-sell-" + UUID.randomUUID();
-        ArrayList<SellJournal.Sale> sales = new ArrayList<>();
-        for (MinionSellPlanner.Take take : plan.takes()) {
-            sales.add(new SellJournal.Sale(take.materialKey(), take.count(), take.minor()));
-        }
-        SellJournal.Pending pending =
-                new SellJournal.Pending(opId, owner, day, plan.totalMinor(), ledger.currencyId(), sales);
-        if (!journal.write(pending)) {
+        if (!journal.promoteToRemoved(pending)) {
             undo(taken);
+            journal.delete(opId);
             return false;
         }
         if (!paying.add(opId)) {
@@ -394,14 +478,35 @@ final class MinionBatchRunner {
         HashMap<UUID, List<Slot>> byOwner = new HashMap<>();
         HashSet<String> seenChests = new HashSet<>();
         ArrayList<Minion> minions = new ArrayList<>();
+        ArrayList<MinionBatchRules.MinionChestRef> refs = new ArrayList<>();
         for (Minion minion : api.getMinions()) {
-            if (minion != null) {
-                minions.add(minion);
+            if (minion == null) {
+                continue;
             }
+            minions.add(minion);
+            try {
+                if (minion.getType() == null || "seller".equalsIgnoreCase(minion.getType().getName())) {
+                    continue;
+                }
+                UUID owner = minion.getOwnerUUID();
+                Location chest = minion.getLinkedChest();
+                Inventory inventory = minion.getLinkedInventory();
+                if (owner != null && chest != null && chest.getWorld() != null && inventory != null) {
+                    refs.add(
+                            new MinionBatchRules.MinionChestRef(
+                                    owner, MinionBatchRules.canonicalChestKey(chest, inventory)));
+                }
+            } catch (RuntimeException ex) {
+                logger.log(Level.FINE, "minion ownership prescan skipped", ex);
+            }
+        }
+        Set<String> sharedChests = MinionBatchRules.findSharedChests(refs);
+        for (String sharedKey : sharedChests) {
+            logger.warning("minion sell skipped shared multi-owner chest=" + sharedKey);
         }
         for (Minion minion : minions) {
             try {
-                scanOne(minion, rates, byOwner, seenChests);
+                scanOne(minion, rates, byOwner, seenChests, sharedChests);
             } catch (RuntimeException ex) {
                 logger.log(Level.FINE, "minion scan skipped", ex);
             }
@@ -413,7 +518,8 @@ final class MinionBatchRunner {
             Minion minion,
             MinionPriceMath.ShopRates rates,
             Map<UUID, List<Slot>> byOwner,
-            Set<String> seenChests) {
+            Set<String> seenChests,
+            Set<String> sharedChests) {
         if (minion.getType() == null || "seller".equalsIgnoreCase(minion.getType().getName())) {
             return;
         }
@@ -426,14 +532,10 @@ final class MinionBatchRunner {
         if (chest == null || chest.getWorld() == null || inventory == null) {
             return;
         }
-        String chestKey =
-                chest.getWorld().getUID()
-                        + "|"
-                        + chest.getBlockX()
-                        + "|"
-                        + chest.getBlockY()
-                        + "|"
-                        + chest.getBlockZ();
+        String chestKey = MinionBatchRules.canonicalChestKey(chest, inventory);
+        if (sharedChests.contains(chestKey)) {
+            return;
+        }
         if (!seenChests.add(chestKey)) {
             return;
         }

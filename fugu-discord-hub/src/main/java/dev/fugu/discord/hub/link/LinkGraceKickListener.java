@@ -39,7 +39,14 @@ public final class LinkGraceKickListener implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onJoin(PlayerJoinEvent event) {
-        Player player = event.getPlayer();
+        enforcePlayer(event.getPlayer());
+    }
+
+    /** Enforces link requirement for an online player (used on join and on late DiscordSRV attach, BUG-057). */
+    public void enforcePlayer(Player player) {
+        if (player == null || !player.isOnline()) {
+            return;
+        }
         UUID id = player.getUniqueId();
         if (gate.evaluate(id) == DiscordLinkGate.Decision.ALLOW) {
             return;

@@ -15,9 +15,30 @@ public final class TradeLogic {
 
     private TradeLogic() {}
 
+    /** Restart recovery decision for a persisted trade session (BUG-006). */
+    public enum RestartAction {
+        CANCEL,
+        RESUME_SETTLE,
+        DELIVER_CAPTURED
+    }
+
     /** Cancelling is only safe before the settlement chain starts. */
     public static boolean canCancel(TradeSession.Phase phase) {
         return phase == TradeSession.Phase.OFFERING;
+    }
+
+    /**
+     * Once irreversible tax/capture settlement has started ({@code commitStarted == true}),
+     * restart must resume settlement rather than cancelling and returning offers to owners.
+     */
+    public static RestartAction decideRestart(TradeSession.Phase phase, boolean commitStarted) {
+        if (phase == TradeSession.Phase.CAPTURED) {
+            return RestartAction.DELIVER_CAPTURED;
+        }
+        if (phase == TradeSession.Phase.SETTLING && commitStarted) {
+            return RestartAction.RESUME_SETTLE;
+        }
+        return RestartAction.CANCEL;
     }
 
     public static long taxMinor(long offeredMinor, int taxPercent) {

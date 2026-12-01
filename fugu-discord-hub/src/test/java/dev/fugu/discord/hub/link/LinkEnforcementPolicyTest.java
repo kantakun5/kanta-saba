@@ -7,8 +7,8 @@ import org.junit.jupiter.api.Test;
 
 class LinkEnforcementPolicyTest {
     @Test
-    void emptyAllowlistWithoutDiscordSrvFailsOpen() {
-        assertFalse(LinkEnforcementPolicy.shouldEnforce(true, false, 0));
+    void emptyAllowlistWithoutDiscordSrvFailsClosed() {
+        assertTrue(LinkEnforcementPolicy.shouldEnforce(true, false, 0));
     }
 
     @Test

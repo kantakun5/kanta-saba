@@ -1,15 +1,20 @@
 package dev.fugu.signshop;
 
+import org.bukkit.Material;
 import org.bukkit.block.Block;
-import org.bukkit.block.Container;
+import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.event.inventory.InventoryMoveItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.world.WorldSaveEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.Inventory;
 
@@ -26,6 +31,16 @@ public final class ShopListener implements Listener {
         this.purchases = purchases;
     }
 
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onJoin(PlayerJoinEvent event) {
+        purchases.processPendingSettlementsFor(event.getPlayer());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onWorldSave(WorldSaveEvent event) {
+        purchases.onWorldSaved(event.getWorld().getName());
+    }
+
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onInteract(PlayerInteractEvent event) {
         if (event.getHand() != EquipmentSlot.HAND) {
@@ -39,14 +54,7 @@ public final class ShopListener implements Listener {
             return;
         }
 
-        var shopOpt =
-                store.byChest(block.getWorld().getName(), block.getX(), block.getY(), block.getZ())
-                        .or(() ->
-                                store.bySign(
-                                        block.getWorld().getName(),
-                                        block.getX(),
-                                        block.getY(),
-                                        block.getZ()));
+        var shopOpt = ShopChestLookup.findByBlock(store, block);
         if (shopOpt.isEmpty()) {
             return;
         }
@@ -54,7 +62,7 @@ public final class ShopListener implements Listener {
         Player player = event.getPlayer();
         boolean owner = player.getUniqueId().equals(shop.ownerId());
         boolean onSign = shop.isSign(block);
-        boolean onChest = shop.isChest(block);
+        boolean onChest = !onSign;
         ShopPricing.Quote quote = plugin.pricing().quoteFor(shop);
 
         if (event.getAction() == Action.LEFT_CLICK_BLOCK) {
@@ -101,31 +109,52 @@ public final class ShopListener implements Listener {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onInventoryClose(InventoryCloseEvent event) {
         Inventory inv = event.getInventory();
-        Object holder = inv.getHolder();
-        if (holder instanceof Container container) {
-            Block block = container.getBlock();
-            store.byChest(block.getWorld().getName(), block.getX(), block.getY(), block.getZ())
-                    .ifPresent(
-                            shop -> {
-                                plugin.repaintSign(shop);
-                                plugin.notifier().refresh(shop);
-                            });
+        ShopChestLookup.findByInventory(store, inv)
+                .ifPresent(
+                        shop -> {
+                            plugin.repaintSign(shop);
+                            plugin.notifier().refresh(shop);
+                        });
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onInventoryMoveItem(InventoryMoveItemEvent event) {
+        if (ShopChestLookup.findByInventory(store, event.getSource()).isPresent()
+                || ShopChestLookup.findByInventory(store, event.getDestination()).isPresent()) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onChestPlace(BlockPlaceEvent event) {
+        Block placed = event.getBlockPlaced();
+        Material type = placed.getType();
+        if (type != Material.CHEST && type != Material.TRAPPED_CHEST) {
             return;
         }
-        // double chest / other: ignore
+        Player player = event.getPlayer();
+        for (BlockFace face : new BlockFace[] {BlockFace.NORTH, BlockFace.SOUTH, BlockFace.EAST, BlockFace.WEST}) {
+            Block adj = placed.getRelative(face);
+            if (adj.getType() != type) {
+                continue;
+            }
+            var shopOpt = ShopChestLookup.findByChestBlock(store, adj);
+            if (shopOpt.isPresent()) {
+                ShopRecord shop = shopOpt.get();
+                if (!player.getUniqueId().equals(shop.ownerId())
+                        && !player.hasPermission("fugu.signshop.admin")) {
+                    event.setCancelled(true);
+                    player.sendMessage("他人の店チェストの隣にチェストは置けません");
+                    return;
+                }
+            }
+        }
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onBreak(BlockBreakEvent event) {
         Block block = event.getBlock();
-        var shopOpt =
-                store.byChest(block.getWorld().getName(), block.getX(), block.getY(), block.getZ())
-                        .or(() ->
-                                store.bySign(
-                                        block.getWorld().getName(),
-                                        block.getX(),
-                                        block.getY(),
-                                        block.getZ()));
+        var shopOpt = ShopChestLookup.findByBlock(store, block);
         if (shopOpt.isEmpty()) {
             return;
         }
@@ -137,7 +166,9 @@ public final class ShopListener implements Listener {
             player.sendMessage("店主以外は破壊できません");
             return;
         }
-        plugin.destroyShop(shop);
-        player.sendMessage("店を削除しました");
+        if (shop.isChest(block) || shop.isSign(block)) {
+            plugin.destroyShop(shop);
+            player.sendMessage("店を削除しました");
+        }
     }
 }

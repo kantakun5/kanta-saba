@@ -80,10 +80,10 @@ public final class ProposalInbox {
         if (e == null) {
             return Optional.empty();
         }
+        // BUG-095: Allow retrying APPLY_FAILED proposals via /fuguai approve.
         if (e.status() == Status.ACCEPTED_STUB
                 || e.status() == Status.APPLIED
-                || e.status() == Status.REJECTED
-                || e.status() == Status.APPLY_FAILED) {
+                || e.status() == Status.REJECTED) {
             return Optional.of(e);
         }
         int need = Math.max(1, requiredApprovers);

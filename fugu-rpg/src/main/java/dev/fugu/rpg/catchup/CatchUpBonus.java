@@ -142,6 +142,13 @@ public final class CatchUpBonus {
 
     public void save() {
         ledger.save();
+        lifetime.save();
+    }
+
+    /** Flushes dirty progress atomically so crashes cannot roll back catch-up progress (BUG-089). */
+    public void flushIfDirty() {
+        ledger.flushIfDirty();
+        lifetime.flushIfDirty();
     }
 
     public static final class Snapshot {

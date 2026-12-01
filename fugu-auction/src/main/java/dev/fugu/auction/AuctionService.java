@@ -7,12 +7,17 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Collection;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.logging.Logger;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
@@ -27,6 +32,11 @@ import org.bukkit.plugin.java.JavaPlugin;
  */
 final class AuctionService {
     private final JavaPlugin plugin;
+    private final Logger logger;
+    private final Executor mainExecutor;
+    private final Consumer<Component> broadcaster;
+    private final Function<UUID, Player> playerLookup;
+    private final Function<byte[], ItemStack> itemDeserializer;
     private final AuctionEconomy economy;
     private final AuctionStore store;
     private final AuctionPendingStore pending;
@@ -93,7 +103,50 @@ final class AuctionService {
             long extendByMs,
             long debounceMs,
             long maxMinor) {
+        this(
+                plugin,
+                plugin.getLogger(),
+                task -> plugin.getServer().getScheduler().runTask(plugin, task),
+                Bukkit::broadcast,
+                Bukkit::getPlayer,
+                ItemStack::deserializeBytes,
+                economy,
+                store,
+                pending,
+                scale,
+                taxPercent,
+                announceMs,
+                bidMs,
+                extendWithinMs,
+                extendByMs,
+                debounceMs,
+                maxMinor);
+    }
+
+    AuctionService(
+            JavaPlugin plugin,
+            Logger logger,
+            Executor mainExecutor,
+            Consumer<Component> broadcaster,
+            Function<UUID, Player> playerLookup,
+            Function<byte[], ItemStack> itemDeserializer,
+            AuctionEconomy economy,
+            AuctionStore store,
+            AuctionPendingStore pending,
+            int scale,
+            int taxPercent,
+            long announceMs,
+            long bidMs,
+            long extendWithinMs,
+            long extendByMs,
+            long debounceMs,
+            long maxMinor) {
         this.plugin = plugin;
+        this.logger = logger;
+        this.mainExecutor = mainExecutor;
+        this.broadcaster = broadcaster;
+        this.playerLookup = playerLookup;
+        this.itemDeserializer = itemDeserializer;
         this.economy = economy;
         this.store = store;
         this.pending = pending;
@@ -105,6 +158,24 @@ final class AuctionService {
         this.extendByMs = extendByMs;
         this.debounceMs = debounceMs;
         this.maxMinor = maxMinor;
+    }
+
+    void setLotForTest(AuctionLot lot) {
+        this.lot = lot;
+        this.recovered = true;
+        publish();
+    }
+
+    AuctionLot lotForTest() {
+        return lot;
+    }
+
+    CompletableFuture<Boolean> placeAttemptForTest(UUID playerId, String name, long minor, long nowMs) {
+        return place(new Attempt(playerId, name, minor, nowMs));
+    }
+
+    void beginSettleForTest() {
+        beginSettle();
     }
 
     Snapshot snapshot() {
@@ -192,7 +263,7 @@ final class AuctionService {
                 beginSettle();
             }
         } catch (RuntimeException ex) {
-            plugin.getLogger().warning("auction tick failed");
+            logger.warning("auction tick failed");
         }
     }
 
@@ -297,11 +368,11 @@ final class AuctionService {
         UUID seller = lot.sellerId;
         UUID lotId = lot.id;
         String sellerName = lot.sellerName;
-        if (!give(seller, item, false)) {
+        if (!giveWithToken("ret-" + lotId, seller, item, false)) {
             tell(player, AuctionTexts.itemNotReturned());
             return;
         }
-        plugin.getLogger().info("auction return lot=" + lotId + " reason=cancel");
+        logger.info("auction return lot=" + lotId + " reason=cancel");
         resetHighAnnounce();
         clearBar();
         store.clear();
@@ -370,14 +441,14 @@ final class AuctionService {
                 brokenFile = store.filePresent();
                 recovered = true;
                 if (brokenFile) {
-                    plugin.getLogger().warning("auction lot left unread");
+                    logger.warning("auction lot left unread");
                 }
                 return;
             }
         }
         Optional<ControlContext> ctx = economy.activeContext();
         if (ctx.isEmpty()) {
-            plugin.getLogger().warning("auction recover deferred core inactive");
+            logger.warning("auction recover deferred core inactive");
             return;
         }
         long now = System.currentTimeMillis();
@@ -414,7 +485,7 @@ final class AuctionService {
         publish();
         broadcast(AuctionTexts.biddingStarted(AuctionLogic.formatClock(bidMs)));
         noteClock(now);
-        plugin.getLogger().info("auction bidding lot=" + lot.id);
+        logger.info("auction bidding lot=" + lot.id);
     }
 
     private void pump() {
@@ -445,7 +516,7 @@ final class AuctionService {
             if (!"debounce".equals(code)) {
                 lot.lastAcceptedAtMs.put(next.playerId, next.nowMs);
             }
-            plugin.getLogger().info("auction bid reject code=" + code + " player=" + next.name);
+            logger.info("auction bid reject code=" + code + " player=" + next.name);
             tell(next.playerId, rejectText(code));
             pump();
             return;
@@ -486,46 +557,22 @@ final class AuctionService {
         AuctionLot.Hold prev = lot.standing;
         boolean same = prev != null && next.playerId.equals(prev.playerId);
         if (same) {
-            lot.standing = null;
-            store.save(lot);
-            publish();
-            return releaseHold(lotId, prev, ctx)
+            long deltaNet = net - prev.netMinor;
+            long deltaTax = tax - prev.taxMinor;
+            if (deltaNet < 0 || deltaTax < 0 || (deltaNet == 0 && deltaTax == 0)) {
+                placeCode = "bad";
+                return CompletableFuture.completedFuture(false);
+            }
+            // Keep prev standing hold untouched until delta holds succeed and commit (BUG-017).
+            return holdDelta(lotId, sellerId, seq, next.playerId, deltaNet, deltaTax, ctx)
                     .thenCompose(
-                            released -> {
-                                if (!released) {
-                                    placeCode = "release";
-                                    return main(
-                                            () -> {
-                                                if (lot != null && lot.id.equals(lotId)) {
-                                                    lot.standing = prev;
-                                                    store.save(lot);
-                                                    publish();
-                                                }
-                                                return false;
-                                            });
+                            delta -> {
+                                if (delta == null) {
+                                    placeCode = "broke";
+                                    return CompletableFuture.completedFuture(false);
                                 }
-                                return holdNew(lotId, sellerId, seq, next, net, tax, false, ctx)
-                                        .thenCompose(
-                                                held -> {
-                                                    if (held == null) {
-                                                        placeCode = "broke";
-                                                        return rehold(lotId, sellerId, prev, ctx)
-                                                                .thenCompose(
-                                                                        restored ->
-                                                                                main(
-                                                                                        () -> {
-                                                                                            if (lot != null
-                                                                                                    && lot.id.equals(
-                                                                                                            lotId)) {
-                                                                                                lot.standing = restored;
-                                                                                                store.save(lot);
-                                                                                                publish();
-                                                                                            }
-                                                                                            return false;
-                                                                                        }));
-                                                    }
-                                                    return commit(lotId, held, next.nowMs, null, ctx);
-                                                });
+                                AuctionLot.Hold merged = mergeHold(prev, delta, seq, next, net, tax);
+                                return commitDelta(lotId, prev, merged, delta, next.nowMs, ctx);
                             });
         }
         return holdNew(lotId, sellerId, seq, next, net, tax, false, ctx)
@@ -561,9 +608,7 @@ final class AuctionService {
                             store.save(lot);
                             publish();
                             queueHigh(held.playerName, held.amountMinor, extended);
-                            plugin
-                                    .getLogger()
-                                    .info(
+                            logger.info(
                                             "auction bid lot="
                                                     + lotId
                                                     + " player="
@@ -599,9 +644,7 @@ final class AuctionService {
                                                                                             scale)));
                                                                 }
                                                                 if (!ok) {
-                                                                    plugin
-                                                                            .getLogger()
-                                                                            .warning(
+                                                                    logger.warning(
                                                                                     "auction release previous failed seq="
                                                                                             + releaseAfter.seq);
                                                                 }
@@ -655,10 +698,151 @@ final class AuctionService {
                         });
     }
 
-    private CompletableFuture<AuctionLot.Hold> rehold(
-            UUID lotId, UUID sellerId, AuctionLot.Hold old, ControlContext ctx) {
-        Attempt again = new Attempt(old.playerId, old.playerName, old.amountMinor, old.atMs);
-        return holdNew(lotId, sellerId, old.seq, again, old.netMinor, old.taxMinor, true, ctx);
+    private record DeltaHold(int seq, String netHoldId, String taxHoldId) {}
+
+    private CompletableFuture<DeltaHold> holdDelta(
+            UUID lotId,
+            UUID sellerId,
+            int seq,
+            UUID bidderId,
+            long deltaNet,
+            long deltaTax,
+            ControlContext ctx) {
+        CompletableFuture<Optional<String>> netFut =
+                deltaNet <= 0
+                        ? CompletableFuture.completedFuture(Optional.empty())
+                        : economy.hold(lotId, "hold-net-" + seq, bidderId, sellerId, deltaNet, ctx)
+                                .thenApply(
+                                        res ->
+                                                AuctionEconomy.ok(res)
+                                                        ? res.operationId().map(op -> op.value())
+                                                        : null);
+        return netFut.thenCompose(
+                netOpt -> {
+                    if (netOpt == null) {
+                        return CompletableFuture.completedFuture(null);
+                    }
+                    String netId = netOpt.orElse(null);
+                    if (deltaTax <= 0) {
+                        return CompletableFuture.completedFuture(new DeltaHold(seq, netId, null));
+                    }
+                    return economy.hold(lotId, "hold-tax-" + seq, bidderId, sellerId, deltaTax, ctx)
+                            .thenCompose(
+                                    taxRes -> {
+                                        if (!AuctionEconomy.ok(taxRes)) {
+                                            if (netId == null) {
+                                                return CompletableFuture.completedFuture(null);
+                                            }
+                                            return economy
+                                                    .release(lotId, "abort-net-" + seq, netId, ctx)
+                                                    .thenApply(ignored -> null);
+                                        }
+                                        String taxId = taxRes.operationId().orElseThrow().value();
+                                        return CompletableFuture.completedFuture(
+                                                new DeltaHold(seq, netId, taxId));
+                                    });
+                });
+    }
+
+    private static AuctionLot.Hold mergeHold(
+            AuctionLot.Hold prev,
+            DeltaHold delta,
+            int seq,
+            Attempt next,
+            long net,
+            long tax) {
+        AuctionLot.Hold merged = new AuctionLot.Hold();
+        merged.seq = seq;
+        merged.playerId = next.playerId;
+        merged.playerName = next.name;
+        merged.amountMinor = next.minor;
+        merged.taxMinor = tax;
+        merged.netMinor = net;
+        merged.netHoldId = prev.netHoldId;
+        merged.taxHoldId = prev.taxHoldId;
+        merged.extraNetHoldIds.addAll(prev.extraNetHoldIds);
+        merged.extraTaxHoldIds.addAll(prev.extraTaxHoldIds);
+        if (delta.netHoldId() != null && !delta.netHoldId().isBlank()) {
+            if (merged.netHoldId == null || merged.netHoldId.isBlank()) {
+                merged.netHoldId = delta.netHoldId();
+            } else {
+                merged.extraNetHoldIds.add(delta.netHoldId());
+            }
+        }
+        if (delta.taxHoldId() != null && !delta.taxHoldId().isBlank()) {
+            if (merged.taxHoldId == null || merged.taxHoldId.isBlank()) {
+                merged.taxHoldId = delta.taxHoldId();
+            } else {
+                merged.extraTaxHoldIds.add(delta.taxHoldId());
+            }
+        }
+        merged.atMs = next.nowMs;
+        merged.rehold = false;
+        return merged;
+    }
+
+    private CompletableFuture<Boolean> commitDelta(
+            UUID lotId,
+            AuctionLot.Hold expectedPrev,
+            AuctionLot.Hold merged,
+            DeltaHold delta,
+            long nowMs,
+            ControlContext ctx) {
+        return main(
+                        () -> {
+                            if (lot == null
+                                    || !lot.id.equals(lotId)
+                                    || lot.phase != AuctionLot.Phase.BIDDING
+                                    || nowMs >= lot.bidEndsAtMs
+                                    || lot.standing != expectedPrev) {
+                                return false;
+                            }
+                            lot.standing = merged;
+                            long updated =
+                                    AuctionLogic.applyExtension(
+                                            lot.bidEndsAtMs, nowMs, extendWithinMs, extendByMs);
+                            boolean extended = updated != lot.bidEndsAtMs;
+                            lot.bidEndsAtMs = updated;
+                            store.save(lot);
+                            publish();
+                            queueHigh(merged.playerName, merged.amountMinor, extended);
+                            logger.info(
+                                    "auction bid lot="
+                                            + lotId
+                                            + " player="
+                                            + merged.playerName
+                                            + " minor="
+                                            + merged.amountMinor);
+                            return true;
+                        })
+                .thenCompose(
+                        committed -> {
+                            if (Boolean.TRUE.equals(committed)) {
+                                return CompletableFuture.completedFuture(true);
+                            }
+                            return releaseDelta(lotId, delta, ctx).thenApply(ignored -> false);
+                        });
+    }
+
+    private CompletableFuture<Boolean> releaseDelta(UUID lotId, DeltaHold delta, ControlContext ctx) {
+        CompletableFuture<Boolean> chain = CompletableFuture.completedFuture(true);
+        if (delta.taxHoldId() != null && !delta.taxHoldId().isBlank()) {
+            chain =
+                    economy.release(lotId, "release-tax-" + delta.seq(), delta.taxHoldId(), ctx)
+                            .thenApply(AuctionEconomy::ok);
+        }
+        if (delta.netHoldId() != null && !delta.netHoldId().isBlank()) {
+            chain =
+                    chain.thenCompose(
+                            ok ->
+                                    economy.release(
+                                                    lotId,
+                                                    "release-net-" + delta.seq(),
+                                                    delta.netHoldId(),
+                                                    ctx)
+                                            .thenApply(res -> ok && AuctionEconomy.ok(res)));
+        }
+        return chain;
     }
 
     private static AuctionLot.Hold holdOf(
@@ -682,20 +866,23 @@ final class AuctionService {
             return CompletableFuture.completedFuture(true);
         }
         CompletableFuture<Boolean> chain = CompletableFuture.completedFuture(true);
-        if (hold.taxHoldId != null && !hold.taxHoldId.isBlank()) {
+        for (String tid : hold.allTaxHoldIds()) {
+            String step = tid.equals(hold.taxHoldId) ? hold.taxReleaseStep() : "release-tax-extra-" + tid;
             chain =
-                    economy.release(lotId, hold.taxReleaseStep(), hold.taxHoldId, ctx)
-                            .thenApply(AuctionEconomy::ok);
+                    chain.thenCompose(
+                            ok ->
+                                    economy.release(lotId, step, tid, ctx)
+                                            .thenApply(res -> ok && AuctionEconomy.ok(res)));
         }
-        return chain.thenCompose(
-                taxOk -> {
-                    if (!hold.hasNetHold()) {
-                        return CompletableFuture.completedFuture(taxOk);
-                    }
-                    return economy
-                            .release(lotId, hold.netReleaseStep(), hold.netHoldId, ctx)
-                            .thenApply(netRes -> taxOk && AuctionEconomy.ok(netRes));
-                });
+        for (String nid : hold.allNetHoldIds()) {
+            String step = nid.equals(hold.netHoldId) ? hold.netReleaseStep() : "release-net-extra-" + nid;
+            chain =
+                    chain.thenCompose(
+                            ok ->
+                                    economy.release(lotId, step, nid, ctx)
+                                            .thenApply(res -> ok && AuctionEconomy.ok(res)));
+        }
+        return chain;
     }
 
     private void beginSettle() {
@@ -716,7 +903,7 @@ final class AuctionService {
         Optional<ControlContext> ctxOpt = economy.activeContext();
         if (ctxOpt.isEmpty()) {
             busy = false;
-            plugin.getLogger().warning("auction settle deferred core inactive");
+            logger.warning("auction settle deferred core inactive");
             return;
         }
         ControlContext ctx = ctxOpt.get();
@@ -737,26 +924,25 @@ final class AuctionService {
                                                 return true;
                                             }
                                             if (err != null || !Boolean.TRUE.equals(ok)) {
-                                                plugin.getLogger().warning("auction settle retry lot=" + lotId);
+                                                logger.warning("auction settle retry lot=" + lotId);
                                                 busy = false;
                                                 return true;
                                             }
                                             boolean justDelivered = false;
                                             if (!lot.itemDelivered) {
-                                                if (!give(win.playerId, lot.itemBytes, true)) {
+                                                if (!enqueueOnceForDelivery("win-" + lotId, win.playerId, lot.itemBytes)) {
                                                     busy = false;
                                                     return true;
                                                 }
                                                 lot.itemDelivered = true;
                                                 justDelivered = true;
                                                 store.save(lot);
+                                                deliverStoredIfOnline(win.playerId, lot.itemBytes, true);
                                             }
                                             if (justDelivered) {
                                                 LifeNotes.won(win.playerId, win.playerName);
                                             }
-                                            plugin
-                                                    .getLogger()
-                                                    .info(
+                                            logger.info(
                                                             "auction settle lot="
                                                                     + lotId
                                                                     + " capture="
@@ -811,60 +997,126 @@ final class AuctionService {
                                 store.save(lot);
                                 return true;
                             });
-        } else if (win.taxHoldId == null) {
+        } else if (win.allTaxHoldIds().isEmpty()) {
             sunk = CompletableFuture.completedFuture(false);
         } else {
+            CompletableFuture<Boolean> relChain = CompletableFuture.completedFuture(true);
+            for (String tid : win.allTaxHoldIds()) {
+                relChain =
+                        relChain.thenCompose(
+                                ok -> {
+                                    if (!ok) {
+                                        return CompletableFuture.completedFuture(false);
+                                    }
+                                    if (lot != null
+                                            && lot.id.equals(lotId)
+                                            && lot.releasedTaxHoldIds.contains(tid)) {
+                                        return CompletableFuture.completedFuture(true);
+                                    }
+                                    String step =
+                                            tid.equals(win.taxHoldId)
+                                                    ? "settle-release-tax"
+                                                    : "settle-release-tax-" + tid;
+                                    return economy.release(lotId, step, tid, ctx)
+                                            .thenCompose(
+                                                    rel ->
+                                                            main(
+                                                                    () -> {
+                                                                        if (!AuctionEconomy.ok(rel)
+                                                                                || lot == null
+                                                                                || !lot.id.equals(lotId)) {
+                                                                            return false;
+                                                                        }
+                                                                        if (!lot.releasedTaxHoldIds.contains(tid)) {
+                                                                            lot.releasedTaxHoldIds.add(tid);
+                                                                            store.save(lot);
+                                                                        }
+                                                                        return true;
+                                                                    }));
+                                });
+            }
             sunk =
-                    economy.release(lotId, "settle-release-tax", win.taxHoldId, ctx)
-                            .thenCompose(
-                                    rel -> {
-                                        if (!AuctionEconomy.ok(rel)) {
-                                            return CompletableFuture.completedFuture(false);
-                                        }
-                                        return economy
-                                                .collectTax(
-                                                        lotId,
-                                                        win.playerId,
-                                                        win.taxMinor,
-                                                        ctx,
-                                                        taxFallbackMark(lotId))
-                                                .thenCompose(
-                                                        result ->
-                                                                main(
-                                                                        () ->
-                                                                                applyTaxRoute(
-                                                                                        lotId, result)));
-                                    });
+                    relChain.thenCompose(
+                            released -> {
+                                if (!released) {
+                                    return CompletableFuture.completedFuture(false);
+                                }
+                                return economy
+                                        .collectTax(
+                                                lotId,
+                                                win.playerId,
+                                                win.taxMinor,
+                                                ctx,
+                                                taxFallbackMark(lotId))
+                                        .thenCompose(
+                                                result ->
+                                                        main(() -> applyTaxRoute(lotId, result)));
+                            });
         }
+        List<String> netHoldIds = win.allNetHoldIds();
         return sunk.thenCompose(
                         ok -> {
                             if (!ok || alreadyCaptured) {
                                 return CompletableFuture.completedFuture(ok);
                             }
-                            return economy
-                                    .capture(lotId, "capture", win.netHoldId, ctx)
-                                    .thenCompose(
-                                            cap ->
-                                                    main(
-                                                            () -> {
-                                                                if (!AuctionEconomy.ok(cap)
-                                                                        || lot == null
-                                                                        || !lot.id.equals(lotId)) {
-                                                                    return false;
-                                                                }
-                                                                lot.captureDone = true;
-                                                                lot.captureOperationId =
-                                                                        cap.operationId().orElseThrow().value();
-                                                                store.save(lot);
-                                                                return true;
-                                                            }));
+                            if (netHoldIds.isEmpty()) {
+                                return CompletableFuture.completedFuture(false);
+                            }
+                            CompletableFuture<Boolean> capChain = CompletableFuture.completedFuture(true);
+                            for (String nid : netHoldIds) {
+                                capChain =
+                                        capChain.thenCompose(
+                                                prevOk -> {
+                                                    if (!prevOk) {
+                                                        return CompletableFuture.completedFuture(false);
+                                                    }
+                                                    if (lot != null
+                                                            && lot.id.equals(lotId)
+                                                            && lot.capturedNetHoldIds.contains(nid)) {
+                                                        return CompletableFuture.completedFuture(true);
+                                                    }
+                                                    String step =
+                                                            nid.equals(win.netHoldId)
+                                                                    ? "capture"
+                                                                    : "capture-" + nid;
+                                                    return economy.capture(lotId, step, nid, ctx)
+                                                            .thenCompose(
+                                                                    cap ->
+                                                                            main(
+                                                                                    () -> {
+                                                                                        if (!AuctionEconomy.ok(cap)
+                                                                                                || lot == null
+                                                                                                || !lot.id.equals(
+                                                                                                        lotId)) {
+                                                                                            return false;
+                                                                                        }
+                                                                                        if (!lot.capturedNetHoldIds
+                                                                                                .contains(nid)) {
+                                                                                            lot.capturedNetHoldIds
+                                                                                                    .add(nid);
+                                                                                        }
+                                                                                        if (lot.capturedNetHoldIds
+                                                                                                .containsAll(
+                                                                                                        netHoldIds)) {
+                                                                                            lot.captureDone = true;
+                                                                                            lot.captureOperationId =
+                                                                                                    cap.operationId()
+                                                                                                            .orElseThrow()
+                                                                                                            .value();
+                                                                                        }
+                                                                                        store.save(lot);
+                                                                                        return true;
+                                                                                    }));
+                                                });
+                            }
+                            return capChain;
                         })
                 .thenCompose(
                         ok -> {
                             if (!ok) {
                                 return CompletableFuture.completedFuture(false);
                             }
-                            return sweep(ctx, lotId, win.netHoldId);
+                            return sweep(ctx, lotId, Set.copyOf(netHoldIds));
                         });
     }
 
@@ -905,12 +1157,12 @@ final class AuctionService {
     }
 
     private void finishReturn(UUID playerId, byte[] item, UUID lotId, String reason) {
-        if (!give(playerId, item, false)) {
+        if (!giveWithToken("ret-" + lotId, playerId, item, false)) {
             busy = false;
             return;
         }
         String sellerName = lot == null ? "" : lot.sellerName;
-        plugin.getLogger().info("auction return lot=" + lotId + " reason=" + reason);
+        logger.info("auction return lot=" + lotId + " reason=" + reason);
         resetHighAnnounce();
         clearBar();
         broadcast(AuctionTexts.noBid(itemView(item), sellerName));
@@ -944,7 +1196,7 @@ final class AuctionService {
             }
         }
         releaseKnown(lotId, ctx)
-                .thenCompose(ok -> sweep(ctx, lotId, null))
+                .thenCompose(ok -> sweep(ctx, lotId, Set.of()))
                 .whenComplete(
                         (ok, err) ->
                                 main(
@@ -954,15 +1206,15 @@ final class AuctionService {
                                                 return true;
                                             }
                                             if (err != null || !Boolean.TRUE.equals(ok)) {
-                                                plugin.getLogger().warning("auction restart release retry lot=" + lotId);
+                                                logger.warning("auction restart release retry lot=" + lotId);
                                                 busy = false;
                                                 return true;
                                             }
-                                            if (!give(seller, item, false)) {
+                                            if (!giveWithToken("ret-" + lotId, seller, item, false)) {
                                                 busy = false;
                                                 return true;
                                             }
-                                            plugin.getLogger().info("auction return lot=" + lotId + " reason=restart");
+                                            logger.info("auction return lot=" + lotId + " reason=restart");
                                             broadcast(AuctionTexts.restarted());
                                             for (UUID bidder : bidders) {
                                                 tell(bidder, AuctionTexts.personalRestarted());
@@ -990,7 +1242,8 @@ final class AuctionService {
         return chain;
     }
 
-    private CompletableFuture<Boolean> sweep(ControlContext ctx, UUID lotId, String keepNetHoldId) {
+    private CompletableFuture<Boolean> sweep(
+            ControlContext ctx, UUID lotId, Collection<String> keepNetHoldIds) {
         List<UUID> buyers = new ArrayList<>();
         if (lot != null) {
             buyers.addAll(lot.participants);
@@ -1009,7 +1262,7 @@ final class AuctionService {
                 if (!AuctionEconomy.REASON.equals(hold.reason())) {
                     continue;
                 }
-                if (keepNetHoldId != null && keepNetHoldId.equals(hold.operationId().value())) {
+                if (keepNetHoldIds != null && keepNetHoldIds.contains(hold.operationId().value())) {
                     continue;
                 }
                 open.add(hold);
@@ -1027,35 +1280,44 @@ final class AuctionService {
         return chain;
     }
 
-    private boolean give(UUID playerId, byte[] bytes, boolean winnerLine) {
+    private boolean enqueueOnceForDelivery(String token, UUID playerId, byte[] bytes) {
         if (playerId == null || bytes == null || bytes.length == 0) {
-            plugin.getLogger().warning("auction missing item");
+            logger.warning("auction missing item");
             return false;
         }
         ItemStack stack;
         try {
-            stack = ItemStack.deserializeBytes(bytes);
+            stack = itemDeserializer.apply(bytes);
         } catch (RuntimeException ex) {
-            plugin.getLogger().warning("auction item decode failed");
+            logger.warning("auction item decode failed");
             return false;
         }
-        ItemStack shown = stack.clone();
-        Player player = Bukkit.getPlayer(playerId);
+        return pending.enqueueOnce(token, playerId, stack);
+    }
+
+    private void deliverStoredIfOnline(UUID playerId, byte[] bytes, boolean winnerLine) {
+        Player player = playerLookup.apply(playerId);
         if (player == null || !player.isOnline()) {
-            pending.enqueue(playerId, stack);
-            return true;
+            return;
         }
-        var leftover = player.getInventory().addItem(stack);
-        if (!leftover.isEmpty()) {
-            for (ItemStack extra : leftover.values()) {
-                pending.enqueue(playerId, extra);
-            }
+        int delivered = pending.deliver(player);
+        if (pending.size(playerId) > 0) {
             tell(player, AuctionTexts.inventoryFull());
-            return true;
+        } else if (winnerLine && delivered > 0 && bytes != null && bytes.length > 0) {
+            try {
+                ItemStack shown = itemDeserializer.apply(bytes);
+                tell(player, AuctionTexts.delivered(AuctionTexts.item(shown)));
+            } catch (RuntimeException ignored) {
+                // item already delivered
+            }
         }
-        if (winnerLine) {
-            tell(player, AuctionTexts.delivered(AuctionTexts.item(shown)));
+    }
+
+    private boolean giveWithToken(String token, UUID playerId, byte[] bytes, boolean winnerLine) {
+        if (!enqueueOnceForDelivery(token, playerId, bytes)) {
+            return false;
         }
+        deliverStoredIfOnline(playerId, bytes, winnerLine);
         return true;
     }
 
@@ -1080,7 +1342,7 @@ final class AuctionService {
     }
 
     private void broadcast(Component component) {
-        Bukkit.broadcast(component);
+        broadcaster.accept(component);
     }
 
     private void tell(Player player, Component body) {
@@ -1097,7 +1359,7 @@ final class AuctionService {
         if (playerId == null) {
             return;
         }
-        Player player = Bukkit.getPlayer(playerId);
+        Player player = playerLookup.apply(playerId);
         if (player != null) {
             tell(player, body);
         }
@@ -1151,7 +1413,7 @@ final class AuctionService {
             return AuctionTexts.white("アイテム");
         }
         try {
-            return AuctionTexts.item(ItemStack.deserializeBytes(bytes));
+            return AuctionTexts.item(itemDeserializer.apply(bytes));
         } catch (RuntimeException ex) {
             return AuctionTexts.white("アイテム");
         }
@@ -1241,8 +1503,10 @@ final class AuctionService {
             barViewers.clear();
             return;
         }
-        for (Player player : Bukkit.getOnlinePlayers()) {
-            player.hideBossBar(bar);
+        if (plugin != null) {
+            for (Player player : Bukkit.getOnlinePlayers()) {
+                player.hideBossBar(bar);
+            }
         }
         barViewers.clear();
         bar = null;
@@ -1262,7 +1526,7 @@ final class AuctionService {
             return;
         }
         if (!AuctionLogic.highAnnounceDue(lastHighAtMs, now, HIGH_GAP_MS)) {
-            if (highTaskId >= 0) {
+            if (highTaskId >= 0 || plugin == null) {
                 return;
             }
             long waitMs = HIGH_GAP_MS - (now - lastHighAtMs);
@@ -1302,7 +1566,7 @@ final class AuctionService {
     }
 
     private void cancelHighTask() {
-        if (highTaskId >= 0) {
+        if (highTaskId >= 0 && plugin != null) {
             plugin.getServer().getScheduler().cancelTask(highTaskId);
             highTaskId = -1;
         }
@@ -1311,22 +1575,19 @@ final class AuctionService {
 
     private CompletableFuture<Boolean> main(Supplier<Boolean> supplier) {
         CompletableFuture<Boolean> future = new CompletableFuture<>();
-        if (!plugin.isEnabled()) {
+        if (plugin != null && !plugin.isEnabled()) {
             future.complete(false);
             return future;
         }
-        plugin.getServer()
-                .getScheduler()
-                .runTask(
-                        plugin,
-                        () -> {
-                            try {
-                                future.complete(Boolean.TRUE.equals(supplier.get()));
-                            } catch (RuntimeException ex) {
-                                plugin.getLogger().warning("auction task failed");
-                                future.complete(false);
-                            }
-                        });
+        mainExecutor.execute(
+                () -> {
+                    try {
+                        future.complete(Boolean.TRUE.equals(supplier.get()));
+                    } catch (RuntimeException ex) {
+                        logger.warning("auction task failed");
+                        future.complete(false);
+                    }
+                });
         return future;
     }
 }

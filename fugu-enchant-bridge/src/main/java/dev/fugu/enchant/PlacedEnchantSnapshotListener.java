@@ -5,8 +5,11 @@ import io.papermc.paper.datacomponent.item.ItemContainerContents;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -22,6 +25,7 @@ import org.bukkit.block.data.type.Bed;
 import org.bukkit.block.data.type.Door;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.enchantments.Enchantment;
+import org.bukkit.entity.Enderman;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.FallingBlock;
 import org.bukkit.entity.Player;
@@ -114,6 +118,9 @@ public final class PlacedEnchantSnapshotListener implements Listener {
 
     private boolean infinityFreePlace(BlockPlaceEvent event, ItemStack hand) {
         if (event.getPlayer().getGameMode() == GameMode.CREATIVE) {
+            return false;
+        }
+        if (InfinityItemListener.isInfinityPlaceExcluded(hand)) {
             return false;
         }
         int raw = EnchantLevels.level(hand, Enchantment.INFINITY);
@@ -223,9 +230,25 @@ public final class PlacedEnchantSnapshotListener implements Listener {
         restoreSnapshot(block, null);
     }
 
+    /** Prevent Endermen from picking up enchanted placed blocks (avoids restored+carried dupe). */
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onEndermanPickup(EntityChangeBlockEvent event) {
+        if (!config.enabled()) {
+            return;
+        }
+        if (event.getEntity() instanceof Enderman
+                && event.getTo().isAir()
+                && hasSnapshot(event.getBlock())) {
+            event.setCancelled(true);
+        }
+    }
+
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onEntityChange(EntityChangeBlockEvent event) {
         if (!config.enabled()) {
+            return;
+        }
+        if (event.getEntity() instanceof Enderman) {
             return;
         }
         if (event.getEntity() instanceof FallingBlock falling) {
@@ -274,7 +297,7 @@ public final class PlacedEnchantSnapshotListener implements Listener {
             return;
         }
         byte[] bytes = snapshots.get(key(source));
-        if (bytes == null || bytes.length == 0 || !isFallingSnapshot(bytes)) {
+        if (bytes == null || bytes.length == 0) {
             return;
         }
         falling.getPersistentDataContainer().set(fallingKey, PersistentDataType.BYTE_ARRAY, bytes);
@@ -405,7 +428,16 @@ public final class PlacedEnchantSnapshotListener implements Listener {
             return false;
         }
         return switch (material) {
-            case SAND, RED_SAND, GRAVEL, SUSPICIOUS_SAND, SUSPICIOUS_GRAVEL -> true;
+            case SAND,
+                    RED_SAND,
+                    GRAVEL,
+                    SUSPICIOUS_SAND,
+                    SUSPICIOUS_GRAVEL,
+                    ANVIL,
+                    CHIPPED_ANVIL,
+                    DAMAGED_ANVIL,
+                    DRAGON_EGG,
+                    POINTED_DRIPSTONE -> true;
             default -> material.name().endsWith("_CONCRETE_POWDER");
         };
     }
@@ -431,31 +463,74 @@ public final class PlacedEnchantSnapshotListener implements Listener {
         }
     }
 
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onExplode(BlockExplodeEvent event) {
         if (!config.enabled()) {
             return;
         }
+        handleExplosion(event.blockList());
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onExplode(EntityExplodeEvent event) {
+        if (!config.enabled()) {
+            return;
+        }
+        handleExplosion(event.blockList());
+    }
+
+    /**
+     * Restores snapshot-owned blocks in an explosion and removes them from vanilla's explosion list
+     * after clearing container inventories and turning them to AIR, preventing vanilla double-drops
+     * and container-content duplication.
+     */
+    private void handleExplosion(List<Block> blocks) {
+        if (blocks == null || blocks.isEmpty()) {
+            return;
+        }
         boolean changed = false;
-        for (Block block : event.blockList()) {
-            changed |= restoreSnapshot(block, null);
+        Set<String> handledKeys = new HashSet<>();
+        Iterator<Block> it = blocks.iterator();
+        while (it.hasNext()) {
+            Block block = it.next();
+            if (block == null) {
+                continue;
+            }
+            String blockKey = key(block.getLocation());
+            if (handledKeys.contains(blockKey)) {
+                it.remove();
+                continue;
+            }
+            if (snapshotKey(block) == null) {
+                continue;
+            }
+            Block other = pairedHalf(block);
+            if (restoreSnapshot(block, null)) {
+                clearBlockInventoryForRemoval(block);
+                block.setType(Material.AIR, false);
+                handledKeys.add(blockKey);
+                if (other != null) {
+                    clearBlockInventoryForRemoval(other);
+                    other.setType(Material.AIR, false);
+                    handledKeys.add(key(other.getLocation()));
+                }
+                it.remove();
+                changed = true;
+            }
         }
         if (changed) {
             save();
         }
     }
 
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-    public void onExplode(EntityExplodeEvent event) {
-        if (!config.enabled()) {
-            return;
-        }
-        boolean changed = false;
-        for (Block block : event.blockList()) {
-            changed |= restoreSnapshot(block, null);
-        }
-        if (changed) {
-            save();
+    private static void clearBlockInventoryForRemoval(Block block) {
+        var state = block.getState(false);
+        if (state instanceof Container c) {
+            c.getInventory().clear();
+        } else if (state instanceof Lectern lectern) {
+            lectern.getInventory().clear();
+        } else if (state instanceof DecoratedPot pot) {
+            pot.getInventory().clear();
         }
     }
 

@@ -1,0 +1,101 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.5.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+> Configure project :fugu-companion-fabric
+Fabric Loom: 1.17.19
+
+> Task :fugu-contracts:compileJava
+> Task :fugu-core-api:compileJava
+
+> Task :fugu-bags:compileJava
+繝弱・繝・ C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-bags\src\main\java\dev\fugu\bags\BagItems.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-rewards-bridge:compileJava
+
+> Task :fugu-raid:compileJava
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\main\java\dev\fugu\raid\RaidWorldService.java:179: 隴ｦ蜻・ [removal] GameRule縺ｮDO_MOB_SPAWNING縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        world.setGameRule(GameRule.DO_MOB_SPAWNING, false);
+                                  ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\main\java\dev\fugu\raid\RaidWorldService.java:180: 隴ｦ蜻・ [removal] GameRule縺ｮDO_DAYLIGHT_CYCLE縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        world.setGameRule(GameRule.DO_DAYLIGHT_CYCLE, false);
+                                  ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\main\java\dev\fugu\raid\RaidWorldService.java:181: 隴ｦ蜻・ [removal] GameRule縺ｮDO_WEATHER_CYCLE縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        world.setGameRule(GameRule.DO_WEATHER_CYCLE, false);
+                                  ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\main\java\dev\fugu\raid\RaidWorldService.java:182: 隴ｦ蜻・ [removal] GameRule縺ｮKEEP_INVENTORY縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        world.setGameRule(GameRule.KEEP_INVENTORY, true);
+                                  ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\main\java\dev\fugu\raid\RaidLootTag.java:214: 隴ｦ蜻・ [removal] ItemMeta縺ｮhasPlaceableKeys()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                && !meta.hasPlaceableKeys()
+                        ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\main\java\dev\fugu\raid\RaidLootTag.java:215: 隴ｦ蜻・ [removal] ItemMeta縺ｮhasDestroyableKeys()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                && !meta.hasDestroyableKeys();
+                        ^
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+隴ｦ蜻・蛟・
+
+> Task :fugu-raid:processResources
+> Task :fugu-raid:classes
+> Task :fugu-raid:jar
+> Task :fugu-contracts:processResources NO-SOURCE
+> Task :fugu-contracts:classes
+> Task :fugu-contracts:jar
+
+> Task :fugu-raid:compileTestJava
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:563: 隴ｦ蜻・ [removal] RegistryAccess縺ｮ<T>getRegistry(Class<T>)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                public <T extends Keyed> Registry<T> getRegistry(Class<T> type) {
+                                                     ^
+  T縺悟梛螟画焚縺ｮ蝣ｴ蜷・
+    繝｡繧ｽ繝・ラ <T>getRegistry(Class<T>)縺ｧ螳｣險縺輔ｌ縺ｦ縺・ｋT extends Keyed
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1467: 隴ｦ蜻・ [removal] PotionEffectType縺ｮgetId()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            public int getId() {
+                       ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1462: 隴ｦ蜻・ [removal] PotionEffectType縺ｮgetDurationModifier()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            public double getDurationModifier() {
+                          ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1432: 隴ｦ蜻・ [removal] Translatable縺ｮgetTranslationKey()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            public String getTranslationKey() {
+                          ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1635: 隴ｦ蜻・ [removal] Enchantment縺ｮtranslationKey()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            public String translationKey() {
+                          ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1595: 隴ｦ蜻・ [removal] Enchantment縺ｮgetDamageIncrease(int,@org.jetbrains.annotations.NotNull EntityType)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            public float getDamageIncrease(int level, EntityType entityType) {
+                         ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1590: 隴ｦ蜻・ [removal] Enchantment縺ｮgetDamageIncrease(int,@org.jetbrains.annotations.NotNull EntityCategory)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            public float getDamageIncrease(int level, EntityCategory entityCategory) {
+                         ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1585: 隴ｦ蜻・ [removal] Enchantment縺ｮgetRarity()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            public EnchantmentRarity getRarity() {
+                                     ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1530: 隴ｦ蜻・ [removal] Enchantment縺ｮgetItemTarget()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            public EnchantmentTarget getItemTarget() {
+                                     ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1515: 隴ｦ蜻・ [removal] Enchantment縺ｮgetName()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            public String getName() {
+                          ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1630: 隴ｦ蜻・ [removal] Translatable縺ｮgetTranslationKey()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            public String getTranslationKey() {
+                          ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1530: 隴ｦ蜻・ [removal] org.bukkit.enchantments縺ｮEnchantmentTarget縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            public EnchantmentTarget getItemTarget() {
+                   ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1531: 隴ｦ蜻・ [removal] org.bukkit.enchantments縺ｮEnchantmentTarget縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                return EnchantmentTarget.ALL;
+                       ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1531: 隴ｦ蜻・ [removal] EnchantmentTarget縺ｮALL縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                return EnchantmentTarget.ALL;
+                                        ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1585: 隴ｦ蜻・ [removal] io.papermc.paper.enchantments縺ｮEnchantmentRarity縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            public EnchantmentRarity getRarity() {
+                   ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1586: 隴ｦ蜻・ [removal] io.papermc.paper.enchantments縺ｮEnchantmentRarity縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                return EnchantmentRarity.COMMON;
+                       ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\test\java\dev\fugu\raid\RaidMobServiceTest.java:721: 隴ｦ蜻・ [removal] EntityDamageByEntityEvent縺ｮEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                    new EntityDamageByEntityEvent(
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\test\java\dev\fugu\raid\RaidMobServiceTest.java:759: 隴ｦ蜻・ [removal] EntityDamageByEntityEvent縺ｮEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                    new EntityDamageByEntityEvent(
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\test\java\dev\fugu\raid\RaidMobServiceTest.java:799: 隴ｦ蜻・ [removal] ProjectileHitEvent縺ｮProjectileHitEvent(@org.jetbrains.annotations.NotNull Projectile)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            fixture.mobService().onProjectileHit(new ProjectileHitEvent(ownedArrow));
+                                                 ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\test\java\dev\fugu\raid\RaidMobServiceTest.java:816: 隴ｦ蜻・ [removal] ProjectileHitEvent縺ｮProjectileHitEvent(@org.jetbrains.annotations.NotNull Projectile)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            fixture.mobService().onProjectileHit(new ProjectileHitEvent(foreignArrow));
+                                                 ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-raid\src\test\java\dev\fugu\raid\RaidMobServiceTest.java:1032: 隴ｦ蜻・ [removal] EntityDamageByEntityEvent縺ｮEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                        new EntityDamageByEntityEvent(
+                        ^
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+隴ｦ蜻・1蛟・
+
+> Task :fugu-raid:processTestResources NO-SOURCE
+> Task :fugu-raid:testClasses
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::staticFieldBase has been called by dev.fugu.raid.RaidLootTagVanillaTest$PaperRuntime (file:/C:/Users/12100f/AppData/Local/Temp/fugu-build/fugu-raid/classes/java/test/)
+WARNING: Please consider reporting this to the maintainers of class dev.fugu.raid.RaidLootTagVanillaTest$PaperRuntime
+WARNING: sun.misc.Unsafe::staticFieldBase will be removed in a future release
+> Task :fugu-raid:test
+
+[Incubating] Problems report is available at: file:///C:/Users/12100f/.local/share/opencode/worktree/779a04/quiet-wolf/build/reports/problems/problems-report.html
+
+BUILD SUCCESSFUL in 20s
+10 actionable tasks: 10 executed
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.5.1/userguide/configuration_cache_enabling.html

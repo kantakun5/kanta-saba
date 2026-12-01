@@ -53,6 +53,9 @@ public final class OnlineBonusService {
         this.commonTicket = Objects.requireNonNull(commonTicket);
         this.controlContext = Objects.requireNonNull(controlContext);
         this.currencyId = Objects.requireNonNull(currencyId);
+        if (coinMinorPer15 < 0L) {
+            throw new IllegalArgumentException("coinMinorPer15 must be >= 0: " + coinMinorPer15);
+        }
         this.coinMinorPer15 = coinMinorPer15;
         this.clock = Objects.requireNonNull(clock);
         this.logger = Objects.requireNonNull(logger);
@@ -129,7 +132,12 @@ public final class OnlineBonusService {
             return ClaimResult.failed("DAILY_CAP");
         }
 
-        long coinMinor = grant15 * coinMinorPer15;
+        long coinMinor;
+        try {
+            coinMinor = Math.multiplyExact((long) grant15, coinMinorPer15);
+        } catch (ArithmeticException ex) {
+            return ClaimResult.failed("OVERFLOW");
+        }
         if (coinMinor > 0) {
             CurrencyService.PostingResult coin =
                     currency.postSourceReward(

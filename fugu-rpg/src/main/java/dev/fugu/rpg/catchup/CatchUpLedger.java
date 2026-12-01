@@ -1,8 +1,10 @@
 package dev.fugu.rpg.catchup;
 
 import java.io.IOException;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -15,6 +17,7 @@ public final class CatchUpLedger {
     private final Path file;
     private final Logger logger;
     private final Map<UUID, Long> killXp = new LinkedHashMap<>();
+    private boolean dirty;
 
     public CatchUpLedger(Path file, Logger logger) {
         this.file = file;
@@ -23,6 +26,7 @@ public final class CatchUpLedger {
 
     public synchronized void load() {
         killXp.clear();
+        dirty = false;
         if (!Files.isRegularFile(file)) {
             return;
         }
@@ -42,13 +46,31 @@ public final class CatchUpLedger {
             yaml.set(e.getKey().toString(), e.getValue());
         }
         try {
-            if (file.getParent() != null) {
-                Files.createDirectories(file.getParent());
+            Path parent = file.getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
             }
-            yaml.save(file.toFile());
+            Path tmp = file.resolveSibling(file.getFileName().toString() + ".tmp");
+            yaml.save(tmp.toFile());
+            try {
+                Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException ignored) {
+                Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+            }
+            dirty = false;
         } catch (IOException ex) {
             logger.log(Level.WARNING, "catch-up save failed", ex);
         }
+    }
+
+    public synchronized void flushIfDirty() {
+        if (dirty) {
+            save();
+        }
+    }
+
+    public synchronized boolean isDirty() {
+        return dirty;
     }
 
     public synchronized long get(UUID id) {
@@ -59,12 +81,15 @@ public final class CatchUpLedger {
         if (delta <= 0) {
             return get(id);
         }
-        long next = get(id) + delta;
+        long cur = get(id);
+        long next = cur > Long.MAX_VALUE - delta ? Long.MAX_VALUE : cur + delta;
         killXp.put(id, next);
+        dirty = true;
         return next;
     }
 
     public synchronized void set(UUID id, long value) {
         killXp.put(id, Math.max(0L, value));
+        dirty = true;
     }
 }

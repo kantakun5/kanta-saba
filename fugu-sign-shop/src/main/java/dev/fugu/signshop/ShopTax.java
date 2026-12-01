@@ -19,7 +19,8 @@ public final class ShopTax {
         if (priceMinor <= 0 || taxPercent <= 0) {
             return 0L;
         }
-        return Math.multiplyExact(priceMinor, taxPercent) / 100L;
+        int pct = clampPercent(taxPercent);
+        return (priceMinor / 100L) * pct + ((priceMinor % 100L) * pct) / 100L;
     }
 
     public static long netMinor(long priceMinor, int taxPercent) {
@@ -45,7 +46,7 @@ public final class ShopTax {
                 return new Shares(0L, 0L);
             }
             int pct = clampPercent(treasurySharePercent);
-            long treasury = Math.multiplyExact(taxMinor, pct) / 100L;
+            long treasury = (taxMinor / 100L) * pct + ((taxMinor % 100L) * pct) / 100L;
             return new Shares(treasury, taxMinor - treasury);
         }
 

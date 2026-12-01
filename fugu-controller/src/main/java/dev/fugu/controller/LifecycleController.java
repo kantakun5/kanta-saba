@@ -19,12 +19,17 @@ import java.util.Objects;
  * be overwritten from a game-restore evidence copy.
  */
 public final class LifecycleController implements AutoCloseable {
+    private final Object dbLock = new Object();
     private final Connection connection;
 
     public LifecycleController(Path dbPath) {
         try {
+            if (dbPath.toAbsolutePath().getParent() != null) {
+                java.nio.file.Files.createDirectories(dbPath.toAbsolutePath().getParent());
+            }
             this.connection = DriverManager.getConnection("jdbc:sqlite:" + dbPath.toAbsolutePath());
             try (Statement st = connection.createStatement()) {
+                st.execute("PRAGMA busy_timeout=5000");
                 st.execute("PRAGMA journal_mode=WAL");
                 st.execute("PRAGMA synchronous=FULL");
                 st.execute("PRAGMA foreign_keys=ON");
@@ -48,7 +53,7 @@ public final class LifecycleController implements AutoCloseable {
                         """);
             }
             ensureSeed();
-        } catch (SQLException ex) {
+        } catch (Exception ex) {
             throw new IllegalStateException("controller open failed", ex);
         }
     }
@@ -61,56 +66,59 @@ public final class LifecycleController implements AutoCloseable {
             long highWatermark) {}
 
     public Snapshot snapshot() {
-        try {
-            return readSnapshot();
-        } catch (SQLException ex) {
-            throw new IllegalStateException(ex);
+        synchronized (dbLock) {
+            try {
+                return readSnapshot();
+            } catch (SQLException ex) {
+                throw new IllegalStateException(ex);
+            }
         }
     }
 
     public FuguErrorCode advanceEpoch(DeploymentId deploymentId, ControllerDesiredState desired) {
         Objects.requireNonNull(deploymentId);
         Objects.requireNonNull(desired);
-        try {
-            connection.setAutoCommit(false);
-            Snapshot current = readSnapshot();
-            long nextEpoch = Math.addExact(current.highWatermark(), 1L);
-            try (PreparedStatement wm =
-                    connection.prepareStatement(
-                            "UPDATE controller_epoch_watermark SET high_watermark = ? WHERE id = 1 AND high_watermark = ?")) {
-                wm.setLong(1, nextEpoch);
-                wm.setLong(2, current.highWatermark());
-                if (wm.executeUpdate() != 1) {
-                    connection.rollback();
-                    return FuguErrorCode.INVARIANT_VIOLATION;
+        synchronized (dbLock) {
+            try (Statement tx = connection.createStatement()) {
+                tx.execute("BEGIN IMMEDIATE");
+                try {
+                    Snapshot current = readSnapshot();
+                    long nextEpoch = Math.addExact(current.highWatermark(), 1L);
+                    try (PreparedStatement wm =
+                            connection.prepareStatement(
+                                    "UPDATE controller_epoch_watermark SET high_watermark = ? WHERE id = 1 AND high_watermark = ?")) {
+                        wm.setLong(1, nextEpoch);
+                        wm.setLong(2, current.highWatermark());
+                        if (wm.executeUpdate() != 1) {
+                            tx.execute("ROLLBACK");
+                            return FuguErrorCode.INVARIANT_VIOLATION;
+                        }
+                    }
+                    try (PreparedStatement ps =
+                            connection.prepareStatement(
+                                    """
+                                    UPDATE controller_state
+                                    SET desired_state = ?, deployment_id = ?, control_epoch = ?, transition_status = ?, updated_at_utc = ?
+                                    WHERE id = 1
+                                    """)) {
+                        ps.setString(1, desired.name());
+                        ps.setString(2, deploymentId.value());
+                        ps.setLong(3, nextEpoch);
+                        ps.setString(4, ControlTransitionStatus.REQUESTED.name());
+                        ps.setString(5, Instant.now().toString());
+                        ps.executeUpdate();
+                    }
+                    tx.execute("COMMIT");
+                    return FuguErrorCode.OK;
+                } catch (SQLException | RuntimeException ex) {
+                    try {
+                        tx.execute("ROLLBACK");
+                    } catch (SQLException ignored) {
+                    }
+                    throw ex;
                 }
-            }
-            try (PreparedStatement ps =
-                    connection.prepareStatement(
-                            """
-                            UPDATE controller_state
-                            SET desired_state = ?, deployment_id = ?, control_epoch = ?, transition_status = ?, updated_at_utc = ?
-                            WHERE id = 1
-                            """)) {
-                ps.setString(1, desired.name());
-                ps.setString(2, deploymentId.value());
-                ps.setLong(3, nextEpoch);
-                ps.setString(4, ControlTransitionStatus.REQUESTED.name());
-                ps.setString(5, Instant.now().toString());
-                ps.executeUpdate();
-            }
-            connection.commit();
-            return FuguErrorCode.OK;
-        } catch (SQLException ex) {
-            try {
-                connection.rollback();
-            } catch (SQLException ignored) {
-            }
-            throw new IllegalStateException(ex);
-        } finally {
-            try {
-                connection.setAutoCommit(true);
-            } catch (SQLException ignored) {
+            } catch (SQLException ex) {
+                throw new IllegalStateException(ex);
             }
         }
     }
@@ -136,40 +144,61 @@ public final class LifecycleController implements AutoCloseable {
         return FuguErrorCode.PERMISSION_DENIED;
     }
 
+    /** Epoch-guarded transition update; stale epochs return STALE_CONTROL_EPOCH (BUG-063). */
+    public FuguErrorCode markTransition(long expectedEpoch, ControlTransitionStatus status) {
+        Objects.requireNonNull(status);
+        synchronized (dbLock) {
+            try (PreparedStatement ps =
+                    connection.prepareStatement(
+                            "UPDATE controller_state SET transition_status = ?, updated_at_utc = ? WHERE id = 1 AND control_epoch = ?")) {
+                ps.setString(1, status.name());
+                ps.setString(2, Instant.now().toString());
+                ps.setLong(3, expectedEpoch);
+                return ps.executeUpdate() == 1 ? FuguErrorCode.OK : FuguErrorCode.STALE_CONTROL_EPOCH;
+            } catch (SQLException ex) {
+                throw new IllegalStateException(ex);
+            }
+        }
+    }
+
     public FuguErrorCode markTransition(ControlTransitionStatus status) {
-        try (PreparedStatement ps =
-                connection.prepareStatement(
-                        "UPDATE controller_state SET transition_status = ?, updated_at_utc = ? WHERE id = 1")) {
-            ps.setString(1, status.name());
-            ps.setString(2, Instant.now().toString());
-            ps.executeUpdate();
-            return FuguErrorCode.OK;
-        } catch (SQLException ex) {
-            throw new IllegalStateException(ex);
+        Objects.requireNonNull(status);
+        synchronized (dbLock) {
+            return markTransition(snapshot().controlEpoch(), status);
         }
     }
 
     private void ensureSeed() throws SQLException {
-        try (Statement st = connection.createStatement();
-                ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM controller_state")) {
-            rs.next();
-            if (rs.getInt(1) == 0) {
-                try (PreparedStatement ps =
-                        connection.prepareStatement(
-                                """
-                                INSERT INTO controller_state(id, desired_state, deployment_id, control_epoch, transition_status, updated_at_utc)
-                                VALUES (1, ?, ?, 1, ?, ?)
-                                """)) {
-                    ps.setString(1, ControllerDesiredState.MAINTENANCE.name());
-                    ps.setString(2, "bootstrap");
-                    ps.setString(3, ControlTransitionStatus.MAINTENANCE_READY.name());
-                    ps.setString(4, Instant.now().toString());
-                    ps.executeUpdate();
-                }
-                try (PreparedStatement wm =
-                        connection.prepareStatement(
-                                "INSERT INTO controller_epoch_watermark(id, high_watermark) VALUES (1, 1)")) {
-                    wm.executeUpdate();
+        // BUG-066: Idempotently seed both tables inside one atomic BEGIN IMMEDIATE transaction.
+        synchronized (dbLock) {
+            try (Statement tx = connection.createStatement()) {
+                tx.execute("BEGIN IMMEDIATE");
+                try {
+                    try (PreparedStatement ps =
+                            connection.prepareStatement(
+                                    """
+                                    INSERT OR IGNORE INTO controller_state(id, desired_state, deployment_id, control_epoch, transition_status, updated_at_utc)
+                                    VALUES (1, ?, ?, 1, ?, ?)
+                                    """)) {
+                        ps.setString(1, ControllerDesiredState.MAINTENANCE.name());
+                        ps.setString(2, "bootstrap");
+                        ps.setString(3, ControlTransitionStatus.MAINTENANCE_READY.name());
+                        ps.setString(4, Instant.now().toString());
+                        ps.executeUpdate();
+                    }
+                    try (PreparedStatement wm =
+                            connection.prepareStatement(
+                                    "INSERT OR IGNORE INTO controller_epoch_watermark(id, high_watermark) "
+                                            + "VALUES (1, COALESCE((SELECT control_epoch FROM controller_state WHERE id = 1), 1))")) {
+                        wm.executeUpdate();
+                    }
+                    tx.execute("COMMIT");
+                } catch (SQLException | RuntimeException ex) {
+                    try {
+                        tx.execute("ROLLBACK");
+                    } catch (SQLException ignored) {
+                    }
+                    throw ex;
                 }
             }
         }
@@ -202,10 +231,12 @@ public final class LifecycleController implements AutoCloseable {
 
     @Override
     public void close() {
-        try {
-            connection.close();
-        } catch (SQLException ex) {
-            throw new IllegalStateException(ex);
+        synchronized (dbLock) {
+            try {
+                connection.close();
+            } catch (SQLException ex) {
+                throw new IllegalStateException(ex);
+            }
         }
     }
 }

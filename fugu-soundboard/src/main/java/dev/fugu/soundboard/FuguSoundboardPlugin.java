@@ -17,6 +17,7 @@ public final class FuguSoundboardPlugin extends JavaPlugin {
     private volatile DiscordImportSettings discordSettings;
     private volatile ResourcePackHost packHost;
     private final SoundboardCommand command = new SoundboardCommand(this);
+    private final DiscordSoundImporter discordImporter = new DiscordSoundImporter(this);
     private final RepeatFilter repeats = new RepeatFilter();
 
     @Override
@@ -52,13 +53,29 @@ public final class FuguSoundboardPlugin extends JavaPlugin {
      * Listeners keep calling {@link #runtime()}, so they do not need re-registering.
      */
     boolean reloadAll() {
+        return reloadInternal(null, null, false);
+    }
+
+    /**
+     * Swaps in a resource pack ZIP that was built asynchronously off the main thread (BUG-056).
+     * Must be invoked on the main server thread.
+     */
+    boolean applyPrebuiltReload(CustomSoundCatalog preloadedCustom, byte[] prebuiltPack) {
+        return reloadInternal(preloadedCustom, prebuiltPack, true);
+    }
+
+    private boolean reloadInternal(
+            CustomSoundCatalog preloadedCustom, byte[] prebuiltPack, boolean hasPrebuiltPack) {
         try {
             reloadConfig();
         } catch (RuntimeException ex) {
             getLogger().warning("Failed to reload config: " + ex.getClass().getSimpleName());
         }
         SoundboardSettings settings = SoundboardSettings.load(getConfig(), getLogger());
-        CustomSoundCatalog custom = CustomSoundCatalog.load(getDataFolder().toPath(), getLogger());
+        CustomSoundCatalog custom =
+                preloadedCustom != null
+                        ? preloadedCustom
+                        : CustomSoundCatalog.load(getDataFolder().toPath(), getLogger());
         SoundboardPackSettings nextPack = SoundboardPackSettings.load(getConfig(), getLogger());
         DiscordImportSettings nextDiscord = DiscordImportSettings.load(getConfig(), getLogger());
         SoundboardPackSettings oldPack = packSettings;
@@ -69,7 +86,10 @@ public final class FuguSoundboardPlugin extends JavaPlugin {
         ResourcePackHost oldHost = packHost;
         if (nextPack.enabled() && !custom.isEmpty()) {
             try {
-                byte[] pack = ResourcePackBuilder.build(custom);
+                byte[] pack = hasPrebuiltPack ? prebuiltPack : ResourcePackBuilder.build(custom);
+                if (pack == null) {
+                    pack = ResourcePackBuilder.build(custom);
+                }
                 if (oldHost != null && nextPack.equals(oldPack) && oldHost.running()) {
                     oldHost.reload(pack);
                     nextHost = oldHost;
@@ -153,6 +173,10 @@ public final class FuguSoundboardPlugin extends JavaPlugin {
 
     DiscordImportSettings discordSettings() {
         return discordSettings;
+    }
+
+    DiscordSoundImporter discordImporter() {
+        return discordImporter;
     }
 
     private boolean registeredVanilla(String canonical) {

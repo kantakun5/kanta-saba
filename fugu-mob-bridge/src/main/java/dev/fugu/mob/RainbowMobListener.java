@@ -1,5 +1,6 @@
 package dev.fugu.mob;
 
+import java.util.Arrays;
 import java.util.concurrent.ThreadLocalRandom;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Monster;
@@ -9,6 +10,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.CreatureSpawnEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
+import org.bukkit.event.world.ChunkLoadEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /** 0.0001% natural spawn tier with RGB visuals and かんたもりもり ticket drops. */
@@ -45,13 +47,21 @@ public final class RainbowMobListener implements Listener {
         rainbow.apply(monster);
     }
 
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onChunkLoad(ChunkLoadEvent event) {
+        if (!config.enabled() || !config.rainbowEnabled()) {
+            return;
+        }
+        rainbow.reattachEntities(Arrays.asList(event.getChunk().getEntities()));
+    }
+
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onDeath(EntityDeathEvent event) {
         if (!config.enabled() || !config.rainbowEnabled()) {
             return;
         }
         LivingEntity mob = event.getEntity();
-        if (!mob.getScoreboardTags().contains(RainbowMobHandler.TAG)) {
+        if (!rainbow.isRainbowMob(mob)) {
             return;
         }
         rainbow.onDeath(mob);

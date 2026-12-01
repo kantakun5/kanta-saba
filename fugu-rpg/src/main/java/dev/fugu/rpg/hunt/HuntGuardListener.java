@@ -15,6 +15,7 @@ import org.bukkit.event.entity.EntityToggleGlideEvent;
 import org.bukkit.event.hanging.HangingBreakByEntityEvent;
 import org.bukkit.event.player.PlayerBucketEmptyEvent;
 import org.bukkit.event.player.PlayerBucketFillEvent;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerPortalEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.player.PlayerToggleFlightEvent;
@@ -95,14 +96,47 @@ public final class HuntGuardListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onTeleport(PlayerTeleportEvent event) {
-        if (!hunt.active() || !hunt.isParticipant(event.getPlayer().getUniqueId()) || !HuntService.guarded(event.getPlayer())) {
+        Player player = event.getPlayer();
+        if (!hunt.active() || !hunt.isParticipant(player.getUniqueId()) || !HuntService.guarded(player)) {
             return;
         }
         PlayerTeleportEvent.TeleportCause cause = event.getCause();
         if (cause == PlayerTeleportEvent.TeleportCause.ENDER_PEARL
                 || "CHORUS_FRUIT".equals(cause.name())) {
             event.setCancelled(true);
+            return;
         }
+        Location to = event.getTo();
+        if (to != null && !hunt.inArena(to, 2.0)) {
+            // BUG-087: Block command/portal escapes out of the arena; remove from encounter if plugin TP moves them out.
+            if (shouldCancelEscapeTeleport(cause)) {
+                event.setCancelled(true);
+                player.sendMessage(HuntService.PREFIX + "§c戦闘中はアリーナ外へテレポートできません");
+            } else {
+                hunt.leaveEncounter(player.getUniqueId());
+            }
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onChangedWorld(PlayerChangedWorldEvent event) {
+        Player player = event.getPlayer();
+        if (!hunt.active() || !hunt.isParticipant(player.getUniqueId())) {
+            return;
+        }
+        if (!hunt.inArena(player.getLocation(), 2.0)) {
+            hunt.leaveEncounter(player.getUniqueId());
+        }
+    }
+
+    public static boolean shouldCancelEscapeTeleport(PlayerTeleportEvent.TeleportCause cause) {
+        if (cause == null) {
+            return false;
+        }
+        return switch (cause) {
+            case ENDER_PEARL, COMMAND, NETHER_PORTAL, END_PORTAL, END_GATEWAY, SPECTATE -> true;
+            default -> "CHORUS_FRUIT".equals(cause.name());
+        };
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -144,12 +178,17 @@ public final class HuntGuardListener implements Listener {
         event.setCancelled(true);
     }
 
+    // BUG-039: Protect active arena terrain regardless of whether the player is a participant.
+    public static boolean shouldBlockTerrain(boolean huntActive, boolean guarded, boolean inArena) {
+        return huntActive && guarded && inArena;
+    }
+
     private boolean blockedTerrain(Player player, Location at) {
-        if (!HuntService.guarded(player) || !hunt.isParticipant(player.getUniqueId())) {
+        if (!hunt.active() || !HuntService.guarded(player)) {
             return false;
         }
         Block block = at == null ? null : at.getBlock();
         Location loc = block == null ? at : block.getLocation();
-        return hunt.inArena(loc, 2.0);
+        return shouldBlockTerrain(true, true, hunt.inArena(loc, 2.0));
     }
 }

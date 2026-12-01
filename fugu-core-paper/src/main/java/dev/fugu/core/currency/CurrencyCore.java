@@ -212,6 +212,8 @@ public final class CurrencyCore implements CurrencyService {
             return PostingResult.error(FuguErrorCode.QUEUE_FULL);
         } catch (ControlPlane.StaleEpochException ex) {
             return PostingResult.error(FuguErrorCode.STALE_CONTROL_EPOCH);
+        } catch (BalanceOverflowException ex) {
+            return PostingResult.error(FuguErrorCode.INVALID_ARGUMENT);
         } catch (RuntimeException ex) {
             if (ex instanceof SingleWriterSqliteEngine.QueueFullException
                     || ex.getCause() instanceof SingleWriterSqliteEngine.QueueFullException) {
@@ -220,6 +222,10 @@ public final class CurrencyCore implements CurrencyService {
             if (ex instanceof ControlPlane.StaleEpochException
                     || ex.getCause() instanceof ControlPlane.StaleEpochException) {
                 return PostingResult.error(FuguErrorCode.STALE_CONTROL_EPOCH);
+            }
+            if (ex instanceof BalanceOverflowException
+                    || ex.getCause() instanceof BalanceOverflowException) {
+                return PostingResult.error(FuguErrorCode.INVALID_ARGUMENT);
             }
             throw ex;
         }
@@ -235,6 +241,9 @@ public final class CurrencyCore implements CurrencyService {
         }
         if (cause instanceof ControlPlane.StaleEpochException) {
             return PostingResult.error(FuguErrorCode.STALE_CONTROL_EPOCH);
+        }
+        if (cause instanceof BalanceOverflowException) {
+            return PostingResult.error(FuguErrorCode.INVALID_ARGUMENT);
         }
         if (cause instanceof RuntimeException re) {
             throw re;
@@ -705,16 +714,42 @@ public final class CurrencyCore implements CurrencyService {
         }
     }
 
+    public static final class BalanceOverflowException extends RuntimeException {
+        public BalanceOverflowException(AccountId accountId, long current, long delta) {
+            super("balance overflow account=" + accountId + " current=" + current + " delta=" + delta);
+        }
+    }
+
     private void applyDelta(AccountId accountId, CurrencyId currencyId, long delta) throws SQLException {
+        long current;
+        try (PreparedStatement sel =
+                engine.connection()
+                        .prepareStatement(
+                                "SELECT balance_minor FROM balance_projections WHERE account_id = ? AND currency_id = ?")) {
+            sel.setString(1, accountId.value());
+            sel.setString(2, currencyId.value());
+            try (ResultSet rs = sel.executeQuery()) {
+                if (!rs.next()) {
+                    throw new IllegalStateException("balance projection missing for " + accountId);
+                }
+                current = rs.getLong(1);
+            }
+        }
+        long next;
+        try {
+            next = Math.addExact(current, delta);
+        } catch (ArithmeticException ex) {
+            throw new BalanceOverflowException(accountId, current, delta);
+        }
         try (PreparedStatement ps =
                 engine.connection()
                         .prepareStatement(
                                 """
                                 UPDATE balance_projections
-                                SET balance_minor = balance_minor + ?
+                                SET balance_minor = ?
                                 WHERE account_id = ? AND currency_id = ?
                                 """)) {
-            ps.setLong(1, delta);
+            ps.setLong(1, next);
             ps.setString(2, accountId.value());
             ps.setString(3, currencyId.value());
             if (ps.executeUpdate() != 1) {

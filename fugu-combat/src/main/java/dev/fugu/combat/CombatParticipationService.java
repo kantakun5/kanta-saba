@@ -128,6 +128,10 @@ public final class CombatParticipationService implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onRemove(EntityRemoveEvent event) {
+        // BUG-033: Keep participation ledger across chunk unloads so reload + kill still pays.
+        if (event.getCause() == EntityRemoveEvent.Cause.UNLOAD) {
+            return;
+        }
         if (!(event.getEntity() instanceof LivingEntity living)) {
             return;
         }
@@ -168,11 +172,11 @@ public final class CombatParticipationService implements Listener {
                             rarity.uniqueTier(),
                             StatRoll.roll(rarity, ThreadLocalRandom.current()));
             ItemStack stack = itemFactory.create(item);
-            if (stack != null) {
-                mailbox.grantSkillItem(
-                        playerId,
-                        stack,
-                        "combat:crazy:" + mobId + ":" + playerId + ":skill");
+            if (stack != null
+                    && mailbox.grantSkillItem(
+                            playerId,
+                            stack,
+                            "combat:crazy:" + mobId + ":" + playerId + ":skill")) {
                 droppedRarity = rarity;
                 droppedDefinition = definition;
                 data.pity(0);

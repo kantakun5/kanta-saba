@@ -9,13 +9,14 @@ import org.bukkit.plugin.java.JavaPlugin;
 public final class FuguGachaPlugin extends JavaPlugin {
     private GachaPullService pullService;
     private GachaChestClaimStore chestClaims;
-    private GachaChestListener chestListener;
     private GachaResourcePackService resourcePackService;
+    private GachaChestListener chestListener;
     private CoinflipService coinflipService;
     private BlackjackService blackjackService;
     private SlotService slotService;
     private SlotMachineManager slotMachineManager;
     private CasinoWagerBook casinoWagers;
+    private CasinoHoldRecovery holdRecovery;
     private NamespacedKey ticketUpgradeRecipeKey;
     private NamespacedKey ticketDowngradeRecipeKey;
 
@@ -24,6 +25,7 @@ public final class FuguGachaPlugin extends JavaPlugin {
         saveDefaultConfig();
         JaLang.load(getResource("lang/ja_jp.json"), getLogger());
         pullService = new GachaPullService(this);
+        pullService.start();
         getServer()
                 .getServicesManager()
                 .register(GachaTicketShopService.class, pullService, this, ServicePriority.Normal);
@@ -43,6 +45,18 @@ public final class FuguGachaPlugin extends JavaPlugin {
         blackjackService = new BlackjackService(this, wagerGate);
         SlotReelGui slotReelGui = new SlotReelGui(this);
         slotService = new SlotService(this, slotReelGui, pullService, wagerGate);
+        holdRecovery =
+                new CasinoHoldRecovery(
+                        this,
+                        wagerGate,
+                        slotService.scale(),
+                        opId ->
+                                slotService.isTrackedHold(opId)
+                                        || blackjackService.isTrackedHold(opId)
+                                        || coinflipService.isTrackedHold(opId));
+        slotService.setHoldRecovery(holdRecovery);
+        coinflipService.start();
+        blackjackService.start();
         slotService.start();
         SlotMachineStore slotStore = new SlotMachineStore(getDataFolder(), getLogger());
         slotMachineManager = new SlotMachineManager(this, slotService, slotStore);
@@ -59,7 +73,9 @@ public final class FuguGachaPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new SlotReelGuiListener(slotService), this);
         getServer().getPluginManager().registerEvents(new SlotMachineListener(slotMachineManager), this);
         getServer().getPluginManager().registerEvents(new SlotFxListener(this), this);
-        getServer().getPluginManager().registerEvents(new GachaSessionListener(pullService, slotService), this);
+        getServer()
+                .getPluginManager()
+                .registerEvents(new GachaSessionListener(pullService, slotService, holdRecovery), this);
         getServer()
                 .getPluginManager()
                 .registerEvents(new GachaResourcePackListener(resourcePackService), this);
@@ -111,6 +127,12 @@ public final class FuguGachaPlugin extends JavaPlugin {
         if (slotService != null) {
             slotService.shutdown();
         }
+        if (blackjackService != null) {
+            blackjackService.shutdown();
+        }
+        if (coinflipService != null) {
+            coinflipService.shutdown();
+        }
         if (casinoWagers != null) {
             casinoWagers.save();
         }
@@ -130,10 +152,7 @@ public final class FuguGachaPlugin extends JavaPlugin {
         }
         if (pullService != null) {
             getServer().getServicesManager().unregister(GachaTicketShopService.class, pullService);
-            pullService.pity().save();
-            pullService.pending().save();
-            pullService.sessions().save();
-            pullService.gokujoWins().save();
+            pullService.shutdown();
         }
         if (chestClaims != null) {
             chestClaims.save();

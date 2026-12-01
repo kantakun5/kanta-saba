@@ -13,6 +13,22 @@ param(
 
 $ErrorActionPreference = "Stop"
 $Root = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
+
+function Get-WorktreeBuildRoot([string]$RepoRoot) {
+  $norm = ([System.IO.Path]::GetFullPath($RepoRoot)).TrimEnd('\', '/').ToLowerInvariant()
+  $sha = [System.Security.Cryptography.SHA256]::Create()
+  try {
+    $bytes = [System.Text.Encoding]::UTF8.GetBytes($norm)
+    $hashBytes = $sha.ComputeHash($bytes)
+    $hex = -join ($hashBytes | ForEach-Object { $_.ToString("x2") })
+    $short = $hex.Substring(0, 8)
+  } finally {
+    $sha.Dispose()
+  }
+  return (Join-Path $env:LOCALAPPDATA ("Temp\fugu-build-wt-" + $short))
+}
+
+$BuildRoot = Get-WorktreeBuildRoot $Root
 $InstallerDir = Join-Path $Root "distribution\client-installer"
 $Payload = Join-Path $InstallerDir "payload"
 $PinsPath = Join-Path $InstallerDir "pins.json"
@@ -58,35 +74,108 @@ function Assert-Sha256([string]$Path, [string]$Expected) {
   }
 }
 
+function Assert-SafeLeafName([string]$Name, [string]$Label) {
+  if ([string]::IsNullOrWhiteSpace($Name) -or $Name.Contains('/') -or $Name.Contains('\') -or $Name -eq '.' -or $Name -eq '..' -or $Name.Contains('..')) {
+    throw "Invalid $Label filename: '$Name'"
+  }
+}
+
+function Resolve-ModuleJar([string]$Module, [string]$Pattern, [string]$Label) {
+  $libsDir = Join-Path $BuildRoot (Join-Path $Module "libs")
+  if (-not (Test-Path -LiteralPath $libsDir)) {
+    throw "Missing build libs dir for $Label ($Module): $libsDir (run without -SkipBuild)"
+  }
+  $candidates = @(
+    Get-ChildItem -LiteralPath $libsDir -Filter $Pattern -File -ErrorAction SilentlyContinue |
+      Where-Object { $_.Name -notmatch '-(sources|javadoc|plain|dev)\.jar$' }
+  )
+  if ($candidates.Count -eq 0) {
+    throw "Missing JAR for $Label in $libsDir matching $Pattern (run without -SkipBuild)"
+  }
+  if ($candidates.Count -gt 1) {
+    $names = ($candidates | ForEach-Object { $_.Name }) -join ", "
+    throw "Ambiguous JAR for $Label in $libsDir (expected 1, found $($candidates.Count): $names)"
+  }
+  return $candidates[0]
+}
+
 function Save-Url([string]$Url, [string]$Dest, [string]$ExpectedSha) {
+  if ([string]::IsNullOrWhiteSpace($ExpectedSha) -or ($ExpectedSha -notmatch '^[0-9a-fA-F]{64}$')) {
+    throw "Missing or invalid expected SHA-256 for $Dest`: '$ExpectedSha'"
+  }
   New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Dest) | Out-Null
-  if ((Test-Path -LiteralPath $Dest) -and $ExpectedSha) {
+  if (Test-Path -LiteralPath $Dest) {
     $got = Get-Sha256 $Dest
     if ($got -eq $ExpectedSha.ToLowerInvariant()) { return }
+    Write-Host "Existing $Dest failed SHA-256 ($got); re-downloading..."
   }
+  $tmp = "$Dest.tmp.$PID.$([guid]::NewGuid().ToString('N'))"
   Write-Host "Downloading $Url"
-  & curl.exe -L --fail -o $Dest $Url
-  if ($LASTEXITCODE -ne 0) { throw "Download failed: $Url" }
-  if ($ExpectedSha) { Assert-Sha256 $Dest $ExpectedSha }
+  try {
+    & curl.exe -L --fail -o $tmp $Url
+    if ($LASTEXITCODE -ne 0) { throw "Download failed (exit=$LASTEXITCODE): $Url" }
+    if (-not (Test-Path -LiteralPath $tmp)) { throw "Download did not create temp file: $tmp" }
+    Assert-Sha256 $tmp $ExpectedSha
+    Move-Item -LiteralPath $tmp -Destination $Dest -Force
+  } finally {
+    if (Test-Path -LiteralPath $tmp) {
+      Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
+    }
+  }
 }
 
 function Write-ZipDir([string]$SourceDir, [string]$ZipPath) {
   Add-Type -AssemblyName System.IO.Compression
   Add-Type -AssemblyName System.IO.Compression.FileSystem
-  if (Test-Path -LiteralPath $ZipPath) { Remove-Item -LiteralPath $ZipPath -Force }
+  $zipDir = Split-Path -Parent $ZipPath
+  if ($zipDir -and -not (Test-Path -LiteralPath $zipDir)) {
+    New-Item -ItemType Directory -Force -Path $zipDir | Out-Null
+  }
+  $tmpZip = "$ZipPath.tmp.$PID.$([guid]::NewGuid().ToString('N'))"
   $srcFull = (Resolve-Path $SourceDir).Path.TrimEnd("\")
-  $stream = [IO.File]::Open($ZipPath, [IO.FileMode]::CreateNew)
   try {
-    $archive = New-Object IO.Compression.ZipArchive($stream, [IO.Compression.ZipArchiveMode]::Create)
+    $stream = [IO.File]::Open($tmpZip, [IO.FileMode]::CreateNew)
     try {
-      Get-ChildItem -LiteralPath $srcFull -Recurse -File | ForEach-Object {
-        $rel = $_.FullName.Substring($srcFull.Length + 1)
-        $entryName = ($rel -replace "\\", "/")
-        [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
-          $archive, $_.FullName, $entryName, [IO.Compression.CompressionLevel]::Optimal)
-      }
-    } finally { $archive.Dispose() }
-  } finally { $stream.Dispose() }
+      $archive = New-Object IO.Compression.ZipArchive($stream, [IO.Compression.ZipArchiveMode]::Create)
+      try {
+        Get-ChildItem -LiteralPath $srcFull -Recurse -File | ForEach-Object {
+          $rel = $_.FullName.Substring($srcFull.Length + 1)
+          $entryName = ($rel -replace "\\", "/")
+          [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+            $archive, $_.FullName, $entryName, [IO.Compression.CompressionLevel]::Optimal)
+        }
+      } finally { $archive.Dispose() }
+    } finally { $stream.Dispose() }
+    Move-Item -LiteralPath $tmpZip -Destination $ZipPath -Force
+  } finally {
+    if (Test-Path -LiteralPath $tmpZip) {
+      Remove-Item -LiteralPath $tmpZip -Force -ErrorAction SilentlyContinue
+    }
+  }
+}
+
+function Assert-ZipModsExact([string]$ZipPath, [string]$Prefix, [string[]]$ExpectedEntries) {
+  Add-Type -AssemblyName System.IO.Compression
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  $zip = [IO.Compression.ZipFile]::OpenRead($ZipPath)
+  try {
+    $badSlash = @($zip.Entries | Where-Object { $_.FullName.Contains('\') } | Select-Object -ExpandProperty FullName)
+    if ($badSlash.Count -gt 0) {
+      throw "ZIP contains backslash entries in ${ZipPath}: $($badSlash -join ', ')"
+    }
+    $actual = @(
+      $zip.Entries |
+        Where-Object { $_.FullName.StartsWith($Prefix) -and -not $_.FullName.EndsWith('/') } |
+        Select-Object -ExpandProperty FullName |
+        Sort-Object
+    )
+    $expectedSorted = @($ExpectedEntries | Sort-Object)
+    if ($actual.Count -ne $expectedSorted.Count -or (($actual -join "`n") -ne ($expectedSorted -join "`n"))) {
+      throw "ZIP mods mismatch in ${ZipPath}: expected=[$($expectedSorted -join ', ')] actual=[$($actual -join ', ')]"
+    }
+  } finally {
+    $zip.Dispose()
+  }
 }
 
 function ConvertTo-JsonDocument($obj) {
@@ -136,36 +225,64 @@ if ($InstallerVersion) {
 if (-not $Notes) { $Notes = "client v$releaseVer" }
 Write-Host "Installer version: v$releaseVer"
 
-New-Item -ItemType Directory -Force -Path $Payload, (Join-Path $Payload "mods"), (Join-Path $Payload "resourcepacks"), $OutDir | Out-Null
+Assert-SafeLeafName ([string]$Pins.fabricApi.filename) "fabricApi"
+Assert-SafeLeafName ([string]$Pins.companion.filename) "companion"
+
+$PayloadModsDir = Join-Path $Payload "mods"
+New-Item -ItemType Directory -Force -Path $Payload, $PayloadModsDir, (Join-Path $Payload "resourcepacks"), $OutDir | Out-Null
+
+$apiPath = Join-Path $PayloadModsDir ([string]$Pins.fabricApi.filename)
+$instJarPath = Join-Path $Payload "fabric-installer.jar"
+$instExePath = Join-Path $Payload "fabric-installer.exe"
 
 if (-not $SkipDownload) {
-  Save-Url $Pins.fabricApi.url (Join-Path $Payload ("mods\" + $Pins.fabricApi.filename)) $Pins.fabricApi.sha256
-  Save-Url $Pins.fabricInstaller.jarUrl (Join-Path $Payload "fabric-installer.jar") $Pins.fabricInstaller.jarSha256
-  Save-Url $Pins.fabricInstaller.exeUrl (Join-Path $Payload "fabric-installer.exe") $Pins.fabricInstaller.exeSha256
+  Save-Url $Pins.fabricApi.url $apiPath $Pins.fabricApi.sha256
+  Save-Url $Pins.fabricInstaller.jarUrl $instJarPath $Pins.fabricInstaller.jarSha256
+  Save-Url $Pins.fabricInstaller.exeUrl $instExePath $Pins.fabricInstaller.exeSha256
+} else {
+  foreach ($pinCheck in @(
+      @{ Path = $apiPath; Sha = [string]$Pins.fabricApi.sha256; Label = "fabricApi" },
+      @{ Path = $instJarPath; Sha = [string]$Pins.fabricInstaller.jarSha256; Label = "fabricInstaller.jar" },
+      @{ Path = $instExePath; Sha = [string]$Pins.fabricInstaller.exeSha256; Label = "fabricInstaller.exe" }
+    )) {
+    if (-not (Test-Path -LiteralPath $pinCheck.Path)) {
+      throw "SkipDownload: missing pinned file $($pinCheck.Label): $($pinCheck.Path)"
+    }
+    if ([string]::IsNullOrWhiteSpace($pinCheck.Sha) -or ($pinCheck.Sha -notmatch '^[0-9a-fA-F]{64}$')) {
+      throw "Invalid pin sha256 for $($pinCheck.Label): '$($pinCheck.Sha)'"
+    }
+    Assert-Sha256 $pinCheck.Path $pinCheck.Sha
+  }
+}
+
+# Clean stale mods/temp files in payload/mods so only the pinned Fabric API + freshly built Companion exist.
+Get-ChildItem -LiteralPath $PayloadModsDir -File -ErrorAction SilentlyContinue | ForEach-Object {
+  if ($_.Name -ne [string]$Pins.fabricApi.filename) {
+    Write-Host "Removing stale file from payload/mods: $($_.Name)"
+    Remove-Item -LiteralPath $_.FullName -Force
+  }
 }
 
 if (-not $SkipBuild) {
-  $gradleRoot = $Root
-  if (Test-Path "C:\fugu-work\gradlew.bat") { $gradleRoot = "C:\fugu-work" }
-  Write-Host "Building :fugu-companion-fabric:jar ..."
-  Push-Location $gradleRoot
+  $gradlew = Join-Path $Root "gradlew.bat"
+  if (-not (Test-Path -LiteralPath $gradlew)) {
+    throw "Missing gradlew.bat in monorepo root: $gradlew"
+  }
+  Write-Host "Building :fugu-companion-fabric:jar in $Root (buildRoot=$BuildRoot) ..."
+  Push-Location $Root
   try {
-    & .\gradlew.bat :fugu-companion-fabric:jar --no-daemon
-    if ($LASTEXITCODE -ne 0) { throw "gradle :fugu-companion-fabric:jar failed" }
+    & $gradlew :fugu-companion-fabric:jar "-PfuguBuildRoot=$BuildRoot" --no-daemon
+    if ($LASTEXITCODE -ne 0) { throw "gradle :fugu-companion-fabric:jar failed (exit=$LASTEXITCODE)" }
   } finally { Pop-Location }
 
   Write-Host "Building gacha resource pack..."
   & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "build-gacha-resourcepack.ps1")
-  if ($LASTEXITCODE -ne 0) { throw "build-gacha-resourcepack.ps1 failed" }
+  if ($LASTEXITCODE -ne 0) { throw "build-gacha-resourcepack.ps1 failed (exit=$LASTEXITCODE)" }
 }
 
-$compSrc = Get-ChildItem "$env:LOCALAPPDATA\Temp\fugu-build\fugu-companion-fabric\libs\FuguCompanion-*.jar" |
-  Where-Object { $_.Name -notmatch "(sources|dev|javadoc)" } |
-  Sort-Object LastWriteTime -Descending |
-  Select-Object -First 1
-if (-not $compSrc) { throw "FuguCompanion jar not found. Run without -SkipBuild." }
+$compSrc = Resolve-ModuleJar "fugu-companion-fabric" "FuguCompanion-*.jar" "FuguCompanion"
 
-$compDest = Join-Path $Payload ("mods\" + $Pins.companion.filename)
+$compDest = Join-Path $PayloadModsDir ([string]$Pins.companion.filename)
 Copy-Item -LiteralPath $compSrc.FullName -Destination $compDest -Force
 $compSha = Get-Sha256 $compDest
 $compSha1 = Get-Sha1 $compDest
@@ -174,7 +291,6 @@ Write-Host "Companion $($Pins.companion.filename) sha256=$compSha"
 
 # Gacha resource pack is server-hosted; keep it out of the player zip (Discord size).
 
-$apiPath = Join-Path $Payload ("mods\" + $Pins.fabricApi.filename)
 $apiSha1 = Get-Sha1 $apiPath
 $apiSize = Get-FileSize $apiPath
 
@@ -212,6 +328,11 @@ Write-Utf8NoBom $manifestOut $manifestJson
 $packwiz = Join-Path $Root "distribution\packwiz"
 $packwizMods = Join-Path $packwiz "mods"
 New-Item -ItemType Directory -Force -Path $packwizMods | Out-Null
+Get-ChildItem -LiteralPath $packwizMods -Filter "*.jar" -File -ErrorAction SilentlyContinue | ForEach-Object {
+  if ($_.Name -ne [string]$Pins.companion.filename) {
+    Remove-Item -LiteralPath $_.FullName -Force
+  }
+}
 Copy-Item -LiteralPath $compDest -Destination (Join-Path $packwizMods $Pins.companion.filename) -Force
 
 $apiToml = @"
@@ -301,6 +422,7 @@ $mrIndex = [ordered]@{
 Write-Utf8NoBom (Join-Path $mrStage "modrinth.index.json") ($mrIndex | ConvertTo-Json -Depth 8)
 $mrpack = Join-Path $OutDir ("Fugu-" + $Pins.packVersion + ".mrpack")
 Write-ZipDir $mrStage $mrpack
+Assert-ZipModsExact $mrpack "overrides/mods/" @("overrides/mods/" + [string]$Pins.companion.filename)
 Write-Host "Wrote $mrpack"
 
 # Player zip
@@ -336,12 +458,17 @@ Copy-Item (Join-Path $Payload "fabric-installer.jar") (Join-Path $payloadStage "
 if (Test-Path (Join-Path $Payload "fabric-installer.exe")) {
   Copy-Item (Join-Path $Payload "fabric-installer.exe") (Join-Path $payloadStage "fabric-installer.exe") -Force
 }
-Copy-Item (Join-Path $Payload "mods\*") (Join-Path $payloadStage "mods") -Force
+Copy-Item -LiteralPath $apiPath -Destination (Join-Path $payloadStage ("mods\" + [string]$Pins.fabricApi.filename)) -Force
+Copy-Item -LiteralPath $compDest -Destination (Join-Path $payloadStage ("mods\" + [string]$Pins.companion.filename)) -Force
 
 $zipName = "FuguClientInstaller-$releaseVer.zip"
 $zip = Join-Path $OutDir $zipName
 $zipLatest = Join-Path $OutDir "FuguClientInstaller.zip"
 Write-ZipDir $StageDir $zip
+Assert-ZipModsExact $zip "payload/mods/" @(
+  ("payload/mods/" + [string]$Pins.fabricApi.filename),
+  ("payload/mods/" + [string]$Pins.companion.filename)
+)
 Copy-Item $zip $zipLatest -Force
 $zipSha = Get-Sha256 $zip
 $zipSize = Get-FileSize $zip

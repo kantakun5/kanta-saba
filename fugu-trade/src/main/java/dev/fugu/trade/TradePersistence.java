@@ -25,7 +25,7 @@ final class TradePersistence {
         this.yaml = YamlConfiguration.loadConfiguration(file);
     }
 
-    synchronized void save(TradeSession session) {
+    synchronized boolean save(TradeSession session) {
         String root = "sessions." + session.id();
         yaml.set(root + ".left", session.leftId().toString());
         yaml.set(root + ".right", session.rightId().toString());
@@ -36,11 +36,18 @@ final class TradePersistence {
         yaml.set(root + ".phase", session.phase().name());
         yaml.set(root + ".left-hold-op", session.leftHoldOp());
         yaml.set(root + ".right-hold-op", session.rightHoldOp());
+        yaml.set(root + ".commit-started", session.commitStarted());
+        yaml.set(root + ".left-tax-done", session.leftTaxDone());
+        yaml.set(root + ".right-tax-done", session.rightTaxDone());
+        yaml.set(root + ".left-captured", session.leftCaptured());
+        yaml.set(root + ".right-captured", session.rightCaptured());
+        yaml.set(root + ".left-tax-fallback", session.taxFallback("left"));
+        yaml.set(root + ".right-tax-fallback", session.taxFallback("right"));
         yaml.set(root + ".left-items", encode(session.itemsSnapshot(session.leftId())));
         yaml.set(root + ".right-items", encode(session.itemsSnapshot(session.rightId())));
         yaml.set(root + ".deliver-left", encodeList(session.deliverSnapshot(session.leftId())));
         yaml.set(root + ".deliver-right", encodeList(session.deliverSnapshot(session.rightId())));
-        persist();
+        return persist();
     }
 
     synchronized void remove(UUID sessionId) {
@@ -81,7 +88,14 @@ final class TradePersistence {
                         section.getString(key + ".left-hold-op"),
                         section.getString(key + ".right-hold-op"),
                         decode(section.getStringList(key + ".deliver-left")),
-                        decode(section.getStringList(key + ".deliver-right")));
+                        decode(section.getStringList(key + ".deliver-right")),
+                        section.getBoolean(key + ".commit-started", false),
+                        section.getBoolean(key + ".left-tax-done", false),
+                        section.getBoolean(key + ".right-tax-done", false),
+                        section.getBoolean(key + ".left-captured", false),
+                        section.getBoolean(key + ".right-captured", false),
+                        section.getBoolean(key + ".left-tax-fallback", false),
+                        section.getBoolean(key + ".right-tax-fallback", false));
                 out.add(session);
             } catch (RuntimeException ex) {
                 logger.log(Level.WARNING, "skip broken trade session " + key, ex);
@@ -144,11 +158,30 @@ final class TradePersistence {
         return out;
     }
 
-    private void persist() {
+    private boolean persist() {
         try {
-            yaml.save(file);
+            File parent = file.getParentFile();
+            if (parent != null && !parent.exists()) {
+                parent.mkdirs();
+            }
+            File tmp = new File(parent, file.getName() + ".tmp");
+            yaml.save(tmp);
+            try {
+                java.nio.file.Files.move(
+                        tmp.toPath(),
+                        file.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                        java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+            } catch (java.nio.file.AtomicMoveNotSupportedException ex) {
+                java.nio.file.Files.move(
+                        tmp.toPath(),
+                        file.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            }
+            return true;
         } catch (IOException ex) {
             logger.log(Level.WARNING, "sessions.yml save failed", ex);
+            return false;
         }
     }
 }

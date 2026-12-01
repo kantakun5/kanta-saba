@@ -25,7 +25,7 @@ import org.bukkit.entity.TextDisplay;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
-import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Transformation;
 import org.joml.AxisAngle4f;
@@ -33,7 +33,7 @@ import org.joml.Vector3f;
 
 /** Display-entity cabinet + 3 spinning reels. Result is already fixed server-side. */
 public final class SlotMachineVisuals {
-    private final JavaPlugin plugin;
+    private final Plugin plugin;
     private final NamespacedKey idKey;
     private final NamespacedKey partKey;
     private final UUID machineId;
@@ -48,7 +48,7 @@ public final class SlotMachineVisuals {
     private SlotMath.SpinResult heldResult;
 
     public SlotMachineVisuals(
-            JavaPlugin plugin, UUID machineId, Location machineMin, BlockFace facing) {
+            Plugin plugin, UUID machineId, Location machineMin, BlockFace facing) {
         this.plugin = plugin;
         this.machineId = machineId;
         this.machineMin = machineMin.clone();

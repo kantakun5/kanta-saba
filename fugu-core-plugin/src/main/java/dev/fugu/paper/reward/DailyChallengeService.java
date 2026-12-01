@@ -429,10 +429,14 @@ public final class DailyChallengeService implements DailyChallengeProgressServic
             String objectiveKey,
             int amount,
             Instant now) {
-        if (progress.completed() || !assign.objectiveKey().equals(objectiveKey)) {
+        if (progress.completed() || amount <= 0 || !assign.objectiveKey().equals(objectiveKey)) {
             return day;
         }
-        int nextProgress = Math.min(assign.targetN(), progress.progress() + amount);
+        int nextProgress =
+                (int)
+                        Math.min(
+                                (long) assign.targetN(),
+                                Math.max(0L, (long) progress.progress() + (long) amount));
         boolean completed = nextProgress >= assign.targetN();
         pendingWrites.put(
                 new PendingKey(playerId, slot),

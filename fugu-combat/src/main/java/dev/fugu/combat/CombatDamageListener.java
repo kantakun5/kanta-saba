@@ -46,13 +46,33 @@ public final class CombatDamageListener implements Listener {
         this.skills = skills;
     }
 
+    static final String TAG_CROSSBOW_SHOT = "fugu_combat_crossbow_shot";
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onShoot(org.bukkit.event.entity.EntityShootBowEvent event) {
+        if (!(event.getEntity() instanceof Player)) {
+            return;
+        }
+        ItemStack bow = event.getBow();
+        if (bow != null && bow.getType() == Material.CROSSBOW && event.getProjectile() != null) {
+            event.getProjectile().addScoreboardTag(TAG_CROSSBOW_SHOT);
+        }
+    }
+
+    static boolean isCrossbowAttack(boolean projectile, boolean projectileFromCrossbow) {
+        return projectile && projectileFromCrossbow;
+    }
+
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onDamage(EntityDamageByEntityEvent event) {
         if (skills.isSkillDamage()) {
+            // BUG-034: Only confirm skill hit for Soul gain when uncancelled and finalDamage > 0.
+            skills.noteSkillDamageLanded(event.getFinalDamage());
             return;
         }
         Player player;
         boolean projectile;
+        boolean fromCrossbow = false;
         if (event.getDamager() instanceof Player direct) {
             player = direct;
             projectile = false;
@@ -60,6 +80,7 @@ public final class CombatDamageListener implements Listener {
                 && shot.getShooter() instanceof Player shooter) {
             player = shooter;
             projectile = true;
+            fromCrossbow = isCrossbowProjectile(shot);
         } else {
             return;
         }
@@ -71,7 +92,8 @@ public final class CombatDamageListener implements Listener {
             return;
         }
         ItemStack hand = player.getInventory().getItemInMainHand();
-        boolean crossbow = projectile || hand.getType() == Material.CROSSBOW;
+        // BUG-081: Separate ranged crossbow shots from melee attacks and non-crossbow projectiles.
+        boolean crossbow = isCrossbowAttack(projectile, fromCrossbow);
         boolean sword = !projectile && isSword(hand.getType());
         if (!crossbow && !sword) {
             return;
@@ -133,6 +155,17 @@ public final class CombatDamageListener implements Listener {
 
     public void clear(UUID playerId) {
         combos.remove(playerId);
+    }
+
+    private static boolean isCrossbowProjectile(Projectile shot) {
+        if (shot.getScoreboardTags().contains(TAG_CROSSBOW_SHOT)) {
+            return true;
+        }
+        if (shot instanceof org.bukkit.entity.AbstractArrow arrow) {
+            ItemStack weapon = arrow.getWeapon();
+            return weapon != null && weapon.getType() == Material.CROSSBOW;
+        }
+        return false;
     }
 
     private static boolean isSword(Material material) {

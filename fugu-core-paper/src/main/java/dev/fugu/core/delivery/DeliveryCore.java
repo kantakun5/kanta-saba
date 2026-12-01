@@ -124,7 +124,8 @@ public final class DeliveryCore implements DeliveryService {
         }
         if (claim.status() != ClaimStatus.CLAIMING
                 && claim.status() != ClaimStatus.PENDING_RETRY
-                && claim.status() != ClaimStatus.DELIVERED) {
+                && claim.status() != ClaimStatus.DELIVERED
+                && claim.status() != ClaimStatus.QUARANTINED) {
             return ClaimResult.error(FuguErrorCode.VALIDATION_FAILED);
         }
 
@@ -181,7 +182,7 @@ public final class DeliveryCore implements DeliveryService {
                         SELECT claim_attempt_id, entitlement_id, player_id, status
                         FROM claim_attempts
                         WHERE entitlement_id = ?
-                          AND status IN ('CLAIMING', 'PENDING_RETRY', 'DELIVERED')
+                          AND status IN ('CLAIMING', 'PENDING_RETRY', 'DELIVERED', 'QUARANTINED')
                         ORDER BY created_at_utc DESC
                         LIMIT 1
                         """)) {

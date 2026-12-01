@@ -710,6 +710,7 @@ class JevClientTest {
                         new String[] {
                             "--port", "0",
                             "--secret", "dev-only-change-me",
+                            "--allow-dev-secret",
                             "--deployment-id", "deploy-s3-paper-26.2-87",
                             "--jev-key-file", keyFile,
                             "--jev-required"

@@ -45,6 +45,7 @@ public final class CatchUpListener implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         bonus.clearActive(event.getPlayer().getUniqueId());
+        bonus.flushIfDirty();
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)

@@ -46,15 +46,33 @@ final class BagSoftDep {
         return false;
     }
 
+    static boolean isBackpackJukebox(ItemStack stack) {
+        if (stack == null || stack.getType().isAir() || !stack.hasItemMeta()) {
+            return false;
+        }
+        ItemMeta meta = stack.getItemMeta();
+        if (meta == null) {
+            return false;
+        }
+        for (org.bukkit.NamespacedKey key : meta.getPersistentDataContainer().getKeys()) {
+            if (AuctionItemRules.BACKPACK_JUKEBOX_PDC_KEY.equals(key.getKey())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     static String rejectReason(ItemStack stack) {
         if (stack == null || stack.getType().isAir()) {
             return null;
         }
+        boolean backpackJukebox = isBackpackJukebox(stack);
         boolean bag = isBag(stack);
         boolean filledBag = bag && isFilledBag(stack);
         boolean nestedName = AuctionItemRules.isShulkerOrBundleName(stack.getType().name());
         boolean nestedContents = containerHasContents(stack);
-        return AuctionItemRules.rejectReason(bag, filledBag, nestedName, nestedContents);
+        return AuctionItemRules.rejectReason(
+                bag, filledBag, nestedName, nestedContents, backpackJukebox);
     }
 
     private static dev.fugu.bags.BagQueryService service() {

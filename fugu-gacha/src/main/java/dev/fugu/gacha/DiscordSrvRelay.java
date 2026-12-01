@@ -2,13 +2,12 @@ package dev.fugu.gacha;
 
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.Plugin;
-import org.bukkit.plugin.java.JavaPlugin;
 
 /** Best-effort Minecraft→Discord post via DiscordSRV reflection. */
 final class DiscordSrvRelay {
     private DiscordSrvRelay() {}
 
-    static void send(JavaPlugin plugin, String text) {
+    static void send(Plugin plugin, String text) {
         if (plugin == null || !plugin.isEnabled() || text == null || text.isBlank()) {
             return;
         }

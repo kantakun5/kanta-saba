@@ -4,5 +4,13 @@
   "key.fugu-companion.jobskill1": "Fugu 職スキルスロット1",
   "key.fugu-companion.jobskill2": "Fugu 職スキルスロット2",
   "key.fugu-companion.fov_effect": "FOV演出の切替",
-  "key.fugu-companion.reduce_motion": "動きを減らすの切替"
+  "key.fugu-companion.reduce_motion": "動きを減らすの切替",
+  "key.category.fugu-companion.jukebox": "Fugu ジュークボックス",
+  "key.fugu-companion.jukebox_play_pause": "再生 / 一時停止",
+  "key.fugu-companion.jukebox_next": "次の曲",
+  "key.fugu-companion.jukebox_prev": "前の曲",
+  "key.fugu-companion.jukebox_vol_up": "ジュークボックス音量アップ",
+  "key.fugu-companion.jukebox_vol_down": "ジュークボックス音量ダウン",
+  "options.fugu-companion.jukebox_own_volume": "自分のジュークボックス",
+  "options.fugu-companion.jukebox_others_volume": "他人のジュークボックス"
 }

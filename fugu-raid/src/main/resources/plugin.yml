@@ -3,16 +3,19 @@ version: "${version}"
 main: dev.fugu.raid.FuguRaidPlugin
 api-version: "1.21"
 authors: [Fugu]
-description: Modular raid map prototype (B-130 P0).
+description: Modular raid loop prototype (B-130 P4).
+softdepend: [FuguCore, FuguBags, FuguAuction, FuguPlayerUx]
 
 commands:
   raid:
-    description: レイドマップのテスト
-    usage: /raid <test|leave|status|map|rebuild> [seed]
+    description: レイドループ・マップ操作
+    usage: /raid <start|join|end|test|leave|status|map|rebuild|metrics> [seed|floor]
     permission: fugu.raid.use
 
 permissions:
   fugu.raid.use:
+    description: レイド参加・離脱・状態確認
     default: true
   fugu.raid.admin:
+    description: レイド強制終了・シード指定・テストマップ再生成
     default: op

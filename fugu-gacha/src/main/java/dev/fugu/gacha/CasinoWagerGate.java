@@ -124,7 +124,10 @@ final class CasinoWagerGate {
             if (reserved.isEmpty()) {
                 return Attempt.rejected(CasinoDailyLimits.overLimitMessage(remaining, quote.scale()), remaining);
             }
-            book.save();
+            if (!book.saveAtomic()) {
+                book.refund(reserved.get());
+                return Attempt.rejected("日次賭け上限の保存に失敗しました（安全のため中止）", remaining);
+            }
             long after = book.remaining(quote.playerId(), quote.dayKey(), quote.limitMinor());
             return Attempt.accepted(reserved.get(), after);
         }
@@ -148,11 +151,15 @@ final class CasinoWagerGate {
         book.commit(operationId);
     }
 
+    java.util.Set<UUID> pendingPlayerIds() {
+        return book.pendingPlayerIds();
+    }
+
     void voidHold(String operationId) {
         book.voidHold(operationId);
     }
 
-    private Quote quote(UUID playerId) {
+    Quote quote(UUID playerId) {
         Instant instant = clock.get();
         String id = playerId.toString();
         String day = jobs.dayKey(instant);
@@ -162,5 +169,5 @@ final class CasinoWagerGate {
         return new Quote(id, day, scale, limit);
     }
 
-    private record Quote(String playerId, String dayKey, int scale, long limitMinor) {}
+    record Quote(String playerId, String dayKey, int scale, long limitMinor) {}
 }

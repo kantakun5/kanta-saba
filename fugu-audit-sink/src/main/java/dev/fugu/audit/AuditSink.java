@@ -15,12 +15,19 @@ import java.util.Map;
 
 /** Append-only external audit sink backed by SQLite. */
 public final class AuditSink implements AutoCloseable {
+    private final Object dbLock = new Object();
     private final Connection connection;
 
     public AuditSink(Path dbPath) {
         try {
+            if (dbPath.toAbsolutePath().getParent() != null) {
+                java.nio.file.Files.createDirectories(dbPath.toAbsolutePath().getParent());
+            }
             this.connection = DriverManager.getConnection("jdbc:sqlite:" + dbPath.toAbsolutePath());
             try (Statement st = connection.createStatement()) {
+                st.execute("PRAGMA busy_timeout=5000");
+                st.execute("PRAGMA journal_mode=WAL");
+                st.execute("PRAGMA synchronous=FULL");
                 st.execute(
                         """
                         CREATE TABLE IF NOT EXISTS audit_entries (
@@ -32,82 +39,87 @@ public final class AuditSink implements AutoCloseable {
                         ) STRICT
                         """);
             }
-        } catch (SQLException ex) {
+        } catch (Exception ex) {
             throw new IllegalStateException(ex);
         }
     }
 
     public FuguErrorCode append(Map<String, ?> payload) {
-        try {
-            connection.setAutoCommit(false);
-            long next = nextSequence();
-            String prevHash = next == 1L ? "GENESIS" : latestHash();
-            String payloadJson = CanonicalJson.encode(payload);
-            String entryHash = Sha256.hexOfUtf8(next + "|" + prevHash + "|" + payloadJson);
-            try (PreparedStatement ps =
-                    connection.prepareStatement(
-                            """
-                            INSERT INTO audit_entries(sequence, entry_hash, prev_hash, payload_json, created_at_utc)
-                            VALUES (?, ?, ?, ?, ?)
-                            """)) {
-                ps.setLong(1, next);
-                ps.setString(2, entryHash);
-                ps.setString(3, prevHash);
-                ps.setString(4, payloadJson);
-                ps.setString(5, Instant.now().toString());
-                ps.executeUpdate();
-            }
-            connection.commit();
-            return FuguErrorCode.OK;
-        } catch (SQLException ex) {
-            try {
-                connection.rollback();
-            } catch (SQLException ignored) {
-            }
-            throw new IllegalStateException(ex);
-        } finally {
-            try {
-                connection.setAutoCommit(true);
-            } catch (SQLException ignored) {
+        synchronized (dbLock) {
+            try (Statement tx = connection.createStatement()) {
+                tx.execute("BEGIN IMMEDIATE");
+                try {
+                    long next = nextSequence();
+                    String prevHash = next == 1L ? "GENESIS" : latestHash();
+                    String payloadJson = CanonicalJson.encode(payload);
+                    String entryHash = Sha256.hexOfUtf8(next + "|" + prevHash + "|" + payloadJson);
+                    try (PreparedStatement ps =
+                            connection.prepareStatement(
+                                    """
+                                    INSERT INTO audit_entries(sequence, entry_hash, prev_hash, payload_json, created_at_utc)
+                                    VALUES (?, ?, ?, ?, ?)
+                                    """)) {
+                        ps.setLong(1, next);
+                        ps.setString(2, entryHash);
+                        ps.setString(3, prevHash);
+                        ps.setString(4, payloadJson);
+                        ps.setString(5, Instant.now().toString());
+                        ps.executeUpdate();
+                    }
+                    tx.execute("COMMIT");
+                    return FuguErrorCode.OK;
+                } catch (SQLException | RuntimeException ex) {
+                    try {
+                        tx.execute("ROLLBACK");
+                    } catch (SQLException ignored) {
+                    }
+                    throw ex;
+                }
+            } catch (SQLException ex) {
+                throw new IllegalStateException(ex);
             }
         }
     }
 
     public long size() {
-        try (Statement st = connection.createStatement();
-                ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM audit_entries")) {
-            rs.next();
-            return rs.getLong(1);
-        } catch (SQLException ex) {
-            throw new IllegalStateException(ex);
+        synchronized (dbLock) {
+            try (Statement st = connection.createStatement();
+                    ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM audit_entries")) {
+                rs.next();
+                return rs.getLong(1);
+            } catch (SQLException ex) {
+                throw new IllegalStateException(ex);
+            }
         }
     }
 
     public boolean verifyChain() {
-        try (Statement st = connection.createStatement();
-                ResultSet rs =
-                        st.executeQuery(
-                                "SELECT sequence, entry_hash, prev_hash, payload_json FROM audit_entries ORDER BY sequence")) {
-            String expectedPrev = "GENESIS";
-            long expectedSeq = 1L;
-            while (rs.next()) {
-                long seq = rs.getLong(1);
-                String entryHash = rs.getString(2);
-                String prevHash = rs.getString(3);
-                String payload = rs.getString(4);
-                if (seq != expectedSeq || !expectedPrev.equals(prevHash)) {
-                    return false;
+        synchronized (dbLock) {
+            try (Statement st = connection.createStatement();
+                    ResultSet rs =
+                            st.executeQuery(
+                                    "SELECT sequence, entry_hash, prev_hash, payload_json FROM audit_entries ORDER BY sequence")) {
+                String expectedPrev = "GENESIS";
+                long expectedSeq = 1L;
+                while (rs.next()) {
+                    long seq = rs.getLong(1);
+                    String entryHash = rs.getString(2);
+                    String prevHash = rs.getString(3);
+                    String payload = rs.getString(4);
+                    if (seq != expectedSeq || !expectedPrev.equals(prevHash)) {
+                        return false;
+                    }
+                    String recomputed = Sha256.hexOfUtf8(seq + "|" + prevHash + "|" + payload);
+                    if (!recomputed.equals(entryHash)) {
+                        return false;
+                    }
+                    expectedPrev = entryHash;
+                    expectedSeq++;
                 }
-                String recomputed = Sha256.hexOfUtf8(seq + "|" + prevHash + "|" + payload);
-                if (!recomputed.equals(entryHash)) {
-                    return false;
-                }
-                expectedPrev = entryHash;
-                expectedSeq++;
+                return true;
+            } catch (SQLException ex) {
+                throw new IllegalStateException(ex);
             }
-            return true;
-        } catch (SQLException ex) {
-            throw new IllegalStateException(ex);
         }
     }
 
@@ -133,10 +145,12 @@ public final class AuditSink implements AutoCloseable {
 
     @Override
     public void close() {
-        try {
-            connection.close();
-        } catch (SQLException ex) {
-            throw new IllegalStateException(ex);
+        synchronized (dbLock) {
+            try {
+                connection.close();
+            } catch (SQLException ex) {
+                throw new IllegalStateException(ex);
+            }
         }
     }
 }

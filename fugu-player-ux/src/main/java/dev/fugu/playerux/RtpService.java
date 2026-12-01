@@ -8,6 +8,10 @@ public final class RtpService {
     private RtpService() {}
 
     public static void run(FuguPlayerUxPlugin plugin, Player player) {
+        if (MirrorService.isRaidBlocked(player)) {
+            player.sendMessage("レイド中は RTP できません");
+            return;
+        }
         if (plugin.inCombat(player.getUniqueId())) {
             player.sendMessage("戦闘中は RTP できません");
             return;
@@ -41,33 +45,61 @@ public final class RtpService {
             return;
         }
         Location finalDest = dest;
+        String idem = java.util.UUID.randomUUID().toString();
         plugin.economy()
                 .chargeAsync(
                         player.getUniqueId(),
                         plugin.treasuryUuid(),
                         cost,
                         "rtp",
-                        String.valueOf(System.currentTimeMillis()),
+                        idem,
                         ok -> {
                             if (!ok) {
-                                player.sendMessage(
-                                        "残高不足または決済失敗（"
-                                                + CoinText.format(plugin, cost)
-                                                + " ふぐコイン必要）");
+                                if (player.isOnline()) {
+                                    player.sendMessage(
+                                            "残高不足または決済失敗（"
+                                                    + CoinText.format(plugin, cost)
+                                                    + " ふぐコイン必要）");
+                                }
                                 plugin.rtpCooldownUntil().remove(player.getUniqueId());
                                 return;
                             }
-                            if (!player.isOnline()) {
+                            if (!player.isOnline()
+                                    || player.isDead()
+                                    || MirrorService.isRaidBlocked(player)
+                                    || plugin.inCombat(player.getUniqueId())) {
+                                plugin.economy()
+                                        .refundAsync(
+                                                player.getUniqueId(),
+                                                plugin.treasuryUuid(),
+                                                cost,
+                                                "rtp",
+                                                idem);
+                                plugin.rtpCooldownUntil().remove(player.getUniqueId());
+                                if (player.isOnline()) {
+                                    player.sendMessage("条件不一致（戦闘中・死亡等）のため RTP を中止し返金しました");
+                                }
                                 return;
                             }
-                            player.teleport(finalDest);
-                            player.sendMessage(
-                                    "RTP: "
-                                            + finalDest.getBlockX()
-                                            + ", "
-                                            + finalDest.getBlockY()
-                                            + ", "
-                                            + finalDest.getBlockZ());
+                            if (player.teleport(finalDest)) {
+                                player.sendMessage(
+                                        "RTP: "
+                                                + finalDest.getBlockX()
+                                                + ", "
+                                                + finalDest.getBlockY()
+                                                + ", "
+                                                + finalDest.getBlockZ());
+                            } else {
+                                plugin.economy()
+                                        .refundAsync(
+                                                player.getUniqueId(),
+                                                plugin.treasuryUuid(),
+                                                cost,
+                                                "rtp",
+                                                idem);
+                                plugin.rtpCooldownUntil().remove(player.getUniqueId());
+                                player.sendMessage("RTP テレポートがキャンセルされたため返金しました");
+                            }
                         });
     }
 }

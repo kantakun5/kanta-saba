@@ -21,19 +21,35 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 /** Skill items go to inventory first, then to the FuguCore mailbox when full/offline. */
 public final class MailboxRewards {
-    private final JavaPlugin plugin;
     private final Logger logger;
     private final CombatConfig config;
+    private final PendingSkillBox pendingBox;
 
     public MailboxRewards(JavaPlugin plugin, CombatConfig config) {
-        this.plugin = plugin;
-        this.logger = plugin.getLogger();
-        this.config = config;
+        this(
+                plugin.getLogger(),
+                config,
+                new PendingSkillBox(plugin.getDataFolder(), plugin.getLogger()));
     }
 
-    public void grantSkillItem(UUID playerId, ItemStack stack, String idempotencyKey) {
+    /** Test seam: lets a test drive {@link #fallback} without a running Bukkit server. */
+    MailboxRewards(Logger logger, CombatConfig config, PendingSkillBox pendingBox) {
+        this.logger = logger;
+        this.config = config;
+        this.pendingBox = pendingBox;
+    }
+
+    public int deliverPending(Player player) {
+        return pendingBox.deliver(player);
+    }
+
+    /**
+     * Grants a skill item to inventory, Core mailbox, or durable {@link PendingSkillBox} fallback.
+     * Returns {@code true} only when the item is delivered or durably persisted (BUG-032).
+     */
+    public boolean grantSkillItem(UUID playerId, ItemStack stack, String idempotencyKey) {
         if (playerId == null || stack == null || stack.getType().isAir()) {
-            return;
+            return false;
         }
         ItemStack one = stack.clone();
         one.setAmount(1);
@@ -47,22 +63,20 @@ public final class MailboxRewards {
                         ? one.getType().name()
                         : one.getItemMeta().getDisplayName();
                 online.sendMessage("§dスキルアイテムを入手: " + name);
-                return;
+                return true;
             }
             ItemStack overflow = leftover.values().iterator().next();
-            mail(playerId, overflow, idempotencyKey, online);
-            return;
+            return mail(playerId, overflow, idempotencyKey, online);
         }
-        mail(playerId, one, idempotencyKey, null);
+        return mail(playerId, one, idempotencyKey, null);
     }
 
-    private void mail(UUID playerId, ItemStack stack, String idempotencyKey, Player onlineHint) {
+    private boolean mail(UUID playerId, ItemStack stack, String idempotencyKey, Player onlineHint) {
         OperationService operations = service(OperationService.class);
         ControlContext context = activeContext();
         if (operations == null || context == null) {
             logger.warning("combat mailbox skipped (Core inactive) player=" + playerId);
-            fallback(playerId, stack, onlineHint);
-            return;
+            return fallback(playerId, stack, idempotencyKey, onlineHint);
         }
         String payload;
         try {
@@ -73,8 +87,7 @@ public final class MailboxRewards {
                             + "\"}";
         } catch (RuntimeException ex) {
             logger.warning("combat item serialize failed player=" + playerId + ": " + ex.getMessage());
-            fallback(playerId, stack, onlineHint);
-            return;
+            return fallback(playerId, stack, idempotencyKey, onlineHint);
         }
         RewardDefinition definition =
                 new RewardDefinition(
@@ -92,23 +105,32 @@ public final class MailboxRewards {
                             + playerId
                             + " code="
                             + result.errorCode());
-            fallback(playerId, stack, onlineHint);
-            return;
+            return fallback(playerId, stack, idempotencyKey, onlineHint);
         }
         Player player = onlineHint == null ? Bukkit.getPlayer(playerId) : onlineHint;
         if (player != null && player.isOnline()) {
             player.sendMessage("§dインベントリが満杯のため郵便に送りました: /fugu claim");
         }
+        return true;
     }
 
-    private void fallback(UUID playerId, ItemStack stack, Player onlineHint) {
+    boolean fallback(UUID playerId, ItemStack stack, String idempotencyKey, Player onlineHint) {
+        boolean saved = pendingBox.enqueueOnce(idempotencyKey, playerId, stack);
         Player player = onlineHint == null ? Bukkit.getPlayer(playerId) : onlineHint;
-        if (player != null && player.isOnline()) {
-            player.getWorld().dropItemNaturally(player.getLocation(), stack.clone());
-            player.sendMessage("§e郵便が使えないため足元にドロップしました");
-        } else {
-            logger.warning("combat reward lost (offline and Core inactive) player=" + playerId);
+        if (saved) {
+            if (player != null && player.isOnline()) {
+                player.sendMessage("§e郵便が使えないため報酬箱へ一時保管しました（再ログイン時に自動受取）");
+            }
+            return true;
         }
+        // BUG-032 / P-016: never drop the reward at the player's feet and report success. The
+        // caller must not confirm the pity counter or the reward when nothing was persisted.
+        logger.warning(
+                "combat reward could not be stored (pending box save failed) player=" + playerId);
+        if (player != null && player.isOnline()) {
+            player.sendMessage("§c報酬の保存に失敗しました。ピティ/報酬は確定せず、次回の撃破で再抽選します");
+        }
+        return false;
     }
 
     private ControlContext activeContext() {

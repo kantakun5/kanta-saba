@@ -1,7 +1,9 @@
 package dev.fugu.villager;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import org.bukkit.Material;
 import org.bukkit.entity.AbstractVillager;
 import org.bukkit.entity.Player;
@@ -210,47 +212,100 @@ public final class VillagerBarter {
         return sb.toString();
     }
 
-    public static boolean hasItems(org.bukkit.inventory.PlayerInventory inv, List<ItemStack> give) {
+    static Map<Material, Integer> aggregateNeeds(List<ItemStack> give) {
+        Map<Material, Integer> totals = new EnumMap<>(Material.class);
+        if (give == null) {
+            return totals;
+        }
         for (ItemStack need : give) {
-            if (countSimilar(inv, need) < need.getAmount()) {
+            if (need == null || need.getType() == null || need.getType().isAir() || need.getAmount() <= 0) {
+                continue;
+            }
+            totals.merge(
+                    need.getType(),
+                    need.getAmount(),
+                    (a, b) -> (int) Math.min(Integer.MAX_VALUE, (long) a + (long) b));
+        }
+        return totals;
+    }
+
+    public static boolean hasItems(org.bukkit.inventory.PlayerInventory inv, List<ItemStack> give) {
+        if (inv == null) {
+            return false;
+        }
+        for (Map.Entry<Material, Integer> entry : aggregateNeeds(give).entrySet()) {
+            if (countSimilar(inv, entry.getKey()) < entry.getValue()) {
                 return false;
             }
         }
         return true;
     }
 
-    public static void removeItems(org.bukkit.inventory.PlayerInventory inv, List<ItemStack> give) {
-        for (ItemStack need : give) {
-            removeSimilar(inv, need.getType(), need.getAmount());
-        }
+    /**
+     * Atomically verifies and removes all aggregated material requirements from storage contents.
+     * Leaves the inventory untouched and returns {@code false} if any material is short.
+     */
+    public static boolean tryRemoveItems(
+            org.bukkit.inventory.PlayerInventory inv, List<ItemStack> give) {
+        return tryRemoveAndCapture(inv, give).isPresent();
     }
 
-    private static int countSimilar(org.bukkit.inventory.PlayerInventory inv, ItemStack need) {
+    /**
+     * Atomically verifies and removes all aggregated material requirements from storage contents,
+     * returning exact clones of the removed stacks for lossless rollback.
+     */
+    public static java.util.Optional<List<ItemStack>> tryRemoveAndCapture(
+            org.bukkit.inventory.PlayerInventory inv, List<ItemStack> give) {
+        if (inv == null) {
+            return java.util.Optional.empty();
+        }
+        Map<Material, Integer> totals = aggregateNeeds(give);
+        if (totals.isEmpty()) {
+            return java.util.Optional.of(List.of());
+        }
+        ItemStack[] original = inv.getStorageContents();
+        ItemStack[] working = new ItemStack[original.length];
+        for (int i = 0; i < original.length; i++) {
+            working[i] = original[i] == null ? null : original[i].clone();
+        }
+        List<ItemStack> removed = new ArrayList<>();
+        for (Map.Entry<Material, Integer> entry : totals.entrySet()) {
+            Material type = entry.getKey();
+            int left = entry.getValue();
+            for (int i = 0; i < working.length && left > 0; i++) {
+                ItemStack slot = working[i];
+                if (slot == null || slot.getType() != type || slot.getAmount() <= 0) {
+                    continue;
+                }
+                int take = Math.min(left, slot.getAmount());
+                ItemStack piece = slot.clone();
+                piece.setAmount(take);
+                removed.add(piece);
+                slot.setAmount(slot.getAmount() - take);
+                if (slot.getAmount() <= 0) {
+                    working[i] = null;
+                }
+                left -= take;
+            }
+            if (left > 0) {
+                return java.util.Optional.empty();
+            }
+        }
+        inv.setStorageContents(working);
+        return java.util.Optional.of(List.copyOf(removed));
+    }
+
+    public static void removeItems(org.bukkit.inventory.PlayerInventory inv, List<ItemStack> give) {
+        tryRemoveItems(inv, give);
+    }
+
+    private static int countSimilar(org.bukkit.inventory.PlayerInventory inv, Material type) {
         int n = 0;
         for (ItemStack slot : inv.getStorageContents()) {
-            if (slot != null && slot.getType() == need.getType()) {
-                n += slot.getAmount();
+            if (slot != null && slot.getType() == type && slot.getAmount() > 0) {
+                n = (int) Math.min(Integer.MAX_VALUE, (long) n + (long) slot.getAmount());
             }
         }
         return n;
-    }
-
-    private static void removeSimilar(
-            org.bukkit.inventory.PlayerInventory inv, Material type, int amount) {
-        int left = amount;
-        ItemStack[] contents = inv.getStorageContents();
-        for (int i = 0; i < contents.length && left > 0; i++) {
-            ItemStack slot = contents[i];
-            if (slot == null || slot.getType() != type) {
-                continue;
-            }
-            int take = Math.min(left, slot.getAmount());
-            slot.setAmount(slot.getAmount() - take);
-            if (slot.getAmount() <= 0) {
-                contents[i] = null;
-            }
-            left -= take;
-        }
-        inv.setStorageContents(contents);
     }
 }

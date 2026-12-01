@@ -108,8 +108,19 @@ public final class FuguRpgPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new HuntListener(hunt), this);
         getServer().getPluginManager().registerEvents(new HuntGuardListener(hunt), this);
         hunt.ensureTicker();
-        getServer().getScheduler().runTask(this, hunt::ensureStage);
-        getServer().getPluginManager().registerEvents(new JobSkillVeinListener(jobSkillModes, encounter), this);
+        getServer()
+                .getScheduler()
+                .runTask(
+                        this,
+                        () -> {
+                            hunt.purgeOrphanedHuntEntitiesInWorlds();
+                            hunt.ensureStage();
+                        });
+        // BUG-089: Periodically flush catch-up & lifetime XP stores atomically so crashes cannot roll back progress.
+        getServer().getScheduler().runTaskTimer(this, catchUp::flushIfDirty, 200L, 200L);
+        getServer()
+                .getPluginManager()
+                .registerEvents(new JobSkillVeinListener(this, jobSkillModes, encounter), this);
         getServer().getPluginManager().registerEvents(new JobSkillPlaceListener(jobSkillModes, encounter), this);
         getServer().getPluginManager().registerEvents(hits, this);
         getServer().getPluginManager().registerEvents(weakPoints, this);

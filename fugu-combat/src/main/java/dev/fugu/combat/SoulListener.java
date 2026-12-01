@@ -20,6 +20,8 @@ public final class SoulListener implements Listener {
     private final PassiveService passives;
     private final CooldownService cooldowns;
     private final CombatDamageListener damage;
+    private final SkillService skills;
+    private final MailboxRewards mailbox;
 
     public SoulListener(
             CombatConfig config,
@@ -27,13 +29,17 @@ public final class SoulListener implements Listener {
             SoulService souls,
             PassiveService passives,
             CooldownService cooldowns,
-            CombatDamageListener damage) {
+            CombatDamageListener damage,
+            SkillService skills,
+            MailboxRewards mailbox) {
         this.config = config;
         this.store = store;
         this.souls = souls;
         this.passives = passives;
         this.cooldowns = cooldowns;
         this.damage = damage;
+        this.skills = skills;
+        this.mailbox = mailbox;
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -62,6 +68,9 @@ public final class SoulListener implements Listener {
         store.getOrCreate(player);
         passives.apply(player);
         souls.set(player, Math.min(souls.souls(player), souls.cap(player)));
+        if (mailbox != null) {
+            mailbox.deliverPending(player);
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -71,6 +80,9 @@ public final class SoulListener implements Listener {
         store.flush();
         cooldowns.clear(player.getUniqueId());
         damage.clear(player.getUniqueId());
+        if (skills != null) {
+            skills.clearPlayer(player.getUniqueId());
+        }
         passives.clear(player);
     }
 

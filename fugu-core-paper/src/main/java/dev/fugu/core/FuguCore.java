@@ -90,14 +90,7 @@ public final class FuguCore implements AutoCloseable {
         this.controlPlaneView = new ControlPlaneService() {
             @Override
             public AdoptResult adoptContract(AdoptRequest request) {
-                AdoptResult result = controlPlane.adoptContract(request);
-                if (result.errorCode().isOk()) {
-                    admissionGate.setControllerDesired(
-                            request.desireActive()
-                                    ? ControllerDesiredState.ACTIVE
-                                    : ControllerDesiredState.MAINTENANCE);
-                }
-                return result;
+                return controlPlane.adoptContract(request);
             }
 
             @Override

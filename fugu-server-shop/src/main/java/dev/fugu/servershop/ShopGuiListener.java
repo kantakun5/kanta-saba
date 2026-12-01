@@ -9,6 +9,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -20,6 +21,11 @@ public final class ShopGuiListener implements Listener {
     public ShopGuiListener(ShopGui gui, ShopPurchaseService purchases) {
         this.gui = gui;
         this.purchases = purchases;
+    }
+
+    @EventHandler
+    public void onJoin(PlayerJoinEvent event) {
+        purchases.deliverPendingReturns(event.getPlayer());
     }
 
     @EventHandler

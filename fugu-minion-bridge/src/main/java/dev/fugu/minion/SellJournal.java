@@ -29,6 +29,22 @@ public final class SellJournal {
 
     public record Sale(String targetId, int quantity, long amountMinor) {}
 
+    public record SlotTake(
+            UUID worldId,
+            int x,
+            int y,
+            int z,
+            int slotIndex,
+            String materialKey,
+            int beforeCount,
+            int takeCount) {}
+
+    public record Preparing(Pending pending, List<SlotTake> takes) {
+        public Preparing {
+            takes = takes == null ? List.of() : List.copyOf(takes);
+        }
+    }
+
     public record Pending(
             String operationId, UUID owner, String dayKey, long amountMinor, String currencyId, List<Sale> sales) {
         public Pending {
@@ -38,6 +54,79 @@ public final class SellJournal {
         public Pending(String operationId, UUID owner, String dayKey, long amountMinor, String currencyId) {
             this(operationId, owner, dayKey, amountMinor, currencyId, List.of());
         }
+    }
+
+    /**
+     * Write-ahead PREPARING record written BEFORE chest items are removed (BUG-047). Recovery can
+     * verify the recorded chest slots to distinguish pre-removal crashes from post-removal crashes.
+     */
+    public boolean writePreparing(Pending pending, List<SlotTake> takes) {
+        if (!valid(pending) || takes == null || takes.isEmpty()) {
+            return false;
+        }
+        Path file = file(pending.operationId());
+        if (file == null) {
+            return false;
+        }
+        Path tmp = file.resolveSibling(file.getFileName().toString() + ".tmp");
+        try {
+            Files.createDirectories(dir);
+            try (BufferedWriter writer = Files.newBufferedWriter(tmp)) {
+                writer.write("v1");
+                writer.newLine();
+                writer.write("PREPARING");
+                writer.newLine();
+                writer.write(pending.operationId());
+                writer.newLine();
+                writer.write(pending.owner().toString());
+                writer.newLine();
+                writer.write(pending.dayKey());
+                writer.newLine();
+                writer.write(Long.toString(pending.amountMinor()));
+                writer.newLine();
+                writer.write(pending.currencyId());
+                writer.newLine();
+                for (Sale sale : pending.sales()) {
+                    writer.write("sale " + sale.targetId() + " " + sale.quantity() + " " + sale.amountMinor());
+                    writer.newLine();
+                }
+                for (SlotTake take : takes) {
+                    writer.write(
+                            "take "
+                                    + take.worldId()
+                                    + " "
+                                    + take.x()
+                                    + " "
+                                    + take.y()
+                                    + " "
+                                    + take.z()
+                                    + " "
+                                    + take.slotIndex()
+                                    + " "
+                                    + take.materialKey()
+                                    + " "
+                                    + take.beforeCount()
+                                    + " "
+                                    + take.takeCount());
+                    writer.newLine();
+                }
+            }
+            move(tmp, file);
+            return true;
+        } catch (IOException ex) {
+            try {
+                Files.deleteIfExists(tmp);
+            } catch (IOException ignored) {
+                // nothing removed yet
+            }
+            logger.warning("minion sell journal preparing write failed op=" + pending.operationId());
+            return false;
+        }
+    }
+
+    /** Atomically promotes a PREPARING record to REMOVED once chest extraction completes. */
+    public boolean promoteToRemoved(Pending pending) {
+        return write(pending);
     }
 
     public boolean write(Pending pending) {
@@ -102,6 +191,37 @@ public final class SellJournal {
         return out;
     }
 
+    public List<Preparing> loadPreparing() {
+        ArrayList<Preparing> out = new ArrayList<>();
+        if (!Files.isDirectory(dir)) {
+            return out;
+        }
+        try (DirectoryStream<Path> stream = Files.newDirectoryStream(dir, "*.txt")) {
+            for (Path file : stream) {
+                Preparing prep = readPreparing(file);
+                if (prep != null) {
+                    out.add(prep);
+                }
+            }
+        } catch (IOException ex) {
+            logger.warning("minion sell journal preparing unreadable");
+        }
+        return out;
+    }
+
+    public void quarantine(String operationId) {
+        Path file = file(operationId);
+        if (file == null || !Files.exists(file)) {
+            return;
+        }
+        Path target = file.resolveSibling(operationId + ".unresolved");
+        try {
+            move(file, target);
+        } catch (IOException ex) {
+            logger.warning("minion sell journal quarantine failed op=" + operationId);
+        }
+    }
+
     public void delete(String operationId) {
         Path file = file(operationId);
         if (file == null) {
@@ -114,10 +234,89 @@ public final class SellJournal {
         }
     }
 
+    private Preparing readPreparing(Path file) {
+        try {
+            List<String> lines = Files.readAllLines(file);
+            if (lines.size() < 7 || !"v1".equals(lines.get(0).trim())) {
+                return null;
+            }
+            if (!"PREPARING".equals(lines.get(1).trim())) {
+                return null;
+            }
+            String op = lines.get(2).trim();
+            UUID owner = UUID.fromString(lines.get(3).trim());
+            String day = lines.get(4).trim();
+            long amount = Long.parseLong(lines.get(5).trim());
+            String currency = lines.get(6).trim();
+            ArrayList<Sale> sales = new ArrayList<>();
+            ArrayList<SlotTake> takes = new ArrayList<>();
+            for (int i = 7; i < lines.size(); i++) {
+                String line = lines.get(i).trim();
+                if (line.startsWith("sale ")) {
+                    Sale sale = sale(line);
+                    if (sale == null) {
+                        return null;
+                    }
+                    sales.add(sale);
+                } else if (line.startsWith("take ")) {
+                    SlotTake take = slotTake(line);
+                    if (take == null) {
+                        return null;
+                    }
+                    takes.add(take);
+                } else {
+                    return null;
+                }
+            }
+            Pending pending = new Pending(op, owner, day, amount, currency, sales);
+            if (!valid(pending) || takes.isEmpty() || !file.getFileName().toString().equals(op + ".txt")) {
+                return null;
+            }
+            return new Preparing(pending, takes);
+        } catch (IOException | RuntimeException ex) {
+            logger.warning("minion sell journal preparing skipped " + file.getFileName());
+            return null;
+        }
+    }
+
+    private static SlotTake slotTake(String line) {
+        if (line == null) {
+            return null;
+        }
+        String[] parts = line.trim().split(" ");
+        if (parts.length != 9 || !"take".equals(parts[0]) || parts[6].isBlank()) {
+            return null;
+        }
+        try {
+            UUID worldId = UUID.fromString(parts[1]);
+            int x = Integer.parseInt(parts[2]);
+            int y = Integer.parseInt(parts[3]);
+            int z = Integer.parseInt(parts[4]);
+            int slot = Integer.parseInt(parts[5]);
+            String mat = parts[6];
+            int before = Integer.parseInt(parts[7]);
+            int take = Integer.parseInt(parts[8]);
+            if (slot < 0 || before < 1 || take < 1 || take > before) {
+                return null;
+            }
+            return new SlotTake(worldId, x, y, z, slot, mat, before, take);
+        } catch (RuntimeException ex) {
+            return null;
+        }
+    }
+
     private Pending read(Path file) {
         try {
             List<String> lines = Files.readAllLines(file);
-            if (lines.size() < 7 || !"v1".equals(lines.get(0).trim()) || !"REMOVED".equals(lines.get(1).trim())) {
+            if (lines.size() < 7 || !"v1".equals(lines.get(0).trim())) {
+                logger.warning("minion sell journal skipped " + file.getFileName());
+                return null;
+            }
+            String state = lines.get(1).trim();
+            if ("PREPARING".equals(state)) {
+                return null;
+            }
+            if (!"REMOVED".equals(state)) {
                 logger.warning("minion sell journal skipped " + file.getFileName());
                 return null;
             }

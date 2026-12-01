@@ -141,16 +141,24 @@ public final class ProposalSchemaValidator {
         if (!risk.equals("low") && !risk.equals("medium") && !risk.equals("high")) {
             return Result.fail("PROP_RISK", String.valueOf(p.risk()));
         }
-        if (!Double.isFinite(p.current()) || !Double.isFinite(p.proposed()) || p.current() <= 0) {
+        final double maxSafePrice = 1_000_000_000_000.0d;
+        if (!Double.isFinite(p.current())
+                || !Double.isFinite(p.proposed())
+                || p.current() <= 0
+                || p.current() > maxSafePrice) {
             return Result.fail("PROP_NUM", p.targetId());
         }
-        if (p.proposed() <= 0) {
-            return Result.fail("PROP_NUM", p.targetId() + " proposed<=0");
+        if (p.proposed() <= 0 || p.proposed() > maxSafePrice) {
+            return Result.fail("PROP_NUM", p.targetId() + " proposed out of range");
+        }
+        double ratio = p.proposed() / p.current();
+        if (!Double.isFinite(ratio) || ratio <= 0.0 || ratio > maxSafePrice) {
+            return Result.fail("PROP_NUM", p.targetId() + " ratio overflow");
         }
         double maxDelta = effectiveMaxPriceDeltaRatio();
         if (Double.isFinite(maxDelta)) {
             double delta = Math.abs(p.proposed() - p.current()) / p.current();
-            if (delta > maxDelta + 1e-9) {
+            if (!Double.isFinite(delta) || delta > maxDelta + 1e-9) {
                 return Result.fail(
                         "GUARDRAIL", p.targetId() + " delta=" + delta + " > " + maxDelta);
             }

@@ -31,6 +31,7 @@ final class TradeService {
     private final Map<UUID, TradeSession> byId = new ConcurrentHashMap<>();
     private final Map<UUID, Long> lastClickMs = new ConcurrentHashMap<>();
     private final Map<UUID, Long> waitingChatUntil = new ConcurrentHashMap<>();
+    private final java.util.Set<UUID> activeSettling = ConcurrentHashMap.newKeySet();
     private TradeGui gui;
 
     TradeService(JavaPlugin plugin, TradeEconomy economy, TradePersistence persistence, TradePendingStore pending) {
@@ -78,11 +79,18 @@ final class TradeService {
     void recoverOnEnable() {
         Optional<ControlContext> ctx = economy.activeContext();
         for (TradeSession session : persistence.loadAll()) {
-            if (session.phase() == TradeSession.Phase.CAPTURED) {
-                byId.put(session.id(), session);
-                byPlayer.put(session.leftId(), session);
-                byPlayer.put(session.rightId(), session);
+            TradeLogic.RestartAction action =
+                    TradeLogic.decideRestart(session.phase(), session.commitStarted());
+            if (action == TradeLogic.RestartAction.DELIVER_CAPTURED) {
+                register(session);
                 tryGiveCaptured(session);
+                continue;
+            }
+            if (action == TradeLogic.RestartAction.RESUME_SETTLE) {
+                plugin.getLogger()
+                        .info("Resuming committed trade settlement " + session.id());
+                register(session);
+                resumeCommittedSettle(session);
                 continue;
             }
             plugin.getLogger()
@@ -94,8 +102,9 @@ final class TradeService {
                         economy.releaseOpenTradeHolds(session.leftId(), session.id(), c);
                         economy.releaseOpenTradeHolds(session.rightId(), session.id(), c);
                     });
-            returnOffersToOwners(session, "再起動のため取引をキャンセルしました");
-            persistence.remove(session.id());
+            if (returnOffersToOwners(session, "再起動のため取引をキャンセルしました")) {
+                persistence.remove(session.id());
+            }
         }
         for (Player player : Bukkit.getOnlinePlayers()) {
             deliverPending(player);
@@ -182,9 +191,10 @@ final class TradeService {
                             economy.releaseQuiet(session.id(), "cancel-rel-left", session.leftHoldOp(), ctx);
                             economy.releaseQuiet(session.id(), "cancel-rel-right", session.rightHoldOp(), ctx);
                         });
-        returnOffersToOwners(session, reason);
-        unregister(session);
-        persistence.remove(session.id());
+        if (returnOffersToOwners(session, reason)) {
+            unregister(session);
+            persistence.remove(session.id());
+        }
     }
 
     void onQuit(Player player) {
@@ -374,6 +384,12 @@ final class TradeService {
 
     void refreshOpenCountdowns() {
         for (TradeSession session : byId.values()) {
+            if (session.phase() == TradeSession.Phase.SETTLING
+                    && session.commitStarted()
+                    && !activeSettling.contains(session.id())) {
+                resumeCommittedSettle(session);
+                continue;
+            }
             if (!session.offering()) {
                 continue;
             }
@@ -431,10 +447,10 @@ final class TradeService {
             }
         }
         UUID sid = session.id();
-        CompletableFuture<Chain> fut = CompletableFuture.completedFuture(Chain.ok());
+        CompletableFuture<Chain> holdFut = CompletableFuture.completedFuture(Chain.ok());
         if (plan.leftNet() > 0) {
-            fut =
-                    fut.thenCompose(
+            holdFut =
+                    holdFut.thenCompose(
                             chain ->
                                     failFast(
                                             chain,
@@ -450,11 +466,12 @@ final class TradeService {
                                                 c.leftHold = res.operationId().orElse(null);
                                                 session.setLeftHoldOp(
                                                         c.leftHold == null ? null : c.leftHold.value());
+                                                persistence.save(session);
                                             }));
         }
         if (plan.rightNet() > 0) {
-            fut =
-                    fut.thenCompose(
+            holdFut =
+                    holdFut.thenCompose(
                             chain ->
                                     failFast(
                                             chain,
@@ -470,53 +487,10 @@ final class TradeService {
                                                 c.rightHold = res.operationId().orElse(null);
                                                 session.setRightHoldOp(
                                                         c.rightHold == null ? null : c.rightHold.value());
+                                                persistence.save(session);
                                             }));
         }
-        if (plan.leftTax() > 0) {
-            fut =
-                    fut.thenCompose(
-                            chain ->
-                                    routeTax(
-                                            chain, session, "left", session.leftId(), plan.leftTax(), ctx));
-        }
-        if (plan.rightTax() > 0) {
-            fut =
-                    fut.thenCompose(
-                            chain ->
-                                    routeTax(
-                                            chain, session, "right", session.rightId(), plan.rightTax(), ctx));
-        }
-        if (plan.leftNet() > 0) {
-            fut =
-                    fut.thenCompose(
-                            chain -> {
-                                if (!chain.ok || chain.leftHold == null) {
-                                    return CompletableFuture.completedFuture(
-                                            chain.ok ? Chain.fail("仮押さえIDがありません") : chain);
-                                }
-                                return failFast(
-                                        chain,
-                                        economy.capture(sid, "cap-left", chain.leftHold, ctx),
-                                        "cap-left",
-                                        (c, res) -> {});
-                            });
-        }
-        if (plan.rightNet() > 0) {
-            fut =
-                    fut.thenCompose(
-                            chain -> {
-                                if (!chain.ok || chain.rightHold == null) {
-                                    return CompletableFuture.completedFuture(
-                                            chain.ok ? Chain.fail("仮押さえIDがありません") : chain);
-                                }
-                                return failFast(
-                                        chain,
-                                        economy.capture(sid, "cap-right", chain.rightHold, ctx),
-                                        "cap-right",
-                                        (c, res) -> {});
-                            });
-        }
-        fut.whenComplete(
+        holdFut.whenComplete(
                 (chain, err) ->
                         plugin.getServer()
                                 .getScheduler()
@@ -529,6 +503,181 @@ final class TradeService {
                                                                 ? String.valueOf(err.getMessage())
                                                                 : chain == null ? "精算失敗" : chain.message;
                                                 abortSettle(session, msg);
+                                                return;
+                                            }
+                                            // Persist commit boundary BEFORE any irreversible tax/capture step (BUG-006).
+                                            session.markCommitStarted();
+                                            if (!persistence.save(session)) {
+                                                abortSettle(session, "セッション保存に失敗しました");
+                                                return;
+                                            }
+                                            resumeCommittedSettle(session);
+                                        }));
+    }
+
+    private void resumeCommittedSettle(TradeSession session) {
+        if (session.phase() != TradeSession.Phase.SETTLING || !session.commitStarted()) {
+            return;
+        }
+        if (!activeSettling.add(session.id())) {
+            return;
+        }
+        Optional<ControlContext> ctxOpt = economy.activeContext();
+        if (ctxOpt.isEmpty() || economy.currency().isEmpty()) {
+            activeSettling.remove(session.id());
+            return;
+        }
+        ControlContext ctx = ctxOpt.get();
+        TradeLogic.SettlePlan plan =
+                TradeLogic.SettlePlan.of(session.leftCoinsMinor(), session.rightCoinsMinor(), taxPercent);
+        UUID sid = session.id();
+        Chain start = Chain.ok();
+        if (session.leftHoldOp() != null && !session.leftHoldOp().isBlank()) {
+            start.leftHold = new OperationId(session.leftHoldOp());
+        }
+        if (session.rightHoldOp() != null && !session.rightHoldOp().isBlank()) {
+            start.rightHold = new OperationId(session.rightHoldOp());
+        }
+        CompletableFuture<Chain> fut = CompletableFuture.completedFuture(start);
+        if (plan.leftTax() > 0 && !session.leftTaxDone()) {
+            fut =
+                    fut.thenCompose(
+                            chain ->
+                                    routeTax(
+                                            chain, session, "left", session.leftId(), plan.leftTax(), ctx)
+                                            .thenApply(
+                                                    next -> {
+                                                        if (next.ok) {
+                                                            session.setLeftTaxDone(true);
+                                                            persistence.save(session);
+                                                        }
+                                                        return next;
+                                                    }));
+        }
+        if (plan.rightTax() > 0 && !session.rightTaxDone()) {
+            fut =
+                    fut.thenCompose(
+                            chain ->
+                                    routeTax(
+                                            chain, session, "right", session.rightId(), plan.rightTax(), ctx)
+                                            .thenApply(
+                                                    next -> {
+                                                        if (next.ok) {
+                                                            session.setRightTaxDone(true);
+                                                            persistence.save(session);
+                                                        }
+                                                        return next;
+                                                    }));
+        }
+        if (plan.leftNet() > 0 && !session.leftCaptured()) {
+            fut =
+                    fut.thenCompose(
+                            chain -> {
+                                if (!chain.ok) {
+                                    return CompletableFuture.completedFuture(chain);
+                                }
+                                CompletableFuture<Chain> ensured =
+                                        chain.leftHold != null
+                                                ? CompletableFuture.completedFuture(chain)
+                                                : failFast(
+                                                        chain,
+                                                        economy.hold(
+                                                                sid,
+                                                                "hold-left",
+                                                                session.leftId(),
+                                                                session.rightId(),
+                                                                plan.leftNet(),
+                                                                ctx),
+                                                        "hold-left",
+                                                        (c, res) -> {
+                                                            c.leftHold = res.operationId().orElse(null);
+                                                            session.setLeftHoldOp(
+                                                                    c.leftHold == null
+                                                                            ? null
+                                                                            : c.leftHold.value());
+                                                            persistence.save(session);
+                                                        });
+                                return ensured.thenCompose(
+                                        c2 -> {
+                                            if (!c2.ok || c2.leftHold == null) {
+                                                return CompletableFuture.completedFuture(
+                                                        c2.ok ? Chain.fail("仮押さえIDがありません") : c2);
+                                            }
+                                            return failFast(
+                                                    c2,
+                                                    economy.capture(sid, "cap-left", c2.leftHold, ctx),
+                                                    "cap-left",
+                                                    (c3, res) -> {
+                                                        session.setLeftCaptured(true);
+                                                        persistence.save(session);
+                                                    });
+                                        });
+                            });
+        }
+        if (plan.rightNet() > 0 && !session.rightCaptured()) {
+            fut =
+                    fut.thenCompose(
+                            chain -> {
+                                if (!chain.ok) {
+                                    return CompletableFuture.completedFuture(chain);
+                                }
+                                CompletableFuture<Chain> ensured =
+                                        chain.rightHold != null
+                                                ? CompletableFuture.completedFuture(chain)
+                                                : failFast(
+                                                        chain,
+                                                        economy.hold(
+                                                                sid,
+                                                                "hold-right",
+                                                                session.rightId(),
+                                                                session.leftId(),
+                                                                plan.rightNet(),
+                                                                ctx),
+                                                        "hold-right",
+                                                        (c, res) -> {
+                                                            c.rightHold = res.operationId().orElse(null);
+                                                            session.setRightHoldOp(
+                                                                    c.rightHold == null
+                                                                            ? null
+                                                                            : c.rightHold.value());
+                                                            persistence.save(session);
+                                                        });
+                                return ensured.thenCompose(
+                                        c2 -> {
+                                            if (!c2.ok || c2.rightHold == null) {
+                                                return CompletableFuture.completedFuture(
+                                                        c2.ok ? Chain.fail("仮押さえIDがありません") : c2);
+                                            }
+                                            return failFast(
+                                                    c2,
+                                                    economy.capture(sid, "cap-right", c2.rightHold, ctx),
+                                                    "cap-right",
+                                                    (c3, res) -> {
+                                                        session.setRightCaptured(true);
+                                                        persistence.save(session);
+                                                    });
+                                        });
+                            });
+        }
+        fut.whenComplete(
+                (chain, err) ->
+                        plugin.getServer()
+                                .getScheduler()
+                                .runTask(
+                                        plugin,
+                                        () -> {
+                                            activeSettling.remove(session.id());
+                                            if (err != null || chain == null || !chain.ok) {
+                                                String msg =
+                                                        err != null
+                                                                ? String.valueOf(err.getMessage())
+                                                                : chain == null ? "精算再試行待ち" : chain.message;
+                                                plugin.getLogger()
+                                                        .warning(
+                                                                "trade committed settle retry scheduled session="
+                                                                        + session.id()
+                                                                        + " reason="
+                                                                        + msg);
                                                 return;
                                             }
                                             finishCaptured(session, plan);
@@ -550,6 +699,7 @@ final class TradeService {
                     @Override
                     public void markPending() {
                         session.setTaxFallback(side, true);
+                        persistence.save(session);
                     }
                 };
         return economy
@@ -611,22 +761,21 @@ final class TradeService {
         if (items.isEmpty()) {
             return;
         }
+        String side = session.isLeft(playerId) ? "left" : "right";
+        String deliveryToken = "trade-" + session.id() + "-" + side;
+        // Write-ahead idempotent enqueue BEFORE clearing session or calling addItem (BUG-014).
+        if (!pending.enqueueOnce(deliveryToken, playerId, items)) {
+            return;
+        }
+        session.replaceDeliver(playerId, List.of());
+        persistence.save(session);
         Player player = Bukkit.getPlayer(playerId);
-        List<ItemStack> remain = new ArrayList<>();
-        if (player == null || !player.isOnline()) {
-            remain.addAll(items);
-        } else {
-            for (ItemStack stack : items) {
-                var leftover = player.getInventory().addItem(stack);
-                if (!leftover.isEmpty()) {
-                    remain.addAll(leftover.values());
-                }
-            }
-            if (!remain.isEmpty()) {
+        if (player != null && player.isOnline()) {
+            pending.deliver(player);
+            if (pending.size(playerId) > 0) {
                 player.sendMessage("入りきらなかったアイテムはインベントリを空けて再ログインで受け取れます");
             }
         }
-        session.replaceDeliver(playerId, remain);
     }
 
     private void abortSettle(TradeSession session, String reason) {
@@ -643,14 +792,25 @@ final class TradeService {
         refresh(session);
     }
 
-    private void returnOffersToOwners(TradeSession session, String reason) {
-        giveBack(session.leftId(), session.takeAll(session.leftId()));
-        giveBack(session.rightId(), session.takeAll(session.rightId()));
+    private boolean returnOffersToOwners(TradeSession session, String reason) {
+        List<ItemStack> unpersistedLeft = giveBack(session.leftId(), session.takeAll(session.leftId()));
+        List<ItemStack> unpersistedRight = giveBack(session.rightId(), session.takeAll(session.rightId()));
         closeGuis(session);
         messageBoth(session, reason);
+        if (unpersistedLeft.isEmpty() && unpersistedRight.isEmpty()) {
+            return true;
+        }
+        if (!unpersistedLeft.isEmpty()) {
+            session.restoreItems(session.leftId(), unpersistedLeft.toArray(ItemStack[]::new));
+        }
+        if (!unpersistedRight.isEmpty()) {
+            session.restoreItems(session.rightId(), unpersistedRight.toArray(ItemStack[]::new));
+        }
+        persistence.save(session);
+        return false;
     }
 
-    private void giveBack(UUID playerId, List<ItemStack> items) {
+    private List<ItemStack> giveBack(UUID playerId, List<ItemStack> items) {
         Player player = Bukkit.getPlayer(playerId);
         List<ItemStack> leftover = new ArrayList<>();
         if (player != null && player.isOnline()) {
@@ -661,13 +821,21 @@ final class TradeService {
         } else {
             leftover.addAll(items);
         }
-        pending.enqueueAll(playerId, leftover);
+        boolean stored = pending.enqueueAll(playerId, leftover);
+        if (!stored) {
+            plugin.getLogger().severe("trade giveBack enqueueAll failed player=" + playerId);
+            if (player != null && player.isOnline()) {
+                player.sendMessage("一部アイテムの保管に失敗しました。管理者に連絡してください");
+            }
+            return leftover;
+        }
         if (player != null && player.isOnline() && pending.size(playerId) > 0) {
             player.sendMessage("入りきらなかった分はログイン時に再試行します");
         }
         if (player != null && player.isOnline()) {
             deliverPending(player);
         }
+        return List.of();
     }
 
     void deliverPending(Player player) {

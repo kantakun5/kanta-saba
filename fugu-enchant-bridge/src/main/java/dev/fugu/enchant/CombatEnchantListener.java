@@ -159,8 +159,8 @@ public final class CombatEnchantListener implements Listener {
         if (splash <= 0.05) {
             return;
         }
-        double radius = config.sweepingRadius(soft, softCap);
-        double angle = config.sweepingAngleDegrees(soft, softCap);
+        double radius = Math.min(EnchantBridgeConfig.HARD_MAX_SWEEP_RADIUS, config.sweepingRadius(soft, softCap));
+        double angle = Math.min(360.0, config.sweepingAngleDegrees(soft, softCap));
         if (radius <= 0.05 || angle <= 0.05) {
             return;
         }
@@ -174,7 +174,11 @@ public final class CombatEnchantListener implements Listener {
         Collection<Entity> nearby =
                 attacker.getWorld()
                         .getNearbyEntities(attacker.getLocation(), radius, radius, radius);
+        int hit = 0;
         for (Entity e : nearby) {
+            if (hit >= 64) {
+                break;
+            }
             if (!(e instanceof LivingEntity living)
                     || living.equals(primary)
                     || living.equals(attacker)) {
@@ -187,6 +191,7 @@ public final class CombatEnchantListener implements Listener {
                 continue;
             }
             living.damage(splash, attacker);
+            hit++;
         }
     }
 

@@ -104,8 +104,219 @@ public final class MigrationRunner {
         }
     }
 
-    private static String[] splitStatements(String sql) {
-        return sql.split(";");
+    /**
+     * Splits SQLite DDL/DML scripts on top-level semicolons while preserving string literals,
+     * quoted identifiers, line/block comments, and nested {@code BEGIN ... END} / {@code CASE ...
+     * END} blocks inside {@code CREATE TRIGGER} bodies (BUG-139).
+     */
+    public static List<String> splitStatements(String sql) {
+        java.util.ArrayList<String> out = new java.util.ArrayList<>();
+        if (sql == null || sql.isEmpty()) {
+            return out;
+        }
+        StringBuilder current = new StringBuilder();
+        boolean inSingle = false;
+        boolean inDouble = false;
+        boolean inBacktick = false;
+        boolean inBracket = false;
+        boolean inLineComment = false;
+        boolean inBlockComment = false;
+        StringBuilder word = new StringBuilder();
+        TriggerTracker trigger = new TriggerTracker();
+        int len = sql.length();
+        for (int i = 0; i < len; i++) {
+            char ch = sql.charAt(i);
+            char next = i + 1 < len ? sql.charAt(i + 1) : '\0';
+            if (inLineComment) {
+                current.append(ch);
+                if (ch == '\n') {
+                    inLineComment = false;
+                }
+                continue;
+            }
+            if (inBlockComment) {
+                current.append(ch);
+                if (ch == '*' && next == '/') {
+                    current.append(next);
+                    i++;
+                    inBlockComment = false;
+                }
+                continue;
+            }
+            if (inSingle) {
+                current.append(ch);
+                if (ch == '\'') {
+                    if (next == '\'') {
+                        current.append(next);
+                        i++;
+                    } else {
+                        inSingle = false;
+                    }
+                }
+                continue;
+            }
+            if (inDouble) {
+                current.append(ch);
+                if (ch == '"') {
+                    if (next == '"') {
+                        current.append(next);
+                        i++;
+                    } else {
+                        inDouble = false;
+                    }
+                }
+                continue;
+            }
+            if (inBacktick) {
+                current.append(ch);
+                if (ch == '`') {
+                    if (next == '`') {
+                        current.append(next);
+                        i++;
+                    } else {
+                        inBacktick = false;
+                    }
+                }
+                continue;
+            }
+            if (inBracket) {
+                current.append(ch);
+                if (ch == ']') {
+                    inBracket = false;
+                }
+                continue;
+            }
+            if (ch == '-' && next == '-') {
+                trigger.flushWord(word);
+                current.append(ch).append(next);
+                i++;
+                inLineComment = true;
+                continue;
+            }
+            if (ch == '/' && next == '*') {
+                trigger.flushWord(word);
+                current.append(ch).append(next);
+                i++;
+                inBlockComment = true;
+                continue;
+            }
+            if (ch == '\'') {
+                trigger.flushWord(word);
+                inSingle = true;
+                current.append(ch);
+                continue;
+            }
+            if (ch == '"') {
+                trigger.flushWord(word);
+                inDouble = true;
+                current.append(ch);
+                continue;
+            }
+            if (ch == '`') {
+                trigger.flushWord(word);
+                inBacktick = true;
+                current.append(ch);
+                continue;
+            }
+            if (ch == '[') {
+                trigger.flushWord(word);
+                inBracket = true;
+                current.append(ch);
+                continue;
+            }
+            if (Character.isLetterOrDigit(ch) || ch == '_') {
+                word.append(ch);
+            } else {
+                trigger.flushWord(word);
+            }
+            if (ch == ';' && !trigger.inTriggerBody()) {
+                String stmt = stripLeadingComments(current.toString()).trim();
+                if (!stmt.isEmpty()) {
+                    out.add(stmt);
+                }
+                current.setLength(0);
+                trigger.resetStatement();
+            } else {
+                current.append(ch);
+            }
+        }
+        trigger.flushWord(word);
+        String tail = stripLeadingComments(current.toString()).trim();
+        if (!tail.isEmpty()) {
+            out.add(tail);
+        }
+        return out;
+    }
+
+    private static final class TriggerTracker {
+        private boolean sawCreate;
+        private boolean sawTrigger;
+        private int depth;
+
+        void flushWord(StringBuilder word) {
+            if (word.length() == 0) {
+                return;
+            }
+            String token = word.toString().toUpperCase(java.util.Locale.ROOT);
+            word.setLength(0);
+            if (depth == 0) {
+                if ("CREATE".equals(token)) {
+                    sawCreate = true;
+                    sawTrigger = false;
+                } else if (sawCreate && !sawTrigger) {
+                    if ("TRIGGER".equals(token)) {
+                        sawTrigger = true;
+                    } else if (!"TEMP".equals(token) && !"TEMPORARY".equals(token)) {
+                        sawCreate = false;
+                    }
+                } else if (sawTrigger && "BEGIN".equals(token)) {
+                    depth = 1;
+                }
+                return;
+            }
+            if ("BEGIN".equals(token) || "CASE".equals(token)) {
+                depth++;
+            } else if ("END".equals(token)) {
+                depth--;
+            }
+        }
+
+        boolean inTriggerBody() {
+            return depth > 0;
+        }
+
+        void resetStatement() {
+            sawCreate = false;
+            sawTrigger = false;
+            depth = 0;
+        }
+    }
+
+    private static String stripLeadingComments(String s) {
+        int i = 0;
+        int len = s.length();
+        while (i < len) {
+            while (i < len && Character.isWhitespace(s.charAt(i))) {
+                i++;
+            }
+            if (i + 1 < len && s.charAt(i) == '-' && s.charAt(i + 1) == '-') {
+                i += 2;
+                while (i < len && s.charAt(i) != '\n') {
+                    i++;
+                }
+                continue;
+            }
+            if (i + 1 < len && s.charAt(i) == '/' && s.charAt(i + 1) == '*') {
+                i += 2;
+                while (i + 1 < len && !(s.charAt(i) == '*' && s.charAt(i + 1) == '/')) {
+                    i++;
+                }
+                i = Math.min(len, i + 2);
+                continue;
+            }
+            break;
+        }
+        return s.substring(i);
     }
 
     private record Migration(int version, String description, String resourcePath) {}

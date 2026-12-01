@@ -55,6 +55,8 @@ final class AuctionStore {
             lot.sinkDone = yaml.getBoolean("lot.sink-done");
             lot.captureDone = yaml.getBoolean("lot.capture-done");
             lot.itemDelivered = yaml.getBoolean("lot.item-delivered");
+            lot.releasedTaxHoldIds.addAll(yaml.getStringList("lot.released-tax-holds"));
+            lot.capturedNetHoldIds.addAll(yaml.getStringList("lot.captured-net-holds"));
             lot.sinkOperationId = yaml.getString("lot.sink-operation-id", "");
             lot.captureOperationId = yaml.getString("lot.capture-operation-id", "");
             lot.taxFallback = yaml.getBoolean("lot.tax-fallback");
@@ -108,6 +110,8 @@ final class AuctionStore {
         yaml.set("lot.sink-done", lot.sinkDone);
         yaml.set("lot.capture-done", lot.captureDone);
         yaml.set("lot.item-delivered", lot.itemDelivered);
+        yaml.set("lot.released-tax-holds", new ArrayList<>(lot.releasedTaxHoldIds));
+        yaml.set("lot.captured-net-holds", new ArrayList<>(lot.capturedNetHoldIds));
         yaml.set("lot.sink-operation-id", lot.sinkOperationId);
         yaml.set("lot.capture-operation-id", lot.captureOperationId);
         yaml.set("lot.tax-fallback", lot.taxFallback);
@@ -181,6 +185,8 @@ final class AuctionStore {
         hold.taxHoldId = blankToNull(section.getString("tax-hold-id"));
         hold.atMs = section.getLong("at-ms");
         hold.rehold = section.getBoolean("rehold");
+        hold.extraNetHoldIds.addAll(section.getStringList("extra-net-hold-ids"));
+        hold.extraTaxHoldIds.addAll(section.getStringList("extra-tax-hold-ids"));
         return hold;
     }
 
@@ -199,6 +205,8 @@ final class AuctionStore {
         yaml.set(path + ".tax-hold-id", hold.taxHoldId);
         yaml.set(path + ".at-ms", hold.atMs);
         yaml.set(path + ".rehold", hold.rehold);
+        yaml.set(path + ".extra-net-hold-ids", new ArrayList<>(hold.extraNetHoldIds));
+        yaml.set(path + ".extra-tax-hold-ids", new ArrayList<>(hold.extraTaxHoldIds));
     }
 
     private static String blankToNull(String raw) {

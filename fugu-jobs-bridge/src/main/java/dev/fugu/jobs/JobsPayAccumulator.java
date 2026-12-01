@@ -5,19 +5,22 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Coalesces per-action Jobs money and tracks how much was already posted to Core so the batched
  * {@code JobsPaymentEvent} can post only the remainder (FastPayment / missed instance events).
+ *
+ * <p>Reconciliation accounts for both already-credited and still-pending amounts atomically so
+ * {@code flush > reconcile} configurations can never double-pay (BUG-044), and failed Core posts
+ * can be rolled back if not persisted for retry (BUG-045).
  */
 public final class JobsPayAccumulator {
     public record Drain(UUID playerId, String name, long minor) {}
 
     private static final class Slot {
-        volatile String name;
-        final AtomicLong pending = new AtomicLong();
-        final AtomicLong credited = new AtomicLong();
+        String name;
+        long pending;
+        long credited;
     }
 
     private final ConcurrentHashMap<UUID, Slot> slots = new ConcurrentHashMap<>();
@@ -28,29 +31,58 @@ public final class JobsPayAccumulator {
             return;
         }
         Slot slot = slots.computeIfAbsent(playerId, id -> new Slot());
-        if (name != null) {
-            slot.name = name;
+        synchronized (slot) {
+            if (name != null) {
+                slot.name = name;
+            }
+            slot.pending = saturatingAdd(slot.pending, minor);
         }
-        slot.pending.addAndGet(minor);
     }
 
     public List<Drain> drainPending() {
         List<Drain> out = new ArrayList<>();
         slots.forEach(
                 (playerId, slot) -> {
-                    long minor = slot.pending.getAndSet(0L);
-                    if (minor > 0L) {
-                        slot.credited.addAndGet(minor);
-                        String name = slot.name != null ? slot.name : playerId.toString();
-                        out.add(new Drain(playerId, name, minor));
+                    long minor;
+                    String name;
+                    synchronized (slot) {
+                        minor = slot.pending;
+                        if (minor <= 0L) {
+                            return;
+                        }
+                        slot.pending = 0L;
+                        slot.credited = saturatingAdd(slot.credited, minor);
+                        name = slot.name != null ? slot.name : playerId.toString();
                     }
+                    out.add(new Drain(playerId, name, minor));
                 });
         return out;
     }
 
     /**
-     * Consumes already-posted Core credit against a Jobs batch. Returns the leftover batch amount
-     * that still needs a Core SOURCE post (0 if instance/fast path already covered it).
+     * Reverts optimistically credited amount when a drained payout failed and was not durably
+     * queued for retry (BUG-045).
+     */
+    public long markFailed(UUID playerId, long minor) {
+        Objects.requireNonNull(playerId, "playerId");
+        if (minor <= 0L) {
+            return 0L;
+        }
+        Slot slot = slots.get(playerId);
+        if (slot == null) {
+            return 0L;
+        }
+        synchronized (slot) {
+            long reverted = Math.min(slot.credited, minor);
+            slot.credited -= reverted;
+            return reverted;
+        }
+    }
+
+    /**
+     * Consumes already-posted Core credit and un-flushed pending credit against a Jobs batch.
+     * Pending covered by {@code batchMinor} is consumed here so the batch settles it once and the
+     * later periodic flush will not double-pay (BUG-044).
      */
     public long remainderAfterBatch(UUID playerId, long batchMinor) {
         Objects.requireNonNull(playerId, "playerId");
@@ -61,12 +93,23 @@ public final class JobsPayAccumulator {
         if (slot == null) {
             return batchMinor;
         }
-        while (true) {
-            long credited = slot.credited.get();
-            long consume = Math.min(credited, batchMinor);
-            if (slot.credited.compareAndSet(credited, credited - consume)) {
-                return batchMinor - consume;
+        synchronized (slot) {
+            long fromCredited = Math.min(slot.credited, batchMinor);
+            slot.credited -= fromCredited;
+            long remainder = batchMinor - fromCredited;
+            if (remainder > 0L && slot.pending > 0L) {
+                long fromPending = Math.min(slot.pending, remainder);
+                slot.pending -= fromPending;
             }
+            return remainder;
         }
+    }
+
+    private static long saturatingAdd(long a, long b) {
+        long sum = a + b;
+        if (((a ^ sum) & (b ^ sum)) < 0L) {
+            return Long.MAX_VALUE;
+        }
+        return sum;
     }
 }

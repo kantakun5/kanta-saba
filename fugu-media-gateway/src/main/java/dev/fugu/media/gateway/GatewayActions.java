@@ -151,7 +151,7 @@ public final class GatewayActions {
         if (claims.subject() == null || !claims.subject().endsWith("|" + id)) {
             return Reply.json(403, "{\"ok\":false,\"code\":\"ASSET_MISMATCH\"}");
         }
-        if (!assets.consumeJti(claims.jti())) {
+        if (!assets.consumeJti(claims.jti(), claims.exp())) {
             return Reply.json(401, "{\"ok\":false,\"code\":\"TOKEN_REPLAY\"}");
         }
         Optional<AssetStore.GoneReason> gone = assets.goneReason(id);

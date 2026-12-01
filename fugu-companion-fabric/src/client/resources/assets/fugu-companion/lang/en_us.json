@@ -4,5 +4,13 @@
   "key.fugu-companion.jobskill1": "Fugu Job Skill Slot 1",
   "key.fugu-companion.jobskill2": "Fugu Job Skill Slot 2",
   "key.fugu-companion.fov_effect": "Toggle FOV effect",
-  "key.fugu-companion.reduce_motion": "Toggle reduce motion"
+  "key.fugu-companion.reduce_motion": "Toggle reduce motion",
+  "key.category.fugu-companion.jukebox": "Fugu Jukebox",
+  "key.fugu-companion.jukebox_play_pause": "Jukebox Play / Pause",
+  "key.fugu-companion.jukebox_next": "Jukebox Next Track",
+  "key.fugu-companion.jukebox_prev": "Jukebox Previous Track",
+  "key.fugu-companion.jukebox_vol_up": "Jukebox Volume Up",
+  "key.fugu-companion.jukebox_vol_down": "Jukebox Volume Down",
+  "options.fugu-companion.jukebox_own_volume": "Own Jukebox",
+  "options.fugu-companion.jukebox_others_volume": "Others' Jukebox"
 }

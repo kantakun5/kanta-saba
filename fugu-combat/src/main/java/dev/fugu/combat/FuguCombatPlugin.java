@@ -66,7 +66,10 @@ public final class FuguCombatPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(damage, this);
         getServer()
                 .getPluginManager()
-                .registerEvents(new SoulListener(config, store, souls, passives, cooldowns, damage), this);
+                .registerEvents(
+                        new SoulListener(
+                                config, store, souls, passives, cooldowns, damage, skills, mailbox),
+                        this);
         getServer().getPluginManager().registerEvents(new SkillItemListener(skills, itemFactory), this);
         getServer().getPluginManager().registerEvents(crazy, this);
         getServer().getPluginManager().registerEvents(participation, this);

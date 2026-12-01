@@ -118,10 +118,14 @@ public final class MarketSettings {
 
     private long coins(String path, long defaultCoins) {
         long value = config.getLong(path, defaultCoins);
-        if (value <= 0) {
-            value = defaultCoins;
-        }
-        return Math.multiplyExact(value, MarketMath.MINOR_PER_COIN);
+        return safeCoinsToMinor(value, defaultCoins);
+    }
+
+    static long safeCoinsToMinor(long value, long defaultCoins) {
+        long maxCoins = Long.MAX_VALUE / MarketMath.MINOR_PER_COIN;
+        long fallback = defaultCoins <= 0 || defaultCoins > maxCoins ? 1L : defaultCoins;
+        long chosen = value <= 0 || value > maxCoins ? fallback : value;
+        return chosen * MarketMath.MINOR_PER_COIN;
     }
 
     private static int clamp(int value, int min, int max, int fallback) {

@@ -10,7 +10,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Particle;
 import org.bukkit.entity.Player;
-import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.plugin.Plugin;
 
 /** Light dopamine cues for reel / reroll / free-spin / high-rarity ticket drops. */
 public final class GachaFx {
@@ -27,7 +27,7 @@ public final class GachaFx {
     }
 
     /** Fanfare when obtaining Epic+ ticket (fishing / chest / craft-up / give). */
-    public static void ticketAcquired(Player player, GachaTicketItems.Rarity rarity, JavaPlugin plugin) {
+    public static void ticketAcquired(Player player, GachaTicketItems.Rarity rarity, Plugin plugin) {
         if (player == null || plugin == null || !isEpicOrAbove(rarity)) {
             return;
         }
@@ -80,7 +80,7 @@ public final class GachaFx {
     }
 
     /** Win on real-world gokujo pull — max dopamine. */
-    public static void gokujoWin(Player player, String prizeLabel, JavaPlugin plugin) {
+    public static void gokujoWin(Player player, String prizeLabel, Plugin plugin) {
         player.showTitle(
                 Title.title(
                         Component.text("✦ 極上当選 ✦", NamedTextColor.GOLD),

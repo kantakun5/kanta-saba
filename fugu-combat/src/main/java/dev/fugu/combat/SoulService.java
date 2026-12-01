@@ -31,7 +31,8 @@ public final class SoulService {
             return souls(player);
         }
         CombatStats stats = statsService.stats(player);
-        int amount = (int) Math.round(baseAmount * (1.0 + stats.soulGainPercent() / 100.0));
+        long scaled = Math.round(baseAmount * (1.0 + stats.soulGainPercent() / 100.0));
+        int amount = (int) Math.min(Integer.MAX_VALUE, Math.max(0L, scaled));
         CombatPlayer data = store.getOrCreate(player);
         data.souls(SoulMath.gain(data.souls(), amount, cap(player)));
         store.save(data);

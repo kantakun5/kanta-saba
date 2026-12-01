@@ -15,6 +15,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
+import java.util.logging.Logger;
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.RegisteredServiceProvider;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -23,19 +25,55 @@ final class AuctionEconomy {
     static final AccountId UNUSED_SINK = new AccountId("unused:sink");
     static final String REASON = "auction";
 
-    private final JavaPlugin plugin;
+    private final Logger logger;
     private final CurrencyId currencyId;
     private final int treasurySharePercent;
     private final UUID treasuryId;
+    private final Supplier<Optional<CurrencyService>> currencySupplier;
+    private final Supplier<Optional<ControlContext>> contextSupplier;
 
     AuctionEconomy(JavaPlugin plugin, String currencyName) {
-        this.plugin = plugin;
-        this.currencyId = new CurrencyId(currencyName == null || currencyName.isBlank() ? "fugu_coin" : currencyName);
-        this.treasurySharePercent =
+        this(
+                plugin.getLogger(),
+                new CurrencyId(currencyName == null || currencyName.isBlank() ? "fugu_coin" : currencyName),
                 TaxSplit.clampPercent(
                         plugin.getConfig()
-                                .getInt("treasury-share-percent", TaxSplit.DEFAULT_TREASURY_SHARE_PERCENT));
-        this.treasuryId = treasuryUuid(plugin);
+                                .getInt("treasury-share-percent", TaxSplit.DEFAULT_TREASURY_SHARE_PERCENT)),
+                treasuryUuid(plugin),
+                () -> {
+                    RegisteredServiceProvider<CurrencyService> rsp =
+                            Bukkit.getServicesManager().getRegistration(CurrencyService.class);
+                    return rsp == null ? Optional.empty() : Optional.of(rsp.getProvider());
+                },
+                () -> {
+                    RegisteredServiceProvider<ControlPlaneService> rsp =
+                            Bukkit.getServicesManager().getRegistration(ControlPlaneService.class);
+                    if (rsp == null) {
+                        return Optional.empty();
+                    }
+                    ControlPlaneService.StatusResult status = rsp.getProvider().status();
+                    if (status.errorCode() != FuguErrorCode.OK
+                            || status.localState() != CoreLocalState.ACTIVE
+                            || status.adoptedContext().isEmpty()) {
+                        return Optional.empty();
+                    }
+                    return status.adoptedContext();
+                });
+    }
+
+    AuctionEconomy(
+            Logger logger,
+            CurrencyId currencyId,
+            int treasurySharePercent,
+            UUID treasuryId,
+            Supplier<Optional<CurrencyService>> currencySupplier,
+            Supplier<Optional<ControlContext>> contextSupplier) {
+        this.logger = logger;
+        this.currencyId = currencyId;
+        this.treasurySharePercent = TaxSplit.clampPercent(treasurySharePercent);
+        this.treasuryId = treasuryId;
+        this.currencySupplier = currencySupplier;
+        this.contextSupplier = contextSupplier;
     }
 
     int treasurySharePercent() {
@@ -54,24 +92,11 @@ final class AuctionEconomy {
     }
 
     Optional<CurrencyService> currency() {
-        RegisteredServiceProvider<CurrencyService> rsp =
-                Bukkit.getServicesManager().getRegistration(CurrencyService.class);
-        return rsp == null ? Optional.empty() : Optional.of(rsp.getProvider());
+        return currencySupplier.get();
     }
 
     Optional<ControlContext> activeContext() {
-        RegisteredServiceProvider<ControlPlaneService> rsp =
-                Bukkit.getServicesManager().getRegistration(ControlPlaneService.class);
-        if (rsp == null) {
-            return Optional.empty();
-        }
-        ControlPlaneService.StatusResult status = rsp.getProvider().status();
-        if (status.errorCode() != FuguErrorCode.OK
-                || status.localState() != CoreLocalState.ACTIVE
-                || status.adoptedContext().isEmpty()) {
-            return Optional.empty();
-        }
-        return status.adoptedContext();
+        return contextSupplier.get();
     }
 
     CompletableFuture<CurrencyService.PostingResult> hold(
@@ -148,21 +173,21 @@ final class AuctionEconomy {
                         result -> {
                             if (result.treasuryFellBack()) {
                                 if (result.treasuryStuck()) {
-                                    plugin.getLogger()
+                                    logger
                                             .warning(
                                                     "auction treasury leg failed; share left in escrow minor="
                                                             + treasuryShare
                                                             + " lot="
                                                             + lotId);
                                 } else if (result.ok()) {
-                                    plugin.getLogger()
+                                    logger
                                             .warning(
                                                     "auction treasury leg failed; burning minor="
                                                             + treasuryShare
                                                             + " lot="
                                                             + lotId);
                                 } else {
-                                    plugin.getLogger()
+                                    logger
                                             .warning(
                                                     "auction treasury fallback burn failed minor="
                                                             + treasuryShare
@@ -241,7 +266,7 @@ final class AuctionEconomy {
             }
             return Optional.of(result.balance().get().amountMinor());
         } catch (RuntimeException ex) {
-            plugin.getLogger().warning("auction balance read failed");
+            logger.warning("auction balance read failed");
             return Optional.empty();
         }
     }
@@ -254,7 +279,7 @@ final class AuctionEconomy {
         try {
             return currency.get().listOpenHolds(new PlayerId(playerId.toString()), ctx);
         } catch (RuntimeException ex) {
-            plugin.getLogger().warning("auction list holds failed player=" + playerId);
+            logger.warning("auction list holds failed player=" + playerId);
             return List.of();
         }
     }

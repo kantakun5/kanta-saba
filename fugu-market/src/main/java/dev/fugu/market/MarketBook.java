@@ -161,7 +161,7 @@ public final class MarketBook {
     public long openCost() {
         long sum = 0L;
         for (Pos pos : positions.values()) {
-            sum += pos.costMinor;
+            sum = saturatingAdd(sum, pos.costMinor);
         }
         return sum;
     }
@@ -606,22 +606,30 @@ public final class MarketBook {
     }
 
     private Attempt acceptBuy(UUID player, Inst inst, long amount, long nowMs, MarketRules rules) {
-        if (costOn(inst.id, player) + amount > rules.capInstrumentMinor()) {
+        if (exceedsCap(costOn(inst.id, player), amount, rules.capInstrumentMinor())) {
             return Attempt.no(Refuse.CAP_INSTRUMENT);
         }
-        if (costOf(player) + amount > rules.capPlayerMinor()) {
+        if (exceedsCap(costOf(player), amount, rules.capPlayerMinor())) {
             return Attempt.no(Refuse.CAP_PLAYER);
         }
-        if (openCost() + amount > rules.capServerMinor()) {
+        if (exceedsCap(openCost(), amount, rules.capServerMinor())) {
             return Attempt.no(Refuse.CAP_SERVER);
         }
-        long unit = MarketMath.unitMinor(rules.baseUnitMinor(), inst.index);
-        long units = MarketMath.unitsForCost(amount, unit);
+        long unit;
+        long units;
+        long fee;
+        try {
+            unit = MarketMath.unitMinor(rules.baseUnitMinor(), inst.index);
+            units = MarketMath.unitsForCost(amount, unit);
+            fee = MarketMath.feeMinor(amount, rules.feeBps());
+        } catch (ArithmeticException ex) {
+            return Attempt.no(Refuse.AMOUNT);
+        }
         if (units <= 0) {
             return Attempt.no(Refuse.NO_UNITS);
         }
         Order order = baseOrder(player, inst, Side.BUY, amount);
-        order.feeMinor = MarketMath.feeMinor(amount, rules.feeBps());
+        order.feeMinor = fee;
         order.unitsScaled = units;
         order.status = Status.BUY_OPEN;
         order.dayKey = issueDay;
@@ -654,7 +662,7 @@ public final class MarketBook {
         long profit = MarketMath.netProfitMinor(proceeds, fee, amount);
         long used = profitMinor.getOrDefault(key(player, dayKey), 0L);
         long cap = profitCapMinor < 0 ? 0L : profitCapMinor;
-        if (profit > 0 && used + profit > cap) {
+        if (profit > 0 && exceedsCap(used, profit, cap)) {
             return Attempt.no(Refuse.CAP_PROFIT);
         }
         long fromEscrow = Math.min(Math.max(0L, escrowMinor), proceeds);
@@ -758,10 +766,25 @@ public final class MarketBook {
         String prefix = player.toString() + "|";
         for (Map.Entry<String, Pos> entry : positions.entrySet()) {
             if (entry.getKey().startsWith(prefix)) {
-                sum += entry.getValue().costMinor;
+                sum = saturatingAdd(sum, entry.getValue().costMinor);
             }
         }
         return sum;
+    }
+
+    /** Overflow-safe check for {@code current + delta > cap} (all non-negative). */
+    static boolean exceedsCap(long current, long delta, long cap) {
+        if (cap <= 0 || current >= cap) {
+            return delta > 0;
+        }
+        return delta > (cap - current);
+    }
+
+    static long saturatingAdd(long a, long b) {
+        if (b > 0 && a > Long.MAX_VALUE - b) {
+            return Long.MAX_VALUE;
+        }
+        return a + b;
     }
 
     private Pos position(UUID player, String instrumentId) {

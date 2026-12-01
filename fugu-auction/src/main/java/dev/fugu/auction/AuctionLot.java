@@ -28,6 +28,34 @@ public final class AuctionLot {
         public String taxHoldId;
         public long atMs;
         public boolean rehold;
+        public final List<String> extraNetHoldIds = new ArrayList<>();
+        public final List<String> extraTaxHoldIds = new ArrayList<>();
+
+        public List<String> allNetHoldIds() {
+            List<String> out = new ArrayList<>();
+            if (netHoldId != null && !netHoldId.isBlank()) {
+                out.add(netHoldId);
+            }
+            for (String id : extraNetHoldIds) {
+                if (id != null && !id.isBlank() && !out.contains(id)) {
+                    out.add(id);
+                }
+            }
+            return out;
+        }
+
+        public List<String> allTaxHoldIds() {
+            List<String> out = new ArrayList<>();
+            if (taxHoldId != null && !taxHoldId.isBlank()) {
+                out.add(taxHoldId);
+            }
+            for (String id : extraTaxHoldIds) {
+                if (id != null && !id.isBlank() && !out.contains(id)) {
+                    out.add(id);
+                }
+            }
+            return out;
+        }
 
         public String netReleaseStep() {
             return (rehold ? "release-rehold-net-" : "release-net-") + seq;
@@ -60,6 +88,8 @@ public final class AuctionLot {
     public boolean sinkDone;
     public boolean captureDone;
     public boolean itemDelivered;
+    public final List<String> releasedTaxHoldIds = new ArrayList<>();
+    public final List<String> capturedNetHoldIds = new ArrayList<>();
     public String sinkOperationId = "";
     public String captureOperationId = "";
     /** Treasury share of this lot's tax must be burned, not paid again. */

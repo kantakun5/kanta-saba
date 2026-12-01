@@ -325,7 +325,8 @@ public final class FuguAiCommand implements CommandExecutor, TabCompleter {
         if (plugin.requireDualApprove() || !autoApplyEnabled()) {
             plugin.getLogger()
                     .info("schedule PENDING proposalId=" + doc.proposalId() + " await approval");
-            return true;
+            // BUG-094: Do NOT clear dirty targets while proposal is only PENDING approval.
+            return false;
         }
         PriceOracleService.ApplyResult applied = OracleApplier.apply(doc, "auto:scheduler");
         if (applied.ok()) {
@@ -640,7 +641,9 @@ public final class FuguAiCommand implements CommandExecutor, TabCompleter {
                                     e ->
                                             e.status() == ProposalInbox.Status.PENDING
                                                     || e.status()
-                                                            == ProposalInbox.Status.APPROVED_PARTIAL)
+                                                            == ProposalInbox.Status.APPROVED_PARTIAL
+                                                    || e.status()
+                                                            == ProposalInbox.Status.APPLY_FAILED)
                             .max(Comparator.comparingLong(ProposalInbox.Entry::notedAtEpochMs));
             if (target.isEmpty()) {
                 sender.sendMessage("PENDING なし — 先に /fuguai pull");

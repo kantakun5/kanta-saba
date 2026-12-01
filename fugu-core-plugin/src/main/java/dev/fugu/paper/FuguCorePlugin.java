@@ -214,18 +214,12 @@ public final class FuguCorePlugin extends JavaPlugin {
             controlContext = adopted.adoptedContext();
             economyActive = desireActive && adopted.localState().name().equals("ACTIVE");
 
-            boolean companionRequiredConfigured =
-                    getConfig().getBoolean("companion-required", false);
-            boolean companionRequired = companionRequiredConfigured;
-            if (companionRequiredConfigured) {
-                // The client sends hello in PLAY, but this listener runs during CONFIGURE.
-                // Until configuration-phase hello is wired, enforcing true would kick every
-                // player, including Companion users. Fail open loudly instead.
+            boolean companionRequired = getConfig().getBoolean("companion-required", false);
+            if (companionRequired) {
+                // Enforce fail-closed when explicitly configured (BUG-013); never silently downgrade.
                 getLogger()
-                        .severe(
-                                "companion-required=true is not supported yet: configuration-phase hello is not wired. "
-                                        + "Ignoring the requirement (fail-open) to avoid kicking everyone.");
-                companionRequired = false;
+                        .warning(
+                                "companion-required=true is enforced fail-closed during CONFIGURE.");
             }
             long timeoutMillis = getConfig().getLong("companion-timeout-millis", 8_000L);
             String clientContractId = getConfig().getString("client-contract-id", "cc-s0-s3-v1");
@@ -1603,6 +1597,25 @@ public final class FuguCorePlugin extends JavaPlugin {
         }
 
         var attemptId = started.claimAttemptId().orElseThrow();
+        var claimMarker = new dev.fugu.paper.claim.ClaimAttemptMarker(this);
+
+        if (!forceNosave && claimMarker.hasRecorded(player, attemptId.value())) {
+            // BUG-109: Previous run already saved this item + attemptId to playerdata before crash.
+            // Reconcile DB directly without adding the item a second time.
+            DeliveryService.ClaimResult reconciled =
+                    core.delivery()
+                            .completeClaim(
+                                    new DeliveryService.CompleteClaimRequest(
+                                            playerId,
+                                            entitlementId,
+                                            attemptId,
+                                            controlContext,
+                                            true,
+                                            true));
+            boolean delivered = reconciled.claimStatus().orElse(null) == ClaimStatus.CLAIMED;
+            writeClaimEvidence(reconciled, true, delivered, false);
+            return delivered ? ClaimStep.OK : ClaimStep.STOP;
+        }
 
         if (forceNosave) {
             DeliveryService.ClaimResult quarantined =
@@ -1686,9 +1699,16 @@ public final class FuguCorePlugin extends JavaPlugin {
                 return ClaimStep.STOP;
             }
 
+            claimMarker.record(player, attemptId.value());
             boolean saveObserved = saveBarrier.observeSave(player);
             if (!saveObserved) {
-                player.getInventory().removeItem(gift.clone());
+                player.getInventory().setStorageContents(before);
+                claimMarker.remove(player, attemptId.value());
+                try {
+                    player.saveData();
+                } catch (RuntimeException ignored) {
+                    // Best-effort flush of rolled-back inventory.
+                }
                 DeliveryService.ClaimResult quarantined =
                         core.delivery()
                                 .completeClaim(
@@ -1723,7 +1743,20 @@ public final class FuguCorePlugin extends JavaPlugin {
             if (!result.errorCode().isOk()
                     || result.claimStatus().orElse(null) != ClaimStatus.CLAIMED
                     || result.entitlementStatus().orElse(null) != EntitlementStatus.FULFILLED) {
-                player.getInventory().removeItem(gift.clone());
+                // BUG-134: Restore full inventory snapshot, clear marker, and persist rollback.
+                // If saveData fails or crashes before flush, disk retains both item + attemptId
+                // so restart reconciliation prevents duplication.
+                player.getInventory().setStorageContents(before);
+                claimMarker.remove(player, attemptId.value());
+                try {
+                    player.saveData();
+                } catch (RuntimeException ex) {
+                    getLogger()
+                            .log(
+                                    Level.WARNING,
+                                    "claim rollback saveData failed attempt=" + attemptId.value(),
+                                    ex);
+                }
             }
             boolean delivered = result.claimStatus().orElse(null) == ClaimStatus.CLAIMED;
             writeClaimEvidence(result, true, delivered, false);

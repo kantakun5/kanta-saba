@@ -229,6 +229,13 @@ public final class LoginRewardService {
             return ClaimOutcome.failed(period, "NOT_OPENED");
         }
         if (claims.isClaimed(playerId.value(), periodId)) {
+            // BUG-110: Recover missed milestone grants if server crashed between recordClaim and tryMilestone.
+            long cumulative = claims.cumulativeClaimCount(playerId.value());
+            int rare = tryMilestone(playerId, periodId, MILESTONE_RARE_DAYS, cumulative, rareMilestoneTicket);
+            int epic = tryMilestone(playerId, periodId, MILESTONE_EPIC_DAYS, cumulative, epicMilestoneTicket);
+            if (rare > 0 || epic > 0) {
+                return ClaimOutcome.ok(period, true, 0, 0, rare, epic);
+            }
             return ClaimOutcome.already(period);
         }
 

@@ -43,7 +43,8 @@ public final class FuguPlayerUxPlugin extends JavaPlugin {
         getServer()
                 .getPluginManager()
                 .registerEvents(
-                        new DeathKeepListener(this, deathLocations, deathEscrowStore, deathKeepGui),
+                        new DeathKeepListener(
+                                this, deathLocations, deathEscrowStore, deathKeepGui, deathKeepService),
                         this);
         getServer()
                 .getPluginManager()
@@ -64,7 +65,8 @@ public final class FuguPlayerUxPlugin extends JavaPlugin {
             getCommand("deathcoords").setExecutor(new DeathCoordsCommand(deathLocations));
         }
         if (getCommand("deathkeep") != null) {
-            getCommand("deathkeep").setExecutor(new DeathKeepCommand(deathEscrowStore, deathKeepGui));
+            getCommand("deathkeep")
+                    .setExecutor(new DeathKeepCommand(deathEscrowStore, deathKeepGui, deathKeepService));
         }
         MoneyTopSettings.Excludes moneyTopExcludes =
                 MoneyTopSettings.excludes(
@@ -81,8 +83,16 @@ public final class FuguPlayerUxPlugin extends JavaPlugin {
         long sweepTicks = Math.max(200L, getConfig().getLong("deathkeep-expiry-sweep-ticks", 6000L));
         expiryTaskId =
                 Bukkit.getScheduler()
-                        .runTaskTimer(this, deathEscrowStore::expireSweep, sweepTicks, sweepTicks)
+                        .runTaskTimer(
+                                this,
+                                () -> {
+                                    deathEscrowStore.expireSweep();
+                                    deathKeepService.sweepPendingDeliveries();
+                                },
+                                sweepTicks,
+                                sweepTicks)
                         .getTaskId();
+        PluginTasks.runLater(this, deathKeepService::sweepPendingDeliveries, 1L);
         petGear.resyncLoadedFoxes();
 
         getLogger().info("FuguPlayerUx enabled (RTP/mirror/pet/deathkeep/coords-death/baltop)");
@@ -95,6 +105,9 @@ public final class FuguPlayerUxPlugin extends JavaPlugin {
         }
         Bukkit.getScheduler().cancelTasks(this);
         expiryTaskId = -1;
+        if (deathKeepService != null) {
+            deathKeepService.flushStagedUnselectedWorldsOnShutdown();
+        }
         if (deathEscrowStore != null) {
             deathEscrowStore.saveSync();
         }

@@ -17,6 +17,8 @@ import org.bukkit.inventory.ItemStack;
  * Looting does not apply to PvP either.
  */
 public final class LootingEnchantListener implements Listener {
+    static final int MAX_OVERFLOW_STACKS_PER_DROP = 64;
+
     private final EnchantBridgeConfig config;
 
     public LootingEnchantListener(EnchantBridgeConfig config) {
@@ -59,7 +61,7 @@ public final class LootingEnchantListener implements Listener {
         }
 
         int rolls = config.lootingRolls(bridgePower);
-        event.setDroppedExp(event.getDroppedExp() + rolls);
+        event.setDroppedExp(saturatingAddExp(event.getDroppedExp(), rolls));
 
         List<ItemStack> overflow = new ArrayList<>();
         DoubleSupplier rng = () -> ThreadLocalRandom.current().nextDouble();
@@ -117,13 +119,20 @@ public final class LootingEnchantListener implements Listener {
         }
         drop.setAmount(max);
         long remaining = total - max;
-        while (remaining > 0) {
+        int addedStacks = 0;
+        while (remaining > 0 && addedStacks < MAX_OVERFLOW_STACKS_PER_DROP) {
             int chunk = (int) Math.min(max, remaining);
             ItemStack extra = drop.clone();
             extra.setAmount(chunk);
             overflow.add(extra);
             remaining -= chunk;
+            addedStacks++;
         }
+    }
+
+    static int saturatingAddExp(int baseExp, int bonusRolls) {
+        long sum = (long) Math.max(0, baseExp) + (long) Math.max(0, bonusRolls);
+        return (int) Math.min(Integer.MAX_VALUE, sum);
     }
 
     private static boolean vanillaLootingWeapon(ItemStack stack) {

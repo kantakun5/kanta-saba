@@ -12,7 +12,7 @@ final class CraftEnchantMath {
             return;
         }
         String canonical = key.toLowerCase(Locale.ROOT);
-        levels.merge(canonical, level, Integer::sum);
+        levels.merge(canonical, level, (a, b) -> (int) Math.min(Integer.MAX_VALUE, (long) a + (long) b));
     }
 
     static int vanillaStore(int trueLevel) {

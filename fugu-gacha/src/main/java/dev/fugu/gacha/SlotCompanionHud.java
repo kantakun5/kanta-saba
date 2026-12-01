@@ -7,16 +7,16 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 import org.bukkit.entity.Player;
-import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.plugin.Plugin;
 
 /** Pushes seated slot odds to Fabric Companion ({@code notice_s2c} / {@code slot_odds}). */
 final class SlotCompanionHud {
     static final String NOTICE_TYPE = "slot_odds";
-    private final JavaPlugin plugin;
+    private final Plugin plugin;
     private final String channel;
     private final Map<UUID, String> lastBody = new ConcurrentHashMap<>();
 
-    SlotCompanionHud(JavaPlugin plugin) {
+    SlotCompanionHud(Plugin plugin) {
         this.plugin = plugin;
         this.channel = CompanionChannel.NOTICE_S2C.namespacedId();
     }

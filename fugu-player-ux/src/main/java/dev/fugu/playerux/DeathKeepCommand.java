@@ -12,10 +12,16 @@ import org.jetbrains.annotations.NotNull;
 public final class DeathKeepCommand implements CommandExecutor {
     private final DeathEscrowStore store;
     private final DeathKeepGui gui;
+    private final DeathKeepService service;
 
     public DeathKeepCommand(DeathEscrowStore store, DeathKeepGui gui) {
+        this(store, gui, null);
+    }
+
+    public DeathKeepCommand(DeathEscrowStore store, DeathKeepGui gui, DeathKeepService service) {
         this.store = store;
         this.gui = gui;
+        this.service = service;
     }
 
     @Override
@@ -32,8 +38,18 @@ public final class DeathKeepCommand implements CommandExecutor {
             player.sendMessage(Component.text("権限がありません (fugu.deathkeep.use)", NamedTextColor.RED));
             return true;
         }
+        if (service != null && !store.paidFor(player.getUniqueId()).isEmpty()) {
+            service.resumePendingDeliveries(player);
+        }
         var escrow = store.openFor(player.getUniqueId());
         if (escrow.isEmpty()) {
+            if (!store.paidFor(player.getUniqueId()).isEmpty()) {
+                player.sendMessage(
+                        Component.text(
+                                "決済済みアイテムの受け取りが保留中です（インベントリに空きを作って再試行してください）",
+                                NamedTextColor.YELLOW));
+                return true;
+            }
             player.sendMessage(Component.text("未処理の死亡 escrow がありません", NamedTextColor.RED));
             return true;
         }

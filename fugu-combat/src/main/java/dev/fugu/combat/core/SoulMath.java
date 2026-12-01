@@ -12,10 +12,12 @@ public final class SoulMath {
     }
 
     public static int gain(int current, int amount, int cap) {
+        int clampedCap = Math.max(0, cap);
         if (amount <= 0) {
-            return Math.max(0, Math.min(current, cap));
+            return Math.max(0, Math.min(current, clampedCap));
         }
-        return Math.max(0, Math.min(cap, current + amount));
+        long sum = Math.max(0L, (long) current) + (long) amount;
+        return (int) Math.min((long) clampedCap, sum);
     }
 
     /** @return remaining souls, or -1 when there are not enough souls. */

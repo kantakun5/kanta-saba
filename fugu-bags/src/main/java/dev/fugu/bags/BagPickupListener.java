@@ -20,8 +20,14 @@ public final class BagPickupListener implements Listener {
         this.bags = bags;
     }
 
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = false)
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onPickup(EntityPickupItemEvent event) {
+        // BUG-004 / P-024: defence in depth. Bukkit already skips cancelled events for this
+        // handler, but the guard keeps a direct call (or a future priority change) from siphoning
+        // an item that another plugin already cancelled.
+        if (event == null || event.isCancelled()) {
+            return;
+        }
         if (!(event.getEntity() instanceof Player player)) {
             return;
         }
