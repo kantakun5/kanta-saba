@@ -2,8 +2,11 @@ package dev.fugu.signshop;
 
 import dev.fugu.contracts.ids.CurrencyId;
 import java.io.File;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.command.Command;
@@ -525,26 +528,42 @@ public final class SignShopPlugin extends JavaPlugin {
         ShopRecord r = shop.get();
         var inv = ChestStock.inventoryOf(r.chestLocation() == null ? null : r.chestLocation().getBlock());
         int stock = ChestStock.countSimilar(inv, r.template());
+        for (Component line : buildShopInfoMessages(r, pricing, stock)) {
+            player.sendMessage(line);
+        }
+    }
+
+    static List<Component> buildShopInfoMessages(
+            ShopRecord r, ShopPricing pricing, int stock) {
+        List<Component> lines = new ArrayList<>();
         ShopPricing.Quote q = pricing.quoteFor(r);
-        player.sendMessage(
-                "id="
-                        + r.shopId()
-                        + " owner="
-                        + r.ownerName()
-                        + " item="
-                        + r.template().getType()
-                        + " price="
-                        + pricing.format(q)
-                        + " ("
-                        + q.source()
-                        + (q.oracleVersion() > 0 ? " v" + q.oracleVersion() : "")
-                        + ")"
-                        + " mode="
-                        + r.mode().label()
-                        + " pricing="
-                        + r.pricingMode()
-                        + " stock="
-                        + stock);
+        String materialName = r.template() == null ? "AIR" : r.template().getType().name();
+        lines.add(
+                Component.text(
+                        "id="
+                                + r.shopId()
+                                + " owner="
+                                + r.ownerName()
+                                + " item="
+                                + materialName
+                                + " price="
+                                + pricing.format(q)
+                                + " ("
+                                + q.source()
+                                + (q.oracleVersion() > 0 ? " v" + q.oracleVersion() : "")
+                                + ")"
+                                + " mode="
+                                + r.mode().label()
+                                + " pricing="
+                                + r.pricingMode()
+                                + " stock="
+                                + stock,
+                        NamedTextColor.WHITE));
+        lines.add(
+                Component.text("商品プレビュー: ", NamedTextColor.GRAY)
+                        .append(ItemNames.itemPreviewComponent(r.template())));
+        lines.addAll(ItemNames.itemDetailLines(r.template()));
+        return lines;
     }
 
     private void browse(Player player, String[] args) {

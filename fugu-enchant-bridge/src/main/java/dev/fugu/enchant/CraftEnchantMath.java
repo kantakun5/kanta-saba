@@ -45,4 +45,24 @@ final class CraftEnchantMath {
     static int vanillaStore(int trueLevel) {
         return Math.max(1, Math.min(EnchantTrueLevels.VANILLA_STORE_CAP, trueLevel));
     }
+
+    /**
+     * Computes repaired remaining durability from two ingredients' real remaining durability pools,
+     * adding vanilla's 5% base bonus and clamping to {@code targetMax}.
+     */
+    static int repairRemaining(int rem1, int rem2, int baseMax, int targetMax) {
+        if (targetMax <= 0) {
+            return 0;
+        }
+        int safeBase = Math.max(0, baseMax);
+        int bonus = (int) Math.floor(safeBase * 0.05);
+        long sum = (long) Math.max(0, rem1) + (long) Math.max(0, rem2) + (long) bonus;
+        return (int) Math.min(targetMax, Math.max(0L, sum));
+    }
+
+    /** Combines Infinity used counts across repaired/crafted ingredients so uses cannot reset. */
+    static int combineInfinityUsed(int used1, int used2) {
+        long sum = (long) Math.max(0, used1) + (long) Math.max(0, used2);
+        return (int) Math.min(Integer.MAX_VALUE, sum);
+    }
 }

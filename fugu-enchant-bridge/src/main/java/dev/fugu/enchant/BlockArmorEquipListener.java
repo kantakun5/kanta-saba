@@ -51,6 +51,11 @@ public final class BlockArmorEquipListener implements Listener {
         ItemStack inSlot = event.getCurrentItem();
         ClickType click = event.getClick();
 
+        if (BindingCurseListener.hasBinding(inSlot) || BindingCurseListener.hasBinding(cursor)) {
+            event.setCancelled(true);
+            return;
+        }
+
         // Hotbar key → armor slot
         if (click == ClickType.NUMBER_KEY) {
             int hb = event.getHotbarButton();
@@ -61,15 +66,36 @@ public final class BlockArmorEquipListener implements Listener {
             if (!isEquippableBlock(hot) && !isEquippableBlock(inSlot)) {
                 return;
             }
+            if (BindingCurseListener.hasBinding(hot)) {
+                event.setCancelled(true);
+                return;
+            }
             if (isEquippableBlock(hot)) {
                 event.setCancelled(true);
+                boolean slotOccupied = !empty(inSlot);
+                if (slotOccupied && hot.getAmount() > 1) {
+                    int emptySlot = player.getInventory().firstEmpty();
+                    if (emptySlot < 0) {
+                        return;
+                    }
+                    ItemStack moved = takeOne(hot);
+                    if (moved == null) {
+                        return;
+                    }
+                    player.getInventory().setItem(emptySlot, cloneOrNull(inSlot));
+                    player.getInventory().setItem(hb, hot.getAmount() <= 0 ? null : hot);
+                    event.setCurrentItem(moved);
+                    player.updateInventory();
+                    return;
+                }
                 ItemStack moved = takeOne(hot);
                 if (moved == null) {
                     return;
                 }
-                player.getInventory().setItem(hb, hot.getAmount() <= 0 ? null : hot);
-                if (inSlot != null && !inSlot.getType().isAir()) {
-                    player.getInventory().setItem(hb, inSlot);
+                if (slotOccupied) {
+                    player.getInventory().setItem(hb, cloneOrNull(inSlot));
+                } else {
+                    player.getInventory().setItem(hb, hot.getAmount() <= 0 ? null : hot);
                 }
                 event.setCurrentItem(moved);
                 player.updateInventory();
@@ -85,21 +111,23 @@ public final class BlockArmorEquipListener implements Listener {
         }
 
         event.setCancelled(true);
-        if (click == ClickType.RIGHT) {
+        ItemStack previous = cloneOrNull(inSlot);
+        if (previous == null) {
             ItemStack one = takeOne(cursor);
             if (one == null) {
                 return;
             }
-            ItemStack previous = cloneOrNull(inSlot);
             event.setCurrentItem(one);
-            if (previous != null) {
-                event.getView().setCursor(previous);
-            } else {
-                event.getView().setCursor(cursor.getAmount() <= 0 ? null : cursor);
-            }
+            event.getView().setCursor(cursor.getAmount() <= 0 ? null : cursor);
         } else {
-            ItemStack previous = cloneOrNull(inSlot);
-            event.setCurrentItem(cursor.clone());
+            if (cursor.getAmount() > 1) {
+                return;
+            }
+            ItemStack one = takeOne(cursor);
+            if (one == null) {
+                return;
+            }
+            event.setCurrentItem(one);
             event.getView().setCursor(previous);
         }
         player.updateInventory();

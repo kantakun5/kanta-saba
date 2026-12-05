@@ -21,6 +21,8 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -87,6 +89,126 @@ class UxHardeningTest {
         sharpnessOnly.put(NamespacedKey.fromString("fugu:enchant_true_sharpness"), 2048);
         assertFalse(DeathKeepListener.hasVanishing(0, pdcView(sharpnessOnly)));
         assertTrue(DeathKeepListener.hasVanishing(1, pdcView(sharpnessOnly)));
+        assertTrue(DeathKeepListener.hasVanishing(0, 2048, pdcView(sharpnessOnly)));
+    }
+
+    @Test
+    void deathKeepVanishingRecursesIntoNestedContainersUpToDepthFour() {
+        record FakeContainer(boolean vanishing, List<FakeContainer> children) {}
+
+        FakeContainer vanishingBook = new FakeContainer(true, List.of());
+        FakeContainer plainItem = new FakeContainer(false, List.of());
+
+        // Depth 4: root(0) -> shulker(1) -> bundle(2) -> shulker(3) -> vanishingBook(4)
+        FakeContainer depth4 =
+                new FakeContainer(
+                        false,
+                        List.of(
+                                new FakeContainer(
+                                        false,
+                                        List.of(
+                                                new FakeContainer(
+                                                        false,
+                                                        List.of(
+                                                                new FakeContainer(
+                                                                        false,
+                                                                        List.of(vanishingBook))))))));
+        assertTrue(
+                DeathKeepListener.hasVanishingRecursive(
+                        depth4,
+                        0,
+                        c -> false,
+                        FakeContainer::vanishing,
+                        FakeContainer::children));
+
+        // Depth 5 exceeds MAX_VANISHING_DEPTH (4) and stops safely
+        FakeContainer depth5 = new FakeContainer(false, List.of(depth4));
+        assertFalse(
+                DeathKeepListener.hasVanishingRecursive(
+                        depth5,
+                        0,
+                        c -> false,
+                        FakeContainer::vanishing,
+                        FakeContainer::children));
+
+        // Clean nested containers do not trigger false positives
+        FakeContainer cleanContainer =
+                new FakeContainer(false, List.of(new FakeContainer(false, List.of(plainItem))));
+        assertFalse(
+                DeathKeepListener.hasVanishingRecursive(
+                        cleanContainer,
+                        0,
+                        c -> false,
+                        FakeContainer::vanishing,
+                        FakeContainer::children));
+    }
+
+    @Test
+    void filterDeathDropsRemovesVanishingItemsFromBothCapturedAndDrops() {
+        record FakeDrop(String id, boolean empty, boolean vanishing) {}
+
+        FakeDrop emptySlot = new FakeDrop("air", true, false);
+        FakeDrop normalSword = new FakeDrop("diamond_sword", false, false);
+        FakeDrop vanishingBook = new FakeDrop("enchanted_book_vanishing", false, true);
+        FakeDrop shulkerWithVanishing = new FakeDrop("shulker_with_vanishing", false, true);
+        FakeDrop plainDiamond = new FakeDrop("diamond", false, false);
+
+        java.util.ArrayList<FakeDrop> drops = new java.util.ArrayList<>();
+        drops.add(null);
+        drops.add(emptySlot);
+        drops.add(normalSword);
+        drops.add(vanishingBook);
+        drops.add(shulkerWithVanishing);
+        drops.add(plainDiamond);
+
+        java.util.ArrayList<FakeDrop> captured = new java.util.ArrayList<>();
+        DeathKeepListener.filterDeathDrops(
+                drops,
+                captured,
+                FakeDrop::empty,
+                FakeDrop::vanishing,
+                item -> new FakeDrop(item.id(), item.empty(), item.vanishing()));
+
+        assertEquals(List.of(normalSword, plainDiamond), captured);
+        assertFalse(captured.contains(vanishingBook));
+        assertFalse(captured.contains(shulkerWithVanishing));
+        assertFalse(drops.contains(vanishingBook));
+        assertFalse(drops.contains(shulkerWithVanishing));
+        assertFalse(drops.contains(normalSword));
+        assertFalse(drops.contains(plainDiamond));
+        assertEquals(2, drops.size()); // null + emptySlot remain untouched
+    }
+
+    @Test
+    void petGearListenerIgnoresCancelledEventsAndRejectsBindingCurse() throws Exception {
+        EventHandler onClick =
+                PetGearListener.class
+                        .getDeclaredMethod("onClick", InventoryClickEvent.class)
+                        .getAnnotation(EventHandler.class);
+        assertEquals(EventPriority.HIGH, onClick.priority());
+        assertTrue(onClick.ignoreCancelled());
+
+        EventHandler onDrag =
+                PetGearListener.class
+                        .getDeclaredMethod("onDrag", InventoryDragEvent.class)
+                        .getAnnotation(EventHandler.class);
+        assertEquals(EventPriority.HIGH, onDrag.priority());
+        assertTrue(onDrag.ignoreCancelled());
+
+        Map<NamespacedKey, Object> perKey = new LinkedHashMap<>();
+        perKey.put(NamespacedKey.fromString("fugu:enchant_true_binding_curse"), 2048);
+        assertTrue(PetGearListener.hasBindingCurse(0, 0, pdcView(perKey)));
+
+        Map<NamespacedKey, Object> legacyKey = new LinkedHashMap<>();
+        legacyKey.put(DeathKeepPricing.TRUE_LEVEL, 1);
+        legacyKey.put(DeathKeepPricing.TRUE_KEY, "minecraft:binding_curse");
+        assertTrue(PetGearListener.hasBindingCurse(0, 0, pdcView(legacyKey)));
+
+        Map<NamespacedKey, Object> sharpnessOnly = new LinkedHashMap<>();
+        sharpnessOnly.put(NamespacedKey.fromString("fugu:enchant_true_sharpness"), 2048);
+        assertFalse(PetGearListener.hasBindingCurse(0, 0, pdcView(sharpnessOnly)));
+        assertTrue(PetGearListener.hasBindingCurse(1, 0, pdcView(sharpnessOnly)));
+        assertTrue(PetGearListener.hasBindingCurse(0, 1, pdcView(sharpnessOnly)));
     }
 
     @Test

@@ -1,10 +1,11 @@
 # Soft caps keep level-2048 tickets from freezing the server.
+config-version: 2
 enabled: true
 
 # Result caps (final numbers after level math). 0 = unlimited.
 bonus-damage-cap: 0
 fire-ticks-cap: 0
-knockback-cap: 0
+knockback-cap: 15.0
 
 # Protection family: FLAT HP damage subtracted (not percent).
 # Protection: 0.5 × softLv → Lv2048 = 1024 HP blocked. flat-cap is a safety ceiling only.
@@ -28,16 +29,19 @@ thorns-chance-per-piece: 0.20
 # Tunnel: +1 at instant, then +1 every aqua-tunnel-level-step levels (50 → +1 more).
 aqua-mining-efficiency-cap: 250.0
 aqua-tunnel-level-step: 50
-# Frost Walker: radius = 2 + soft. 0 = no extra radius ceiling (only soft-cap limits size).
-frost-walker-radius-cap: 0
+aqua-tunnel-max-breaks: 48
+# Frost Walker: radius = 2 + soft (only loaded chunks). 0 = no extra radius ceiling.
+frost-walker-radius-cap: 24
 # Soul Speed: ADD_SCALAR = soft×0.105+0.3. 0 = no scalar ceiling.
-soul-speed-scalar-cap: 0
+soul-speed-scalar-cap: 5.0
 # Swift Sneak: SNEAKING_SPEED = 0.15×soft. 0 = no ceiling.
 swift-sneak-speed-cap: 0
-# Looting: extra rolls = bridge power. 0 = no rolls ceiling (was hard 20).
-looting-rolls-cap: 0
-# Fortune: extra rolls = soft. 0 = no rolls ceiling (was hard 24). Chance still caps at 0.95.
-fortune-rolls-cap: 0
+# Looting: extra rolls = bridge power. 0 = no rolls ceiling.
+looting-rolls-cap: 128
+# Fortune: extra rolls = soft. 0 = no rolls ceiling. Chance still caps at 0.95.
+fortune-rolls-cap: 128
+# Silk Touch: overworld chest proc chance ceiling (0.005 = 0.5%, primary block only). 0 = no ceiling.
+silk-chest-proc-chance-cap: 0.005
 # Sweeping Edge: at soft-cap, radius/angle reach these (soft-cap 2048 → 8m / 360°).
 sweeping-edge-radius-at-max: 8.0
 sweeping-edge-angle-at-max: 360.0
@@ -69,7 +73,8 @@ quick-charge-trident-base-ticks: 20
 # Loyalty: throw velocity × at soft-cap; return yank blocks/tick at soft-cap.
 loyalty-throw-speed-at-max: 12.0
 loyalty-return-speed-at-max: 64.0
-# Riptide: strength = 1.2 + 0.6×soft (old min(3,soft) ceiling removed). soft-cap 2048.
+# Riptide: strength = min(cap, 1.2 + 0.6×soft). 0 = no ceiling.
+riptide-strength-cap: 8.0
 # Channeling: lightning bolts at soft-cap (2048 → 64), guaranteed damage on the hit mob.
 channeling-bolts-at-max: 64
 # Luck of the Sea: extra catch copies at soft-cap (2048 → 32). Gacha fishing gate ×10 is in FuguGacha.
@@ -81,6 +86,9 @@ lure-min-bite-base-ticks: 20
 lure-max-bite-base-ticks: 80
 # Breach: bonus = currentDamage × (breach-percent-at-max/100) × (soft/softCap). soft2048 → +300%.
 breach-percent-at-max: 300.0
+# Wind Burst: up = min(cap, 0.85 + 0.35×soft), forward = min(cap, 0.15×soft). 0 = no ceiling.
+wind-burst-up-cap: 8.0
+wind-burst-forward-cap: 4.0
 # Binding: deaths to release = max(1, soft/2). soft2048 → 1024 deaths; cannot unequip until then.
 # Vanishing: on death, wipe whole inventory with chance (wipe%/100)×(soft/softCap). soft2048 → 100%.
 vanishing-wipe-percent-at-max: 100.0

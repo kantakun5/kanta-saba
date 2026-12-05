@@ -72,9 +72,11 @@ public final class EnchantTrueLevels {
         if (pdc == null || GACHA_PRIZE_KEY == null) {
             return false;
         }
-        Byte current = pdc.get(GACHA_PRIZE_KEY, PersistentDataType.BYTE);
-        if (current != null && current == (byte) 1) {
-            return false;
+        if (pdc.has(GACHA_PRIZE_KEY, PersistentDataType.BYTE)) {
+            Byte current = pdc.get(GACHA_PRIZE_KEY, PersistentDataType.BYTE);
+            if (current != null && current == (byte) 1) {
+                return false;
+            }
         }
         pdc.set(GACHA_PRIZE_KEY, PersistentDataType.BYTE, (byte) 1);
         return true;
@@ -112,27 +114,165 @@ public final class EnchantTrueLevels {
         if (stack == null || enchantment == null || !stack.hasItemMeta()) {
             return 0;
         }
-        ItemMeta meta = stack.getItemMeta(); 
-        if (meta == null || TRUE_LEVEL == null || TRUE_KEY == null) {
+        return level(stack.getItemMeta(), enchantment);
+    }
+
+    static int level(ItemMeta meta, Enchantment enchantment) {
+        if (meta == null || enchantment == null || enchantment.getKey() == null) {
             return 0;
         }
-        NamespacedKey key = keyFor(enchantment);
+        return level(meta.getPersistentDataContainer(), enchantment.getKey().toString());
+    }
+
+    static int level(PersistentDataContainer pdc, String enchantKey) {
+        if (pdc == null || enchantKey == null || enchantKey.isBlank() || TRUE_LEVEL == null || TRUE_KEY == null) {
+            return 0;
+        }
+        NamespacedKey key = keyForKey(enchantKey);
         if (key != null) {
-            Integer perEnchant = meta.getPersistentDataContainer().get(key, PersistentDataType.INTEGER);
+            Integer perEnchant = pdc.get(key, PersistentDataType.INTEGER);
             if (perEnchant != null && perEnchant > 0) {
                 return perEnchant;
             }
         }
-        String legacyKey = meta.getPersistentDataContainer().get(TRUE_KEY, PersistentDataType.STRING);
-        Integer trueLevel =
-                meta.getPersistentDataContainer().get(TRUE_LEVEL, PersistentDataType.INTEGER);
+        String legacyKey = pdc.get(TRUE_KEY, PersistentDataType.STRING);
+        Integer trueLevel = pdc.get(TRUE_LEVEL, PersistentDataType.INTEGER);
         if (legacyKey == null || trueLevel == null || trueLevel <= 0) {
             return 0;
         }
-        if (!matches(enchantment, legacyKey)) {
+        if (!matchesKey(enchantKey, legacyKey)) {
             return 0;
         }
         return trueLevel;
+    }
+
+    static boolean hasAnyTruePdc(PersistentDataContainer pdc) {
+        if (pdc == null) {
+            return false;
+        }
+        for (NamespacedKey key : pdc.getKeys()) {
+            if ("fugu".equals(key.getNamespace()) && key.getKey().startsWith(TRUE_PREFIX)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static boolean hasOverVanillaOrTruePdc(ItemStack stack) {
+        if (stack == null || stack.getType().isAir() || !stack.hasItemMeta()) {
+            return false;
+        }
+        return hasOverVanillaOrTruePdc(stack.getItemMeta());
+    }
+
+    static boolean hasOverVanillaOrTruePdc(ItemMeta meta) {
+        if (meta == null) {
+            return false;
+        }
+        java.util.Map<String, Integer> direct = new java.util.LinkedHashMap<>();
+        java.util.Map<String, Integer> maxLevels = new java.util.LinkedHashMap<>();
+        for (var entry : meta.getEnchants().entrySet()) {
+            if (entry.getKey() != null && entry.getKey().getKey() != null) {
+                String full = entry.getKey().getKey().toString();
+                direct.put(full, entry.getValue());
+                maxLevels.put(full, entry.getKey().getMaxLevel());
+            }
+        }
+        java.util.Map<String, Integer> stored = new java.util.LinkedHashMap<>();
+        if (meta instanceof EnchantmentStorageMeta storage) {
+            for (var entry : storage.getStoredEnchants().entrySet()) {
+                if (entry.getKey() != null && entry.getKey().getKey() != null) {
+                    String full = entry.getKey().getKey().toString();
+                    stored.put(full, entry.getValue());
+                    maxLevels.put(full, entry.getKey().getMaxLevel());
+                }
+            }
+        }
+        return hasOverVanillaOrTruePdc(meta.getPersistentDataContainer(), direct, stored, maxLevels);
+    }
+
+    static boolean hasOverVanillaOrTruePdc(
+            PersistentDataContainer pdc,
+            java.util.Map<String, Integer> directEnchants,
+            java.util.Map<String, Integer> storedEnchants,
+            java.util.Map<String, Integer> vanillaMaxLevels) {
+        if (hasAnyTruePdc(pdc)) {
+            return true;
+        }
+        return exceedsAnyMax(directEnchants, vanillaMaxLevels)
+                || exceedsAnyMax(storedEnchants, vanillaMaxLevels);
+    }
+
+    private static boolean exceedsAnyMax(
+            java.util.Map<String, Integer> enchants,
+            java.util.Map<String, Integer> vanillaMaxLevels) {
+        if (enchants == null || vanillaMaxLevels == null) {
+            return false;
+        }
+        for (var entry : enchants.entrySet()) {
+            Integer max = vanillaMaxLevels.get(entry.getKey());
+            if (max != null && entry.getValue() != null && entry.getValue() > max) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static int inputTrueLevel(ItemStack stack, Enchantment enchantment) {
+        if (stack == null || stack.getType().isAir() || enchantment == null || !stack.hasItemMeta()) {
+            return 0;
+        }
+        return inputTrueLevel(stack.getItemMeta(), enchantment);
+    }
+
+    static int inputTrueLevel(ItemMeta meta, Enchantment enchantment) {
+        if (meta == null || enchantment == null || enchantment.getKey() == null) {
+            return 0;
+        }
+        java.util.Map<String, Integer> direct = new java.util.LinkedHashMap<>();
+        for (var entry : meta.getEnchants().entrySet()) {
+            if (entry.getKey() != null && entry.getKey().getKey() != null) {
+                direct.put(entry.getKey().getKey().toString(), entry.getValue());
+            }
+        }
+        java.util.Map<String, Integer> stored = new java.util.LinkedHashMap<>();
+        if (meta instanceof EnchantmentStorageMeta storage) {
+            for (var entry : storage.getStoredEnchants().entrySet()) {
+                if (entry.getKey() != null && entry.getKey().getKey() != null) {
+                    stored.put(entry.getKey().getKey().toString(), entry.getValue());
+                }
+            }
+        }
+        return inputTrueLevel(
+                meta.getPersistentDataContainer(), direct, stored, enchantment.getKey().toString());
+    }
+
+    static int inputTrueLevel(
+            PersistentDataContainer pdc,
+            java.util.Map<String, Integer> directEnchants,
+            java.util.Map<String, Integer> storedEnchants,
+            String enchantKey) {
+        if (enchantKey == null || enchantKey.isBlank()) {
+            return 0;
+        }
+        int best = level(pdc, enchantKey);
+        best = Math.max(best, lookupEnchantLevel(directEnchants, enchantKey));
+        best = Math.max(best, lookupEnchantLevel(storedEnchants, enchantKey));
+        return Math.max(0, best);
+    }
+
+    private static int lookupEnchantLevel(
+            java.util.Map<String, Integer> enchants, String enchantKey) {
+        if (enchants == null || enchants.isEmpty()) {
+            return 0;
+        }
+        int best = 0;
+        for (var entry : enchants.entrySet()) {
+            if (entry.getValue() != null && matchesKey(enchantKey, entry.getKey())) {
+                best = Math.max(best, entry.getValue());
+            }
+        }
+        return best;
     }
 
     /**
@@ -235,7 +375,11 @@ public final class EnchantTrueLevels {
         if (enchantment == null || enchantment.getKey() == null) {
             return null;
         }
-        String name = perEnchantKeyName(enchantment.getKey().getKey());
+        return keyForKey(enchantment.getKey().toString());
+    }
+
+    static NamespacedKey keyForKey(String rawKey) {
+        String name = perEnchantKeyName(rawKey);
         return name == null ? null : NamespacedKey.fromString("fugu:" + name);
     }
 
@@ -258,14 +402,22 @@ public final class EnchantTrueLevels {
     }
 
     public static boolean matches(Enchantment enchantment, String storedKey) {
-        if (enchantment == null || storedKey == null || storedKey.isBlank()) {
+        if (enchantment == null || enchantment.getKey() == null) {
             return false;
         }
-        String full = enchantment.getKey().toString();
-        if (full.equalsIgnoreCase(storedKey)) {
+        return matchesKey(enchantment.getKey().toString(), storedKey);
+    }
+
+    static boolean matchesKey(String enchantKey, String storedKey) {
+        if (enchantKey == null || enchantKey.isBlank() || storedKey == null || storedKey.isBlank()) {
+            return false;
+        }
+        if (enchantKey.equalsIgnoreCase(storedKey)) {
             return true;
         }
-        return enchantment.getKey().getKey().equalsIgnoreCase(storedKey);
+        int colon = enchantKey.indexOf(':');
+        String bare = colon >= 0 ? enchantKey.substring(colon + 1) : enchantKey;
+        return bare.equalsIgnoreCase(storedKey);
     }
 
     public static int clampForVanillaStore(int trueLevel) {

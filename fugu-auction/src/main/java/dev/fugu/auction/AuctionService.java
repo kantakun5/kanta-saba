@@ -383,7 +383,7 @@ final class AuctionService {
         }
         lot = created;
         publish();
-        Component shown = AuctionTexts.item(taken);
+        Component shown = AuctionTexts.itemComponent(taken);
         broadcast(AuctionTexts.announced(created.sellerName, shown, AuctionLogic.formatBidCoins(minor, scale)));
         broadcast(AuctionTexts.announceStart(AuctionLogic.formatLead(announceMs)));
     }
@@ -475,6 +475,23 @@ final class AuctionService {
                     default -> AuctionTexts.idleStatus();
                 };
         tell(player, line);
+    }
+
+    void info(Player player) {
+        if (player == null) {
+            return;
+        }
+        if (lot == null) {
+            tell(player, AuctionTexts.idleStatus());
+            return;
+        }
+        status(player);
+        ItemStack decoded = decodeItem(lot.itemBytes);
+        if (decoded != null) {
+            for (Component detail : AuctionTexts.itemInfoLines(decoded)) {
+                tell(player, detail);
+            }
+        }
     }
 
     void handleBid(UUID playerId, String name, String text) {
@@ -1431,7 +1448,7 @@ final class AuctionService {
             return true;
         }
         if (winnerLine) {
-            tell(player, AuctionTexts.delivered(AuctionTexts.item(shown)));
+            tell(player, AuctionTexts.delivered(AuctionTexts.itemComponent(shown)));
         }
         return true;
     }
@@ -1518,15 +1535,23 @@ final class AuctionService {
         return AuctionLogic.formatSettleCoins(minor, scale);
     }
 
-    private Component itemView(byte[] bytes) {
+    private ItemStack decodeItem(byte[] bytes) {
         if (bytes == null || bytes.length == 0) {
-            return AuctionTexts.white("アイテム");
+            return null;
         }
         try {
-            return AuctionTexts.item(ItemStack.deserializeBytes(bytes));
+            return ItemStack.deserializeBytes(bytes);
         } catch (RuntimeException ex) {
+            return null;
+        }
+    }
+
+    private Component itemView(byte[] bytes) {
+        ItemStack stack = decodeItem(bytes);
+        if (stack == null) {
             return AuctionTexts.white("アイテム");
         }
+        return AuctionTexts.itemComponent(stack);
     }
 
     private String remainClock() {

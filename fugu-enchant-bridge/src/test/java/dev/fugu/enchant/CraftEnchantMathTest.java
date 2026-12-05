@@ -43,4 +43,26 @@ final class CraftEnchantMathTest {
         CraftEnchantMath.mergeMax(levels, "minecraft:sharpness", -2);
         assertEquals(0, levels.size());
     }
+
+    @Test
+    void repairRemainingAddsRealPoolsWithoutFullHealExploit() {
+        int baseMax = 1561;
+        int targetMax = 3_198_489; // Unbreaking soft=2048 -> 1561 * 2049
+        // 100/3,198,489 + 1561/1561 + floor(1561 * 0.05 = 78) = 1739
+        int repaired = CraftEnchantMath.repairRemaining(100, 1561, baseMax, targetMax);
+        assertEquals(1739, repaired);
+
+        // Clamps at targetMax when sum exceeds max
+        assertEquals(1561, CraftEnchantMath.repairRemaining(1000, 1000, 1561, 1561));
+        assertEquals(0, CraftEnchantMath.repairRemaining(100, 100, 1561, 0));
+    }
+
+    @Test
+    void combineInfinityUsedSumsSafelyAndClampsOverflow() {
+        assertEquals(45, CraftEnchantMath.combineInfinityUsed(20, 25));
+        assertEquals(10, CraftEnchantMath.combineInfinityUsed(-5, 10));
+        assertEquals(
+                Integer.MAX_VALUE,
+                CraftEnchantMath.combineInfinityUsed(Integer.MAX_VALUE, 10));
+    }
 }

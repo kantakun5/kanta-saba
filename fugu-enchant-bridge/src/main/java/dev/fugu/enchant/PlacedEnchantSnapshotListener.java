@@ -5,6 +5,7 @@ import io.papermc.paper.datacomponent.item.ItemContainerContents;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -14,17 +15,24 @@ import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.World;
 import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
+import org.bukkit.block.Chest;
 import org.bukkit.block.Container;
 import org.bukkit.block.DecoratedPot;
 import org.bukkit.block.Lectern;
+import org.bukkit.block.PistonMoveReaction;
 import org.bukkit.block.data.Bisected;
+import org.bukkit.block.data.BlockData;
 import org.bukkit.block.data.type.Bed;
 import org.bukkit.block.data.type.Door;
+import org.bukkit.block.data.type.Stairs;
+import org.bukkit.block.data.type.TrapDoor;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.FallingBlock;
 import org.bukkit.entity.Player;
+import org.bukkit.event.Cancellable;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -32,12 +40,15 @@ import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockExplodeEvent;
 import org.bukkit.event.block.BlockFadeEvent;
 import org.bukkit.event.block.BlockPhysicsEvent;
+import org.bukkit.event.block.BlockPistonExtendEvent;
+import org.bukkit.event.block.BlockPistonRetractEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.EntityChangeBlockEvent;
 import org.bukkit.event.entity.EntityDropItemEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.entity.EntityRemoveEvent;
 import org.bukkit.event.entity.EntitySpawnEvent;
+import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -159,27 +170,50 @@ public final class PlacedEnchantSnapshotListener implements Listener {
         if (block == null) {
             return null;
         }
-        var data = block.getBlockData();
+        BlockData data = block.getBlockData();
+        BlockFace offset = pairedHalfOffset(data);
+        if (offset == null) {
+            return null;
+        }
+        Block other = block.getRelative(offset);
+        return isMatchedPairedHalf(block.getType(), data, other.getType(), other.getBlockData())
+                ? other
+                : null;
+    }
+
+    static BlockFace pairedHalfOffset(BlockData data) {
+        if (data == null || data instanceof Stairs || data instanceof TrapDoor) {
+            return null;
+        }
         if (data instanceof Door door) {
-            return block.getRelative(
-                    door.getHalf() == Bisected.Half.TOP
-                            ? org.bukkit.block.BlockFace.DOWN
-                            : org.bukkit.block.BlockFace.UP);
+            return door.getHalf() == Bisected.Half.TOP ? BlockFace.DOWN : BlockFace.UP;
         }
         if (data instanceof Bisected bisected) {
-            return block.getRelative(
-                    bisected.getHalf() == Bisected.Half.TOP
-                            ? org.bukkit.block.BlockFace.DOWN
-                            : org.bukkit.block.BlockFace.UP);
+            return bisected.getHalf() == Bisected.Half.TOP ? BlockFace.DOWN : BlockFace.UP;
         }
         if (data instanceof Bed bed) {
-            org.bukkit.block.BlockFace other =
-                    bed.getPart() == Bed.Part.HEAD
-                            ? bed.getFacing().getOppositeFace()
-                            : bed.getFacing();
-            return block.getRelative(other);
+            return bed.getPart() == Bed.Part.HEAD
+                    ? bed.getFacing().getOppositeFace()
+                    : bed.getFacing();
         }
         return null;
+    }
+
+    static boolean isMatchedPairedHalf(
+            Material selfType, BlockData selfData, Material otherType, BlockData otherData) {
+        if (selfType == null || otherType == null || selfType != otherType) {
+            return false;
+        }
+        if (selfData instanceof Stairs || selfData instanceof TrapDoor) {
+            return false;
+        }
+        if (selfData instanceof Bisected selfBi && otherData instanceof Bisected otherBi) {
+            return selfBi.getHalf() != otherBi.getHalf();
+        }
+        if (selfData instanceof Bed selfBed && otherData instanceof Bed otherBed) {
+            return selfBed.getPart() != otherBed.getPart();
+        }
+        return false;
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
@@ -189,6 +223,10 @@ public final class PlacedEnchantSnapshotListener implements Listener {
         }
         Player player = event.getPlayer();
         if (player != null && player.getGameMode() == GameMode.CREATIVE) {
+            String locKey = snapshotKey(event.getBlock());
+            if (locKey != null && snapshots.remove(locKey) != null) {
+                save();
+            }
             return;
         }
         Container container = null;
@@ -200,6 +238,48 @@ public final class PlacedEnchantSnapshotListener implements Listener {
             event.setDropItems(false);
             event.setExpToDrop(0);
         }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onPistonExtend(BlockPistonExtendEvent event) {
+        handlePistonMove(event, event.getBlocks(), event.getDirection());
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onPistonRetract(BlockPistonRetractEvent event) {
+        handlePistonMove(event, event.getBlocks(), event.getDirection());
+    }
+
+    private void handlePistonMove(Cancellable event, List<Block> blocks, BlockFace direction) {
+        if (!config.enabled() || blocks == null || blocks.isEmpty() || direction == null) {
+            return;
+        }
+        for (Block block : blocks) {
+            if (block != null
+                    && hasSnapshot(block)
+                    && block.getPistonMoveReaction() == PistonMoveReaction.BREAK) {
+                event.setCancelled(true);
+                return;
+            }
+        }
+        record MovedSnapshot(Location destination, byte[] bytes) {}
+        List<MovedSnapshot> moved = new ArrayList<>();
+        for (Block block : blocks) {
+            if (block == null || block.getPistonMoveReaction() == PistonMoveReaction.BREAK) {
+                continue;
+            }
+            byte[] bytes = snapshots.remove(key(block.getLocation()));
+            if (bytes != null && bytes.length > 0) {
+                moved.add(new MovedSnapshot(block.getRelative(direction).getLocation(), bytes));
+            }
+        }
+        if (moved.isEmpty()) {
+            return;
+        }
+        for (MovedSnapshot entry : moved) {
+            snapshots.put(key(entry.destination()), entry.bytes());
+        }
+        save();
     }
 
     /** Water/physics/pop-off breaks that never fire {@link BlockBreakEvent}. */
@@ -434,28 +514,40 @@ public final class PlacedEnchantSnapshotListener implements Listener {
         }
     }
 
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onExplode(BlockExplodeEvent event) {
-        if (!config.enabled()) {
-            return;
-        }
-        boolean changed = false;
-        for (Block block : event.blockList()) {
-            changed |= restoreSnapshot(block, null);
-        }
-        if (changed) {
-            save();
-        }
+        handleExplode(event.blockList());
     }
 
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onExplode(EntityExplodeEvent event) {
-        if (!config.enabled()) {
+        handleExplode(event.blockList());
+    }
+
+    private void handleExplode(List<Block> blockList) {
+        if (!config.enabled() || blockList == null || blockList.isEmpty()) {
             return;
         }
         boolean changed = false;
-        for (Block block : event.blockList()) {
-            changed |= restoreSnapshot(block, null);
+        List<Block> extraAir = new ArrayList<>();
+        Iterator<Block> it = blockList.iterator();
+        while (it.hasNext()) {
+            Block block = it.next();
+            Block paired = pairedHalf(block);
+            if (restoreSnapshot(block, null)) {
+                it.remove();
+                block.setType(Material.AIR, false);
+                if (paired != null) {
+                    extraAir.add(paired);
+                }
+                changed = true;
+            }
+        }
+        if (!extraAir.isEmpty()) {
+            for (Block paired : extraAir) {
+                blockList.remove(paired);
+                paired.setType(Material.AIR, false);
+            }
         }
         if (changed) {
             save();
@@ -501,6 +593,7 @@ public final class PlacedEnchantSnapshotListener implements Listener {
                         .dropItemNaturally(
                                 block.getLocation().add(0.5, 0.5, 0.5), book.clone());
             }
+            lectern.getInventory().clear();
         }
         if (state instanceof DecoratedPot pot) {
             for (ItemStack item : pot.getInventory().getContents()) {
@@ -510,6 +603,7 @@ public final class PlacedEnchantSnapshotListener implements Listener {
                                     block.getLocation().add(0.5, 0.5, 0.5), item.clone());
                 }
             }
+            pot.getInventory().clear();
         }
         snapshots.remove(locKey);
         save();
@@ -520,13 +614,18 @@ public final class PlacedEnchantSnapshotListener implements Listener {
     }
 
     private static void restoreCurrentContents(ItemStack restored, Container container) {
-        List<ItemStack> contents = new ArrayList<>(container.getInventory().getSize());
-        for (ItemStack stack : container.getInventory().getContents()) {
+        Inventory inv =
+                (container instanceof Chest chest)
+                        ? chest.getBlockInventory()
+                        : container.getInventory();
+        List<ItemStack> contents = new ArrayList<>(inv.getSize());
+        for (ItemStack stack : inv.getContents()) {
             contents.add(stack == null ? ItemStack.empty() : stack.clone());
         }
         restored.setData(
                 DataComponentTypes.CONTAINER,
                 ItemContainerContents.containerContents(contents));
+        inv.clear();
     }
 
     private void load() {

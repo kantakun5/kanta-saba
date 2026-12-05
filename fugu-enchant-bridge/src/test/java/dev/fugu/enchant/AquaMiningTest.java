@@ -212,9 +212,12 @@ final class AquaMiningTest {
         assertTrue(
                 remainingHalf > target * 0.49 && remainingHalf < target * 0.51,
                 "half wear → ~50% bar, got " + remainingHalf + "/" + target);
-        int buggyFull =
+        int preservedWear =
                 UnbreakingDurability.damageAfterResize(target, target - base, base, target);
-        assertEquals(0, buggyFull, "legacy full-health pool should refill the bar");
+        assertEquals(
+                target - base,
+                preservedWear,
+                "same-max resize must preserve low remaining durability without full-heal");
     }
 
     @Test
@@ -356,7 +359,7 @@ final class AquaMiningTest {
         EnchantBridgeConfig cfg = new EnchantBridgeConfig(yaml);
         assertEquals(2048, cfg.softCapKey("riptide"));
         assertEquals(1.2 + 0.6 * 3, cfg.riptideStrength(3), 1e-9);
-        assertEquals(1.2 + 0.6 * 2048, cfg.riptideStrength(2048), 1e-9);
+        assertEquals(8.0, cfg.riptideStrength(2048), 1e-9);
     }
 
     @Test

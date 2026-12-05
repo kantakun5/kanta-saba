@@ -21,11 +21,13 @@ public final class EnchantBridgeConfig {
     private final double thornsChancePerPiece;
     private final double aquaMiningEfficiencyCap;
     private final int aquaTunnelLevelStep;
+    private final int aquaTunnelMaxBreaks;
     private final int frostWalkerRadiusCap;
     private final double soulSpeedScalarCap;
     private final double swiftSneakSpeedCap;
     private final int lootingRollsCap;
     private final int fortuneRollsCap;
+    private final double silkChestProcChanceCap;
     private final double sweepingEdgeRadiusAtMax;
     private final double sweepingEdgeAngleAtMax;
     private final double efficiencyAttributeCap;
@@ -44,6 +46,7 @@ public final class EnchantBridgeConfig {
     private final int quickChargeTridentBaseTicks;
     private final double loyaltyThrowSpeedAtMax;
     private final double loyaltyReturnSpeedAtMax;
+    private final double riptideStrengthCap;
     private final int channelingBoltsAtMax;
     private final int luckOfTheSeaExtrasAtMax;
     private final int lureMinWaitBaseTicks;
@@ -51,6 +54,8 @@ public final class EnchantBridgeConfig {
     private final int lureMinBiteBaseTicks;
     private final int lureMaxBiteBaseTicks;
     private final double breachPercentAtMax;
+    private final double windBurstUpCap;
+    private final double windBurstForwardCap;
     private final double vanishingWipePercentAtMax;
     private final boolean statLore;
     private final boolean durabilityLore;
@@ -60,7 +65,7 @@ public final class EnchantBridgeConfig {
         this.enabled = config.getBoolean("enabled", true);
         this.bonusDamageCap = Math.max(0.0, config.getDouble("bonus-damage-cap", 0.0));
         this.fireTicksCap = Math.max(0, config.getInt("fire-ticks-cap", 0));
-        this.knockbackCap = Math.max(0.0, config.getDouble("knockback-cap", 0.0));
+        this.knockbackCap = Math.max(0.0, config.getDouble("knockback-cap", 15.0));
         this.protectionFlatCap = Math.max(0.5, config.getDouble("protection-flat-cap", 1_048_576.0));
         this.protectionPerLevel = Math.max(0.0, config.getDouble("protection-per-level", 0.5));
         this.featherFallingPerLevel =
@@ -82,11 +87,14 @@ public final class EnchantBridgeConfig {
         this.aquaMiningEfficiencyCap =
                 Math.max(1.0, config.getDouble("aqua-mining-efficiency-cap", 250.0));
         this.aquaTunnelLevelStep = Math.max(1, config.getInt("aqua-tunnel-level-step", 50));
-        this.frostWalkerRadiusCap = Math.max(0, config.getInt("frost-walker-radius-cap", 0));
-        this.soulSpeedScalarCap = Math.max(0.0, config.getDouble("soul-speed-scalar-cap", 0.0));
+        this.aquaTunnelMaxBreaks = Math.max(0, config.getInt("aqua-tunnel-max-breaks", 48));
+        this.frostWalkerRadiusCap = Math.max(0, config.getInt("frost-walker-radius-cap", 24));
+        this.soulSpeedScalarCap = Math.max(0.0, config.getDouble("soul-speed-scalar-cap", 5.0));
         this.swiftSneakSpeedCap = Math.max(0.0, config.getDouble("swift-sneak-speed-cap", 0.0));
-        this.lootingRollsCap = Math.max(0, config.getInt("looting-rolls-cap", 0));
-        this.fortuneRollsCap = Math.max(0, config.getInt("fortune-rolls-cap", 0));
+        this.lootingRollsCap = Math.max(0, config.getInt("looting-rolls-cap", 128));
+        this.fortuneRollsCap = Math.max(0, config.getInt("fortune-rolls-cap", 128));
+        this.silkChestProcChanceCap =
+                Math.max(0.0, config.getDouble("silk-chest-proc-chance-cap", 0.005));
         this.sweepingEdgeRadiusAtMax =
                 Math.max(0.5, config.getDouble("sweeping-edge-radius-at-max", 8.0));
         this.sweepingEdgeAngleAtMax =
@@ -116,6 +124,8 @@ public final class EnchantBridgeConfig {
                 Math.max(1.0, config.getDouble("loyalty-throw-speed-at-max", 12.0));
         this.loyaltyReturnSpeedAtMax =
                 Math.max(1.0, config.getDouble("loyalty-return-speed-at-max", 64.0));
+        this.riptideStrengthCap =
+                Math.max(0.0, config.getDouble("riptide-strength-cap", 8.0));
         this.channelingBoltsAtMax = Math.max(1, config.getInt("channeling-bolts-at-max", 64));
         this.luckOfTheSeaExtrasAtMax =
                 Math.max(0, config.getInt("luck-of-the-sea-extras-at-max", 32));
@@ -125,6 +135,9 @@ public final class EnchantBridgeConfig {
         this.lureMaxBiteBaseTicks = Math.max(0, config.getInt("lure-max-bite-base-ticks", 80));
         this.breachPercentAtMax =
                 Math.max(0.0, config.getDouble("breach-percent-at-max", 300.0));
+        this.windBurstUpCap = Math.max(0.0, config.getDouble("wind-burst-up-cap", 8.0));
+        this.windBurstForwardCap =
+                Math.max(0.0, config.getDouble("wind-burst-forward-cap", 4.0));
         this.vanishingWipePercentAtMax =
                 Math.max(0.0, config.getDouble("vanishing-wipe-percent-at-max", 100.0));
         this.statLore = config.getBoolean("stat-lore", true);
@@ -249,6 +262,10 @@ public final class EnchantBridgeConfig {
         return aquaTunnelLevelStep;
     }
 
+    public int aquaTunnelMaxBreaks() {
+        return aquaTunnelMaxBreaks;
+    }
+
     /** 0 = no extra radius ceiling (radius grows with soft level). */
     public int frostWalkerRadiusCap() {
         return frostWalkerRadiusCap;
@@ -258,11 +275,11 @@ public final class EnchantBridgeConfig {
         if (softLevel <= 0) {
             return 0;
         }
-        int radius = 2 + softLevel;
+        long radius = 2L + (long) softLevel;
         if (frostWalkerRadiusCap > 0) {
-            return Math.min(radius, frostWalkerRadiusCap);
+            radius = Math.min(radius, (long) frostWalkerRadiusCap);
         }
-        return radius;
+        return (int) Math.min(Integer.MAX_VALUE, radius);
     }
 
     /** 0 = no scalar ceiling. Formula: soft×0.105+0.3 */
@@ -294,12 +311,22 @@ public final class EnchantBridgeConfig {
     }
 
     /** 0 = unlimited looting rolls. */
+    public int lootingRollsCap() {
+        return lootingRollsCap;
+    }
+
+    /** 0 = unlimited looting rolls. */
     public int lootingRolls(int bridgePower) {
         int power = Math.max(0, bridgePower);
         if (lootingRollsCap <= 0) {
             return power;
         }
         return Math.min(lootingRollsCap, power);
+    }
+
+    /** 0 = unlimited fortune extra rolls. */
+    public int fortuneRollsCap() {
+        return fortuneRollsCap;
     }
 
     /** 0 = unlimited fortune extra rolls (was hard 24). */
@@ -319,6 +346,22 @@ public final class EnchantBridgeConfig {
         return Math.min(0.95, 0.20 + 0.08 * softLevel);
     }
 
+    /** 0 = unlimited Silk Touch chest proc chance. */
+    public double silkChestProcChanceCap() {
+        return silkChestProcChanceCap;
+    }
+
+    public double silkChestProcChance(int softLevel) {
+        double raw = SilkMining.chestProcChance(softLevel);
+        if (raw <= 0.0) {
+            return 0.0;
+        }
+        if (silkChestProcChanceCap > 0.0) {
+            return Math.min(silkChestProcChanceCap, raw);
+        }
+        return raw;
+    }
+
     /**
      * Sweep radius at this soft level. Scales to {@link #sweepingEdgeRadiusAtMax} at softCap (e.g.
      * 8 at 2048).
@@ -328,7 +371,8 @@ public final class EnchantBridgeConfig {
             return 0.0;
         }
         int cap = softCap <= 0 || softCap == Integer.MAX_VALUE ? 2048 : softCap;
-        return sweepingEdgeRadiusAtMax * (softLevel / (double) cap);
+        int soft = Math.min(softLevel, cap);
+        return sweepingEdgeRadiusAtMax * (soft / (double) cap);
     }
 
     /** Full cone angle in degrees (max 360). Scales with soft/softCap. */
@@ -337,7 +381,8 @@ public final class EnchantBridgeConfig {
             return 0.0;
         }
         int cap = softCap <= 0 || softCap == Integer.MAX_VALUE ? 2048 : softCap;
-        return sweepingEdgeAngleAtMax * (softLevel / (double) cap);
+        int soft = Math.min(softLevel, cap);
+        return sweepingEdgeAngleAtMax * (soft / (double) cap);
     }
 
     public double efficiencyAttributeCap() {
@@ -481,12 +526,21 @@ public final class EnchantBridgeConfig {
         return loyaltyReturnSpeedAtMax * (soft / (double) cap);
     }
 
-    /** Riptide launch strength: 1.2 + 0.6×soft (no Lv3 ceiling). */
+    /** 0 = no Riptide launch strength ceiling. */
+    public double riptideStrengthCap() {
+        return riptideStrengthCap;
+    }
+
+    /** Riptide launch strength: 1.2 + 0.6×soft, clamped by {@link #riptideStrengthCap}. */
     public double riptideStrength(int softLevel) {
         if (softLevel <= 0) {
             return 0.0;
         }
-        return 1.2 + 0.6 * softLevel;
+        double raw = 1.2 + 0.6 * softLevel;
+        if (riptideStrengthCap > 0.0) {
+            return Math.min(riptideStrengthCap, raw);
+        }
+        return raw;
     }
 
     public int channelingBoltsAtMax() {
@@ -563,6 +617,38 @@ public final class EnchantBridgeConfig {
 
     public double breachPercentAtMax() {
         return breachPercentAtMax;
+    }
+
+    /** 0 = no Wind Burst upward velocity ceiling. */
+    public double windBurstUpCap() {
+        return windBurstUpCap;
+    }
+
+    /** 0 = no Wind Burst forward velocity ceiling. */
+    public double windBurstForwardCap() {
+        return windBurstForwardCap;
+    }
+
+    public double windBurstUp(int softLevel) {
+        if (softLevel <= 0) {
+            return 0.0;
+        }
+        double raw = 0.85 + 0.35 * softLevel;
+        if (windBurstUpCap > 0.0) {
+            return Math.min(windBurstUpCap, raw);
+        }
+        return raw;
+    }
+
+    public double windBurstForward(int softLevel) {
+        if (softLevel <= 0) {
+            return 0.0;
+        }
+        double raw = 0.15 * softLevel;
+        if (windBurstForwardCap > 0.0) {
+            return Math.min(windBurstForwardCap, raw);
+        }
+        return raw;
     }
 
     /** Binding deaths before release: {@code max(1, soft/2)} (= 0.5×soft). */

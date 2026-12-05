@@ -1,12 +1,26 @@
 package dev.fugu.auction;
 
+import io.papermc.paper.datacomponent.DataComponentTypes;
+import io.papermc.paper.persistence.PersistentDataContainerView;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.JoinConfiguration;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.enchantments.Enchantment;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.Damageable;
+import org.bukkit.inventory.meta.EnchantmentStorageMeta;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.persistence.PersistentDataType;
 
 /**
  * Player-facing auction copy. Global lines wear a bold gold tag. Personal lines are white.
@@ -17,6 +31,23 @@ import org.bukkit.inventory.meta.ItemMeta;
  * reach the same command. This matches {@code FuguAiCommand}.
  */
 final class AuctionTexts {
+    private static final NamespacedKey TRUE_LEVEL_KEY =
+            NamespacedKey.fromString("fugu:enchant_true_level");
+    private static final NamespacedKey TRUE_KEY_KEY =
+            NamespacedKey.fromString("fugu:enchant_true_key");
+    private static final NamespacedKey GACHA_PRIZE_KEY =
+            NamespacedKey.fromString("fugu:gacha_prize");
+    private static final String TRUE_PREFIX = "enchant_true_";
+
+    record ItemInspection(
+            Material material,
+            int amount,
+            Component displayName,
+            Map<String, Integer> enchants,
+            int remainingDurability,
+            int maxDurability,
+            boolean gachaPrize) {}
+
     private AuctionTexts() {}
 
     static Component personalText(String text) {
@@ -40,22 +71,307 @@ final class AuctionTexts {
     }
 
     static Component item(ItemStack stack) {
-        int amount = stack == null ? 1 : Math.max(1, stack.getAmount());
-        Component name = null;
-        if (stack != null && stack.hasItemMeta()) {
-            ItemMeta meta = stack.getItemMeta();
-            if (meta != null && meta.hasDisplayName()) {
-                name = meta.displayName();
+        if (stack == null || stack.getType() == Material.AIR) {
+            int amount = stack == null ? 1 : Math.max(1, stack.getAmount());
+            return Component.translatable("item.minecraft.air")
+                    .color(NamedTextColor.WHITE)
+                    .decoration(TextDecoration.BOLD, false)
+                    .append(white(" ×" + amount));
+        }
+        return itemFromInspection(inspect(stack));
+    }
+
+    static Component itemFromInspection(ItemInspection info) {
+        if (info == null || info.material() == null || info.material() == Material.AIR) {
+            int amount = info == null ? 1 : Math.max(1, info.amount());
+            return Component.translatable("item.minecraft.air")
+                    .color(NamedTextColor.WHITE)
+                    .decoration(TextDecoration.BOLD, false)
+                    .append(white(" ×" + amount));
+        }
+        Component label;
+        if (info.displayName() != null) {
+            label =
+                    white("\"")
+                            .append(info.displayName().decoration(TextDecoration.BOLD, false))
+                            .append(white("\" (" + info.material().name() + ") ×" + info.amount()));
+        } else {
+            label =
+                    Component.translatable(safeTranslationKey(info.material()))
+                            .color(NamedTextColor.WHITE)
+                            .decoration(TextDecoration.BOLD, false)
+                            .append(white(" ×" + info.amount()));
+        }
+        if (info.gachaPrize()) {
+            label =
+                    label.append(
+                            Component.text(" [ガチャ景品]", NamedTextColor.GOLD)
+                                    .decoration(TextDecoration.BOLD, false));
+        }
+        return label;
+    }
+
+    static Component itemComponent(ItemStack stack) {
+        return item(stack).hoverEvent(HoverEvent.showText(itemHoverDetail(stack)));
+    }
+
+    static Component itemComponentFromInspection(ItemInspection info) {
+        return itemFromInspection(info)
+                .hoverEvent(HoverEvent.showText(Component.join(JoinConfiguration.newlines(), itemDetailLines(info))));
+    }
+
+    static Component itemHoverDetail(ItemStack stack) {
+        List<Component> lines = itemDetailLines(inspect(stack));
+        return Component.join(JoinConfiguration.newlines(), lines);
+    }
+
+    static ItemInspection inspectParts(
+            Material material,
+            int amount,
+            Component displayName,
+            Map<String, Integer> baseFullKeyEnchants,
+            PersistentDataContainerView pdc,
+            int remainingDurability,
+            int maxDurability) {
+        Material mat = material == null ? Material.AIR : material;
+        Map<String, Integer> trueEnchants = resolveTrueEnchants(baseFullKeyEnchants, pdc);
+        return new ItemInspection(
+                mat,
+                Math.max(1, amount),
+                displayName,
+                trueEnchants,
+                remainingDurability,
+                maxDurability,
+                hasGachaPrize(pdc));
+    }
+
+    static List<Component> itemInfoLines(ItemStack stack) {
+        return itemDetailLines(inspect(stack));
+    }
+
+    static List<Component> itemDetailLines(ItemInspection info) {
+        List<Component> lines = new ArrayList<>();
+        lines.add(
+                Component.text("実素材: " + info.material().name(), NamedTextColor.GRAY)
+                        .decoration(TextDecoration.BOLD, false));
+        if (info.displayName() != null) {
+            lines.add(
+                    Component.text("表示名: ", NamedTextColor.GRAY)
+                            .append(info.displayName())
+                            .decoration(TextDecoration.BOLD, false));
+        }
+        if (!info.enchants().isEmpty()) {
+            lines.add(
+                    Component.text("エンチャント:", NamedTextColor.AQUA)
+                            .decoration(TextDecoration.BOLD, false));
+            for (Map.Entry<String, Integer> entry : info.enchants().entrySet()) {
+                lines.add(
+                        Component.text(
+                                        "  " + entry.getKey() + " Lv" + entry.getValue(),
+                                        NamedTextColor.AQUA)
+                                .decoration(TextDecoration.BOLD, false));
             }
         }
-        if (name != null) {
-            return name.decoration(TextDecoration.BOLD, false).append(white(" ×" + amount));
+        if (info.maxDurability() > 0) {
+            lines.add(
+                    Component.text(
+                                    "耐久: "
+                                            + info.remainingDurability()
+                                            + "/"
+                                            + info.maxDurability(),
+                                    NamedTextColor.YELLOW)
+                            .decoration(TextDecoration.BOLD, false));
         }
-        String key = stack == null ? "item.minecraft.air" : stack.getType().translationKey();
-        return Component.translatable(key)
-                .color(NamedTextColor.WHITE)
-                .decoration(TextDecoration.BOLD, false)
-                .append(white(" ×" + amount));
+        if (info.gachaPrize()) {
+            lines.add(
+                    Component.text("[ガチャ景品・査定ボーナス対象外]", NamedTextColor.GOLD)
+                            .decoration(TextDecoration.BOLD, false));
+        }
+        return lines;
+    }
+
+    static boolean isAir(Material material) {
+        return material == null
+                || material == Material.AIR
+                || material == Material.CAVE_AIR
+                || material == Material.VOID_AIR;
+    }
+
+    private static String safeTranslationKey(Material material) {
+        if (isAir(material)) {
+            return "item.minecraft.air";
+        }
+        try {
+            return material.translationKey();
+        } catch (Throwable ignored) {
+            return "item.minecraft." + material.name().toLowerCase(Locale.ROOT);
+        }
+    }
+
+    static ItemInspection inspect(ItemStack stack) {
+        if (stack == null || isAir(stack.getType())) {
+            return new ItemInspection(
+                    Material.AIR, 1, null, Map.of(), -1, -1, false);
+        }
+        Material material = stack.getType();
+        int amount = Math.max(1, stack.getAmount());
+        ItemMeta meta = stack.hasItemMeta() ? stack.getItemMeta() : null;
+        Component displayName = (meta != null && meta.hasDisplayName()) ? meta.displayName() : null;
+        Map<String, Integer> baseEnchants = new LinkedHashMap<>();
+        if (meta != null) {
+            mergeEnchants(baseEnchants, meta.getEnchants());
+            if (meta instanceof EnchantmentStorageMeta storage) {
+                mergeEnchants(baseEnchants, storage.getStoredEnchants());
+            }
+        }
+        PersistentDataContainerView pdc = meta == null ? null : meta.getPersistentDataContainer();
+        Map<String, Integer> trueEnchants = resolveTrueEnchants(baseEnchants, pdc);
+        int remaining = -1;
+        int max = -1;
+        if (meta instanceof Damageable dmg) {
+            int resolvedMax = resolveMaxDamage(material, dmg);
+            if (resolvedMax > 0) {
+                int damage = dmg.hasDamage() ? Math.max(0, dmg.getDamage()) : 0;
+                max = resolvedMax;
+                remaining = Math.max(0, max - damage);
+            }
+        }
+        boolean gachaPrize = hasGachaPrize(pdc);
+        return new ItemInspection(
+                material, amount, displayName, trueEnchants, remaining, max, gachaPrize);
+    }
+
+    private static void mergeEnchants(Map<String, Integer> out, Map<Enchantment, Integer> src) {
+        if (src == null || src.isEmpty()) {
+            return;
+        }
+        for (Map.Entry<Enchantment, Integer> e : src.entrySet()) {
+            Enchantment enchant = e.getKey();
+            Integer level = e.getValue();
+            if (enchant == null || enchant.getKey() == null || level == null || level <= 0) {
+                continue;
+            }
+            NamespacedKey nk = enchant.getKey();
+            String fullKey = nk.toString();
+            out.merge(fullKey, level, Math::max);
+        }
+    }
+
+    static Map<String, Integer> resolveTrueEnchants(
+            Map<String, Integer> baseFullKeyEnchants, PersistentDataContainerView pdc) {
+        Map<String, Integer> resolved = new LinkedHashMap<>();
+        if (baseFullKeyEnchants == null || baseFullKeyEnchants.isEmpty()) {
+            return resolved;
+        }
+        String legacyKey = null;
+        int legacyLevel = 0;
+        if (pdc != null
+                && TRUE_KEY_KEY != null
+                && TRUE_LEVEL_KEY != null
+                && pdc.has(TRUE_KEY_KEY, PersistentDataType.STRING)
+                && pdc.has(TRUE_LEVEL_KEY, PersistentDataType.INTEGER)) {
+            String lk = pdc.get(TRUE_KEY_KEY, PersistentDataType.STRING);
+            Integer ll = pdc.get(TRUE_LEVEL_KEY, PersistentDataType.INTEGER);
+            if (lk != null && !lk.isBlank() && ll != null && ll > 0) {
+                legacyKey = lk;
+                legacyLevel = ll;
+            }
+        }
+        for (Map.Entry<String, Integer> e : baseFullKeyEnchants.entrySet()) {
+            String rawKey = e.getKey();
+            if (rawKey == null || rawKey.isBlank() || e.getValue() == null || e.getValue() <= 0) {
+                continue;
+            }
+            int level = e.getValue();
+            if (pdc != null) {
+                NamespacedKey perKey = perEnchantKey(rawKey);
+                if (perKey != null && pdc.has(perKey, PersistentDataType.INTEGER)) {
+                    Integer trueLv = pdc.get(perKey, PersistentDataType.INTEGER);
+                    if (trueLv != null && trueLv > 0) {
+                        level = Math.max(level, trueLv);
+                    }
+                }
+                if (legacyLevel > 0 && enchantKeyMatches(rawKey, legacyKey)) {
+                    level = Math.max(level, legacyLevel);
+                }
+            }
+            resolved.merge(displayEnchantKey(rawKey), level, Math::max);
+        }
+        return resolved;
+    }
+
+    static boolean hasGachaPrize(PersistentDataContainerView pdc) {
+        if (pdc == null || GACHA_PRIZE_KEY == null) {
+            return false;
+        }
+        if (pdc.has(GACHA_PRIZE_KEY, PersistentDataType.BYTE)) {
+            Byte val = pdc.get(GACHA_PRIZE_KEY, PersistentDataType.BYTE);
+            return val == null || val != 0;
+        }
+        return pdc.has(GACHA_PRIZE_KEY) || pdc.getKeys().contains(GACHA_PRIZE_KEY);
+    }
+
+    private static NamespacedKey perEnchantKey(String rawKey) {
+        int colon = rawKey.indexOf(':');
+        String bare = (colon >= 0 ? rawKey.substring(colon + 1) : rawKey).toLowerCase(Locale.ROOT);
+        if (bare.isEmpty()) {
+            return null;
+        }
+        StringBuilder safe = new StringBuilder(TRUE_PREFIX);
+        for (int i = 0; i < bare.length(); i++) {
+            char c = bare.charAt(i);
+            safe.append(Character.isLetterOrDigit(c) || c == '_' || c == '.' || c == '-' ? c : '_');
+        }
+        return NamespacedKey.fromString("fugu:" + safe);
+    }
+
+    private static boolean enchantKeyMatches(String rawKey, String storedKey) {
+        String left = normalizeBareEnchantKey(rawKey);
+        String right = normalizeBareEnchantKey(storedKey);
+        return !left.isEmpty() && left.equals(right);
+    }
+
+    private static String normalizeBareEnchantKey(String key) {
+        if (key == null) {
+            return "";
+        }
+        String trimmed = key.trim();
+        int colon = trimmed.indexOf(':');
+        String bare = colon >= 0 ? trimmed.substring(colon + 1).trim() : trimmed;
+        return bare.toLowerCase(Locale.ROOT);
+    }
+
+    private static String displayEnchantKey(String rawKey) {
+        int colon = rawKey.indexOf(':');
+        if (colon >= 0 && "minecraft".equalsIgnoreCase(rawKey.substring(0, colon))) {
+            return rawKey.substring(colon + 1);
+        }
+        return rawKey;
+    }
+
+    private static int resolveMaxDamage(Material material, Damageable dmg) {
+        if (dmg.hasMaxDamage()) {
+            return Math.max(1, dmg.getMaxDamage());
+        }
+        if (material != null) {
+            try {
+                Integer max = material.getDefaultData(DataComponentTypes.MAX_DAMAGE);
+                if (max != null && max > 0) {
+                    return max;
+                }
+            } catch (Throwable ignored) {
+                // Offline unit tests without Paper registry initialization fall back to getMaxDurability().
+            }
+            try {
+                short legacy = material.getMaxDurability();
+                if (legacy > 0) {
+                    return legacy;
+                }
+            } catch (Throwable ignored) {
+                // Offline unit tests without Paper registry initialization.
+            }
+        }
+        return 0;
     }
 
     static Component joinButton() {
@@ -330,7 +646,7 @@ final class AuctionTexts {
     }
 
     static Component usage() {
-        return personalText("使い方: /auction sell <最低額> | join | cancel");
+        return personalText("使い方: /auction sell <最低額> | join | cancel | info");
     }
 
     static String consoleOnly() {

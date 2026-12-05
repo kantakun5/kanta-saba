@@ -1,6 +1,7 @@
 package dev.fugu.mob;
 
 import java.util.concurrent.ThreadLocalRandom;
+import org.bukkit.GameMode;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Monster;
 import org.bukkit.entity.Player;
@@ -56,10 +57,14 @@ public final class RainbowMobListener implements Listener {
         }
         rainbow.onDeath(mob);
         Player killer = drop.resolveKiller(mob);
-        if (killer == null) {
+        if (killer == null || !isDropEligibleGameMode(killer.getGameMode())) {
             return;
         }
         drop.deliverTickets(killer);
+    }
+
+    static boolean isDropEligibleGameMode(GameMode mode) {
+        return mode != null && mode != GameMode.CREATIVE && mode != GameMode.SPECTATOR;
     }
 
     void shutdown() {

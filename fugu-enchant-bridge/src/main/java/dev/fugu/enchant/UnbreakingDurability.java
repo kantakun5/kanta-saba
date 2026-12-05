@@ -6,6 +6,7 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.Damageable;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -78,8 +79,62 @@ public final class UnbreakingDurability {
     }
 
     /**
-     * Maps wear to damage under an expanded max pool. Preserves the durability fraction when
-     * resizing; also repairs legacy pools that kept absolute remaining (≤ base) instead of %.
+     * Restores an item's max durability back to its base max when Unbreaking is removed (e.g.
+     * grindstone), scaling remaining durability proportionally and clearing {@code
+     * unbreaking_base_max}.
+     */
+    public static boolean resetToBase(ItemStack stack, JavaPlugin plugin) {
+        if (stack == null || stack.getType().isAir() || plugin == null || !stack.hasItemMeta()) {
+            return false;
+        }
+        ItemMeta meta = stack.getItemMeta();
+        if (!(meta instanceof Damageable damageable)) {
+            return false;
+        }
+        if (!resetToBaseMeta(damageable, materialDefaultMax(stack.getType()), baseKey(plugin))) {
+            return false;
+        }
+        stack.setItemMeta(meta);
+        return true;
+    }
+
+    static boolean resetToBaseMeta(
+            Damageable damageable, int matDefault, NamespacedKey baseKey) {
+        if (damageable == null || baseKey == null) {
+            return false;
+        }
+        PersistentDataContainer pdc = damageable.getPersistentDataContainer();
+        if (!pdc.has(baseKey, PersistentDataType.INTEGER)) {
+            return false;
+        }
+        Integer storedBase = pdc.get(baseKey, PersistentDataType.INTEGER);
+        if (storedBase == null) {
+            return false;
+        }
+        if (storedBase <= 0) {
+            pdc.remove(baseKey);
+            return true;
+        }
+        int base = matDefault > 0 ? matDefault : storedBase;
+        if (base <= 0) {
+            return false;
+        }
+        int oldMax = damageable.hasMaxDamage() ? damageable.getMaxDamage() : base;
+        int oldDamage = damageable.hasDamage() ? damageable.getDamage() : 0;
+        int newDamage = damageAfterResize(oldMax, oldDamage, base, base);
+        if (matDefault > 0) {
+            damageable.setMaxDamage(null);
+        } else {
+            damageable.setMaxDamage(base);
+        }
+        damageable.setDamage(newDamage);
+        pdc.remove(baseKey);
+        return true;
+    }
+
+    /**
+     * Maps wear to damage under an expanded (or restored) max pool, preserving durability fraction
+     * {@code remaining / oldMax}.
      */
     static int damageAfterResize(int oldMax, int oldDamage, int base, int target) {
         if (target <= 0) {
@@ -87,14 +142,8 @@ public final class UnbreakingDurability {
         }
         oldMax = Math.max(1, oldMax);
         oldDamage = Math.max(0, oldDamage);
-        base = Math.max(1, base);
         int remaining = Math.max(0, oldMax - oldDamage);
-        double fraction;
-        if (oldMax > base && oldMax == target && remaining <= base) {
-            fraction = Math.min(1.0, (double) remaining / base);
-        } else {
-            fraction = Math.min(1.0, (double) remaining / oldMax);
-        }
+        double fraction = Math.min(1.0, (double) remaining / oldMax);
         int newRemaining = (int) Math.round(fraction * target);
         newRemaining = Math.max(0, Math.min(target, newRemaining));
         return target - newRemaining;

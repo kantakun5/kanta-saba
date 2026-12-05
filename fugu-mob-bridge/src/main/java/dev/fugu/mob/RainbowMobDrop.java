@@ -36,9 +36,16 @@ final class RainbowMobDrop {
         }
 
         int lootingRolls = resolveLootingRolls(killer);
+        int maxExtra =
+                Math.max(
+                        0,
+                        plugin.getConfig()
+                                .getInt(
+                                        "rainbow-max-extra-tickets",
+                                        RainbowMobLoot.DEFAULT_MAX_EXTRA_TICKETS));
         int count =
                 RainbowMobLoot.ticketCount(
-                        lootingRolls, () -> ThreadLocalRandom.current().nextDouble());
+                        lootingRolls, maxExtra, () -> ThreadLocalRandom.current().nextDouble());
         int remaining = count;
         while (remaining > 0) {
             int batch = Math.min(64, remaining);
@@ -64,7 +71,7 @@ final class RainbowMobDrop {
         }
         EnchantBridgeConfig bridgeConfig = enchant.bridgeConfig();
         int combined =
-                EnchantHands.mainOffProduct(
+                EnchantHands.mainOffSum(
                         killer, Enchantment.LOOTING, bridgeConfig.softCap(Enchantment.LOOTING));
         if (combined <= 0) {
             return 0;

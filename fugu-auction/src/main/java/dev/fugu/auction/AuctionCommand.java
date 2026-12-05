@@ -47,6 +47,10 @@ final class AuctionCommand implements CommandExecutor, TabCompleter {
             service.cancel(player);
             return true;
         }
+        if (sub.equals("info")) {
+            service.info(player);
+            return true;
+        }
         player.sendMessage(AuctionTexts.usage());
         return true;
     }
@@ -56,7 +60,7 @@ final class AuctionCommand implements CommandExecutor, TabCompleter {
         List<String> out = new ArrayList<>();
         if (args.length == 1) {
             String prefix = args[0].toLowerCase(Locale.ROOT);
-            for (String option : List.of("sell", "join", "cancel")) {
+            for (String option : List.of("sell", "join", "cancel", "info")) {
                 if (option.startsWith(prefix)) {
                     out.add(option);
                 }

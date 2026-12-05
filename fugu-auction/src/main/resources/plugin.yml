@@ -12,7 +12,7 @@ softdepend:
 commands:
   auction:
     description: Timed chat auction
-    usage: /auction sell <min> | join | cancel
+    usage: /auction sell <min> | join | cancel | info
     permission: fugu.auction.use
 permissions:
   fugu.auction.use:

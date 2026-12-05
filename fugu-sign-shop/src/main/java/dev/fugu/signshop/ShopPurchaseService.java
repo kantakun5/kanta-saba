@@ -30,12 +30,19 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import io.papermc.paper.persistence.PersistentDataContainerView;
+import java.util.Locale;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.block.Block;
+import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.EnchantmentStorageMeta;
+import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.RegisteredServiceProvider;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -43,6 +50,12 @@ public final class ShopPurchaseService {
     private static final AccountId UNUSED_SINK = new AccountId("unused:sink");
     private static final String TAX_REASON = "sign_shop_tax";
     private static final String TAX_REFUND_REASON = "sign_shop_tax_refund";
+    private static final NamespacedKey BINDING_TRUE_KEY =
+            NamespacedKey.fromString("fugu:enchant_true_binding_curse");
+    private static final NamespacedKey TRUE_KEY_KEY =
+            NamespacedKey.fromString("fugu:enchant_true_key");
+    private static final NamespacedKey TRUE_LEVEL_KEY =
+            NamespacedKey.fromString("fugu:enchant_true_level");
 
     private enum MailOutcome {
         MAILED,
@@ -187,7 +200,7 @@ public final class ShopPurchaseService {
             player.sendMessage("自分の店では取引できません");
             return;
         }
-        String reject = ShopItemRules.rejectReason(shop.template());
+        String reject = rejectForMode(shop.template(), shop.mode() == ShopMode.SELL);
         if (reject != null) {
             player.sendMessage(reject);
             return;
@@ -253,7 +266,7 @@ public final class ShopPurchaseService {
             player.sendMessage("店データが読み取り専用のため取引できません");
             return false;
         }
-        String reject = ShopItemRules.rejectReason(shop.template());
+        String reject = rejectForMode(shop.template(), shop.mode() == ShopMode.SELL);
         if (reject != null) {
             player.sendMessage(reject);
             return false;
@@ -338,7 +351,7 @@ public final class ShopPurchaseService {
         if (actor.isDead() || !actor.isOnline()) {
             return false;
         }
-        String reject = ShopItemRules.rejectReason(shop.template());
+        String reject = rejectForMode(shop.template(), shopSellsItem);
         if (reject != null) {
             actor.sendMessage(reject);
             return false;
@@ -654,7 +667,7 @@ public final class ShopPurchaseService {
                 actor.sendMessage("店の設定が変更されたため取引を中止しました");
                 return;
             }
-            String reject = ShopItemRules.rejectReason(current.template());
+            String reject = rejectForMode(current.template(), shopSellsItem);
             if (reject != null) {
                 releaseBoth(currency, ctx, netHoldId, taxHoldId, payer);
                 actor.sendMessage(reject);
@@ -708,43 +721,82 @@ public final class ShopPurchaseService {
     }
 
     private Reserved reserveItem(Player actor, ShopRecord shop, boolean shopSellsItem) {
-        ItemStack template = shop.template();
-        String reject = ShopItemRules.rejectReason(template);
+        Inventory chestInv = ChestStock.inventoryOf(resolveChest(shop));
+        return reserveFromInventories(actor, chestInv, shop.template(), shopSellsItem);
+    }
+
+    Reserved reserveFromInventories(
+            Player actor, Inventory chestInv, ItemStack template, boolean shopSellsItem) {
+        String reject = rejectForMode(template, shopSellsItem);
         if (reject != null) {
             actor.sendMessage(reject);
             return null;
         }
-        ItemStack one = template.clone();
-        one.setAmount(1);
         if (shopSellsItem) {
-            Inventory inv = ChestStock.inventoryOf(resolveChest(shop));
-            if (inv == null) {
+            if (chestInv == null) {
                 actor.sendMessage("店のチェストが見つかりません");
                 return null;
             }
-            int removed = ChestStock.removeSimilar(inv, template, 1);
-            if (removed < 1) {
+            ItemStack pulled = ChestStock.removeOneMatching(chestInv, template);
+            if (pulled == null) {
                 actor.sendMessage("在庫が足りませんでした");
                 return null;
             }
-            if (ChestStock.freeSpaceFor(actor.getInventory(), one) < 1) {
-                ChestStock.addOne(inv, one);
+            String pulledReject = safeRejectReason(pulled);
+            if (pulledReject != null) {
+                ChestStock.addOne(chestInv, pulled);
+                actor.sendMessage(pulledReject);
+                return null;
+            }
+            if (ChestStock.freeSpaceFor(actor.getInventory(), pulled) < 1) {
+                ChestStock.addOne(chestInv, pulled);
                 actor.sendMessage("インベントリがいっぱいです");
                 return null;
             }
-            return new Reserved(one, true);
+            return new Reserved(pulled, true);
         }
-        Inventory chestInv = ChestStock.inventoryOf(resolveChest(shop));
         if (chestInv == null || !ChestStock.canAddOne(chestInv, template)) {
             actor.sendMessage("店のチェストに入りませんでした");
             return null;
         }
-        int taken = ChestStock.removeSimilar(actor.getInventory(), template, 1);
-        if (taken < 1) {
+        ItemStack pulled = ChestStock.removeOneMatching(actor.getInventory(), template);
+        if (pulled == null) {
             actor.sendMessage("アイテムが足りませんでした");
             return null;
         }
-        return new Reserved(one, false);
+        String pulledReject = rejectForMode(pulled, false);
+        if (pulledReject != null) {
+            refundPulledToActor(actor, pulled, "buy-reject");
+            actor.sendMessage(pulledReject);
+            return null;
+        }
+        if (!ChestStock.canAddOne(chestInv, pulled)) {
+            refundPulledToActor(actor, pulled, "buy-chest-full");
+            actor.sendMessage("店のチェストに入りませんでした");
+            return null;
+        }
+        return new Reserved(pulled, false);
+    }
+
+    private void refundPulledToActor(Player actor, ItemStack pulled, String reason) {
+        if (actor == null || pulled == null) {
+            return;
+        }
+        Map<Integer, ItemStack> leftover = actor.getInventory().addItem(pulled);
+        if (leftover == null || leftover.isEmpty()) {
+            return;
+        }
+        ControlContext ctx = activeContextOrNull();
+        int idx = 0;
+        for (ItemStack extra : leftover.values()) {
+            mailOrDrop(
+                    actor.getUniqueId(),
+                    ctx,
+                    actor.getLocation(),
+                    extra,
+                    "s6f-pull-refund-" + reason + "-" + UUID.randomUUID() + "-" + (idx++),
+                    true);
+        }
     }
 
     /**
@@ -1289,6 +1341,134 @@ public final class ShopPurchaseService {
                 false);
     }
 
+    private static boolean isAir(Material material) {
+        return ChestStock.isAir(material);
+    }
+
+    static String rejectForMode(ItemStack stack, boolean shopSellsItem) {
+        String base = safeRejectReason(stack);
+        if (base != null) {
+            return base;
+        }
+        if (!shopSellsItem && hasBindingCurse(stack)) {
+            return "束縛の呪いが付いたアイテムは買取店で売却できません";
+        }
+        return null;
+    }
+
+    static boolean hasBindingCurse(ItemStack stack) {
+        if (stack == null || isAir(stack.getType()) || !stack.hasItemMeta()) {
+            return false;
+        }
+        var meta = stack.getItemMeta();
+        if (meta == null) {
+            return false;
+        }
+        if (containsBindingEnchant(meta.getEnchants())) {
+            return true;
+        }
+        if (meta instanceof EnchantmentStorageMeta storage
+                && containsBindingEnchant(storage.getStoredEnchants())) {
+            return true;
+        }
+        return hasBindingCursePdc(meta.getPersistentDataContainer());
+    }
+
+    static boolean hasBindingCurseParts(
+            Map<String, Integer> enchants,
+            Map<String, Integer> storedEnchants,
+            PersistentDataContainerView pdc) {
+        return containsBindingKey(enchants)
+                || containsBindingKey(storedEnchants)
+                || hasBindingCursePdc(pdc);
+    }
+
+    private static boolean containsBindingEnchant(Map<Enchantment, Integer> enchants) {
+        if (enchants == null || enchants.isEmpty()) {
+            return false;
+        }
+        for (Map.Entry<Enchantment, Integer> e : enchants.entrySet()) {
+            if (e.getKey() != null
+                    && e.getKey().getKey() != null
+                    && e.getValue() != null
+                    && e.getValue() > 0
+                    && "binding_curse".equalsIgnoreCase(e.getKey().getKey().getKey())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean containsBindingKey(Map<String, Integer> enchants) {
+        if (enchants == null || enchants.isEmpty()) {
+            return false;
+        }
+        for (Map.Entry<String, Integer> e : enchants.entrySet()) {
+            if (e.getKey() == null || e.getValue() == null || e.getValue() <= 0) {
+                continue;
+            }
+            String raw = e.getKey().trim();
+            int colon = raw.indexOf(':');
+            String bare = (colon >= 0 ? raw.substring(colon + 1) : raw).trim().toLowerCase(Locale.ROOT);
+            if ("binding_curse".equals(bare)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasBindingCursePdc(PersistentDataContainerView pdc) {
+        if (pdc == null) {
+            return false;
+        }
+        if (BINDING_TRUE_KEY != null) {
+            if (pdc.has(BINDING_TRUE_KEY, PersistentDataType.INTEGER)) {
+                Integer lv = pdc.get(BINDING_TRUE_KEY, PersistentDataType.INTEGER);
+                if (lv != null && lv > 0) {
+                    return true;
+                }
+            } else if (pdc.has(BINDING_TRUE_KEY)) {
+                return true;
+            }
+        }
+        if (TRUE_KEY_KEY != null && pdc.has(TRUE_KEY_KEY, PersistentDataType.STRING)) {
+            String legacyKey = pdc.get(TRUE_KEY_KEY, PersistentDataType.STRING);
+            if (legacyKey != null) {
+                String trimmed = legacyKey.trim();
+                int colon = trimmed.indexOf(':');
+                String bare =
+                        (colon >= 0 ? trimmed.substring(colon + 1) : trimmed)
+                                .trim()
+                                .toLowerCase(Locale.ROOT);
+                if ("binding_curse".equals(bare)) {
+                    if (TRUE_LEVEL_KEY == null
+                            || !pdc.has(TRUE_LEVEL_KEY, PersistentDataType.INTEGER)) {
+                        return true;
+                    }
+                    Integer lv = pdc.get(TRUE_LEVEL_KEY, PersistentDataType.INTEGER);
+                    return lv == null || lv > 0;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static String safeRejectReason(ItemStack stack) {
+        if (Bukkit.getServer() != null) {
+            return ShopItemRules.rejectReason(stack);
+        }
+        if (stack == null || isAir(stack.getType()) || !stack.hasItemMeta()) {
+            return null;
+        }
+        var meta = stack.getItemMeta();
+        if (meta == null) {
+            return null;
+        }
+        return ShopItemRules.rejectReason(
+                ShopItemRules.hasBagPdc(meta.getPersistentDataContainer()),
+                ShopItemRules.hasContainerContents(meta));
+    }
+
     private MailOutcome mailOrDrop(
             UUID recipientId,
             ControlContext ctx,
@@ -1296,7 +1476,7 @@ public final class ShopPurchaseService {
             ItemStack stack,
             String idem,
             boolean allowGroundDrop) {
-        if (stack == null || stack.getType().isAir() || stack.getAmount() <= 0) {
+        if (stack == null || isAir(stack.getType()) || stack.getAmount() <= 0) {
             return MailOutcome.WITHHELD;
         }
         if (recipientId != null) {

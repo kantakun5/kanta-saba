@@ -1,14 +1,12 @@
 package dev.fugu.enchant;
 
-import java.util.Set;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Tag;
+import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.attribute.AttributeModifier;
@@ -52,7 +50,6 @@ public final class MovementEnchantListener implements Listener {
     private final NamespacedKey keyFall;
     private final NamespacedKey keyBurn;
     private final NamespacedKey keyBlastKb;
-    private final Set<UUID> aquaTunneling = ConcurrentHashMap.newKeySet();
 
     public MovementEnchantListener(EnchantBridgeConfig config, JavaPlugin plugin) {
         this.config = config;
@@ -90,7 +87,7 @@ public final class MovementEnchantListener implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         clearAll(event.getPlayer());
-        aquaTunneling.remove(event.getPlayer().getUniqueId());
+        MiningReentryGuard.clear(event.getPlayer().getUniqueId());
     }
 
     @EventHandler
@@ -145,7 +142,7 @@ public final class MovementEnchantListener implements Listener {
             return;
         }
         Player player = event.getPlayer();
-        if (aquaTunneling.contains(player.getUniqueId())) {
+        if (MiningReentryGuard.isActive(player.getUniqueId())) {
             return;
         }
         if (player.getGameMode() == GameMode.SPECTATOR) {
@@ -164,7 +161,10 @@ public final class MovementEnchantListener implements Listener {
         boolean instant =
                 AquaMining.wouldInstantBreak(
                         player, origin, aqua, config.aquaMiningEfficiencyCap());
-        int depth = AquaMining.tunnelDepth(aqua, instant, config.aquaTunnelLevelStep());
+        int depth =
+                Math.min(
+                        AquaMining.tunnelDepth(aqua, instant, config.aquaTunnelLevelStep()),
+                        config.aquaTunnelMaxBreaks());
         if (depth <= 0) {
             return;
         }
@@ -172,7 +172,9 @@ public final class MovementEnchantListener implements Listener {
         if (dig == BlockFace.SELF) {
             return;
         }
-        aquaTunneling.add(player.getUniqueId());
+        if (!MiningReentryGuard.tryEnter(player.getUniqueId())) {
+            return;
+        }
         try {
             for (int i = 1; i <= depth; i++) {
                 Block next = origin.getRelative(dig, i);
@@ -182,7 +184,7 @@ public final class MovementEnchantListener implements Listener {
                 player.breakBlock(next);
             }
         } finally {
-            aquaTunneling.remove(player.getUniqueId());
+            MiningReentryGuard.exit(player.getUniqueId());
         }
     }
 
@@ -307,9 +309,15 @@ public final class MovementEnchantListener implements Listener {
         }
         int radius = config.frostWalkerRadius(frost);
         Block center = to.getBlock().getRelative(0, -1, 0);
+        World world = center.getWorld();
+        int cx = center.getX();
+        int cz = center.getZ();
         for (int dx = -radius; dx <= radius; dx++) {
             for (int dz = -radius; dz <= radius; dz++) {
                 if (dx * dx + dz * dz > radius * radius) {
+                    continue;
+                }
+                if (!world.isChunkLoaded((cx + dx) >> 4, (cz + dz) >> 4)) {
                     continue;
                 }
                 Block b = center.getRelative(dx, 0, dz);

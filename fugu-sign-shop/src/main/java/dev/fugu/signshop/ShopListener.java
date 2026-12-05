@@ -1,6 +1,14 @@
 package dev.fugu.signshop;
 
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.LongSupplier;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
@@ -24,6 +32,7 @@ import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.inventory.InventoryMoveItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.Inventory;
@@ -31,14 +40,26 @@ import org.bukkit.inventory.ItemStack;
 
 /** Chest + auto-sign interactions and protection; floating ItemDisplay is visual only. */
 public final class ShopListener implements Listener {
+    static final long CONFIRM_WINDOW_MS = 5_000L;
     private static final BlockFace[] HORIZONTAL_FACES = {
         BlockFace.NORTH, BlockFace.EAST, BlockFace.SOUTH, BlockFace.WEST
     };
+
+    private record ConfirmKey(UUID playerId, UUID shopId) {}
+
+    private record PendingConfirm(
+            long atMs,
+            ShopMode mode,
+            PricingMode pricingMode,
+            long quotedMinor,
+            ItemStack template) {}
 
     private final SignShopPlugin plugin;
     private final ShopStore store;
     private final ShopPurchaseService purchases;
     private final ShopPricing pricing;
+    private final LongSupplier clockMs;
+    private final Map<ConfirmKey, PendingConfirm> pendingConfirmations = new ConcurrentHashMap<>();
 
     public ShopListener(
             SignShopPlugin plugin, ShopStore store, ShopPurchaseService purchases) {
@@ -50,16 +71,33 @@ public final class ShopListener implements Listener {
             ShopStore store,
             ShopPurchaseService purchases,
             ShopPricing pricing) {
+        this(plugin, store, purchases, pricing, System::currentTimeMillis);
+    }
+
+    ShopListener(
+            SignShopPlugin plugin,
+            ShopStore store,
+            ShopPurchaseService purchases,
+            ShopPricing pricing,
+            LongSupplier clockMs) {
         this.plugin = plugin;
         this.store = store;
         this.purchases = purchases;
         this.pricing = pricing;
+        this.clockMs = clockMs != null ? clockMs : System::currentTimeMillis;
     }
 
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
         if (purchases != null) {
             purchases.deliverPending(event.getPlayer());
+        }
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        if (event.getPlayer() != null) {
+            clearConfirmationsForPlayer(event.getPlayer().getUniqueId());
         }
     }
 
@@ -99,7 +137,7 @@ public final class ShopListener implements Listener {
         boolean owner = player.getUniqueId().equals(shop.ownerId());
         boolean onSign = shop.isSign(block);
         boolean onChest = !onSign;
-        ShopPricing.Quote quote = pricing.quoteFor(shop);
+        ShopPricing.Quote quote = pricing == null ? null : pricing.quoteFor(shop);
 
         if (event.getAction() == Action.LEFT_CLICK_BLOCK) {
             event.setCancelled(true);
@@ -108,11 +146,13 @@ public final class ShopListener implements Listener {
                 return;
             }
             if (owner) {
+                String priceLabel = pricing != null && quote != null ? pricing.format(quote) : "";
+                String sourceLabel = quote != null ? quote.source() : "";
                 player.sendMessage(
                         "店 価格="
-                                + pricing.format(quote)
+                                + priceLabel
                                 + " ("
-                                + quote.source()
+                                + sourceLabel
                                 + ") 商品="
                                 + ItemNames.japanese(shop.template())
                                 + " — /fugushop change|mode / remove");
@@ -122,7 +162,10 @@ public final class ShopListener implements Listener {
                 }
                 return;
             }
-            purchases.tryTrade(player, shop);
+            if (handleCustomerLeftClick(player, shop, quote, clockMs.getAsLong())
+                    && purchases != null) {
+                purchases.tryTrade(player, shop);
+            }
             return;
         }
 
@@ -130,22 +173,14 @@ public final class ShopListener implements Listener {
         if (onSign) {
             event.setCancelled(true);
             if (!owner && event.getHand() == EquipmentSlot.HAND) {
-                player.sendMessage(
-                        "左クリックで取引: "
-                                + ItemNames.japanese(shop.template())
-                                + " @ "
-                                + pricing.format(quote));
+                sendInspectionMessage(player, shop, quote);
             }
             return;
         }
         if (onChest && !owner && !player.hasPermission("fugu.signshop.admin")) {
             event.setCancelled(true);
             if (event.getHand() == EquipmentSlot.HAND) {
-                player.sendMessage(
-                        "左クリックで取引: "
-                                + ItemNames.japanese(shop.template())
-                                + " @ "
-                                + pricing.format(quote));
+                sendInspectionMessage(player, shop, quote);
             }
         }
     }
@@ -364,6 +399,106 @@ public final class ShopListener implements Listener {
             return standingSign;
         }
         return Optional.empty();
+    }
+
+    boolean handleCustomerLeftClick(
+            Player player, ShopRecord shop, ShopPricing.Quote quote, long nowMs) {
+        pruneExpiredConfirmations(nowMs);
+        ItemStack currentTemplate = shop.template();
+        ConfirmKey key = new ConfirmKey(player.getUniqueId(), shop.shopId());
+        PendingConfirm prev = pendingConfirmations.remove(key);
+        boolean withinWindow =
+                prev != null
+                        && nowMs - prev.atMs() >= 0L
+                        && nowMs - prev.atMs() <= CONFIRM_WINDOW_MS;
+        if (!ItemNames.isHighRisk(currentTemplate)) {
+            if (withinWindow) {
+                player.sendMessage(
+                        Component.text("店の内容または価格が変更されたため、再度確認してください", NamedTextColor.RED));
+                return false;
+            }
+            return true;
+        }
+        PricingMode currentPricingMode = quote != null ? quote.mode() : shop.pricingMode();
+        long currentQuotedMinor = quote != null ? quote.amountMinor() : shop.unitPriceMinor();
+        boolean sameTerms =
+                prev != null
+                        && prev.mode() == shop.mode()
+                        && prev.pricingMode() == currentPricingMode
+                        && prev.quotedMinor() == currentQuotedMinor
+                        && ChestStock.matches(currentTemplate, prev.template())
+                        && Objects.equals(currentTemplate, prev.template());
+        if (withinWindow && sameTerms) {
+            return true;
+        }
+        if (withinWindow) {
+            player.sendMessage(
+                    Component.text("店の内容または価格が変更されたため、再度確認してください", NamedTextColor.RED));
+        }
+        pendingConfirmations.put(
+                key,
+                new PendingConfirm(
+                        nowMs,
+                        shop.mode(),
+                        currentPricingMode,
+                        currentQuotedMinor,
+                        currentTemplate));
+        String priceText = pricing != null && quote != null ? pricing.format(quote) : "";
+        String tag = shop.mode() == ShopMode.BUY ? "[売却確認] " : "[購入確認] ";
+        String actionPrompt =
+                shop.mode() == ShopMode.BUY
+                        ? " — 5秒以内にもう一度左クリックで売却確定"
+                        : " — 5秒以内にもう一度左クリックで購入確定";
+        player.sendMessage(
+                Component.text(tag, NamedTextColor.GOLD, TextDecoration.BOLD)
+                        .append(ItemNames.itemPreviewComponent(currentTemplate))
+                        .append(Component.text(" @ " + priceText, NamedTextColor.WHITE))
+                        .append(Component.text(actionPrompt, NamedTextColor.YELLOW)));
+        for (Component detail : ItemNames.itemDetailLines(currentTemplate)) {
+            player.sendMessage(detail);
+        }
+        return false;
+    }
+
+    void sendInspectionMessage(Player player, ShopRecord shop, ShopPricing.Quote quote) {
+        String priceText = pricing != null && quote != null ? pricing.format(quote) : "";
+        Component header =
+                Component.text("[" + shop.mode().label() + "] ", shop.mode().color())
+                        .append(ItemNames.itemPreviewComponent(shop.template()))
+                        .append(Component.text(" @ " + priceText, NamedTextColor.WHITE))
+                        .append(Component.text(" | 左クリックで取引", NamedTextColor.GRAY));
+        if (ItemNames.isHighRisk(shop.template())) {
+            header = header.append(Component.text("（要2クリック確認）", NamedTextColor.YELLOW));
+        }
+        player.sendMessage(header);
+        if (ItemNames.isHighRisk(shop.template())) {
+            for (Component detail : ItemNames.itemDetailLines(shop.template())) {
+                player.sendMessage(detail);
+            }
+        }
+    }
+
+    void clearConfirmationsForPlayer(UUID playerId) {
+        if (playerId == null) {
+            return;
+        }
+        pendingConfirmations.keySet().removeIf(k -> playerId.equals(k.playerId()));
+    }
+
+    void pruneExpiredConfirmations(long nowMs) {
+        pendingConfirmations.entrySet()
+                .removeIf(
+                        e ->
+                                nowMs - e.getValue().atMs() < 0L
+                                        || nowMs - e.getValue().atMs() > CONFIRM_WINDOW_MS);
+    }
+
+    int pendingConfirmationCountForTest() {
+        return pendingConfirmations.size();
+    }
+
+    boolean hasPendingConfirmationForTest(UUID playerId, UUID shopId) {
+        return pendingConfirmations.containsKey(new ConfirmKey(playerId, shopId));
     }
 
     private static boolean isWallSignAttachedTo(Block signBlock, Block support) {

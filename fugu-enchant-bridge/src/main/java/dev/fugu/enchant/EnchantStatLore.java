@@ -382,13 +382,15 @@ public final class EnchantStatLore {
             }
             case "silk_touch" -> {
                 int soft = softDefault;
+                double rawChance = SilkMining.chestProcChance(soft);
+                double chance = cfg.silkChestProcChance(soft);
                 yield new Summary(
                         String.format(
                                 Locale.ROOT,
                                 "Silk/宝箱%.3f%%",
-                                SilkMining.chestProcChancePercent(soft)),
+                                chance * 100.0),
                         NamedTextColor.AQUA,
-                        raw > soft);
+                        raw > soft || rawChance > chance + 1e-12);
             }
             case "unbreaking" -> {
                 int soft = softDefault;
@@ -410,12 +412,16 @@ public final class EnchantStatLore {
                 double bonus = AquaMining.efficiencyLikeBonus(soft, cfg.aquaMiningEfficiencyCap());
                 // Lore: stone-tier instant is ~Lv6 with 1+Lv²; tunnel only then.
                 boolean stoneInstant = soft >= 6;
-                int tunnel =
+                int rawTunnel =
                         AquaMining.tunnelDepth(soft, stoneInstant, cfg.aquaTunnelLevelStep());
+                int tunnel =
+                        cfg.aquaTunnelMaxBreaks() > 0
+                                ? Math.min(rawTunnel, cfg.aquaTunnelMaxBreaks())
+                                : rawTunnel;
                 yield new Summary(
                         String.format(Locale.ROOT, "水中+%.0f/奥+%d", bonus, tunnel),
                         NamedTextColor.AQUA,
-                        raw > soft);
+                        raw > soft || rawTunnel > tunnel);
             }
             case "depth_strider" -> {
                 int soft = softDefault;
@@ -567,10 +573,12 @@ public final class EnchantStatLore {
             }
             case "riptide" -> {
                 int soft = softDefault;
+                double rawStrength = 1.2 + 0.6 * soft;
+                double strength = cfg.riptideStrength(soft);
                 yield new Summary(
-                        String.format(Locale.ROOT, "推進%.1f", cfg.riptideStrength(soft)),
+                        String.format(Locale.ROOT, "推進%.1f", strength),
                         NamedTextColor.AQUA,
-                        raw > soft);
+                        raw > soft || rawStrength > strength + 1e-9);
             }
             case "lure" -> {
                 int soft = softDefault;
@@ -623,12 +631,14 @@ public final class EnchantStatLore {
             }
             case "wind_burst" -> {
                 int soft = softDefault;
-                double up = 0.85 + 0.35 * soft;
-                double fwd = 0.15 * soft;
+                double rawUp = 0.85 + 0.35 * soft;
+                double rawFwd = 0.15 * soft;
+                double up = cfg.windBurstUp(soft);
+                double fwd = cfg.windBurstForward(soft);
                 yield new Summary(
                         String.format(Locale.ROOT, "浮上%.0f/前%.0f", up, fwd),
                         NamedTextColor.AQUA,
-                        raw > soft);
+                        raw > soft || rawUp > up + 1e-9 || rawFwd > fwd + 1e-9);
             }
             case "sweeping_edge" -> {
                 int soft = softDefault;
@@ -674,8 +684,8 @@ public final class EnchantStatLore {
         return NamedTextColor.GOLD;
     }
 
-    private static Component footerHint(ItemStack stack) {
-        return Component.text("※ 攻撃はメイン×オフ乗算 / 防御は合算のみ", NamedTextColor.DARK_GRAY)
+    static Component footerHint(ItemStack stack) {
+        return Component.text("※ 攻撃・ツールはメイン+オフ合算 / 防御は防具+手合算", NamedTextColor.DARK_GRAY)
                 .decoration(TextDecoration.ITALIC, false);
     }
 

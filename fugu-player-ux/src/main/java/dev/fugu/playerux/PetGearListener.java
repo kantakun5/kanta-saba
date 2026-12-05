@@ -1,13 +1,18 @@
 package dev.fugu.playerux;
 
+import io.papermc.paper.persistence.PersistentDataContainerView;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.AbstractHorse;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Fox;
@@ -28,6 +33,8 @@ import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.EnchantmentStorageMeta;
+import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
@@ -84,7 +91,7 @@ public final class PetGearListener implements Listener {
         gui.clearSessions();
     }
 
-    @EventHandler(priority = EventPriority.HIGH)
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onClick(InventoryClickEvent event) {
         if (!(event.getWhoClicked() instanceof Player player)) {
             return;
@@ -113,7 +120,7 @@ public final class PetGearListener implements Listener {
         }
     }
 
-    @EventHandler(priority = EventPriority.HIGH)
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onDrag(InventoryDragEvent event) {
         Inventory top = event.getView().getTopInventory();
         if (!(top.getHolder() instanceof PetGearGui.Holder)) {
@@ -216,7 +223,7 @@ public final class PetGearListener implements Listener {
         }
         int count = 0;
         for (ItemStack piece : gear) {
-            if (piece != null && !piece.isEmpty()) {
+            if (piece != null && !piece.isEmpty() && !hasVanishingCurse(piece)) {
                 event.getDrops().add(piece);
                 count++;
             }
@@ -421,6 +428,10 @@ public final class PetGearListener implements Listener {
             player.sendMessage(texts.weaponSpecies());
             return;
         }
+        if (hasBindingCurse(moving)) {
+            player.sendMessage(bindingRejected());
+            return;
+        }
         ItemStack taken = moving.clone();
         event.getClickedInventory().setItem(event.getSlot(), null);
         top.setItem(raw, gui.display(taken, dest, pet.getType()));
@@ -453,6 +464,10 @@ public final class PetGearListener implements Listener {
         }
         if (!hotbarEmpty && slot == PetGearSlot.WEAPON && !PetSpecies.canHoldWeapon(pet.getType())) {
             player.sendMessage(texts.weaponSpecies());
+            return;
+        }
+        if (!hotbarEmpty && hasBindingCurse(hotbar)) {
+            player.sendMessage(bindingRejected());
             return;
         }
         ItemStack oldHotbar = hotbarEmpty ? null : hotbar.clone();
@@ -592,7 +607,57 @@ public final class PetGearListener implements Listener {
             player.sendMessage(texts.weaponSpecies());
             return false;
         }
+        if (hasBindingCurse(incoming)) {
+            player.sendMessage(bindingRejected());
+            return false;
+        }
         return true;
+    }
+
+    static boolean hasBindingCurse(ItemStack stack) {
+        if (stack == null || stack.getType().isAir() || stack.getAmount() <= 0) {
+            return false;
+        }
+        if (stack.getEnchantmentLevel(Enchantment.BINDING_CURSE) > 0) {
+            return true;
+        }
+        if (!stack.hasItemMeta()) {
+            return false;
+        }
+        ItemMeta meta = stack.getItemMeta();
+        if (meta == null) {
+            return false;
+        }
+        if (meta.hasEnchant(Enchantment.BINDING_CURSE)
+                || meta.getEnchantLevel(Enchantment.BINDING_CURSE) > 0) {
+            return true;
+        }
+        if (meta instanceof EnchantmentStorageMeta storage) {
+            Map<Enchantment, Integer> stored = storage.getStoredEnchants();
+            if (storage.getStoredEnchantLevel(Enchantment.BINDING_CURSE) > 0
+                    || (stored != null && stored.getOrDefault(Enchantment.BINDING_CURSE, 0) > 0)) {
+                return true;
+            }
+        }
+        return DeathKeepPricing.hasTrueEnchant(meta.getPersistentDataContainer(), "binding_curse");
+    }
+
+    static boolean hasBindingCurse(
+            int vanillaBindingLevel,
+            int storedBindingLevel,
+            PersistentDataContainerView pdc) {
+        if (vanillaBindingLevel > 0 || storedBindingLevel > 0) {
+            return true;
+        }
+        return DeathKeepPricing.hasTrueEnchant(pdc, "binding_curse");
+    }
+
+    static boolean hasVanishingCurse(ItemStack stack) {
+        return DeathKeepListener.hasVanishing(stack);
+    }
+
+    private static Component bindingRejected() {
+        return PetGearTexts.plain("束縛の呪いが付いたアイテムはペットに装備できません", NamedTextColor.RED);
     }
 
     private static ItemStack piece(ItemStack[] gear, PetGearSlot slot) {

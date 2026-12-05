@@ -1,10 +1,7 @@
 package dev.fugu.enchant;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import org.bukkit.GameMode;
 import org.bukkit.Material;
@@ -47,7 +44,6 @@ public final class ToolEnchantListener implements Listener {
     private final EnchantBridgeConfig config;
     private final JavaPlugin plugin;
     private final NamespacedKey keyEfficiency;
-    private final Set<UUID> efficiencyAoe = new HashSet<>();
     private PlacedEnchantSnapshotListener placedSnapshots;
     private PlacedBlockTracker placedBlocks;
     private EnchantLoreService loreService;
@@ -93,7 +89,7 @@ public final class ToolEnchantListener implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         clearEfficiency(event.getPlayer());
-        efficiencyAoe.remove(event.getPlayer().getUniqueId());
+        MiningReentryGuard.clear(event.getPlayer().getUniqueId());
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -176,9 +172,13 @@ public final class ToolEnchantListener implements Listener {
             return;
         }
         int soft =
-                EnchantHands.mainOffProduct(
+                EnchantHands.mainOffSum(
                         player, Enchantment.EFFICIENCY, config.softCap(Enchantment.EFFICIENCY));
-        if (!config.efficiencyCanBreakBedrock(soft)) {
+        if (!EfficiencyMining.canBreakBedrockAt(
+                block.getWorld().getEnvironment(),
+                block.getY(),
+                soft,
+                config.efficiencyBedrockLevel())) {
             return;
         }
         event.setCancelled(true);
@@ -195,7 +195,7 @@ public final class ToolEnchantListener implements Listener {
             return;
         }
         Player player = event.getPlayer();
-        if (efficiencyAoe.contains(player.getUniqueId())) {
+        if (MiningReentryGuard.isActive(player.getUniqueId())) {
             return;
         }
         if (player.getGameMode() == GameMode.SPECTATOR) {
@@ -218,7 +218,9 @@ public final class ToolEnchantListener implements Listener {
         }
         int maxExtra = config.efficiencyAoeMaxExtraBreaks();
         BlockFace face = EfficiencyMining.digFace(player, origin);
-        efficiencyAoe.add(player.getUniqueId());
+        if (!MiningReentryGuard.tryEnter(player.getUniqueId())) {
+            return;
+        }
         try {
             int broken = 0;
             outer:
@@ -240,7 +242,7 @@ public final class ToolEnchantListener implements Listener {
                 }
             }
         } finally {
-            efficiencyAoe.remove(player.getUniqueId());
+            MiningReentryGuard.exit(player.getUniqueId());
         }
     }
 
@@ -250,11 +252,7 @@ public final class ToolEnchantListener implements Listener {
                 player, next, soft, config.efficiencyBedrockLevel())) {
             return false;
         }
-        if (next.getType() == Material.BEDROCK) {
-            forceBreak(player, next);
-        } else {
-            player.breakBlock(next);
-        }
+        player.breakBlock(next);
         return true;
     }
 
@@ -267,25 +265,32 @@ public final class ToolEnchantListener implements Listener {
     }
 
     private void forceBreak(Player player, Block block) {
-        if (block.getType().isAir()) {
+        if (FortuneRules.isAir(block.getType())) {
             return;
         }
-        // Fire a break event so Silk/Fortune/other listeners can observe; then clear.
-        BlockBreakEvent breakEvent = new BlockBreakEvent(block, player);
-        plugin.getServer().getPluginManager().callEvent(breakEvent);
-        if (breakEvent.isCancelled() && player.getGameMode() != GameMode.CREATIVE) {
+        if (!MiningReentryGuard.tryEnter(player.getUniqueId())) {
             return;
         }
-        Material type = block.getType();
-        if (!breakEvent.isDropItems() || player.getGameMode() == GameMode.CREATIVE) {
-            block.setType(Material.AIR, false);
-            return;
+        try {
+            // Fire a break event so Silk/Fortune/other listeners can observe; then clear.
+            BlockBreakEvent breakEvent = new BlockBreakEvent(block, player);
+            plugin.getServer().getPluginManager().callEvent(breakEvent);
+            if (breakEvent.isCancelled() && player.getGameMode() != GameMode.CREATIVE) {
+                return;
+            }
+            Material type = block.getType();
+            if (!breakEvent.isDropItems() || player.getGameMode() == GameMode.CREATIVE) {
+                block.setType(Material.AIR, false);
+                return;
+            }
+            if (type == Material.BEDROCK) {
+                block.setType(Material.AIR, false);
+                return;
+            }
+            block.breakNaturally(player.getInventory().getItemInMainHand(), true);
+        } finally {
+            MiningReentryGuard.exit(player.getUniqueId());
         }
-        if (type == Material.BEDROCK) {
-            block.setType(Material.AIR, false);
-            return;
-        }
-        block.breakNaturally(player.getInventory().getItemInMainHand(), true);
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -310,13 +315,14 @@ public final class ToolEnchantListener implements Listener {
             return;
         }
         Material type = block.getType();
-        if (type.isAir() || !type.isItem()) {
-            return;
-        }
-        if (type == Material.BEDROCK || type == Material.BARRIER) {
-            return;
-        }
-        if (block.getState() instanceof TileState) {
+        boolean hasDropsWithTool =
+                !block.getDrops(player.getInventory().getItemInMainHand()).isEmpty();
+        if (!SilkMining.isAllowedSilkBridgeBlock(
+                type,
+                block.getBlockData(),
+                block.getState() instanceof TileState,
+                hasDropsWithTool,
+                type.getHardness())) {
             return;
         }
         event.setDropItems(false);
@@ -332,6 +338,9 @@ public final class ToolEnchantListener implements Listener {
             return;
         }
         Player player = event.getPlayer();
+        if (MiningReentryGuard.isActive(player.getUniqueId())) {
+            return;
+        }
         if (player.getGameMode() == GameMode.CREATIVE || player.getGameMode() == GameMode.SPECTATOR) {
             return;
         }
@@ -342,12 +351,12 @@ public final class ToolEnchantListener implements Listener {
             return;
         }
         int silk =
-                EnchantHands.mainOffProduct(
+                EnchantHands.mainOffSum(
                         player, Enchantment.SILK_TOUCH, config.softCap(Enchantment.SILK_TOUCH));
         if (silk <= 0) {
             return;
         }
-        double chance = SilkMining.chestProcChance(silk);
+        double chance = config.silkChestProcChance(silk);
         if (chance <= 0.0 || ThreadLocalRandom.current().nextDouble() >= chance) {
             return;
         }
@@ -410,14 +419,40 @@ public final class ToolEnchantListener implements Listener {
         }
         int extraRolls = config.fortuneRolls(fortune);
         double chance = config.fortuneChance(fortune);
+        int[] counts = new int[eligible.size()];
         for (int i = 0; i < extraRolls; i++) {
             if (ThreadLocalRandom.current().nextDouble() < chance) {
-                Item sample = eligible.get(ThreadLocalRandom.current().nextInt(eligible.size()));
-                ItemStack stack = sample.getItemStack().clone();
-                stack.setAmount(1);
+                counts[ThreadLocalRandom.current().nextInt(eligible.size())]++;
+            }
+        }
+        for (int idx = 0; idx < eligible.size(); idx++) {
+            int total = counts[idx];
+            if (total <= 0) {
+                continue;
+            }
+            Item sample = eligible.get(idx);
+            ItemStack template = sample.getItemStack();
+            for (int chunk : stackChunkSizes(total, template.getMaxStackSize())) {
+                ItemStack stack = template.clone();
+                stack.setAmount(chunk);
                 event.getBlock().getWorld().dropItemNaturally(sample.getLocation(), stack);
             }
         }
+    }
+
+    static List<Integer> stackChunkSizes(int total, int maxStackSize) {
+        if (total <= 0) {
+            return List.of();
+        }
+        int max = Math.max(1, maxStackSize);
+        List<Integer> chunks = new ArrayList<>();
+        int remaining = total;
+        while (remaining > 0) {
+            int chunk = Math.min(max, remaining);
+            chunks.add(chunk);
+            remaining -= chunk;
+        }
+        return chunks;
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
