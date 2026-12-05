@@ -11,6 +11,7 @@ import dev.fugu.contracts.ids.IdempotencyKey;
 import dev.fugu.contracts.ids.PlayerId;
 import dev.fugu.contracts.money.Money;
 import dev.fugu.contracts.state.CoreLocalState;
+import io.papermc.paper.persistence.PersistentDataContainerView;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -222,17 +223,17 @@ public final class TraderSellService {
             if (current == null || current.getType().isAir() || requestedQty < 1) {
                 return;
             }
+            if (TraderPotionRules.refusesSell(PotionSoftDep.isFuguPotion(current))
+                    || TraderEnchantments.hasBlockedCustomPdc(current, BagSoftDep.available())) {
+                player.sendMessage("この品は買い取れません");
+                return;
+            }
             if (!def.buybackAll()) {
                 if (def.hasBags() && BagSoftDep.isBag(current)) {
                     async = sellEmptyBagSlot(player, holder, def, slot, current);
                     return;
                 }
                 player.sendMessage("このトレーダーでは上の買取一覧から売却してください");
-                return;
-            }
-            if (TraderPotionRules.refusesSell(PotionSoftDep.isFuguPotion(current))
-                    || TraderEnchantments.hasBlockedCustomPdc(current, BagSoftDep.available())) {
-                player.sendMessage("この品は買い取れません");
                 return;
             }
             if (TraderEnchantments.isNonEmptyContainer(current)) {
@@ -252,33 +253,51 @@ public final class TraderSellService {
                 return;
             }
             int take = Math.min(requestedQty, current.getAmount());
-            VillagerPricing.ValueRecv oracle = pricing.valueOfUnit(current.getType());
-            if ("fallback".equals(oracle.source())) {
-                player.sendMessage("このアイテムは値段が決まっていないので売れません");
-                return;
-            }
-            long unitSell =
-                    TraderCatalog.sellMinor(
-                            oracle.unitMinor(), catalog.progression().sellRateBps());
             int enchantLevels = 0;
             long total;
-            long bonusTotal;
-            try {
-                int[] levels = TraderEnchantments.levels(current);
-                for (int lv : levels) {
-                    enchantLevels = Math.addExact(enchantLevels, lv);
+            long bonusTotal = 0L;
+            ItemMeta currentMeta = current.hasItemMeta() ? current.getItemMeta() : null;
+            PersistentDataContainerView currentPdc =
+                    currentMeta == null ? null : currentMeta.getPersistentDataContainer();
+            Optional<SlotAppraisal> raidArtifact = appraiseRaidArtifact(currentPdc);
+            if (raidArtifact.isPresent()) {
+                SlotAppraisal appraisal = raidArtifact.get();
+                if (!appraisal.sellable()) {
+                    player.sendMessage("この鑑定品は買い取れません");
+                    return;
                 }
-                long bonusPerItem =
-                        TraderBuybackMath.enchantBonusMinor(
-                                levels,
-                                catalog.enchantBaseMajor(),
-                                catalog.enchantCapMajor(),
-                                catalog.scale());
-                total = TraderBuybackMath.totalSellMinor(unitSell, take, bonusPerItem);
-                bonusTotal = Math.multiplyExact(bonusPerItem, (long) take);
-            } catch (ArithmeticException ex) {
-                player.sendMessage("金額が大きすぎます");
-                return;
+                try {
+                    total = Math.multiplyExact(appraisal.unitSellMinor(), (long) take);
+                } catch (ArithmeticException ex) {
+                    player.sendMessage("金額が大きすぎます");
+                    return;
+                }
+            } else {
+                VillagerPricing.ValueRecv oracle = pricing.valueOfUnit(current.getType());
+                if ("fallback".equals(oracle.source())) {
+                    player.sendMessage("このアイテムは値段が決まっていないので売れません");
+                    return;
+                }
+                long unitSell =
+                        TraderCatalog.sellMinor(
+                                oracle.unitMinor(), catalog.progression().sellRateBps());
+                try {
+                    int[] levels = TraderEnchantments.levels(current);
+                    for (int lv : levels) {
+                        enchantLevels = Math.addExact(enchantLevels, lv);
+                    }
+                    long bonusPerItem =
+                            TraderBuybackMath.enchantBonusMinor(
+                                    levels,
+                                    catalog.enchantBaseMajor(),
+                                    catalog.enchantCapMajor(),
+                                    catalog.scale());
+                    total = TraderBuybackMath.totalSellMinor(unitSell, take, bonusPerItem);
+                    bonusTotal = Math.multiplyExact(bonusPerItem, (long) take);
+                } catch (ArithmeticException ex) {
+                    player.sendMessage("金額が大きすぎます");
+                    return;
+                }
             }
             if (total < 1L) {
                 player.sendMessage("この品は買い取れません");
@@ -323,6 +342,10 @@ public final class TraderSellService {
             TraderDefinition def,
             int slot,
             ItemStack current) {
+        if (TraderEnchantments.hasBlockedCustomPdc(current, BagSoftDep.available())) {
+            player.sendMessage("この品は買い取れません");
+            return false;
+        }
         if (!BagSoftDep.isEmptyBag(current)) {
             player.sendMessage("中身入りバッグは買い取れません（空なら可）");
             return false;
@@ -398,17 +421,25 @@ public final class TraderSellService {
             return new SlotAppraisal(false, 0L, 0L, 0L, 0, false, false, "空きスロット");
         }
         boolean gacha = TraderEnchantments.isGachaPrize(stack);
+        ItemMeta meta = stack.hasItemMeta() ? stack.getItemMeta() : null;
+        PersistentDataContainerView pdc = meta == null ? null : meta.getPersistentDataContainer();
+        if (TraderPotionRules.refusesSell(PotionSoftDep.isFuguPotion(stack))
+                || TraderEnchantments.hasBlockedCustomPdc(pdc, BagSoftDep.available())) {
+            return new SlotAppraisal(false, 0L, 0L, 0L, 0, gacha, false, "特殊品のため買取不可");
+        }
         if (!def.buybackAll()) {
             if (def.hasBags() && BagSoftDep.isBag(stack)) {
-                if (!BagSoftDep.isEmptyBag(stack)) {
-                    return new SlotAppraisal(false, 0L, 0L, 0L, 0, gacha, true, "中身入りバッグは買取不可");
-                }
-                long buyMinor = catalog.bagPriceMinor(BagSoftDep.rarityName(stack));
-                long baseSell = TraderBuybackMath.listedSellMinor(buyMinor, catalog.progression().sellRateBps());
-                if (baseSell < 1L) {
-                    return new SlotAppraisal(false, 0L, 0L, 0L, 0, gacha, true, "買取不可バッグ");
-                }
-                return new SlotAppraisal(true, baseSell, baseSell, 0L, 0, gacha, true, "");
+                return appraiseBagSlot(
+                        pdc,
+                        BagSoftDep.available(),
+                        BagSoftDep.isEmptyBag(stack),
+                        catalog.bagPriceMinor(BagSoftDep.rarityName(stack)),
+                        catalog.progression().sellRateBps(),
+                        false,
+                        null,
+                        0,
+                        0,
+                        0);
             }
             TraderBuyback entry = def.findBuyback(stack.getType());
             if (entry == null) {
@@ -423,10 +454,6 @@ public final class TraderSellService {
             }
             return new SlotAppraisal(true, quote.unitMinor(), quote.unitMinor(), 0L, 0, gacha, false, "");
         }
-        if (TraderPotionRules.refusesSell(PotionSoftDep.isFuguPotion(stack))
-                || TraderEnchantments.hasBlockedCustomPdc(stack, BagSoftDep.available())) {
-            return new SlotAppraisal(false, 0L, 0L, 0L, 0, gacha, false, "特殊品のため買取不可");
-        }
         if (TraderEnchantments.isNonEmptyContainer(stack)) {
             return new SlotAppraisal(false, 0L, 0L, 0L, 0, gacha, false, "中身入りコンテナは不可");
         }
@@ -434,39 +461,155 @@ public final class TraderSellService {
             return new SlotAppraisal(false, 0L, 0L, 0L, 0, gacha, true, "中身入りバッグは不可");
         }
         if (BagSoftDep.isBag(stack)) {
-            if (!BagSoftDep.isEmptyBag(stack)) {
-                return new SlotAppraisal(false, 0L, 0L, 0L, 0, gacha, true, "中身入りバッグは不可");
-            }
-            long buyMinor = catalog.bagPriceMinor(BagSoftDep.rarityName(stack));
-            long baseSell = TraderBuybackMath.listedSellMinor(buyMinor, catalog.progression().sellRateBps());
-            if (baseSell < 1L) {
-                return new SlotAppraisal(false, 0L, 0L, 0L, 0, gacha, true, "買取不可バッグ");
-            }
-            int enchantLevels = 0;
-            int[] levels = TraderEnchantments.levels(stack);
-            for (int lv : levels) enchantLevels += lv;
-            long bonus = TraderBuybackMath.enchantBonusMinor(levels, catalog.enchantBaseMajor(), catalog.enchantCapMajor(), catalog.scale());
-            long total = TraderBuybackMath.totalSellMinor(baseSell, 1, bonus);
-            return new SlotAppraisal(total >= 1L, total, baseSell, bonus, enchantLevels, gacha, true, total >= 1L ? "" : "買取不可");
+            return appraiseBagSlot(
+                    pdc,
+                    BagSoftDep.available(),
+                    BagSoftDep.isEmptyBag(stack),
+                    catalog.bagPriceMinor(BagSoftDep.rarityName(stack)),
+                    catalog.progression().sellRateBps(),
+                    true,
+                    TraderEnchantments.levels(stack),
+                    catalog.enchantBaseMajor(),
+                    catalog.enchantCapMajor(),
+                    catalog.scale());
         }
-        if (TraderEnchantments.hasBagInstancePdc(stack)) {
+        VillagerPricing.ValueRecv oracle =
+                TraderEnchantments.hasAnyRaidArtifactPdc(pdc)
+                        ? null
+                        : pricing.valueOfUnit(stack.getType());
+        Long oracleMinor =
+                oracle == null || "fallback".equals(oracle.source()) ? null : oracle.unitMinor();
+        int[] enchantLevels =
+                TraderEnchantments.hasAnyRaidArtifactPdc(pdc)
+                        ? new int[0]
+                        : TraderEnchantments.levels(stack);
+        return appraiseBlackmarketNonBag(
+                pdc,
+                PotionSoftDep.isFuguPotion(stack),
+                BagSoftDep.available(),
+                TraderEnchantments.isNonEmptyContainer(stack),
+                TraderEnchantments.hasBagInstancePdc(stack),
+                oracleMinor,
+                catalog.progression().sellRateBps(),
+                enchantLevels,
+                catalog.enchantBaseMajor(),
+                catalog.enchantCapMajor(),
+                catalog.scale());
+    }
+
+    static SlotAppraisal appraiseBagSlot(
+            PersistentDataContainerView pdc,
+            boolean bagServiceAvailable,
+            boolean isEmptyBag,
+            long buyMinor,
+            int sellRateBps,
+            boolean allowEnchantBonus,
+            int[] enchantLevels,
+            int enchantBaseMajor,
+            int enchantCapMajor,
+            int scale) {
+        boolean gacha = TraderEnchantments.isGachaPrize(pdc);
+        if (TraderEnchantments.hasBlockedCustomPdc(pdc, bagServiceAvailable)) {
+            return new SlotAppraisal(false, 0L, 0L, 0L, 0, gacha, true, "特殊品のため買取不可");
+        }
+        if (!isEmptyBag) {
+            return new SlotAppraisal(false, 0L, 0L, 0L, 0, gacha, true, "中身入りバッグは不可");
+        }
+        long baseSell = TraderBuybackMath.listedSellMinor(buyMinor, sellRateBps);
+        if (baseSell < 1L) {
+            return new SlotAppraisal(false, 0L, 0L, 0L, 0, gacha, true, "買取不可バッグ");
+        }
+        int totalEnchantLevels = 0;
+        long bonus = 0L;
+        try {
+            if (allowEnchantBonus && enchantLevels != null) {
+                for (int lv : enchantLevels) {
+                    totalEnchantLevels = Math.addExact(totalEnchantLevels, lv);
+                }
+                bonus =
+                        TraderBuybackMath.enchantBonusMinor(
+                                enchantLevels, enchantBaseMajor, enchantCapMajor, scale);
+            }
+            long total = TraderBuybackMath.totalSellMinor(baseSell, 1, bonus);
+            return new SlotAppraisal(
+                    total >= 1L,
+                    total,
+                    baseSell,
+                    bonus,
+                    totalEnchantLevels,
+                    gacha,
+                    true,
+                    total >= 1L ? "" : "買取不可");
+        } catch (ArithmeticException ex) {
+            return new SlotAppraisal(false, 0L, 0L, 0L, 0, gacha, true, "金額が大きすぎます");
+        }
+    }
+
+    static Optional<SlotAppraisal> appraiseRaidArtifact(PersistentDataContainerView pdc) {
+        if (pdc == null || !TraderEnchantments.hasAnyRaidArtifactPdc(pdc)) {
+            return Optional.empty();
+        }
+        if (TraderEnchantments.hasBlockedCustomPdc(pdc, false)) {
+            return Optional.of(
+                    new SlotAppraisal(false, 0L, 0L, 0L, 0, false, false, "特殊品のため買取不可"));
+        }
+        long unitMinor = TraderEnchantments.raidArtifactValueMinor(pdc);
+        if (unitMinor < 1L) {
+            return Optional.of(
+                    new SlotAppraisal(
+                            false, 0L, 0L, 0L, 0, false, false, "鑑定価値が無効なため買取不可"));
+        }
+        return Optional.of(
+                new SlotAppraisal(true, unitMinor, unitMinor, 0L, 0, false, false, ""));
+    }
+
+    static SlotAppraisal appraiseBlackmarketNonBag(
+            PersistentDataContainerView pdc,
+            boolean isFuguPotion,
+            boolean bagServiceAvailable,
+            boolean isNonEmptyContainer,
+            boolean hasBagInstancePdc,
+            Long oracleUnitMinor,
+            int sellRateBps,
+            int[] enchantLevels,
+            int enchantBaseMajor,
+            int enchantCapMajor,
+            int scale) {
+        boolean gacha = TraderEnchantments.isGachaPrize(pdc);
+        if (TraderPotionRules.refusesSell(isFuguPotion)
+                || TraderEnchantments.hasBlockedCustomPdc(pdc, bagServiceAvailable)) {
+            return new SlotAppraisal(false, 0L, 0L, 0L, 0, gacha, false, "特殊品のため買取不可");
+        }
+        if (isNonEmptyContainer) {
+            return new SlotAppraisal(false, 0L, 0L, 0L, 0, gacha, false, "中身入りコンテナは不可");
+        }
+        if (hasBagInstancePdc) {
             return new SlotAppraisal(false, 0L, 0L, 0L, 0, gacha, false, "特殊バッグは買取不可");
         }
-        VillagerPricing.ValueRecv oracle = pricing.valueOfUnit(stack.getType());
-        if ("fallback".equals(oracle.source())) {
+        Optional<SlotAppraisal> raidArtifact = appraiseRaidArtifact(pdc);
+        if (raidArtifact.isPresent()) {
+            return raidArtifact.get();
+        }
+        if (oracleUnitMinor == null || oracleUnitMinor < 1L) {
             return new SlotAppraisal(false, 0L, 0L, 0L, 0, gacha, false, "Oracle価格未設定");
         }
-        long unitBase = TraderCatalog.sellMinor(oracle.unitMinor(), catalog.progression().sellRateBps());
-        int enchantLevels = 0;
+        long unitBase = TraderCatalog.sellMinor(oracleUnitMinor, sellRateBps);
+        int totalEnchantLevels = 0;
         try {
-            int[] levels = TraderEnchantments.levels(stack);
-            for (int lv : levels) enchantLevels = Math.addExact(enchantLevels, lv);
-            long bonusPerItem = TraderBuybackMath.enchantBonusMinor(levels, catalog.enchantBaseMajor(), catalog.enchantCapMajor(), catalog.scale());
+            if (enchantLevels != null) {
+                for (int lv : enchantLevels) {
+                    totalEnchantLevels = Math.addExact(totalEnchantLevels, lv);
+                }
+            }
+            long bonusPerItem =
+                    TraderBuybackMath.enchantBonusMinor(
+                            enchantLevels, enchantBaseMajor, enchantCapMajor, scale);
             long each = TraderBuybackMath.totalSellMinor(unitBase, 1, bonusPerItem);
             if (each < 1L) {
-                return new SlotAppraisal(false, 0L, 0L, 0L, enchantLevels, gacha, false, "買取不可");
+                return new SlotAppraisal(false, 0L, 0L, 0L, totalEnchantLevels, gacha, false, "買取不可");
             }
-            return new SlotAppraisal(true, each, unitBase, bonusPerItem, enchantLevels, gacha, false, "");
+            return new SlotAppraisal(
+                    true, each, unitBase, bonusPerItem, totalEnchantLevels, gacha, false, "");
         } catch (ArithmeticException ex) {
             return new SlotAppraisal(false, 0L, 0L, 0L, 0, gacha, false, "金額が大きすぎます");
         }
@@ -673,7 +816,7 @@ public final class TraderSellService {
                                             + " rarity="
                                             + BagSoftDep.rarityName(primary));
                 }
-            } else {
+            } else if (shouldRecordVanillaSaleLog(false, primary)) {
                 VillagerTradeLogDecision.afterSale(
                                 primary.getType().getKey().toString(), quantity, totalMinor)
                         .ifPresent(row -> ItemTradeLogHook.record(plugin, row));
@@ -745,6 +888,26 @@ public final class TraderSellService {
         } finally {
             inFlight.remove(player.getUniqueId());
         }
+    }
+
+    static boolean shouldRecordVanillaSaleLog(boolean isBag, ItemStack stack) {
+        if (isBag || stack == null || stack.getType().isAir()) {
+            return false;
+        }
+        ItemMeta meta = stack.hasItemMeta() ? stack.getItemMeta() : null;
+        return shouldRecordVanillaSaleLog(
+                false, meta == null ? null : meta.getPersistentDataContainer());
+    }
+
+    static boolean shouldRecordVanillaSaleLog(boolean isBag, PersistentDataContainerView pdc) {
+        if (isBag) {
+            return false;
+        }
+        if (TraderEnchantments.hasAnyRaidArtifactPdc(pdc)
+                || TraderEnchantments.hasBlockedCustomPdc(pdc, true)) {
+            return false;
+        }
+        return true;
     }
 
     private static void finishSell(

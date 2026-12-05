@@ -9,21 +9,26 @@ import org.junit.jupiter.api.Test;
 
 final class RaidProtectionTest {
     @Test
-    void nonAdminsCannotPassSeedToRaidTest() {
+    void nonAdminsCannotUseTestOrPassSeedToRaidTest() {
         assertTrue(RaidCommand.hasTestSeedPermission(false, false));
         assertFalse(RaidCommand.hasTestSeedPermission(true, false));
         assertTrue(RaidCommand.hasTestSeedPermission(true, true));
 
-        assertTrue(RaidCommand.canUseTestSubcommand(new String[] {"test"}, false));
+        assertFalse(RaidCommand.canUseTestSubcommand(new String[] {"test"}, false));
         assertFalse(RaidCommand.canUseTestSubcommand(new String[] {"test", "12345"}, false));
+        assertTrue(RaidCommand.canUseTestSubcommand(new String[] {"test"}, true));
         assertTrue(RaidCommand.canUseTestSubcommand(new String[] {"test", "12345"}, true));
     }
 
     @Test
-    void tabCompleteFiltersRebuildToAdminsAndOps() {
-        assertEquals(List.of("test", "leave", "status", "map"), RaidCommand.tabOptions(false));
+    void tabCompleteFiltersAdminSubcommandsToAdminsAndOps() {
         assertEquals(
-                List.of("test", "leave", "status", "map", "rebuild"),
+                List.of("party", "start", "join", "leave", "status"),
+                RaidCommand.tabOptions(false));
+        assertEquals(
+                List.of(
+                        "party", "start", "join", "leave", "status", "end", "rebuild", "map",
+                        "metrics", "test", "resetcd"),
                 RaidCommand.tabOptions(true));
     }
 

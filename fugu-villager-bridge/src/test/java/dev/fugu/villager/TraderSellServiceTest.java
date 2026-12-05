@@ -1,14 +1,20 @@
 package dev.fugu.villager;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.papermc.paper.persistence.PersistentDataContainerView;
 import java.lang.reflect.Proxy;
+import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
+import org.bukkit.NamespacedKey;
 import org.bukkit.inventory.meta.BundleMeta;
 import org.bukkit.inventory.meta.CrossbowMeta;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataContainer;
+import org.bukkit.persistence.PersistentDataType;
 import org.junit.jupiter.api.Test;
 
 class TraderSellServiceTest {
@@ -24,6 +30,249 @@ class TraderSellServiceTest {
     void isPlainMetaRejectsChargedCrossbowOnly() {
         assertFalse(TraderSellService.isPlainMeta(crossbowMeta(true)));
         assertTrue(TraderSellService.isPlainMeta(crossbowMeta(false)));
+    }
+
+    @Test
+    void isPlainMetaRejectsNonEmptyPdcSoFixedTradersRejectRaidArtifacts() {
+        assertFalse(TraderSellService.isPlainMeta(metaWithNonEmptyPdc()));
+    }
+
+    @Test
+    void blackmarketAppraisesExtractedArtifactExactlyWithoutOracleOrEnchantBonus() {
+        PersistentDataContainerView pdc =
+                pdcFromMap(
+                        Map.of(
+                                TraderEnchantments.RAID_ARTIFACT_ID, "clockwork_heart",
+                                TraderEnchantments.RAID_ARTIFACT_TIER, 3,
+                                TraderEnchantments.RAID_ARTIFACT_VALUE_MINOR, 6_500_000L));
+        // Even if Oracle price is null/different and item carries enchant levels, artifact uses exact appraisal
+        TraderSellService.SlotAppraisal app =
+                TraderSellService.appraiseBlackmarketNonBag(
+                        pdc, false, true, false, false, 1_000L, 8_000, new int[] {5, 3}, 45, 2000, 2);
+        assertTrue(app.sellable());
+        assertEquals(6_500_000L, app.unitSellMinor());
+        assertEquals(6_500_000L, app.baseMinor());
+        assertEquals(0L, app.enchantBonusMinor());
+        assertEquals(0, app.enchantLevels());
+        assertFalse(app.gachaPrize());
+        assertEquals("", app.rejectReason());
+    }
+
+    @Test
+    void blackmarketRejectsInvalidArtifactWithoutFallingBackToOracle() {
+        PersistentDataContainerView zeroVal =
+                pdcFromMap(
+                        Map.of(
+                                TraderEnchantments.RAID_ARTIFACT_ID, "broken",
+                                TraderEnchantments.RAID_ARTIFACT_TIER, 1,
+                                TraderEnchantments.RAID_ARTIFACT_VALUE_MINOR, 0L));
+        TraderSellService.SlotAppraisal appZero =
+                TraderSellService.appraiseBlackmarketNonBag(
+                        zeroVal, false, true, false, false, 50_000L, 8_000, new int[0], 45, 2000, 2);
+        assertFalse(appZero.sellable());
+        assertEquals(0L, appZero.unitSellMinor());
+
+        PersistentDataContainerView overflowVal =
+                pdcFromMap(
+                        Map.of(
+                                TraderEnchantments.RAID_ARTIFACT_ID, "overflow",
+                                TraderEnchantments.RAID_ARTIFACT_TIER, 4,
+                                TraderEnchantments.RAID_ARTIFACT_VALUE_MINOR, Long.MAX_VALUE));
+        TraderSellService.SlotAppraisal appOver =
+                TraderSellService.appraiseBlackmarketNonBag(
+                        overflowVal, false, true, false, false, 50_000L, 8_000, new int[0], 45, 2000, 2);
+        assertFalse(appOver.sellable());
+        assertEquals(0L, appOver.unitSellMinor());
+    }
+
+    @Test
+    void blackmarketStrictlyRejectsUnextractedRaidLootSealedSkillAndRaidKey() {
+        Map<NamespacedKey, Object> unextracted = new LinkedHashMap<>();
+        unextracted.put(TraderEnchantments.RAID_LOOT, (byte) 1);
+        unextracted.put(TraderEnchantments.RAID_ARTIFACT_ID, "unextracted_relic");
+        unextracted.put(TraderEnchantments.RAID_ARTIFACT_TIER, 3);
+        unextracted.put(TraderEnchantments.RAID_ARTIFACT_VALUE_MINOR, 5_000_000L);
+        TraderSellService.SlotAppraisal appLoot =
+                TraderSellService.appraiseBlackmarketNonBag(
+                        pdcFromMap(unextracted), false, true, false, false, 50_000L, 8_000, new int[0], 45, 2000, 2);
+        assertFalse(appLoot.sellable());
+        assertEquals(0L, appLoot.unitSellMinor());
+
+        PersistentDataContainerView sealed =
+                pdcFromMap(Map.of(TraderEnchantments.RAID_SEALED_SKILL_TIER, 2));
+        TraderSellService.SlotAppraisal appSealed =
+                TraderSellService.appraiseBlackmarketNonBag(
+                        sealed, false, true, false, false, 50_000L, 8_000, new int[0], 45, 2000, 2);
+        assertFalse(appSealed.sellable());
+
+        PersistentDataContainerView raidKey =
+                pdcFromMap(Map.of(TraderEnchantments.RAID_KEY_TIER, 1));
+        TraderSellService.SlotAppraisal appKey =
+                TraderSellService.appraiseBlackmarketNonBag(
+                        raidKey, false, true, false, false, 50_000L, 8_000, new int[0], 45, 2000, 2);
+        assertFalse(appKey.sellable());
+
+        Map<NamespacedKey, Object> runOnly = new LinkedHashMap<>();
+        runOnly.put(TraderEnchantments.RAID_RUN_ID, "run-abc");
+        runOnly.put(TraderEnchantments.RAID_ARTIFACT_ID, "run_relic");
+        runOnly.put(TraderEnchantments.RAID_ARTIFACT_TIER, 2);
+        runOnly.put(TraderEnchantments.RAID_ARTIFACT_VALUE_MINOR, 1_500_000L);
+        TraderSellService.SlotAppraisal appRun =
+                TraderSellService.appraiseBlackmarketNonBag(
+                        pdcFromMap(runOnly), false, true, false, false, 50_000L, 8_000, new int[0], 45, 2000, 2);
+        assertFalse(appRun.sellable());
+        assertEquals(0L, appRun.unitSellMinor());
+    }
+
+    @Test
+    void excludesRaidArtifactsAndBagsFromVanillaItemTradeLog() {
+        PersistentDataContainerView artifactPdc =
+                pdcFromMap(
+                        Map.of(
+                                TraderEnchantments.RAID_ARTIFACT_ID, "clockwork_heart",
+                                TraderEnchantments.RAID_ARTIFACT_TIER, 3,
+                                TraderEnchantments.RAID_ARTIFACT_VALUE_MINOR, 6_500_000L));
+        assertFalse(TraderSellService.shouldRecordVanillaSaleLog(false, artifactPdc));
+        assertFalse(TraderSellService.shouldRecordVanillaSaleLog(true, pdcFromMap(Map.of())));
+        assertFalse(
+                TraderSellService.shouldRecordVanillaSaleLog(
+                        false, pdcFromMap(Map.of(TraderEnchantments.RAID_LOOT, (byte) 1))));
+        assertFalse(
+                TraderSellService.shouldRecordVanillaSaleLog(
+                        false, pdcFromMap(Map.of(TraderEnchantments.RAID_RUN_ID, "run-1"))));
+
+        assertTrue(TraderSellService.shouldRecordVanillaSaleLog(false, pdcFromMap(Map.of())));
+        assertTrue(
+                TraderSellService.shouldRecordVanillaSaleLog(
+                        false, pdcFromMap(Map.of(TraderEnchantments.GACHA_PRIZE, (byte) 1))));
+    }
+
+    @Test
+    void nonBlackmarketAndBlackmarketBagRoutesRejectRaidTaggedEmptyBags() {
+        NamespacedKey bagInstance = NamespacedKey.fromString("fugu:bag_instance");
+        PersistentDataContainerView cleanBag = pdcFromMap(Map.of(bagInstance, "bag-1"));
+        TraderSellService.SlotAppraisal generalOk =
+                TraderSellService.appraiseBagSlot(
+                        cleanBag, true, true, 2_500_000L, 8_000, false, null, 45, 2000, 2);
+        assertTrue(generalOk.sellable());
+        assertEquals(2_000_000L, generalOk.unitSellMinor());
+        assertEquals(0L, generalOk.enchantBonusMinor());
+
+        for (Map.Entry<NamespacedKey, Object> blocked :
+                Map.<NamespacedKey, Object>of(
+                                TraderEnchantments.RAID_LOOT, (byte) 1,
+                                TraderEnchantments.RAID_RUN_ID, "run-99",
+                                TraderEnchantments.RAID_SEALED_SKILL_TIER, 2,
+                                TraderEnchantments.RAID_KEY_TIER, 1)
+                        .entrySet()) {
+            Map<NamespacedKey, Object> tagged = new LinkedHashMap<>();
+            tagged.put(bagInstance, "bag-tagged");
+            tagged.put(blocked.getKey(), blocked.getValue());
+            TraderSellService.SlotAppraisal generalRejected =
+                    TraderSellService.appraiseBagSlot(
+                            pdcFromMap(tagged), true, true, 2_500_000L, 8_000, false, null, 45, 2000, 2);
+            assertFalse(generalRejected.sellable());
+            assertEquals(0L, generalRejected.unitSellMinor());
+
+            TraderSellService.SlotAppraisal bmRejected =
+                    TraderSellService.appraiseBagSlot(
+                            pdcFromMap(tagged), true, true, 2_500_000L, 8_000, true, new int[] {5}, 45, 2000, 2);
+            assertFalse(bmRejected.sellable());
+            assertEquals(0L, bmRejected.unitSellMinor());
+        }
+    }
+
+    @Test
+    void blackmarketPreservesEnchantAppraisalGachaZeroBonusAndEmptyBagEightyPercent() {
+        // Normal enchanted item: 80% of 10_000 Oracle = 8_000 + level 1 enchant bonus 4_500
+        int[] levels = TraderEnchantments.extractLevels(Map.of("sharpness", 1), pdcFromMap(Map.of()));
+        TraderSellService.SlotAppraisal enchanted =
+                TraderSellService.appraiseBlackmarketNonBag(
+                        pdcFromMap(Map.of()), false, true, false, false, 10_000L, 8_000, levels, 45, 2000, 2);
+        assertTrue(enchanted.sellable());
+        assertEquals(8_000L, enchanted.baseMinor());
+        assertEquals(4_500L, enchanted.enchantBonusMinor());
+        assertEquals(12_500L, enchanted.unitSellMinor());
+        assertFalse(enchanted.gachaPrize());
+
+        // Gacha prize: enchant bonus must remain 0
+        PersistentDataContainerView gachaPdc =
+                pdcFromMap(Map.of(TraderEnchantments.GACHA_PRIZE, (byte) 1));
+        int[] gachaLevels = TraderEnchantments.extractLevels(Map.of("sharpness", 5), gachaPdc);
+        TraderSellService.SlotAppraisal gacha =
+                TraderSellService.appraiseBlackmarketNonBag(
+                        gachaPdc, false, true, false, false, 10_000L, 8_000, gachaLevels, 45, 2000, 2);
+        assertTrue(gacha.sellable());
+        assertEquals(8_000L, gacha.unitSellMinor());
+        assertEquals(0L, gacha.enchantBonusMinor());
+        assertTrue(gacha.gachaPrize());
+
+        // Empty bag 80% buyback math regression check
+        assertEquals(2_000_000L, TraderBuybackMath.listedSellMinor(2_500_000L, 8_000));
+    }
+
+    private static ItemMeta metaWithNonEmptyPdc() {
+        PersistentDataContainer nonEmptyPdc =
+                (PersistentDataContainer)
+                        Proxy.newProxyInstance(
+                                PersistentDataContainer.class.getClassLoader(),
+                                new Class<?>[] {PersistentDataContainer.class},
+                                (proxy, method, args) -> {
+                                    if ("isEmpty".equals(method.getName())) {
+                                        return false;
+                                    }
+                                    throw new UnsupportedOperationException(method.getName());
+                                });
+        return (ItemMeta)
+                Proxy.newProxyInstance(
+                        ItemMeta.class.getClassLoader(),
+                        new Class<?>[] {ItemMeta.class},
+                        (proxy, method, args) ->
+                                switch (method.getName()) {
+                                    case "hasDisplayName", "hasLore" -> false;
+                                    case "getEnchants" -> Map.of();
+                                    case "getPersistentDataContainer" -> nonEmptyPdc;
+                                    default -> throw new UnsupportedOperationException(method.getName());
+                                });
+    }
+
+    private static PersistentDataContainerView pdcFromMap(Map<NamespacedKey, Object> store) {
+        return (PersistentDataContainerView)
+                Proxy.newProxyInstance(
+                        PersistentDataContainerView.class.getClassLoader(),
+                        new Class<?>[] {PersistentDataContainerView.class},
+                        (proxy, method, args) -> {
+                            String name = method.getName();
+                            if ("has".equals(name) && args != null && args.length >= 1) {
+                                Object val = store.get((NamespacedKey) args[0]);
+                                if (val == null) {
+                                    return false;
+                                }
+                                if (args.length >= 2
+                                        && args[1] instanceof PersistentDataType<?, ?> type) {
+                                    return type.getComplexType().isInstance(val);
+                                }
+                                return true;
+                            }
+                            if ("get".equals(name) && args != null && args.length >= 2) {
+                                Object val = store.get((NamespacedKey) args[0]);
+                                if (val == null) {
+                                    return null;
+                                }
+                                if (args[1] instanceof PersistentDataType<?, ?> type
+                                        && !type.getComplexType().isInstance(val)) {
+                                    throw new IllegalArgumentException("Type mismatch");
+                                }
+                                return val;
+                            }
+                            if ("getKeys".equals(name)) {
+                                return Set.copyOf(store.keySet());
+                            }
+                            if ("isEmpty".equals(name)) {
+                                return store.isEmpty();
+                            }
+                            throw new UnsupportedOperationException(name);
+                        });
     }
 
     private static ItemMeta plainMeta() {

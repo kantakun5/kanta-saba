@@ -5,7 +5,10 @@ import dev.fugu.companion.client.CompanionHudState;
 import dev.fugu.companion.client.combat.CombatClientSettings;
 import dev.fugu.companion.client.combat.CombatHudState;
 import dev.fugu.companion.client.combat.CombatRuneTreeState;
+import dev.fugu.companion.client.raid.RaidHudState;
 import dev.fugu.companion.client.shop.ShopClientState;
+import dev.fugu.companion.fabric.client.raid.RaidHudNetworking;
+import dev.fugu.companion.fabric.client.raid.RaidHudOverlay;
 import dev.fugu.companion.client.media.ClipboardImageReader;
 import dev.fugu.companion.client.media.MediaGatewaySetting;
 import dev.fugu.companion.client.media.MediaGatewayState;
@@ -65,6 +68,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
         CombatTreeNetworking.register();
         CombatMotionNetworking.register();
         ShopNetworking.register();
+        RaidHudNetworking.register();
         MediaPreviewNetworking.register();
         MediaConfigNetworking.register();
         InlineThumbs.register();
@@ -75,6 +79,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
         InventoryCombatTabOverlay.register();
         SlotOddsHudOverlay.register();
         CombatHudOverlay.register();
+        RaidHudOverlay.register();
         CombatStudioOverlay.register();
         CombatWorldVfxRenderer.register();
         ClientPlayConnectionEvents.JOIN.register(
@@ -114,6 +119,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                     CombatHudState.get().reset();
                                     CombatRuneTreeState.get().clear();
                                     ShopClientState.get().clear();
+                                    RaidHudState.get().reset();
                                     TraderBbModelLoader.clearCache();
                                     CombatCameraController.reset();
                                     CombatStudioController.get().reset();
@@ -126,6 +132,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                 (client, level) -> {
                     FovEffect.clear();
                     CombatMotionRuntime.get().reset();
+                    RaidHudState.get().reset();
                 });
 
         uploadKey =

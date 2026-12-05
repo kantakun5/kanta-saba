@@ -535,17 +535,12 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
                     TraderSellService.SlotAppraisal app =
                             plugin.traderSell().appraiseSlot(player, active, stack);
                     sellItems.add(
-                            new SellEntry(
+                            toSellEntry(
                                     slot,
                                     displayNameForStack(stack),
                                     stack.getType().name(),
                                     stack.getAmount(),
-                                    app.unitSellMinor(),
-                                    app.baseMinor(),
-                                    app.enchantBonusMinor(),
-                                    app.gachaPrize(),
-                                    app.sellable(),
-                                    app.rejectReason()));
+                                    app));
                 }
             } else {
                 List<BuyEntry> allBuy = buildBuyList(player, catalog, pricing, active, tier);
@@ -836,6 +831,25 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
             return "固定 " + baseMajor + " → 割引 " + totalPct + hagglePart;
         }
         return "Oracle " + baseMajor + " ×" + String.format(Locale.ROOT, "%.2f", factor) + " → 割引 " + totalPct + hagglePart;
+    }
+
+    static SellEntry toSellEntry(
+            int slot,
+            String displayName,
+            String materialName,
+            int count,
+            TraderSellService.SlotAppraisal app) {
+        return new SellEntry(
+                slot,
+                displayName,
+                materialName,
+                count,
+                app.unitSellMinor(),
+                app.baseMinor(),
+                app.enchantBonusMinor(),
+                app.gachaPrize(),
+                app.sellable(),
+                app.rejectReason());
     }
 
     private static String displayNameForStack(ItemStack stack) {

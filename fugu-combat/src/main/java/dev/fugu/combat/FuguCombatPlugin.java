@@ -4,8 +4,10 @@ import dev.fugu.combat.core.CombatMode;
 import dev.fugu.combat.core.CombatPlayer;
 import java.util.List;
 import java.util.UUID;
+import org.bukkit.Bukkit;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.entity.Player;
+import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /** FuguCombat: job-linked Hunter skills, virtual storage, modes, training dummies, and Companion HUD bridge. */
@@ -233,6 +235,15 @@ public final class FuguCombatPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(lifeRuneListener, this);
         getServer().getPluginManager().registerEvents(studioService, this);
 
+        RaidCombatRewardService raidRewardService =
+                new RaidCombatRewardServiceImpl(config, store, treeService, mailbox, itemFactory);
+        Bukkit.getServicesManager()
+                .register(
+                        RaidCombatRewardService.class,
+                        raidRewardService,
+                        this,
+                        ServicePriority.Normal);
+
         getServer()
                 .getOnlinePlayers()
                 .forEach(
@@ -278,6 +289,7 @@ public final class FuguCombatPlugin extends JavaPlugin {
         if (!enabled) {
             return;
         }
+        Bukkit.getServicesManager().unregisterAll(this);
         if (passives != null) {
             getServer().getOnlinePlayers().forEach(passives::clear);
         }

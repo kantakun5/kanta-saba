@@ -86,8 +86,12 @@ public final class SoulListener implements Listener {
         if (data.job() == null || !data.job().implemented()) {
             return;
         }
+        boolean raidBoss = tags.contains("fugu_raid_boss");
+        boolean raidElite = tags.contains("fugu_raid_elite");
         boolean elite =
-                tags.contains("fugu_elite_leader")
+                raidBoss
+                        || raidElite
+                        || tags.contains("fugu_elite_leader")
                         || tags.contains("fugu_combat_crazy_elite")
                         || tags.contains("fugu_elite")
                         || tags.contains("fugu_hunt_boss");
@@ -104,8 +108,22 @@ public final class SoulListener implements Listener {
                         || tags.contains("fugu_elite_leader")
                         || tags.contains("fugu_hunt_boss");
         if (treeService != null && !participationRewarded) {
-            long xp = elite ? 120L : 25L;
-            treeService.grantCombatXp(killer, xp, elite ? "精英討伐" : "討伐");
+            long xp;
+            String source;
+            if (raidBoss) {
+                xp = 500L;
+                source = "レイドボス討伐";
+            } else if (raidElite) {
+                xp = 150L;
+                source = "レイド精英討伐";
+            } else if (elite) {
+                xp = 120L;
+                source = "精英討伐";
+            } else {
+                xp = 25L;
+                source = "討伐";
+            }
+            treeService.grantCombatXp(killer, xp, source);
             treeService.grantJobXp(killer, data.job(), xp);
         }
     }
