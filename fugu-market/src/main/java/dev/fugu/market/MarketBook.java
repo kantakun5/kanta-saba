@@ -10,8 +10,8 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Positions, quotes, and in-flight orders. Money movement is outside this class. Callers save after
- * every status change and before the next ledger call.
+ * Positions, quotes, in-flight orders, and FX cutoff pending orders. Money movement is outside
+ * this class. Callers save after every status change and before the next ledger call.
  */
 public final class MarketBook {
     public enum Side {
@@ -30,6 +30,15 @@ public final class MarketBook {
         SELL_GROSS_PAID,
         SWEEP,
         APPLIED,
+        FAILED
+    }
+
+    public enum FxPendingStatus {
+        HOLDING,
+        OPEN,
+        CANCELLING,
+        CANCELLED,
+        SETTLED,
         FAILED
     }
 
@@ -54,6 +63,39 @@ public final class MarketBook {
         BAND
     }
 
+    public enum CancelStatus {
+        CANCELLED_IMMEDIATELY,
+        RELEASING_HOLD,
+        NOT_FOUND,
+        CUTOFF_PASSED,
+        BUSY
+    }
+
+    public enum PromoteKind {
+        PROMOTED,
+        CANCEL_BUY_HOLD,
+        REFUNDED_SELL_POSITION,
+        SKIPPED
+    }
+
+    public record FxIngestResult(boolean changed, boolean newOfficialPublished, FxPrint latest) {
+        public static final FxIngestResult NO_CHANGE = new FxIngestResult(false, false, null);
+    }
+
+    public record FxPendingAttempt(Refuse refuse, FxPending pending) {
+        public static FxPendingAttempt no(Refuse refuse) {
+            return new FxPendingAttempt(refuse, null);
+        }
+
+        public static FxPendingAttempt yes(FxPending pending) {
+            return new FxPendingAttempt(Refuse.OK, pending);
+        }
+    }
+
+    public record CancelAttempt(CancelStatus status, FxPending pending) {}
+
+    public record PromoteResult(PromoteKind kind, Order order, FxPending pending, Refuse refuse) {}
+
     public static final class Inst {
         public final String id;
         public long index;
@@ -75,6 +117,7 @@ public final class MarketBook {
         public String lastRealToken = "";
         public long lastRealScaled;
         public long lastRealQuotedAt;
+        public String lastRealObservationDate = "";
         public final List<Long> history = new ArrayList<>();
 
         Inst(String id) {
@@ -87,6 +130,7 @@ public final class MarketBook {
         public final String instrument;
         public long unitsScaled;
         public long costMinor;
+        public long firstBoughtAtMs;
 
         Pos(UUID player, String instrument) {
             this.player = player;
@@ -112,6 +156,26 @@ public final class MarketBook {
         public long sweepMinor;
         public String dayKey = "";
         public String holdOperationId = "";
+        public int attempts;
+        public long createdAtMs;
+        public transient long nextRetryAtMs;
+    }
+
+    public static final class FxPending {
+        public UUID id;
+        public UUID player;
+        public String instrument;
+        public Side side;
+        public long unitsScaled;
+        public long amountMinor;
+        public long feeMinor;
+        public FxPendingStatus status;
+        public long createdAtMs;
+        public long cutoffAtMs;
+        public String holdOperationId = "";
+        public String createdObservationDate = "";
+        public int attempts;
+        public transient long nextRetryAtMs;
     }
 
     public record Attempt(Refuse refuse, Order order) {
@@ -129,6 +193,7 @@ public final class MarketBook {
     final Map<String, Long> profitMinor = new LinkedHashMap<>();
     final Map<String, Long> cooldownUntilMs = new LinkedHashMap<>();
     final Map<UUID, Order> orders = new LinkedHashMap<>();
+    final Map<UUID, FxPending> fxPending = new LinkedHashMap<>();
     final Set<String> knownPlayers = new LinkedHashSet<>();
     long escrowMinor;
     String issueDay = "";
@@ -164,10 +229,36 @@ public final class MarketBook {
         return pos == null ? 0L : pos.costMinor;
     }
 
+    public Pos positionOf(UUID player, String instrumentId) {
+        return positions.get(key(player, instrumentId));
+    }
+
+    public List<Pos> positionsOf(UUID player) {
+        if (player == null) {
+            return List.of();
+        }
+        List<Pos> out = new ArrayList<>();
+        for (Pos pos : positions.values()) {
+            if (player.equals(pos.player) && pos.costMinor > 0 && pos.unitsScaled > 0) {
+                out.add(pos);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Total open cost across live positions plus unsettled FX SELL reservations (whose escrow backing
+     * must remain protected until settlement pays out).
+     */
     public long openCost() {
         long sum = 0L;
         for (Pos pos : positions.values()) {
             sum += pos.costMinor;
+        }
+        for (FxPending pending : fxPending.values()) {
+            if (pending.side == Side.SELL && pending.status == FxPendingStatus.OPEN) {
+                sum += pending.amountMinor;
+            }
         }
         return sum;
     }
@@ -182,11 +273,93 @@ public final class MarketBook {
 
     public Order inFlight() {
         for (Order order : orders.values()) {
-            if (order.status != Status.APPLIED && order.status != Status.FAILED) {
+            if (isOrderInFlight(order)) {
                 return order;
             }
         }
         return null;
+    }
+
+    public List<Order> inFlightOrders() {
+        List<Order> out = new ArrayList<>();
+        for (Order order : orders.values()) {
+            if (isOrderInFlight(order)) {
+                out.add(order);
+            }
+        }
+        return out;
+    }
+
+    public Order inFlightForPlayer(UUID player) {
+        if (player == null) {
+            return null;
+        }
+        for (Order order : orders.values()) {
+            if (player.equals(order.player) && isOrderInFlight(order)) {
+                return order;
+            }
+        }
+        return null;
+    }
+
+    public FxPending inFlightFxPendingForPlayer(UUID player) {
+        if (player == null) {
+            return null;
+        }
+        for (FxPending pending : fxPending.values()) {
+            if (player.equals(pending.player)
+                    && (pending.status == FxPendingStatus.HOLDING
+                            || pending.status == FxPendingStatus.CANCELLING)) {
+                return pending;
+            }
+        }
+        return null;
+    }
+
+    public List<FxPending> activeFxPending() {
+        List<FxPending> out = new ArrayList<>();
+        for (FxPending pending : fxPending.values()) {
+            if (isPendingActive(pending)) {
+                out.add(pending);
+            }
+        }
+        return out;
+    }
+
+    public List<FxPending> openFxPendingForPlayer(UUID player) {
+        if (player == null) {
+            return List.of();
+        }
+        List<FxPending> out = new ArrayList<>();
+        for (FxPending pending : fxPending.values()) {
+            if (player.equals(pending.player) && pending.status == FxPendingStatus.OPEN) {
+                out.add(pending);
+            }
+        }
+        return out;
+    }
+
+    public FxPending fxPending(UUID id) {
+        return fxPending.get(id);
+    }
+
+    public boolean hasActiveSweep() {
+        for (Order order : orders.values()) {
+            if (order.status == Status.SWEEP) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public boolean usesFxCutoff(Inst inst, MarketRules rules) {
+        if (inst == null || rules == null) {
+            return false;
+        }
+        MarketCatalog.Def def = MarketCatalog.find(inst.id);
+        return MarketCatalog.isFx(def)
+                && !inst.admin
+                && rules.fxSettlementMode() == FxSchedule.SettlementMode.CUTOFF;
     }
 
     public Order order(UUID id) {
@@ -244,7 +417,7 @@ public final class MarketBook {
             MarketRules rules,
             Long shownGeneration,
             long profitCapMinor) {
-        if (inFlight() != null) {
+        if (inFlightForPlayer(player) != null || inFlightFxPendingForPlayer(player) != null) {
             return Attempt.no(Refuse.BUSY);
         }
         MarketCatalog.Def def = MarketCatalog.find(instrumentId);
@@ -290,6 +463,420 @@ public final class MarketBook {
         return attempt;
     }
 
+    /**
+     * Accepts a real FX cutoff pending order. BUY starts in {@link FxPendingStatus#HOLDING} so the
+     * broker can hold {@code amount + fee} in Core. SELL immediately reserves position units in-memory
+     * (to be persisted atomically with {@code fx_pending}) and starts in {@link FxPendingStatus#OPEN}.
+     */
+    public FxPendingAttempt tryAcceptFxPending(
+            UUID player,
+            String instrumentId,
+            Side side,
+            long coins,
+            long nowMs,
+            String dayKey,
+            MarketRules rules) {
+        if (inFlightForPlayer(player) != null || inFlightFxPendingForPlayer(player) != null) {
+            return FxPendingAttempt.no(Refuse.BUSY);
+        }
+        MarketCatalog.Def def = MarketCatalog.find(instrumentId);
+        if (def == null || !MarketCatalog.isFx(def)) {
+            return FxPendingAttempt.no(Refuse.UNKNOWN);
+        }
+        Inst inst = instruments.get(def.id());
+        if (inst == null) {
+            return FxPendingAttempt.no(Refuse.UNKNOWN);
+        }
+        if (coins <= 0) {
+            return FxPendingAttempt.no(Refuse.AMOUNT);
+        }
+        long amount;
+        try {
+            amount = MarketMath.coinsToMinor(coins);
+        } catch (ArithmeticException ex) {
+            return FxPendingAttempt.no(Refuse.AMOUNT);
+        }
+        if (amount > rules.capOrderMinor()) {
+            return FxPendingAttempt.no(Refuse.CAP_ORDER);
+        }
+        clearExpiredFxHalts(nowMs, rules);
+        Refuse gate = tradableForFxPending(inst, nowMs, rules);
+        if (gate != Refuse.OK) {
+            return FxPendingAttempt.no(gate);
+        }
+        if (cooling(player, def.id(), nowMs, rules)) {
+            return FxPendingAttempt.no(Refuse.COOLDOWN);
+        }
+        long cutoffAtMs = FxSchedule.nextCutoffMs(def.kind(), nowMs, rules);
+        if (side == Side.BUY) {
+            if (effectiveBuyExposureOn(player, inst.id) + amount > rules.capInstrumentMinor()) {
+                return FxPendingAttempt.no(Refuse.CAP_INSTRUMENT);
+            }
+            if (effectiveBuyExposureOf(player) + amount > rules.capPlayerMinor()) {
+                return FxPendingAttempt.no(Refuse.CAP_PLAYER);
+            }
+            if (effectiveBuyExposureServer() + amount > rules.capServerMinor()) {
+                return FxPendingAttempt.no(Refuse.CAP_SERVER);
+            }
+            long fee;
+            try {
+                fee = MarketMath.feeMinor(amount, rules.feeBps());
+                Math.addExact(amount, fee);
+            } catch (ArithmeticException ex) {
+                return FxPendingAttempt.no(Refuse.AMOUNT);
+            }
+            FxPending pending = new FxPending();
+            pending.id = UUID.randomUUID();
+            pending.player = player;
+            pending.instrument = inst.id;
+            pending.side = Side.BUY;
+            pending.amountMinor = amount;
+            pending.feeMinor = fee;
+            pending.unitsScaled = 0L;
+            pending.status = FxPendingStatus.HOLDING;
+            pending.createdAtMs = nowMs;
+            pending.cutoffAtMs = cutoffAtMs;
+            pending.createdObservationDate = inst.lastRealObservationDate == null ? "" : inst.lastRealObservationDate;
+            fxPending.put(pending.id, pending);
+            armCooldown(player, def.id(), nowMs, rules);
+            prune();
+            return FxPendingAttempt.yes(pending);
+        }
+        // Side.SELL: reserve units & cost basis immediately so double-sell is impossible
+        Pos pos = positions.get(key(player, inst.id));
+        if (pos == null || pos.costMinor < amount || pos.unitsScaled <= 0) {
+            return FxPendingAttempt.no(Refuse.POSITION);
+        }
+        long unitsOut;
+        try {
+            unitsOut =
+                    amount == pos.costMinor
+                            ? pos.unitsScaled
+                            : Math.multiplyExact(pos.unitsScaled, amount) / pos.costMinor;
+        } catch (ArithmeticException ex) {
+            return FxPendingAttempt.no(Refuse.AMOUNT);
+        }
+        if (unitsOut <= 0) {
+            return FxPendingAttempt.no(Refuse.NO_UNITS);
+        }
+        pos.unitsScaled -= unitsOut;
+        pos.costMinor -= amount;
+        if (pos.costMinor <= 0 && pos.unitsScaled <= 0) {
+            positions.remove(key(player, inst.id));
+        }
+        FxPending pending = new FxPending();
+        pending.id = UUID.randomUUID();
+        pending.player = player;
+        pending.instrument = inst.id;
+        pending.side = Side.SELL;
+        pending.amountMinor = amount;
+        pending.feeMinor = 0L;
+        pending.unitsScaled = unitsOut;
+        pending.status = FxPendingStatus.OPEN;
+        pending.createdAtMs = nowMs;
+        pending.cutoffAtMs = cutoffAtMs;
+        pending.createdObservationDate = inst.lastRealObservationDate == null ? "" : inst.lastRealObservationDate;
+        fxPending.put(pending.id, pending);
+        armCooldown(player, def.id(), nowMs, rules);
+        prune();
+        return FxPendingAttempt.yes(pending);
+    }
+
+    public boolean markFxPendingHeld(UUID pendingId, String holdOperationId) {
+        FxPending pending = fxPending.get(pendingId);
+        if (pending == null
+                || pending.status != FxPendingStatus.HOLDING
+                || holdOperationId == null
+                || holdOperationId.isBlank()) {
+            return false;
+        }
+        pending.holdOperationId = holdOperationId;
+        pending.status = FxPendingStatus.OPEN;
+        return true;
+    }
+
+    public boolean markFxPendingCancelling(UUID pendingId) {
+        FxPending pending = fxPending.get(pendingId);
+        if (pending == null
+                || (pending.status != FxPendingStatus.HOLDING && pending.status != FxPendingStatus.OPEN)) {
+            return false;
+        }
+        pending.status = FxPendingStatus.CANCELLING;
+        return true;
+    }
+
+    public boolean markFxPendingCancelled(UUID pendingId) {
+        FxPending pending = fxPending.get(pendingId);
+        if (pending == null
+                || (pending.status != FxPendingStatus.CANCELLING && pending.status != FxPendingStatus.HOLDING)) {
+            return false;
+        }
+        pending.status = FxPendingStatus.CANCELLED;
+        clearCooldownFor(pending.player, pending.instrument);
+        return true;
+    }
+
+    public boolean markFxPendingFailed(UUID pendingId) {
+        FxPending pending = fxPending.get(pendingId);
+        if (pending == null) {
+            return false;
+        }
+        if (pending.status == FxPendingStatus.OPEN && pending.side == Side.SELL) {
+            restoreSellPendingPosition(pending);
+        }
+        pending.status = FxPendingStatus.FAILED;
+        clearCooldownFor(pending.player, pending.instrument);
+        return true;
+    }
+
+    public CancelAttempt beginCancelFxPending(UUID player, UUID pendingId, long nowMs) {
+        if (inFlightForPlayer(player) != null || inFlightFxPendingForPlayer(player) != null) {
+            return new CancelAttempt(CancelStatus.BUSY, null);
+        }
+        FxPending pending = fxPending.get(pendingId);
+        if (pending == null || !player.equals(pending.player) || pending.status != FxPendingStatus.OPEN) {
+            return new CancelAttempt(CancelStatus.NOT_FOUND, null);
+        }
+        if (nowMs >= pending.cutoffAtMs) {
+            return new CancelAttempt(CancelStatus.CUTOFF_PASSED, pending);
+        }
+        if (pending.side == Side.SELL) {
+            restoreSellPendingPosition(pending);
+            pending.status = FxPendingStatus.CANCELLED;
+            clearCooldownFor(pending.player, pending.instrument);
+            return new CancelAttempt(CancelStatus.CANCELLED_IMMEDIATELY, pending);
+        }
+        pending.status = FxPendingStatus.CANCELLING;
+        return new CancelAttempt(CancelStatus.RELEASING_HOLD, pending);
+    }
+
+    public FxPending findOpenFxPending(UUID player, String token) {
+        if (player == null || token == null || token.isBlank()) {
+            return null;
+        }
+        String trimmed = token.trim();
+        String lower = trimmed.toLowerCase();
+        MarketCatalog.Def byInst = MarketCatalog.find(trimmed);
+        for (FxPending pending : fxPending.values()) {
+            if (!player.equals(pending.player) || pending.status != FxPendingStatus.OPEN) {
+                continue;
+            }
+            if (pending.id.toString().toLowerCase().startsWith(lower)) {
+                return pending;
+            }
+        }
+        if (byInst != null) { 
+            for (FxPending pending : fxPending.values()) {
+                if (player.equals(pending.player)
+                        && pending.status == FxPendingStatus.OPEN
+                        && pending.instrument.equals(byInst.id())) {
+                    return pending;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Lists {@link FxPendingStatus#OPEN} orders for {@code instrumentId} that are eligible to settle
+     * on the instrument's current official publication.
+     */
+    public List<FxPending> eligibleFxPendingForSettlement(
+            String instrumentId, String newObservationDate, long newQuotedAtMs, boolean forceForAdminPublish) {
+        Inst inst = instrument(instrumentId);
+        if (inst == null || inst.halted || inst.admin || inst.index <= 0) {
+            return List.of();
+        }
+        List<FxPending> out = new ArrayList<>();
+        for (FxPending pending : fxPending.values()) {
+            if (pending.status != FxPendingStatus.OPEN || !inst.id.equals(pending.instrument)) {
+                continue;
+            }
+            if (!FxSchedule.isNewerObservation(newObservationDate, pending.createdObservationDate)) {
+                continue;
+            }
+            if (!forceForAdminPublish && newQuotedAtMs < pending.cutoffAtMs) {
+                continue;
+            }
+            out.add(pending);
+        }
+        return out;
+    }
+
+    /**
+     * Atomically promotes an {@link FxPendingStatus#OPEN} order into a ledger {@link Order} at the
+     * instrument's latest official index. Callers MUST save immediately before dispatching.
+     */
+    public PromoteResult promoteFxPendingToOrder(
+            UUID pendingId, long nowMs, String dayKey, MarketRules rules, long profitCapMinor) {
+        FxPending pending = fxPending.get(pendingId);
+        if (pending == null || pending.status != FxPendingStatus.OPEN) {
+            return new PromoteResult(PromoteKind.SKIPPED, null, pending, Refuse.UNKNOWN);
+        }
+        if (inFlightForPlayer(pending.player) != null || inFlightFxPendingForPlayer(pending.player) != null) {
+            return new PromoteResult(PromoteKind.SKIPPED, null, pending, Refuse.BUSY);
+        }
+        Inst inst = instruments.get(pending.instrument);
+        if (inst == null || inst.halted || inst.admin || inst.index <= 0) {
+            return new PromoteResult(PromoteKind.SKIPPED, null, pending, Refuse.HALTED);
+        }
+        rollIssue(dayKey);
+        long unit = MarketMath.unitMinor(rules.baseUnitMinor(), inst.index);
+        if (pending.side == Side.BUY) {
+            long units = MarketMath.unitsForCost(pending.amountMinor, unit);
+            if (units <= 0 || pending.holdOperationId == null || pending.holdOperationId.isBlank()) {
+                pending.status = FxPendingStatus.CANCELLING;
+                return new PromoteResult(PromoteKind.CANCEL_BUY_HOLD, null, pending, Refuse.NO_UNITS);
+            }
+            Order order = new Order();
+            order.id = pending.id;
+            order.player = pending.player;
+            order.instrument = pending.instrument;
+            order.side = Side.BUY;
+            order.amountMinor = pending.amountMinor;
+            order.feeMinor = pending.feeMinor;
+            order.unitsScaled = units;
+            order.generation = inst.generation;
+            order.index = inst.index;
+            order.status = Status.BUY_HELD;
+            order.holdOperationId = pending.holdOperationId;
+            order.dayKey = dayKey;
+            order.createdAtMs = nowMs;
+            pending.status = FxPendingStatus.SETTLED;
+            orders.put(order.id, order);
+            return new PromoteResult(PromoteKind.PROMOTED, order, pending, Refuse.OK);
+        }
+        // Side.SELL settlement at the new official index
+        long proceeds;
+        try {
+            proceeds = Math.multiplyExact(pending.unitsScaled, unit) / MarketMath.UNIT_SCALE;
+        } catch (ArithmeticException ex) {
+            restoreSellPendingPosition(pending);
+            pending.status = FxPendingStatus.FAILED;
+            return new PromoteResult(PromoteKind.REFUNDED_SELL_POSITION, null, pending, Refuse.AMOUNT);
+        }
+        if (proceeds <= 0) {
+            restoreSellPendingPosition(pending);
+            pending.status = FxPendingStatus.FAILED;
+            return new PromoteResult(PromoteKind.REFUNDED_SELL_POSITION, null, pending, Refuse.NO_UNITS);
+        }
+        long fee = MarketMath.feeMinor(proceeds, rules.feeBps());
+        if (proceeds <= fee) {
+            restoreSellPendingPosition(pending);
+            pending.status = FxPendingStatus.FAILED;
+            return new PromoteResult(PromoteKind.REFUNDED_SELL_POSITION, null, pending, Refuse.NO_UNITS);
+        }
+        long profit = MarketMath.netProfitMinor(proceeds, fee, pending.amountMinor);
+        long used = profitMinor.getOrDefault(key(pending.player, dayKey), 0L);
+        long cap = Math.max(0L, profitCapMinor);
+        if (profit > 0 && used + profit > cap) {
+            restoreSellPendingPosition(pending);
+            pending.status = FxPendingStatus.FAILED;
+            return new PromoteResult(PromoteKind.REFUNDED_SELL_POSITION, null, pending, Refuse.CAP_PROFIT);
+        }
+        long fromEscrow = Math.min(Math.max(0L, escrowMinor), proceeds);
+        long issue = proceeds - fromEscrow;
+        long room = rules.capIssueMinor() - issuedMinor;
+        if (issue > room) {
+            restoreSellPendingPosition(pending);
+            pending.status = FxPendingStatus.FAILED;
+            return new PromoteResult(PromoteKind.REFUNDED_SELL_POSITION, null, pending, Refuse.CAP_ISSUE);
+        }
+        escrowMinor -= fromEscrow;
+        issuedMinor += issue;
+        if (profit > 0) {
+            profitMinor.merge(key(pending.player, dayKey), profit, Long::sum);
+        }
+        Order order = new Order();
+        order.id = pending.id;
+        order.player = pending.player;
+        order.instrument = pending.instrument;
+        order.side = Side.SELL;
+        order.amountMinor = pending.amountMinor;
+        order.proceedsMinor = proceeds;
+        order.feeMinor = fee;
+        order.fromEscrowMinor = fromEscrow;
+        order.issueMinor = issue;
+        order.profitMinor = profit;
+        order.unitsScaled = pending.unitsScaled;
+        order.generation = inst.generation;
+        order.index = inst.index;
+        order.dayKey = dayKey;
+        order.status = Status.SELL_RESERVED;
+        order.createdAtMs = nowMs;
+        pending.status = FxPendingStatus.SETTLED;
+        orders.put(order.id, order);
+        return new PromoteResult(PromoteKind.PROMOTED, order, pending, Refuse.OK);
+    }
+
+    /** Reverts an in-memory FX pending promotion if persisting to SQLite fails before dispatch. */
+    public void rollbackUnsentPromotion(PromoteResult result) {
+        if (result == null || result.pending() == null) {
+            return;
+        }
+        FxPending pending = result.pending();
+        if (result.kind() == PromoteKind.PROMOTED && result.order() != null) {
+            Order order = result.order();
+            orders.remove(order.id);
+            if (order.side == Side.SELL) {
+                escrowMinor += order.fromEscrowMinor;
+                issuedMinor = Math.max(0L, issuedMinor - order.issueMinor);
+                if (order.profitMinor > 0) {
+                    String profitKey = key(order.player, order.dayKey);
+                    long left = profitMinor.getOrDefault(profitKey, 0L) - order.profitMinor;
+                    if (left <= 0) {
+                        profitMinor.remove(profitKey);
+                    } else {
+                        profitMinor.put(profitKey, left);
+                    }
+                }
+            }
+            pending.status = FxPendingStatus.OPEN;
+        } else if (result.kind() == PromoteKind.CANCEL_BUY_HOLD) {
+            pending.status = FxPendingStatus.OPEN;
+        } else if (result.kind() == PromoteKind.REFUNDED_SELL_POSITION && pending.side == Side.SELL) {
+            Pos pos = positions.get(key(pending.player, pending.instrument));
+            if (pos != null && pos.unitsScaled >= pending.unitsScaled && pos.costMinor >= pending.amountMinor) {
+                pos.unitsScaled -= pending.unitsScaled;
+                pos.costMinor -= pending.amountMinor;
+                if (pos.costMinor <= 0 && pos.unitsScaled <= 0) {
+                    positions.remove(key(pending.player, pending.instrument));
+                }
+                pending.status = FxPendingStatus.OPEN;
+            }
+        }
+    }
+
+    /** Reverts an in-memory FX cancel when persisting to SQLite fails before any ledger call. */
+    public void rollbackUnsentCancel(CancelAttempt attempt) {
+        if (attempt == null || attempt.pending() == null) {
+            return;
+        }
+        FxPending pending = attempt.pending();
+        if (attempt.status() == CancelStatus.RELEASING_HOLD) {
+            pending.status = FxPendingStatus.OPEN;
+        } else if (attempt.status() == CancelStatus.CANCELLED_IMMEDIATELY && pending.side == Side.SELL) {
+            Pos pos = positions.get(key(pending.player, pending.instrument));
+            if (pos != null && pos.unitsScaled >= pending.unitsScaled && pos.costMinor >= pending.amountMinor) {
+                pos.unitsScaled -= pending.unitsScaled;
+                pos.costMinor -= pending.amountMinor;
+                if (pos.costMinor <= 0 && pos.unitsScaled <= 0) {
+                    positions.remove(key(pending.player, pending.instrument));
+                }
+                pending.status = FxPendingStatus.OPEN;
+            }
+        }
+    }
+
+    private void restoreSellPendingPosition(FxPending pending) {
+        Pos pos = position(pending.player, pending.instrument);
+        pos.unitsScaled += pending.unitsScaled;
+        pos.costMinor += pending.amountMinor;
+        if (pos.firstBoughtAtMs <= 0L) {
+            pos.firstBoughtAtMs = pending.createdAtMs;
+        }
+    }
+
     public Refuse tradable(Inst inst, long nowMs, MarketRules rules) {
         if (inst.index <= 0) {
             return Refuse.STALE;
@@ -310,6 +897,19 @@ public final class MarketBook {
                 && inst.updatedAtMs > 0
                 && nowMs < inst.updatedAtMs + rules.blackoutSeconds() * 1000L) {
             return Refuse.BLACKOUT;
+        }
+        return Refuse.OK;
+    }
+
+    private Refuse tradableForFxPending(Inst inst, long nowMs, MarketRules rules) {
+        if (inst.index <= 0) {
+            return Refuse.STALE;
+        }
+        if (inst.halted && !fxCooldownElapsed(inst, nowMs, rules)) {
+            return Refuse.HALTED;
+        }
+        if (!inst.admin && MarketMath.stale(inst.quotedAtMs, nowMs, rules.fxMaxAgeDays())) {
+            return Refuse.STALE;
         }
         return Refuse.OK;
     }
@@ -383,6 +983,77 @@ public final class MarketBook {
         }
     }
 
+    /**
+     * Ingests a chronological ascending series of official FX observations (e.g. 90d ECB or 12m BOJ).
+     * Existing anchors are preserved so open positions never shift; brand-new instruments anchor to
+     * the latest rate and populate sparkline history from the series tail.
+     */
+    public FxIngestResult noteOfficialSeries(String id, List<FxPrint> series, MarketRules rules, long nowMs) {
+        Inst inst = instrument(id);
+        MarketCatalog.Def def = MarketCatalog.find(id);
+        if (inst == null || !MarketCatalog.isFx(def) || series == null || series.isEmpty()) {
+            return FxIngestResult.NO_CHANGE;
+        }
+        FxPrint latest = series.get(series.size() - 1);
+        if (latest == null) {
+            return FxIngestResult.NO_CHANGE;
+        }
+        if (inst.admin) {
+            boolean changed = noteOfficial(id, latest, rules, nowMs);
+            return new FxIngestResult(changed, false, latest);
+        }
+        if (inst.anchorRateScaled <= 0L) {
+            long anchor = latest.rateScaled();
+            inst.anchorRateScaled = anchor;
+            inst.history.clear();
+            int cap = rules.historyLimit() <= 0 ? 24 : rules.historyLimit();
+            int start = Math.max(0, series.size() - cap);
+            for (int i = start; i < series.size(); i++) {
+                FxPrint p = series.get(i);
+                if (p != null && p.rateScaled() > 0L) {
+                    long idx = MarketMath.fxIndex(anchor, p.rateScaled());
+                    pushValue(inst, idx, cap);
+                }
+            }
+            inst.index = MarketMath.INDEX_SCALE;
+            inst.rateScaled = latest.rateScaled();
+            inst.officialText = latest.token() == null ? "" : latest.token();
+            inst.quotedAtMs = latest.quotedAtMs();
+            inst.lastRealToken = inst.officialText;
+            inst.lastRealScaled = latest.rateScaled();
+            inst.lastRealQuotedAt = latest.quotedAtMs();
+            inst.lastRealObservationDate = latest.observationDate() == null ? "" : latest.observationDate();
+            inst.admin = false;
+            inst.halted = false;
+            inst.fxHaltedAtMs = 0L;
+            inst.updatedAtMs = nowMs;
+            inst.generation++;
+            push(inst, cap);
+            return new FxIngestResult(true, true, latest);
+        }
+        String prevObs = inst.lastRealObservationDate;
+        long prevQuoted = inst.quotedAtMs;
+        boolean changed = noteOfficial(id, latest, rules, nowMs);
+        if (!inst.halted && inst.history.size() <= 1 && series.size() > 1) {
+            int cap = rules.historyLimit() <= 0 ? 24 : rules.historyLimit();
+            inst.history.clear();
+            int start = Math.max(0, series.size() - cap);
+            for (int i = start; i < series.size(); i++) {
+                FxPrint p = series.get(i);
+                if (p != null && p.rateScaled() > 0L) {
+                    pushValue(inst, MarketMath.fxIndex(inst.anchorRateScaled, p.rateScaled()), cap);
+                }
+            }
+            push(inst, cap);
+            changed = true;
+        }
+        boolean newPublished =
+                !inst.halted
+                        && (FxSchedule.isNewerObservation(latest.observationDate(), prevObs)
+                                || latest.quotedAtMs() > prevQuoted);
+        return new FxIngestResult(changed, newPublished, latest);
+    }
+
     public boolean noteOfficial(String id, FxPrint print, MarketRules rules, long nowMs) {
         Inst inst = instrument(id);
         MarketCatalog.Def def = MarketCatalog.find(id);
@@ -398,6 +1069,7 @@ public final class MarketBook {
         inst.lastRealToken = print.token();
         inst.lastRealScaled = print.rateScaled();
         inst.lastRealQuotedAt = print.quotedAtMs();
+        inst.lastRealObservationDate = print.observationDate() == null ? "" : print.observationDate();
         if (inst.admin) {
             return expiredHaltCleared;
         }
@@ -430,6 +1102,21 @@ public final class MarketBook {
         }
         applyRate(inst, print.rateScaled(), print.token(), print.quotedAtMs(), false, nowMs, rules);
         return true;
+    }
+
+    /**
+     * Verification helper (guarded by {@code allow-admin-price: true}): publishes an official-shaped
+     * FX observation so real FX cutoff settlement can be verified deterministically without live HTTP.
+     */
+    public FxIngestResult adminPublishFx(String id, FxPrint print, MarketRules rules, long nowMs) {
+        Inst inst = instrument(id);
+        MarketCatalog.Def def = MarketCatalog.find(id);
+        if (inst == null || !MarketCatalog.isFx(def) || print == null) {
+            return FxIngestResult.NO_CHANGE;
+        }
+        inst.admin = false;
+        inst.adminBaseline = 0L;
+        return noteOfficialSeries(id, List.of(print), rules, nowMs);
     }
 
     public boolean adminFx(String id, String token, long nowMs, MarketRules rules) {
@@ -564,6 +1251,10 @@ public final class MarketBook {
     }
 
     public boolean applyBuy(UUID orderId) {
+        return applyBuy(orderId, System.currentTimeMillis());
+    }
+
+    public boolean applyBuy(UUID orderId, long nowMs) {
         Order order = orders.get(orderId);
         if (order == null || order.side != Side.BUY) {
             return false;
@@ -575,8 +1266,12 @@ public final class MarketBook {
             return false;
         }
         Pos pos = position(order.player, order.instrument);
+        boolean firstPurchase = pos.unitsScaled <= 0 && pos.costMinor <= 0;
         pos.unitsScaled += order.unitsScaled;
         pos.costMinor += order.amountMinor;
+        if (firstPurchase) {
+            pos.firstBoughtAtMs = nowMs;
+        }
         escrowMinor += order.amountMinor;
         order.status = Status.APPLIED;
         return true;
@@ -648,7 +1343,7 @@ public final class MarketBook {
         return true;
     }
 
-    /** @return surplus to collect, or 0 when the order is already terminal */
+    /** @return surplus to collect, or 0 when the order is already terminal or another sweep is active */ 
     public long beginSweep(UUID orderId, MarketRules rules) {
         Order order = orders.get(orderId);
         if (order == null) {
@@ -664,6 +1359,10 @@ public final class MarketBook {
         }
         if (order.status == Status.SWEEP) {
             return order.sweepMinor;
+        }
+        if (hasActiveSweep()) {
+            order.status = Status.APPLIED;
+            return 0L;
         }
         long extra = MarketMath.surplusMinor(escrowMinor, openCost(), rules.surplusCeilingMinor());
         if (extra <= 0) {
@@ -705,7 +1404,13 @@ public final class MarketBook {
 
     public void clearCooldown(Order order) {
         if (order != null) {
-            cooldownUntilMs.remove(key(order.player, order.instrument));
+            clearCooldownFor(order.player, order.instrument);
+        }
+    }
+
+    private void clearCooldownFor(UUID player, String instrument) {
+        if (player != null && instrument != null) {
+            cooldownUntilMs.remove(key(player, instrument));
         }
     }
 
@@ -718,13 +1423,13 @@ public final class MarketBook {
     }
 
     private Attempt acceptBuy(UUID player, Inst inst, long amount, long nowMs, MarketRules rules) {
-        if (costOn(inst.id, player) + amount > rules.capInstrumentMinor()) {
+        if (effectiveBuyExposureOn(player, inst.id) + amount > rules.capInstrumentMinor()) {
             return Attempt.no(Refuse.CAP_INSTRUMENT);
         }
-        if (costOf(player) + amount > rules.capPlayerMinor()) {
+        if (effectiveBuyExposureOf(player) + amount > rules.capPlayerMinor()) {
             return Attempt.no(Refuse.CAP_PLAYER);
         }
-        if (openCost() + amount > rules.capServerMinor()) {
+        if (effectiveBuyExposureServer() + amount > rules.capServerMinor()) {
             return Attempt.no(Refuse.CAP_SERVER);
         }
         long unit = MarketMath.unitMinor(rules.baseUnitMinor(), inst.index);
@@ -739,7 +1444,7 @@ public final class MarketBook {
         } catch (ArithmeticException ex) {
             return Attempt.no(Refuse.AMOUNT);
         }
-        Order order = baseOrder(player, inst, Side.BUY, amount);
+        Order order = baseOrder(player, inst, Side.BUY, amount, nowMs);
         order.feeMinor = fee;
         order.unitsScaled = units;
         order.status = Status.BUY_OPEN;
@@ -795,7 +1500,7 @@ public final class MarketBook {
         if (profit > 0) {
             profitMinor.merge(key(player, dayKey), profit, Long::sum);
         }
-        Order order = baseOrder(player, inst, Side.SELL, amount);
+        Order order = baseOrder(player, inst, Side.SELL, amount, nowMs);
         order.proceedsMinor = proceeds;
         order.feeMinor = fee;
         order.fromEscrowMinor = fromEscrow;
@@ -936,8 +1641,55 @@ public final class MarketBook {
         cooldownUntilMs.put(key(player, instrumentId), nowMs + rules.cooldownSeconds() * 1000L);
     }
 
-    private long costOn(String instrumentId, UUID player) {
-        return positionCost(player, instrumentId);
+    private long effectiveBuyExposureOn(UUID player, String instrumentId) {
+        long sum = positionCost(player, instrumentId);
+        for (Order order : orders.values()) {
+            if (order.side == Side.BUY
+                    && isOrderInFlight(order)
+                    && player.equals(order.player)
+                    && instrumentId.equals(order.instrument)) {
+                sum += order.amountMinor;
+            }
+        }
+        for (FxPending pending : fxPending.values()) {
+            if (isPendingActive(pending)
+                    && player.equals(pending.player)
+                    && instrumentId.equals(pending.instrument)) {
+                sum += pending.amountMinor;
+            }
+        }
+        return sum;
+    }
+
+    private long effectiveBuyExposureOf(UUID player) {
+        long sum = costOf(player);
+        for (Order order : orders.values()) {
+            if (order.side == Side.BUY && isOrderInFlight(order) && player.equals(order.player)) {
+                sum += order.amountMinor;
+            }
+        }
+        for (FxPending pending : fxPending.values()) {
+            if (isPendingActive(pending) && player.equals(pending.player)) {
+                sum += pending.amountMinor;
+            }
+        }
+        return sum;
+    }
+
+    // openCost() already includes positions + OPEN SELL FxPending; adding in-flight BUY Orders + active BUY FxPending matches On/Of exposure.
+    private long effectiveBuyExposureServer() {
+        long sum = openCost();
+        for (Order order : orders.values()) {
+            if (order.side == Side.BUY && isOrderInFlight(order)) {
+                sum += order.amountMinor;
+            }
+        }
+        for (FxPending pending : fxPending.values()) {
+            if (pending.side == Side.BUY && isPendingActive(pending)) {
+                sum += pending.amountMinor;
+            }
+        }
+        return sum;
     }
 
     private long costOf(UUID player) {
@@ -963,7 +1715,18 @@ public final class MarketBook {
         return order;
     }
 
-    private static Order baseOrder(UUID player, Inst inst, Side side, long amount) {
+    private static boolean isOrderInFlight(Order order) {
+        return order != null && order.status != Status.APPLIED && order.status != Status.FAILED;
+    }
+
+    private static boolean isPendingActive(FxPending pending) {
+        return pending != null
+                && (pending.status == FxPendingStatus.HOLDING
+                        || pending.status == FxPendingStatus.OPEN
+                        || pending.status == FxPendingStatus.CANCELLING);
+    }
+
+    private static Order baseOrder(UUID player, Inst inst, Side side, long amount, long nowMs) {
         Order order = new Order();
         order.id = UUID.randomUUID();
         order.player = player;
@@ -972,14 +1735,19 @@ public final class MarketBook {
         order.amountMinor = amount;
         order.generation = inst.generation;
         order.index = inst.index;
+        order.createdAtMs = nowMs;
         return order;
     }
 
     private void push(Inst inst, int limit) {
-        if (!inst.history.isEmpty() && inst.history.get(inst.history.size() - 1) == inst.index) {
+        pushValue(inst, inst.index, limit);
+    }
+
+    private static void pushValue(Inst inst, long value, int limit) {
+        if (!inst.history.isEmpty() && inst.history.get(inst.history.size() - 1) == value) {
             return;
         }
-        inst.history.add(inst.index);
+        inst.history.add(value);
         int cap = limit <= 0 ? 24 : limit;
         while (inst.history.size() > cap) {
             inst.history.remove(0);
@@ -987,10 +1755,12 @@ public final class MarketBook {
     }
 
     private void prune() {
-        if (orders.size() <= 40) {
-            return;
+        if (orders.size() > 40) {
+            orders.entrySet().removeIf(e -> !isOrderInFlight(e.getValue()));
         }
-        orders.entrySet().removeIf(e -> e.getValue().status == Status.APPLIED || e.getValue().status == Status.FAILED);
+        if (fxPending.size() > 40) {
+            fxPending.entrySet().removeIf(e -> !isPendingActive(e.getValue()));
+        }
     }
 
     private static Inst fresh(MarketCatalog.Def def, String dayKey) {

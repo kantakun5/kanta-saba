@@ -13,6 +13,9 @@ public final class MarketMath {
     public static final int DEFAULT_FEE_BPS = 50;
     public static final long MIN_FX_SCALED = 10_000L;
     public static final long MAX_FX_SCALED = 100_000_000L;
+    /** EUR/USD sanity bounds: 0.5000 .. 5.0000 (handles parity dips safely). */
+    public static final long EURUSD_MIN_FX_SCALED = 5_000L;
+    public static final long EURUSD_MAX_FX_SCALED = 50_000L;
 
     private MarketMath() {}
 
@@ -94,11 +97,39 @@ public final class MarketMath {
     }
 
     public static long scaleFxRate(String token) {
+        return scaleFxRate(token, MIN_FX_SCALED, MAX_FX_SCALED);
+    }
+
+    public static long scaleFxRate(String token, long minScaled, long maxScaled) {
         long scaled = scaleRate(token);
-        if (scaled < MIN_FX_SCALED || scaled > MAX_FX_SCALED) {
+        if (scaled < minScaled || scaled > maxScaled) {
             throw new IllegalArgumentException("fx rate out of bounds");
         }
         return scaled;
+    }
+
+    /** Marked-to-market gross value of {@code unitsScaled} at {@code index}. */
+    public static long positionValueMinor(long unitsScaled, long baseUnitMinor, long index) {
+        if (unitsScaled <= 0 || baseUnitMinor <= 0 || index <= 0) {
+            return 0L;
+        }
+        long unit = unitMinor(baseUnitMinor, index);
+        if (unit <= 0) {
+            return 0L;
+        }
+        try {
+            return Math.multiplyExact(unitsScaled, unit) / UNIT_SCALE;
+        } catch (ArithmeticException ex) {
+            return BigDecimal.valueOf(unitsScaled)
+                    .multiply(BigDecimal.valueOf(unit))
+                    .divideToIntegralValue(BigDecimal.valueOf(UNIT_SCALE))
+                    .longValueExact();
+        }
+    }
+
+    /** Unrealized gross P&L ({@code currentValue - costMinor}); may be negative. */
+    public static long unrealizedPnlMinor(long unitsScaled, long costMinor, long baseUnitMinor, long index) {
+        return positionValueMinor(unitsScaled, baseUnitMinor, index) - costMinor;
     }
 
     public static long applyStep(long index, int deltaBps) {
@@ -256,6 +287,13 @@ public final class MarketMath {
         String sign = minor < 0 ? "-" : "";
         long value = Math.abs(minor);
         return sign + (value / MINOR_PER_COIN) + "." + String.format(Locale.US, "%02d", value % MINOR_PER_COIN);
+    }
+
+    public static String formatSignedMinor(long minor) {
+        if (minor == 0L) {
+            return "±0.00";
+        }
+        return (minor > 0L ? "+" : "") + formatMinor(minor);
     }
 
     public static String formatChange(long from, long to) {

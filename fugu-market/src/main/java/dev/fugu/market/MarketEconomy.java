@@ -164,16 +164,7 @@ public final class MarketEconomy {
                                 ctx.get(),
                                 REASON,
                                 Optional.empty()))
-                .handle(
-                        (result, err) -> {
-                            if (err != null || result == null) {
-                                return Pay.bad(false);
-                            }
-                            if (result.errorCode() == FuguErrorCode.OK && result.operationId().isPresent()) {
-                                return Pay.good(result.operationId().get().value());
-                            }
-                            return Pay.bad(result.errorCode() == FuguErrorCode.VALIDATION_FAILED);
-                        });
+                .handle(MarketEconomy::payHold);
     }
 
     public CompletableFuture<Pay> capture(UUID orderId, String step, String holdOperationId) {
@@ -190,7 +181,7 @@ public final class MarketEconomy {
                 .captureHoldAsync(
                         new CurrencyService.CaptureRequest(
                                 key(orderId, step), new OperationId(holdOperationId), ctx.get()))
-                .handle((result, err) -> err != null ? Pay.bad(false) : pay(result));
+                .handle((result, err) -> err != null ? Pay.bad(FuguErrorCode.COMMIT_UNKNOWN) : pay(result));
     }
 
     public CompletableFuture<Pay> release(UUID orderId, String step, String holdOperationId) {
@@ -207,7 +198,7 @@ public final class MarketEconomy {
                 .releaseHoldAsync(
                         new CurrencyService.ReleaseRequest(
                                 key(orderId, step), new OperationId(holdOperationId), ctx.get()))
-                .handle((result, err) -> err != null ? Pay.bad(false) : pay(result));
+                .handle((result, err) -> err != null ? Pay.bad(FuguErrorCode.COMMIT_UNKNOWN) : pay(result));
     }
 
     public CompletableFuture<Pay> transfer(UUID orderId, String step, UUID from, UUID to, long minor) {
@@ -229,7 +220,7 @@ public final class MarketEconomy {
                                 Money.ofMinor(currencyId, minor),
                                 ctx.get(),
                                 REASON))
-                .handle((result, err) -> err != null ? Pay.bad(false) : pay(result));
+                .handle((result, err) -> err != null ? Pay.bad(FuguErrorCode.COMMIT_UNKNOWN) : pay(result));
     }
 
     public CompletableFuture<Pay> source(UUID orderId, String step, UUID player, long minor) {
@@ -251,7 +242,7 @@ public final class MarketEconomy {
                                 Money.ofMinor(currencyId, minor),
                                 ctx.get(),
                                 REASON))
-                .handle((result, err) -> err != null ? Pay.bad(false) : pay(result));
+                .handle((result, err) -> err != null ? Pay.bad(FuguErrorCode.COMMIT_UNKNOWN) : pay(result));
     }
 
     public CompletableFuture<FeeSplit.RouteResult> fee(UUID orderId, String prefix, UUID payer, long minor) {
@@ -334,7 +325,7 @@ public final class MarketEconomy {
                                 Money.ofMinor(currencyId, minor),
                                 ctx,
                                 REASON))
-                .handle((result, err) -> err != null ? Pay.bad(false) : pay(result));
+                .handle((result, err) -> err != null ? Pay.bad(FuguErrorCode.COMMIT_UNKNOWN) : pay(result));
     }
 
     public CompletableFuture<HoldLookup> holdStatus(String holdOperationId) {
@@ -378,9 +369,22 @@ public final class MarketEconomy {
                 });
     }
 
+    static Pay payHold(CurrencyService.PostingResult result, Throwable err) {
+        if (err != null || result == null) {
+            return Pay.bad(FuguErrorCode.COMMIT_UNKNOWN);
+        }
+        if (result.errorCode() == FuguErrorCode.OK && result.operationId().isPresent()) {
+            return Pay.good(result.operationId().get().value());
+        }
+        if (result.errorCode() == FuguErrorCode.OK) {
+            return Pay.bad(FuguErrorCode.COMMIT_UNKNOWN);
+        }
+        return Pay.bad(result.errorCode());
+    }
+
     private static Pay pay(CurrencyService.PostingResult result) {
         if (result == null) {
-            return Pay.bad(FuguErrorCode.INTERNAL);
+            return Pay.bad(FuguErrorCode.COMMIT_UNKNOWN);
         }
         if (result.errorCode() == FuguErrorCode.OK) {
             return Pay.good(result.operationId().map(OperationId::value).orElse(""));

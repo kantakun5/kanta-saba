@@ -9,7 +9,7 @@ public final class MarketTexts {
     private MarketTexts() {}
 
     public static String help1() {
-        return "ドル円とユーロ円は、公表の数字です。";
+        return "ドル円・ユーロ円・ユーロドルは、公表の数字です。";
     }
 
     public static String help2() {
@@ -21,11 +21,11 @@ public final class MarketTexts {
     }
 
     public static String help4() {
-        return "/kabu buy <銘柄> <コイン>";
+        return "/kabu buy <銘柄> <コイン>  /  /kabu sell <銘柄> <コイン>";
     }
 
     public static String help5() {
-        return "/kabu sell <銘柄> <コイン>";
+        return "/kabu portfolio  /  /kabu pending  /  /kabu cancel <銘柄>  /  /kabu history";
     }
 
     public static String help6() {
@@ -71,6 +71,52 @@ public final class MarketTexts {
                 + "（手数料 "
                 + MarketMath.formatMinor(feeMinor)
                 + "）";
+    }
+
+    public static String fxPendingBuy(String name, long amountMinor, long feeMinor, long cutoffAtMs) {
+        return "予約した "
+                + name
+                + " 買い "
+                + MarketMath.formatMinor(amountMinor)
+                + "（手数料 "
+                + MarketMath.formatMinor(feeMinor)
+                + "・締切 "
+                + FxSchedule.formatJstShort(cutoffAtMs)
+                + " JST。締切前は /kabu cancel で取消可）";
+    }
+
+    public static String fxPendingSell(String name, long amountMinor, long cutoffAtMs) {
+        return "予約した "
+                + name
+                + " 売り "
+                + MarketMath.formatMinor(amountMinor)
+                + "（締切 "
+                + FxSchedule.formatJstShort(cutoffAtMs)
+                + " JST。締切前は /kabu cancel で取消可）";
+    }
+
+    public static String fxCancelled(String name, long amountMinor) {
+        return "予約を取り消した " + name + " " + MarketMath.formatMinor(amountMinor);
+    }
+
+    public static String fxCancelCutoffPassed() {
+        return "締切を過ぎたため取り消せません。次回公表値で約定します";
+    }
+
+    public static String noPendingFound() {
+        return "対象の予約注文が見つかりません";
+    }
+
+    public static String noPendingOrders() {
+        return "いま予約中の為替注文はありません";
+    }
+
+    public static String fxSettleSellRefunded(String name, MarketBook.Refuse refuse) {
+        return "予約の売りを持ち分へ戻しました（" + name + "：" + refuse(refuse) + "）";
+    }
+
+    public static String fxSettleBuyCancelled(String name, MarketBook.Refuse refuse) {
+        return "予約の買いを取り消しました（" + name + "：" + refuse(refuse) + "）";
     }
 
     public static String economy() {
@@ -155,7 +201,15 @@ public final class MarketTexts {
     }
 
     public static String adminFxResumeUsage() {
-        return "使い方: /market fx-resume [USDJPY|EURJPY]";
+        return "使い方: /market fx-resume [USDJPY|EURJPY|EURUSD]";
+    }
+
+    public static String adminFxPublishUsage() {
+        return "使い方: /kabu admin fx-publish <USDJPY|EURJPY|EURUSD> <値段> [yyyy-MM-dd]";
+    }
+
+    public static String adminFxPublished(String name, String token, String obsDate) {
+        return "公表値を反映した " + name + " " + token + "（" + obsDate + "）";
     }
 
     public static String adminBandUsage() {
@@ -215,15 +269,19 @@ public final class MarketTexts {
     }
 
     public static String adminUsage() {
-        return "使い方: /kabu admin fx <USDJPY|EURJPY> <値段>";
+        return "使い方: /kabu admin fx <USDJPY|EURJPY|EURUSD> <値段>";
     }
 
     public static String adminFxOnly() {
-        return "検証用にできるのはドル円とユーロ円だけです";
+        return "検証用にできるのはドル円・ユーロ円・ユーロドルだけです";
     }
 
     public static String adminStatus(long escrowMinor, long issuedMinor) {
         return "市場の預かり " + MarketMath.formatMinor(escrowMinor) + "、今日の新しいコイン " + MarketMath.formatMinor(issuedMinor);
+    }
+
+    public static String adminStatusExtra(int inFlight, int pendingFx, int stuck, boolean dbOk) {
+        return "処理中 " + inFlight + "件 / 為替予約 " + pendingFx + "件 / 要確認 " + stuck + "件 / DB " + (dbOk ? "OK" : "NG");
     }
 
     public static String listTitle() {
@@ -232,6 +290,26 @@ public final class MarketTexts {
 
     public static String confirmTitle() {
         return "確認";
+    }
+
+    public static String portfolioTitle() {
+        return "ポートフォリオ";
+    }
+
+    public static String pendingTitle() {
+        return "為替の予約注文";
+    }
+
+    public static String historyTitle() {
+        return "最近の取引履歴";
+    }
+
+    public static String portfolioEmpty() {
+        return "いま保有している銘柄はありません";
+    }
+
+    public static String historyEmpty() {
+        return "まだ取引履歴がありません";
     }
 
     public static String playPrice(long unitMinor) {
@@ -270,6 +348,14 @@ public final class MarketTexts {
         return "あなたの持ち分  " + MarketMath.formatMinor(costMinor);
     }
 
+    public static String positionValuation(long valueMinor, long pnlMinor) {
+        return "評価額  " + MarketMath.formatMinor(valueMinor) + "（損益 " + MarketMath.formatSignedMinor(pnlMinor) + "）";
+    }
+
+    public static String fxCutoffNotice(long cutoffAtMs) {
+        return "次回公表値で約定（締切 " + FxSchedule.formatJstShort(cutoffAtMs) + " JST）";
+    }
+
     public static String chart(String spark) {
         return "チャート  " + spark;
     }
@@ -304,6 +390,10 @@ public final class MarketTexts {
 
     public static String confirmYes() {
         return "この値段で確定";
+    }
+
+    public static String confirmFxReserve() {
+        return "次回公表値で予約";
     }
 
     public static String confirmNo() {

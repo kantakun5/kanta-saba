@@ -1,6 +1,7 @@
 package dev.fugu.market;
 
 import io.papermc.paper.event.player.AsyncChatEvent;
+import java.util.UUID;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -90,10 +91,25 @@ public final class MarketListener implements Listener {
             case LIST -> onList(player, slot);
             case DETAIL -> onDetail(player, holder, slot);
             case CONFIRM -> onConfirm(player, holder, slot);
+            case PORTFOLIO -> onPortfolio(player, holder, slot);
+            case PENDING -> onPending(player, holder, slot);
+            case HISTORY -> onHistory(player, slot);
         }
     }
 
     private void onList(Player player, int slot) {
+        if (slot == MarketGui.LIST_PORTFOLIO) {
+            gui.openPortfolio(player);
+            return;
+        }
+        if (slot == MarketGui.LIST_PENDING) {
+            gui.openPending(player);
+            return;
+        }
+        if (slot == MarketGui.LIST_HISTORY) {
+            gui.openHistory(player);
+            return;
+        }
         int index = -1;
         for (int i = 0; i < MarketGui.LIST_SLOTS.length; i++) {
             if (MarketGui.LIST_SLOTS[i] == slot) {
@@ -154,5 +170,34 @@ public final class MarketListener implements Listener {
         }
         player.closeInventory();
         broker.trade(player, holder.instrumentId, holder.side, holder.coins, holder.generation);
+    }
+
+    private void onPortfolio(Player player, MarketGui.Holder holder, int slot) {
+        if (slot == MarketGui.BACK) {
+            gui.openList(player);
+            return;
+        }
+        String instId = holder.slotInstruments.get(slot);
+        if (instId != null) {
+            gui.openDetail(player, instId);
+        }
+    }
+
+    private void onPending(Player player, MarketGui.Holder holder, int slot) {
+        if (slot == MarketGui.BACK) {
+            gui.openList(player);
+            return;
+        }
+        UUID pendingId = holder.slotPendingIds.get(slot);
+        if (pendingId != null) {
+            player.closeInventory();
+            broker.cancelFxPending(player.getUniqueId(), pendingId);
+        }
+    }
+
+    private void onHistory(Player player, int slot) {
+        if (slot == MarketGui.BACK) {
+            gui.openList(player);
+        }
     }
 }

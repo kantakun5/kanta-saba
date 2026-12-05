@@ -12,7 +12,7 @@ commands:
     description: 株と為替
     aliases:
       - market
-    usage: /kabu [help|buy|sell]
+    usage: /kabu [help|buy|sell|portfolio|pending|cancel|history]
     permission: fugu.market.use
     permission-message: 権限がありません
 permissions:

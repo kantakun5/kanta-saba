@@ -8,8 +8,10 @@ dependencies {
     compileOnly(project(":fugu-contracts"))
     compileOnly(project(":fugu-core-api"))
     compileOnly(libs.paper.api)
+    compileOnly(libs.sqlite.jdbc)
 
     testImplementation(project(":fugu-contracts"))
+    testImplementation(libs.sqlite.jdbc)
     testImplementation(project(":fugu-core-api"))
     testImplementation(libs.paper.api)
     testImplementation(libs.junit.jupiter)

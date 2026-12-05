@@ -3,9 +3,12 @@ package dev.fugu.market;
 import dev.fugu.api.economy.ItemTradeLogService;
 import dev.fugu.api.economy.JobsDailyIncomeService;
 import java.io.IOException;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -16,25 +19,34 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 public final class FuguMarketPlugin extends JavaPlugin {
     private static final DateTimeFormatter YYYYMM = DateTimeFormatter.ofPattern("yyyyMM");
+    private static final int FX_BOOTSTRAP_THRESHOLD = 30;
 
     private MarketBroker broker;
+    private MarketStore store;
     private MarketSettings settings;
     private final FxHttp http = new FxHttp();
     private final AtomicBoolean ticking = new AtomicBoolean(false);
     private final AtomicBoolean fetching = new AtomicBoolean(false);
     /** Exclusive end of the last sales read, epoch millis. Zero until the first successful read. */
     private volatile long salesWindowEndMs;
+    private volatile String lastCandlePruneDay = "";
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
         settings = new MarketSettings(this);
-        MarketStore store = new MarketStore(getDataFolder().toPath().resolve("market.book"));
+        Path dataDir = getDataFolder().toPath();
+        store = new MarketStore(dataDir.resolve("market.db"), dataDir.resolve("market.book"));
         MarketBook book;
         try {
             book = store.load(MarketDay.dayKey(System.currentTimeMillis()));
         } catch (IOException ex) {
-            getLogger().severe("market book unreadable; disabling");
+            getLogger().log(Level.SEVERE, "market db unreadable; disabling", ex);
+            try {
+                store.close();
+            } catch (IOException closeEx) {
+                getLogger().log(Level.WARNING, "market db close failed after load error", closeEx);
+            }
             Bukkit.getPluginManager().disablePlugin(this);
             return;
         }
@@ -42,7 +54,9 @@ public final class FuguMarketPlugin extends JavaPlugin {
         MarketGui gui = new MarketGui(broker);
         MarketAmountPrompt prompts = new MarketAmountPrompt(this, broker, gui);
         getServer().getPluginManager().registerEvents(new MarketListener(gui, broker, prompts), this);
-        MarketCommand command = new MarketCommand(broker, gui, settings, this::requestTick, this::requestFetch);
+        MarketCommand command =
+                new MarketCommand(
+                        broker, gui, settings, this::requestTick, this::requestFetch, this::publishAdminFx);
         if (getCommand("kabu") != null) {
             getCommand("kabu").setExecutor(command);
             getCommand("kabu").setTabCompleter(command);
@@ -66,6 +80,38 @@ public final class FuguMarketPlugin extends JavaPlugin {
         if (broker != null) {
             broker.save();
         }
+        if (store != null) {
+            try {
+                store.close();
+            } catch (IOException ex) {
+                getLogger().log(Level.WARNING, "market db close failed", ex);
+            }
+        }
+    }
+
+    private boolean publishAdminFx(String instrumentId, FxPrint print) {
+        if (broker == null || store == null || print == null) {
+            return false;
+        }
+        long now = System.currentTimeMillis();
+        MarketBook.FxIngestResult res = broker.book().adminPublishFx(instrumentId, print, broker.rules(), now);
+        if (!res.changed() && res.latest() == null) {
+            return false;
+        }
+        try {
+            store.insertFxObservationsBatch(instrumentId, List.of(print), now);
+            MarketBook.Inst inst = broker.book().instrument(instrumentId);
+            if (inst != null && inst.anchorRateScaled > 0L) {
+                store.recordFxCandles(instrumentId, List.of(print), inst.anchorRateScaled);
+            }
+        } catch (IOException ex) {
+            getLogger().log(Level.WARNING, "market admin fx observation write failed", ex);
+        }
+        broker.save();
+        if (res.latest() != null) {
+            broker.settleEligibleFxPending(instrumentId, res.latest().observationDate(), res.latest().quotedAtMs(), true);
+        }
+        return true;
     }
 
     private void requestTick() {
@@ -99,19 +145,21 @@ public final class FuguMarketPlugin extends JavaPlugin {
                                                                 broker.book().addMobs(mobs);
                                                                 return;
                                                             }
+                                                            long now = System.currentTimeMillis();
                                                             long coins =
                                                                     sample == null
                                                                             ? 0L
                                                                             : broker.book().consumeJobsCoins(day, sample);
                                                             broker.book()
                                                                     .tickFiction(
-                                                                            System.currentTimeMillis(),
+                                                                            now,
                                                                             day,
                                                                             mobs,
                                                                             coins,
                                                                             salesCoins,
                                                                             rules);
                                                             broker.save();
+                                                            recordTickCandles(now, day);
                                                         } finally {
                                                             ticking.set(false);
                                                         }
@@ -128,6 +176,21 @@ public final class FuguMarketPlugin extends JavaPlugin {
         } catch (RuntimeException ex) {
             broker.book().addMobs(mobs);
             ticking.set(false);
+        }
+    }
+
+    private void recordTickCandles(long now, String day) {
+        if (store == null || broker == null) {
+            return;
+        }
+        try {
+            store.recordFictionTickCandles(broker.book(), now, day);
+            if (!day.equals(lastCandlePruneDay)) {
+                store.pruneOldCandles(now);
+                lastCandlePruneDay = day;
+            }
+        } catch (IOException ex) {
+            getLogger().log(Level.WARNING, "market candle write failed", ex);
         }
     }
 
@@ -188,8 +251,9 @@ public final class FuguMarketPlugin extends JavaPlugin {
             return;
         }
         int timeout = settings.fxTimeoutSeconds();
-        String boj = bojUrl();
-        String ecb = settings.ecbUrl();
+        int historyMonths = settings.fxHistoryMonths();
+        String ecbHist = settings.ecbHistoryUrl();
+        String ecbDaily = settings.ecbUrl();
         String fallback = settings.ecbFallbackUrl();
         try {
             getServer()
@@ -199,31 +263,74 @@ public final class FuguMarketPlugin extends JavaPlugin {
                             () -> {
                                 boolean scheduledMain = false;
                                 try {
-                                    FxPrint usd = null;
-                                    FxPrint eur = null;
+                                    int months = 1;
+                                    try {
+                                        if (store != null && store.countFxObservations("USDJPY") < FX_BOOTSTRAP_THRESHOLD) {
+                                            months = historyMonths;
+                                        }
+                                    } catch (IOException ex) {
+                                        months = historyMonths;
+                                    }
+                                    String boj = bojUrl(months);
+                                    List<FxPrint> usdSeries = List.of();
+                                    List<FxPrint> eurJpySeries = List.of();
+                                    List<FxPrint> eurUsdSeries = List.of();
                                     try {
                                         if (boj != null && !boj.isBlank()) {
-                                            usd = BojFx.parse(http.get(boj, timeout));
+                                            usdSeries = BojFx.parseSeries(http.get(boj, timeout));
                                         }
                                     } catch (Exception ex) {
                                         getLogger().warning("usd/jpy fetch failed");
                                     }
-                                    try {
-                                        if (ecb != null && !ecb.isBlank()) {
-                                            eur = EcbFx.parseDailyXml(http.get(ecb, timeout));
-                                        }
-                                    } catch (Exception ex) {
-                                        getLogger().warning("eur/jpy fetch failed");
-                                    }
-                                    if (eur == null && fallback != null && !fallback.isBlank()) {
+                                    String ecbXml = null;
+                                    if (ecbHist != null && !ecbHist.isBlank()) {
                                         try {
-                                            eur = EcbFx.parseFrankfurter(http.get(fallback, timeout));
+                                            ecbXml = http.get(ecbHist, timeout);
                                         } catch (Exception ex) {
-                                            getLogger().warning("eur/jpy fallback failed");
+                                            getLogger().warning("ecb 90d history fetch failed; falling back to daily xml");
                                         }
                                     }
-                                    FxPrint usdPrint = usd;
-                                    FxPrint eurPrint = eur;
+                                    if (ecbXml == null && ecbDaily != null && !ecbDaily.isBlank()) {
+                                        try {
+                                            ecbXml = http.get(ecbDaily, timeout);
+                                        } catch (Exception ex) {
+                                            getLogger().warning("ecb daily xml fetch failed");
+                                        }
+                                    }
+                                    if (ecbXml != null) {
+                                        eurJpySeries = EcbFx.parseHistoryXml(ecbXml, "JPY");
+                                        eurUsdSeries = EcbFx.parseHistoryXml(ecbXml, "USD");
+                                    }
+                                    if ((eurJpySeries.isEmpty() || eurUsdSeries.isEmpty())
+                                            && fallback != null
+                                            && !fallback.isBlank()) {
+                                        try {
+                                            String url = fallback;
+                                            if (eurUsdSeries.isEmpty()
+                                                    && url.contains("to=JPY")
+                                                    && !url.contains("USD")) {
+                                                url = url.replace("to=JPY", "to=JPY,USD");
+                                            }
+                                            String json = http.get(url, timeout);
+                                            if (eurJpySeries.isEmpty()) {
+                                                FxPrint jpy = EcbFx.parseFrankfurter(json, "JPY");
+                                                if (jpy != null) {
+                                                    eurJpySeries = List.of(jpy);
+                                                }
+                                            }
+                                            if (eurUsdSeries.isEmpty()) {
+                                                FxPrint usd = EcbFx.parseFrankfurter(json, "USD");
+                                                if (usd != null) {
+                                                    eurUsdSeries = List.of(usd);
+                                                }
+                                            }
+                                        } catch (Exception ex) {
+                                            getLogger().warning("ecb frankfurter fallback failed");
+                                        }
+                                    }
+                                    List<FxPrint> finalUsd = usdSeries;
+                                    List<FxPrint> finalEurJpy = eurJpySeries;
+                                    List<FxPrint> finalEurUsd = eurUsdSeries;
                                     if (!isEnabled()) {
                                         return;
                                     }
@@ -236,22 +343,7 @@ public final class FuguMarketPlugin extends JavaPlugin {
                                                             if (!isEnabled()) {
                                                                 return;
                                                             }
-                                                            long now = System.currentTimeMillis();
-                                                            boolean changed =
-                                                                    broker.book().clearExpiredFxHalts(now, broker.rules());
-                                                            if (usdPrint != null
-                                                                    && broker.book().noteOfficial("USDJPY", usdPrint, broker.rules(), now)) {
-                                                                getLogger().info("fx USDJPY " + usdPrint.token() + " " + usdPrint.observationDate());
-                                                                changed = true;
-                                                            }
-                                                            if (eurPrint != null
-                                                                    && broker.book().noteOfficial("EURJPY", eurPrint, broker.rules(), now)) {
-                                                                getLogger().info("fx EURJPY " + eurPrint.token() + " " + eurPrint.observationDate());
-                                                                changed = true;
-                                                            }
-                                                            if (changed) {
-                                                                broker.save();
-                                                            }
+                                                            applyFetchedSeries(finalUsd, finalEurJpy, finalEurUsd);
                                                         } finally {
                                                             fetching.set(false);
                                                         }
@@ -270,13 +362,61 @@ public final class FuguMarketPlugin extends JavaPlugin {
         }
     }
 
-    private String bojUrl() {
+    private void applyFetchedSeries(
+            List<FxPrint> usdSeries, List<FxPrint> eurJpySeries, List<FxPrint> eurUsdSeries) {
+        long now = System.currentTimeMillis();
+        boolean changed = broker.book().clearExpiredFxHalts(now, broker.rules());
+        Map<String, FxPrint> toSettle = new LinkedHashMap<>();
+        changed |= ingestOneFx("USDJPY", usdSeries, now, toSettle);
+        changed |= ingestOneFx("EURJPY", eurJpySeries, now, toSettle);
+        changed |= ingestOneFx("EURUSD", eurUsdSeries, now, toSettle);
+        if (changed) {
+            broker.save();
+        }
+        for (Map.Entry<String, FxPrint> entry : toSettle.entrySet()) {
+            FxPrint latest = entry.getValue();
+            broker.settleEligibleFxPending(entry.getKey(), latest.observationDate(), latest.quotedAtMs(), false);
+        }
+    }
+
+    private boolean ingestOneFx(
+            String id, List<FxPrint> series, long now, Map<String, FxPrint> toSettle) {
+        if (series == null || series.isEmpty()) {
+            return false;
+        }
+        try {
+            if (store != null) {
+                store.insertFxObservationsBatch(id, series, now);
+            }
+        } catch (IOException ex) {
+            getLogger().log(Level.WARNING, "market fx observation write failed for " + id, ex);
+        }
+        MarketBook.FxIngestResult res = broker.book().noteOfficialSeries(id, series, broker.rules(), now);
+        MarketBook.Inst inst = broker.book().instrument(id);
+        if (store != null && inst != null && inst.anchorRateScaled > 0L) {
+            try {
+                store.recordFxCandles(id, series, inst.anchorRateScaled);
+            } catch (IOException ex) {
+                getLogger().log(Level.WARNING, "market fx candle write failed for " + id, ex);
+            }
+        }
+        if (res.changed() && res.latest() != null) {
+            getLogger().info("fx " + id + " " + res.latest().token() + " " + res.latest().observationDate()
+                    + " (points=" + series.size() + ")");
+        }
+        if (res.newOfficialPublished() && res.latest() != null) {
+            toSettle.put(id, res.latest());
+        }
+        return res.changed();
+    }
+
+    private String bojUrl(int lookbackMonths) {
         String template = settings.bojUrl();
         if (template == null || !template.contains("%s")) {
             return template;
         }
         YearMonth end = YearMonth.now(MarketDay.ZONE);
-        YearMonth start = end.minusMonths(1);
+        YearMonth start = end.minusMonths(Math.max(1, lookbackMonths));
         return String.format(Locale.US, template, start.format(YYYYMM), end.format(YYYYMM));
     }
 }
