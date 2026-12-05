@@ -1,8 +1,8 @@
-# B-154: 2048LV エンチャント基盤改修 Wave 3A（共通契約・非破壊 Lore・バッグ呪い保護・UI/取引整合・非同期永続化）
+# B-156: 2048LV エンチャント基盤改修 Wave 3A（共通契約・非破壊 Lore・バッグ呪い保護・UI/取引整合・非同期永続化）
 
 - **作成日**: 2026-12-06
 - **状態**: **CLOSED PASS**（2026-12-06 単体505件PASS・独立パトロールA/B R2 PASS (`P0=0, P1=0, P2=0`)・`slot-2` 実機2連続PASS＋Wave 1/2回帰PASS）
-- **シリーズ**: Wave 1 (`B-150` CLOSED PASS) → Wave 2 (`B-153` CLOSED PASS) → **Wave 3A (`B-154`: 共通契約・非破壊 Lore・バッグ呪い・DeathKeep/PetGear/Trade・非同期 YAML/リーク修正)** → Wave 3B（`ses-b149-raid-reborn` 解放後に `fugu-combat`・`fugu-companion-*`・`fugu-villager-bridge` P0 3 件）
+- **シリーズ**: Wave 1 (`B-150` CLOSED PASS) → Wave 2 (`B-153` CLOSED PASS) → **Wave 3A (`B-156`: 共通契約・非破壊 Lore・バッグ呪い・DeathKeep/PetGear/Trade・非同期 YAML/リーク修正)** → Wave 3B（`ses-b149-raid-reborn` 解放後に `fugu-combat`・`fugu-companion-*`・`fugu-villager-bridge` P0 3 件）
 - **対象ブランチ / worktree**: `feat/b154-enchant-2048-wave3a`（`b154-enchant-2048-wave3a`、レーン `ses-b154-enchant-2048-wave3a`）
 - **対象モジュール（9 モジュール・他稼働レーンと完全非重複）**:
   `fugu-contracts`, `fugu-core-api`, `fugu-core-plugin`, `fugu-enchant-bridge`, `fugu-crafting`, `fugu-bags`, `fugu-player-ux`, `fugu-trade`, `fugu-sign-shop`
@@ -53,7 +53,7 @@
 ---
 
 ## 3. 完了条件（全達成）
-1. [x] 全 9 モジュールの Gradle 単体テスト **505 tests, 0 failures, 0 errors**（既知環境 skip 1）＋7 JAR ビルド成功（`docs/audits/2026-12-06-B-154-gradle-test.log`）
-2. [x] 独立パトロール（`agy-neon` A/B 2 班）Round 2 PASS（`P0=0, P1=0, P2=0`, `docs/audits/2026-12-06-B-154-patrol.md`）
-3. [x] `slot-2` 実機検証: 7 JAR 配備・循環依存警告 0・`b154-enchant-wave3a` **2 回連続 6/6 PASS**（`fuguVia=0`, 証跡ショット 5 枚コミット済）＋Wave 2 回帰 `b153-enchant-wave2` **5/5 PASS**＋Wave 1 回帰 `b150-enchant-wave1` **6/6 PASS**（`docs/audits/2026-12-06-B-154-verification.md`）
+1. [x] 全 9 モジュールの Gradle 単体テスト **505 tests, 0 failures, 0 errors**（既知環境 skip 1）＋7 JAR ビルド成功（`docs/audits/2026-12-06-B-156-gradle-test.log`）
+2. [x] 独立パトロール（`agy-neon` A/B 2 班）Round 2 PASS（`P0=0, P1=0, P2=0`, `docs/audits/2026-12-06-B-156-patrol.md`）
+3. [x] `slot-2` 実機検証: 7 JAR 配備・循環依存警告 0・`b154-enchant-wave3a` **2 回連続 6/6 PASS**（`fuguVia=0`, 証跡ショット 5 枚コミット済）＋Wave 2 回帰 `b153-enchant-wave2` **5/5 PASS**＋Wave 1 回帰 `b150-enchant-wave1` **6/6 PASS**（`docs/audits/2026-12-06-B-156-verification.md`）
 4. [x] `merge` リース取得→`main` 統合→`STATUS.md` / `NEXT-CONTEXT.md` 更新→リース＆レーン解放＆worktree 片付け

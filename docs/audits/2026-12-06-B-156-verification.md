@@ -1,6 +1,6 @@
-# B-154 (Wave 3A) 実機・単体検証レポート
+# B-156 (Wave 3A) 実機・単体検証レポート
 
-- **バッチ**: `B-154` (`feat/b154-enchant-2048-wave3a`)
+- **バッチ**: `B-156` (`feat/b154-enchant-2048-wave3a`)
 - **検証日**: `2026-12-06`
 - **検証対象スロット**: `slot-2` (`C:\Users\12100f\AppData\Local\fugu-verify\slot-2`, `127.0.0.1:1124`, RCON `25576`, `offline-mode=true`, 外部トンネルなし)
 - **検証ボット**: `fugubot1`, `fugubot2`（人間OP不使用）
@@ -35,7 +35,7 @@
 | 回帰 | `b153-enchant-wave2` | **PASS** | 5/5 | 0 | `20261206-005534-slot-2-p28568-b153-enchant-wave2.json`（4 shots） |
 | 回帰 | `b150-enchant-wave1` | **PASS** | 6/6 | 0 | `20261206-005611-slot-2-p28568-b150-enchant-wave1.json`（6 shots） |
 
-### 2.2 コミット済みスクリーンショット（`docs/audits/2026-12-06-B-154-evidence-shots/b154-enchant-wave3a/`）
+### 2.2 コミット済みスクリーンショット（`docs/audits/2026-12-06-B-156-evidence-shots/b154-enchant-wave3a/`）
 - `01-01-nondestructive-anvil-merge.png` (`60,343` bytes): `KeepMeCustomLore` 付き剣＋Lv2048 Sharpness 本の金床合成で `KeepMeCustomLore` と `insertion="fuguenchantbridge/stat_lore"` Bridge Lore (`Lv2048`) が非破壊共存
 - `02-02-nondestructive-grindstone-keep.png` (`60,343` bytes): 砥石解除で Bridge Lore・`enchantments`・`enchant_true_sharpness`・`stat_lore_sig` のみ撤去し `KeepMeCustomLore` を保持
 - `03-03-bag-curse-blocked.png` (`79,219` bytes): クリエイティブ含む金床での `FuguBag` エンチャント遮断＋`/bag` への `VANISHING_CURSE Lv2048` 預入拒否（`呪い付きアイテム（束縛/消滅）はバッグに入れられません`）
@@ -52,10 +52,10 @@
 
 ## 3. 単体テスト＆独立パトロール結果
 
-- Gradle (`--rerun-tasks --no-daemon`, ログ: `docs/audits/2026-12-06-B-154-gradle-test.log`):
+- Gradle (`--rerun-tasks --no-daemon`, ログ: `docs/audits/2026-12-06-B-156-gradle-test.log`):
   - **合計**: **505 tests, 0 failures, 0 errors, 1 skipped**（`fugu-core-plugin` 既知環境スキップ `PlayerdataPathsTest`）
   - `fugu-contracts` 50 / `fugu-core-api` 3 / `fugu-core-plugin` 85 (skip 1) / `fugu-enchant-bridge` 153 / `fugu-crafting` 47 / `fugu-bags` 25 / `fugu-player-ux` 55 / `fugu-trade` 30 / `fugu-sign-shop` 57
-- 独立パトロール（`docs/audits/2026-12-06-B-154-patrol.md`）:
+- 独立パトロール（`docs/audits/2026-12-06-B-156-patrol.md`）:
   - Patrol A / B ともに **Round 2 PASS (`P0=0, P1=0, P2=0`)**
 
 ---
