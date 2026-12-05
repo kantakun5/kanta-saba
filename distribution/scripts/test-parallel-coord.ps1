@@ -918,15 +918,17 @@ if (`$LASTEXITCODE -ne 0) { throw "release failed exit=`${LASTEXITCODE} raw=`$re
       try { if (-not $childProc.HasExited) { $childProc.Kill() } } catch { }
     }
 
-    # P1-6 & PatrolB P2-1 & PatrolA R2-P1-1: .fugu-live-test-active 除外 & FuguGacha/FuguSoundboard http-port 非重複分離
+    # P1-6 & PatrolB P2-1 & PatrolA R2-P1-1: .fugu-live-test-active 除外 & FuguGacha/FuguRpg/FuguSoundboard HTTP ポート非重複分離
     $dummySrc = Join-Path $envInfo.Root "dummy-gacha-src"
     [void](New-Item -ItemType Directory -Force -Path (Join-Path $dummySrc "world"))
     [void](New-Item -ItemType Directory -Force -Path (Join-Path $dummySrc "plugins\FuguGacha"))
+    [void](New-Item -ItemType Directory -Force -Path (Join-Path $dummySrc "plugins\FuguRpg"))
     [void](New-Item -ItemType Directory -Force -Path (Join-Path $dummySrc "plugins\FuguSoundboard"))
     $utf8NoBom2 = New-Object System.Text.UTF8Encoding $false
     [System.IO.File]::WriteAllText((Join-Path $dummySrc "server.properties"), "level-name=world`r`nserver-port=39223`r`nrcon.port=39275`r`nserver-ip=`r`n", $utf8NoBom2)
     [System.IO.File]::WriteAllText((Join-Path $dummySrc ".fugu-live-test-active"), "stale marker", $utf8NoBom2)
     [System.IO.File]::WriteAllText((Join-Path $dummySrc "plugins\FuguGacha\config.yml"), "ticket-resource-pack:`r`n  enabled: true`r`n  http-port: 8165`r`n  http-path: /FuguGachaTickets.zip`r`n", $utf8NoBom2)
+    [System.IO.File]::WriteAllText((Join-Path $dummySrc "plugins\FuguRpg\config.yml"), "hunt:`r`n  enabled: true`r`n  announce: true`r`n", $utf8NoBom2)
     [System.IO.File]::WriteAllText((Join-Path $dummySrc "plugins\FuguSoundboard\config.yml"), "custom-pack:`r`n  enabled: true`r`n  http-port: 8167`r`n  public-base-url: `"`"`r`n", $utf8NoBom2)
 
     $gachaOut = Join-Path $envInfo.Root "gacha-slots"
@@ -938,14 +940,19 @@ if (`$LASTEXITCODE -ne 0) { throw "release failed exit=`${LASTEXITCODE} raw=`$re
       Assert-True (-not (Test-Path -LiteralPath (Join-Path $gachaOut "slot-3\.fugu-live-test-active"))) ".fugu-live-test-active file excluded on slot-3"
       $g2 = Get-Content -LiteralPath (Join-Path $gachaOut "slot-2\plugins\FuguGacha\config.yml") -Raw
       $g3 = Get-Content -LiteralPath (Join-Path $gachaOut "slot-3\plugins\FuguGacha\config.yml") -Raw
+      $rpg2 = Get-Content -LiteralPath (Join-Path $gachaOut "slot-2\plugins\FuguRpg\config.yml") -Raw
+      $rpg3 = Get-Content -LiteralPath (Join-Path $gachaOut "slot-3\plugins\FuguRpg\config.yml") -Raw
       $sb2 = Get-Content -LiteralPath (Join-Path $gachaOut "slot-2\plugins\FuguSoundboard\config.yml") -Raw
       $sb3 = Get-Content -LiteralPath (Join-Path $gachaOut "slot-3\plugins\FuguSoundboard\config.yml") -Raw
       Assert-True ($g2 -match "http-port:\s*8265") "slot-2 FuguGacha http-port=8265"
       Assert-True ($g3 -match "http-port:\s*8365") "slot-3 FuguGacha http-port=8365"
+      Assert-True ($rpg2 -match "(?m)^hunt:\r?\n  model-pack-port:\s*8266\b") "slot-2 FuguRpg model-pack-port=8266"
+      Assert-True ($rpg3 -match "(?m)^hunt:\r?\n  model-pack-port:\s*8366\b") "slot-3 FuguRpg model-pack-port=8366"
+      Assert-True ($rpg2 -match "(?m)^  enabled:\s*true") "slot-2 FuguRpg preserves existing hunt keys"
       Assert-True ($sb2 -match "http-port:\s*8267") "slot-2 FuguSoundboard http-port=8267"
       Assert-True ($sb3 -match "http-port:\s*8367") "slot-3 FuguSoundboard http-port=8367"
-      $allPorts = @(8165, 8167, 8265, 8267, 8365, 8367)
-      Assert-Equal (@($allPorts | Select-Object -Unique).Count) 6 "all 6 HTTP ports across slot-1/2/3 must be distinct"
+      $allPorts = @(8165, 8166, 8167, 8265, 8266, 8267, 8365, 8366, 8367)
+      Assert-Equal (@($allPorts | Select-Object -Unique).Count) 9 "all 9 HTTP ports across slot-1/2/3 must be distinct"
     } finally {
       $env:FUGU_VERIFY_SLOTS_ROOT = $prevSr2
     }
@@ -1010,14 +1017,16 @@ if (`$LASTEXITCODE -ne 0) { throw "release failed exit=`${LASTEXITCODE} raw=`$re
     Assert-True ([Math]::Abs($resMinDiff - 20.0) -lt 0.01) "reserve -Minutes 20 creates 20-minute window (actual=$resMinDiff)"
     Invoke-Coord $envInfo.CoordDir @("cancel", "-ReservationId", $resMin.Json.reservationId) $envInfo.SlotsRoot | Out-Null
 
-    # (c) Set-Location 後の相対パス指定で verify-slots-init.ps1 が FuguGacha & FuguSoundboard を正しく書き換えること
+    # (c) Set-Location 後の相対パス指定で verify-slots-init.ps1 が FuguGacha / FuguRpg / FuguSoundboard を正しく書き換えること
     $relBase = Join-Path $envInfo.Root "rel-cwd"
     $relSrc = Join-Path $relBase "rel-src"
     [void](New-Item -ItemType Directory -Force -Path (Join-Path $relSrc "world"))
     [void](New-Item -ItemType Directory -Force -Path (Join-Path $relSrc "plugins\FuguGacha"))
+    [void](New-Item -ItemType Directory -Force -Path (Join-Path $relSrc "plugins\FuguRpg"))
     [void](New-Item -ItemType Directory -Force -Path (Join-Path $relSrc "plugins\FuguSoundboard"))
     [System.IO.File]::WriteAllText((Join-Path $relSrc "server.properties"), "level-name=world`r`nserver-port=39323`r`nrcon.port=39375`r`nserver-ip=`r`n", $utf8NoBom)
     [System.IO.File]::WriteAllText((Join-Path $relSrc "plugins\FuguGacha\config.yml"), "ticket-resource-pack:`r`n  enabled: true`r`n  http-port: 8165`r`n", $utf8NoBom)
+    [System.IO.File]::WriteAllText((Join-Path $relSrc "plugins\FuguRpg\config.yml"), "hunt:`r`n  enabled: true`r`n", $utf8NoBom)
     [System.IO.File]::WriteAllText((Join-Path $relSrc "plugins\FuguSoundboard\config.yml"), "custom-pack:`r`n  enabled: true`r`n  http-port: 8167`r`n", $utf8NoBom)
 
     $prevSr3 = $env:FUGU_VERIFY_SLOTS_ROOT
@@ -1028,12 +1037,18 @@ if (`$LASTEXITCODE -ne 0) { throw "release failed exit=`${LASTEXITCODE} raw=`$re
       & $InitScript -Source ".\rel-src" -SlotsRoot ".\rel-slots" -CoordDir $envInfo.CoordDir
       $rg2 = Get-Content -LiteralPath (Join-Path $relOutFull "slot-2\plugins\FuguGacha\config.yml") -Raw
       $rg3 = Get-Content -LiteralPath (Join-Path $relOutFull "slot-3\plugins\FuguGacha\config.yml") -Raw
+      $rrpg2 = Get-Content -LiteralPath (Join-Path $relOutFull "slot-2\plugins\FuguRpg\config.yml") -Raw
+      $rrpg3 = Get-Content -LiteralPath (Join-Path $relOutFull "slot-3\plugins\FuguRpg\config.yml") -Raw
       $rsb2 = Get-Content -LiteralPath (Join-Path $relOutFull "slot-2\plugins\FuguSoundboard\config.yml") -Raw
       $rsb3 = Get-Content -LiteralPath (Join-Path $relOutFull "slot-3\plugins\FuguSoundboard\config.yml") -Raw
       Assert-True ($rg2 -match "http-port:\s*8265") "relative init slot-2 FuguGacha http-port=8265"
       Assert-True ($rg3 -match "http-port:\s*8365") "relative init slot-3 FuguGacha http-port=8365"
+      Assert-True ($rrpg2 -match "(?m)^hunt:\r?\n  model-pack-port:\s*8266\b") "relative init slot-2 FuguRpg model-pack-port=8266"
+      Assert-True ($rrpg3 -match "(?m)^hunt:\r?\n  model-pack-port:\s*8366\b") "relative init slot-3 FuguRpg model-pack-port=8366"
       Assert-True ($rsb2 -match "http-port:\s*8267") "relative init slot-2 FuguSoundboard http-port=8267"
       Assert-True ($rsb3 -match "http-port:\s*8367") "relative init slot-3 FuguSoundboard http-port=8367"
+      $relAllPorts = @(8165, 8166, 8167, 8265, 8266, 8267, 8365, 8366, 8367)
+      Assert-Equal (@($relAllPorts | Select-Object -Unique).Count) 9 "relative init all 9 HTTP ports must be distinct"
     } finally {
       Pop-Location
       $env:FUGU_VERIFY_SLOTS_ROOT = $prevSr3

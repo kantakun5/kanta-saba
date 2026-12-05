@@ -98,3 +98,29 @@
 - **最終合否判定**: **`PASS`**
 
 `docs/batches/T-PARALLEL-COORD.md` の合格条件（P0 = 0 かつ P1 = 0、PS 5.1 構文エラー 0、`test-parallel-coord.ps1 -RequireLane1` 全項目 PASS、Gradle ビルド分離検証 PASS）をすべて満たしており、`main` への統合手続きへ進行可能です。
+
+---
+
+## 6. 追補監査（`FuguRpg` `hunt.model-pack-port` 分離差分）
+
+- **監査対象未コミット差分**: `distribution/scripts/verify-slots-init.ps1` / `distribution/scripts/test-parallel-coord.ps1` / `docs/ops/PARALLEL-SESSIONS.md`
+- **判定**: **`PASS`**（**P0: 0 件 / P1: 0 件 / P2: 2 件（追補分・非ブロッカー）**）
+
+### 確認結果
+
+1. **`Update-SlotPluginHttpPortConfig` と実 `FuguRpg/config.yml` YAML 整合性（3 パターン実測）**
+   - **実ファイル（キーなし・`hunt:` あり・`catch-up:` 後続・CRLF/LF 混在）**: `C:\Users\12100f\Desktop\26.2\plugins\FuguRpg\config.yml` 複製に対する隔離プローブで、`hunt:` 直下に `  model-pack-port: 8266` / `8366` を 2 スペースインデントで安全挿入し、`reach:`・`hunt:` 既存キー（`enabled`〜`cue-command`）・`catch-up:` 全キーを一切破損せず CRLF へ統一（`LFONLY=0`、UTF-8 BOM なし、冪等性 `True`）することを確認。
+   - **既存キーあり**: `fugu-rpg/src/main/resources/config.yml`（2 スペース）および 4 スペース疑似ファイル双方で重複キーを作らずインデント保持のまま値を置換（LF 専用ファイルは LF 維持）することを確認。
+   - **セクションなし**: 末尾改行あり／末尾改行なし／空ファイルの 3 境界すべてで `hunt:` + `  model-pack-port: <port>` が改行崩れなく追記されることを確認。
+   - なお `HttpServer` 全リポ grep により、Paper プラグイン内蔵 HTTP サーバは `FuguGacha` (`8165`)・`FuguRpg` (`8166`, `HuntModelPack.java` L56)・`FuguSoundboard` (`8167`) の 3 種のみであり、全 9 ポート（`8165-8167 / 8265-8267 / 8365-8367`）の重複がないことを確認。
+2. **`FuguGacha` / `FuguSoundboard` 書き換えリグレッションなし**
+   - 実 `26.2\plugins\FuguGacha\config.yml` (`8265`) および `FuguSoundboard\config.yml` (`8267`) に対する隔離プローブで日本語コメント・他セクションを損なわず `http-port` のみ正確に置換されることを確認。
+   - `docs/ops/PARALLEL-SESSIONS.md` のポート表・手順記載も実装と完全一致。
+3. **自動テスト・PS 5.1 構文検証**
+   - `distribution/scripts/test-parallel-coord.ps1 -RequireLane1`: **`PASS=18 / SKIP=0 / FAIL=0`**（テスト #17・#18 で `FuguRpg` + 9 ポート非重複を実ファイル検証）。
+   - PS 5.1 構文解析（`Parser::ParseFile`）: `verify-slots-init.ps1` / `test-parallel-coord.ps1` ともに **構文エラー 0 件（`TOTAL_ERR=0`）、UTF-8 BOM あり**。
+
+### 追補 P2（軽微・非ブロッカー）
+
+- **[R3-Add-P2-1] 非標準 YAML 書式の理論エッジケース**: `Update-SlotPluginHttpPortConfig` L239 のキー新規挿入は 2 スペース固定のため既存子が 4 スペースの特殊設定や `hunt: {}` インライン空マップには未対応（実 Fugu プラグイン設定は全件 2 スペース展開形式のため実害なし）。
+- **[R3-Add-P2-2] 自動テストのカバレッジ補完余地**: `test-parallel-coord.ps1` の `FuguRpg` 検証は「セクションあり・キーなし」のみ（既存キー置換／セクションなしの 2 パターンは今回の隔離プローブで確認済み、将来的に自動テストへ追記可）。

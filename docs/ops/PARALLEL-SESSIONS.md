@@ -25,9 +25,9 @@
 
 | 資源名 | 場所 / 用途 | Paper ポート | RCON ポート | 優先度・備考 |
 |---|---|---:|---:|---|
-| `slot-1` | `C:\Users\12100f\Desktop\26.2` | `1123` | `25575` | `priority=9`（人間確認用に温存。他が埋まっている時のみ AI 使用。`FuguGacha=8165` / `FuguSoundboard=8167`） |
-| `slot-2` | `%LOCALAPPDATA%\fugu-verify\slot-2` | `1124` | `25576` | `priority=1`（AI 第 1 候補。`FuguGacha=8265` / `FuguSoundboard=8267`） |
-| `slot-3` | `%LOCALAPPDATA%\fugu-verify\slot-3` | `1125` | `25577` | `priority=2`（AI 第 2 候補。`FuguGacha=8365` / `FuguSoundboard=8367`） |
+| `slot-1` | `C:\Users\12100f\Desktop\26.2` | `1123` | `25575` | `priority=9`（人間確認用に温存。他が埋まっている時のみ AI 使用。`FuguGacha=8165` / `FuguRpg(hunt.model-pack-port)=8166` / `FuguSoundboard=8167`） |
+| `slot-2` | `%LOCALAPPDATA%\fugu-verify\slot-2` | `1124` | `25576` | `priority=1`（AI 第 1 候補。`FuguGacha=8265` / `FuguRpg(hunt.model-pack-port)=8266` / `FuguSoundboard=8267`） |
+| `slot-3` | `%LOCALAPPDATA%\fugu-verify\slot-3` | `1125` | `25577` | `priority=2`（AI 第 2 候補。`FuguGacha=8365` / `FuguRpg(hunt.model-pack-port)=8366` / `FuguSoundboard=8367`） |
 | `gui-client` | 実 Minecraft 画面描画・スクショ | — | — | 同時 1 本（`real-client-test.ps1` 用） |
 | `merge` | `main` 統合と `docs/STATUS.md` 更新 | — | — | 同時 1 本 |
 | `media-gw` | MediaGateway 共有テスト（`8787`）および固定ポート（`8791`/`8792`）を使う `ai-price` / `holdings` / `item-flows` シナリオの直列化 | — | — | 同時 1 本 |
@@ -136,11 +136,11 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File distribution\scripts\ver
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File distribution\scripts\fugu-coord.ps1 status
 ```
 
-- `slot-1` は `server-port=1123` / `rcon.port=25575`（`FuguGacha=8165` / `FuguSoundboard=8167`）
-- `slot-2` は `server-port=1124` / `rcon.port=25576` / `FuguGacha=8265` / `FuguSoundboard=8267`
-- `slot-3` は `server-port=1125` / `rcon.port=25577` / `FuguGacha=8365` / `FuguSoundboard=8367`
+- `slot-1` は `server-port=1123` / `rcon.port=25575`（`FuguGacha=8165` / `FuguRpg(hunt.model-pack-port)=8166` / `FuguSoundboard=8167`）
+- `slot-2` は `server-port=1124` / `rcon.port=25576` / `FuguGacha=8265` / `FuguRpg(hunt.model-pack-port)=8266` / `FuguSoundboard=8267`
+- `slot-3` は `server-port=1125` / `rcon.port=25577` / `FuguGacha=8365` / `FuguRpg(hunt.model-pack-port)=8366` / `FuguSoundboard=8367`
 
-がそれぞれ自動分離・設定されていることを確認してください（`verify-slots-init.ps1` が `slot-2` / `slot-3` の `server.properties` に加えて `plugins\FuguGacha\config.yml` と `plugins\FuguSoundboard\config.yml` の `http-port` も自動書き換えします）。
+がそれぞれ自動分離・設定されていることを確認してください（`verify-slots-init.ps1` が `slot-2` / `slot-3` の `server.properties` に加えて `plugins\FuguGacha\config.yml` と `plugins\FuguSoundboard\config.yml` の `http-port`、および `plugins\FuguRpg\config.yml` の `hunt.model-pack-port` も自動書き換えします）。
 
 ---
 

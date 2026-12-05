@@ -192,7 +192,12 @@ function Update-SlotServerProperties([string]$PropsPath, [int]$ServerPort, [int]
   Write-BytesAtomic $PropsPath ($utf8NoBom.GetBytes($outText))
 }
 
-function Update-SlotPluginHttpPortConfig([string]$ConfigPath, [string]$SectionName, [int]$HttpPort) {
+function Update-SlotPluginHttpPortConfig(
+  [string]$ConfigPath,
+  [string]$SectionName,
+  [int]$HttpPort,
+  [string]$KeyName = "http-port"
+) {
   if (-not (Test-Path -LiteralPath $ConfigPath)) { return }
   $utf8NoBom = New-Object System.Text.UTF8Encoding $false
   $bytes = [System.IO.File]::ReadAllBytes($ConfigPath)
@@ -208,34 +213,43 @@ function Update-SlotPluginHttpPortConfig([string]$ConfigPath, [string]$SectionNa
   }
 
   $sectionPattern = "^" + [regex]::Escape($SectionName) + ":\s*(#.*)?$"
+  $keyPattern = "^(\s+)" + [regex]::Escape($KeyName) + "\s*:.*$"
+  $sectionLineIdx = -1
   $inSection = $false
   $updated = $false
   for ($i = 0; $i -lt $lines.Count; $i++) {
     $cur = [string]$lines[$i]
     if ($cur -match $sectionPattern) {
+      $sectionLineIdx = $i
       $inSection = $true
       continue
     }
     if ($inSection -and ($cur -match "^[^\s#]")) {
       $inSection = $false
     }
-    if ($inSection -and ($cur -match "^(\s+)http-port\s*:.*$")) {
+    if ($inSection -and ($cur -match $keyPattern)) {
       $indent = $matches[1]
-      $lines[$i] = "${indent}http-port: $HttpPort"
+      $lines[$i] = "${indent}${KeyName}: $HttpPort"
       $updated = $true
       break
     }
   }
   if (-not $updated) {
-    for ($i = 0; $i -lt $lines.Count; $i++) {
-      $cur = [string]$lines[$i]
-      if ($cur -match "^(\s*)http-port\s*:.*$") {
-        $indent = $matches[1]
-        $lines[$i] = "${indent}http-port: $HttpPort"
-        $updated = $true
-        break
-      }
+    if ($sectionLineIdx -ge 0) {
+      $lines.Insert($sectionLineIdx + 1, "  ${KeyName}: $HttpPort")
+    } elseif ($lines.Count -eq 1 -and [string]::IsNullOrEmpty([string]$lines[0])) {
+      $lines[0] = "${SectionName}:"
+      [void]$lines.Add("  ${KeyName}: $HttpPort")
+      [void]$lines.Add("")
+    } elseif ($lines.Count -gt 0 -and [string]::IsNullOrEmpty([string]$lines[$lines.Count - 1])) {
+      $insertAt = $lines.Count - 1
+      $lines.Insert($insertAt, "${SectionName}:")
+      $lines.Insert($insertAt + 1, "  ${KeyName}: $HttpPort")
+    } else {
+      [void]$lines.Add("${SectionName}:")
+      [void]$lines.Add("  ${KeyName}: $HttpPort")
     }
+    $updated = $true
   }
   if ($updated) {
     $outText = [string]::Join($nl, @($lines.ToArray()))
@@ -264,9 +278,10 @@ if (-not (Test-Path -LiteralPath (Join-Path $resolvedSource "server.properties")
 }
 Assert-ServerStopped $resolvedSource 1123 25575
 
+# slot-1 既定値: ServerPort=1123, RconPort=25575, GachaHttpPort=8165, RpgHuntHttpPort=8166, SoundboardHttpPort=8167
 $slotConfigMap = @{
-  "slot-2" = @{ ServerPort = 1124; RconPort = 25576; GachaHttpPort = 8265; SoundboardHttpPort = 8267 }
-  "slot-3" = @{ ServerPort = 1125; RconPort = 25577; GachaHttpPort = 8365; SoundboardHttpPort = 8367 }
+  "slot-2" = @{ ServerPort = 1124; RconPort = 25576; GachaHttpPort = 8265; RpgHuntHttpPort = 8266; SoundboardHttpPort = 8267 }
+  "slot-3" = @{ ServerPort = 1125; RconPort = 25577; GachaHttpPort = 8365; RpgHuntHttpPort = 8366; SoundboardHttpPort = 8367 }
 }
 
 $targetSlots = New-Object System.Collections.ArrayList
@@ -300,7 +315,7 @@ foreach ($slotName in $targetSlots) {
   }
 
   if ($DryRun) {
-    Write-Host "[verify-slots-init][DryRun] $resolvedSource -> $destDir (server-port=$($cfg.ServerPort), rcon.port=$($cfg.RconPort), gacha-http=$($cfg.GachaHttpPort), soundboard-http=$($cfg.SoundboardHttpPort), server-ip=127.0.0.1)"
+    Write-Host "[verify-slots-init][DryRun] $resolvedSource -> $destDir (server-port=$($cfg.ServerPort), rcon.port=$($cfg.RconPort), gacha-http=$($cfg.GachaHttpPort), rpg-hunt-http=$($cfg.RpgHuntHttpPort), soundboard-http=$($cfg.SoundboardHttpPort), server-ip=127.0.0.1)"
     continue
   }
 
@@ -379,9 +394,11 @@ foreach ($slotName in $targetSlots) {
     Update-SlotServerProperties $destProps $cfg.ServerPort $cfg.RconPort
     $destGachaCfg = Join-Path $destDir "plugins\FuguGacha\config.yml"
     Update-SlotPluginHttpPortConfig $destGachaCfg "ticket-resource-pack" $cfg.GachaHttpPort
+    $destRpgCfg = Join-Path $destDir "plugins\FuguRpg\config.yml"
+    Update-SlotPluginHttpPortConfig $destRpgCfg "hunt" $cfg.RpgHuntHttpPort "model-pack-port"
     $destSoundboardCfg = Join-Path $destDir "plugins\FuguSoundboard\config.yml"
     Update-SlotPluginHttpPortConfig $destSoundboardCfg "custom-pack" $cfg.SoundboardHttpPort
-    Write-Host "[verify-slots-init] 初期化完了: $slotName -> $destDir (port=$($cfg.ServerPort), rcon=$($cfg.RconPort), gachaHttp=$($cfg.GachaHttpPort), soundboardHttp=$($cfg.SoundboardHttpPort), robocopy=$rc)"
+    Write-Host "[verify-slots-init] 初期化完了: $slotName -> $destDir (port=$($cfg.ServerPort), rcon=$($cfg.RconPort), gachaHttp=$($cfg.GachaHttpPort), rpgHuntHttp=$($cfg.RpgHuntHttpPort), soundboardHttp=$($cfg.SoundboardHttpPort), robocopy=$rc)"
   } finally {
     if ($hasCoordScript -and (-not [string]::IsNullOrWhiteSpace($leaseId))) {
       try {
