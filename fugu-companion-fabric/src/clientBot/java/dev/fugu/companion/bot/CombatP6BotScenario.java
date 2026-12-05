@@ -736,6 +736,7 @@ public final class CombatP6BotScenario {
                 if (client.gui.screen() != null) {
                     client.gui.setScreen(null);
                 }
+                CombatClientSettings.get().setShowInventoryStatsOverlay(true);
                 player.getInventory().setSelectedSlot(0);
                 sendCommand(client, "effect clear " + user);
                 sendCommand(client, "item replace entity " + user + " hotbar.0 with minecraft:diamond_sword");
@@ -887,7 +888,7 @@ public final class CombatP6BotScenario {
                 tickWait = 4;
             }
             case 11 -> {
-                if (!(client.gui.screen() instanceof InventoryScreen)) {
+                if (!(client.gui.screen() instanceof InventoryScreen invScreen)) {
                     client.gui.setScreen(new InventoryScreen(player));
                     tickWait = 4;
                     return;
@@ -909,6 +910,60 @@ public final class CombatP6BotScenario {
                                 + player.getActiveEffects().size()
                                 + " equipLines="
                                 + CompanionHudState.get().equipPanelLines().size(),
+                        now);
+                Button toggleBtn = findButtonByExactLabel(invScreen, "数値: ON");
+                if (toggleBtn == null) {
+                    throw new IllegalStateException(
+                            "Expected '数値: ON' toggle button on InventoryScreen");
+                }
+                Button combatBtn = findButtonByExactLabel(invScreen, "⚔ 戦闘画面");
+                if (combatBtn == null) {
+                    throw new IllegalStateException(
+                            "Expected '⚔ 戦闘画面' button on InventoryScreen");
+                }
+                pressButton(toggleBtn);
+                if (CombatClientSettings.get().showInventoryStatsOverlay()) {
+                    throw new IllegalStateException(
+                            "Expected showInventoryStatsOverlay=false after pressing '数値: ON'");
+                }
+                if (!"数値: OFF".equals(toggleBtn.getMessage().getString())) {
+                    throw new IllegalStateException(
+                            "Expected toggle button label '数値: OFF', got: "
+                                    + toggleBtn.getMessage().getString());
+                }
+                inventoryOverlayStage = 12;
+                tickWait = 4;
+            }
+            case 12 -> {
+                if (!(client.gui.screen() instanceof InventoryScreen invScreen)) {
+                    throw new IllegalStateException(
+                            "InventoryScreen closed unexpectedly before 05c OFF shot");
+                }
+                if (CombatClientSettings.get().showInventoryStatsOverlay()) {
+                    throw new IllegalStateException(
+                            "Expected showInventoryStatsOverlay=false before 05c shot");
+                }
+                Button toggleBtn = findButtonByExactLabel(invScreen, "数値: OFF");
+                if (toggleBtn == null) {
+                    throw new IllegalStateException(
+                            "Expected '数値: OFF' toggle button before 05c shot");
+                }
+                clearVanillaToasts(client);
+                clearClientChat(client);
+                captureScreenshot(client, "05c-inventory-stats-toggle-off.png");
+                pressButton(toggleBtn);
+                if (!CombatClientSettings.get().showInventoryStatsOverlay()) {
+                    throw new IllegalStateException(
+                            "Expected showInventoryStatsOverlay=true after pressing '数値: OFF'");
+                }
+                if (!"数値: ON".equals(toggleBtn.getMessage().getString())) {
+                    throw new IllegalStateException(
+                            "Expected toggle button label '数値: ON' after toggling back, got: "
+                                    + toggleBtn.getMessage().getString());
+                }
+                recordPass(
+                        "inventory_stats_toggle_off_on",
+                        "ON->OFF->ON verified, 05c captured",
                         now);
                 client.gui.setScreen(null);
                 sendCommand(client, "effect clear " + user + " speed");
@@ -1587,6 +1642,11 @@ public final class CombatP6BotScenario {
             return;
         }
         finished = true;
+        try {
+            CombatClientSettings.get().setShowInventoryStatsOverlay(true);
+        } catch (RuntimeException ignored) {
+            // Best-effort restore so failed runs do not leave stats hidden in combat.properties
+        }
         long now = System.currentTimeMillis();
         String msg =
                 t.getClass().getSimpleName() + ": " + (t.getMessage() == null ? "" : t.getMessage());
@@ -1761,6 +1821,25 @@ public final class CombatP6BotScenario {
                 && client.gui.hud.getChat() != null) {
             client.gui.hud.getChat().clearMessages(false);
         }
+    }
+
+    private static Button findButtonByExactLabel(Screen screen, String expectedLabel) {
+        if (screen == null || expectedLabel == null) {
+            return null;
+        }
+        for (AbstractWidget widget : Screens.getWidgets(screen)) {
+            if (widget instanceof Button button
+                    && expectedLabel.equals(button.getMessage().getString())) {
+                return button;
+            }
+        }
+        return null;
+    }
+
+    private static void pressButton(Button button) {
+        double cx = button.getX() + button.getWidth() * 0.5;
+        double cy = button.getY() + button.getHeight() * 0.5;
+        button.onPress(new MouseButtonEvent(cx, cy, new MouseButtonInfo(0, 0)));
     }
 
     private static void clickKey(KeyMapping mapping) {

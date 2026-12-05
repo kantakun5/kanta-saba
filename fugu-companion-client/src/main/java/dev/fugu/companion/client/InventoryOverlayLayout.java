@@ -9,17 +9,25 @@ import java.util.List;
  */
 public final class InventoryOverlayLayout {
     public static final int TOP_MARGIN = 4;
-    public static final int STACK_GAP = 6;
+    public static final int STACK_GAP = 4;
     public static final int MIN_PANEL_WIDTH = 56;
     public static final int LEFT_MIN_WIDTH = 96;
     public static final int POTION_BOX_STEP = 33;
     public static final int POTION_BOX_WIDTH = 124;
     public static final int ENCHANT_MIN_WIDTH = 48;
-    public static final int LEFT_PANEL_MARGIN_TOTAL = 12;
-    public static final int ENCHANT_PAD_X = 5;
-    public static final int ENCHANT_PAD_Y = 4;
+    public static final int LEFT_PANEL_X = 5;
+    public static final int LEFT_PANEL_MARGIN_TOTAL = 10;
+    public static final int ENCHANT_PAD_X = 6;
+    public static final int ENCHANT_PAD_Y = 5;
+    public static final int RUNE_PAD_X = 6;
+    public static final int RUNE_PAD_Y = 5;
     public static final int ENCHANT_INNER_WIDTH_OVERHEAD =
             LEFT_PANEL_MARGIN_TOTAL + ENCHANT_PAD_X * 2;
+    public static final int COMBAT_TAB_WIDTH = 74;
+    public static final int STATS_TOGGLE_WIDTH = 68;
+    public static final int TOP_BUTTON_HEIGHT = 20;
+    public static final int TOP_BUTTON_GAP = 4;
+    public static final int CREATIVE_TOP_TAB_HEIGHT = 28;
 
     public enum RunePlacement {
         NONE,
@@ -54,7 +62,84 @@ public final class InventoryOverlayLayout {
             int runeMaxWidthPx,
             boolean alignRuneLeftWithEnchant) {}
 
+    public record TopBarButtons(
+            int toggleX,
+            int toggleY,
+            int toggleW,
+            int toggleH,
+            int combatX,
+            int combatY,
+            int combatW,
+            int combatH) {}
+
     private InventoryOverlayLayout() {}
+
+    /** Solves non-overlapping button positions along the top edge of survival/creative inventory. */
+    public static TopBarButtons solveTopBarButtons(
+            int sw, int sh, int invLeft, int invTop, int invWidth, boolean creativeMode) {
+        if (!creativeMode) {
+            int y = Math.max(TOP_MARGIN, invTop - TOP_BUTTON_HEIGHT - 2);
+            int minCombatX = TOP_MARGIN + STATS_TOGGLE_WIDTH + TOP_BUTTON_GAP;
+            int maxCombatX = sw - COMBAT_TAB_WIDTH - TOP_MARGIN;
+            if (maxCombatX >= minCombatX) {
+                int combatX =
+                        Math.max(
+                                minCombatX,
+                                Math.min(maxCombatX, invLeft + invWidth - COMBAT_TAB_WIDTH));
+                int toggleX = combatX - TOP_BUTTON_GAP - STATS_TOGGLE_WIDTH;
+                return new TopBarButtons(
+                        toggleX,
+                        y,
+                        STATS_TOGGLE_WIDTH,
+                        TOP_BUTTON_HEIGHT,
+                        combatX,
+                        y,
+                        COMBAT_TAB_WIDTH,
+                        TOP_BUTTON_HEIGHT);
+            }
+            int x = TOP_MARGIN;
+            int combatY = y + TOP_BUTTON_HEIGHT + TOP_BUTTON_GAP;
+            return new TopBarButtons(
+                    x,
+                    y,
+                    STATS_TOGGLE_WIDTH,
+                    TOP_BUTTON_HEIGHT,
+                    x,
+                    combatY,
+                    COMBAT_TAB_WIDTH,
+                    TOP_BUTTON_HEIGHT);
+        }
+        int creativeTabTop = invTop - CREATIVE_TOP_TAB_HEIGHT;
+        if (creativeTabTop >= TOP_MARGIN + TOP_BUTTON_HEIGHT) {
+            int y = Math.max(TOP_MARGIN, creativeTabTop - TOP_BUTTON_HEIGHT - 2);
+            int toggleX =
+                    Math.max(
+                            TOP_MARGIN,
+                            Math.min(
+                                    sw - STATS_TOGGLE_WIDTH - TOP_MARGIN,
+                                    invLeft + invWidth - STATS_TOGGLE_WIDTH));
+            return new TopBarButtons(
+                    toggleX, y, STATS_TOGGLE_WIDTH, TOP_BUTTON_HEIGHT, -1, -1, 0, 0);
+        }
+        int rightX = invLeft + invWidth + 6;
+        if (rightX + STATS_TOGGLE_WIDTH <= sw - TOP_MARGIN) {
+            return new TopBarButtons(
+                    rightX, TOP_MARGIN, STATS_TOGGLE_WIDTH, TOP_BUTTON_HEIGHT, -1, -1, 0, 0);
+        }
+        int leftX = invLeft - 6 - STATS_TOGGLE_WIDTH;
+        if (leftX >= TOP_MARGIN) {
+            return new TopBarButtons(
+                    leftX, TOP_MARGIN, STATS_TOGGLE_WIDTH, TOP_BUTTON_HEIGHT, -1, -1, 0, 0);
+        }
+        int fallbackX =
+                Math.max(
+                        TOP_MARGIN,
+                        Math.min(
+                                sw - STATS_TOGGLE_WIDTH - TOP_MARGIN,
+                                invLeft + invWidth - STATS_TOGGLE_WIDTH));
+        return new TopBarButtons(
+                fallbackX, TOP_MARGIN, STATS_TOGGLE_WIDTH, TOP_BUTTON_HEIGHT, -1, -1, 0, 0);
+    }
 
     /** Solves non-overlapping coordinates and bounds for enchant and rune inventory overlays. */
     public static Plan solve(Input input) {
@@ -193,8 +278,8 @@ public final class InventoryOverlayLayout {
         return switch (plan.runePlacement()) {
             case NONE -> -1;
             case LEFT_STACK -> plan.alignRuneLeftWithEnchant()
-                    ? 6
-                    : Math.max(6, input.invLeft() - panelW - 6);
+                    ? LEFT_PANEL_X
+                    : Math.max(LEFT_PANEL_X, input.invLeft() - panelW - 5);
             case RIGHT -> input.invRight() + 6;
             case RIGHT_AFTER_POTIONS -> {
                 int activeEffects = Math.max(0, input.activeEffects());
