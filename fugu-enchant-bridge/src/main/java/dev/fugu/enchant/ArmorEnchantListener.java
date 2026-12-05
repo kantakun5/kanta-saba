@@ -45,6 +45,9 @@ public final class ArmorEnchantListener implements Listener {
             return;
         }
         EntityDamageEvent.DamageCause cause = event.getCause();
+        if (isUnprotectableCause(cause)) {
+            return;
+        }
         double flat = 0.0;
         // Worn armor: true Lv − vanilla store (headroom). Hands: full true levels.
         for (ItemStack armor : player.getInventory().getArmorContents()) {
@@ -109,8 +112,27 @@ public final class ArmorEnchantListener implements Listener {
             return;
         }
         int cut = config.fireBurnReduceTicks(fireSoft);
-        float duration = event.getDuration();
-        event.setDuration(Math.max(0.0f, duration - cut));
+        if (cut <= 0) {
+            return;
+        }
+        float remaining = reducedCombustSeconds(event.getDuration(), cut);
+        if (remaining <= 0.0f) {
+            event.setDuration(0.0f);
+            event.setCancelled(true);
+        } else {
+            event.setDuration(remaining);
+        }
+    }
+
+    static float reducedCombustSeconds(float durationSeconds, int cutTicks) {
+        if (durationSeconds <= 0.0f) {
+            return 0.0f;
+        }
+        if (cutTicks <= 0) {
+            return durationSeconds;
+        }
+        float cutSeconds = cutTicks / 20.0f;
+        return Math.max(0.0f, durationSeconds - cutSeconds);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -301,5 +323,15 @@ public final class ArmorEnchantListener implements Listener {
 
     static boolean isProjectileCause(EntityDamageEvent.DamageCause cause) {
         return cause == EntityDamageEvent.DamageCause.PROJECTILE;
+    }
+
+    static boolean isUnprotectableCause(EntityDamageEvent.DamageCause cause) {
+        if (cause == null) {
+            return false;
+        }
+        return switch (cause) {
+            case VOID, KILL, WORLD_BORDER, SUICIDE, SONIC_BOOM, STARVATION -> true;
+            default -> false;
+        };
     }
 }

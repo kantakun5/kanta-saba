@@ -7,6 +7,7 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.Registry;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.EnchantmentStorageMeta;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -30,14 +31,19 @@ public final class EnchantGiveItems {
             return stack;
         }
         int storeLevel = EnchantTrueLevels.clampForVanillaStore(safeLevel);
-        meta.addEnchant(enchant, storeLevel, true);
+        boolean isStorageBook = meta instanceof EnchantmentStorageMeta;
+        if (meta instanceof EnchantmentStorageMeta storage) {
+            storage.addStoredEnchant(enchant, storeLevel, true);
+        } else {
+            meta.addEnchant(enchant, storeLevel, true);
+        }
         if (safeLevel > EnchantTrueLevels.VANILLA_STORE_CAP) {
             EnchantTrueLevels.write(meta, enchant, safeLevel);
         }
         stack.setItemMeta(meta);
 
         int soft = EnchantHands.soft(safeLevel, config.softCap(enchant));
-        if (enchant.equals(Enchantment.BINDING_CURSE)) {
+        if (!isStorageBook && enchant.equals(Enchantment.BINDING_CURSE)) {
             BindingDeaths.ensureInitialized(stack, soft, plugin);
         }
         if (loreService != null) {

@@ -45,6 +45,7 @@ public final class EnchantLoadoutCatalog {
                     new Spec("density", "攻撃", "密度", Mode.HANDS_SUM),
                     new Spec("breach", "攻撃", "防具貫通", Mode.HANDS_SUM),
                     new Spec("wind_burst", "攻撃", "ウィンドバースト", Mode.HANDS_SUM),
+                    new Spec("lunge", "攻撃", "突進", Mode.HANDS_SUM),
                     new Spec("power", "攻撃", "パワー", Mode.HANDS_SUM),
                     new Spec("punch", "攻撃", "パンチ", Mode.HANDS_SUM),
                     new Spec("flame", "攻撃", "フレイム", Mode.HANDS_SUM),

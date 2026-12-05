@@ -9,6 +9,7 @@ public final class FuguEnchantBridgePlugin extends JavaPlugin {
     private DroppedEnchantItemListener dropRecovery;
     private PlacedEnchantSnapshotListener placedSnapshots;
     private PlacedBlockTracker placedBlocks;
+    private MovementEnchantListener movement;
 
     @Override
     public void onEnable() {
@@ -48,7 +49,7 @@ public final class FuguEnchantBridgePlugin extends JavaPlugin {
                 .getPluginManager()
                 .registerEvents(new BindingCurseListener(bridgeConfig, this, loreService), this);
         getServer().getPluginManager().registerEvents(new VanishingCurseListener(bridgeConfig), this);
-        MovementEnchantListener movement = new MovementEnchantListener(bridgeConfig, this);
+        movement = new MovementEnchantListener(bridgeConfig, this);
         getServer().getPluginManager().registerEvents(movement, this);
         movement.start();
         EnchantLoreListener loreListener = new EnchantLoreListener(loreService, this);
@@ -96,6 +97,7 @@ public final class FuguEnchantBridgePlugin extends JavaPlugin {
         PiercingReachListener piercing = new PiercingReachListener(bridgeConfig, this);
         getServer().getPluginManager().registerEvents(piercing, this);
         piercing.start();
+        getServer().getPluginManager().registerEvents(new LungeEnchantListener(bridgeConfig), this);
         FuguEnchantCommand enchantCommand = new FuguEnchantCommand(this);
         var cmd = getCommand("fuguenchant");
         if (cmd != null) {
@@ -125,6 +127,9 @@ public final class FuguEnchantBridgePlugin extends JavaPlugin {
         }
         if (placedBlocks != null) {
             placedBlocks.stop();
+        }
+        if (movement != null) {
+            movement.stop();
         }
     }
 

@@ -273,11 +273,7 @@ public final class GachaReelGui {
     }
 
     private static void paintEnchant(Inventory inv, GachaSessionStore.Session session) {
-        Component enchName = Component.text("?");
-        ItemStack prize = session.prize();
-        if (prize != null && prize.hasItemMeta() && !prize.getItemMeta().getEnchants().isEmpty()) {
-            enchName = GachaJaNames.enchant(prize.getItemMeta().getEnchants().keySet().iterator().next());
-        }
+        Component enchName = GachaPullService.enchantComponent(session);
         inv.setItem(
                 SLOT_ENCHANT,
                 labeled(

@@ -18,5 +18,6 @@ class JaLangTest {
         assertTrue(JaLang.size() > 1000);
         assertEquals("ダイヤモンド", JaLang.translate("item.minecraft.diamond"));
         assertEquals("ダメージ増加", JaLang.translate("enchantment.minecraft.sharpness"));
+        assertEquals("突進", JaLang.translate("enchantment.minecraft.lunge"));
     }
 }

@@ -13,6 +13,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.PrepareItemCraftEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.Damageable;
+import org.bukkit.inventory.meta.EnchantmentStorageMeta;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -85,12 +86,17 @@ final class CraftEnchantListener implements Listener {
                 if (enchantment == null) {
                     continue;
                 }
-                int current = EnchantLevels.level(base, enchantment);
+                int current = EnchantLevels.storedOrAppliedLevel(base, enchantment);
                 int total = CraftEnchantMath.combineLevel(current, entry.getValue());
                 if (total <= 0) {
                     continue;
                 }
-                meta.addEnchant(enchantment, CraftEnchantMath.vanillaStore(total), true);
+                int storeLevel = CraftEnchantMath.vanillaStore(total);
+                if (meta instanceof EnchantmentStorageMeta storage) {
+                    storage.addStoredEnchant(enchantment, storeLevel, true);
+                } else {
+                    meta.addEnchant(enchantment, storeLevel, true);
+                }
                 if (total > EnchantTrueLevels.VANILLA_STORE_CAP) {
                     EnchantTrueLevels.write(meta, enchantment, total);
                 }
@@ -201,11 +207,23 @@ final class CraftEnchantListener implements Listener {
         return Math.max(0, max - used);
     }
 
+    static boolean isStorageBookMeta(ItemMeta meta) {
+        return meta instanceof EnchantmentStorageMeta;
+    }
+
     private void carryOverCounters(ItemStack[] matrix, ItemStack result) {
+        if (result == null || result.getType().isAir()) {
+            return;
+        }
+        if (result.hasItemMeta() && isStorageBookMeta(result.getItemMeta())) {
+            BindingDeaths.clearRemaining(result, plugin);
+            removeInfinityUsed(result);
+            return;
+        }
         if (matrix == null) {
             return;
         }
-        int resultBindingRaw = EnchantLevels.level(result, Enchantment.BINDING_CURSE);
+        int resultBindingRaw = EnchantLevels.storedOrAppliedLevel(result, Enchantment.BINDING_CURSE);
         if (resultBindingRaw > 0) {
             int resultSoft =
                     EnchantHands.soft(resultBindingRaw, config.softCap(Enchantment.BINDING_CURSE));
@@ -215,7 +233,7 @@ final class CraftEnchantListener implements Listener {
                 if (ing == null || ing.getType().isAir()) {
                     continue;
                 }
-                int ingRaw = EnchantLevels.level(ing, Enchantment.BINDING_CURSE);
+                int ingRaw = EnchantLevels.storedOrAppliedLevel(ing, Enchantment.BINDING_CURSE);
                 if (ingRaw <= 0) {
                     continue;
                 }
@@ -243,14 +261,14 @@ final class CraftEnchantListener implements Listener {
             }
         }
 
-        int resultInfRaw = EnchantLevels.level(result, Enchantment.INFINITY);
+        int resultInfRaw = EnchantLevels.storedOrAppliedLevel(result, Enchantment.INFINITY);
         if (resultInfRaw > 0) {
             int totalUsed = 0;
             for (ItemStack ing : matrix) {
                 if (ing == null || ing.getType().isAir()) {
                     continue;
                 }
-                if (EnchantLevels.level(ing, Enchantment.INFINITY) <= 0) {
+                if (EnchantLevels.storedOrAppliedLevel(ing, Enchantment.INFINITY) <= 0) {
                     continue;
                 }
                 totalUsed =
@@ -265,6 +283,21 @@ final class CraftEnchantListener implements Listener {
                     result.setItemMeta(resMeta);
                 }
             }
+        }
+    }
+
+    private void removeInfinityUsed(ItemStack stack) {
+        if (stack == null || !stack.hasItemMeta()) {
+            return;
+        }
+        ItemMeta meta = stack.getItemMeta();
+        if (meta == null) {
+            return;
+        }
+        NamespacedKey key = InfinityUses.key(plugin);
+        if (meta.getPersistentDataContainer().has(key, PersistentDataType.INTEGER)) {
+            meta.getPersistentDataContainer().remove(key);
+            stack.setItemMeta(meta);
         }
     }
 

@@ -1,8 +1,10 @@
 package dev.fugu.enchant;
 
+import org.bukkit.Material;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.EnchantmentStorageMeta;
 
 /**
  * Main/off and armor combining. All families combine additively ({@link #mainOffSum} / {@link
@@ -71,7 +73,10 @@ public final class EnchantHands {
      */
     public static int effectSoft(
             ItemStack stack, Enchantment enchantment, int softCap, boolean vanillaSlot) {
-        if (stack == null || enchantment == null || stack.getType().isAir()) {
+        if (stack == null
+                || enchantment == null
+                || stack.getType().isAir()
+                || isUnappliedBook(stack)) {
             return 0;
         }
         int trueSoft = soft(EnchantLevels.level(stack, enchantment), softCap);
@@ -136,6 +141,13 @@ public final class EnchantHands {
             Player player, Enchantment enchantment, int softCap, int current) {
         long sum = (long) Math.max(0, current) + (long) consumed(player, enchantment, softCap);
         return (int) Math.min(Integer.MAX_VALUE, sum);
+    }
+
+    private static boolean isUnappliedBook(ItemStack stack) {
+        if (stack.getType() == Material.ENCHANTED_BOOK) {
+            return true;
+        }
+        return stack.hasItemMeta() && stack.getItemMeta() instanceof EnchantmentStorageMeta;
     }
 
     public static int soft(int level, int softCap) {

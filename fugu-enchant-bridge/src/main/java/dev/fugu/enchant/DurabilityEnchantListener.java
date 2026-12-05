@@ -5,6 +5,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerItemDamageEvent;
+import org.bukkit.event.player.PlayerItemMendEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -39,5 +40,26 @@ public final class DurabilityEnchantListener implements Listener {
         // Real durability only — undo vanilla Unbreaking chance reduction.
         int wear = Math.max(1, event.getOriginalDamage());
         event.setDamage(wear);
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onItemMend(PlayerItemMendEvent event) {
+        if (!config.enabled()) {
+            return;
+        }
+        ItemStack item = event.getItem();
+        int raw = EnchantLevels.level(item, Enchantment.MENDING);
+        if (raw <= 0) {
+            return;
+        }
+        int soft = EnchantHands.soft(raw, config.softCap(Enchantment.MENDING));
+        int perXp = config.mendingRepairPerXp(soft);
+        if (shouldCancelVanillaMend(perXp)) {
+            event.setCancelled(true);
+        }
+    }
+
+    static boolean shouldCancelVanillaMend(int perXp) {
+        return perXp > 2;
     }
 }

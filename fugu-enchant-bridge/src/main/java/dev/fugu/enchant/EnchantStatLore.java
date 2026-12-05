@@ -10,6 +10,7 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.EnchantmentStorageMeta;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -177,7 +178,8 @@ public final class EnchantStatLore {
                     "flame",
                     "channeling",
                     "loyalty",
-                    "riptide" -> Cat.ATTACK;
+                    "riptide",
+                    "lunge" -> Cat.ATTACK;
             case "multishot",
                     "piercing",
                     "quick_charge",
@@ -425,7 +427,15 @@ public final class EnchantStatLore {
             }
             case "depth_strider" -> {
                 int soft = softDefault;
-                double eff = cfg.depthStriderEfficiency(soft);
+                double rawWaterBonus = soft <= 3 ? 0.0 : (soft - 3) * 0.05;
+                double waterBonus = cfg.depthStriderWaterSpeedBonus(soft);
+                if (waterBonus > 0.0) {
+                    yield new Summary(
+                            String.format(Locale.ROOT, "水中×1.00/+%.0f%%", waterBonus * 100.0),
+                            NamedTextColor.AQUA,
+                            raw > soft || rawWaterBonus > waterBonus + 1e-9);
+                }
+                double eff = Math.min(1.0, cfg.depthStriderEfficiency(soft));
                 yield new Summary(
                         String.format(Locale.ROOT, "水中移動×%.2f", eff),
                         NamedTextColor.AQUA,
@@ -452,16 +462,30 @@ public final class EnchantStatLore {
             }
             case "swift_sneak" -> {
                 int soft = softDefault;
-                double speed = cfg.swiftSneakSpeed(soft);
+                double sneakBase = Math.min(1.0, 0.15 * soft);
+                double rawScalar = soft <= 5 ? 0.0 : (soft - 5) * 0.05;
+                double bonusScalar = cfg.swiftSneakBonusScalar(soft);
+                if (bonusScalar > 0.0) {
+                    yield new Summary(
+                            String.format(
+                                    Locale.ROOT,
+                                    "スニーク×%.2f/+%.0f%%",
+                                    sneakBase,
+                                    bonusScalar * 100.0),
+                            NamedTextColor.YELLOW,
+                            raw > soft || rawScalar > bonusScalar + 1e-9);
+                }
                 yield new Summary(
-                        String.format(Locale.ROOT, "スニーク×%.2f", speed),
+                        String.format(Locale.ROOT, "スニーク×%.2f", sneakBase),
                         NamedTextColor.YELLOW,
                         raw > soft);
             }
             case "binding_curse" -> {
                 int soft = softDefault;
                 int required = cfg.bindingDeathsRequired(soft);
-                if (stack != null && plugin != null && required > 0) {
+                boolean isBook =
+                        stack != null && stack.getItemMeta() instanceof EnchantmentStorageMeta;
+                if (stack != null && plugin != null && required > 0 && !isBook) {
                     BindingDeaths.ensureInitialized(stack, soft, plugin);
                     int left = BindingDeaths.remaining(stack, soft, plugin);
                     yield new Summary(
@@ -504,7 +528,9 @@ public final class EnchantStatLore {
             case "infinity" -> {
                 int soft = softDefault;
                 int budget = cfg.infinityBudget(soft);
-                if (stack != null && plugin != null) {
+                boolean isBook =
+                        stack != null && stack.getItemMeta() instanceof EnchantmentStorageMeta;
+                if (stack != null && plugin != null && !isBook) {
                     yield InfinityDisplay.read(stack, soft, cfg.infinityUsesPerSoft(), plugin)
                             .map(
                                     state ->
@@ -579,6 +605,15 @@ public final class EnchantStatLore {
                         String.format(Locale.ROOT, "推進%.1f", strength),
                         NamedTextColor.AQUA,
                         raw > soft || rawStrength > strength + 1e-9);
+            }
+            case "lunge" -> {
+                int soft = softDefault;
+                double rawImpulse = soft * cfg.lungeImpulsePerLevel();
+                double impulse = cfg.lungeImpulse(soft);
+                yield new Summary(
+                        String.format(Locale.ROOT, "突進%.2f", impulse),
+                        NamedTextColor.AQUA,
+                        raw > soft || rawImpulse > impulse + 1e-9);
             }
             case "lure" -> {
                 int soft = softDefault;
@@ -713,22 +748,33 @@ public final class EnchantStatLore {
         return Math.min(cfg.softCapKey(key), Math.max(0, raw));
     }
     static Map<Enchantment, Integer> enchantsOf(ItemStack stack) {
-        Map<Enchantment, Integer> out = new LinkedHashMap<>();
         if (stack == null || !stack.hasItemMeta()) {
-            return out;
+            return new LinkedHashMap<>();
         }
-        ItemMeta meta = stack.getItemMeta();
+        return enchantsOf(stack.getItemMeta());
+    }
+
+    static Map<Enchantment, Integer> enchantsOf(ItemMeta meta) {
+        Map<Enchantment, Integer> out = new LinkedHashMap<>();
         if (meta == null) {
             return out;
         }
         out.putAll(meta.getEnchants());
-        for (Map.Entry<Enchantment, Integer> e : List.copyOf(out.entrySet())) {
-            int trueLevel = EnchantTrueLevels.level(stack, e.getKey());
-            if (trueLevel > 0) {
-                out.put(e.getKey(), trueLevel);
+        if (meta instanceof EnchantmentStorageMeta storage) {
+            for (Map.Entry<Enchantment, Integer> e : storage.getStoredEnchants().entrySet()) {
+                out.merge(e.getKey(), e.getValue(), Math::max);
             }
         }
+        for (Map.Entry<Enchantment, Integer> e : List.copyOf(out.entrySet())) {
+            int trueLevel = EnchantTrueLevels.level(meta, e.getKey());
+            out.put(e.getKey(), resolveEffectiveLevel(e.getValue(), trueLevel));
+        }
         return out;
+    }
+
+    static int resolveEffectiveLevel(int existingLevel, int truePdcLevel) {
+        int safeExisting = Math.max(0, existingLevel);
+        return truePdcLevel > 0 ? Math.max(safeExisting, truePdcLevel) : safeExisting;
     }
 
     static boolean isOurHeader(Component line) {

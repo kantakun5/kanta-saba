@@ -1,5 +1,6 @@
 package dev.fugu.enchant;
 
+import org.bukkit.enchantments.Enchantment;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -7,6 +8,7 @@ import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerItemConsumeEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.inventory.ItemStack;
 
 /**
  * Food/potion enchants stay on the player until death. {@link ConsumedEnchantStore} keeps them in
@@ -24,7 +26,17 @@ public final class ConsumedEnchantListener implements Listener {
         if (!config.enabled()) {
             return;
         }
+        ItemStack replacement = event.getReplacement();
+        boolean replacementHasInfinity =
+                replacement != null && EnchantLevels.level(replacement, Enchantment.INFINITY) > 0;
+        if (!shouldAbsorbConsumed(replacementHasInfinity)) {
+            return;
+        }
         ConsumedEnchantStore.addAll(event.getPlayer(), event.getItem());
+    }
+
+    static boolean shouldAbsorbConsumed(boolean replacementHasInfinity) {
+        return !replacementHasInfinity;
     }
 
     @EventHandler(priority = EventPriority.MONITOR)

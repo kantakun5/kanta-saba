@@ -37,23 +37,19 @@ public final class LootingEnchantListener implements Listener {
             return;
         }
 
-        int combined =
-                EnchantHands.mainOffProduct(
-                        killer, Enchantment.LOOTING, config.softCap(Enchantment.LOOTING));
+        int softCap = config.softCap(Enchantment.LOOTING);
+        int combined = EnchantHands.mainOffProduct(killer, Enchantment.LOOTING, softCap);
         if (combined <= 0) {
             return;
         }
 
         ItemStack main = killer.getInventory().getItemInMainHand();
-        int mainLoot =
-                EnchantHands.soft(
-                        EnchantLevels.level(main, Enchantment.LOOTING),
-                        config.softCap(Enchantment.LOOTING));
-        int bridgePower = combined;
-        if (mainLoot > 0 && vanillaLootingWeapon(main)) {
-            // Vanilla already rolled main-hand Looting into these drops.
-            bridgePower = Math.max(0, combined - mainLoot);
-        }
+        int vanillaMain =
+                (main == null || main.getType().isAir())
+                        ? 0
+                        : EnchantHands.soft(
+                                main.getEnchantmentLevel(Enchantment.LOOTING), softCap);
+        int bridgePower = bridgeLootingPower(combined, vanillaMain, vanillaLootingWeapon(main));
         if (bridgePower <= 0) {
             return;
         }
@@ -61,20 +57,86 @@ public final class LootingEnchantListener implements Listener {
         int rolls = config.lootingRolls(bridgePower);
         event.setDroppedExp(event.getDroppedExp() + rolls);
 
-        List<ItemStack> overflow = new ArrayList<>();
+        List<ItemStack> drops = event.getDrops();
+        if (drops.isEmpty()) {
+            return;
+        }
         DoubleSupplier rng = () -> ThreadLocalRandom.current().nextDouble();
-        for (ItemStack drop : event.getDrops()) {
+        List<ItemStack> preserved = new ArrayList<>();
+        List<DropGroup> groups = new ArrayList<>();
+        for (ItemStack drop : drops) {
             if (!lootingMultipliable(drop)) {
+                if (drop != null && !drop.getType().isAir()) {
+                    preserved.add(drop);
+                }
                 continue;
             }
-            int extras = rollExtras(rolls, rng);
-            if (extras > 0) {
-                applyExtrasBeyondStack(drop, extras, overflow);
+            if (drop.getAmount() <= 0) {
+                continue;
+            }
+            DropGroup existing = null;
+            for (DropGroup group : groups) {
+                if (group.template.isSimilar(drop)) {
+                    existing = group;
+                    break;
+                }
+            }
+            if (existing == null) {
+                ItemStack template = drop.clone();
+                template.setAmount(1);
+                groups.add(new DropGroup(template, drop.getAmount()));
+            } else {
+                existing.amount += drop.getAmount();
             }
         }
-        if (!overflow.isEmpty()) {
-            event.getDrops().addAll(overflow);
+        if (groups.isEmpty()) {
+            return;
         }
+        drops.clear();
+        drops.addAll(preserved);
+        for (DropGroup group : groups) {
+            int extras = rollExtras(rolls, rng);
+            long total = group.amount + (long) extras;
+            for (int chunk : packStackAmounts(total, group.template.getMaxStackSize())) {
+                ItemStack stack = group.template.clone();
+                stack.setAmount(chunk);
+                drops.add(stack);
+            }
+        }
+    }
+
+    private static final class DropGroup {
+        final ItemStack template;
+        long amount;
+
+        DropGroup(ItemStack template, long amount) {
+            this.template = template;
+            this.amount = amount;
+        }
+    }
+
+    static int bridgeLootingPower(
+            int combinedSoft, int vanillaMainSoft, boolean vanillaLootingWeapon) {
+        int combined = Math.max(0, combinedSoft);
+        if (!vanillaLootingWeapon || vanillaMainSoft <= 0) {
+            return combined;
+        }
+        return Math.max(0, combined - vanillaMainSoft);
+    }
+
+    static List<Integer> packStackAmounts(long total, int maxStackSize) {
+        if (total <= 0L) {
+            return List.of();
+        }
+        int max = Math.max(1, maxStackSize);
+        List<Integer> chunks = new ArrayList<>();
+        long remaining = total;
+        while (remaining > 0L) {
+            int chunk = (int) Math.min(max, remaining);
+            chunks.add(chunk);
+            remaining -= chunk;
+        }
+        return chunks;
     }
 
     /** Stackable, non-enchanted mob drops only — never clone unique gear. */

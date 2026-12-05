@@ -57,13 +57,13 @@ final class GrindstoneEnchantListener implements Listener {
             result.setItemMeta(meta);
         }
         if (plugin != null) {
-            if (EnchantLevels.level(result, Enchantment.UNBREAKING) <= 0) {
+            if (EnchantLevels.storedOrAppliedLevel(result, Enchantment.UNBREAKING) <= 0) {
                 changed |= UnbreakingDurability.resetToBase(result, plugin);
             }
-            if (EnchantLevels.level(result, Enchantment.INFINITY) <= 0) {
+            if (EnchantLevels.storedOrAppliedLevel(result, Enchantment.INFINITY) <= 0) {
                 changed |= removeIntPdc(result, InfinityUses.key(plugin));
             }
-            if (EnchantLevels.level(result, Enchantment.BINDING_CURSE) <= 0) {
+            if (EnchantLevels.storedOrAppliedLevel(result, Enchantment.BINDING_CURSE) <= 0) {
                 changed |= removeIntPdc(result, BindingDeaths.key(plugin));
             }
         }

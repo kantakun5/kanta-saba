@@ -1,7 +1,9 @@
 package dev.fugu.gacha;
 
+import io.papermc.paper.persistence.PersistentDataContainerView;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.concurrent.ThreadLocalRandom;
 import net.kyori.adventure.text.Component;
@@ -11,9 +13,10 @@ import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Registry;
 import org.bukkit.enchantments.Enchantment;
-import io.papermc.paper.persistence.PersistentDataContainerView;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.EnchantmentStorageMeta;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 
 /**
@@ -30,6 +33,7 @@ public final class GachaPrizePool {
     public static final NamespacedKey GACHA_PRIZE_KEY =
             NamespacedKey.fromString("fugu:gacha_prize");
     public static final int VANILLA_ENCHANT_STORE_CAP = 255;
+    private static final String TRUE_PREFIX = "enchant_true_";
 
     private final List<Material> items;
     private final List<Enchantment> enchants;
@@ -113,16 +117,9 @@ public final class GachaPrizePool {
             // Paper/vanilla clamp stored enchant levels to 255 — keep glow via capped store,
             // put the real gacha level in PDC for Bridge + display.
             int storeLevel = Math.min(VANILLA_ENCHANT_STORE_CAP, safeLevel);
-            meta.addEnchant(enchant, storeLevel, true);
-            if (TRUE_LEVEL_KEY != null && TRUE_ENCHANT_KEY != null) {
-                meta.getPersistentDataContainer()
-                        .set(TRUE_LEVEL_KEY, PersistentDataType.INTEGER, safeLevel);
-                meta.getPersistentDataContainer()
-                        .set(
-                                TRUE_ENCHANT_KEY,
-                                PersistentDataType.STRING,
-                                enchant.getKey().toString());
-            }
+            applyEnchantToMeta(meta, enchant, storeLevel);
+            writeTrueLevelPdc(
+                    meta.getPersistentDataContainer(), enchant.getKey().toString(), safeLevel);
             if (GACHA_PRIZE_KEY != null) {
                 meta.getPersistentDataContainer()
                         .set(GACHA_PRIZE_KEY, PersistentDataType.BYTE, (byte) 1);
@@ -185,6 +182,61 @@ public final class GachaPrizePool {
             return material.isItem();
         } catch (ExceptionInInitializerError | NoClassDefFoundError | IllegalStateException ex) {
             return true;
+        }
+    }
+
+    static void applyEnchantToMeta(ItemMeta meta, Enchantment enchant, int storeLevel) {
+        if (meta == null) {
+            return;
+        }
+        if (meta instanceof EnchantmentStorageMeta storage) {
+            storage.addStoredEnchant(enchant, storeLevel, true);
+        } else {
+            meta.addEnchant(enchant, storeLevel, true);
+        }
+    }
+
+    static String perEnchantKeyName(String rawKey) {
+        if (rawKey == null || rawKey.isBlank()) {
+            return null;
+        }
+        int colon = rawKey.indexOf(':');
+        String bare = colon >= 0 ? rawKey.substring(colon + 1) : rawKey;
+        String name = bare.trim().toLowerCase(Locale.ROOT);
+        if (name.isEmpty()) {
+            return null;
+        }
+        StringBuilder safe = new StringBuilder(TRUE_PREFIX);
+        for (int i = 0; i < name.length(); i++) {
+            char c = name.charAt(i);
+            boolean allowed =
+                    (c >= 'a' && c <= 'z')
+                            || (c >= '0' && c <= '9')
+                            || c == '_'
+                            || c == '.'
+                            || c == '-';
+            safe.append(allowed ? c : '_');
+        }
+        return safe.toString();
+    }
+
+    static void writeTrueLevelPdc(PersistentDataContainer pdc, String enchantKey, int safeLevel) {
+        if (pdc == null
+                || enchantKey == null
+                || enchantKey.isBlank()
+                || safeLevel <= VANILLA_ENCHANT_STORE_CAP) {
+            return;
+        }
+        String perName = perEnchantKeyName(enchantKey);
+        if (perName != null) {
+            NamespacedKey perKey = NamespacedKey.fromString("fugu:" + perName);
+            if (perKey != null) {
+                pdc.set(perKey, PersistentDataType.INTEGER, safeLevel);
+            }
+        }
+        if (TRUE_LEVEL_KEY != null && TRUE_ENCHANT_KEY != null) {
+            pdc.set(TRUE_LEVEL_KEY, PersistentDataType.INTEGER, safeLevel);
+            pdc.set(TRUE_ENCHANT_KEY, PersistentDataType.STRING, enchantKey);
         }
     }
 

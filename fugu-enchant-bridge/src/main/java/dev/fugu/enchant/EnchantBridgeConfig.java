@@ -24,6 +24,7 @@ public final class EnchantBridgeConfig {
     private final int aquaTunnelMaxBreaks;
     private final int frostWalkerRadiusCap;
     private final double soulSpeedScalarCap;
+    private final double depthStriderWaterSpeedCap;
     private final double swiftSneakSpeedCap;
     private final int lootingRollsCap;
     private final int fortuneRollsCap;
@@ -57,6 +58,10 @@ public final class EnchantBridgeConfig {
     private final double windBurstUpCap;
     private final double windBurstForwardCap;
     private final double vanishingWipePercentAtMax;
+    private final double lungeImpulsePerLevel;
+    private final double lungeImpulseCap;
+    private final double lungeExhaustionPerLevel;
+    private final double lungeExhaustionCap;
     private final boolean statLore;
     private final boolean durabilityLore;
     private final EnchantSoftCaps softCaps;
@@ -90,7 +95,9 @@ public final class EnchantBridgeConfig {
         this.aquaTunnelMaxBreaks = Math.max(0, config.getInt("aqua-tunnel-max-breaks", 48));
         this.frostWalkerRadiusCap = Math.max(0, config.getInt("frost-walker-radius-cap", 24));
         this.soulSpeedScalarCap = Math.max(0.0, config.getDouble("soul-speed-scalar-cap", 5.0));
-        this.swiftSneakSpeedCap = Math.max(0.0, config.getDouble("swift-sneak-speed-cap", 0.0));
+        this.depthStriderWaterSpeedCap =
+                Math.max(0.0, config.getDouble("depth-strider-water-speed-cap", 5.0));
+        this.swiftSneakSpeedCap = Math.max(0.0, config.getDouble("swift-sneak-speed-cap", 5.0));
         this.lootingRollsCap = Math.max(0, config.getInt("looting-rolls-cap", 128));
         this.fortuneRollsCap = Math.max(0, config.getInt("fortune-rolls-cap", 128));
         this.silkChestProcChanceCap =
@@ -119,7 +126,7 @@ public final class EnchantBridgeConfig {
         this.quickChargeCrossbowBaseTicks =
                 Math.max(1, config.getInt("quick-charge-crossbow-base-ticks", 25));
         this.quickChargeTridentBaseTicks =
-                Math.max(1, config.getInt("quick-charge-trident-base-ticks", 20));
+                Math.max(1, config.getInt("quick-charge-trident-base-ticks", 10));
         this.loyaltyThrowSpeedAtMax =
                 Math.max(1.0, config.getDouble("loyalty-throw-speed-at-max", 12.0));
         this.loyaltyReturnSpeedAtMax =
@@ -140,6 +147,12 @@ public final class EnchantBridgeConfig {
                 Math.max(0.0, config.getDouble("wind-burst-forward-cap", 4.0));
         this.vanishingWipePercentAtMax =
                 Math.max(0.0, config.getDouble("vanishing-wipe-percent-at-max", 100.0));
+        this.lungeImpulsePerLevel =
+                Math.max(0.0, config.getDouble("lunge-impulse-per-level", 0.458));
+        this.lungeImpulseCap = Math.max(0.0, config.getDouble("lunge-impulse-cap", 5.0));
+        this.lungeExhaustionPerLevel =
+                Math.max(0.0, config.getDouble("lunge-exhaustion-per-level", 4.0));
+        this.lungeExhaustionCap = Math.max(0.0, config.getDouble("lunge-exhaustion-cap", 12.0));
         this.statLore = config.getBoolean("stat-lore", true);
         this.durabilityLore = config.getBoolean("durability-lore", true);
         this.softCaps = new EnchantSoftCaps(config);
@@ -296,6 +309,28 @@ public final class EnchantBridgeConfig {
             return Math.min(soulSpeedScalarCap, amount);
         }
         return amount;
+    }
+
+    public double depthStriderWaterSpeedCap() {
+        return depthStriderWaterSpeedCap;
+    }
+
+    /** In-water MOVEMENT_SPEED ADD_SCALAR bonus for Depth Strider Lv4+. */
+    public double depthStriderWaterSpeedBonus(int totalSoft) {
+        return totalSoft <= 3
+                ? 0.0
+                : clamp((totalSoft - 3) * 0.05, depthStriderWaterSpeedCap);
+    }
+
+    public double swiftSneakSpeedCap() {
+        return swiftSneakSpeedCap;
+    }
+
+    /** Sneaking MOVEMENT_SPEED ADD_SCALAR bonus for Swift Sneak Lv6+. */
+    public double swiftSneakBonusScalar(int totalSoft) {
+        return totalSoft <= 5
+                ? 0.0
+                : clamp((totalSoft - 5) * 0.05, swiftSneakSpeedCap);
     }
 
     /** 0 = no sneaking-speed ceiling. Formula: 0.15×soft */
@@ -674,6 +709,43 @@ public final class EnchantBridgeConfig {
 
     public double vanishingWipePercentAtMax() {
         return vanishingWipePercentAtMax;
+    }
+
+    public double lungeImpulsePerLevel() {
+        return lungeImpulsePerLevel;
+    }
+
+    public double lungeImpulseCap() {
+        return lungeImpulseCap;
+    }
+
+    public double lungeImpulse(int soft) {
+        if (soft <= 0) {
+            return 0.0;
+        }
+        return clamp(lungeImpulsePerLevel * soft, lungeImpulseCap);
+    }
+
+    public double lungeExhaustionPerLevel() {
+        return lungeExhaustionPerLevel;
+    }
+
+    public double lungeExhaustionCap() {
+        return lungeExhaustionCap;
+    }
+
+    public double lungeExhaustion(int soft) {
+        if (soft <= 0) {
+            return 0.0;
+        }
+        return clamp(lungeExhaustionPerLevel * soft, lungeExhaustionCap);
+    }
+
+    private static double clamp(double val, double cap) {
+        if (val <= 0.0) {
+            return 0.0;
+        }
+        return cap > 0.0 ? Math.min(cap, val) : val;
     }
 
     public boolean statLore() {

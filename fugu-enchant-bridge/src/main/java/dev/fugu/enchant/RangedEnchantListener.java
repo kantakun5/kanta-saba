@@ -6,9 +6,11 @@ import java.util.UUID;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.AbstractArrow;
 import org.bukkit.entity.Arrow;
+import org.bukkit.entity.EntityType;
 import org.bukkit.entity.FishHook;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.LivingEntity;
@@ -17,10 +19,14 @@ import org.bukkit.entity.Projectile;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityCombustByEntityEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityShootBowEvent;
 import org.bukkit.event.player.PlayerFishEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.util.Vector;
 
@@ -31,12 +37,23 @@ import org.bukkit.util.Vector;
 public final class RangedEnchantListener implements Listener {
     private final EnchantBridgeConfig config;
     private final JavaPlugin plugin;
+    private final NamespacedKey keyFlameFireTicks;
     /** One fan spawn per player per world tick (vanilla Multishot fires multiple shoot events). */
     private final Map<UUID, Long> multishotFanTick = new HashMap<>();
+    /** Real elapsed draw ticks per player to avoid compounding setActiveItemRemainingTime feedback. */
+    private final Map<UUID, ActiveChargeState> activeCharges = new HashMap<>();
 
     public RangedEnchantListener(EnchantBridgeConfig config, JavaPlugin plugin) {
         this.config = config;
         this.plugin = plugin;
+        this.keyFlameFireTicks = new NamespacedKey(plugin, "flame_fire_ticks");
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        UUID id = event.getPlayer().getUniqueId();
+        multishotFanTick.remove(id);
+        activeCharges.remove(id);
     }
 
     public void start() {
@@ -48,26 +65,119 @@ public final class RangedEnchantListener implements Listener {
             return;
         }
         for (Player player : plugin.getServer().getOnlinePlayers()) {
-            ItemStack using = player.getItemInUse();
-            if (using == null) {
+            UUID id = player.getUniqueId();
+            if (!player.hasActiveItem()) {
+                activeCharges.remove(id);
+                continue;
+            }
+            ItemStack using = player.getActiveItem();
+            if (using == null || using.getType().isAir()) {
+                activeCharges.remove(id);
                 continue;
             }
             Material type = using.getType();
             if (type != Material.CROSSBOW && type != Material.BOW && type != Material.TRIDENT) {
+                activeCharges.remove(id);
                 continue;
             }
             int softCap = config.softCap(Enchantment.QUICK_CHARGE);
             int soft =
                     EnchantHands.mainOffProduct(player, Enchantment.QUICK_CHARGE, softCap);
             if (soft <= 0) {
+                activeCharges.remove(id);
+                continue;
+            }
+            EquipmentSlot hand = player.getActiveItemHand();
+            int remaining = player.getActiveItemRemainingTime();
+            int used = player.getActiveItemUsedTime();
+            int maxDuration = remaining + used;
+            if (maxDuration <= 0) {
+                activeCharges.remove(id);
                 continue;
             }
             int chargeTicks = config.quickChargeTicks(soft, softCap, type);
-            int remaining = player.getItemUseRemainingTime();
-            if (remaining > chargeTicks) {
-                trySetUseRemaining(player, chargeTicks);
+            int readyTicks = vanillaReadyTicks(type);
+            ActiveChargeState state =
+                    advanceChargeState(activeCharges.get(id), hand, type, maxDuration, remaining);
+            activeCharges.put(id, state);
+            int nextRemaining =
+                    computeQuickChargeRemaining(
+                            maxDuration, state.realElapsedTicks, readyTicks, chargeTicks);
+            if (nextRemaining < remaining && nextRemaining >= 1 && nextRemaining <= maxDuration) {
+                player.setActiveItemRemainingTime(nextRemaining);
+                state.lastSetRemaining = nextRemaining;
+            } else {
+                state.lastSetRemaining = remaining;
             }
         }
+    }
+
+    static final class ActiveChargeState {
+        final EquipmentSlot hand;
+        final Material type;
+        final int maxDuration;
+        int realElapsedTicks;
+        int lastSetRemaining;
+
+        ActiveChargeState(
+                EquipmentSlot hand,
+                Material type,
+                int maxDuration,
+                int realElapsedTicks,
+                int lastSetRemaining) {
+            this.hand = hand;
+            this.type = type;
+            this.maxDuration = maxDuration;
+            this.realElapsedTicks = realElapsedTicks;
+            this.lastSetRemaining = lastSetRemaining;
+        }
+    }
+
+    static ActiveChargeState advanceChargeState(
+            ActiveChargeState prev,
+            EquipmentSlot hand,
+            Material type,
+            int maxDuration,
+            int remaining) {
+        if (prev == null
+                || prev.hand != hand
+                || prev.type != type
+                || prev.maxDuration != maxDuration
+                || remaining > prev.lastSetRemaining) {
+            int initialElapsed = Math.max(1, Math.min(1, maxDuration - remaining));
+            return new ActiveChargeState(hand, type, maxDuration, initialElapsed, remaining);
+        }
+        prev.realElapsedTicks++;
+        return prev;
+    }
+
+    static int vanillaReadyTicks(Material type) {
+        return switch (type) {
+            case BOW -> 20;
+            case CROSSBOW -> 25;
+            case TRIDENT -> 10;
+            default -> 20;
+        };
+    }
+
+    static int computeQuickChargeRemaining(
+            int maxDuration,
+            int realElapsedTicks,
+            int vanillaReadyTicks,
+            int targetChargeTicks) {
+        if (maxDuration <= 0 || targetChargeTicks >= vanillaReadyTicks || realElapsedTicks <= 0) {
+            return maxDuration;
+        }
+        int desiredUsed =
+                (int)
+                        Math.min(
+                                (long) vanillaReadyTicks,
+                                (long)
+                                        Math.ceil(
+                                                (double) realElapsedTicks
+                                                        * vanillaReadyTicks
+                                                        / Math.max(1, targetChargeTicks)));
+        return Math.max(1, maxDuration - desiredUsed);
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -113,8 +223,12 @@ public final class RangedEnchantListener implements Listener {
 
         // Flame: same as Fire Aspect — 80 × soft ticks (fire-ticks-cap shared).
         if (flameCombined > 0) {
-            int ticks = config.clampFireTicks(80 * flameCombined);
+            int ticks = config.clampFireTicks((int) Math.min(Integer.MAX_VALUE, 80L * flameCombined));
             arrow.setFireTicks(Math.max(arrow.getFireTicks(), ticks));
+            if (ticks > 0) {
+                arrow.getPersistentDataContainer()
+                        .set(keyFlameFireTicks, PersistentDataType.INTEGER, ticks);
+            }
         }
 
         // Piercing: scales to piercing-meters-at-max (16) at soft-cap — bows and crossbows.
@@ -183,7 +297,31 @@ public final class RangedEnchantListener implements Listener {
         victim.setVelocity(victim.getVelocity().add(dir.multiply(strength).setY(0.1)));
     }
 
-    private static void spawnFanArrows(Player player, AbstractArrow primary, int extras) {
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onFlameCombust(EntityCombustByEntityEvent event) {
+        if (!config.enabled()) {
+            return;
+        }
+        if (!(event.getCombuster() instanceof AbstractArrow arrow)) {
+            return;
+        }
+        if (!(event.getEntity() instanceof LivingEntity victim)
+                || victim.getType() == EntityType.ENDERMAN) {
+            return;
+        }
+        Integer flameTicks =
+                arrow.getPersistentDataContainer()
+                        .get(keyFlameFireTicks, PersistentDataType.INTEGER);
+        if (flameTicks == null || flameTicks <= 0) {
+            return;
+        }
+        float seconds = flameTicks / 20.0f;
+        if (seconds > event.getDuration()) {
+            event.setDuration(seconds);
+        }
+    }
+
+    private void spawnFanArrows(Player player, AbstractArrow primary, int extras) {
         if (extras <= 0) {
             return;
         }
@@ -223,7 +361,7 @@ public final class RangedEnchantListener implements Listener {
         }
     }
 
-    private static void spawnClone(Player player, AbstractArrow primary, Vector velocity) {
+    private void spawnClone(Player player, AbstractArrow primary, Vector velocity) {
         Projectile spawned =
                 player.launchProjectile(Arrow.class, velocity);
         if (!(spawned instanceof AbstractArrow clone)) {
@@ -238,6 +376,13 @@ public final class RangedEnchantListener implements Listener {
         clone.setShooter(player);
         clone.setPickupStatus(AbstractArrow.PickupStatus.CREATIVE_ONLY);
         clone.setShotFromCrossbow(primary.isShotFromCrossbow());
+        Integer flameTicks =
+                primary.getPersistentDataContainer()
+                        .get(keyFlameFireTicks, PersistentDataType.INTEGER);
+        if (flameTicks != null && flameTicks > 0) {
+            clone.getPersistentDataContainer()
+                    .set(keyFlameFireTicks, PersistentDataType.INTEGER, flameTicks);
+        }
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -292,22 +437,6 @@ public final class RangedEnchantListener implements Listener {
                                 }
                             });
             default -> {}
-        }
-    }
-
-    private static void trySetUseRemaining(Player player, int ticks) {
-        try {
-            player.getClass().getMethod("setActiveItemRemaining", int.class).invoke(player, ticks);
-            return;
-        } catch (Throwable ignored) {
-            // fall through
-        }
-        try {
-            player.getClass()
-                    .getMethod("setItemUseRemainingTime", int.class)
-                    .invoke(player, ticks);
-        } catch (Throwable ignored) {
-            // Paper version without setter — QC bridge is best-effort.
         }
     }
 }

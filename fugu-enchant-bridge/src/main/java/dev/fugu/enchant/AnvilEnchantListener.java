@@ -1,6 +1,9 @@
 package dev.fugu.enchant;
 
 import java.util.Map;
+import java.util.Objects;
+import net.kyori.adventure.text.Component;
+import org.bukkit.GameMode;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -57,8 +60,21 @@ final class AnvilEnchantListener implements Listener {
                 EnchantTrueLevels.hasOverVanillaOrTruePdc(first)
                         || EnchantTrueLevels.hasOverVanillaOrTruePdc(second);
         if (!hasHighEnchant) {
-            if (AnvilEnchantMath.shouldEnforceVanillaCap(
-                    false, view.getRepairCost(), view.getPlayer().getGameMode())) {
+            ItemStack vanillaResult = event.getResult();
+            boolean hasSecond = second != null && !second.getType().isAir();
+            boolean resultPresent = vanillaResult != null && !vanillaResult.getType().isAir();
+            boolean renamed = hasDisplayNameChanged(first, vanillaResult);
+            VanillaCapAction action =
+                    evaluateVanillaCap(
+                            false,
+                            view.getRepairCost(),
+                            view.getPlayer().getGameMode(),
+                            hasSecond,
+                            resultPresent,
+                            renamed);
+            if (action == VanillaCapAction.CAP_RENAME_TO_39) {
+                view.setRepairCost(AnvilEnchantMath.MAX_REPAIR_COST);
+            } else if (action == VanillaCapAction.REJECT_TOO_EXPENSIVE) {
                 event.setResult(null);
             }
             return;
@@ -115,18 +131,23 @@ final class AnvilEnchantListener implements Listener {
         result.setItemMeta(resultMeta);
 
         if (plugin != null && config != null) {
-            int unbreakingSoft =
-                    EnchantHands.soft(
-                            EnchantLevels.level(result, Enchantment.UNBREAKING),
-                            config.softCap(Enchantment.UNBREAKING));
-            if (unbreakingSoft > 0) {
-                UnbreakingDurability.apply(result, unbreakingSoft, plugin);
+            if (isStorageBook(result)) {
+                BindingDeaths.clearRemaining(result, plugin);
+                removeInfinityUsed(result);
             } else {
-                UnbreakingDurability.resetToBase(result, plugin);
-            }
+                int unbreakingSoft =
+                        EnchantHands.soft(
+                                EnchantLevels.level(result, Enchantment.UNBREAKING),
+                                config.softCap(Enchantment.UNBREAKING));
+                if (unbreakingSoft > 0) {
+                    UnbreakingDurability.apply(result, unbreakingSoft, plugin);
+                } else {
+                    UnbreakingDurability.resetToBase(result, plugin);
+                }
 
-            preserveBindingDeaths(first, second, result);
-            preserveInfinityUses(first, second, result);
+                preserveBindingDeaths(first, second, result);
+                preserveInfinityUses(first, second, result);
+            }
         }
 
         int cost = view.getRepairCost();
@@ -187,8 +208,65 @@ final class AnvilEnchantListener implements Listener {
         }
     }
 
+    enum VanillaCapAction {
+        ALLOW,
+        CAP_RENAME_TO_39,
+        REJECT_TOO_EXPENSIVE
+    }
+
+    /**
+     * Evaluates vanilla anvil cap behavior when neither input has Bridge high enchants: pure
+     * rename-only operations keep vanilla's 39Lv cap instead of rejecting as Too Expensive.
+     */
+    static VanillaCapAction evaluateVanillaCap(
+            boolean hasHighEnchant,
+            int repairCost,
+            GameMode gameMode,
+            boolean hasSecondItem,
+            boolean resultPresent,
+            boolean displayNameChanged) {
+        if (hasHighEnchant
+                || repairCost < AnvilEnchantMath.VANILLA_TOO_EXPENSIVE
+                || gameMode == GameMode.CREATIVE) {
+            return VanillaCapAction.ALLOW;
+        }
+        if (!hasSecondItem && resultPresent && displayNameChanged) {
+            return VanillaCapAction.CAP_RENAME_TO_39;
+        }
+        return VanillaCapAction.REJECT_TOO_EXPENSIVE;
+    }
+
+    private static boolean hasDisplayNameChanged(ItemStack first, ItemStack result) {
+        if (first == null || result == null || first.getType().isAir() || result.getType().isAir()) {
+            return false;
+        }
+        ItemMeta firstMeta = first.hasItemMeta() ? first.getItemMeta() : null;
+        ItemMeta resultMeta = result.hasItemMeta() ? result.getItemMeta() : null;
+        return hasDisplayNameChanged(firstMeta, resultMeta);
+    }
+
+    static boolean hasDisplayNameChanged(ItemMeta firstMeta, ItemMeta resultMeta) {
+        Component firstName =
+                firstMeta != null && firstMeta.hasDisplayName() ? firstMeta.displayName() : null;
+        Component resultName =
+                resultMeta != null && resultMeta.hasDisplayName() ? resultMeta.displayName() : null;
+        return !Objects.equals(firstName, resultName);
+    }
+
+    static boolean isStorageBook(ItemStack stack) {
+        return stack != null && stack.hasItemMeta() && isStorageBookMeta(stack.getItemMeta());
+    }
+
+    static boolean isStorageBookMeta(ItemMeta meta) {
+        return meta instanceof EnchantmentStorageMeta;
+    }
+
     private void preserveBindingDeaths(ItemStack first, ItemStack second, ItemStack result) {
-        int resultRaw = EnchantLevels.level(result, Enchantment.BINDING_CURSE);
+        if (isStorageBook(result)) {
+            BindingDeaths.clearRemaining(result, plugin);
+            return;
+        }
+        int resultRaw = EnchantLevels.storedOrAppliedLevel(result, Enchantment.BINDING_CURSE);
         if (resultRaw <= 0) {
             BindingDeaths.clearRemaining(result, plugin);
             return;
@@ -207,7 +285,7 @@ final class AnvilEnchantListener implements Listener {
         if (stack == null || stack.getType().isAir()) {
             return 0;
         }
-        int raw = EnchantLevels.level(stack, Enchantment.BINDING_CURSE);
+        int raw = EnchantLevels.storedOrAppliedLevel(stack, Enchantment.BINDING_CURSE);
         if (raw <= 0) {
             return 0;
         }
@@ -230,7 +308,11 @@ final class AnvilEnchantListener implements Listener {
     }
 
     private void preserveInfinityUses(ItemStack first, ItemStack second, ItemStack result) {
-        int resultInf = EnchantLevels.level(result, Enchantment.INFINITY);
+        if (isStorageBook(result)) {
+            removeInfinityUsed(result);
+            return;
+        }
+        int resultInf = EnchantLevels.storedOrAppliedLevel(result, Enchantment.INFINITY);
         if (resultInf <= 0) {
             removeInfinityUsed(result);
             return;

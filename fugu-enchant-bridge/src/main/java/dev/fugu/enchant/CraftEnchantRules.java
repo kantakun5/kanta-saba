@@ -107,6 +107,7 @@ final class CraftEnchantRules {
     private static final Set<String> SINGLE_STACK_SUFFIXES =
             Set.of(
                     "_SWORD",
+                    "_SPEAR",
                     "_PICKAXE",
                     "_AXE",
                     "_SHOVEL",
@@ -166,6 +167,25 @@ final class CraftEnchantRules {
         return name.endsWith("_COPPER_BLOCK")
                 || name.endsWith("_RAW_BLOCK")
                 || (name.startsWith("RAW_") && name.endsWith("_BLOCK"));
+    }
+
+    /** Offline-safe max stack size lookup by material name (returns 1 for single-stack gear/spears). */
+    static int maxStackSizeOf(String materialName) {
+        if (materialName == null || materialName.isBlank()) {
+            return 64;
+        }
+        String normalized = materialName.trim().toUpperCase(java.util.Locale.ROOT);
+        if (isSingleStackByName(normalized)) {
+            return 1;
+        }
+        Material material = Material.matchMaterial(normalized);
+        if (material != null) {
+            int max = safeMaxStackSize(material);
+            if (max > 0) {
+                return max;
+            }
+        }
+        return 64;
     }
 
     private static boolean isSingleStackByName(String name) {
