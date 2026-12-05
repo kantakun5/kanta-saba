@@ -1,6 +1,6 @@
-# NEXT-CONTEXT — いまの状態・やらないこと（2026-12-05）
+# NEXT-CONTEXT — いまの状態・やらないこと（2026-12-06）
 
-更新: 2026-12-05  
+更新: 2026-12-06  
 役割: **このファイルだけ 1 回読めば、いまの状態と「触らないこと」が全部わかる** 引き継ぎサマリー。詳細設計・履歴は各計画書と [STATUS.md](STATUS.md) へ。
 
 ---
@@ -15,7 +15,7 @@
 
 ---
 
-## 1. いまの到達点（2026-12-05 結論）
+## 1. いまの到達点（2026-12-06 結論）
 
 - **戦闘系（`B-131`〜`B-136`・`B-148`・`B-152` 全 PASS）**:
   - 全 6 職・48 スキル・48 進化・96 モーション JSON を実装済み。
@@ -25,6 +25,7 @@
   - `B-142` 旧 `fugu-server-shop` を `fugu-villager-bridge`（`/shop` 9 人ハブ）へ完全統合廃止。
   - `B-143` 周辺 13 モジュール堅牢化 → `B-144` `rollback-26.2.ps1`/epoch 安全化＆27 モジュール 1,215/1,215 PASS。
   - `B-145` ショップ 3D UI＆AI 自由交渉＆代表 3 商人刷新 → `B-146` 非ネオン化＆`旧GUI` 撤去 → `B-147` 案C（`/menu` 超忠実チェスト 20 スロット棚＋スリム 3D ランタン木造屋台ドック・`MINECRAFT-UI-DESIGN-SYSTEM.md` v2 正本更新）→ **`B-151` 残り 6 商人 3D v2 刷新（全 9 商人 v2 統一）＋ショップ下ヒント撤去＋商人 AI の Sarashina API（`sarashina3-nano`・`sarashina-api-key.txt`/`SARASHINA_API_KEY`）切替** まで完了（単体 262/262・Patrol PASS・`slot-2` 実クライアント 2 連続 8 枚＆Visual QA PASS）。
+  - **株式・為替市場 Phase 1（`B-154` CLOSED PASS）**: `fugu-market` を SQLite（`market.db`・WAL・`FULL`・起動 10 世代バックアップ・旧 `market.book` 無損失自動移行）＋OHLC ローソク足（`10m`/`1h`/`1d`）＋実為替マルチ日足（日銀 `USDJPY`・ECB 90 日 `EURJPY`/`EURUSD`）＆締切→次回公表自動約定（先読み抜穴封鎖）＋プレイヤー単位並列注文＆`COMMIT_UNKNOWN` 冪等再試行・指数バックオフ＋`4B` 上限改定＋ポートフォリオ/予約/履歴 GUI＆コマンドへ刷新（単体 93/93・Patrol R3 PASS・`slot-2` 実機移行＆`b154-market-hardening` 2 連続＋既存市場回帰 3 本全 PASS）。次は **Phase 2（`B-155`）**（全 8 社テーマ連動・セクター相関・日次配当・指値/逆指値・`/kabu news` NEWS 板＆個人通知トグル）→ **Phase 3（`B-156`）**（Companion 本格証券端末 UI・画面右上トースト・`/menu` NEWS 導線）。
 - **レイド系（`B-130 P0/P1` CLOSED）**:
   - `fugu-raid` ボイドワールド、日照センサー階層移動、3×4 の 12 モジュール生成・戦利品チェストまで検証済み（`raid.enabled: false` 保護）。次は **`B-130 P2`**（マルチコア生成・バッチ配置）。
 - **2048LV エンチャント基盤（Wave 1 `B-150`・Wave 2 `B-153` CLOSED PASS）**:
@@ -77,6 +78,7 @@
 
 ## 5. 次に進める候補
 
+- **市場 Phase 2（`B-155`）→ Phase 3（`B-156`）**: 全 8 社テーマ連動・セクター相関・日次配当・指値/逆指値・`/kabu news` NEWS 板＆通知トグル → Companion 証券端末 UI＆右上トースト
 - **`B-137`**: 戦闘拡張（各職 16 スキル＝全 96 スキル＆ボス/精英ドロップ拡張）
 - **`B-130 P2`**: モジュール式レイドのマルチコア生成・バッチ配置・抽出ルール
 - **`B-092`**: 本番配備（ユーザー実機確認＋その会話での明示 OK 取得後）
@@ -87,4 +89,4 @@
 
 - 入口・正本: [AGENTS.md](../AGENTS.md) / [STATUS.md](STATUS.md) / [UI デザイン正本](design/MINECRAFT-UI-DESIGN-SYSTEM.md)
 - 並列・検証・目視: [PARALLEL-SESSIONS.md](ops/PARALLEL-SESSIONS.md) / [LIVE-TEST.md](ops/LIVE-TEST.md) / [USER-REAL-CLIENT-TEST-CHECKLIST.md](ops/USER-REAL-CLIENT-TEST-CHECKLIST.md)
-- 主な計画書: [B-153](batches/B-153-ENCHANT-2048-WAVE2-EFFECTS-BOOK-LUNGE-GACHA.md) / [B-152](batches/B-152-COMBAT-MOTION-AND-STUDIO-V2.md) / [B-136](batches/B-136-RUNE-TREE-SYSTEM.md) / [B-151](batches/B-151-TRADER-PHASE2-6MODELS-SARASHINA-AI.md) / [B-150](batches/B-150-ENCHANT-2048-WAVE1-STOPBLEED.md) / [B-148](batches/B-148-INVENTORY-UI-MC-STYLE-AND-TOGGLE.md) / [B-147](batches/B-147-SHOP-UI-PLAN-C-MENU-FAITHFUL.md) / [B-146](batches/B-146-MINECRAFT-UI-DESIGN-SYSTEM-AND-SHOP-REFINE.md) / [B-145](batches/B-145-SHOP-UI-AI-HAGGLE-TRADER-V2.md) / [B-144](batches/B-144-ECONOMY-WAVE4-DEPLOY-AND-FINAL-VERIFY.md) / [B-130](batches/B-130-MODULAR-RAID.md) / [B-092](batches/B-092-PROD-DEPLOY.md) / [T-PARALLEL-COORD](batches/T-PARALLEL-COORD.md)
+- 主な計画書: [B-154](batches/B-154-MARKET-CORE-SQLITE-FX.md) / [B-153](batches/B-153-ENCHANT-2048-WAVE2-EFFECTS-BOOK-LUNGE-GACHA.md) / [B-152](batches/B-152-COMBAT-MOTION-AND-STUDIO-V2.md) / [B-136](batches/B-136-RUNE-TREE-SYSTEM.md) / [B-151](batches/B-151-TRADER-PHASE2-6MODELS-SARASHINA-AI.md) / [B-150](batches/B-150-ENCHANT-2048-WAVE1-STOPBLEED.md) / [B-148](batches/B-148-INVENTORY-UI-MC-STYLE-AND-TOGGLE.md) / [B-147](batches/B-147-SHOP-UI-PLAN-C-MENU-FAITHFUL.md) / [B-146](batches/B-146-MINECRAFT-UI-DESIGN-SYSTEM-AND-SHOP-REFINE.md) / [B-145](batches/B-145-SHOP-UI-AI-HAGGLE-TRADER-V2.md) / [B-144](batches/B-144-ECONOMY-WAVE4-DEPLOY-AND-FINAL-VERIFY.md) / [B-130](batches/B-130-MODULAR-RAID.md) / [B-092](batches/B-092-PROD-DEPLOY.md) / [T-PARALLEL-COORD](batches/T-PARALLEL-COORD.md)

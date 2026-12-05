@@ -1,6 +1,6 @@
 # Fugu 実装ステータス（正本）
 
-更新: 2026-12-05  
+更新: 2026-12-06  
 対象ランタイム: 本番 `C:\Users\12100f\Desktop\26.2 - コピー` / 検証 3 スロット `slot-1`（`C:\Users\12100f\Desktop\26.2`）・`slot-2`・`slot-3`（Paper `26.2-87`）
 
 このファイルが **「いま何が終わっていて、次は何か」** の唯一の正本。  
@@ -19,7 +19,7 @@
 | **D-022 フルマイルストーン** | `companion-required=true`・人 2 名承認・完全 maintenance FSM・verified cold backup | **未実装**（`companion-required=false` 維持：configuration-phase hello 未実装のため） |
 | **S4 Discord Hub** | 必須リンク＋双方向テキスト・タブ表示・catch-up・通知音（D-067/068） | **LIVE PASS（2026-08-03〜09）**（検証テスト中は link 一時 off） |
 | **S5 Jobs / AxMinions** | Jobs Reborn → Core SOURCE＋AxMinions（seller なし） | **CLOSED PASS（2026-08-08）** → [S5](progress/S5-JOBS-AXMINIONS.md) |
-| **S6 Market / 看板店** | 自作看板店＋Oracle 購読＋株/為替 `/market` | **CLOSED PASS（2026-08-09〜12-05）** → [S6](progress/S6-MARKET.md) |
+| **S6 Market / 看板店** | 自作看板店＋Oracle 購読＋株/為替 `/market`（Phase 1 `B-154` SQLite・実為替履歴＆締切約定・`EURUSD`・4B 数値改定） | **CLOSED PASS（2026-08-09〜12-06）** → [S6](progress/S6-MARKET.md) / [B-154](batches/B-154-MARKET-CORE-SQLITE-FX.md) |
 | **S7 Gacha / Casino** | 3 リールガチャ・宝箱/釣りチケ・BJ/coinflip/スロット・durable session | **LIVE PASS** → [S7/S8 手順](ops/S7-S8-FRIEND-SMOKE.md) |
 | **S8 RPG / ハント** | 生涯 XP・職業スキル `/js1`/`/js2`・追いつき補正・協力ハント（`fugu-rpg`） | **LIVE PASS**（旧 `ATK01–11` は `B-132`/`B-136` で `fugu-combat` へ統合） |
 | **S9 Media Gateway** | 外部 MediaGateway＋Companion 画像投稿/サムネ/プレビュー＋公開 URL フォールバック | **S9-0〜3 / B-095〜099 CLOSED** → [S9 手順](ops/S9-MEDIA-SMOKE.md) |
@@ -35,14 +35,15 @@
 
 ---
 
-## いまここ（2026-12-05）
+## いまここ（2026-12-06）
 
-戦闘（`B-131`〜`B-136`・`B-152` モーション＆Web 3D Studio V2）、経済・全 9 商人 3D＆Sarashina AI・ショップ＆インベントリ純正 UI（`B-140`〜`B-148`・`B-151`）、**2048LV エンチャント Wave 1〜2（`B-150`・`B-153`）**、並列開発基盤（`T-PARALLEL-COORD`）が検証環境で **CLOSED PASS**。本番 `26.2 - コピー` は完全に未変更（ユーザー実機手触り確認＆明示 OK 待ち）。
+戦闘（`B-131`〜`B-136`・`B-152` モーション＆Web 3D Studio V2）、経済・全 9 商人 3D＆Sarashina AI・ショップ＆インベントリ純正 UI（`B-140`〜`B-148`・`B-151`）、2048LV エンチャント Wave 1〜2（`B-150`・`B-153`）、**株式・為替市場 Phase 1（`B-154` SQLite・実為替履歴＆締切約定・`EURUSD`・並列耐性・4B 数値改定）**、並列開発基盤（`T-PARALLEL-COORD`）が検証環境で **CLOSED PASS**。本番 `26.2 - コピー` は完全に未変更（ユーザー実機手触り確認＆明示 OK 待ち）。
 
-### 最新完了ライン（2026-11-07〜2026-12-05）
+### 最新完了ライン（2026-11-07〜2026-12-06）
 
 | 日付 | ID | 内容サマリー | 主な検証結果 | 資料 |
 |---|---|---|---|---|
+| 12-06 | **B-154** | **株式・為替市場 Phase 1（SQLite 永続化・実為替履歴＆締切約定・`EURUSD`・並列耐性・4B 数値改定）**: `fugu-market` を SQLite（`market.db` / WAL / `synchronous=FULL` / 起動 `integrity_check` / 起動 10 世代 `VACUUM INTO` バックアップ / 旧 `market.book` 無損失自動移行）へ刷新し、`candles`（`10m`/`1h`/`1d`）・`trades`・`fx_observations`・`fx_pending` を導入。実為替マルチ日足（日銀 12 ヶ月 `USDJPY`・ECB 90 日 `EURJPY`/`EURUSD`・Frankfurter フォールバック）＋締切→次回公表自動約定（BOJ 15:00 / ECB 21:00 JST・土日スキップ・締切前取消返金・先読み封鎖、検証用 `/kabu admin fx` は即時互換維持）を実装。プレイヤー単位並列処理＋`SWEEP` 排他＋`COMMIT_UNKNOWN` 冪等再試行・指数バックオフ（10s→300s）、`4B` 上限改定（注文 25k / 銘柄 50k / 個人 150k / 全体 500k / 利益 5k / 発行 10k / 余剰 100k / 為替有効 10 日）、`/kabu portfolio`・`pending`・`cancel`・`history`＆GUI 下段ボタン追加 | 単体 93/93 PASS（11 スイート）、独立パトロール（`agy-claude`）R3 PASS（P0:0/P1:0）、`slot-2` 実機旧 `market.book` ライブ移行＋`b154-market-hardening` 2 連続 7/7＆回帰 3 本（`market` 8/8・`market-tuning` 6/6・`market-sales-signal` 4/4）全 PASS（`fuguVia=0`） | [計画](batches/B-154-MARKET-CORE-SQLITE-FX.md) / [検証](audits/2026-12-06-B-154-verification.md) |
 | 12-05 | **B-153** | **2048LV エンチャント基盤 Wave 2（Lv2048 実効果修復・エンチャント本・新エンチャ `LUNGE`・ガチャ PDC/釣り修復）**: `fugu-enchant-bridge`＋`fugu-gacha` 改修 — Quick Charge 正式 API＆実経過ティック追跡（`maxDuration=72000`・トライデント既定 10t）・Flame `EntityCombustByEntityEvent` 延長・Depth Strider/Swift Sneak 条件付き速度修飾子（上限 +500%）＆`stop()` 解放・Respiration >1024 確率減衰・剣 Looting/Mending/Fire Protection/Protection VOID・KILL 貫通・純粋液体＆粉雪バケツ Infinity（モブバケツ・空バケツ除外）・`VanillaFortuneBlocks` 補完・`ENCHANTED_BOOK`（`EnchantmentStorageMeta`）全面対応（未適用本オフハンド発動禁止）・Paper 26.2 第 43 エンチャ `LUNGE`（推進力 `<=5.0`・空腹 `<=12.0`）・`config-version: 3` 自動移行・`AnvilEnchantListener` 純バニラ 39Lv 改名維持・`fugu-gacha` 個別 PDC＆本対応＆釣り幸運 `main+off+consumed` 合算 | 単体 287/287 PASS（`enchant-bridge` 145 + `gacha` 142、`core-plugin` 82 PASS）、独立パトロール A/B R2 PASS（P0/P1 0）、`slot-2` 実機 v2→v3 自動移行＋`b153-enchant-wave2` 2 連続 5/5＆Wave 1 回帰 6/6 PASS（`fuguVia=0`、スクショ 4 枚） | [計画](batches/B-153-ENCHANT-2048-WAVE2-EFFECTS-BOOK-LUNGE-GACHA.md) / [パトロール](audits/2026-12-05-B-153-patrol.md) / [検証](audits/2026-12-05-B-153-verification.md) |
 | 12-05 | **B-152** | **戦闘モーション＆VFX エンジン V2・全 6 職 96 クリップ全面強化・Web 3D Studio V2**: Java/JS 完全一致でキレ用イージング 4 種（`easeInExpo`/`easeOutExpo`/`easeOutBack`/`easeInOutBack` 計 10 種）・武器追従 Swept Ribbon 実機移植・`TrailEvent` V2（`tiltDeg`/`rollDeg`/`style` `crescent`/`ribbon`/`ring`/`thrust`/`radiusScale`・`body` リボン）・新粒子 4 種（`pixel_shockwave`/`pixel_pillar`/`pixel_vortex`/`pixel_trail_dust` 計 10 種）＆新アンカー 2 種（`leftArm`/`feet`）を実装、全 6 職 96 モーション JSON を 7〜10 キーフレーム 4 拍子曲線＋新 VFX へ全面刷新（SHA-256 96/96 一致）、Web 3D Studio を追加/複製/削除・タイムライン直接ドラッグ移動＆伸縮・7 ボーン展開・3D クリック選択・スライダー・Undo/Redo・クリップ加工ツール・マイクラ＆リポジトリ二重同期へ大幅強化 | 単体 206/206（`BOT_HITS=0`）、Studio Playwright 全 PASS、独立パトロール A R2＆B 両 PASS（P0/P1 0）、実クライアント `combat-p5` 2 連続（`slot-3`, 8/8）＋`combat-p3` 回帰 PASS、独立 Visual QA（Opus 5.5＋Sonnet 5.5 計 11 枚）PASS | [計画](batches/B-152-COMBAT-MOTION-AND-STUDIO-V2.md) / [検証](audits/2026-12-05-B-152-verification.md) / [Visual QA](audits/2026-12-05-B-152-visual-qa.md) |
 | 12-05 | **B-151** | **残り 6 商人 3D キャラデザ刷新（Phase 2）＋ショップ下ヒント撤去＋商人 AI Sarashina 切替**: `weapons`/`armor`/`food`/`ores`/`magic`/`blocks` を 38〜41 キューブ・128×128 Box-UV 0 重複・BetterModel 4.10 `.bbmodel`＋`idle` アニメへ刷新し全 9 商人 v2 統一、左ドック下ヒント撤去（+12px を 3D ステージへ還元）、商人交渉 AI を Sarashina API（`https://api.sarashina.ai/v1` / `sarashina3-nano` / `sarashina-api-key.txt`＋`SARASHINA_API_KEY`・非思考モデル `reasoning_effort` 安全ガード・429 フォールバック）へ切替 | 単体 262/262（`BOT_HITS=0`）、6 体プレビュー QA PASS、Patrol PASS（P0:0/P1:0/P2:2）、実クライアント `slot-2` 2 連続（8 枚）＆Visual QA PASS（P0:0/P1:0/P2:1） | [計画](batches/B-151-TRADER-PHASE2-6MODELS-SARASHINA-AI.md) / [パトロール](audits/2026-12-05-B-151-patrol.md) / [検証](audits/2026-12-05-B-151-verification.md) |
