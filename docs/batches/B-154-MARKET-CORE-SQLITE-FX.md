@@ -1,6 +1,6 @@
 # B-154 — 株式・為替市場 Phase 1（SQLite 永続化・実為替履歴＆締切約定・並列耐性・4B 数値改定）
 
-- **状態**: 実装中（2026-12-05 起票）
+- **状態**: **CLOSED（2026-12-06 PASS）** — 検証報告: [docs/audits/2026-12-06-B-154-verification.md](../audits/2026-12-06-B-154-verification.md)
 - **作業ブランチ / worktree**: `feat/b152-market-hardening`（レーン `ses_db9e0b0bfffecaE3Fz4oMCEeaK`）
 - **対象モジュール**: `fugu-market`（および `distribution/live-test/scenarios/`・`docs/`）
 - **前提**: `B-080`・`B-083`・`B-143` CLOSED PASS。他レーン（`B-149`/`B-151`/`B-152`/`B-153`）とモジュール非重複。
@@ -87,4 +87,4 @@
 3. 検証スロット（`slot-2` または `slot-3`、`fugu-coord.ps1` 予約経由）へ `FuguMarket.jar` をステージ配備し、以下すべて PASS:
    - 新規シナリオ `b154-market-hardening` **2 回連続 PASS**（SQLite 永続化・再起動復元・`EURUSD`・為替締切予約→締切前取消→新規公表自動約定・`trades`/`candles`/`fx_observations` 検証・4B 上限検証）
    - 既存回帰 `market` / `market-tuning` / `market-sales-signal` 全 PASS
-4. 検証報告書 `docs/audits/2026-12-05-B-154-verification.md` を作成し、本計画書を `CLOSED` 化、`merge` リース経由で `main` へ統合後 `STATUS.md` / `NEXT-CONTEXT.md` を更新する。
+4. 検証報告書 `docs/audits/2026-12-06-B-154-verification.md` を作成し、本計画書を `CLOSED` 化、`merge` リース経由で `main` へ統合後 `STATUS.md` / `NEXT-CONTEXT.md` を更新する。

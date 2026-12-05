@@ -250,6 +250,45 @@ class MarketStoreTest {
     }
 
     @Test
+    void realProductionFormatMarketBookMigratesCleanly() throws Exception {
+        UUID p1 = UUID.fromString("cb6b4337-d129-3943-88eb-75710f561fa2");
+        UUID p2 = UUID.fromString("027d603b-0e5e-397e-8a16-c3ecc151901b");
+        String realBook =
+                "v1\n"
+                        + "seed -3571276480417341523\n"
+                        + "escrow 109579\n"
+                        + "issueDay 2026-12-05\n"
+                        + "issued 0\n"
+                        + "jobsDay 2026-12-03\n"
+                        + "jobsSample 4990\n"
+                        + "mob 17\n"
+                        + "players " + p1 + "," + p2 + "\n"
+                        + "I USDJPY 9487 0 2026-10-11 12 1792258491617 1792258491617 1500000 1581100 0 1 0 150 160.85 1608500 1796198400000 0 0\n"
+                        + "H USDJPY 10000,9487\n"
+                        + "I FUGU 11575 11603 2026-12-03 977 1796307015371 0 0 0 0 0 0 - - 0 0 0 0\n"
+                        + "H FUGU 11585,11575\n"
+                        + "P " + p1 + " FUGU 86646 90000\n"
+                        + "R " + p1 + " 2026-12-05 20\n";
+        Path dir = Files.createTempDirectory("fugu-market-real-legacy");
+        Path dbFile = dir.resolve("market.db");
+        Path legacyFile = dir.resolve("market.book");
+        Files.writeString(legacyFile, realBook);
+        try (MarketStore store = new MarketStore(dbFile, legacyFile)) {
+            MarketBook migrated = store.load("2026-12-05");
+            assertEquals(-3571276480417341523L, migrated.seed);
+            assertEquals(109579L, migrated.escrowMinor);
+            assertEquals(17L, migrated.mobPending);
+            assertEquals(List.of(p1.toString(), p2.toString()), migrated.knownPlayerIds());
+            assertEquals(11575L, migrated.instrument("FUGU").index);
+            assertEquals(90000L, migrated.positionCost(p1, "FUGU"));
+            assertEquals(20L, migrated.profitMinor.get(MarketBook.key(p1, "2026-12-05")));
+            assertNotNull(migrated.instrument("EURUSD"));
+            assertFalse(Files.exists(legacyFile));
+            assertTrue(Files.exists(dbFile));
+        }
+    }
+
+    @Test
     void badLegacyBookFailsWithoutCreatingDbAndLeavesLegacyIntact() throws Exception {
         Path dir = Files.createTempDirectory("fugu-market-bad-legacy");
         Path dbFile = dir.resolve("market.db");

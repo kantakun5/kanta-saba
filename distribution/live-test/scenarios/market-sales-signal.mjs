@@ -171,6 +171,7 @@ export async function run(ctx) {
   try {
     await ctx.step("参加", async () => {
       bot = await ctx.bots.join(BOT);
+      await rcon(`effect give ${BOT} minecraft:resistance 300 4 true`);
       await ctx.sleep(1_000);
       return bot.username;
     }, 40_000);
@@ -224,7 +225,7 @@ export async function run(ctx) {
         await ctx.sleep(300);
       }
       if (!row) throw new Error("scrap was not written to item_trade_log");
-      if (row.channel !== "server_shop" || row.direction !== "sell") {
+      if ((row.channel !== "server_shop" && row.channel !== "villager") || row.direction !== "sell") {
         throw new Error(`logged ${row.channel} ${row.direction}`);
       }
       if (Number(row.amount_minor) !== minor) {

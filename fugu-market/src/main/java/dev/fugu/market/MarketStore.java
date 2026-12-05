@@ -1134,21 +1134,27 @@ public final class MarketStore implements AutoCloseable {
     static String encode(MarketBook book) {
         StringBuilder out = new StringBuilder();
         out.append("v1\n");
-        out.append("M ")
-                .append(book.seed)
-                .append(' ')
-                .append(book.escrowMinor)
-                .append(' ')
-                .append(safe(book.issueDay))
-                .append(' ')
-                .append(book.issuedMinor)
-                .append(' ')
-                .append(safe(book.jobsDay))
-                .append(' ')
-                .append(book.jobsSampleMinor)
-                .append(' ')
-                .append(book.mobPending)
-                .append('\n');
+        out.append("seed ").append(book.seed).append('\n');
+        out.append("escrow ").append(book.escrowMinor).append('\n');
+        out.append("issueDay ").append(safe(book.issueDay)).append('\n');
+        out.append("issued ").append(book.issuedMinor).append('\n');
+        out.append("jobsDay ").append(safe(book.jobsDay)).append('\n');
+        out.append("jobsSample ").append(book.jobsSampleMinor).append('\n');
+        out.append("mob ").append(book.mobPending).append('\n');
+        out.append("players ");
+        if (book.knownPlayers.isEmpty()) {
+            out.append('-');
+        } else {
+            boolean first = true;
+            for (String id : book.knownPlayers) {
+                if (!first) {
+                    out.append(',');
+                }
+                first = false;
+                out.append(id);
+            }
+        }
+        out.append('\n');
         for (MarketBook.Inst inst : book.instruments.values()) {
             out.append("I ")
                     .append(inst.id)
@@ -1222,9 +1228,6 @@ public final class MarketStore implements AutoCloseable {
         for (var entry : book.cooldownUntilMs.entrySet()) {
             out.append("C ").append(entry.getKey().replace('|', ' ')).append(' ').append(entry.getValue()).append('\n');
         }
-        for (String id : book.knownPlayers) {
-            out.append("K ").append(id).append('\n');
-        }
         for (MarketBook.Order order : book.orders.values()) {
             if (order.status == MarketBook.Status.APPLIED || order.status == MarketBook.Status.FAILED) {
                 continue;
@@ -1272,6 +1275,22 @@ public final class MarketStore implements AutoCloseable {
         String[] p = line.split(" ");
         try {
             switch (p[0]) {
+                case "seed" -> book.seed = Long.parseLong(p[1]);
+                case "escrow" -> book.escrowMinor = Long.parseLong(p[1]);
+                case "issueDay" -> book.issueDay = unsafed(p[1]);
+                case "issued" -> book.issuedMinor = Long.parseLong(p[1]);
+                case "jobsDay" -> book.jobsDay = unsafed(p[1]);
+                case "jobsSample" -> book.jobsSampleMinor = Long.parseLong(p[1]);
+                case "mob" -> book.mobPending = Long.parseLong(p[1]);
+                case "players" -> {
+                    if (p.length > 1 && !"-".equals(p[1])) {
+                        for (String id : p[1].split(",")) {
+                            if (!id.isBlank()) {
+                                book.knownPlayers.add(id.trim());
+                            }
+                        }
+                    }
+                }
                 case "M" -> {
                     book.seed = Long.parseLong(p[1]);
                     book.escrowMinor = Long.parseLong(p[2]);

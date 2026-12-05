@@ -4,11 +4,13 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
+import java.sql.Driver;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.Objects;
+import java.util.Properties;
 
 /**
  * Single-connection SQLite wrapper for {@code plugins/FuguMarket/market.db}.
@@ -100,15 +102,21 @@ public final class MarketDb implements AutoCloseable {
             }
         }
 
+        Driver sqliteDriver;
         try {
-            Class.forName("org.sqlite.JDBC");
-        } catch (ClassNotFoundException ex) {
+            Class<?> cls = Class.forName("org.sqlite.JDBC");
+            sqliteDriver = (Driver) cls.getDeclaredConstructor().newInstance();
+        } catch (ReflectiveOperationException | LinkageError ex) {
             throw new IOException("sqlite JDBC driver not found", ex);
         }
 
         Connection conn;
         try {
-            conn = DriverManager.getConnection("jdbc:sqlite:" + this.dbFile);
+            String url = "jdbc:sqlite:" + this.dbFile;
+            conn = sqliteDriver.connect(url, new Properties());
+            if (conn == null) {
+                conn = DriverManager.getConnection(url);
+            }
         } catch (SQLException ex) {
             if (!existedBefore) {
                 deleteDbFiles(this.dbFile);

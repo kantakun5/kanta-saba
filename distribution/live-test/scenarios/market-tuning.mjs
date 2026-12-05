@@ -80,6 +80,7 @@ export async function run(ctx) {
   try {
     await ctx.step("参加", async () => {
       bot = await ctx.bots.join(BOT);
+      await rcon(`effect give ${BOT} minecraft:resistance 300 4 true`);
       await ctx.sleep(1_000);
       return bot.username;
     }, 40_000);
