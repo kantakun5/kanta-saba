@@ -45,6 +45,17 @@ fx-settlement-mode: cutoff
 fx-boj-cutoff-jst: "15:00"
 fx-ecb-cutoff-jst: "21:00"
 fx-history-months: 12
+# Phase 2 (B-155): sector correlation, market regime, daily dividends, limit/stop orders, market news.
+sector-correlation-bps: 3500
+regime-enabled: true
+dividend-enabled: true
+dividend-yield-bps: 25
+dividend-min-hold-hours: 12
+dividend-daily-cap-coins: 500
+limit-orders-enabled: true
+limit-max-per-player: 10
+limit-order-ttl-hours: 168
+news-move-threshold-bps: 250
 history-points: 24
 # Verification servers set this true. Production stays false.
 allow-admin-price: false

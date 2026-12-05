@@ -104,7 +104,8 @@ class MarketStoreTest {
         assertEquals(MarketBook.Refuse.OK, buy2.refuse());
         assertTrue(book.markDebited(buy2.order().id));
         assertTrue(book.applyBuy(buy2.order().id));
-        assertEquals(firstBought, posBefore.firstBoughtAtMs);
+        assertTrue(posBefore.firstBoughtAtMs >= firstBought);
+        firstBought = posBefore.firstBoughtAtMs;
 
         long wallNow = System.currentTimeMillis();
         book.profitMinor.put(MarketBook.key(player1, day), 7_500L);

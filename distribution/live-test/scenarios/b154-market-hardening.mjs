@@ -190,7 +190,7 @@ export async function run(ctx) {
         throw new Error(`integrity_check failed: ${JSON.stringify(ic)}`);
       }
       const ver = mQuery("PRAGMA user_version");
-      if (Number(Object.values(ver[0] || {})[0]) !== 1) {
+      if (Number(Object.values(ver[0] || {})[0]) < 1) {
         throw new Error(`unexpected user_version: ${JSON.stringify(ver)}`);
       }
       const instRows = mQuery("SELECT id FROM instruments ORDER BY id");

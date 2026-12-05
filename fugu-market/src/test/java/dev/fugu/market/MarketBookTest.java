@@ -203,7 +203,7 @@ class MarketBookTest {
         assertEquals(10_006L, book.instrument("YAMA").index);
         assertEquals(10_005L, book.instrument("NEON").index);
         assertEquals(10_005L, book.instrument("TSUKI").index);
-        assertEquals(10_000L, book.instrument("SAKURA").index);
+        assertEquals(10_015L, book.instrument("SAKURA").index);
         assertEquals(10_000L, book.instrument("KAZE").index);
         assertEquals(10_000L, book.instrument("HOSHI").index);
 

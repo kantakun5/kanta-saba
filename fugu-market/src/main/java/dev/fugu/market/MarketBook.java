@@ -1,7 +1,9 @@
 package dev.fugu.market;
 
+import java.math.BigInteger;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -60,7 +62,37 @@ public final class MarketBook {
         CAP_ORDER,
         BUSY,
         NO_UNITS,
-        BAND
+        BAND,
+        FICTION_ONLY,
+        LIMIT_DISABLED,
+        LIMIT_COUNT_CAP,
+        LIMIT_ALREADY_MET,
+        LIMIT_BAD_TARGET
+    }
+
+    public enum LimitType {
+        LIMIT_BUY,
+        LIMIT_SELL,
+        STOP_SELL
+    }
+
+    public enum LimitStatus {
+        HOLDING,
+        OPEN,
+        CANCELLING,
+        EXPIRING,
+        TRIGGERED,
+        CANCELLED,
+        EXPIRED,
+        FAILED
+    }
+
+    public enum DividendStatus {
+        PENDING_ESCROW,
+        PENDING_ISSUE,
+        PAID,
+        PAID_PARTIAL,
+        FAILED
     }
 
     public enum CancelStatus {
@@ -95,6 +127,31 @@ public final class MarketBook {
     public record CancelAttempt(CancelStatus status, FxPending pending) {}
 
     public record PromoteResult(PromoteKind kind, Order order, FxPending pending, Refuse refuse) {}
+
+    public record LimitAttempt(Refuse refuse, LimitOrder order) {
+        public static LimitAttempt no(Refuse refuse) {
+            return new LimitAttempt(refuse, null);
+        }
+
+        public static LimitAttempt yes(LimitOrder order) {
+            return new LimitAttempt(Refuse.OK, order);
+        }
+    }
+
+    public record LimitCancelAttempt(CancelStatus status, LimitOrder order) {}
+
+    public record LimitPromoteResult(PromoteKind kind, Order order, LimitOrder limitOrder, Refuse refuse) {}
+
+    public record MoveAlert(String instrumentId, long prevIndex, long newIndex, int deltaBps, boolean bandHalted) {}
+
+    public record TickSummary(
+            boolean regimeChanged,
+            MarketRegime previousRegime,
+            MarketRegime newRegime,
+            List<MoveAlert> alerts,
+            boolean dayRolledOver) {}
+
+    public record DividendEstimate(long totalMinor, int eligibleCount, int pendingHoldCount) {}
 
     public static final class Inst {
         public final String id;
@@ -178,6 +235,40 @@ public final class MarketBook {
         public transient long nextRetryAtMs;
     }
 
+    public static final class LimitOrder {
+        public UUID id;
+        public UUID player;
+        public String instrument;
+        public LimitType type;
+        public long unitsScaled;
+        public long amountMinor;
+        public long feeMinor;
+        public long targetIndex;
+        public LimitStatus status;
+        public long createdAtMs;
+        public long expiresAtMs;
+        public String holdOperationId = "";
+        public int attempts;
+        public transient long nextRetryAtMs;
+    }
+
+    public static final class DividendPayout {
+        public String dayKey = "";
+        public UUID player;
+        public long amountMinor;
+        public long fromEscrowMinor;
+        public long issueMinor;
+        public int instrumentCount;
+        public DividendStatus status;
+        public long createdAtMs;
+        public int attempts;
+        public transient long nextRetryAtMs;
+
+        public String key() {
+            return dayKey + "|" + player;
+        }
+    }
+
     public record Attempt(Refuse refuse, Order order) {
         public static Attempt no(Refuse refuse) {
             return new Attempt(refuse, null);
@@ -194,6 +285,8 @@ public final class MarketBook {
     final Map<String, Long> cooldownUntilMs = new LinkedHashMap<>();
     final Map<UUID, Order> orders = new LinkedHashMap<>();
     final Map<UUID, FxPending> fxPending = new LinkedHashMap<>();
+    final Map<UUID, LimitOrder> limitOrders = new LinkedHashMap<>();
+    final Map<String, DividendPayout> dividendPayouts = new LinkedHashMap<>();
     final Set<String> knownPlayers = new LinkedHashSet<>();
     long escrowMinor;
     String issueDay = "";
@@ -201,6 +294,11 @@ public final class MarketBook {
     String jobsDay = "";
     long jobsSampleMinor;
     long mobPending;
+    long transitPending;
+    long arcanePending;
+    MarketRegime regime = MarketRegime.NORMAL;
+    int regimeTicksLeft = 24;
+    String lastDividendDay = "";
     long seed = 0x5EEDL;
 
     public void ensure(String dayKey) {
@@ -260,7 +358,20 @@ public final class MarketBook {
                 sum += pending.amountMinor;
             }
         }
+        for (LimitOrder lo : limitOrders.values()) {
+            if (lo.status == LimitStatus.OPEN && (lo.type == LimitType.LIMIT_SELL || lo.type == LimitType.STOP_SELL)) {
+                sum += lo.amountMinor;
+            }
+        }
         return sum;
+    }
+
+    public MarketRegime regime() {
+        return regime == null ? MarketRegime.NORMAL : regime;
+    }
+
+    public String lastDividendDay() {
+        return lastDividendDay == null ? "" : lastDividendDay;
     }
 
     public long escrowMinor() {
@@ -343,6 +454,68 @@ public final class MarketBook {
         return fxPending.get(id);
     }
 
+    public LimitOrder limitOrder(UUID id) {
+        return limitOrders.get(id);
+    }
+
+    public LimitOrder inFlightLimitOrderForPlayer(UUID player) {
+        if (player == null) {
+            return null;
+        }
+        for (LimitOrder lo : limitOrders.values()) {
+            if (player.equals(lo.player)
+                    && (lo.status == LimitStatus.HOLDING
+                            || lo.status == LimitStatus.CANCELLING
+                            || lo.status == LimitStatus.EXPIRING)) {
+                return lo;
+            }
+        }
+        return null;
+    }
+
+    public List<LimitOrder> activeLimitOrders() {
+        List<LimitOrder> out = new ArrayList<>();
+        for (LimitOrder lo : limitOrders.values()) {
+            if (isLimitActive(lo)) {
+                out.add(lo);
+            }
+        }
+        return out;
+    }
+
+    public List<LimitOrder> openLimitOrdersForPlayer(UUID player) {
+        if (player == null) {
+            return List.of();
+        }
+        List<LimitOrder> out = new ArrayList<>();
+        for (LimitOrder lo : limitOrders.values()) {
+            if (player.equals(lo.player) && lo.status == LimitStatus.OPEN) {
+                out.add(lo);
+            }
+        }
+        return out;
+    }
+
+    public List<DividendPayout> pendingDividends() {
+        List<DividendPayout> out = new ArrayList<>();
+        for (DividendPayout dp : dividendPayouts.values()) {
+            if (dp.status == DividendStatus.PENDING_ESCROW || dp.status == DividendStatus.PENDING_ISSUE) {
+                out.add(dp);
+            }
+        }
+        return out;
+    }
+
+    public DividendPayout dividendPayout(String key) {
+        return dividendPayouts.get(key);
+    }
+
+    private boolean isPlayerBusy(UUID player) {
+        return inFlightForPlayer(player) != null
+                || inFlightFxPendingForPlayer(player) != null
+                || inFlightLimitOrderForPlayer(player) != null;
+    }
+
     public boolean hasActiveSweep() {
         for (Order order : orders.values()) {
             if (order.status == Status.SWEEP) {
@@ -375,6 +548,30 @@ public final class MarketBook {
     public synchronized long consumeMobs() {
         long count = mobPending;
         mobPending = 0L;
+        return count;
+    }
+
+    public synchronized void addTransit(long count) {
+        if (count > 0) {
+            transitPending += count;
+        }
+    }
+
+    public synchronized long consumeTransit() {
+        long count = transitPending;
+        transitPending = 0L;
+        return count;
+    }
+
+    public synchronized void addArcane(long count) {
+        if (count > 0) {
+            arcanePending += count;
+        }
+    }
+
+    public synchronized long consumeArcane() {
+        long count = arcanePending;
+        arcanePending = 0L;
         return count;
     }
 
@@ -417,7 +614,7 @@ public final class MarketBook {
             MarketRules rules,
             Long shownGeneration,
             long profitCapMinor) {
-        if (inFlightForPlayer(player) != null || inFlightFxPendingForPlayer(player) != null) {
+        if (isPlayerBusy(player)) {
             return Attempt.no(Refuse.BUSY);
         }
         MarketCatalog.Def def = MarketCatalog.find(instrumentId);
@@ -476,7 +673,7 @@ public final class MarketBook {
             long nowMs,
             String dayKey,
             MarketRules rules) {
-        if (inFlightForPlayer(player) != null || inFlightFxPendingForPlayer(player) != null) {
+        if (isPlayerBusy(player)) {
             return FxPendingAttempt.no(Refuse.BUSY);
         }
         MarketCatalog.Def def = MarketCatalog.find(instrumentId);
@@ -630,7 +827,7 @@ public final class MarketBook {
     }
 
     public CancelAttempt beginCancelFxPending(UUID player, UUID pendingId, long nowMs) {
-        if (inFlightForPlayer(player) != null || inFlightFxPendingForPlayer(player) != null) {
+        if (isPlayerBusy(player)) {
             return new CancelAttempt(CancelStatus.BUSY, null);
         }
         FxPending pending = fxPending.get(pendingId);
@@ -713,7 +910,7 @@ public final class MarketBook {
         if (pending == null || pending.status != FxPendingStatus.OPEN) {
             return new PromoteResult(PromoteKind.SKIPPED, null, pending, Refuse.UNKNOWN);
         }
-        if (inFlightForPlayer(pending.player) != null || inFlightFxPendingForPlayer(pending.player) != null) {
+        if (isPlayerBusy(pending.player)) {
             return new PromoteResult(PromoteKind.SKIPPED, null, pending, Refuse.BUSY);
         }
         Inst inst = instruments.get(pending.instrument);
@@ -877,6 +1074,677 @@ public final class MarketBook {
         }
     }
 
+    // ======================== Limit / Stop Orders (B-155) ========================
+
+    public LimitAttempt tryAcceptLimitOrder(
+            UUID player,
+            String instrumentId,
+            LimitType type,
+            long coins,
+            long targetIndex,
+            long nowMs,
+            MarketRules rules) {
+        if (rules == null || !rules.limitOrdersEnabled()) {
+            return LimitAttempt.no(Refuse.LIMIT_DISABLED);
+        }
+        if (isPlayerBusy(player)) {
+            return LimitAttempt.no(Refuse.BUSY);
+        }
+        MarketCatalog.Def def = MarketCatalog.find(instrumentId);
+        if (def == null) {
+            return LimitAttempt.no(Refuse.UNKNOWN);
+        }
+        if (def.kind() != MarketCatalog.Kind.FICTION) {
+            return LimitAttempt.no(Refuse.FICTION_ONLY);
+        }
+        Inst inst = instruments.get(def.id());
+        if (inst == null) {
+            return LimitAttempt.no(Refuse.UNKNOWN);
+        }
+        if (type == null || coins <= 0) {
+            return LimitAttempt.no(Refuse.AMOUNT);
+        }
+        long amount;
+        try {
+            amount = MarketMath.coinsToMinor(coins);
+        } catch (ArithmeticException ex) {
+            return LimitAttempt.no(Refuse.AMOUNT);
+        }
+        if (amount > rules.capOrderMinor()) {
+            return LimitAttempt.no(Refuse.CAP_ORDER);
+        }
+        if (targetIndex < rules.floorIndex() || targetIndex > 100_000_000L) {
+            return LimitAttempt.no(Refuse.LIMIT_BAD_TARGET);
+        }
+        if (inst.index <= 0) {
+            return LimitAttempt.no(Refuse.STALE);
+        }
+        if (inst.bandHaltUntilMs > nowMs) {
+            return LimitAttempt.no(Refuse.BAND);
+        }
+        if (inst.halted) {
+            return LimitAttempt.no(Refuse.HALTED);
+        }
+        if (cooling(player, def.id(), nowMs, rules)) {
+            return LimitAttempt.no(Refuse.COOLDOWN);
+        }
+        if (isLimitConditionMet(type, inst.index, targetIndex)) {
+            return LimitAttempt.no(Refuse.LIMIT_ALREADY_MET);
+        }
+        if (activeLimitCountForPlayer(player) >= rules.limitMaxPerPlayer()) {
+            return LimitAttempt.no(Refuse.LIMIT_COUNT_CAP);
+        }
+        long expiresAtMs = nowMs + (long) rules.limitOrderTtlHours() * 3_600_000L;
+        if (type == LimitType.LIMIT_BUY) {
+            if (effectiveBuyExposureOn(player, inst.id) + amount > rules.capInstrumentMinor()) {
+                return LimitAttempt.no(Refuse.CAP_INSTRUMENT);
+            }
+            if (effectiveBuyExposureOf(player) + amount > rules.capPlayerMinor()) {
+                return LimitAttempt.no(Refuse.CAP_PLAYER);
+            }
+            if (effectiveBuyExposureServer() + amount > rules.capServerMinor()) {
+                return LimitAttempt.no(Refuse.CAP_SERVER);
+            }
+            long fee;
+            try {
+                fee = MarketMath.feeMinor(amount, rules.feeBps());
+                Math.addExact(amount, fee);
+            } catch (ArithmeticException ex) {
+                return LimitAttempt.no(Refuse.AMOUNT);
+            }
+            LimitOrder lo = new LimitOrder();
+            lo.id = UUID.randomUUID();
+            lo.player = player;
+            lo.instrument = inst.id;
+            lo.type = LimitType.LIMIT_BUY;
+            lo.amountMinor = amount;
+            lo.feeMinor = fee;
+            lo.unitsScaled = 0L;
+            lo.targetIndex = targetIndex;
+            lo.status = LimitStatus.HOLDING;
+            lo.createdAtMs = nowMs;
+            lo.expiresAtMs = expiresAtMs;
+            limitOrders.put(lo.id, lo);
+            armCooldown(player, def.id(), nowMs, rules);
+            prune();
+            return LimitAttempt.yes(lo);
+        }
+        // LIMIT_SELL / STOP_SELL: reserve units & cost basis immediately so double-sell is impossible
+        Pos pos = positions.get(key(player, inst.id));
+        if (pos == null || pos.costMinor < amount || pos.unitsScaled <= 0) {
+            return LimitAttempt.no(Refuse.POSITION);
+        }
+        long unitsOut;
+        try {
+            unitsOut =
+                    amount == pos.costMinor
+                            ? pos.unitsScaled
+                            : Math.multiplyExact(pos.unitsScaled, amount) / pos.costMinor;
+        } catch (ArithmeticException ex) {
+            return LimitAttempt.no(Refuse.AMOUNT);
+        }
+        if (unitsOut <= 0) {
+            return LimitAttempt.no(Refuse.NO_UNITS);
+        }
+        pos.unitsScaled -= unitsOut;
+        pos.costMinor -= amount;
+        if (pos.costMinor <= 0 && pos.unitsScaled <= 0) {
+            positions.remove(key(player, inst.id));
+        }
+        LimitOrder lo = new LimitOrder();
+        lo.id = UUID.randomUUID();
+        lo.player = player;
+        lo.instrument = inst.id;
+        lo.type = type;
+        lo.amountMinor = amount;
+        lo.feeMinor = 0L;
+        lo.unitsScaled = unitsOut;
+        lo.targetIndex = targetIndex;
+        lo.status = LimitStatus.OPEN;
+        lo.createdAtMs = nowMs;
+        lo.expiresAtMs = expiresAtMs;
+        limitOrders.put(lo.id, lo);
+        armCooldown(player, def.id(), nowMs, rules);
+        prune();
+        return LimitAttempt.yes(lo);
+    }
+
+    public void rollbackUnsentLimitCreate(LimitOrder lo) {
+        if (lo == null) {
+            return;
+        }
+        LimitOrder existing = limitOrders.remove(lo.id);
+        if (existing == null) {
+            return;
+        }
+        if ((existing.type == LimitType.LIMIT_SELL || existing.type == LimitType.STOP_SELL)
+                && existing.status == LimitStatus.OPEN) {
+            restoreSellLimitPosition(existing);
+        }
+        clearCooldownFor(existing.player, existing.instrument);
+    }
+
+    public boolean markLimitHeld(UUID limitId, String holdOperationId) {
+        LimitOrder lo = limitOrders.get(limitId);
+        if (lo == null
+                || lo.status != LimitStatus.HOLDING
+                || holdOperationId == null
+                || holdOperationId.isBlank()) {
+            return false;
+        }
+        lo.holdOperationId = holdOperationId;
+        lo.status = LimitStatus.OPEN;
+        return true;
+    }
+
+    public boolean markLimitCancelled(UUID limitId) {
+        LimitOrder lo = limitOrders.get(limitId);
+        if (lo == null
+                || (lo.status != LimitStatus.CANCELLING && lo.status != LimitStatus.HOLDING)) {
+            return false;
+        }
+        lo.status = LimitStatus.CANCELLED;
+        clearCooldownFor(lo.player, lo.instrument);
+        return true;
+    }
+
+    public boolean markLimitExpired(UUID limitId) {
+        LimitOrder lo = limitOrders.get(limitId);
+        if (lo == null || lo.status != LimitStatus.EXPIRING) {
+            return false;
+        }
+        lo.status = LimitStatus.EXPIRED;
+        return true;
+    }
+
+    public boolean markLimitFailed(UUID limitId) {
+        LimitOrder lo = limitOrders.get(limitId);
+        if (lo == null) {
+            return false;
+        }
+        if (lo.status == LimitStatus.OPEN
+                && (lo.type == LimitType.LIMIT_SELL || lo.type == LimitType.STOP_SELL)) {
+            restoreSellLimitPosition(lo);
+        }
+        lo.status = LimitStatus.FAILED;
+        clearCooldownFor(lo.player, lo.instrument);
+        return true;
+    }
+
+    public LimitCancelAttempt beginCancelLimitOrder(UUID player, UUID limitId) {
+        if (isPlayerBusy(player)) {
+            return new LimitCancelAttempt(CancelStatus.BUSY, null);
+        }
+        LimitOrder lo = limitOrders.get(limitId);
+        if (lo == null || !player.equals(lo.player) || lo.status != LimitStatus.OPEN) {
+            return new LimitCancelAttempt(CancelStatus.NOT_FOUND, null);
+        }
+        if (lo.type == LimitType.LIMIT_SELL || lo.type == LimitType.STOP_SELL) {
+            restoreSellLimitPosition(lo);
+            lo.status = LimitStatus.CANCELLED;
+            clearCooldownFor(lo.player, lo.instrument);
+            return new LimitCancelAttempt(CancelStatus.CANCELLED_IMMEDIATELY, lo);
+        }
+        lo.status = LimitStatus.CANCELLING;
+        return new LimitCancelAttempt(CancelStatus.RELEASING_HOLD, lo);
+    }
+
+    public void rollbackUnsentLimitCancel(LimitCancelAttempt attempt) {
+        if (attempt == null || attempt.order() == null) {
+            return;
+        }
+        LimitOrder lo = attempt.order();
+        if (attempt.status() == CancelStatus.RELEASING_HOLD) {
+            lo.status = LimitStatus.OPEN;
+        } else if (attempt.status() == CancelStatus.CANCELLED_IMMEDIATELY
+                && (lo.type == LimitType.LIMIT_SELL || lo.type == LimitType.STOP_SELL)) {
+            Pos pos = positions.get(key(lo.player, lo.instrument));
+            if (pos != null && pos.unitsScaled >= lo.unitsScaled && pos.costMinor >= lo.amountMinor) {
+                pos.unitsScaled -= lo.unitsScaled;
+                pos.costMinor -= lo.amountMinor;
+                if (pos.costMinor <= 0 && pos.unitsScaled <= 0) {
+                    positions.remove(key(lo.player, lo.instrument));
+                }
+                lo.status = LimitStatus.OPEN;
+            }
+        }
+    }
+
+    public LimitOrder findOpenLimitOrder(UUID player, String token) {
+        if (player == null || token == null || token.isBlank()) {
+            return null;
+        }
+        String trimmed = token.trim();
+        String lower = trimmed.toLowerCase();
+        MarketCatalog.Def byInst = MarketCatalog.find(trimmed);
+        for (LimitOrder lo : limitOrders.values()) {
+            if (!player.equals(lo.player) || lo.status != LimitStatus.OPEN) {
+                continue;
+            }
+            if (lo.id.toString().toLowerCase().startsWith(lower)) {
+                return lo;
+            }
+        }
+        if (byInst != null) {
+            for (LimitOrder lo : limitOrders.values()) {
+                if (player.equals(lo.player)
+                        && lo.status == LimitStatus.OPEN
+                        && lo.instrument.equals(byInst.id())) {
+                    return lo;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Marks expired {@link LimitStatus#OPEN} orders. Sell orders restore positions immediately and
+     * become {@link LimitStatus#EXPIRED}; buy orders become {@link LimitStatus#EXPIRING} so the
+     * broker releases their Core hold.
+     */
+    public List<LimitOrder> expireLimitOrders(long nowMs) {
+        List<LimitOrder> changed = new ArrayList<>();
+        for (LimitOrder lo : limitOrders.values()) {
+            if (lo.status != LimitStatus.OPEN || lo.expiresAtMs <= 0L || nowMs < lo.expiresAtMs) {
+                continue;
+            }
+            if (lo.type == LimitType.LIMIT_BUY) {
+                lo.status = LimitStatus.EXPIRING;
+            } else {
+                restoreSellLimitPosition(lo);
+                lo.status = LimitStatus.EXPIRED;
+            }
+            changed.add(lo);
+        }
+        return changed;
+    }
+
+    public List<LimitOrder> eligibleLimitOrdersForTrigger(long nowMs) {
+        List<LimitOrder> out = new ArrayList<>();
+        for (LimitOrder lo : limitOrders.values()) {
+            if (lo.status != LimitStatus.OPEN) {
+                continue;
+            }
+            if (lo.expiresAtMs > 0L && nowMs >= lo.expiresAtMs) {
+                continue;
+            }
+            Inst inst = instruments.get(lo.instrument);
+            if (inst == null || inst.index <= 0 || inst.halted || inst.bandHaltUntilMs > nowMs) {
+                continue;
+            }
+            if (isLimitConditionMet(lo.type, inst.index, lo.targetIndex)) {
+                out.add(lo);
+            }
+        }
+        return out;
+    }
+
+    public LimitPromoteResult promoteLimitOrderToOrder(
+            UUID limitId, long nowMs, String dayKey, MarketRules rules, long profitCapMinor) {
+        LimitOrder lo = limitOrders.get(limitId);
+        if (lo == null || lo.status != LimitStatus.OPEN) {
+            return new LimitPromoteResult(PromoteKind.SKIPPED, null, lo, Refuse.UNKNOWN);
+        }
+        if (isPlayerBusy(lo.player)) {
+            return new LimitPromoteResult(PromoteKind.SKIPPED, null, lo, Refuse.BUSY);
+        }
+        Inst inst = instruments.get(lo.instrument);
+        if (inst == null || inst.halted || inst.bandHaltUntilMs > nowMs || inst.index <= 0) {
+            return new LimitPromoteResult(PromoteKind.SKIPPED, null, lo, Refuse.HALTED);
+        }
+        if (!isLimitConditionMet(lo.type, inst.index, lo.targetIndex)) {
+            return new LimitPromoteResult(PromoteKind.SKIPPED, null, lo, Refuse.QUOTE_CHANGED);
+        }
+        rollIssue(dayKey);
+        long unit = MarketMath.unitMinor(rules.baseUnitMinor(), inst.index);
+        if (lo.type == LimitType.LIMIT_BUY) {
+            long units = MarketMath.unitsForCost(lo.amountMinor, unit);
+            if (units <= 0 || lo.holdOperationId == null || lo.holdOperationId.isBlank()) {
+                lo.status = LimitStatus.CANCELLING;
+                return new LimitPromoteResult(PromoteKind.CANCEL_BUY_HOLD, null, lo, Refuse.NO_UNITS);
+            }
+            Order order = new Order();
+            order.id = lo.id;
+            order.player = lo.player;
+            order.instrument = lo.instrument;
+            order.side = Side.BUY;
+            order.amountMinor = lo.amountMinor;
+            order.feeMinor = lo.feeMinor;
+            order.unitsScaled = units;
+            order.generation = inst.generation;
+            order.index = inst.index;
+            order.status = Status.BUY_HELD;
+            order.holdOperationId = lo.holdOperationId;
+            order.dayKey = dayKey;
+            order.createdAtMs = nowMs;
+            lo.status = LimitStatus.TRIGGERED;
+            orders.put(order.id, order);
+            return new LimitPromoteResult(PromoteKind.PROMOTED, order, lo, Refuse.OK);
+        }
+        // LIMIT_SELL or STOP_SELL settlement at current index
+        long proceeds;
+        try {
+            proceeds = Math.multiplyExact(lo.unitsScaled, unit) / MarketMath.UNIT_SCALE;
+        } catch (ArithmeticException ex) {
+            restoreSellLimitPosition(lo);
+            lo.status = LimitStatus.FAILED;
+            return new LimitPromoteResult(PromoteKind.REFUNDED_SELL_POSITION, null, lo, Refuse.AMOUNT);
+        }
+        if (proceeds <= 0) {
+            restoreSellLimitPosition(lo);
+            lo.status = LimitStatus.FAILED;
+            return new LimitPromoteResult(PromoteKind.REFUNDED_SELL_POSITION, null, lo, Refuse.NO_UNITS);
+        }
+        long fee = MarketMath.feeMinor(proceeds, rules.feeBps());
+        if (proceeds <= fee) {
+            restoreSellLimitPosition(lo);
+            lo.status = LimitStatus.FAILED;
+            return new LimitPromoteResult(PromoteKind.REFUNDED_SELL_POSITION, null, lo, Refuse.NO_UNITS);
+        }
+        long profit = MarketMath.netProfitMinor(proceeds, fee, lo.amountMinor);
+        long used = profitMinor.getOrDefault(key(lo.player, dayKey), 0L);
+        long cap = Math.max(0L, profitCapMinor);
+        if (profit > 0 && used + profit > cap) {
+            restoreSellLimitPosition(lo);
+            lo.status = LimitStatus.FAILED;
+            return new LimitPromoteResult(PromoteKind.REFUNDED_SELL_POSITION, null, lo, Refuse.CAP_PROFIT);
+        }
+        long fromEscrow = Math.min(Math.max(0L, escrowMinor), proceeds);
+        long issue = proceeds - fromEscrow;
+        long room = rules.capIssueMinor() - issuedMinor;
+        if (issue > room) {
+            restoreSellLimitPosition(lo);
+            lo.status = LimitStatus.FAILED;
+            return new LimitPromoteResult(PromoteKind.REFUNDED_SELL_POSITION, null, lo, Refuse.CAP_ISSUE);
+        }
+        escrowMinor -= fromEscrow;
+        issuedMinor += issue;
+        if (profit > 0) {
+            profitMinor.merge(key(lo.player, dayKey), profit, Long::sum);
+        }
+        Order order = new Order();
+        order.id = lo.id;
+        order.player = lo.player;
+        order.instrument = lo.instrument;
+        order.side = Side.SELL;
+        order.amountMinor = lo.amountMinor;
+        order.proceedsMinor = proceeds;
+        order.feeMinor = fee;
+        order.fromEscrowMinor = fromEscrow;
+        order.issueMinor = issue;
+        order.profitMinor = profit;
+        order.unitsScaled = lo.unitsScaled;
+        order.generation = inst.generation;
+        order.index = inst.index;
+        order.dayKey = dayKey;
+        order.status = Status.SELL_RESERVED;
+        order.createdAtMs = nowMs;
+        lo.status = LimitStatus.TRIGGERED;
+        orders.put(order.id, order);
+        return new LimitPromoteResult(PromoteKind.PROMOTED, order, lo, Refuse.OK);
+    }
+
+    public void rollbackUnsentLimitPromotion(LimitPromoteResult result) {
+        if (result == null || result.limitOrder() == null) {
+            return;
+        }
+        LimitOrder lo = result.limitOrder();
+        if (result.kind() == PromoteKind.PROMOTED && result.order() != null) {
+            Order order = result.order();
+            orders.remove(order.id);
+            if (order.side == Side.SELL) {
+                escrowMinor += order.fromEscrowMinor;
+                issuedMinor = Math.max(0L, issuedMinor - order.issueMinor);
+                if (order.profitMinor > 0) {
+                    String profitKey = key(order.player, order.dayKey);
+                    long left = profitMinor.getOrDefault(profitKey, 0L) - order.profitMinor;
+                    if (left <= 0) {
+                        profitMinor.remove(profitKey);
+                    } else {
+                        profitMinor.put(profitKey, left);
+                    }
+                }
+            }
+            lo.status = LimitStatus.OPEN;
+        } else if (result.kind() == PromoteKind.CANCEL_BUY_HOLD) {
+            lo.status = LimitStatus.OPEN;
+        } else if (result.kind() == PromoteKind.REFUNDED_SELL_POSITION
+                && (lo.type == LimitType.LIMIT_SELL || lo.type == LimitType.STOP_SELL)) {
+            Pos pos = positions.get(key(lo.player, lo.instrument));
+            if (pos != null && pos.unitsScaled >= lo.unitsScaled && pos.costMinor >= lo.amountMinor) {
+                pos.unitsScaled -= lo.unitsScaled;
+                pos.costMinor -= lo.amountMinor;
+                if (pos.costMinor <= 0 && pos.unitsScaled <= 0) {
+                    positions.remove(key(lo.player, lo.instrument));
+                }
+                lo.status = LimitStatus.OPEN;
+            }
+        }
+    }
+
+    private void restoreSellLimitPosition(LimitOrder lo) {
+        Pos pos = position(lo.player, lo.instrument);
+        pos.unitsScaled += lo.unitsScaled;
+        pos.costMinor += lo.amountMinor;
+        if (pos.firstBoughtAtMs <= 0L) {
+            pos.firstBoughtAtMs = lo.createdAtMs;
+        }
+    }
+
+    public static boolean isLimitConditionMet(LimitType type, long currentIndex, long targetIndex) {
+        if (type == null || currentIndex <= 0 || targetIndex <= 0) {
+            return false;
+        }
+        return switch (type) {
+            case LIMIT_BUY -> currentIndex <= targetIndex;
+            case LIMIT_SELL -> currentIndex >= targetIndex;
+            case STOP_SELL -> currentIndex <= targetIndex;
+        };
+    }
+
+    private int activeLimitCountForPlayer(UUID player) {
+        int count = 0;
+        for (LimitOrder lo : limitOrders.values()) {
+            if (player.equals(lo.player) && isLimitActive(lo)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    // ======================== Daily Dividends (B-155) ========================
+
+    public DividendEstimate estimateDailyDividend(UUID player, long nowMs, MarketRules rules) {
+        if (player == null || rules == null || !rules.dividendEnabled() || rules.dividendYieldBps() <= 0) {
+            return new DividendEstimate(0L, 0, 0);
+        }
+        long minHoldMs = (long) rules.dividendMinHoldHours() * 3_600_000L;
+        int effectiveYieldBps = effectiveDividendYieldBps(rules);
+        long sum = 0L;
+        int eligible = 0;
+        int pendingHold = 0;
+        for (Pos pos : positionsOf(player)) {
+            MarketCatalog.Def def = MarketCatalog.find(pos.instrument);
+            if (def == null || def.kind() != MarketCatalog.Kind.FICTION) {
+                continue;
+            }
+            Inst inst = instruments.get(pos.instrument);
+            if (inst == null || inst.index <= 0) {
+                continue;
+            }
+            if (minHoldMs > 0 && (pos.firstBoughtAtMs <= 0L || nowMs - pos.firstBoughtAtMs < minHoldMs)) {
+                pendingHold++;
+                continue;
+            }
+            long valuation = MarketMath.positionValueMinor(pos.unitsScaled, rules.baseUnitMinor(), inst.index);
+            long basis = Math.max(0L, Math.min(pos.costMinor, valuation));
+            long payout = dividendForBasis(basis, effectiveYieldBps);
+            if (payout > 0) {
+                sum += payout;
+                eligible++;
+            }
+        }
+        long capped = rules.dividendDailyCapMinor() > 0 ? Math.min(sum, rules.dividendDailyCapMinor()) : sum;
+        return new DividendEstimate(capped, eligible, pendingHold);
+    }
+
+    /**
+     * Plans idempotent daily dividends for {@code dayKey}. Returns newly created payouts (empty if
+     * already distributed for {@code dayKey} or no eligible positions).
+     */
+    public List<DividendPayout> planDailyDividends(String dayKey, long nowMs, MarketRules rules) {
+        if (dayKey == null || dayKey.isBlank() || rules == null || !rules.dividendEnabled()
+                || rules.dividendYieldBps() <= 0) {
+            return List.of();
+        }
+        if (dayKey.equals(lastDividendDay)) {
+            return List.of();
+        }
+        for (DividendPayout existing : dividendPayouts.values()) {
+            if (dayKey.equals(existing.dayKey)) {
+                lastDividendDay = dayKey;
+                return List.of();
+            }
+        }
+        rollIssue(dayKey);
+        lastDividendDay = dayKey;
+        long minHoldMs = (long) rules.dividendMinHoldHours() * 3_600_000L;
+        int effectiveYieldBps = effectiveDividendYieldBps(rules);
+        if (effectiveYieldBps <= 0) {
+            return List.of();
+        }
+        Map<UUID, Long> rawByPlayer = new LinkedHashMap<>();
+        Map<UUID, Integer> countByPlayer = new LinkedHashMap<>();
+        for (Pos pos : positions.values()) {
+            if (pos.unitsScaled <= 0 || pos.costMinor <= 0) {
+                continue;
+            }
+            MarketCatalog.Def def = MarketCatalog.find(pos.instrument);
+            if (def == null || def.kind() != MarketCatalog.Kind.FICTION) {
+                continue;
+            }
+            Inst inst = instruments.get(pos.instrument);
+            if (inst == null || inst.index <= 0) {
+                continue;
+            }
+            if (minHoldMs > 0 && (pos.firstBoughtAtMs <= 0L || nowMs - pos.firstBoughtAtMs < minHoldMs)) {
+                continue;
+            }
+            long valuation = MarketMath.positionValueMinor(pos.unitsScaled, rules.baseUnitMinor(), inst.index);
+            long basis = Math.max(0L, Math.min(pos.costMinor, valuation));
+            long payout = dividendForBasis(basis, effectiveYieldBps);
+            if (payout <= 0) {
+                continue;
+            }
+            rawByPlayer.merge(pos.player, payout, Long::sum);
+            countByPlayer.merge(pos.player, 1, Integer::sum);
+        }
+        List<DividendPayout> created = new ArrayList<>();
+        for (Map.Entry<UUID, Long> entry : rawByPlayer.entrySet()) {
+            UUID player = entry.getKey();
+            long target = rules.dividendDailyCapMinor() > 0
+                    ? Math.min(entry.getValue(), rules.dividendDailyCapMinor())
+                    : entry.getValue();
+            if (target <= 0) {
+                continue;
+            }
+            long surplus = Math.max(0L, escrowMinor - openCost());
+            long fromEscrow = Math.min(surplus, target);
+            long room = Math.max(0L, rules.capIssueMinor() - issuedMinor);
+            long issue = Math.min(target - fromEscrow, room);
+            long actual = fromEscrow + issue;
+            if (actual <= 0) {
+                continue;
+            }
+            escrowMinor -= fromEscrow;
+            issuedMinor += issue;
+            DividendPayout dp = new DividendPayout();
+            dp.dayKey = dayKey;
+            dp.player = player;
+            dp.amountMinor = actual;
+            dp.fromEscrowMinor = fromEscrow;
+            dp.issueMinor = issue;
+            dp.instrumentCount = countByPlayer.getOrDefault(player, 0);
+            dp.status = fromEscrow > 0 ? DividendStatus.PENDING_ESCROW : DividendStatus.PENDING_ISSUE;
+            dp.createdAtMs = nowMs;
+            dividendPayouts.put(dp.key(), dp);
+            created.add(dp);
+        }
+        return created;
+    }
+
+    public boolean markDividendEscrowPaid(String key) {
+        DividendPayout dp = dividendPayouts.get(key);
+        if (dp == null || dp.status != DividendStatus.PENDING_ESCROW) {
+            return false;
+        }
+        dp.status = dp.issueMinor > 0 ? DividendStatus.PENDING_ISSUE : DividendStatus.PAID;
+        return true;
+    }
+
+    public boolean markDividendIssuePaid(String key) {
+        DividendPayout dp = dividendPayouts.get(key);
+        if (dp == null || dp.status != DividendStatus.PENDING_ISSUE) {
+            return false;
+        }
+        dp.status = DividendStatus.PAID;
+        return true;
+    }
+
+    public boolean failDividendEscrow(String key) {
+        DividendPayout dp = dividendPayouts.get(key);
+        if (dp == null || dp.status != DividendStatus.PENDING_ESCROW) {
+            return false;
+        }
+        escrowMinor += dp.fromEscrowMinor;
+        issuedMinor = Math.max(0L, issuedMinor - dp.issueMinor);
+        dp.status = DividendStatus.FAILED;
+        return true;
+    }
+
+    public boolean failDividendIssue(String key) {
+        DividendPayout dp = dividendPayouts.get(key);
+        if (dp == null || dp.status != DividendStatus.PENDING_ISSUE) {
+            return false;
+        }
+        issuedMinor = Math.max(0L, issuedMinor - dp.issueMinor);
+        dp.status = dp.fromEscrowMinor > 0 ? DividendStatus.PAID_PARTIAL : DividendStatus.FAILED;
+        return true;
+    }
+
+    public void rollbackUnsentDividends(String previousDividendDay, List<DividendPayout> created) {
+        lastDividendDay = previousDividendDay == null ? "" : previousDividendDay;
+        if (created == null) {
+            return;
+        }
+        for (DividendPayout dp : created) {
+            if (dividendPayouts.remove(dp.key()) != null) {
+                escrowMinor += dp.fromEscrowMinor;
+                issuedMinor = Math.max(0L, issuedMinor - dp.issueMinor);
+            }
+        }
+    }
+
+    private static long dividendForBasis(long basisMinor, int yieldBps) {
+        if (basisMinor <= 0L || yieldBps <= 0) {
+            return 0L;
+        }
+        return BigInteger.valueOf(basisMinor)
+                .multiply(BigInteger.valueOf(yieldBps))
+                .divide(BigInteger.valueOf(10_000L))
+                .min(BigInteger.valueOf(Long.MAX_VALUE))
+                .longValueExact();
+    }
+
+    private int effectiveDividendYieldBps(MarketRules rules) {
+        int base = rules.dividendYieldBps();
+        if (base <= 0) {
+            return 0;
+        }
+        int pct = rules.regimeEnabled() ? regime().dividendPercent() : 100;
+        return (base * pct) / 100;
+    }
+
     public Refuse tradable(Inst inst, long nowMs, MarketRules rules) {
         if (inst.index <= 0) {
             return Refuse.STALE;
@@ -914,26 +1782,82 @@ public final class MarketBook {
         return Refuse.OK;
     }
 
-    public void tickFiction(long nowMs, String dayKey, long mobKills, long jobsCoins, MarketRules rules) {
-        tickFiction(nowMs, dayKey, mobKills, jobsCoins, Map.of(), rules);
+    public TickSummary tickFiction(long nowMs, String dayKey, long mobKills, long jobsCoins, MarketRules rules) {
+        return tickFiction(nowMs, dayKey, mobKills, jobsCoins, Map.of(), 0L, 0L, 0L, rules);
     }
 
-    public void tickFiction(
+    public TickSummary tickFiction(
             long nowMs,
             String dayKey,
             long mobKills,
             long jobsCoins,
             Map<String, Long> salesCoins,
             MarketRules rules) {
+        return tickFiction(nowMs, dayKey, mobKills, jobsCoins, salesCoins, 0L, 0L, 0L, rules);
+    }
+
+    public TickSummary tickFiction(
+            long nowMs,
+            String dayKey,
+            long mobKills,
+            long jobsCoins,
+            Map<String, Long> salesCoins,
+            long transitEvents,
+            long totalCommerceCoins,
+            long arcaneEvents,
+            MarketRules rules) {
         clearExpiredFxHalts(nowMs, rules);
         pruneStaleData(nowMs, dayKey);
+        boolean dayRolledOver = dayKey != null && !dayKey.isBlank() && !dayKey.equals(issueDay);
         Map<String, Long> sales = salesCoins == null ? Map.of() : salesCoins;
         MarketRandom random = new MarketRandom(seed);
+
+        MarketRegime prevRegime = regime();
+        boolean regimeChanged = false;
+        if (rules.regimeEnabled() && rules.noiseBps() > 0) {
+            regimeTicksLeft--;
+            if (regimeTicksLeft <= 0) {
+                MarketRegime next = pickNextRegime(prevRegime, random);
+                if (next != prevRegime) {
+                    regime = next;
+                    regimeChanged = true;
+                }
+                regimeTicksLeft = 18 + Math.abs(random.nextSigned(18));
+            }
+        }
+        MarketRegime activeRegime = regime();
+        int effectiveNoiseBps =
+                rules.noiseBps() <= 0
+                        ? 0
+                        : (rules.regimeEnabled()
+                                ? Math.max(1, (rules.noiseBps() * activeRegime.volatilityPercent()) / 100)
+                                : rules.noiseBps());
+        int regimeDrift = (rules.regimeEnabled() && rules.noiseBps() > 0) ? activeRegime.driftBps() : 0;
+
+        // Pre-draw shared sector shocks when noise & sector correlation are active.
+        int corrBps = (effectiveNoiseBps > 0 && rules.sectorCorrelationBps() > 0) ? rules.sectorCorrelationBps() : 0;
+        int sectorAmp = (effectiveNoiseBps * corrBps) / 10_000;
+        int idioAmp = Math.max(0, effectiveNoiseBps - sectorAmp);
+        Map<MarketCatalog.Sector, Integer> sectorShocks = new EnumMap<>(MarketCatalog.Sector.class);
+        if (sectorAmp > 0) {
+            for (MarketCatalog.Sector sector : MarketCatalog.Sector.values()) {
+                if (sector != MarketCatalog.Sector.FX) {
+                    sectorShocks.put(sector, random.nextSigned(sectorAmp));
+                }
+            }
+        }
+
+        List<MoveAlert> alerts = new ArrayList<>();
         for (MarketCatalog.Def def : MarketCatalog.ALL) {
             if (def.kind() != MarketCatalog.Kind.FICTION) {
                 continue;
             }
-            int noise = random.nextSigned(rules.noiseBps());
+            Inst inst = instruments.get(def.id());
+            long prevIndex = inst == null ? 0L : inst.index;
+            boolean wasBandHalted = inst != null && inst.bandHaltUntilMs > nowMs;
+            int sectorShock = sectorShocks.getOrDefault(def.sector(), 0);
+            int idioNoise = idioAmp > 0 ? random.nextSigned(idioAmp) : 0;
+            int noise = sectorShock + idioNoise + regimeDrift;
             long coins = 0L;
             if (rules.salesSignalEnabled() && MarketSales.themed(def.id())) {
                 Long found = sales.get(def.id());
@@ -941,12 +1865,57 @@ public final class MarketBook {
                     coins = found;
                 }
             }
-            int signal = signalBps(def, mobKills, jobsCoins, coins, rules);
-            int reversion = meanReversionBps(instruments.get(def.id()), def, rules);
+            int signal = signalBps(def, mobKills, jobsCoins, transitEvents, totalCommerceCoins, arcaneEvents, coins, rules);
+            int reversion = meanReversionBps(inst, def, rules);
             move(def.id(), noise + signal + reversion, nowMs, dayKey, rules);
+            if (inst != null && prevIndex > 0) {
+                int actualBps = (int) Math.round(((inst.index - prevIndex) * 10_000.0d) / prevIndex);
+                boolean newlyBandHalted = !wasBandHalted && inst.bandHaltUntilMs > nowMs;
+                if (newlyBandHalted || (rules.newsMoveThresholdBps() > 0 && Math.abs(actualBps) >= rules.newsMoveThresholdBps())) {
+                    alerts.add(new MoveAlert(def.id(), prevIndex, inst.index, actualBps, newlyBandHalted));
+                }
+            }
         }
         seed = random.state();
         rollIssue(dayKey);
+        return new TickSummary(regimeChanged, prevRegime, activeRegime, List.copyOf(alerts), dayRolledOver);
+    }
+
+    /**
+     * Verification helper (guarded by {@code allow-admin-price: true}): moves a fictional stock
+     * directly to {@code targetIndex} so limit/stop triggers and news alerts can be verified deterministically.
+     */
+    public MoveAlert adminSetFictionPrice(
+            String instrumentId, long targetIndex, long nowMs, String dayKey, MarketRules rules) {
+        MarketCatalog.Def def = MarketCatalog.find(instrumentId);
+        if (def == null || def.kind() != MarketCatalog.Kind.FICTION) {
+            return null;
+        }
+        Inst inst = instruments.get(def.id());
+        if (inst == null || targetIndex < rules.floorIndex() || targetIndex > 100_000_000L) {
+            return null;
+        }
+        if (!dayKey.equals(inst.dayKey)) {
+            inst.dayKey = dayKey;
+            inst.dayOpen = Math.max(inst.index, 1L);
+            inst.bandHaltUntilMs = 0L;
+        }
+        long prevIndex = Math.max(inst.index, 1L);
+        inst.index = targetIndex;
+        inst.updatedAtMs = nowMs;
+        inst.generation++;
+        push(inst, rules.historyLimit());
+        int deltaBps = (int) Math.round(((targetIndex - prevIndex) * 10_000.0d) / prevIndex);
+        return new MoveAlert(def.id(), prevIndex, targetIndex, deltaBps, false);
+    }
+
+    private static MarketRegime pickNextRegime(MarketRegime current, MarketRandom random) {
+        int r = Math.abs(random.nextSigned(100));
+        return switch (current) {
+            case NORMAL -> r < 30 ? MarketRegime.BULL : (r < 60 ? MarketRegime.BEAR : MarketRegime.NORMAL);
+            case BULL -> r < 45 ? MarketRegime.NORMAL : (r < 55 ? MarketRegime.BEAR : MarketRegime.BULL);
+            case BEAR -> r < 45 ? MarketRegime.NORMAL : (r < 55 ? MarketRegime.BULL : MarketRegime.BEAR);
+        };
     }
 
     public void move(String id, int deltaBps, long nowMs, String dayKey, MarketRules rules) {
@@ -1266,11 +2235,20 @@ public final class MarketBook {
             return false;
         }
         Pos pos = position(order.player, order.instrument);
-        boolean firstPurchase = pos.unitsScaled <= 0 && pos.costMinor <= 0;
+        long oldCost = Math.max(0L, pos.costMinor);
+        boolean firstPurchase = pos.unitsScaled <= 0 && oldCost <= 0;
         pos.unitsScaled += order.unitsScaled;
         pos.costMinor += order.amountMinor;
-        if (firstPurchase) {
+        if (firstPurchase || pos.firstBoughtAtMs <= 0L || pos.costMinor <= 0L) {
             pos.firstBoughtAtMs = nowMs;
+        } else if (order.amountMinor > 0 && nowMs > pos.firstBoughtAtMs) {
+            // Cost-weighted average acquisition timestamp defeats last-minute pre-dividend buy-in.
+            long delta = nowMs - pos.firstBoughtAtMs;
+            long shift = BigInteger.valueOf(delta)
+                    .multiply(BigInteger.valueOf(order.amountMinor))
+                    .divide(BigInteger.valueOf(pos.costMinor))
+                    .longValueExact();
+            pos.firstBoughtAtMs = pos.firstBoughtAtMs + shift;
         }
         escrowMinor += order.amountMinor;
         order.status = Status.APPLIED;
@@ -1555,7 +2533,19 @@ public final class MarketBook {
 
     public static int signalBps(
             MarketCatalog.Def def, long mobKills, long jobsCoins, long salesCoins, MarketRules rules) {
-        int activity = activityBps(def, mobKills, jobsCoins, rules);
+        return signalBps(def, mobKills, jobsCoins, 0L, 0L, 0L, salesCoins, rules);
+    }
+
+    public static int signalBps(
+            MarketCatalog.Def def,
+            long mobKills,
+            long jobsCoins,
+            long transitEvents,
+            long totalCommerceCoins,
+            long arcaneEvents,
+            long salesCoins,
+            MarketRules rules) {
+        int activity = activityBps(def, mobKills, jobsCoins, transitEvents, totalCommerceCoins, arcaneEvents, rules);
         if (!rules.salesSignalEnabled() || !MarketSales.themed(def.id())) {
             return activity;
         }
@@ -1564,17 +2554,49 @@ public final class MarketBook {
     }
 
     public static int activityBps(MarketCatalog.Def def, long mobKills, long jobsCoins, MarketRules rules) {
+        return activityBps(def, mobKills, jobsCoins, 0L, 0L, 0L, rules);
+    }
+
+    public static int activityBps(
+            MarketCatalog.Def def,
+            long mobKills,
+            long jobsCoins,
+            long transitEvents,
+            long totalCommerceCoins,
+            long arcaneEvents,
+            MarketRules rules) {
         if (def.signal() == MarketCatalog.Signal.NONE || def.signalSign() == 0) {
             return 0;
         }
-        int bps;
-        if (def.signal() == MarketCatalog.Signal.MOB) {
-            long deltaMobs = mobKills - rules.mobBaselinePerPeriod();
-            bps = MarketMath.clampSignal(deltaMobs, rules.mobBpsPerKill(), rules.signalCapBps());
-        } else {
-            long deltaCoins = jobsCoins - rules.jobsBaselineCoinsPerPeriod();
-            bps = MarketMath.clampSignal(deltaCoins / 100L, rules.jobsBpsPer100(), rules.signalCapBps());
-        }
+        int bps = switch (def.signal()) {
+            case NONE -> 0;
+            case MOB -> {
+                long deltaMobs = mobKills - rules.mobBaselinePerPeriod();
+                yield MarketMath.clampSignal(deltaMobs, rules.mobBpsPerKill(), rules.signalCapBps());
+            }
+            case JOBS -> {
+                long deltaCoins = jobsCoins - rules.jobsBaselineCoinsPerPeriod();
+                yield MarketMath.clampSignal(deltaCoins / 100L, rules.jobsBpsPer100(), rules.signalCapBps());
+            }
+            case TRANSIT -> {
+                if (rules.mobBpsPerKill() <= 0 || transitEvents <= 0L) {
+                    yield 0;
+                }
+                yield MarketMath.clampSignal(transitEvents, rules.mobBpsPerKill(), rules.signalCapBps());
+            }
+            case COMMERCE -> {
+                if (rules.jobsBpsPer100() <= 0 || totalCommerceCoins <= 0L) {
+                    yield 0;
+                }
+                yield MarketMath.clampSignal(totalCommerceCoins / 200L, rules.jobsBpsPer100(), rules.signalCapBps());
+            }
+            case ARCANE -> {
+                if (rules.mobBpsPerKill() <= 0 || arcaneEvents <= 0L) {
+                    yield 0;
+                }
+                yield MarketMath.clampSignal(arcaneEvents, rules.mobBpsPerKill(), rules.signalCapBps());
+            }
+        };
         return bps * def.signalSign();
     }
 
@@ -1596,6 +2618,17 @@ public final class MarketBook {
             try {
                 LocalDate cutoff = LocalDate.parse(currentDayKey).minusDays(30);
                 profitMinor.entrySet().removeIf(entry -> isOlderProfitEntry(entry.getKey(), cutoff));
+                dividendPayouts.entrySet().removeIf(entry -> {
+                    DividendPayout dp = entry.getValue();
+                    if (dp == null || dp.status == DividendStatus.PENDING_ESCROW || dp.status == DividendStatus.PENDING_ISSUE) {
+                        return false;
+                    }
+                    try {
+                        return LocalDate.parse(dp.dayKey).isBefore(cutoff);
+                    } catch (RuntimeException ex) {
+                        return false;
+                    }
+                });
             } catch (RuntimeException ignored) {
                 // keep entries if dayKey cannot be parsed
             }
@@ -1658,6 +2691,13 @@ public final class MarketBook {
                 sum += pending.amountMinor;
             }
         }
+        for (LimitOrder lo : limitOrders.values()) {
+            if (isLimitActive(lo)
+                    && player.equals(lo.player)
+                    && instrumentId.equals(lo.instrument)) {
+                sum += lo.amountMinor;
+            }
+        }
         return sum;
     }
 
@@ -1673,10 +2713,15 @@ public final class MarketBook {
                 sum += pending.amountMinor;
             }
         }
+        for (LimitOrder lo : limitOrders.values()) {
+            if (isLimitActive(lo) && player.equals(lo.player)) {
+                sum += lo.amountMinor;
+            }
+        }
         return sum;
     }
 
-    // openCost() already includes positions + OPEN SELL FxPending; adding in-flight BUY Orders + active BUY FxPending matches On/Of exposure.
+    // openCost() already includes positions + OPEN SELL FxPending + OPEN SELL LimitOrders; adding in-flight BUY Orders + active BUY FxPending + active LIMIT_BUY matches On/Of exposure.
     private long effectiveBuyExposureServer() {
         long sum = openCost();
         for (Order order : orders.values()) {
@@ -1687,6 +2732,11 @@ public final class MarketBook {
         for (FxPending pending : fxPending.values()) {
             if (pending.side == Side.BUY && isPendingActive(pending)) {
                 sum += pending.amountMinor;
+            }
+        }
+        for (LimitOrder lo : limitOrders.values()) {
+            if (lo.type == LimitType.LIMIT_BUY && isLimitActive(lo)) {
+                sum += lo.amountMinor;
             }
         }
         return sum;
@@ -1726,6 +2776,14 @@ public final class MarketBook {
                         || pending.status == FxPendingStatus.CANCELLING);
     }
 
+    static boolean isLimitActive(LimitOrder lo) {
+        return lo != null
+                && (lo.status == LimitStatus.HOLDING
+                        || lo.status == LimitStatus.OPEN
+                        || lo.status == LimitStatus.CANCELLING
+                        || lo.status == LimitStatus.EXPIRING);
+    }
+
     private static Order baseOrder(UUID player, Inst inst, Side side, long amount, long nowMs) {
         Order order = new Order();
         order.id = UUID.randomUUID();
@@ -1760,6 +2818,9 @@ public final class MarketBook {
         }
         if (fxPending.size() > 40) {
             fxPending.entrySet().removeIf(e -> !isPendingActive(e.getValue()));
+        }
+        if (limitOrders.size() > 60) {
+            limitOrders.entrySet().removeIf(e -> !isLimitActive(e.getValue()));
         }
     }
 

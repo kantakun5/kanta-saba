@@ -17,7 +17,7 @@ import java.util.Properties;
  * Enforces WAL, synchronous=FULL, foreign_keys=ON, busy_timeout=5000, and schema versioning.
  */
 public final class MarketDb implements AutoCloseable {
-    public static final int SCHEMA_VERSION = 1;
+    public static final int SCHEMA_VERSION = 2;
 
     private static final String[] SCHEMA_V1_DDL = {
         "CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)",
@@ -76,6 +76,37 @@ public final class MarketDb implements AutoCloseable {
         "CREATE INDEX fx_pending_player ON fx_pending(player, status)"
     };
 
+    private static final String[] SCHEMA_V2_DDL = {
+        """
+        CREATE TABLE IF NOT EXISTS limit_orders(
+          id TEXT PRIMARY KEY, player TEXT NOT NULL, instrument TEXT NOT NULL, order_type TEXT NOT NULL,
+          units_scaled INTEGER NOT NULL, amount_minor INTEGER NOT NULL, fee_minor INTEGER NOT NULL,
+          target_index INTEGER NOT NULL, status TEXT NOT NULL, created_at_ms INTEGER NOT NULL,
+          expires_at_ms INTEGER NOT NULL, hold_operation_id TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0)
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS dividend_payouts(
+          day_key TEXT NOT NULL, player TEXT NOT NULL, amount_minor INTEGER NOT NULL,
+          from_escrow_minor INTEGER NOT NULL, issue_minor INTEGER NOT NULL,
+          instrument_count INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL,
+          created_at_ms INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
+          PRIMARY KEY(day_key, player))
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS market_news(
+          id INTEGER PRIMARY KEY AUTOINCREMENT, category TEXT NOT NULL, instrument TEXT NOT NULL,
+          severity TEXT NOT NULL, headline TEXT NOT NULL, detail TEXT NOT NULL,
+          delta_bps INTEGER NOT NULL, created_at_ms INTEGER NOT NULL)
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS player_prefs(
+          player TEXT PRIMARY KEY, news_notify INTEGER NOT NULL DEFAULT 0, updated_at_ms INTEGER NOT NULL)
+        """,
+        "CREATE INDEX IF NOT EXISTS limit_orders_player ON limit_orders(player, status)",
+        "CREATE INDEX IF NOT EXISTS limit_orders_active ON limit_orders(instrument, status)",
+        "CREATE INDEX IF NOT EXISTS market_news_recent ON market_news(created_at_ms DESC, id DESC)"
+    };
+
     @FunctionalInterface
     interface SqlWork<T> {
         T run(Connection conn) throws SQLException;
@@ -131,7 +162,12 @@ public final class MarketDb implements AutoCloseable {
                 if (existedBefore) {
                     throw new IOException("existing market db has uninitialized schema (user_version=0)");
                 }
-                createSchemaV1(conn);
+                createSchemaLatest(conn);
+            } else if (version == 1) {
+                if (!integrityCheckConn(conn)) {
+                    throw new IOException("market db integrity check failed before v1->v2 migration: " + this.dbFile);
+                }
+                migrateV1ToV2(conn);
             } else if (version != SCHEMA_VERSION) {
                 throw new IOException("unsupported market db schema version: " + version);
             }
@@ -159,23 +195,7 @@ public final class MarketDb implements AutoCloseable {
         if (closed) {
             return false;
         }
-        try (Statement st = connection.createStatement();
-                ResultSet rs = st.executeQuery("PRAGMA integrity_check")) {
-            int rows = 0;
-            boolean ok = false;
-            while (rs.next()) {
-                rows++;
-                String result = rs.getString(1);
-                if (rows == 1 && "ok".equalsIgnoreCase(result == null ? "" : result.trim())) {
-                    ok = true;
-                } else {
-                    ok = false;
-                }
-            }
-            return rows == 1 && ok;
-        } catch (SQLException ex) {
-            return false;
-        }
+        return integrityCheckConn(connection);
     }
 
     public synchronized void backupTo(Path target) throws IOException {
@@ -266,12 +286,58 @@ public final class MarketDb implements AutoCloseable {
         }
     }
 
-    private static void createSchemaV1(Connection conn) throws SQLException {
+    private static boolean integrityCheckConn(Connection conn) {
+        try (Statement st = conn.createStatement();
+                ResultSet rs = st.executeQuery("PRAGMA integrity_check")) {
+            int rows = 0;
+            boolean ok = false;
+            while (rs.next()) {
+                rows++;
+                String result = rs.getString(1);
+                if (rows == 1 && "ok".equalsIgnoreCase(result == null ? "" : result.trim())) {
+                    ok = true;
+                } else {
+                    ok = false;
+                }
+            }
+            return rows == 1 && ok;
+        } catch (SQLException ex) {
+            return false;
+        }
+    }
+
+    private static void createSchemaLatest(Connection conn) throws SQLException {
         boolean committed = false;
         try {
             try (Statement st = conn.createStatement()) {
                 st.execute("BEGIN IMMEDIATE");
                 for (String ddl : SCHEMA_V1_DDL) {
+                    st.execute(ddl);
+                }
+                for (String ddl : SCHEMA_V2_DDL) {
+                    st.execute(ddl);
+                }
+                st.execute("PRAGMA user_version = " + SCHEMA_VERSION);
+                st.execute("COMMIT");
+            }
+            committed = true;
+        } catch (SQLException | RuntimeException ex) {
+            if (!committed) {
+                try (Statement st = conn.createStatement()) {
+                    st.execute("ROLLBACK");
+                } catch (SQLException ignored) {
+                }
+            }
+            throw ex;
+        }
+    }
+
+    private static void migrateV1ToV2(Connection conn) throws SQLException {
+        boolean committed = false;
+        try {
+            try (Statement st = conn.createStatement()) {
+                st.execute("BEGIN IMMEDIATE");
+                for (String ddl : SCHEMA_V2_DDL) {
                     st.execute(ddl);
                 }
                 st.execute("PRAGMA user_version = " + SCHEMA_VERSION);

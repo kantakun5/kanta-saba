@@ -2,11 +2,13 @@ package dev.fugu.market;
 
 import dev.fugu.contracts.error.FuguErrorCode;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executor;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
@@ -15,6 +17,8 @@ import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -36,11 +40,16 @@ public final class MarketBroker {
     private final BooleanSupplier enabled;
     private final Executor mainThread;
     private final BiConsumer<UUID, String> messenger;
+    private final BiConsumer<UUID, String> actionBarMessenger;
+    private final Supplier<Set<UUID>> onlinePlayersSupplier;
     private final Consumer<String> warnLog;
     private final BiConsumer<String, Throwable> errorLog;
     private final LongSupplier clock;
     private final Set<UUID> activeOrders = new LinkedHashSet<>();
     private final Set<UUID> activePending = new LinkedHashSet<>();
+    private final Set<UUID> activeLimits = new LinkedHashSet<>();
+    private final Set<String> activeDividends = new LinkedHashSet<>();
+    private final List<MarketNews.Listener> newsListeners = new CopyOnWriteArrayList<>();
 
     public MarketBroker(
             JavaPlugin plugin, MarketBook book, MarketStore store, MarketSettings settings, MarketEconomy economy) {
@@ -52,6 +61,8 @@ public final class MarketBroker {
                 plugin::isEnabled,
                 task -> scheduleMain(plugin, task),
                 MarketBroker::sendBukkit,
+                MarketBroker::sendBukkitActionBar,
+                MarketBroker::onlineBukkitPlayerIds,
                 msg -> plugin.getLogger().warning(msg),
                 (msg, ex) -> plugin.getLogger().log(Level.SEVERE, msg, ex),
                 System::currentTimeMillis);
@@ -74,6 +85,8 @@ public final class MarketBroker {
                 enabled,
                 mainThread,
                 messenger,
+                (u, m) -> {},
+                () -> knownPlayerUuids(book),
                 logger::warning,
                 (msg, ex) -> logger.log(Level.SEVERE, msg, ex),
                 System::currentTimeMillis);
@@ -97,6 +110,8 @@ public final class MarketBroker {
                 enabled,
                 mainThread,
                 messenger,
+                (u, m) -> {},
+                () -> knownPlayerUuids(book),
                 logger::warning,
                 (msg, ex) -> logger.log(Level.SEVERE, msg, ex),
                 clock);
@@ -110,6 +125,8 @@ public final class MarketBroker {
             BooleanSupplier enabled,
             Executor mainThread,
             BiConsumer<UUID, String> messenger,
+            BiConsumer<UUID, String> actionBarMessenger,
+            Supplier<Set<UUID>> onlinePlayersSupplier,
             Consumer<String> warnLog,
             BiConsumer<String, Throwable> errorLog,
             LongSupplier clock) {
@@ -120,6 +137,8 @@ public final class MarketBroker {
         this.enabled = enabled;
         this.mainThread = mainThread;
         this.messenger = messenger;
+        this.actionBarMessenger = actionBarMessenger;
+        this.onlinePlayersSupplier = onlinePlayersSupplier;
         this.warnLog = warnLog;
         this.errorLog = errorLog;
         this.clock = clock == null ? System::currentTimeMillis : clock;
@@ -138,7 +157,10 @@ public final class MarketBroker {
     }
 
     boolean inFlightActive() {
-        return !activeOrders.isEmpty() || !activePending.isEmpty();
+        return !activeOrders.isEmpty()
+                || !activePending.isEmpty()
+                || !activeLimits.isEmpty()
+                || !activeDividends.isEmpty();
     }
 
     boolean isOrderActive(UUID orderId) {
@@ -154,6 +176,16 @@ public final class MarketBroker {
         }
         for (MarketBook.FxPending pending : book.activeFxPending()) {
             if (pending.attempts >= MAX_RETRY_ATTEMPTS) {
+                count++;
+            }
+        }
+        for (MarketBook.LimitOrder lo : book.activeLimitOrders()) {
+            if (lo.attempts >= MAX_RETRY_ATTEMPTS) {
+                count++;
+            }
+        }
+        for (MarketBook.DividendPayout dp : book.pendingDividends()) {
+            if (dp.attempts >= MAX_RETRY_ATTEMPTS) {
                 count++;
             }
         }
@@ -402,6 +434,20 @@ public final class MarketBroker {
                 resume(order, true);
             }
         }
+        for (MarketBook.LimitOrder lo : book.activeLimitOrders()) {
+            if ((lo.status == MarketBook.LimitStatus.HOLDING
+                            || lo.status == MarketBook.LimitStatus.CANCELLING
+                            || lo.status == MarketBook.LimitStatus.EXPIRING)
+                    && !activeLimits.contains(lo.id)
+                    && now >= lo.nextRetryAtMs) {
+                resumeLimit(lo, true);
+            }
+        }
+        for (MarketBook.DividendPayout dp : book.pendingDividends()) {
+            if (!activeDividends.contains(dp.key()) && now >= dp.nextRetryAtMs) {
+                resumeDividend(dp, true);
+            }
+        }
         for (MarketCatalog.Def def : MarketCatalog.fxDefs()) {
             MarketBook.Inst inst = book.instrument(def.id());
             if (inst != null
@@ -413,6 +459,7 @@ public final class MarketBroker {
                 settleEligibleFxPending(def.id(), inst.lastRealObservationDate, inst.lastRealQuotedAt, false);
             }
         }
+        processLimitOrders();
     }
 
     private void dispatch(MarketBook.Order order, boolean fromRetry) {
@@ -1175,6 +1222,32 @@ public final class MarketBroker {
         }
     }
 
+    private static void sendBukkitActionBar(UUID playerId, String message) {
+        Player player = Bukkit.getPlayer(playerId);
+        if (player != null) {
+            player.sendActionBar(Component.text(message, NamedTextColor.GOLD));
+        }
+    }
+
+    private static Set<UUID> onlineBukkitPlayerIds() {
+        Set<UUID> ids = new LinkedHashSet<>();
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            ids.add(p.getUniqueId());
+        }
+        return ids;
+    }
+
+    private static Set<UUID> knownPlayerUuids(MarketBook book) {
+        Set<UUID> ids = new LinkedHashSet<>();
+        for (String raw : book.knownPlayerIds()) {
+            try {
+                ids.add(UUID.fromString(raw));
+            } catch (IllegalArgumentException ignored) {
+            }
+        }
+        return ids;
+    }
+
     private static String name(String instrumentId) {
         MarketCatalog.Def def = MarketCatalog.find(instrumentId);
         return def == null ? instrumentId : def.name();
@@ -1236,5 +1309,680 @@ public final class MarketBroker {
     public void addMobKill(UUID killer) {
         book.rememberPlayer(killer);
         book.addMobs(1);
+    }
+
+    public void addTransitEvent(UUID player) {
+        book.rememberPlayer(player);
+        book.addTransit(1);
+    }
+
+    public void addArcaneEvent(UUID player) {
+        book.rememberPlayer(player);
+        book.addArcane(1);
+    }
+
+    // ======================== Limit / Stop Orders (B-155) ========================
+
+    public void placeLimitOrder(
+            Player player, String instrumentId, MarketBook.LimitType type, long coins, long targetIndex) {
+        placeLimitOrder(player.getUniqueId(), instrumentId, type, coins, targetIndex, clock.getAsLong());
+    }
+
+    void placeLimitOrder(
+            UUID playerId,
+            String instrumentId,
+            MarketBook.LimitType type,
+            long coins,
+            long targetIndex,
+            long now) {
+        book.rememberPlayer(playerId);
+        MarketRules rules = rules();
+        MarketBook.LimitAttempt attempt =
+                book.tryAcceptLimitOrder(playerId, instrumentId, type, coins, targetIndex, now, rules);
+        if (attempt.refuse() != MarketBook.Refuse.OK) {
+            if (attempt.refuse() == MarketBook.Refuse.LIMIT_COUNT_CAP) {
+                tell(playerId, MarketTexts.limitCountCap(rules.limitMaxPerPlayer()));
+                return;
+            }
+            MarketBook.Inst inst = book.instrument(instrumentId);
+            long until = inst == null ? 0L : inst.bandHaltUntilMs;
+            tell(playerId, MarketTexts.explain(attempt.refuse(), until, profitCapMinor(playerId, now)));
+            return;
+        }
+        MarketBook.LimitOrder lo = attempt.order();
+        if (!save()) {
+            book.rollbackUnsentLimitCreate(lo);
+            save();
+            tell(playerId, MarketTexts.economy());
+            return;
+        }
+        long targetUnit = MarketMath.unitMinor(rules.baseUnitMinor(), lo.targetIndex);
+        if (lo.type == MarketBook.LimitType.LIMIT_SELL) {
+            tell(playerId, MarketTexts.limitSellReserved(name(lo.instrument), lo.amountMinor, targetUnit));
+            return;
+        }
+        if (lo.type == MarketBook.LimitType.STOP_SELL) {
+            tell(playerId, MarketTexts.stopSellReserved(name(lo.instrument), lo.amountMinor, targetUnit));
+            return;
+        }
+        resumeLimit(lo, false);
+    }
+
+    public void cancelLimitOrder(Player player, String token) {
+        MarketBook.LimitOrder found = book.findOpenLimitOrder(player.getUniqueId(), token);
+        if (found == null) {
+            tell(player.getUniqueId(), MarketTexts.noPendingFound());
+            return;
+        }
+        cancelLimitOrder(player.getUniqueId(), found.id);
+    }
+
+    public void cancelLimitOrder(UUID playerId, UUID limitId) {
+        MarketBook.LimitCancelAttempt attempt = book.beginCancelLimitOrder(playerId, limitId);
+        switch (attempt.status()) {
+            case NOT_FOUND -> tell(playerId, MarketTexts.noPendingFound());
+            case BUSY -> tell(playerId, MarketTexts.refuse(MarketBook.Refuse.BUSY));
+            case CUTOFF_PASSED -> tell(playerId, MarketTexts.noPendingFound());
+            case CANCELLED_IMMEDIATELY -> {
+                if (!save()) {
+                    book.rollbackUnsentLimitCancel(attempt);
+                    save();
+                    tell(playerId, MarketTexts.economy());
+                    return;
+                }
+                tell(playerId, MarketTexts.limitCancelled(name(attempt.order().instrument), attempt.order().amountMinor));
+            }
+            case RELEASING_HOLD -> {
+                if (!save()) {
+                    book.rollbackUnsentLimitCancel(attempt);
+                    save();
+                    tell(playerId, MarketTexts.economy());
+                    return;
+                }
+                resumeLimit(attempt.order(), false);
+            }
+        }
+    }
+
+    /** Expires overdue limit orders and triggers any open limit/stop orders whose condition is met. */
+    public int processLimitOrders() {
+        long now = clock.getAsLong();
+        List<MarketBook.LimitOrder> expired = book.expireLimitOrders(now);
+        if (!expired.isEmpty()) {
+            if (!save()) {
+                warnLog.accept("market limit expiry save failed count=" + expired.size());
+            }
+            for (MarketBook.LimitOrder lo : expired) {
+                if (lo.status == MarketBook.LimitStatus.EXPIRING) {
+                    resumeLimit(lo, false);
+                } else if (lo.status == MarketBook.LimitStatus.EXPIRED) {
+                    tell(lo.player, MarketTexts.limitExpired(name(lo.instrument), lo.amountMinor));
+                }
+            }
+        }
+        List<MarketBook.LimitOrder> eligible = book.eligibleLimitOrdersForTrigger(now);
+        if (eligible.isEmpty()) {
+            return 0;
+        }
+        String dayKey = MarketDay.dayKey(now);
+        MarketRules rules = rules();
+        int promoted = 0;
+        for (MarketBook.LimitOrder lo : eligible) {
+            long cap = profitCapMinor(lo.player, now);
+            MarketBook.LimitPromoteResult res =
+                    book.promoteLimitOrderToOrder(lo.id, now, dayKey, rules, cap);
+            switch (res.kind()) {
+                case PROMOTED -> {
+                    if (!save()) {
+                        book.rollbackUnsentLimitPromotion(res);
+                        save();
+                        continue;
+                    }
+                    promoted++;
+                    resume(res.order(), false);
+                }
+                case CANCEL_BUY_HOLD -> {
+                    if (!save()) {
+                        book.rollbackUnsentLimitPromotion(res);
+                        save();
+                        continue;
+                    }
+                    tell(lo.player, MarketTexts.fxSettleBuyCancelled(name(lo.instrument), res.refuse()));
+                    resumeLimit(lo, false);
+                }
+                case REFUNDED_SELL_POSITION -> {
+                    if (!save()) {
+                        book.rollbackUnsentLimitPromotion(res);
+                        save();
+                        continue;
+                    }
+                    tell(lo.player, MarketTexts.fxSettleSellRefunded(name(lo.instrument), res.refuse()));
+                }
+                case SKIPPED -> {
+                }
+            }
+        }
+        return promoted;
+    }
+
+    private void resumeLimit(MarketBook.LimitOrder lo, boolean fromRetry) {
+        if (lo == null || !enabled.getAsBoolean() || !activeLimits.add(lo.id)) {
+            return;
+        }
+        try {
+            if (lo.status == MarketBook.LimitStatus.HOLDING) {
+                holdLimitBuy(lo, fromRetry);
+            } else if (lo.status == MarketBook.LimitStatus.CANCELLING
+                    || lo.status == MarketBook.LimitStatus.EXPIRING) {
+                releaseLimitBuy(lo, fromRetry);
+            } else {
+                stopLimit(lo.id);
+            }
+        } catch (Throwable ex) {
+            errorLog.accept("market limit order dispatch threw id=" + lo.id, ex);
+            if (fromRetry) {
+                recordLimitRetryFailure(lo);
+            }
+            stopLimit(lo.id);
+        }
+    }
+
+    private void holdLimitBuy(MarketBook.LimitOrder lo, boolean fromRetry) {
+        long totalMinor;
+        try {
+            totalMinor = Math.addExact(lo.amountMinor, lo.feeMinor);
+        } catch (ArithmeticException ex) {
+            book.markLimitFailed(lo.id);
+            save();
+            tell(lo.player, MarketTexts.economy());
+            stopLimit(lo.id);
+            return;
+        }
+        ledger.hold(lo.id, "lim-buy-hold", lo.player, ledger.escrowId(), totalMinor)
+                .whenComplete(
+                        (pay, err) ->
+                                mainLimit(
+                                        lo.id,
+                                        () -> {
+                                            if (err != null || pay == null || !pay.ok() || pay.operationId().isBlank()) {
+                                                boolean retryable =
+                                                        err != null || pay == null || pay.isRetryableUnknown();
+                                                if (retryable) {
+                                                    warnLog.accept(
+                                                            "market limit buy hold uncertain; keeping HOLDING for retry id="
+                                                                    + lo.id
+                                                                    + (pay != null ? " code=" + pay.errorCode() : ""));
+                                                    if (fromRetry) {
+                                                        recordLimitRetryFailure(lo);
+                                                    }
+                                                    tell(lo.player, MarketTexts.economy());
+                                                    stopLimit(lo.id);
+                                                    return;
+                                                }
+                                                book.markLimitFailed(lo.id);
+                                                save();
+                                                tell(
+                                                        lo.player,
+                                                        pay != null && pay.nsf()
+                                                                ? MarketTexts.notEnoughCoins()
+                                                                : MarketTexts.economy());
+                                                stopLimit(lo.id);
+                                                return;
+                                            }
+                                            if (!book.markLimitHeld(lo.id, pay.operationId())) {
+                                                releaseUnsavedLimitHold(lo, pay.operationId());
+                                                return;
+                                            }
+                                            if (!save()) {
+                                                lo.status = MarketBook.LimitStatus.CANCELLING;
+                                                releaseUnsavedLimitHold(lo, pay.operationId());
+                                                return;
+                                            }
+                                            long targetUnit = MarketMath.unitMinor(rules().baseUnitMinor(), lo.targetIndex);
+                                            tell(
+                                                    lo.player,
+                                                    MarketTexts.limitBuyReserved(
+                                                            name(lo.instrument),
+                                                            lo.amountMinor,
+                                                            targetUnit,
+                                                            lo.feeMinor));
+                                            stopLimit(lo.id);
+                                        }));
+    }
+
+    private void releaseUnsavedLimitHold(MarketBook.LimitOrder lo, String holdOpId) {
+        ledger.release(lo.id, "lim-buy-save-rel", holdOpId)
+                .whenComplete(
+                        (rel, err) ->
+                                mainLimit(
+                                        lo.id,
+                                        () -> {
+                                            if (err == null && rel != null && rel.ok()) {
+                                                book.markLimitFailed(lo.id);
+                                                save();
+                                            } else {
+                                                warnLog.accept("market limit save-rollback release still open " + lo.id);
+                                            }
+                                            tell(lo.player, MarketTexts.economy());
+                                            stopLimit(lo.id);
+                                        }));
+    }
+
+    private void releaseLimitBuy(MarketBook.LimitOrder lo, boolean fromRetry) {
+        boolean expiring = lo.status == MarketBook.LimitStatus.EXPIRING;
+        if (lo.holdOperationId == null || lo.holdOperationId.isBlank()) {
+            finishLimitRelease(lo, expiring);
+            return;
+        }
+        String step = expiring ? "lim-buy-expire" : "lim-buy-cancel";
+        ledger.release(lo.id, step, lo.holdOperationId)
+                .whenComplete(
+                        (pay, err) -> {
+                            if (err == null && pay != null && pay.ok()) {
+                                mainLimit(lo.id, () -> finishLimitRelease(lo, expiring));
+                                return;
+                            }
+                            ledger.holdStatus(lo.holdOperationId)
+                                    .whenComplete(
+                                            (lookup, lookupErr) ->
+                                                    mainLimit(
+                                                            lo.id,
+                                                            () -> {
+                                                                MarketEconomy.HoldLookup status =
+                                                                        lookupErr != null || lookup == null
+                                                                                ? MarketEconomy.HoldLookup.UNKNOWN
+                                                                                : lookup;
+                                                                if (status == MarketEconomy.HoldLookup.RELEASED
+                                                                        || status == MarketEconomy.HoldLookup.NOT_FOUND) {
+                                                                    finishLimitRelease(lo, expiring);
+                                                                    return;
+                                                                }
+                                                                warnLog.accept(
+                                                                        "market limit release still open "
+                                                                                + lo.id
+                                                                                + " status="
+                                                                                + status);
+                                                                if (fromRetry) {
+                                                                    recordLimitRetryFailure(lo);
+                                                                }
+                                                                if (!expiring) {
+                                                                    tell(lo.player, MarketTexts.economy());
+                                                                }
+                                                                stopLimit(lo.id);
+                                                            }));
+                        });
+    }
+
+    private void finishLimitRelease(MarketBook.LimitOrder lo, boolean expiring) {
+        if (expiring) {
+            book.markLimitExpired(lo.id);
+        } else {
+            book.markLimitCancelled(lo.id);
+        }
+        save();
+        tell(
+                lo.player,
+                expiring
+                        ? MarketTexts.limitExpired(name(lo.instrument), lo.amountMinor)
+                        : MarketTexts.limitCancelled(name(lo.instrument), lo.amountMinor));
+        stopLimit(lo.id);
+    }
+
+    private void stopLimit(UUID limitId) {
+        activeLimits.remove(limitId);
+    }
+
+    private void recordLimitRetryFailure(MarketBook.LimitOrder lo) {
+        lo.attempts++;
+        lo.nextRetryAtMs = clock.getAsLong() + backoffMs(lo.attempts);
+        save();
+        if (lo.attempts == MAX_RETRY_ATTEMPTS) {
+            errorLog.accept(
+                    "market limit order reached max retries (" + MAX_RETRY_ATTEMPTS + ") id=" + lo.id
+                            + " status=" + lo.status + " player=" + lo.player,
+                    null);
+        }
+    }
+
+    private void mainLimit(UUID limitId, Runnable task) {
+        if (!enabled.getAsBoolean()) {
+            stopLimit(limitId);
+            return;
+        }
+        try {
+            mainThread.execute(
+                    () -> {
+                        try {
+                            task.run();
+                        } catch (Throwable ex) {
+                            errorLog.accept("market limit callback threw id=" + limitId, ex);
+                            stopLimit(limitId);
+                        }
+                    });
+        } catch (Throwable ex) {
+            errorLog.accept("market limit schedule failed id=" + limitId, ex);
+            stopLimit(limitId);
+        }
+    }
+
+    // ======================== Daily Dividends (B-155) ========================
+
+    public record DividendBatchResult(int players, long totalMinor) {}
+
+    public DividendBatchResult distributeDailyDividends(String dayKey) {
+        long now = clock.getAsLong();
+        String previousDay = book.lastDividendDay();
+        List<MarketBook.DividendPayout> created = book.planDailyDividends(dayKey, now, rules());
+        if (created.isEmpty()) {
+            if (!save()) {
+                warnLog.accept("market dividend day-mark save failed day=" + dayKey);
+            }
+            return new DividendBatchResult(0, 0L);
+        }
+        if (!save()) {
+            book.rollbackUnsentDividends(previousDay, created);
+            save();
+            return new DividendBatchResult(0, 0L);
+        }
+        long totalMinor = 0L;
+        for (MarketBook.DividendPayout dp : created) {
+            totalMinor += dp.amountMinor;
+            resumeDividend(dp, false);
+        }
+        publishNews(
+                MarketNews.Category.DIVIDEND,
+                "",
+                MarketNews.Severity.INFO,
+                "日次配当を実施（" + created.size() + "名・計 " + MarketMath.formatMinor(totalMinor) + "）",
+                "対象日 " + dayKey + " / 相場: " + book.regime().label(),
+                0);
+        return new DividendBatchResult(created.size(), totalMinor);
+    }
+
+    private void resumeDividend(MarketBook.DividendPayout dp, boolean fromRetry) {
+        if (dp == null || !enabled.getAsBoolean() || !activeDividends.add(dp.key())) {
+            return;
+        }
+        try {
+            if (dp.status == MarketBook.DividendStatus.PENDING_ESCROW) {
+                payDividendEscrow(dp, fromRetry);
+            } else if (dp.status == MarketBook.DividendStatus.PENDING_ISSUE) {
+                payDividendIssue(dp, fromRetry);
+            } else {
+                stopDividend(dp.key());
+            }
+        } catch (Throwable ex) {
+            errorLog.accept("market dividend dispatch threw key=" + dp.key(), ex);
+            if (fromRetry) {
+                recordDividendRetryFailure(dp);
+            }
+            stopDividend(dp.key());
+        }
+    }
+
+    private void payDividendEscrow(MarketBook.DividendPayout dp, boolean fromRetry) {
+        if (dp.fromEscrowMinor <= 0) {
+            if (book.markDividendEscrowPaid(dp.key())) {
+                save();
+            }
+            if (dp.status == MarketBook.DividendStatus.PENDING_ISSUE) {
+                payDividendIssue(dp, fromRetry);
+            } else {
+                tell(dp.player, MarketTexts.dividendReceived(dp.amountMinor, dp.instrumentCount));
+                stopDividend(dp.key());
+            }
+            return;
+        }
+        ledger.transfer(dividendOpId(dp), "div-escrow", ledger.escrowId(), dp.player, dp.fromEscrowMinor)
+                .whenComplete(
+                        (pay, err) ->
+                                mainDividend(
+                                        dp.key(),
+                                        () -> {
+                                            if (err != null || pay == null || !pay.ok()) {
+                                                boolean retryable = err != null || pay == null || pay.isRetryableUnknown();
+                                                if (retryable) {
+                                                    warnLog.accept(
+                                                            "market dividend escrow uncertain; keeping PENDING_ESCROW key="
+                                                                    + dp.key()
+                                                                    + (pay != null ? " code=" + pay.errorCode() : ""));
+                                                    if (fromRetry) {
+                                                        recordDividendRetryFailure(dp);
+                                                    }
+                                                    stopDividend(dp.key());
+                                                    return;
+                                                }
+                                                book.failDividendEscrow(dp.key());
+                                                save();
+                                                stopDividend(dp.key());
+                                                return;
+                                            }
+                                            book.markDividendEscrowPaid(dp.key());
+                                            save();
+                                            if (dp.status == MarketBook.DividendStatus.PENDING_ISSUE) {
+                                                payDividendIssue(dp, fromRetry);
+                                            } else {
+                                                tell(dp.player, MarketTexts.dividendReceived(dp.amountMinor, dp.instrumentCount));
+                                                stopDividend(dp.key());
+                                            }
+                                        }));
+    }
+
+    private void payDividendIssue(MarketBook.DividendPayout dp, boolean fromRetry) {
+        if (dp.issueMinor <= 0) {
+            book.markDividendIssuePaid(dp.key());
+            save();
+            tell(dp.player, MarketTexts.dividendReceived(dp.amountMinor, dp.instrumentCount));
+            stopDividend(dp.key());
+            return;
+        }
+        ledger.source(dividendOpId(dp), "div-issue", dp.player, dp.issueMinor)
+                .whenComplete(
+                        (pay, err) ->
+                                mainDividend(
+                                        dp.key(),
+                                        () -> {
+                                            if (err != null || pay == null || !pay.ok()) {
+                                                boolean retryable = err != null || pay == null || pay.isRetryableUnknown();
+                                                if (retryable) {
+                                                    warnLog.accept(
+                                                            "market dividend issue uncertain; keeping PENDING_ISSUE key="
+                                                                    + dp.key()
+                                                                    + (pay != null ? " code=" + pay.errorCode() : ""));
+                                                    if (fromRetry) {
+                                                        recordDividendRetryFailure(dp);
+                                                    }
+                                                    stopDividend(dp.key());
+                                                    return;
+                                                }
+                                                book.failDividendIssue(dp.key());
+                                                save();
+                                                stopDividend(dp.key());
+                                                return;
+                                            }
+                                            book.markDividendIssuePaid(dp.key());
+                                            save();
+                                            tell(dp.player, MarketTexts.dividendReceived(dp.amountMinor, dp.instrumentCount));
+                                            stopDividend(dp.key());
+                                        }));
+    }
+
+    private static UUID dividendOpId(MarketBook.DividendPayout dp) {
+        return UUID.nameUUIDFromBytes(("mkt-div:" + dp.dayKey + ":" + dp.player).getBytes(StandardCharsets.UTF_8));
+    }
+
+    private void stopDividend(String key) {
+        activeDividends.remove(key);
+    }
+
+    private void recordDividendRetryFailure(MarketBook.DividendPayout dp) {
+        dp.attempts++;
+        dp.nextRetryAtMs = clock.getAsLong() + backoffMs(dp.attempts);
+        save();
+        if (dp.attempts == MAX_RETRY_ATTEMPTS) {
+            errorLog.accept(
+                    "market dividend reached max retries (" + MAX_RETRY_ATTEMPTS + ") key=" + dp.key()
+                            + " status=" + dp.status,
+                    null);
+        }
+    }
+
+    private void mainDividend(String key, Runnable task) {
+        if (!enabled.getAsBoolean()) {
+            stopDividend(key);
+            return;
+        }
+        try {
+            mainThread.execute(
+                    () -> {
+                        try {
+                            task.run();
+                        } catch (Throwable ex) {
+                            errorLog.accept("market dividend callback threw key=" + key, ex);
+                            stopDividend(key);
+                        }
+                    });
+        } catch (Throwable ex) {
+            errorLog.accept("market dividend schedule failed key=" + key, ex);
+            stopDividend(key);
+        }
+    }
+
+    // ======================== Market News & Notifications (B-155) ========================
+
+    public void addNewsListener(MarketNews.Listener listener) {
+        if (listener != null) {
+            newsListeners.add(listener);
+        }
+    }
+
+    public void removeNewsListener(MarketNews.Listener listener) {
+        newsListeners.remove(listener);
+    }
+
+    public boolean isNewsNotifyEnabled(UUID playerId) {
+        if (playerId == null) {
+            return false;
+        }
+        try {
+            return store.isNewsNotifyEnabled(playerId);
+        } catch (IOException ex) {
+            warnLog.accept("market news pref read failed");
+            return false;
+        }
+    }
+
+    public boolean setNewsNotifyEnabled(UUID playerId, boolean enabledFlag) {
+        if (playerId == null) {
+            return false;
+        }
+        try {
+            store.setNewsNotifyEnabled(playerId, enabledFlag, clock.getAsLong());
+            return true;
+        } catch (IOException ex) {
+            warnLog.accept("market news pref write failed");
+            return false;
+        }
+    }
+
+    public boolean toggleNewsNotify(UUID playerId) {
+        boolean current = isNewsNotifyEnabled(playerId);
+        boolean next = !current;
+        return setNewsNotifyEnabled(playerId, next) ? next : current;
+    }
+
+    /** Toggles notification and returns the new state, or {@code null} if persisting failed. */
+    public Boolean tryToggleNewsNotify(UUID playerId) {
+        boolean next = !isNewsNotifyEnabled(playerId);
+        return setNewsNotifyEnabled(playerId, next) ? next : null;
+    }
+
+    public MarketNews.Entry publishNews(
+            MarketNews.Category category,
+            String instrument,
+            MarketNews.Severity severity,
+            String headline,
+            String detail,
+            int deltaBps) {
+        long now = clock.getAsLong();
+        MarketNews.Entry entry;
+        try {
+            entry = store.insertNews(category, instrument, severity, headline, detail, deltaBps, now);
+        } catch (IOException ex) {
+            warnLog.accept("market news insert failed");
+            return null;
+        }
+        for (MarketNews.Listener listener : newsListeners) {
+            try {
+                listener.onNewsPublished(entry);
+            } catch (Throwable ex) {
+                warnLog.accept("market news listener failed");
+            }
+        }
+        Set<UUID> subscribers;
+        try {
+            subscribers = store.listNewsNotifySubscribers();
+        } catch (IOException ex) {
+            warnLog.accept("market news subscriber query failed");
+            return entry;
+        }
+        if (subscribers.isEmpty()) {
+            return entry;
+        }
+        Set<UUID> online = onlinePlayersSupplier.get();
+        if (online == null || online.isEmpty()) {
+            return entry;
+        }
+        String chat = MarketTexts.newsChatLine(entry.headline());
+        String bar = MarketTexts.newsActionBar(entry.headline());
+        for (UUID playerId : online) {
+            if (subscribers.contains(playerId)) {
+                actionBarMessenger.accept(playerId, bar);
+                tell(playerId, chat);
+            }
+        }
+        return entry;
+    }
+
+    public void handleTickSummary(MarketBook.TickSummary summary) {
+        if (summary == null) {
+            return;
+        }
+        if (summary.regimeChanged() && summary.newRegime() != null) {
+            String headline = "市場相場が「" + summary.newRegime().label() + "」局面へ移行";
+            String detail = summary.previousRegime().label() + " → " + summary.newRegime().label();
+            publishNews(MarketNews.Category.REGIME, "", MarketNews.Severity.INFO, headline, detail, 0);
+        }
+        for (MarketBook.MoveAlert alert : summary.alerts()) {
+            publishMoveAlert(alert);
+        }
+    }
+
+    public void publishMoveAlert(MarketBook.MoveAlert alert) {
+        if (alert == null) {
+            return;
+        }
+        String stockName = name(alert.instrumentId());
+        String pct = MarketMath.formatChange(alert.prevIndex(), alert.newIndex());
+        long newUnit = MarketMath.unitMinor(rules().baseUnitMinor(), alert.newIndex());
+        if (alert.bandHalted()) {
+            String dir = alert.deltaBps() >= 0 ? "ストップ高" : "ストップ安";
+            publishNews(
+                    MarketNews.Category.BAND_HALT,
+                    alert.instrumentId(),
+                    MarketNews.Severity.HIGH,
+                    stockName + "が値幅制限（" + dir + "・" + pct + "）",
+                    "現在値 " + MarketMath.formatMinor(newUnit) + " / 翌 02:00 JST まで取引停止",
+                    alert.deltaBps());
+        } else {
+            String verb = alert.deltaBps() >= 0 ? "急騰" : "急落";
+            publishNews(
+                    MarketNews.Category.MOVE,
+                    alert.instrumentId(),
+                    Math.abs(alert.deltaBps()) >= 500 ? MarketNews.Severity.HIGH : MarketNews.Severity.INFO,
+                    stockName + "が" + verb + "（" + pct + "）",
+                    "現在値 " + MarketMath.formatMinor(newUnit),
+                    alert.deltaBps());
+        }
     }
 }

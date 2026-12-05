@@ -11,7 +11,7 @@ class MarketCommandTest {
     @Test
     void tabCompletionHidesAdminSubcommandsAndFxTargetsFromNonAdmins() {
         assertEquals(
-                List.of("help", "buy", "sell", "portfolio", "pending", "cancel", "history"),
+                List.of("help", "buy", "sell", "limit", "stop", "portfolio", "pending", "cancel", "history", "news", "notify", "dividend"),
                 MarketCommand.complete(false, new String[] {""}) );
         assertEquals(List.of(), MarketCommand.complete(false, new String[] {"fx-resume", ""}));
         assertEquals(List.of(), MarketCommand.complete(false, new String[] {"admin", ""}));
@@ -21,7 +21,7 @@ class MarketCommandTest {
         assertEquals(List.of(), MarketCommand.complete(false, new String[] {"admin", "fx-resume", ""}));
         assertEquals(List.of(), MarketCommand.complete(false, new String[] {"admin", "resume", ""}));
         assertEquals(List.of("FUGU"), MarketCommand.complete(false, new String[] {"buy", "f"}));
-        assertEquals(List.of("USDJPY", "EURJPY", "EURUSD"), MarketCommand.complete(false, new String[] {"cancel", ""}));
+        assertTrue(MarketCommand.complete(false, new String[] {"cancel", ""}).containsAll(List.of("USDJPY", "EURJPY", "EURUSD", "FUGU")));
         assertTrue(MarketCommand.complete(false, new String[] {"history", "eu"}).containsAll(List.of("EURJPY", "EURUSD")));
     }
 

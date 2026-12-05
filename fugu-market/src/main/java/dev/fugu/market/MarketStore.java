@@ -12,9 +12,11 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -29,6 +31,8 @@ public final class MarketStore implements AutoCloseable {
     public static final long RETENTION_10M_MS = 7L * 86_400_000L;
     public static final long RETENTION_1H_MS = 30L * 86_400_000L;
     public static final long RETENTION_1D_MS = 365L * 86_400_000L;
+    public static final long RETENTION_NEWS_MS = 30L * 86_400_000L;
+    public static final int NEWS_RETENTION_MAX = 200;
     private static final Pattern BACKUP_FILE = Pattern.compile("market-(\\d+)\\.db");
 
     public record Candle(
@@ -569,6 +573,183 @@ public final class MarketStore implements AutoCloseable {
                 rs.getLong(6));
     }
 
+    // ======================== Market News & Player Prefs (B-155) ========================
+
+    public synchronized MarketNews.Entry insertNews(
+            MarketNews.Category category,
+            String instrument,
+            MarketNews.Severity severity,
+            String headline,
+            String detail,
+            int deltaBps,
+            long createdAtMs) throws IOException {
+        MarketNews.Category cat = category == null ? MarketNews.Category.BULLETIN : category;
+        String inst = instrument == null ? "" : instrument;
+        MarketNews.Severity sev = severity == null ? MarketNews.Severity.INFO : severity;
+        String head = headline == null ? "" : headline;
+        String det = detail == null ? "" : detail;
+        long id = ensureDb().inWriteTransaction(conn -> {
+            try (PreparedStatement ps = conn.prepareStatement(
+                    """
+                    INSERT INTO market_news(category, instrument, severity, headline, detail, delta_bps, created_at_ms)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    Statement.RETURN_GENERATED_KEYS)) {
+                ps.setString(1, cat.name());
+                ps.setString(2, inst);
+                ps.setString(3, sev.name());
+                ps.setString(4, head);
+                ps.setString(5, det);
+                ps.setInt(6, deltaBps);
+                ps.setLong(7, createdAtMs);
+                ps.executeUpdate();
+                try (ResultSet keys = ps.getGeneratedKeys()) {
+                    return keys.next() ? keys.getLong(1) : 0L;
+                }
+            }
+        });
+        return new MarketNews.Entry(id, cat, inst, sev, head, det, deltaBps, createdAtMs);
+    }
+
+    public synchronized List<MarketNews.Entry> listRecentNews(int limit) throws IOException {
+        if (limit <= 0) {
+            return List.of();
+        }
+        return ensureDb().inRead(conn -> {
+            List<MarketNews.Entry> out = new ArrayList<>();
+            try (PreparedStatement ps = conn.prepareStatement("""
+                    SELECT id, category, instrument, severity, headline, detail, delta_bps, created_at_ms
+                    FROM market_news
+                    ORDER BY created_at_ms DESC, id DESC
+                    LIMIT ?
+                    """)) {
+                ps.setInt(1, limit);
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        out.add(new MarketNews.Entry(
+                                rs.getLong(1),
+                                MarketNews.Category.parse(rs.getString(2)),
+                                nonNull(rs.getString(3)),
+                                MarketNews.Severity.parse(rs.getString(4)),
+                                nonNull(rs.getString(5)),
+                                nonNull(rs.getString(6)),
+                                rs.getInt(7),
+                                rs.getLong(8)));
+                    }
+                }
+            }
+            return out;
+        });
+    }
+
+    public synchronized int pruneOldNews(long nowMs) throws IOException {
+        long cutoff = nowMs - RETENTION_NEWS_MS;
+        return ensureDb().inWriteTransaction(conn -> {
+            int deleted = 0;
+            try (PreparedStatement ps = conn.prepareStatement("DELETE FROM market_news WHERE created_at_ms < ?")) {
+                ps.setLong(1, cutoff);
+                deleted += ps.executeUpdate();
+            }
+            try (PreparedStatement ps = conn.prepareStatement("""
+                    DELETE FROM market_news WHERE id NOT IN (
+                      SELECT id FROM market_news ORDER BY created_at_ms DESC, id DESC LIMIT ?
+                    )
+                    """)) {
+                ps.setInt(1, NEWS_RETENTION_MAX);
+                deleted += ps.executeUpdate();
+            }
+            return deleted;
+        });
+    }
+
+    /** Defaults to {@code false} (OFF) when a player has no saved preference row. */
+    public synchronized boolean isNewsNotifyEnabled(UUID player) throws IOException {
+        if (player == null) {
+            return false;
+        }
+        return ensureDb().inRead(conn -> {
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "SELECT news_notify FROM player_prefs WHERE player = ?")) {
+                ps.setString(1, player.toString());
+                try (ResultSet rs = ps.executeQuery()) {
+                    return rs.next() && rs.getInt(1) != 0;
+                }
+            }
+        });
+    }
+
+    public synchronized void setNewsNotifyEnabled(UUID player, boolean enabled, long nowMs) throws IOException {
+        Objects.requireNonNull(player, "player");
+        ensureDb().inWriteTransaction(conn -> {
+            try (PreparedStatement ps = conn.prepareStatement("""
+                    INSERT INTO player_prefs(player, news_notify, updated_at_ms)
+                    VALUES (?, ?, ?)
+                    ON CONFLICT(player) DO UPDATE SET
+                      news_notify = excluded.news_notify,
+                      updated_at_ms = excluded.updated_at_ms
+                    """)) {
+                ps.setString(1, player.toString());
+                ps.setInt(2, enabled ? 1 : 0);
+                ps.setLong(3, nowMs);
+                ps.executeUpdate();
+            }
+            return null;
+        });
+    }
+
+    public synchronized Set<UUID> listNewsNotifySubscribers() throws IOException {
+        return ensureDb().inRead(conn -> {
+            Set<UUID> out = new LinkedHashSet<>();
+            try (Statement st = conn.createStatement();
+                    ResultSet rs = st.executeQuery("SELECT player FROM player_prefs WHERE news_notify != 0")) {
+                while (rs.next()) {
+                    try {
+                        out.add(UUID.fromString(rs.getString(1)));
+                    } catch (IllegalArgumentException ignored) {
+                    }
+                }
+            }
+            return out;
+        });
+    }
+
+    public synchronized List<MarketBook.DividendPayout> listRecentDividendsForPlayer(UUID player, int limit)
+            throws IOException {
+        if (player == null || limit <= 0) {
+            return List.of();
+        }
+        return ensureDb().inRead(conn -> {
+            List<MarketBook.DividendPayout> out = new ArrayList<>();
+            try (PreparedStatement ps = conn.prepareStatement("""
+                    SELECT day_key, player, amount_minor, from_escrow_minor, issue_minor,
+                           instrument_count, status, created_at_ms, attempts
+                    FROM dividend_payouts
+                    WHERE player = ?
+                    ORDER BY day_key DESC, created_at_ms DESC
+                    LIMIT ?
+                    """)) {
+                ps.setString(1, player.toString());
+                ps.setInt(2, limit);
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        MarketBook.DividendPayout dp = new MarketBook.DividendPayout();
+                        dp.dayKey = nonNull(rs.getString(1));
+                        dp.player = UUID.fromString(rs.getString(2));
+                        dp.amountMinor = rs.getLong(3);
+                        dp.fromEscrowMinor = rs.getLong(4);
+                        dp.issueMinor = rs.getLong(5);
+                        dp.instrumentCount = rs.getInt(6);
+                        dp.status = MarketBook.DividendStatus.valueOf(rs.getString(7));
+                        dp.createdAtMs = rs.getLong(8);
+                        dp.attempts = rs.getInt(9);
+                        out.add(dp);
+                    }
+                }
+            }
+            return out;
+        });
+    }
+
     @Override
     public synchronized void close() throws IOException {
         if (db != null) {
@@ -708,6 +889,11 @@ public final class MarketStore implements AutoCloseable {
                         case "jobs_day" -> book.jobsDay = nonNull(value);
                         case "jobs_sample_minor" -> book.jobsSampleMinor = Long.parseLong(value);
                         case "mob_pending" -> book.mobPending = Long.parseLong(value);
+                        case "transit_pending" -> book.transitPending = Long.parseLong(value);
+                        case "arcane_pending" -> book.arcanePending = Long.parseLong(value);
+                        case "regime" -> book.regime = MarketRegime.parse(value);
+                        case "regime_ticks_left" -> book.regimeTicksLeft = Integer.parseInt(value);
+                        case "last_dividend_day" -> book.lastDividendDay = nonNull(value);
                         default -> {
                             if (key.startsWith("history.")) {
                                 String instId = key.substring("history.".length());
@@ -832,6 +1018,55 @@ public final class MarketStore implements AutoCloseable {
                     }
                 }
             }
+
+            try (Statement st = conn.createStatement();
+                    ResultSet rs = st.executeQuery("""
+                            SELECT id, player, instrument, order_type, units_scaled, amount_minor,
+                                   fee_minor, target_index, status, created_at_ms, expires_at_ms,
+                                   hold_operation_id, attempts
+                            FROM limit_orders
+                            """)) {
+                while (rs.next()) {
+                    MarketBook.LimitOrder lo = new MarketBook.LimitOrder();
+                    lo.id = UUID.fromString(rs.getString(1));
+                    lo.player = UUID.fromString(rs.getString(2));
+                    lo.instrument = rs.getString(3);
+                    lo.type = MarketBook.LimitType.valueOf(rs.getString(4));
+                    lo.unitsScaled = rs.getLong(5);
+                    lo.amountMinor = rs.getLong(6);
+                    lo.feeMinor = rs.getLong(7);
+                    lo.targetIndex = rs.getLong(8);
+                    lo.status = MarketBook.LimitStatus.valueOf(rs.getString(9));
+                    lo.createdAtMs = rs.getLong(10);
+                    lo.expiresAtMs = rs.getLong(11);
+                    lo.holdOperationId = nonNull(rs.getString(12));
+                    lo.attempts = rs.getInt(13);
+                    if (MarketBook.isLimitActive(lo)) {
+                        book.limitOrders.put(lo.id, lo);
+                    }
+                }
+            }
+
+            try (Statement st = conn.createStatement();
+                    ResultSet rs = st.executeQuery("""
+                            SELECT day_key, player, amount_minor, from_escrow_minor, issue_minor,
+                                   instrument_count, status, created_at_ms, attempts
+                            FROM dividend_payouts
+                            """)) {
+                while (rs.next()) {
+                    MarketBook.DividendPayout dp = new MarketBook.DividendPayout();
+                    dp.dayKey = nonNull(rs.getString(1));
+                    dp.player = UUID.fromString(rs.getString(2));
+                    dp.amountMinor = rs.getLong(3);
+                    dp.fromEscrowMinor = rs.getLong(4);
+                    dp.issueMinor = rs.getLong(5);
+                    dp.instrumentCount = rs.getInt(6);
+                    dp.status = MarketBook.DividendStatus.valueOf(rs.getString(7));
+                    dp.createdAtMs = rs.getLong(8);
+                    dp.attempts = rs.getInt(9);
+                    book.dividendPayouts.put(dp.key(), dp);
+                }
+            }
             return book;
         });
     }
@@ -849,6 +1084,11 @@ public final class MarketStore implements AutoCloseable {
                 upsertMeta(ps, "jobs_day", nonNull(book.jobsDay));
                 upsertMeta(ps, "jobs_sample_minor", Long.toString(book.jobsSampleMinor));
                 upsertMeta(ps, "mob_pending", Long.toString(book.mobPending));
+                upsertMeta(ps, "transit_pending", Long.toString(book.transitPending));
+                upsertMeta(ps, "arcane_pending", Long.toString(book.arcanePending));
+                upsertMeta(ps, "regime", book.regime().name());
+                upsertMeta(ps, "regime_ticks_left", Integer.toString(book.regimeTicksLeft));
+                upsertMeta(ps, "last_dividend_day", nonNull(book.lastDividendDay));
                 for (MarketBook.Inst inst : book.instruments.values()) {
                     upsertMeta(ps, "history." + inst.id, joinHistory(inst.history));
                 }
@@ -911,6 +1151,8 @@ public final class MarketStore implements AutoCloseable {
                 st.executeUpdate("DELETE FROM positions");
                 st.executeUpdate("DELETE FROM orders");
                 st.executeUpdate("DELETE FROM fx_pending");
+                st.executeUpdate("DELETE FROM limit_orders");
+                st.executeUpdate("DELETE FROM dividend_payouts");
                 st.executeUpdate("DELETE FROM profit");
                 st.executeUpdate("DELETE FROM cooldowns");
                 st.executeUpdate("DELETE FROM players");
@@ -1037,6 +1279,56 @@ public final class MarketStore implements AutoCloseable {
                         ps.setString(1, uuid);
                         ps.addBatch();
                     }
+                }
+                ps.executeBatch();
+            }
+
+            try (PreparedStatement ps = conn.prepareStatement("""
+                    INSERT INTO limit_orders(
+                      id, player, instrument, order_type, units_scaled, amount_minor,
+                      fee_minor, target_index, status, created_at_ms, expires_at_ms,
+                      hold_operation_id, attempts)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """)) {
+                for (MarketBook.LimitOrder lo : book.limitOrders.values()) {
+                    if (!MarketBook.isLimitActive(lo)) {
+                        continue;
+                    }
+                    ps.setString(1, lo.id.toString());
+                    ps.setString(2, lo.player.toString());
+                    ps.setString(3, lo.instrument);
+                    ps.setString(4, lo.type.name());
+                    ps.setLong(5, lo.unitsScaled);
+                    ps.setLong(6, lo.amountMinor);
+                    ps.setLong(7, lo.feeMinor);
+                    ps.setLong(8, lo.targetIndex);
+                    ps.setString(9, lo.status.name());
+                    ps.setLong(10, lo.createdAtMs);
+                    ps.setLong(11, lo.expiresAtMs);
+                    ps.setString(12, nonNull(lo.holdOperationId));
+                    ps.setInt(13, lo.attempts);
+                    ps.addBatch();
+                }
+                ps.executeBatch();
+            }
+
+            try (PreparedStatement ps = conn.prepareStatement("""
+                    INSERT INTO dividend_payouts(
+                      day_key, player, amount_minor, from_escrow_minor, issue_minor,
+                      instrument_count, status, created_at_ms, attempts)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """)) {
+                for (MarketBook.DividendPayout dp : book.dividendPayouts.values()) {
+                    ps.setString(1, nonNull(dp.dayKey));
+                    ps.setString(2, dp.player.toString());
+                    ps.setLong(3, dp.amountMinor);
+                    ps.setLong(4, dp.fromEscrowMinor);
+                    ps.setLong(5, dp.issueMinor);
+                    ps.setInt(6, dp.instrumentCount);
+                    ps.setString(7, dp.status.name());
+                    ps.setLong(8, dp.createdAtMs);
+                    ps.setInt(9, dp.attempts);
+                    ps.addBatch();
                 }
                 ps.executeBatch();
             }

@@ -21,9 +21,14 @@ public final class MarketGui {
     // Keep slots 0..9 unchanged (FUGU stays at index 2 -> slot 12); EURUSD uses slot 15.
     static final int[] LIST_SLOTS = {10, 11, 12, 13, 14, 19, 20, 21, 22, 23, 15};
     static final int[] SUB_SLOTS = {10, 11, 12, 13, 14, 15, 16};
+    static final int[] NEWS_SLOTS = {10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25};
+    static final int LIST_NEWS = 47;
     static final int LIST_PORTFOLIO = 48;
     static final int LIST_PENDING = 49;
     static final int LIST_HISTORY = 50;
+    static final int LIST_NOTIFY = 51;
+    static final int NEWS_BACK = 27;
+    static final int NEWS_TOGGLE = 35;
     static final int DETAIL_ICON = 4;
     static final int BUY_CUSTOM = 10;
     static final int BUY_100 = 11;
@@ -79,16 +84,40 @@ public final class MarketGui {
         }
         inventory.setItem(LIST_PORTFOLIO, item(Material.CHEST, MarketTexts.portfolioTitle(), portLore));
 
-        int pendingCount = broker.book().openFxPendingForPlayer(player.getUniqueId()).size();
+        boolean notifyOn = broker.isNewsNotifyEnabled(player.getUniqueId());
+        List<String> newsLore = new ArrayList<>();
+        try {
+            List<MarketNews.Entry> latestNews = broker.store().listRecentNews(1);
+            if (!latestNews.isEmpty()) {
+                newsLore.add("最新: " + latestNews.get(0).headline());
+            } else {
+                newsLore.add(MarketTexts.newsEmpty());
+            }
+        } catch (IOException ignored) {
+            newsLore.add("市場の動きを確認");
+        }
+        newsLore.add("相場局面: " + broker.book().regime().label());
+        inventory.setItem(LIST_NEWS, item(Material.PAPER, MarketTexts.newsTitle(), newsLore));
+
+        int fxPendingCount = broker.book().openFxPendingForPlayer(player.getUniqueId()).size();
+        int limitCount = broker.book().openLimitOrdersForPlayer(player.getUniqueId()).size();
         inventory.setItem(
                 LIST_PENDING,
                 item(
                         Material.CLOCK,
                         MarketTexts.pendingTitle(),
-                        List.of("予約中  " + pendingCount + "件", "締切前はクリックで取消")));
+                        List.of(
+                                "為替予約 " + fxPendingCount + "件 / 指値 " + limitCount + "件",
+                                "クリックで一覧・取消")));
         inventory.setItem(
                 LIST_HISTORY,
                 item(Material.WRITABLE_BOOK, MarketTexts.historyTitle(), List.of("直近の約定を確認")));
+        inventory.setItem(
+                LIST_NOTIFY,
+                item(
+                        notifyOn ? Material.BELL : Material.GRAY_DYE,
+                        MarketTexts.newsNotifyLabel(notifyOn),
+                        List.of("クリックで市場NEWS速報を切替", "（既定は OFF）")));
         player.openInventory(inventory);
     }
 
@@ -197,9 +226,15 @@ public final class MarketGui {
         if (positions.isEmpty()) {
             inventory.setItem(13, item(Material.BARRIER, MarketTexts.portfolioEmpty(), List.of()));
         }
+        MarketBook.DividendEstimate est =
+                broker.book().estimateDailyDividend(player.getUniqueId(), System.currentTimeMillis(), broker.rules());
         List<String> summaryLore = new ArrayList<>();
         summaryLore.add("合計元本  " + MarketMath.formatMinor(totalCost));
         summaryLore.add(MarketTexts.positionValuation(totalVal, totalVal - totalCost));
+        summaryLore.add("見込日次配当  +" + MarketMath.formatMinor(est.totalMinor()) + "（02:00 JST）");
+        if (est.pendingHoldCount() > 0) {
+            summaryLore.add("保有時間待ち  " + est.pendingHoldCount() + "銘柄");
+        }
         inventory.setItem(4, item(Material.CHEST, MarketTexts.portfolioTitle(), summaryLore));
         inventory.setItem(BACK, item(Material.ARROW, MarketTexts.back(), List.of()));
         player.openInventory(inventory);
@@ -210,10 +245,15 @@ public final class MarketGui {
         Inventory inventory = Bukkit.createInventory(holder, 27, title(MarketTexts.pendingTitle()));
         holder.inventory = inventory;
         fillFrame(inventory, 27);
-        List<MarketBook.FxPending> list = broker.book().openFxPendingForPlayer(player.getUniqueId());
+        List<MarketBook.FxPending> fxList = broker.book().openFxPendingForPlayer(player.getUniqueId());
+        List<MarketBook.LimitOrder> limitList = broker.book().openLimitOrdersForPlayer(player.getUniqueId());
         long now = System.currentTimeMillis();
-        for (int i = 0; i < list.size() && i < SUB_SLOTS.length; i++) {
-            MarketBook.FxPending p = list.get(i);
+        long base = broker.rules().baseUnitMinor();
+        int cursor = 0;
+        for (MarketBook.FxPending p : fxList) {
+            if (cursor >= SUB_SLOTS.length) {
+                break;
+            }
             MarketCatalog.Def def = MarketCatalog.find(p.instrument);
             String name = def == null ? p.instrument : def.name();
             String sideLabel = p.side == MarketBook.Side.BUY ? "買い予約" : "売り予約";
@@ -224,14 +264,36 @@ public final class MarketGui {
             }
             lore.add("締切  " + FxSchedule.formatJstShort(p.cutoffAtMs) + " JST");
             lore.add(now < p.cutoffAtMs ? "クリックで取り消し" : "締切済み（次回公表値で約定）");
-            int slot = SUB_SLOTS[i];
+            int slot = SUB_SLOTS[cursor++];
             holder.slotPendingIds.put(slot, p.id);
             inventory.setItem(slot, item(icon(p.instrument), name + " " + sideLabel, lore));
         }
-        if (list.isEmpty()) {
+        for (MarketBook.LimitOrder lo : limitList) {
+            if (cursor >= SUB_SLOTS.length) {
+                break;
+            }
+            MarketCatalog.Def def = MarketCatalog.find(lo.instrument);
+            String name = def == null ? lo.instrument : def.name();
+            long targetUnit = MarketMath.unitMinor(base, lo.targetIndex);
+            String cond = lo.type == MarketBook.LimitType.LIMIT_SELL ? " 以上" : " 以下";
+            List<String> lore = new ArrayList<>();
+            lore.add("金額  " + MarketMath.formatMinor(lo.amountMinor));
+            lore.add("目標  " + MarketMath.formatMinor(targetUnit) + cond);
+            lore.add("期限  " + FxSchedule.formatJstShort(lo.expiresAtMs) + " JST");
+            lore.add("クリックで取り消し");
+            int slot = SUB_SLOTS[cursor++];
+            holder.slotLimitIds.put(slot, lo.id);
+            inventory.setItem(slot, item(icon(lo.instrument), name + " " + MarketTexts.limitTypeLabel(lo.type), lore));
+        }
+        if (fxList.isEmpty() && limitList.isEmpty()) {
             inventory.setItem(13, item(Material.BARRIER, MarketTexts.noPendingOrders(), List.of()));
         }
-        inventory.setItem(4, item(Material.CLOCK, MarketTexts.pendingTitle(), List.of("予約中  " + list.size() + "件")));
+        inventory.setItem(
+                4,
+                item(
+                        Material.CLOCK,
+                        MarketTexts.pendingTitle(),
+                        List.of("為替予約 " + fxList.size() + "件 / 指値・逆指値 " + limitList.size() + "件")));
         inventory.setItem(BACK, item(Material.ARROW, MarketTexts.back(), List.of()));
         player.openInventory(inventory);
     }
@@ -269,6 +331,53 @@ public final class MarketGui {
         player.openInventory(inventory);
     }
 
+    public void openNews(Player player) {
+        Holder holder = new Holder(View.NEWS);
+        Inventory inventory = Bukkit.createInventory(holder, 36, title(MarketTexts.newsTitle()));
+        holder.inventory = inventory;
+        fillFrame(inventory, 36);
+        List<MarketNews.Entry> list = List.of();
+        try {
+            list = broker.store().listRecentNews(NEWS_SLOTS.length);
+        } catch (IOException ignored) {
+        }
+        for (int i = 0; i < list.size() && i < NEWS_SLOTS.length; i++) {
+            MarketNews.Entry entry = list.get(i);
+            List<String> lore = new ArrayList<>();
+            lore.add(FxSchedule.formatJstShort(entry.createdAtMs()) + " JST / " + entry.category().label());
+            if (entry.detail() != null && !entry.detail().isBlank()) {
+                lore.add(entry.detail());
+            }
+            Material mat = switch (entry.category()) {
+                case BAND_HALT, FX_HALT -> Material.REDSTONE_TORCH;
+                case MOVE -> entry.deltaBps() >= 0 ? Material.LIME_DYE : Material.RED_DYE;
+                case FX -> Material.GOLD_INGOT;
+                case DIVIDEND -> Material.EMERALD;
+                case REGIME -> Material.COMPASS;
+                case BULLETIN -> Material.PAPER;
+            };
+            inventory.setItem(NEWS_SLOTS[i], item(mat, entry.headline(), lore));
+        }
+        if (list.isEmpty()) {
+            inventory.setItem(13, item(Material.BARRIER, MarketTexts.newsEmpty(), List.of()));
+        }
+        boolean notifyOn = broker.isNewsNotifyEnabled(player.getUniqueId());
+        inventory.setItem(
+                4,
+                item(
+                        Material.PAPER,
+                        MarketTexts.newsTitle(),
+                        List.of("最新 " + list.size() + "件", "相場局面: " + broker.book().regime().label())));
+        inventory.setItem(NEWS_BACK, item(Material.ARROW, MarketTexts.back(), List.of()));
+        inventory.setItem(
+                NEWS_TOGGLE,
+                item(
+                        notifyOn ? Material.BELL : Material.GRAY_DYE,
+                        MarketTexts.newsNotifyLabel(notifyOn),
+                        List.of("クリックで速報通知を ON/OFF 切替")));
+        player.openInventory(inventory);
+    }
+
     private long previewProceeds(Player player, MarketBook.Inst inst, long amountMinor) {
         MarketBook.Pos pos = broker.book().positions.get(MarketBook.key(player.getUniqueId(), inst.id));
         if (pos == null || pos.costMinor < amountMinor || inst.index <= 0) {
@@ -294,6 +403,10 @@ public final class MarketGui {
         lore.add(MarketTexts.playPrice(unit));
         if (def.kind() == MarketCatalog.Kind.FICTION) {
             lore.add(MarketTexts.fiction());
+            String sr = MarketTexts.sectorAndRegime(def.sector(), broker.book().regime());
+            if (!sr.isBlank()) {
+                lore.add(sr);
+            }
         } else if (inst != null && inst.admin) {
             lore.add(MarketTexts.adminLabel());
             lore.add(MarketTexts.official(inst.officialText));
@@ -383,7 +496,8 @@ public final class MarketGui {
         CONFIRM,
         PORTFOLIO,
         PENDING,
-        HISTORY
+        HISTORY,
+        NEWS
     }
 
     static final class Holder implements InventoryHolder {
@@ -394,6 +508,7 @@ public final class MarketGui {
         long generation;
         final Map<Integer, String> slotInstruments = new LinkedHashMap<>();
         final Map<Integer, UUID> slotPendingIds = new LinkedHashMap<>();
+        final Map<Integer, UUID> slotLimitIds = new LinkedHashMap<>();
         Inventory inventory;
 
         Holder(View view) {

@@ -7,13 +7,16 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.enchantment.EnchantItemEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.player.AsyncPlayerChatEvent;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.vehicle.VehicleEnterEvent;
 
 public final class MarketListener implements Listener {
     private final MarketGui gui;
@@ -64,6 +67,23 @@ public final class MarketListener implements Listener {
     }
 
     @EventHandler
+    public void onWorldChange(PlayerChangedWorldEvent event) {
+        broker.addTransitEvent(event.getPlayer().getUniqueId());
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onVehicleEnter(VehicleEnterEvent event) {
+        if (event.getEntered() instanceof Player player) {
+            broker.addTransitEvent(player.getUniqueId());
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onEnchant(EnchantItemEvent event) {
+        broker.addArcaneEvent(event.getEnchanter().getUniqueId());
+    }
+
+    @EventHandler
     public void onDrag(InventoryDragEvent event) {
         if (event.getInventory().getHolder() instanceof MarketGui.Holder) {
             event.setCancelled(true);
@@ -94,10 +114,15 @@ public final class MarketListener implements Listener {
             case PORTFOLIO -> onPortfolio(player, holder, slot);
             case PENDING -> onPending(player, holder, slot);
             case HISTORY -> onHistory(player, slot);
+            case NEWS -> onNews(player, slot);
         }
     }
 
     private void onList(Player player, int slot) {
+        if (slot == MarketGui.LIST_NEWS) {
+            gui.openNews(player);
+            return;
+        }
         if (slot == MarketGui.LIST_PORTFOLIO) {
             gui.openPortfolio(player);
             return;
@@ -108,6 +133,12 @@ public final class MarketListener implements Listener {
         }
         if (slot == MarketGui.LIST_HISTORY) {
             gui.openHistory(player);
+            return;
+        }
+        if (slot == MarketGui.LIST_NOTIFY) {
+            Boolean next = broker.tryToggleNewsNotify(player.getUniqueId());
+            player.sendMessage(next == null ? MarketTexts.economy() : MarketTexts.newsNotifyToggled(next));
+            gui.openList(player);
             return;
         }
         int index = -1;
@@ -192,12 +223,30 @@ public final class MarketListener implements Listener {
         if (pendingId != null) {
             player.closeInventory();
             broker.cancelFxPending(player.getUniqueId(), pendingId);
+            return;
+        }
+        UUID limitId = holder.slotLimitIds.get(slot);
+        if (limitId != null) {
+            player.closeInventory();
+            broker.cancelLimitOrder(player.getUniqueId(), limitId);
         }
     }
 
     private void onHistory(Player player, int slot) {
         if (slot == MarketGui.BACK) {
             gui.openList(player);
+        }
+    }
+
+    private void onNews(Player player, int slot) {
+        if (slot == MarketGui.NEWS_BACK) {
+            gui.openList(player);
+            return;
+        }
+        if (slot == MarketGui.NEWS_TOGGLE) {
+            Boolean next = broker.tryToggleNewsNotify(player.getUniqueId());
+            player.sendMessage(next == null ? MarketTexts.economy() : MarketTexts.newsNotifyToggled(next));
+            gui.openNews(player);
         }
     }
 }
