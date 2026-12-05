@@ -26,7 +26,7 @@
 | **S10 AI Workers** | proposal-only 経済価格提案（2026-10-10 から TypeSafe `jev-1.13.0`） | **S10-0〜3 / B-058〜061 / B-141 CLOSED** → [S10 手順](ops/S10-AI-SMOKE.md) |
 | **Combat Reborn（P1〜P6 + Motion/Studio V2）** | 6 職・48 スキル＆進化・96 モーション V2・実機武器追従リボン＆新 4 粒子/4 軌跡・Web 3D Studio V2・肩越しカメラ・458 ノード 3 ツリー | **B-131〜B-136 / B-152 全 CLOSED PASS（2026-12-03〜05）** |
 | **経済全体改修（Wave 0〜4 + UI V2/案C・全 9 商人 3D＆Sarashina AI）** | 経済緊急止血・国庫分離・`/shop` 統合（旧 `FuguServerShop` 廃止）・13 モジュール堅牢化・配備安全化・3D 交渉 UI・案C ショップ UI＆デザイン正本 v2・全 9 商人 v2 3D 統一＆Sarashina AI 切替 | **B-140〜B-147 / B-151 全 CLOSED PASS（2026-12-05）** |
-| **2048LV エンチャント基盤改修（Wave 1〜3）** | P0 緊急止血・両手合算・金床 >255 継承・2×2 修理修正・取引保護（Wave 1）→ Lv2048 実効果修復・本・`lunge`（Wave 2）→ 共通 PDC/Lore/UI 横断整合（Wave 3） | **Wave 1 (`B-150`) CLOSED PASS（2026-12-05）** / Wave 2〜3 継続中 |
+| **2048LV エンチャント基盤改修（Wave 1〜3）** | P0 緊急止血・両手合算・金床 >255 継承・2×2 修理修正・取引保護（Wave 1）→ Lv2048 実効果修復・本・`lunge`・ガチャ PDC/釣り（Wave 2）→ 共通 PDC/Lore/UI 横断整合＋村人転売封鎖（Wave 3） | **Wave 1 (`B-150`)・Wave 2 (`B-153`) CLOSED PASS（2026-12-05）** / Wave 3 継続中 |
 | **レイド（P0/P1）** | `fugu-raid` ボイド空間・階層移動・1 フロア 12 モジュール自動連結 | **B-130 P0/P1 CLOSED（2026-11-07）**（P2 未着手） |
 | **並列開発＆予約キュー基盤** | worktree 別ビルド分離・3 スロット検証サーバー・`fugu-coord.ps1` 予約キュー | **T-PARALLEL-COORD CLOSED PASS（2026-12-05）** |
 | **入口文書・OpenCode 運用刷新** | 入口 3 本（`AGENTS.md`/`NEXT-CONTEXT.md`/`STATUS.md`）統合、旧ルール整理・19 項目確定 | **T-DOCS-REFRESH / T-OPENCODE-RULES-RESET CLOSED PASS（2026-12-05）** |
@@ -37,12 +37,13 @@
 
 ## いまここ（2026-12-05）
 
-戦闘（`B-131`〜`B-136`・**`B-152` モーション＆Web 3D Studio V2**）、経済・全 9 商人 3D＆Sarashina AI・ショップ＆インベントリ純正 UI（`B-140`〜`B-148`・`B-151`）、2048LV エンチャント Wave 1（`B-150`）、並列開発基盤（`T-PARALLEL-COORD`）が検証環境で **CLOSED PASS**。本番 `26.2 - コピー` は完全に未変更（ユーザー実機手触り確認＆明示 OK 待ち）。
+戦闘（`B-131`〜`B-136`・`B-152` モーション＆Web 3D Studio V2）、経済・全 9 商人 3D＆Sarashina AI・ショップ＆インベントリ純正 UI（`B-140`〜`B-148`・`B-151`）、**2048LV エンチャント Wave 1〜2（`B-150`・`B-153`）**、並列開発基盤（`T-PARALLEL-COORD`）が検証環境で **CLOSED PASS**。本番 `26.2 - コピー` は完全に未変更（ユーザー実機手触り確認＆明示 OK 待ち）。
 
 ### 最新完了ライン（2026-11-07〜2026-12-05）
 
 | 日付 | ID | 内容サマリー | 主な検証結果 | 資料 |
 |---|---|---|---|---|
+| 12-05 | **B-153** | **2048LV エンチャント基盤 Wave 2（Lv2048 実効果修復・エンチャント本・新エンチャ `LUNGE`・ガチャ PDC/釣り修復）**: `fugu-enchant-bridge`＋`fugu-gacha` 改修 — Quick Charge 正式 API＆実経過ティック追跡（`maxDuration=72000`・トライデント既定 10t）・Flame `EntityCombustByEntityEvent` 延長・Depth Strider/Swift Sneak 条件付き速度修飾子（上限 +500%）＆`stop()` 解放・Respiration >1024 確率減衰・剣 Looting/Mending/Fire Protection/Protection VOID・KILL 貫通・純粋液体＆粉雪バケツ Infinity（モブバケツ・空バケツ除外）・`VanillaFortuneBlocks` 補完・`ENCHANTED_BOOK`（`EnchantmentStorageMeta`）全面対応（未適用本オフハンド発動禁止）・Paper 26.2 第 43 エンチャ `LUNGE`（推進力 `<=5.0`・空腹 `<=12.0`）・`config-version: 3` 自動移行・`AnvilEnchantListener` 純バニラ 39Lv 改名維持・`fugu-gacha` 個別 PDC＆本対応＆釣り幸運 `main+off+consumed` 合算 | 単体 287/287 PASS（`enchant-bridge` 145 + `gacha` 142、`core-plugin` 82 PASS）、独立パトロール A/B R2 PASS（P0/P1 0）、`slot-2` 実機 v2→v3 自動移行＋`b153-enchant-wave2` 2 連続 5/5＆Wave 1 回帰 6/6 PASS（`fuguVia=0`、スクショ 4 枚） | [計画](batches/B-153-ENCHANT-2048-WAVE2-EFFECTS-BOOK-LUNGE-GACHA.md) / [パトロール](audits/2026-12-05-B-153-patrol.md) / [検証](audits/2026-12-05-B-153-verification.md) |
 | 12-05 | **B-152** | **戦闘モーション＆VFX エンジン V2・全 6 職 96 クリップ全面強化・Web 3D Studio V2**: Java/JS 完全一致でキレ用イージング 4 種（`easeInExpo`/`easeOutExpo`/`easeOutBack`/`easeInOutBack` 計 10 種）・武器追従 Swept Ribbon 実機移植・`TrailEvent` V2（`tiltDeg`/`rollDeg`/`style` `crescent`/`ribbon`/`ring`/`thrust`/`radiusScale`・`body` リボン）・新粒子 4 種（`pixel_shockwave`/`pixel_pillar`/`pixel_vortex`/`pixel_trail_dust` 計 10 種）＆新アンカー 2 種（`leftArm`/`feet`）を実装、全 6 職 96 モーション JSON を 7〜10 キーフレーム 4 拍子曲線＋新 VFX へ全面刷新（SHA-256 96/96 一致）、Web 3D Studio を追加/複製/削除・タイムライン直接ドラッグ移動＆伸縮・7 ボーン展開・3D クリック選択・スライダー・Undo/Redo・クリップ加工ツール・マイクラ＆リポジトリ二重同期へ大幅強化 | 単体 206/206（`BOT_HITS=0`）、Studio Playwright 全 PASS、独立パトロール A R2＆B 両 PASS（P0/P1 0）、実クライアント `combat-p5` 2 連続（`slot-3`, 8/8）＋`combat-p3` 回帰 PASS、独立 Visual QA（Opus 5.5＋Sonnet 5.5 計 11 枚）PASS | [計画](batches/B-152-COMBAT-MOTION-AND-STUDIO-V2.md) / [検証](audits/2026-12-05-B-152-verification.md) / [Visual QA](audits/2026-12-05-B-152-visual-qa.md) |
 | 12-05 | **B-151** | **残り 6 商人 3D キャラデザ刷新（Phase 2）＋ショップ下ヒント撤去＋商人 AI Sarashina 切替**: `weapons`/`armor`/`food`/`ores`/`magic`/`blocks` を 38〜41 キューブ・128×128 Box-UV 0 重複・BetterModel 4.10 `.bbmodel`＋`idle` アニメへ刷新し全 9 商人 v2 統一、左ドック下ヒント撤去（+12px を 3D ステージへ還元）、商人交渉 AI を Sarashina API（`https://api.sarashina.ai/v1` / `sarashina3-nano` / `sarashina-api-key.txt`＋`SARASHINA_API_KEY`・非思考モデル `reasoning_effort` 安全ガード・429 フォールバック）へ切替 | 単体 262/262（`BOT_HITS=0`）、6 体プレビュー QA PASS、Patrol PASS（P0:0/P1:0/P2:2）、実クライアント `slot-2` 2 連続（8 枚）＆Visual QA PASS（P0:0/P1:0/P2:1） | [計画](batches/B-151-TRADER-PHASE2-6MODELS-SARASHINA-AI.md) / [パトロール](audits/2026-12-05-B-151-patrol.md) / [検証](audits/2026-12-05-B-151-verification.md) |
 | 12-05 | **B-150** | **2048LV エンチャント基盤 Wave 1（P0 緊急止血・金床 >255 継承・2×2 修理・取引保護）**: 全 7 モジュール改修 — 両手合算（`main+off`）・移動/KB/ドロップ/宝箱の攻め安全上限＋`config-version: 2` 自動移行・Combat/Mining 共有再入ガード・ネザー天井 `Y>=123` 単体岩盤破壊・シルク特殊ブロック（`FlowerBed` 等）除外・金床 >255 継承＆`<=39Lv` 緩和・鍛冶台 `unbreaking_base_max` 追従・2×2 修理耐久/呪い/無限修正・設置スナップショット（ダブルチェスト/ピストン BREAK/爆発）・Infinity/ブロック防具/束縛/消滅呪い・MobBridge/Crafting/PlayerUx/MinionBridge/Auction（`/auction info`）/SignShop（2 クリック確認＆無印すり替え遮断） | 単体 345/345 PASS（7 モジュール、`fugu-core-plugin` も PASS）、独立パトロール A/B R3 PASS（P0/P1 0）、`slot-2` 実機 `b150-enchant-wave1` 2 連続 6/6＆回帰 2 本 PASS（`fuguVia=0`、スクショ 6 枚） | [計画](batches/B-150-ENCHANT-2048-WAVE1-STOPBLEED.md) / [パトロール](audits/2026-12-05-B-150-patrol.md) / [検証](audits/2026-12-05-B-150-verification.md) |
@@ -143,8 +144,8 @@
 | 16 | `fugu-jobs-bridge` | Jobs Reborn → Core SOURCE＋段階税 `/tax` | `B-141` で累積差分課税化 |
 | 17 | `fugu-sign-shop` | S6-F 自作看板店（公開検索・売り切れ通知） | `B-143` で先ホールド＆排他堅牢化 |
 | 18 | `fugu-player-ux` | 地上 RTP・魔法の鏡・ペット装備・デスキープ・HUD | `B-143` で SINK 統一＆安全下限 |
-| 19 | `fugu-gacha` | 3 リールガチャ・カジノ・宝箱/釣りチケ・session | `B-143` で購入 SINK 統一・排他 |
-| 20 | `fugu-enchant-bridge` | 非対応 item 拡張エンチャント・防具ブロック | `B-143` で呪い優先度・作物保護 |
+| 19 | `fugu-gacha` | 3 リールガチャ・カジノ・宝箱/釣りチケ・session | `B-143` SINK 統一・`B-153` 個別 PDC/本/釣り合算/43種 |
+| 20 | `fugu-enchant-bridge` | 非対応 item 拡張エンチャント・防具ブロック | `B-150`/`B-153` 2048LV 実効果/本/`LUNGE`/v3 自動移行 |
 | 21 | `fugu-mob-bridge` | イカれモブ・頭上 HP・密集地パック・日数連動 | `B-135` で死霊ミニオン名札除外 |
 | 22 | `fugu-rpg` | 生涯 XP・職業スキル `/js1`/`/js2`・ハント・追いつき | `B-143` でハント報酬イベント連携 |
 | 23 | `fugu-media-gateway` | S9 外部 MediaGateway プロセス | 別プロセス・`8787` / playit `58136` |
@@ -170,5 +171,5 @@
 
 ## 証拠・監査レポートの置き場
 
-- **`docs/audits/`**: `B-131`〜`B-136`、`B-140`〜`B-152`、`T-PARALLEL-COORD` の検証総括レポート（`*-verification.md`）、単体テストログ（`*-gradle-test.log` 等）、独立パトロール監査（`*-patrol-*.md`）、Visual QA（`*-visual-qa.md`）、実クライアント＆2-Bot 証拠スクリーンショット一式。
+- **`docs/audits/`**: `B-131`〜`B-136`、`B-140`〜`B-153`、`T-PARALLEL-COORD` の検証総括レポート（`*-verification.md`）、単体テストログ（`*-gradle-test.log` 等）、独立パトロール監査（`*-patrol-*.md`）、Visual QA（`*-visual-qa.md`）、実クライアント＆2-Bot 証拠スクリーンショット一式。
 - **`distribution/spikes/evidence/`**: S0〜S10 縦スライス証跡、`live-test/`（2-Bot 検証 JSON・スクショ）、`real-client/`（実クライアント自動テスト結果）、`s-auction/`（AuctionHousePlugin spike）等の自動生成証拠ディレクトリ（`.gitignore` 管理・ローカル保持）。
