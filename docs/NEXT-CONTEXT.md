@@ -17,9 +17,9 @@
 
 ## 1. いまの到達点（2026-12-05 結論）
 
-- **戦闘系（`B-131`〜`B-136` 全 PASS）**:
+- **戦闘系（`B-131`〜`B-136`・`B-148`・`B-152` 全 PASS）**:
   - 全 6 職・48 スキル・48 進化・96 モーション JSON を実装済み。
-  - Web 3D Studio、肩越しカメラ、MMO ドラッグ HUD 編集、458 ノード 3 ツリー放射状ルーンツリー（解放/装備分離・インベントリ横バフ表示）に加え、**`B-148` でインベントリ横エンチャント／ルーン石パネル 1.0x 非ネオン統一＆上辺 `数値: ON/OFF` ボタン（永続保存）**まで実クライアント 2 連続＆目視 QA 完了。次は **`B-137`**（全 96 スキル拡張）。
+  - Web 3D Studio、肩越しカメラ、MMO ドラッグ HUD 編集、458 ノード 3 ツリー放射状ルーンツリー、**`B-148` インベントリ石パネル 1.0x 統一＆`数値: ON/OFF`** に加え、**`B-152` で実機 VFX・モーションエンジン V2（武器追従リボン実機移植・傾斜/回転/突き軌跡・新イージング 4 種・新粒子 4 種・`leftArm`/`feet` アンカー）、全 6 職 96 モーション全面強化（96/96 SHA-256 一致）、Web 3D Combat Studio V2（追加/複製/削除・ドラッグ編集・7 ボーン展開・3D 選択・Undo/Redo・二重同期）**まで完了（単体 206/206・Studio Playwright・独立パトロール A/B・実機 `combat-p5` 2 連続＋`combat-p3` 回帰・独立 Visual QA 11 枚全 PASS）。次は **`B-137`**（全 96 スキル拡張）。
 - **経済・ショップ系（`B-140`〜`B-147`・`B-151` 全 PASS）**:
   - `B-140` 緊急止血 → `B-141` コア/国庫分離/Oracle 同期/Jobs 累積課税を完了。
   - `B-142` 旧 `fugu-server-shop` を `fugu-villager-bridge`（`/shop` 9 人ハブ）へ完全統合廃止。
@@ -86,4 +86,4 @@
 
 - 入口・正本: [AGENTS.md](../AGENTS.md) / [STATUS.md](STATUS.md) / [UI デザイン正本](design/MINECRAFT-UI-DESIGN-SYSTEM.md)
 - 並列・検証・目視: [PARALLEL-SESSIONS.md](ops/PARALLEL-SESSIONS.md) / [LIVE-TEST.md](ops/LIVE-TEST.md) / [USER-REAL-CLIENT-TEST-CHECKLIST.md](ops/USER-REAL-CLIENT-TEST-CHECKLIST.md)
-- 主な計画書: [B-136](batches/B-136-RUNE-TREE-SYSTEM.md) / [B-151](batches/B-151-TRADER-PHASE2-6MODELS-SARASHINA-AI.md) / [B-150](batches/B-150-ENCHANT-2048-WAVE1-STOPBLEED.md) / [B-148](batches/B-148-INVENTORY-UI-MC-STYLE-AND-TOGGLE.md) / [B-147](batches/B-147-SHOP-UI-PLAN-C-MENU-FAITHFUL.md) / [B-146](batches/B-146-MINECRAFT-UI-DESIGN-SYSTEM-AND-SHOP-REFINE.md) / [B-145](batches/B-145-SHOP-UI-AI-HAGGLE-TRADER-V2.md) / [B-144](batches/B-144-ECONOMY-WAVE4-DEPLOY-AND-FINAL-VERIFY.md) / [B-130](batches/B-130-MODULAR-RAID.md) / [B-092](batches/B-092-PROD-DEPLOY.md) / [T-PARALLEL-COORD](batches/T-PARALLEL-COORD.md)
+- 主な計画書: [B-152](batches/B-152-COMBAT-MOTION-AND-STUDIO-V2.md) / [B-136](batches/B-136-RUNE-TREE-SYSTEM.md) / [B-151](batches/B-151-TRADER-PHASE2-6MODELS-SARASHINA-AI.md) / [B-150](batches/B-150-ENCHANT-2048-WAVE1-STOPBLEED.md) / [B-148](batches/B-148-INVENTORY-UI-MC-STYLE-AND-TOGGLE.md) / [B-147](batches/B-147-SHOP-UI-PLAN-C-MENU-FAITHFUL.md) / [B-146](batches/B-146-MINECRAFT-UI-DESIGN-SYSTEM-AND-SHOP-REFINE.md) / [B-145](batches/B-145-SHOP-UI-AI-HAGGLE-TRADER-V2.md) / [B-144](batches/B-144-ECONOMY-WAVE4-DEPLOY-AND-FINAL-VERIFY.md) / [B-130](batches/B-130-MODULAR-RAID.md) / [B-092](batches/B-092-PROD-DEPLOY.md) / [T-PARALLEL-COORD](batches/T-PARALLEL-COORD.md)
