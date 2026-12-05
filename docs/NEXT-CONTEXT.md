@@ -25,9 +25,10 @@
   - `B-142` 旧 `fugu-server-shop` を `fugu-villager-bridge`（`/shop` 9 人ハブ）へ完全統合廃止。
   - `B-143` 周辺 13 モジュール堅牢化 → `B-144` `rollback-26.2.ps1`/epoch 安全化＆27 モジュール 1,215/1,215 PASS。
   - `B-145` ショップ 3D UI＆AI 自由交渉＆代表 3 商人刷新 → `B-146` 非ネオン化＆`旧GUI` 撤去 → `B-147` 案C（`/menu` 超忠実チェスト 20 スロット棚＋スリム 3D ランタン木造屋台ドック・`MINECRAFT-UI-DESIGN-SYSTEM.md` v2 正本更新）→ **`B-151` 残り 6 商人 3D v2 刷新（全 9 商人 v2 統一）＋ショップ下ヒント撤去＋商人 AI の Sarashina API（`sarashina3-nano`・`sarashina-api-key.txt`/`SARASHINA_API_KEY`）切替** まで完了（単体 262/262・Patrol PASS・`slot-2` 実クライアント 2 連続 8 枚＆Visual QA PASS）。
-  - **株式・為替市場 Phase 1〜2（`B-154`・`B-155` CLOSED PASS）**:
+  - **株式・為替市場 Phase 1〜3 完結（`B-154`・`B-155`・`B-157` 全 CLOSED PASS）**:
     - **`B-154`（Phase 1）**: SQLite（`market.db`・WAL・`FULL`・起動 10 世代バックアップ・旧 `market.book` 無損失自動移行）＋OHLC ローソク足（`10m`/`1h`/`1d`）＋実為替マルチ日足（日銀 `USDJPY`・ECB 90 日 `EURJPY`/`EURUSD`）＆締切→次回公表自動約定（先読み封鎖）＋プレイヤー単位並列注文＆`COMMIT_UNKNOWN` 再試行＋`4B` 上限改定＋ポートフォリオ/予約/履歴 GUI＆コマンド（単体 93/93・Patrol R3 PASS・実機 5/5 PASS）。
-    - **`B-155`（Phase 2）**: SQLite `v1→v2` 自動移行、全 8 社テーマ連動＆4 セクター相関＆市場レジーム（`BULL`/`NORMAL`/`BEAR`）、02:00 JST 日次配当（加重平均保有時間ガード・二重配当三重防止）、指値買/指値売/逆指値売（hold/持ち分退避・取消・期限切れ自動解放・自動約定）、市場 NEWS 板（`/kabu news`・GUI slot 47・過去アーカイブ）＆個人通知 ON/OFF トグル（**既定 OFF**・GUI slot 51/35・ActionBar＋チャット＋Phase 3 リスナー窓口）を完了（単体 99/99・Patrol R1 PASS＆P2 全修正・`slot-2` 実 `v1→v2` 移行＆`b155-market-phase2` 2 連続＋既存回帰 4 本全 PASS）。次は **Phase 3（`B-157`）**（Companion 本格証券端末 UI・画面右上トースト・`/menu` NEWS 導線、`B-149` 完了により全モジュール解放済み）。
+    - **`B-155`（Phase 2）**: SQLite `v1→v2` 自動移行、全 8 社テーマ連動＆4 セクター相関＆市場レジーム（`BULL`/`NORMAL`/`BEAR`）、02:00 JST 日次配当（加重平均保有時間ガード・二重配当三重防止）、指値買/指値売/逆指値売（hold/持ち分退避・取消・期限切れ自動解放・自動約定）、市場 NEWS 板（`/kabu news`・GUI slot 47・過去アーカイブ）＆個人通知 ON/OFF トグル（**既定 OFF**・GUI slot 51/35・ActionBar＋チャット＋Phase 3 リスナー窓口）を完了（単体 99/99・Patrol R1 PASS＆P2 全修正・`slot-2` 実 `v1→v2` 移行＆`b155-market-phase2` 2 連続＋既存回帰 4 本全 PASS）。
+    - **`B-157`（Phase 3）**: Companion 石造り証券端末 UI（`fugu:market_s2c` `FMK1` / `fugu:market_c2s` `FMA1` / `fugu:market_toast_s2c` `FMN1` 各 v1・`442×256` 非ネオン 2 コンテナ・全 11 銘柄一覧・OHLC ローソク足/折れ線・FX 公表値/遊び用価格/出所免責 3 行分離・保有＆配当プレビュー・予約/指値 1.0x 行＆取消・NEWS 板＆通知 ON/OFF トグル・`/kabu classic` 維持）、右上石造り＋羊皮紙 NEWS 速報トースト（非 Mod 二重通知抑止・Raid/カットイン回避）、`/menu` スロット 51「市場NEWS板」直通を実装完了（単体 362/362・`BOT_HITS=0`/`JIJ_BOT_HITS=0`・Patrol R3 PASS `P0/P1/P2=0`・実クライアント OpenGL 2 連続 8/8・独立 Visual QA R2/R3 全 8 枚 PASS・非 Mod 回帰 5/5 PASS）。
 - **レイド系（`B-149` Fugu Raid Reborn CLOSED PASS）**:
   - `fugu-raid`＋周辺 5 モジュール（`command-hub`/`combat`/`villager-bridge`/`companion-client`/`companion-fabric`）で多階層ハクスラ脱出ダンジョンへ全面刷新（T1 2F 15m / T2 3F 20m / T3 3F+変異 25m、可変天井高 5/6/7/9m、20×20×9 ボスアリーナ、専用リフト盤、役割モブ＆固有ボス 3 体・仮想 HP スケール＆パーティ +55%/人、15s 抽出防衛＆8s 予備抽出、15s ダウン救助、P4 自前装備 100% 保護・`raid_loot` 死亡全ロスト/時間切れ 50%、高額 SINK 入場 1k/5k/15k＆CD 10/15/30 分・失敗時自動返金、鑑定アーティファクト 4 ティア 20 種 10k〜80k＆闇市ザン査定・Oracle 非汚染、ボス 1% 与ダメ全員への未鑑定スキル封印書→`fugu-combat` 開封、`/menu` slot 50 導線、非ネオン純正石 Companion Raid HUD `fugu:raid_hud_s2c` `FRH1` v1）。単体 144 スイート 809/809（`BOT_HITS=0`・`main` 統合 `bbe88c9` 後回帰 PASS）・独立パトロール全 PASS・`slot-3` 2-Bot 2 連続 5/5・実クライアント OpenGL 2 連続 8/8・独立 Visual QA（R4）10/10 全 PASS。
 - **2048LV エンチャント基盤（Wave 1 `B-150`・Wave 2 `B-153`・Wave 3A `B-156` CLOSED PASS）**:
@@ -81,7 +82,6 @@
 
 ## 5. 次に進める候補
 
-- **市場 Phase 3（`B-157`）**: Companion 本格証券端末 UI（`McUiPalette`/`McGuiChrome` 準拠・ローソク足/折れ線チャート・ポートフォリオ・指値・NEWS 板）・画面右上トースト通知（個人 ON/OFF 連携）・`/menu` NEWS 板ボタン（`B-149` 完了により着手可能）
 - **`B-137`**: 戦闘拡張（各職 16 スキル＝全 96 スキル＆ボス/精英ドロップ拡張）
 - **2048LV エンチャント Wave 3B**: `B-149` レーン解放済み。`fugu-combat`・`fugu-companion-*`・`fugu-villager-bridge` P0 3 件統合
 - **`B-092`**: 本番配備（ユーザー実機確認＋その会話での明示 OK 取得後）
