@@ -8,6 +8,47 @@ export const BONE_NAMES = [
   "weapon",
 ];
 
+export const EASINGS = [
+  "linear",
+  "easeInQuad",
+  "easeOutQuad",
+  "easeInOutCubic",
+  "easeOutCubic",
+  "step",
+  "easeInExpo",
+  "easeOutExpo",
+  "easeOutBack",
+  "easeInOutBack",
+];
+
+export const PARTICLE_KINDS = [
+  "pixel_spark",
+  "pixel_slash",
+  "pixel_ring",
+  "pixel_cross",
+  "pixel_charge",
+  "pixel_burst",
+  "pixel_shockwave",
+  "pixel_pillar",
+  "pixel_vortex",
+  "pixel_trail_dust",
+];
+
+export const ANCHORS = [
+  "weapon",
+  "leftArm",
+  "body",
+  "head",
+  "feet",
+  "root",
+  "target",
+  "origin",
+];
+
+export const TRAIL_STYLES = ["crescent", "ribbon", "ring", "thrust"];
+
+export const WEAPONS = ["SWORD", "CROSSBOW", "AXE", "STAFF", "DAGGER", "MACE", "SCYTHE"];
+
 export const TRACK_DEFS = [
   { key: "bones", label: "骨格", color: "#60a5fa" },
   { key: "trails", label: "武器軌跡", color: "#38bdf8" },
@@ -19,20 +60,46 @@ export const TRACK_DEFS = [
 ];
 
 export function clamp(val, min, max) {
+  if (!Number.isFinite(val)) return min;
   return Math.max(min, Math.min(max, val));
 }
 
 export function applyEase(ease, t) {
   const x = clamp(t, 0, 1);
-  switch (ease) {
-    case "easeInQuad":
+  const key = String(ease || "linear").trim().toLowerCase();
+  switch (key) {
+    case "easeinquad":
+    case "ease_in_quad":
       return x * x;
-    case "easeOutQuad":
+    case "easeoutquad":
+    case "ease_out_quad":
       return 1 - (1 - x) * (1 - x);
-    case "easeInOutCubic":
+    case "easeinoutcubic":
+    case "ease_in_out_cubic":
       return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
-    case "easeOutCubic":
+    case "easeoutcubic":
+    case "ease_out_cubic":
       return 1 - Math.pow(1 - x, 3);
+    case "easeinexpo":
+    case "ease_in_expo":
+      return x <= 0 ? 0 : Math.pow(2, 10 * (x - 1));
+    case "easeoutexpo":
+    case "ease_out_expo":
+      return x >= 1 ? 1 : 1 - Math.pow(2, -10 * x);
+    case "easeoutback":
+    case "ease_out_back": {
+      const c1 = 1.70158;
+      const c3 = c1 + 1;
+      return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+    }
+    case "easeinoutback":
+    case "ease_in_out_back": {
+      const c1 = 1.70158;
+      const c2 = c1 * 1.525;
+      return x < 0.5
+        ? (Math.pow(2 * x, 2) * ((c2 + 1) * 2 * x - c2)) / 2
+        : (Math.pow(2 * x - 2, 2) * ((c2 + 1) * (2 * x - 2) + c2) + 2) / 2;
+    }
     case "step":
       return x >= 1 ? 1 : 0;
     case "linear":
@@ -85,7 +152,7 @@ export function evaluateBoneTrack(keyframes, frame) {
         };
       }
       const u = (frame - k0.frame) / span;
-      const e = applyEase(k0.ease || k1.ease || "linear", u);
+      const e = applyEase(k0.ease || "linear", u);
       return {
         pos: lerpVec3(k0.pos, k1.pos, e),
         rot: lerpVec3(k0.rot, k1.rot, e),
@@ -123,7 +190,6 @@ export function evaluateCameraFx(motion, frame) {
     const span = Math.max(1, Number(cam.endFrame) - Number(cam.startFrame));
     const u = clamp((frame - Number(cam.startFrame)) / span, 0, 1);
     const e = applyEase(cam.ease || "easeInOutCubic", u);
-    // Bell-like envelope for smooth blend-out near span end if needed, or ramp
     const env = u < 0.85 ? e : e * (1 - (u - 0.85) / 0.15);
     const off = cam.offset || [0, 0, 0];
     acc.offset[0] += (off[0] || 0) * env;
@@ -157,16 +223,27 @@ export function seededRand(seed) {
 }
 
 export function computeDeterministicParticles(emitter, frame, fps, anchorWorldPos) {
+  if (!emitter || !Number.isFinite(frame)) return [];
   const start = Number(emitter.startFrame);
   const end = Number(emitter.endFrame);
-  if (frame < start || frame > end) return [];
+  if (!Number.isFinite(start) || !Number.isFinite(end) || frame < start || frame > end) return [];
+  if (emitter.count !== undefined && emitter.count !== null && Number(emitter.count) <= 0) return [];
   const duration = Math.max(1, end - start);
   const age = clamp((frame - start) / duration, 0, 1);
-  const dt = Math.max(0, (frame - start) / Math.max(1, fps || 60));
-  const count = clamp(Math.round(Number(emitter.count) || 12), 1, 120);
-  const speed = Number(emitter.speed) || 1.5;
-  const baseSize = Number(emitter.size) || 0.12;
-  const gravity = Number(emitter.gravity) || 0;
+  const safeFps = Number.isFinite(Number(fps)) && Number(fps) >= 1 ? Number(fps) : 60;
+  const dt = Math.max(0, (frame - start) / safeFps);
+  const rawCount = Number(emitter.count);
+  const count = clamp(
+    Math.round(emitter.count !== undefined && emitter.count !== null && Number.isFinite(rawCount) ? rawCount : 12),
+    1,
+    120
+  );
+  const rawSpeed = Number(emitter.speed);
+  const speed = Number.isFinite(rawSpeed) && rawSpeed > 0 ? rawSpeed : 1.5;
+  const rawSize = Number(emitter.size);
+  const baseSize = Number.isFinite(rawSize) && rawSize > 0 ? rawSize : 0.12;
+  const rawGravity = Number(emitter.gravity);
+  const gravity = Number.isFinite(rawGravity) ? rawGravity : 0;
   const off = emitter.offset || [0, 0, 0];
   const ox = (anchorWorldPos?.[0] ?? 0) + (off[0] || 0);
   const oy = (anchorWorldPos?.[1] ?? 1.0) + (off[1] || 0);
@@ -223,6 +300,36 @@ export function computeDeterministicParticles(emitter, frame, fps, anchorWorldPo
       py += Math.sin(phi) * dist - 0.5 * gravity * dt * dt * 9.8;
       pz += Math.sin(theta) * Math.cos(phi) * dist;
       scale = baseSize * (1.15 - age * 0.65) * (0.8 + r4 * 0.4);
+    } else if (kind === "pixel_shockwave") {
+      const angle = (i / count) * Math.PI * 2 + r1 * 0.18;
+      const radius = 0.30 + speed * dt * (1.35 - age * 0.35);
+      px += Math.cos(angle) * radius;
+      py += (r2 - 0.5) * 0.10 + age * 0.12;
+      pz += Math.sin(angle) * radius;
+      scale = baseSize * (1.15 - age * 0.60) * (0.8 + r4 * 0.4);
+    } else if (kind === "pixel_pillar") {
+      const angle = r1 * Math.PI * 2;
+      const r = (0.12 + r2 * 0.45) * (1 - age * 0.3);
+      const heightSpan = Math.max(1.8, speed * 1.15);
+      const hProg = ((i / count) + dt * 1.6) % 1;
+      const dir = gravity >= 0 ? 1 : -1;
+      px += Math.cos(angle) * r;
+      py += dir > 0 ? hProg * heightSpan : (1 - hProg) * heightSpan;
+      pz += Math.sin(angle) * r;
+      scale = baseSize * (0.95 + r3 * 0.45) * (1 - age * 0.45);
+    } else if (kind === "pixel_vortex") {
+      const baseAngle = (i / count) * Math.PI * 2;
+      const spin = baseAngle + dt * speed * 3.4 + r1 * 0.3;
+      const radius = (0.35 + r2 * 0.55) * (1 - age * 0.25) + 0.15 * Math.sin(age * Math.PI);
+      px += Math.cos(spin) * radius;
+      py += (age * (0.9 + speed * 0.45) + (r3 - 0.5) * 0.35) - 0.5 * gravity * dt * dt * 2;
+      pz += Math.sin(spin) * radius;
+      scale = baseSize * (0.85 + 0.4 * Math.sin(age * Math.PI)) * (0.75 + r4 * 0.5);
+    } else if (kind === "pixel_trail_dust") {
+      px += (r1 - 0.5) * (0.55 + speed * dt * 0.45);
+      py += Math.max(0, r2 * 0.45 + age * 0.35 - 0.5 * gravity * dt * dt * 4);
+      pz += -(0.2 + r3 * 0.9) * speed * dt;
+      scale = baseSize * (1.05 - age * 0.65) * (0.7 + r4 * 0.5);
     } else {
       // pixel_spark default
       const theta = r1 * Math.PI * 2;

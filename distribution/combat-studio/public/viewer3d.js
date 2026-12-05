@@ -338,32 +338,44 @@ function createRigHierarchy(skinMaterial, isGhost = false, ghostColor = 0x38bdf8
 
   const bodyPivot = new THREE.Group();
   bodyPivot.position.set(0, 0.75, 0);
-  bodyPivot.add(makePart(0.5, 0.75, 0.25, 0.375, 16, 16));
+  const bodyMesh = makePart(0.5, 0.75, 0.25, 0.375, 16, 16);
+  if (!isGhost) bodyMesh.userData.boneName = "body";
+  bodyPivot.add(bodyMesh);
   root.add(bodyPivot);
 
   const headPivot = new THREE.Group();
   headPivot.position.set(0, 0.75, 0);
-  headPivot.add(makePart(0.5, 0.5, 0.5, 0.25, 0, 0));
+  const headMesh = makePart(0.5, 0.5, 0.5, 0.25, 0, 0);
+  if (!isGhost) headMesh.userData.boneName = "head";
+  headPivot.add(headMesh);
   bodyPivot.add(headPivot);
 
   const rightArmPivot = new THREE.Group();
   rightArmPivot.position.set(-0.375, 0.68, 0);
-  rightArmPivot.add(makePart(0.25, 0.75, 0.25, -0.31, 40, 16));
+  const rightArmMesh = makePart(0.25, 0.75, 0.25, -0.31, 40, 16);
+  if (!isGhost) rightArmMesh.userData.boneName = "rightArm";
+  rightArmPivot.add(rightArmMesh);
   bodyPivot.add(rightArmPivot);
 
   const leftArmPivot = new THREE.Group();
   leftArmPivot.position.set(0.375, 0.68, 0);
-  leftArmPivot.add(makePart(0.25, 0.75, 0.25, -0.31, 32, 48));
+  const leftArmMesh = makePart(0.25, 0.75, 0.25, -0.31, 32, 48);
+  if (!isGhost) leftArmMesh.userData.boneName = "leftArm";
+  leftArmPivot.add(leftArmMesh);
   bodyPivot.add(leftArmPivot);
 
   const rightLegPivot = new THREE.Group();
   rightLegPivot.position.set(-0.125, 0.75, 0);
-  rightLegPivot.add(makePart(0.25, 0.75, 0.25, -0.375, 0, 16));
+  const rightLegMesh = makePart(0.25, 0.75, 0.25, -0.375, 0, 16);
+  if (!isGhost) rightLegMesh.userData.boneName = "rightLeg";
+  rightLegPivot.add(rightLegMesh);
   root.add(rightLegPivot);
 
   const leftLegPivot = new THREE.Group();
   leftLegPivot.position.set(0.125, 0.75, 0);
-  leftLegPivot.add(makePart(0.25, 0.75, 0.25, -0.375, 16, 48));
+  const leftLegMesh = makePart(0.25, 0.75, 0.25, -0.375, 16, 48);
+  if (!isGhost) leftLegMesh.userData.boneName = "leftLeg";
+  leftLegPivot.add(leftLegMesh);
   root.add(leftLegPivot);
 
   const weaponPivot = new THREE.Group();
@@ -383,6 +395,9 @@ function createRigHierarchy(skinMaterial, isGhost = false, ghostColor = 0x38bdf8
     };
     for (const [key, mesh] of Object.entries(weaponMeshes)) {
       mesh.visible = key === "SWORD";
+      mesh.traverse((child) => {
+        if (child.isMesh) child.userData.boneName = "weapon";
+      });
       weaponPivot.add(mesh);
     }
   } else {
@@ -403,6 +418,15 @@ function createRigHierarchy(skinMaterial, isGhost = false, ghostColor = 0x38bdf8
       leftArm: leftArmPivot,
       rightLeg: rightLegPivot,
       leftLeg: leftLegPivot,
+      weapon: weaponPivot,
+    },
+    boneVisuals: {
+      head: headMesh,
+      body: bodyMesh,
+      rightArm: rightArmMesh,
+      leftArm: leftArmMesh,
+      rightLeg: rightLegMesh,
+      leftLeg: leftLegMesh,
       weapon: weaponPivot,
     },
     basePositions: {
@@ -479,11 +503,15 @@ function createDummyTarget() {
 }
 
 export class CombatViewer3D {
-  constructor(canvas, cutinDom, hudDom, onUserOrbit) {
+  constructor(canvas, cutinDom, hudDom, onUserOrbit, onSelectBone) {
     this.canvas = canvas;
     this.cutinDom = cutinDom;
     this.hudDom = hudDom;
     this.onUserOrbit = onUserOrbit;
+    this.onSelectBone = onSelectBone;
+    this.selectedBone = null;
+    this.lastPose = null;
+    this.lastWeaponType = "SWORD";
 
     this.preset = "right_shoulder";
     this.showOnion = false;
@@ -506,12 +534,13 @@ export class CombatViewer3D {
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = false;
     this.controls.target.set(0, 1.15, 1.2);
-    this.controls.addEventListener("start", () => {
+    this._onControlStart = () => {
       if (this.preset !== "free") {
         this.preset = "free";
         if (this.onUserOrbit) this.onUserOrbit("free");
       }
-    });
+    };
+    this.controls.addEventListener("start", this._onControlStart);
 
     // Studio lighting
     const hemi = new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 0.95);
@@ -571,6 +600,15 @@ export class CombatViewer3D {
     this.hitboxGroup = new THREE.Group();
     this.scene.add(this.trailGroup, this.particleGroup, this.hitboxGroup);
 
+    // Bone selection highlight & raycasting
+    this.boneHighlight = new THREE.BoxHelper(this.heroRig.boneVisuals.head, 0x22d3ee);
+    this.boneHighlight.visible = false;
+    this.boneHighlight.material.transparent = true;
+    this.boneHighlight.material.opacity = 0.78;
+    this.scene.add(this.boneHighlight);
+    this.raycaster = new THREE.Raycaster();
+    this._bindBoneClickSelect();
+
     // Crisp pixel-art ribbon texture & particle voxel pool
     this.trailTexture = createTrailPixelTexture();
     this.particlePool = [];
@@ -578,6 +616,70 @@ export class CombatViewer3D {
 
     this.applyPreset("right_shoulder");
     this.resize();
+  }
+
+  _bindBoneClickSelect() {
+    let downPos = null;
+    this._onCanvasPointerDown = (e) => {
+      if (e.button !== 0) {
+        downPos = null;
+        return;
+      }
+      downPos = { x: e.clientX, y: e.clientY };
+    };
+    this._onCanvasPointerUp = (e) => {
+      if (e.button !== 0 || !downPos) return;
+      const dist = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y);
+      downPos = null;
+      if (dist >= 5) return;
+
+      const rect = this.canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const ndc = new THREE.Vector2(
+        ((e.clientX - rect.left) / rect.width) * 2 - 1,
+        -((e.clientY - rect.top) / rect.height) * 2 + 1
+      );
+      this.raycaster.setFromCamera(ndc, this.camera);
+      const hits = this.raycaster.intersectObject(this.heroRig.root, true);
+      for (const hit of hits) {
+        const boneName = hit.object?.userData?.boneName;
+        if (!boneName) continue;
+        let vis = true;
+        let cur = hit.object;
+        while (cur) {
+          if (!cur.visible) { vis = false; break; }
+          cur = cur.parent;
+        }
+        if (!vis) continue;
+        this.setSelectedBone(boneName);
+        if (this.onSelectBone) this.onSelectBone(boneName);
+        return;
+      }
+    };
+    this.canvas.addEventListener("pointerdown", this._onCanvasPointerDown);
+    this.canvas.addEventListener("pointerup", this._onCanvasPointerUp);
+  }
+
+  setSelectedBone(boneName) {
+    this.selectedBone = BONE_NAMES.includes(boneName) ? boneName : null;
+    this._updateBoneHighlight();
+  }
+
+  _updateBoneHighlight() {
+    if (!this.boneHighlight) return;
+    if (!this.selectedBone) {
+      this.boneHighlight.visible = false;
+      return;
+    }
+    const target = this.selectedBone === "weapon"
+      ? (this.heroRig.weaponMeshes?.[this.lastWeaponType] || this.heroRig.pivots.weapon)
+      : this.heroRig.boneVisuals?.[this.selectedBone];
+    if (!target) {
+      this.boneHighlight.visible = false;
+      return;
+    }
+    this.boneHighlight.setFromObject(target);
+    this.boneHighlight.visible = true;
   }
 
   resize() {
@@ -650,6 +752,10 @@ export class CombatViewer3D {
       this.heroRig.pivots.weapon.getWorldPosition(v);
       return [v.x, v.y, v.z];
     }
+    if (anchor === "leftArm") {
+      v.set(0, -0.58, 0.08).applyMatrix4(this.heroRig.pivots.leftArm.matrixWorld);
+      return [v.x, v.y, v.z];
+    }
     if (anchor === "head") {
       this.heroRig.pivots.head.getWorldPosition(v);
       return [v.x, v.y + 0.2, v.z];
@@ -658,6 +764,11 @@ export class CombatViewer3D {
       this.heroRig.pivots.body.getWorldPosition(v);
       return [v.x, v.y + 0.35, v.z];
     }
+    if (anchor === "feet") {
+      this.heroRig.pivots.body.getWorldPosition(v);
+      const bodyY = this.heroRig.pivots.body.position.y - this.heroRig.basePositions.body.y;
+      return [v.x, Math.max(0.05, 0.08 + bodyY * 0.2), v.z];
+    }
     if (anchor === "target") {
       return [0, 1.15, 3.0];
     }
@@ -665,16 +776,58 @@ export class CombatViewer3D {
   }
 
   _clearGroup(group) {
+    if (!group) return;
     while (group.children.length > 0) {
-      const child = group.children.pop();
+      const child = group.children[group.children.length - 1];
+      group.remove(child);
       if (child.geometry) child.geometry.dispose();
-      if (child.material) child.material.dispose();
+      if (child.material) {
+        if (Array.isArray(child.material)) {
+          for (const mat of child.material) mat.dispose();
+        } else {
+          child.material.dispose();
+        }
+      }
     }
+  }
+
+  dispose() {
+    if (this._disposed) return;
+    this._disposed = true;
+    if (this.controls && this._onControlStart) {
+      this.controls.removeEventListener("start", this._onControlStart);
+    }
+    if (this.canvas) {
+      if (this._onCanvasPointerDown) this.canvas.removeEventListener("pointerdown", this._onCanvasPointerDown);
+      if (this._onCanvasPointerUp) this.canvas.removeEventListener("pointerup", this._onCanvasPointerUp);
+    }
+    if (this.controls) this.controls.dispose();
+    this._clearGroup(this.trailGroup);
+    this._clearGroup(this.particleGroup);
+    this._clearGroup(this.hitboxGroup);
+    this.particlePool = [];
+    if (this.skinTexture) this.skinTexture.dispose();
+    if (this.trailTexture) this.trailTexture.dispose();
+    if (this.particleGeom) this.particleGeom.dispose();
+    if (this.scene) {
+      this.scene.traverse((obj) => {
+        if (obj.geometry) obj.geometry.dispose();
+        if (obj.material) {
+          if (Array.isArray(obj.material)) {
+            for (const mat of obj.material) mat.dispose();
+          } else {
+            obj.material.dispose();
+          }
+        }
+      });
+    }
+    if (this.renderer) this.renderer.dispose();
   }
 
   renderFrame(motion, frame, trackVisibility) {
     if (!motion) return;
     const weaponType = resolveWeaponType(motion.weapon);
+    this.lastWeaponType = weaponType;
     if (this.heroRig.weaponMeshes) {
       for (const [key, mesh] of Object.entries(this.heroRig.weaponMeshes)) {
         mesh.visible = key === weaponType;
@@ -685,6 +838,7 @@ export class CombatViewer3D {
     const pose = trackVisibility.bones
       ? evaluatePose(motion, frame)
       : evaluatePose({ bones: {} }, 0);
+    this.lastPose = pose;
     applyPoseToRig(this.heroRig, pose);
 
     // 2. Onion skin
@@ -776,42 +930,72 @@ export class CombatViewer3D {
     // 7. Camera FX
     this._applyFrameCamera(motion, frame, activeCutin, trackVisibility.camera);
 
-    // 8. HUD
+    // 8. Bone selection highlight & HUD
+    this._updateBoneHighlight();
     this._updateHud(motion, frame, activeHitboxes, activeCutin);
 
     this.renderer.render(this.scene, this.camera);
   }
 
   _renderTrail(motion, trail, frame) {
-    const sampleStart = Math.max(Number(trail.startFrame), frame - 9);
+    const rawStyle = String(trail.style || "crescent").trim().toLowerCase();
+    const style = ["crescent", "ribbon", "ring", "thrust"].includes(rawStyle) ? rawStyle : "crescent";
+    const rawScale = Number(trail.radiusScale);
+    const radiusScale = (trail.radiusScale !== undefined && trail.radiusScale !== null && trail.radiusScale !== "" && Number.isFinite(rawScale))
+      ? Math.min(2.2, Math.max(0.5, rawScale))
+      : 1.0;
+    const hasExplicitTilt = trail.tiltDeg !== undefined && trail.tiltDeg !== null && trail.tiltDeg !== "" && Number.isFinite(Number(trail.tiltDeg));
+    const rawTilt = hasExplicitTilt ? Math.max(-90, Math.min(90, Number(trail.tiltDeg))) : NaN;
+    const tiltRad = hasExplicitTilt ? deg2rad(rawTilt) : 0;
+    const rawRoll = (trail.rollDeg !== undefined && trail.rollDeg !== null && trail.rollDeg !== "" && Number.isFinite(Number(trail.rollDeg)))
+      ? Math.max(-180, Math.min(180, Number(trail.rollDeg)))
+      : 0;
+    const rollRad = deg2rad(rawRoll);
+
+    const anchor = trail.anchor || "weapon";
+    const isLimbAnchor = anchor === "weapon" || anchor === "leftArm";
+    const useLeftArm = anchor === "leftArm";
+    const sampleStart = Math.max(Number(trail.startFrame), frame - 8);
     const sampleEnd = frame;
     const points = [];
-    const tipLocal = new THREE.Vector3(0, 0, 0.88);
-    const baseLocal = new THREE.Vector3(0, 0, 0.10);
+    const anchorPoints = [];
+    const tipDist = 0.10 + 0.78 * radiusScale;
+    const tipLocal = useLeftArm
+      ? new THREE.Vector3(0, -0.58, 0.08 + 0.74 * radiusScale)
+      : new THREE.Vector3(0, 0, tipDist);
+    const baseLocal = useLeftArm
+      ? new THREE.Vector3(0, -0.58, 0.08)
+      : new THREE.Vector3(0, 0, 0.10);
+    const ribbonPivot = useLeftArm ? this.heroRig.pivots.leftArm : this.heroRig.pivots.weapon;
 
-    if (sampleEnd >= sampleStart) {
+    if ((style === "crescent" || style === "ribbon") && sampleEnd >= sampleStart) {
       const step = 0.25;
-      for (let f = sampleStart; f < sampleEnd - 1e-4; f += step) {
+      const sampleAt = (f) => {
         applyPoseToRig(this.heroRig, evaluatePose(motion, f));
-        points.push({
-          tip: tipLocal.clone().applyMatrix4(this.heroRig.pivots.weapon.matrixWorld),
-          base: baseLocal.clone().applyMatrix4(this.heroRig.pivots.weapon.matrixWorld),
-        });
+        if (isLimbAnchor) {
+          points.push({
+            tip: tipLocal.clone().applyMatrix4(ribbonPivot.matrixWorld),
+            base: baseLocal.clone().applyMatrix4(ribbonPivot.matrixWorld),
+          });
+        } else if (style === "ribbon") {
+          const p = this._getAnchorWorldPos(anchor);
+          anchorPoints.push(new THREE.Vector3(p[0], p[1], p[2]));
+        }
+      };
+      for (let f = sampleStart; f < sampleEnd - 1e-4; f += step) {
+        sampleAt(f);
       }
-      applyPoseToRig(this.heroRig, evaluatePose(motion, sampleEnd));
-      points.push({
-        tip: tipLocal.clone().applyMatrix4(this.heroRig.pivots.weapon.matrixWorld),
-        base: baseLocal.clone().applyMatrix4(this.heroRig.pivots.weapon.matrixWorld),
-      });
+      sampleAt(sampleEnd);
     }
 
     const density = Math.max(6, Math.min(28, Number(trail.pixelDensity) || 8));
     const width = Math.max(0.12, Number(trail.width) || 0.35);
     const color = new THREE.Color(trail.color || "#38BDF8");
     const glow = new THREE.Color(trail.glow || "#E0F7FF");
+    const coreWhite = glow.clone().lerp(new THREE.Color("#FFFFFF"), 0.45);
 
-    // Dual-layer additive pixel-art swept ribbon
-    if (points.length >= 2) {
+    // Dual-layer additive pixel-art swept ribbon (for crescent & ribbon styles with weapon/leftArm anchor)
+    if ((style === "crescent" || style === "ribbon") && isLimbAnchor && points.length >= 2) {
       const buildRibbon = (innerRatio, tint, opacity) => {
         const positions = [];
         const uvs = [];
@@ -821,8 +1005,10 @@ export class CombatViewer3D {
           const b = points[i + 1];
           const u0 = i / denom;
           const u1 = (i + 1) / denom;
-          const aInner = a.tip.clone().lerp(a.base, innerRatio);
-          const bInner = b.tip.clone().lerp(b.base, innerRatio);
+          const r0 = innerRatio * (0.25 + 0.75 * u0);
+          const r1 = innerRatio * (0.25 + 0.75 * u1);
+          const aInner = a.tip.clone().lerp(a.base, r0);
+          const bInner = b.tip.clone().lerp(b.base, r1);
           positions.push(
             a.tip.x, a.tip.y, a.tip.z,
             b.tip.x, b.tip.y, b.tip.z,
@@ -857,55 +1043,211 @@ export class CombatViewer3D {
       buildRibbon(edgeRatio, glow, 0.98);
     }
 
-    // Bold pixelated crescent slash arc following the weapon swing plane around hero
-    const arcDeg = Number(trail.arcDeg) || 0;
+    if (style === "ribbon" && !isLimbAnchor && anchorPoints.length >= 2) {
+      const halfH = Math.max(0.18, width * 0.55) * radiusScale;
+      const buildAnchorBand = (layerHalfH, tint, opacity) => {
+        const positions = [];
+        const uvs = [];
+        const denom = Math.max(1, anchorPoints.length - 1);
+        for (let i = 0; i < anchorPoints.length - 1; i += 1) {
+          const p0 = anchorPoints[i];
+          const p1 = anchorPoints[i + 1];
+          const u0 = i / denom;
+          const u1 = (i + 1) / denom;
+          const hh0 = layerHalfH * (0.25 + 0.75 * u0);
+          const hh1 = layerHalfH * (0.25 + 0.75 * u1);
+          positions.push(
+            p0.x, p0.y + hh0, p0.z,
+            p1.x, p1.y + hh1, p1.z,
+            p0.x, p0.y - hh0, p0.z,
+            p1.x, p1.y + hh1, p1.z,
+            p1.x, p1.y - hh1, p1.z,
+            p0.x, p0.y - hh0, p0.z
+          );
+          uvs.push(u0, 1, u1, 1, u0, 0, u1, 1, u1, 0, u0, 0);
+        }
+        const geom = new THREE.BufferGeometry();
+        geom.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+        geom.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+        const mat = new THREE.MeshBasicMaterial({
+          color: tint,
+          map: this.trailTexture,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        });
+        this.trailGroup.add(new THREE.Mesh(geom, mat));
+      };
+      buildAnchorBand(halfH, color, 0.92);
+      buildAnchorBand(halfH * 0.42, glow, 0.98);
+    }
+
+    if (style === "ribbon") {
+      return;
+    }
+
+    const span = Math.max(1, Number(trail.endFrame) - Number(trail.startFrame));
+    const prog = Math.min(1, Math.max(0, (frame - Number(trail.startFrame)) / span));
+    const bodyWorld = new THREE.Vector3();
+    this.heroRig.pivots.body.getWorldPosition(bodyWorld);
+    const centerY = Math.max(1.12, Math.min(1.44, bodyWorld.y + 0.50));
+    const arcCenter = new THREE.Vector3(bodyWorld.x, centerY, bodyWorld.z);
+    const poseNow = evaluatePose(motion, frame);
+    const baseYaw = deg2rad(poseNow.body?.rot?.[1] || 0) * 0.25;
+
+    const cosT = Math.cos(tiltRad);
+    const sinT = Math.sin(tiltRad);
+    const cosR = Math.cos(rollRad);
+    const sinR = Math.sin(rollRad);
+    const cosY = Math.cos(baseYaw);
+    const sinY = Math.sin(baseYaw);
+    const toWorldSlash = (lx, ly, lz) => {
+      const x1 = lx * cosT - ly * sinT;
+      const y1 = lx * sinT + ly * cosT;
+      const z1 = lz;
+      const x2 = x1;
+      const y2 = y1 * cosR - z1 * sinR;
+      const z2 = y1 * sinR + z1 * cosR;
+      const x3 = x2 * cosY + z2 * sinY;
+      const y3 = y2;
+      const z3 = -x2 * sinY + z2 * cosY;
+      return new THREE.Vector3(arcCenter.x + x3, arcCenter.y + y3, arcCenter.z + z3);
+    };
+
+    if (style === "thrust") {
+      const sweepFrac = Math.min(1, 0.35 + prog * 0.85);
+      const thrustLen = 2.35 * radiusScale * sweepFrac;
+      const baseHalfW = Math.max(0.20, width * 0.60) * radiusScale;
+      const segs = 12;
+      const buildLance = (verticalPlane, wScale, tint, opacity, useTexture) => {
+        const positions = [];
+        const uvs = [];
+        const leftPts = [];
+        const rightPts = [];
+        for (let i = 0; i <= segs; i += 1) {
+          const u = i / segs;
+          const z = 0.25 + u * thrustLen;
+          const taper = Math.max(0.03, Math.sin(Math.pow(u, 0.7) * Math.PI) * (1 - u * 0.22));
+          const hw = baseHalfW * wScale * taper;
+          if (verticalPlane) {
+            leftPts.push(toWorldSlash(0, hw, z));
+            rightPts.push(toWorldSlash(0, -hw, z));
+          } else {
+            leftPts.push(toWorldSlash(-hw, 0, z));
+            rightPts.push(toWorldSlash(hw, 0, z));
+          }
+        }
+        for (let i = 0; i < segs; i += 1) {
+          const u0 = i / segs;
+          const u1 = (i + 1) / segs;
+          const l0 = leftPts[i];
+          const l1 = leftPts[i + 1];
+          const r0 = rightPts[i];
+          const r1 = rightPts[i + 1];
+          positions.push(
+            l0.x, l0.y, l0.z,
+            l1.x, l1.y, l1.z,
+            r0.x, r0.y, r0.z,
+            l1.x, l1.y, l1.z,
+            r1.x, r1.y, r1.z,
+            r0.x, r0.y, r0.z
+          );
+          uvs.push(u0, 1, u1, 1, u0, 0, u1, 1, u1, 0, u0, 0);
+        }
+        const geom = new THREE.BufferGeometry();
+        geom.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+        geom.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+        const mat = new THREE.MeshBasicMaterial({
+          color: tint,
+          map: useTexture ? this.trailTexture : null,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        });
+        this.trailGroup.add(new THREE.Mesh(geom, mat));
+      };
+      buildLance(false, 1.0, color, 0.92, true);
+      buildLance(true, 1.0, color, 0.85, true);
+      buildLance(false, 0.42, glow, 0.98, true);
+      buildLance(true, 0.42, coreWhite, 0.9, false);
+      for (let i = 0; i < density; i += 1) {
+        const u = (i + 0.5) / density;
+        const z = 0.25 + u * thrustLen;
+        const spread = (i % 2 === 0 ? 1 : -1) * baseHalfW * 0.45 * (1 - u * 0.5);
+        const sz = 0.065 + (1 - u) * 0.04;
+        const vox = new THREE.Mesh(
+          new THREE.BoxGeometry(sz, sz, sz),
+          new THREE.MeshBasicMaterial({
+            color: i % 2 === 0 ? coreWhite : glow,
+            transparent: true,
+            opacity: Math.max(0.55, 0.96 - Math.abs(u - prog) * 0.4),
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          })
+        );
+        vox.position.copy(toWorldSlash(spread, ((i % 3) - 1) * 0.08, z));
+        this.trailGroup.add(vox);
+      }
+      return;
+    }
+
+    // Crescent & Ring slash arc around hero
+    const rawArc = (trail.arcDeg === undefined || trail.arcDeg === null || trail.arcDeg === "" || !Number.isFinite(Number(trail.arcDeg)))
+      ? 90
+      : Number(trail.arcDeg);
+    const arcDeg = style === "ring" ? 360 : rawArc;
     if (arcDeg > 0) {
       const arcRad = deg2rad(arcDeg);
-      const span = Math.max(1, Number(trail.endFrame) - Number(trail.startFrame));
-      const prog = Math.min(1, Math.max(0, (frame - Number(trail.startFrame)) / span));
       const sweepFrac = Math.min(1, 0.45 + prog * 0.95);
       const activeArc = arcRad * sweepFrac;
       const arcWidth = Math.max(0.48, width);
-      const outerRadius = Math.min(1.95, Math.max(1.50, 1.48 + arcWidth * 0.68));
-
-      const bodyWorld = new THREE.Vector3();
-      this.heroRig.pivots.body.getWorldPosition(bodyWorld);
-      const centerY = Math.max(1.12, Math.min(1.44, bodyWorld.y + 0.50));
-      const arcCenter = new THREE.Vector3(bodyWorld.x, centerY, bodyWorld.z);
+      const clampRange = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+      const outerRadius = style === "ring"
+        ? clampRange((1.55 + arcWidth * 0.65) * radiusScale, 1.0, 3.0)
+        : (Math.abs(radiusScale - 1.0) < 1e-5
+          ? clampRange(1.48 + arcWidth * 0.68, 1.50, 1.95)
+          : clampRange((1.48 + arcWidth * 0.68) * radiusScale, 0.95, 2.85));
 
       let swingDy = 1.0;
       if (points.length >= 2) {
         swingDy = points[points.length - 1].tip.y - points[0].tip.y;
+      } else if (!hasExplicitTilt && style !== "ring") {
+        const prevPose = evaluatePose(motion, Math.max(Number(trail.startFrame), frame - 4));
+        swingDy = ((poseNow.rightArm?.pos?.[1] || 0) - (prevPose.rightArm?.pos?.[1] || 0))
+          + ((poseNow.weapon?.rot?.[0] || 0) - (prevPose.weapon?.rot?.[0] || 0)) * 0.01;
       }
       const tiltSign = Math.abs(swingDy) > 0.08 ? Math.sign(swingDy) : 1;
-      const tiltSpan = 0.28 * tiltSign;
-      const bankY = 0.14 * tiltSign;
-      const poseNow = evaluatePose(motion, frame);
-      const baseYaw = deg2rad(poseNow.body?.rot?.[1] || 0) * 0.25;
+      const tiltSpan = (hasExplicitTilt || style === "ring") ? 0 : 0.28 * tiltSign;
+      const bankY = style === "ring" ? 0.0 : (hasExplicitTilt ? 0.0 : 0.14 * tiltSign);
+      const minTaper = style === "ring" && sweepFrac >= 0.98 ? 0.75 : 0.05;
 
       const crescentTaper = (u) => {
         const raw = Math.pow(Math.max(1e-4, u), 0.85) * Math.pow(Math.max(1e-4, 1 - u), 0.5);
-        return Math.max(0.05, Math.min(1, raw / 0.41));
+        return Math.max(minTaper, Math.min(1, raw / 0.41));
       };
 
+      const segs = style === "ring" ? 36 : 28;
       const buildCrescentRibbon = (offsetFromOuter, radialThick, bankScale, tint, opacity, useTexture) => {
-        const segs = 28;
         const positions = [];
         const uvs = [];
         const outerPts = [];
         const innerPts = [];
         for (let i = 0; i <= segs; i += 1) {
           const u = i / segs;
-          const ang = baseYaw + (-0.5 + u) * activeArc;
+          const ang = (-0.5 + u) * activeArc;
           const sx = Math.sin(ang);
           const cz = Math.cos(ang);
           const taper = crescentTaper(u);
-          const yMid = arcCenter.y + (u - 0.5) * tiltSpan;
+          const yMid = (u - 0.5) * tiltSpan;
           const rOut = outerRadius - offsetFromOuter * taper;
-          const rIn = Math.max(0.45, rOut - radialThick * taper);
+          const rIn = Math.max(0.45 * radiusScale, rOut - radialThick * taper);
           const bankOff = bankY * (0.5 + 0.5 * taper) * bankScale;
-          outerPts.push(new THREE.Vector3(arcCenter.x + sx * rOut, yMid + bankOff, arcCenter.z + cz * rOut));
-          innerPts.push(new THREE.Vector3(arcCenter.x + sx * rIn, yMid - bankOff, arcCenter.z + cz * rIn));
+          outerPts.push(toWorldSlash(sx * rOut, yMid + bankOff, cz * rOut));
+          innerPts.push(toWorldSlash(sx * rIn, yMid - bankOff, cz * rIn));
         }
         for (let i = 0; i < segs; i += 1) {
           const u0 = i / segs;
@@ -942,7 +1284,6 @@ export class CombatViewer3D {
         this.trailGroup.add(new THREE.Mesh(geom, mat));
       };
 
-      const coreWhite = glow.clone().lerp(new THREE.Color("#FFFFFF"), 0.45);
       buildCrescentRibbon(0.0, arcWidth, 1.0, color, 0.95, true);
       buildCrescentRibbon(0.03, arcWidth * 0.44, 0.55, glow, 1.0, true);
       buildCrescentRibbon(0.02, arcWidth * 0.16, 0.25, coreWhite, 0.88, false);
@@ -950,10 +1291,10 @@ export class CombatViewer3D {
       const stepCount = density;
       for (let i = 0; i < stepCount; i += 1) {
         const u = (i + 0.5) / stepCount;
-        const ang = baseYaw + (-0.5 + u) * activeArc;
+        const ang = (-0.5 + u) * activeArc;
         const taper = crescentTaper(u);
         const r = outerRadius + (i % 2 === 0 ? 0.04 : -0.06);
-        const yMid = arcCenter.y + (u - 0.5) * tiltSpan;
+        const yMid = (u - 0.5) * tiltSpan;
         const sz = (0.075 + taper * 0.055) * (i % 2 === 0 ? 1.05 : 0.85);
         const vox = new THREE.Mesh(
           new THREE.BoxGeometry(sz, sz, sz),
@@ -965,11 +1306,11 @@ export class CombatViewer3D {
             depthWrite: false,
           })
         );
-        vox.position.set(
-          arcCenter.x + Math.sin(ang) * r,
+        vox.position.copy(toWorldSlash(
+          Math.sin(ang) * r,
           yMid + bankY * (0.4 + 0.4 * taper),
-          arcCenter.z + Math.cos(ang) * r
-        );
+          Math.cos(ang) * r
+        ));
         this.trailGroup.add(vox);
       }
     }

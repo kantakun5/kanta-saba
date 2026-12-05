@@ -155,7 +155,24 @@ public final class MotionTimelineJson {
                 appendStringField(sb, 3, "glow", t.glow(), true);
                 appendField(sb, 3, "pixelDensity", t.pixelDensity(), true);
                 appendStringField(sb, 3, "anchor", t.anchor(), true);
-                appendNumField(sb, 3, "arcDeg", t.arcDeg(), false);
+                boolean hasTilt = Float.isFinite(t.tiltDeg());
+                boolean hasRoll = Math.abs(t.rollDeg()) > 1e-5f;
+                boolean hasStyle = !"crescent".equals(t.style());
+                boolean hasRadius = Math.abs(t.radiusScale() - 1.0f) > 1e-5f;
+                appendNumField(
+                        sb, 3, "arcDeg", t.arcDeg(), hasTilt || hasRoll || hasStyle || hasRadius);
+                if (hasTilt) {
+                    appendNumField(sb, 3, "tiltDeg", t.tiltDeg(), hasRoll || hasStyle || hasRadius);
+                }
+                if (hasRoll) {
+                    appendNumField(sb, 3, "rollDeg", t.rollDeg(), hasStyle || hasRadius);
+                }
+                if (hasStyle) {
+                    appendStringField(sb, 3, "style", t.style(), hasRadius);
+                }
+                if (hasRadius) {
+                    appendNumField(sb, 3, "radiusScale", t.radiusScale(), false);
+                }
                 indent(sb, 2).append('}');
                 if (i + 1 < trails.size()) sb.append(',');
                 sb.append("\n");
@@ -445,7 +462,11 @@ public final class MotionTimelineJson {
                         asString(m.get("glow")),
                         asInt(m.get("pixelDensity"), 8),
                         asString(m.get("anchor")),
-                        asFloat(m.get("arcDeg"), 90f)));
+                        asFloat(m.get("arcDeg"), 90f),
+                        asFloat(m.get("tiltDeg"), Float.NaN),
+                        asFloat(m.get("rollDeg"), 0f),
+                        asString(m.get("style")),
+                        asFloat(m.get("radiusScale"), 1.0f)));
             }
         }
         return out;

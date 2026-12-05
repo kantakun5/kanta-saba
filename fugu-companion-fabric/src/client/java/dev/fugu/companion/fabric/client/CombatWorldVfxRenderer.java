@@ -32,6 +32,8 @@ import org.slf4j.LoggerFactory;
  */
 public final class CombatWorldVfxRenderer {
     private static final Logger LOG = LoggerFactory.getLogger("fugu-companion");
+    public static final int MAX_FRAME_TRAIL_QUADS = 2048;
+    public static final int MAX_FRAME_PARTICLES = 1024;
     private static final double MAX_ACTOR_DISTANCE_SQ = 64.0 * 64.0;
     private static final int FULLBRIGHT_LIGHT = 0x00F000F0;
 
@@ -94,33 +96,49 @@ public final class CombatWorldVfxRenderer {
                 if (sample == null || sample.clip() == null) {
                     continue;
                 }
+                int trailCount = outerTrails.size() + coreTrails.size();
+                if (trailCount >= MAX_FRAME_TRAIL_QUADS && particles.size() >= MAX_FRAME_PARTICLES) {
+                    break;
+                }
                 float bodyYawDeg = Mth.rotLerp(partialTick, player.yBodyRotO, player.yBodyRot);
-                List<TrailQuad> actorTrails =
-                        PixelVfxMath.buildTrailQuads(
-                                sample.clip(),
-                                sample.currentFrame(),
-                                (float) pPos.x,
-                                (float) pPos.y,
-                                (float) pPos.z,
-                                bodyYawDeg,
-                                reduceMotion);
-                for (TrailQuad q : actorTrails) {
-                    if (q.additive()) {
-                        coreTrails.add(q);
-                    } else {
-                        outerTrails.add(q);
+                if (trailCount < MAX_FRAME_TRAIL_QUADS) {
+                    List<TrailQuad> actorTrails =
+                            PixelVfxMath.buildTrailQuads(
+                                    sample.clip(),
+                                    sample.currentFrame(),
+                                    (float) pPos.x,
+                                    (float) pPos.y,
+                                    (float) pPos.z,
+                                    bodyYawDeg,
+                                    reduceMotion);
+                    for (TrailQuad q : actorTrails) {
+                        if (outerTrails.size() + coreTrails.size() >= MAX_FRAME_TRAIL_QUADS) {
+                            break;
+                        }
+                        if (q.additive()) {
+                            coreTrails.add(q);
+                        } else {
+                            outerTrails.add(q);
+                        }
                     }
                 }
-                List<ParticleSprite> actorParticles =
-                        PixelVfxMath.buildParticles(
-                                sample.clip(),
-                                sample.currentFrame(),
-                                (float) pPos.x,
-                                (float) pPos.y,
-                                (float) pPos.z,
-                                bodyYawDeg,
-                                reduceMotion);
-                particles.addAll(actorParticles);
+                if (particles.size() < MAX_FRAME_PARTICLES) {
+                    List<ParticleSprite> actorParticles =
+                            PixelVfxMath.buildParticles(
+                                    sample.clip(),
+                                    sample.currentFrame(),
+                                    (float) pPos.x,
+                                    (float) pPos.y,
+                                    (float) pPos.z,
+                                    bodyYawDeg,
+                                    reduceMotion);
+                    int remaining = MAX_FRAME_PARTICLES - particles.size();
+                    if (actorParticles.size() <= remaining) {
+                        particles.addAll(actorParticles);
+                    } else {
+                        particles.addAll(actorParticles.subList(0, remaining));
+                    }
+                }
             }
 
             int totalTrails = outerTrails.size() + coreTrails.size();
@@ -194,17 +212,38 @@ public final class CombatWorldVfxRenderer {
             float y3 = (float) (q.v3().y() - camY);
             float z3 = (float) (q.v3().z() - camZ);
 
-            emitVertex(pose, vc, x0, y0, z0, r, g, b, a, q.u0(), q.v0Uv(), 0f, 1f, 0f);
-            emitVertex(pose, vc, x1, y1, z1, r, g, b, a, q.u1(), q.v0Uv(), 0f, 1f, 0f);
-            emitVertex(pose, vc, x2, y2, z2, r, g, b, a, q.u1(), q.v1Uv(), 0f, 1f, 0f);
-            emitVertex(pose, vc, x3, y3, z3, r, g, b, a, q.u0(), q.v1Uv(), 0f, 1f, 0f);
+            float e1x = x1 - x0;
+            float e1y = y1 - y0;
+            float e1z = z1 - z0;
+            float e2x = x2 - x0;
+            float e2y = y2 - y0;
+            float e2z = z2 - z0;
+            float nx = e1y * e2z - e1z * e2y;
+            float ny = e1z * e2x - e1x * e2z;
+            float nz = e1x * e2y - e1y * e2x;
+            float lenSq = nx * nx + ny * ny + nz * nz;
+            if (Float.isFinite(lenSq) && lenSq > 1e-10f) {
+                float invLen = (float) (1.0 / Math.sqrt(lenSq));
+                nx *= invLen;
+                ny *= invLen;
+                nz *= invLen;
+            } else {
+                nx = 0f;
+                ny = 1f;
+                nz = 0f;
+            }
+
+            emitVertex(pose, vc, x0, y0, z0, r, g, b, a, q.u0(), q.v0Uv(), nx, ny, nz);
+            emitVertex(pose, vc, x1, y1, z1, r, g, b, a, q.u1(), q.v0Uv(), nx, ny, nz);
+            emitVertex(pose, vc, x2, y2, z2, r, g, b, a, q.u1(), q.v1Uv(), nx, ny, nz);
+            emitVertex(pose, vc, x3, y3, z3, r, g, b, a, q.u0(), q.v1Uv(), nx, ny, nz);
 
             // Only culled render types (eyes) need reverse winding; unculled emissive avoids double overdraw.
             if (doubleSided) {
-                emitVertex(pose, vc, x0, y0, z0, r, g, b, a, q.u0(), q.v0Uv(), 0f, -1f, 0f);
-                emitVertex(pose, vc, x3, y3, z3, r, g, b, a, q.u0(), q.v1Uv(), 0f, -1f, 0f);
-                emitVertex(pose, vc, x2, y2, z2, r, g, b, a, q.u1(), q.v1Uv(), 0f, -1f, 0f);
-                emitVertex(pose, vc, x1, y1, z1, r, g, b, a, q.u1(), q.v0Uv(), 0f, -1f, 0f);
+                emitVertex(pose, vc, x0, y0, z0, r, g, b, a, q.u0(), q.v0Uv(), -nx, -ny, -nz);
+                emitVertex(pose, vc, x3, y3, z3, r, g, b, a, q.u0(), q.v1Uv(), -nx, -ny, -nz);
+                emitVertex(pose, vc, x2, y2, z2, r, g, b, a, q.u1(), q.v1Uv(), -nx, -ny, -nz);
+                emitVertex(pose, vc, x1, y1, z1, r, g, b, a, q.u1(), q.v0Uv(), -nx, -ny, -nz);
             }
         }
     }

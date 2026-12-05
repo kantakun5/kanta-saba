@@ -85,6 +85,10 @@ public record MotionTimeline(
         EASE_OUT_QUAD("easeOutQuad"),
         EASE_IN_OUT_CUBIC("easeInOutCubic"),
         EASE_OUT_CUBIC("easeOutCubic"),
+        EASE_IN_EXPO("easeInExpo"),
+        EASE_OUT_EXPO("easeOutExpo"),
+        EASE_OUT_BACK("easeOutBack"),
+        EASE_IN_OUT_BACK("easeInOutBack"),
         STEP("step");
 
         private final String jsonName;
@@ -107,6 +111,22 @@ public record MotionTimeline(
                                 ? 4.0 * x * x * x
                                 : 1.0 - Math.pow(-2.0 * x + 2.0, 3.0) / 2.0;
                 case EASE_OUT_CUBIC -> 1.0 - Math.pow(1.0 - x, 3.0);
+                case EASE_IN_EXPO -> x <= 0.0 ? 0.0 : Math.pow(2.0, 10.0 * (x - 1.0));
+                case EASE_OUT_EXPO -> x >= 1.0 ? 1.0 : 1.0 - Math.pow(2.0, -10.0 * x);
+                case EASE_OUT_BACK -> {
+                    double c1 = 1.70158;
+                    double c3 = c1 + 1.0;
+                    yield 1.0 + c3 * Math.pow(x - 1.0, 3.0) + c1 * Math.pow(x - 1.0, 2.0);
+                }
+                case EASE_IN_OUT_BACK -> {
+                    double c1 = 1.70158;
+                    double c2 = c1 * 1.525;
+                    yield x < 0.5
+                            ? (Math.pow(2.0 * x, 2.0) * ((c2 + 1.0) * 2.0 * x - c2)) / 2.0
+                            : (Math.pow(2.0 * x - 2.0, 2.0) * ((c2 + 1.0) * (x * 2.0 - 2.0) + c2)
+                                            + 2.0)
+                                    / 2.0;
+                }
                 case STEP -> x >= 1.0 ? 1.0 : 0.0;
                 case LINEAR -> x;
             };
@@ -127,6 +147,10 @@ public record MotionTimeline(
                 case "ease_out_quad" -> EASE_OUT_QUAD;
                 case "ease_in_out_cubic" -> EASE_IN_OUT_CUBIC;
                 case "ease_out_cubic" -> EASE_OUT_CUBIC;
+                case "ease_in_expo" -> EASE_IN_EXPO;
+                case "ease_out_expo" -> EASE_OUT_EXPO;
+                case "ease_out_back" -> EASE_OUT_BACK;
+                case "ease_in_out_back" -> EASE_IN_OUT_BACK;
                 default -> LINEAR;
             };
         }
@@ -150,7 +174,11 @@ public record MotionTimeline(
             String glow,
             int pixelDensity,
             String anchor,
-            float arcDeg) {
+            float arcDeg,
+            float tiltDeg,
+            float rollDeg,
+            String style,
+            float radiusScale) {
         public TrailEvent {
             id = nonNull(id);
             startFrame = finiteOrZero(startFrame);
@@ -161,6 +189,47 @@ public record MotionTimeline(
             pixelDensity = Math.max(1, pixelDensity);
             anchor = defaultIfBlank(anchor, "weapon");
             arcDeg = finiteOrDefault(arcDeg, 90f);
+            tiltDeg = Float.isFinite(tiltDeg) ? Math.max(-90f, Math.min(90f, tiltDeg)) : Float.NaN;
+            rollDeg = Math.max(-180f, Math.min(180f, finiteOrZero(rollDeg)));
+            style = normalizeTrailStyle(style);
+            radiusScale = Math.max(0.5f, Math.min(2.2f, finiteOrDefault(radiusScale, 1.0f)));
+        }
+
+        public TrailEvent(
+                String id,
+                double startFrame,
+                double endFrame,
+                float width,
+                String color,
+                String glow,
+                int pixelDensity,
+                String anchor,
+                float arcDeg) {
+            this(
+                    id,
+                    startFrame,
+                    endFrame,
+                    width,
+                    color,
+                    glow,
+                    pixelDensity,
+                    anchor,
+                    arcDeg,
+                    Float.NaN,
+                    0f,
+                    "crescent",
+                    1.0f);
+        }
+
+        private static String normalizeTrailStyle(String raw) {
+            if (raw == null || raw.isBlank()) {
+                return "crescent";
+            }
+            String norm = raw.trim().toLowerCase(Locale.ROOT);
+            return switch (norm) {
+                case "crescent", "ribbon", "ring", "thrust" -> norm;
+                default -> "crescent";
+            };
         }
     }
 

@@ -9,6 +9,7 @@ import dev.fugu.companion.client.combat.motion.MotionTimeline;
 import dev.fugu.companion.client.combat.motion.MotionTimeline.BoneKeyframe;
 import dev.fugu.companion.client.combat.motion.MotionTimeline.Easing;
 import dev.fugu.companion.client.combat.motion.MotionTimeline.SoundEvent;
+import dev.fugu.companion.client.combat.motion.MotionTimeline.TrailEvent;
 import dev.fugu.companion.client.combat.motion.MotionTimeline.Vec3f;
 import dev.fugu.companion.client.combat.motion.MotionTimelineEvaluator;
 import dev.fugu.companion.client.combat.motion.MotionTimelineEvaluator.BonePose;
@@ -184,6 +185,121 @@ final class MotionTimelineTest {
             assertEquals(4, f30.hitstopFrames());
             assertTrue(f30.camera().shake() > 0f);
         }
+    }
+
+    @Test
+    void evaluatesNewV2EasingsAndSnakeCaseParsing() {
+        assertEquals(10, Easing.values().length);
+
+        for (Easing e : List.of(
+                Easing.EASE_IN_EXPO,
+                Easing.EASE_OUT_EXPO,
+                Easing.EASE_OUT_BACK,
+                Easing.EASE_IN_OUT_BACK)) {
+            assertEquals(0.0, e.apply(0.0), 1e-6);
+            assertEquals(0.0, e.apply(-0.5), 1e-6);
+            assertEquals(0.0, e.apply(Double.NaN), 1e-6);
+            assertEquals(1.0, e.apply(1.0), 1e-6);
+            assertEquals(1.0, e.apply(1.5), 1e-6);
+        }
+
+        assertEquals(Math.pow(2.0, -5.0), Easing.EASE_IN_EXPO.apply(0.5), 1e-6);
+        assertEquals(1.0 - Math.pow(2.0, -5.0), Easing.EASE_OUT_EXPO.apply(0.5), 1e-6);
+        double outBackMid = Easing.EASE_OUT_BACK.apply(0.5);
+        assertTrue(outBackMid > 1.0, "easeOutBack should overshoot past 1.0 at midpoint");
+        assertEquals(1.0 + 2.70158 * (-0.125) + 1.70158 * 0.25, outBackMid, 1e-6);
+
+        assertEquals(0.5, Easing.EASE_IN_OUT_BACK.apply(0.5), 1e-6);
+        assertTrue(Easing.EASE_IN_OUT_BACK.apply(0.25) < 0.0, "easeInOutBack should undershoot < 0");
+        assertTrue(Easing.EASE_IN_OUT_BACK.apply(0.75) > 1.0, "easeInOutBack should overshoot > 1");
+
+        assertEquals(Easing.EASE_IN_EXPO, Easing.fromString("easeInExpo"));
+        assertEquals(Easing.EASE_IN_EXPO, Easing.fromString("ease_in_expo"));
+        assertEquals(Easing.EASE_OUT_EXPO, Easing.fromString("easeOutExpo"));
+        assertEquals(Easing.EASE_OUT_EXPO, Easing.fromString("ease_out_expo"));
+        assertEquals(Easing.EASE_OUT_BACK, Easing.fromString("easeOutBack"));
+        assertEquals(Easing.EASE_OUT_BACK, Easing.fromString("ease_out_back"));
+        assertEquals(Easing.EASE_IN_OUT_BACK, Easing.fromString("easeInOutBack"));
+        assertEquals(Easing.EASE_IN_OUT_BACK, Easing.fromString("ease_in_out_back"));
+
+        MotionTimeline clip = new MotionTimeline(
+                1,
+                "v2_easings",
+                "V2 Easings",
+                "hunter",
+                60,
+                40,
+                "DIAMOND_SWORD",
+                List.of(0, 10, 20, 30, 40),
+                Map.of(
+                        "rightArm",
+                        List.of(
+                                new BoneKeyframe(0, Vec3f.ZERO, Vec3f.ZERO, Easing.EASE_IN_EXPO),
+                                new BoneKeyframe(10, new Vec3f(1, 0, 0), Vec3f.ZERO, Easing.EASE_OUT_EXPO),
+                                new BoneKeyframe(20, new Vec3f(2, 0, 0), Vec3f.ZERO, Easing.EASE_OUT_BACK),
+                                new BoneKeyframe(30, new Vec3f(3, 0, 0), Vec3f.ZERO, Easing.EASE_IN_OUT_BACK),
+                                new BoneKeyframe(40, new Vec3f(4, 0, 0), Vec3f.ZERO, Easing.LINEAR))),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of());
+        MotionTimeline roundTripped = MotionTimelineJson.parse(MotionTimelineJson.toJson(clip));
+        assertEquals(clip, roundTripped);
+    }
+
+    @Test
+    void parsesClampsAndRoundTripsTrailEventV2Fields() {
+        TrailEvent legacy = new TrailEvent("t_legacy", 2, 10, 0.4f, "#38BDF8", "#E0F7FF", 8, "weapon", 120f);
+        assertTrue(Float.isNaN(legacy.tiltDeg()));
+        assertEquals(0f, legacy.rollDeg(), 1e-6f);
+        assertEquals("crescent", legacy.style());
+        assertEquals(1.0f, legacy.radiusScale(), 1e-6f);
+
+        TrailEvent clamped = new TrailEvent(
+                "t_clamp", 0, 10, 0.4f, "#38BDF8", "#E0F7FF", 8, "leftArm", 140f,
+                135f, -240f, "  RIBBON  ", 5.0f);
+        assertEquals(90f, clamped.tiltDeg(), 1e-6f);
+        assertEquals(-180f, clamped.rollDeg(), 1e-6f);
+        assertEquals("ribbon", clamped.style());
+        assertEquals(2.2f, clamped.radiusScale(), 1e-6f);
+
+        TrailEvent fallbackStyle = new TrailEvent(
+                "t_fb", 0, 10, 0.4f, "#38BDF8", "#E0F7FF", 8, "body", 90f,
+                -120f, Float.NaN, "unknown_style", 0.1f);
+        assertEquals(-90f, fallbackStyle.tiltDeg(), 1e-6f);
+        assertEquals(0f, fallbackStyle.rollDeg(), 1e-6f);
+        assertEquals("crescent", fallbackStyle.style());
+        assertEquals(0.5f, fallbackStyle.radiusScale(), 1e-6f);
+
+        MotionTimeline withDefaultsOnly = new MotionTimeline(
+                1, "trail_default", "Default", "hunter", 60, 20, "SWORD",
+                List.of(0), Map.of(), List.of(legacy),
+                List.of(), List.of(), List.of(), List.of(), List.of());
+        String defaultJson = MotionTimelineJson.toJson(withDefaultsOnly);
+        assertFalse(defaultJson.contains("\"tiltDeg\""));
+        assertFalse(defaultJson.contains("\"rollDeg\""));
+        assertFalse(defaultJson.contains("\"style\""));
+        assertFalse(defaultJson.contains("\"radiusScale\""));
+        assertEquals(withDefaultsOnly, MotionTimelineJson.parse(defaultJson));
+
+        TrailEvent explicitZeroTilt = new TrailEvent(
+                "t_zero_tilt", 1, 12, 0.5f, "#06B6D4", "#67E8F9", 10, "weapon", 160f,
+                0f, 15f, "ring", 1.6f);
+        TrailEvent thrust = new TrailEvent(
+                "t_thrust", 3, 14, 0.35f, "#FF6B6B", "#FFF3B0", 8, "body", 0f,
+                45f, -20f, "thrust", 1.4f);
+        MotionTimeline withV2 = new MotionTimeline(
+                1, "trail_v2", "V2", "hunter", 60, 20, "SWORD",
+                List.of(0), Map.of(), List.of(explicitZeroTilt, thrust, clamped),
+                List.of(), List.of(), List.of(), List.of(), List.of());
+        String v2Json = MotionTimelineJson.toJson(withV2);
+        assertTrue(v2Json.contains("\"tiltDeg\": 0"));
+        assertTrue(v2Json.contains("\"style\": \"ring\""));
+        assertTrue(v2Json.contains("\"style\": \"thrust\""));
+        assertTrue(v2Json.contains("\"style\": \"ribbon\""));
+        assertEquals(withV2, MotionTimelineJson.parse(v2Json));
     }
 
     private static List<String> ids(List<SoundEvent> events) {
