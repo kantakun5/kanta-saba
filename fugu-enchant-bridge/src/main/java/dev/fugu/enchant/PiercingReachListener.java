@@ -22,6 +22,7 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.inventory.EquipmentSlotGroup;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.RayTraceResult;
 import org.bukkit.util.Vector;
 
@@ -34,6 +35,7 @@ public final class PiercingReachListener implements Listener {
     private final JavaPlugin plugin;
     private final NamespacedKey keyEntityReach;
     private final NamespacedKey keyBlockReach;
+    private BukkitTask reachTask;
 
     public PiercingReachListener(EnchantBridgeConfig config, JavaPlugin plugin) {
         this.config = config;
@@ -43,7 +45,18 @@ public final class PiercingReachListener implements Listener {
     }
 
     public void start() {
-        plugin.getServer().getScheduler().runTaskTimer(plugin, this::tickReach, 40L, 10L);
+        reachTask =
+                plugin.getServer().getScheduler().runTaskTimer(plugin, this::tickReach, 40L, 10L);
+    }
+
+    public void stop() {
+        if (reachTask != null) {
+            reachTask.cancel();
+            reachTask = null;
+        }
+        for (Player player : plugin.getServer().getOnlinePlayers()) {
+            clearReach(player);
+        }
     }
 
     private void tickReach() {

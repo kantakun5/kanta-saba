@@ -35,6 +35,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.Damageable;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitTask;
 
 /**
  * Tool enchants from main × off (product when both). Efficiency / Silk / Fortune use combined
@@ -47,6 +48,7 @@ public final class ToolEnchantListener implements Listener {
     private PlacedEnchantSnapshotListener placedSnapshots;
     private PlacedBlockTracker placedBlocks;
     private EnchantLoreService loreService;
+    private BukkitTask efficiencyTask;
 
     public ToolEnchantListener(EnchantBridgeConfig config, JavaPlugin plugin) {
         this.config = config;
@@ -67,9 +69,20 @@ public final class ToolEnchantListener implements Listener {
     }
 
     public void start() {
-        plugin.getServer()
-                .getScheduler()
-                .runTaskTimer(plugin, this::tickEfficiency, 40L, 10L);
+        efficiencyTask =
+                plugin.getServer()
+                        .getScheduler()
+                        .runTaskTimer(plugin, this::tickEfficiency, 40L, 10L);
+    }
+
+    public void stop() {
+        if (efficiencyTask != null) {
+            efficiencyTask.cancel();
+            efficiencyTask = null;
+        }
+        for (Player player : plugin.getServer().getOnlinePlayers()) {
+            clearEfficiency(player);
+        }
     }
 
     private void tickEfficiency() {

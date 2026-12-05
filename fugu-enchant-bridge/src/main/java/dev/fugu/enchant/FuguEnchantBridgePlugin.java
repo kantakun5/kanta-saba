@@ -1,6 +1,12 @@
 package dev.fugu.enchant;
 
+import dev.fugu.core.api.EnchantBridgeQuery;
+import java.util.List;
+import java.util.UUID;
+import org.bukkit.Bukkit;
+import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
+import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class FuguEnchantBridgePlugin extends JavaPlugin {
@@ -10,6 +16,10 @@ public final class FuguEnchantBridgePlugin extends JavaPlugin {
     private PlacedEnchantSnapshotListener placedSnapshots;
     private PlacedBlockTracker placedBlocks;
     private MovementEnchantListener movement;
+    private ToolEnchantListener tools;
+    private RangedEnchantListener ranged;
+    private TridentEnchantBridgeListener trident;
+    private PiercingReachListener piercing;
 
     @Override
     public void onEnable() {
@@ -30,18 +40,17 @@ public final class FuguEnchantBridgePlugin extends JavaPlugin {
         getServer()
                 .getPluginManager()
                 .registerEvents(new ArmorEnchantListener(bridgeConfig, this), this);
-        ToolEnchantListener tools = new ToolEnchantListener(bridgeConfig, this);
+        tools = new ToolEnchantListener(bridgeConfig, this);
         getServer().getPluginManager().registerEvents(tools, this);
         tools.start();
         getServer()
                 .getPluginManager()
                 .registerEvents(new DurabilityEnchantListener(bridgeConfig, this), this);
         getServer().getPluginManager().registerEvents(new LootingEnchantListener(bridgeConfig), this);
-        RangedEnchantListener ranged = new RangedEnchantListener(bridgeConfig, this);
+        ranged = new RangedEnchantListener(bridgeConfig, this);
         getServer().getPluginManager().registerEvents(ranged, this);
         ranged.start();
-        TridentEnchantBridgeListener trident =
-                new TridentEnchantBridgeListener(bridgeConfig, this);
+        trident = new TridentEnchantBridgeListener(bridgeConfig, this);
         getServer().getPluginManager().registerEvents(trident, this);
         trident.start();
         getServer().getPluginManager().registerEvents(new BlockArmorEquipListener(bridgeConfig), this);
@@ -94,10 +103,67 @@ public final class FuguEnchantBridgePlugin extends JavaPlugin {
                         new InfinityItemListener(
                                 bridgeConfig, this, placedSnapshots, loreService),
                         this);
-        PiercingReachListener piercing = new PiercingReachListener(bridgeConfig, this);
+        piercing = new PiercingReachListener(bridgeConfig, this);
         getServer().getPluginManager().registerEvents(piercing, this);
         piercing.start();
         getServer().getPluginManager().registerEvents(new LungeEnchantListener(bridgeConfig), this);
+        EnchantBridgeQuery queryImpl =
+                new EnchantBridgeQuery() {
+                    @Override
+                    public List<String> loadoutLines(UUID playerId) {
+                        if (playerId == null || !bridgeConfig.enabled()) {
+                            return List.of();
+                        }
+                        Player player = Bukkit.getPlayer(playerId);
+                        if (player == null || !player.isOnline()) {
+                            return List.of();
+                        }
+                        return EnchantLoadoutCatalog.lines(player, bridgeConfig);
+                    }
+
+                    @Override
+                    public double sharpnessBonus(UUID playerId) {
+                        if (playerId == null || !bridgeConfig.enabled()) {
+                            return 0.0;
+                        }
+                        Player player = Bukkit.getPlayer(playerId);
+                        if (player == null || !player.isOnline()) {
+                            return 0.0;
+                        }
+                        int sharpness =
+                                EnchantHands.mainOffSum(
+                                        player,
+                                        Enchantment.SHARPNESS,
+                                        bridgeConfig.softCap(Enchantment.SHARPNESS));
+                        if (sharpness <= 0) {
+                            return 0.0;
+                        }
+                        return bridgeConfig.clampBonusDamage(0.5 * sharpness + 0.5);
+                    }
+
+                    @Override
+                    public double protectionFlat(UUID playerId) {
+                        if (playerId == null || !bridgeConfig.enabled()) {
+                            return 0.0;
+                        }
+                        Player player = Bukkit.getPlayer(playerId);
+                        if (player == null || !player.isOnline()) {
+                            return 0.0;
+                        }
+                        int prot =
+                                EnchantHands.gearPowerSum(
+                                        player,
+                                        Enchantment.PROTECTION,
+                                        bridgeConfig.softCap(Enchantment.PROTECTION));
+                        if (prot <= 0) {
+                            return 0.0;
+                        }
+                        return bridgeConfig.clampFlatProtection(
+                                bridgeConfig.protectionPerLevel() * prot);
+                    }
+                };
+        Bukkit.getServicesManager()
+                .register(EnchantBridgeQuery.class, queryImpl, this, ServicePriority.Normal);
         FuguEnchantCommand enchantCommand = new FuguEnchantCommand(this);
         var cmd = getCommand("fuguenchant");
         if (cmd != null) {
@@ -119,6 +185,22 @@ public final class FuguEnchantBridgePlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        Bukkit.getServicesManager().unregisterAll(this);
+        if (movement != null) {
+            movement.stop();
+        }
+        if (ranged != null) {
+            ranged.stop();
+        }
+        if (tools != null) {
+            tools.stop();
+        }
+        if (trident != null) {
+            trident.stop();
+        }
+        if (piercing != null) {
+            piercing.stop();
+        }
         if (dropRecovery != null) {
             dropRecovery.stop();
         }
@@ -128,9 +210,8 @@ public final class FuguEnchantBridgePlugin extends JavaPlugin {
         if (placedBlocks != null) {
             placedBlocks.stop();
         }
-        if (movement != null) {
-            movement.stop();
-        }
+        LastPlayerDamager.clear();
+        ConsumedEnchantStore.clearCache();
     }
 
     public EnchantBridgeConfig bridgeConfig() {

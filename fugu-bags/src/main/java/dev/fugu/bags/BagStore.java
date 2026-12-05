@@ -6,9 +6,13 @@ import java.util.Base64;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.logging.Level;
+import java.util.logging.Logger;
 import org.bukkit.Bukkit;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -17,16 +21,36 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 /** YAML-backed bag contents. Instance UUID is the source of truth. */
 public final class BagStore {
-    private final JavaPlugin plugin;
+    private final Logger logger;
     private final File storeFile;
     private final BagSnapshot.SequencedFileWriter writer;
+    private final BooleanSupplier enabledCheck;
+    private final Consumer<Runnable> asyncExecutor;
     private final Object snapshotLock = new Object();
     private final ConcurrentHashMap<UUID, BagInstance> bags = new ConcurrentHashMap<>();
     private long nextSeq;
 
     public BagStore(JavaPlugin plugin) {
-        this.plugin = plugin;
-        this.storeFile = new File(plugin.getDataFolder(), "bags.yml");
+        this(
+                new File(plugin.getDataFolder(), "bags.yml"),
+                plugin.getLogger(),
+                plugin::isEnabled,
+                task -> Bukkit.getScheduler().runTaskAsynchronously(plugin, task));
+    }
+
+    BagStore(File storeFile, Logger logger) {
+        this(storeFile, logger, () -> false, Runnable::run);
+    }
+
+    BagStore(
+            File storeFile,
+            Logger logger,
+            BooleanSupplier enabledCheck,
+            Consumer<Runnable> asyncExecutor) {
+        this.storeFile = Objects.requireNonNull(storeFile, "storeFile");
+        this.logger = logger == null ? Logger.getLogger(BagStore.class.getName()) : logger;
+        this.enabledCheck = enabledCheck == null ? () -> false : enabledCheck;
+        this.asyncExecutor = asyncExecutor == null ? Runnable::run : asyncExecutor;
         this.writer = new BagSnapshot.SequencedFileWriter(storeFile.toPath());
         load();
     }
@@ -49,6 +73,19 @@ public final class BagStore {
         }
     }
 
+    /** Permanently removes {@code id} from memory and persists the updated store atomically. */
+    public boolean deleteInstance(UUID id) {
+        if (id == null) {
+            return false;
+        }
+        BagInstance removed = bags.remove(id);
+        if (removed == null) {
+            return false;
+        }
+        saveAsync();
+        return true;
+    }
+
     public BagInstance getOrMissing(UUID id, BagRarity fallback) {
         if (id == null) {
             return null;
@@ -58,11 +95,11 @@ public final class BagStore {
 
     public void saveAsync() {
         BagSnapshot.StoreSnapshot snapshot = captureSnapshot();
-        if (!plugin.isEnabled()) {
+        if (!enabledCheck.getAsBoolean()) {
             writeSnapshot(snapshot);
             return;
         }
-        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> writeSnapshot(snapshot));
+        asyncExecutor.accept(() -> writeSnapshot(snapshot));
     }
 
     public void saveSync() {
@@ -112,7 +149,7 @@ public final class BagStore {
         try {
             writer.writeIfNewer(snapshot.sequence(), () -> BagSnapshot.renderYaml(snapshot));
         } catch (Exception ex) {
-            plugin.getLogger().log(Level.WARNING, "Failed to save bags.yml", ex);
+            logger.log(Level.WARNING, "Failed to save bags.yml", ex);
         }
     }
 
@@ -155,13 +192,13 @@ public final class BagStore {
                 }
                 bags.put(id, instance);
             } catch (RuntimeException ex) {
-                plugin.getLogger().log(Level.WARNING, "Skipping corrupt bag " + idStr, ex);
+                logger.log(Level.WARNING, "Skipping corrupt bag " + idStr, ex);
             }
         }
     }
 
     private static String encode(ItemStack stack) {
-        if (stack == null || stack.getType().isAir()) {
+        if (stack == null || BagCurseRules.isAir(stack.getType())) {
             return "";
         }
         return Base64.getEncoder().encodeToString(stack.serializeAsBytes());

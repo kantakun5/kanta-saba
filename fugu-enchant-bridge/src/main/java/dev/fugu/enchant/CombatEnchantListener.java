@@ -54,7 +54,9 @@ public final class CombatEnchantListener implements Listener {
         }
         ItemStack main = attacker.getInventory().getItemInMainHand();
         ItemStack off = attacker.getInventory().getItemInOffHand();
-        if (!EnchantLevels.hasAny(main) && !EnchantLevels.hasAny(off)) {
+        if (!EnchantLevels.hasAny(main)
+                && !EnchantLevels.hasAny(off)
+                && !ConsumedEnchantStore.hasAny(attacker)) {
             return;
         }
 

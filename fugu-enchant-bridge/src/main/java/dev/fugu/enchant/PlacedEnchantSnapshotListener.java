@@ -3,12 +3,21 @@ package dev.fugu.enchant;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import io.papermc.paper.datacomponent.item.ItemContainerContents;
 import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AccessDeniedException;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -52,6 +61,7 @@ import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitTask;
 
 /**
  * Keeps enchanted placeable items reversible: place -> snapshot by block position; break -> same
@@ -65,6 +75,9 @@ public final class PlacedEnchantSnapshotListener implements Listener {
     private final Map<String, byte[]> snapshots = new ConcurrentHashMap<>();
     private final File storeFile;
     private final NamespacedKey fallingKey;
+    private final AtomicBoolean dirty = new AtomicBoolean(false);
+    private final Object saveLock = new Object();
+    private BukkitTask flushTask;
 
     public PlacedEnchantSnapshotListener(
             JavaPlugin plugin, EnchantLoreService lore, EnchantBridgeConfig config) {
@@ -77,10 +90,18 @@ public final class PlacedEnchantSnapshotListener implements Listener {
 
     public void start() {
         load();
+        flushTask =
+                plugin.getServer()
+                        .getScheduler()
+                        .runTaskTimerAsynchronously(plugin, this::flushIfDirty, 40L, 40L);
     }
 
     public void stop() {
-        save();
+        if (flushTask != null) {
+            flushTask.cancel();
+            flushTask = null;
+        }
+        flushIfDirtySync();
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -95,15 +116,19 @@ public final class PlacedEnchantSnapshotListener implements Listener {
             return;
         }
         if (!EnchantLevels.hasAny(hand)) {
-            snapshots.remove(key(event.getBlockPlaced().getLocation()));
+            if (snapshots.remove(key(event.getBlockPlaced().getLocation())) != null) {
+                markDirty();
+            }
             return;
         }
         if (infinityFreePlace(event, hand)) {
-            snapshots.remove(key(event.getBlockPlaced().getLocation()));
+            if (snapshots.remove(key(event.getBlockPlaced().getLocation())) != null) {
+                markDirty();
+            }
             return;
         }
         snapshots.put(key(event.getBlockPlaced().getLocation()), one(hand).serializeAsBytes());
-        save();
+        markDirty();
     }
 
     /** A placed block always represents exactly one item, even when placed from a stack. */
@@ -119,7 +144,7 @@ public final class PlacedEnchantSnapshotListener implements Listener {
             return;
         }
         if (snapshots.remove(key(loc)) != null) {
-            save();
+            markDirty();
         }
     }
 
@@ -225,7 +250,7 @@ public final class PlacedEnchantSnapshotListener implements Listener {
         if (player != null && player.getGameMode() == GameMode.CREATIVE) {
             String locKey = snapshotKey(event.getBlock());
             if (locKey != null && snapshots.remove(locKey) != null) {
-                save();
+                markDirty();
             }
             return;
         }
@@ -279,7 +304,7 @@ public final class PlacedEnchantSnapshotListener implements Listener {
         for (MovedSnapshot entry : moved) {
             snapshots.put(key(entry.destination()), entry.bytes());
         }
-        save();
+        markDirty();
     }
 
     /** Water/physics/pop-off breaks that never fire {@link BlockBreakEvent}. */
@@ -318,7 +343,7 @@ public final class PlacedEnchantSnapshotListener implements Listener {
             if (carried != null && carried.length > 0 && !event.getTo().isAir()) {
                 snapshots.put(key(event.getBlock().getLocation()), carried);
                 falling.getPersistentDataContainer().remove(fallingKey);
-                save();
+                markDirty();
             }
             return;
         }
@@ -364,7 +389,7 @@ public final class PlacedEnchantSnapshotListener implements Listener {
         // We drop the enchanted item ourselves; suppress the plain vanilla sand/gravel drop.
         suppressVanillaDrop(falling);
         snapshots.remove(key(source));
-        save();
+        markDirty();
     }
 
     /** FallingBlock died without placing its block (torch/slab edge, void, explosion). */
@@ -423,7 +448,7 @@ public final class PlacedEnchantSnapshotListener implements Listener {
                                                     PersistentDataType.BYTE_ARRAY,
                                                     bytes);
                                     suppressVanillaDrop(falling);
-                                    save();
+                                    markDirty();
                                 }
                                 return;
                             }
@@ -528,7 +553,6 @@ public final class PlacedEnchantSnapshotListener implements Listener {
         if (!config.enabled() || blockList == null || blockList.isEmpty()) {
             return;
         }
-        boolean changed = false;
         List<Block> extraAir = new ArrayList<>();
         Iterator<Block> it = blockList.iterator();
         while (it.hasNext()) {
@@ -540,7 +564,6 @@ public final class PlacedEnchantSnapshotListener implements Listener {
                 if (paired != null) {
                     extraAir.add(paired);
                 }
-                changed = true;
             }
         }
         if (!extraAir.isEmpty()) {
@@ -548,9 +571,6 @@ public final class PlacedEnchantSnapshotListener implements Listener {
                 blockList.remove(paired);
                 paired.setType(Material.AIR, false);
             }
-        }
-        if (changed) {
-            save();
         }
     }
 
@@ -606,7 +626,7 @@ public final class PlacedEnchantSnapshotListener implements Listener {
             pot.getInventory().clear();
         }
         snapshots.remove(locKey);
-        save();
+        markDirty();
         block.getWorld()
                 .dropItemNaturally(
                         block.getLocation().add(0.5, 0.5, 0.5), restored);
@@ -654,22 +674,74 @@ public final class PlacedEnchantSnapshotListener implements Listener {
             }
         }
         if (normalized) {
-            save();
+            markDirty();
         }
     }
 
-    private void save() {
-        YamlConfiguration yaml = new YamlConfiguration();
-        for (Map.Entry<String, byte[]> e : snapshots.entrySet()) {
-            yaml.set(e.getKey(), Base64.getEncoder().encodeToString(e.getValue()));
+    private void markDirty() {
+        dirty.set(true);
+    }
+
+    private void flushIfDirty() {
+        if (!dirty.get()) {
+            return;
         }
-        try {
-            if (!plugin.getDataFolder().exists()) {
-                plugin.getDataFolder().mkdirs();
+        flushIfDirtySync();
+    }
+
+    private void flushIfDirtySync() {
+        synchronized (saveLock) {
+            if (!dirty.compareAndSet(true, false)) {
+                return;
             }
-            yaml.save(storeFile);
-        } catch (Exception ex) {
-            plugin.getLogger().warning("Failed saving placed-enchant snapshots: " + ex.getMessage());
+            Map<String, String> encoded = encodeSnapshot(snapshots);
+            try {
+                saveSnapshotAtomic(storeFile.toPath(), encoded);
+            } catch (Exception ex) {
+                dirty.set(true);
+                plugin.getLogger()
+                        .warning("Failed saving placed-enchant snapshots: " + ex.getMessage());
+            }
+        }
+    }
+
+    private static Map<String, String> encodeSnapshot(Map<String, byte[]> source) {
+        LinkedHashMap<String, String> encoded = new LinkedHashMap<>();
+        for (Map.Entry<String, byte[]> e : source.entrySet()) {
+            if (e.getKey() != null && e.getValue() != null) {
+                encoded.put(e.getKey(), Base64.getEncoder().encodeToString(e.getValue()));
+            }
+        }
+        return Map.copyOf(encoded);
+    }
+
+    static void saveSnapshotAtomic(Path target, Map<String, String> entries) throws IOException {
+        Path parent = target.getParent();
+        if (parent != null) {
+            Files.createDirectories(parent);
+        }
+        YamlConfiguration yaml = new YamlConfiguration();
+        if (entries != null) {
+            for (Map.Entry<String, String> e : entries.entrySet()) {
+                yaml.set(e.getKey(), e.getValue());
+            }
+        }
+        String serialized = yaml.saveToString();
+        Path tmp = target.resolveSibling(target.getFileName().toString() + ".tmp");
+        try {
+            Files.writeString(tmp, serialized, StandardCharsets.UTF_8);
+            try {
+                Files.move(
+                        tmp,
+                        target,
+                        StandardCopyOption.ATOMIC_MOVE,
+                        StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException | AccessDeniedException ex) {
+                Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } catch (IOException ex) {
+            Files.deleteIfExists(tmp);
+            throw ex;
         }
     }
 

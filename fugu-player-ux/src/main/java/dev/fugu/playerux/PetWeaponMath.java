@@ -9,6 +9,9 @@ import org.bukkit.Material;
  * Durability is not reduced.
  */
 public final class PetWeaponMath {
+    public static final int MAX_ENCHANT_LEVEL = 2048;
+    public static final double MAX_ENCHANT_BONUS_DAMAGE = 12_000.0d;
+
     private PetWeaponMath() {}
 
     public static double bonus(double attackDamage, double fraction) {
@@ -27,17 +30,27 @@ public final class PetWeaponMath {
 
     /** Java 1.9 Sharpness is {@code level * 0.5 + 0.5}. Smite and Bane are {@code 2.5} per level. */
     public static double enchantBonus(int sharpness, int smite, int bane, boolean undead, boolean arthropod) {
+        int clampedSharpness = clampEnchantLevel(sharpness);
+        int clampedSmite = clampEnchantLevel(smite);
+        int clampedBane = clampEnchantLevel(bane);
         double extra = 0;
-        if (sharpness > 0) {
-            extra += sharpness * 0.5d + 0.5d;
+        if (clampedSharpness > 0) {
+            extra += clampedSharpness * 0.5d + 0.5d;
         }
-        if (undead && smite > 0) {
-            extra += smite * 2.5d;
+        if (undead && clampedSmite > 0) {
+            extra += clampedSmite * 2.5d;
         }
-        if (arthropod && bane > 0) {
-            extra += bane * 2.5d;
+        if (arthropod && clampedBane > 0) {
+            extra += clampedBane * 2.5d;
         }
-        return extra;
+        return Math.min(MAX_ENCHANT_BONUS_DAMAGE, extra);
+    }
+
+    static int clampEnchantLevel(int level) {
+        if (level <= 0) {
+            return 0;
+        }
+        return Math.min(MAX_ENCHANT_LEVEL, level);
     }
 
     /**

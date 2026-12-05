@@ -28,6 +28,7 @@ import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Vector;
 
 /**
@@ -42,6 +43,7 @@ public final class RangedEnchantListener implements Listener {
     private final Map<UUID, Long> multishotFanTick = new HashMap<>();
     /** Real elapsed draw ticks per player to avoid compounding setActiveItemRemainingTime feedback. */
     private final Map<UUID, ActiveChargeState> activeCharges = new HashMap<>();
+    private BukkitTask quickChargeTask;
 
     public RangedEnchantListener(EnchantBridgeConfig config, JavaPlugin plugin) {
         this.config = config;
@@ -57,7 +59,17 @@ public final class RangedEnchantListener implements Listener {
     }
 
     public void start() {
-        plugin.getServer().getScheduler().runTaskTimer(plugin, this::tickQuickCharge, 1L, 1L);
+        quickChargeTask =
+                plugin.getServer().getScheduler().runTaskTimer(plugin, this::tickQuickCharge, 1L, 1L);
+    }
+
+    public void stop() {
+        if (quickChargeTask != null) {
+            quickChargeTask.cancel();
+            quickChargeTask = null;
+        }
+        multishotFanTick.clear();
+        activeCharges.clear();
     }
 
     private void tickQuickCharge() {

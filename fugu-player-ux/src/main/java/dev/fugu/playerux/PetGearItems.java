@@ -1,8 +1,11 @@
 package dev.fugu.playerux;
 
 import com.google.common.collect.Multimap;
+import dev.fugu.contracts.enchant.EnchantBridgeContract;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import io.papermc.paper.datacomponent.item.ItemAttributeModifiers;
+import io.papermc.paper.persistence.PersistentDataContainerView;
+import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeModifier;
@@ -68,10 +71,42 @@ public final class PetGearItems {
             return 0;
         }
         try {
-            return Math.max(0, stack.getEnchantmentLevel(enchantment));
+            if (stack.getType() == Material.ENCHANTED_BOOK) {
+                return 0;
+            }
+            int base = Math.max(0, stack.getEnchantmentLevel(enchantment));
+            String key = EnchantBridgeContract.normalizeEnchantKey(enchantment.getKey().getKey());
+            if (key == null || !stack.hasItemMeta()) {
+                return base;
+            }
+            ItemMeta meta = stack.getItemMeta();
+            if (meta == null) {
+                return base;
+            }
+            return resolveEnchantLevel(key, base, meta.getPersistentDataContainer());
         } catch (RuntimeException ex) {
             return 0;
         }
+    }
+
+    static int resolveEnchantLevel(
+            String enchantKey, int baseLevel, PersistentDataContainerView pdc) {
+        String norm = EnchantBridgeContract.normalizeEnchantKey(enchantKey);
+        if (norm == null || pdc == null) {
+            return Math.max(0, baseLevel);
+        }
+        Integer perEnchant = null;
+        String trueKeyName = EnchantBridgeContract.trueEnchantPdcKey(norm);
+        if (trueKeyName != null) {
+            NamespacedKey trueKey =
+                    NamespacedKey.fromString(EnchantBridgeContract.PDC_NAMESPACE + ":" + trueKeyName);
+            if (trueKey != null && pdc.has(trueKey, PersistentDataType.INTEGER)) {
+                perEnchant = pdc.get(trueKey, PersistentDataType.INTEGER);
+            }
+        }
+        String legacyKey = DeathKeepPricing.extractLegacyTrueKey(pdc);
+        Integer legacyLevel = DeathKeepPricing.extractLegacyTrueLevel(pdc);
+        return EnchantBridgeContract.resolveLevel(norm, baseLevel, perEnchant, legacyKey, legacyLevel);
     }
 
     public static String affixBody(ItemStack stack) {

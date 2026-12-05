@@ -1,11 +1,18 @@
 package dev.fugu.crafting;
 
+import dev.fugu.contracts.enchant.EnchantBridgeContract;
 import dev.fugu.crafting.CraftSnapshotGuard.SlotSnap;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.Statistic;
+import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -14,7 +21,12 @@ import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.CraftItemEvent;
 import org.bukkit.event.inventory.PrepareItemCraftEvent;
 import org.bukkit.inventory.CraftingInventory;
+import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.EnchantmentStorageMeta;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.persistence.PersistentDataContainer;
+import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
@@ -23,6 +35,23 @@ import org.bukkit.plugin.java.JavaPlugin;
  * rolled instead. A normal click stamps the single result in the event.
  */
 final class CraftListener implements Listener {
+    private static final PlainTextComponentSerializer PLAIN = PlainTextComponentSerializer.plainText();
+    private static final NamespacedKey STAT_LORE_SIG_KEY =
+            NamespacedKey.fromString(
+                    EnchantBridgeContract.BRIDGE_NAMESPACE
+                            + ":"
+                            + EnchantBridgeContract.STAT_LORE_SIG_KEY);
+    private static final NamespacedKey GACHA_PRIZE_KEY =
+            NamespacedKey.fromString(
+                    EnchantBridgeContract.PDC_NAMESPACE
+                            + ":"
+                            + EnchantBridgeContract.GACHA_PRIZE_KEY);
+    private static final NamespacedKey LEGACY_TRUE_LEVEL_KEY =
+            NamespacedKey.fromString(
+                    EnchantBridgeContract.PDC_NAMESPACE
+                            + ":"
+                            + EnchantBridgeContract.LEGACY_TRUE_LEVEL_KEY);
+
     private final JavaPlugin plugin;
     private final CraftTables tables;
     private final AffixItems items;
@@ -187,6 +216,9 @@ final class CraftListener implements Listener {
             event.setCancelled(true);
             return;
         }
+        if (isProtectedFromNewStamp(shown)) {
+            return;
+        }
         int amount = shown.getAmount();
         int count = progress.count(player);
         ItemStack stamped = shown.clone();
@@ -215,6 +247,9 @@ final class CraftListener implements Listener {
             Material type,
             GearKind gear,
             ItemStack template) {
+        if (isProtectedFromNewStamp(template)) {
+            return;
+        }
         event.setCancelled(true);
         if (!CraftSnapshotGuard.isUsableTemplate(template, s -> s.getType() == type, ItemStack::getAmount)) {
             return;
@@ -283,7 +318,8 @@ final class CraftListener implements Listener {
             int yield,
             int count,
             ItemStack template) {
-        if (!CraftSnapshotGuard.isUsableTemplate(template, s -> s.getType() == type, ItemStack::getAmount)) {
+        if (!CraftSnapshotGuard.isUsableTemplate(template, s -> s.getType() == type, ItemStack::getAmount)
+                || isProtectedFromNewStamp(template)) {
             return 0;
         }
         ArrayList<ItemStack> placed = new ArrayList<>();
@@ -376,14 +412,160 @@ final class CraftListener implements Listener {
         if (after == null || after.getType() != type || after.getAmount() <= 0 || items.has(after)) {
             return false;
         }
-        if (before != null
-                && before.sample() != null
-                && before.sample().getType() == type
-                && after.getAmount() <= before.amount()
-                && after.isSimilar(before.sample())) {
+        boolean protectedItem = isProtectedFromNewStamp(after);
+        boolean beforeMatches =
+                before != null
+                        && before.sample() != null
+                        && before.sample().getType() == type
+                        && after.getAmount() <= before.amount();
+        boolean sameIgnoringBridge =
+                beforeMatches && sameIgnoringBridgeStatRefresh(after, before.sample());
+        return CraftSnapshotGuard.shouldStampSlot(false, protectedItem, beforeMatches, sameIgnoringBridge);
+    }
+
+    static boolean isProtectedFromNewStamp(ItemStack stack) {
+        if (stack == null || stack.getType().isAir() || !stack.hasItemMeta()) {
             return false;
         }
-        return true;
+        ItemMeta meta = stack.getItemMeta();
+        if (meta == null) {
+            return false;
+        }
+        PersistentDataContainer pdc = meta.getPersistentDataContainer();
+        boolean hasGachaPrize = hasGachaPrize(pdc);
+        Map<String, Integer> perEnchantTrue = new LinkedHashMap<>();
+        Integer legacyLevel = null;
+        if (pdc != null) {
+            if (LEGACY_TRUE_LEVEL_KEY != null
+                    && pdc.has(LEGACY_TRUE_LEVEL_KEY, PersistentDataType.INTEGER)) {
+                legacyLevel = pdc.get(LEGACY_TRUE_LEVEL_KEY, PersistentDataType.INTEGER);
+            }
+            for (NamespacedKey key : pdc.getKeys()) {
+                if (key == null || !EnchantBridgeContract.PDC_NAMESPACE.equals(key.getNamespace())) {
+                    continue;
+                }
+                String enchantKey = EnchantBridgeContract.extractEnchantKeyFromTruePdc(key.getKey());
+                if (enchantKey != null && pdc.has(key, PersistentDataType.INTEGER)) {
+                    Integer level = pdc.get(key, PersistentDataType.INTEGER);
+                    if (level != null) {
+                        perEnchantTrue.merge(enchantKey, level, Math::max);
+                    }
+                }
+            }
+        }
+        Map<String, Integer> enchants = new LinkedHashMap<>();
+        collectEnchants(enchants, meta.getEnchants());
+        if (meta instanceof EnchantmentStorageMeta storage) {
+            collectEnchants(enchants, storage.getStoredEnchants());
+        }
+        return CraftSnapshotGuard.isProtectedFromNewStampParts(
+                hasGachaPrize, perEnchantTrue, legacyLevel, enchants);
+    }
+
+    private static boolean hasGachaPrize(PersistentDataContainer pdc) {
+        if (pdc == null || GACHA_PRIZE_KEY == null) {
+            return false;
+        }
+        if (pdc.has(GACHA_PRIZE_KEY, PersistentDataType.BYTE)) {
+            Byte val = pdc.get(GACHA_PRIZE_KEY, PersistentDataType.BYTE);
+            return val == null || val != 0;
+        }
+        return pdc.has(GACHA_PRIZE_KEY) || pdc.getKeys().contains(GACHA_PRIZE_KEY);
+    }
+
+    private static void collectEnchants(Map<String, Integer> out, Map<Enchantment, Integer> src) {
+        if (src == null || src.isEmpty()) {
+            return;
+        }
+        for (Map.Entry<Enchantment, Integer> e : src.entrySet()) {
+            if (e.getKey() != null && e.getKey().getKey() != null && e.getValue() != null) {
+                out.merge(e.getKey().getKey().toString(), e.getValue(), Math::max);
+            }
+        }
+    }
+
+    static boolean sameIgnoringBridgeStatRefresh(ItemStack after, ItemStack before) {
+        if (after == null || before == null) {
+            return false;
+        }
+        if (after.isSimilar(before)) {
+            return true;
+        }
+        ItemStack normAfter = normalizeForBridgeStatCompare(after);
+        ItemStack normBefore = normalizeForBridgeStatCompare(before);
+        return normAfter != null && normBefore != null && normAfter.isSimilar(normBefore);
+    }
+
+    static ItemStack normalizeForBridgeStatCompare(ItemStack stack) {
+        if (stack == null) {
+            return null;
+        }
+        ItemStack copy = stack.clone();
+        ItemMeta meta = copy.hasItemMeta() ? copy.getItemMeta() : null;
+        if (meta != null) {
+            if (STAT_LORE_SIG_KEY != null) {
+                meta.getPersistentDataContainer().remove(STAT_LORE_SIG_KEY);
+            }
+            if (meta.hasLore()) {
+                List<Component> stripped = stripBridgeStatLore(meta.lore());
+                meta.lore(stripped.isEmpty() ? null : stripped);
+            }
+            meta.removeItemFlags(ItemFlag.HIDE_ENCHANTS, ItemFlag.HIDE_STORED_ENCHANTS);
+            copy.setItemMeta(meta);
+        }
+        return copy;
+    }
+
+    static List<Component> stripBridgeStatLore(List<Component> lore) {
+        if (lore == null || lore.isEmpty()) {
+            return List.of();
+        }
+        boolean hasBridgeInsertion = false;
+        for (Component line : lore) {
+            if (line != null && EnchantBridgeContract.isBridgeLoreInsertion(line.insertion())) {
+                hasBridgeInsertion = true;
+                break;
+            }
+        }
+        if (hasBridgeInsertion) {
+            List<Component> kept = new ArrayList<>(lore.size());
+            for (Component line : lore) {
+                if (line == null || !EnchantBridgeContract.isBridgeLoreInsertion(line.insertion())) {
+                    kept.add(line);
+                }
+            }
+            return kept;
+        }
+        boolean inLegacyBridge = false;
+        List<Component> kept = new ArrayList<>(lore.size());
+        for (Component line : lore) {
+            if (line == null) {
+                if (!inLegacyBridge) {
+                    kept.add(null);
+                }
+                continue;
+            }
+            String insertion = line.insertion();
+            if (EnchantBridgeContract.isAffixLoreInsertion(insertion)
+                    || EnchantBridgeContract.isBagLoreInsertion(insertion)) {
+                inLegacyBridge = false;
+                kept.add(line);
+                continue;
+            }
+            String plain = PLAIN.serialize(line);
+            if (!inLegacyBridge) {
+                if (EnchantBridgeContract.isLegacyBridgeHeader(plain)) {
+                    inLegacyBridge = true;
+                    continue;
+                }
+                kept.add(line);
+                continue;
+            }
+            if (EnchantBridgeContract.isLegacyBridgeFooter(plain)) {
+                inLegacyBridge = false;
+            }
+        }
+        return kept;
     }
 
     private static void consumeOne(CraftingInventory inventory) {

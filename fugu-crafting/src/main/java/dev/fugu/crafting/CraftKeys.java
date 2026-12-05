@@ -1,5 +1,6 @@
 package dev.fugu.crafting;
 
+import dev.fugu.contracts.enchant.EnchantBridgeContract;
 import java.util.List;
 import org.bukkit.NamespacedKey;
 import org.bukkit.plugin.Plugin;
@@ -11,7 +12,7 @@ import org.bukkit.plugin.Plugin;
  */
 final class CraftKeys {
     static final String NAMESPACE = "fugucrafting";
-    static final String MARKER = "fugucrafting/affix";
+    static final String MARKER = EnchantBridgeContract.LORE_INSERTION_AFFIX;
     static final int VERSION = 1;
     static final String VERSION_NAME = "affix_v";
     static final String RARITY_NAME = "affix_rarity";

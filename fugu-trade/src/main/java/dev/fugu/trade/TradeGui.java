@@ -1,11 +1,14 @@
 package dev.fugu.trade;
 
+import dev.fugu.contracts.enchant.EnchantBridgeContract;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -74,10 +77,14 @@ final class TradeGui {
         for (int i = 0; i < TradeSlots.SIZE; i++) {
             inv.setItem(i, filler());
         }
+        List<TradeEnchantInspector.Inspection> partnerInspections = new ArrayList<>();
         for (int i = 0; i < TradeSlots.OFFER_COUNT; i++) {
             ItemStack own = session.item(viewer, i);
             inv.setItem(TradeSlots.ownChestSlot(i), own);
             ItemStack partner = session.item(session.partnerId(viewer), i);
+            if (!TradeSession.isEmpty(partner)) {
+                partnerInspections.add(TradeEnchantInspector.inspect(partner));
+            }
             inv.setItem(TradeSlots.partnerChestSlot(i), partnerView(partner));
         }
         boolean left = session.isLeft(viewer);
@@ -173,7 +180,14 @@ final class TradeGui {
             confirmTitle = "確認済み（相手待ち）";
             confirmColor = NamedTextColor.YELLOW;
         }
-        inv.setItem(TradeSlots.CONFIRM, button(confirmMat, ACT_CONFIRM, confirmTitle, confirmColor, confirmLore));
+        List<Component> confirmComponents = toGrayLore(confirmLore);
+        if (session.phase() == TradeSession.Phase.OFFERING) {
+            confirmComponents.addAll(buildConfirmWarningLines(partnerInspections));
+        }
+        inv.setItem(
+                TradeSlots.CONFIRM,
+                buttonWithComponents(
+                        confirmMat, ACT_CONFIRM, confirmTitle, confirmColor, confirmComponents));
         inv.setItem(
                 TradeSlots.STATUS,
                 button(
@@ -228,17 +242,131 @@ final class TradeGui {
         }
         ItemStack view = stack.clone();
         ItemMeta meta = view.getItemMeta();
-        List<Component> lore = meta.lore() == null ? new ArrayList<>() : new ArrayList<>(meta.lore());
-        lore.add(Component.text("相手の提示（閲覧のみ）", NamedTextColor.DARK_GRAY).decoration(TextDecoration.ITALIC, false));
-        meta.lore(lore);
+        if (meta == null) {
+            return view;
+        }
+        List<Component> existingLore = meta.lore() == null ? List.of() : meta.lore();
+        TradeEnchantInspector.Inspection inspection = TradeEnchantInspector.inspect(view);
+        meta.lore(buildPartnerViewLore(existingLore, inspection));
         view.setItemMeta(meta);
         return view;
     }
 
-    private ItemStack button(Material material, String action, String title, NamedTextColor color, List<String> loreLines) {
-        ItemStack stack = new ItemStack(material);
-        ItemMeta meta = stack.getItemMeta();
-        meta.displayName(Component.text(title, color).decoration(TextDecoration.ITALIC, false));
+    static List<Component> buildPartnerViewLore(
+            List<Component> existingLore, TradeEnchantInspector.Inspection inspection) {
+        List<Component> lore = new ArrayList<>();
+        boolean hasBridgeLore = false;
+        if (existingLore != null && !existingLore.isEmpty()) {
+            for (Component line : existingLore) {
+                if (line == null) {
+                    continue;
+                }
+                lore.add(line);
+                if (EnchantBridgeContract.isBridgeLoreInsertion(line.insertion())) {
+                    hasBridgeLore = true;
+                } else {
+                    String plain = PlainTextComponentSerializer.plainText().serialize(line);
+                    if (EnchantBridgeContract.isLegacyBridgeHeader(plain)) {
+                        hasBridgeLore = true;
+                    }
+                }
+            }
+        }
+        if (inspection != null) {
+            if ((inspection.hasOver255() || inspection.enchantedBook())
+                    && !hasBridgeLore
+                    && !inspection.effectiveEnchants().isEmpty()) {
+                for (Map.Entry<String, Integer> entry :
+                        inspection.effectiveEnchants().entrySet()) {
+                    String key = entry.getKey();
+                    Integer lv = entry.getValue();
+                    if (key == null || lv == null || lv <= 0) {
+                        continue;
+                    }
+                    if (EnchantBridgeContract.BINDING_CURSE_KEY.equals(key)
+                            || EnchantBridgeContract.VANISHING_CURSE_KEY.equals(key)) {
+                        continue;
+                    }
+                    NamedTextColor color = lv > 255 ? NamedTextColor.GOLD : NamedTextColor.AQUA;
+                    lore.add(Component.text(
+                                    "✦ " + EnchantBridgeContract.formatDisplayNameJa(key) + " Lv" + lv,
+                                    color)
+                            .decoration(TextDecoration.ITALIC, false)
+                            .insertion(EnchantBridgeContract.LORE_INSERTION_TRADE));
+                }
+            }
+            if (inspection.hasVanishingCurse()) {
+                String suffix =
+                        inspection.vanishingLevel() > 255
+                                ? "（死亡時ロスト / 全ロスト危険）"
+                                : "（死亡時ロスト）";
+                lore.add(Component.text(
+                                "⚠ 呪い注意: "
+                                        + EnchantBridgeContract.formatDisplayNameJa(
+                                                EnchantBridgeContract.VANISHING_CURSE_KEY)
+                                        + " Lv"
+                                        + inspection.vanishingLevel()
+                                        + suffix,
+                                NamedTextColor.RED,
+                                TextDecoration.BOLD)
+                        .decoration(TextDecoration.ITALIC, false)
+                        .insertion(EnchantBridgeContract.LORE_INSERTION_TRADE));
+            }
+            if (inspection.hasBindingCurse()) {
+                lore.add(Component.text(
+                                "⚠ 呪い注意: "
+                                        + EnchantBridgeContract.formatDisplayNameJa(
+                                                EnchantBridgeContract.BINDING_CURSE_KEY)
+                                        + " Lv"
+                                        + inspection.bindingLevel(),
+                                NamedTextColor.RED,
+                                TextDecoration.BOLD)
+                        .decoration(TextDecoration.ITALIC, false)
+                        .insertion(EnchantBridgeContract.LORE_INSERTION_TRADE));
+            }
+        }
+        lore.add(Component.text("相手の提示（閲覧のみ）", NamedTextColor.DARK_GRAY)
+                .decoration(TextDecoration.ITALIC, false)
+                .insertion(EnchantBridgeContract.LORE_INSERTION_TRADE));
+        return lore;
+    }
+
+    static List<Component> buildConfirmWarningLines(
+            List<TradeEnchantInspector.Inspection> partnerInspections) {
+        if (partnerInspections == null || partnerInspections.isEmpty()) {
+            return List.of();
+        }
+        int cursedCount = 0;
+        int over255Count = 0;
+        for (TradeEnchantInspector.Inspection ins : partnerInspections) {
+            if (ins == null) {
+                continue;
+            }
+            if (ins.hasAnyCurse()) {
+                cursedCount++;
+            }
+            if (ins.hasOver255()) {
+                over255Count++;
+            }
+        }
+        List<Component> warnings = new ArrayList<>();
+        if (cursedCount > 0) {
+            warnings.add(Component.text(
+                            "⚠ 相手の提示に呪い付きアイテム " + cursedCount + " 件あり",
+                            NamedTextColor.RED,
+                            TextDecoration.BOLD)
+                    .decoration(TextDecoration.ITALIC, false));
+        }
+        if (over255Count > 0) {
+            warnings.add(Component.text(
+                            "✦ 相手の提示に高Lv(>255)エンチャント " + over255Count + " 件あり",
+                            NamedTextColor.GOLD)
+                    .decoration(TextDecoration.ITALIC, false));
+        }
+        return warnings;
+    }
+
+    private static List<Component> toGrayLore(List<String> loreLines) {
         List<Component> lore = new ArrayList<>();
         for (String line : loreLines) {
             if (line == null || line.isBlank()) {
@@ -246,6 +374,18 @@ final class TradeGui {
             }
             lore.add(Component.text(line, NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false));
         }
+        return lore;
+    }
+
+    private ItemStack button(Material material, String action, String title, NamedTextColor color, List<String> loreLines) {
+        return buttonWithComponents(material, action, title, color, toGrayLore(loreLines));
+    }
+
+    private ItemStack buttonWithComponents(
+            Material material, String action, String title, NamedTextColor color, List<Component> lore) {
+        ItemStack stack = new ItemStack(material);
+        ItemMeta meta = stack.getItemMeta();
+        meta.displayName(Component.text(title, color).decoration(TextDecoration.ITALIC, false));
         meta.lore(lore);
         if (action != null && !action.isBlank()) {
             meta.getPersistentDataContainer().set(actionKey, PersistentDataType.STRING, action);

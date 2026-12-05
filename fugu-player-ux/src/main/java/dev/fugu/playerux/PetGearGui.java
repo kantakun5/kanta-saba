@@ -1,5 +1,6 @@
 package dev.fugu.playerux;
 
+import dev.fugu.contracts.enchant.EnchantBridgeContract;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -8,6 +9,7 @@ import java.util.Map;
 import java.util.UUID;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.Entity;
@@ -176,7 +178,8 @@ public final class PetGearGui {
             PetArmorMath.Stats stats = PetGearItems.armorStats(clean);
             text = PetGearTexts.armorPieceLine(stats.points(), stats.toughness());
         }
-        lore.add(PetGearTexts.plain(text, NamedTextColor.GRAY));
+        lore.add(PetGearTexts.plain(text, NamedTextColor.GRAY)
+                .insertion(EnchantBridgeContract.LORE_INSERTION_PET_GEAR));
         meta.lore(lore);
         meta.getPersistentDataContainer().set(keys.ui, PersistentDataType.BYTE, (byte) 1);
         clean.setItemMeta(meta);
@@ -195,16 +198,63 @@ public final class PetGearGui {
         boolean ui = meta.getPersistentDataContainer().has(keys.ui, PersistentDataType.BYTE);
         meta.getPersistentDataContainer().remove(keys.ui);
         meta.getPersistentDataContainer().remove(keys.visual);
-        if (ui) {
-            List<Component> lore = meta.lore();
-            if (lore != null && !lore.isEmpty()) {
-                lore = new ArrayList<>(lore);
-                lore.remove(lore.size() - 1);
-                meta.lore(lore.isEmpty() ? null : lore);
-            }
+        List<Component> lore = meta.lore();
+        if (lore != null && !lore.isEmpty() && (ui || hasPetGearInsertion(lore))) {
+            meta.lore(stripLoreLines(lore, ui));
         }
         copy.setItemMeta(meta);
         return copy.isEmpty() ? null : copy;
+    }
+
+    static boolean hasPetGearInsertion(List<Component> lore) {
+        if (lore == null) {
+            return false;
+        }
+        for (Component line : lore) {
+            if (line != null
+                    && EnchantBridgeContract.LORE_INSERTION_PET_GEAR.equals(line.insertion())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static List<Component> stripLoreLines(List<Component> lore, boolean hadUiFlag) {
+        if (lore == null || lore.isEmpty()) {
+            return null;
+        }
+        List<Component> remaining = new ArrayList<>(lore.size());
+        boolean removedMarked = false;
+        for (Component line : lore) {
+            if (line != null
+                    && EnchantBridgeContract.LORE_INSERTION_PET_GEAR.equals(line.insertion())) {
+                removedMarked = true;
+                continue;
+            }
+            remaining.add(line);
+        }
+        if (!removedMarked && hadUiFlag && !remaining.isEmpty()) {
+            Component last = remaining.get(remaining.size() - 1);
+            if (!isProtectedForeignLoreLine(last)) {
+                remaining.remove(remaining.size() - 1);
+            }
+        }
+        return remaining.isEmpty() ? null : remaining;
+    }
+
+    private static boolean isProtectedForeignLoreLine(Component line) {
+        if (line == null) {
+            return false;
+        }
+        String insertion = line.insertion();
+        if (EnchantBridgeContract.isBridgeLoreInsertion(insertion)
+                || EnchantBridgeContract.isAffixLoreInsertion(insertion)
+                || EnchantBridgeContract.isBagLoreInsertion(insertion)) {
+            return true;
+        }
+        String plain = PlainTextComponentSerializer.plainText().serialize(line);
+        return EnchantBridgeContract.isLegacyBridgeHeader(plain)
+                || EnchantBridgeContract.isLegacyBridgeFooter(plain);
     }
 
     public boolean isChrome(ItemStack stack) {

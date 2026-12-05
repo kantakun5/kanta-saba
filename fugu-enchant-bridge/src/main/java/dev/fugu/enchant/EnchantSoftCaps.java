@@ -13,6 +13,8 @@ import org.bukkit.enchantments.Enchantment;
  * 「エンチャント × 高レベル挙動」.
  */
 public final class EnchantSoftCaps {
+    public static final int DEFAULT_SOFT_CAP = 10;
+
     public enum Mode {
         /** Use category / default / enchants map numbers as-is. */
         ABSOLUTE,
@@ -85,7 +87,7 @@ public final class EnchantSoftCaps {
                 root == null
                         ? 1.0
                         : Math.max(0.1, root.getDouble("vanilla-max-multiplier", 1.0));
-        this.defaultCap = Math.max(1, sectionInt(root, "default", 10));
+        this.defaultCap = Math.max(1, sectionInt(root, "default", DEFAULT_SOFT_CAP));
         this.combatCap = Math.max(1, sectionInt(root, "combat", 32));
         this.toolsCap = Math.max(1, sectionInt(root, "tools", 10));
         this.movementCap = Math.max(1, sectionInt(root, "movement", 10));

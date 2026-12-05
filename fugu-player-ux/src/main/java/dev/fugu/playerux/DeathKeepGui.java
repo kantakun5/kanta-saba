@@ -1,18 +1,25 @@
 package dev.fugu.playerux;
 
+import dev.fugu.contracts.enchant.EnchantBridgeContract;
+import io.papermc.paper.persistence.PersistentDataContainerView;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
+import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.EnchantmentStorageMeta;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -73,27 +80,23 @@ public final class DeathKeepGui {
             }
             ItemStack display = stack.clone();
             ItemMeta meta = display.getItemMeta();
+            if (meta == null) {
+                continue;
+            }
             DeathKeepPricing.ItemQuote quote = pricing.quoteItem(display);
             long keepFee = pricing.keepFee(quote.totalMinor());
-            String keepPercent = pricing.keepRatePercentLabel();            boolean selected = escrow.isSelected(i);
-            List<Component> lore = new ArrayList<>();
-            lore.add(Component.empty());
-            if (selected) {
-                lore.add(Component.text("✔ 買い戻す（選択中）", NamedTextColor.GREEN, TextDecoration.BOLD)
-                        .decoration(TextDecoration.ITALIC, false));
-                lore.add(Component.text("クリックで解除", NamedTextColor.DARK_GREEN)
-                        .decoration(TextDecoration.ITALIC, false));
-            } else {
-                lore.add(Component.text("✗ 未選択 → 死亡地点へドロップ", NamedTextColor.RED)
-                        .decoration(TextDecoration.ITALIC, false));
-                lore.add(Component.text("クリックで買い戻しに入れる", NamedTextColor.YELLOW)
-                        .decoration(TextDecoration.ITALIC, false));
-            }
-            lore.add(Component.empty());
-            lore.add(Component.text("価値  " + pricing.formatMinor(quote.totalMinor()) + " coin", NamedTextColor.GRAY)
-                    .decoration(TextDecoration.ITALIC, false));
-            lore.add(Component.text("料金  " + pricing.formatMinor(keepFee) + " coin（" + keepPercent + "%）", NamedTextColor.GOLD)
-                    .decoration(TextDecoration.ITALIC, false));
+            String keepPercent = pricing.keepRatePercentLabel();
+            boolean selected = escrow.isSelected(i);
+            List<Component> existingLore =
+                    meta.hasLore() && meta.lore() != null ? meta.lore() : List.of();
+            List<Component> lore =
+                    buildDisplayLore(
+                            existingLore,
+                            resolveEffectiveEnchants(meta),
+                            selected,
+                            pricing.formatMinor(quote.totalMinor()),
+                            pricing.formatMinor(keepFee),
+                            keepPercent);
             BagSoftDep.appendKeepPreview(display, lore);
             meta.lore(lore);
             if (selected) {
@@ -251,6 +254,143 @@ public final class DeathKeepGui {
         lore.add(Component.text("選ばなかったものは死亡地点へドロップ", NamedTextColor.GRAY)
                 .decoration(TextDecoration.ITALIC, false));
         return actionItem(Material.EMERALD_BLOCK, "pay", "支払って取り戻す", NamedTextColor.GREEN, lore);
+    }
+
+    static Map<String, Integer> resolveEffectiveEnchants(ItemMeta meta) {
+        if (meta == null) {
+            return Map.of();
+        }
+        Map<String, Integer> base = new LinkedHashMap<>();
+        for (Map.Entry<Enchantment, Integer> entry : meta.getEnchants().entrySet()) {
+            if (entry.getKey() != null && entry.getValue() != null && entry.getValue() > 0) {
+                String key = EnchantBridgeContract.normalizeEnchantKey(entry.getKey().getKey().getKey());
+                if (key != null) {
+                    base.merge(key, entry.getValue(), Math::max);
+                }
+            }
+        }
+        if (meta instanceof EnchantmentStorageMeta storage) {
+            for (Map.Entry<Enchantment, Integer> entry : storage.getStoredEnchants().entrySet()) {
+                if (entry.getKey() != null && entry.getValue() != null && entry.getValue() > 0) {
+                    String key = EnchantBridgeContract.normalizeEnchantKey(entry.getKey().getKey().getKey());
+                    if (key != null) {
+                        base.merge(key, entry.getValue(), Math::max);
+                    }
+                }
+            }
+        }
+        return resolveEffectiveEnchants(base, meta.getPersistentDataContainer());
+    }
+
+    static Map<String, Integer> resolveEffectiveEnchants(
+            Map<String, Integer> baseEnchants, PersistentDataContainerView pdc) {
+        Map<String, Integer> perEnchant = DeathKeepPricing.extractPerEnchantTrueLevels(pdc);
+        String legacyKey = DeathKeepPricing.extractLegacyTrueKey(pdc);
+        Integer legacyLevel = DeathKeepPricing.extractLegacyTrueLevel(pdc);
+        Map<String, Integer> resolved =
+                new LinkedHashMap<>(
+                        EnchantBridgeContract.resolveEffectiveEnchants(
+                                baseEnchants, perEnchant, legacyKey, legacyLevel));
+        if (legacyLevel != null
+                && legacyLevel > 0
+                && EnchantBridgeContract.normalizeEnchantKey(legacyKey) == null
+                && resolved.size() == 1) {
+            String onlyKey = resolved.keySet().iterator().next();
+            resolved.merge(onlyKey, legacyLevel, Math::max);
+        }
+        return resolved;
+    }
+
+    static List<Component> buildDisplayLore(
+            List<Component> existingLore,
+            Map<String, Integer> effectiveEnchants,
+            boolean selected,
+            String valueFormatted,
+            String feeFormatted,
+            String keepPercentLabel) {
+        List<Component> lore = new ArrayList<>();
+        boolean hasBridgeLore = false;
+        if (existingLore != null && !existingLore.isEmpty()) {
+            for (Component line : existingLore) {
+                if (line == null) {
+                    continue;
+                }
+                lore.add(line);
+                if (EnchantBridgeContract.isBridgeLoreInsertion(line.insertion())) {
+                    hasBridgeLore = true;
+                } else {
+                    String plain = PlainTextComponentSerializer.plainText().serialize(line);
+                    if (EnchantBridgeContract.isLegacyBridgeHeader(plain)) {
+                        hasBridgeLore = true;
+                    }
+                }
+            }
+            lore.add(Component.text("──────────", NamedTextColor.DARK_GRAY)
+                    .decoration(TextDecoration.ITALIC, false));
+        } else {
+            lore.add(Component.empty());
+        }
+        Map<String, Integer> normalized =
+                EnchantBridgeContract.resolveEffectiveEnchants(effectiveEnchants, null, null, null);
+        if (!hasBridgeLore && !normalized.isEmpty()) {
+            for (Map.Entry<String, Integer> entry : normalized.entrySet()) {
+                String key = entry.getKey();
+                Integer lv = entry.getValue();
+                if (key == null || lv == null || lv <= 0) {
+                    continue;
+                }
+                if (EnchantBridgeContract.BINDING_CURSE_KEY.equals(key)
+                        || EnchantBridgeContract.VANISHING_CURSE_KEY.equals(key)) {
+                    continue;
+                }
+                NamedTextColor color = lv > 255 ? NamedTextColor.GOLD : NamedTextColor.AQUA;
+                lore.add(Component.text(
+                                EnchantBridgeContract.formatDisplayNameJa(key) + " Lv" + lv, color)
+                        .decoration(TextDecoration.ITALIC, false));
+            }
+        }
+        if (EnchantBridgeContract.hasCurse(normalized, EnchantBridgeContract.BINDING_CURSE_KEY)) {
+            int lv = normalized.getOrDefault(EnchantBridgeContract.BINDING_CURSE_KEY, 1);
+            lore.add(Component.text(
+                            "⚠ 呪い: "
+                                    + EnchantBridgeContract.formatDisplayNameJa(
+                                            EnchantBridgeContract.BINDING_CURSE_KEY)
+                                    + " Lv"
+                                    + lv,
+                            NamedTextColor.RED,
+                            TextDecoration.BOLD)
+                    .decoration(TextDecoration.ITALIC, false));
+        }
+        if (EnchantBridgeContract.hasCurse(normalized, EnchantBridgeContract.VANISHING_CURSE_KEY)) {
+            int lv = normalized.getOrDefault(EnchantBridgeContract.VANISHING_CURSE_KEY, 1);
+            lore.add(Component.text(
+                            "⚠ 呪い: "
+                                    + EnchantBridgeContract.formatDisplayNameJa(
+                                            EnchantBridgeContract.VANISHING_CURSE_KEY)
+                                    + " Lv"
+                                    + lv,
+                            NamedTextColor.RED,
+                            TextDecoration.BOLD)
+                    .decoration(TextDecoration.ITALIC, false));
+        }
+        if (selected) {
+            lore.add(Component.text("✔ 買い戻す（選択中）", NamedTextColor.GREEN, TextDecoration.BOLD)
+                    .decoration(TextDecoration.ITALIC, false));
+            lore.add(Component.text("クリックで解除", NamedTextColor.DARK_GREEN)
+                    .decoration(TextDecoration.ITALIC, false));
+        } else {
+            lore.add(Component.text("✗ 未選択 → 死亡地点へドロップ", NamedTextColor.RED)
+                    .decoration(TextDecoration.ITALIC, false));
+            lore.add(Component.text("クリックで買い戻しに入れる", NamedTextColor.YELLOW)
+                    .decoration(TextDecoration.ITALIC, false));
+        }
+        lore.add(Component.empty());
+        lore.add(Component.text("価値  " + valueFormatted + " coin", NamedTextColor.GRAY)
+                .decoration(TextDecoration.ITALIC, false));
+        lore.add(Component.text(
+                        "料金  " + feeFormatted + " coin（" + keepPercentLabel + "%）", NamedTextColor.GOLD)
+                .decoration(TextDecoration.ITALIC, false));
+        return lore;
     }
 
     private static int remainingHours(DeathEscrow escrow) {

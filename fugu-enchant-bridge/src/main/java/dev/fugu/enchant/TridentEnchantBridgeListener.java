@@ -19,6 +19,7 @@ import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Vector;
 
 /**
@@ -28,6 +29,7 @@ public final class TridentEnchantBridgeListener implements Listener {
     private final EnchantBridgeConfig config;
     private final JavaPlugin plugin;
     private final NamespacedKey keyLoyaltySoft;
+    private BukkitTask loyaltyTask;
 
     public TridentEnchantBridgeListener(EnchantBridgeConfig config, JavaPlugin plugin) {
         this.config = config;
@@ -41,7 +43,15 @@ public final class TridentEnchantBridgeListener implements Listener {
     }
 
     public void start() {
-        plugin.getServer().getScheduler().runTaskTimer(plugin, this::tickLoyaltyReturn, 1L, 1L);
+        loyaltyTask =
+                plugin.getServer().getScheduler().runTaskTimer(plugin, this::tickLoyaltyReturn, 1L, 1L);
+    }
+
+    public void stop() {
+        if (loyaltyTask != null) {
+            loyaltyTask.cancel();
+            loyaltyTask = null;
+        }
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)

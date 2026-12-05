@@ -185,7 +185,7 @@ public final class BagInstance {
     }
 
     public boolean alreadyStores(ItemStack incoming) {
-        if (incoming == null || incoming.getType().isAir()) {
+        if (incoming == null || BagCurseRules.isAir(incoming.getType())) {
             return false;
         }
         for (BagSlot slot : slots) {
@@ -198,7 +198,7 @@ public final class BagInstance {
 
     /** Auto-pickup: only add onto types already in the bag. Never occupies a new slot. */
     public long depositMatchingOnly(ItemStack incoming) {
-        if (lock == Lock.ESCROW || incoming == null || incoming.getType().isAir()) {
+        if (lock == Lock.ESCROW || incoming == null || BagCurseRules.isAir(incoming.getType())) {
             return 0L;
         }
         if (BagItems.cannotDeposit(incoming)) {
@@ -239,7 +239,7 @@ public final class BagInstance {
     public record PreviewLine(String translationKey, long count) {}
 
     public long deposit(ItemStack incoming) {
-        if (lock == Lock.ESCROW || incoming == null || incoming.getType().isAir()) {
+        if (lock == Lock.ESCROW || incoming == null || BagCurseRules.isAir(incoming.getType())) {
             return 0L;
         }
         if (BagItems.cannotDeposit(incoming)) {
@@ -308,6 +308,24 @@ public final class BagInstance {
             return;
         }
         slots[index].set(prototype, count);
+    }
+
+    /** Clears every slot whose prototype carries VANISHING_CURSE (vanilla, stored, or PDC). */
+    public int stripVanishingSlots() {
+        int cleared = 0;
+        for (BagSlot slot : slots) {
+            if (slot.isEmpty()) {
+                continue;
+            }
+            if (BagCurseRules.vanishingLevel(slot.prototype()) > 0) {
+                slot.clear();
+                cleared++;
+            }
+        }
+        if (cleared > 0) {
+            revision++;
+        }
+        return cleared;
     }
 
     private long fillSimilar(ItemStack incoming, long remaining) {

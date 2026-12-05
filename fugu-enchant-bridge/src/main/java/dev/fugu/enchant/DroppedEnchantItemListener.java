@@ -11,11 +11,13 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityPickupItemEvent;
+import org.bukkit.event.entity.EntityRemoveEvent;
 import org.bukkit.event.entity.ItemDespawnEvent;
 import org.bukkit.event.entity.ItemMergeEvent;
 import org.bukkit.event.entity.ItemSpawnEvent;
 import org.bukkit.event.inventory.InventoryPickupItemEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
+import org.bukkit.event.world.EntitiesLoadEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
@@ -74,12 +76,16 @@ public final class DroppedEnchantItemListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onPickup(EntityPickupItemEvent event) {
-        restoreOnto(event.getItem());
+        restoreOnto(event.getItem(), event.getRemaining() > 0);
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onInventoryPickup(InventoryPickupItemEvent event) {
-        restoreOnto(event.getItem());
+        restoreOnto(event.getItem(), null);
+    }
+
+    static boolean shouldKeepMarkerAfterInventoryPickup(int stackAmount) {
+        return stackAmount > 1;
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -89,6 +95,25 @@ public final class DroppedEnchantItemListener implements Listener {
             return;
         }
         tracked.remove(event.getEntity().getUniqueId());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onEntityRemove(EntityRemoveEvent event) {
+        if (event.getEntity() != null) {
+            tracked.remove(event.getEntity().getUniqueId());
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onEntitiesLoad(EntitiesLoadEvent event) {
+        if (!config.enabled()) {
+            return;
+        }
+        for (Entity entity : event.getEntities()) {
+            if (entity instanceof Item item && BridgeDropMarker.isMarked(item)) {
+                tracked.add(item.getUniqueId());
+            }
+        }
     }
 
     private void track(Item entity) {
@@ -107,21 +132,40 @@ public final class DroppedEnchantItemListener implements Listener {
         tracked.add(entity.getUniqueId());
     }
 
-    private void restoreOnto(Item entity) {
+    private void restoreOnto(Item entity, Boolean explicitPartial) {
         if (!config.enabled() || entity == null) {
             return;
         }
         if (!BridgeDropMarker.isMarked(entity)) {
             return;
         }
-        ItemStack restored = BridgeDropMarker.restore(entity);
-        if (restored == null || restored.getType().isAir()) {
+        ItemStack restored;
+        try {
+            restored = BridgeDropMarker.restore(entity);
+        } catch (RuntimeException ex) {
+            BridgeDropMarker.clear(entity);
+            tracked.remove(entity.getUniqueId());
             return;
+        }
+        if (restored == null || restored.getType().isAir()) {
+            BridgeDropMarker.clear(entity);
+            tracked.remove(entity.getUniqueId());
+            return;
+        }
+        ItemStack current = entity.getItemStack();
+        if (current != null && current.getAmount() > 0 && restored.getAmount() != current.getAmount()) {
+            restored.setAmount(current.getAmount());
         }
         lore.refresh(restored);
         entity.setItemStack(restored);
-        BridgeDropMarker.clear(entity);
-        tracked.remove(entity.getUniqueId());
+        boolean keepMarker =
+                explicitPartial != null
+                        ? explicitPartial
+                        : shouldKeepMarkerAfterInventoryPickup(restored.getAmount());
+        if (!keepMarker) {
+            BridgeDropMarker.clear(entity);
+            tracked.remove(entity.getUniqueId());
+        }
     }
 
     private void tickParticles() {

@@ -21,12 +21,10 @@ dependencies {
     // Match runtime VaultUnlocked (classic + unlocked APIs). Not shaded into FuguCore.jar.
     compileOnly(files(File(artifactsDir, "VaultUnlocked-2.20.2.jar")))
     compileOnly(files(File(artifactsDir, "PlaceholderAPI-2.12.3.jar")))
-    compileOnly(project(":fugu-enchant-bridge"))
     compileOnly(project(":fugu-rpg"))
 
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.paper.api)
-    testImplementation(project(":fugu-enchant-bridge"))
     testRuntimeOnly(libs.junit.platform.launcher)
     testCompileOnly(files(File(artifactsDir, "VaultUnlocked-2.20.2.jar")))
 }
