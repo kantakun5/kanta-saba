@@ -1871,8 +1871,12 @@ public final class MarketBook {
             if (inst != null && prevIndex > 0) {
                 int actualBps = (int) Math.round(((inst.index - prevIndex) * 10_000.0d) / prevIndex);
                 boolean newlyBandHalted = !wasBandHalted && inst.bandHaltUntilMs > nowMs;
-                if (newlyBandHalted || (rules.newsMoveThresholdBps() > 0 && Math.abs(actualBps) >= rules.newsMoveThresholdBps())) {
-                    alerts.add(new MoveAlert(def.id(), prevIndex, inst.index, actualBps, newlyBandHalted));
+                if (newlyBandHalted) {
+                    long refIndex = inst.dayOpen > 0L ? inst.dayOpen : prevIndex;
+                    int haltBps = (int) Math.round(((inst.index - refIndex) * 10_000.0d) / refIndex);
+                    alerts.add(new MoveAlert(def.id(), refIndex, inst.index, haltBps, true));
+                } else if (rules.newsMoveThresholdBps() > 0 && Math.abs(actualBps) >= rules.newsMoveThresholdBps()) {
+                    alerts.add(new MoveAlert(def.id(), prevIndex, inst.index, actualBps, false));
                 }
             }
         }

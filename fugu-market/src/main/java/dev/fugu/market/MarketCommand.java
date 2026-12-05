@@ -23,10 +23,11 @@ public final class MarketCommand implements CommandExecutor, TabCompleter {
     private final Runnable fetchFx;
     private final BiPredicate<String, FxPrint> adminPublishFx;
     private final BiFunction<String, Long, MarketBook.MoveAlert> adminSetPrice;
+    private final MarketCompanionBridge companionBridge;
 
     public MarketCommand(
             MarketBroker broker, MarketGui gui, MarketSettings settings, Runnable tick, Runnable fetchFx) {
-        this(broker, gui, settings, tick, fetchFx, null, null);
+        this(broker, gui, settings, tick, fetchFx, null, null, null);
     }
 
     public MarketCommand(
@@ -36,7 +37,7 @@ public final class MarketCommand implements CommandExecutor, TabCompleter {
             Runnable tick,
             Runnable fetchFx,
             BiPredicate<String, FxPrint> adminPublishFx) {
-        this(broker, gui, settings, tick, fetchFx, adminPublishFx, null);
+        this(broker, gui, settings, tick, fetchFx, adminPublishFx, null, null);
     }
 
     public MarketCommand(
@@ -47,6 +48,18 @@ public final class MarketCommand implements CommandExecutor, TabCompleter {
             Runnable fetchFx,
             BiPredicate<String, FxPrint> adminPublishFx,
             BiFunction<String, Long, MarketBook.MoveAlert> adminSetPrice) {
+        this(broker, gui, settings, tick, fetchFx, adminPublishFx, adminSetPrice, null);
+    }
+
+    public MarketCommand(
+            MarketBroker broker,
+            MarketGui gui,
+            MarketSettings settings,
+            Runnable tick,
+            Runnable fetchFx,
+            BiPredicate<String, FxPrint> adminPublishFx,
+            BiFunction<String, Long, MarketBook.MoveAlert> adminSetPrice,
+            MarketCompanionBridge companionBridge) {
         this.broker = broker;
         this.gui = gui;
         this.settings = settings;
@@ -54,6 +67,7 @@ public final class MarketCommand implements CommandExecutor, TabCompleter {
         this.fetchFx = fetchFx;
         this.adminPublishFx = adminPublishFx;
         this.adminSetPrice = adminSetPrice;
+        this.companionBridge = companionBridge;
     }
 
     @Override
@@ -67,7 +81,11 @@ public final class MarketCommand implements CommandExecutor, TabCompleter {
                 player.sendMessage(MarketTexts.noPerm());
                 return true;
             }
-            gui.openList(player);
+            if (companionBridge != null && companionBridge.isCompanionCapable(player)) {
+                companionBridge.openTerminal(player, "CHART", null);
+            } else {
+                gui.openList(player);
+            }
             return true;
         }
         String head = args[0].toLowerCase(Locale.ROOT);
@@ -121,6 +139,9 @@ public final class MarketCommand implements CommandExecutor, TabCompleter {
         }
         if ("dividend".equals(head) || "div".equals(head)) {
             return dividend(sender);
+        }
+        if ("classic".equals(head)) {
+            return classic(sender);
         }
         if (!"buy".equals(head) && !"sell".equals(head)) {
             sender.sendMessage(MarketTexts.usage());
@@ -317,7 +338,11 @@ public final class MarketCommand implements CommandExecutor, TabCompleter {
                 return true;
             }
             if (args.length == 1) {
-                gui.openNews(player);
+                if (companionBridge != null && companionBridge.isCompanionCapable(player)) {
+                    companionBridge.openTerminal(player, "NEWS", null);
+                } else {
+                    gui.openNews(player);
+                }
                 return true;
             }
         }
@@ -449,6 +474,32 @@ public final class MarketCommand implements CommandExecutor, TabCompleter {
             return true;
         }
         broker.placeLimitOrder(player, args[2], MarketBook.LimitType.STOP_SELL, coins, targetIndex);
+        return true;
+    }
+
+    private boolean classic(CommandSender sender) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage(MarketTexts.playersOnly());
+            return true;
+        }
+        if (!player.hasPermission("fugu.market.use")) {
+            player.sendMessage(MarketTexts.noPerm());
+            return true;
+        }
+        if (companionBridge == null) {
+            gui.openList(player);
+            return true;
+        }
+        boolean classicOn = companionBridge.toggleClassic(player);
+        if (classicOn) {
+            player.sendMessage("株と為替の表示をクラシック GUI に切り替えました（再度 /kabu classic で戻せます）");
+            gui.openList(player);
+        } else {
+            player.sendMessage("株と為替の表示を Companion ターミナルに戻しました");
+            if (companionBridge.isCompanionCapable(player)) {
+                companionBridge.openTerminal(player, "CHART", null);
+            }
+        }
         return true;
     }
 
@@ -905,7 +956,7 @@ public final class MarketCommand implements CommandExecutor, TabCompleter {
     static List<String> complete(boolean admin, String[] args) {
         List<String> out = new ArrayList<>();
         if (args.length == 1) {
-            add(out, args[0], "help", "buy", "sell", "limit", "stop", "portfolio", "pending", "cancel", "history", "news", "notify", "dividend");
+            add(out, args[0], "help", "buy", "sell", "limit", "stop", "portfolio", "pending", "cancel", "history", "news", "notify", "dividend", "classic");
             if (admin) {
                 add(out, args[0], "admin", "fx-resume");
             }

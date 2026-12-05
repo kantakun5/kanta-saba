@@ -484,6 +484,30 @@ class MarketBookTest {
         assertEquals(now + 10_000L, book.cooldownUntilMs.get(MarketBook.key(player, "SAKURA")));
     }
 
+    @Test
+    void bandHaltAlertReportsDailyDeltaEvenWhenAlreadyAtBand() {
+        MarketRules rules = withSales(true, 10L);
+        MarketBook.Inst fugu = book.instrument("FUGU");
+        fugu.dayKey = day;
+        fugu.dayOpen = 10_000L;
+        // Place price right at the upper daily band limit without yet setting bandHaltUntilMs
+        fugu.index = MarketMath.clampDaily(fugu.dayOpen, 20_000L, rules.dailyMoveBps());
+        fugu.bandHaltUntilMs = 0L;
+
+        MarketBook.TickSummary summary =
+                book.tickFiction(now, day, 0L, 0L, Map.of("FUGU", 50_000L), 0L, 0L, 0L, rules);
+        MarketBook.MoveAlert haltAlert =
+                summary.alerts().stream()
+                        .filter(a -> "FUGU".equals(a.instrumentId()) && a.bandHalted())
+                        .findFirst()
+                        .orElseThrow();
+        assertEquals(fugu.dayOpen, haltAlert.prevIndex());
+        assertEquals(fugu.index, haltAlert.newIndex());
+        assertTrue(haltAlert.deltaBps() >= rules.dailyMoveBps() - 1,
+                "Expected full daily band deltaBps, got " + haltAlert.deltaBps());
+        assertFalse(MarketMath.formatChange(haltAlert.prevIndex(), haltAlert.newIndex()).contains("±0"));
+    }
+
     private void finishSell(MarketBook.Order sell, MarketRules rules) {
         assertTrue(book.markSellEscrowPaid(sell.id));
         assertTrue(book.markSellNetPaid(sell.id));

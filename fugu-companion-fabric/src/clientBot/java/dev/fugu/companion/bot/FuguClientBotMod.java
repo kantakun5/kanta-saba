@@ -30,6 +30,13 @@ public final class FuguClientBotMod implements ClientModInitializer {
                 host,
                 port,
                 user);
+        if ("market-ui".equals(scenario)) {
+            MarketUiBotScenario runner = new MarketUiBotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
         if ("raid-reborn".equals(scenario)) {
             RaidRebornBotScenario runner = new RaidRebornBotScenario(scenario, outDir, host, port, user);
             ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);

@@ -50,11 +50,12 @@ class HubCatalogTest {
                     "craftlevel",
                     "soundboard",
                     "combat",
-                    "raid"
+                    "raid",
+                    "kabu news"
                 }) {
             assertTrue(commands.contains(need), "missing " + need);
         }
-        assertEquals(41, HubCatalog.entries().size());
+        assertEquals(42, HubCatalog.entries().size());
         HubCatalog.Entry shop =
                 HubCatalog.entries().stream()
                         .filter(e -> "shop".equals(e.command()))
@@ -121,6 +122,17 @@ class HubCatalogTest {
         assertEquals("レイド", raid.title());
         assertEquals("FuguRaid", raid.plugin());
         assertEquals("fugu.raid.use", raid.permission());
+
+        HubCatalog.Entry marketNews =
+                HubCatalog.entries().stream()
+                        .filter(e -> "kabu news".equals(e.command()))
+                        .findFirst()
+                        .orElseThrow();
+        assertEquals(51, marketNews.slot());
+        assertEquals("PAPER", marketNews.material());
+        assertEquals("市場NEWS板", marketNews.title());
+        assertEquals("FuguMarket", marketNews.plugin());
+        assertEquals("fugu.market.use", marketNews.permission());
     }
 
     @Test

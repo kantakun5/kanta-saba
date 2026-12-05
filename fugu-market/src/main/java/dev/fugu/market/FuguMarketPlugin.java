@@ -24,6 +24,7 @@ public final class FuguMarketPlugin extends JavaPlugin {
     private MarketBroker broker;
     private MarketStore store;
     private MarketSettings settings;
+    private MarketCompanionBridge companionBridge;
     private final FxHttp http = new FxHttp();
     private final AtomicBoolean ticking = new AtomicBoolean(false);
     private final AtomicBoolean fetching = new AtomicBoolean(false);
@@ -70,10 +71,14 @@ public final class FuguMarketPlugin extends JavaPlugin {
             Bukkit.getPluginManager().disablePlugin(this);
             return;
         }
-        broker = new MarketBroker(this, book, store, settings, new MarketEconomy(settings));
+        MarketEconomy economy = new MarketEconomy(settings);
+        broker = new MarketBroker(this, book, store, settings, economy);
         MarketGui gui = new MarketGui(broker);
+        companionBridge = new MarketCompanionBridge(this, broker, gui, economy);
+        companionBridge.start();
         MarketAmountPrompt prompts = new MarketAmountPrompt(this, broker, gui);
         getServer().getPluginManager().registerEvents(new MarketListener(gui, broker, prompts), this);
+        getServer().getPluginManager().registerEvents(companionBridge, this);
         MarketCommand command =
                 new MarketCommand(
                         broker,
@@ -82,7 +87,8 @@ public final class FuguMarketPlugin extends JavaPlugin {
                         this::requestTick,
                         this::requestFetch,
                         this::publishAdminFx,
-                        this::adminSetFictionPrice);
+                        this::adminSetFictionPrice,
+                        companionBridge);
         if (getCommand("kabu") != null) {
             getCommand("kabu").setExecutor(command);
             getCommand("kabu").setTabCompleter(command);
@@ -103,6 +109,10 @@ public final class FuguMarketPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (companionBridge != null) {
+            companionBridge.stop();
+            companionBridge = null;
+        }
         if (broker != null) {
             broker.save();
         }
@@ -138,6 +148,9 @@ public final class FuguMarketPlugin extends JavaPlugin {
             publishFxNews(instrumentId, res.latest(), broker.book().instrument(instrumentId));
             broker.settleEligibleFxPending(instrumentId, res.latest().observationDate(), res.latest().quotedAtMs(), true);
         }
+        if (companionBridge != null) {
+            companionBridge.refreshOpenTerminals();
+        }
         return true;
     }
 
@@ -158,6 +171,9 @@ public final class FuguMarketPlugin extends JavaPlugin {
             broker.publishMoveAlert(alert);
         }
         broker.processLimitOrders();
+        if (companionBridge != null) {
+            companionBridge.refreshOpenTerminals();
+        }
         return alert;
     }
 
@@ -250,6 +266,9 @@ public final class FuguMarketPlugin extends JavaPlugin {
                                                                     && rules.dividendEnabled()
                                                                     && !day.equals(broker.book().lastDividendDay())) {
                                                                 broker.distributeDailyDividends(day);
+                                                            }
+                                                            if (companionBridge != null) {
+                                                                companionBridge.refreshOpenTerminals();
                                                             }
                                                         } finally {
                                                             ticking.set(false);
@@ -470,6 +489,9 @@ public final class FuguMarketPlugin extends JavaPlugin {
         for (Map.Entry<String, FxPrint> entry : toSettle.entrySet()) {
             FxPrint latest = entry.getValue();
             broker.settleEligibleFxPending(entry.getKey(), latest.observationDate(), latest.quotedAtMs(), false);
+        }
+        if (changed && companionBridge != null) {
+            companionBridge.refreshOpenTerminals();
         }
     }
 

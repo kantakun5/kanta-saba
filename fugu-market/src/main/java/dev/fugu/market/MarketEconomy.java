@@ -417,6 +417,31 @@ public final class MarketEconomy {
         return status.adoptedContext();
     }
 
+    public long balanceMinor(UUID playerId) {
+        if (playerId == null) {
+            return 0L;
+        }
+        Optional<CurrencyService> currency = currency();
+        Optional<ControlContext> ctx = context();
+        if (currency.isEmpty() || ctx.isEmpty()) {
+            return 0L;
+        }
+        try {
+            CurrencyService.BalanceResult res =
+                    currency.get()
+                            .getBalance(
+                                    new CurrencyService.BalanceRequest(
+                                            new PlayerId(playerId.toString()),
+                                            currencyId,
+                                            ctx.get()));
+            if (res != null && res.errorCode() == FuguErrorCode.OK && res.balance().isPresent()) {
+                return res.balance().get().amountMinor();
+            }
+        } catch (RuntimeException ignored) {
+        }
+        return 0L;
+    }
+
     UUID escrowId() {
         return settings.escrowId();
     }

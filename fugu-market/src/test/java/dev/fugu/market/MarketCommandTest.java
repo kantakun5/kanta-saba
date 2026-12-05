@@ -11,7 +11,7 @@ class MarketCommandTest {
     @Test
     void tabCompletionHidesAdminSubcommandsAndFxTargetsFromNonAdmins() {
         assertEquals(
-                List.of("help", "buy", "sell", "limit", "stop", "portfolio", "pending", "cancel", "history", "news", "notify", "dividend"),
+                List.of("help", "buy", "sell", "limit", "stop", "portfolio", "pending", "cancel", "history", "news", "notify", "dividend", "classic"),
                 MarketCommand.complete(false, new String[] {""}) );
         assertEquals(List.of(), MarketCommand.complete(false, new String[] {"fx-resume", ""}));
         assertEquals(List.of(), MarketCommand.complete(false, new String[] {"admin", ""}));

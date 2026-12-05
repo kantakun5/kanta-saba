@@ -1,0 +1,39 @@
+{
+  "scenario": "market-ui",
+  "pass": true,
+  "status": "PASS",
+  "user": "fugubot1",
+  "target": "127.0.0.1:1124",
+  "error": null,
+  "startedAtMs": 1796492096193,
+  "finishedAtMs": 1796492106448,
+  "elapsedMs": 10255,
+  "metrics": {
+    "instrumentsObserved": 11,
+    "eurusdCandlesObserved": 48,
+    "usdjpyCandlesObserved": 48,
+    "newsCountObserved": 30,
+    "toastCountObserved": 1
+  },
+  "steps": [
+    { "name": "menu_market_news_slot51", "status": "PASS", "detail": "slot51=市場NEWS板", "durationMs": 6158 },
+    { "name": "market_terminal_news_board", "status": "PASS", "detail": "news=30 notify=true", "durationMs": 558 },
+    { "name": "market_terminal_fugu_candle", "status": "PASS", "detail": "candles=8 tf=10m", "durationMs": 350 },
+    { "name": "market_terminal_eurusd_line", "status": "PASS", "detail": "candles=48 official=1.0801", "durationMs": 350 },
+    { "name": "market_terminal_usdjpy_candle", "status": "PASS", "detail": "candles=48 official=150", "durationMs": 349 },
+    { "name": "market_terminal_portfolio", "status": "PASS", "detail": "holdings=2 estDiv=0", "durationMs": 350 },
+    { "name": "market_terminal_orders", "status": "PASS", "detail": "pendings=1", "durationMs": 648 },
+    { "name": "world_market_news_toast", "status": "PASS", "detail": "activeToasts=1", "durationMs": 901 },
+    { "name": "cleanup", "status": "PASS", "detail": "notify restored OFF and test limit cancelled", "durationMs": 591 }
+  ],
+  "screenshots": [
+    { "name": "01-menu-market-news-button.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b152-market-hardening\\distribution\\spikes\\evidence\\real-client\\20261206-023431-slot-2-p34932-market-ui\\01-menu-market-news-button.png", "bytes": 252472 },
+    { "name": "07-market-terminal-news-board.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b152-market-hardening\\distribution\\spikes\\evidence\\real-client\\20261206-023431-slot-2-p34932-market-ui\\07-market-terminal-news-board.png", "bytes": 242051 },
+    { "name": "02-market-terminal-fugu-candle.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b152-market-hardening\\distribution\\spikes\\evidence\\real-client\\20261206-023431-slot-2-p34932-market-ui\\02-market-terminal-fugu-candle.png", "bytes": 237638 },
+    { "name": "03-market-terminal-eurusd-line.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b152-market-hardening\\distribution\\spikes\\evidence\\real-client\\20261206-023431-slot-2-p34932-market-ui\\03-market-terminal-eurusd-line.png", "bytes": 238278 },
+    { "name": "04-market-terminal-usdjpy-candle.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b152-market-hardening\\distribution\\spikes\\evidence\\real-client\\20261206-023431-slot-2-p34932-market-ui\\04-market-terminal-usdjpy-candle.png", "bytes": 231913 },
+    { "name": "05-market-terminal-portfolio-dividend.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b152-market-hardening\\distribution\\spikes\\evidence\\real-client\\20261206-023431-slot-2-p34932-market-ui\\05-market-terminal-portfolio-dividend.png", "bytes": 221112 },
+    { "name": "06-market-terminal-orders-limit.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b152-market-hardening\\distribution\\spikes\\evidence\\real-client\\20261206-023431-slot-2-p34932-market-ui\\06-market-terminal-orders-limit.png", "bytes": 214324 },
+    { "name": "08-world-market-news-toast.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b152-market-hardening\\distribution\\spikes\\evidence\\real-client\\20261206-023431-slot-2-p34932-market-ui\\08-world-market-news-toast.png", "bytes": 403001 }
+  ]
+}

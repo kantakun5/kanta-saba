@@ -11,6 +11,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executor;
 import java.util.function.BiConsumer;
+import java.util.function.BiPredicate;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
@@ -50,6 +51,8 @@ public final class MarketBroker {
     private final Set<UUID> activeLimits = new LinkedHashSet<>();
     private final Set<String> activeDividends = new LinkedHashSet<>();
     private final List<MarketNews.Listener> newsListeners = new CopyOnWriteArrayList<>();
+    private volatile BiPredicate<UUID, MarketNews.Entry> newsToastDeliverer;
+    private volatile BiConsumer<UUID, String> noticeListener;
 
     public MarketBroker(
             JavaPlugin plugin, MarketBook book, MarketStore store, MarketSettings settings, MarketEconomy economy) {
@@ -1212,6 +1215,13 @@ public final class MarketBroker {
     private void tell(UUID playerId, String message) {
         if (playerId != null && message != null && !message.isBlank()) {
             messenger.accept(playerId, message);
+            BiConsumer<UUID, String> hook = this.noticeListener;
+            if (hook != null) {
+                try {
+                    hook.accept(playerId, message);
+                } catch (Throwable ignored) {
+                }
+            }
         }
     }
 
@@ -1860,6 +1870,14 @@ public final class MarketBroker {
         newsListeners.remove(listener);
     }
 
+    public void setNewsToastDeliverer(BiPredicate<UUID, MarketNews.Entry> deliverer) {
+        this.newsToastDeliverer = deliverer;
+    }
+
+    public void setNoticeListener(BiConsumer<UUID, String> listener) {
+        this.noticeListener = listener;
+    }
+
     public boolean isNewsNotifyEnabled(UUID playerId) {
         if (playerId == null) {
             return false;
@@ -1937,6 +1955,10 @@ public final class MarketBroker {
         String bar = MarketTexts.newsActionBar(entry.headline());
         for (UUID playerId : online) {
             if (subscribers.contains(playerId)) {
+                BiPredicate<UUID, MarketNews.Entry> toastHook = this.newsToastDeliverer;
+                if (toastHook != null && toastHook.test(playerId, entry)) {
+                    continue;
+                }
                 actionBarMessenger.accept(playerId, bar);
                 tell(playerId, chat);
             }

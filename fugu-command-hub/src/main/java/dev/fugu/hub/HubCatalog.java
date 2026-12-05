@@ -144,6 +144,14 @@ public final class HubCatalog {
                         "多階層ハクスラ脱出ダンジョン /raid",
                         "raid",
                         "FuguRaid",
-                        "fugu.raid.use"));
+                        "fugu.raid.use"),
+                new Entry(
+                        51,
+                        "PAPER",
+                        "市場NEWS板",
+                        "相場の動き・為替・配当 /kabu news",
+                        "kabu news",
+                        "FuguMarket",
+                        "fugu.market.use"));
     }
 }

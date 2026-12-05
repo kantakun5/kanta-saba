@@ -434,6 +434,45 @@ public final class MarketStore implements AutoCloseable {
         });
     }
 
+    /** Returns the latest {@code limit} candles in chronological ascending order. */
+    public synchronized List<Candle> listRecentCandles(String instrument, String bucket, int limit)
+            throws IOException {
+        Objects.requireNonNull(instrument, "instrument");
+        Objects.requireNonNull(bucket, "bucket");
+        if (limit <= 0) {
+            return List.of();
+        }
+        return ensureDb().inRead(conn -> {
+            List<Candle> out = new ArrayList<>();
+            try (PreparedStatement ps = conn.prepareStatement("""
+                    SELECT instrument, bucket, bucket_start_ms, open, high, low, close, volume
+                    FROM candles
+                    WHERE instrument = ? AND bucket = ?
+                    ORDER BY bucket_start_ms DESC
+                    LIMIT ?
+                    """)) {
+                ps.setString(1, instrument);
+                ps.setString(2, bucket);
+                ps.setInt(3, limit);
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        out.add(new Candle(
+                                rs.getString(1),
+                                rs.getString(2),
+                                rs.getLong(3),
+                                rs.getLong(4),
+                                rs.getLong(5),
+                                rs.getLong(6),
+                                rs.getLong(7),
+                                rs.getLong(8)));
+                    }
+                }
+            }
+            Collections.reverse(out);
+            return out;
+        });
+    }
+
     public synchronized boolean insertFxObservation(
             String instrument,
             String observationDate,
