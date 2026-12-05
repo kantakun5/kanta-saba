@@ -62,3 +62,11 @@
 - [x] 検証スロットへ最新 `FuguVillagerBridge` JAR・6 商人 `.bbmodel`/`.png` を反映し、`real-client-test.ps1 -Scenario shop-ui-v2`（予約キュー `slot-2`）が **2 回連続 PASS（`fuguErrors=0`・8 枚撮影・SHA-256 復元一致）**（[2026-12-05-B-151-verification.md](../audits/2026-12-05-B-151-verification.md)）。
 - [x] 実クライアント OpenGL スクショ全 8 枚の独立マルチモーダル Visual QA（`gemini-4-neon-high`）が **PASS（`P0: 0 / P1: 0 / P2: 1`）**（[2026-12-05-B-151-visual-qa.md](../audits/2026-12-05-B-151-visual-qa.md)）。
 - [x] `merge` リース経由で `main` 統合・`STATUS.md` / `NEXT-CONTEXT.md` 更新・検証クライアント Mod 配置（バックアップ付き）・worktree 片付け完了。本番 `26.2 - コピー` 完全未変更。
+
+---
+
+## 5. 追記（2026-12-06: Sarashina API キー既定パスを `ai-worker/` へ統一）
+
+- ユーザー判断（2026-12-06）により、`fugu-villager-bridge` の既定 `api-key-file` を `../../ai-worker/sarashina-api-key.txt`（＝`<サーバー直下>/ai-worker/sarashina-api-key.txt`）へ変更。
+- 探索優先順: (1) `config.yml` 指定パス（既定 `../../ai-worker/sarashina-api-key.txt`） → (2) `plugins/FuguVillagerBridge/sarashina-api-key.txt` → (3) 環境変数 `SARASHINA_API_KEY`。
+- 検証 3 スロット（`slot-1` / `slot-2` / `slot-3`）へ更新済み `FuguVillagerBridge-0.1.0-VILLAGER.jar`・`config.yml`・`ai-worker/sarashina-api-key.txt.example` を反映（本番 `26.2 - コピー` 完全未変更）。

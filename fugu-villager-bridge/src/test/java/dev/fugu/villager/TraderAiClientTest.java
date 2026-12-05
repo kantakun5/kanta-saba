@@ -168,7 +168,7 @@ class TraderAiClientTest {
         HaggleConfig d = HaggleConfig.defaults();
         assertEquals("https://api.sarashina.ai/v1", d.aiBaseUrl());
         assertEquals("sarashina3-nano", d.aiModel());
-        assertEquals("sarashina-api-key.txt", d.aiKeyFile());
+        assertEquals("../../ai-worker/sarashina-api-key.txt", d.aiKeyFile());
         assertEquals("SARASHINA_API_KEY", d.aiKeyEnv());
         assertEquals("", d.aiReasoningEffort());
         assertEquals(512, d.aiMaxCompletionTokens());
@@ -245,6 +245,32 @@ class TraderAiClientTest {
                         Logger.getLogger("AiTest"),
                         name -> "env-secret-key")) {
             assertEquals("file-secret-key", both.resolveApiKey().orElseThrow());
+        }
+    }
+
+    @Test
+    void resolveApiKeyPrefersAiWorkerThenPluginDirThenEnv() throws Exception {
+        Path serverRoot = temp.resolve("server-layout");
+        Path dataFolder = serverRoot.resolve("plugins/FuguVillagerBridge");
+        Path aiWorkerDir = serverRoot.resolve("ai-worker");
+        Files.createDirectories(dataFolder);
+        Files.createDirectories(aiWorkerDir);
+        Path aiWorkerKey = aiWorkerDir.resolve("sarashina-api-key.txt");
+        Path pluginKey = dataFolder.resolve("sarashina-api-key.txt");
+        Files.writeString(aiWorkerKey, "ai-worker-key\n", StandardCharsets.UTF_8);
+        Files.writeString(pluginKey, "plugin-dir-key\n", StandardCharsets.UTF_8);
+
+        HaggleConfig def = HaggleConfig.defaults();
+        try (TraderAiClient client =
+                new TraderAiClient(def, dataFolder, Logger.getLogger("AiTest"), name -> "env-key")) {
+            assertEquals(aiWorkerKey.normalize(), client.resolveKeyPath());
+            assertEquals("ai-worker-key", client.resolveApiKey().orElseThrow());
+
+            Files.delete(aiWorkerKey);
+            assertEquals("plugin-dir-key", client.resolveApiKey().orElseThrow());
+
+            Files.delete(pluginKey);
+            assertEquals("env-key", client.resolveApiKey().orElseThrow());
         }
     }
 

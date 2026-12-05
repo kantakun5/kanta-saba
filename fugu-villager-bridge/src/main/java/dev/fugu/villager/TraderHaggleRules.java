@@ -93,7 +93,7 @@ public final class TraderHaggleRules {
                     true,
                     "https://api.sarashina.ai/v1",
                     "sarashina3-nano",
-                    "sarashina-api-key.txt",
+                    "../../ai-worker/sarashina-api-key.txt",
                     "SARASHINA_API_KEY",
                     "",
                     512,

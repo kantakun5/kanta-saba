@@ -28,7 +28,7 @@ haggle:
     enabled: true
     base-url: "https://api.sarashina.ai/v1"
     model: "sarashina3-nano"
-    api-key-file: "sarashina-api-key.txt"
+    api-key-file: "../../ai-worker/sarashina-api-key.txt"
     api-key-env: "SARASHINA_API_KEY"
     reasoning-effort: ""
     max-completion-tokens: 512

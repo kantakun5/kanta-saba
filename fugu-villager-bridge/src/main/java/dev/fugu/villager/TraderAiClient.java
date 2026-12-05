@@ -222,9 +222,19 @@ public final class TraderAiClient implements AutoCloseable {
     }
 
     Optional<String> resolveApiKey() {
-        Optional<String> fromFile = readApiKey(resolveKeyPath());
+        Path primary = resolveKeyPath();
+        Optional<String> fromFile = readApiKey(primary);
         if (fromFile.isPresent()) {
             return fromFile;
+        }
+        if (dataFolder != null) {
+            Path localFallback = dataFolder.resolve("sarashina-api-key.txt").normalize();
+            if (!localFallback.equals(primary)) {
+                Optional<String> fromPluginDir = readApiKey(localFallback);
+                if (fromPluginDir.isPresent()) {
+                    return fromPluginDir;
+                }
+            }
         }
         String envName = config.aiKeyEnv();
         if (envName == null || envName.isBlank()) {
