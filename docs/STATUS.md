@@ -36,12 +36,13 @@
 
 ## いまここ（2026-12-05）
 
-戦闘（`B-131`〜`B-136`）、経済＆ショップ UI（`B-140`〜`B-147`）、並列開発基盤（`T-PARALLEL-COORD`）のすべてが検証環境で **CLOSED PASS**。本番 `26.2 - コピー` は完全に未変更（ユーザー帰宅後の実機手触り確認＆明示 OK 待ち）。
+戦闘（`B-131`〜`B-136`）、経済・ショップ＆インベントリ純正 UI（`B-140`〜`B-148`）、並列開発基盤（`T-PARALLEL-COORD`）のすべてが検証環境で **CLOSED PASS**。本番 `26.2 - コピー` は完全に未変更（ユーザー帰宅後の実機手触り確認＆明示 OK 待ち）。
 
 ### 最新完了ライン（2026-11-07〜2026-12-05）
 
 | 日付 | ID | 内容サマリー | 主な検証結果 | 資料 |
 |---|---|---|---|---|
+| 12-05 | **B-148** | **インベントリ UI 純正石パネル 1.0x 統一＆数値表示 ON/OFF ボタン追加**: `InventoryEnchantOverlay` / `InventoryRuneBuffOverlay` の黒紺・蛍光色を全廃し `McGuiChrome.drawContainerPanel`＋`McUiPalette` 明背景インク（影なし・WCAG AA ≥4.5:1・等倍 1.0x・行送り 9px）へ統一、インベントリ上辺に `数値: ON/OFF` ボタン追加（サバイバル＆クリエイティブ両対応・`combat.properties` 永続化） | 単体 198/198（`main` 統合後・`BOT_HITS=0`）、Patrol R3 PASS（P0/1/2 0）、実クライアント `slot-2` `combat-p6` 2 連続 11/11＆Visual QA R2 PASS（P0:0/P1:0） | [計画](batches/B-148-INVENTORY-UI-MC-STYLE-AND-TOGGLE.md) / [検証](audits/2026-12-05-B-148-verification.md) / [Visual QA](audits/2026-12-05-B-148-visual-qa.md) |
 | 12-05 | **B-147** | **案C（`/menu` 超忠実チェストスロット棚＋スリム 3D 商人ドック）本実装＆デザイン正本 v2 更新**: `442×256` 浮遊 2 コンテナ・石目＆トウヒ/ダークオーク/オーク木造露店＋ランタン光・純正村人 XP 機嫌バー・上付け Creative タブ 4 枚（`旧GUI` なし）・5×4 高密度 20 スロット棚（ページ整列・端数 bps 対応・`WithInactiveMessage` 無効色対策）＋ `MINECRAFT-UI-DESIGN-SYSTEM.md` v2 全面更新 | 単体 196/196（`BOT_HITS=0`）、Patrol R2 PASS（P0:0/P1:0/P2:2）、実クライアント `slot-2` 2 連続＆Visual QA R2 PASS（P0:0/P1:0/P2:3） | [計画](batches/B-147-SHOP-UI-PLAN-C-MENU-FAITHFUL.md) / [デザイン v2](design/MINECRAFT-UI-DESIGN-SYSTEM.md) / [検証](audits/2026-12-05-B-147-verification.md) |
 | 12-05 | **B-146** | **マイクラ純正風（`/menu` 準拠）UI デザインシステム標準化・ショップ UI 刷新・旧 GUI 撤去**: `MINECRAFT-UI-DESIGN-SYSTEM.md` 正本化、`McUiPalette`/`McGuiChrome` 共通基盤、ショップ非ネオン化・`旧GUI` 撤去・実効ページネーション・`+¥` 補完 | 単体 192/192（WCAG AA ≥4.5:1・`BOT_HITS=0`）、Patrol R2 PASS（P0/1/2 0）、実クライアント `slot-2` 初回 2 連続＆Visual QA R2 PASS（P0/1/2 0） | [計画](batches/B-146-MINECRAFT-UI-DESIGN-SYSTEM-AND-SHOP-REFINE.md) / [デザイン](design/MINECRAFT-UI-DESIGN-SYSTEM.md) / [検証](audits/2026-12-05-B-146-verification.md) |
 | 12-05 | **T-OPENCODE-RULES-RESET** | **OpenCode 専用ルール刷新・3 本構成統合・旧 IDE 遺物撤廃**: 入口 3 本統合・案内 3 本更新・全 19 項目確定反映（`OPENCODE-HANDOFF.md`・不要設定廃止） | 45 ファイル 298 リンク切れ 0・テスト 18/18＆15/15・Patrol PASS | [計画](batches/T-OPENCODE-RULES-RESET.md) / [検証](audits/2026-12-05-T-OPENCODE-RULES-RESET-verification.md) |
