@@ -32,13 +32,11 @@ function javaExe() {
 }
 
 function workerJar() {
-  const libs = path.join(
-    process.env.LOCALAPPDATA || "",
-    "Temp",
-    "fugu-build",
-    "fugu-economy-proposal-worker",
-    "libs"
-  );
+  const buildRoot =
+    process.env.FUGU_BUILD_ROOT && process.env.FUGU_BUILD_ROOT.trim()
+      ? process.env.FUGU_BUILD_ROOT.trim()
+      : path.join(process.env.LOCALAPPDATA || "", "Temp", "fugu-build");
+  const libs = path.join(buildRoot, "fugu-economy-proposal-worker", "libs");
   if (!fs.existsSync(libs)) throw new Error(`no worker libs at ${libs}`);
   const jars = fs
     .readdirSync(libs)

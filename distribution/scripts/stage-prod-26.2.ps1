@@ -23,11 +23,29 @@ param(
   [switch]$ApplyLevelledMobsRules,
   # Overwrite an existing plugins/FuguCore/config.yml with the source default. Off by default so
   # production tuning (server-day-cap, secrets, phase-a-auto-verify) survives a re-stage.
-  [switch]$ResetCoreConfig
+  [switch]$ResetCoreConfig,
+  [string]$Owner = "",
+  [string]$ReservationId = "",
+  [switch]$SkipCoord,
+  [string]$CoordDir = ""
 )
 
 $ErrorActionPreference = "Stop"
-$Root = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
+$EnvScript = Join-Path $PSScriptRoot "fugu-env.ps1"
+if (Test-Path -LiteralPath $EnvScript) {
+  . $EnvScript
+  $Root = Get-FuguRepoRoot $PSScriptRoot
+  if (Get-Command Ensure-FuguWorktreeArtifacts -ErrorAction SilentlyContinue) {
+    Ensure-FuguWorktreeArtifacts $Root | Out-Null
+  }
+  $BuildRoot = Get-FuguBuildRoot $Root
+} else {
+  $Root = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
+  $BuildRoot = Join-Path $env:LOCALAPPDATA "Temp\fugu-build"
+}
+$CoordScript = Join-Path $PSScriptRoot "fugu-coord.ps1"
+$script:StageCoordLeaseId = ""
+$script:PreflightEvidenceDir = ""
 
 function Invoke-Gradle {
   param([string[]]$Tasks)
@@ -89,20 +107,44 @@ function Get-ServerProperty([string]$Path, [string]$Key, [string]$Default) {
 # Do not rely on a Japanese string literal here: Windows PowerShell 5.1 reads a BOM-less
 # UTF-8 script as ANSI. "26.2 - " catches the production folder name; the byte check also
 # catches "コピー" if the script is read as UTF-8.
+function ConvertTo-StageFullPath([string]$PathText) {
+  if ([string]::IsNullOrWhiteSpace($PathText)) { return "" }
+  if (Get-Command ConvertTo-FuguFullPath -ErrorAction SilentlyContinue) {
+    return ConvertTo-FuguFullPath $PathText
+  }
+  $trimmed = $PathText.Trim()
+  if (-not [System.IO.Path]::IsPathRooted($trimmed)) {
+    $trimmed = Join-Path (Get-Location).ProviderPath $trimmed
+  }
+  return [System.IO.Path]::GetFullPath($trimmed)
+}
+
 function Test-ProductionPath([string]$PathText) {
-  $full = [System.IO.Path]::GetFullPath($PathText)
-  foreach ($piece in @($PathText, $full) + @($full -split "[\\/]")) {
+  if ([string]::IsNullOrWhiteSpace($PathText)) { return $false }
+  if (Get-Command Test-FuguIsProductionPath -ErrorAction SilentlyContinue) {
+    if (Test-FuguIsProductionPath $PathText) { return $true }
+  }
+  $full = ConvertTo-StageFullPath $PathText
+  $real = $full
+  if ((Test-Path -LiteralPath $full) -and (Get-Command Resolve-FuguRealPath -ErrorAction SilentlyContinue)) {
+    $real = Resolve-FuguRealPath $full
+  }
+  foreach ($piece in @($PathText, $full, $real) + @($full -split "[\\/]") + @($real -split "[\\/]")) {
     if ([string]::IsNullOrEmpty($piece)) { continue }
     if ($piece.StartsWith("26.2 - ")) { return $true }
   }
-  $bytes = [System.Text.Encoding]::UTF8.GetBytes($full)
   $needle = [byte[]](0xE3, 0x82, 0xB3, 0xE3, 0x83, 0x94, 0xE3, 0x83, 0xBC)
-  for ($i = 0; $i -le $bytes.Length - $needle.Length; $i++) {
-    $match = $true
-    for ($j = 0; $j -lt $needle.Length; $j++) {
-      if ($bytes[$i + $j] -ne $needle[$j]) { $match = $false; break }
+  foreach ($candidate in @($PathText, $full, $real)) {
+    if ([string]::IsNullOrEmpty($candidate)) { continue }
+    $bytes = [System.Text.Encoding]::UTF8.GetBytes($candidate)
+    if ($bytes.Length -lt $needle.Length) { continue }
+    for ($i = 0; $i -le $bytes.Length - $needle.Length; $i++) {
+      $match = $true
+      for ($j = 0; $j -lt $needle.Length; $j++) {
+        if ($bytes[$i + $j] -ne $needle[$j]) { $match = $false; break }
+      }
+      if ($match) { return $true }
     }
-    if ($match) { return $true }
   }
   return $false
 }
@@ -125,11 +167,112 @@ function Assert-TargetServerStopped([string]$TargetPath) {
   Write-Host "STOP-CHECK ok target=$TargetPath port=$serverPort"
 }
 
-if (Test-Path -LiteralPath $Target) {
-  Assert-TargetServerStopped $Target
+function Normalize-StagePath([string]$PathText) {
+  if ([string]::IsNullOrWhiteSpace($PathText)) { return "" }
+  $full = ConvertTo-StageFullPath $PathText
+  $resolved = $full
+  if ((Test-Path -LiteralPath $full) -and (Get-Command Resolve-FuguRealPath -ErrorAction SilentlyContinue)) {
+    $resolved = Resolve-FuguRealPath $full
+  }
+  return $resolved.TrimEnd('\', '/').ToLowerInvariant()
 }
 
-# Every pinned local artifact must exist and match artifacts.lock.json before any target write.
+function Invoke-StageCoordJson([string[]]$CoordArgs) {
+  $prevEap = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try {
+    $raw = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $CoordScript @CoordArgs 2>&1
+    $code = $LASTEXITCODE
+  } finally {
+    $ErrorActionPreference = $prevEap
+  }
+  $lines = @($raw | ForEach-Object { if ($_ -is [System.Management.Automation.ErrorRecord]) { $_.ToString() } else { "$_" } })
+  $text = ($lines -join "`n").Trim()
+  $obj = $null
+  if ($text) {
+    try {
+      $obj = $text | ConvertFrom-Json
+    } catch {
+      $blockEnd = -1
+      for ($i = $lines.Length - 1; $i -ge 0; $i--) {
+        $cand = $lines[$i].Trim()
+        if (-not $cand) { continue }
+        if ($cand.StartsWith("{") -and $cand.EndsWith("}")) {
+          try { $obj = $cand | ConvertFrom-Json; break } catch { }
+        }
+        if ($blockEnd -lt 0 -and $cand.EndsWith("}")) {
+          $blockEnd = $i
+        }
+        if ($blockEnd -ge $i -and $cand.StartsWith("{")) {
+          $blockText = ($lines[$i..$blockEnd] -join "`n").Trim()
+          try { $obj = $blockText | ConvertFrom-Json; break } catch { $blockEnd = -1 }
+        }
+      }
+    }
+  }
+  return [pscustomobject]@{ ExitCode = $code; Text = $text; Data = $obj }
+}
+
+function Resolve-StageCoordSlot([string]$TargetPath) {
+  $normTarget = Normalize-StagePath $TargetPath
+  if (-not $normTarget) { return $null }
+  $unresolvedTarget = (ConvertTo-StageFullPath $TargetPath).TrimEnd('\', '/').ToLowerInvariant()
+  if (Test-Path -LiteralPath $CoordScript) {
+    $statusArgs = @("status", "-Json")
+    if ($CoordDir) { $statusArgs += @("-CoordDir", $CoordDir) }
+    $res = Invoke-StageCoordJson $statusArgs
+    if ($res.ExitCode -eq 0 -and $null -ne $res.Data -and $null -ne $res.Data.slots) {
+      if ($res.Data.slots -is [System.Array]) {
+        foreach ($entry in $res.Data.slots) {
+          if (-not $entry -or -not $entry.targetPath) { continue }
+          $slotNorm = Normalize-StagePath ([string]$entry.targetPath)
+          if ($slotNorm -eq $normTarget -or $slotNorm -eq $unresolvedTarget) {
+            if ($entry.slot) { return [string]$entry.slot }
+            if ($entry.id) { return [string]$entry.id }
+            if ($entry.name) { return [string]$entry.name }
+          }
+        }
+      } else {
+        foreach ($prop in $res.Data.slots.PSObject.Properties) {
+          if (-not $prop.Value -or -not $prop.Value.targetPath) { continue }
+          $slotNorm = Normalize-StagePath ([string]$prop.Value.targetPath)
+          if ($slotNorm -eq $normTarget -or $slotNorm -eq $unresolvedTarget) {
+            return [string]$prop.Name
+          }
+        }
+      }
+    }
+  }
+  $slotsRoot = if (-not [string]::IsNullOrWhiteSpace($env:FUGU_VERIFY_SLOTS_ROOT)) {
+    $env:FUGU_VERIFY_SLOTS_ROOT.Trim()
+  } else {
+    Join-Path $env:LOCALAPPDATA "fugu-verify"
+  }
+  $canonical = @{
+    "slot-1" = "C:\Users\12100f\Desktop\26.2"
+    "slot-2" = (Join-Path $slotsRoot "slot-2")
+    "slot-3" = (Join-Path $slotsRoot "slot-3")
+  }
+  foreach ($slotKey in $canonical.Keys) {
+    $slotNorm = Normalize-StagePath $canonical[$slotKey]
+    if ($slotNorm -eq $normTarget -or $slotNorm -eq $unresolvedTarget) {
+      return $slotKey
+    }
+  }
+  return $null
+}
+
+try {
+if ([string]::IsNullOrWhiteSpace($Target)) { $Target = "auto" }
+$isAutoTarget = ($Target.Trim().ToLowerInvariant() -eq "auto")
+if (-not $isAutoTarget) {
+  $Target = ConvertTo-StageFullPath $Target
+  if ((Test-ProductionPath $Target) -and (Test-Path -LiteralPath $Target)) {
+    Assert-TargetServerStopped $Target
+  }
+}
+
+# Every pinned local artifact must exist and match artifacts.lock.json before any build or target write.
 $LockPath = Join-Path $Root "distribution\artifacts.lock.json"
 if (-not (Test-Path -LiteralPath $LockPath)) { throw "Missing $LockPath" }
 $Lock = Get-Content -LiteralPath $LockPath -Raw | ConvertFrom-Json
@@ -153,23 +296,35 @@ $PlatformManifestPath = Join-Path $Root "distribution\manifests\platform-s0-s3.j
 if (-not (Test-Path -LiteralPath $PlatformManifestPath)) { throw "Missing $PlatformManifestPath" }
 $PlatformManifest = Get-Content -LiteralPath $PlatformManifestPath -Raw | ConvertFrom-Json
 
-$JavaHome = "C:\fugu-work\tools\jdk-25"
-if (-not (Test-Path (Join-Path $JavaHome "bin\java.exe"))) {
-  # Fall back to monorepo relative JDK if junction missing
-  $JavaHome = Join-Path $Root "tools\jdk-25"
-}
-if (-not (Test-Path (Join-Path $JavaHome "bin\java.exe"))) {
-  throw "Missing JDK. Create junction: mklink /J C:\fugu-work <monorepo> or keep tools/jdk-25"
+if (Get-Command Get-FuguJavaHome -ErrorAction SilentlyContinue) {
+  $JavaHome = Get-FuguJavaHome $Root
+} else {
+  $JavaHome = "C:\fugu-work\tools\jdk-25"
+  if (-not (Test-Path (Join-Path $JavaHome "bin\java.exe"))) {
+    # Fall back to monorepo relative JDK if junction missing
+    $JavaHome = Join-Path $Root "tools\jdk-25"
+  }
+  if (-not (Test-Path (Join-Path $JavaHome "bin\java.exe"))) {
+    throw "Missing JDK. Create junction: mklink /J C:\fugu-work <monorepo> or keep tools/jdk-25"
+  }
 }
 $env:JAVA_HOME = $JavaHome
 $env:PATH = "$JavaHome\bin;$env:PATH"
-$env:GRADLE_USER_HOME = "C:\gradle-home-fugu"
+if (Get-Command Get-FuguGradleUserHome -ErrorAction SilentlyContinue) {
+  $env:GRADLE_USER_HOME = Get-FuguGradleUserHome
+} else {
+  $env:GRADLE_USER_HOME = "C:\gradle-home-fugu"
+}
 
 $PaperSrc = Join-Path $Root "distribution\artifacts\paper-26.2-87.jar"
 if (-not (Test-Path $PaperSrc)) { throw "Missing $PaperSrc" }
+$VaultSrc = Join-Path $Root "distribution\artifacts\VaultUnlocked-2.20.2.jar"
+if (-not (Test-Path -LiteralPath $VaultSrc)) {
+  throw "Missing pinned $VaultSrc (run distribution/scripts/pin-vault.ps1)"
+}
 
 if (-not $SkipBuild) {
-  # MobBridge and Companion are copied below on every stage; build them every time.
+  # MobBridge and Companion are copied below on every stage; build them before acquiring a slot lease.
   $buildTasks = @(
     ":fugu-core-plugin:jar",
     ":fugu-mob-bridge:jar",
@@ -208,11 +363,15 @@ if (-not $SkipBuild) {
     $buildTasks += ":fugu-proposal-bridge:jar"
   }
   Write-Host ("Building " + ($buildTasks -join " ") + "...")
-  Set-Location $Root
-  Invoke-Gradle $buildTasks
+  Push-Location $Root
+  try {
+    Invoke-Gradle $buildTasks
+  } finally {
+    Pop-Location
+  }
 }
 
-$CoreJar = Get-ChildItem "$env:LOCALAPPDATA\Temp\fugu-build\fugu-core-plugin\libs\FuguCore*.jar" |
+$CoreJar = Get-ChildItem "$BuildRoot\fugu-core-plugin\libs\FuguCore*.jar" |
   Sort-Object LastWriteTime -Descending | Select-Object -First 1
 if (-not $CoreJar) { throw "FuguCore jar not found" }
 $CoreVersion = ($PlatformManifest.artifacts | Where-Object { $_.id -eq "fugu-core-plugin" }).version
@@ -220,19 +379,57 @@ if ($CoreVersion -and $CoreJar.Name -notmatch [regex]::Escape($CoreVersion)) {
   throw "FuguCore jar version mismatch: selected $($CoreJar.Name), manifest expects $CoreVersion"
 }
 
-$Plugins = Join-Path $Target "plugins"
-
-$VaultSrc = Join-Path $Root "distribution\artifacts\VaultUnlocked-2.20.2.jar"
-if (-not (Test-Path -LiteralPath $VaultSrc)) {
-  throw "Missing pinned $VaultSrc (run distribution/scripts/pin-vault.ps1)"
+if (-not $isAutoTarget -and (Test-ProductionPath $Target)) {
+  Write-Host "COORD skipped (production target follows existing production safety checks)"
+} elseif (-not $SkipCoord -and (Test-Path -LiteralPath $CoordScript)) {
+  $requestedSlot = if ($isAutoTarget) { "any" } else { Resolve-StageCoordSlot $Target }
+  if ($requestedSlot) {
+    $coordOwner = if ([string]::IsNullOrWhiteSpace($Owner)) { "stage-" + $PID } else { $Owner }
+    $acqArgs = @(
+      "acquire",
+      "-Owner", $coordOwner,
+      "-Slot", $requestedSlot,
+      "-Resources", "verify-server",
+      "-DurationMinutes", "5",
+      "-TtlMinutes", "15",
+      "-Purpose", "stage-prod-26.2",
+      "-OwnerPid", [string]$PID,
+      "-Wait",
+      "-Json"
+    )
+    if ($ReservationId) { $acqArgs += @("-ReservationId", $ReservationId) }
+    if ($CoordDir) { $acqArgs += @("-CoordDir", $CoordDir) }
+    $acq = Invoke-StageCoordJson $acqArgs
+    if ($acq.ExitCode -ne 0 -or $null -eq $acq.Data -or -not $acq.Data.ok) {
+      $reason = if ($acq.Data -and $acq.Data.reason) { [string]$acq.Data.reason } else { $acq.Text }
+      throw "REFUSAL: coord acquire failed (exit=$($acq.ExitCode)): $reason"
+    }
+    $script:StageCoordLeaseId = [string]$acq.Data.leaseId
+    if ($isAutoTarget) {
+      if (-not $acq.Data.targetPath) { throw "coord acquire returned empty targetPath" }
+      $Target = ConvertTo-StageFullPath ([string]$acq.Data.targetPath)
+      if (Test-ProductionPath $Target) { throw "REFUSAL: coord returned production path: $Target" }
+    }
+    Write-Host "COORD acquired slot=$([string]$acq.Data.slot) leaseId=$($script:StageCoordLeaseId) target=$Target"
+  }
+} elseif ($isAutoTarget) {
+  $Target = "C:\Users\12100f\Desktop\26.2"
 }
+
+if (Test-Path -LiteralPath $Target) {
+  Assert-TargetServerStopped $Target
+}
+
+$Plugins = Join-Path $Target "plugins"
 
 # S0 preflight runs on a temporary copy, so a failure cannot leave a half-staged target.
 $Preflight = Join-Path $PSScriptRoot "run-preflight-local.ps1"
 if (-not (Test-Path -LiteralPath $Preflight)) { throw "Missing $Preflight" }
 $PreflightDir = Join-Path $env:TEMP ("fugu-stage-preflight-" + [guid]::NewGuid().ToString("N"))
+$script:PreflightEvidenceDir = Join-Path $Root "distribution\spikes\evidence\s0-preflight-stage-$PID"
 try {
   New-Item -ItemType Directory -Force -Path (Join-Path $PreflightDir "plugins") | Out-Null
+  New-Item -ItemType Directory -Force -Path $script:PreflightEvidenceDir | Out-Null
   Copy-Item $PaperSrc (Join-Path $PreflightDir "paper.jar") -Force
   Copy-Item $CoreJar.FullName (Join-Path $PreflightDir "plugins\FuguCore.jar") -Force
   Copy-Item $VaultSrc (Join-Path $PreflightDir "plugins\VaultUnlocked-2.20.2.jar") -Force
@@ -241,7 +438,7 @@ try {
     $ConfigForPreflight = Join-Path $Root "fugu-core-plugin\src\main\resources\config.yml"
   }
   Write-Host "Running local preflight (temp target)..."
-  & powershell -ExecutionPolicy Bypass -File $Preflight -Target $PreflightDir -ConfigPath $ConfigForPreflight -ReleaseTarget $Target
+  & powershell -ExecutionPolicy Bypass -File $Preflight -Target $PreflightDir -EvidenceDir $script:PreflightEvidenceDir -ConfigPath $ConfigForPreflight -ReleaseTarget $Target
   if ($LASTEXITCODE -ne 0) { throw "preflight failed — aborting stage (target untouched)" }
 } finally {
   Remove-Item -LiteralPath $PreflightDir -Recurse -Force -ErrorAction SilentlyContinue
@@ -283,13 +480,13 @@ if ($SkipDiscord) {
     throw "DiscordSRV not pinned — run distribution/scripts/pin-discordsrv.ps1"
   }
 
-  $HubJar = Get-ChildItem "$env:LOCALAPPDATA\Temp\fugu-build\fugu-discord-hub\libs\FuguDiscordHub*.jar" -ErrorAction SilentlyContinue |
+  $HubJar = Get-ChildItem "$BuildRoot\fugu-discord-hub\libs\FuguDiscordHub*.jar" -ErrorAction SilentlyContinue |
     Sort-Object LastWriteTime -Descending | Select-Object -First 1
   if (-not $HubJar -and -not $SkipBuild) {
     Write-Host "Building FuguDiscordHub..."
     Set-Location $Root
     Invoke-Gradle @(":fugu-discord-hub:jar")
-    $HubJar = Get-ChildItem "$env:LOCALAPPDATA\Temp\fugu-build\fugu-discord-hub\libs\FuguDiscordHub*.jar" |
+    $HubJar = Get-ChildItem "$BuildRoot\fugu-discord-hub\libs\FuguDiscordHub*.jar" |
       Sort-Object LastWriteTime -Descending | Select-Object -First 1
   }
   if ($HubJar) {
@@ -366,7 +563,7 @@ if (Test-Path $LmSrc) {
 }
 
 # I-063: crazy mobs + HP nametag + pack spawn (do not clobber existing config.yml)
-$MobJar = Get-ChildItem "$env:LOCALAPPDATA\Temp\fugu-build\fugu-mob-bridge\libs\FuguMobBridge*.jar" -ErrorAction SilentlyContinue |
+$MobJar = Get-ChildItem "$BuildRoot\fugu-mob-bridge\libs\FuguMobBridge*.jar" -ErrorAction SilentlyContinue |
   Sort-Object LastWriteTime -Descending | Select-Object -First 1
 if ($MobJar) {
   Copy-Item $MobJar.FullName (Join-Path $Plugins "FuguMobBridge.jar") -Force
@@ -376,7 +573,7 @@ if ($MobJar) {
 }
 
 # Companion Fabric client (host copies from here into the Fabric mods folder)
-$CompJar = Get-ChildItem "$env:LOCALAPPDATA\Temp\fugu-build\fugu-companion-fabric\libs\FuguCompanion-*.jar" -ErrorAction SilentlyContinue |
+$CompJar = Get-ChildItem "$BuildRoot\fugu-companion-fabric\libs\FuguCompanion-*.jar" -ErrorAction SilentlyContinue |
   Where-Object { $_.Name -notmatch "sources" } |
   Sort-Object LastWriteTime -Descending | Select-Object -First 1
 if ($CompJar) {
@@ -412,7 +609,7 @@ if ($StageS5) {
       throw "Missing $($pair.src) — run pin-cmilib / pin-jobs / pin-axminions"
     }
   }
-  $JobsBridge = Get-ChildItem "$env:LOCALAPPDATA\Temp\fugu-build\fugu-jobs-bridge\libs\FuguJobsBridge*.jar" -ErrorAction SilentlyContinue |
+  $JobsBridge = Get-ChildItem "$BuildRoot\fugu-jobs-bridge\libs\FuguJobsBridge*.jar" -ErrorAction SilentlyContinue |
     Sort-Object LastWriteTime -Descending | Select-Object -First 1
   if ($JobsBridge) {
     Copy-Item $JobsBridge.FullName (Join-Path $Plugins "FuguJobsBridge.jar") -Force
@@ -493,7 +690,7 @@ if ($StageS6) {
 }
 
 if ($StageS6F) {
-  $SignShop = Get-ChildItem "$env:LOCALAPPDATA\Temp\fugu-build\fugu-sign-shop\libs\FuguSignShop*.jar" -ErrorAction SilentlyContinue |
+  $SignShop = Get-ChildItem "$BuildRoot\fugu-sign-shop\libs\FuguSignShop*.jar" -ErrorAction SilentlyContinue |
     Sort-Object LastWriteTime -Descending | Select-Object -First 1
   if ($SignShop) {
     Copy-Item $SignShop.FullName (Join-Path $Plugins "FuguSignShop.jar") -Force
@@ -531,7 +728,7 @@ if ($StageNext) {
     @{ Module = "fugu-raid"; Name = "FuguRaid.jar"; Pattern = "FuguRaid*.jar" }
   )
   foreach ($entry in $nextJars) {
-    $jar = Get-ChildItem "$env:LOCALAPPDATA\Temp\fugu-build\$($entry.Module)\libs\$($entry.Pattern)" -ErrorAction SilentlyContinue |
+    $jar = Get-ChildItem "$BuildRoot\$($entry.Module)\libs\$($entry.Pattern)" -ErrorAction SilentlyContinue |
       Sort-Object LastWriteTime -Descending | Select-Object -First 1
     if ($jar) {
       Copy-Item $jar.FullName (Join-Path $Plugins $entry.Name) -Force
@@ -592,7 +789,7 @@ if ($StageNext) {
 }
 
 if ($StageS9) {
-  $MediaBridge = Get-ChildItem "$env:LOCALAPPDATA\Temp\fugu-build\fugu-media-bridge\libs\FuguMediaBridge*.jar" -ErrorAction SilentlyContinue |
+  $MediaBridge = Get-ChildItem "$BuildRoot\fugu-media-bridge\libs\FuguMediaBridge*.jar" -ErrorAction SilentlyContinue |
     Sort-Object LastWriteTime -Descending | Select-Object -First 1
   if ($MediaBridge) {
     Copy-Item $MediaBridge.FullName (Join-Path $Plugins "FuguMediaBridge.jar") -Force
@@ -600,7 +797,7 @@ if ($StageS9) {
   } else {
     throw "FuguMediaBridge jar missing — build :fugu-media-bridge:jar"
   }
-  $MediaGw = Get-ChildItem "$env:LOCALAPPDATA\Temp\fugu-build\fugu-media-gateway\libs\FuguMediaGateway*.jar" -ErrorAction SilentlyContinue |
+  $MediaGw = Get-ChildItem "$BuildRoot\fugu-media-gateway\libs\FuguMediaGateway*.jar" -ErrorAction SilentlyContinue |
     Sort-Object LastWriteTime -Descending | Select-Object -First 1
   $GwDir = Join-Path $Target "media-gateway"
   New-Item -ItemType Directory -Force -Path $GwDir | Out-Null
@@ -611,7 +808,7 @@ if ($StageS9) {
 @echo off
 setlocal
 cd /d "%~dp0"
-set JAVA_HOME=C:\fugu-work\tools\jdk-25
+set "JAVA_HOME=$JavaHome"
 set PATH=%JAVA_HOME%\bin;%PATH%
 set "SECRET_FILE=%~dp0media-gateway.secret"
 if not exist "%SECRET_FILE%" (
@@ -646,7 +843,7 @@ java -Dsun.net.httpserver.maxReqTime=15 -Dsun.net.httpserver.maxRspTime=30 -jar 
 }
 
 if ($StageS10) {
-  $PropBridge = Get-ChildItem "$env:LOCALAPPDATA\Temp\fugu-build\fugu-proposal-bridge\libs\FuguProposalBridge*.jar" -ErrorAction SilentlyContinue |
+  $PropBridge = Get-ChildItem "$BuildRoot\fugu-proposal-bridge\libs\FuguProposalBridge*.jar" -ErrorAction SilentlyContinue |
     Sort-Object LastWriteTime -Descending | Select-Object -First 1
   if ($PropBridge) {
     Copy-Item $PropBridge.FullName (Join-Path $Plugins "FuguProposalBridge.jar") -Force
@@ -654,7 +851,7 @@ if ($StageS10) {
   } else {
     throw "FuguProposalBridge jar missing — build :fugu-proposal-bridge:jar"
   }
-  $WorkerJar = Get-ChildItem "$env:LOCALAPPDATA\Temp\fugu-build\fugu-economy-proposal-worker\libs\FuguEconomyProposalWorker*.jar" -ErrorAction SilentlyContinue |
+  $WorkerJar = Get-ChildItem "$BuildRoot\fugu-economy-proposal-worker\libs\FuguEconomyProposalWorker*.jar" -ErrorAction SilentlyContinue |
     Sort-Object LastWriteTime -Descending | Select-Object -First 1
   $AiDir = Join-Path $Target "ai-worker"
   New-Item -ItemType Directory -Force -Path $AiDir | Out-Null
@@ -664,7 +861,7 @@ if ($StageS10) {
 @echo off
 setlocal
 cd /d "%~dp0"
-set JAVA_HOME=C:\fugu-work\tools\jdk-25
+set "JAVA_HOME=$JavaHome"
 set PATH=%JAVA_HOME%\bin;%PATH%
 set "SECRET_FILE=%~dp0proposal-secret.txt"
 if not exist "%SECRET_FILE%" (
@@ -780,7 +977,11 @@ Do NOT put disposable spike jars here.
 Spike/evidence stays under monorepo distribution\spikes\
 "@ | Set-Content -Path $readme -Encoding utf8
 
-$PreflightEvidence = Join-Path $Root "distribution\spikes\evidence\s0-preflight\preflight-local.json"
+$PreflightEvidence = if ($script:PreflightEvidenceDir) {
+  Join-Path $script:PreflightEvidenceDir "preflight-local.json"
+} else {
+  Join-Path $Root "distribution\spikes\evidence\s0-preflight\preflight-local.json"
+}
 if (Test-Path -LiteralPath $PreflightEvidence) {
   Copy-Item -LiteralPath $PreflightEvidence -Destination (Join-Path $Target "fugu-preflight.json") -Force
   Write-Host "Copied preflight evidence -> fugu-preflight.json"
@@ -833,3 +1034,22 @@ foreach ($extra in @("client-mods\FuguCompanion.jar", "media-gateway\FuguMediaGa
 Write-Host "Staged production runtime -> $Target"
 Get-ChildItem $Target | Format-Table Name,Length
 Get-ChildItem $Plugins | Format-Table Name,Length
+} finally {
+  if ($script:PreflightEvidenceDir -and (Test-Path -LiteralPath $script:PreflightEvidenceDir)) {
+    Remove-Item -LiteralPath $script:PreflightEvidenceDir -Recurse -Force -ErrorAction SilentlyContinue
+  }
+  if ($script:StageCoordLeaseId -and (Test-Path -LiteralPath $CoordScript)) {
+    try {
+      $relArgs = @("release", "-LeaseId", $script:StageCoordLeaseId, "-Json")
+      if ($CoordDir) { $relArgs += @("-CoordDir", $CoordDir) }
+      $rel = Invoke-StageCoordJson $relArgs
+      if ($rel.ExitCode -eq 0) {
+        Write-Host "COORD released leaseId=$($script:StageCoordLeaseId)"
+      } else {
+        Write-Host "WARN coord release exit=$($rel.ExitCode): $($rel.Text)"
+      }
+    } catch {
+      Write-Host "WARN coord release: $($_.Exception.Message)"
+    }
+  }
+}

@@ -1,3 +1,4 @@
+import java.io.File
 import java.util.zip.ZipFile
 
 plugins {
@@ -5,6 +6,8 @@ plugins {
 }
 
 version = "0.1.0-S3"
+
+val artifactsDir = rootProject.extra["fuguArtifactsDir"] as File
 
 dependencies {
     implementation(project(":fugu-core-paper"))
@@ -16,8 +19,8 @@ dependencies {
     implementation(project(":fugu-core-api"))
     compileOnly(libs.paper.api)
     // Match runtime VaultUnlocked (classic + unlocked APIs). Not shaded into FuguCore.jar.
-    compileOnly(files("${rootProject.projectDir}/distribution/artifacts/VaultUnlocked-2.20.2.jar"))
-    compileOnly(files("${rootProject.projectDir}/distribution/artifacts/PlaceholderAPI-2.12.3.jar"))
+    compileOnly(files(File(artifactsDir, "VaultUnlocked-2.20.2.jar")))
+    compileOnly(files(File(artifactsDir, "PlaceholderAPI-2.12.3.jar")))
     compileOnly(project(":fugu-enchant-bridge"))
     compileOnly(project(":fugu-rpg"))
 
@@ -25,7 +28,7 @@ dependencies {
     testImplementation(libs.paper.api)
     testImplementation(project(":fugu-enchant-bridge"))
     testRuntimeOnly(libs.junit.platform.launcher)
-    testCompileOnly(files("${rootProject.projectDir}/distribution/artifacts/VaultUnlocked-2.20.2.jar"))
+    testCompileOnly(files(File(artifactsDir, "VaultUnlocked-2.20.2.jar")))
 }
 
 tasks.jar {

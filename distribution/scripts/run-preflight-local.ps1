@@ -11,7 +11,8 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$Root = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
+. (Join-Path $PSScriptRoot "fugu-env.ps1")
+$Root = Get-FuguRepoRoot $PSScriptRoot
 if (-not $EvidenceDir) {
   $EvidenceDir = Join-Path $Root "distribution\spikes\evidence\s0-preflight"
 }
@@ -23,13 +24,11 @@ if (-not $Manifest) {
 if (-not (Test-Path -LiteralPath $Manifest)) { throw "Missing manifest $Manifest" }
 if (-not (Test-Path -LiteralPath $Target)) { throw "Missing target $Target" }
 
-$env:JAVA_HOME = "C:\fugu-work\tools\jdk-25"
-if (-not (Test-Path "$env:JAVA_HOME\bin\java.exe")) {
-  $env:JAVA_HOME = Join-Path $Root "tools\jdk-25"
-}
-if (-not (Test-Path "$env:JAVA_HOME\bin\java.exe")) { throw "Missing JDK 25" }
-$env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
-$env:GRADLE_USER_HOME = "C:\gradle-home-fugu"
+$JavaHome = Get-FuguJavaHome $Root
+$env:JAVA_HOME = $JavaHome
+$env:PATH = "$JavaHome\bin;$env:PATH"
+$env:GRADLE_USER_HOME = Get-FuguGradleUserHome
+$BuildRoot = Get-FuguBuildRoot $Root
 
 # Runtime identity comes from the canonical manifest. The client contract id still comes from
 # the staged Core config. An explicit -ExpectDeploymentId overrides the computed value.
@@ -59,7 +58,7 @@ Set-Location $Root
 & .\gradlew.bat :fugu-preflight:test :fugu-preflight:installDist --no-daemon
 if ($LASTEXITCODE -ne 0) { throw "preflight build/test failed" }
 
-$runner = Join-Path $env:LOCALAPPDATA "Temp\fugu-build\fugu-preflight\install\fugu-preflight\bin\fugu-preflight.bat"
+$runner = Join-Path $BuildRoot "fugu-preflight\install\fugu-preflight\bin\fugu-preflight.bat"
 if (-not (Test-Path -LiteralPath $runner)) { throw "preflight runner missing: $runner" }
 
 $out = Join-Path $EvidenceDir "preflight-local.json"

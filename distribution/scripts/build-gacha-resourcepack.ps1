@@ -15,44 +15,85 @@ if (-not (Test-Path (Join-Path $Src "pack.mcmeta"))) {
 }
 
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
-if (Test-Path $Zip) { Remove-Item $Zip -Force }
 
-$srcFull = (Resolve-Path $Src).Path.TrimEnd('\')
-$files = Get-ChildItem -Path $Src -Recurse -File
-$stream = [System.IO.File]::Open($Zip, [System.IO.FileMode]::CreateNew)
-try {
-  $archive = New-Object System.IO.Compression.ZipArchive($stream, [System.IO.Compression.ZipArchiveMode]::Create)
+$LockPath = "$Zip.lock"
+$TmpZip = "$Zip.tmp.$PID"
+$lockStream = $null
+$lockDeadline = [DateTime]::UtcNow.AddSeconds(30)
+while ($true) {
   try {
-    foreach ($file in $files) {
-      $rel = $file.FullName.Substring($srcFull.Length + 1)
-      $entryName = ($rel -replace '\\', '/')
-      [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
-        $archive,
-        $file.FullName,
-        $entryName,
-        [System.IO.Compression.CompressionLevel]::Optimal)
+    $lockStream = [System.IO.File]::Open(
+      $LockPath,
+      [System.IO.FileMode]::OpenOrCreate,
+      [System.IO.FileAccess]::ReadWrite,
+      [System.IO.FileShare]::None)
+    break
+  } catch [System.IO.IOException] {
+    if ([DateTime]::UtcNow -ge $lockDeadline) {
+      throw "Timed out waiting for resourcepack lock: $LockPath"
+    }
+    Start-Sleep -Milliseconds 200
+  }
+}
+
+try {
+  if (Test-Path -LiteralPath $TmpZip) { Remove-Item -LiteralPath $TmpZip -Force }
+
+  $srcFull = (Resolve-Path $Src).Path.TrimEnd('\')
+  $files = Get-ChildItem -Path $Src -Recurse -File
+  $stream = [System.IO.File]::Open($TmpZip, [System.IO.FileMode]::CreateNew)
+  try {
+    $archive = New-Object System.IO.Compression.ZipArchive($stream, [System.IO.Compression.ZipArchiveMode]::Create)
+    try {
+      foreach ($file in $files) {
+        $rel = $file.FullName.Substring($srcFull.Length + 1)
+        $entryName = ($rel -replace '\\', '/')
+        [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+          $archive,
+          $file.FullName,
+          $entryName,
+          [System.IO.Compression.CompressionLevel]::Optimal)
+      }
+    } finally {
+      $archive.Dispose()
     }
   } finally {
-    $archive.Dispose()
+    $stream.Dispose()
   }
-} finally {
-  $stream.Dispose()
-}
 
-# Sanity: every entry must use forward slashes only
-$check = [System.IO.Compression.ZipFile]::OpenRead($Zip)
-try {
-  $bad = @($check.Entries | Where-Object { $_.FullName.Contains('\') } | Select-Object -ExpandProperty FullName)
-  if ($bad.Count -gt 0) {
-    throw "ZIP still has backslash entries: $($bad -join ', ')"
+  # Sanity: every entry must use forward slashes only
+  $check = [System.IO.Compression.ZipFile]::OpenRead($TmpZip)
+  try {
+    $bad = @($check.Entries | Where-Object { $_.FullName.Contains('\') } | Select-Object -ExpandProperty FullName)
+    if ($bad.Count -gt 0) {
+      throw "ZIP still has backslash entries: $($bad -join ', ')"
+    }
+    $paper = $check.GetEntry("assets/minecraft/items/paper.json")
+    if ($null -eq $paper) {
+      throw "Missing assets/minecraft/items/paper.json in ZIP"
+    }
+  } finally {
+    $check.Dispose()
   }
-  $paper = $check.GetEntry("assets/minecraft/items/paper.json")
-  if ($null -eq $paper) {
-    throw "Missing assets/minecraft/items/paper.json in ZIP"
-  }
-} finally {
-  $check.Dispose()
-}
 
-$hash = (Get-FileHash $Zip -Algorithm SHA1).Hash.ToLower()
-Write-Host "Built $Zip (SHA1=$hash)"
+  if (Test-Path -LiteralPath $Zip) {
+    try {
+      [System.IO.File]::Replace($TmpZip, $Zip, [NullString]::Value, $true)
+    } catch {
+      Move-Item -LiteralPath $TmpZip -Destination $Zip -Force
+    }
+  } else {
+    Move-Item -LiteralPath $TmpZip -Destination $Zip -Force
+  }
+
+  $hash = (Get-FileHash $Zip -Algorithm SHA1).Hash.ToLower()
+  Write-Host "Built $Zip (SHA1=$hash)"
+} finally {
+  if (Test-Path -LiteralPath $TmpZip) {
+    Remove-Item -LiteralPath $TmpZip -Force -ErrorAction SilentlyContinue
+  }
+  if ($lockStream) {
+    $lockStream.Dispose()
+  }
+  Remove-Item -LiteralPath $LockPath -Force -ErrorAction SilentlyContinue
+}

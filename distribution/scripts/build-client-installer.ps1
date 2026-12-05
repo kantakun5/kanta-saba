@@ -12,23 +12,19 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$Root = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
+. (Join-Path $PSScriptRoot "fugu-env.ps1")
+$Root = Get-FuguRepoRoot $PSScriptRoot
 $InstallerDir = Join-Path $Root "distribution\client-installer"
 $Payload = Join-Path $InstallerDir "payload"
 $PinsPath = Join-Path $InstallerDir "pins.json"
 $OutDir = Join-Path $InstallerDir "out"
 $StageDir = Join-Path $OutDir "FuguClientInstaller"
 
-$JavaHome = "C:\fugu-work\tools\jdk-25"
-if (-not (Test-Path (Join-Path $JavaHome "bin\java.exe"))) {
-  $JavaHome = Join-Path $Root "tools\jdk-25"
-}
-if (-not (Test-Path (Join-Path $JavaHome "bin\java.exe"))) {
-  throw "Missing JDK. Create junction: mklink /J C:\fugu-work <monorepo> or keep tools/jdk-25"
-}
+$JavaHome = Get-FuguJavaHome $Root
 $env:JAVA_HOME = $JavaHome
 $env:PATH = "$JavaHome\bin;$env:PATH"
-$env:GRADLE_USER_HOME = "C:\gradle-home-fugu"
+$env:GRADLE_USER_HOME = Get-FuguGradleUserHome
+$BuildRoot = Get-FuguBuildRoot $Root
 
 function Get-Sha256([string]$Path) {
   return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -146,7 +142,12 @@ if (-not $SkipDownload) {
 
 if (-not $SkipBuild) {
   $gradleRoot = $Root
-  if (Test-Path "C:\fugu-work\gradlew.bat") { $gradleRoot = "C:\fugu-work" }
+  if (($Root -match '[^\x00-\x7F]') -and (Test-Path -LiteralPath "C:\fugu-work\gradlew.bat")) {
+    if ((Resolve-FuguRealPath 'C:\fugu-work').ToLowerInvariant() -eq (Resolve-FuguRealPath $Root).ToLowerInvariant()) {
+      $gradleRoot = "C:\fugu-work"
+    }
+  }
+  $BuildRoot = Get-FuguBuildRoot $gradleRoot
   Write-Host "Building :fugu-companion-fabric:jar ..."
   Push-Location $gradleRoot
   try {
@@ -159,7 +160,7 @@ if (-not $SkipBuild) {
   if ($LASTEXITCODE -ne 0) { throw "build-gacha-resourcepack.ps1 failed" }
 }
 
-$compSrc = Get-ChildItem "$env:LOCALAPPDATA\Temp\fugu-build\fugu-companion-fabric\libs\FuguCompanion-*.jar" |
+$compSrc = Get-ChildItem (Join-Path $BuildRoot "fugu-companion-fabric\libs\FuguCompanion-*.jar") -ErrorAction SilentlyContinue |
   Where-Object { $_.Name -notmatch "(sources|dev|javadoc)" } |
   Sort-Object LastWriteTime -Descending |
   Select-Object -First 1

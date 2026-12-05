@@ -2,11 +2,13 @@
 # Verifies that an asset really expires after --asset-ttl-seconds, that a new
 # read token is refused after expiry, and that DELETE leaves a DELETED tombstone.
 $ErrorActionPreference = "Stop"
-$JavaHome = "C:\fugu-work\tools\jdk-25"
+. (Join-Path $PSScriptRoot "fugu-env.ps1")
+$Root = Get-FuguRepoRoot $PSScriptRoot
+$JavaHome = Get-FuguJavaHome $Root
 $env:JAVA_HOME = $JavaHome
 $env:PATH = "$JavaHome\bin;$env:PATH"
-$env:GRADLE_USER_HOME = "C:\gradle-home-fugu"
-$Root = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
+$env:GRADLE_USER_HOME = Get-FuguGradleUserHome
+$BuildRoot = Get-FuguBuildRoot $Root
 Set-Location $Root
 
 function Invoke-Capture {
@@ -49,16 +51,22 @@ $buildCode = $LASTEXITCODE
 $ErrorActionPreference = $prev
 if ($buildCode -ne 0) { throw "gradle build failed: exit=$buildCode" }
 
-$GwJar = Get-ChildItem "$env:LOCALAPPDATA\Temp\fugu-build\fugu-media-gateway\libs\FuguMediaGateway*.jar" |
+$GwJar = Get-ChildItem (Join-Path $BuildRoot "fugu-media-gateway\libs\FuguMediaGateway*.jar") -ErrorAction SilentlyContinue |
   Sort-Object LastWriteTime -Descending | Select-Object -First 1
-$ClientJar = Get-ChildItem "$env:LOCALAPPDATA\Temp\fugu-build\fugu-companion-client\libs\FuguCompanionClient*.jar" |
+$ClientJar = Get-ChildItem (Join-Path $BuildRoot "fugu-companion-client\libs\FuguCompanionClient*.jar") -ErrorAction SilentlyContinue |
   Sort-Object LastWriteTime -Descending | Select-Object -First 1
 if (-not $GwJar) { throw "gateway jar missing" }
 if (-not $ClientJar) { throw "companion client jar missing" }
 
 $Secret = ([guid]::NewGuid().ToString("N") + [guid]::NewGuid().ToString("N"))
 $Subject = "00000000-0000-0000-0000-0000000000a1"
-$Port = 8791
+$tcpListener = New-Object System.Net.Sockets.TcpListener ([System.Net.IPAddress]::Loopback, 0)
+$tcpListener.Start()
+try {
+  $Port = ([System.Net.IPEndPoint]$tcpListener.LocalEndpoint).Port
+} finally {
+  $tcpListener.Stop()
+}
 $TtlSeconds = 8
 $Work = Join-Path $env:TEMP ("s9-3-gw-" + [guid]::NewGuid().ToString("N").Substring(0, 8))
 New-Item -ItemType Directory -Force -Path $Work | Out-Null
@@ -99,7 +107,7 @@ try {
     return $Matches[1]
   }
 
-  $png = Join-Path $env:TEMP "s9-3-tiny.png"
+  $png = Join-Path $Work "s9-3-tiny.png"
   [IO.File]::WriteAllBytes($png, [Convert]::FromBase64String(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="))
 
@@ -193,5 +201,11 @@ try {
   Write-Host "evidence=$evidencePath"
   Write-Host "S9-3 CLI smoke PASS (TTL expiry + read-token refusal + DELETE tombstone)"
 } finally {
-  if ($proc -and -not $proc.HasExited) { Stop-Process -Id $proc.Id -Force }
+  if ($proc -and -not $proc.HasExited) {
+    Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+    $null = $proc.WaitForExit(3000)
+  }
+  if ($Work -and (Test-Path -LiteralPath $Work)) {
+    Remove-Item -LiteralPath $Work -Recurse -Force -ErrorAction SilentlyContinue
+  }
 }

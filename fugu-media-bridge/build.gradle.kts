@@ -1,12 +1,16 @@
+import java.io.File
+
 plugins {
     `java-library`
 }
 
 version = "0.1.0-S9"
 
+val artifactsDir = rootProject.extra["fuguArtifactsDir"] as File
+
 dependencies {
     compileOnly(libs.paper.api)
-    compileOnly(files(rootProject.file("distribution/artifacts/DiscordSRV-Build-1.30.5.jar")))
+    compileOnly(files(File(artifactsDir, "DiscordSRV-Build-1.30.5.jar")))
     compileOnly(project(":fugu-contracts"))
     testImplementation(project(":fugu-contracts"))
 

@@ -1,6 +1,10 @@
+import java.io.File
+
 plugins {
     `java-library`
 }
+
+val artifactsDir = rootProject.extra["fuguArtifactsDir"] as File
 
 dependencies {
     // Provided at runtime by FuguCore.jar (same ClassLoader identity for ServicesManager).
@@ -8,8 +12,8 @@ dependencies {
     compileOnly(project(":fugu-contracts"))
     compileOnly(project(":fugu-core-api"))
     compileOnly(libs.paper.api)
-    compileOnly(files(rootProject.file("distribution/artifacts/Jobs5.2.6.6.jar")))
-    compileOnly(files(rootProject.file("distribution/artifacts/AxMinions-1.0.20-all.jar")))
+    compileOnly(files(File(artifactsDir, "Jobs5.2.6.6.jar")))
+    compileOnly(files(File(artifactsDir, "AxMinions-1.0.20-all.jar")))
 
     testImplementation(project(":fugu-contracts"))
     testImplementation(libs.junit.jupiter)

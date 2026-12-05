@@ -260,7 +260,7 @@ export async function run(ctx) {
   const serverHome = process.env.FUGU_SERVER;
   if (!serverHome) throw new Error("FUGU_SERVER is not set");
   const folder = path.basename(serverHome.replace(/[\\/]+$/, ""));
-  if (folder !== "26.2" || serverHome.includes("コピー")) {
+  if (serverHome.includes("コピー") || serverHome.includes("26.2 - ") || !(folder === "26.2" || /^slot-[1-9]\d*$/.test(folder))) {
     throw new Error(`refusing server path ${serverHome}`);
   }
   const database = dbFile(serverHome);

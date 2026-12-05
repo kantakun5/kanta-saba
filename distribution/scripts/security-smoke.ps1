@@ -8,22 +8,24 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$Root = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
+. (Join-Path $PSScriptRoot "fugu-env.ps1")
+$Root = Get-FuguRepoRoot $PSScriptRoot
+$JavaHome = Get-FuguJavaHome $Root
+$env:JAVA_HOME = $JavaHome
+$env:PATH = "$JavaHome\bin;$env:PATH"
+$env:GRADLE_USER_HOME = Get-FuguGradleUserHome
+$BuildRoot = Get-FuguBuildRoot $Root
 Add-Type -AssemblyName System.Net.Http
 
 if (-not $Jar) {
-  $built = Get-ChildItem "$env:LOCALAPPDATA\Temp\fugu-build\fugu-media-gateway\libs\FuguMediaGateway*.jar" -ErrorAction SilentlyContinue |
+  $built = Get-ChildItem (Join-Path $BuildRoot "fugu-media-gateway\libs\FuguMediaGateway*.jar") -ErrorAction SilentlyContinue |
     Sort-Object LastWriteTime -Descending | Select-Object -First 1
   if (-not $built) { throw "Missing FuguMediaGateway jar. Run :fugu-media-gateway:jar" }
   $Jar = $built.FullName
 }
 if (-not (Test-Path -LiteralPath $Jar)) { throw "Missing $Jar" }
 
-$Java = "C:\fugu-work\tools\jdk-25\bin\java.exe"
-if (-not (Test-Path -LiteralPath $Java)) {
-  $Java = Join-Path $Root "tools\jdk-25\bin\java.exe"
-}
-if (-not (Test-Path -LiteralPath $Java)) { throw "Missing JDK 25" }
+$Java = Join-Path $JavaHome "bin\java.exe"
 
 $tmp = Join-Path $env:TEMP ("fugu-security-smoke-" + [guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Force -Path $tmp | Out-Null
@@ -256,19 +258,24 @@ try {
   if (Test-Path $errLog) { $logs += Read-Shared $errLog }
   Check "secret is not written to gateway logs" (-not $logs.Contains($secret)) "secret leaked"
 
+  $refusePort = $Port + 1
+  $globalPort = $Port + 2
   $refuseOut = Join-Path $tmp "refuse.out.log"
   $refuseErr = Join-Path $tmp "refuse.err.log"
   $refuse =
       Start-Process -FilePath $Java -ArgumentList @(
           "-jar", $Jar,
-          "--port", "18788",
+          "--port", "$refusePort",
           "--production",
           "--secret-file", $secretFile,
           "--allow-anonymous-token"
       ) -WorkingDirectory $tmp -PassThru -WindowStyle Hidden -RedirectStandardOutput $refuseOut -RedirectStandardError $refuseErr
   Start-Sleep -Seconds 2
   $refused = $refuse.HasExited
-  if (-not $refused) { Stop-Process -Id $refuse.Id -Force -ErrorAction SilentlyContinue }
+  if (-not $refused) {
+    Stop-Process -Id $refuse.Id -Force -ErrorAction SilentlyContinue
+    $null = $refuse.WaitForExit(2000)
+  }
   $refuseErrText = Read-Shared $refuseErr
   Check "production refuses anonymous token flag" ($refused -and $refuse.ExitCode -ne 0 -and $refuseErrText -match 'anonymous') "exited=$refused code=$($refuse.ExitCode)"
 
@@ -279,7 +286,7 @@ try {
   $globalGw =
       Start-Process -FilePath $Java -ArgumentList @(
           "-jar", $Jar,
-          "--port", "18789",
+          "--port", "$globalPort",
           "--production",
           "--secret-file", $secretFile,
           "--deployment-id", "smoke-deploy",
@@ -292,13 +299,13 @@ try {
     for ($i = 0; $i -lt 40; $i++) {
       Start-Sleep -Milliseconds 250
       try {
-        $h = Invoke-Http "GET" "http://127.0.0.1:18789/health"
+        $h = Invoke-Http "GET" "http://127.0.0.1:$globalPort/health"
         if ($h.Status -eq 200) { $globalReady = $true; break }
       } catch { }
     }
     Check "global quota gateway started" $globalReady "not ready"
     if ($globalReady) {
-      $globalBase = "http://127.0.0.1:18789"
+      $globalBase = "http://127.0.0.1:$globalPort"
       $subA = "88888888-8888-8888-8888-888888888888"
       $subB = "99999999-9999-9999-9999-999999999999"
       $mintA = Invoke-Http "POST" "$globalBase/v1/token" ([Text.Encoding]::UTF8.GetBytes('{"sub":"' + $subA + '"}')) "application/json" @{ "X-Fugu-Media-Secret" = $secret }
@@ -313,6 +320,7 @@ try {
   } finally {
     if ($globalGw -and -not $globalGw.HasExited) {
       Stop-Process -Id $globalGw.Id -Force -ErrorAction SilentlyContinue
+      $null = $globalGw.WaitForExit(2000)
     }
   }
 

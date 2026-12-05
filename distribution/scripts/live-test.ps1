@@ -6,18 +6,37 @@
 
 param(
   [Parameter(Mandatory = $true)][string]$Scenario,
-  [string]$Target = "C:\Users\12100f\Desktop\26.2",
+  [string]$Target = "auto",
   [switch]$Stage,
   [switch]$KeepServer,
-  [switch]$NoShots
+  [switch]$NoShots,
+  [string]$Owner = "",
+  [string]$ReservationId = "",
+  [int]$EstimateMinutes = 8,
+  [switch]$NoCoord,
+  [string]$CoordDir = ""
 )
 
 $ErrorActionPreference = "Stop"
 
-$Root = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
+$EnvScript = Join-Path $PSScriptRoot "fugu-env.ps1"
+if (Test-Path -LiteralPath $EnvScript) {
+  . $EnvScript
+  $Root = Get-FuguRepoRoot $PSScriptRoot
+  if (Get-Command Ensure-FuguWorktreeArtifacts -ErrorAction SilentlyContinue) {
+    Ensure-FuguWorktreeArtifacts $Root | Out-Null
+  }
+  $JavaHome = Get-FuguJavaHome $Root
+} else {
+  $Root = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
+  $JavaHome = "C:\fugu-work\tools\jdk-25"
+  if (-not (Test-Path -LiteralPath (Join-Path $JavaHome "bin\java.exe"))) {
+    $JavaHome = Join-Path $Root "tools\jdk-25"
+  }
+}
 $LiveRoot = Join-Path $Root "distribution\live-test"
-$JavaHome = "C:\fugu-work\tools\jdk-25"
 $JavaExe = Join-Path $JavaHome "bin\java.exe"
+$CoordScript = Join-Path $PSScriptRoot "fugu-coord.ps1"
 $ViaPins = @(
   @{ Name = "ViaVersion-5.12.1.jar"; Sha = "b8033807e7182c35003a45962352dd642c1e91880ca281da3a43cb6f481a95a2" },
   @{ Name = "ViaBackwards-5.12.1.jar"; Sha = "29d94d3a26c85c8a327574b2322db4078992ae457f0173325431a12aac384911" }
@@ -48,6 +67,10 @@ $script:EvidencePath = $null
 $script:NodeCode = $null
 $script:PluginsDir = $null
 $script:ConfigItems = @()
+$script:CoordLeaseId = ""
+$script:CoordSlot = ""
+$script:CoordServerPort = 0
+$script:CoordRconPort = 0
 
 function Json-String([string]$Value) {
   if ($null -eq $Value) { $Value = "" }
@@ -70,18 +93,150 @@ function Write-Utf8([string]$Path, [string]$Text) {
   [System.IO.File]::WriteAllBytes($Path, $enc.GetBytes($Text))
 }
 
+function Test-HasProdCopyMarker([string]$Text) {
+  if ([string]::IsNullOrEmpty($Text)) { return $false }
+  $needle = [byte[]](0xE3, 0x82, 0xB3, 0xE3, 0x83, 0x94, 0xE3, 0x83, 0xBC)
+  $bytes = [System.Text.Encoding]::UTF8.GetBytes($Text)
+  if ($bytes.Length -lt $needle.Length) { return $false }
+  for ($i = 0; $i -le ($bytes.Length - $needle.Length); $i++) {
+    $match = $true
+    for ($j = 0; $j -lt $needle.Length; $j++) {
+      if ($bytes[$i + $j] -ne $needle[$j]) { $match = $false; break }
+    }
+    if ($match) { return $true }
+  }
+  return $false
+}
+
+function ConvertTo-LiveFullPath([string]$PathText) {
+  if ([string]::IsNullOrWhiteSpace($PathText)) { return "" }
+  if (Get-Command ConvertTo-FuguFullPath -ErrorAction SilentlyContinue) {
+    return ConvertTo-FuguFullPath $PathText
+  }
+  $trimmed = $PathText.Trim()
+  if (-not [System.IO.Path]::IsPathRooted($trimmed)) {
+    $trimmed = Join-Path (Get-Location).ProviderPath $trimmed
+  }
+  return [System.IO.Path]::GetFullPath($trimmed)
+}
+
 function Assert-NotProduction([string]$PathText) {
-  $full = [System.IO.Path]::GetFullPath($PathText)
+  if (Get-Command Assert-FuguNotProduction -ErrorAction SilentlyContinue) {
+    Assert-FuguNotProduction $PathText
+    return
+  }
+  if (Get-Command Test-FuguIsProductionPath -ErrorAction SilentlyContinue) {
+    if (Test-FuguIsProductionPath $PathText) {
+      throw "REFUSAL: production path refused: $PathText"
+    }
+    return
+  }
+  $full = ConvertTo-LiveFullPath $PathText
   $pieces = @($PathText, $full) + @($full -split "[\\/]")
   foreach ($piece in $pieces) {
     if ([string]::IsNullOrEmpty($piece)) { continue }
-    if ($piece -like "*コピー*") {
+    if (Test-HasProdCopyMarker $piece) {
       throw "REFUSAL: production path refused: $PathText"
     }
     if ($piece.StartsWith("26.2 - ")) {
       throw "REFUSAL: production path refused: $PathText"
     }
   }
+}
+
+function Normalize-CoordPath([string]$PathText) {
+  if ([string]::IsNullOrWhiteSpace($PathText)) { return "" }
+  $full = ConvertTo-LiveFullPath $PathText
+  $resolved = $full
+  if ((Test-Path -LiteralPath $full) -and (Get-Command Resolve-FuguRealPath -ErrorAction SilentlyContinue)) {
+    $resolved = Resolve-FuguRealPath $full
+  }
+  return $resolved.TrimEnd('\', '/').ToLowerInvariant()
+}
+
+function Invoke-CoordJson([string[]]$CoordArgs) {
+  $prevEap = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try {
+    $raw = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $CoordScript @CoordArgs 2>&1
+    $code = $LASTEXITCODE
+  } finally {
+    $ErrorActionPreference = $prevEap
+  }
+  $lines = @($raw | ForEach-Object { if ($_ -is [System.Management.Automation.ErrorRecord]) { $_.ToString() } else { "$_" } })
+  $text = ($lines -join "`n").Trim()
+  $obj = $null
+  if ($text) {
+    try {
+      $obj = $text | ConvertFrom-Json
+    } catch {
+      $blockEnd = -1
+      for ($i = $lines.Length - 1; $i -ge 0; $i--) {
+        $cand = $lines[$i].Trim()
+        if (-not $cand) { continue }
+        if ($cand.StartsWith("{") -and $cand.EndsWith("}")) {
+          try { $obj = $cand | ConvertFrom-Json; break } catch { }
+        }
+        if ($blockEnd -lt 0 -and $cand.EndsWith("}")) {
+          $blockEnd = $i
+        }
+        if ($blockEnd -ge $i -and $cand.StartsWith("{")) {
+          $blockText = ($lines[$i..$blockEnd] -join "`n").Trim()
+          try { $obj = $blockText | ConvertFrom-Json; break } catch { $blockEnd = -1 }
+        }
+      }
+    }
+  }
+  return [pscustomobject]@{ ExitCode = $code; Text = $text; Data = $obj }
+}
+
+function Resolve-CoordSlotForPath([string]$TargetPath) {
+  $normTarget = Normalize-CoordPath $TargetPath
+  if (-not $normTarget) { return $null }
+  $unresolvedTarget = (ConvertTo-LiveFullPath $TargetPath).TrimEnd('\', '/').ToLowerInvariant()
+  if (Test-Path -LiteralPath $CoordScript) {
+    $statusArgs = @("status", "-Json")
+    if ($CoordDir) { $statusArgs += @("-CoordDir", $CoordDir) }
+    $res = Invoke-CoordJson $statusArgs
+    if ($res.ExitCode -eq 0 -and $null -ne $res.Data -and $null -ne $res.Data.slots) {
+      if ($res.Data.slots -is [System.Array]) {
+        foreach ($entry in $res.Data.slots) {
+          if (-not $entry -or -not $entry.targetPath) { continue }
+          $slotNorm = Normalize-CoordPath ([string]$entry.targetPath)
+          if ($slotNorm -eq $normTarget -or $slotNorm -eq $unresolvedTarget) {
+            if ($entry.slot) { return [string]$entry.slot }
+            if ($entry.id) { return [string]$entry.id }
+            if ($entry.name) { return [string]$entry.name }
+          }
+        }
+      } else {
+        foreach ($prop in $res.Data.slots.PSObject.Properties) {
+          if (-not $prop.Value -or -not $prop.Value.targetPath) { continue }
+          $slotNorm = Normalize-CoordPath ([string]$prop.Value.targetPath)
+          if ($slotNorm -eq $normTarget -or $slotNorm -eq $unresolvedTarget) {
+            return [string]$prop.Name
+          }
+        }
+      }
+    }
+  }
+  $slotsRoot = if (-not [string]::IsNullOrWhiteSpace($env:FUGU_VERIFY_SLOTS_ROOT)) {
+    $env:FUGU_VERIFY_SLOTS_ROOT.Trim()
+  } else {
+    Join-Path $env:LOCALAPPDATA "fugu-verify"
+  }
+  $canonical = @{
+    "slot-1" = "C:\Users\12100f\Desktop\26.2"
+    "slot-2" = (Join-Path $slotsRoot "slot-2")
+    "slot-3" = (Join-Path $slotsRoot "slot-3")
+  }
+  foreach ($slotKey in $canonical.Keys) {
+    $slotNorm = Normalize-CoordPath $canonical[$slotKey]
+    if ($slotNorm -eq $normTarget -or $slotNorm -eq $unresolvedTarget) {
+      return $slotKey
+    }
+  }
+  return $null
 }
 
 function Get-ServerProp([string]$Text, [string]$Key) {
@@ -91,6 +246,15 @@ function Get-ServerProp([string]$Text, [string]$Key) {
     }
   }
   throw "server.properties missing $Key"
+}
+
+function Get-OptionalServerProp([string]$Text, [string]$Key, [string]$DefaultValue) {
+  foreach ($line in ($Text -split "`r`n|`n|`r")) {
+    if ($line.StartsWith($Key + "=")) {
+      return $line.Substring($Key.Length + 1).Trim()
+    }
+  }
+  return $DefaultValue
 }
 
 function Set-ServerProps([string]$Text, [hashtable]$Updates) {
@@ -106,12 +270,22 @@ function Set-ServerProps([string]$Text, [hashtable]$Updates) {
       }
     }
   }
+  $extraLines = @()
   foreach ($key in @($Updates.Keys)) {
     if (-not $found.ContainsKey($key)) {
-      throw "server.properties missing $key"
+      if ($key -eq "rcon.port") {
+        $extraLines += ($key + "=" + $Updates[$key])
+      } else {
+        throw "server.properties missing $key"
+      }
     }
   }
-  return ([string]::Join($nl, $lines))
+  $result = [string]::Join($nl, $lines)
+  if ($extraLines.Count -gt 0) {
+    if ($result -and -not $result.EndsWith($nl)) { $result += $nl }
+    $result += ([string]::Join($nl, $extraLines) + $nl)
+  }
+  return $result
 }
 
 function Test-LockHeld([string]$Path) {
@@ -163,7 +337,7 @@ function Test-OurPaperAlive([int]$ProcessId, [string]$ExpectedCreated) {
   if (-not $cim) { return $false }
   $cmd = [string]$cim.CommandLine
   if ($cmd -notmatch "paper\.jar") { return $false }
-  if ($cmd -match "コピー") { return $false }
+  if ((Test-HasProdCopyMarker $cmd) -or ($cmd -match "26\.2 - ")) { return $false }
   if ($ExpectedCreated) {
     $created = ""
     if ($cim.CreationDate) { $created = $cim.CreationDate.ToUniversalTime().ToString("o") }
@@ -308,7 +482,7 @@ function Stop-MarkedPaper($Proc, [string]$Password, [int]$RconPort, [string]$Exp
     Write-Host "pid $($procObj.Id) is not paper.jar; not killing"
     return
   }
-  if ($cmd -match "コピー") {
+  if ((Test-HasProdCopyMarker $cmd) -or ($cmd -match "26\.2 - ")) {
     throw "REFUSAL: pid $($procObj.Id) looks like production; will not kill"
   }
   if ($ExpectedCreated -and $cim.CreationDate) {
@@ -417,12 +591,15 @@ function Restore-FromMarker([string]$MarkerFile) {
   Write-Host "RESTORE ok properties=$propsHash ops=$opsHash"
 }
 
-function Assert-ServerStopped([string]$LockPath, [int]$Port) {
+function Assert-ServerStopped([string]$LockPath, [int]$Port, [int]$RconPort) {
   if (Test-LockHeld $LockPath) {
     throw "REFUSAL: verify Paper is already running (session.lock held). Not stopping it."
   }
   if (Test-PortListen $Port) {
     throw "REFUSAL: verify Paper is already running (port $Port is listening). Not stopping it."
+  }
+  if ($RconPort -gt 0 -and $RconPort -ne $Port -and (Test-PortListen $RconPort)) {
+    throw "REFUSAL: rcon port $RconPort is already listening. Not stopping it."
   }
 }
 
@@ -580,7 +757,7 @@ function Backup-ScenarioConfigs {
   foreach ($swap in $swaps) {
     if (-not $swap) { continue }
     $rel = [string]$swap.target
-    if ($rel -match "\.\." -or $rel -match "コピー" -or [System.IO.Path]::IsPathRooted($rel)) {
+    if ($rel -match "\.\." -or (Test-HasProdCopyMarker $rel) -or ($rel -match "26\.2 - ") -or [System.IO.Path]::IsPathRooted($rel)) {
       throw "REFUSAL: bad config swap target $rel"
     }
     $target = Join-Path $script:TargetFull $rel
@@ -617,6 +794,41 @@ function Restore-ScenarioConfigs {
     if (-not $match) { $ok = $false }
   }
   return $ok
+}
+
+function Invoke-WithExclusiveLock {
+  param(
+    [string]$LockFile,
+    [scriptblock]$Action,
+    [int]$TimeoutSeconds = 300
+  )
+  $lockDir = Split-Path -Parent $LockFile
+  if ($lockDir) {
+    New-Item -ItemType Directory -Force -Path $lockDir | Out-Null
+  }
+  $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+  $stream = $null
+  while ($true) {
+    try {
+      $stream = [System.IO.File]::Open(
+        $LockFile,
+        [System.IO.FileMode]::OpenOrCreate,
+        [System.IO.FileAccess]::ReadWrite,
+        [System.IO.FileShare]::None
+      )
+      break
+    } catch [System.IO.IOException] {
+      if ((Get-Date) -ge $deadline) {
+        throw "timed out waiting for lock: $LockFile"
+      }
+      Start-Sleep -Milliseconds 300
+    }
+  }
+  try {
+    & $Action
+  } finally {
+    if ($stream) { $stream.Dispose() }
+  }
 }
 
 function Invoke-Cleanup {
@@ -685,13 +897,11 @@ function Invoke-Cleanup {
 }
 
 try {
-  Assert-NotProduction $Target
-  if (-not (Test-Path -LiteralPath $Target)) {
-    throw "REFUSAL: target does not exist: $Target"
+  if ([string]::IsNullOrWhiteSpace($Target)) { $Target = "auto" }
+  $isAutoTarget = ($Target.Trim().ToLowerInvariant() -eq "auto")
+  if (-not $isAutoTarget) {
+    Assert-NotProduction $Target
   }
-  $script:TargetFull = (Resolve-Path -LiteralPath $Target).Path
-  Assert-NotProduction $script:TargetFull
-
   if ($Scenario -notmatch "^[a-z0-9-]+$") {
     throw "REFUSAL: bad scenario name"
   }
@@ -702,6 +912,69 @@ try {
   if (-not (Test-Path -LiteralPath $JavaExe)) {
     throw "missing java: $JavaExe"
   }
+
+  $hasCoord = (Test-Path -LiteralPath $CoordScript)
+  if (-not $NoCoord -and $hasCoord) {
+    $requestedSlot = $null
+    if ($isAutoTarget) {
+      $requestedSlot = "any"
+    } else {
+      $requestedSlot = Resolve-CoordSlotForPath $Target
+    }
+    if ($requestedSlot) {
+      $coordOwner = $Owner
+      if ([string]::IsNullOrWhiteSpace($coordOwner)) {
+        $coordOwner = "live-test-" + $PID
+      }
+      $coordResources = if ($Scenario -in @("ai-price", "holdings", "item-flows")) { "verify-server,media-gw" } else { "verify-server" }
+      $effectiveEstimateMinutes = $EstimateMinutes + $(if ($Stage) { 5 } else { 0 })
+      $ttlMinutes = [Math]::Max(20, $effectiveEstimateMinutes + 10)
+      $acquireOwnerPid = if ($KeepServer) { 0 } else { $PID }
+      $acquireArgs = @(
+        "acquire",
+        "-Owner", $coordOwner,
+        "-Slot", $requestedSlot,
+        "-Resources", $coordResources,
+        "-DurationMinutes", [string]$effectiveEstimateMinutes,
+        "-TtlMinutes", [string]$ttlMinutes,
+        "-Purpose", ("live-test:" + $Scenario),
+        "-OwnerPid", [string]$acquireOwnerPid,
+        "-Wait",
+        "-Json"
+      )
+      if ($ReservationId) { $acquireArgs += @("-ReservationId", $ReservationId) }
+      if ($CoordDir) { $acquireArgs += @("-CoordDir", $CoordDir) }
+      $acq = Invoke-CoordJson $acquireArgs
+      if ($acq.ExitCode -ne 0 -or $null -eq $acq.Data -or -not $acq.Data.ok) {
+        $reason = $acq.Text
+        if ($acq.Data -and $acq.Data.reason) { $reason = [string]$acq.Data.reason }
+        throw "REFUSAL: coord acquire failed (exit=$($acq.ExitCode)): $reason"
+      }
+      $script:CoordLeaseId = [string]$acq.Data.leaseId
+      $script:CoordSlot = [string]$acq.Data.slot
+      if ($acq.Data.serverPort) { $script:CoordServerPort = [int]$acq.Data.serverPort }
+      if ($acq.Data.rconPort) { $script:CoordRconPort = [int]$acq.Data.rconPort }
+      if ($isAutoTarget) {
+        if (-not $acq.Data.targetPath) { throw "coord acquire returned empty targetPath" }
+        $Target = [string]$acq.Data.targetPath
+      }
+      Write-Host "COORD acquired slot=$($script:CoordSlot) leaseId=$($script:CoordLeaseId) target=$Target serverPort=$($script:CoordServerPort) rconPort=$($script:CoordRconPort)"
+    } else {
+      Write-Host "COORD skipped (unregistered custom target: $Target)"
+    }
+  } elseif ($isAutoTarget) {
+    if (-not $NoCoord -and -not $hasCoord) {
+      Write-Host "WARN: fugu-coord.ps1 not found; falling back to C:\Users\12100f\Desktop\26.2"
+    }
+    $Target = "C:\Users\12100f\Desktop\26.2"
+  }
+
+  Assert-NotProduction $Target
+  if (-not (Test-Path -LiteralPath $Target)) {
+    throw "REFUSAL: target does not exist: $Target"
+  }
+  $script:TargetFull = ConvertTo-LiveFullPath (Resolve-Path -LiteralPath $Target).ProviderPath
+  Assert-NotProduction $script:TargetFull
 
   $script:MarkerPath = Join-Path $script:TargetFull ".fugu-live-test-active"
   $script:PropsFile = Join-Path $script:TargetFull "server.properties"
@@ -716,50 +989,82 @@ try {
   $script:ServerPort = [int](Get-ServerProp $propsText "server-port")
   $levelName = Get-ServerProp $propsText "level-name"
   $script:LockPath = Join-Path $script:TargetFull (Join-Path $levelName "session.lock")
-  $listedRcon = Get-ServerProp $propsText "rcon.port"
-  if ($listedRcon) { $script:RconPort = [int]$listedRcon }
-
-  Assert-ServerStopped $script:LockPath $script:ServerPort
-  if (Test-PortListen 25575) {
-    throw "REFUSAL: port 25575 is already listening. Not stopping it."
+  $listedRcon = Get-OptionalServerProp $propsText "rcon.port" ""
+  if ($listedRcon) {
+    $script:RconPort = [int]$listedRcon
+  } elseif ($script:CoordRconPort -gt 0) {
+    $script:RconPort = $script:CoordRconPort
+  } else {
+    $script:RconPort = 25575
   }
+
+  Assert-ServerStopped $script:LockPath $script:ServerPort $script:RconPort
   Assert-NotExposed $script:ServerPort
 
   if ($Stage) {
-    Write-Host "STAGE stage-prod-26.2.ps1 -StageNext -StageS5 -StageS6F -StageS9 -StageS10"
-    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "stage-prod-26.2.ps1") -Target $script:TargetFull -StageNext -StageS5 -StageS6F -StageS9 -StageS10
+    Write-Host "STAGE stage-prod-26.2.ps1 -StageNext -StageS5 -StageS6F -StageS9 -StageS10 -SkipCoord"
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "stage-prod-26.2.ps1") -Target $script:TargetFull -StageNext -StageS5 -StageS6F -StageS9 -StageS10 -SkipCoord
     if ($LASTEXITCODE -ne 0) { throw "stage failed exit=$LASTEXITCODE" }
   }
 
   Assert-ViaPins
   $nodeVersion = (& node -v).Trim()
   if ($nodeVersion -notmatch "^v24\.") { throw "expected Node v24, got $nodeVersion" }
-  if (-not (Test-Path -LiteralPath (Join-Path $LiveRoot "node_modules"))) {
-    Write-Host "npm ci"
-    Push-Location $LiveRoot
-    try {
-      & npm ci --no-fund --no-audit
-      if ($LASTEXITCODE -ne 0) { throw "npm ci failed exit=$LASTEXITCODE" }
-    } finally {
-      Pop-Location
+  $nodeModulesDir = Join-Path $LiveRoot "node_modules"
+  $npmLockPath = Join-Path $LiveRoot ".npm-ci.lock"
+  $packageLockPath = Join-Path $LiveRoot "package-lock.json"
+  $npmReadyMarker = Join-Path $nodeModulesDir ".fugu-npm-ci-ok"
+  Invoke-WithExclusiveLock -LockFile $npmLockPath -Action {
+    $expectedLockHash = ""
+    if (Test-Path -LiteralPath $packageLockPath) {
+      $expectedLockHash = Get-Sha256 $packageLockPath
+    }
+    $markerExists = Test-Path -LiteralPath $npmReadyMarker
+    $markerOk = $false
+    if ((Test-Path -LiteralPath $nodeModulesDir) -and $markerExists) {
+      $markerHash = (Read-Utf8 $npmReadyMarker).Trim()
+      if ((-not $expectedLockHash) -or ($markerHash -eq $expectedLockHash)) {
+        $markerOk = $true
+      }
+    }
+    $mineflayerPkg = Join-Path $nodeModulesDir "mineflayer\package.json"
+    if ((-not $markerOk) -and (-not $markerExists) -and (Test-Path -LiteralPath $mineflayerPkg)) {
+      Write-Utf8 $npmReadyMarker $expectedLockHash
+      $markerOk = $true
+    }
+    if (-not $markerOk) {
+      Write-Host "npm ci"
+      Push-Location $LiveRoot
+      try {
+        & npm ci --no-fund --no-audit
+        if ($LASTEXITCODE -ne 0) { throw "npm ci failed exit=$LASTEXITCODE" }
+      } finally {
+        Pop-Location
+      }
+      if (Test-Path -LiteralPath $nodeModulesDir) {
+        Write-Utf8 $npmReadyMarker $expectedLockHash
+      }
     }
   }
 
   if (-not $NoShots) {
     $env:PLAYWRIGHT_BROWSERS_PATH = Join-Path $env:LOCALAPPDATA "ms-playwright"
-    Write-Host "CHECK playwright chromium"
-    Push-Location $LiveRoot
-    try {
-      & node --input-type=module -e "import { chromium } from 'playwright'; import fs from 'node:fs'; process.exit(fs.existsSync(chromium.executablePath()) ? 0 : 2)"
-      if ($LASTEXITCODE -eq 2) {
-        Write-Host "INSTALL playwright chromium"
-        & npx --no-install playwright install chromium
-        if ($LASTEXITCODE -ne 0) { throw "playwright install chromium failed exit=$LASTEXITCODE" }
-      } elseif ($LASTEXITCODE -ne 0) {
-        throw "playwright chromium check failed exit=$LASTEXITCODE"
+    $pwLockPath = Join-Path $env:LOCALAPPDATA "fugu-coord\playwright-install.lock"
+    Invoke-WithExclusiveLock -LockFile $pwLockPath -Action {
+      Write-Host "CHECK playwright chromium"
+      Push-Location $LiveRoot
+      try {
+        & node --input-type=module -e "import { chromium } from 'playwright'; import fs from 'node:fs'; process.exit(fs.existsSync(chromium.executablePath()) ? 0 : 2)"
+        if ($LASTEXITCODE -eq 2) {
+          Write-Host "INSTALL playwright chromium"
+          & npx --no-install playwright install chromium
+          if ($LASTEXITCODE -ne 0) { throw "playwright install chromium failed exit=$LASTEXITCODE" }
+        } elseif ($LASTEXITCODE -ne 0) {
+          throw "playwright chromium check failed exit=$LASTEXITCODE"
+        }
+      } finally {
+        Pop-Location
       }
-    } finally {
-      Pop-Location
     }
   }
 
@@ -771,17 +1076,18 @@ try {
     $rng.Dispose()
   }
   $script:RconPassword = -join ($buf | ForEach-Object { $_.ToString("x2") })
-  $script:RconPort = 25575
 
   $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
+  $slotTag = if ($script:CoordSlot) { $script:CoordSlot } else { "custom" }
+  $runId = "$stamp-$slotTag-p$PID"
   $evidenceDir = Join-Path $Root "distribution\spikes\evidence\live-test"
   New-Item -ItemType Directory -Force -Path $evidenceDir | Out-Null
-  $stem = Join-Path $evidenceDir "$stamp-$Scenario"
+  $stem = Join-Path $evidenceDir "$runId-$Scenario"
   $script:EvidencePath = "$stem.json"
   $paperOut = "$stem.paper.log"
   $paperErr = "$stem.paper.err.log"
   $nodeLog = "$stem.node.log"
-  $profiles = Join-Path $evidenceDir "profiles-$stamp"
+  $profiles = Join-Path $evidenceDir "profiles-$runId"
   New-Item -ItemType Directory -Force -Path $profiles | Out-Null
 
   $propsText = Read-Utf8 $script:PropsFile
@@ -809,7 +1115,7 @@ try {
     "enforce-secure-profile" = "false"
     "enable-rcon" = "true"
     "rcon.password" = $script:RconPassword
-    "rcon.port" = "25575"
+    "rcon.port" = [string]$script:RconPort
   }
   Write-Utf8 $script:PropsFile $updated
   $check = Read-Utf8 $script:PropsFile
@@ -836,6 +1142,20 @@ try {
   $script:PaperCreated = Get-ProcessCreated $script:PaperPid
   Write-LiveMarker
   Write-Host "START paper pid=$($script:PaperPid)"
+  if ($KeepServer -and $script:CoordLeaseId -and $script:PaperPid -gt 0 -and (Test-Path -LiteralPath $CoordScript)) {
+    try {
+      $hbArgs = @("heartbeat", "-LeaseId", $script:CoordLeaseId, "-OwnerPid", [string]$script:PaperPid, "-Json")
+      if ($CoordDir) { $hbArgs += @("-CoordDir", $CoordDir) }
+      $hb = Invoke-CoordJson $hbArgs
+      if ($hb.ExitCode -eq 0) {
+        Write-Host "COORD heartbeat leaseId=$($script:CoordLeaseId) ownerPid=$($script:PaperPid)"
+      } else {
+        Write-Host "WARN coord heartbeat exit=$($hb.ExitCode): $($hb.Text)"
+      }
+    } catch {
+      Write-Host "WARN coord heartbeat: $($_.Exception.Message)"
+    }
+  }
 
   Wait-PaperReady -Proc $script:PaperProc -Latest $latest -Stdout $paperOut -LenBefore $lenBefore -HeadBefore $headBefore -TimeoutSec 240
   $rconReady = $false
@@ -870,6 +1190,12 @@ try {
   $env:FUGU_EVIDENCE = $script:EvidencePath
   $env:FUGU_PROFILES = $profiles
   $env:FUGU_SERVER = $script:TargetFull
+  $prevBuildRoot = $env:FUGU_BUILD_ROOT
+  $env:FUGU_BUILD_ROOT = if (Get-Command Get-FuguBuildRoot -ErrorAction SilentlyContinue) {
+    Get-FuguBuildRoot $Root
+  } else {
+    Join-Path $env:LOCALAPPDATA "Temp\fugu-build"
+  }
   if ($KeepServer) { $env:FUGU_KEEP_SERVER = "1" } else { $env:FUGU_KEEP_SERVER = "0" }
   if ($NoShots) { $env:FUGU_NO_SHOTS = "1" } else { $env:FUGU_NO_SHOTS = "0" }
 
@@ -888,6 +1214,11 @@ try {
     Remove-Item Env:\FUGU_SERVER -ErrorAction SilentlyContinue
     Remove-Item Env:\FUGU_NO_SHOTS -ErrorAction SilentlyContinue
     Remove-Item Env:\PLAYWRIGHT_BROWSERS_PATH -ErrorAction SilentlyContinue
+    if ($null -eq $prevBuildRoot) {
+      Remove-Item Env:\FUGU_BUILD_ROOT -ErrorAction SilentlyContinue
+    } else {
+      $env:FUGU_BUILD_ROOT = $prevBuildRoot
+    }
   }
   Write-Host "NODE exit=$($script:NodeCode)"
   if ($script:NodeCode -ne 0) { $script:ExitCode = 1 }
@@ -904,12 +1235,34 @@ try {
   Write-Host "ERROR: $msg"
   if ($msg -like "REFUSAL:*") { $script:ExitCode = 2 } else { $script:ExitCode = 1 }
 } finally {
-  if ($script:SessionActive -and -not $KeepServer) {
+  $paperAliveForKeep = $false
+  if ($KeepServer -and $script:SessionActive -and $script:PaperPid -gt 0 -and (Test-OurPaperAlive $script:PaperPid $script:PaperCreated)) {
+    $paperAliveForKeep = $true
+  }
+  if ($script:SessionActive -and (-not $paperAliveForKeep)) {
     try {
       Invoke-Cleanup
     } catch {
       Write-Host "ERROR: $($_.Exception.Message)"
       $script:ExitCode = 1
+    }
+  }
+  if ($script:CoordLeaseId) {
+    if ($KeepServer -and $script:SessionActive -and $script:PaperPid -gt 0 -and (Test-OurPaperAlive $script:PaperPid $script:PaperCreated)) {
+      Write-Host "WARN: KeepServer set (paperPid=$($script:PaperPid)); coord lease $($script:CoordLeaseId) on slot $($script:CoordSlot) was NOT released. Release manually: fugu-coord.ps1 release -LeaseId $($script:CoordLeaseId)"
+    } elseif (Test-Path -LiteralPath $CoordScript) {
+      try {
+        $relArgs = @("release", "-LeaseId", $script:CoordLeaseId, "-Json")
+        if ($CoordDir) { $relArgs += @("-CoordDir", $CoordDir) }
+        $rel = Invoke-CoordJson $relArgs
+        if ($rel.ExitCode -eq 0) {
+          Write-Host "COORD released leaseId=$($script:CoordLeaseId)"
+        } else {
+          Write-Host "WARN coord release exit=$($rel.ExitCode): $($rel.Text)"
+        }
+      } catch {
+        Write-Host "WARN coord release: $($_.Exception.Message)"
+      }
     }
   }
   Remove-Item Env:\FUGU_RCON_PASSWORD -ErrorAction SilentlyContinue

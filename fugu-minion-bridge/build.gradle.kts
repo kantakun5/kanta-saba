@@ -1,14 +1,18 @@
+import java.io.File
+
 plugins {
     `java-library`
 }
 
 version = "0.1.0-MINION"
 
+val artifactsDir = rootProject.extra["fuguArtifactsDir"] as File
+
 dependencies {
     compileOnly(project(":fugu-contracts"))
     compileOnly(project(":fugu-core-api"))
     compileOnly(libs.paper.api)
-    compileOnly(files(rootProject.file("distribution/artifacts/AxMinions-1.0.20-all.jar")))
+    compileOnly(files(File(artifactsDir, "AxMinions-1.0.20-all.jar")))
 
     testImplementation(libs.paper.api)
     testImplementation(libs.junit.jupiter)
