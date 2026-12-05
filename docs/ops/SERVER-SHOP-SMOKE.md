@@ -1,3 +1,7 @@
+> [!WARNING]
+> **廃止済みモジュール（2026-12-05 B-142）**: `fugu-server-shop`（`FuguServerShop.jar`）は **B-142 で `fugu-villager-bridge`（`/shop` 9 人トレーダーハブ）へ完全統合・削除済み** です。以下は過去の歴史記録として残しています。  
+> 最新のショップ仕様・UI・確認手順は [B-142](../batches/B-142-SHOP-TO-VILLAGER-UNIFICATION.md) / [B-145](../batches/B-145-SHOP-UI-AI-HAGGLE-TRADER-V2.md) / [USER-REAL-CLIENT-TEST-CHECKLIST.md](USER-REAL-CLIENT-TEST-CHECKLIST.md) を参照してください。
+
 # サーバー GUI ショップ — ホストスモーク
 
 更新: 2026-08-13  

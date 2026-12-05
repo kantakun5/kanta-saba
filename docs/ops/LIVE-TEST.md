@@ -1,8 +1,8 @@
 # 検証ライブテスト
 
-更新: 2026-10-11  
-対象: **検証** `C:\Users\12100f\Desktop\26.2` だけ。本番 `C:\Users\12100f\Desktop\26.2 - コピー` はスクリプトが拒否する。  
-プラグイン本体は触らない。手順の正本は [T-LIVE-HARNESS](../batches/T-LIVE-HARNESS.md)。
+更新: 2026-12-05  
+対象: **検証 3 スロット**（`slot-2` `%LOCALAPPDATA%\fugu-verify\slot-2` / `slot-3` `%LOCALAPPDATA%\fugu-verify\slot-3` / `slot-1` `C:\Users\12100f\Desktop\26.2`）だけ。本番 `C:\Users\12100f\Desktop\26.2 - コピー` はスクリプトが拒否する。  
+プラグイン本体は触らない。並列予約キュー運用の詳細は [PARALLEL-SESSIONS.md](PARALLEL-SESSIONS.md) および [T-PARALLEL-COORD.md](../batches/T-PARALLEL-COORD.md)（初期ハーネス設計は [T-LIVE-HARNESS.md](../batches/T-LIVE-HARNESS.md)）を参照。
 
 ## 何をするか
 
@@ -19,14 +19,28 @@ powershell -NoProfile -ExecutionPolicy Bypass -File distribution\scripts\live-te
 | 引数 | 意味 |
 |------|------|
 | `-Scenario` | 必須。`distribution/live-test/scenarios/<名前>.mjs` |
-| `-Target` | 既定は検証。パスに `コピー` を含む、またはどこかのフォルダ名が `26.2 - ` で始まる指定は終了コード 2。そのパスのファイルは開かない |
-| `-Stage` | 起動前に `stage-prod-26.2.ps1 -Target <検証> -StageNext -StageS5 -StageS6F -StageS9 -StageS10` を呼ぶ。S5/S6F/S9/S10 の jar を消さない。通常の smoke では付けない |
-| `-KeepServer` | デバッグ用。Paper を止めず、`server.properties` も Via jar も戻さない。evidence に `keepServer: true`。マーカーが残るので、次の通常実行が先に戻す |
+| `-Target` | 既定値は `"auto"`（`fugu-coord.ps1` 予約キューで `slot-2` → `slot-3` → `slot-1` の空きスロットを自動割当・順番待ち。`user` ブロック中の `slot-1` は避ける）。パスに `コピー` を含む、またはどこかのフォルダ名が `26.2 - ` で始まる指定は終了コード 2。そのパスのファイルは開かない |
+| `-Stage` | 起動前に `stage-prod-26.2.ps1 -Target <割当先> -StageNext -StageS5 -StageS6F -StageS9 -StageS10 -SkipCoord` を呼ぶ。S5/S6F/S9/S10 の jar を消さない。通常の smoke では付けない |
+| `-KeepServer` | デバッグ用。Paper を止めず、`server.properties` も Via jar も戻さない。evidence に `keepServer: true`。マーカーが残るので、次の通常実行が先に戻す（確保したリースは自動解放せず手動解除が必要） |
 | `-NoShots` | ボット視点の撮影を全部スキップする。Chromium の確認もしない。evidence の `shots` は空 |
+| `-Owner` | `fugu-coord.ps1` の予約・リースオーナー ID。事前予約チェックイン時は `reserve` と同じ `-Owner` を必ず指定する |
+| `-ReservationId` | 事前予約（`fugu-coord.ps1 reserve`）した枠へチェックインする際の予約 ID |
+| `-EstimateMinutes` | 見積り所要時間（分、既定 `8`。`-Stage` 併用時は `+5` 分加算） |
+| `-NoCoord` | 予約キュー連携をバイパスする（ローカルデバッグ用） |
+| `-CoordDir` | `fugu-coord.ps1` の状態ディレクトリを上書き指定（既定 `%LOCALAPPDATA%\fugu-coord`） |
 
-Node は v24。`distribution/live-test/node_modules` が無ければ、その場で `npm ci` する。`node_modules/` は gitignore。
+### 3 スロット並列・ポート分離・資源直列化（T-PARALLEL-COORD）
 
-検証 Paper が既に動いている（`world/session.lock` を握っている、またはポート 1123 が LISTEN）ときは終了コード 2 で止まる。こちらからは止めない。
+- **3 スロット同時並列**: `verify-slots-init.ps1` により `slot-1` / `slot-2` / `slot-3` の 3 スロットは `server.properties` と 3 プラグインの HTTP/パック系 **9 ポート**が分離されているため、最大 3 本の 2-Bot テストを同時並列実行できる。
+  - `slot-1`（`Desktop\26.2`）: Paper `1123` / RCON `25575` / `FuguGacha=8165` / `FuguRpg(hunt.model-pack-port)=8166` / `FuguSoundboard=8167`
+  - `slot-2`（`%LOCALAPPDATA%\fugu-verify\slot-2`）: Paper `1124` / RCON `25576` / `FuguGacha=8265` / `FuguRpg=8266` / `FuguSoundboard=8267`
+  - `slot-3`（`%LOCALAPPDATA%\fugu-verify\slot-3`）: Paper `1125` / RCON `25577` / `FuguGacha=8365` / `FuguRpg=8366` / `FuguSoundboard=8367`
+- **同一秒証跡一意化**: 証拠出力ファイル名は `<timestamp>-<slotTag>-p<PID>-<Scenario>.json`（および対応 `.paper.log` / `.node.log` / `profiles-<runId>/`）となり、複数スロットが同一秒に起動・完了しても証跡ファイルが衝突しない。
+- **`media-gw` 自動直列化**: 固定ポート（`8787` / `8791` / `8792`）を共有する `ai-price` / `holdings` / `item-flows` シナリオは、`live-test.ps1` が自動で `-Resources verify-server,media-gw` を同時確保して直列化する。
+
+Node は v24。`distribution/live-test/node_modules` が無ければ、排他ロック付きでその場で `npm ci` する。`node_modules/` は gitignore。
+
+対象スロットの Paper が既に動いている（`world/session.lock` を握っている、または対象スロットの `server-port` / `rcon.port` が LISTEN）ときは終了コード 2 で止まる。こちらからは止めない。
 
 playit のログ、トンネル系プロセスのコマンド、Tailscale serve が検証ポートを向いていたら、offline-mode にせず止まる。2026-10-10 の確認では、playit の記録にある転送先は `127.0.0.1:25565` だけで、1123 は無かった。Tailscale serve も無かった。
 
@@ -63,7 +77,7 @@ export async function run(ctx) {
 
 ## ボット視点のスクショ
 
-`await ctx.shot(bot, "名前")` で、そのボットの一人称を PNG にする。保存先は evidence JSON と同じ幹名の `<run>-shots/NN-名前.png`（例: `20261010-181751-smoke-shots/01-参加後.png`）。下端に、そのボットが受け取った直近 8 行のチャットを重ねる。色コード（`§` と `§x` の16進）を HTML の色にする。
+`await ctx.shot(bot, "名前")` で、そのボットの一人称を PNG にする。保存先は evidence JSON と同じ幹名の `<run>-shots/NN-名前.png`（例: `20261205-120000-slot-2-p1234-smoke-shots/01-参加後.png`）。下端に、そのボットが受け取った直近 8 行のチャットを重ねる。色コード（`§` と `§x` の16進）を HTML の色にする。
 
 ビューアは prismarine-viewer の GitHub master `8a3ce60b40f1ff7a26422a8f8904fbedbe808688`（`package.json` の `github:PrismarineJS/prismarine-viewer#<sha>`）。`mineflayer(bot, { port, firstPerson: true })` を、listen の瞬間だけ 127.0.0.1 に縛って立てる。Playwright 1.64.0 の headless Chromium で開く。WebGL は SwiftShader（`--use-angle=swiftshader --enable-unsafe-swiftshader`）。Chromium は `%LOCALAPPDATA%\ms-playwright` に入れ、無ければ起動前に `npx playwright install chromium` する。
 
@@ -95,7 +109,7 @@ export const configSwaps = [
 4. 置いた Via jar を削除する
 5. SHA-256 が実行前と違う、または Via jar が残っていたら終了コード 1。マーカーは残し、次の実行が先に戻す
 
-一時設定は実行中だけ: `online-mode=false`、`server-ip=127.0.0.1`、`enforce-secure-profile=false`、`enable-rcon=true`、`rcon.password` は毎回ランダム、`rcon.port=25575`。
+一時設定は実行中だけ: `online-mode=false`、`server-ip=127.0.0.1`、`enforce-secure-profile=false`、`enable-rcon=true`、`rcon.password` は毎回ランダム、`rcon.port` は対象スロットのポート（`slot-1=25575` / `slot-2=25576` / `slot-3=25577`）。
 
 プロセスを強制終了して `finally` が走らなくても、次の `live-test.ps1` はマーカーを見て先に復元してからシナリオに入る。2026-10-10 にこれを確認した（下の証拠）。
 
@@ -139,3 +153,32 @@ LevelledMobs の `rules.yml` 構文エラー（INFO 行の `SEVERE` / `rules con
 `ops.json` SHA-256（実行前も実行後も）: `b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a`
 
 本番パスを `-Target` にしたときは終了コード 2。本番 `server.properties` の更新時刻は変わらなかった。ポート 1123 を握った状態、および `session.lock` を握った状態でも終了コード 2 で、こちらからは止めなかった。
+
+---
+
+## 実 Minecraft 26.2 クライアント自動テスト（real-client-test.ps1）
+
+Companion Mod（HUD・戦闘 60fps モーション・ルーンツリー UI・ショップ 3D UI 等）の動作と **実 OpenGL スクリーンショット証拠撮影** を無人実行するハーネスです。
+
+### 仕組みと隔離ルール
+
+- **本番 JAR 汚染ゼロ**: Bot 用テストコードは `fugu-companion-fabric/src/clientBot/` に完全隔離されており、`distribution/scripts/real-client-test.ps1` が `:fugu-companion-fabric:runClientBot` を直接起動して実行する（本番配布用 `FuguCompanion-*.jar` へは混入しない）。
+- **Via なし実 26.2 接続**: `live-test.ps1` と異なり ViaVersion / ViaBackwards は配置せず、実 Minecraft 26.2 クライアントから対象検証サーバーの動的 `server-port`（`1123` / `1124` / `1125`）へ接続する。
+- **`verify-server,gui-client` 同時確保**: 既定 `-Target "auto"` で `fugu-coord.ps1` から空き検証スロット（`slot-2` → `slot-3` → `slot-1`）とシングルトン資源 `gui-client` を **オール・オア・ナッシング** で確保し、実クライアント画面描画の同時衝突を防ぐ（未登録のカスタム `-Target` 明示時は `gui-client` のみを確保）。詳細は [PARALLEL-SESSIONS.md](PARALLEL-SESSIONS.md) を参照。
+- **証拠保存と安全復元**: 証跡は `distribution/spikes/evidence/real-client/<timestamp>-<slotTag>-p<PID>-<Scenario>/`（`summary.json`, `report.json`, 実 OpenGL PNG スクショ群, `paper.stdout.log`, `client.stdout.log`）に出力され、サーバーログの `fuguErrors=0` と `server.properties` / `ops.json` の SHA-256 復元一致をもって終了コード `0` を返す。
+
+### 使い方
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File distribution\scripts\real-client-test.ps1 -Scenario combat-p6
+```
+
+| 引数 | 意味 |
+|------|------|
+| `-Scenario` | シナリオ名（既定 `combat-p1`。主な現行シナリオ: `combat-p1`, `combat-p3`, `combat-p4`, `combat-p5`, `combat-p6`, `economy-shop`, `shop-ui-v2`） |
+| `-Target` | 既定 `"auto"`（`slot-2` → `slot-3` → `slot-1` 自動割当）。本番パス（`26.2 - コピー`）は実行前に `REFUSAL:` 終了コード 2 で拒否 |
+| `-BotUser` | 参加ボット名（`fugubot1`〜`fugubot3` のみ許可、既定 `fugubot1`） |
+| `-TimeoutSec` | クライアント最大待機秒（既定 `180`） |
+| `-Owner` / `-ReservationId` | 事前予約チェックイン用のオーナー名・予約 ID（`reserve` と `-Owner` 一致必須） |
+| `-EstimateMinutes` | 予約リース見積り時間（分、既定 `10`） |
+| `-NoCoord` / `-CoordDir` | 予約キュー連携バイパス / 状態ディレクトリ上書き |
