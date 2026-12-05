@@ -41,9 +41,9 @@ import org.slf4j.LoggerFactory;
 /** Automated real-client screenshot scenario for the B-145 2-pane 3D Companion shop UI. */
 public final class ShopUiV2BotScenario {
     private static final Logger LOG = LoggerFactory.getLogger("fugu-client-bot");
-    private static final long HARD_TIMEOUT_MS = 160_000L;
+    private static final long HARD_TIMEOUT_MS = 200_000L;
     private static final AABB ARENA_VILLAGER_BOX = new AABB(9985.0, 145.0, 9985.0, 10018.0, 160.0, 10018.0);
-    private static final int MAX_PURGE_ATTEMPTS = 40;
+    private static final int MAX_PURGE_ATTEMPTS = 60;
     private static final String POKKE_HAGGLE_TEXT =
             "いつも旅の道具を買ってる常連だよ！バックパックもまとめ買いしたいから少し負けてくれない？";
     private static final List<String> EXTREME_POTION_KEYWORDS =
@@ -64,11 +64,18 @@ public final class ShopUiV2BotScenario {
         LILA_BUY_SHOT,
         HUB_WAIT,
         HUB_SHOT,
+        GARUDO_BUY_WAIT,
+        GARUDO_BUY_SHOT,
         WORLD_PURGE_EXISTING,
         WORLD_SPAWN_HEROES,
         WORLD_FACE_PLAYERS,
         WORLD_WAIT_RENDER,
         WORLD_SHOT,
+        WORLD6_PURGE_HEROES,
+        WORLD6_SPAWN_NEW,
+        WORLD6_FACE_PLAYERS,
+        WORLD6_WAIT_RENDER,
+        WORLD6_SHOT,
         CLEANUP,
         FINISH,
         DONE
@@ -85,6 +92,15 @@ public final class ShopUiV2BotScenario {
                     new TraderSpawn("general", 9998.5, 10003.5),
                     new TraderSpawn("blackmarket", 10000.5, 10003.5),
                     new TraderSpawn("potion", 10002.5, 10003.5));
+
+    private static final List<TraderSpawn> PHASE2_TRADERS =
+            List.of(
+                    new TraderSpawn("weapons", 9997.0, 10002.6),
+                    new TraderSpawn("armor", 9998.4, 10003.3),
+                    new TraderSpawn("food", 9999.8, 10003.7),
+                    new TraderSpawn("ores", 10001.2, 10003.7),
+                    new TraderSpawn("magic", 10002.6, 10003.3),
+                    new TraderSpawn("blocks", 10004.0, 10002.6));
 
     private final String scenario;
     private final String outDirRaw;
@@ -192,11 +208,18 @@ public final class ShopUiV2BotScenario {
             case LILA_BUY_SHOT -> tickLilaBuyShot(client, now);
             case HUB_WAIT -> tickHubWait(client);
             case HUB_SHOT -> tickHubShot(client, now);
+            case GARUDO_BUY_WAIT -> tickGarudoBuyWait(client);
+            case GARUDO_BUY_SHOT -> tickGarudoBuyShot(client, now);
             case WORLD_PURGE_EXISTING -> tickWorldPurgeExisting(client);
             case WORLD_SPAWN_HEROES -> tickWorldSpawnHeroes(client);
             case WORLD_FACE_PLAYERS -> tickWorldFacePlayers(client);
             case WORLD_WAIT_RENDER -> tickWorldWaitRender(client);
             case WORLD_SHOT -> tickWorldShot(client, now);
+            case WORLD6_PURGE_HEROES -> tickWorld6PurgeHeroes(client);
+            case WORLD6_SPAWN_NEW -> tickWorld6SpawnNew(client);
+            case WORLD6_FACE_PLAYERS -> tickWorld6FacePlayers(client);
+            case WORLD6_WAIT_RENDER -> tickWorld6WaitRender(client);
+            case WORLD6_SHOT -> tickWorld6Shot(client, now);
             case CLEANUP -> tickCleanup(client);
             case FINISH -> tickFinish(client, now);
             case DONE -> {}
@@ -272,6 +295,12 @@ public final class ShopUiV2BotScenario {
         boolean hasDelivery = false;
         boolean hasHub = false;
         for (AbstractWidget widget : Screens.getWidgets(shopScreen)) {
+            String widgetLabel = widget.getMessage().getString();
+            if (widgetLabel.contains("3D回転")
+                    || widgetLabel.contains("3Dドラッグ")
+                    || widgetLabel.contains("最大-10%")) {
+                throw new IllegalStateException("Forbidden dock hint text present in widget: " + widgetLabel);
+            }
             if (widget instanceof Button button) {
                 String label = button.getMessage().getString();
                 if (label.contains("旧GUI")) {
@@ -617,6 +646,47 @@ public final class ShopUiV2BotScenario {
                 "traders=" + snap.traders().size(),
                 now);
 
+        shopScreen.openTraderForTest("weapons");
+        subTicks = 0;
+        tickWait = 2;
+        phase = Phase.GARUDO_BUY_WAIT;
+    }
+
+    private void tickGarudoBuyWait(Minecraft client) {
+        TraderShopScreen shopScreen = requireShopScreen(client);
+        ShopSnapshot snap = ShopClientState.get().snapshot();
+        if (!"weapons".equals(snap.traderId())
+                || !"BUY".equals(snap.view())
+                || snap.buyItems().isEmpty()) {
+            subTicks++;
+            if (subTicks == 20) {
+                shopScreen.openTraderForTest("weapons");
+            }
+            if (subTicks > 60) {
+                throw new IllegalStateException("Garudo weapons BUY view did not load");
+            }
+            return;
+        }
+        shopScreen.setPreviewYawForTest(22.0f);
+        shopScreen.finishTypewriterForTest();
+        shopScreen.hoverCardIndexForTest(0);
+        subTicks = 0;
+        tickWait = 3;
+        phase = Phase.GARUDO_BUY_SHOT;
+    }
+
+    private void tickGarudoBuyShot(Minecraft client, long now) {
+        TraderShopScreen shopScreen = requireShopScreen(client);
+        ShopSnapshot snap = ShopClientState.get().snapshot();
+        shopScreen.finishTypewriterForTest();
+        shopScreen.hoverCardIndexForTest(0);
+        clearVanillaToasts(client);
+        captureScreenshot(client, "07-shop-ui-garudo-weapons.png");
+        recordPass(
+                "shop_ui_garudo_weapons",
+                "trader=" + snap.traderId() + " items=" + snap.buyItems().size(),
+                now);
+
         closeCurrentScreen(client);
         clearClientChat(client);
         clearVanillaToasts(client);
@@ -718,6 +788,95 @@ public final class ShopUiV2BotScenario {
         purgeAttempts = 0;
         subTicks = 0;
         tickWait = 2;
+        phase = Phase.WORLD6_PURGE_HEROES;
+    }
+
+    private void tickWorld6PurgeHeroes(Minecraft client) {
+        if (!tickPurgeArenaVillagers(client, "world6_purge_heroes")) {
+            return;
+        }
+        List<Villager> remaining = findArenaVillagers(client);
+        if (!remaining.isEmpty()) {
+            throw new IllegalStateException(
+                    "Hero villagers still present before Phase 2 spawn: " + remaining.size());
+        }
+        subTicks = 0;
+        tickWait = 2;
+        phase = Phase.WORLD6_SPAWN_NEW;
+    }
+
+    private void tickWorld6SpawnNew(Minecraft client) {
+        for (TraderSpawn trader : PHASE2_TRADERS) {
+            sendCommand(
+                    client,
+                    String.format(
+                            Locale.ROOT,
+                            "fuguvillager spawn %s world %.2f 150 %.2f",
+                            trader.id(),
+                            trader.x(),
+                            trader.z()));
+        }
+        sendCommand(client, "tp " + user + " 10000.5 150 9997.4 0 4");
+        client.options.setCameraType(CameraType.FIRST_PERSON);
+        if (client.player != null) {
+            client.player.getInventory().setSelectedSlot(8);
+        }
+        subTicks = 0;
+        tickWait = 4;
+        phase = Phase.WORLD6_FACE_PLAYERS;
+    }
+
+    private void tickWorld6FacePlayers(Minecraft client) {
+        sendCommand(
+                client,
+                "execute in minecraft:overworld positioned 10000.5 151 9997.4 as @e[type=minecraft:villager,distance=..30] at @s run tp @s ~ ~ ~ facing 10000.5 151.3 9997.4");
+        subTicks = 0;
+        tickWait = 55;
+        phase = Phase.WORLD6_WAIT_RENDER;
+    }
+
+    private void tickWorld6WaitRender(Minecraft client) {
+        villagersVisible = findArenaVillagers(client).size();
+        if (villagersVisible > PHASE2_TRADERS.size()) {
+            throw new IllegalStateException(
+                    "Duplicate Phase 2 traders in arena world: expected="
+                            + PHASE2_TRADERS.size()
+                            + ", found="
+                            + villagersVisible);
+        }
+        if (villagersVisible < PHASE2_TRADERS.size()) {
+            subTicks++;
+            if (subTicks > 25) {
+                throw new IllegalStateException(
+                        "Expected "
+                                + PHASE2_TRADERS.size()
+                                + " Phase 2 traders in arena world, found="
+                                + villagersVisible);
+            }
+            return;
+        }
+        if (client.player != null) {
+            client.player.getInventory().setSelectedSlot(8);
+        }
+        clearClientChat(client);
+        clearVanillaToasts(client);
+        subTicks = 0;
+        tickWait = 3;
+        phase = Phase.WORLD6_SHOT;
+    }
+
+    private void tickWorld6Shot(Minecraft client, long now) {
+        if (client.player != null) {
+            client.player.getInventory().setSelectedSlot(8);
+        }
+        clearClientChat(client);
+        clearVanillaToasts(client);
+        captureScreenshot(client, "08-world-6-new-redesigned-traders.png");
+        recordPass("world_6_new_redesigned_traders", "villagers=" + villagersVisible, now);
+        purgeStep = 0;
+        purgeAttempts = 0;
+        subTicks = 0;
+        tickWait = 2;
         phase = Phase.CLEANUP;
     }
 
@@ -741,7 +900,7 @@ public final class ShopUiV2BotScenario {
     }
 
     private void tickFinish(Minecraft client, long now) throws IOException {
-        recordPass("cleanup", "3 hero villagers removed, haggle reset, and hotbar.0 restored", now);
+        recordPass("cleanup", "arena villagers removed, haggle reset, and hotbar.0 restored", now);
         finished = true;
         phase = Phase.DONE;
         writeReport("PASS", null, now);

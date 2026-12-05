@@ -104,7 +104,7 @@ class ShopCompanionBridgeTest {
         HaggleConfig cfg =
                 new HaggleConfig(
                         true, 4, 1000, 300, 9200, 8500, 2500L, 120, false,
-                        "http://localhost/v1", "kimi-k2.7-code", "missing.txt", 5, 6);
+                        "http://localhost/v1", "sarashina3-nano", "missing.txt", 5, 6);
         TraderHaggleStore store = new TraderHaggleStore(temp.resolve("haggle.yml"), Logger.getLogger("BridgeTest"));
         TraderAiClient ai = new TraderAiClient(cfg, temp, Logger.getLogger("BridgeTest"));
         TraderHaggleService svc = new TraderHaggleService(store, ai, cfg, Runnable::run, mutableClock);
@@ -175,7 +175,7 @@ class ShopCompanionBridgeTest {
         HaggleConfig cfg =
                 new HaggleConfig(
                         true, 4, 1000, 300, 9200, 8500, 2500L, 120, false,
-                        "http://localhost/v1", "kimi-k2.7-code", "missing.txt", 5, 6);
+                        "http://localhost/v1", "sarashina3-nano", "missing.txt", 5, 6);
         TraderHaggleStore store = new TraderHaggleStore(temp.resolve("haggle-rollover.yml"), Logger.getLogger("BridgeTest"));
         TraderAiClient ai = new TraderAiClient(cfg, temp, Logger.getLogger("BridgeTest"));
         java.util.Queue<Runnable> pendingMain = new java.util.ArrayDeque<>();

@@ -15,10 +15,12 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Semaphore;
+import java.util.function.Function;
 import java.util.logging.Logger;
 
 /**
@@ -34,7 +36,11 @@ public final class TraderAiClient implements AutoCloseable {
                 throws IOException, InterruptedException;
     }
 
-    public record Result(int status, String body) {}
+    public record Result(int status, String body, String retryAfter) {
+        public Result(int status, String body) {
+            this(status, body, "");
+        }
+    }
 
     private final TraderHaggleRules.HaggleConfig config;
     private final Path dataFolder;
@@ -42,9 +48,18 @@ public final class TraderAiClient implements AutoCloseable {
     private final Transport transport;
     private final HttpClient http;
     private final Semaphore concurrency;
+    private final Function<String, String> envLookup;
 
     public TraderAiClient(TraderHaggleRules.HaggleConfig config, Path dataFolder, Logger logger) {
-        this(config, dataFolder, logger, null, null);
+        this(config, dataFolder, logger, null, null, System::getenv);
+    }
+
+    TraderAiClient(
+            TraderHaggleRules.HaggleConfig config,
+            Path dataFolder,
+            Logger logger,
+            Function<String, String> envLookup) {
+        this(config, dataFolder, logger, null, null, envLookup);
     }
 
     TraderAiClient(
@@ -53,9 +68,20 @@ public final class TraderAiClient implements AutoCloseable {
             Logger logger,
             Transport customTransport,
             HttpClient customHttp) {
+        this(config, dataFolder, logger, customTransport, customHttp, System::getenv);
+    }
+
+    TraderAiClient(
+            TraderHaggleRules.HaggleConfig config,
+            Path dataFolder,
+            Logger logger,
+            Transport customTransport,
+            HttpClient customHttp,
+            Function<String, String> envLookup) {
         this.config = config == null ? TraderHaggleRules.HaggleConfig.defaults() : config;
         this.dataFolder = dataFolder;
         this.logger = logger;
+        this.envLookup = envLookup == null ? System::getenv : envLookup;
         this.concurrency = new Semaphore(Math.max(1, this.config.aiMaxConcurrent()));
         if (customTransport != null) {
             this.transport = customTransport;
@@ -82,7 +108,10 @@ public final class TraderAiClient implements AutoCloseable {
                         try (InputStream in = response.body()) {
                             responseBody = readCappedUtf8(in, 65_536);
                         }
-                        return new Result(response.statusCode(), responseBody);
+                        String retryAfter =
+                                parseRetryAfterDigits(
+                                        response.headers().firstValue("Retry-After").orElse(""));
+                        return new Result(response.statusCode(), responseBody, retryAfter);
                     };
         }
     }
@@ -111,7 +140,7 @@ public final class TraderAiClient implements AutoCloseable {
                     () -> {
                         long started = System.nanoTime();
                         try {
-                            Optional<String> key = readApiKey(resolveKeyPath());
+                            Optional<String> key = resolveApiKey();
                             if (key.isEmpty()) {
                                 return personality.fallbackNegotiate(
                                         cleanInput, mood, currentDiscountBps, turnsUsed, maxTurns, tier);
@@ -119,7 +148,13 @@ public final class TraderAiClient implements AutoCloseable {
                             String systemPrompt =
                                     buildSystemPrompt(personality, tier, mood, currentDiscountBps, turnsUsed, maxTurns);
                             String userPrompt = "<player_utterance>" + cleanInput + "</player_utterance>";
-                            String body = buildRequestJson(config.aiModel(), systemPrompt, userPrompt);
+                            String body =
+                                    buildRequestJson(
+                                            config.aiModel(),
+                                            systemPrompt,
+                                            userPrompt,
+                                            config.aiMaxCompletionTokens(),
+                                            config.aiReasoningEffort());
                             String url = completionsUrl(config.aiBaseUrl());
                             Result result =
                                     transport.post(
@@ -128,7 +163,16 @@ public final class TraderAiClient implements AutoCloseable {
                                             body,
                                             Duration.ofSeconds(Math.max(2, config.aiTimeoutSeconds())));
                             if (result.status() < 200 || result.status() >= 300) {
-                                logInfo("trader ai fallback status=" + result.status() + " latencyMs=" + elapsedMs(started));
+                                String retryAfter = parseRetryAfterDigits(result.retryAfter());
+                                if (result.status() == 429 && !retryAfter.isEmpty()) {
+                                    logInfo(
+                                            "trader ai fallback status=429 retryAfter="
+                                                    + retryAfter
+                                                    + " latencyMs="
+                                                    + elapsedMs(started));
+                                } else {
+                                    logInfo("trader ai fallback status=" + result.status() + " latencyMs=" + elapsedMs(started));
+                                }
                                 return personality.fallbackNegotiate(
                                         cleanInput, mood, currentDiscountBps, turnsUsed, maxTurns, tier);
                             }
@@ -170,15 +214,30 @@ public final class TraderAiClient implements AutoCloseable {
         if (path == null || !Files.isRegularFile(path)) {
             return Optional.empty();
         }
-        String text;
         try {
-            text = Files.readString(path, StandardCharsets.UTF_8);
+            return parseApiKeyText(Files.readString(path, StandardCharsets.UTF_8));
         } catch (IOException ex) {
             return Optional.empty();
         }
-        if (!text.isEmpty() && text.charAt(0) == '\uFEFF') {
-            text = text.substring(1);
+    }
+
+    Optional<String> resolveApiKey() {
+        Optional<String> fromFile = readApiKey(resolveKeyPath());
+        if (fromFile.isPresent()) {
+            return fromFile;
         }
+        String envName = config.aiKeyEnv();
+        if (envName == null || envName.isBlank()) {
+            return Optional.empty();
+        }
+        return parseApiKeyText(envLookup.apply(envName.strip()));
+    }
+
+    private static Optional<String> parseApiKeyText(String raw) {
+        if (raw == null || raw.isEmpty()) {
+            return Optional.empty();
+        }
+        String text = raw.charAt(0) == '\uFEFF' ? raw.substring(1) : raw;
         for (String line : text.split("\\R")) {
             String trimmed = line.strip();
             if (trimmed.isEmpty() || trimmed.startsWith("#")) {
@@ -202,11 +261,28 @@ public final class TraderAiClient implements AutoCloseable {
     }
 
     static String completionsUrl(String baseUrl) {
-        String root = baseUrl == null || baseUrl.isBlank() ? "https://api.moonshot.ai/v1" : baseUrl.strip();
+        String root = baseUrl == null || baseUrl.isBlank() ? "https://api.sarashina.ai/v1" : baseUrl.strip();
         while (root.endsWith("/")) {
             root = root.substring(0, root.length() - 1);
         }
         return root + "/chat/completions";
+    }
+
+    static String parseRetryAfterDigits(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        String trimmed = raw.strip();
+        if (trimmed.isEmpty() || trimmed.length() > 10) {
+            return "";
+        }
+        for (int i = 0; i < trimmed.length(); i++) {
+            char c = trimmed.charAt(i);
+            if (c < '0' || c > '9') {
+                return "";
+            }
+        }
+        return trimmed;
     }
 
     static String buildSystemPrompt(
@@ -229,11 +305,36 @@ public final class TraderAiClient implements AutoCloseable {
     }
 
     static String buildRequestJson(String model, String system, String user) {
-        return "{\"model\":\"" + escapeJson(model) + "\","
-                + "\"messages\":["
-                + "{\"role\":\"system\",\"content\":\"" + escapeJson(system) + "\"},"
-                + "{\"role\":\"user\",\"content\":\"" + escapeJson(user) + "\"}"
-                + "]}";
+        return buildRequestJson(model, system, user, 0, "");
+    }
+
+    static String buildRequestJson(
+            String model,
+            String system,
+            String user,
+            int maxCompletionTokens,
+            String reasoningEffort) {
+        String safeModel = model == null ? "" : model.strip();
+        StringBuilder sb = new StringBuilder(512);
+        sb.append("{\"model\":\"").append(escapeJson(safeModel)).append("\",");
+        if (maxCompletionTokens > 0) {
+            sb.append("\"max_completion_tokens\":")
+                    .append(Math.min(32_768, maxCompletionTokens))
+                    .append(',');
+        }
+        String normEffort = TraderHaggleRules.normalizeReasoningEffort(reasoningEffort);
+        if (!normEffort.isEmpty() && isThinkingModel(safeModel)) {
+            sb.append("\"reasoning_effort\":\"").append(normEffort).append("\",");
+        }
+        sb.append("\"messages\":[")
+                .append("{\"role\":\"system\",\"content\":\"").append(escapeJson(system)).append("\"},")
+                .append("{\"role\":\"user\",\"content\":\"").append(escapeJson(user)).append("\"}")
+                .append("]}");
+        return sb.toString();
+    }
+
+    static boolean isThinkingModel(String model) {
+        return model != null && model.toLowerCase(Locale.ROOT).contains("thinking");
     }
 
     static Optional<HaggleDecision> parseModelDecision(String rawContent) {

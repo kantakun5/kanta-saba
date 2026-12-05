@@ -42,9 +42,7 @@ class ShopLayoutMathTest {
                     l.quickChips(),
                     l.inputBox(),
                     l.sendButton()));
-            if (!l.dockHint().isEmpty()) {
-                leftChildren.add(l.dockHint());
-            }
+            assertTrue(l.dockHint().isEmpty(), "dockHint must be empty at " + w + "x" + h);
             for (int i = 0; i < leftChildren.size(); i++) {
                 Rect a = leftChildren.get(i);
                 assertFalse(a.isEmpty(), "empty left rect index " + i + " at " + w + "x" + h);

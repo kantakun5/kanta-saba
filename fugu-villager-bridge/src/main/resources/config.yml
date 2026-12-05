@@ -26,9 +26,12 @@ haggle:
   max-input-chars: 120
   ai:
     enabled: true
-    base-url: "https://api.moonshot.ai/v1"
-    model: "kimi-k2.7-code"
-    api-key-file: "../FuguDiscordHub/kimi-api-key.txt"
+    base-url: "https://api.sarashina.ai/v1"
+    model: "sarashina3-nano"
+    api-key-file: "sarashina-api-key.txt"
+    api-key-env: "SARASHINA_API_KEY"
+    reasoning-effort: ""
+    max-completion-tokens: 512
     timeout-seconds: 25
     max-concurrent: 6
 enabled: true
