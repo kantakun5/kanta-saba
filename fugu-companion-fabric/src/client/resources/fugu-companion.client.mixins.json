@@ -4,10 +4,16 @@
   "package": "dev.fugu.companion.fabric.client.mixin",
   "compatibilityLevel": "JAVA_25",
   "client": [
+    "AbstractContainerScreenAccessor",
+    "AvatarRendererMixin",
     "CameraFovMixin",
+    "CameraShoulderMixin",
     "ChatThumbMixin",
     "ChatMessagesAccessor",
-    "ChatScreenMixin"
+    "ChatScreenMixin",
+    "ItemInHandRendererMixin",
+    "MinecraftCombatInputMixin",
+    "PlayerModelMixin"
   ],
   "injectors": {
     "defaultRequire": 1

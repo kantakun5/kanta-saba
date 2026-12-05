@@ -23,6 +23,9 @@ public final class FuguRaidPlugin extends JavaPlugin {
                         config.worldName(), config.elevatorCooldownMillis());
         world = new RaidWorldService(this, config, elevator);
         getServer().getPluginManager().registerEvents(elevator, this);
+        getServer()
+                .getPluginManager()
+                .registerEvents(new RaidProtectionListener(config.worldName()), this);
 
         RaidCommand command = new RaidCommand(world);
         PluginCommand raid = getCommand("raid");

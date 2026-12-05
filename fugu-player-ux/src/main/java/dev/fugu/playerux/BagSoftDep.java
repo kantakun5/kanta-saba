@@ -15,6 +15,9 @@ final class BagSoftDep {
     private BagSoftDep() {}
 
     static boolean available() {
+        if (Bukkit.getServer() == null) {
+            return false;
+        }
         Plugin plugin = Bukkit.getPluginManager().getPlugin("FuguBags");
         return plugin != null && plugin.isEnabled();
     }

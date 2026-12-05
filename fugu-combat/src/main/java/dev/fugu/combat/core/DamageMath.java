@@ -54,4 +54,8 @@ public final class DamageMath {
         }
         return Math.min(cap, Math.max(0.0, damage));
     }
+
+    public static long comboWindowMs(long baseWindowMs, boolean hasComboPassive) {
+        return Math.max(0L, baseWindowMs) + (hasComboPassive ? 400L : 0L);
+    }
 }

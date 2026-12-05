@@ -9,7 +9,6 @@ depend:
   - FuguCore
 softdepend:
   - AxMinions
-  - FuguServerShop
 commands:
   minionsell:
     description: ミニオンの自動売却を切り替える

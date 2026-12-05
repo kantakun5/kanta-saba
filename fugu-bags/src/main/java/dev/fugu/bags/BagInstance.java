@@ -21,6 +21,7 @@ public final class BagInstance {
     private Lock lock = Lock.NONE;
     private String lockReason = "";
     private UUID openBy;
+    private Object openView;
     private final BagSlot[] slots;
 
     public BagInstance(UUID id, BagRarity rarity) {
@@ -66,6 +67,21 @@ public final class BagInstance {
         return openBy;
     }
 
+    public Object openView() {
+        return openView;
+    }
+
+    public boolean isOpen() {
+        return lock == Lock.OPEN;
+    }
+
+    public boolean isOwnedBy(UUID playerId, Object view) {
+        if (lock != Lock.OPEN || playerId == null || !playerId.equals(openBy)) {
+            return false;
+        }
+        return openView == null || openView.equals(view);
+    }
+
     public boolean isEmpty() {
         for (BagSlot slot : slots) {
             if (!slot.isEmpty()) {
@@ -107,37 +123,56 @@ public final class BagInstance {
     }
 
     public boolean tryLockOpen(UUID playerId) {
-        if (playerId == null) {
-            return false;
-        }
-        if (lock == Lock.ESCROW) {
+        return tryLockOpen(playerId, null);
+    }
+
+    public boolean tryLockOpen(UUID playerId, Object view) {
+        if (playerId == null || lock == Lock.ESCROW) {
             return false;
         }
         if (lock == Lock.OPEN) {
-            return playerId.equals(openBy);
+            // Reject opening a second window while an active GUI view still owns the lock.
+            if (openView != null || !playerId.equals(openBy)) {
+                return false;
+            }
+            if (view != null) {
+                openView = view;
+            }
+            return true;
         }
         lock = Lock.OPEN;
         lockReason = "open";
         openBy = playerId;
+        openView = view;
         return true;
     }
 
     public void unlockOpen(UUID playerId) {
+        unlockOpen(playerId, openView);
+    }
+
+    public boolean unlockOpen(UUID playerId, Object view) {
         if (lock != Lock.OPEN) {
-            return;
+            return false;
         }
         if (playerId != null && !playerId.equals(openBy)) {
-            return;
+            return false;
+        }
+        if (openView != null && !openView.equals(view)) {
+            return false;
         }
         lock = Lock.NONE;
         lockReason = "";
         openBy = null;
+        openView = null;
+        return true;
     }
 
     public void lockEscrow() {
         lock = Lock.ESCROW;
         lockReason = "escrow";
         openBy = null;
+        openView = null;
         revision++;
     }
 

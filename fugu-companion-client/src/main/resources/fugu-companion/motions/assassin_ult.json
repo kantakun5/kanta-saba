@@ -1,0 +1,230 @@
+{
+  "schemaVersion": 1,
+  "id": "assassin_ult",
+  "name": "無影・幻影斬",
+  "job": "assassin",
+  "fps": 60,
+  "totalFrames": 70,
+  "weapon": "DAGGER",
+  "keyFrames": [0, 14, 28, 40, 52, 62],
+  "bones": {
+    "head": [
+      { "frame": 0, "pos": [0,0,0], "rot": [0,0,0], "ease": "easeInOutCubic" },
+      { "frame": 14, "pos": [0,-0.22,-0.1], "rot": [20,-24,-8], "ease": "easeOutCubic" },
+      { "frame": 28, "pos": [0,0.06,0.36], "rot": [-8,18,6], "ease": "easeOutCubic" },
+      { "frame": 40, "pos": [0,0.1,0.44], "rot": [-10,-16,-6], "ease": "easeOutCubic" },
+      { "frame": 52, "pos": [0,0.04,0.56], "rot": [-6,14,4], "ease": "easeOutCubic" },
+      { "frame": 62, "pos": [0,-0.02,0.18], "rot": [4,4,0], "ease": "easeOutQuad" },
+      { "frame": 70, "pos": [0,0,0], "rot": [0,0,0], "ease": "linear" }
+    ],
+    "body": [
+      { "frame": 0, "pos": [0,0,0], "rot": [0,0,0], "ease": "easeInOutCubic" },
+      { "frame": 14, "pos": [0,-0.28,-0.16], "rot": [30,-44,-10], "ease": "easeInQuad" },
+      { "frame": 28, "pos": [0,0.08,0.42], "rot": [12,38,10], "ease": "easeOutCubic" },
+      { "frame": 36, "pos": [0,0.14,0.48], "rot": [-6,175,8], "ease": "linear" },
+      { "frame": 41, "pos": [0,0.08,0.54], "rot": [8,360,-8], "ease": "step" },
+      { "frame": 42, "pos": [0,0.08,0.54], "rot": [8,0,-8], "ease": "easeOutCubic" },
+      { "frame": 52, "pos": [0,0.02,0.68], "rot": [16,-40,-10], "ease": "easeOutCubic" },
+      { "frame": 62, "pos": [0,-0.04,0.22], "rot": [6,-10,-2], "ease": "easeOutQuad" },
+      { "frame": 70, "pos": [0,0,0], "rot": [0,0,0], "ease": "linear" }
+    ],
+    "rightArm": [
+      { "frame": 0, "pos": [0,0,0], "rot": [-14,0,8], "ease": "easeInOutCubic" },
+      { "frame": 14, "pos": [0.06,-0.08,-0.14], "rot": [58,-42,48], "ease": "easeOutCubic" },
+      { "frame": 28, "pos": [-0.06,0.08,0.22], "rot": [-118,48,-54], "ease": "easeOutCubic" },
+      { "frame": 40, "pos": [0.06,0.06,0.18], "rot": [46,-48,54], "ease": "easeOutCubic" },
+      { "frame": 52, "pos": [-0.08,0.08,0.26], "rot": [-126,56,-64], "ease": "easeOutCubic" },
+      { "frame": 62, "pos": [-0.02,0.02,0.08], "rot": [-54,14,-18], "ease": "easeOutQuad" },
+      { "frame": 70, "pos": [0,0,0], "rot": [-10,0,6], "ease": "linear" }
+    ],
+    "leftArm": [
+      { "frame": 0, "pos": [0,0,0], "rot": [-14,8,-10], "ease": "easeInOutCubic" },
+      { "frame": 14, "pos": [-0.04,-0.06,0.12], "rot": [-62,36,-30], "ease": "easeOutCubic" },
+      { "frame": 28, "pos": [0.06,0.02,-0.14], "rot": [48,-32,46], "ease": "easeOutCubic" },
+      { "frame": 40, "pos": [-0.06,0.08,0.2], "rot": [-116,46,-54], "ease": "easeOutCubic" },
+      { "frame": 52, "pos": [0.08,0.08,0.24], "rot": [-118,-54,62], "ease": "easeOutCubic" },
+      { "frame": 62, "pos": [0.02,0.02,0.06], "rot": [-44,-14,18], "ease": "easeOutQuad" },
+      { "frame": 70, "pos": [0,0,0], "rot": [-6,0,-8], "ease": "linear" }
+    ],
+    "rightLeg": [
+      { "frame": 0, "pos": [0,0,0], "rot": [0,0,0], "ease": "easeInOutCubic" },
+      { "frame": 14, "pos": [0,0.04,-0.18], "rot": [38,-16,6], "ease": "easeOutCubic" },
+      { "frame": 28, "pos": [0,0.12,0.36], "rot": [-38,12,-4], "ease": "easeOutCubic" },
+      { "frame": 40, "pos": [0,0.14,0.42], "rot": [-34,10,-4], "ease": "easeOutCubic" },
+      { "frame": 52, "pos": [0,0.02,0.56], "rot": [-46,14,-6], "ease": "easeOutCubic" },
+      { "frame": 62, "pos": [0,0,0.18], "rot": [-16,4,-2], "ease": "easeOutQuad" },
+      { "frame": 70, "pos": [0,0,0], "rot": [0,0,0], "ease": "linear" }
+    ],
+    "leftLeg": [
+      { "frame": 0, "pos": [0,0,0], "rot": [0,0,0], "ease": "easeInOutCubic" },
+      { "frame": 14, "pos": [0,0.02,0.12], "rot": [-34,16,-6], "ease": "easeOutCubic" },
+      { "frame": 28, "pos": [0,0.06,-0.14], "rot": [40,-14,6], "ease": "easeOutCubic" },
+      { "frame": 40, "pos": [0,0.08,-0.16], "rot": [36,-12,6], "ease": "easeOutCubic" },
+      { "frame": 52, "pos": [0,0,-0.2], "rot": [50,-16,6], "ease": "easeOutCubic" },
+      { "frame": 62, "pos": [0,0,-0.08], "rot": [16,-4,2], "ease": "easeOutQuad" },
+      { "frame": 70, "pos": [0,0,0], "rot": [0,0,0], "ease": "linear" }
+    ],
+    "weapon": [
+      { "frame": 0, "pos": [0,0,0], "rot": [10,0,0], "ease": "easeInOutCubic" },
+      { "frame": 14, "pos": [0,-0.02,-0.04], "rot": [46,-14,28], "ease": "easeOutCubic" },
+      { "frame": 28, "pos": [0,0.04,0.14], "rot": [82,-18,-38], "ease": "easeOutCubic" },
+      { "frame": 40, "pos": [0,0.04,0.16], "rot": [86,18,42], "ease": "easeOutCubic" },
+      { "frame": 52, "pos": [0,0.04,0.2], "rot": [92,-24,-48], "ease": "easeOutCubic" },
+      { "frame": 62, "pos": [0,0.01,0.06], "rot": [36,-6,-14], "ease": "easeOutQuad" },
+      { "frame": 70, "pos": [0,0,0], "rot": [8,0,0], "ease": "linear" }
+    ]
+  },
+  "trails": [
+    {
+      "id": "ult_coil_trail",
+      "startFrame": 12,
+      "endFrame": 32,
+      "width": 0.54,
+      "color": "#9333EA",
+      "glow": "#C084FC",
+      "pixelDensity": 11,
+      "anchor": "weapon",
+      "arcDeg": 155
+    },
+    {
+      "id": "ult_phantom_spin",
+      "startFrame": 27,
+      "endFrame": 48,
+      "width": 0.6,
+      "color": "#C084FC",
+      "glow": "#F3E8FF",
+      "pixelDensity": 13,
+      "anchor": "weapon",
+      "arcDeg": 180
+    },
+    {
+      "id": "ult_cross_finale",
+      "startFrame": 44,
+      "endFrame": 64,
+      "width": 0.64,
+      "color": "#E879F9",
+      "glow": "#C084FC",
+      "pixelDensity": 14,
+      "anchor": "weapon",
+      "arcDeg": 185
+    }
+  ],
+  "particles": [
+    {
+      "id": "ult_shadow_charge",
+      "startFrame": 2,
+      "endFrame": 26,
+      "kind": "pixel_charge",
+      "anchor": "weapon",
+      "offset": [0,0.15,0.45],
+      "count": 28,
+      "speed": 1.8,
+      "size": 0.18,
+      "color": "#C084FC",
+      "gravity": 0
+    },
+    {
+      "id": "ult_phantom_ring",
+      "startFrame": 27,
+      "endFrame": 48,
+      "kind": "pixel_ring",
+      "anchor": "body",
+      "offset": [0,0.85,0.4],
+      "count": 26,
+      "speed": 3,
+      "size": 0.17,
+      "color": "#9333EA",
+      "gravity": 0
+    },
+    {
+      "id": "ult_flurry_burst",
+      "startFrame": 36,
+      "endFrame": 58,
+      "kind": "pixel_burst",
+      "anchor": "weapon",
+      "offset": [0,0.22,1.35],
+      "count": 28,
+      "speed": 3.2,
+      "size": 0.18,
+      "color": "#E879F9",
+      "gravity": 0.1
+    },
+    {
+      "id": "ult_finale_cross",
+      "startFrame": 48,
+      "endFrame": 65,
+      "kind": "pixel_cross",
+      "anchor": "weapon",
+      "offset": [0,0.28,1.65],
+      "count": 30,
+      "speed": 3.5,
+      "size": 0.2,
+      "color": "#F3E8FF",
+      "gravity": 0.05
+    }
+  ],
+  "hitboxes": [
+    {
+      "id": "ult_wave_1",
+      "startFrame": 27,
+      "endFrame": 36,
+      "shape": "box",
+      "offset": [0,1,2],
+      "size": [2.6,1.8,3.6],
+      "hitstopFrames": 3
+    },
+    {
+      "id": "ult_wave_2_finale",
+      "startFrame": 47,
+      "endFrame": 57,
+      "shape": "box",
+      "offset": [0,1.1,2.3],
+      "size": [3.2,2.2,4.4],
+      "hitstopFrames": 5
+    }
+  ],
+  "camera": [
+    {
+      "id": "assassin_ult_zoom",
+      "startFrame": 0,
+      "endFrame": 25,
+      "offset": [-0.16,-0.06,0.14],
+      "yawDelta": -6,
+      "pitchDelta": 2,
+      "fovDelta": -5,
+      "shake": 0,
+      "ease": "easeInOutCubic"
+    },
+    {
+      "id": "assassin_ult_slash_cam",
+      "startFrame": 26,
+      "endFrame": 60,
+      "offset": [0.24,0.12,-0.45],
+      "yawDelta": 10,
+      "pitchDelta": -3,
+      "fovDelta": 7,
+      "shake": 0.34,
+      "ease": "easeOutCubic"
+    }
+  ],
+  "cutin": [
+    {
+      "id": "assassin_ult_cutin",
+      "startFrame": 2,
+      "endFrame": 26,
+      "title": "無影・幻影斬",
+      "subtitle": "ASSASSIN ULTIMATE",
+      "barRatio": 0.14,
+      "accentColor": "#C084FC",
+      "timeScale": 0.35,
+      "cameraMode": "hero_closeup"
+    }
+  ],
+  "sounds": [
+    {"id": "se_ult_charge", "frame": 2, "sound": "entity.enderman.teleport", "pitch": 1.2, "volume": 0.9},
+    {"id": "se_ult_cutin", "frame": 14, "sound": "entity.phantom.ambient", "pitch": 1.35, "volume": 0.85},
+    {"id": "se_ult_rush", "frame": 28, "sound": "entity.player.attack.sweep", "pitch": 1.45, "volume": 1},
+    {"id": "se_ult_spin", "frame": 40, "sound": "entity.player.attack.strong", "pitch": 1.55, "volume": 1},
+    {"id": "se_ult_finale", "frame": 51, "sound": "entity.player.attack.crit", "pitch": 1.15, "volume": 1}
+  ]
+}

@@ -78,7 +78,7 @@ final class ItemTradeLogCoreTest {
                                             return rs.getInt(1);
                                         }
                                     });
-            assertEquals(13, version);
+            assertEquals(14, version);
             int indexes =
                     core.engine()
                             .submitAndJoin(
@@ -263,6 +263,78 @@ final class ItemTradeLogCoreTest {
             assertEquals(
                     List.of(new ItemTradeVolume("minecraft:bread", 250L)),
                     log.volumeBetween(start, Instant.now().plusSeconds(5)));
+        }
+    }
+
+    @Test
+    void writesFixedWidthUtcMillisAndHandlesSubSecondBoundary() throws Exception {
+        try (FuguCore core = FuguCore.openInMemory()) {
+            ItemTradeLogService log = core.itemTradeLog();
+            log.record("minecraft:bread", ItemTradeLogService.SERVER_SHOP, ItemTradeLogService.SELL, 1, 50L);
+            String storedTs =
+                    core.engine()
+                            .submitAndJoin(
+                                    () -> {
+                                        try (Statement st = core.engine().connection().createStatement();
+                                                ResultSet rs =
+                                                        st.executeQuery(
+                                                                "SELECT created_at_utc FROM item_trade_log LIMIT 1")) {
+                                            assertTrue(rs.next());
+                                            return rs.getString(1);
+                                        }
+                                    });
+            assertTrue(
+                    storedTs.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"),
+                    () -> "unexpected timestamp format: " + storedTs);
+
+            insert(
+                    core,
+                    "minecraft:diamond",
+                    ItemTradeLogService.SERVER_SHOP,
+                    ItemTradeLogService.BUY,
+                    1,
+                    100L,
+                    "2026-12-05T00:00:00.500Z");
+            insert(
+                    core,
+                    "minecraft:emerald",
+                    ItemTradeLogService.SERVER_SHOP,
+                    ItemTradeLogService.BUY,
+                    1,
+                    200L,
+                    "2026-12-05T00:00:01.500Z");
+            assertEquals(
+                    List.of(new ItemTradeVolume("minecraft:diamond", 100L)),
+                    log.volumeBetween(
+                            Instant.parse("2026-12-05T00:00:00Z"),
+                            Instant.parse("2026-12-05T00:00:01Z")));
+        }
+    }
+
+    @Test
+    void doesNotInsertNonCatalogTargetIntoPriceOracleDirty() throws Exception {
+        try (FuguCore core = FuguCore.openInMemory()) {
+            ItemTradeLogService log = core.itemTradeLog();
+            log.record("custom:not_in_catalog", ItemTradeLogService.SERVER_SHOP, ItemTradeLogService.BUY, 1, 50L);
+            log.record("minecraft:bread", ItemTradeLogService.SERVER_SHOP, ItemTradeLogService.BUY, 1, 300L);
+            core.engine().submitAndJoin(() -> null);
+
+            List<String> dirtyIds =
+                    core.engine()
+                            .submitAndJoin(
+                                    () -> {
+                                        List<String> ids = new ArrayList<>();
+                                        try (Statement st = core.engine().connection().createStatement();
+                                                ResultSet rs =
+                                                        st.executeQuery(
+                                                                "SELECT target_id FROM price_oracle_dirty ORDER BY target_id")) {
+                                            while (rs.next()) {
+                                                ids.add(rs.getString(1));
+                                            }
+                                        }
+                                        return ids;
+                                    });
+            assertEquals(List.of("minecraft:bread"), dirtyIds);
         }
     }
 

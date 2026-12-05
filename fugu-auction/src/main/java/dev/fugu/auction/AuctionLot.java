@@ -40,6 +40,21 @@ public final class AuctionLot {
         public boolean hasNetHold() {
             return netHoldId != null && !netHoldId.isBlank();
         }
+
+        public Hold copy() {
+            Hold copy = new Hold();
+            copy.seq = seq;
+            copy.playerId = playerId;
+            copy.playerName = playerName;
+            copy.amountMinor = amountMinor;
+            copy.taxMinor = taxMinor;
+            copy.netMinor = netMinor;
+            copy.netHoldId = netHoldId;
+            copy.taxHoldId = taxHoldId;
+            copy.atMs = atMs;
+            copy.rehold = rehold;
+            return copy;
+        }
     }
 
     public UUID id;
@@ -62,8 +77,12 @@ public final class AuctionLot {
     public boolean itemDelivered;
     public String sinkOperationId = "";
     public String captureOperationId = "";
+    /** True once the winner's tax hold has been released prior to tax routing. */
+    public boolean taxReleased;
+    /** Number of deadline extensions applied during bidding. */
+    public int extensionCount;
     /** Treasury share of this lot's tax must be burned, not paid again. */
-    public boolean taxFallback;
+    public volatile boolean taxFallback;
     public long settledTreasuryMinor;
     public long settledBurnMinor;
     public boolean settledTreasuryFallback;
@@ -90,5 +109,40 @@ public final class AuctionLot {
     public long lastAccepted(UUID playerId) {
         Long at = lastAcceptedAtMs.get(playerId);
         return at == null ? 0L : at;
+    }
+
+    public AuctionLot copy() {
+        AuctionLot copy = new AuctionLot();
+        copy.id = id;
+        copy.sellerId = sellerId;
+        copy.sellerName = sellerName;
+        copy.itemBytes = itemBytes == null ? new byte[0] : itemBytes.clone();
+        copy.itemLabel = itemLabel;
+        copy.minMinor = minMinor;
+        copy.phase = phase;
+        copy.announceEndsAtMs = announceEndsAtMs;
+        copy.bidEndsAtMs = bidEndsAtMs;
+        copy.controlEpoch = controlEpoch;
+        copy.participants.addAll(participants);
+        copy.lastAcceptedAtMs.putAll(lastAcceptedAtMs);
+        copy.nextSeq = nextSeq;
+        copy.standing = standing == null ? null : standing.copy();
+        for (Hold hold : stale) {
+            if (hold != null) {
+                copy.stale.add(hold.copy());
+            }
+        }
+        copy.sinkDone = sinkDone;
+        copy.captureDone = captureDone;
+        copy.itemDelivered = itemDelivered;
+        copy.sinkOperationId = sinkOperationId;
+        copy.captureOperationId = captureOperationId;
+        copy.taxReleased = taxReleased;
+        copy.extensionCount = extensionCount;
+        copy.taxFallback = taxFallback;
+        copy.settledTreasuryMinor = settledTreasuryMinor;
+        copy.settledBurnMinor = settledBurnMinor;
+        copy.settledTreasuryFallback = settledTreasuryFallback;
+        return copy;
     }
 }

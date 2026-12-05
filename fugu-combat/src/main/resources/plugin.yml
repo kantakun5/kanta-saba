@@ -5,9 +5,13 @@ api-version: "1.21"
 authors: [Fugu]
 description: Job-linked MMO combat (Hunter P1 + B-121a/b/c).
 depend: [FuguCore]
-softdepend: [Jobs, FuguEnchantBridge, FuguMobBridge, FuguCommandHub]
+softdepend: [Jobs, FuguEnchantBridge, FuguMobBridge, FuguCommandHub, FuguRpg]
 
 commands:
+  combat:
+    description: 戦闘ハブを開く
+    usage: /combat [mode|migrate|dummy|autoequip|macro|xp|studio|status]
+    permission: fugu.combat.use
   class:
     description: 戦闘ジョブを選ぶ
     usage: /class
@@ -18,7 +22,7 @@ commands:
     permission: fugu.combat.use
   passives:
     description: 戦闘パッシブツリーを開く
-    usage: /passives
+    usage: /passives [reset|unlock <nodeId>|status]
     permission: fugu.combat.use
   elite:
     description: 精英アリーナを開く／管理する
@@ -30,7 +34,7 @@ commands:
     permission: fugu.combat.use
   skillforge:
     description: スキルの強化・進化・分解を開く
-    usage: /skillforge [upgrade|evolve|dismantle|status]
+    usage: /skillforge [upgrade|evolve|dismantle|bulk|reroll|promote|lock|craftult|status]
     permission: fugu.combat.use
 
 permissions:

@@ -90,7 +90,7 @@ class MarketBookTest {
         MarketBook.Order sell = accept(player, "USDJPY", MarketBook.Side.SELL, 100, rules, null);
         assertEquals(9_900L, sell.profitMinor);
         book.markSellEscrowPaid(sell.id);
-        book.markSellGrossPaid(sell.id);
+        book.markSellNetPaid(sell.id);
         assertEquals(0L, book.beginSweep(sell.id, rules));
 
         book.adminFx("USDJPY", "150", now + 2_000, rules);
@@ -159,7 +159,8 @@ class MarketBookTest {
     @Test
     void fictionalWalkUsesSignalsDailyBandAndFloor() {
         MarketRules rules = quiet();
-        book.tickFiction(now, day, 3, 500, rules);
+        // Mob baseline = 10, Jobs baseline = 500 -> +3 mobs (+6 bp), +500 jobs coins (+5 bp)
+        book.tickFiction(now, day, 13, 1_000, rules);
         assertEquals(10_006L, book.instrument("FUGU").index);
         assertEquals(9_994L, book.instrument("MOCHI").index);
         assertEquals(10_005L, book.instrument("NEON").index);
@@ -167,8 +168,18 @@ class MarketBookTest {
         assertEquals(10_000L, book.instrument("SAKURA").index);
         assertEquals(1L, book.instrument("SAKURA").generation);
 
-        book.tickFiction(now + 1, day, 100, 0, rules);
-        assertEquals(10_046L, book.instrument("FUGU").index);
+        // Capped at signalCapBps = 15
+        book.tickFiction(now + 1, day, 100, 500, rules);
+        assertEquals(10_021L, book.instrument("FUGU").index);
+        assertEquals(9_980L, book.instrument("MOCHI").index);
+
+        // Below-baseline kills & jobs push signal in opposite sign
+        MarketBook quietPeriod = new MarketBook();
+        quietPeriod.ensure(day);
+        quietPeriod.tickFiction(now, day, 3, 200, rules);
+        assertEquals(9_986L, quietPeriod.instrument("FUGU").index);
+        assertEquals(10_014L, quietPeriod.instrument("MOCHI").index);
+        assertEquals(9_997L, quietPeriod.instrument("NEON").index);
 
         book.move("YAMA", 900, now, day, rules);
         assertEquals(10_800L, book.instrument("YAMA").index);
@@ -186,7 +197,7 @@ class MarketBookTest {
     void salesSignalAddsToActivityAndStopsAtTheCap() {
         MarketRules rules = quiet();
         book.tickFiction(
-                now, day, 3, 500, Map.of("FUGU", 250L, "MOCHI", 1_000L, "SAKURA", 9_999L), rules);
+                now, day, 13, 1_000, Map.of("FUGU", 250L, "MOCHI", 1_000L, "SAKURA", 9_999L), rules);
         assertEquals(10_008L, book.instrument("FUGU").index);
         assertEquals(10_004L, book.instrument("MOCHI").index);
         assertEquals(10_006L, book.instrument("YAMA").index);
@@ -198,17 +209,17 @@ class MarketBookTest {
 
         MarketBook capped = new MarketBook();
         capped.ensure(day);
-        capped.tickFiction(now, day, 100, 0, Map.of("FUGU", 10_000L), rules);
-        assertEquals(10_040L, capped.instrument("FUGU").index);
+        capped.tickFiction(now, day, 100, 500, Map.of("FUGU", 10_000L), rules);
+        assertEquals(10_015L, capped.instrument("FUGU").index);
 
         MarketBook off = new MarketBook();
         off.ensure(day);
-        off.tickFiction(now, day, 3, 0, Map.of("FUGU", 10_000L), withSales(false, 100L));
+        off.tickFiction(now, day, 13, 500, Map.of("FUGU", 10_000L), withSales(false, 100L));
         assertEquals(10_006L, off.instrument("FUGU").index);
 
         MarketBook bare = new MarketBook();
         bare.ensure(day);
-        bare.tickFiction(now, day, 3, 0, null, rules);
+        bare.tickFiction(now, day, 13, 500, null, rules);
         assertEquals(10_006L, bare.instrument("FUGU").index);
     }
 
@@ -349,9 +360,133 @@ class MarketBookTest {
         return attempt.order();
     }
 
+    @Test
+    void twentyMobAtmIsBoundedByNoiseAndMeanReversion() {
+        MarketRules defaults = MarketRules.defaults();
+        assertTrue(defaults.signalCapBps() < defaults.noiseBps());
+        MarketCatalog.Def fuguDef = MarketCatalog.find("FUGU");
+        assertEquals(15, MarketBook.signalBps(fuguDef, 20L, 0L, 0L, defaults));
+
+        int drops = 0;
+        for (int i = 0; i < 60; i++) {
+            long before = book.instrument("FUGU").index;
+            book.tickFiction(now + i * 60_000L, day, 20L, 0L, defaults);
+            if (book.instrument("FUGU").index < before) {
+                drops++;
+            }
+        }
+        assertTrue(drops > 0, "noise (40bp) must outweigh capped mob signal (15bp) on downward draws");
+
+        MarketBook elevated = new MarketBook();
+        elevated.ensure(day);
+        MarketBook.Inst fugu = elevated.instrument("FUGU");
+        fugu.index = 10_950L;
+        int pullAt950 = MarketBook.meanReversionBps(fugu, fuguDef, defaults);
+        assertEquals(-15, pullAt950);
+        assertEquals(0, MarketBook.signalBps(fuguDef, 1_000L, 0L, 0L, defaults) + pullAt950);
+
+        fugu.index = 11_500L;
+        int pullMax = MarketBook.meanReversionBps(fugu, fuguDef, defaults);
+        assertEquals(-25, pullMax);
+        assertTrue(MarketBook.signalBps(fuguDef, 1_000L, 0L, 0L, defaults) + pullMax < 0);
+    }
+
+    @Test
+    void fxHaltCanResumeManuallyAndAutoExpiresAfterCooldown() {
+        MarketRules rules = quiet();
+        long cooldownMs = rules.fxHaltCooldownMinutes() * 60_000L;
+        book.noteOfficial("USDJPY", new FxPrint("100", MarketMath.scaleFxRate("100"), now, day), rules, now);
+        book.noteOfficial("USDJPY", new FxPrint("120", MarketMath.scaleFxRate("120"), now + 1, day), rules, now + 100);
+        assertTrue(book.instrument("USDJPY").halted);
+        assertEquals(now + 100, book.instrument("USDJPY").fxHaltedAtMs);
+        assertFalse(book.clearExpiredFxHalts(now + cooldownMs + 99, rules));
+        assertTrue(book.clearExpiredFxHalts(now + cooldownMs + 100, rules));
+        assertFalse(book.instrument("USDJPY").halted);
+        assertEquals(0L, book.instrument("USDJPY").fxHaltedAtMs);
+        assertEquals(12_000L, book.instrument("USDJPY").index);
+
+        // Admin manual /market fx-resume clears immediately
+        book.noteOfficial("EURJPY", new FxPrint("100", MarketMath.scaleFxRate("100"), now, day), rules, now);
+        book.noteOfficial("EURJPY", new FxPrint("125", MarketMath.scaleFxRate("125"), now + 1, day), rules, now + 50);
+        assertTrue(book.instrument("EURJPY").halted);
+        assertTrue(book.clearFxHalt("EURJPY", now + 120, rules));
+        assertFalse(book.instrument("EURJPY").halted);
+        assertEquals(12_500L, book.instrument("EURJPY").index);
+    }
+
+    @Test
+    void repeatedOutlierFxPollsDoNotResetCooldownTimer() {
+        MarketRules rules = quiet();
+        long cooldownMs = rules.fxHaltCooldownMinutes() * 60_000L;
+        book.noteOfficial("USDJPY", new FxPrint("100", MarketMath.scaleFxRate("100"), now, day), rules, now);
+        assertTrue(book.noteOfficial("USDJPY", new FxPrint("120", MarketMath.scaleFxRate("120"), now + 1, day), rules, now + 100));
+        long haltedAt = book.instrument("USDJPY").fxHaltedAtMs;
+        assertEquals(now + 100, haltedAt);
+
+        // Hourly poll at +60m with another wide print must keep the original halt timestamp
+        long midPoll = haltedAt + cooldownMs / 2L;
+        assertFalse(book.noteOfficial("USDJPY", new FxPrint("122", MarketMath.scaleFxRate("122"), midPoll, day), rules, midPoll));
+        assertTrue(book.instrument("USDJPY").halted);
+        assertEquals(haltedAt, book.instrument("USDJPY").fxHaltedAtMs);
+
+        // Auto-expires once initial 120m cooldown elapses (not shifted to midPoll + 120m)
+        assertFalse(book.clearExpiredFxHalts(haltedAt + cooldownMs - 1L, rules));
+        assertTrue(book.clearExpiredFxHalts(haltedAt + cooldownMs, rules));
+        assertFalse(book.instrument("USDJPY").halted);
+        assertEquals(0L, book.instrument("USDJPY").fxHaltedAtMs);
+        assertEquals(12_200L, book.instrument("USDJPY").index);
+    }
+
+    @Test
+    void reversingBuyCanRecoverToDebitedWhenHoldCommitted() {
+        MarketRules rules = quiet();
+        MarketBook.Order buy = accept(player, "FUGU", MarketBook.Side.BUY, 100, rules, null);
+        assertTrue(book.markBuyHeld(buy.id, "hold-op-1"));
+        assertTrue(book.markReversing(buy.id));
+        assertTrue(book.markDebited(buy.id));
+        assertEquals(MarketBook.Status.BUY_DEBITED, buy.status);
+        assertTrue(book.applyBuy(buy.id));
+        assertEquals(10_000L, book.positionCost(player, "FUGU"));
+    }
+
+    @Test
+    void unchangedFxPollDoesNotRetriggerBlackout() {
+        MarketRules rules = rules(60, 0, 0);
+        FxPrint print = new FxPrint("150", MarketMath.scaleFxRate("150"), now, day);
+        assertTrue(book.noteOfficial("USDJPY", print, rules, now));
+        assertEquals(MarketBook.Refuse.BLACKOUT, book.tradable(book.instrument("USDJPY"), now + 10_000, rules));
+        long genAfterFirst = book.instrument("USDJPY").generation;
+
+        assertEquals(MarketBook.Refuse.OK, book.tradable(book.instrument("USDJPY"), now + 61_000, rules));
+        assertFalse(book.noteOfficial("USDJPY", print, rules, now + 120_000));
+        assertEquals(genAfterFirst, book.instrument("USDJPY").generation);
+        assertEquals(MarketBook.Refuse.OK, book.tradable(book.instrument("USDJPY"), now + 120_001, rules));
+
+        FxPrint changed = new FxPrint("151", MarketMath.scaleFxRate("151"), now + 180_000, day);
+        assertTrue(book.noteOfficial("USDJPY", changed, rules, now + 180_000));
+        assertEquals(MarketBook.Refuse.BLACKOUT, book.tradable(book.instrument("USDJPY"), now + 185_000, rules));
+    }
+
+    @Test
+    void pruneStaleDataDropsOldProfitsAndExpiredCooldowns() {
+        book.profitMinor.put(MarketBook.key(player, "2026-09-11"), 100L);
+        book.profitMinor.put(MarketBook.key(player, "2026-09-12"), 200L);
+        book.profitMinor.put(MarketBook.key(player, day), 300L);
+        book.cooldownUntilMs.put(MarketBook.key(player, "FUGU"), now);
+        book.cooldownUntilMs.put(MarketBook.key(player, "SAKURA"), now + 10_000L);
+
+        book.pruneStaleData(now, day);
+
+        assertNull(book.profitMinor.get(MarketBook.key(player, "2026-09-11")));
+        assertEquals(200L, book.profitMinor.get(MarketBook.key(player, "2026-09-12")));
+        assertEquals(300L, book.profitMinor.get(MarketBook.key(player, day)));
+        assertNull(book.cooldownUntilMs.get(MarketBook.key(player, "FUGU")));
+        assertEquals(now + 10_000L, book.cooldownUntilMs.get(MarketBook.key(player, "SAKURA")));
+    }
+
     private void finishSell(MarketBook.Order sell, MarketRules rules) {
         assertTrue(book.markSellEscrowPaid(sell.id));
-        assertTrue(book.markSellGrossPaid(sell.id));
+        assertTrue(book.markSellNetPaid(sell.id));
         assertEquals(0L, book.beginSweep(sell.id, rules));
         assertNull(book.inFlight());
     }

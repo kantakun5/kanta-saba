@@ -1,23 +1,28 @@
 package dev.fugu.trade;
 
 import io.papermc.paper.event.player.AsyncChatEvent;
+import java.util.UUID;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.inventory.ItemStack;
 
 final class TradeListeners implements Listener {
     private final TradeService service;
     private final TradeGui gui;
     private final TradePickerGui picker;
+    private volatile String recentChatKey = "";
 
     TradeListeners(TradeService service, TradeGui gui, TradePickerGui picker) {
         this.service = service;
@@ -32,6 +37,10 @@ final class TradeListeners implements Listener {
         }
         if (event.getView().getTopInventory().getHolder() instanceof TradePickerGui.Holder) {
             event.setCancelled(true);
+            if (player.isDead()) {
+                player.closeInventory();
+                return;
+            }
             if (event.getClickedInventory() == null
                     || event.getClickedInventory() != event.getView().getTopInventory()) {
                 return;
@@ -63,6 +72,11 @@ final class TradeListeners implements Listener {
             return;
         }
         if (!(event.getView().getTopInventory().getHolder() instanceof TradeGui.Holder holder)) {
+            return;
+        }
+        if (player.isDead()) {
+            event.setCancelled(true);
+            player.closeInventory();
             return;
         }
         TradeSession session = service.sessionById(holder.sessionId);
@@ -117,8 +131,7 @@ final class TradeListeners implements Listener {
             case TradeGui.ACT_MINUS -> service.addCoins(player, -plusMinor(1));
             case TradeGui.ACT_CLEAR -> service.clearCoins(player);
             case TradeGui.ACT_CHAT -> service.beginChatAmount(player);
-            default -> {
-            }
+            default -> {}
         }
     }
 
@@ -144,6 +157,16 @@ final class TradeListeners implements Listener {
         }
     }
 
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onDeath(PlayerDeathEvent event) {
+        service.onDeath(event);
+    }
+
+    @EventHandler
+    public void onRespawn(PlayerRespawnEvent event) {
+        pluginRun(() -> service.deliverPending(event.getPlayer()));
+    }
+
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         service.onQuit(event.getPlayer());
@@ -156,16 +179,41 @@ final class TradeListeners implements Listener {
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onChat(AsyncChatEvent event) {
-        Player player = event.getPlayer();
-        if (!service.waitingForAmount(player.getUniqueId())) {
-            return;
-        }
-        event.setCancelled(true);
         String text = PlainTextComponentSerializer.plainText().serialize(event.message());
-        pluginRun(() -> service.handleChat(player, text));
+        if (handleAmountChat(event.getPlayer(), text)) {
+            event.setCancelled(true);
+        }
     }
 
-    private void handleOwnSlot(Player player, TradeSession session, int index, InventoryClickEvent event) {
+    @SuppressWarnings("deprecation")
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onLegacyChat(AsyncPlayerChatEvent event) {
+        if (handleAmountChat(event.getPlayer(), event.getMessage())) {
+            event.setCancelled(true);
+        }
+    }
+
+    private boolean handleAmountChat(Player player, String text) {
+        if (!service.waitingForAmount(player.getUniqueId())) {
+            return false;
+        }
+        if (markOnce(player.getUniqueId(), text)) {
+            pluginRun(() -> service.handleChat(player, text));
+        }
+        return true;
+    }
+
+    private boolean markOnce(UUID playerId, String text) {
+        String key = playerId + "|" + text + "|" + (System.currentTimeMillis() / 200L);
+        if (key.equals(recentChatKey)) {
+            return false;
+        }
+        recentChatKey = key;
+        return true;
+    }
+
+    private void handleOwnSlot(
+            Player player, TradeSession session, int index, InventoryClickEvent event) {
         ItemStack cursor = event.getCursor();
         if (TradeSession.isEmpty(cursor)) {
             ItemStack took = session.takeSlot(player.getUniqueId(), index);
@@ -186,7 +234,8 @@ final class TradeListeners implements Listener {
         service.onOfferMutated(session);
     }
 
-    private void depositFromPlayer(Player player, TradeSession session, ItemStack current, int playerSlot) {
+    private void depositFromPlayer(
+            Player player, TradeSession session, ItemStack current, int playerSlot) {
         if (!session.offering()) {
             return;
         }

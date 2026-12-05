@@ -79,7 +79,7 @@ public final class FuguMinionBridgePlugin extends JavaPlugin {
 
     String status(UUID playerId) {
         boolean on = book.enabled(playerId);
-        MinionPriceMath.ShopRates rates = ShopRatesReader.rates();
+        MinionPriceMath.ShopRates rates = ShopRatesReader.rates(this);
         if (rates == null) {
             return MinionTexts.statusBare(on);
         }

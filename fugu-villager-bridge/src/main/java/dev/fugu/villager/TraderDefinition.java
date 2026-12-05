@@ -12,9 +12,37 @@ public record TraderDefinition(
         String model,
         double priceMultiplier,
         boolean buybackAll,
+        boolean includeFuguPotions,
         List<TraderItem> items,
         List<TraderBuyback> buyback,
         List<TraderDelivery> deliveries) {
+
+    public TraderDefinition(
+            String id,
+            String name,
+            String genre,
+            String profession,
+            String type,
+            String model,
+            double priceMultiplier,
+            boolean buybackAll,
+            List<TraderItem> items,
+            List<TraderBuyback> buyback,
+            List<TraderDelivery> deliveries) {
+        this(
+                id,
+                name,
+                genre,
+                profession,
+                type,
+                model,
+                priceMultiplier,
+                buybackAll,
+                false,
+                items,
+                buyback,
+                deliveries);
+    }
 
     public TraderDefinition {
         items = List.copyOf(items);
@@ -24,6 +52,15 @@ public record TraderDefinition(
 
     public String displayName() {
         return genre + " " + name;
+    }
+
+    public boolean hasBags() {
+        for (TraderItem item : items) {
+            if (item.isBag()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public TraderItem findItem(org.bukkit.inventory.ItemStack result) {

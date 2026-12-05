@@ -86,7 +86,7 @@ final class ItemHoldingsCoreTest {
                                             return rs.getInt(1);
                                         }
                                     });
-            assertEquals(13, version);
+            assertEquals(14, version);
             int indexes =
                     core.engine()
                             .submitAndJoin(
@@ -287,6 +287,29 @@ final class ItemHoldingsCoreTest {
             assertFalse(json.contains(HIDDEN_KEY));
             assertFalse(json.contains("not_catalog"));
             assertFalse(json.contains("holder_key"));
+        }
+    }
+
+    @Test
+    void reportWritesFixedWidthUtcMillis() throws Exception {
+        try (FuguCore core = FuguCore.openInMemory()) {
+            core.itemHoldings().report(ItemHoldingsService.PLAYER, PLAYER_KEY, Map.of("minecraft:bone", 3L));
+            flush(core);
+            String ts =
+                    core.engine()
+                            .submitAndJoin(
+                                    () -> {
+                                        try (Statement st = core.engine().connection().createStatement();
+                                                ResultSet rs =
+                                                        st.executeQuery(
+                                                                "SELECT updated_at_utc FROM item_holdings LIMIT 1")) {
+                                            assertTrue(rs.next());
+                                            return rs.getString(1);
+                                        }
+                                    });
+            assertTrue(
+                    ts.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"),
+                    () -> "unexpected updated_at_utc: " + ts);
         }
     }
 

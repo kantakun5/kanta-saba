@@ -50,14 +50,15 @@ public final class SignShopPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(notifier, this);
 
         getServer().getScheduler().runTask(this, this::refreshAllVisuals);
-        // Keep ORACLE shop signs in sync when catalog changes (light poll).
+        // Keep ORACLE shop signs in sync when catalog changes (light poll, loaded chunks only).
         getServer()
                 .getScheduler()
                 .runTaskTimer(
                         this,
                         () -> {
                             for (ShopRecord shop : store.all()) {
-                                if (shop.pricingMode() == PricingMode.ORACLE) {
+                                if (shop.pricingMode() == PricingMode.ORACLE
+                                        && ShopVisuals.isChunkLoaded(shop.chestLocation())) {
                                     repaintSign(shop);
                                     refreshPriceLabel(shop);
                                 }
@@ -108,7 +109,9 @@ public final class SignShopPlugin extends JavaPlugin {
 
     public void repaintSign(ShopRecord shop) {
         var loc = shop.signLocation();
-        if (loc == null || !ShopVisuals.isSignMaterial(loc.getBlock().getType())) {
+        if (!ShopVisuals.isChunkLoaded(loc)
+                || !ShopVisuals.isChunkLoaded(shop.chestLocation())
+                || !ShopVisuals.isSignMaterial(loc.getBlock().getType())) {
             return;
         }
         ShopVisuals.paintSign(loc.getBlock(), shop, pricing);
@@ -132,25 +135,36 @@ public final class SignShopPlugin extends JavaPlugin {
                         });
     }
 
-    public void destroyShop(ShopRecord shop) {
-        ShopVisuals.teardown(shop);
+    public boolean destroyShop(ShopRecord shop) {
+        if (store.readOnly()) {
+            getLogger()
+                    .warning(
+                            "Refused destroyShop while store is read-only shop=" + shop.shopId());
+            return false;
+        }
         if (!store.remove(shop.shopId())) {
             getLogger().warning("Failed to persist removal of shop " + shop.shopId());
+            return false;
         }
+        ShopVisuals.teardown(shop);
+        ShopVisuals.evictStockCache(shop.shopId());
+        return true;
     }
 
     public void refreshAllVisuals() {
         for (ShopRecord shop : List.copyOf(store.all())) {
-            refreshVisuals(shop);
+            if (ShopVisuals.isChunkLoaded(shop.chestLocation())) {
+                refreshVisuals(shop);
+            }
         }
     }
 
     public ShopRecord refreshVisuals(ShopRecord shop) {
-        ShopRecord updated = shop;
-        Block chest = shop.chestLocation() == null ? null : shop.chestLocation().getBlock();
-        if (chest == null) {
+        if (!ShopVisuals.isChunkLoaded(shop.chestLocation())) {
             return shop;
         }
+        ShopRecord updated = shop;
+        Block chest = shop.chestLocation().getBlock();
 
         boolean needSign =
                 !shop.hasDistinctSign()
@@ -220,14 +234,7 @@ public final class SignShopPlugin extends JavaPlugin {
         if (target == null) {
             return OptionalShop.empty("チェストか看板を見てください");
         }
-        var shop =
-                store.byChest(target.getWorld().getName(), target.getX(), target.getY(), target.getZ())
-                        .or(() ->
-                                store.bySign(
-                                        target.getWorld().getName(),
-                                        target.getX(),
-                                        target.getY(),
-                                        target.getZ()));
+        var shop = store.byBlock(target);
         if (shop.isEmpty()) {
             return OptionalShop.empty("店が見つかりません");
         }
@@ -249,6 +256,14 @@ public final class SignShopPlugin extends JavaPlugin {
     }
 
     private void changeMode(Player player, String[] args) {
+        if (player.isDead()) {
+            player.sendMessage("死亡中は操作できません");
+            return;
+        }
+        if (store.readOnly()) {
+            player.sendMessage("店データが読み取り専用のため変更できません");
+            return;
+        }
         OptionalShop looked = lookingShop(player);
         if (looked.isEmpty()) {
             player.sendMessage(looked.error());
@@ -287,6 +302,14 @@ public final class SignShopPlugin extends JavaPlugin {
     }
 
     private void changeOffer(Player player, String[] args) {
+        if (player.isDead()) {
+            player.sendMessage("死亡中は操作できません");
+            return;
+        }
+        if (store.readOnly()) {
+            player.sendMessage("店データが読み取り専用のため変更できません");
+            return;
+        }
         if (args.length < 2) {
             player.sendMessage("使い方: 新商品を手に持ち、店を見て /fugushop change <価格|oracle>");
             return;
@@ -305,6 +328,11 @@ public final class SignShopPlugin extends JavaPlugin {
         ItemStack hand = player.getInventory().getItemInMainHand();
         if (hand == null || hand.getType() == Material.AIR) {
             player.sendMessage("新しい商品を手に持ってください");
+            return;
+        }
+        String reject = ShopItemRules.rejectReason(hand);
+        if (reject != null) {
+            player.sendMessage(reject);
             return;
         }
         ItemStack template = hand.clone();
@@ -344,6 +372,14 @@ public final class SignShopPlugin extends JavaPlugin {
     }
 
     private void create(Player player, String[] args) {
+        if (player.isDead()) {
+            player.sendMessage("死亡中は操作できません");
+            return;
+        }
+        if (store.readOnly()) {
+            player.sendMessage("店データが読み取り専用のため作成できません");
+            return;
+        }
         if (args.length < 2) {
             player.sendMessage("使い方: /fugushop create <価格|oracle> [販売|買取]");
             return;
@@ -374,13 +410,17 @@ public final class SignShopPlugin extends JavaPlugin {
             player.sendMessage("対象アイテムを手に持ってください");
             return;
         }
-        Block target = player.getTargetBlockExact(5);
-        if (target == null || !(target.getState() instanceof org.bukkit.block.Container)) {
-            player.sendMessage("チェスト（コンテナ）を見てください");
+        String reject = ShopItemRules.rejectReason(hand);
+        if (reject != null) {
+            player.sendMessage(reject);
             return;
         }
-        if (store.byChest(target.getWorld().getName(), target.getX(), target.getY(), target.getZ())
-                .isPresent()) {
+        Block target = player.getTargetBlockExact(5);
+        if (target == null || !ChestStock.isAllowedShopContainer(target.getState())) {
+            player.sendMessage("チェストまたは樽（タル）を見てください");
+            return;
+        }
+        if (store.byChestBlock(target).isPresent()) {
             player.sendMessage("このチェストには既に店があります");
             return;
         }
@@ -440,19 +480,20 @@ public final class SignShopPlugin extends JavaPlugin {
     }
 
     private void removeLooking(Player player) {
+        if (player.isDead()) {
+            player.sendMessage("死亡中は操作できません");
+            return;
+        }
+        if (store.readOnly()) {
+            player.sendMessage("店データが読み取り専用のため削除できません");
+            return;
+        }
         Block target = player.getTargetBlockExact(5);
         if (target == null) {
             player.sendMessage("チェストか看板を見てください");
             return;
         }
-        var shop =
-                store.byChest(target.getWorld().getName(), target.getX(), target.getY(), target.getZ())
-                        .or(() ->
-                                store.bySign(
-                                        target.getWorld().getName(),
-                                        target.getX(),
-                                        target.getY(),
-                                        target.getZ()));
+        var shop = store.byBlock(target);
         if (shop.isEmpty()) {
             player.sendMessage("店が見つかりません");
             return;
@@ -463,7 +504,10 @@ public final class SignShopPlugin extends JavaPlugin {
             player.sendMessage("自分の店だけ削除できます");
             return;
         }
-        destroyShop(record);
+        if (!destroyShop(record)) {
+            player.sendMessage("店データを削除できませんでした");
+            return;
+        }
         player.sendMessage("店を削除しました id=" + record.shopId());
     }
 
@@ -473,14 +517,7 @@ public final class SignShopPlugin extends JavaPlugin {
             player.sendMessage("チェストか看板を見てください");
             return;
         }
-        var shop =
-                store.byChest(target.getWorld().getName(), target.getX(), target.getY(), target.getZ())
-                        .or(() ->
-                                store.bySign(
-                                        target.getWorld().getName(),
-                                        target.getX(),
-                                        target.getY(),
-                                        target.getZ()));
+        var shop = store.byBlock(target);
         if (shop.isEmpty()) {
             player.sendMessage("店が見つかりません");
             return;

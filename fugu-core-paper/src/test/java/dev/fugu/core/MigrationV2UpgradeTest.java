@@ -55,7 +55,7 @@ class MigrationV2UpgradeTest {
                     ResultSet rs =
                             st.executeQuery("SELECT MAX(version) FROM schema_history")) {
                 assertTrue(rs.next());
-                assertEquals(13, rs.getInt(1));
+                assertEquals(14, rs.getInt(1));
             }
             try (Statement st = core.engine().connection().createStatement();
                     ResultSet rs =

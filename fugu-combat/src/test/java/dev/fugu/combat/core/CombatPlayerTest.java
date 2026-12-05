@@ -43,4 +43,14 @@ final class CombatPlayerTest {
         player.proofs(player.proofs() - 5);
         assertEquals(0, player.proofs());
     }
+
+    @Test
+    void addCombatXpSaturatesAtLongMaxWithoutOverflow() {
+        CombatPlayer player = new CombatPlayer(UUID.randomUUID());
+        player.addCombatXp(500L);
+        player.addCombatXp(Long.MAX_VALUE);
+        assertEquals(Long.MAX_VALUE, player.combatXp());
+        player.addCombatXp(100L);
+        assertEquals(Long.MAX_VALUE, player.combatXp());
+    }
 }

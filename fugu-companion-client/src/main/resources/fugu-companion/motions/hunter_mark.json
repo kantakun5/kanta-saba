@@ -1,0 +1,143 @@
+{
+  "schemaVersion": 1,
+  "id": "hunter_mark",
+  "name": "狩人の印（スキル：狩人の印）",
+  "job": "hunter",
+  "fps": 60,
+  "totalFrames": 28,
+  "weapon": "CROSSBOW",
+  "keyFrames": [0, 7, 15, 22],
+  "bones": {
+    "head": [
+      { "frame": 0, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "easeOutCubic" },
+      { "frame": 7, "pos": [0, -0.04, 0.08], "rot": [-4, -14, -4], "ease": "easeOutQuad" },
+      { "frame": 15, "pos": [0, -0.02, 0.12], "rot": [-2, -8, -2], "ease": "easeOutQuad" },
+      { "frame": 22, "pos": [0, 0, 0.04], "rot": [0, -2, 0], "ease": "easeOutQuad" },
+      { "frame": 28, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "linear" }
+    ],
+    "body": [
+      { "frame": 0, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "easeOutCubic" },
+      { "frame": 7, "pos": [0, -0.06, 0.08], "rot": [8, -24, -4], "ease": "easeOutQuad" },
+      { "frame": 15, "pos": [0, -0.04, 0.14], "rot": [4, -14, 0], "ease": "easeOutQuad" },
+      { "frame": 22, "pos": [0, -0.01, 0.04], "rot": [2, -4, 0], "ease": "easeOutQuad" },
+      { "frame": 28, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "linear" }
+    ],
+    "rightArm": [
+      { "frame": 0, "pos": [0, 0, 0], "rot": [-16, -4, 6], "ease": "easeOutCubic" },
+      { "frame": 7, "pos": [-0.02, 0.04, 0.08], "rot": [-86, -8, 4], "ease": "easeOutQuad" },
+      { "frame": 15, "pos": [-0.02, 0.06, 0.12], "rot": [-94, -4, 2], "ease": "easeOutQuad" },
+      { "frame": 22, "pos": [0, 0.02, 0.04], "rot": [-48, 0, 4], "ease": "easeOutQuad" },
+      { "frame": 28, "pos": [0, 0, 0], "rot": [-12, 0, 6], "ease": "linear" }
+    ],
+    "leftArm": [
+      { "frame": 0, "pos": [0, 0, 0], "rot": [-18, 12, -10], "ease": "easeOutCubic" },
+      { "frame": 7, "pos": [-0.06, 0.06, 0.18], "rot": [-96, 16, -6], "ease": "easeOutQuad" },
+      { "frame": 15, "pos": [-0.04, 0.08, 0.22], "rot": [-92, 8, -4], "ease": "easeOutQuad" },
+      { "frame": 22, "pos": [-0.02, 0.02, 0.06], "rot": [-42, 8, -6], "ease": "easeOutQuad" },
+      { "frame": 28, "pos": [0, 0, 0], "rot": [-10, 6, -8], "ease": "linear" }
+    ],
+    "rightLeg": [
+      { "frame": 0, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "easeOutCubic" },
+      { "frame": 7, "pos": [0, 0, 0.14], "rot": [-18, -8, 4], "ease": "easeOutQuad" },
+      { "frame": 15, "pos": [0, 0, 0.16], "rot": [-20, -6, 4], "ease": "easeOutQuad" },
+      { "frame": 22, "pos": [0, 0, 0.06], "rot": [-8, -2, 0], "ease": "easeOutQuad" },
+      { "frame": 28, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "linear" }
+    ],
+    "leftLeg": [
+      { "frame": 0, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "easeOutCubic" },
+      { "frame": 7, "pos": [0, 0, -0.10], "rot": [22, 12, -4], "ease": "easeOutQuad" },
+      { "frame": 15, "pos": [0, 0, -0.12], "rot": [24, 10, -4], "ease": "easeOutQuad" },
+      { "frame": 22, "pos": [0, 0, -0.04], "rot": [8, 4, 0], "ease": "easeOutQuad" },
+      { "frame": 28, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "linear" }
+    ],
+    "weapon": [
+      { "frame": 0, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "easeOutCubic" },
+      { "frame": 7, "pos": [0, 0.02, 0.06], "rot": [-2, 0, 0], "ease": "easeOutQuad" },
+      { "frame": 15, "pos": [0, 0.02, 0.04], "rot": [-6, 0, 0], "ease": "easeOutQuad" },
+      { "frame": 22, "pos": [0, 0, 0], "rot": [2, 0, 0], "ease": "easeOutQuad" },
+      { "frame": 28, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "linear" }
+    ]
+  },
+  "trails": [
+    {
+      "id": "mark_focus_line",
+      "startFrame": 6,
+      "endFrame": 18,
+      "width": 0.24,
+      "color": "#A855F7",
+      "glow": "#E9D5FF",
+      "pixelDensity": 8,
+      "anchor": "weapon",
+      "arcDeg": 45
+    }
+  ],
+  "particles": [
+    {
+      "id": "mark_violet_cross",
+      "startFrame": 8,
+      "endFrame": 22,
+      "kind": "pixel_cross",
+      "anchor": "weapon",
+      "offset": [0, 0.12, 1.35],
+      "count": 18,
+      "speed": 2.2,
+      "size": 0.12,
+      "color": "#A855F7",
+      "gravity": 0.0
+    },
+    {
+      "id": "mark_lock_ring",
+      "startFrame": 11,
+      "endFrame": 25,
+      "kind": "pixel_ring",
+      "anchor": "weapon",
+      "offset": [0, 0.12, 1.65],
+      "count": 20,
+      "speed": 2.0,
+      "size": 0.11,
+      "color": "#E9D5FF",
+      "gravity": 0.0
+    }
+  ],
+  "hitboxes": [
+    {
+      "id": "mark_tag_ray",
+      "startFrame": 10,
+      "endFrame": 18,
+      "shape": "box",
+      "offset": [0, 1.15, 2.8],
+      "size": [1.2, 1.2, 4.8],
+      "hitstopFrames": 2
+    }
+  ],
+  "camera": [
+    {
+      "id": "mark_snap_zoom",
+      "startFrame": 5,
+      "endFrame": 21,
+      "offset": [0.16, 0.06, -0.32],
+      "yawDelta": -4,
+      "pitchDelta": 1,
+      "fovDelta": -7,
+      "shake": 0.07,
+      "ease": "easeOutCubic"
+    }
+  ],
+  "cutin": [],
+  "sounds": [
+    {
+      "id": "se_mark_lock",
+      "frame": 8,
+      "sound": "entity.arrow.hit_player",
+      "pitch": 1.55,
+      "volume": 0.9
+    },
+    {
+      "id": "se_mark_snap",
+      "frame": 13,
+      "sound": "entity.enderman.teleport",
+      "pitch": 1.7,
+      "volume": 0.75
+    }
+  ]
+}

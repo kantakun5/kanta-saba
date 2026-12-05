@@ -12,6 +12,7 @@ import dev.fugu.contracts.money.Money;
 import dev.fugu.contracts.state.OperationStatus;
 import dev.fugu.core.control.ControlPlane;
 import dev.fugu.core.db.SingleWriterSqliteEngine;
+import dev.fugu.core.economy.ItemTradeLogCore;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -27,6 +28,13 @@ public final class CurrencyCore implements CurrencyService {
     public static final AccountId SYSTEM_SOURCE = new AccountId("system:source");
     public static final AccountId SYSTEM_SINK = new AccountId("system:sink");
     public static final CurrencyId FIXTURE_CURRENCY = new CurrencyId("fugu_coin");
+    public static final String SYSTEM_TREASURY_PLAYER_ID = "00000000-0000-0000-0000-000000000001";
+    public static final String SYSTEM_MARKET_ESCROW_PLAYER_ID = "00000000-0000-0000-0000-000000000002";
+
+    public static boolean isSystemPseudoPlayer(String playerId) {
+        return SYSTEM_TREASURY_PLAYER_ID.equals(playerId)
+                || SYSTEM_MARKET_ESCROW_PLAYER_ID.equals(playerId);
+    }
 
     private final SingleWriterSqliteEngine engine;
     private final ControlPlane controlPlane;
@@ -56,24 +64,52 @@ public final class CurrencyCore implements CurrencyService {
             }
             upsertAccount(SYSTEM_SOURCE, null, "SOURCE", FIXTURE_CURRENCY);
             upsertAccount(SYSTEM_SINK, null, "SINK", FIXTURE_CURRENCY);
+            try (PreparedStatement normalize =
+                    engine.connection()
+                            .prepareStatement(
+                                    "UPDATE accounts SET account_kind = 'SYSTEM' WHERE player_id IN (?, ?) AND account_kind != 'SYSTEM'")) {
+                normalize.setString(1, SYSTEM_TREASURY_PLAYER_ID);
+                normalize.setString(2, SYSTEM_MARKET_ESCROW_PLAYER_ID);
+                normalize.executeUpdate();
+            }
             return null;
         });
     }
 
+    private static AccountId playerAccountId(PlayerId playerId, CurrencyId currencyId) {
+        return new AccountId("player:" + playerId.value() + ":" + currencyId.value());
+    }
+
     public AccountId ensurePlayerAccount(PlayerId playerId, CurrencyId currencyId) throws SQLException {
-        AccountId accountId = new AccountId("player:" + playerId.value() + ":" + currencyId.value());
-        upsertAccount(accountId, playerId.value(), "PLAYER", currencyId);
+        AccountId accountId = playerAccountId(playerId, currencyId);
+        String kind = isSystemPseudoPlayer(playerId.value()) ? "SYSTEM" : "PLAYER";
+        upsertAccount(accountId, playerId.value(), kind, currencyId);
         return accountId;
     }
 
     @Override
     public BalanceResult getBalance(BalanceRequest request) {
-        return engine.submitAndJoin(() -> {
-            controlPlane.fenceStaleOrThrow(request.controlContext());
-            AccountId accountId = ensurePlayerAccount(request.playerId(), request.currencyId());
-            long balance = readBalance(accountId, request.currencyId());
-            return BalanceResult.ok(new Money(request.currencyId(), balance));
-        });
+        Objects.requireNonNull(request, "request");
+        try {
+            return engine.submitAndJoin(() -> {
+                controlPlane.fenceStaleOrThrow(request.controlContext());
+                AccountId accountId = playerAccountId(request.playerId(), request.currencyId());
+                long balance = readBalance(accountId, request.currencyId());
+                return BalanceResult.ok(new Money(request.currencyId(), balance));
+            });
+        } catch (SingleWriterSqliteEngine.QueueFullException ex) {
+            return BalanceResult.error(FuguErrorCode.QUEUE_FULL);
+        } catch (ControlPlane.StaleEpochException ex) {
+            return BalanceResult.error(FuguErrorCode.STALE_CONTROL_EPOCH);
+        } catch (RuntimeException ex) {
+            if (ex.getCause() instanceof SingleWriterSqliteEngine.QueueFullException) {
+                return BalanceResult.error(FuguErrorCode.QUEUE_FULL);
+            }
+            if (ex.getCause() instanceof ControlPlane.StaleEpochException) {
+                return BalanceResult.error(FuguErrorCode.STALE_CONTROL_EPOCH);
+            }
+            throw ex;
+        }
     }
 
     @Override
@@ -273,7 +309,7 @@ public final class CurrencyCore implements CurrencyService {
                 request.controlContext(),
                 request.playerId().value());
         applySourceRewardLegs(operationId, request.playerId(), request.amount());
-        notifyBalanceCommitted(request.playerId());
+        scheduleBalanceCommitNotification(request.playerId());
         return PostingResult.committed(operationId, false);
     }
 
@@ -318,7 +354,7 @@ public final class CurrencyCore implements CurrencyService {
                 request.controlContext(),
                 request.playerId().value());
         applySinkChargeLegs(operationId, request.playerId(), request.amount());
-        notifyBalanceCommitted(request.playerId());
+        scheduleBalanceCommitNotification(request.playerId());
         return PostingResult.committed(operationId, false);
     }
 
@@ -380,7 +416,7 @@ public final class CurrencyCore implements CurrencyService {
         applyDelta(buyerAccount, currencyId, -amount);
         applyDelta(escrowAccount, currencyId, amount);
 
-        String now = Instant.now().toString();
+        String now = ItemTradeLogCore.formatUtcMillis(Instant.now());
         try (PreparedStatement ps =
                 engine.connection()
                         .prepareStatement(
@@ -406,6 +442,7 @@ public final class CurrencyCore implements CurrencyService {
             ps.setString(12, now);
             ps.executeUpdate();
         }
+        scheduleBalanceCommitNotification(request.buyerId());
         return PostingResult.held(operationId, false);
     }
 
@@ -440,6 +477,7 @@ public final class CurrencyCore implements CurrencyService {
         applyDelta(seller, currencyId, amount);
         updateOperationStatus(request.holdOperationId(), OperationStatus.COMMITTED);
         updateHoldSettled(request.holdOperationId(), "CAPTURED", request.idempotencyKey().value());
+        scheduleBalanceCommitNotification(new PlayerId(hold.sellerPlayerId()));
         return PostingResult.committed(request.holdOperationId(), false);
     }
 
@@ -474,6 +512,7 @@ public final class CurrencyCore implements CurrencyService {
         applyDelta(buyer, currencyId, amount);
         updateOperationStatus(request.holdOperationId(), OperationStatus.RELEASED);
         updateHoldSettled(request.holdOperationId(), "RELEASED", request.idempotencyKey().value());
+        scheduleBalanceCommitNotification(new PlayerId(hold.buyerPlayerId()));
         return PostingResult.released(request.holdOperationId(), false);
     }
 
@@ -526,9 +565,14 @@ public final class CurrencyCore implements CurrencyService {
         insertPosting(operationId, to, currencyId, amount, "TRANSFER");
         applyDelta(from, currencyId, -amount);
         applyDelta(to, currencyId, amount);
-        notifyBalanceCommitted(request.fromPlayerId());
-        notifyBalanceCommitted(request.toPlayerId());
+        scheduleBalanceCommitNotification(request.fromPlayerId());
+        scheduleBalanceCommitNotification(request.toPlayerId());
         return PostingResult.committed(operationId, false);
+    }
+
+    public void scheduleBalanceCommitNotification(PlayerId playerId) {
+        Objects.requireNonNull(playerId, "playerId");
+        engine.afterCommit(() -> notifyBalanceCommitted(playerId));
     }
 
     private void notifyBalanceCommitted(PlayerId playerId) {
@@ -547,6 +591,7 @@ public final class CurrencyCore implements CurrencyService {
     public void applySourceRewardLegs(OperationId operationId, PlayerId playerId, Money amount)
             throws SQLException {
         AccountId playerAccount = ensurePlayerAccount(playerId, amount.currencyId());
+        upsertAccount(SYSTEM_SOURCE, null, "SOURCE", amount.currencyId());
         insertPosting(operationId, SYSTEM_SOURCE, amount.currencyId(), -amount.amountMinor(), "SOURCE");
         insertPosting(operationId, playerAccount, amount.currencyId(), amount.amountMinor(), "SINK");
         applyDelta(SYSTEM_SOURCE, amount.currencyId(), -amount.amountMinor());
@@ -606,7 +651,8 @@ public final class CurrencyCore implements CurrencyService {
                 engine.connection()
                         .prepareStatement(
                                 """
-                                SELECT buyer_account_id, seller_account_id, escrow_account_id,
+                                SELECT buyer_player_id, seller_player_id,
+                                       buyer_account_id, seller_account_id, escrow_account_id,
                                        currency_id, amount_minor, status, settlement_idempotency_key
                                 FROM holds WHERE operation_id = ?
                                 """)) {
@@ -616,6 +662,8 @@ public final class CurrencyCore implements CurrencyService {
                     return null;
                 }
                 return new HoldRow(
+                        rs.getString("buyer_player_id"),
+                        rs.getString("seller_player_id"),
                         rs.getString("buyer_account_id"),
                         rs.getString("seller_account_id"),
                         rs.getString("escrow_account_id"),
@@ -651,7 +699,7 @@ public final class CurrencyCore implements CurrencyService {
                                 """)) {
             ps.setString(1, status);
             ps.setString(2, settlementKey);
-            ps.setString(3, Instant.now().toString());
+            ps.setString(3, ItemTradeLogCore.formatUtcMillis(Instant.now()));
             ps.setString(4, operationId.value());
             if (ps.executeUpdate() != 1) {
                 throw new IllegalStateException("hold missing: " + operationId);
@@ -706,15 +754,36 @@ public final class CurrencyCore implements CurrencyService {
     }
 
     private void applyDelta(AccountId accountId, CurrencyId currencyId, long delta) throws SQLException {
+        long current;
+        try (PreparedStatement select =
+                engine.connection()
+                        .prepareStatement(
+                                "SELECT balance_minor FROM balance_projections WHERE account_id = ? AND currency_id = ?")) {
+            select.setString(1, accountId.value());
+            select.setString(2, currencyId.value());
+            try (ResultSet rs = select.executeQuery()) {
+                if (!rs.next()) {
+                    throw new IllegalStateException("balance projection missing for " + accountId);
+                }
+                current = rs.getLong(1);
+            }
+        }
+        long updated;
+        try {
+            updated = Math.addExact(current, delta);
+        } catch (ArithmeticException ex) {
+            throw new IllegalStateException(
+                    "balance overflow for " + accountId + " current=" + current + " delta=" + delta, ex);
+        }
         try (PreparedStatement ps =
                 engine.connection()
                         .prepareStatement(
                                 """
                                 UPDATE balance_projections
-                                SET balance_minor = balance_minor + ?
+                                SET balance_minor = ?
                                 WHERE account_id = ? AND currency_id = ?
                                 """)) {
-            ps.setLong(1, delta);
+            ps.setLong(1, updated);
             ps.setString(2, accountId.value());
             ps.setString(3, currencyId.value());
             if (ps.executeUpdate() != 1) {
@@ -747,7 +816,7 @@ public final class CurrencyCore implements CurrencyService {
             ps.setString(5, ctx.deploymentId().value());
             ps.setLong(6, ctx.controlEpoch());
             ps.setString(7, playerId);
-            ps.setString(8, Instant.now().toString());
+            ps.setString(8, ItemTradeLogCore.formatUtcMillis(Instant.now()));
             ps.executeUpdate();
         }
     }
@@ -776,6 +845,8 @@ public final class CurrencyCore implements CurrencyService {
     }
 
     private record HoldRow(
+            String buyerPlayerId,
+            String sellerPlayerId,
             String buyerAccountId,
             String sellerAccountId,
             String escrowAccountId,

@@ -17,6 +17,9 @@ import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.persistence.PersistentDataContainer;
+import org.bukkit.persistence.PersistentDataType;
 
 /**
  * Durable pending gacha result for 3-reel GUI / resume (D-027).
@@ -224,6 +227,7 @@ public final class GachaSessionStore {
         Object rawPrize = section.get("prize");
         if (rawPrize instanceof ItemStack stack && !stack.getType().isAir()) {
             prize = stack.clone();
+            ensureGachaPrizeTag(prize);
         }
 
         Session draft =
@@ -263,6 +267,32 @@ public final class GachaSessionStore {
                     freeSpin);
         }
         return draft;
+    }
+
+    static boolean ensureGachaPrizeTag(ItemStack stack) {
+        if (stack == null || stack.getType().isAir() || GachaPrizePool.GACHA_PRIZE_KEY == null) {
+            return false;
+        }
+        ItemMeta meta = stack.getItemMeta();
+        if (meta == null) {
+            return false;
+        }
+        if (!ensureGachaPrizeTag(meta.getPersistentDataContainer())) {
+            return false;
+        }
+        stack.setItemMeta(meta);
+        return true;
+    }
+
+    static boolean ensureGachaPrizeTag(PersistentDataContainer pdc) {
+        if (pdc == null || GachaPrizePool.GACHA_PRIZE_KEY == null) {
+            return false;
+        }
+        if (pdc.has(GachaPrizePool.GACHA_PRIZE_KEY)) {
+            return false;
+        }
+        pdc.set(GachaPrizePool.GACHA_PRIZE_KEY, PersistentDataType.BYTE, (byte) 1);
+        return true;
     }
 
     static ItemStack defaultRebuildPrize(Session session) {

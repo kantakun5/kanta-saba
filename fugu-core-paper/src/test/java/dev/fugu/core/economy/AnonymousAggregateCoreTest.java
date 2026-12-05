@@ -95,6 +95,73 @@ final class AnonymousAggregateCoreTest {
         }
     }
 
+    @Test
+    void snapshotExcludesSystemPseudoPlayersOtherCurrenciesAndHeldOrReleasedTransfers() throws Exception {
+        try (dev.fugu.core.FuguCore core = dev.fugu.core.FuguCore.openInMemory()) {
+            var ctx = activate(core, 1L);
+            var coin = new dev.fugu.contracts.ids.CurrencyId("fugu_coin");
+            var otherCoin = new dev.fugu.contracts.ids.CurrencyId("other_coin");
+            var p1 = new dev.fugu.contracts.ids.PlayerId("agg-p1");
+            var p2 = new dev.fugu.contracts.ids.PlayerId("agg-p2");
+            var treasury = new dev.fugu.contracts.ids.PlayerId(dev.fugu.core.currency.CurrencyCore.SYSTEM_TREASURY_PLAYER_ID);
+            var escrow = new dev.fugu.contracts.ids.PlayerId(dev.fugu.core.currency.CurrencyCore.SYSTEM_MARKET_ESCROW_PLAYER_ID);
+            var unused = new dev.fugu.contracts.ids.AccountId("unused:sink");
+
+            core.engine().submitAndJoin(() -> {
+                try (var ps = core.engine().connection().prepareStatement(
+                        "INSERT INTO currencies(currency_id, scale, amount_contract_version) VALUES (?, 2, 1)")) {
+                    ps.setString(1, otherCoin.value());
+                    ps.executeUpdate();
+                }
+                return null;
+            });
+
+            // Mint player funds + treasury + escrow + non-fugu_coin funds
+            core.currency().postSourceReward(new dev.fugu.api.currency.CurrencyService.PostingRequest(
+                    new dev.fugu.contracts.ids.IdempotencyKey("agg2-p1"), p1, unused, dev.fugu.contracts.money.Money.ofMinor(coin, 1_000), ctx, "src"));
+            core.currency().postSourceReward(new dev.fugu.api.currency.CurrencyService.PostingRequest(
+                    new dev.fugu.contracts.ids.IdempotencyKey("agg2-tr"), treasury, unused, dev.fugu.contracts.money.Money.ofMinor(coin, 50_000), ctx, "tr"));
+            core.currency().postSourceReward(new dev.fugu.api.currency.CurrencyService.PostingRequest(
+                    new dev.fugu.contracts.ids.IdempotencyKey("agg2-es"), escrow, unused, dev.fugu.contracts.money.Money.ofMinor(coin, 20_000), ctx, "es"));
+            core.currency().postSourceReward(new dev.fugu.api.currency.CurrencyService.PostingRequest(
+                    new dev.fugu.contracts.ids.IdempotencyKey("agg2-other"), p2, unused, dev.fugu.contracts.money.Money.ofMinor(otherCoin, 9_999), ctx, "other"));
+
+            // Even if legacy DB had account_kind = 'PLAYER' on treasury, snapshot excludes it.
+            core.engine().submitAndJoin(() -> {
+                try (var st = core.engine().connection().createStatement()) {
+                    st.executeUpdate("UPDATE accounts SET account_kind = 'PLAYER' WHERE player_id = '00000000-0000-0000-0000-000000000001'");
+                }
+                return null;
+            });
+
+            // Direct transfer (100) -> counted once
+            core.currency().transfer(new dev.fugu.api.currency.CurrencyService.TransferRequest(
+                    new dev.fugu.contracts.ids.IdempotencyKey("agg2-xfer"), p1, p2, dev.fugu.contracts.money.Money.ofMinor(coin, 100), ctx, "xfer"));
+            // Open hold (250) -> NOT counted
+            core.currency().holdFunds(new dev.fugu.api.currency.CurrencyService.HoldRequest(
+                    new dev.fugu.contracts.ids.IdempotencyKey("agg2-hold-open"), p1, p2, dev.fugu.contracts.money.Money.ofMinor(coin, 250), ctx, "open"));
+            // Captured hold (300) -> counted ONCE (not 600)
+            var capHold = core.currency().holdFunds(new dev.fugu.api.currency.CurrencyService.HoldRequest(
+                    new dev.fugu.contracts.ids.IdempotencyKey("agg2-hold-cap"), p1, p2, dev.fugu.contracts.money.Money.ofMinor(coin, 300), ctx, "cap"));
+            core.currency().captureHold(new dev.fugu.api.currency.CurrencyService.CaptureRequest(
+                    new dev.fugu.contracts.ids.IdempotencyKey("agg2-cap"), capHold.operationId().orElseThrow(), ctx));
+            // Released hold (200) -> NOT counted
+            var relHold = core.currency().holdFunds(new dev.fugu.api.currency.CurrencyService.HoldRequest(
+                    new dev.fugu.contracts.ids.IdempotencyKey("agg2-hold-rel"), p1, p2, dev.fugu.contracts.money.Money.ofMinor(coin, 200), ctx, "rel"));
+            core.currency().releaseHold(new dev.fugu.api.currency.CurrencyService.ReleaseRequest(
+                    new dev.fugu.contracts.ids.IdempotencyKey("agg2-rel"), relHold.operationId().orElseThrow(), ctx));
+
+            AnonymousAggregateSnapshot snap = core.anonymousAggregates().snapshot("dep-agg-filter");
+            assertEquals(2, snap.playerCount());
+            // p1 = 1000 - 100 - 250 - 300 = 350, p2 = 100 + 300 = 400 -> total fugu_coin supply = 750
+            assertEquals(750L, snap.totalSupplyMinor());
+            // source = 1000 + 50000 + 20000 = 71000 (otherCoin 9999 excluded)
+            assertEquals(71_000L, snap.sourceVolumeMinor());
+            // transfer = 100 (direct) + 300 (captured hold once) = 400
+            assertEquals(400L, snap.transferVolumeMinor());
+        }
+    }
+
     private static dev.fugu.contracts.control.ControlContext activate(
             dev.fugu.core.FuguCore core, long epoch) {
         var adopted =

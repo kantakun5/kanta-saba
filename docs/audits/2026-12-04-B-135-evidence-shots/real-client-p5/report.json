@@ -1,0 +1,41 @@
+{
+  "scenario": "combat-p5",
+  "pass": true,
+  "status": "PASS",
+  "user": "fugubot1",
+  "target": "127.0.0.1:1123",
+  "error": null,
+  "startedAtMs": 1796358444598,
+  "finishedAtMs": 1796358458190,
+  "elapsedMs": 13592,
+  "metrics": {
+    "receivedActorPacketCount": 15,
+    "totalSkeletalApplies": 866,
+    "totalTrailQuadsSubmitted": 15984,
+    "totalParticlesSubmitted": 12244,
+    "switchedJobsCount": 5,
+    "observedJobMotionsCount": 13,
+    "minionsSpawned": true,
+    "minionsDespawned": true,
+    "libraryErrorCount": 0
+  },
+  "steps": [
+    { "name": "class_gui_6jobs", "status": "PASS", "detail": "verified 6 job icons in /combat class GUI", "durationMs": 4448 },
+    { "name": "warrior_cleave_and_ult", "status": "PASS", "detail": "cutin=天裂・覇王断 frame=8.3", "durationMs": 1653 },
+    { "name": "mage_reaction_and_sanctuary", "status": "PASS", "detail": "dummyTotal=78.9", "durationMs": 1748 },
+    { "name": "mage_ult_meteor", "status": "PASS", "detail": "cutin=星墜・メテオストーム frame=8.5", "durationMs": 353 },
+    { "name": "assassin_shadow_flurry", "status": "PASS", "detail": "flurryFrame=10.1", "durationMs": 1348 },
+    { "name": "priest_heal_smite_and_ult", "status": "PASS", "detail": "cutin=天光・セラフィム降臨 frame=8.6", "durationMs": 1247 },
+    { "name": "necromancer_summon_and_ult", "status": "PASS", "detail": "minions=4 cutin=冥界・死霊王降臨 frame=8.3", "durationMs": 1647 },
+    { "name": "cleanup_and_six_job_summary", "status": "PASS", "detail": "switched=[warrior, mage, assassin, priest, necromancer] motions=13", "durationMs": 1148 }
+  ],
+  "screenshots": [
+    { "name": "01-class-gui-6jobs.png", "path": "C:\\Users\\12100f\\Desktop\\じさく\\distribution\\spikes\\evidence\\real-client\\20261204-132658-combat-p5\\01-class-gui-6jobs.png", "bytes": 277724 },
+    { "name": "02-warrior-cleave-and-ult.png", "path": "C:\\Users\\12100f\\Desktop\\じさく\\distribution\\spikes\\evidence\\real-client\\20261204-132658-combat-p5\\02-warrior-cleave-and-ult.png", "bytes": 568590 },
+    { "name": "03-mage-sanctuary-heal.png", "path": "C:\\Users\\12100f\\Desktop\\じさく\\distribution\\spikes\\evidence\\real-client\\20261204-132658-combat-p5\\03-mage-sanctuary-heal.png", "bytes": 622070 },
+    { "name": "04-mage-ult-meteor.png", "path": "C:\\Users\\12100f\\Desktop\\じさく\\distribution\\spikes\\evidence\\real-client\\20261204-132658-combat-p5\\04-mage-ult-meteor.png", "bytes": 421023 },
+    { "name": "05-assassin-shadow-flurry.png", "path": "C:\\Users\\12100f\\Desktop\\じさく\\distribution\\spikes\\evidence\\real-client\\20261204-132658-combat-p5\\05-assassin-shadow-flurry.png", "bytes": 535341 },
+    { "name": "06-priest-ult-seraphim.png", "path": "C:\\Users\\12100f\\Desktop\\じさく\\distribution\\spikes\\evidence\\real-client\\20261204-132658-combat-p5\\06-priest-ult-seraphim.png", "bytes": 491263 },
+    { "name": "07-necromancer-summon-ult.png", "path": "C:\\Users\\12100f\\Desktop\\じさく\\distribution\\spikes\\evidence\\real-client\\20261204-132658-combat-p5\\07-necromancer-summon-ult.png", "bytes": 331465 }
+  ]
+}

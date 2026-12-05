@@ -1,0 +1,410 @@
+package dev.fugu.combat.core;
+
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * Binary framing + JSON codec for Companion independent combat channels.
+ *
+ * <p>S2C {@code fugu:combat_state_s2c}: 4B magic FCS1 + 2B uint16 v1 + 4B int32 length (<=32768) + UTF-8 JSON.
+ * C2S {@code fugu:combat_input_c2s}: 4B magic FCI1 + 2B uint16 v1 + 2B uint16 length (<=256) + UTF-8 action.
+ */
+public final class CombatProtocolCodec {
+    public static final String CHANNEL_STATE_S2C = "fugu:combat_state_s2c";
+    public static final String CHANNEL_INPUT_C2S = "fugu:combat_input_c2s";
+
+    public static final int MAGIC_S2C = 0x46435331; // FCS1
+    public static final int MAGIC_C2S = 0x46434931; // FCI1
+    public static final int PROTOCOL_VERSION = 1;
+    public static final int MAX_S2C_JSON_BYTES = 32_768;
+    public static final int MAX_C2S_ACTION_BYTES = 256;
+
+    private static final Set<String> ALLOWED_ACTIONS =
+            Set.of(
+                    "MODE:TOGGLE",
+                    "MODE:COMBAT",
+                    "MODE:LIFE",
+                    "SKILL:0",
+                    "SKILL:1",
+                    "SKILL:2",
+                    "SKILL:3",
+                    "SKILL:4",
+                    "SKILL:5",
+                    "DODGE",
+                    "HEAVY",
+                    "MACRO",
+                    "OPEN:HUB",
+                    "OPEN:LOADOUT",
+                    "OPEN:FORGE",
+                    "OPEN:PASSIVES",
+                    "OPEN:CLASS",
+                    "OPEN:MACRO",
+                    "MIGRATE_PAPER",
+                    "AUTO_EQUIP",
+                    "GIVE_DUMMY");
+
+    private CombatProtocolCodec() {}
+
+    public record SlotState(
+            int slot,
+            String id,
+            String name,
+            boolean evolved,
+            int level,
+            String rarity,
+            String element,
+            int soulCost,
+            long cdMs,
+            long cdMaxMs,
+            boolean ult,
+            boolean ready) {}
+
+    public record StatsSnapshot(
+            int damagePct,
+            int skillDamagePct,
+            double critChancePct,
+            double critDamagePct,
+            int cooldownPct,
+            int maxHealthPct,
+            int moveSpeedPct,
+            int damageReductionPct,
+            int soulDamagePct,
+            int elementDamagePct,
+            double skillRange,
+            int castSpeedPct,
+            int healingPct,
+            int ccResistPct) {}
+
+    public record DummySnapshot(
+            boolean active,
+            double dps5s,
+            double total,
+            double maxHit,
+            int hits,
+            String profile) {
+        public static DummySnapshot inactive() {
+            return new DummySnapshot(false, 0.0, 0.0, 0.0, 0, "");
+        }
+    }
+
+    public record StateSnapshot(
+            int v,
+            String job,
+            String jobDisplay,
+            String weaponIcon,
+            String mode,
+            int souls,
+            int soulCap,
+            int comboIndex,
+            long comboRemainMs,
+            long comboMaxMs,
+            int proofs,
+            int passivePoints,
+            long dodgeCdMs,
+            long dodgeMaxMs,
+            long justDodgeMs,
+            List<SlotState> slots,
+            int storageCount,
+            int paperSkillsCount,
+            StatsSnapshot stats,
+            DummySnapshot dummy,
+            String notice) {}
+
+    public static boolean isValidAction(String action) {
+        return action != null && ALLOWED_ACTIONS.contains(action);
+    }
+
+    public static byte[] encodeStateS2C(StateSnapshot state) {
+        if (state == null) {
+            throw new IllegalArgumentException("state");
+        }
+        String json = toJson(state);
+        byte[] utf8 = json.getBytes(StandardCharsets.UTF_8);
+        if (utf8.length > MAX_S2C_JSON_BYTES) {
+            // Trim notice first if payload approaches 32 KiB limit.
+            StateSnapshot trimmed =
+                    new StateSnapshot(
+                            state.v(),
+                            state.job(),
+                            state.jobDisplay(),
+                            state.weaponIcon(),
+                            state.mode(),
+                            state.souls(),
+                            state.soulCap(),
+                            state.comboIndex(),
+                            state.comboRemainMs(),
+                            state.comboMaxMs(),
+                            state.proofs(),
+                            state.passivePoints(),
+                            state.dodgeCdMs(),
+                            state.dodgeMaxMs(),
+                            state.justDodgeMs(),
+                            state.slots(),
+                            state.storageCount(),
+                            state.paperSkillsCount(),
+                            state.stats(),
+                            state.dummy(),
+                            "");
+            utf8 = toJson(trimmed).getBytes(StandardCharsets.UTF_8);
+            if (utf8.length > MAX_S2C_JSON_BYTES) {
+                throw new IllegalArgumentException("S2C JSON exceeds max bytes: " + utf8.length);
+            }
+        }
+        ByteBuffer buf = ByteBuffer.allocate(4 + 2 + 4 + utf8.length).order(ByteOrder.BIG_ENDIAN);
+        buf.putInt(MAGIC_S2C);
+        buf.putShort((short) PROTOCOL_VERSION);
+        buf.putInt(utf8.length);
+        buf.put(utf8);
+        return buf.array();
+    }
+
+    public static String decodeStateJsonS2C(byte[] payload) {
+        if (payload == null || payload.length < 10) {
+            throw new IllegalArgumentException("S2C payload too short");
+        }
+        ByteBuffer buf = ByteBuffer.wrap(payload).order(ByteOrder.BIG_ENDIAN);
+        int magic = buf.getInt();
+        if (magic != MAGIC_S2C) {
+            throw new IllegalArgumentException("Invalid S2C magic: " + Integer.toHexString(magic));
+        }
+        int version = Short.toUnsignedInt(buf.getShort());
+        if (version != PROTOCOL_VERSION) {
+            throw new IllegalArgumentException("Unsupported S2C version: " + version);
+        }
+        int len = buf.getInt();
+        if (len < 0 || len > MAX_S2C_JSON_BYTES || buf.remaining() != len) {
+            throw new IllegalArgumentException("Invalid S2C JSON length: " + len);
+        }
+        byte[] jsonBytes = new byte[len];
+        buf.get(jsonBytes);
+        return new String(jsonBytes, StandardCharsets.UTF_8);
+    }
+
+    public static byte[] encodeInputC2S(String action) {
+        if (action == null || action.isEmpty()) {
+            throw new IllegalArgumentException("action");
+        }
+        byte[] utf8 = action.getBytes(StandardCharsets.UTF_8);
+        if (utf8.length > MAX_C2S_ACTION_BYTES) {
+            throw new IllegalArgumentException("C2S action exceeds max bytes: " + utf8.length);
+        }
+        ByteBuffer buf = ByteBuffer.allocate(4 + 2 + 2 + utf8.length).order(ByteOrder.BIG_ENDIAN);
+        buf.putInt(MAGIC_C2S);
+        buf.putShort((short) PROTOCOL_VERSION);
+        buf.putShort((short) utf8.length);
+        buf.put(utf8);
+        return buf.array();
+    }
+
+    public static String decodeInputC2S(byte[] payload) {
+        if (payload == null || payload.length < 8) {
+            throw new IllegalArgumentException("C2S payload too short");
+        }
+        ByteBuffer buf = ByteBuffer.wrap(payload).order(ByteOrder.BIG_ENDIAN);
+        int magic = buf.getInt();
+        if (magic != MAGIC_C2S) {
+            throw new IllegalArgumentException("Invalid C2S magic: " + Integer.toHexString(magic));
+        }
+        int version = Short.toUnsignedInt(buf.getShort());
+        if (version != PROTOCOL_VERSION) {
+            throw new IllegalArgumentException("Unsupported C2S version: " + version);
+        }
+        int len = Short.toUnsignedInt(buf.getShort());
+        if (len <= 0 || len > MAX_C2S_ACTION_BYTES || buf.remaining() != len) {
+            throw new IllegalArgumentException("Invalid C2S action length: " + len);
+        }
+        byte[] bytes = new byte[len];
+        buf.get(bytes);
+        return new String(bytes, StandardCharsets.UTF_8);
+    }
+
+    public static String toJson(StateSnapshot s) {
+        StringBuilder sb = new StringBuilder(1024);
+        sb.append('{');
+        field(sb, "v", s.v()).append(',');
+        field(sb, "job", nonNull(s.job())).append(',');
+        field(sb, "jobDisplay", nonNull(s.jobDisplay())).append(',');
+        field(sb, "weaponIcon", nonNull(s.weaponIcon())).append(',');
+        field(sb, "mode", nonNull(s.mode())).append(',');
+        field(sb, "souls", s.souls()).append(',');
+        field(sb, "soulCap", s.soulCap()).append(',');
+        field(sb, "comboIndex", s.comboIndex()).append(',');
+        field(sb, "comboRemainMs", s.comboRemainMs()).append(',');
+        field(sb, "comboMaxMs", s.comboMaxMs()).append(',');
+        field(sb, "proofs", s.proofs()).append(',');
+        field(sb, "passivePoints", s.passivePoints()).append(',');
+        field(sb, "dodgeCdMs", s.dodgeCdMs()).append(',');
+        field(sb, "dodgeMaxMs", s.dodgeMaxMs()).append(',');
+        field(sb, "justDodgeMs", s.justDodgeMs()).append(',');
+        sb.append("\"slots\":[");
+        List<SlotState> slots = s.slots() == null ? List.of() : s.slots();
+        for (int i = 0; i < slots.size(); i++) {
+            if (i > 0) {
+                sb.append(',');
+            }
+            appendSlot(sb, slots.get(i));
+        }
+        sb.append("],");
+        field(sb, "storageCount", s.storageCount()).append(',');
+        field(sb, "paperSkillsCount", s.paperSkillsCount()).append(',');
+        sb.append("\"stats\":");
+        appendStats(sb, s.stats() == null ? new StatsSnapshot(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0) : s.stats());
+        sb.append(',');
+        sb.append("\"dummy\":");
+        appendDummy(sb, s.dummy() == null ? DummySnapshot.inactive() : s.dummy());
+        sb.append(',');
+        field(sb, "notice", nonNull(s.notice()));
+        sb.append('}');
+        return sb.toString();
+    }
+
+    private static void appendSlot(StringBuilder sb, SlotState slot) {
+        sb.append('{');
+        field(sb, "slot", slot.slot()).append(',');
+        field(sb, "id", nonNull(slot.id())).append(',');
+        field(sb, "name", nonNull(slot.name())).append(',');
+        field(sb, "evolved", slot.evolved()).append(',');
+        field(sb, "level", slot.level()).append(',');
+        field(sb, "rarity", nonNull(slot.rarity())).append(',');
+        field(sb, "element", nonNull(slot.element())).append(',');
+        field(sb, "soulCost", slot.soulCost()).append(',');
+        field(sb, "cdMs", slot.cdMs()).append(',');
+        field(sb, "cdMaxMs", slot.cdMaxMs()).append(',');
+        field(sb, "ult", slot.ult()).append(',');
+        field(sb, "ready", slot.ready());
+        sb.append('}');
+    }
+
+    private static void appendStats(StringBuilder sb, StatsSnapshot st) {
+        sb.append('{');
+        field(sb, "damagePct", st.damagePct()).append(',');
+        field(sb, "skillDamagePct", st.skillDamagePct()).append(',');
+        field(sb, "critChancePct", st.critChancePct()).append(',');
+        field(sb, "critDamagePct", st.critDamagePct()).append(',');
+        field(sb, "cooldownPct", st.cooldownPct()).append(',');
+        field(sb, "maxHealthPct", st.maxHealthPct()).append(',');
+        field(sb, "moveSpeedPct", st.moveSpeedPct()).append(',');
+        field(sb, "damageReductionPct", st.damageReductionPct()).append(',');
+        field(sb, "soulDamagePct", st.soulDamagePct()).append(',');
+        field(sb, "elementDamagePct", st.elementDamagePct()).append(',');
+        field(sb, "skillRange", st.skillRange()).append(',');
+        field(sb, "castSpeedPct", st.castSpeedPct()).append(',');
+        field(sb, "healingPct", st.healingPct()).append(',');
+        field(sb, "ccResistPct", st.ccResistPct());
+        sb.append('}');
+    }
+
+    private static void appendDummy(StringBuilder sb, DummySnapshot d) {
+        sb.append('{');
+        field(sb, "active", d.active()).append(',');
+        field(sb, "dps5s", d.dps5s()).append(',');
+        field(sb, "total", d.total()).append(',');
+        field(sb, "maxHit", d.maxHit()).append(',');
+        field(sb, "hits", d.hits()).append(',');
+        field(sb, "profile", nonNull(d.profile()));
+        sb.append('}');
+    }
+
+    private static StringBuilder field(StringBuilder sb, String key, String value) {
+        sb.append('"').append(key).append("\":");
+        appendEscapedString(sb, value);
+        return sb;
+    }
+
+    private static StringBuilder field(StringBuilder sb, String key, int value) {
+        return sb.append('"').append(key).append("\":").append(value);
+    }
+
+    private static StringBuilder field(StringBuilder sb, String key, long value) {
+        return sb.append('"').append(key).append("\":").append(value);
+    }
+
+    private static StringBuilder field(StringBuilder sb, String key, boolean value) {
+        return sb.append('"').append(key).append("\":").append(value);
+    }
+
+    private static StringBuilder field(StringBuilder sb, String key, double value) {
+        double clean = Double.isFinite(value) ? value : 0.0;
+        String formatted = String.format(Locale.ROOT, "%.2f", clean);
+        return sb.append('"').append(key).append("\":").append(formatted);
+    }
+
+    private static void appendEscapedString(StringBuilder sb, String value) {
+        sb.append('"');
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            switch (c) {
+                case '"' -> sb.append("\\\"");
+                case '\\' -> sb.append("\\\\");
+                case '\b' -> sb.append("\\b");
+                case '\f' -> sb.append("\\f");
+                case '\n' -> sb.append("\\n");
+                case '\r' -> sb.append("\\r");
+                case '\t' -> sb.append("\\t");
+                default -> {
+                    if (c < 0x20) {
+                        sb.append(String.format(Locale.ROOT, "\\u%04x", (int) c));
+                    } else {
+                        sb.append(c);
+                    }
+                }
+            }
+        }
+        sb.append('"');
+    }
+
+    private static String nonNull(String s) {
+        return s == null ? "" : s;
+    }
+
+    /** Per-player C2S rate limiter: >=40ms interval and <=20 messages per 1000ms. */
+    public static final class C2sRateLimiter {
+        public static final long MIN_INTERVAL_MS = 40L;
+        public static final long WINDOW_MS = 1_000L;
+        public static final int MAX_PER_WINDOW = 20;
+
+        private static final class Bucket {
+            long lastAtMs;
+            final Deque<Long> timestamps = new ArrayDeque<>();
+        }
+
+        private final Map<UUID, Bucket> buckets = new ConcurrentHashMap<>();
+
+        public boolean allow(UUID playerId, long nowMs) {
+            if (playerId == null) {
+                return false;
+            }
+            Bucket bucket = buckets.computeIfAbsent(playerId, ignored -> new Bucket());
+            synchronized (bucket) {
+                if (bucket.lastAtMs > 0L && nowMs - bucket.lastAtMs < MIN_INTERVAL_MS) {
+                    return false;
+                }
+                long cutoff = nowMs - WINDOW_MS;
+                while (!bucket.timestamps.isEmpty() && bucket.timestamps.peekFirst() <= cutoff) {
+                    bucket.timestamps.removeFirst();
+                }
+                if (bucket.timestamps.size() >= MAX_PER_WINDOW) {
+                    return false;
+                }
+                bucket.lastAtMs = nowMs;
+                bucket.timestamps.addLast(nowMs);
+                return true;
+            }
+        }
+
+        public void remove(UUID playerId) {
+            if (playerId != null) {
+                buckets.remove(playerId);
+            }
+        }
+    }
+}

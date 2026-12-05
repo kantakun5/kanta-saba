@@ -49,4 +49,46 @@ class JobsPayAccumulatorTest {
         assertTrue(acc.drainPending().isEmpty());
         assertEquals(7L, acc.remainderAfterBatch(PLAYER, 7L));
     }
+
+    @Test
+    void uncreditRollsBackFailedDrainForNextBatch() {
+        JobsPayAccumulator acc = new JobsPayAccumulator();
+        acc.add(PLAYER, "a", 100L);
+        List<JobsPayAccumulator.Drain> drained = acc.drainPending();
+        assertEquals(1, drained.size());
+        assertEquals(100L, drained.get(0).minor());
+
+        // Core transfer failed: roll back credited gross so reconcileBatch compensates.
+        acc.uncredit(PLAYER, 100L);
+        assertEquals(100L, acc.remainderAfterBatch(PLAYER, 100L));
+    }
+
+    @Test
+    void partialUncreditPreservesSuccessfulCredit() {
+        JobsPayAccumulator acc = new JobsPayAccumulator();
+        acc.add(PLAYER, "a", 30L);
+        acc.drainPending();
+        acc.add(PLAYER, "a", 20L);
+        acc.drainPending();
+
+        acc.uncredit(PLAYER, 30L);
+        assertEquals(30L, acc.remainderAfterBatch(PLAYER, 50L));
+        assertEquals(10L, acc.remainderAfterBatch(PLAYER, 10L));
+    }
+
+    @Test
+    void uncreditClampsAtZeroAndIgnoresNonPositive() {
+        JobsPayAccumulator acc = new JobsPayAccumulator();
+        acc.uncredit(PLAYER, 50L);
+        acc.add(PLAYER, "a", 10L);
+        acc.drainPending();
+        acc.uncredit(PLAYER, 0L);
+        acc.uncredit(PLAYER, -5L);
+        assertEquals(0L, acc.remainderAfterBatch(PLAYER, 10L));
+
+        acc.add(PLAYER, "a", 10L);
+        acc.drainPending();
+        acc.uncredit(PLAYER, 50L);
+        assertEquals(10L, acc.remainderAfterBatch(PLAYER, 10L));
+    }
 }

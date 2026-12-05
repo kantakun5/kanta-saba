@@ -270,6 +270,61 @@ class PriceBasketReportTest {
         assertFalse(outcome.save());
     }
 
+    @Test
+    void sparseOracleOutageDoesNotOverwriteHealthyTodayHistory() {
+        PriceBasketHistory healthyToday =
+                PriceBasketHistory.empty()
+                        .withDay(
+                                TODAY,
+                                Map.of(
+                                        "minecraft:bread", 300L,
+                                        "minecraft:oak_log", 400L,
+                                        "minecraft:iron_ingot", 1000L,
+                                        "minecraft:coal", 200L,
+                                        "minecraft:ender_pearl", 12500L));
+        // Extreme partial outage: only 1/5 items returned -> must not overwrite today's history
+        PriceBasketReport.Outcome extremeOutage =
+                PriceBasketReport.compose(
+                        PriceBasketSettings.defaults(),
+                        live(Map.of("minecraft:bread", 999.0)),
+                        healthyToday,
+                        true,
+                        TODAY);
+        assertFalse(extremeOutage.save());
+        assertSame(healthyToday, extremeOutage.history());
+        assertEquals(5, extremeOutage.history().units(TODAY).orElseThrow().size());
+
+        // Single missing item (4/5 live): merges updated prices while retaining missing item from today
+        Map<String, Double> partial = new java.util.LinkedHashMap<>();
+        partial.put("minecraft:bread", 3.1);
+        partial.put("minecraft:oak_log", 4.0);
+        partial.put("minecraft:coal", 2.0);
+        partial.put("minecraft:ender_pearl", 125.0);
+        PriceBasketReport.Outcome singleMissing =
+                PriceBasketReport.compose(
+                        PriceBasketSettings.defaults(),
+                        live(partial),
+                        healthyToday,
+                        true,
+                        TODAY);
+        assertTrue(singleMissing.save());
+        Map<String, Long> merged = singleMissing.history().units(TODAY).orElseThrow();
+        assertEquals(5, merged.size());
+        assertEquals(310L, merged.get("minecraft:bread"));
+        assertEquals(1000L, merged.get("minecraft:iron_ingot"));
+
+        // Identical live prices do not re-trigger save on command spam
+        PriceBasketReport.Outcome identical =
+                PriceBasketReport.compose(
+                        PriceBasketSettings.defaults(),
+                        live(seed()),
+                        healthyToday,
+                        true,
+                        TODAY);
+        assertFalse(identical.save());
+        assertSame(healthyToday, identical.history());
+    }
+
     private static PriceBasketOracle.Read live(Map<String, Double> majors) {
         return new PriceBasketOracle.Read(true, majors);
     }

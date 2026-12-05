@@ -100,15 +100,30 @@ public final class LoginRewardService {
 
     public Status status(PlayerId playerId) {
         Objects.requireNonNull(playerId, "playerId");
-        openCurrentPeriod(playerId);
+        LocalDate current = currentPeriod();
         List<LocalDate> unclaimed = unclaimedPeriods(playerId);
         List<LocalDate> newest =
                 claims.claimedDatesNewestFirst(playerId.value(), backlogCapDays + 5);
-        int consecutive = LoginRewardPeriods.consecutiveWithGrace(newest);
+        int consecutive = effectiveConsecutive(newest, current);
         long cumulative = claims.cumulativeClaimCount(playerId.value());
         boolean rareDone = claims.hasMilestone(playerId.value(), MILESTONE_RARE_DAYS);
         boolean epicDone = claims.hasMilestone(playerId.value(), MILESTONE_EPIC_DAYS);
-        return new Status(currentPeriod(), unclaimed, consecutive, cumulative, rareDone, epicDone);
+        return new Status(current, unclaimed, consecutive, cumulative, rareDone, epicDone);
+    }
+
+    /**
+     * Computes consecutive login streak with 1-period grace, resetting to 0 when the gap between
+     * the latest claim and {@code currentPeriod} exceeds 2 days.
+     */
+    static int effectiveConsecutive(List<LocalDate> claimedNewestFirst, LocalDate currentPeriod) {
+        if (claimedNewestFirst == null || claimedNewestFirst.isEmpty() || currentPeriod == null) {
+            return 0;
+        }
+        long gapFromCurrent = currentPeriod.toEpochDay() - claimedNewestFirst.get(0).toEpochDay();
+        if (gapFromCurrent > 2L) {
+            return 0;
+        }
+        return LoginRewardPeriods.consecutiveWithGrace(claimedNewestFirst);
     }
 
     /**
@@ -194,10 +209,12 @@ public final class LoginRewardService {
         return claimPeriod(playerId, unclaimed.get(0), forceUncommon);
     }
 
-    /** Claims every unclaimed period (oldest first). Stops on first hard failure. */
+    /** Claims every unclaimed period (oldest first). Stops on first hard failure or iteration cap. */
     public List<ClaimOutcome> claimAll(PlayerId playerId) {
+        Objects.requireNonNull(playerId, "playerId");
         List<ClaimOutcome> outcomes = new ArrayList<>();
-        while (true) {
+        int maxIterations = Math.max(1, backlogCapDays + 2);
+        for (int i = 0; i < maxIterations; i++) {
             ClaimOutcome one = claimOldest(playerId, false);
             if (one.kind() == ClaimOutcome.Kind.NONE) {
                 break;
@@ -206,6 +223,10 @@ public final class LoginRewardService {
             if (one.kind() == ClaimOutcome.Kind.FAILED) {
                 break;
             }
+        }
+        if (outcomes.size() >= maxIterations
+                && outcomes.get(outcomes.size() - 1).kind() != ClaimOutcome.Kind.FAILED) {
+            outcomes.add(ClaimOutcome.failed(currentPeriod(), "MAX_ITERATIONS"));
         }
         return List.copyOf(outcomes);
     }
@@ -302,7 +323,7 @@ public final class LoginRewardService {
             return 0;
         }
         claims.recordMilestone(playerId.value(), days, periodId, keyValue, Instant.now(clock));
-        return 1;
+        return grant.replay() ? 0 : 1;
     }
 
     /** Deterministic independent roll for Uncommon bonus (D-030). Stable across replays. */

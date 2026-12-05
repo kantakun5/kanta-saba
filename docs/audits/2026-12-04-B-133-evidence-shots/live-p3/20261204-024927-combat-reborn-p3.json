@@ -1,0 +1,70 @@
+{
+  "scenario": "combat-reborn-p3",
+  "startedAt": "2026-12-03T17:49:37.735Z",
+  "finishedAt": "2026-12-03T17:51:54.326Z",
+  "durationMs": 136591,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "join_and_setup",
+      "pass": true,
+      "durationMs": 2453,
+      "detail": "戦闘ジョブ: ハンター。/combat または 戦闘モードでスキル発動。"
+    },
+    {
+      "name": "studio_admin_gate",
+      "pass": true,
+      "durationMs": 11403,
+      "detail": "OPのみ (fugu.combat.admin)"
+    },
+    {
+      "name": "studio_enter_and_dummy",
+      "pass": true,
+      "durationMs": 24193,
+      "detail": "[Studio] モーションスタジオを開始しました（対象かかし設置・戦闘モード） (Companion未接続) | [Combat] ジョブ:ハンター / モード:戦闘モード / ソウル:100/100 / 証:1 / 仮想倉庫:16 / 紙:0 | dummy=Test passed. Count: 1"
+    },
+    {
+      "name": "studio_playback_and_capture_commands",
+      "pass": true,
+      "durationMs": 85443,
+      "detail": "代表モーションID: hunter_basic_1, hunter_heavy, hunter_rapid, hunter_ult (任意 ^[a-z0-9_-]{1,48}$ 可) | [Studio] 再生: hunter_ult (速度 0.5x) (Companion未接続) | [Studio] 一時停止 (Companion未接続) | [Studio] フレーム移動: 14F (Companion未接続) | [Studio] 再生速度: 0.25x (Companion未接続) | [Studio] モーションJSONホットリロード要求を送信しました (Companion未接続) | [Studio] 自動キーフレーム撮影開始: hunter_ult (Companion未接続) | [Studio] 停止 (Companion未接続)"
+    },
+    {
+      "name": "studio_exit_and_cleanup",
+      "pass": true,
+      "durationMs": 12286,
+      "detail": "[Studio] モーションスタジオを終了しました (Companion未接続) | studio_dummy_gone=Test passed"
+    }
+  ],
+  "notes": [],
+  "shots": [
+    "01-01-studio-dummy.png"
+  ],
+  "shotErrors": [],
+  "newErrorCount": 1,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[02:49:36] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1123",
+    "opsSha256After": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "propertiesSha256Before": "dd741ae11a64a938fcb81a05ee387d19d0fff292190d8c60a6356b6aabf6f421",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 0,
+    "scenario": "combat-reborn-p3",
+    "opsSha256Before": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "dd741ae11a64a938fcb81a05ee387d19d0fff292190d8c60a6356b6aabf6f421"
+  }
+}

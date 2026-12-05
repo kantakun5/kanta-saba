@@ -47,9 +47,11 @@ public final class InfinityItemListener implements Listener {
         }
         EquipmentSlot hand = event.getHand() == null ? EquipmentSlot.HAND : event.getHand();
         ItemStack placed = event.getItemInHand();
-        // Only real block items can be refunded by a place. Hoe tilling / axe stripping also fire
-        // BlockPlaceEvent with a tool; refunding that would duplicate the tool.
+        // Only safe common building blocks without TileEntity/BlockStateMeta may be refunded.
         if (placed == null || placed.getType().isAir() || !placed.getType().isBlock()) {
+            return;
+        }
+        if (!InfinityPlacementRules.isSafeBuildingBlock(placed.getType(), placed)) {
             return;
         }
         int soft = softInfinity(placed);
@@ -61,12 +63,17 @@ public final class InfinityItemListener implements Listener {
         }
         ItemStack template = placed.clone();
         template.setAmount(1);
+        org.bukkit.Material placedType = event.getBlockPlaced().getType();
         Location blockLoc = event.getBlockPlaced().getLocation();
         plugin.getServer()
                 .getScheduler()
                 .runTask(
                         plugin,
                         () -> {
+                            if (blockLoc.getWorld() == null
+                                    || blockLoc.getBlock().getType() != placedType) {
+                                return;
+                            }
                             if (refundAfterUse(player, hand, template, soft)) {
                                 if (placedSnapshots != null) {
                                     placedSnapshots.clearSnapshot(blockLoc);
@@ -161,7 +168,7 @@ public final class InfinityItemListener implements Listener {
             refreshLore(player, hand);
             return true;
         }
-        if (cur.getType() != template.getType()) {
+        if (!isRefundTargetMatch(cur, template)) {
             return false;
         }
         if (!InfinityUses.trySpend(cur, soft, config.infinityUsesPerSoft(), plugin)) {
@@ -197,6 +204,10 @@ public final class InfinityItemListener implements Listener {
             return EquipmentSlot.OFF_HAND;
         }
         return EquipmentSlot.HAND;
+    }
+
+    static boolean isRefundTargetMatch(ItemStack current, ItemStack template) {
+        return current != null && template != null && current.isSimilar(template);
     }
 
     private static ItemStack getHand(Player player, EquipmentSlot hand) {

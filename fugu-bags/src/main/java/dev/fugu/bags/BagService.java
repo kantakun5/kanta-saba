@@ -61,6 +61,9 @@ public final class BagService implements BagQueryService {
     }
 
     public boolean open(Player player, ItemStack bagItem) {
+        if (player == null || !player.isOnline() || player.isDead()) {
+            return false;
+        }
         BagInstance instance = resolve(bagItem);
         if (instance == null) {
             player.sendMessage("§cこれはバックパックではありません");
@@ -74,16 +77,46 @@ public final class BagService implements BagQueryService {
             player.sendMessage("§c死亡保管中のため開けません");
             return false;
         }
-        if (!instance.canOpen(player.getUniqueId())) {
-            player.sendMessage("§c他の人が使用中です");
-            return false;
+        if (instance.isOpen()) {
+            if (isActiveViewer(instance)) {
+                player.sendMessage(
+                        player.getUniqueId().equals(instance.openBy())
+                                ? "§cこのバッグはすでに開いています"
+                                : "§c他の人が使用中です");
+                return false;
+            }
+            instance.unlockOpen(instance.openBy(), instance.openView());
         }
-        if (!instance.tryLockOpen(player.getUniqueId())) {
+        Inventory inv = gui.createInventory(instance, bagItem);
+        if (!instance.tryLockOpen(player.getUniqueId(), inv)) {
             player.sendMessage("§c今は開けません");
             return false;
         }
-        gui.open(player, instance, bagItem);
-        return true;
+        boolean opened = false;
+        try {
+            opened = gui.openInventory(player, inv);
+            return opened;
+        } finally {
+            if (!opened) {
+                instance.unlockOpen(player.getUniqueId(), inv);
+            }
+        }
+    }
+
+    private static boolean isActiveViewer(BagInstance instance) {
+        UUID viewerId = instance.openBy();
+        Object openView = instance.openView();
+        if (viewerId == null || openView == null) {
+            return false;
+        }
+        Player viewer = Bukkit.getPlayer(viewerId);
+        if (viewer == null || !viewer.isOnline() || viewer.isDead()) {
+            return false;
+        }
+        Inventory top = viewer.getOpenInventory().getTopInventory();
+        return openView.equals(top)
+                && top.getHolder() instanceof BagGui.Holder holder
+                && instance.id().equals(holder.instanceId());
     }
 
     public BagInstance resolve(ItemStack bagItem) {
@@ -185,13 +218,19 @@ public final class BagService implements BagQueryService {
             return;
         }
         UUID viewer = instance.openBy();
-        instance.unlockOpen(viewer);
+        Object view = instance.openView();
         if (viewer != null) {
             Player player = Bukkit.getPlayer(viewer);
-            if (player != null && player.getOpenInventory().getTopInventory().getHolder() instanceof BagGui.Holder) {
-                player.closeInventory();
+            if (player != null) {
+                Inventory top = player.getOpenInventory().getTopInventory();
+                if (top.getHolder() instanceof BagGui.Holder holder
+                        && instanceId.equals(holder.instanceId())
+                        && (view == null || view.equals(top))) {
+                    player.closeInventory();
+                }
             }
         }
+        instance.unlockOpen(viewer, view);
     }
 
     @Override

@@ -2,11 +2,12 @@ package dev.fugu.gacha;
 
 import dev.fugu.api.control.ControlPlaneService;
 import dev.fugu.api.currency.CurrencyService;
+import dev.fugu.api.operation.OperationService;
 import dev.fugu.contracts.control.ControlContext;
 import dev.fugu.contracts.error.FuguErrorCode;
+import dev.fugu.contracts.ids.AccountId;
 import dev.fugu.contracts.ids.CurrencyId;
 import dev.fugu.contracts.ids.IdempotencyKey;
-import dev.fugu.contracts.ids.OperationId;
 import dev.fugu.contracts.ids.PlayerId;
 import dev.fugu.contracts.money.Money;
 import dev.fugu.contracts.state.CoreLocalState;
@@ -14,12 +15,24 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.Base64;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.title.Title;
@@ -37,10 +50,10 @@ public final class GachaPullService implements GachaTicketShopService {
     public static final ZoneId TOKYO = ZoneId.of("Asia/Tokyo");
     public static final long TICKET_SHOP_COST_MINOR = 10_000L;
     public static final int TICKET_SHOP_DAILY_CAP = 5;
+    static final AccountId SINK_ACCOUNT = new AccountId("system:sink");
 
     private final JavaPlugin plugin;
     private final CurrencyId currencyId;
-    private final UUID treasury;
     private final GachaLevelBands bands;
     private final GachaPityStore pity;
     private final GachaPrizePool prizes;
@@ -51,17 +64,20 @@ public final class GachaPullService implements GachaTicketShopService {
     private final GokujoPrizePool gokujoPrizes;
     private final GokujoWinStore gokujoWins;
     private final PurchaseGuard ticketPurchases = new PurchaseGuard();
+    private final GachaPlayerGate playerGate = new GachaPlayerGate();
+    private final Set<TrackedOp> inFlightOps = ConcurrentHashMap.newKeySet();
+    private final ExecutorService shutdownMailExecutor =
+            Executors.newSingleThreadExecutor(
+                    r -> {
+                        Thread t = new Thread(r, "fugu-gacha-mail");
+                        t.setDaemon(true);
+                        return t;
+                    });
     private GachaReelGui reelGui;
 
     public GachaPullService(JavaPlugin plugin) {
         this.plugin = plugin;
         this.currencyId = new CurrencyId(plugin.getConfig().getString("currency-id", "fugu_coin"));
-        this.treasury =
-                UUID.fromString(
-                        plugin.getConfig()
-                                .getString(
-                                        "treasury-player-uuid",
-                                        "00000000-0000-0000-0000-000000000001"));
         this.bands = GachaLevelBands.fromConfig(plugin.getConfig());
         this.pity =
                 new GachaPityStore(
@@ -152,20 +168,15 @@ public final class GachaPullService implements GachaTicketShopService {
         return lines;
     }
 
+    public boolean isRerolling(UUID playerId) {
+        return playerGate.isRerolling(playerId);
+    }
+
     public void deliverOrPending(Player player, ItemStack stack) {
-        if (InventoryFit.canFit(player.getInventory(), stack)) {
-            var leftover = player.getInventory().addItem(stack);
-            if (leftover.isEmpty()) {
-                return;
-            }
-            leftover.values().forEach(item -> pending.enqueue(player.getUniqueId(), item));
-        } else {
-            pending.enqueue(player.getUniqueId(), stack);
+        if (player == null || stack == null || stack.getType().isAir()) {
+            return;
         }
-        int n = pending.size(player.getUniqueId());
-        if (n > 0) {
-            player.sendMessage("§eインベントリ満杯§r — 未受取 " + n + " 件 → /gacha claim");
-        }
+        deliverItem(player, player.getUniqueId(), stack, resolveItemId(stack), "gacha-item");
     }
 
     /** Deliver ticket stack and play Epic+ acquire fanfare when applicable. */
@@ -178,11 +189,187 @@ public final class GachaPullService implements GachaTicketShopService {
         if (player == null || rarity == null || amount < 1) {
             return;
         }
-        deliverOrPending(player, GachaTicketItems.create(rarity, amount));
+        deliverItem(
+                player,
+                player.getUniqueId(),
+                GachaTicketItems.create(rarity, amount),
+                rarity.itemId(),
+                "gacha-ticket");
         LifeNotes.ticket(player.getUniqueId(), player.getName(), rarity);
         if (fanfare) {
             GachaFx.ticketAcquired(player, rarity, plugin);
         }
+    }
+
+    public void shutdown() {
+        long deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(3L);
+        for (TrackedOp op : List.copyOf(inFlightOps)) {
+            long remainMs = Math.max(1L, TimeUnit.NANOSECONDS.toMillis(deadlineNanos - System.nanoTime()));
+            try {
+                CurrencyService.PostingResult result = op.future.get(remainMs, TimeUnit.MILLISECONDS);
+                if (op.handled.compareAndSet(false, true) && isSinkChargeOk(result, null)) {
+                    op.onShutdownMain.accept(result);
+                }
+            } catch (Exception ex) {
+                plugin.getLogger().log(Level.WARNING, "gacha shutdown async await failed", ex);
+            } finally {
+                inFlightOps.remove(op);
+            }
+        }
+        shutdownMailExecutor.shutdown();
+        try {
+            if (!shutdownMailExecutor.awaitTermination(2L, TimeUnit.SECONDS)) {
+                shutdownMailExecutor.shutdownNow();
+            }
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            shutdownMailExecutor.shutdownNow();
+        }
+        shop.save();
+        pity.save();
+    }
+
+    /** Deliver tickets to Core mailbox (/fugu claim) or pending store when player cannot receive live. */
+    public void deliverTicketToMail(
+            UUID playerId,
+            String playerName,
+            GachaTicketItems.Rarity rarity,
+            int amount,
+            String idem) {
+        if (playerId == null || rarity == null || amount < 1) {
+            return;
+        }
+        Player online = Bukkit.isPrimaryThread() ? Bukkit.getPlayer(playerId) : null;
+        enqueueMailOrPending(
+                online,
+                playerId,
+                GachaTicketItems.create(rarity, amount),
+                rarity.itemId(),
+                idem);
+        LifeNotes.ticket(playerId, playerName == null ? "" : playerName, rarity);
+    }
+
+    private void deliverItem(
+            Player player, UUID playerId, ItemStack stack, String itemId, String idemPrefix) {
+        if (stack == null || stack.getType().isAir() || playerId == null) {
+            return;
+        }
+        if (player != null && player.isOnline() && InventoryFit.canFit(player.getInventory(), stack)) {
+            var leftover = player.getInventory().addItem(stack);
+            if (leftover.isEmpty()) {
+                return;
+            }
+            for (ItemStack rest : leftover.values()) {
+                enqueueMailOrPending(
+                        player, playerId, rest, itemId, idemPrefix + "-" + UUID.randomUUID());
+            }
+            return;
+        }
+        enqueueMailOrPending(player, playerId, stack, itemId, idemPrefix + "-" + UUID.randomUUID());
+    }
+
+    private void enqueueMailOrPending(
+            Player player, UUID playerId, ItemStack stack, String itemId, String idem) {
+        if (tryEnqueueCoreMail(playerId, stack, itemId, idem)) {
+            if (player != null && player.isOnline()) {
+                player.sendMessage("§eインベントリ満杯§r — 郵便（/fugu claim）に送りました");
+            }
+            return;
+        }
+        pending.enqueue(playerId, stack);
+        if (player != null && player.isOnline()) {
+            int n = pending.size(playerId);
+            if (n > 0) {
+                player.sendMessage("§eインベントリ満杯§r — 未受取 " + n + " 件 → /gacha claim");
+            }
+        }
+    }
+
+    private boolean tryEnqueueCoreMail(UUID playerId, ItemStack stack, String itemId, String idem) {
+        if (!Bukkit.isPrimaryThread()) {
+            return false;
+        }
+        RegisteredServiceProvider<OperationService> opRsp =
+                Bukkit.getServicesManager().getRegistration(OperationService.class);
+        RegisteredServiceProvider<ControlPlaneService> controlRsp =
+                Bukkit.getServicesManager().getRegistration(ControlPlaneService.class);
+        if (opRsp == null || controlRsp == null) {
+            return false;
+        }
+        Optional<ControlContext> ctxOpt = activeContext(controlRsp.getProvider());
+        if (ctxOpt.isEmpty()) {
+            return false;
+        }
+        String payload = buildItemMailPayload(itemId, stack.getAmount(), stack.serializeAsBytes());
+        return tryEnqueuePreparedMail(
+                opRsp.getProvider(),
+                ctxOpt.get(),
+                currencyId,
+                playerId,
+                payload,
+                idem,
+                plugin.getLogger());
+    }
+
+    static boolean tryEnqueuePreparedMail(
+            OperationService opService,
+            ControlContext ctx,
+            CurrencyId currencyId,
+            UUID playerId,
+            String payload,
+            String idem,
+            Logger logger) {
+        if (opService == null || ctx == null || payload == null) {
+            return false;
+        }
+        try {
+            OperationService.OperationResult result =
+                    opService.executeReward(
+                            new OperationService.RewardOperationRequest(
+                                    new IdempotencyKey(idem),
+                                    new PlayerId(playerId.toString()),
+                                    Money.ofMinor(currencyId, 0L),
+                                    "item",
+                                    payload,
+                                    ctx));
+            return result != null && result.errorCode() == FuguErrorCode.OK;
+        } catch (RuntimeException ex) {
+            if (logger != null) {
+                logger.log(
+                        Level.WARNING,
+                        "gacha core mailbox enqueue failed player=" + playerId,
+                        ex);
+            }
+            return false;
+        }
+    }
+
+    static String buildItemMailPayload(String itemId, int count, byte[] serializedBytes) {
+        String safeId =
+                itemId == null || itemId.isBlank()
+                        ? "fugu:gacha_item"
+                        : itemId.replace("\\", "").replace("\"", "");
+        String encoded = Base64.getEncoder().encodeToString(serializedBytes);
+        return "{\"id\":\""
+                + safeId
+                + "\",\"count\":"
+                + Math.max(1, count)
+                + ",\"item_b64\":\""
+                + encoded
+                + "\"}";
+    }
+
+    private static String resolveItemId(ItemStack stack) {
+        Optional<GachaTicketItems.Rarity> rarity =
+                GachaTicketPdc.readRarityName(stack).flatMap(GachaTicketItems.Rarity::parse);
+        if (rarity.isPresent()) {
+            return rarity.get().itemId();
+        }
+        return "fugu:" + stack.getType().name().toLowerCase(Locale.ROOT);
+    }
+
+    static boolean isSinkChargeOk(CurrencyService.PostingResult result, Throwable err) {
+        return err == null && result != null && result.errorCode() == FuguErrorCode.OK;
     }
 
     public int claimPending(Player player) {
@@ -250,62 +437,65 @@ public final class GachaPullService implements GachaTicketShopService {
             }
             ControlContext ctx = ctxOpt.get();
             long cost = TICKET_SHOP_COST_MINOR * amount;
-            String idem = "gacha-shop-" + playerId + "-" + period + "-" + (bought + amount);
-            CompletableFuture<Optional<OperationId>> purchase =
+            String idem = "gacha-shop-" + playerId + "-" + period + "-" + UUID.randomUUID();
+            ItemStack tickets = GachaTicketItems.create(GachaTicketItems.Rarity.COMMON, amount);
+            String mailPayload =
+                    buildItemMailPayload(
+                            GachaTicketItems.Rarity.COMMON.itemId(),
+                            tickets.getAmount(),
+                            tickets.serializeAsBytes());
+            RegisteredServiceProvider<OperationService> opRsp =
+                    Bukkit.getServicesManager().getRegistration(OperationService.class);
+            OperationService opService = opRsp == null ? null : opRsp.getProvider();
+            CompletableFuture<CurrencyService.PostingResult> chargeFuture =
                     currencyRsp
                             .getProvider()
-                            .holdFundsAsync(
-                                    new CurrencyService.HoldRequest(
+                            .postSinkChargeAsync(
+                                    new CurrencyService.PostingRequest(
                                             new IdempotencyKey(idem),
                                             new PlayerId(playerId.toString()),
-                                            new PlayerId(treasury.toString()),
+                                            SINK_ACCOUNT,
                                             Money.ofMinor(currencyId, cost),
                                             ctx,
-                                            "gacha_ticket_shop",
-                                            Optional.empty()))
-                            .thenCompose(
-                                    hold -> {
-                                        if (hold == null
-                                                || hold.errorCode() != FuguErrorCode.OK
-                                                || hold.operationId().isEmpty()) {
-                                            return CompletableFuture.completedFuture(
-                                                    Optional.<OperationId>empty());
-                                        }
-                                        return currencyRsp
-                                                .getProvider()
-                                                .captureHoldAsync(
-                                                        new CurrencyService.CaptureRequest(
-                                                                new IdempotencyKey(
-                                                                        "gacha-shop-cap-" + idem),
-                                                                hold.operationId().get(),
-                                                                ctx))
-                                                .thenApply(
-                                                        cap -> {
-                                                            if (cap != null
-                                                                    && cap.errorCode()
-                                                                            == FuguErrorCode.OK) {
-                                                                return hold.operationId();
-                                                            }
-                                                            return Optional.<OperationId>empty();
-                                                        });
-                                    });
-            purchase.whenComplete(
-                    (op, err) ->
-                            Bukkit.getScheduler()
-                                    .runTask(
-                                            plugin,
-                                            () -> {
-                                                try {
-                                                    if (err != null || op == null || op.isEmpty()) {
+                                            "gacha_ticket_shop"));
+            TrackedOp op =
+                    new TrackedOp(
+                            chargeFuture,
+                            res ->
+                                    settleTicketPurchaseOffline(
+                                            playerId,
+                                            period,
+                                            amount,
+                                            tickets,
+                                            mailPayload,
+                                            opService,
+                                            ctx));
+            inFlightOps.add(op);
+            chargeFuture.whenComplete(
+                    (result, err) -> {
+                        boolean scheduled =
+                                runOnMain(
+                                        () -> {
+                                            inFlightOps.remove(op);
+                                            if (!op.handled.compareAndSet(false, true)) {
+                                                ticketPurchases.leave(playerId);
+                                                return;
+                                            }
+                                            try {
+                                                if (!isSinkChargeOk(result, err)) {
+                                                    if (player.isOnline()) {
                                                         player.sendMessage("購入失敗（残高不足など）");
-                                                        return;
                                                     }
-                                                    shop.recordPurchase(playerId, period, amount);
-                                                    ItemStack tickets =
-                                                            GachaTicketItems.create(
-                                                                    GachaTicketItems.Rarity.COMMON,
-                                                                    amount);
-                                                    deliverOrPending(player, tickets);
+                                                    return;
+                                                }
+                                                shop.recordPurchase(playerId, period, amount);
+                                                deliverItem(
+                                                        player,
+                                                        playerId,
+                                                        tickets,
+                                                        GachaTicketItems.Rarity.COMMON.itemId(),
+                                                        "gacha-shop-item");
+                                                if (player.isOnline()) {
                                                     player.sendMessage(
                                                             "§a"
                                                                     + GachaJaNames.ticketRarity(
@@ -318,13 +508,36 @@ public final class GachaPullService implements GachaTicketShopService {
                                                                     + "/"
                                                                     + TICKET_SHOP_DAILY_CAP
                                                                     + "）");
-                                                } finally {
-                                                    ticketPurchases.leave(playerId);
-                                                    if (after != null) {
-                                                        after.run();
-                                                    }
                                                 }
-                                            }));
+                                            } finally {
+                                                ticketPurchases.leave(playerId);
+                                                if (after != null) {
+                                                    after.run();
+                                                }
+                                            }
+                                        });
+                        if (!scheduled) {
+                            inFlightOps.remove(op);
+                            ticketPurchases.leave(playerId);
+                            if (op.handled.compareAndSet(false, true)
+                                    && isSinkChargeOk(result, err)) {
+                                dispatchOfflineShutdownTask(
+                                        () ->
+                                                settleTicketPurchaseOffline(
+                                                        playerId,
+                                                        period,
+                                                        amount,
+                                                        tickets,
+                                                        mailPayload,
+                                                        opService,
+                                                        ctx),
+                                        () -> {
+                                            shop.recordPurchase(playerId, period, amount);
+                                            pending.enqueue(playerId, tickets);
+                                        });
+                            }
+                        }
+                    });
             handedOff = true;
         } catch (RuntimeException ex) {
             plugin.getLogger()
@@ -383,99 +596,142 @@ public final class GachaPullService implements GachaTicketShopService {
     }
 
     public void pullCommon(Player player) {
-        long cost = plugin.getConfig().getLong("common-pull-cost-minor", 10_000L);
-        RegisteredServiceProvider<CurrencyService> currencyRsp =
-                Bukkit.getServicesManager().getRegistration(CurrencyService.class);
-        RegisteredServiceProvider<ControlPlaneService> controlRsp =
-                Bukkit.getServicesManager().getRegistration(ControlPlaneService.class);
-        if (currencyRsp == null || controlRsp == null) {
-            player.sendMessage("FuguCore が利用できません");
+        if (player == null) {
             return;
         }
-        Optional<ControlContext> ctxOpt = activeContext(controlRsp.getProvider());
-        if (ctxOpt.isEmpty()) {
-            player.sendMessage("経済が有効ではありません");
+        UUID playerId = player.getUniqueId();
+        if (!playerGate.tryBeginPull(playerId)) {
+            player.sendMessage("§eガチャ処理中です§r — 少し待ってからもう一度");
             return;
         }
-        if (sessions.get(player.getUniqueId()) != null) {
-            player.sendMessage("未完了のガチャがあります — /gacha resume");
-            return;
-        }
-        if (!InventoryFit.hasEmptyStorageSlot(player.getInventory())) {
-            player.sendMessage("§cインベントリに空きがありません（開封には空きスロットが必要）");
-            return;
-        }
-        ControlContext ctx = ctxOpt.get();
-        CurrencyService currency = currencyRsp.getProvider();
-        String idem = "gacha-common-" + player.getUniqueId() + "-" + System.currentTimeMillis();
-        player.sendMessage("ガチャ抽選中…");
-        currency
-                .holdFundsAsync(
-                        new CurrencyService.HoldRequest(
-                                new IdempotencyKey(idem),
-                                new PlayerId(player.getUniqueId().toString()),
-                                new PlayerId(treasury.toString()),
-                                Money.ofMinor(currencyId, cost),
-                                ctx,
-                                "gacha_common",
-                                Optional.empty()))
-                .thenCompose(
-                        hold -> {
-                            if (hold == null
-                                    || hold.errorCode() != FuguErrorCode.OK
-                                    || hold.operationId().isEmpty()) {
-                                return CompletableFuture.completedFuture(Held.fail("残高不足または仮押さえ失敗"));
+        boolean handedOff = false;
+        try {
+            long cost = plugin.getConfig().getLong("common-pull-cost-minor", 10_000L);
+            RegisteredServiceProvider<CurrencyService> currencyRsp =
+                    Bukkit.getServicesManager().getRegistration(CurrencyService.class);
+            RegisteredServiceProvider<ControlPlaneService> controlRsp =
+                    Bukkit.getServicesManager().getRegistration(ControlPlaneService.class);
+            if (currencyRsp == null || controlRsp == null) {
+                player.sendMessage("FuguCore が利用できません");
+                return;
+            }
+            Optional<ControlContext> ctxOpt = activeContext(controlRsp.getProvider());
+            if (ctxOpt.isEmpty()) {
+                player.sendMessage("経済が有効ではありません");
+                return;
+            }
+            if (sessions.get(playerId) != null) {
+                player.sendMessage("未完了のガチャがあります — /gacha resume");
+                return;
+            }
+            if (!InventoryFit.hasEmptyStorageSlot(player.getInventory())) {
+                player.sendMessage("§cインベントリに空きがありません（開封には空きスロットが必要）");
+                return;
+            }
+            ControlContext ctx = ctxOpt.get();
+            CurrencyService currency = currencyRsp.getProvider();
+            String playerName = player.getName();
+            String idem = "gacha-common-" + playerId + "-" + UUID.randomUUID();
+            player.sendMessage("ガチャ抽選中…");
+            CompletableFuture<CurrencyService.PostingResult> chargeFuture =
+                    currency.postSinkChargeAsync(
+                            new CurrencyService.PostingRequest(
+                                    new IdempotencyKey(idem),
+                                    new PlayerId(playerId.toString()),
+                                    SINK_ACCOUNT,
+                                    Money.ofMinor(currencyId, cost),
+                                    ctx,
+                                    "gacha_common"));
+            TrackedOp op =
+                    new TrackedOp(
+                            chargeFuture, res -> settlePullOffline(playerId, playerName, res));
+            inFlightOps.add(op);
+            chargeFuture.whenComplete(
+                    (result, err) -> {
+                        boolean scheduled =
+                                runOnMain(
+                                        () -> {
+                                            inFlightOps.remove(op);
+                                            if (!op.handled.compareAndSet(false, true)) {
+                                                playerGate.endPull(playerId);
+                                                return;
+                                            }
+                                            settleSinkPull(player, result, err);
+                                        });
+                        if (!scheduled) {
+                            inFlightOps.remove(op);
+                            playerGate.endPull(playerId);
+                            if (op.handled.compareAndSet(false, true)
+                                    && isSinkChargeOk(result, err)) {
+                                dispatchOfflineShutdownTask(
+                                        () -> settlePullOffline(playerId, playerName, result),
+                                        () -> settlePullOffline(playerId, playerName, result));
                             }
-                            return CompletableFuture.completedFuture(
-                                    Held.ok(hold.operationId().get(), GachaTicketItems.Rarity.COMMON));
-                        })
-                .whenComplete(
-                        (held, err) ->
-                                Bukkit.getScheduler()
-                                        .runTask(
-                                                plugin,
-                                                () -> settleCoinPull(player, currency, ctx, held, err)));
+                        }
+                    });
+            handedOff = true;
+        } catch (RuntimeException ex) {
+            plugin.getLogger().log(Level.WARNING, "gacha pull failed player=" + playerId, ex);
+            player.sendMessage("ガチャ失敗（処理エラー）");
+        } finally {
+            if (!handedOff) {
+                playerGate.endPull(playerId);
+            }
+        }
     }
 
     public void pullWithTicket(Player player, EquipmentSlot hand, String ticketRarityName) {
-        RegisteredServiceProvider<ControlPlaneService> controlRsp =
-                Bukkit.getServicesManager().getRegistration(ControlPlaneService.class);
-        if (controlRsp == null) {
-            player.sendMessage("FuguCore が利用できません");
+        if (player == null) {
             return;
         }
-        if (activeContext(controlRsp.getProvider()).isEmpty()) {
-            player.sendMessage("経済が有効ではありません");
+        UUID playerId = player.getUniqueId();
+        if (!playerGate.tryBeginPull(playerId)) {
+            player.sendMessage("§eガチャ処理中です§r — 少し待ってからもう一度");
             return;
         }
-        if (sessions.get(player.getUniqueId()) != null) {
-            player.sendMessage("未完了のガチャがあります — /gacha resume");
-            return;
+        try {
+            RegisteredServiceProvider<ControlPlaneService> controlRsp =
+                    Bukkit.getServicesManager().getRegistration(ControlPlaneService.class);
+            if (controlRsp == null) {
+                player.sendMessage("FuguCore が利用できません");
+                return;
+            }
+            if (activeContext(controlRsp.getProvider()).isEmpty()) {
+                player.sendMessage("経済が有効ではありません");
+                return;
+            }
+            if (sessions.get(playerId) != null) {
+                player.sendMessage("未完了のガチャがあります — /gacha resume");
+                return;
+            }
+            Optional<GachaTicketItems.Rarity> ticketRarity =
+                    GachaTicketItems.Rarity.parse(ticketRarityName);
+            if (ticketRarity.isEmpty()) {
+                player.sendMessage("不明なチケットレア: " + ticketRarityName);
+                return;
+            }
+            if (ticketRarity.get() == GachaTicketItems.Rarity.GOKUJO) {
+                pullGokujo(player, hand);
+                return;
+            }
+            if (!InventoryFit.hasEmptyStorageSlot(player.getInventory())) {
+                player.sendMessage("§cインベントリに空きがありません（開封には空きスロットが必要）");
+                return;
+            }
+            ItemStack held = player.getInventory().getItem(hand);
+            Optional<String> pdc = GachaTicketPdc.readRarityName(held);
+            if (pdc.isEmpty() || !pdc.get().equalsIgnoreCase(ticketRarityName)) {
+                player.sendMessage("ガチャチケットが見つかりません");
+                return;
+            }
+            if (!consumeOneTicket(player, hand)) {
+                player.sendMessage("ガチャチケットの消費に失敗しました");
+                return;
+            }
+            beginSession(player, ticketRarity.get());
+        } finally {
+            playerGate.endPull(playerId);
         }
-        Optional<GachaTicketItems.Rarity> ticketRarity = GachaTicketItems.Rarity.parse(ticketRarityName);
-        if (ticketRarity.isEmpty()) {
-            player.sendMessage("不明なチケットレア: " + ticketRarityName);
-            return;
-        }
-        if (ticketRarity.get() == GachaTicketItems.Rarity.GOKUJO) {
-            pullGokujo(player, hand);
-            return;
-        }
-        if (!InventoryFit.hasEmptyStorageSlot(player.getInventory())) {
-            player.sendMessage("§cインベントリに空きがありません（開封には空きスロットが必要）");
-            return;
-        }
-        ItemStack held = player.getInventory().getItem(hand);
-        Optional<String> pdc = GachaTicketPdc.readRarityName(held);
-        if (pdc.isEmpty() || !pdc.get().equalsIgnoreCase(ticketRarityName)) {
-            player.sendMessage("ガチャチケットが見つかりません");
-            return;
-        }
-        if (!consumeOneTicket(player, hand)) {
-            player.sendMessage("ガチャチケットの消費に失敗しました");
-            return;
-        }
-        beginSession(player, ticketRarity.get());
     }
 
     /** Real-world prize ticket: 0.0001% gate then prize roll; miss otherwise. */
@@ -609,6 +865,13 @@ public final class GachaPullService implements GachaTicketShopService {
     }
 
     public void resume(Player player) {
+        if (player == null) {
+            return;
+        }
+        if (playerGate.isBusy(player.getUniqueId())) {
+            player.sendMessage("§eガチャ処理中です§r — 少し待ってからもう一度");
+            return;
+        }
         GachaSessionStore.Session session = sessions.get(player.getUniqueId());
         if (session == null) {
             player.sendMessage("再開できるガチャはありません");
@@ -633,14 +896,29 @@ public final class GachaPullService implements GachaTicketShopService {
     }
 
     public void finalizeSession(Player player) {
-        GachaSessionStore.Session session = sessions.take(player.getUniqueId());
-        if (session == null) {
+        if (player == null) {
             return;
         }
-        deliverOrPending(player, session.prize());
-        announce(player, session);
-        GachaFx.claim(player);
-        tryGrantFreeSpin(player, session);
+        UUID playerId = player.getUniqueId();
+        if (!playerGate.tryBeginFinalize(playerId)) {
+            return;
+        }
+        try {
+            GachaSessionStore.Session session = sessions.take(playerId);
+            if (session == null) {
+                return;
+            }
+            ItemStack prize = session.prize();
+            GachaSessionStore.ensureGachaPrizeTag(prize);
+            deliverItem(player, playerId, prize, resolveItemId(prize), "gacha-prize");
+            if (player.isOnline()) {
+                announce(player, session);
+                GachaFx.claim(player);
+                tryGrantFreeSpin(player, session);
+            }
+        } finally {
+            playerGate.endFinalize(playerId);
+        }
     }
 
     public boolean rerollEnabled() {
@@ -662,115 +940,148 @@ public final class GachaPullService implements GachaTicketShopService {
     /** Charge rarity-scaled coin once, then reroll full or one reel and replay the GUI. */
     public void requestReroll(Player player, GachaRerollMode mode) {
         Objects.requireNonNull(mode, "mode");
+        if (player == null) {
+            return;
+        }
+        UUID playerId = player.getUniqueId();
         if (!rerollEnabled()) {
             player.sendMessage("再抽選は無効です");
             return;
         }
-        GachaSessionStore.Session session = sessions.get(player.getUniqueId());
-        if (session == null || !session.revealed()) {
-            player.sendMessage("再抽選できる結果がありません");
+        if (!playerGate.tryBeginReroll(playerId)) {
+            player.sendMessage("§e再抽選処理中です§r — 少し待ってからもう一度");
             return;
         }
-        if (session.rerollUsed()) {
-            player.sendMessage("この開封の再抽選は使用済みです");
-            return;
-        }
-        Optional<GachaTicketItems.Rarity> rarityOpt = GachaTicketItems.Rarity.parse(session.ticketRarity());
-        if (rarityOpt.isEmpty()) {
-            player.sendMessage("不明なチケットレアです");
-            return;
-        }
-        GachaTicketItems.Rarity rarity = rarityOpt.get();
-        RegisteredServiceProvider<CurrencyService> currencyRsp =
-                Bukkit.getServicesManager().getRegistration(CurrencyService.class);
-        RegisteredServiceProvider<ControlPlaneService> controlRsp =
-                Bukkit.getServicesManager().getRegistration(ControlPlaneService.class);
-        if (currencyRsp == null || controlRsp == null) {
-            player.sendMessage("FuguCore が利用できません");
-            return;
-        }
-        Optional<ControlContext> ctxOpt = activeContext(controlRsp.getProvider());
-        if (ctxOpt.isEmpty()) {
-            player.sendMessage("経済が有効ではありません");
-            return;
-        }
-        ControlContext ctx = ctxOpt.get();
-        CurrencyService currency = currencyRsp.getProvider();
-        long cost = rerollCostMinor(rarity, mode);
-        String idem =
-                "gacha-reroll-"
-                        + player.getUniqueId()
-                        + "-"
-                        + session.createdAtMs()
-                        + "-"
-                        + mode.name();
-        player.sendMessage(
-                "§d再抽選中…（"
-                        + GachaJaNames.ticketRarity(rarity)
-                        + " / "
-                        + rerollCosts.formatCoin(cost)
-                        + "）");
-        currency
-                .holdFundsAsync(
-                        new CurrencyService.HoldRequest(
-                                new IdempotencyKey(idem),
-                                new PlayerId(player.getUniqueId().toString()),
-                                new PlayerId(treasury.toString()),
-                                Money.ofMinor(currencyId, cost),
-                                ctx,
-                                "gacha_reroll",
-                                Optional.empty()))
-                .thenCompose(
-                        hold -> {
-                            if (hold == null
-                                    || hold.errorCode() != FuguErrorCode.OK
-                                    || hold.operationId().isEmpty()) {
-                                return CompletableFuture.completedFuture(Optional.<OperationId>empty());
-                            }
-                            return currency
-                                    .captureHoldAsync(
-                                            new CurrencyService.CaptureRequest(
-                                                    new IdempotencyKey("gacha-reroll-cap-" + idem),
-                                                    hold.operationId().get(),
-                                                    ctx))
-                                    .thenApply(
-                                            cap -> {
-                                                if (cap != null && cap.errorCode() == FuguErrorCode.OK) {
-                                                    return hold.operationId();
-                                                }
-                                                return Optional.<OperationId>empty();
-                                            });
-                        })
-                .whenComplete(
-                        (op, err) ->
-                                Bukkit.getScheduler()
-                                        .runTask(
-                                                plugin,
-                                                () -> {
-                                                    if (err != null || op == null || op.isEmpty()) {
+        boolean handedOff = false;
+        try {
+            GachaSessionStore.Session session = sessions.get(playerId);
+            if (session == null || !session.revealed()) {
+                player.sendMessage("再抽選できる結果がありません");
+                return;
+            }
+            if (session.rerollUsed()) {
+                player.sendMessage("この開封の再抽選は使用済みです");
+                return;
+            }
+            Optional<GachaTicketItems.Rarity> rarityOpt =
+                    GachaTicketItems.Rarity.parse(session.ticketRarity());
+            if (rarityOpt.isEmpty()) {
+                player.sendMessage("不明なチケットレアです");
+                return;
+            }
+            GachaTicketItems.Rarity rarity = rarityOpt.get();
+            RegisteredServiceProvider<CurrencyService> currencyRsp =
+                    Bukkit.getServicesManager().getRegistration(CurrencyService.class);
+            RegisteredServiceProvider<ControlPlaneService> controlRsp =
+                    Bukkit.getServicesManager().getRegistration(ControlPlaneService.class);
+            if (currencyRsp == null || controlRsp == null) {
+                player.sendMessage("FuguCore が利用できません");
+                return;
+            }
+            Optional<ControlContext> ctxOpt = activeContext(controlRsp.getProvider());
+            if (ctxOpt.isEmpty()) {
+                player.sendMessage("経済が有効ではありません");
+                return;
+            }
+            ControlContext ctx = ctxOpt.get();
+            CurrencyService currency = currencyRsp.getProvider();
+            long cost = rerollCostMinor(rarity, mode);
+            String idem =
+                    "gacha-reroll-"
+                            + playerId
+                            + "-"
+                            + session.createdAtMs()
+                            + "-"
+                            + mode.name()
+                            + "-"
+                            + UUID.randomUUID();
+            player.sendMessage(
+                    "§d再抽選中…（"
+                            + GachaJaNames.ticketRarity(rarity)
+                            + " / "
+                            + rerollCosts.formatCoin(cost)
+                            + "）");
+            CompletableFuture<CurrencyService.PostingResult> chargeFuture =
+                    currency.postSinkChargeAsync(
+                            new CurrencyService.PostingRequest(
+                                    new IdempotencyKey(idem),
+                                    new PlayerId(playerId.toString()),
+                                    SINK_ACCOUNT,
+                                    Money.ofMinor(currencyId, cost),
+                                    ctx,
+                                    "gacha_reroll"));
+            TrackedOp op =
+                    new TrackedOp(chargeFuture, res -> applyRerollOffline(playerId, mode));
+            inFlightOps.add(op);
+            chargeFuture.whenComplete(
+                    (result, err) -> {
+                        boolean scheduled =
+                                runOnMain(
+                                        () -> {
+                                            inFlightOps.remove(op);
+                                            if (!op.handled.compareAndSet(false, true)) {
+                                                playerGate.endReroll(playerId);
+                                                return;
+                                            }
+                                            try {
+                                                if (!isSinkChargeOk(result, err)) {
+                                                    if (player.isOnline()) {
                                                         player.sendMessage("再抽選失敗（残高不足など）");
                                                         if (reelGui != null) {
                                                             reelGui.backToReveal(player);
                                                         }
-                                                        return;
                                                     }
-                                                    applyReroll(player, mode);
-                                                }));
+                                                    return;
+                                                }
+                                                applyReroll(player, mode);
+                                            } finally {
+                                                playerGate.endReroll(playerId);
+                                            }
+                                        });
+                        if (!scheduled) {
+                            inFlightOps.remove(op);
+                            playerGate.endReroll(playerId);
+                            if (op.handled.compareAndSet(false, true)
+                                    && isSinkChargeOk(result, err)) {
+                                dispatchOfflineShutdownTask(
+                                        () -> applyRerollOffline(playerId, mode),
+                                        () -> applyRerollOffline(playerId, mode));
+                            }
+                        }
+                    });
+            handedOff = true;
+        } catch (RuntimeException ex) {
+            plugin.getLogger().log(Level.WARNING, "gacha reroll failed player=" + playerId, ex);
+            if (player.isOnline()) {
+                player.sendMessage("再抽選失敗（処理エラー）");
+            }
+        } finally {
+            if (!handedOff) {
+                playerGate.endReroll(playerId);
+            }
+        }
     }
 
     void applyReroll(Player player, GachaRerollMode mode) {
         GachaSessionStore.Session session = sessions.get(player.getUniqueId());
         if (session == null || session.rerollUsed()) {
-            player.sendMessage("再抽選できる結果がありません");
+            if (player.isOnline()) {
+                player.sendMessage("再抽選できる結果がありません");
+            }
             return;
         }
         Optional<GachaTicketItems.Rarity> rarity = GachaTicketItems.Rarity.parse(session.ticketRarity());
         if (rarity.isEmpty()) {
-            player.sendMessage("不明なチケットレアです");
+            if (player.isOnline()) {
+                player.sendMessage("不明なチケットレアです");
+            }
             return;
         }
         GachaSessionStore.Session next = rerollSession(session, rarity.get(), mode);
         sessions.put(next);
+        if (!player.isOnline()) {
+            return;
+        }
         GachaFx.rerollStart(player);
         player.sendMessage(
                 "§d再抽選§r → "
@@ -866,28 +1177,35 @@ public final class GachaPullService implements GachaTicketShopService {
         if (rarity.isEmpty()) {
             return;
         }
-        Bukkit.getScheduler()
-                .runTask(
-                        plugin,
-                        () -> {
-                            if (!player.isOnline()) {
-                                return;
-                            }
-                            if (sessions.get(player.getUniqueId()) != null) {
-                                return;
-                            }
-                            if (!InventoryFit.hasEmptyStorageSlot(player.getInventory())) {
-                                player.sendMessage("§6幸運の無料ガチャが発生したけど、空きスロットがないためスキップ");
-                                return;
-                            }
-                            GachaFx.freeSpin(player);
-                            player.sendMessage("§6✦ 幸運！チケットなしでもう1回まわす！");
-                            player.showTitle(
-                                    Title.title(
-                                            Component.text("無料スピン！", NamedTextColor.GOLD),
-                                            Component.text("チケット消費なし", NamedTextColor.YELLOW)));
-                            beginSession(player, rarity.get(), true);
-                        });
+        if (!plugin.isEnabled()) {
+            return;
+        }
+        try {
+            Bukkit.getScheduler()
+                    .runTask(
+                            plugin,
+                            () -> {
+                                if (!player.isOnline() || playerGate.isBusy(player.getUniqueId())) {
+                                    return;
+                                }
+                                if (sessions.get(player.getUniqueId()) != null) {
+                                    return;
+                                }
+                                if (!InventoryFit.hasEmptyStorageSlot(player.getInventory())) {
+                                    player.sendMessage("§6幸運の無料ガチャが発生したけど、空きスロットがないためスキップ");
+                                    return;
+                                }
+                                GachaFx.freeSpin(player);
+                                player.sendMessage("§6✦ 幸運！チケットなしでもう1回まわす！");
+                                player.showTitle(
+                                        Title.title(
+                                                Component.text("無料スピン！", NamedTextColor.GOLD),
+                                                Component.text("チケット消費なし", NamedTextColor.YELLOW)));
+                                beginSession(player, rarity.get(), true);
+                            });
+        } catch (RuntimeException ignored) {
+            // Plugin disabling between isEnabled() check and scheduler submission.
+        }
     }
 
     private void beginSession(Player player, GachaTicketItems.Rarity ticketRarity) {
@@ -896,6 +1214,31 @@ public final class GachaPullService implements GachaTicketShopService {
 
     private void beginSession(Player player, GachaTicketItems.Rarity ticketRarity, boolean freeSpin) {
         UUID playerId = player.getUniqueId();
+        GachaSessionStore.Session session =
+                createAndStoreSession(playerId, player.getName(), ticketRarity, freeSpin);
+        // Session is durably saved; release PULLING gate before opening GUI or auto-finalizing.
+        playerGate.endPull(playerId);
+        if (!player.isOnline()) {
+            plugin.getLogger()
+                    .info(
+                            "gacha session stored offline player="
+                                    + playerId
+                                    + " rarity="
+                                    + ticketRarity.name());
+            return;
+        }
+        if (plugin.getConfig().getBoolean("reel-gui-enabled", true) && reelGui != null) {
+            reelGui.open(player, session);
+        } else {
+            finalizeSession(player);
+        }
+    }
+
+    private GachaSessionStore.Session createAndStoreSession(
+            UUID playerId,
+            String playerName,
+            GachaTicketItems.Rarity ticketRarity,
+            boolean freeSpin) {
         boolean force = pity.shouldForceUpside(playerId, ticketRarity);
         GachaLevelBands.LevelRoll levelRoll = bands.roll(ticketRarity, force);
         var material = prizes.rollItem();
@@ -919,59 +1262,128 @@ public final class GachaPullService implements GachaTicketShopService {
         sessions.put(session);
         pity.afterRoll(playerId, ticketRarity, levelRoll.upside());
         if (LifeNotes.rareTicket(ticketRarity)) {
-            LifeNotes.rarePull(playerId, player.getName());
+            LifeNotes.rarePull(playerId, playerName == null ? "" : playerName);
         }
-        if (!player.isOnline()) {
-            plugin.getLogger()
-                    .info(
-                            "gacha session stored offline player="
-                                    + playerId
-                                    + " rarity="
-                                    + ticketRarity.name());
-            return;
-        }
-        if (plugin.getConfig().getBoolean("reel-gui-enabled", true) && reelGui != null) {
-            reelGui.open(player, session);
-        } else {
-            finalizeSession(player);
+        return session;
+    }
+
+    private void settleSinkPull(Player player, CurrencyService.PostingResult result, Throwable err) {
+        UUID playerId = player.getUniqueId();
+        try {
+            if (!isSinkChargeOk(result, err)) {
+                if (player.isOnline()) {
+                    String detail =
+                            err != null
+                                    ? err.getMessage()
+                                    : result == null ? "null" : result.errorCode().name();
+                    player.sendMessage("ガチャ失敗: " + detail);
+                }
+                return;
+            }
+            if (sessions.get(playerId) != null) {
+                plugin.getLogger()
+                        .warning("gacha sink pull skipped due to existing session player=" + playerId);
+                return;
+            }
+            beginSession(player, GachaTicketItems.Rarity.COMMON);
+        } finally {
+            playerGate.endPull(playerId);
         }
     }
 
-    private void settleCoinPull(
-            Player player, CurrencyService currency, ControlContext ctx, Held held, Throwable err) {
-        if (err != null || held == null || !held.ok) {
-            if (player.isOnline()) {
-                player.sendMessage(
-                        "ガチャ失敗: "
-                                + (err != null
-                                        ? err.getMessage()
-                                        : held == null ? "?" : held.message));
-            }
+    private void settleTicketPurchaseOffline(
+            UUID playerId,
+            String period,
+            int amount,
+            ItemStack tickets,
+            String mailPayload,
+            OperationService opService,
+            ControlContext ctx) {
+        shop.recordPurchase(playerId, period, amount);
+        if (!tryEnqueuePreparedMail(
+                opService,
+                ctx,
+                currencyId,
+                playerId,
+                mailPayload,
+                "gacha-shop-item-" + UUID.randomUUID(),
+                plugin.getLogger())) {
+            pending.enqueue(playerId, tickets);
+        }
+    }
+
+    private void settlePullOffline(
+            UUID playerId, String playerName, CurrencyService.PostingResult result) {
+        if (!isSinkChargeOk(result, null)) {
             return;
         }
-        currency
-                .captureHoldAsync(
-                        new CurrencyService.CaptureRequest(
-                                new IdempotencyKey("gacha-cap-" + held.holdOp.value()),
-                                held.holdOp,
-                                ctx))
-                .whenComplete(
-                        (cap, capErr) ->
-                                Bukkit.getScheduler()
-                                        .runTask(
-                                                plugin,
-                                                () -> {
-                                                    if (capErr != null
-                                                            || cap == null
-                                                            || cap.errorCode() != FuguErrorCode.OK) {
-                                                        if (player.isOnline()) {
-                                                            player.sendMessage("ガチャ失敗: 支払い確定に失敗");
-                                                        }
-                                                        return;
-                                                    }
-                                                    // Offline-safe: still durable-put session
-                                                    beginSession(player, held.ticketRarity);
-                                                }));
+        if (sessions.get(playerId) != null) {
+            plugin.getLogger()
+                    .warning("gacha sink pull skipped due to existing session player=" + playerId);
+            return;
+        }
+        GachaSessionStore.Session session =
+                createAndStoreSession(playerId, playerName, GachaTicketItems.Rarity.COMMON, false);
+        plugin.getLogger()
+                .info(
+                        "gacha session stored offline player="
+                                + playerId
+                                + " rarity="
+                                + session.ticketRarity());
+    }
+
+    private void applyRerollOffline(UUID playerId, GachaRerollMode mode) {
+        GachaSessionStore.Session session = sessions.get(playerId);
+        if (session == null || session.rerollUsed()) {
+            return;
+        }
+        Optional<GachaTicketItems.Rarity> rarity =
+                GachaTicketItems.Rarity.parse(session.ticketRarity());
+        if (rarity.isEmpty()) {
+            return;
+        }
+        sessions.put(rerollSession(session, rarity.get(), mode));
+    }
+
+    private void dispatchOfflineShutdownTask(Runnable asyncTask, Runnable rejectedFallback) {
+        try {
+            shutdownMailExecutor.execute(asyncTask);
+        } catch (RejectedExecutionException ex) {
+            rejectedFallback.run();
+        }
+    }
+
+    static boolean shouldRunUiOnMain(boolean primaryThread, boolean pluginEnabled) {
+        return primaryThread || pluginEnabled;
+    }
+
+    private boolean runOnMain(Runnable task) {
+        if (Bukkit.isPrimaryThread()) {
+            task.run();
+            return true;
+        }
+        if (!plugin.isEnabled()) {
+            return false;
+        }
+        try {
+            Bukkit.getScheduler().runTask(plugin, task);
+            return true;
+        } catch (RuntimeException ex) {
+            return false;
+        }
+    }
+
+    private static final class TrackedOp {
+        final CompletableFuture<CurrencyService.PostingResult> future;
+        final AtomicBoolean handled = new AtomicBoolean(false);
+        final Consumer<CurrencyService.PostingResult> onShutdownMain;
+
+        TrackedOp(
+                CompletableFuture<CurrencyService.PostingResult> future,
+                Consumer<CurrencyService.PostingResult> onShutdownMain) {
+            this.future = future;
+            this.onShutdownMain = onShutdownMain;
+        }
     }
 
     private void announce(Player player, GachaSessionStore.Session session) {
@@ -1056,14 +1468,4 @@ public final class GachaPullService implements GachaTicketShopService {
         return d.toString();
     }
 
-    private record Held(
-            boolean ok, String message, OperationId holdOp, GachaTicketItems.Rarity ticketRarity) {
-        static Held ok(OperationId holdOp, GachaTicketItems.Rarity ticketRarity) {
-            return new Held(true, null, holdOp, ticketRarity);
-        }
-
-        static Held fail(String msg) {
-            return new Held(false, msg, null, null);
-        }
-    }
 }

@@ -1,9 +1,9 @@
-// B-110c-2: spawn all eight fixed traders and wait for each BetterModel attach log.
+// B-110c-2 / B-142: spawn all nine fixed traders (8 BetterModel + general) and verify.
 // One bot joins so BetterModel finishes loading its models.
 
 export const budgetMs = 4 * 60 * 1000;
 
-const IDS = [
+const BM_IDS = [
   "weapons",
   "armor",
   "food",
@@ -13,6 +13,7 @@ const IDS = [
   "blocks",
   "blackmarket",
 ];
+const ALL_IDS = [...BM_IDS, "general"];
 
 function strip(text) {
   return String(text ?? "").replace(/§./g, "");
@@ -20,7 +21,7 @@ function strip(text) {
 
 export async function run(ctx) {
   let bot = null;
-  const platform = { x1: 32100, y: 199, z1: 32100, x2: 32116, z2: 32103 };
+  const platform = { x1: 32100, y: 199, z1: 32100, x2: 32118, z2: 32103 };
   try {
     await ctx.step(
       "join",
@@ -54,14 +55,18 @@ export async function run(ctx) {
     await ctx.step(
       "spawn all traders and wait for BetterModel",
       async () => {
+        const listReply = strip(await ctx.rcon.command("fuguvillager traders"));
+        if (!listReply.includes("固有トレーダー 9人")) {
+          throw new Error(`expected 9 fixed traders, got: ${listReply}`);
+        }
         const lines = [];
-        for (let i = 0; i < IDS.length; i += 1) {
-          const id = IDS[i];
+        for (let i = 0; i < ALL_IDS.length; i += 1) {
+          const id = ALL_IDS[i];
           const x = platform.x1 + 1 + i * 2;
-          const attached = ctx.log.waitFor(
-            new RegExp(`BetterModel attached model=${id} `),
-            15_000
-          );
+          const expectBm = BM_IDS.includes(id);
+          const attached = expectBm
+            ? ctx.log.waitFor(new RegExp(`BetterModel attached model=${id} `), 15_000)
+            : null;
           const spawned = strip(
             await ctx.rcon.command(
               `fuguvillager spawn ${id} world ${x} ${platform.y + 1} ${platform.z1 + 1}`
@@ -70,10 +75,10 @@ export async function run(ctx) {
           if (!spawned.includes("スポーンしました")) {
             throw new Error(`${id} spawn failed: ${spawned}`);
           }
-          await attached;
+          if (attached) await attached;
           lines.push(`${id}@${x}`);
         }
-        return `attached ${lines.length}: ${lines.join(", ")}`;
+        return `spawned ${lines.length} (BM=${BM_IDS.length}): ${lines.join(", ")}`;
       },
       120_000
     );

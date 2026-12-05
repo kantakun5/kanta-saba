@@ -35,8 +35,12 @@ public final class BojFx {
             }
             int ymd;
             try {
-                ymd = Integer.parseInt(dates.get(i));
-                long scaled = MarketMath.scaleRate(token);
+                String dateToken = dates.get(i);
+                if (!dateToken.matches("\\d{8}")) {
+                    return null;
+                }
+                ymd = Integer.parseInt(dateToken);
+                long scaled = MarketMath.scaleFxRate(token);
                 return new FxPrint(token, scaled, tokyo1700(ymd), formatDate(ymd));
             } catch (RuntimeException ex) {
                 return null;

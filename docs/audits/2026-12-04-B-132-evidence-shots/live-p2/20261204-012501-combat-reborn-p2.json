@@ -1,0 +1,79 @@
+{
+  "scenario": "combat-reborn-p2",
+  "startedAt": "2026-12-03T16:25:12.163Z",
+  "finishedAt": "2026-12-03T16:30:56.856Z",
+  "durationMs": 344693,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "join_and_setup",
+      "pass": true,
+      "durationMs": 13228,
+      "detail": "戦闘ジョブ: ハンター。/combat または 戦闘モードでスキル発動。 | [Combat] ジョブ:ハンター / モード:戦闘モード / ソウル:46/100 / 証:1 / 仮想倉庫:12 / 紙:0"
+    },
+    {
+      "name": "unified_tree_and_respec",
+      "pass": true,
+      "durationMs": 154067,
+      "detail": "戦闘XP +5000 (累計戦闘XP: 20150 / 残SP: 15 / SP +1) | 死線の射手 を習得しました (残りSP: 7) | パッシブを全てリセットしました (返還SP: 9 / 利用可能SP: 16) | 鋭利 を習得しました (残りSP: 15) | [JobSkill] 戦闘モード中は生活職スキルを使えません（G で生活モードへ）"
+    },
+    {
+      "name": "forge_expansion_and_evolutions",
+      "pass": true,
+      "durationMs": 68200,
+      "detail": "投網 をロックしました | 一括分解: 1個 → 狩人の証 +1（所持 51） | 昇格: 投網 [レア]（証 -6 / 残り 45） | 再抽選: 属性ダメ → クリ率 +2%（証 -2 / 残り 43） | 鍛造: [エピック] 百獣の斉射 Lv.1（証 -15 / 残り 28） | 進化: 連環爆矢（証 -4 / 残り 24）"
+    },
+    {
+      "name": "dummy_elemental_reactions",
+      "pass": true,
+      "durationMs": 58877,
+      "detail": "dummy hp=1024 reaction=1 name=[かかし:通常] DPS 9.5 | 計 47 | 最大 18.8 (6打) | 反応 1 has the following entity data: {color: \"gold\", text: \"[かかし:通常] DPS 9.5 | 計 47 | 最大 18.8 (6打) | 反応 1\"}"
+    },
+    {
+      "name": "combo_macro",
+      "pass": true,
+      "durationMs": 30690,
+      "detail": "マクロを設定しました: [1, 2, 3] | [マクロ] [1, 2, 3] (カスタム) | hp=1024 name=[かかし:通常] DPS 12.0 | 計 60 | 最大 18.8 (6打) | 反応 1 has the following entity data: {color: \"gold\", text: \"[かかし:通常] DPS 12.0 | 計 60 | 最大 18.8 (6打) | 反応 1\"}"
+    },
+    {
+      "name": "cleanup",
+      "pass": true,
+      "durationMs": 18812,
+      "detail": "cleaned dummy, mobs, arena blocks, forceload, restored default loadout, and deop"
+    }
+  ],
+  "notes": [
+    "pre-reset existing passives: パッシブを全てリセットしました (返還SP: 1 / 利用可能SP: 16)"
+  ],
+  "shots": [
+    "01-01-dummy-reaction.png",
+    "02-02-combo-macro.png"
+  ],
+  "shotErrors": [],
+  "newErrorCount": 1,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[01:25:10] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1123",
+    "opsSha256After": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "propertiesSha256Before": "dd741ae11a64a938fcb81a05ee387d19d0fff292190d8c60a6356b6aabf6f421",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 0,
+    "scenario": "combat-reborn-p2",
+    "opsSha256Before": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "dd741ae11a64a938fcb81a05ee387d19d0fff292190d8c60a6356b6aabf6f421"
+  }
+}

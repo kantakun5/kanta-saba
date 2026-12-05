@@ -9,6 +9,7 @@ import java.util.Set;
 
 public final class HoldingsLogic {
     public static final int CHUNKS_PER_TICK = 20;
+    public static final int MAX_CONTAINER_DEPTH = 16;
 
     private HoldingsLogic() {}
 
@@ -17,8 +18,12 @@ public final class HoldingsLogic {
             return new Stack(id, amount, null);
         }
 
+        public static Stack container(String id, long amount, List<Stack> contents) {
+            return new Stack(id, amount, contents == null ? List.of() : List.copyOf(contents));
+        }
+
         public static Stack shulker(String id, long amount, List<Stack> contents) {
-            return new Stack(id, amount, contents == null ? List.of() : contents);
+            return container(id, amount, contents);
         }
 
         public boolean shulker() {
@@ -73,7 +78,7 @@ public final class HoldingsLogic {
         }
         Map<String, Long> totals = new HashMap<>();
         for (int i = 0; i < stacks.size(); i++) {
-            add(totals, stacks.get(i), tracked, true);
+            add(totals, stacks.get(i), tracked, 1L, 0);
         }
         return totals.isEmpty() ? Map.of() : Map.copyOf(totals);
     }
@@ -105,24 +110,41 @@ public final class HoldingsLogic {
         return batch;
     }
 
-    private static void add(Map<String, Long> totals, Stack stack, Set<String> tracked, boolean openShulker) {
-        if (stack == null || stack.amount() <= 0) {
+    private static void add(
+            Map<String, Long> totals, Stack stack, Set<String> tracked, long multiplier, int depth) {
+        if (stack == null || stack.amount() <= 0L || multiplier <= 0L) {
             return;
         }
-        if (stack.shulker()) {
-            if (openShulker) {
-                List<Stack> contents = stack.shulkerContents();
-                for (int i = 0; i < contents.size(); i++) {
-                    add(totals, contents.get(i), tracked, false);
-                }
-            }
+        long copies = saturatingMul(stack.amount(), multiplier);
+        if (copies <= 0L) {
             return;
         }
         String id = stack.id();
-        if (id == null || id.isBlank() || !tracked.contains(id)) {
-            return;
+        if (id != null && !id.isBlank() && tracked.contains(id)) {
+            totals.merge(id, copies, HoldingsLogic::saturatingAdd);
         }
-        totals.merge(id, stack.amount(), Long::sum);
+        if (stack.shulker() && depth < MAX_CONTAINER_DEPTH) {
+            List<Stack> contents = stack.shulkerContents();
+            for (int i = 0; i < contents.size(); i++) {
+                add(totals, contents.get(i), tracked, copies, depth + 1);
+            }
+        }
+    }
+
+    private static long saturatingAdd(long a, long b) {
+        try {
+            return Math.addExact(a, b);
+        } catch (ArithmeticException ex) {
+            return Long.MAX_VALUE;
+        }
+    }
+
+    private static long saturatingMul(long a, long b) {
+        try {
+            return Math.multiplyExact(a, b);
+        } catch (ArithmeticException ex) {
+            return Long.MAX_VALUE;
+        }
     }
 
     private static int size(List<?> items) {

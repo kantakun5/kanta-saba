@@ -6,14 +6,17 @@ import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 
 /** Atomic YAML file writes with a one-generation backup. */
 final class ShopYamlFile {
     private ShopYamlFile() {}
 
-    static YamlConfiguration read(File file) {
-        return YamlConfiguration.loadConfiguration(file);
+    static YamlConfiguration read(File file) throws IOException, InvalidConfigurationException {
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.load(file);
+        return yaml;
     }
 
     /**

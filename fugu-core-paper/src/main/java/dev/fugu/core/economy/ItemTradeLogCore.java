@@ -7,6 +7,8 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -15,8 +17,14 @@ import java.util.logging.Logger;
 /** Single-writer append of {@code item_trade_log}. Failures never propagate to the trade. */
 public final class ItemTradeLogCore implements ItemTradeLogService {
     private static final Logger LOG = Logger.getLogger(ItemTradeLogCore.class.getName());
+    public static final DateTimeFormatter UTC_MILLIS =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSSX").withZone(ZoneOffset.UTC);
 
     private final SingleWriterSqliteEngine engine;
+
+    public static String formatUtcMillis(Instant instant) {
+        return UTC_MILLIS.format(Objects.requireNonNull(instant, "instant"));
+    }
 
     public ItemTradeLogCore(SingleWriterSqliteEngine engine) {
         this.engine = Objects.requireNonNull(engine);
@@ -30,7 +38,7 @@ public final class ItemTradeLogCore implements ItemTradeLogService {
                 LOG.warning("item trade log skipped: " + why);
                 return;
             }
-            String createdAt = Instant.now().toString();
+            String createdAt = formatUtcMillis(Instant.now());
             engine.submit(
                             () -> {
                                 insert(targetId, channel, direction, quantity, amountMinor, createdAt);
@@ -54,8 +62,8 @@ public final class ItemTradeLogCore implements ItemTradeLogService {
         if (!fromInclusive.isBefore(toExclusive)) {
             return List.of();
         }
-        String from = fromInclusive.toString();
-        String to = toExclusive.toString();
+        String from = formatUtcMillis(fromInclusive);
+        String to = formatUtcMillis(toExclusive);
         return engine.submitAndJoin(() -> loadVolume(from, to));
     }
 
@@ -134,6 +142,9 @@ public final class ItemTradeLogCore implements ItemTradeLogService {
             ps.setString(6, createdAt);
             ps.executeUpdate();
         }
+        if (!isCatalogTarget(c, targetId)) {
+            return;
+        }
         long marked = Instant.parse(createdAt).getEpochSecond();
         try (PreparedStatement dirty =
                 c.prepareStatement(
@@ -146,6 +157,16 @@ public final class ItemTradeLogCore implements ItemTradeLogService {
             dirty.setString(1, targetId);
             dirty.setLong(2, marked);
             dirty.executeUpdate();
+        }
+    }
+
+    private static boolean isCatalogTarget(Connection c, String targetId) throws Exception {
+        try (PreparedStatement check =
+                c.prepareStatement("SELECT 1 FROM price_oracle_catalog WHERE target_id = ? LIMIT 1")) {
+            check.setString(1, targetId);
+            try (ResultSet rs = check.executeQuery()) {
+                return rs.next();
+            }
         }
     }
 }

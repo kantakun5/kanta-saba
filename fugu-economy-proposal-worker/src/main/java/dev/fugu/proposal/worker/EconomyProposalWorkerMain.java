@@ -16,14 +16,18 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * External EconomyProposalWorker. Aggregate JSON in → signed proposal out. Optional Jev; always
  * schema-validated before sign. No DB credentials. The API key is never logged.
  */
 public final class EconomyProposalWorkerMain {
+    static final String DEV_SECRET = "dev-only-change-me";
+
     public static void main(String[] args) throws Exception {
         for (String arg : args) {
             if ("--jev-diagnose".equals(arg)) {
@@ -39,13 +43,14 @@ public final class EconomyProposalWorkerMain {
     static HttpServer start(String[] args) throws Exception {
         JevAssembly.TradeGate tradeGate = parseTradeGate(args);
         int port = 8788;
-        String secret = "dev-only-change-me";
+        String secret = DEV_SECRET;
         String deploymentId = "deploy-s3-paper-26.2-87";
         Path secretFile = Path.of("proposal-secret.txt");
         Path jevKeyFile = Path.of("typesafe-api-key.txt");
         String jevBase = JevClient.DEFAULT_BASE;
         String jevModel = JevClient.DEFAULT_MODEL;
         boolean jevRequired = false;
+        boolean production = isProductionEnv();
         for (int i = 0; i < args.length; i++) {
             if (isTradeGateFlag(args[i])) {
                 i++;
@@ -60,13 +65,15 @@ public final class EconomyProposalWorkerMain {
                 case "--jev-base-url" -> jevBase = args[++i];
                 case "--jev-model" -> jevModel = args[++i];
                 case "--jev-required" -> jevRequired = true;
+                case "--production" -> production = true;
                 default -> throw new IllegalArgumentException("unknown arg: " + args[i]);
             }
         }
-        if ((secret == null || secret.isBlank() || "dev-only-change-me".equals(secret))
+        if ((secret == null || secret.isBlank() || DEV_SECRET.equals(secret))
                 && Files.isRegularFile(secretFile)) {
-            secret = Files.readString(secretFile).trim();
+            secret = readKeyFile(secretFile);
         }
+        validateSecret(secret, production);
         String jevKey = envKey("TYPESAFE_API_KEY");
         if (jevKey.isBlank()) {
             jevKey = readKeyFile(jevKeyFile);
@@ -112,14 +119,12 @@ public final class EconomyProposalWorkerMain {
                         return;
                     }
                     try {
-                        String body =
-                                new String(
-                                        ex.getRequestBody().readNBytes(1_048_577),
-                                        StandardCharsets.UTF_8);
-                        if (body.length() > 1_048_576) {
+                        byte[] raw = ex.getRequestBody().readNBytes(1_048_577);
+                        if (raw.length > 1_048_576) {
                             writeJson(ex, 413, "{\"ok\":false,\"code\":\"BODY_TOO_LARGE\"}");
                             return;
                         }
+                        String body = new String(raw, StandardCharsets.UTF_8);
                         ProposalDocument doc =
                                 buildProposal(hmacSecret, dep, body, jev, requireJev, tradeGate);
                         writeJson(ex, 200, "{\"ok\":true,\"proposal\":" + doc.toJson() + "}");
@@ -135,7 +140,17 @@ public final class EconomyProposalWorkerMain {
                         proposeGate.release();
                     }
                 });
-        server.setExecutor(Executors.newCachedThreadPool());
+        int threads = Math.max(4, Math.min(16, Runtime.getRuntime().availableProcessors() * 2));
+        AtomicInteger threadSeq = new AtomicInteger();
+        ExecutorService pool =
+                Executors.newFixedThreadPool(
+                        threads,
+                        r -> {
+                            Thread t = new Thread(r, "economy-worker-" + threadSeq.incrementAndGet());
+                            t.setDaemon(true);
+                            return t;
+                        });
+        server.setExecutor(pool);
         server.start();
         System.out.println(
                 "EconomyProposalWorker listening on http://127.0.0.1:"
@@ -623,6 +638,35 @@ public final class EconomyProposalWorkerMain {
             text = text.substring(0, nl);
         }
         return text.trim();
+    }
+
+    static boolean isProductionEnv() {
+        return isTruthy(System.getenv("FUGU_PROPOSAL_PRODUCTION"))
+                || isTruthy(System.getenv("FUGU_PRODUCTION"));
+    }
+
+    private static boolean isTruthy(String val) {
+        if (val == null) {
+            return false;
+        }
+        String t = val.trim();
+        return "true".equalsIgnoreCase(t) || "1".equals(t) || "yes".equalsIgnoreCase(t);
+    }
+
+    static void validateSecret(String secret, boolean production) {
+        if (secret == null || secret.isBlank()) {
+            throw new IllegalStateException("proposal secret is blank");
+        }
+        if (DEV_SECRET.equals(secret)) {
+            if (production) {
+                throw new IllegalStateException(
+                        "refusing to start with development default secret in --production mode");
+            }
+            System.err.println(
+                    "WARNING: EconomyProposalWorker is using the development default secret ("
+                            + DEV_SECRET
+                            + "). Set --secret-file or --secret before production.");
+        }
     }
 
     private static String envKey(String name) {

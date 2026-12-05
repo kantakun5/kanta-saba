@@ -27,7 +27,9 @@ param(
   [string]$Owner = "",
   [string]$ReservationId = "",
   [switch]$SkipCoord,
-  [string]$CoordDir = ""
+  [string]$CoordDir = "",
+  # Skip pre-stage backup of Fugu jars, desired-state.json, and traders.yml.
+  [switch]$SkipBackup
 )
 
 $ErrorActionPreference = "Stop"
@@ -124,7 +126,11 @@ function Test-ProductionPath([string]$PathText) {
   if (Get-Command Test-FuguIsProductionPath -ErrorAction SilentlyContinue) {
     if (Test-FuguIsProductionPath $PathText) { return $true }
   }
-  $full = ConvertTo-StageFullPath $PathText
+  $full = if (Get-Command ConvertTo-StageFullPath -ErrorAction SilentlyContinue) {
+    ConvertTo-StageFullPath $PathText
+  } else {
+    [System.IO.Path]::GetFullPath($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($PathText))
+  }
   $real = $full
   if ((Test-Path -LiteralPath $full) -and (Get-Command Resolve-FuguRealPath -ErrorAction SilentlyContinue)) {
     $real = Resolve-FuguRealPath $full
@@ -175,6 +181,100 @@ function Normalize-StagePath([string]$PathText) {
     $resolved = Resolve-FuguRealPath $full
   }
   return $resolved.TrimEnd('\', '/').ToLowerInvariant()
+}
+
+function Backup-TargetRuntime([string]$TargetPath) {
+  if (-not (Test-Path -LiteralPath $TargetPath -PathType Container)) {
+    Write-Host "BACKUP skipped (fresh target: $TargetPath)"
+    return $null
+  }
+  $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
+  $backupsRoot = Join-Path $TargetPath "plugin-backups"
+  New-Item -ItemType Directory -Force -Path $backupsRoot | Out-Null
+  $backupDir = Join-Path $backupsRoot ("stage-" + $stamp)
+  $suffix = 1
+  while (Test-Path -LiteralPath $backupDir) {
+    $backupDir = Join-Path $backupsRoot ("stage-" + $stamp + "-" + $suffix)
+    $suffix++
+  }
+  New-Item -ItemType Directory -Force -Path $backupDir | Out-Null
+
+  $entries = New-Object System.Collections.Generic.List[object]
+  $pluginsDir = Join-Path $TargetPath "plugins"
+  if (Test-Path -LiteralPath $pluginsDir -PathType Container) {
+    foreach ($jar in (Get-ChildItem -LiteralPath $pluginsDir -Filter "Fugu*.jar" -File | Where-Object { $_.Extension -ieq ".jar" -and $_.Name -imatch '^Fugu[A-Za-z0-9._-]*\.jar$' } | Sort-Object Name)) {
+      $entries.Add(@{
+        relPath = ("plugins/" + $jar.Name)
+        srcPath = $jar.FullName
+      })
+    }
+  }
+  $desiredPath = Join-Path $TargetPath "controller\desired-state.json"
+  if (Test-Path -LiteralPath $desiredPath -PathType Leaf) {
+    $entries.Add(@{
+      relPath = "controller/desired-state.json"
+      srcPath = $desiredPath
+    })
+  }
+  $tradersPath = Join-Path $TargetPath "plugins\FuguVillagerBridge\traders.yml"
+  if (Test-Path -LiteralPath $tradersPath -PathType Leaf) {
+    $entries.Add(@{
+      relPath = "plugins/FuguVillagerBridge/traders.yml"
+      srcPath = $tradersPath
+    })
+  }
+
+  $manifestFiles = New-Object System.Collections.Generic.List[object]
+  foreach ($item in $entries) {
+    $dst = Join-Path $backupDir ($item.relPath.Replace("/", "\"))
+    $dstParent = Split-Path -Parent $dst
+    if (-not (Test-Path -LiteralPath $dstParent)) {
+      New-Item -ItemType Directory -Force -Path $dstParent | Out-Null
+    }
+    Copy-Item -LiteralPath $item.srcPath -Destination $dst -Force
+    $fileInfo = Get-Item -LiteralPath $dst
+    $hash = (Get-FileHash -LiteralPath $dst -Algorithm SHA256).Hash.ToLowerInvariant()
+    $manifestFiles.Add([pscustomobject]@{
+      relPath = $item.relPath
+      size    = [long]$fileInfo.Length
+      sha256  = $hash
+    })
+  }
+
+  $bakDepId = $null
+  [Nullable[long]]$bakEpoch = $null
+  if (Test-Path -LiteralPath $desiredPath -PathType Leaf) {
+    try {
+      $dRaw = [System.IO.File]::ReadAllText($desiredPath, [System.Text.Encoding]::UTF8)
+      if (-not [string]::IsNullOrWhiteSpace($dRaw)) {
+        $dObj = $dRaw | ConvertFrom-Json
+        if ($null -ne $dObj) {
+          if ($dObj.PSObject.Properties['deploymentId'] -and -not [string]::IsNullOrWhiteSpace([string]$dObj.deploymentId)) {
+            $bakDepId = ([string]$dObj.deploymentId).Trim()
+          }
+          if ($dObj.PSObject.Properties['controlEpoch'] -and $null -ne $dObj.controlEpoch) {
+            $bakEpoch = [long]$dObj.controlEpoch
+          }
+        }
+      }
+    } catch {
+      Write-Host "WARN: failed to parse desired-state.json for backup metadata: $($_.Exception.Message)"
+    }
+  }
+
+  $manifestObj = [ordered]@{
+    createdAtUtc = [DateTime]::UtcNow.ToString("o")
+    target       = $TargetPath
+    deploymentId = $bakDepId
+    controlEpoch = $bakEpoch
+    files        = @($manifestFiles.ToArray())
+  }
+  $manifestPath = Join-Path $backupDir "manifest.json"
+  $utf8NoBom = New-Object System.Text.UTF8Encoding $false
+  $manifestJson = ($manifestObj | ConvertTo-Json -Depth 6) + "`n"
+  [System.IO.File]::WriteAllText($manifestPath, $manifestJson, $utf8NoBom)
+  Write-Host "BACKUP created: $backupDir ($($manifestFiles.Count) files)"
+  return $backupDir
 }
 
 function Invoke-StageCoordJson([string[]]$CoordArgs) {
@@ -339,7 +439,6 @@ if (-not $SkipBuild) {
     $buildTasks += ":fugu-enchant-bridge:jar"
     $buildTasks += ":fugu-rpg:jar"
     $buildTasks += ":fugu-villager-bridge:jar"
-    $buildTasks += ":fugu-server-shop:jar"
     $buildTasks += ":fugu-bags:jar"
     $buildTasks += ":fugu-command-hub:jar"
     $buildTasks += ":fugu-trade:jar"
@@ -444,6 +543,10 @@ try {
   Remove-Item -LiteralPath $PreflightDir -Recurse -Force -ErrorAction SilentlyContinue
 }
 
+if (-not $SkipBackup) {
+  Backup-TargetRuntime $Target | Out-Null
+}
+
 New-Item -ItemType Directory -Force -Path $Plugins | Out-Null
 Copy-Item $PaperSrc (Join-Path $Target "paper.jar") -Force
 Copy-Item $CoreJar.FullName (Join-Path $Plugins "FuguCore.jar") -Force
@@ -453,6 +556,7 @@ Write-Host "Staged VaultUnlocked-2.20.2.jar"
 # Controller snapshot required for ACTIVE boot (S1).
 & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "controller-set-desired.ps1") `
   -Target $Target -DesiredState ACTIVE
+if ($LASTEXITCODE -ne 0) { throw "controller-set-desired.ps1 failed (exit=$LASTEXITCODE)" }
 
 # Keep production tuning. Only seed a missing config, or overwrite on explicit -ResetCoreConfig.
 $FuguData = Join-Path $Plugins "FuguCore"
@@ -713,7 +817,6 @@ if ($StageNext) {
     @{ Module = "fugu-enchant-bridge"; Name = "FuguEnchantBridge.jar"; Pattern = "FuguEnchantBridge*.jar" },
     @{ Module = "fugu-rpg"; Name = "FuguRpg.jar"; Pattern = "FuguRpg*.jar" },
     @{ Module = "fugu-villager-bridge"; Name = "FuguVillagerBridge.jar"; Pattern = "FuguVillagerBridge*.jar" },
-    @{ Module = "fugu-server-shop"; Name = "FuguServerShop.jar"; Pattern = "FuguServerShop*.jar" },
     @{ Module = "fugu-bags"; Name = "FuguBags.jar"; Pattern = "FuguBags*.jar" },
     @{ Module = "fugu-command-hub"; Name = "FuguCommandHub.jar"; Pattern = "FuguCommandHub*.jar" },
     @{ Module = "fugu-trade"; Name = "FuguTrade.jar"; Pattern = "FuguTrade*.jar" },
@@ -731,10 +834,25 @@ if ($StageNext) {
     $jar = Get-ChildItem "$BuildRoot\$($entry.Module)\libs\$($entry.Pattern)" -ErrorAction SilentlyContinue |
       Sort-Object LastWriteTime -Descending | Select-Object -First 1
     if ($jar) {
+      if ($entry.Name -eq "FuguCombat.jar") {
+        foreach ($dupCombat in (Get-ChildItem -LiteralPath $Plugins -Filter "FuguCombat-*.jar" -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -ieq ".jar" -and $_.Name -imatch '^FuguCombat-.*\.jar$' })) {
+          Remove-Item -LiteralPath $dupCombat.FullName -Force
+          Write-Host ("Removed duplicate versioned jar: " + $dupCombat.Name)
+        }
+      }
       Copy-Item $jar.FullName (Join-Path $Plugins $entry.Name) -Force
       Write-Host ("Staged " + $entry.Name)
     } else {
       throw ("Missing " + $entry.Name + " — build :" + $entry.Module + ":jar")
+    }
+  }
+  if (-not (Test-ProductionPath $Target)) {
+    $VillagerTradersSrc = Join-Path $Root "fugu-villager-bridge\src\main\resources\traders.yml"
+    $VillagerTradersDst = Join-Path $Plugins "FuguVillagerBridge\traders.yml"
+    if (Test-Path -LiteralPath $VillagerTradersSrc) {
+      New-Item -ItemType Directory -Force -Path (Split-Path -Parent $VillagerTradersDst) | Out-Null
+      Copy-Item -LiteralPath $VillagerTradersSrc -Destination $VillagerTradersDst -Force
+      Write-Host "Synced FuguVillagerBridge/traders.yml (non-production)"
     }
   }
   $AuctionCfg = Join-Path $Plugins "FuguAuction\config.yml"
@@ -779,13 +897,20 @@ if ($StageNext) {
     }
   }
 } else {
-  foreach ($name in @("FuguPlayerUx.jar", "FuguGacha.jar", "FuguEnchantBridge.jar", "FuguRpg.jar", "FuguVillagerBridge.jar", "FuguServerShop.jar", "FuguBags.jar", "FuguCommandHub.jar", "FuguTrade.jar", "FuguAuction.jar", "FuguHoldings.jar", "FuguPotions.jar", "FuguCrafting.jar", "FuguSoundboard.jar", "FuguMinionBridge.jar", "FuguMarket.jar", "FuguCombat.jar", "FuguRaid.jar")) {
+  foreach ($name in @("FuguPlayerUx.jar", "FuguGacha.jar", "FuguEnchantBridge.jar", "FuguRpg.jar", "FuguVillagerBridge.jar", "FuguBags.jar", "FuguCommandHub.jar", "FuguTrade.jar", "FuguAuction.jar", "FuguHoldings.jar", "FuguPotions.jar", "FuguCrafting.jar", "FuguSoundboard.jar", "FuguMinionBridge.jar", "FuguMarket.jar", "FuguCombat.jar", "FuguRaid.jar")) {
     $p = Join-Path $Plugins $name
     if (Test-Path $p) {
       Remove-Item $p -Force
       Write-Host "Removed $name (StageNext not set)"
     }
   }
+}
+
+# B-142: FuguServerShop is retired (unified into FuguVillagerBridge); always remove stale jar.
+$RetiredServerShopPath = Join-Path $Plugins "FuguServerShop.jar"
+if (Test-Path -LiteralPath $RetiredServerShopPath) {
+  Remove-Item -LiteralPath $RetiredServerShopPath -Force
+  Write-Host "Removed retired FuguServerShop.jar (unified into FuguVillagerBridge)"
 }
 
 if ($StageS9) {

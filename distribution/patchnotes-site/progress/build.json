@@ -1,0 +1,36 @@
+{
+  "mode": "public",
+  "generatedAt": "2026-11-07T04:24:14.763Z",
+  "sourceHead": "4d42c29",
+  "counts": {
+    "batches": 125,
+    "closed": 116,
+    "review": 1,
+    "open": 9,
+    "actionable": 8,
+    "remaining": {
+      "visual": 4,
+      "verified": 3,
+      "prod": 1,
+      "planned": 0,
+      "inProgress": 0
+    },
+    "foundation": {
+      "total": 11,
+      "done": 11,
+      "label": "S0〜S10"
+    },
+    "production": {
+      "state": "unchanged",
+      "gate": "B-092"
+    },
+    "tests": {
+      "scenarios": 46,
+      "runs": 277,
+      "pass": 162,
+      "fail": 115,
+      "currentPass": 46
+    },
+    "pastPlans": 20
+  }
+}

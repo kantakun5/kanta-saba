@@ -9,11 +9,13 @@ public final class FuguAuctionPlugin extends JavaPlugin {
     public void onEnable() {
         saveDefaultConfig();
         int scale = Math.max(0, getConfig().getInt("auction.currency-scale", 2));
-        int tax = Math.max(0, getConfig().getInt("auction.tax-percent", 2));
+        int tax = TaxSplit.clampPercent(getConfig().getInt("auction.tax-percent", AuctionLogic.DEFAULT_TAX_PERCENT));
         long announceMs = Math.max(1, getConfig().getInt("auction.announce-seconds", 120)) * 1000L;
         long bidMs = Math.max(1, getConfig().getInt("auction.bid-seconds", 120)) * 1000L;
         long extendWithinMs = Math.max(1, getConfig().getInt("auction.extend-within-seconds", 10)) * 1000L;
         long extendByMs = Math.max(1, getConfig().getInt("auction.extend-by-seconds", 15)) * 1000L;
+        int maxExtensions =
+                Math.max(0, getConfig().getInt("auction.max-extensions", AuctionLogic.DEFAULT_MAX_EXTENSIONS));
         long debounceMs = Math.max(0L, getConfig().getLong("auction.debounce-ms", 500L));
         long maxMinor = Math.max(1L, getConfig().getLong("auction.max-bid-minor", 1_000_000_000L));
         String currency = getConfig().getString("auction.currency-id", "fugu_coin");
@@ -31,14 +33,15 @@ public final class FuguAuctionPlugin extends JavaPlugin {
                         extendWithinMs,
                         extendByMs,
                         debounceMs,
-                        maxMinor);
+                        maxMinor,
+                        maxExtensions);
         getServer().getPluginManager().registerEvents(new AuctionListener(this, service), this);
         if (getCommand("auction") != null) {
             AuctionCommand command = new AuctionCommand(service);
             getCommand("auction").setExecutor(command);
             getCommand("auction").setTabCompleter(command);
         }
-        getServer().getScheduler().runTaskTimer(this, service::tick, 20L, 10L);
+        getServer().getScheduler().runTaskTimer(this, service::tick, 1L, 10L);
         getLogger()
                 .info(
                         "FuguAuction enabled tax="

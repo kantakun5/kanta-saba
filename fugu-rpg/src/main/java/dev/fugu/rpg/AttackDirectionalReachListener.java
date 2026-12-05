@@ -1,5 +1,6 @@
 package dev.fugu.rpg;
 
+import java.util.function.BooleanSupplier;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -13,13 +14,23 @@ import org.bukkit.inventory.EquipmentSlot;
 /** Triggers ATK06/07 directional melee assists on swing. */
 public final class AttackDirectionalReachListener implements Listener {
     private final AttackDirectionalReach directional;
+    private final BooleanSupplier delegatedSupplier;
 
     public AttackDirectionalReachListener(AttackDirectionalReach directional) {
+        this(directional, () -> false);
+    }
+
+    public AttackDirectionalReachListener(
+            AttackDirectionalReach directional, BooleanSupplier delegatedSupplier) {
         this.directional = directional;
+        this.delegatedSupplier = delegatedSupplier == null ? () -> false : delegatedSupplier;
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onInteract(PlayerInteractEvent event) {
+        if (delegatedSupplier.getAsBoolean()) {
+            return;
+        }
         if (event.getHand() != EquipmentSlot.HAND) {
             return;
         }
@@ -32,6 +43,9 @@ public final class AttackDirectionalReachListener implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onAnimate(PlayerAnimationEvent event) {
+        if (delegatedSupplier.getAsBoolean()) {
+            return;
+        }
         if (event.getAnimationType() != PlayerAnimationType.ARM_SWING) {
             return;
         }

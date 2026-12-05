@@ -1,5 +1,6 @@
 package dev.fugu.rpg;
 
+import java.util.function.BooleanSupplier;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -17,14 +18,25 @@ import org.bukkit.scheduler.BukkitRunnable;
 public final class AttackReachListener implements Listener {
     private final FuguRpgPlugin plugin;
     private final AttackReachService reach;
+    private final BooleanSupplier delegatedSupplier;
 
     public AttackReachListener(FuguRpgPlugin plugin, AttackReachService reach) {
+        this(plugin, reach, () -> false);
+    }
+
+    public AttackReachListener(
+            FuguRpgPlugin plugin, AttackReachService reach, BooleanSupplier delegatedSupplier) {
         this.plugin = plugin;
         this.reach = reach;
+        this.delegatedSupplier = delegatedSupplier == null ? () -> false : delegatedSupplier;
     }
 
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
+        if (delegatedSupplier.getAsBoolean()) {
+            reach.clear(event.getPlayer());
+            return;
+        }
         scheduleApply(event.getPlayer());
     }
 
@@ -35,11 +47,17 @@ public final class AttackReachListener implements Listener {
 
     @EventHandler
     public void onRespawn(PlayerRespawnEvent event) {
+        if (delegatedSupplier.getAsBoolean()) {
+            return;
+        }
         scheduleApply(event.getPlayer());
     }
 
     @EventHandler
     public void onWorld(PlayerChangedWorldEvent event) {
+        if (delegatedSupplier.getAsBoolean()) {
+            return;
+        }
         scheduleApply(event.getPlayer());
     }
 
@@ -50,11 +68,17 @@ public final class AttackReachListener implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onHotbar(PlayerItemHeldEvent event) {
+        if (delegatedSupplier.getAsBoolean()) {
+            return;
+        }
         scheduleApply(event.getPlayer());
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onSwap(PlayerSwapHandItemsEvent event) {
+        if (delegatedSupplier.getAsBoolean()) {
+            return;
+        }
         scheduleApply(event.getPlayer());
     }
 
@@ -62,6 +86,9 @@ public final class AttackReachListener implements Listener {
         new BukkitRunnable() {
             @Override
             public void run() {
+                if (delegatedSupplier.getAsBoolean()) {
+                    return;
+                }
                 if (player.isOnline()) {
                     reach.apply(player);
                 }

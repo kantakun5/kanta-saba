@@ -1,5 +1,7 @@
 package dev.fugu.villager;
 
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.entity.AbstractVillager;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -28,6 +30,23 @@ public final class VillagerInteractListener implements Listener {
         }
         Player player = event.getPlayer();
         event.setCancelled(true);
-        plugin.tradeGui().open(player, villager);
+        var fixed = plugin.traders().definition(villager);
+        if (fixed.isPresent()) {
+            TraderDefinition def = fixed.get();
+            if (plugin.traders().unlockTrader(player, def.id())) {
+                player.sendMessage(
+                        Component.text(
+                                def.displayName() + " を /shop から遠隔利用できるようになりました！",
+                                NamedTextColor.GREEN));
+            }
+            if (plugin.shopBridge() != null && plugin.shopBridge().isCompanionCapable(player)) {
+                plugin.shopBridge().openTrader(player, def, "BUY", 0);
+                return;
+            }
+            plugin.tradeGui()
+                    .openTrader(player, villager.getUniqueId(), def, VillagerTradeGui.Tab.BUY, 0);
+            return;
+        }
+        plugin.tradeGui().openVanilla(player, villager, 0);
     }
 }

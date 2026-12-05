@@ -10,6 +10,7 @@ public final class TradeSession {
     public enum Phase {
         OFFERING,
         SETTLING,
+        PARTIAL_CAPTURED,
         CAPTURED,
         DONE
     }
@@ -25,10 +26,34 @@ public final class TradeSession {
     private long rightCoinsMinor;
     private final TradeLogic.ConfirmState confirm = new TradeLogic.ConfirmState();
     private Phase phase = Phase.OFFERING;
+    private long settleAttempt;
+    private long settleControlEpoch;
+    private long settleLeftOffered;
+    private long settleRightOffered;
+    private int settleTaxPercent;
     private String leftHoldOp;
     private String rightHoldOp;
+    private String leftTaxHoldOp;
+    private String rightTaxHoldOp;
+    private boolean leftTaxReleased;
+    private boolean rightTaxReleased;
+    private boolean leftTaxDone;
+    private boolean rightTaxDone;
+    private long leftTaxTreasuryPaid;
+    private long leftTaxBurned;
+    private long rightTaxTreasuryPaid;
+    private long rightTaxBurned;
     private boolean leftTaxFallback;
     private boolean rightTaxFallback;
+    private boolean leftCaptured;
+    private boolean rightCaptured;
+    private boolean capturePhaseStarted;
+    private boolean rollbackPending;
+    private boolean cancelAfterRollback;
+    private String leftTreasuryHoldOp;
+    private String rightTreasuryHoldOp;
+    private transient boolean loadedFromBoot;
+    private boolean settlementRunning;
     private final List<ItemStack> deliverLeft = new ArrayList<>();
     private final List<ItemStack> deliverRight = new ArrayList<>();
     private final long createdAtMs = System.currentTimeMillis();
@@ -92,6 +117,67 @@ public final class TradeSession {
 
     public synchronized void setPhase(Phase phase) {
         this.phase = phase;
+    }
+
+    public synchronized long settleAttempt() {
+        return settleAttempt;
+    }
+
+    public synchronized long settleControlEpoch() {
+        return settleControlEpoch;
+    }
+
+    public synchronized long settleLeftOffered() {
+        return settleLeftOffered;
+    }
+
+    public synchronized long settleRightOffered() {
+        return settleRightOffered;
+    }
+
+    public synchronized int settleTaxPercent() {
+        return settleTaxPercent;
+    }
+
+    public synchronized long beginSettleAttempt(int taxPercent, long controlEpoch) {
+        this.settleAttempt += 1L;
+        this.phase = Phase.SETTLING;
+        this.settleControlEpoch = controlEpoch;
+        this.settleLeftOffered = leftCoinsMinor;
+        this.settleRightOffered = rightCoinsMinor;
+        this.settleTaxPercent = TradeLogic.clampTaxPercent(taxPercent);
+        clearAttemptStateOnly();
+        return this.settleAttempt;
+    }
+
+    public synchronized void resetToOfferingAfterRollback() {
+        clearAttemptStateOnly();
+        this.phase = Phase.OFFERING;
+        this.confirm.onOfferChanged();
+    }
+
+    private void clearAttemptStateOnly() {
+        this.leftHoldOp = null;
+        this.rightHoldOp = null;
+        this.leftTaxHoldOp = null;
+        this.rightTaxHoldOp = null;
+        this.leftTaxReleased = false;
+        this.rightTaxReleased = false;
+        this.leftTaxDone = false;
+        this.rightTaxDone = false;
+        this.leftTaxTreasuryPaid = 0L;
+        this.leftTaxBurned = 0L;
+        this.rightTaxTreasuryPaid = 0L;
+        this.rightTaxBurned = 0L;
+        this.leftTaxFallback = false;
+        this.rightTaxFallback = false;
+        this.leftCaptured = false;
+        this.rightCaptured = false;
+        this.capturePhaseStarted = false;
+        this.rollbackPending = false;
+        this.cancelAfterRollback = false;
+        this.leftTreasuryHoldOp = null;
+        this.rightTreasuryHoldOp = null;
     }
 
     /** Treasury share for this side already failed and must be burned, not paid again. */
@@ -291,6 +377,182 @@ public final class TradeSession {
         this.rightHoldOp = op;
     }
 
+    public synchronized String leftTaxHoldOp() {
+        return leftTaxHoldOp;
+    }
+
+    public synchronized String rightTaxHoldOp() {
+        return rightTaxHoldOp;
+    }
+
+    public synchronized void setLeftTaxHoldOp(String op) {
+        this.leftTaxHoldOp = op;
+    }
+
+    public synchronized void setRightTaxHoldOp(String op) {
+        this.rightTaxHoldOp = op;
+    }
+
+    public synchronized boolean leftTaxReleased() {
+        return leftTaxReleased;
+    }
+
+    public synchronized boolean rightTaxReleased() {
+        return rightTaxReleased;
+    }
+
+    public synchronized void setLeftTaxReleased(boolean released) {
+        this.leftTaxReleased = released;
+    }
+
+    public synchronized void setRightTaxReleased(boolean released) {
+        this.rightTaxReleased = released;
+    }
+
+    public synchronized boolean leftTaxDone() {
+        return leftTaxDone;
+    }
+
+    public synchronized boolean rightTaxDone() {
+        return rightTaxDone;
+    }
+
+    public synchronized void setLeftTaxDone(boolean done) {
+        this.leftTaxDone = done;
+    }
+
+    public synchronized void setRightTaxDone(boolean done) {
+        this.rightTaxDone = done;
+    }
+
+    public synchronized long leftTaxTreasuryPaid() {
+        return leftTaxTreasuryPaid;
+    }
+
+    public synchronized long leftTaxBurned() {
+        return leftTaxBurned;
+    }
+
+    public synchronized long rightTaxTreasuryPaid() {
+        return rightTaxTreasuryPaid;
+    }
+
+    public synchronized long rightTaxBurned() {
+        return rightTaxBurned;
+    }
+
+    public synchronized void recordTaxPaid(String side, long treasuryPaid, long burned) {
+        if ("right".equals(side)) {
+            this.rightTaxTreasuryPaid = Math.max(0L, treasuryPaid);
+            this.rightTaxBurned = Math.max(0L, burned);
+        } else {
+            this.leftTaxTreasuryPaid = Math.max(0L, treasuryPaid);
+            this.leftTaxBurned = Math.max(0L, burned);
+        }
+    }
+
+    public synchronized void clearTaxPaid(String side) {
+        if ("right".equals(side)) {
+            this.rightTaxTreasuryPaid = 0L;
+            this.rightTaxBurned = 0L;
+            this.rightTaxDone = false;
+        } else {
+            this.leftTaxTreasuryPaid = 0L;
+            this.leftTaxBurned = 0L;
+            this.leftTaxDone = false;
+        }
+    }
+
+    public synchronized boolean leftCaptured() {
+        return leftCaptured;
+    }
+
+    public synchronized boolean rightCaptured() {
+        return rightCaptured;
+    }
+
+    public synchronized void setLeftCaptured(boolean captured) {
+        this.leftCaptured = captured;
+    }
+
+    public synchronized void setRightCaptured(boolean captured) {
+        this.rightCaptured = captured;
+    }
+
+    public synchronized boolean rollbackPending() {
+        return rollbackPending;
+    }
+
+    public synchronized void setRollbackPending(boolean rollbackPending) {
+        this.rollbackPending = rollbackPending;
+    }
+
+    public synchronized boolean capturePhaseStarted() {
+        return capturePhaseStarted;
+    }
+
+    public synchronized void setCapturePhaseStarted(boolean capturePhaseStarted) {
+        this.capturePhaseStarted = capturePhaseStarted;
+    }
+
+    public synchronized boolean cancelAfterRollback() {
+        return cancelAfterRollback;
+    }
+
+    public synchronized void setCancelAfterRollback(boolean cancelAfterRollback) {
+        this.cancelAfterRollback = cancelAfterRollback;
+    }
+
+    public synchronized String leftTreasuryHoldOp() {
+        return leftTreasuryHoldOp;
+    }
+
+    public synchronized String rightTreasuryHoldOp() {
+        return rightTreasuryHoldOp;
+    }
+
+    public synchronized void recordTreasuryHeldOp(String side, String opId) {
+        String clean = (opId == null || opId.isBlank()) ? null : opId;
+        if ("right".equals(side)) {
+            this.rightTreasuryHoldOp = clean;
+        } else {
+            this.leftTreasuryHoldOp = clean;
+        }
+    }
+
+    public boolean loadedFromBoot() {
+        return loadedFromBoot;
+    }
+
+    public void setLoadedFromBoot(boolean loadedFromBoot) {
+        this.loadedFromBoot = loadedFromBoot;
+    }
+
+    public synchronized boolean hasAnyHold() {
+        return (leftHoldOp != null && !leftHoldOp.isBlank())
+                || (rightHoldOp != null && !rightHoldOp.isBlank())
+                || (leftTaxHoldOp != null && !leftTaxHoldOp.isBlank())
+                || (rightTaxHoldOp != null && !rightTaxHoldOp.isBlank())
+                || (leftTreasuryHoldOp != null && !leftTreasuryHoldOp.isBlank())
+                || (rightTreasuryHoldOp != null && !rightTreasuryHoldOp.isBlank());
+    }
+
+    public synchronized boolean tryEnterSettlementRunner() {
+        if (settlementRunning) {
+            return false;
+        }
+        settlementRunning = true;
+        return true;
+    }
+
+    public synchronized void exitSettlementRunner() {
+        settlementRunning = false;
+    }
+
+    public synchronized boolean isSettlementRunning() {
+        return settlementRunning;
+    }
+
     /** After coin capture: left offers go to right, right offers go to left. */
     public synchronized void markCapturedMoveOffers() {
         deliverRight.addAll(takeAll(leftId));
@@ -322,6 +584,11 @@ public final class TradeSession {
         }
     }
 
+    public synchronized void clearDeliverBoth() {
+        deliverLeft.clear();
+        deliverRight.clear();
+    }
+
     public synchronized boolean deliverEmpty() {
         return deliverLeft.isEmpty() && deliverRight.isEmpty();
     }
@@ -336,13 +603,169 @@ public final class TradeSession {
             String rightHold,
             ItemStack[] deliverLeftItems,
             ItemStack[] deliverRightItems) {
+        loadPersisted(
+                leftCoins,
+                rightCoins,
+                left,
+                right,
+                phase,
+                0L,
+                0L,
+                leftCoins,
+                rightCoins,
+                TradeLogic.DEFAULT_TAX_PERCENT,
+                leftHold,
+                rightHold,
+                null,
+                null,
+                false,
+                false,
+                false,
+                false,
+                0L,
+                0L,
+                0L,
+                0L,
+                false,
+                false,
+                false,
+                false,
+                false,
+                deliverLeftItems,
+                deliverRightItems);
+    }
+
+    public synchronized void loadPersisted(
+            long leftCoins,
+            long rightCoins,
+            ItemStack[] left,
+            ItemStack[] right,
+            Phase phase,
+            long settleAttempt,
+            long settleControlEpoch,
+            long settleLeftOffered,
+            long settleRightOffered,
+            int settleTaxPercent,
+            String leftHold,
+            String rightHold,
+            String leftTaxHold,
+            String rightTaxHold,
+            boolean leftTaxReleased,
+            boolean rightTaxReleased,
+            boolean leftTaxDone,
+            boolean rightTaxDone,
+            long leftTaxTreasuryPaid,
+            long leftTaxBurned,
+            long rightTaxTreasuryPaid,
+            long rightTaxBurned,
+            boolean leftTaxFallback,
+            boolean rightTaxFallback,
+            boolean leftCaptured,
+            boolean rightCaptured,
+            boolean rollbackPending,
+            ItemStack[] deliverLeftItems,
+            ItemStack[] deliverRightItems) {
+        loadPersisted(
+                leftCoins,
+                rightCoins,
+                left,
+                right,
+                phase,
+                settleAttempt,
+                settleControlEpoch,
+                settleLeftOffered,
+                settleRightOffered,
+                settleTaxPercent,
+                leftHold,
+                rightHold,
+                leftTaxHold,
+                rightTaxHold,
+                leftTaxReleased,
+                rightTaxReleased,
+                leftTaxDone,
+                rightTaxDone,
+                leftTaxTreasuryPaid,
+                leftTaxBurned,
+                rightTaxTreasuryPaid,
+                rightTaxBurned,
+                leftTaxFallback,
+                rightTaxFallback,
+                leftCaptured,
+                rightCaptured,
+                false,
+                rollbackPending,
+                false,
+                null,
+                null,
+                deliverLeftItems,
+                deliverRightItems);
+    }
+
+    public synchronized void loadPersisted(
+            long leftCoins,
+            long rightCoins,
+            ItemStack[] left,
+            ItemStack[] right,
+            Phase phase,
+            long settleAttempt,
+            long settleControlEpoch,
+            long settleLeftOffered,
+            long settleRightOffered,
+            int settleTaxPercent,
+            String leftHold,
+            String rightHold,
+            String leftTaxHold,
+            String rightTaxHold,
+            boolean leftTaxReleased,
+            boolean rightTaxReleased,
+            boolean leftTaxDone,
+            boolean rightTaxDone,
+            long leftTaxTreasuryPaid,
+            long leftTaxBurned,
+            long rightTaxTreasuryPaid,
+            long rightTaxBurned,
+            boolean leftTaxFallback,
+            boolean rightTaxFallback,
+            boolean leftCaptured,
+            boolean rightCaptured,
+            boolean capturePhaseStarted,
+            boolean rollbackPending,
+            boolean cancelAfterRollback,
+            String leftTreasuryHoldOp,
+            String rightTreasuryHoldOp,
+            ItemStack[] deliverLeftItems,
+            ItemStack[] deliverRightItems) {
         this.leftCoinsMinor = Math.max(0L, leftCoins);
         this.rightCoinsMinor = Math.max(0L, rightCoins);
         restoreItems(leftId, left);
         restoreItems(rightId, right);
         this.phase = phase == null ? Phase.OFFERING : phase;
+        this.settleAttempt = Math.max(0L, settleAttempt);
+        this.settleControlEpoch = Math.max(0L, settleControlEpoch);
+        this.settleLeftOffered = Math.max(0L, settleLeftOffered);
+        this.settleRightOffered = Math.max(0L, settleRightOffered);
+        this.settleTaxPercent = TradeLogic.clampTaxPercent(settleTaxPercent);
         this.leftHoldOp = leftHold;
         this.rightHoldOp = rightHold;
+        this.leftTaxHoldOp = leftTaxHold;
+        this.rightTaxHoldOp = rightTaxHold;
+        this.leftTaxReleased = leftTaxReleased;
+        this.rightTaxReleased = rightTaxReleased;
+        this.leftTaxDone = leftTaxDone;
+        this.rightTaxDone = rightTaxDone;
+        this.leftTaxTreasuryPaid = Math.max(0L, leftTaxTreasuryPaid);
+        this.leftTaxBurned = Math.max(0L, leftTaxBurned);
+        this.rightTaxTreasuryPaid = Math.max(0L, rightTaxTreasuryPaid);
+        this.rightTaxBurned = Math.max(0L, rightTaxBurned);
+        this.leftTaxFallback = leftTaxFallback;
+        this.rightTaxFallback = rightTaxFallback;
+        this.leftCaptured = leftCaptured;
+        this.rightCaptured = rightCaptured;
+        this.capturePhaseStarted = capturePhaseStarted;
+        this.rollbackPending = rollbackPending;
+        this.cancelAfterRollback = cancelAfterRollback;
+        this.leftTreasuryHoldOp = leftTreasuryHoldOp;
+        this.rightTreasuryHoldOp = rightTreasuryHoldOp;
         confirm.onOfferChanged();
         deliverLeft.clear();
         deliverRight.clear();

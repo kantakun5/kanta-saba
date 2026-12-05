@@ -11,6 +11,7 @@ import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Registry;
 import org.bukkit.enchantments.Enchantment;
+import io.papermc.paper.persistence.PersistentDataContainerView;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
@@ -25,6 +26,9 @@ public final class GachaPrizePool {
             NamespacedKey.fromString("fugu:enchant_true_level");
     public static final NamespacedKey TRUE_ENCHANT_KEY =
             NamespacedKey.fromString("fugu:enchant_true_key");
+    /** Marks all gacha-rolled prize items so shop/minion buyback skips enchant bonuses. */
+    public static final NamespacedKey GACHA_PRIZE_KEY =
+            NamespacedKey.fromString("fugu:gacha_prize");
     public static final int VANILLA_ENCHANT_STORE_CAP = 255;
 
     private final List<Material> items;
@@ -72,6 +76,18 @@ public final class GachaPrizePool {
         return enchants.size();
     }
 
+    public static boolean isGachaPrize(ItemStack stack) {
+        if (stack == null || !stack.hasItemMeta() || GACHA_PRIZE_KEY == null) {
+            return false;
+        }
+        ItemMeta meta = stack.getItemMeta();
+        return meta != null && isGachaPrize(meta.getPersistentDataContainer());
+    }
+
+    static boolean isGachaPrize(PersistentDataContainerView pdc) {
+        return pdc != null && GACHA_PRIZE_KEY != null && pdc.has(GACHA_PRIZE_KEY);
+    }
+
     /** D-027 conditional: roll item, then enchant (full pool / 相性不問), apply level. */
     public Prize roll(int level) {
         Material material = rollItem();
@@ -106,6 +122,10 @@ public final class GachaPrizePool {
                                 TRUE_ENCHANT_KEY,
                                 PersistentDataType.STRING,
                                 enchant.getKey().toString());
+            }
+            if (GACHA_PRIZE_KEY != null) {
+                meta.getPersistentDataContainer()
+                        .set(GACHA_PRIZE_KEY, PersistentDataType.BYTE, (byte) 1);
             }
             // Translatable → client shows official ja_jp (or whatever language the player uses).
             meta.displayName(

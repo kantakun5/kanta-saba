@@ -5,7 +5,7 @@ import java.util.Set;
 import org.bukkit.Material;
 import org.bukkit.Tag;
 
-/** Blocks where vanilla Fortune (Looting Bonus Blocks) changes drops. */
+/** Blocks where vanilla/Bridge Fortune extra drops apply (SEA_PICKLE excluded). */
 public final class VanillaFortuneBlocks {
     private static final Set<Material> BLOCKS =
             EnumSet.of(
@@ -29,7 +29,6 @@ public final class VanillaFortuneBlocks {
                     Material.SMALL_AMETHYST_BUD,
                     Material.GLOWSTONE,
                     Material.MELON,
-                    Material.SEA_PICKLE,
                     Material.SWEET_BERRY_BUSH,
                     Material.WHEAT,
                     Material.CARROTS,
@@ -40,7 +39,7 @@ public final class VanillaFortuneBlocks {
     private VanillaFortuneBlocks() {}
 
     public static boolean affects(Material type) {
-        if (type == null || type.isAir()) {
+        if (FortuneRules.isAir(type) || type == Material.SEA_PICKLE) {
             return false;
         }
         if (BLOCKS.contains(type)) {

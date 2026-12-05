@@ -1,0 +1,297 @@
+package dev.fugu.paper.claim;
+
+import dev.fugu.api.delivery.DeliveryService;
+import dev.fugu.api.entitlement.EntitlementService;
+import dev.fugu.contracts.control.ControlContext;
+import dev.fugu.contracts.error.FuguErrorCode;
+import dev.fugu.contracts.ids.ClaimAttemptId;
+import dev.fugu.contracts.ids.EntitlementId;
+import dev.fugu.contracts.ids.PlayerId;
+import dev.fugu.contracts.state.ClaimStatus;
+import dev.fugu.contracts.state.EntitlementStatus;
+import dev.fugu.rewards.MailboxClaimOrchestrator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Consumer;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+
+/**
+ * Executes /fugu claim orchestration cleanly with pre-claim validation and inventory-full protection
+ * so full inventories never create QUARANTINED attempts.
+ */
+public final class MailboxClaimRunner<T> {
+    public enum ClaimStep {
+        EMPTY,
+        OK,
+        STOP
+    }
+
+    public interface ItemAdapter<T> {
+        Optional<T> resolveGift(String payloadJson, Consumer<String> errorSink);
+
+        boolean canFit(T gift);
+
+        T[] snapshotStorage();
+
+        boolean addItem(T gift);
+
+        boolean observeSave();
+
+        void restoreAndSave(T[] beforeStorage);
+    }
+
+    @FunctionalInterface
+    public interface EvidenceSink {
+        void write(
+                DeliveryService.ClaimResult result,
+                boolean saveObserved,
+                boolean physicalDelivered,
+                boolean forceNosave);
+    }
+
+    private final MailboxClaimOrchestrator mailbox;
+    private final DeliveryService delivery;
+    private final ControlContext controlContext;
+    private final EvidenceSink evidenceSink;
+    private final Logger logger;
+
+    public MailboxClaimRunner(
+            MailboxClaimOrchestrator mailbox,
+            DeliveryService delivery,
+            ControlContext controlContext,
+            EvidenceSink evidenceSink,
+            Logger logger) {
+        this.mailbox = Objects.requireNonNull(mailbox, "mailbox");
+        this.delivery = Objects.requireNonNull(delivery, "delivery");
+        this.controlContext = controlContext;
+        this.evidenceSink = evidenceSink;
+        this.logger = Objects.requireNonNull(logger, "logger");
+    }
+
+    public int claimBatch(
+            PlayerId playerId,
+            boolean forceNosave,
+            Consumer<String> messageSink,
+            ItemAdapter<T> adapter) {
+        Set<String> skipped = new HashSet<>();
+        if (forceNosave) {
+            if (claimOne(playerId, true, skipped, messageSink, adapter) == ClaimStep.EMPTY) {
+                messageSink.accept(
+                        skipped.isEmpty()
+                                ? "mailbox empty"
+                                : "受け取れる郵便はありません（破損・隔離済み " + skipped.size() + " 件をスキップ）");
+            }
+            return 0;
+        }
+        int claimed = 0;
+        ClaimStep last = ClaimStep.EMPTY;
+        for (int i = 0; i < 64; i++) {
+            last = claimOne(playerId, false, skipped, messageSink, adapter);
+            if (last != ClaimStep.OK) {
+                break;
+            }
+            claimed++;
+        }
+        if (claimed == 0 && last == ClaimStep.EMPTY) {
+            messageSink.accept(
+                    skipped.isEmpty()
+                            ? "mailbox empty"
+                            : "受け取れる郵便はありません（破損・隔離済み " + skipped.size() + " 件をスキップ）");
+            return 0;
+        }
+        if (claimed > 0) {
+            int left = mailbox.listAvailable(playerId, controlContext).size();
+            messageSink.accept(
+                    "郵便を "
+                            + claimed
+                            + " 件受け取りました claimStatus=CLAIMED saveObserved=true"
+                            + (left > 0 ? " remaining=" + left : ""));
+        }
+        return claimed;
+    }
+
+    public ClaimStep claimOne(
+            PlayerId playerId,
+            boolean forceNosave,
+            Set<String> skipped,
+            Consumer<String> messageSink,
+            ItemAdapter<T> adapter) {
+        List<EntitlementService.MailboxEntry> entries =
+                mailbox.listAvailable(playerId, controlContext);
+        if (entries.isEmpty()) {
+            return ClaimStep.EMPTY;
+        }
+
+        for (EntitlementService.MailboxEntry entry : entries) {
+            EntitlementId entitlementId = entry.entitlementId();
+            if (skipped.contains(entitlementId.value())) {
+                continue;
+            }
+
+            if (forceNosave) {
+                DeliveryService.ClaimResult started =
+                        delivery.startClaim(
+                                new DeliveryService.StartClaimRequest(
+                                        playerId, entitlementId, controlContext));
+                if (!started.errorCode().isOk()) {
+                    if (started.errorCode() == FuguErrorCode.VALIDATION_FAILED) {
+                        skipped.add(entitlementId.value());
+                        continue;
+                    }
+                    messageSink.accept("claim start failed: " + started.errorCode());
+                    return ClaimStep.STOP;
+                }
+                ClaimAttemptId attemptId = started.claimAttemptId().orElseThrow();
+                DeliveryService.ClaimResult quarantined =
+                        quarantineClaim(playerId, entitlementId, attemptId);
+                writeEvidence(quarantined, false, false, true);
+                messageSink.accept(
+                        "claim claimStatus="
+                                + quarantined.claimStatus().orElse(null)
+                                + " entitlementStatus="
+                                + quarantined.entitlementStatus().orElse(null)
+                                + " saveObserved=false physicalDelivered=false attempt="
+                                + quarantined.claimAttemptId().map(ClaimAttemptId::value).orElse("?"));
+                return ClaimStep.STOP;
+            }
+
+            StringBuilder payloadError = new StringBuilder();
+            Optional<T> giftOpt = adapter.resolveGift(entry.payloadJson(), payloadError::append);
+            if (giftOpt.isEmpty()) {
+                // Corrupted payload: quarantine and skip so subsequent entries are not blocked.
+                DeliveryService.ClaimResult started =
+                        delivery.startClaim(
+                                new DeliveryService.StartClaimRequest(
+                                        playerId, entitlementId, controlContext));
+                if (!started.errorCode().isOk()) {
+                    if (started.errorCode() == FuguErrorCode.VALIDATION_FAILED) {
+                        skipped.add(entitlementId.value());
+                        continue;
+                    }
+                    messageSink.accept("claim start failed: " + started.errorCode());
+                    return ClaimStep.STOP;
+                }
+                quarantineClaim(playerId, entitlementId, started.claimAttemptId().orElseThrow());
+                skipped.add(entitlementId.value());
+                messageSink.accept("claim skipped: " + payloadError);
+                continue;
+            }
+
+            T gift = giftOpt.get();
+            // Pre-check capacity BEFORE startClaim so full inventory never creates a QUARANTINED attempt.
+            if (!adapter.canFit(gift)) {
+                messageSink.accept("claim aborted: inventory full");
+                return ClaimStep.STOP;
+            }
+
+            DeliveryService.ClaimResult started =
+                    delivery.startClaim(
+                            new DeliveryService.StartClaimRequest(
+                                    playerId, entitlementId, controlContext));
+            if (!started.errorCode().isOk()) {
+                if (started.errorCode() == FuguErrorCode.VALIDATION_FAILED) {
+                    // Quarantined or no longer AVAILABLE: skip so later entries are not head-of-line blocked.
+                    skipped.add(entitlementId.value());
+                    continue;
+                }
+                messageSink.accept("claim start failed: " + started.errorCode());
+                return ClaimStep.STOP;
+            }
+            ClaimAttemptId attemptId = started.claimAttemptId().orElseThrow();
+
+            T[] beforeStorage = null;
+            try {
+                messageSink.accept(
+                        "claim delivering type="
+                                + entry.entitlementType()
+                                + " payload="
+                                + entry.payloadJson());
+                beforeStorage = adapter.snapshotStorage();
+                if (!adapter.addItem(gift)) {
+                    adapter.restoreAndSave(beforeStorage);
+                    messageSink.accept("claim aborted: inventory full");
+                    quarantineClaim(playerId, entitlementId, attemptId);
+                    return ClaimStep.STOP;
+                }
+
+                boolean saveObserved = adapter.observeSave();
+                if (!saveObserved) {
+                    adapter.restoreAndSave(beforeStorage);
+                    DeliveryService.ClaimResult quarantined =
+                            quarantineClaim(playerId, entitlementId, attemptId);
+                    writeEvidence(quarantined, false, false, false);
+                    messageSink.accept(
+                            "claim claimStatus="
+                                    + quarantined.claimStatus().orElse(null)
+                                    + " entitlementStatus="
+                                    + quarantined.entitlementStatus().orElse(null)
+                                    + " saveObserved=false physicalDelivered=false attempt="
+                                    + quarantined.claimAttemptId().map(ClaimAttemptId::value).orElse("?"));
+                    return ClaimStep.STOP;
+                }
+
+                DeliveryService.ClaimResult result =
+                        delivery.completeClaim(
+                                new DeliveryService.CompleteClaimRequest(
+                                        playerId,
+                                        entitlementId,
+                                        attemptId,
+                                        controlContext,
+                                        true,
+                                        true));
+                boolean delivered =
+                        result.errorCode().isOk()
+                                && result.claimStatus().orElse(null) == ClaimStatus.CLAIMED
+                                && result.entitlementStatus().orElse(null) == EntitlementStatus.FULFILLED;
+                if (!delivered) {
+                    adapter.restoreAndSave(beforeStorage);
+                }
+                writeEvidence(result, true, delivered, false);
+                if (!delivered) {
+                    messageSink.accept(
+                            "claim claimStatus="
+                                    + result.claimStatus().orElse(null)
+                                    + " entitlementStatus="
+                                    + result.entitlementStatus().orElse(null)
+                                    + " saveObserved=true physicalDelivered=false attempt="
+                                    + result.claimAttemptId().map(ClaimAttemptId::value).orElse("?"));
+                }
+                return delivered ? ClaimStep.OK : ClaimStep.STOP;
+            } catch (RuntimeException ex) {
+                logger.log(Level.SEVERE, "claim delivery failed entitlement=" + entitlementId.value(), ex);
+                if (beforeStorage != null) {
+                    adapter.restoreAndSave(beforeStorage);
+                }
+                try {
+                    quarantineClaim(playerId, entitlementId, attemptId);
+                } catch (RuntimeException nested) {
+                    logger.log(Level.SEVERE, "claim quarantine after failure also failed", nested);
+                }
+                messageSink.accept("claim aborted: " + ex.getClass().getSimpleName() + " — retry /fugu claim");
+                return ClaimStep.STOP;
+            }
+        }
+        return ClaimStep.EMPTY;
+    }
+
+    private DeliveryService.ClaimResult quarantineClaim(
+            PlayerId playerId, EntitlementId entitlementId, ClaimAttemptId attemptId) {
+        return delivery.completeClaim(
+                new DeliveryService.CompleteClaimRequest(
+                        playerId, entitlementId, attemptId, controlContext, false, false));
+    }
+
+    private void writeEvidence(
+            DeliveryService.ClaimResult result,
+            boolean saveObserved,
+            boolean physicalDelivered,
+            boolean forceNosave) {
+        if (evidenceSink != null) {
+            evidenceSink.write(result, saveObserved, physicalDelivered, forceNosave);
+        }
+    }
+}

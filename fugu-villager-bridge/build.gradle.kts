@@ -7,6 +7,8 @@ version = "0.1.0-VILLAGER"
 dependencies {
     compileOnly(project(":fugu-contracts"))
     compileOnly(project(":fugu-core-api"))
+    compileOnly(project(":fugu-bags"))
+    compileOnly(project(":fugu-potions"))
     compileOnly(libs.paper.api)
 
     testImplementation(project(":fugu-contracts"))

@@ -1,0 +1,568 @@
+package dev.fugu.companion.client.combat;
+
+import dev.fugu.companion.client.combat.CombatHudLayout.HudPart;
+import dev.fugu.companion.client.combat.CombatHudLayout.HudPartConfig;
+import java.io.IOException;
+import java.io.Reader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.EnumMap;
+import java.util.Locale;
+import java.util.Properties;
+
+/** Persistent combat camera, FOV, and HUD hint settings in {@code config/fugu-companion/combat.properties}. */
+public final class CombatClientSettings {
+    public static final int MIN_CUSTOM_FOV = 50;
+    public static final int MAX_CUSTOM_FOV = 120;
+    public static final int DEFAULT_LIFE_FOV = 0;
+    public static final int DEFAULT_COMBAT_FOV = 90;
+    public static final double MIN_SHOULDER_DISTANCE = 1.5;
+    public static final double MAX_SHOULDER_DISTANCE = 4.5;
+    public static final double DEFAULT_SHOULDER_DISTANCE = 2.6;
+    public static final double MIN_SHOULDER_OFFSET = 0.3;
+    public static final double MAX_SHOULDER_OFFSET = 1.2;
+    public static final double DEFAULT_SHOULDER_OFFSET = 0.68;
+    public static final double MIN_SHOULDER_HEIGHT = 0.0;
+    public static final double MAX_SHOULDER_HEIGHT = 0.6;
+    public static final double DEFAULT_SHOULDER_HEIGHT = 0.22;
+
+    private static final CombatClientSettings INSTANCE = new CombatClientSettings();
+
+    public enum Perspective {
+        FIRST_PERSON,
+        THIRD_PERSON_BACK
+    }
+
+    public enum ShoulderSide {
+        RIGHT,
+        LEFT
+    }
+
+    public enum HintMode {
+        FULL,
+        COMPACT,
+        OFF
+    }
+
+    private int lifeFov = DEFAULT_LIFE_FOV;
+    private int combatFov = DEFAULT_COMBAT_FOV;
+    private boolean rememberCombatPerspective = true;
+    private Perspective lastCombatPerspective = Perspective.THIRD_PERSON_BACK;
+    private ShoulderSide shoulderSide = ShoulderSide.RIGHT;
+    private double shoulderDistance = DEFAULT_SHOULDER_DISTANCE;
+    private double shoulderOffset = DEFAULT_SHOULDER_OFFSET;
+    private double shoulderHeight = DEFAULT_SHOULDER_HEIGHT;
+    private String motionDir = "";
+    private HintMode hintMode = HintMode.FULL;
+    private boolean autoSwitchPerspective = true;
+    private final EnumMap<HudPart, HudPartConfig> hudLayouts = createDefaultHudLayouts();
+    private Path file;
+    private boolean loaded;
+
+    public CombatClientSettings() {}
+
+    public static CombatClientSettings get() {
+        return INSTANCE;
+    }
+
+    public synchronized void ensureLoaded(Path gameDir) {
+        if (loaded || gameDir == null) {
+            return;
+        }
+        Path target = gameDir.resolve("config").resolve("fugu-companion").resolve("combat.properties");
+        loadFromFile(target);
+    }
+
+    public synchronized void loadFromFile(Path propertiesFile) {
+        this.file = propertiesFile;
+        this.loaded = true;
+        if (propertiesFile == null) {
+            return;
+        }
+        try {
+            Path parent = propertiesFile.getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
+            if (!Files.isRegularFile(propertiesFile)) {
+                writeFile();
+                return;
+            }
+            Properties p = new Properties();
+            try (Reader reader = Files.newBufferedReader(propertiesFile, StandardCharsets.UTF_8)) {
+                p.load(reader);
+            }
+            lifeFov = parseFov(p.getProperty("lifeFov"), DEFAULT_LIFE_FOV);
+            combatFov = parseFov(p.getProperty("combatFov"), DEFAULT_COMBAT_FOV);
+            rememberCombatPerspective =
+                    parseBoolean(p.getProperty("rememberCombatPerspective"), true);
+            lastCombatPerspective =
+                    parseEnum(
+                            p.getProperty("lastCombatPerspective"),
+                            Perspective.class,
+                            Perspective.THIRD_PERSON_BACK);
+            shoulderSide =
+                    parseEnum(p.getProperty("shoulderSide"), ShoulderSide.class, ShoulderSide.RIGHT);
+            shoulderDistance =
+                    parseClampedDouble(
+                            p.getProperty("shoulderDistance"),
+                            DEFAULT_SHOULDER_DISTANCE,
+                            MIN_SHOULDER_DISTANCE,
+                            MAX_SHOULDER_DISTANCE);
+            shoulderOffset =
+                    parseClampedDouble(
+                            p.getProperty("shoulderOffset"),
+                            DEFAULT_SHOULDER_OFFSET,
+                            MIN_SHOULDER_OFFSET,
+                            MAX_SHOULDER_OFFSET);
+            shoulderHeight =
+                    parseClampedDouble(
+                            p.getProperty("shoulderHeight"),
+                            DEFAULT_SHOULDER_HEIGHT,
+                            MIN_SHOULDER_HEIGHT,
+                            MAX_SHOULDER_HEIGHT);
+            motionDir = normalizeMotionDir(p.getProperty("motionDir"));
+            hintMode = parseEnum(p.getProperty("hintMode"), HintMode.class, HintMode.FULL);
+            autoSwitchPerspective =
+                    parseBoolean(p.getProperty("autoSwitchPerspective"), true);
+            for (HudPart part : HudPart.values()) {
+                hudLayouts.put(part, parseHudPart(p, part));
+            }
+        } catch (IOException ignored) {
+            // Keep safe defaults on corrupt/unreadable config
+        }
+    }
+
+    public synchronized int lifeFov() {
+        return lifeFov;
+    }
+
+    public synchronized int combatFov() {
+        return combatFov;
+    }
+
+    public synchronized boolean rememberCombatPerspective() {
+        return rememberCombatPerspective;
+    }
+
+    public synchronized Perspective lastCombatPerspective() {
+        return lastCombatPerspective;
+    }
+
+    public synchronized ShoulderSide shoulderSide() {
+        return shoulderSide;
+    }
+
+    public synchronized double shoulderDistance() {
+        return shoulderDistance;
+    }
+
+    public synchronized double shoulderOffset() {
+        return shoulderOffset;
+    }
+
+    public synchronized double shoulderHeight() {
+        return shoulderHeight;
+    }
+
+    public synchronized String motionDir() {
+        return motionDir;
+    }
+
+    public synchronized HintMode hintMode() {
+        return hintMode;
+    }
+
+    public synchronized boolean autoSwitchPerspective() {
+        return autoSwitchPerspective;
+    }
+
+    public synchronized void setLifeFov(int value) {
+        int clamped = clampFov(value);
+        if (this.lifeFov != clamped) {
+            this.lifeFov = clamped;
+            save();
+        }
+    }
+
+    public synchronized void setCombatFov(int value) {
+        int clamped = clampFov(value);
+        if (this.combatFov != clamped) {
+            this.combatFov = clamped;
+            save();
+        }
+    }
+
+    public synchronized void stepLifeFov(int delta) {
+        setLifeFov(stepFov(this.lifeFov, delta));
+    }
+
+    public synchronized void stepCombatFov(int delta) {
+        setCombatFov(stepFov(this.combatFov, delta));
+    }
+
+    public synchronized void setRememberCombatPerspective(boolean value) {
+        if (this.rememberCombatPerspective != value) {
+            this.rememberCombatPerspective = value;
+            save();
+        }
+    }
+
+    public synchronized boolean toggleRememberCombatPerspective() {
+        this.rememberCombatPerspective = !this.rememberCombatPerspective;
+        save();
+        return this.rememberCombatPerspective;
+    }
+
+    public synchronized void setLastCombatPerspective(Perspective value) {
+        if (value != null && this.lastCombatPerspective != value) {
+            this.lastCombatPerspective = value;
+            save();
+        }
+    }
+
+    public synchronized void setShoulderSide(ShoulderSide value) {
+        if (value != null && this.shoulderSide != value) {
+            this.shoulderSide = value;
+            save();
+        }
+    }
+
+    public synchronized ShoulderSide toggleShoulderSide() {
+        this.shoulderSide =
+                this.shoulderSide == ShoulderSide.RIGHT ? ShoulderSide.LEFT : ShoulderSide.RIGHT;
+        save();
+        return this.shoulderSide;
+    }
+
+    public synchronized void setShoulderDistance(double value) {
+        double clamped = clampShoulderDistance(value);
+        if (Double.compare(this.shoulderDistance, clamped) != 0) {
+            this.shoulderDistance = clamped;
+            save();
+        }
+    }
+
+    public synchronized double stepShoulderDistance(double delta) {
+        if (Double.isFinite(delta)) {
+            setShoulderDistance(this.shoulderDistance + delta);
+        }
+        return this.shoulderDistance;
+    }
+
+    public synchronized void setShoulderOffset(double value) {
+        double clamped = clampShoulderOffset(value);
+        if (Double.compare(this.shoulderOffset, clamped) != 0) {
+            this.shoulderOffset = clamped;
+            save();
+        }
+    }
+
+    public synchronized void setShoulderHeight(double value) {
+        double clamped = clampShoulderHeight(value);
+        if (Double.compare(this.shoulderHeight, clamped) != 0) {
+            this.shoulderHeight = clamped;
+            save();
+        }
+    }
+
+    public synchronized void setMotionDir(String value) {
+        String normalized = normalizeMotionDir(value);
+        if (!this.motionDir.equals(normalized)) {
+            this.motionDir = normalized;
+            save();
+        }
+    }
+
+    public synchronized void setHintMode(HintMode value) {
+        if (value != null && this.hintMode != value) {
+            this.hintMode = value;
+            save();
+        }
+    }
+
+    public synchronized HintMode cycleHintMode() {
+        this.hintMode =
+                switch (this.hintMode) {
+                    case FULL -> HintMode.COMPACT;
+                    case COMPACT -> HintMode.OFF;
+                    case OFF -> HintMode.FULL;
+                };
+        save();
+        return this.hintMode;
+    }
+
+    public synchronized void setAutoSwitchPerspective(boolean value) {
+        if (this.autoSwitchPerspective != value) {
+            this.autoSwitchPerspective = value;
+            save();
+        }
+    }
+
+    public synchronized HudPartConfig hudLayout(HudPart part) {
+        if (part == null) {
+            return HudPart.SKILL_BAR.defaultConfig();
+        }
+        return hudLayouts.getOrDefault(part, part.defaultConfig());
+    }
+
+    public synchronized void setHudLayout(HudPart part, HudPartConfig config) {
+        if (part == null || config == null) {
+            return;
+        }
+        HudPartConfig previous = hudLayouts.get(part);
+        if (!config.equals(previous)) {
+            hudLayouts.put(part, config);
+            save();
+        }
+    }
+
+    public synchronized HudPartConfig stepHudScale(HudPart part, float delta) {
+        if (part == null) {
+            return HudPart.SKILL_BAR.defaultConfig();
+        }
+        HudPartConfig current = hudLayout(part);
+        setHudLayout(part, current.withScale(CombatHudLayout.stepScale(current.scale(), delta)));
+        return hudLayout(part);
+    }
+
+    public synchronized HudPartConfig stepHudOpacity(HudPart part, float delta) {
+        if (part == null) {
+            return HudPart.SKILL_BAR.defaultConfig();
+        }
+        HudPartConfig current = hudLayout(part);
+        setHudLayout(part, current.withOpacity(CombatHudLayout.stepOpacity(current.opacity(), delta)));
+        return hudLayout(part);
+    }
+
+    public synchronized HudPartConfig setHudPosition(HudPart part, float xRatio, float yRatio) {
+        if (part == null) {
+            return HudPart.SKILL_BAR.defaultConfig();
+        }
+        HudPartConfig current = hudLayout(part);
+        setHudLayout(part, current.withPosition(xRatio, yRatio));
+        return hudLayout(part);
+    }
+
+    public synchronized HudPartConfig setHudPositionTransient(
+            HudPart part, float xRatio, float yRatio) {
+        if (part == null) {
+            return HudPart.SKILL_BAR.defaultConfig();
+        }
+        HudPartConfig next = hudLayout(part).withPosition(xRatio, yRatio);
+        hudLayouts.put(part, next);
+        return next;
+    }
+
+    public synchronized void flush() {
+        save();
+    }
+
+    public synchronized HudPartConfig alignHudX(HudPart part, float xRatio) {
+        if (part == null) {
+            return HudPart.SKILL_BAR.defaultConfig();
+        }
+        HudPartConfig current = hudLayout(part);
+        setHudLayout(part, current.withPosition(xRatio, current.yRatio()));
+        return hudLayout(part);
+    }
+
+    public synchronized void resetHudPart(HudPart part) {
+        if (part == null) {
+            return;
+        }
+        setHudLayout(part, part.defaultConfig());
+    }
+
+    public synchronized void resetAllHudLayouts() {
+        boolean changed = false;
+        for (HudPart part : HudPart.values()) {
+            HudPartConfig def = part.defaultConfig();
+            if (!def.equals(hudLayouts.get(part))) {
+                hudLayouts.put(part, def);
+                changed = true;
+            }
+        }
+        if (changed) {
+            save();
+        }
+    }
+
+    public static int clampFov(int value) {
+        if (value <= 0) {
+            return 0;
+        }
+        return Math.max(MIN_CUSTOM_FOV, Math.min(MAX_CUSTOM_FOV, value));
+    }
+
+    public static double clampShoulderDistance(double value) {
+        return clampDouble(value, DEFAULT_SHOULDER_DISTANCE, MIN_SHOULDER_DISTANCE, MAX_SHOULDER_DISTANCE);
+    }
+
+    public static double clampShoulderOffset(double value) {
+        return clampDouble(value, DEFAULT_SHOULDER_OFFSET, MIN_SHOULDER_OFFSET, MAX_SHOULDER_OFFSET);
+    }
+
+    public static double clampShoulderHeight(double value) {
+        return clampDouble(value, DEFAULT_SHOULDER_HEIGHT, MIN_SHOULDER_HEIGHT, MAX_SHOULDER_HEIGHT);
+    }
+
+    private static double clampDouble(double value, double fallback, double min, double max) {
+        if (!Double.isFinite(value)) {
+            return fallback;
+        }
+        return Math.max(min, Math.min(max, value));
+    }
+
+    private static int stepFov(int current, int delta) {
+        int base = current <= 0 ? 70 : current;
+        return clampFov(base + delta);
+    }
+
+    private void save() {
+        if (file == null) {
+            return;
+        }
+        try {
+            writeFile();
+        } catch (IOException ignored) {
+            // Non-fatal persistence failure
+        }
+    }
+
+    private void writeFile() throws IOException {
+        Path parent = file.getParent();
+        if (parent != null) {
+            Files.createDirectories(parent);
+        }
+        StringBuilder body = new StringBuilder();
+        body.append("lifeFov=").append(lifeFov).append('\n')
+                .append("combatFov=").append(combatFov).append('\n')
+                .append("rememberCombatPerspective=").append(rememberCombatPerspective).append('\n')
+                .append("lastCombatPerspective=").append(lastCombatPerspective.name()).append('\n')
+                .append("shoulderSide=").append(shoulderSide.name()).append('\n')
+                .append("shoulderDistance=").append(shoulderDistance).append('\n')
+                .append("shoulderOffset=").append(shoulderOffset).append('\n')
+                .append("shoulderHeight=").append(shoulderHeight).append('\n')
+                .append("motionDir=").append(escapePropertyValue(motionDir)).append('\n')
+                .append("hintMode=").append(hintMode.name()).append('\n')
+                .append("autoSwitchPerspective=").append(autoSwitchPerspective).append('\n');
+        for (HudPart part : HudPart.values()) {
+            HudPartConfig cfg = hudLayout(part);
+            String prefix = propertyPrefix(part);
+            body.append(prefix).append("Scale=").append(cfg.scale()).append('\n')
+                    .append(prefix).append("Opacity=").append(cfg.opacity()).append('\n')
+                    .append(prefix).append("X=").append(cfg.xRatio()).append('\n')
+                    .append(prefix).append("Y=").append(cfg.yRatio()).append('\n');
+        }
+        Files.writeString(file, body.toString(), StandardCharsets.UTF_8);
+    }
+
+    private static EnumMap<HudPart, HudPartConfig> createDefaultHudLayouts() {
+        EnumMap<HudPart, HudPartConfig> defaults = new EnumMap<>(HudPart.class);
+        for (HudPart part : HudPart.values()) {
+            defaults.put(part, part.defaultConfig());
+        }
+        return defaults;
+    }
+
+    private static String propertyPrefix(HudPart part) {
+        return switch (part) {
+            case SKILL_BAR -> "hudSkillBar";
+            case HINT_PANEL -> "hudHint";
+            case DUMMY_PANEL -> "hudDummy";
+        };
+    }
+
+    private static HudPartConfig parseHudPart(Properties p, HudPart part) {
+        HudPartConfig def = part.defaultConfig();
+        String prefix = propertyPrefix(part);
+        float scale = parseClampedFloat(
+                p.getProperty(prefix + "Scale"),
+                def.scale(),
+                CombatHudLayout.MIN_SCALE,
+                CombatHudLayout.MAX_SCALE);
+        float opacity = parseClampedFloat(
+                p.getProperty(prefix + "Opacity"),
+                def.opacity(),
+                CombatHudLayout.MIN_OPACITY,
+                CombatHudLayout.MAX_OPACITY);
+        float xRatio = parseClampedFloat(p.getProperty(prefix + "X"), def.xRatio(), 0.0f, 1.0f);
+        float yRatio = parseClampedFloat(p.getProperty(prefix + "Y"), def.yRatio(), 0.0f, 1.0f);
+        return new HudPartConfig(scale, opacity, xRatio, yRatio);
+    }
+
+    private static float parseClampedFloat(String raw, float fallback, float min, float max) {
+        if (raw == null || raw.isBlank()) {
+            return fallback;
+        }
+        try {
+            float parsed = Float.parseFloat(raw.trim());
+            if (!Float.isFinite(parsed)) {
+                return fallback;
+            }
+            return Math.max(min, Math.min(max, parsed));
+        } catch (NumberFormatException ex) {
+            return fallback;
+        }
+    }
+
+    private static String escapePropertyValue(String raw) {
+        if (raw == null || raw.isEmpty()) {
+            return "";
+        }
+        return raw.replace("\\", "\\\\").replace("\r", "").replace("\n", "");
+    }
+
+    private static String normalizeMotionDir(String raw) {
+        return raw == null ? "" : raw.trim();
+    }
+
+    private static int parseFov(String raw, int fallback) {
+        if (raw == null || raw.isBlank()) {
+            return fallback;
+        }
+        try {
+            return clampFov(Integer.parseInt(raw.trim()));
+        } catch (NumberFormatException ex) {
+            return fallback;
+        }
+    }
+
+    private static double parseClampedDouble(String raw, double fallback, double min, double max) {
+        if (raw == null || raw.isBlank()) {
+            return fallback;
+        }
+        try {
+            return clampDouble(Double.parseDouble(raw.trim()), fallback, min, max);
+        } catch (NumberFormatException ex) {
+            return fallback;
+        }
+    }
+
+    private static boolean parseBoolean(String raw, boolean fallback) {
+        if (raw == null || raw.isBlank()) {
+            return fallback;
+        }
+        String trimmed = raw.trim().toLowerCase(Locale.ROOT);
+        if ("true".equals(trimmed)) {
+            return true;
+        }
+        if ("false".equals(trimmed)) {
+            return false;
+        }
+        return fallback;
+    }
+
+    private static <E extends Enum<E>> E parseEnum(String raw, Class<E> type, E fallback) {
+        if (raw == null || raw.isBlank()) {
+            return fallback;
+        }
+        try {
+            return Enum.valueOf(type, raw.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException ex) {
+            return fallback;
+        }
+    }
+}

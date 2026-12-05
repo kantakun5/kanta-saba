@@ -1,0 +1,232 @@
+{
+  "schemaVersion": 1,
+  "id": "hunter_ult_evolved",
+  "name": "百獣の王（進化必殺）",
+  "job": "hunter",
+  "fps": 60,
+  "totalFrames": 78,
+  "weapon": "CROSSBOW",
+  "keyFrames": [0, 14, 30, 58],
+  "bones": {
+    "head": [
+      { "frame": 0, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "easeInOutCubic" },
+      { "frame": 14, "pos": [0, -0.10, -0.12], "rot": [-14, -20, -6], "ease": "easeOutCubic" },
+      { "frame": 30, "pos": [0, 0.16, 0.20], "rot": [6, 6, 0], "ease": "easeOutCubic" },
+      { "frame": 48, "pos": [0, 0.10, 0.08], "rot": [-8, 10, 4], "ease": "easeInOutCubic" },
+      { "frame": 58, "pos": [0, -0.04, 0.04], "rot": [4, 2, 0], "ease": "easeOutQuad" },
+      { "frame": 78, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "linear" }
+    ],
+    "body": [
+      { "frame": 0, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "easeInOutCubic" },
+      { "frame": 14, "pos": [0, -0.14, -0.18], "rot": [18, -32, -8], "ease": "easeOutCubic" },
+      { "frame": 30, "pos": [0, 0.24, 0.28], "rot": [-12, 16, 4], "ease": "easeOutCubic" },
+      { "frame": 48, "pos": [0, 0.14, 0.12], "rot": [-16, -10, -4], "ease": "easeInOutCubic" },
+      { "frame": 58, "pos": [0, -0.06, 0.04], "rot": [8, 4, 0], "ease": "easeOutQuad" },
+      { "frame": 78, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "linear" }
+    ],
+    "rightArm": [
+      { "frame": 0, "pos": [0, 0, 0], "rot": [-14, 0, 8], "ease": "easeInOutCubic" },
+      { "frame": 14, "pos": [-0.04, 0.10, 0.06], "rot": [-124, -24, 20], "ease": "easeOutCubic" },
+      { "frame": 30, "pos": [-0.02, 0.06, 0.14], "rot": [-90, -4, 4], "ease": "easeOutQuad" },
+      { "frame": 39, "pos": [-0.02, 0.08, 0.06], "rot": [-112, 8, 8], "ease": "easeOutQuad" },
+      { "frame": 48, "pos": [-0.02, 0.06, 0.14], "rot": [-86, -10, 2], "ease": "easeOutQuad" },
+      { "frame": 58, "pos": [-0.02, 0.02, 0.06], "rot": [-66, 0, 6], "ease": "easeOutQuad" },
+      { "frame": 78, "pos": [0, 0, 0], "rot": [-12, 0, 6], "ease": "linear" }
+    ],
+    "leftArm": [
+      { "frame": 0, "pos": [0, 0, 0], "rot": [-16, 10, -10], "ease": "easeInOutCubic" },
+      { "frame": 14, "pos": [0.06, 0.08, 0.04], "rot": [-130, 30, -26], "ease": "easeOutCubic" },
+      { "frame": 30, "pos": [-0.08, 0.06, 0.14], "rot": [-84, 34, -14], "ease": "easeOutQuad" },
+      { "frame": 48, "pos": [-0.06, 0.04, 0.10], "rot": [-78, 30, -16], "ease": "easeOutQuad" },
+      { "frame": 58, "pos": [0.02, 0, 0.04], "rot": [-38, 16, -12], "ease": "easeOutQuad" },
+      { "frame": 78, "pos": [0, 0, 0], "rot": [-10, 6, -8], "ease": "linear" }
+    ],
+    "rightLeg": [
+      { "frame": 0, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "easeInOutCubic" },
+      { "frame": 14, "pos": [0, 0, -0.16], "rot": [30, -14, 6], "ease": "easeOutCubic" },
+      { "frame": 30, "pos": [0, 0.20, 0.26], "rot": [-30, 8, -4], "ease": "easeOutCubic" },
+      { "frame": 48, "pos": [0, 0.12, 0.14], "rot": [-20, 4, -2], "ease": "easeInOutCubic" },
+      { "frame": 58, "pos": [0, -0.04, 0.10], "rot": [-14, 0, 0], "ease": "easeOutQuad" },
+      { "frame": 78, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "linear" }
+    ],
+    "leftLeg": [
+      { "frame": 0, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "easeInOutCubic" },
+      { "frame": 14, "pos": [0, 0, 0.08], "rot": [-24, 16, -6], "ease": "easeOutCubic" },
+      { "frame": 30, "pos": [0, 0.16, -0.08], "rot": [34, -10, 6], "ease": "easeOutCubic" },
+      { "frame": 48, "pos": [0, 0.10, -0.04], "rot": [24, -6, 4], "ease": "easeInOutCubic" },
+      { "frame": 58, "pos": [0, 0, -0.04], "rot": [12, 0, 0], "ease": "easeOutQuad" },
+      { "frame": 78, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "linear" }
+    ],
+    "weapon": [
+      { "frame": 0, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "easeInOutCubic" },
+      { "frame": 14, "pos": [0, 0.04, 0.04], "rot": [-16, 0, 14], "ease": "easeOutCubic" },
+      { "frame": 30, "pos": [0, 0.02, 0.08], "rot": [0, 0, 0], "ease": "easeOutQuad" },
+      { "frame": 48, "pos": [0, 0.02, 0.06], "rot": [-6, 4, -6], "ease": "easeOutQuad" },
+      { "frame": 58, "pos": [0, 0, 0.02], "rot": [4, 0, 0], "ease": "easeOutQuad" },
+      { "frame": 78, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "linear" }
+    ]
+  },
+  "trails": [
+    {
+      "id": "sovereign_gold_arc",
+      "startFrame": 12,
+      "endFrame": 30,
+      "width": 0.48,
+      "color": "#F59E0B",
+      "glow": "#FEF3C7",
+      "pixelDensity": 10,
+      "anchor": "weapon",
+      "arcDeg": 140
+    },
+    {
+      "id": "sovereign_crimson_surge",
+      "startFrame": 28,
+      "endFrame": 50,
+      "width": 0.62,
+      "color": "#EF4444",
+      "glow": "#FDE68A",
+      "pixelDensity": 12,
+      "anchor": "weapon",
+      "arcDeg": 165
+    },
+    {
+      "id": "sovereign_sky_finale",
+      "startFrame": 42,
+      "endFrame": 64,
+      "width": 0.68,
+      "color": "#38BDF8",
+      "glow": "#F59E0B",
+      "pixelDensity": 12,
+      "anchor": "weapon",
+      "arcDeg": 180
+    }
+  ],
+  "particles": [
+    {
+      "id": "sovereign_crown_charge",
+      "startFrame": 2,
+      "endFrame": 16,
+      "kind": "pixel_charge",
+      "anchor": "weapon",
+      "offset": [0, 0.18, 0.48],
+      "count": 24,
+      "speed": 1.7,
+      "size": 0.13,
+      "color": "#F59E0B",
+      "gravity": 0.0
+    },
+    {
+      "id": "sovereign_crimson_ring",
+      "startFrame": 28,
+      "endFrame": 52,
+      "kind": "pixel_ring",
+      "anchor": "weapon",
+      "offset": [0, 0.16, 1.4],
+      "count": 26,
+      "speed": 2.8,
+      "size": 0.15,
+      "color": "#EF4444",
+      "gravity": 0.0
+    },
+    {
+      "id": "sovereign_apex_cross",
+      "startFrame": 44,
+      "endFrame": 68,
+      "kind": "pixel_cross",
+      "anchor": "weapon",
+      "offset": [0, 0.25, 1.9],
+      "count": 30,
+      "speed": 3.4,
+      "size": 0.16,
+      "color": "#38BDF8",
+      "gravity": 0.15
+    }
+  ],
+  "hitboxes": [
+    {
+      "id": "sovereign_wave_1",
+      "startFrame": 28,
+      "endFrame": 38,
+      "shape": "box",
+      "offset": [0, 1.0, 2.3],
+      "size": [2.8, 2.0, 4.4],
+      "hitstopFrames": 4
+    },
+    {
+      "id": "sovereign_finale_burst",
+      "startFrame": 44,
+      "endFrame": 58,
+      "shape": "box",
+      "offset": [0, 1.15, 2.6],
+      "size": [3.6, 2.4, 5.2],
+      "hitstopFrames": 5
+    }
+  ],
+  "camera": [
+    {
+      "id": "sovereign_ult_zoom",
+      "startFrame": 0,
+      "endFrame": 25,
+      "offset": [-0.15, -0.05, 0.12],
+      "yawDelta": -5,
+      "pitchDelta": 2,
+      "fovDelta": -4,
+      "shake": 0.0,
+      "ease": "easeInOutCubic"
+    },
+    {
+      "id": "sovereign_impact_shake",
+      "startFrame": 28,
+      "endFrame": 60,
+      "offset": [-0.25, 0.20, -0.35],
+      "yawDelta": 10,
+      "pitchDelta": -3,
+      "fovDelta": 6,
+      "shake": 0.35,
+      "ease": "easeOutCubic"
+    }
+  ],
+  "cutin": [
+    {
+      "id": "sovereign_cutin",
+      "startFrame": 2,
+      "endFrame": 27,
+      "title": "百獣の王",
+      "subtitle": "APEX SOVEREIGN",
+      "barRatio": 0.15,
+      "accentColor": "#F59E0B",
+      "timeScale": 0.32,
+      "cameraMode": "hero_closeup"
+    }
+  ],
+  "sounds": [
+    {
+      "id": "se_sovereign_charge",
+      "frame": 2,
+      "sound": "entity.firework_rocket.launch",
+      "pitch": 0.8,
+      "volume": 0.95
+    },
+    {
+      "id": "se_sovereign_roar",
+      "frame": 14,
+      "sound": "entity.ender_dragon.growl",
+      "pitch": 1.25,
+      "volume": 0.85
+    },
+    {
+      "id": "se_sovereign_blast",
+      "frame": 30,
+      "sound": "entity.firework_rocket.large_blast",
+      "pitch": 1.05,
+      "volume": 1.0
+    },
+    {
+      "id": "se_sovereign_thunder",
+      "frame": 48,
+      "sound": "entity.lightning_bolt.thunder",
+      "pitch": 1.15,
+      "volume": 1.0
+    }
+  ]
+}

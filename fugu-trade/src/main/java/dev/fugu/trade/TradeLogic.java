@@ -3,15 +3,39 @@ package dev.fugu.trade;
 import dev.fugu.contracts.codec.Sha256;
 import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.BiPredicate;
+import java.util.function.Predicate;
+import java.util.function.ToIntFunction;
 
 /** Pure trade math: 2% FLOOR tax, 3s final window, stable idempotency keys, offer fingerprint. */
 public final class TradeLogic {
     public static final int DEFAULT_TAX_PERCENT = 2;
     public static final long DEFAULT_FINAL_WINDOW_MS = 3_000L;
     public static final int OFFER_SLOTS = 16;
+
+    public enum OpenAction {
+        OPEN_NOW,
+        SEND_INVITE,
+        REJECT_SELF,
+        REJECT_OFFLINE,
+        REJECT_DEAD_SELF,
+        REJECT_DEAD_TARGET,
+        REJECT_BUSY_SELF,
+        REJECT_BUSY_TARGET,
+        REJECT_COOLDOWN
+    }
+
+    public enum RecoveryAction {
+        NONE,
+        MIGRATE_CAPTURED_TO_PENDING,
+        RESUME_SETTLE,
+        ROLLBACK_AND_CANCEL
+    }
 
     private TradeLogic() {}
 
@@ -20,11 +44,19 @@ public final class TradeLogic {
         return phase == TradeSession.Phase.OFFERING;
     }
 
+    public static int clampTaxPercent(int raw) {
+        return TaxSplit.clampPercent(raw);
+    }
+
     public static long taxMinor(long offeredMinor, int taxPercent) {
-        if (offeredMinor <= 0 || taxPercent <= 0) {
+        int pct = clampTaxPercent(taxPercent);
+        if (offeredMinor <= 0 || pct <= 0) {
             return 0L;
         }
-        return Math.multiplyExact(offeredMinor, taxPercent) / 100L;
+        return BigInteger.valueOf(offeredMinor)
+                .multiply(BigInteger.valueOf(pct))
+                .divide(BigInteger.valueOf(100L))
+                .longValueExact();
     }
 
     public static long netMinor(long offeredMinor, int taxPercent) {
@@ -106,6 +138,193 @@ public final class TradeLogic {
             throw new IllegalArgumentException("sessionId/step");
         }
         return "trade-" + sessionId + "-" + step;
+    }
+
+    /** Attempt-scoped key: trade-{sessionId}-a{attempt}-{step}. */
+    public static String idempotencyKey(UUID sessionId, long attempt, String step) {
+        if (sessionId == null || attempt <= 0L || step == null || step.isBlank()) {
+            throw new IllegalArgumentException("sessionId/attempt/step");
+        }
+        return "trade-" + sessionId + "-a" + attempt + "-" + step;
+    }
+
+    public static boolean isDefaultPlayerInventoryType(String typeName) {
+        if (typeName == null || typeName.isBlank()) {
+            return true;
+        }
+        return "CRAFTING".equals(typeName)
+                || "PLAYER".equals(typeName)
+                || "CREATIVE".equals(typeName);
+    }
+
+    public static OpenAction decideTradeStart(
+            boolean selfDead,
+            boolean targetOnline,
+            boolean targetDead,
+            boolean selfInOtherTrade,
+            boolean targetInOtherTrade,
+            boolean sameExistingSession,
+            boolean onCooldown,
+            String targetOpenTopInvType) {
+        if (selfDead) {
+            return OpenAction.REJECT_DEAD_SELF;
+        }
+        if (!targetOnline) {
+            return OpenAction.REJECT_OFFLINE;
+        }
+        if (targetDead) {
+            return OpenAction.REJECT_DEAD_TARGET;
+        }
+        if (sameExistingSession) {
+            return OpenAction.OPEN_NOW;
+        }
+        if (selfInOtherTrade) {
+            return OpenAction.REJECT_BUSY_SELF;
+        }
+        if (targetInOtherTrade) {
+            return OpenAction.REJECT_BUSY_TARGET;
+        }
+        if (onCooldown) {
+            return OpenAction.REJECT_COOLDOWN;
+        }
+        if (isDefaultPlayerInventoryType(targetOpenTopInvType)) {
+            return OpenAction.OPEN_NOW;
+        }
+        return OpenAction.SEND_INVITE;
+    }
+
+    public static RecoveryAction decideRecovery(
+            TradeSession.Phase phase,
+            boolean leftCaptured,
+            boolean rightCaptured,
+            boolean leftTaxDone,
+            boolean rightTaxDone) {
+        return decideRecovery(phase, leftCaptured, rightCaptured, leftTaxDone, rightTaxDone, false);
+    }
+
+    public static RecoveryAction decideRecovery(
+            TradeSession.Phase phase,
+            boolean leftCaptured,
+            boolean rightCaptured,
+            boolean leftTaxDone,
+            boolean rightTaxDone,
+            boolean capturePhaseStarted) {
+        if (phase == null || phase == TradeSession.Phase.DONE) {
+            return RecoveryAction.NONE;
+        }
+        if (phase == TradeSession.Phase.CAPTURED) {
+            return RecoveryAction.MIGRATE_CAPTURED_TO_PENDING;
+        }
+        if (phase == TradeSession.Phase.PARTIAL_CAPTURED) {
+            return RecoveryAction.RESUME_SETTLE;
+        }
+        if (phase == TradeSession.Phase.SETTLING) {
+            if (leftCaptured
+                    || rightCaptured
+                    || capturePhaseStarted
+                    || (leftTaxDone && rightTaxDone)) {
+                return RecoveryAction.RESUME_SETTLE;
+            }
+            return RecoveryAction.ROLLBACK_AND_CANCEL;
+        }
+        return RecoveryAction.ROLLBACK_AND_CANCEL;
+    }
+
+    public static boolean recoveryRequiresCoreActive(
+            TradeSession.Phase phase,
+            boolean hasAnyHold,
+            boolean leftTaxDone,
+            boolean rightTaxDone,
+            long leftTaxTreasuryPaid,
+            long leftTaxBurned,
+            long rightTaxTreasuryPaid,
+            long rightTaxBurned) {
+        if (phase == null || phase == TradeSession.Phase.DONE || phase == TradeSession.Phase.CAPTURED) {
+            return false;
+        }
+        return phase == TradeSession.Phase.SETTLING
+                || phase == TradeSession.Phase.PARTIAL_CAPTURED
+                || hasAnyHold
+                || leftTaxDone
+                || rightTaxDone
+                || leftTaxTreasuryPaid > 0L
+                || leftTaxBurned > 0L
+                || rightTaxTreasuryPaid > 0L
+                || rightTaxBurned > 0L;
+    }
+
+    /**
+     * Pure virtual slot-fit selector across queued items so delivery only removes items guaranteed
+     * to fit into storage slots without a destructive clear-all window.
+     */
+    public static <T> List<Integer> selectFittableIndices(
+            T[] storage,
+            List<T> items,
+            Predicate<T> isEmpty,
+            BiPredicate<T, T> isSimilar,
+            ToIntFunction<T> amountFn,
+            ToIntFunction<T> maxStackFn) {
+        if (storage == null || items == null || items.isEmpty()) {
+            return List.of();
+        }
+        int n = storage.length;
+        @SuppressWarnings("unchecked")
+        T[] simItems = (T[]) new Object[n];
+        int[] simAmounts = new int[n];
+        for (int i = 0; i < n; i++) {
+            T slot = storage[i];
+            if (slot != null && !isEmpty.test(slot)) {
+                int amt = amountFn.applyAsInt(slot);
+                if (amt > 0) {
+                    simItems[i] = slot;
+                    simAmounts[i] = amt;
+                }
+            }
+        }
+        List<Integer> selected = new ArrayList<>();
+        for (int idx = 0; idx < items.size(); idx++) {
+            T item = items.get(idx);
+            if (item == null || isEmpty.test(item)) {
+                continue;
+            }
+            int need = amountFn.applyAsInt(item);
+            if (need <= 0) {
+                continue;
+            }
+            int maxStack = Math.max(1, maxStackFn.applyAsInt(item));
+            int rem = need;
+            int[] planAdd = new int[n];
+            boolean[] fillEmpty = new boolean[n];
+            for (int s = 0; s < n && rem > 0; s++) {
+                if (simItems[s] != null
+                        && isSimilar.test(simItems[s], item)
+                        && simAmounts[s] < maxStack) {
+                    int take = Math.min(rem, maxStack - simAmounts[s]);
+                    planAdd[s] = take;
+                    rem -= take;
+                }
+            }
+            for (int s = 0; s < n && rem > 0; s++) {
+                if (simItems[s] == null) {
+                    int take = Math.min(rem, maxStack);
+                    planAdd[s] = take;
+                    fillEmpty[s] = true;
+                    rem -= take;
+                }
+            }
+            if (rem == 0) {
+                for (int s = 0; s < n; s++) {
+                    if (planAdd[s] > 0) {
+                        if (fillEmpty[s]) {
+                            simItems[s] = item;
+                        }
+                        simAmounts[s] += planAdd[s];
+                    }
+                }
+                selected.add(idx);
+            }
+        }
+        return selected;
     }
 
     public static String offerFingerprint(long coinsMinor, List<byte[]> itemPayloads) {

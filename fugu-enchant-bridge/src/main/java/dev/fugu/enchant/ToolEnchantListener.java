@@ -1,6 +1,8 @@
 package dev.fugu.enchant;
 
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
@@ -12,8 +14,11 @@ import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
+import org.bukkit.block.BlockState;
 import org.bukkit.block.TileState;
+import org.bukkit.block.data.Ageable;
 import org.bukkit.enchantments.Enchantment;
+import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -44,6 +49,7 @@ public final class ToolEnchantListener implements Listener {
     private final NamespacedKey keyEfficiency;
     private final Set<UUID> efficiencyAoe = new HashSet<>();
     private PlacedEnchantSnapshotListener placedSnapshots;
+    private PlacedBlockTracker placedBlocks;
     private EnchantLoreService loreService;
 
     public ToolEnchantListener(EnchantBridgeConfig config, JavaPlugin plugin) {
@@ -54,6 +60,10 @@ public final class ToolEnchantListener implements Listener {
 
     public void setPlacedSnapshots(PlacedEnchantSnapshotListener placedSnapshots) {
         this.placedSnapshots = placedSnapshots;
+    }
+
+    public void setPlacedBlocks(PlacedBlockTracker placedBlocks) {
+        this.placedBlocks = placedBlocks;
     }
 
     public void setLoreService(EnchantLoreService loreService) {
@@ -325,6 +335,12 @@ public final class ToolEnchantListener implements Listener {
         if (player.getGameMode() == GameMode.CREATIVE || player.getGameMode() == GameMode.SPECTATOR) {
             return;
         }
+        Block block = event.getBlock();
+        boolean playerPlaced = placedBlocks != null && placedBlocks.isPlayerPlaced(block);
+        if (!SilkMining.isEligibleChestProcBlock(
+                block.getType(), block.getBlockData(), playerPlaced)) {
+            return;
+        }
         int silk =
                 EnchantHands.mainOffProduct(
                         player, Enchantment.SILK_TOUCH, config.softCap(Enchantment.SILK_TOUCH));
@@ -335,7 +351,7 @@ public final class ToolEnchantListener implements Listener {
         if (chance <= 0.0 || ThreadLocalRandom.current().nextDouble() >= chance) {
             return;
         }
-        trySilkChestRoll(player, event.getBlock().getLocation());
+        trySilkChestRoll(player, block.getLocation());
     }
 
     private void trySilkChestRoll(Player player, org.bukkit.Location at) {
@@ -351,10 +367,18 @@ public final class ToolEnchantListener implements Listener {
         if (!config.enabled()) {
             return;
         }
-        if (!VanillaFortuneBlocks.affects(event.getBlockState().getType())) {
+        Player player = event.getPlayer();
+        if (player == null
+                || player.getGameMode() == GameMode.CREATIVE
+                || player.getGameMode() == GameMode.SPECTATOR) {
             return;
         }
-        Player player = event.getPlayer();
+        BlockState brokenState = event.getBlockState();
+        boolean playerPlaced = placedBlocks != null && placedBlocks.isPlayerPlaced(event.getBlock());
+        if (!FortuneRules.canApplyBridgeFortune(
+                brokenState.getType(), brokenState.getBlockData(), playerPlaced)) {
+            return;
+        }
         if (EnchantHands.mainOffProduct(
                         player, Enchantment.SILK_TOUCH, config.softCap(Enchantment.SILK_TOUCH))
                 > 0) {
@@ -370,11 +394,25 @@ public final class ToolEnchantListener implements Listener {
         if (drops.isEmpty()) {
             return;
         }
+        boolean isAgeableCrop = brokenState.getBlockData() instanceof Ageable;
+        List<Item> eligible = new ArrayList<>(drops.size());
+        for (Item item : drops) {
+            if (item == null) {
+                continue;
+            }
+            if (FortuneRules.canMultiplyDrop(
+                    brokenState.getType(), isAgeableCrop, item.getItemStack().getType())) {
+                eligible.add(item);
+            }
+        }
+        if (eligible.isEmpty()) {
+            return;
+        }
         int extraRolls = config.fortuneRolls(fortune);
         double chance = config.fortuneChance(fortune);
         for (int i = 0; i < extraRolls; i++) {
             if (ThreadLocalRandom.current().nextDouble() < chance) {
-                var sample = drops.get(ThreadLocalRandom.current().nextInt(drops.size()));
+                Item sample = eligible.get(ThreadLocalRandom.current().nextInt(eligible.size()));
                 ItemStack stack = sample.getItemStack().clone();
                 stack.setAmount(1);
                 event.getBlock().getWorld().dropItemNaturally(sample.getLocation(), stack);

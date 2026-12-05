@@ -30,7 +30,8 @@ public final class GachaReelGuiListener implements Listener {
                 || event.getClickedInventory() != event.getView().getTopInventory()) {
             return;
         }
-        if (holder.phase == GachaReelGui.Phase.SPINNING) {
+        if (holder.phase == GachaReelGui.Phase.SPINNING
+                || pullService.isRerolling(player.getUniqueId())) {
             return;
         }
         int slot = event.getSlot();
@@ -85,10 +86,16 @@ public final class GachaReelGuiListener implements Listener {
             holder.spinTask.cancel();
             holder.spinTask = null;
         }
-        reelGui.finishIfSpinning(player, holder);
+        if (holder.phase == GachaReelGui.Phase.SPINNING) {
+            reelGui.abortSpinOnClose(player, holder);
+            return;
+        }
+        if (pullService.isRerolling(player.getUniqueId())) {
+            return;
+        }
         GachaSessionStore.Session session = pullService.sessions().get(player.getUniqueId());
-        if (session != null && session.revealed() && holder.phase != GachaReelGui.Phase.SPINNING) {
-            // Closing after reveal (or mid reroll pick) locks in current result.
+        if (session != null && session.revealed()) {
+            // Closing after reveal (or idle reroll pick) locks in current result.
             pullService.finalizeSession(player);
         }
     }

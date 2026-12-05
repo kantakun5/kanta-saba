@@ -1,9 +1,15 @@
 package dev.fugu.mob;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.lang.reflect.Proxy;
+import java.util.Set;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextComponent;
+import org.bukkit.entity.Enemy;
+import org.bukkit.entity.LivingEntity;
 import org.junit.jupiter.api.Test;
 
 class HealthNametagTest {
@@ -24,6 +30,27 @@ class HealthNametagTest {
         Component label = HealthNametag.hpLabel(142.4, 200);
         assertEquals("❤ 142/200", plain(label));
         assertEquals("❤ 1/20", plain(HealthNametag.hpLabel(0.6, 20)));
+    }
+
+    @Test
+    void necroMinionIsNotTreatedAsEnemy() {
+        assertTrue(HealthNametag.isEnemy(enemyProxy(Set.of())));
+        assertFalse(HealthNametag.isEnemy(enemyProxy(Set.of("fugu_combat_minion"))));
+        assertFalse(HealthNametag.isEnemy(null));
+    }
+
+    private static LivingEntity enemyProxy(Set<String> scoreboardTags) {
+        return (LivingEntity)
+                Proxy.newProxyInstance(
+                        HealthNametagTest.class.getClassLoader(),
+                        new Class<?>[] {LivingEntity.class, Enemy.class},
+                        (proxy, method, args) -> {
+                            if ("getScoreboardTags".equals(method.getName())
+                                    && method.getParameterCount() == 0) {
+                                return scoreboardTags;
+                            }
+                            throw new UnsupportedOperationException(method.getName());
+                        });
     }
 
     private static String plain(Component component) {

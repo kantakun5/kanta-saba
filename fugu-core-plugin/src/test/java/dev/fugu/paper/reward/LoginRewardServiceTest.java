@@ -6,9 +6,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.fugu.api.control.ControlPlaneService;
 import dev.fugu.api.entitlement.EntitlementService;
+import dev.fugu.api.operation.OperationService;
 import dev.fugu.contracts.control.ControlContext;
 import dev.fugu.contracts.ids.DeploymentId;
+import dev.fugu.contracts.ids.OperationId;
 import dev.fugu.contracts.ids.PlayerId;
+import dev.fugu.contracts.state.OperationStatus;
 import dev.fugu.core.FuguCore;
 import dev.fugu.paper.ticket.GachaTicketRarity;
 import dev.fugu.rewards.RewardDefinition;
@@ -164,6 +167,154 @@ class LoginRewardServiceTest {
             assertTrue(
                     mail.stream()
                             .anyMatch(e -> e.payloadJson().contains(GachaTicketRarity.RARE.itemId())));
+        }
+    }
+
+    @Test
+    void statusDoesNotOpenCurrentPeriodAndResetsStreakAfterTwoDayGap() throws Exception {
+        try (FuguCore core = FuguCore.openInMemory()) {
+            ControlContext ctx = activate(core);
+            Instant day1 = ZonedDateTime.of(2026, 8, 1, 15, 0, 0, 0, TOKYO).toInstant();
+            LoginRewardService svcDay1 = service(core, ctx, Clock.fixed(day1, TOKYO), 0);
+            assertTrue(svcDay1.status(PLAYER).unclaimed().isEmpty());
+            assertTrue(
+                    core.loginRewardClaims()
+                            .eligiblePeriodIds(PLAYER.value(), List.of("2026-08-01"))
+                            .isEmpty());
+
+            svcDay1.openCurrentPeriod(PLAYER);
+            assertEquals(LoginRewardService.ClaimOutcome.Kind.OK, svcDay1.claimOldest(PLAYER).kind());
+            assertEquals(1, svcDay1.status(PLAYER).consecutiveStreak());
+
+            // +2 days (1 missed day = within grace) keeps streak
+            Instant day3 = ZonedDateTime.of(2026, 8, 3, 15, 0, 0, 0, TOKYO).toInstant();
+            LoginRewardService svcDay3 = service(core, ctx, Clock.fixed(day3, TOKYO), 0);
+            assertEquals(1, svcDay3.status(PLAYER).consecutiveStreak());
+
+            // +3 days (>2 day gap) resets streak to 0
+            Instant day4 = ZonedDateTime.of(2026, 8, 4, 15, 0, 0, 0, TOKYO).toInstant();
+            LoginRewardService svcDay4 = service(core, ctx, Clock.fixed(day4, TOKYO), 0);
+            assertEquals(0, svcDay4.status(PLAYER).consecutiveStreak());
+        }
+    }
+
+    @Test
+    void claimAllStopsWithFailedAtMaxIterationGuardAndReplayMilestoneReturnsZero() throws Exception {
+        Instant now = ZonedDateTime.of(2026, 8, 9, 15, 0, 0, 0, TOKYO).toInstant();
+        Clock clock = Clock.fixed(now, TOKYO);
+        try (FuguCore core = FuguCore.openInMemory()) {
+            ControlContext ctx = activate(core);
+            // Seed 6 claims so 7th claim triggers milestone; pre-execute milestone reward as replay.
+            LoginRewardService realSvc = service(core, ctx, clock, 0);
+            realSvc.smokeSeedClaims(PLAYER, 6);
+            OperationService replayOps =
+                    new OperationService() {
+                        @Override
+                        public OperationResult executeReward(RewardOperationRequest request) {
+                            if (request.idempotencyKey().value().contains("-milestone-")) {
+                                return OperationResult.ok(
+                                        new OperationId("op-replay"),
+                                        OperationStatus.COMMITTED,
+                                        null,
+                                        true);
+                            }
+                            return core.operations().executeReward(request);
+                        }
+
+                        @Override
+                        public OperationResult getStatus(OperationId operationId) {
+                            return core.operations().getStatus(operationId);
+                        }
+                    };
+            RewardGrantService grants = new RewardGrantService(replayOps);
+            RewardDefinition common =
+                    new RewardDefinition(
+                            "login_daily_common",
+                            1,
+                            "fugu_coin",
+                            0L,
+                            "item",
+                            GachaTicketRarity.COMMON.entitlementPayloadJson(1));
+            RewardDefinition uncommon =
+                    new RewardDefinition(
+                            "login_daily_uncommon",
+                            1,
+                            "fugu_coin",
+                            0L,
+                            "item",
+                            GachaTicketRarity.UNCOMMON.entitlementPayloadJson(1));
+            RewardDefinition rare =
+                    new RewardDefinition(
+                            "login_milestone_rare_7",
+                            1,
+                            "fugu_coin",
+                            0L,
+                            "item",
+                            GachaTicketRarity.RARE.entitlementPayloadJson(1));
+            RewardDefinition epic =
+                    new RewardDefinition(
+                            "login_milestone_epic_30",
+                            1,
+                            "fugu_coin",
+                            0L,
+                            "item",
+                            GachaTicketRarity.EPIC.entitlementPayloadJson(1));
+            LoginRewardService svc =
+                    new LoginRewardService(
+                            grants, core.loginRewardClaims(), common, uncommon, rare, epic, ctx, clock, 3, 0);
+
+            svc.openCurrentPeriod(PLAYER);
+            LoginRewardService.ClaimOutcome seventh = svc.claimOldest(PLAYER);
+            assertEquals(LoginRewardService.ClaimOutcome.Kind.OK, seventh.kind());
+            assertEquals(0, seventh.rareTickets());
+
+            // Verify claimAll loop guard: simulate replay=true where recordClaim hits idempotency_key conflict.
+            Instant day10 = ZonedDateTime.of(2026, 8, 10, 15, 0, 0, 0, TOKYO).toInstant();
+            String collidingKey = "loginreward-" + PLAYER.value() + "-2026-08-10";
+            assertTrue(
+                    core.loginRewardClaims()
+                            .recordClaim(
+                                    dev.fugu.core.reward.LoginRewardClaimCore.ClaimRow.of(
+                                            PLAYER.value(),
+                                            "2026-08-01",
+                                            collidingKey,
+                                            0L,
+                                            "seed",
+                                            1,
+                                            now)));
+            OperationService alwaysReplayCommon =
+                    new OperationService() {
+                        @Override
+                        public OperationResult executeReward(RewardOperationRequest request) {
+                            return OperationResult.ok(
+                                    new OperationId("op-loop"),
+                                    OperationStatus.COMMITTED,
+                                    null,
+                                    true);
+                        }
+
+                        @Override
+                        public OperationResult getStatus(OperationId operationId) {
+                            return core.operations().getStatus(operationId);
+                        }
+                    };
+            LoginRewardService guardedSvc =
+                    new LoginRewardService(
+                            new RewardGrantService(alwaysReplayCommon),
+                            core.loginRewardClaims(),
+                            common,
+                            uncommon,
+                            rare,
+                            epic,
+                            ctx,
+                            Clock.fixed(day10, TOKYO),
+                            2,
+                            0);
+            List<LoginRewardService.ClaimOutcome> outcomes = guardedSvc.claimAll(PLAYER);
+            assertEquals(5, outcomes.size());
+            LoginRewardService.ClaimOutcome last = outcomes.get(outcomes.size() - 1);
+            assertEquals(LoginRewardService.ClaimOutcome.Kind.FAILED, last.kind());
+            assertEquals("MAX_ITERATIONS", last.detail());
         }
     }
 

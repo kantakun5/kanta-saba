@@ -85,4 +85,57 @@ class ShopStoreTest {
         assertTrue(store.readOnly());
         assertEquals(0L, Files.size(main));
     }
+
+    @Test
+    void syntaxBrokenYamlIsDetectedAndRecoversFromBackup() throws Exception {
+        Path main = temp.resolve("shops.yml");
+        Path backup = temp.resolve("shops.yml.bak");
+        Files.writeString(main, "shops:\n  bad: [unclosed\n", StandardCharsets.UTF_8);
+        Files.writeString(backup, "shops: {}\n", StandardCharsets.UTF_8);
+
+        ShopStore store = new ShopStore(main.toFile(), Logger.getLogger("ShopStoreTest"));
+        store.load();
+
+        assertFalse(store.readOnly());
+        assertTrue(store.all().isEmpty());
+        try (var files = Files.list(temp)) {
+            assertTrue(
+                    files.anyMatch(path -> path.getFileName().toString().startsWith("shops.yml.corrupt-")),
+                    "syntax-corrupt main should be preserved for diagnosis");
+        }
+    }
+
+    @Test
+    void syntaxBrokenMainAndBrokenBackupBecomeReadOnlyWithoutOverwritingEither() throws Exception {
+        Path main = temp.resolve("shops.yml");
+        Path backup = temp.resolve("shops.yml.bak");
+        String brokenMain = "shops:\n  bad: [unclosed\n";
+        String brokenBak = "shops:\n  also_bad: [unclosed\n";
+        Files.writeString(main, brokenMain, StandardCharsets.UTF_8);
+        Files.writeString(backup, brokenBak, StandardCharsets.UTF_8);
+
+        ShopStore store = new ShopStore(main.toFile(), Logger.getLogger("ShopStoreTest"));
+        store.load();
+
+        assertTrue(store.readOnly());
+        assertFalse(store.save());
+        assertEquals(brokenMain, Files.readString(main, StandardCharsets.UTF_8));
+        assertEquals(brokenBak, Files.readString(backup, StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void missingMainWithBrokenBackupBecomesReadOnlyWithoutOverwritingBackup() throws Exception {
+        Path main = temp.resolve("shops.yml");
+        Path backup = temp.resolve("shops.yml.bak");
+        String brokenBak = "shops:\n  bad: [unclosed\n";
+        Files.writeString(backup, brokenBak, StandardCharsets.UTF_8);
+
+        ShopStore store = new ShopStore(main.toFile(), Logger.getLogger("ShopStoreTest"));
+        store.load();
+
+        assertTrue(store.readOnly());
+        assertFalse(store.save());
+        assertFalse(Files.exists(main));
+        assertEquals(brokenBak, Files.readString(backup, StandardCharsets.UTF_8));
+    }
 }

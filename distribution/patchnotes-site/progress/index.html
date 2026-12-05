@@ -1,0 +1,183 @@
+﻿<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fugu 星図 | knt5.com</title>
+  <meta name="description" content="Fugu のこれまでのアップデートと、いまの進捗を3D星図で見るページ。">
+  <script>
+    if (location.pathname === "/progress") {
+      location.replace(`/progress/${location.search}${location.hash}`);
+    }
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css?v=20260906n">
+  <link rel="stylesheet" href="./progress.css?v=20261107042414">
+  <link rel="icon" type="image/png" href="./favicon.png?v=20260905f">
+  <link rel="apple-touch-icon" href="./favicon.png?v=20260905f">
+</head>
+<body class="page-progress">
+  <div class="nav-backdrop" id="navBackdrop" hidden aria-hidden="true"></div>
+  <header class="site-nav">
+    <div class="site-nav-inner">
+      <a class="site-brand" href="/">knt5.com</a>
+      <button class="mobile-nav-toggle" type="button" aria-label="メニューを開く" aria-controls="siteLinks" aria-expanded="false" id="navToggle">メニュー</button>
+      <nav class="site-links" id="siteLinks">
+        <a href="/">ハブ</a>
+        <a href="/fugu">Minecraft</a>
+        <a href="/projects" class="is-active">プロジェクト</a>
+      </nav>
+    </div>
+  </header>
+
+  <div class="prod-strip" id="prodStrip" role="status">
+    <span class="prod-dot" aria-hidden="true"></span>
+    <strong>本番は未変更</strong>
+    <span class="prod-sep" aria-hidden="true">/</span>
+    <span id="gateLabel">B-092 公開待ち</span>
+    <span class="prod-spacer"></span>
+    <span class="prod-mode" id="modeLabel">公開版</span>
+    <span class="prod-stamp" id="dataStamp"></span>
+  </div>
+
+  <main class="progress-shell">
+    <section class="l0" id="l0" aria-labelledby="l0Title">
+      <div class="l0-copy">
+        <p class="kicker">Fugu の歩み</p>
+        <h1 id="l0Title">これまでのアップデートと、<span class="hero-pill">いま</span></h1>
+        <p class="lead">土台から今日までを、1枚の星図で。星の大きさは、そのアップデートの中身の大きさです。</p>
+        <div class="l0-actions">
+          <button class="cta" id="diveBtn" type="button">潜る <span aria-hidden="true">→</span> 星図</button>
+          <button class="cta ghost" id="listBtn" type="button">一覧で見る</button>
+        </div>
+      </div>
+      <div class="l0-cards">
+        <article class="l0-card">
+          <p class="l0-label">土台</p>
+          <p class="l0-value" id="foundationValue">S0〜S10</p>
+          <p class="l0-sub" id="foundationSub">完了</p>
+        </article>
+        <article class="l0-card">
+          <p class="l0-label">アップデート</p>
+          <p class="l0-value"><span id="closedValue">—</span><span class="l0-slash"> / </span><span id="totalValue">—</span></p>
+          <p class="l0-sub">完了</p>
+        </article>
+        <article class="l0-card">
+          <p class="l0-label">これから</p>
+          <p class="l0-value" id="remainingValue">—</p>
+          <div class="l0-chips" id="remainingChips"></div>
+        </article>
+      </div>
+    </section>
+
+    <section class="explorer" id="explorer" aria-labelledby="explorerTitle">
+      <div class="explorer-head">
+        <div class="explorer-title">
+          <p class="kicker">星図</p>
+          <h2 id="explorerTitle">Fugu の星図</h2>
+        </div>
+        <div class="toolbar" role="toolbar" aria-label="星図の操作">
+          <label class="search-box">
+            <span class="sr-only">検索</span>
+            <input id="searchInput" type="search" placeholder="検索: トレーダー、ガチャ、B-124…" autocomplete="off">
+          </label>
+          <div class="view-tabs" role="tablist" aria-label="表示">
+            <button class="is-on" data-view="map" role="tab" aria-selected="true">地図</button>
+            <button data-view="list" role="tab" aria-selected="false">一覧</button>
+            <button data-view="tests" role="tab" aria-selected="false">検証</button>
+            <button data-view="time" role="tab" aria-selected="false">時間</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="filter-row">
+        <div class="filter-group" id="statusFilters" aria-label="状態で絞る"></div>
+        <div class="filter-group" id="regionFilters" aria-label="星域で絞る"></div>
+        <button class="filter-reset" id="resetFilters" type="button">解除</button>
+      </div>
+
+      <div class="stage-layout" id="stageLayout">
+        <div class="stage" id="stage" tabindex="0" aria-label="Fugu の3D星図。ドラッグで回転、ホイールでズーム。星をクリックすると詳細が出ます。">
+          <canvas id="starCanvas"></canvas>
+          <div class="labels" id="labels" aria-hidden="true"></div>
+          <div class="stage-hud">
+            <div class="stage-legend" id="stageLegend"></div>
+            <div class="stage-controls">
+              <button type="button" id="zoomIn" aria-label="拡大">＋</button>
+              <button type="button" id="zoomOut" aria-label="縮小">−</button>
+              <button type="button" id="resetCamera" aria-label="正面に戻す">正面</button>
+              <button type="button" id="helpBtn" aria-label="使い方">?</button>
+            </div>
+          </div>
+          <div class="intro" id="intro" hidden>
+            <div class="intro-card">
+              <p class="kicker">2026.07 — 2026.11</p>
+              <p id="introText">土台から、いまへ。</p>
+              <button type="button" id="skipIntro">スキップ</button>
+            </div>
+          </div>
+          <div class="stage-fallback" id="stageFallback" hidden></div>
+        </div>
+        <aside class="detail" id="detail" aria-live="polite">
+          <div class="detail-empty" id="detailEmpty">
+            <p class="kicker">現在地</p>
+            <h3>星を選ぶ</h3>
+            <p>星図の星をクリックすると、ここに内容が出ます。一覧からも選べます。</p>
+            <dl class="now-stats" id="nowStats"></dl>
+          </div>
+          <div class="detail-body" id="detailBody" hidden></div>
+        </aside>
+      </div>
+
+      <div class="timeline" id="timeline">
+        <div class="timeline-head">
+          <span>時間</span>
+          <span id="timelineLabel">すべて</span>
+          <button type="button" id="timelineReset">すべて</button>
+        </div>
+        <div class="timeline-track">
+          <div class="timeline-band past">これまで</div>
+          <div class="timeline-band current">いま</div>
+        </div>
+        <div class="timeline-inputs">
+          <label>から <input type="range" id="timeFrom" min="0" max="100" value="0"></label>
+          <label>まで <input type="range" id="timeTo" min="0" max="100" value="100"></label>
+        </div>
+      </div>
+
+      <div class="list-view" id="listView" hidden></div>
+      <div class="tests-view" id="testsView" hidden></div>
+      <div class="time-view" id="timeView" hidden></div>
+    </section>
+  </main>
+
+  <dialog id="helpDialog" class="help-dialog">
+    <div class="help-head">
+      <h2>星図の使い方</h2>
+      <button type="button" id="closeHelp" aria-label="閉じる">×</button>
+    </div>
+    <ul class="help-list">
+      <li><b>回す</b> ドラッグ / 1本指</li>
+      <li><b>ズーム</b> ホイール / ピンチ</li>
+      <li><b>動かす</b> 右ドラッグ / 2本指</li>
+      <li><b>選ぶ</b> 星をクリック / タップ</li>
+      <li><b>寄る</b> 星をダブルクリック</li>
+      <li><b>戻る</b> Esc / 「正面」</li>
+      <li><b>検索</b> / キー</li>
+      <li><b>ヘルプ</b> ? キー</li>
+    </ul>
+    <div class="help-actions">
+      <button type="button" id="replayIntro" class="cta ghost">歩みをもう一度見る</button>
+      <button type="button" id="closeHelpBottom" class="cta">閉じる</button>
+    </div>
+  </dialog>
+
+  <script src="./nav.js?v=20260906n"></script>
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three.module.min.js" } }
+  </script>
+  <script type="module" src="./progress.js?v=20261107042414"></script>
+</body>
+</html>

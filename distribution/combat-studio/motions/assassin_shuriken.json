@@ -1,0 +1,131 @@
+{
+  "schemaVersion": 1,
+  "id": "assassin_shuriken",
+  "name": "影手裏剣",
+  "job": "assassin",
+  "fps": 60,
+  "totalFrames": 28,
+  "weapon": "DAGGER",
+  "keyFrames": [0, 7, 14, 21],
+  "bones": {
+    "head": [
+      { "frame": 0, "pos": [0,0,0], "rot": [0,0,0], "ease": "easeOutCubic" },
+      { "frame": 7, "pos": [0,-0.08,-0.04], "rot": [4,-22,-4], "ease": "easeInQuad" },
+      { "frame": 14, "pos": [0,0.02,0.16], "rot": [-4,14,4], "ease": "easeOutCubic" },
+      { "frame": 21, "pos": [0,0,0.06], "rot": [0,4,0], "ease": "easeOutQuad" },
+      { "frame": 28, "pos": [0,0,0], "rot": [0,0,0], "ease": "linear" }
+    ],
+    "body": [
+      { "frame": 0, "pos": [0,0,0], "rot": [4,0,0], "ease": "easeOutCubic" },
+      { "frame": 7, "pos": [0,-0.1,-0.08], "rot": [10,-44,-6], "ease": "easeInQuad" },
+      { "frame": 14, "pos": [0,0.02,0.22], "rot": [6,36,6], "ease": "easeOutCubic" },
+      { "frame": 21, "pos": [0,0,0.08], "rot": [2,12,2], "ease": "easeOutQuad" },
+      { "frame": 28, "pos": [0,0,0], "rot": [0,0,0], "ease": "linear" }
+    ],
+    "rightArm": [
+      { "frame": 0, "pos": [0,0,0], "rot": [-14,0,8], "ease": "easeOutCubic" },
+      { "frame": 7, "pos": [0.06,0.04,-0.12], "rot": [-44,-56,64], "ease": "easeInQuad" },
+      { "frame": 14, "pos": [-0.08,0.04,0.22], "rot": [-90,48,-68], "ease": "easeOutCubic" },
+      { "frame": 21, "pos": [-0.02,0.02,0.08], "rot": [-44,16,-24], "ease": "easeOutQuad" },
+      { "frame": 28, "pos": [0,0,0], "rot": [-10,0,6], "ease": "linear" }
+    ],
+    "leftArm": [
+      { "frame": 0, "pos": [0,0,0], "rot": [-14,8,-10], "ease": "easeOutCubic" },
+      { "frame": 7, "pos": [-0.04,0.02,0.12], "rot": [-62,34,-24], "ease": "easeInQuad" },
+      { "frame": 14, "pos": [0.06,-0.02,-0.14], "rot": [34,-22,34], "ease": "easeOutCubic" },
+      { "frame": 21, "pos": [0.02,0,-0.04], "rot": [10,-8,12], "ease": "easeOutQuad" },
+      { "frame": 28, "pos": [0,0,0], "rot": [-6,0,-8], "ease": "linear" }
+    ],
+    "rightLeg": [
+      { "frame": 0, "pos": [0,0,0], "rot": [6,-4,2], "ease": "easeOutCubic" },
+      { "frame": 7, "pos": [0,0.02,-0.1], "rot": [24,-14,4], "ease": "easeInQuad" },
+      { "frame": 14, "pos": [0,0.02,0.22], "rot": [-26,10,-4], "ease": "easeOutCubic" },
+      { "frame": 21, "pos": [0,0,0.08], "rot": [-10,4,-2], "ease": "easeOutQuad" },
+      { "frame": 28, "pos": [0,0,0], "rot": [0,0,0], "ease": "linear" }
+    ],
+    "leftLeg": [
+      { "frame": 0, "pos": [0,0,0], "rot": [-6,4,-2], "ease": "easeOutCubic" },
+      { "frame": 7, "pos": [0,0,0.08], "rot": [-22,14,-4], "ease": "easeInQuad" },
+      { "frame": 14, "pos": [0,0,-0.1], "rot": [28,-10,4], "ease": "easeOutCubic" },
+      { "frame": 21, "pos": [0,0,-0.04], "rot": [10,-4,0], "ease": "easeOutQuad" },
+      { "frame": 28, "pos": [0,0,0], "rot": [0,0,0], "ease": "linear" }
+    ],
+    "weapon": [
+      { "frame": 0, "pos": [0,0,0], "rot": [8,0,0], "ease": "easeOutCubic" },
+      { "frame": 7, "pos": [0,0.02,-0.04], "rot": [24,-16,28], "ease": "easeInQuad" },
+      { "frame": 14, "pos": [0,0.02,0.1], "rot": [64,18,-42], "ease": "easeOutCubic" },
+      { "frame": 21, "pos": [0,0,0.04], "rot": [28,6,-14], "ease": "easeOutQuad" },
+      { "frame": 28, "pos": [0,0,0], "rot": [8,0,0], "ease": "linear" }
+    ]
+  },
+  "trails": [
+    {
+      "id": "shuriken_fan_arc",
+      "startFrame": 6,
+      "endFrame": 21,
+      "width": 0.44,
+      "color": "#C084FC",
+      "glow": "#38BDF8",
+      "pixelDensity": 11,
+      "anchor": "weapon",
+      "arcDeg": 140
+    }
+  ],
+  "particles": [
+    {
+      "id": "shuriken_azure_stars",
+      "startFrame": 11,
+      "endFrame": 24,
+      "kind": "pixel_cross",
+      "anchor": "weapon",
+      "offset": [0,0.12,1.35],
+      "count": 22,
+      "speed": 3.5,
+      "size": 0.15,
+      "color": "#38BDF8",
+      "gravity": 0
+    },
+    {
+      "id": "shuriken_violet_sparks",
+      "startFrame": 10,
+      "endFrame": 24,
+      "kind": "pixel_spark",
+      "anchor": "weapon",
+      "offset": [0,0.14,1],
+      "count": 24,
+      "speed": 3.1,
+      "size": 0.14,
+      "color": "#C084FC",
+      "gravity": 0.08
+    }
+  ],
+  "hitboxes": [
+    {
+      "id": "shuriken_fan_box",
+      "startFrame": 12,
+      "endFrame": 18,
+      "shape": "box",
+      "offset": [0,1.05,2.5],
+      "size": [2.6,1.4,4.6],
+      "hitstopFrames": 2
+    }
+  ],
+  "camera": [
+    {
+      "id": "shuriken_snap_cam",
+      "startFrame": 10,
+      "endFrame": 22,
+      "offset": [0.14,0.04,-0.28],
+      "yawDelta": -4,
+      "pitchDelta": 1,
+      "fovDelta": 4,
+      "shake": 0.1,
+      "ease": "easeOutQuad"
+    }
+  ],
+  "cutin": [],
+  "sounds": [
+    {"id": "se_shuriken_fan", "frame": 11, "sound": "item.trident.throw", "pitch": 1.55, "volume": 0.92},
+    {"id": "se_shuriken_chime", "frame": 13, "sound": "entity.player.attack.sweep", "pitch": 1.7, "volume": 0.78}
+  ]
+}

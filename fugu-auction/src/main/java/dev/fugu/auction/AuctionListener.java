@@ -9,6 +9,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import io.papermc.paper.event.player.AsyncChatEvent;
 
@@ -33,6 +34,11 @@ final class AuctionListener implements Listener {
     }
 
     @EventHandler
+    public void onRespawn(PlayerRespawnEvent event) {
+        service.onRespawn(event.getPlayer());
+    }
+
+    @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         service.onQuit(event.getPlayer());
     }
@@ -54,6 +60,9 @@ final class AuctionListener implements Listener {
     }
 
     private boolean consider(Player player, String text) {
+        if (player == null) {
+            return false;
+        }
         AuctionService.ChatTake take = service.inspectChat(player.getUniqueId(), text);
         if (take == AuctionService.ChatTake.HINT) {
             if (service.claimOutsiderHint(player.getUniqueId())) {

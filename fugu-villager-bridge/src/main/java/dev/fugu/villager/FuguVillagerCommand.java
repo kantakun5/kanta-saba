@@ -1,11 +1,16 @@
 package dev.fugu.villager;
 
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.OfflinePlayer;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
@@ -20,6 +25,9 @@ import org.bukkit.inventory.MerchantRecipe;
 import org.bukkit.util.RayTraceResult;
 
 public final class FuguVillagerCommand implements CommandExecutor, TabCompleter {
+    private static final String USAGE =
+            "/fuguvillager <status|prices|quote|traders|spawn|remove|restock|reload|models|rep|repadd|represet|unlock|hagglereset|spawn-smoke>";
+
     private final FuguVillagerBridgePlugin plugin;
     private final VillagerPricing pricing;
 
@@ -31,8 +39,7 @@ public final class FuguVillagerCommand implements CommandExecutor, TabCompleter 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (args.length == 0) {
-            sender.sendMessage(
-                    "/fuguvillager <status|prices|quote|traders|spawn|remove|restock|reload|models|rep|repadd|represet|spawn-smoke>");
+            sender.sendMessage(USAGE);
             return true;
         }
         switch (args[0].toLowerCase(Locale.ROOT)) {
@@ -48,11 +55,119 @@ public final class FuguVillagerCommand implements CommandExecutor, TabCompleter 
             case "rep" -> rep(sender, args);
             case "repadd" -> repAdd(sender, args);
             case "represet" -> repReset(sender, args);
+            case "unlock" -> unlock(sender, args);
+            case "hagglereset" -> haggleReset(sender, args);
             case "spawn-smoke" -> spawnSmoke(sender);
-            default -> sender.sendMessage(
-                    "/fuguvillager <status|prices|quote|traders|spawn|remove|restock|reload|models|rep|repadd|represet|spawn-smoke>");
+            default -> sender.sendMessage(USAGE);
         }
         return true;
+    }
+
+    private void unlock(CommandSender sender, String[] args) {
+        if (!admin(sender)) {
+            return;
+        }
+        if (args.length < 3) {
+            sender.sendMessage("使い方: /fuguvillager unlock <player> <traderId|--all>");
+            return;
+        }
+        UUID targetUuid = null;
+        String targetName = args[1];
+        Player online = Bukkit.getPlayer(args[1]);
+        if (online != null) {
+            targetUuid = online.getUniqueId();
+            targetName = online.getName();
+        } else {
+            OfflinePlayer cached = Bukkit.getOfflinePlayerIfCached(args[1]);
+            if (cached != null) {
+                targetUuid = cached.getUniqueId();
+                if (cached.getName() != null) {
+                    targetName = cached.getName();
+                }
+            }
+        }
+        if (targetUuid == null) {
+            sender.sendMessage("プレイヤーがいません: " + args[1]);
+            return;
+        }
+        if (!plugin.traders().hasStateService()) {
+            sender.sendMessage("TraderStateService が利用できません");
+            return;
+        }
+        String targetTrader = args[2];
+        if ("--all".equalsIgnoreCase(targetTrader) || "all".equalsIgnoreCase(targetTrader)) {
+            int newlyUnlocked = 0;
+            int total = 0;
+            for (TraderDefinition def : plugin.traders().all()) {
+                total++;
+                if (plugin.traders().unlockTrader(targetUuid, def.id())) {
+                    newlyUnlocked++;
+                }
+            }
+            sender.sendMessage(
+                    "全トレーダーを解放しました: "
+                            + targetName
+                            + "（新規 "
+                            + newlyUnlocked
+                            + " / 全 "
+                            + total
+                            + "人）");
+            return;
+        }
+        TraderDefinition def = plugin.traders().get(targetTrader).orElse(null);
+        if (def == null) {
+            sender.sendMessage("トレーダーがありません: " + targetTrader);
+            return;
+        }
+        boolean first = plugin.traders().unlockTrader(targetUuid, def.id());
+        sender.sendMessage(
+                def.displayName()
+                        + " を "
+                        + targetName
+                        + (first ? " に解放しました" : " は既に解放済みです"));
+    }
+
+    private void haggleReset(CommandSender sender, String[] args) {
+        if (!admin(sender)) {
+            return;
+        }
+        if (args.length < 2) {
+            sender.sendMessage("使い方: /fuguvillager hagglereset <player> [traderId]");
+            return;
+        }
+        if (plugin.haggleService() == null) {
+            sender.sendMessage("交渉サービスが有効ではありません");
+            return;
+        }
+        UUID targetUuid = null;
+        String targetName = args[1];
+        Player online = Bukkit.getPlayer(args[1]);
+        if (online != null) {
+            targetUuid = online.getUniqueId();
+            targetName = online.getName();
+        } else {
+            OfflinePlayer cached = Bukkit.getOfflinePlayerIfCached(args[1]);
+            if (cached != null) {
+                targetUuid = cached.getUniqueId();
+                if (cached.getName() != null) {
+                    targetName = cached.getName();
+                }
+            }
+        }
+        if (targetUuid == null) {
+            sender.sendMessage("プレイヤーがいません: " + args[1]);
+            return;
+        }
+        String traderId = args.length >= 3 ? args[2] : null;
+        if (traderId != null && plugin.traders().get(traderId).isEmpty()) {
+            sender.sendMessage("トレーダーがありません: " + traderId);
+            return;
+        }
+        plugin.haggleService().resetPlayer(targetUuid, traderId);
+        sender.sendMessage(
+                "本日の交渉状態をリセットしました: "
+                        + targetName
+                        + (traderId == null ? " (全トレーダー)" : " / " + traderId));
     }
 
     private void repReset(CommandSender sender, String[] args) {
@@ -63,7 +178,7 @@ public final class FuguVillagerCommand implements CommandExecutor, TabCompleter 
             sender.sendMessage("使い方: /fuguvillager represet <player> <traderId>");
             return;
         }
-        Player target = org.bukkit.Bukkit.getPlayer(args[1]);
+        Player target = Bukkit.getPlayer(args[1]);
         if (target == null) {
             sender.sendMessage("プレイヤーがいません: " + args[1]);
             return;
@@ -89,7 +204,7 @@ public final class FuguVillagerCommand implements CommandExecutor, TabCompleter 
             sender.sendMessage("使い方: /fuguvillager repadd <player> <traderId> <points>");
             return;
         }
-        Player target = org.bukkit.Bukkit.getPlayer(args[1]);
+        Player target = Bukkit.getPlayer(args[1]);
         if (target == null) {
             sender.sendMessage("プレイヤーがいません: " + args[1]);
             return;
@@ -144,6 +259,8 @@ public final class FuguVillagerCommand implements CommandExecutor, TabCompleter 
         int rep = plugin.traders().reputation(player, def.id());
         int next = plugin.traders().progression().nextTierPoints(tier);
         int limit = plugin.traders().purchaseLimit(tier);
+        int basicLimit = plugin.traders().purchaseLimit(tier, true);
+        boolean unlocked = plugin.traders().isUnlocked(player, def.id());
         String delivery =
                 plugin.traders()
                         .deliveryFor(player, def)
@@ -152,7 +269,9 @@ public final class FuguVillagerCommand implements CommandExecutor, TabCompleter 
         return def.id()
                 + " / "
                 + def.displayName()
-                + " / なじみ度 "
+                + " ["
+                + (unlocked ? "解放済み" : "未訪問")
+                + "] / なじみ度 "
                 + rep
                 + (next > 0 ? "/" + next : " (MAX)")
                 + "（"
@@ -161,7 +280,9 @@ public final class FuguVillagerCommand implements CommandExecutor, TabCompleter 
                 + plugin.traders().progression().formatDiscount(tier)
                 + " / 本日上限 "
                 + limit
-                + " / "
+                + "(基本"
+                + basicLimit
+                + ") / "
                 + delivery;
     }
 
@@ -223,7 +344,7 @@ public final class FuguVillagerCommand implements CommandExecutor, TabCompleter 
                 return;
             }
             if (args.length == 6) {
-                var world = org.bukkit.Bukkit.getWorld(args[2]);
+                var world = Bukkit.getWorld(args[2]);
                 if (world == null) {
                     sender.sendMessage("ワールドがありません: " + args[2]);
                     return;
@@ -263,7 +384,7 @@ public final class FuguVillagerCommand implements CommandExecutor, TabCompleter 
             return;
         }
         int changed = plugin.traderRestock().restockAll(true);
-        sender.sendMessage("固有トレーダーの在庫をリセットしました: " + changed + "人");
+        sender.sendMessage("固有トレーダーの在庫をリセットしました: " + changed + "人（DB全体在庫もリセット）");
     }
 
     private void reload(CommandSender sender) {
@@ -289,7 +410,9 @@ public final class FuguVillagerCommand implements CommandExecutor, TabCompleter 
                         + plugin.getConfig().getBoolean("enabled", true)
                         + " fallbackMinor="
                         + plugin.getConfig().getLong("emerald-fallback-minor", 100)
-                        + " (右クリックでふぐコイン取引)");
+                        + " traders="
+                        + plugin.traders().all().size()
+                        + " (右クリック / /shop でふぐコイン取引)");
     }
 
     private void quote(CommandSender sender, String[] args) {
@@ -324,22 +447,30 @@ public final class FuguVillagerCommand implements CommandExecutor, TabCompleter 
             player.sendMessage("permission fugu.villager.admin（または OP）が必要");
             return;
         }
-        Location loc = player.getLocation().clone().add(player.getLocation().getDirection().setY(0).normalize().multiply(2));
+        Location loc =
+                player.getLocation()
+                        .clone()
+                        .add(player.getLocation().getDirection().setY(0).normalize().multiply(2));
         loc.setY(player.getLocation().getY());
-        Villager villager = player.getWorld().spawn(loc, Villager.class, v -> {
-            v.customName(Component.text("FuguSmokeOracle", NamedTextColor.AQUA));
-            v.setCustomNameVisible(true);
-            v.setAI(false);
-            v.setInvulnerable(true);
-            v.setProfession(Villager.Profession.WEAPONSMITH);
-            v.setVillagerLevel(5);
-            if (v.getAttribute(Attribute.MOVEMENT_SPEED) != null) {
-                v.getAttribute(Attribute.MOVEMENT_SPEED).setBaseValue(0);
-            }
-        });
+        Villager villager =
+                player.getWorld()
+                        .spawn(
+                                loc,
+                                Villager.class,
+                                v -> {
+                                    v.customName(
+                                            Component.text("FuguSmokeOracle", NamedTextColor.AQUA));
+                                    v.setCustomNameVisible(true);
+                                    v.setAI(false);
+                                    v.setInvulnerable(true);
+                                    v.setProfession(Villager.Profession.WEAPONSMITH);
+                                    v.setVillagerLevel(5);
+                                    if (v.getAttribute(Attribute.MOVEMENT_SPEED) != null) {
+                                        v.getAttribute(Attribute.MOVEMENT_SPEED).setBaseValue(0);
+                                    }
+                                });
         MerchantRecipe diamond = emeraldBuy(Material.DIAMOND, 1);
         MerchantRecipe iron = emeraldBuy(Material.IRON_INGOT, 1);
-        // D-049 barter: cheap COAL → expensive DIAMOND → qty bump + coin residual
         MerchantRecipe barter = barterTrade(Material.COAL, 1, Material.DIAMOND, 1);
         villager.setRecipes(List.of(diamond, iron, barter));
         player.sendMessage(
@@ -358,7 +489,7 @@ public final class FuguVillagerCommand implements CommandExecutor, TabCompleter 
                             + q.source()
                             + (q.oracleVersion() > 0 ? " v" + q.oracleVersion() : "")
                             + " ×"
-                            + String.format(java.util.Locale.ROOT, "%.2f", q.factor())
+                            + String.format(Locale.ROOT, "%.2f", q.factor())
                             + ")");
         }
         VillagerBarter.Quote bq = new VillagerBarter(pricing).priceOf(villager, player, barter);
@@ -375,7 +506,6 @@ public final class FuguVillagerCommand implements CommandExecutor, TabCompleter 
     }
 
     private static MerchantRecipe emeraldBuy(Material result, int amount) {
-        // maxUses 4; multiplier 0.05 ≈ many vanilla trades (was 0.2 = too punchy)
         MerchantRecipe recipe =
                 new MerchantRecipe(new ItemStack(result, amount), 0, 4, true, 5, 0.05f);
         recipe.addIngredient(new ItemStack(Material.EMERALD, 1));
@@ -398,6 +528,11 @@ public final class FuguVillagerCommand implements CommandExecutor, TabCompleter 
         AbstractVillager villager = lookAtVillager(player);
         if (villager == null) {
             player.sendMessage("視線先に村人がいません");
+            return;
+        }
+        var fixed = plugin.traders().definition(villager);
+        if (fixed.isPresent()) {
+            pricesFixed(player, villager, fixed.get());
             return;
         }
         player.sendMessage("村人取引見積 (" + villager.getUniqueId() + ")");
@@ -427,31 +562,140 @@ public final class FuguVillagerCommand implements CommandExecutor, TabCompleter 
                                 + ")");
                 shown++;
             } else if (VillagerPricing.isEmeraldBuy(recipe)) {
-                VillagerPricing.Quote q = pricing.priceOf(villager, player, recipe);
+                VillagerPricing.Quote q;
+                if (plugin.traders().definition(villager).isPresent()) {
+                    q = plugin.traders().quote(villager, player, recipe).orElse(null);
+                } else {
+                    q = pricing.priceOf(villager, player, recipe);
+                }
+                if (q == null) {
+                    player.sendMessage(
+                            "  ["
+                                    + i
+                                    + "] "
+                                    + VillagerPricing.targetId(recipe.getResult())
+                                    + " (価格未設定)");
+                } else {
+                    player.sendMessage(
+                            "  ["
+                                    + i
+                                    + "] "
+                                    + q.targetId()
+                                    + " ×"
+                                    + recipe.getResult().getAmount()
+                                    + " = "
+                                    + pricing.formatMajor(q.amountMinor())
+                                    + " ("
+                                    + q.source()
+                                    + (q.oracleVersion() > 0 ? " v" + q.oracleVersion() : "")
+                                    + " ×"
+                                    + String.format(Locale.ROOT, "%.2f", q.factor())
+                                    + " uses "
+                                    + q.uses()
+                                    + "/"
+                                    + q.maxUses()
+                                    + (q.soldOut() ? " SOLD_OUT" : "")
+                                    + ")");
+                }
+                shown++;
+            }
+        }
+        if (shown == 0) {
+            player.sendMessage("  （対象取引なし）");
+        }
+    }
+
+    private void pricesFixed(Player player, AbstractVillager villager, TraderDefinition def) {
+        int tier = plugin.traders().tier(player, def.id());
+        int discountBps = plugin.traders().progression().discountBps(tier);
+        String period = TraderRestockService.dayKey(Instant.now());
+        player.sendMessage(
+                "固定トレーダー価格一覧: "
+                        + def.displayName()
+                        + " ("
+                        + def.id()
+                        + ", tier="
+                        + tier
+                        + ", uuid="
+                        + villager.getUniqueId()
+                        + ")");
+        int idx = 0;
+        for (TraderItem item : def.items()) {
+            int maxStock = Math.max(1, item.stock());
+            int used = plugin.traders().globalUsed(def.id(), item.key(), period);
+            int remaining = Math.max(0, maxStock - used);
+            String label =
+                    item.isBag()
+                            ? "BAG[" + item.normalizedBagRarity() + "]"
+                            : item.targetId() + " ×" + Math.max(1, item.amount());
+            if (item.minTier() > tier) {
+                player.sendMessage(
+                        "  [" + idx + "] " + label + " (tier " + item.minTier() + " 以上で解放)");
+                idx++;
+                continue;
+            }
+            var quoted = plugin.traders().quoteFixed(player, def, item);
+            if (quoted.isEmpty()) {
+                player.sendMessage("  [" + idx + "] " + label + " (価格未設定)");
+            } else {
+                TraderCatalog.TraderQuote q = quoted.get();
                 player.sendMessage(
                         "  ["
-                                + i
+                                + idx
                                 + "] "
-                                + q.targetId()
-                                + " ×"
-                                + recipe.getResult().getAmount()
+                                + label
                                 + " = "
                                 + pricing.formatMajor(q.amountMinor())
                                 + " ("
                                 + q.source()
                                 + (q.oracleVersion() > 0 ? " v" + q.oracleVersion() : "")
                                 + " ×"
-                                + String.format(java.util.Locale.ROOT, "%.2f", q.factor())
-                                + " uses "
-                                + q.uses()
+                                + String.format(Locale.ROOT, "%.2f", q.factor())
+                                + " stock "
+                                + remaining
                                 + "/"
-                                + q.maxUses()
-                                + (q.soldOut() ? " SOLD_OUT" : "")
+                                + maxStock
+                                + " used "
+                                + used
+                                + (remaining <= 0 ? " SOLD_OUT" : "")
                                 + ")");
-                shown++;
+            }
+            idx++;
+        }
+        if (def.includeFuguPotions() && PotionSoftDep.available()) {
+            for (String kindId : PotionSoftDep.pricedKinds()) {
+                long buyMinor = plugin.traders().quoteFuguPotionMinor(player, def, kindId);
+                String itemKey = TraderPotionRules.itemKey(kindId);
+                int maxStock = TraderPotionRules.DEFAULT_STOCK;
+                int used = plugin.traders().globalUsed(def.id(), itemKey, period);
+                int remaining = Math.max(0, maxStock - used);
+                String label =
+                        "fugu:potion/" + kindId + " (" + PotionSoftDep.displayName(kindId) + ")";
+                if (buyMinor < 1L) {
+                    player.sendMessage("  [" + idx + "] " + label + " (価格未設定)");
+                } else {
+                    player.sendMessage(
+                            "  ["
+                                    + idx
+                                    + "] "
+                                    + label
+                                    + " = "
+                                    + pricing.formatMajor(buyMinor)
+                                    + " (fugu-potion+t"
+                                    + tier
+                                    + " stock "
+                                    + remaining
+                                    + "/"
+                                    + maxStock
+                                    + " used "
+                                    + used
+                                    + (remaining <= 0 ? " SOLD_OUT" : "")
+                                    + ")");
+                }
+                idx++;
             }
         }
-        if (shown == 0) {
+        if (idx == 0) {
             player.sendMessage("  （対象取引なし）");
         }
     }
@@ -488,6 +732,8 @@ public final class FuguVillagerCommand implements CommandExecutor, TabCompleter 
                             "rep",
                             "repadd",
                             "represet",
+                            "unlock",
+                            "hagglereset",
                             "spawn-smoke")
                     .stream()
                     .filter(s -> s.startsWith(args[0].toLowerCase(Locale.ROOT)))
@@ -498,39 +744,37 @@ public final class FuguVillagerCommand implements CommandExecutor, TabCompleter 
                     .filter(s -> s.startsWith(args[1].toLowerCase(Locale.ROOT)))
                     .toList();
         }
-        if (args.length == 2 && args[0].equalsIgnoreCase("spawn")) {
+        if (args.length == 2
+                && (args[0].equalsIgnoreCase("spawn") || args[0].equalsIgnoreCase("rep"))) {
             return plugin.traders().all().stream()
                     .map(TraderDefinition::id)
                     .filter(s -> s.startsWith(args[1].toLowerCase(Locale.ROOT)))
                     .toList();
         }
-        if (args.length == 2 && args[0].equalsIgnoreCase("rep")) {
-            return plugin.traders().all().stream()
-                    .map(TraderDefinition::id)
-                    .filter(s -> s.startsWith(args[1].toLowerCase(Locale.ROOT)))
-                    .toList();
-        }
-        if (args.length == 2 && args[0].equalsIgnoreCase("repadd")) {
-            return org.bukkit.Bukkit.getOnlinePlayers().stream()
-                    .map(org.bukkit.entity.Player::getName)
+        if (args.length == 2
+                && (args[0].equalsIgnoreCase("repadd")
+                        || args[0].equalsIgnoreCase("represet")
+                        || args[0].equalsIgnoreCase("unlock")
+                        || args[0].equalsIgnoreCase("hagglereset"))) {
+            return Bukkit.getOnlinePlayers().stream()
+                    .map(Player::getName)
                     .filter(s -> s.toLowerCase(Locale.ROOT).startsWith(args[1].toLowerCase(Locale.ROOT)))
                     .toList();
         }
-        if (args.length == 3 && args[0].equalsIgnoreCase("repadd")) {
+        if (args.length == 3
+                && (args[0].equalsIgnoreCase("repadd")
+                        || args[0].equalsIgnoreCase("represet")
+                        || args[0].equalsIgnoreCase("hagglereset"))) {
             return plugin.traders().all().stream()
                     .map(TraderDefinition::id)
                     .filter(s -> s.startsWith(args[2].toLowerCase(Locale.ROOT)))
                     .toList();
         }
-        if (args.length == 2 && args[0].equalsIgnoreCase("represet")) {
-            return org.bukkit.Bukkit.getOnlinePlayers().stream()
-                    .map(org.bukkit.entity.Player::getName)
-                    .filter(s -> s.toLowerCase(Locale.ROOT).startsWith(args[1].toLowerCase(Locale.ROOT)))
-                    .toList();
-        }
-        if (args.length == 3 && args[0].equalsIgnoreCase("represet")) {
-            return plugin.traders().all().stream()
-                    .map(TraderDefinition::id)
+        if (args.length == 3 && args[0].equalsIgnoreCase("unlock")) {
+            List<String> ids = new ArrayList<>();
+            ids.add("--all");
+            plugin.traders().all().forEach(def -> ids.add(def.id()));
+            return ids.stream()
                     .filter(s -> s.startsWith(args[2].toLowerCase(Locale.ROOT)))
                     .toList();
         }

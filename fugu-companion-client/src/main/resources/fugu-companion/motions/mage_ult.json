@@ -1,0 +1,825 @@
+{
+  "schemaVersion": 1,
+  "id": "mage_ult",
+  "name": "星墜・メテオストーム",
+  "job": "mage",
+  "fps": 60,
+  "totalFrames": 74,
+  "weapon": "STAFF",
+  "keyFrames": [
+    0,
+    14,
+    28,
+    46,
+    60
+  ],
+  "bones": {
+    "head": [
+      {
+        "frame": 0,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "ease": "easeInOutCubic"
+      },
+      {
+        "frame": 14,
+        "pos": [
+          0,
+          0.24,
+          -0.06
+        ],
+        "rot": [
+          -20,
+          -12,
+          -4
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 28,
+        "pos": [
+          0,
+          0.32,
+          0
+        ],
+        "rot": [
+          -26,
+          8,
+          4
+        ],
+        "ease": "easeInOutCubic"
+      },
+      {
+        "frame": 46,
+        "pos": [
+          0,
+          0.16,
+          0.18
+        ],
+        "rot": [
+          10,
+          14,
+          4
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 60,
+        "pos": [
+          0,
+          0.04,
+          0.06
+        ],
+        "rot": [
+          4,
+          4,
+          0
+        ],
+        "ease": "easeOutQuad"
+      },
+      {
+        "frame": 74,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "ease": "linear"
+      }
+    ],
+    "body": [
+      {
+        "frame": 0,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "ease": "easeInOutCubic"
+      },
+      {
+        "frame": 14,
+        "pos": [
+          0,
+          0.28,
+          -0.08
+        ],
+        "rot": [
+          -12,
+          -20,
+          -6
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 28,
+        "pos": [
+          0,
+          0.38,
+          -0.02
+        ],
+        "rot": [
+          -18,
+          14,
+          6
+        ],
+        "ease": "easeInOutCubic"
+      },
+      {
+        "frame": 46,
+        "pos": [
+          0,
+          0.18,
+          0.24
+        ],
+        "rot": [
+          18,
+          22,
+          6
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 60,
+        "pos": [
+          0,
+          0.04,
+          0.08
+        ],
+        "rot": [
+          6,
+          6,
+          2
+        ],
+        "ease": "easeOutQuad"
+      },
+      {
+        "frame": 74,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "ease": "linear"
+      }
+    ],
+    "rightArm": [
+      {
+        "frame": 0,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          -14,
+          0,
+          6
+        ],
+        "ease": "easeInOutCubic"
+      },
+      {
+        "frame": 14,
+        "pos": [
+          0.04,
+          0.34,
+          -0.04
+        ],
+        "rot": [
+          -156,
+          -16,
+          18
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 28,
+        "pos": [
+          0.06,
+          0.42,
+          0.04
+        ],
+        "rot": [
+          -168,
+          14,
+          -14
+        ],
+        "ease": "easeInOutCubic"
+      },
+      {
+        "frame": 46,
+        "pos": [
+          -0.06,
+          0.2,
+          0.24
+        ],
+        "rot": [
+          -72,
+          18,
+          -16
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 60,
+        "pos": [
+          -0.02,
+          0.06,
+          0.08
+        ],
+        "rot": [
+          -44,
+          6,
+          -6
+        ],
+        "ease": "easeOutQuad"
+      },
+      {
+        "frame": 74,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          -14,
+          0,
+          6
+        ],
+        "ease": "linear"
+      }
+    ],
+    "leftArm": [
+      {
+        "frame": 0,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          -12,
+          6,
+          -8
+        ],
+        "ease": "easeInOutCubic"
+      },
+      {
+        "frame": 14,
+        "pos": [
+          -0.06,
+          0.3,
+          0.06
+        ],
+        "rot": [
+          -118,
+          28,
+          -26
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 28,
+        "pos": [
+          -0.08,
+          0.38,
+          0.08
+        ],
+        "rot": [
+          -136,
+          22,
+          -32
+        ],
+        "ease": "easeInOutCubic"
+      },
+      {
+        "frame": 46,
+        "pos": [
+          0.06,
+          0.18,
+          -0.08
+        ],
+        "rot": [
+          32,
+          -16,
+          28
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 60,
+        "pos": [
+          0.02,
+          0.04,
+          -0.02
+        ],
+        "rot": [
+          10,
+          -6,
+          10
+        ],
+        "ease": "easeOutQuad"
+      },
+      {
+        "frame": 74,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          -10,
+          4,
+          -8
+        ],
+        "ease": "linear"
+      }
+    ],
+    "rightLeg": [
+      {
+        "frame": 0,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "ease": "easeInOutCubic"
+      },
+      {
+        "frame": 14,
+        "pos": [
+          0,
+          0.26,
+          0.04
+        ],
+        "rot": [
+          -18,
+          -8,
+          4
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 28,
+        "pos": [
+          0,
+          0.36,
+          0.08
+        ],
+        "rot": [
+          -24,
+          -4,
+          4
+        ],
+        "ease": "easeInOutCubic"
+      },
+      {
+        "frame": 46,
+        "pos": [
+          0,
+          0.16,
+          0.22
+        ],
+        "rot": [
+          -22,
+          6,
+          -4
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 60,
+        "pos": [
+          0,
+          0.04,
+          0.08
+        ],
+        "rot": [
+          -8,
+          2,
+          0
+        ],
+        "ease": "easeOutQuad"
+      },
+      {
+        "frame": 74,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "ease": "linear"
+      }
+    ],
+    "leftLeg": [
+      {
+        "frame": 0,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "ease": "easeInOutCubic"
+      },
+      {
+        "frame": 14,
+        "pos": [
+          0,
+          0.24,
+          -0.06
+        ],
+        "rot": [
+          22,
+          8,
+          -4
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 28,
+        "pos": [
+          0,
+          0.34,
+          -0.08
+        ],
+        "rot": [
+          28,
+          6,
+          -4
+        ],
+        "ease": "easeInOutCubic"
+      },
+      {
+        "frame": 46,
+        "pos": [
+          0,
+          0.14,
+          -0.1
+        ],
+        "rot": [
+          26,
+          -6,
+          4
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 60,
+        "pos": [
+          0,
+          0.04,
+          -0.04
+        ],
+        "rot": [
+          10,
+          -2,
+          0
+        ],
+        "ease": "easeOutQuad"
+      },
+      {
+        "frame": 74,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "ease": "linear"
+      }
+    ],
+    "weapon": [
+      {
+        "frame": 0,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          8,
+          0,
+          0
+        ],
+        "ease": "easeInOutCubic"
+      },
+      {
+        "frame": 14,
+        "pos": [
+          0,
+          0.06,
+          0
+        ],
+        "rot": [
+          -28,
+          -10,
+          12
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 28,
+        "pos": [
+          0,
+          0.08,
+          0.02
+        ],
+        "rot": [
+          -38,
+          12,
+          -14
+        ],
+        "ease": "easeInOutCubic"
+      },
+      {
+        "frame": 46,
+        "pos": [
+          0,
+          0.02,
+          0.14
+        ],
+        "rot": [
+          82,
+          8,
+          -12
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 60,
+        "pos": [
+          0,
+          0.01,
+          0.04
+        ],
+        "rot": [
+          36,
+          2,
+          -4
+        ],
+        "ease": "easeOutQuad"
+      },
+      {
+        "frame": 74,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          8,
+          0,
+          0
+        ],
+        "ease": "linear"
+      }
+    ]
+  },
+  "trails": [
+    {
+      "id": "meteor_azure_beckon_trail",
+      "startFrame": 6,
+      "endFrame": 34,
+      "width": 0.56,
+      "color": "#38BDF8",
+      "glow": "#E0F2FE",
+      "pixelDensity": 11,
+      "anchor": "weapon",
+      "arcDeg": 160
+    },
+    {
+      "id": "meteor_crimson_sweep_trail",
+      "startFrame": 29,
+      "endFrame": 58,
+      "width": 0.66,
+      "color": "#F97316",
+      "glow": "#FACC15",
+      "pixelDensity": 13,
+      "anchor": "weapon",
+      "arcDeg": 180
+    }
+  ],
+  "particles": [
+    {
+      "id": "meteor_star_charge",
+      "startFrame": 2,
+      "endFrame": 26,
+      "kind": "pixel_charge",
+      "anchor": "weapon",
+      "offset": [
+        0,
+        0.35,
+        0.35
+      ],
+      "count": 28,
+      "speed": 1.7,
+      "size": 0.18,
+      "color": "#38BDF8",
+      "gravity": 0
+    },
+    {
+      "id": "meteor_thunder_cross",
+      "startFrame": 26,
+      "endFrame": 52,
+      "kind": "pixel_cross",
+      "anchor": "weapon",
+      "offset": [
+        0,
+        0.75,
+        1.4
+      ],
+      "count": 26,
+      "speed": 3,
+      "size": 0.18,
+      "color": "#FACC15",
+      "gravity": 0.35
+    },
+    {
+      "id": "meteor_impact_ring",
+      "startFrame": 38,
+      "endFrame": 62,
+      "kind": "pixel_ring",
+      "anchor": "target",
+      "offset": [
+        0,
+        0.6,
+        2.6
+      ],
+      "count": 30,
+      "speed": 3.3,
+      "size": 0.2,
+      "color": "#F97316",
+      "gravity": 0
+    },
+    {
+      "id": "meteor_cataclysm_burst",
+      "startFrame": 44,
+      "endFrame": 68,
+      "kind": "pixel_burst",
+      "anchor": "target",
+      "offset": [
+        0,
+        0.9,
+        2.6
+      ],
+      "count": 32,
+      "speed": 3.5,
+      "size": 0.21,
+      "color": "#FACC15",
+      "gravity": 0.2
+    }
+  ],
+  "hitboxes": [
+    {
+      "id": "meteor_storm_wave_1",
+      "startFrame": 32,
+      "endFrame": 42,
+      "shape": "box",
+      "offset": [
+        0,
+        1.1,
+        2.5
+      ],
+      "size": [
+        3.2,
+        2.2,
+        4.2
+      ],
+      "hitstopFrames": 4
+    },
+    {
+      "id": "meteor_storm_finale",
+      "startFrame": 45,
+      "endFrame": 58,
+      "shape": "box",
+      "offset": [
+        0,
+        1.2,
+        2.7
+      ],
+      "size": [
+        4,
+        2.6,
+        4.8
+      ],
+      "hitstopFrames": 5
+    }
+  ],
+  "camera": [
+    {
+      "id": "meteor_ult_zoom",
+      "startFrame": 0,
+      "endFrame": 26,
+      "offset": [
+        -0.16,
+        0.08,
+        0.14
+      ],
+      "yawDelta": -6,
+      "pitchDelta": 3,
+      "fovDelta": -5,
+      "shake": 0,
+      "ease": "easeInOutCubic"
+    },
+    {
+      "id": "meteor_impact_shake",
+      "startFrame": 30,
+      "endFrame": 62,
+      "offset": [
+        -0.26,
+        0.22,
+        -0.4
+      ],
+      "yawDelta": 10,
+      "pitchDelta": -4,
+      "fovDelta": 7,
+      "shake": 0.36,
+      "ease": "easeOutCubic"
+    }
+  ],
+  "cutin": [
+    {
+      "id": "mage_ult_banner",
+      "startFrame": 2,
+      "endFrame": 26,
+      "title": "星墜・メテオストーム",
+      "subtitle": "MAGE ULTIMATE",
+      "barRatio": 0.14,
+      "accentColor": "#60A5FA",
+      "timeScale": 0.35,
+      "cameraMode": "hero_closeup"
+    }
+  ],
+  "sounds": [
+    {
+      "id": "se_meteor_levitate",
+      "frame": 2,
+      "sound": "block.beacon.activate",
+      "pitch": 1.2,
+      "volume": 0.95
+    },
+    {
+      "id": "se_meteor_beckon",
+      "frame": 22,
+      "sound": "entity.evoker.prepare_summon",
+      "pitch": 1.15,
+      "volume": 0.9
+    },
+    {
+      "id": "se_meteor_impact_1",
+      "frame": 34,
+      "sound": "entity.firework_rocket.large_blast",
+      "pitch": 0.9,
+      "volume": 1
+    },
+    {
+      "id": "se_meteor_thunder",
+      "frame": 48,
+      "sound": "entity.lightning_bolt.thunder",
+      "pitch": 1.1,
+      "volume": 1
+    }
+  ]
+}

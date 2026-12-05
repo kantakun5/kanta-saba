@@ -1,0 +1,315 @@
+package dev.fugu.companion.client.combat.motion;
+
+import dev.fugu.companion.client.combat.CombatActorMotionCodec;
+import dev.fugu.companion.client.combat.motion.MotionTimeline.CutinEvent;
+import dev.fugu.companion.client.combat.motion.MotionTimeline.HitboxEvent;
+import dev.fugu.companion.client.combat.motion.MotionTimelineEvaluator.EvaluatedFrame;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.LongSupplier;
+
+/**
+ * Concurrent 60fps+ {@link MotionTimeline} playback tracker keyed by actor {@link UUID}.
+ *
+ * <p>Supports hitstop freeze frames with subtle horizontal jitter, cutin {@code timeScale},
+ * automatic blend-out across the final {@value #BLEND_OUT_FRAMES} frames, and bounded eviction.
+ */
+public final class ActorMotionManager {
+    public static final int MAX_CONCURRENT_ACTORS = 64;
+    public static final double BLEND_OUT_FRAMES = 4.0;
+    private static final double HITSTOP_FPS = 60.0;
+    private static final float HITSTOP_JITTER_AMPLITUDE = 0.045f;
+    private static final int MAX_SUBSTEPS = 10_000;
+
+    public record ActorSample(
+            MotionTimeline clip,
+            EvaluatedFrame frame,
+            double currentFrame,
+            float blendWeight,
+            boolean inHitstop,
+            float hitstopJitterX) {}
+
+    private static final class ActorState {
+        final MotionTimeline clip;
+        final float speed;
+        final int packetHitstopFrames;
+        final Set<Integer> triggeredHitboxes = new HashSet<>();
+        long lastStepNanos;
+        double currentFrame;
+        double remainingHitstopSeconds;
+        boolean checkedFrameZeroHitbox;
+
+        ActorState(
+                MotionTimeline clip,
+                float speed,
+                int packetHitstopFrames,
+                long nowNanos) {
+            this.clip = clip;
+            this.speed = speed;
+            this.packetHitstopFrames = packetHitstopFrames;
+            this.lastStepNanos = nowNanos;
+        }
+    }
+
+    private final LongSupplier nanoClock;
+    private final Map<UUID, ActorState> actors = new LinkedHashMap<>();
+
+    public ActorMotionManager() {
+        this(System::nanoTime);
+    }
+
+    public ActorMotionManager(LongSupplier nanoClock) {
+        this.nanoClock = Objects.requireNonNull(nanoClock, "nanoClock");
+    }
+
+    public synchronized void play(
+            UUID actorId, MotionTimeline clip, float speed, int hitstopFrames) {
+        Objects.requireNonNull(actorId, "actorId");
+        Objects.requireNonNull(clip, "clip");
+
+        long now = nanoClock.getAsLong();
+        if (actors.containsKey(actorId)) {
+            actors.remove(actorId);
+        } else if (actors.size() >= MAX_CONCURRENT_ACTORS) {
+            pruneExpiredInternal(now);
+            while (actors.size() >= MAX_CONCURRENT_ACTORS) {
+                Iterator<UUID> it = actors.keySet().iterator();
+                if (!it.hasNext()) {
+                    break;
+                }
+                it.next();
+                it.remove();
+            }
+        }
+
+        float clampedSpeed = CombatActorMotionCodec.clampSpeed(speed);
+        int clampedHitstop = CombatActorMotionCodec.clampHitstopFrames(hitstopFrames);
+        ActorState state = new ActorState(clip, clampedSpeed, clampedHitstop, now);
+        maybeTriggerFrameZeroHitbox(state);
+        actors.put(actorId, state);
+    }
+
+    public synchronized void triggerHitstop(UUID actorId, int hitstopFrames) {
+        if (actorId == null) {
+            return;
+        }
+        ActorState state = actors.get(actorId);
+        if (state == null) {
+            return;
+        }
+        long now = nanoClock.getAsLong();
+        if (!advanceState(state, now)) {
+            actors.remove(actorId);
+            return;
+        }
+        int clamped = CombatActorMotionCodec.clampHitstopFrames(hitstopFrames);
+        if (clamped > 0) {
+            state.remainingHitstopSeconds =
+                    Math.max(state.remainingHitstopSeconds, clamped / HITSTOP_FPS);
+        }
+    }
+
+    public synchronized void stop(UUID actorId) {
+        if (actorId != null) {
+            actors.remove(actorId);
+        }
+    }
+
+    public synchronized void clear() {
+        actors.clear();
+    }
+
+    public synchronized void pruneExpired(long nowNanos) {
+        pruneExpiredInternal(nowNanos);
+    }
+
+    public synchronized Optional<ActorSample> sample(UUID actorId) {
+        if (actorId == null) {
+            return Optional.empty();
+        }
+        ActorState state = actors.get(actorId);
+        if (state == null) {
+            return Optional.empty();
+        }
+        long now = nanoClock.getAsLong();
+        if (!advanceState(state, now)) {
+            actors.remove(actorId);
+            return Optional.empty();
+        }
+        EvaluatedFrame evaluated = MotionTimelineEvaluator.evaluate(state.clip, state.currentFrame);
+        float blendWeight = computeBlendWeight(state.clip.totalFrames(), state.currentFrame);
+        boolean inHitstop = state.remainingHitstopSeconds > 0.0;
+        float jitterX = inHitstop ? computeHitstopJitterX(now, state.remainingHitstopSeconds) : 0.0f;
+        return Optional.of(
+                new ActorSample(
+                        state.clip, evaluated, state.currentFrame, blendWeight, inHitstop, jitterX));
+    }
+
+    public synchronized int activeActorCount() {
+        return actors.size();
+    }
+
+    public synchronized Set<UUID> activeActorIds() {
+        return Collections.unmodifiableSet(new LinkedHashSet<>(actors.keySet()));
+    }
+
+    private void pruneExpiredInternal(long nowNanos) {
+        Iterator<Map.Entry<UUID, ActorState>> it = actors.entrySet().iterator();
+        while (it.hasNext()) {
+            ActorState state = it.next().getValue();
+            if (!advanceState(state, nowNanos)) {
+                it.remove();
+            }
+        }
+    }
+
+    private boolean advanceState(ActorState state, long nowNanos) {
+        double totalFrames = state.clip.totalFrames();
+        if (state.currentFrame >= totalFrames && state.remainingHitstopSeconds <= 0.0) {
+            return false;
+        }
+
+        double dtSeconds = (nowNanos - state.lastStepNanos) / 1_000_000_000.0;
+        if (!Double.isFinite(dtSeconds) || dtSeconds <= 0.0) {
+            state.lastStepNanos = Math.max(state.lastStepNanos, nowNanos);
+            return state.currentFrame < totalFrames || state.remainingHitstopSeconds > 0.0;
+        }
+        state.lastStepNanos = nowNanos;
+
+        double fps = state.clip.fps() > 0 ? state.clip.fps() : MotionTimeline.DEFAULT_FPS;
+        double maxStepSeconds = 1.0 / (fps * 2.0);
+        double remainingDt = dtSeconds;
+        int steps = 0;
+
+        while (remainingDt > 1e-9 && steps < MAX_SUBSTEPS) {
+            steps++;
+            double stepDt = Math.min(remainingDt, maxStepSeconds);
+            remainingDt -= stepDt;
+
+            if (state.remainingHitstopSeconds > 0.0) {
+                double consumed = Math.min(state.remainingHitstopSeconds, stepDt);
+                state.remainingHitstopSeconds -= consumed;
+                stepDt -= consumed;
+                if (stepDt <= 1e-9) {
+                    continue;
+                }
+            }
+
+            double timeScale = activeTimeScale(state.clip, state.currentFrame);
+            double rate = fps * state.speed * timeScale;
+            double prevFrame = state.currentFrame;
+            double deltaFrames = stepDt * rate;
+            double nextFrame = prevFrame + deltaFrames;
+
+            if (state.packetHitstopFrames > 0) {
+                int hitIdx = findCrossedHitboxIndex(state, prevFrame, nextFrame);
+                if (hitIdx >= 0) {
+                    HitboxEvent hb = state.clip.hitboxes().get(hitIdx);
+                    state.triggeredHitboxes.add(hitIdx);
+                    double impactFrame = Math.max(prevFrame, hb.startFrame());
+                    double usedDt = rate > 0.0 ? (impactFrame - prevFrame) / rate : 0.0;
+                    double leftoverDt = Math.max(0.0, stepDt - usedDt);
+                    state.currentFrame = impactFrame;
+                    int freezeFrames = CombatActorMotionCodec.clampHitstopFrames(hb.hitstopFrames());
+                    state.remainingHitstopSeconds =
+                            Math.max(0.0, (freezeFrames / HITSTOP_FPS) - leftoverDt);
+                    if (state.currentFrame >= totalFrames && state.remainingHitstopSeconds <= 0.0) {
+                        return false;
+                    }
+                    continue;
+                }
+            }
+
+            state.currentFrame = nextFrame;
+            if (state.currentFrame >= totalFrames) {
+                state.currentFrame = totalFrames;
+                return false;
+            }
+        }
+
+        return state.currentFrame < totalFrames || state.remainingHitstopSeconds > 0.0;
+    }
+
+    private static void maybeTriggerFrameZeroHitbox(ActorState state) {
+        if (state.checkedFrameZeroHitbox || state.packetHitstopFrames <= 0) {
+            return;
+        }
+        state.checkedFrameZeroHitbox = true;
+        List<HitboxEvent> hitboxes = state.clip.hitboxes();
+        for (int i = 0; i < hitboxes.size(); i++) {
+            HitboxEvent hb = hitboxes.get(i);
+            if (hb.hitstopFrames() > 0 && hb.startFrame() <= 0.0) {
+                state.triggeredHitboxes.add(i);
+                int freezeFrames = CombatActorMotionCodec.clampHitstopFrames(hb.hitstopFrames());
+                state.remainingHitstopSeconds =
+                        Math.max(state.remainingHitstopSeconds, freezeFrames / HITSTOP_FPS);
+                break;
+            }
+        }
+    }
+
+    private static int findCrossedHitboxIndex(ActorState state, double prevFrame, double nextFrame) {
+        List<HitboxEvent> hitboxes = state.clip.hitboxes();
+        int bestIdx = -1;
+        double bestStart = Double.POSITIVE_INFINITY;
+        for (int i = 0; i < hitboxes.size(); i++) {
+            if (state.triggeredHitboxes.contains(i)) {
+                continue;
+            }
+            HitboxEvent hb = hitboxes.get(i);
+            if (hb.hitstopFrames() <= 0) {
+                continue;
+            }
+            double sf = hb.startFrame();
+            if (sf >= prevFrame - 1e-9 && sf <= nextFrame + 1e-9 && sf < bestStart) {
+                bestStart = sf;
+                bestIdx = i;
+            }
+        }
+        return bestIdx;
+    }
+
+    private static double activeTimeScale(MotionTimeline clip, double frame) {
+        double scale = 1.0;
+        for (CutinEvent cutin : clip.cutin()) {
+            if (frame >= cutin.startFrame() && frame <= cutin.endFrame() && cutin.timeScale() > 0f) {
+                scale = Math.min(scale, cutin.timeScale());
+            }
+        }
+        return Math.max(0.05, scale);
+    }
+
+    public static float computeBlendWeight(int totalFrames, double currentFrame) {
+        if (totalFrames <= 0 || !Double.isFinite(currentFrame)) {
+            return 0.0f;
+        }
+        if (currentFrame >= totalFrames) {
+            return 0.0f;
+        }
+        double fadeSpan = Math.min(BLEND_OUT_FRAMES, totalFrames);
+        double fadeStart = totalFrames - fadeSpan;
+        if (currentFrame <= fadeStart) {
+            return 1.0f;
+        }
+        double ratio = (totalFrames - currentFrame) / fadeSpan;
+        return (float) Math.max(0.0, Math.min(1.0, ratio));
+    }
+
+    private static float computeHitstopJitterX(long nowNanos, double remainingHitstopSeconds) {
+        double t = nowNanos / 1_000_000_000.0;
+        double wave = Math.sin(t * 157.0 + remainingHitstopSeconds * 73.0 + 0.85);
+        if (Math.abs(wave) < 0.05) {
+            wave = wave >= 0.0 ? 0.25 : -0.25;
+        }
+        return (float) (wave * HITSTOP_JITTER_AMPLITUDE);
+    }
+}

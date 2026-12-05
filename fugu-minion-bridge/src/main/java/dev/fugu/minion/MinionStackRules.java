@@ -1,6 +1,7 @@
 package dev.fugu.minion;
 
 import com.artillexstudios.axminions.api.utils.Keys;
+import io.papermc.paper.persistence.PersistentDataContainerView;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.bukkit.NamespacedKey;
@@ -19,6 +20,12 @@ final class MinionStackRules {
     private static final NamespacedKey BAG = NamespacedKey.fromString("fugu:bag_instance");
     private static final NamespacedKey TICKET = NamespacedKey.fromString("fugu:gacha_ticket_rarity");
     private static final NamespacedKey POTION = NamespacedKey.fromString("fugupotions:kind");
+    private static final NamespacedKey GACHA_PRIZE = NamespacedKey.fromString("fugu:gacha_prize");
+    private static final NamespacedKey AFFIX_BODY = NamespacedKey.fromString("fugucrafting:affix_body");
+    private static final NamespacedKey AFFIX_RARITY = NamespacedKey.fromString("fugucrafting:affix_rarity");
+    private static final NamespacedKey COMBAT_SKILL = NamespacedKey.fromString("fugucombat:skill_id");
+    private static final NamespacedKey TRAINING_DUMMY =
+            NamespacedKey.fromString("fugucombat:training_dummy_item");
     private static final NamespacedKey TRUE_LEVEL = NamespacedKey.fromString("fugu:enchant_true_level");
     private static final NamespacedKey TRUE_KEY = NamespacedKey.fromString("fugu:enchant_true_key");
 
@@ -36,6 +43,19 @@ final class MinionStackRules {
             return false;
         }
         var pdc = meta.getPersistentDataContainer();
+        if (hasProtectedCustomPdc(pdc)) {
+            return true;
+        }
+        if (pdc.has(Keys.MINION_TYPE, PersistentDataType.STRING)) {
+            return true;
+        }
+        return filledContainer(meta);
+    }
+
+    static boolean hasProtectedCustomPdc(PersistentDataContainerView pdc) {
+        if (pdc == null) {
+            return false;
+        }
         if (BAG != null && pdc.has(BAG, PersistentDataType.STRING)) {
             return true;
         }
@@ -45,10 +65,20 @@ final class MinionStackRules {
         if (POTION != null && pdc.has(POTION, PersistentDataType.STRING)) {
             return true;
         }
-        if (pdc.has(Keys.MINION_TYPE, PersistentDataType.STRING)) {
+        if (AFFIX_BODY != null && pdc.has(AFFIX_BODY)) {
             return true;
         }
-        return filledContainer(meta);
+        if (AFFIX_RARITY != null && pdc.has(AFFIX_RARITY)) {
+            return true;
+        }
+        if (COMBAT_SKILL != null && pdc.has(COMBAT_SKILL)) {
+            return true;
+        }
+        return TRAINING_DUMMY != null && pdc.has(TRAINING_DUMMY);
+    }
+
+    static boolean isGachaPrize(PersistentDataContainerView pdc) {
+        return pdc != null && GACHA_PRIZE != null && pdc.has(GACHA_PRIZE);
     }
 
     static int[] enchantLevelList(ItemStack stack) {
@@ -56,7 +86,7 @@ final class MinionStackRules {
             return new int[0];
         }
         ItemMeta meta = stack.getItemMeta();
-        if (meta == null) {
+        if (meta == null || isGachaPrize(meta.getPersistentDataContainer())) {
             return new int[0];
         }
         try {
@@ -84,7 +114,7 @@ final class MinionStackRules {
             return 0;
         }
         ItemMeta meta = stack.getItemMeta();
-        if (meta == null) {
+        if (meta == null || isGachaPrize(meta.getPersistentDataContainer())) {
             return 0;
         }
         try {

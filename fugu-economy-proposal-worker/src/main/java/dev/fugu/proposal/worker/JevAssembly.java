@@ -2,6 +2,7 @@ package dev.fugu.proposal.worker;
 
 import dev.fugu.proposal.PriceTradeRules;
 import dev.fugu.proposal.ProposalDocument;
+import dev.fugu.proposal.ProposalSchemaValidator;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -460,7 +461,10 @@ final class JevAssembly {
      * actually change.
      */
     static Double priceAfter(double current, double percent) {
-        if (!(current > 0) || !Double.isFinite(current) || !Double.isFinite(percent)) {
+        if (!(current > 0)
+                || !Double.isFinite(current)
+                || current > ProposalSchemaValidator.MAX_PRICE
+                || !Double.isFinite(percent)) {
             return null;
         }
         double proposed = round2(current * (1.0 + percent / 100.0));
@@ -473,7 +477,10 @@ final class JevAssembly {
                 proposed = Math.ceil(bound * 100.0 - 1e-9) / 100.0;
             }
         }
-        if (!(proposed > 0) || Math.abs(proposed - current) < 1e-9) {
+        if (!Double.isFinite(proposed)
+                || !(proposed > 0)
+                || proposed > ProposalSchemaValidator.MAX_PRICE
+                || Math.abs(proposed - current) < 1e-9) {
             return null;
         }
         if (Math.abs(proposed - current) / current > maxRatio + 1e-9) {

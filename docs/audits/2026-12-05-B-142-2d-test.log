@@ -1,0 +1,64 @@
+﻿To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.5.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+> Configure project :fugu-companion-fabric
+Fabric Loom: 1.17.19
+
+> Task :fugu-contracts:compileJava UP-TO-DATE
+> Task :fugu-contracts:processResources NO-SOURCE
+> Task :fugu-contracts:classes UP-TO-DATE
+> Task :fugu-contracts:jar UP-TO-DATE
+> Task :fugu-core-api:compileJava UP-TO-DATE
+> Task :fugu-core-api:processResources NO-SOURCE
+> Task :fugu-core-api:classes UP-TO-DATE
+> Task :fugu-core-api:jar UP-TO-DATE
+> Task :fugu-bags:compileJava UP-TO-DATE
+> Task :fugu-companion-bridge:compileJava UP-TO-DATE
+> Task :fugu-potions:compileJava UP-TO-DATE
+
+> Task :fugu-villager-bridge:compileJava
+.\gradlew.bat : 繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+発生場所 行:1 文字:158
++ ... $null 2>&1; .\gradlew.bat :fugu-villager-bridge:test --no-daemon 2>&1 ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉...ｩ繧､繝峨＠縺ｦ縺・∪縺吶・:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-villager-bridge:processResources
+> Task :fugu-villager-bridge:classes
+> Task :fugu-villager-bridge:compileTestJava
+> Task :fugu-villager-bridge:processTestResources NO-SOURCE
+> Task :fugu-villager-bridge:testClasses
+
+> Task :fugu-villager-bridge:test FAILED
+
+VillagerBarterTest > nonPlainCustomItemsAreProtectedFromConsumption() FAILED
+    java.lang.ExceptionInInitializerError at VillagerBarterTest.java:38
+        Caused by: java.lang.IllegalStateException at VillagerBarterTest.java:38
+
+VillagerBarterTest > consumesExactPlainStacksAndLeavesCustomStacksUntouched() FAILED
+    java.lang.NoClassDefFoundError at VillagerBarterTest.java:53
+        Caused by: java.lang.ExceptionInInitializerError at VillagerBarterTest.java:38
+
+VillagerBarterTest > duplicateMaterialRequirementsMergeBeforeChecking() FAILED
+    java.lang.NoClassDefFoundError at VillagerBarterTest.java:16
+        Caused by: java.lang.ExceptionInInitializerError at VillagerBarterTest.java:38
+
+40 tests completed, 3 failed
+
+[Incubating] Problems report is available at: file:///C:/Users/12100f/Desktop/%E3%81%98%E3%81%95%E3%81%8F/build/reports/problems/problems-report.html
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':fugu-villager-bridge:test'.
+> There were failing tests. See the report at: file:///C:/Users/12100f/AppData/Local/Temp/fugu-build/fugu-villager-brid
+ge/reports/tests/test/index.html
+
+* Try:
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+
+BUILD FAILED in 11s
+11 actionable tasks: 4 executed, 7 up-to-date

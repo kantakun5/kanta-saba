@@ -40,10 +40,11 @@ public final class MarketStore {
             apply(book, line);
         }
         book.ensure(dayKey);
+        book.pruneStaleData(System.currentTimeMillis(), dayKey);
         return book;
     }
 
-    public void save(MarketBook book) throws IOException {
+    public synchronized void save(MarketBook book) throws IOException {
         Path parent = file.getParent();
         if (parent != null) {
             Files.createDirectories(parent);
@@ -119,6 +120,8 @@ public final class MarketStore {
                     .append(inst.lastRealQuotedAt)
                     .append(' ')
                     .append(inst.bandHaltUntilMs)
+                    .append(' ')
+                    .append(inst.fxHaltedAtMs)
                     .append('\n');
             out.append("H ").append(inst.id).append(' ');
             if (inst.history.isEmpty()) {
@@ -189,6 +192,8 @@ public final class MarketStore {
                     .append(order.sweepMinor)
                     .append(' ')
                     .append(blank(order.dayKey))
+                    .append(' ')
+                    .append(blank(order.holdOperationId))
                     .append('\n');
         }
         return out.toString();
@@ -250,6 +255,7 @@ public final class MarketStore {
         inst.lastRealScaled = Long.parseLong(p[15]);
         inst.lastRealQuotedAt = Long.parseLong(p[16]);
         inst.bandHaltUntilMs = p.length > 17 ? Long.parseLong(p[17]) : 0L;
+        inst.fxHaltedAtMs = p.length > 18 ? Long.parseLong(p[18]) : 0L;
         book.instruments.put(inst.id, inst);
     }
 
@@ -285,6 +291,7 @@ public final class MarketStore {
         order.unitsScaled = Long.parseLong(p[14]);
         order.sweepMinor = Long.parseLong(p[15]);
         order.dayKey = dash(p[16]);
+        order.holdOperationId = p.length > 17 ? dash(p[17]) : "";
         book.orders.put(order.id, order);
     }
 

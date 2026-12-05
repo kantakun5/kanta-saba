@@ -93,7 +93,11 @@ final class SlotStakeOdds {
         }
         double chest = GachaChestListener.chance(rarity, false);
         double tilt = tilt(stakeMinor);
-        return chest * (1.0 + tilt * (ticketTilt(rarity) - 1.0));
+        double stakeScale =
+                stakeMinor >= REFERENCE_STAKE_MINOR
+                        ? 1.0
+                        : Math.max(0.0, (double) stakeMinor / REFERENCE_STAKE_MINOR);
+        return chest * (1.0 + tilt * (ticketTilt(rarity) - 1.0)) * stakeScale;
     }
 
     /**
@@ -137,6 +141,9 @@ final class SlotStakeOdds {
         lines.add("当たりは賭け金×倍率（込み）。はずれは没収");
         lines.add("§7低額ほど小当たり、高額ほど金・トーテム");
         for (long stake : STAKE_MINOR) {
+            if (stake < REFERENCE_STAKE_MINOR) {
+                continue;
+            }
             int[] wins = WIN_WEIGHTS[bandIndex(stake)];
             int hit = 0;
             for (int weight : wins) {
@@ -173,12 +180,12 @@ final class SlotStakeOdds {
                             + " 宝箱 "
                             + formatPct(chest)
                             + "% → "
-                            + formatPct(ticketChancePct(rarity, STAKE_MINOR[0]))
-                            + " / "
                             + formatPct(ticketChancePct(rarity, REFERENCE_STAKE_MINOR))
                             + " / "
+                            + formatPct(ticketChancePct(rarity, 100_000L))
+                            + " / "
                             + formatPct(ticketChancePct(rarity, STAKE_MINOR[STAKE_MINOR.length - 1]))
-                            + "%  (1 / 100 / 10000)");
+                            + "%  (100 / 1000 / 10000)");
         }
         return lines;
     }

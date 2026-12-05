@@ -108,4 +108,20 @@ public final class CombatStats {
     public int castSpeedPercent() {
         return get(StatKey.CAST_SPEED);
     }
+
+    public double effectiveSkillRangeBonus() {
+        return Math.min(6.0, Math.max(0, skillRange()));
+    }
+
+    public double effectiveAoeBonus() {
+        return Math.min(2.5, 0.35 * effectiveSkillRangeBonus());
+    }
+
+    public int effectiveCastSpeedCapPercent() {
+        return Math.min(50, Math.max(0, castSpeedPercent()));
+    }
+
+    public int effectiveCcResistPercent() {
+        return Math.min(75, Math.max(0, ccResistPercent()));
+    }
 }

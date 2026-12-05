@@ -80,7 +80,7 @@ public final class SlotCommand implements CommandExecutor, TabCompleter {
             CommandSender sender, Command command, String alias, String[] args) {
         String prefix = args.length == 0 ? "" : args[args.length - 1].toLowerCase(Locale.ROOT);
         if (args.length == 1) {
-            List<String> opts = new ArrayList<>(List.of("odds", "1.00", "10.00", "100.00", "1000.00", "10000.00"));
+            List<String> opts = new ArrayList<>(List.of("odds", "100.00", "500.00", "1000.00", "5000.00", "10000.00"));
             if (sender.hasPermission("fugu.casino.admin")) {
                 opts.add(0, "place");
                 opts.add(1, "remove");

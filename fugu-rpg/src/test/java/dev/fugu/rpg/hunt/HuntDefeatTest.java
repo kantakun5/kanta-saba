@@ -23,4 +23,20 @@ class HuntDefeatTest {
         assertFalse(HuntDefeat.environmental(""));
         assertFalse(HuntDefeat.environmental(null));
     }
+
+    @Test
+    void huntListenerOnDeathIgnoresCancelledEvents() throws Exception {
+        var method =
+                HuntListener.class.getMethod(
+                        "onDeath", org.bukkit.event.entity.EntityDeathEvent.class);
+        var handler = method.getAnnotation(org.bukkit.event.EventHandler.class);
+        assertEquals(
+                org.bukkit.event.EventPriority.LOWEST,
+                handler.priority());
+        assertTrue(handler.ignoreCancelled());
+    }
+
+    private static void assertEquals(Object expected, Object actual) {
+        org.junit.jupiter.api.Assertions.assertEquals(expected, actual);
+    }
 }

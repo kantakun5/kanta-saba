@@ -1,0 +1,9 @@
+2026-12-04T04:26:59.793120800Z ServerMain WARN Advanced terminal features are not available in this environment
+12åé 04, 2026 1:27:00 åﬂå„ org.yaml.snakeyaml.internal.Logger warn
+åxçê: duplicate keys found : bottledexp.command.store
+12åé 04, 2026 1:27:00 åﬂå„ org.yaml.snakeyaml.internal.Logger warn
+åxçê: duplicate keys found : bottledexp.command.store
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.joml.MemUtil$MemUtilUnsafe (file:/C:/Users/12100f/Desktop/26.2/libraries/org/joml/joml/1.10.8/joml-1.10.8.jar)
+WARNING: Please consider reporting this to the maintainers of class org.joml.MemUtil$MemUtilUnsafe
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release

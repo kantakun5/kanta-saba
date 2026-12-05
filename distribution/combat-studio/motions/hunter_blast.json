@@ -1,0 +1,167 @@
+{
+  "schemaVersion": 1,
+  "id": "hunter_blast",
+  "name": "炸裂矢（スキル：炸裂矢）",
+  "job": "hunter",
+  "fps": 60,
+  "totalFrames": 38,
+  "weapon": "CROSSBOW",
+  "keyFrames": [0, 12, 20, 30],
+  "bones": {
+    "head": [
+      { "frame": 0, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "easeInOutCubic" },
+      { "frame": 12, "pos": [0, -0.10, -0.10], "rot": [6, -14, -4], "ease": "easeInQuad" },
+      { "frame": 20, "pos": [0, -0.04, -0.16], "rot": [-8, -6, -2], "ease": "easeOutCubic" },
+      { "frame": 30, "pos": [0, -0.02, -0.04], "rot": [2, 0, 0], "ease": "easeOutQuad" },
+      { "frame": 38, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "linear" }
+    ],
+    "body": [
+      { "frame": 0, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "easeInOutCubic" },
+      { "frame": 12, "pos": [0, -0.14, -0.12], "rot": [12, -26, -6], "ease": "easeInQuad" },
+      { "frame": 20, "pos": [0, -0.08, -0.20], "rot": [-12, -12, -2], "ease": "easeOutCubic" },
+      { "frame": 30, "pos": [0, -0.02, -0.06], "rot": [4, -4, 0], "ease": "easeOutQuad" },
+      { "frame": 38, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "linear" }
+    ],
+    "rightArm": [
+      { "frame": 0, "pos": [0, 0, 0], "rot": [-16, -4, 6], "ease": "easeInOutCubic" },
+      { "frame": 12, "pos": [-0.02, 0.04, 0.04], "rot": [-92, -16, 12], "ease": "easeInQuad" },
+      { "frame": 20, "pos": [-0.04, 0.08, -0.06], "rot": [-114, -4, 6], "ease": "easeOutCubic" },
+      { "frame": 30, "pos": [0, 0.02, 0.02], "rot": [-54, 0, 6], "ease": "easeOutQuad" },
+      { "frame": 38, "pos": [0, 0, 0], "rot": [-12, 0, 6], "ease": "linear" }
+    ],
+    "leftArm": [
+      { "frame": 0, "pos": [0, 0, 0], "rot": [-18, 12, -10], "ease": "easeInOutCubic" },
+      { "frame": 12, "pos": [-0.08, 0.04, 0.14], "rot": [-86, 36, -18], "ease": "easeInQuad" },
+      { "frame": 20, "pos": [-0.10, 0.08, 0.06], "rot": [-102, 28, -14], "ease": "easeOutCubic" },
+      { "frame": 30, "pos": [-0.02, 0.02, 0.04], "rot": [-42, 14, -10], "ease": "easeOutQuad" },
+      { "frame": 38, "pos": [0, 0, 0], "rot": [-10, 6, -8], "ease": "linear" }
+    ],
+    "rightLeg": [
+      { "frame": 0, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "easeInOutCubic" },
+      { "frame": 12, "pos": [0, 0, 0.16], "rot": [-28, -10, 4], "ease": "easeInQuad" },
+      { "frame": 20, "pos": [0, 0, 0.10], "rot": [-20, -8, 4], "ease": "easeOutCubic" },
+      { "frame": 30, "pos": [0, 0, 0.04], "rot": [-8, -2, 0], "ease": "easeOutQuad" },
+      { "frame": 38, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "linear" }
+    ],
+    "leftLeg": [
+      { "frame": 0, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "easeInOutCubic" },
+      { "frame": 12, "pos": [0, 0, -0.14], "rot": [32, 14, -4], "ease": "easeInQuad" },
+      { "frame": 20, "pos": [0, 0, -0.20], "rot": [38, 12, -4], "ease": "easeOutCubic" },
+      { "frame": 30, "pos": [0, 0, -0.06], "rot": [12, 4, 0], "ease": "easeOutQuad" },
+      { "frame": 38, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "linear" }
+    ],
+    "weapon": [
+      { "frame": 0, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "easeInOutCubic" },
+      { "frame": 12, "pos": [0, 0.02, 0.02], "rot": [4, 0, 4], "ease": "easeInQuad" },
+      { "frame": 20, "pos": [0, 0.04, -0.04], "rot": [-16, 0, -4], "ease": "easeOutCubic" },
+      { "frame": 30, "pos": [0, 0, 0], "rot": [2, 0, 0], "ease": "easeOutQuad" },
+      { "frame": 38, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "linear" }
+    ]
+  },
+  "trails": [
+    {
+      "id": "blast_crimson_tracer",
+      "startFrame": 15,
+      "endFrame": 28,
+      "width": 0.44,
+      "color": "#EF4444",
+      "glow": "#FBBF24",
+      "pixelDensity": 10,
+      "anchor": "weapon",
+      "arcDeg": 85
+    }
+  ],
+  "particles": [
+    {
+      "id": "blast_ember_charge",
+      "startFrame": 3,
+      "endFrame": 15,
+      "kind": "pixel_charge",
+      "anchor": "weapon",
+      "offset": [0, 0.08, 0.65],
+      "count": 16,
+      "speed": 1.5,
+      "size": 0.10,
+      "color": "#FBBF24",
+      "gravity": 0.0
+    },
+    {
+      "id": "blast_shockwave_ring",
+      "startFrame": 18,
+      "endFrame": 32,
+      "kind": "pixel_ring",
+      "anchor": "weapon",
+      "offset": [0, 0.12, 1.8],
+      "count": 26,
+      "speed": 3.0,
+      "size": 0.15,
+      "color": "#EF4444",
+      "gravity": 0.0
+    },
+    {
+      "id": "blast_amber_cross",
+      "startFrame": 19,
+      "endFrame": 34,
+      "kind": "pixel_cross",
+      "anchor": "weapon",
+      "offset": [0, 0.18, 2.0],
+      "count": 24,
+      "speed": 3.2,
+      "size": 0.14,
+      "color": "#FBBF24",
+      "gravity": 0.25
+    }
+  ],
+  "hitboxes": [
+    {
+      "id": "blast_detonation_box",
+      "startFrame": 18,
+      "endFrame": 27,
+      "shape": "box",
+      "offset": [0, 1.1, 2.5],
+      "size": [2.8, 2.0, 3.6],
+      "hitstopFrames": 3
+    }
+  ],
+  "camera": [
+    {
+      "id": "blast_draw_zoom",
+      "startFrame": 2,
+      "endFrame": 15,
+      "offset": [0.18, 0.02, -0.32],
+      "yawDelta": -5,
+      "pitchDelta": 1,
+      "fovDelta": -7,
+      "shake": 0.0,
+      "ease": "easeInOutCubic"
+    },
+    {
+      "id": "blast_detonate_shake",
+      "startFrame": 17,
+      "endFrame": 32,
+      "offset": [0.22, 0.10, -0.50],
+      "yawDelta": 7,
+      "pitchDelta": -3,
+      "fovDelta": 5,
+      "shake": 0.28,
+      "ease": "easeOutCubic"
+    }
+  ],
+  "cutin": [],
+  "sounds": [
+    {
+      "id": "se_blast_launch",
+      "frame": 16,
+      "sound": "item.crossbow.shoot",
+      "pitch": 0.92,
+      "volume": 0.95
+    },
+    {
+      "id": "se_blast_explode",
+      "frame": 20,
+      "sound": "entity.generic.explode",
+      "pitch": 1.15,
+      "volume": 1.0
+    }
+  ]
+}

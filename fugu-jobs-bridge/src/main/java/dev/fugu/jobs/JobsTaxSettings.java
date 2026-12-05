@@ -84,6 +84,10 @@ public final class JobsTaxSettings {
         return JobsBracketTax.treasuryMinor(taxMinor, treasuryShareBps);
     }
 
+    public long treasuryOnDelta(long taxBefore, long taxDelta) {
+        return JobsBracketTax.treasuryOnDelta(taxBefore, taxDelta, treasuryShareBps);
+    }
+
     public long burnOf(long taxMinor) {
         return JobsBracketTax.burnMinor(taxMinor, treasuryShareBps);
     }

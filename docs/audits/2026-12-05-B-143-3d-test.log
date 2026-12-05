@@ -1,0 +1,66 @@
+﻿To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.5.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+> Configure project :fugu-companion-fabric
+Fabric Loom: 1.17.19
+
+> Task :fugu-contracts:compileJava UP-TO-DATE
+> Task :fugu-contracts:processResources NO-SOURCE
+> Task :fugu-contracts:classes UP-TO-DATE
+> Task :fugu-contracts:jar UP-TO-DATE
+> Task :fugu-core-api:compileJava UP-TO-DATE
+> Task :fugu-core-api:processResources NO-SOURCE
+> Task :fugu-core-api:classes UP-TO-DATE
+> Task :fugu-core-api:jar UP-TO-DATE
+> Task :fugu-bags:compileJava UP-TO-DATE
+> Task :fugu-player-ux:compileJava
+> Task :fugu-player-ux:processResources
+> Task :fugu-player-ux:classes
+> Task :fugu-player-ux:compileTestJava
+> Task :fugu-player-ux:processTestResources NO-SOURCE
+> Task :fugu-player-ux:testClasses
+> Task :fugu-player-ux:test
+> Task :fugu-companion-bridge:compileJava UP-TO-DATE
+
+> Task :fugu-gacha:compileJava FAILED
+
+> Task :fugu-enchant-bridge:processResources
+> Task :fugu-enchant-bridge:processTestResources NO-SOURCE
+
+.\gradlew.bat : C:\Users\12100f\Desktop\縺倥＆縺十fugu-gacha\src\main\java\dev\fugu\gacha\SlotService.java:286: 繧ｨ繝ｩ繝ｼ: 'try
+'縺ｸ縺ｮ'catch'縲・finally'縺ｾ縺溘・繝ｪ繧ｽ繝ｼ繧ｹ螳｣險縺後≠繧翫∪縺帙ｓ
+発生場所 行:1 文字:179
++ ... $null 2>&1; .\gradlew.bat :fugu-player-ux:test :fugu-enchant-bridge:t ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (C:\Users\12100f...繧ｹ螳｣險縺後≠繧翫∪縺帙ｓ:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+        try {
+        ^
+C:\Users\12100f\Desktop\縺倥＆縺十fugu-gacha\src\main\java\dev\fugu\gacha\SlotService.java:355: 繧ｨ繝ｩ繝ｼ: 蠑上・髢句ｧ九′荳肴ｭ｣縺ｧ縺・    
+public void settle(UUID playerId) {
+    ^
+[Incubating] Problems report is available at: file:///C:/Users/12100f/Desktop/%E3%81%98%E3%81%95%E3%81%8F/build/reports/problems/problems-report.html
+繧ｨ繝ｩ繝ｼ2蛟・
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':fugu-gacha:compileJava' (registered by plugin class 'org.gradle.api.plugins.JavaBasePlugin'
+).
+> Compilation failed; see the compiler output below.
+  C:\Users\12100f\Desktop\縺倥＆縺十fugu-gacha\src\main\java\dev\fugu\gacha\SlotService.java:355: 繧ｨ繝ｩ繝ｼ: 蠑上・髢句ｧ九′荳肴ｭ｣縺ｧ縺・  
+    public void settle(UUID playerId) {
+      ^
+  C:\Users\12100f\Desktop\縺倥＆縺十fugu-gacha\src\main\java\dev\fugu\gacha\SlotService.java:286: 繧ｨ繝ｩ繝ｼ: 'try'縺ｸ縺ｮ'catch'縲・
+finally'縺ｾ縺溘・繝ｪ繧ｽ繝ｼ繧ｹ螳｣險縺後≠繧翫∪縺帙ｓ
+          try {
+          ^
+  繧ｨ繝ｩ繝ｼ2蛟・
+
+* Try:
+> Check your code and dependencies to fix the compilation error(s)
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+
+BUILD FAILED in 9s
+12 actionable tasks: 6 executed, 6 up-to-date

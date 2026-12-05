@@ -74,8 +74,10 @@ public final class MinionPriceMath {
         long cap = capMinor(capCoins, scale);
         long used = Math.max(0L, spent);
         long hold = Math.max(0L, reserved);
-        long room = cap - used - hold;
-        return room < 1L ? 0L : room;
+        if (used >= cap || hold >= cap - used) {
+            return 0L;
+        }
+        return cap - used - hold;
     }
 
     /** Daily cap in minor units. {@code coins} is ふぐコイン (major). */

@@ -35,6 +35,9 @@ public final class RpgMenusListener implements Listener {
             return;
         }
         event.setCancelled(true);
+        if (holder instanceof RunesGui.Holder && runes.redirectIfDelegated(player)) {
+            return;
+        }
         if (event.getClickedInventory() == null
                 || event.getClickedInventory() != event.getView().getTopInventory()) {
             return;
@@ -59,6 +62,9 @@ public final class RpgMenusListener implements Listener {
     }
 
     private void handleRunes(Player player, String action) {
+        if (runes.redirectIfDelegated(player)) {
+            return;
+        }
         if (action == null || "noop".equals(action)) {
             return;
         }
@@ -71,7 +77,9 @@ public final class RpgMenusListener implements Listener {
             String id = action.substring(RunesGui.UNLOCK_PREFIX.length());
             String result = runes.tryUnlock(player, id);
             player.sendMessage((result.startsWith("OK:") ? "§a" : "§c") + result);
-            runes.refresh(player);
+            if (!runes.isDelegated()) {
+                runes.refresh(player);
+            }
         }
     }
 

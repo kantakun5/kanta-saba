@@ -169,34 +169,25 @@ AI セッションや PowerShell が途中で落ちた場合でも、`fugu-coord
 
 ---
 
-## 7. `main` の未コミット `real-client-test.ps1` へ予約キューを組み込む手順
+## 7. `real-client-test.ps1` の予約キュー＆動的ポート統合仕様（統合済み）
 
-`main` で開発中の未コミット版 `distribution/scripts/real-client-test.ps1`（現在は `C:\Users\12100f\Desktop\26.2` とポート `1123` / `25575` 固定）に、並列予約（`verify-server,gui-client`）とポート可変化を組み込む手順です。
+`distribution/scripts/real-client-test.ps1` は予約キュー（`verify-server,gui-client` 同時確保）および動的ポートへ **統合済み** です。
 
-> [!NOTE]
-> `real-client-test.ps1` を編集中の既存セッションが完了・コミットしたあと、**1 箇所ずつ** 以下の対応を入れるだけで並列対応になります。
+### 統合済みの動作仕様
 
-### 変更ポイント一覧
-
-1. **パラメータ追加と既定値変更（`param(...)` ブロック）**
-   - `[string]$Target = "auto"` に変更
-   - `[string]$Owner = ""`, `[string]$ReservationId = ""`, `[int]$EstimateMinutes = 10`, `[switch]$NoCoord`, `[string]$CoordDir = ""` を追加
-2. **`fugu-env.ps1` の読み込み**
-   - スクリプト先頭で `distribution\scripts\fugu-env.ps1` が存在すれば dot-source し、`Get-FuguRepoRoot` / `Get-FuguJavaHome` / `Get-FuguGradleUserHome` を使う（無ければ従来の `C:\fugu-work\tools\jdk-25` と `C:\gradle-home-fugu` へフォールバック）
-3. **`verify-server,gui-client` の同時確保（オール・オア・ナッシング）**
-   - `try { ... }` の冒頭で、`-NoCoord` でなく `$Target` が `"auto"` または登録スロットパスのとき、以下で Paper スロットと実画面 `gui-client` を同時に取得する:
+1. **既存互換パラメータと既定値**
+   - 既定 `-Target "auto"`（空きスロット `slot-2` → `slot-3` → `slot-1` を自動選択。未指定・空文字時も `"auto"` 扱い）。
+   - 追加パラメータ: `-Owner`、`-ReservationId`、`-EstimateMinutes`（既定 `10`）、`-NoCoord`、`-CoordDir`。
+2. **`fugu-env.ps1` 連携と本番パスの確実な拒否**
+   - `distribution\scripts\fugu-env.ps1` を読み込み、`Ensure-FuguWorktreeArtifacts` / `Get-FuguJavaHome` / `Get-FuguGradleUserHome` / `ConvertTo-FuguFullPath` / `Resolve-FuguRealPath` / `Test-FuguIsProductionPath` を利用（未存在時は従来値へフォールバック）。
+   - 本番判定は UTF-8 バイト列比較＋実パス解決（ジャンクション・相対パスを含む）で行い、ファイルを開く前に `REFUSAL:` で拒否します。
+3. **`verify-server,gui-client` の同時確保（オール・オア・ナッシング）と解放**
+   - `-NoCoord` 未指定かつ `fugu-coord.ps1` 存在時、`-Target auto` または登録スロット（`slot-1`〜`slot-3`）では以下で検証サーバーと実クライアント画面描画を同時に確保します:
      ```powershell
      fugu-coord.ps1 acquire -Owner $coordOwner -Slot $requestedSlot -Resources verify-server,gui-client -DurationMinutes $EstimateMinutes -TtlMinutes ([Math]::Max(20, $EstimateMinutes + 10)) -Purpose "real-client:$Scenario" -OwnerPid $PID -Wait -Json
      ```
-   - `"auto"` の場合は返ってきた `targetPath` を `$Target` に設定し、直後に `Assert-NotProduction $Target` を通す。
-4. **`Assert-ServerStopped` と `Get-ServerProp` / `Set-ServerProps` の更新（114〜142 行目・181〜194 行目・847〜852 行目付近）**
-   - 他のスロットが `1123` や `25575` を使っていても誤拒否しないよう、`Assert-ServerStopped`（L181〜194）のシグネチャを `Assert-ServerStopped([string]$LockPath, [int]$Port, [int]$RconPort)` に変更し、**対象スロット自身の `$script:ServerPort` と `$script:RconPort` のみ** をチェックする（L852 の呼び出しも 3 引数に合わせる）。
-   - `server.properties` に `rcon.port` が未記載でも落ちないよう、`Get-OptionalServerProp` を追加して L847 の `Get-ServerProp $propsText "rcon.port"` を置き換え、`Set-ServerProps`（L123〜142）は `rcon.port` 未存在時に末尾追記できるよう対応する。
-   - L848〜850 の `25575` 固定チェック（`if ($listedRcon -and ([int]$listedRcon -ne 25575) -and ...)`）は削除し、`Assert-ServerStopped` に一本化する。
-5. **RCON ポートと証跡フォルダの動的化（847〜900 行目・978 行目付近）**
-   - `server.properties` の `rcon.port` を読み、無ければ `acquire` 応答の `rconPort`、それも無ければ `25575` を `$script:RconPort` に入れる。
-   - L863 の `$script:RconPort = 25575` を削除し、L899 の `"rcon.port" = "25575"` を `"rcon.port" = [string]$script:RconPort` に変更する。
-   - L867 の `$script:EvidenceDir = Join-Path $evidenceBase "$stamp-$Scenario"` は同一秒衝突を防ぐため、スロット名と PID を含めた一意名（例: `"$stamp-$slotTag-p$PID-$Scenario"`）に変更する。
-   - L978 の `-PfuguBotPort=$($script:ServerPort)` は既に動的化されているためそのまま活かせます。
-6. **`finally` ブロックでの確実な解放（1056〜1090 行目付近）**
-   - L1059 `Stop-ClientProcessTree` と L1065 `Invoke-Cleanup`（Paper 停止と `server.properties` / `ops.json` 復元）が **終わった後** に、`fugu-coord.ps1 release -LeaseId $script:CoordLeaseId -Json` を呼んで `verify-server,gui-client` を同時に解放する。
+   - 未登録のカスタム `-Target` を明示した場合は `-Resources gui-client` のみを確保し、実クライアント画面の同時起動衝突を防ぎます。
+   - `finally` ブロックで `Stop-ClientProcessTree` と `Invoke-Cleanup`（Paper 停止および `server.properties` / `ops.json` の SHA-256 復元）の完了後に `fugu-coord.ps1 release` を実行し、確保したリソースを確実に解放します。
+4. **動的ポート解決・同一秒証跡衝突の防止**
+   - `1123` / `25575` の固定ハードコードチェックを撤廃し、対象スロットの `server.properties`（`server-port` と `rcon.port`、未記載時は `acquire` 応答の `rconPort`、最終既定 `25575`）を動的に参照して `Assert-ServerStopped`・`Set-ServerProps`（`rcon.port` 未存在時は末尾追記）・`-PfuguBotPort` へ適用します。
+   - 証跡フォルダは `distribution\spikes\evidence\real-client\<timestamp>-<slotTag>-p<PID>-<Scenario>` とし、並列実行時の同一秒衝突を防止します。

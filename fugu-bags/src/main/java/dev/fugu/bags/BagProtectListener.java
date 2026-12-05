@@ -1,17 +1,22 @@
 package dev.fugu.bags;
 
+import org.bukkit.block.Crafter;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.block.CrafterCraftEvent;
 import org.bukkit.event.entity.EntityPickupItemEvent;
+import org.bukkit.event.inventory.ClickType;
+import org.bukkit.event.inventory.CraftItemEvent;
 import org.bukkit.event.inventory.InventoryAction;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.inventory.InventoryMoveItemEvent;
 import org.bukkit.event.inventory.InventoryPickupItemEvent;
-import org.bukkit.event.inventory.InventoryType;
+import org.bukkit.event.inventory.PrepareItemCraftEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
@@ -33,30 +38,49 @@ public final class BagProtectListener implements Listener {
         if (top.getHolder() instanceof BagGui.Holder) {
             return;
         }
-        if (isPlayerTop(top)) {
-            return;
-        }
+        boolean playerTop = isPlayerTop(top);
         ItemStack current = event.getCurrentItem();
         ItemStack cursor = event.getCursor();
-        Inventory clicked = event.getClickedInventory();
+        ClickType click = event.getClick();
         InventoryAction action = event.getAction();
-        if (event.isShiftClick()
-                && clicked instanceof PlayerInventory
-                && bags.isFilledBag(current)) {
-            deny(event, player);
+
+        if (BagProtectRules.shouldCancelBundleClick(
+                click,
+                action,
+                playerTop,
+                bags.isBag(current),
+                bags.isBag(cursor),
+                isEmpty(current),
+                isEmpty(cursor))) {
+            event.setCancelled(true);
             return;
         }
-        if (clicked != null
-                && clicked.equals(top)
-                && bags.isFilledBag(cursor)
-                && action != InventoryAction.PICKUP_ALL
-                && action != InventoryAction.PICKUP_HALF
-                && action != InventoryAction.PICKUP_ONE
-                && action != InventoryAction.PICKUP_SOME) {
-            deny(event, player);
+
+        if (playerTop) {
             return;
         }
-        if (event.getClick().isKeyboardClick() && bags.isFilledBag(current) && clicked instanceof PlayerInventory) {
+
+        Inventory clicked = event.getClickedInventory();
+        int hotbar = event.getHotbarButton();
+        ItemStack hotbarItem =
+                (click == ClickType.NUMBER_KEY && hotbar >= 0 && hotbar < 9)
+                        ? player.getInventory().getItem(hotbar)
+                        : null;
+        ItemStack offHandItem =
+                click == ClickType.SWAP_OFFHAND
+                        ? player.getInventory().getItemInOffHand()
+                        : null;
+
+        if (BagProtectRules.shouldDenyExternalContainerClick(
+                click,
+                action,
+                event.isShiftClick(),
+                clicked != null && clicked.equals(top),
+                clicked instanceof PlayerInventory,
+                bags.isFilledBag(current),
+                bags.isFilledBag(cursor),
+                bags.isFilledBag(hotbarItem),
+                bags.isFilledBag(offHandItem))) {
             deny(event, player);
         }
     }
@@ -82,6 +106,29 @@ public final class BagProtectListener implements Listener {
         }
     }
 
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onPrepareCraft(PrepareItemCraftEvent event) {
+        if (containsBag(event.getInventory().getMatrix())) {
+            event.getInventory().setResult(null);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onCraftItem(CraftItemEvent event) {
+        if (containsBag(event.getInventory().getMatrix())) {
+            event.setCancelled(true);
+            event.getInventory().setResult(null);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onCrafterCraft(CrafterCraftEvent event) {
+        if (event.getBlock().getState() instanceof Crafter crafter
+                && containsBag(crafter.getInventory().getContents())) {
+            event.setCancelled(true);
+        }
+    }
+
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onHopperMove(InventoryMoveItemEvent event) {
         if (bags.isFilledBag(event.getItem())) {
@@ -98,10 +145,17 @@ public final class BagProtectListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onFrame(PlayerInteractEntityEvent event) {
-        ItemStack hand = event.getPlayer().getInventory().getItemInMainHand();
-        if (bags.isFilledBag(hand)) {
+        Player player = event.getPlayer();
+        PlayerInventory inv = player.getInventory();
+        EquipmentSlot hand = event.getHand();
+        boolean blocked =
+                BagProtectRules.isUsedHandFilledBag(
+                        hand,
+                        bags.isFilledBag(inv.getItemInMainHand()),
+                        bags.isFilledBag(inv.getItemInOffHand()));
+        if (blocked) {
             event.setCancelled(true);
-            event.getPlayer().sendMessage("§c中身入りバッグは額縁などへ置けません");
+            player.sendMessage("§c中身入りバッグは額縁などへ置けません");
         }
     }
 
@@ -113,9 +167,24 @@ public final class BagProtectListener implements Listener {
         }
     }
 
+    private boolean containsBag(ItemStack[] items) {
+        if (items == null) {
+            return false;
+        }
+        for (ItemStack item : items) {
+            if (bags.isBag(item)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isEmpty(ItemStack stack) {
+        return stack == null || stack.getType().isAir() || stack.getAmount() <= 0;
+    }
+
     private static boolean isPlayerTop(Inventory top) {
-        InventoryType type = top.getType();
-        return type == InventoryType.CRAFTING || type == InventoryType.PLAYER || top instanceof PlayerInventory;
+        return BagProtectRules.isPlayerTopType(top.getType()) || top instanceof PlayerInventory;
     }
 
     private static void deny(org.bukkit.event.Cancellable event, Player player) {

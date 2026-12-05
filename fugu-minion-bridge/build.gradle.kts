@@ -14,6 +14,8 @@ dependencies {
     compileOnly(libs.paper.api)
     compileOnly(files(File(artifactsDir, "AxMinions-1.0.20-all.jar")))
 
+    testImplementation(project(":fugu-contracts"))
+    testImplementation(project(":fugu-core-api"))
     testImplementation(libs.paper.api)
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)

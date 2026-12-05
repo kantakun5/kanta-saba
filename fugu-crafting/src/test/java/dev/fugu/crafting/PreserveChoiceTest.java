@@ -26,4 +26,12 @@ class PreserveChoiceTest {
         assertSame(right, PreserveChoice.kept(PreserveStation.GRINDSTONE, null, right));
         assertNull(PreserveChoice.kept(PreserveStation.GRINDSTONE, null, null));
     }
+
+    @Test
+    void craftingRepairKeepsHigherRarityWithoutRerolling() {
+        assertSame(left, PreserveChoice.bestForRepair(left, right));
+        assertSame(left, PreserveChoice.bestForRepair(right, left));
+        assertSame(right, PreserveChoice.bestForRepair(null, right));
+        assertNull(PreserveChoice.bestForRepair(null, null));
+    }
 }

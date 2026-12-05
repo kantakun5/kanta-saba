@@ -19,13 +19,22 @@ import dev.fugu.contracts.ids.PlayerId;
 import dev.fugu.contracts.money.Money;
 import dev.fugu.contracts.state.CoreLocalState;
 import dev.fugu.contracts.state.OperationStatus;
+import dev.fugu.api.operation.OperationService;
 import dev.fugu.core.currency.CurrencyCore;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class CurrencyCoreAsyncPostingTest {
     private static final CurrencyId COIN = new CurrencyId("fugu_coin");
@@ -270,6 +279,303 @@ class CurrencyCoreAsyncPostingTest {
                             .orElseThrow()
                             .amountMinor());
         }
+    }
+
+    @Test
+    void systemPseudoPlayersUseSystemKindAndNormalizeOnStartup() throws Exception {
+        try (FuguCore core = FuguCore.openInMemory()) {
+            ControlContext ctx = activate(core, 1L);
+            PlayerId treasury = new PlayerId(CurrencyCore.SYSTEM_TREASURY_PLAYER_ID);
+            PlayerId escrow = new PlayerId(CurrencyCore.SYSTEM_MARKET_ESCROW_PLAYER_ID);
+            assertTrue(CurrencyCore.isSystemPseudoPlayer(treasury.value()));
+            assertTrue(CurrencyCore.isSystemPseudoPlayer(escrow.value()));
+            assertFalse(CurrencyCore.isSystemPseudoPlayer(PLAYER.value()));
+
+            assertEquals(
+                    FuguErrorCode.OK,
+                    core.currency()
+                            .postSourceReward(
+                                    new PostingRequest(
+                                            new IdempotencyKey("sys-tr"),
+                                            treasury,
+                                            UNUSED_SINK,
+                                            Money.ofMinor(COIN, 500),
+                                            ctx,
+                                            "treasury"))
+                            .errorCode());
+            assertEquals(
+                    FuguErrorCode.OK,
+                    core.currency()
+                            .postSourceReward(
+                                    new PostingRequest(
+                                            new IdempotencyKey("sys-es"),
+                                            escrow,
+                                            UNUSED_SINK,
+                                            Money.ofMinor(COIN, 300),
+                                            ctx,
+                                            "escrow"))
+                            .errorCode());
+
+            assertEquals("SYSTEM", accountKind(core, treasury.value()));
+            assertEquals("SYSTEM", accountKind(core, escrow.value()));
+
+            // Simulate legacy rows marked PLAYER and verify startup normalization.
+            core.engine().submitAndJoin(() -> {
+                try (Statement st = core.engine().connection().createStatement()) {
+                    st.executeUpdate("UPDATE accounts SET account_kind = 'PLAYER' WHERE player_id IS NOT NULL");
+                }
+                return null;
+            });
+            ((CurrencyCore) core.currency()).ensureFixtureCurrencyAndAccounts();
+            assertEquals("SYSTEM", accountKind(core, treasury.value()));
+            assertEquals("SYSTEM", accountKind(core, escrow.value()));
+        }
+    }
+
+    @Test
+    void getBalanceIsReadOnlyAndMapsStaleAndQueueFull() throws Exception {
+        try (FuguCore core = FuguCore.openInMemory()) {
+            ControlContext ctx = activate(core, 1L);
+            PlayerId unknown = new PlayerId("ghost-player");
+            var res = core.currency().getBalance(new CurrencyService.BalanceRequest(unknown, COIN, ctx));
+            assertEquals(FuguErrorCode.OK, res.errorCode());
+            assertEquals(0L, res.balance().orElseThrow().amountMinor());
+
+            int accountCount = core.engine().submitAndJoin(() -> {
+                try (PreparedStatement ps = core.engine().connection().prepareStatement(
+                        "SELECT COUNT(*) FROM accounts WHERE player_id = ?")) {
+                    ps.setString(1, unknown.value());
+                    try (ResultSet rs = ps.executeQuery()) {
+                        rs.next();
+                        return rs.getInt(1);
+                    }
+                }
+            });
+            assertEquals(0, accountCount);
+
+            ControlContext stale = new ControlContext(DEPLOYMENT, 99L);
+            var staleRes = core.currency().getBalance(new CurrencyService.BalanceRequest(unknown, COIN, stale));
+            assertEquals(FuguErrorCode.STALE_CONTROL_EPOCH, staleRes.errorCode());
+            assertTrue(staleRes.balance().isEmpty());
+        }
+
+        try (FuguCore core = FuguCore.open(
+                "jdbc:sqlite:file:fugu-bal-qf-" + System.nanoTime() + "?mode=memory&cache=shared", 1)) {
+            ControlContext ctx = activate(core, 1L);
+            CountDownLatch entered = new CountDownLatch(1);
+            CountDownLatch release = new CountDownLatch(1);
+            Thread blocker = new Thread(() -> {
+                try {
+                    core.engine().submitAndJoin(() -> {
+                        entered.countDown();
+                        release.await(5, TimeUnit.SECONDS);
+                        return null;
+                    });
+                } catch (Exception ignored) {
+                }
+            });
+            blocker.start();
+            assertTrue(entered.await(5, TimeUnit.SECONDS));
+            var filler = core.engine().submit(() -> null);
+            var queueFull = core.currency().getBalance(new CurrencyService.BalanceRequest(PLAYER, COIN, ctx));
+            release.countDown();
+            blocker.join(5_000);
+            filler.get(5, TimeUnit.SECONDS);
+            assertEquals(FuguErrorCode.QUEUE_FULL, queueFull.errorCode());
+            assertTrue(queueFull.balance().isEmpty());
+        }
+    }
+
+    @Test
+    void applySourceRewardSupportsOtherCurrenciesAndRejectsOverflow() throws Exception {
+        try (FuguCore core = FuguCore.openInMemory()) {
+            ControlContext ctx = activate(core, 1L);
+            CurrencyId gem = new CurrencyId("gem_coin");
+            core.engine().submitAndJoin(() -> {
+                try (PreparedStatement ps = core.engine().connection().prepareStatement(
+                        "INSERT INTO currencies(currency_id, scale, amount_contract_version) VALUES (?, 2, 1)")) {
+                    ps.setString(1, gem.value());
+                    ps.executeUpdate();
+                }
+                return null;
+            });
+            assertEquals(
+                    FuguErrorCode.OK,
+                    core.currency()
+                            .postSourceReward(
+                                    new PostingRequest(
+                                            new IdempotencyKey("gem-1"),
+                                            PLAYER,
+                                            UNUSED_SINK,
+                                            Money.ofMinor(gem, 77),
+                                            ctx,
+                                            "gem_grant"))
+                            .errorCode());
+            assertEquals(
+                    77L,
+                    core.currency()
+                            .getBalance(new CurrencyService.BalanceRequest(PLAYER, gem, ctx))
+                            .balance()
+                            .orElseThrow()
+                            .amountMinor());
+
+            // Verify 64-bit overflow is rejected before SQLite converts INTEGER to REAL.
+            core.currency().postSourceReward(
+                    new PostingRequest(new IdempotencyKey("near-max-seed"), PLAYER, UNUSED_SINK, Money.ofMinor(COIN, 100), ctx, "seed"));
+            core.engine().submitAndJoin(() -> {
+                try (PreparedStatement ps = core.engine().connection().prepareStatement(
+                        "UPDATE balance_projections SET balance_minor = ? WHERE account_id = ? AND currency_id = ?")) {
+                    ps.setLong(1, Long.MAX_VALUE - 5L);
+                    ps.setString(2, "player:" + PLAYER.value() + ":" + COIN.value());
+                    ps.setString(3, COIN.value());
+                    ps.executeUpdate();
+                }
+                return null;
+            });
+            org.junit.jupiter.api.Assertions.assertThrows(
+                    IllegalStateException.class,
+                    () -> core.currency().postSourceReward(
+                            new PostingRequest(
+                                    new IdempotencyKey("overflow-1"),
+                                    PLAYER,
+                                    UNUSED_SINK,
+                                    Money.ofMinor(COIN, 10),
+                                    ctx,
+                                    "overflow")));
+            String storedType = core.engine().submitAndJoin(() -> {
+                try (PreparedStatement ps = core.engine().connection().prepareStatement(
+                        "SELECT typeof(balance_minor) FROM balance_projections WHERE account_id = ? AND currency_id = ?")) {
+                    ps.setString(1, "player:" + PLAYER.value() + ":" + COIN.value());
+                    ps.setString(2, COIN.value());
+                    try (ResultSet rs = ps.executeQuery()) {
+                        rs.next();
+                        return rs.getString(1);
+                    }
+                }
+            });
+            assertEquals("integer", storedType);
+            assertEquals(
+                    Long.MAX_VALUE - 5L,
+                    core.currency()
+                            .getBalance(new CurrencyService.BalanceRequest(PLAYER, COIN, ctx))
+                            .balance()
+                            .orElseThrow()
+                            .amountMinor());
+        }
+    }
+
+    @Test
+    void commitListenersRunAfterCommitForAllBalanceOpsAndOperationCoordinator(@TempDir Path tempDir) throws Exception {
+        Path dbFile = tempDir.resolve("post-commit-notify.db");
+        try (FuguCore core = FuguCore.open(dbFile)) {
+            ControlContext ctx = activate(core, 1L);
+            CurrencyCore currency = (CurrencyCore) core.currency();
+            List<PlayerId> events = new ArrayList<>();
+            AtomicLong observedCommittedBalance = new AtomicLong(-1L);
+            currency.addCommitListener(pid -> {
+                events.add(pid);
+                try (Connection reader = DriverManager.getConnection("jdbc:sqlite:" + dbFile.toAbsolutePath());
+                        PreparedStatement ps = reader.prepareStatement(
+                                "SELECT balance_minor FROM balance_projections WHERE account_id = ? AND currency_id = ?")) {
+                    ps.setString(1, "player:" + pid.value() + ":fugu_coin");
+                    ps.setString(2, "fugu_coin");
+                    try (ResultSet rs = ps.executeQuery()) {
+                        observedCommittedBalance.set(rs.next() ? rs.getLong(1) : -1L);
+                    }
+                } catch (Exception ex) {
+                    throw new IllegalStateException(ex);
+                }
+            });
+
+            PlayerId p1 = new PlayerId("pc-p1");
+            PlayerId p2 = new PlayerId("pc-p2");
+            currency.postSourceReward(new PostingRequest(new IdempotencyKey("pc-1"), p1, UNUSED_SINK, Money.ofMinor(COIN, 500), ctx, "r"));
+            assertEquals(500L, observedCommittedBalance.get());
+
+            currency.postSinkCharge(new PostingRequest(new IdempotencyKey("pc-2"), p1, UNUSED_SINK, Money.ofMinor(COIN, 100), ctx, "s"));
+            assertEquals(400L, observedCommittedBalance.get());
+
+            var hold = currency.holdFunds(new CurrencyService.HoldRequest(new IdempotencyKey("pc-3"), p1, p2, Money.ofMinor(COIN, 150), ctx, "h"));
+            assertEquals(250L, observedCommittedBalance.get());
+            assertEquals(p1, events.getLast());
+
+            currency.captureHold(new CurrencyService.CaptureRequest(new IdempotencyKey("pc-4"), hold.operationId().orElseThrow(), ctx));
+            assertEquals(150L, observedCommittedBalance.get());
+            assertEquals(p2, events.getLast());
+
+            var holdRel = currency.holdFunds(new CurrencyService.HoldRequest(new IdempotencyKey("pc-5"), p1, p2, Money.ofMinor(COIN, 50), ctx, "hr"));
+            assertEquals(200L, observedCommittedBalance.get());
+            currency.releaseHold(new CurrencyService.ReleaseRequest(new IdempotencyKey("pc-6"), holdRel.operationId().orElseThrow(), ctx));
+            assertEquals(250L, observedCommittedBalance.get());
+            assertEquals(p1, events.getLast());
+
+            currency.transfer(new CurrencyService.TransferRequest(new IdempotencyKey("pc-7"), p1, p2, Money.ofMinor(COIN, 25), ctx, "t"));
+            assertEquals(List.of(p1, p1, p1, p2, p1, p1, p1, p2), events);
+            assertEquals(175L, observedCommittedBalance.get());
+
+            core.operations().executeReward(new OperationService.RewardOperationRequest(
+                    new IdempotencyKey("pc-op-zero"), p1, Money.ofMinor(COIN, 0), "item", "{}", ctx));
+            assertEquals(8, events.size());
+
+            core.operations().executeReward(new OperationService.RewardOperationRequest(
+                    new IdempotencyKey("pc-op-pos"), p1, Money.ofMinor(COIN, 75), "item", "{}", ctx));
+            assertEquals(9, events.size());
+            assertEquals(300L, observedCommittedBalance.get());
+        }
+    }
+
+    @Test
+    void entitlementListenersRunAfterCommitAndSkipRollback(@TempDir Path tempDir) throws Exception {
+        Path dbFile = tempDir.resolve("entitlement-after-commit.db");
+        try (FuguCore core = FuguCore.open(dbFile)) {
+            ControlContext ctx = activate(core, 1L);
+            var coordinator = (dev.fugu.core.operation.OperationCoordinator) core.operations();
+            List<PlayerId> notified = new ArrayList<>();
+            AtomicLong committedEntitlements = new AtomicLong(-1L);
+            coordinator.addEntitlementListener(pid -> {
+                notified.add(pid);
+                try (Connection reader = DriverManager.getConnection("jdbc:sqlite:" + dbFile.toAbsolutePath());
+                        PreparedStatement ps = reader.prepareStatement(
+                                "SELECT COUNT(*) FROM entitlements WHERE player_id = ?")) {
+                    ps.setString(1, pid.value());
+                    try (ResultSet rs = ps.executeQuery()) {
+                        committedEntitlements.set(rs.next() ? rs.getLong(1) : -1L);
+                    }
+                } catch (Exception ex) {
+                    throw new IllegalStateException(ex);
+                }
+            });
+
+            PlayerId p = new PlayerId("ent-p1");
+            assertEquals(
+                    FuguErrorCode.OK,
+                    coordinator.executeReward(new OperationService.RewardOperationRequest(
+                            new IdempotencyKey("ent-ok"), p, Money.ofMinor(COIN, 10), "item", "{}", ctx))
+                            .errorCode());
+            assertEquals(List.of(p), notified);
+            assertEquals(1L, committedEntitlements.get());
+
+            // Replay or rejected request must not fire entitlement listener.
+            assertEquals(
+                    FuguErrorCode.OK,
+                    coordinator.executeReward(new OperationService.RewardOperationRequest(
+                            new IdempotencyKey("ent-ok"), p, Money.ofMinor(COIN, 10), "item", "{}", ctx))
+                            .errorCode());
+            assertEquals(1, notified.size());
+        }
+    }
+
+    private static String accountKind(FuguCore core, String playerId) {
+        return core.engine().submitAndJoin(() -> {
+            try (PreparedStatement ps = core.engine().connection().prepareStatement(
+                    "SELECT account_kind FROM accounts WHERE player_id = ?")) {
+                ps.setString(1, playerId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    assertTrue(rs.next());
+                    return rs.getString(1);
+                }
+            }
+        });
     }
 
     private static ControlContext activate(FuguCore core, long epoch) {

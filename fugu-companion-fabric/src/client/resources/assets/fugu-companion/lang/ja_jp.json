@@ -1,8 +1,21 @@
 {
+  "key.category.fugu-companion.combat": "Fugu 戦闘操作",
   "key.fugu-companion.upload": "Fugu 画像アップロード（クリップボード）",
   "key.fugu-companion.pick_file": "Fugu 画像をファイルから送る",
-  "key.fugu-companion.jobskill1": "Fugu 職スキルスロット1",
-  "key.fugu-companion.jobskill2": "Fugu 職スキルスロット2",
+  "key.fugu-companion.jobskill1": "Fugu 職スキルスロット1（生活モード）",
+  "key.fugu-companion.jobskill2": "Fugu 職スキルスロット2（生活モード）",
   "key.fugu-companion.fov_effect": "FOV演出の切替",
-  "key.fugu-companion.reduce_motion": "動きを減らすの切替"
+  "key.fugu-companion.reduce_motion": "動きを減らすの切替",
+  "key.fugu-companion.combat_mode": "戦闘／生活モード切替",
+  "key.fugu-companion.combat_skill1": "戦闘スキル 1",
+  "key.fugu-companion.combat_skill2": "戦闘スキル 2",
+  "key.fugu-companion.combat_skill3": "戦闘スキル 3",
+  "key.fugu-companion.combat_skill4": "戦闘スキル 4",
+  "key.fugu-companion.combat_skill5": "戦闘スキル 5",
+  "key.fugu-companion.combat_dodge": "回避（ドッジ）",
+  "key.fugu-companion.combat_ult": "必殺技（アルティメット）",
+  "key.fugu-companion.combat_macro": "コンボマクロ",
+  "key.fugu-companion.combat_menu": "戦闘画面を開く",
+  "key.fugu-companion.combat_perspective": "戦闘視点切替（一人称↔三人称）",
+  "key.fugu-companion.combat_shoulder": "左右肩入替"
 }

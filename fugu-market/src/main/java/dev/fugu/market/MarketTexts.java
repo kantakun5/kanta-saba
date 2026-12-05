@@ -154,6 +154,10 @@ public final class MarketTexts {
         return "使い方: /kabu admin resume <銘柄>";
     }
 
+    public static String adminFxResumeUsage() {
+        return "使い方: /market fx-resume [USDJPY|EURJPY]";
+    }
+
     public static String adminBandUsage() {
         return "使い方: /kabu admin band <銘柄>";
     }

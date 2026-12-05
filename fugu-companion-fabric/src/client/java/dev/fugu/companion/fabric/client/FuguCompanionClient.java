@@ -2,6 +2,10 @@ package dev.fugu.companion.fabric.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.fugu.companion.client.CompanionHudState;
+import dev.fugu.companion.client.combat.CombatClientSettings;
+import dev.fugu.companion.client.combat.CombatHudState;
+import dev.fugu.companion.client.combat.CombatRuneTreeState;
+import dev.fugu.companion.client.shop.ShopClientState;
 import dev.fugu.companion.client.media.ClipboardImageReader;
 import dev.fugu.companion.client.media.MediaGatewaySetting;
 import dev.fugu.companion.client.media.MediaGatewayState;
@@ -57,18 +61,33 @@ public final class FuguCompanionClient implements ClientModInitializer {
         ClipboardImageReader.ensureAwtClipboardAllowed();
 
         CompanionNetworking.register();
+        CombatNetworking.register();
+        CombatTreeNetworking.register();
+        CombatMotionNetworking.register();
+        ShopNetworking.register();
         MediaPreviewNetworking.register();
         MediaConfigNetworking.register();
         InlineThumbs.register();
         InlineThumbs.reload(Minecraft.getInstance());
         MoneyHudOverlay.register();
         InventoryEnchantOverlay.register();
+        InventoryRuneBuffOverlay.register();
+        InventoryCombatTabOverlay.register();
         SlotOddsHudOverlay.register();
+        CombatHudOverlay.register();
+        CombatStudioOverlay.register();
+        CombatWorldVfxRenderer.register();
         ClientPlayConnectionEvents.JOIN.register(
                 (handler, sender, client) ->
                         client.execute(
                                 () -> {
                                     ensureConfig(client);
+                                    Path joinDir =
+                                            client.gameDirectory == null
+                                                    ? null
+                                                    : client.gameDirectory.toPath();
+                                    CombatClientSettings.get().ensureLoaded(joinDir);
+                                    CombatStudioController.get().configureForGameDir(joinDir);
                                     MediaGatewayState.localGateway(fileGatewayUrl);
                                     String address =
                                             client.getCurrentServer() == null
@@ -92,10 +111,22 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                     MediaGatewayState.clear();
                                     ClientUpdateProbe.onDisconnect();
                                     CompanionHudState.get().reset();
+                                    CombatHudState.get().reset();
+                                    CombatRuneTreeState.get().clear();
+                                    ShopClientState.get().clear();
+                                    TraderBbModelLoader.clearCache();
+                                    CombatCameraController.reset();
+                                    CombatStudioController.get().reset();
+                                    CombatMotionRuntime.get().reset();
+                                    CombatNetworking.clearBuffer();
                                     FovEffect.clear();
                                     InlineThumbs.clear(client);
                                 }));
-        ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register((client, level) -> FovEffect.clear());
+        ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register(
+                (client, level) -> {
+                    FovEffect.clear();
+                    CombatMotionRuntime.get().reset();
+                });
 
         uploadKey =
                 KeyMappingHelper.registerKeyMapping(
@@ -123,7 +154,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                         new KeyMapping(
                                 "key.fugu-companion.jobskill2",
                                 InputConstants.Type.KEYSYM,
-                                GLFW.GLFW_KEY_G,
+                                GLFW.GLFW_KEY_H,
                                 KeyMapping.Category.MISC));
         fovEffectKey =
                 KeyMappingHelper.registerKeyMapping(
@@ -139,11 +170,17 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                 InputConstants.Type.KEYSYM,
                                 InputConstants.UNKNOWN.getValue(),
                                 KeyMapping.Category.MISC));
+        CombatKeyBindings.register();
 
         ClientTickEvents.END_CLIENT_TICK.register(
                 client -> {
-                    FovClientSettings.ensureLoaded(
-                            client.gameDirectory == null ? null : client.gameDirectory.toPath());
+                    Path gameDir = client.gameDirectory == null ? null : client.gameDirectory.toPath();
+                    FovClientSettings.ensureLoaded(gameDir);
+                    CombatClientSettings.get().ensureLoaded(gameDir);
+                    CombatCameraController.tick(client);
+                    CombatStudioController.get().tick(client);
+                    CombatMotionRuntime.get().tick(client);
+                    CombatNetworking.flushBufferedInput();
                     InlineThumbs.ensure(client);
                     InlineThumbs.tick(client);
                     CompanionNetworking.clientTick();
@@ -177,10 +214,14 @@ public final class FuguCompanionClient implements ClientModInitializer {
                         }
                     }
                     while (jobSkill1Key.consumeClick()) {
-                        runCommand(client, "js1");
+                        if (!CombatHudState.get().isCombatMode()) {
+                            runCommand(client, "js1");
+                        }
                     }
                     while (jobSkill2Key.consumeClick()) {
-                        runCommand(client, "js2");
+                        if (!CombatHudState.get().isCombatMode()) {
+                            runCommand(client, "js2");
+                        }
                     }
                     while (fovEffectKey.consumeClick()) {
                         FovClientSettings.toggleFovEffect();
@@ -192,9 +233,10 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                 client,
                                 FovClientSettings.reduceMotion() ? "動きを減らす: オン" : "動きを減らす: オフ");
                     }
+                    handleCombatKeybinds(client);
                 });
         LOG.info(
-                "Fugu Companion keys: upload=U, file=J, jobskill1=R (/js1), jobskill2=G (/js2); FOV effect on; money HUD enabled");
+                "Fugu Companion keys: upload=U, file=J, jobskill1=R (/js1), jobskill2=H (/js2), combat=G/Q/E/R/Z/X/F/V/C/I/K/L; FOV effect on; money HUD enabled");
     }
 
     private void ensureConfig(Minecraft client) {
@@ -527,6 +569,65 @@ public final class FuguCompanionClient implements ClientModInitializer {
             return;
         }
         client.getConnection().sendCommand(commandWithoutSlash);
+    }
+
+    private static void handleCombatKeybinds(Minecraft client) {
+        while (CombatKeyBindings.combatModeKey().consumeClick()) {
+            CombatNetworking.sendAction("MODE:TOGGLE");
+        }
+        while (CombatKeyBindings.combatSkill1Key().consumeClick()) {
+            if (CombatHudState.get().isCombatMode()) {
+                CombatNetworking.triggerSkill(0);
+            }
+        }
+        while (CombatKeyBindings.combatSkill2Key().consumeClick()) {
+            if (CombatHudState.get().isCombatMode()) {
+                CombatNetworking.triggerSkill(1);
+            }
+        }
+        while (CombatKeyBindings.combatSkill3Key().consumeClick()) {
+            if (CombatHudState.get().isCombatMode()) {
+                CombatNetworking.triggerSkill(2);
+            }
+        }
+        while (CombatKeyBindings.combatSkill4Key().consumeClick()) {
+            if (CombatHudState.get().isCombatMode()) {
+                CombatNetworking.triggerSkill(3);
+            }
+        }
+        while (CombatKeyBindings.combatSkill5Key().consumeClick()) {
+            if (CombatHudState.get().isCombatMode()) {
+                CombatNetworking.triggerSkill(4);
+            }
+        }
+        while (CombatKeyBindings.combatDodgeKey().consumeClick()) {
+            if (CombatHudState.get().isCombatMode()) {
+                CombatNetworking.triggerDodge();
+            }
+        }
+        while (CombatKeyBindings.combatUltKey().consumeClick()) {
+            if (CombatHudState.get().isCombatMode()) {
+                CombatNetworking.triggerSkill(5);
+            }
+        }
+        while (CombatKeyBindings.combatMacroKey().consumeClick()) {
+            if (CombatHudState.get().isCombatMode()) {
+                CombatNetworking.sendAction("MACRO");
+            }
+        }
+        while (CombatKeyBindings.combatMenuKey().consumeClick()) {
+            if (client.player != null && client.gui.screen() == null) {
+                client.gui.setScreen(new CombatMenuScreen(null));
+            }
+        }
+        while (CombatKeyBindings.combatPerspectiveKey().consumeClick()) {
+            CombatCameraController.toggleCombatPerspective(client);
+        }
+        while (CombatKeyBindings.combatShoulderKey().consumeClick()) {
+            if (CombatHudState.get().isCombatMode()) {
+                CombatCameraController.toggleShoulderSide(client);
+            }
+        }
     }
 
     private static void tell(Minecraft client, String msg) {

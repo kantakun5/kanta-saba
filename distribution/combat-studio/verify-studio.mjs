@@ -1,0 +1,425 @@
+import { spawn } from "node:child_process";
+import { createRequire } from "node:module";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const repoRoot = path.resolve(__dirname, "..", "..");
+
+const require = createRequire(path.join(repoRoot, "distribution", "live-test", "package.json"));
+const { chromium } = require("playwright");
+
+const GL_ARG_SETS = [
+  ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-webgl", "--disable-gpu-sandbox"],
+  ["--use-gl=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-webgl", "--disable-gpu-sandbox"],
+  ["--enable-webgl", "--ignore-gpu-blocklist"],
+];
+
+const JOB_ORDER = ["hunter", "warrior", "mage", "assassin", "priest", "necromancer"];
+const REPRESENTATIVE_ULTS = [
+  { id: "hunter_ult", job: "hunter", weapon: "CROSSBOW", frame: 14 },
+  { id: "warrior_ult", job: "warrior", weapon: "AXE", frame: 20 },
+  { id: "mage_ult", job: "mage", weapon: "STAFF", frame: 20 },
+  { id: "assassin_ult", job: "assassin", weapon: "DAGGER", frame: 20 },
+  { id: "priest_ult", job: "priest", weapon: "MACE", frame: 20 },
+  { id: "necromancer_ult", job: "necromancer", weapon: "SCYTHE", frame: 20 },
+];
+
+function parseArgs(argv) {
+  let outDir = path.join(repoRoot, "distribution", "spikes", "evidence", "combat-studio");
+  for (let i = 0; i < argv.length; i += 1) {
+    if (argv[i] === "--out" && i + 1 < argv.length) {
+      outDir = path.resolve(argv[++i]);
+    }
+  }
+  return { outDir };
+}
+
+function assert(cond, msg) {
+  if (!cond) throw new Error(`Assertion failed: ${msg}`);
+}
+
+function categoryRank(id, job) {
+  const suffix = id.startsWith(`${job}_`) ? id.slice(job.length + 1) : id;
+  if (suffix.startsWith("basic")) return 0;
+  if (suffix.startsWith("heavy")) return 1;
+  if (suffix === "dodge" || suffix === "just_dodge") return 2;
+  if (suffix === "ult") return 4;
+  if (suffix === "ult_evolved") return 5;
+  return 3;
+}
+
+function startServerProcess() {
+  return new Promise((resolve, reject) => {
+    const serverPath = path.join(__dirname, "server.mjs");
+    const child = spawn(process.execPath, [serverPath, "--host", "127.0.0.1", "--port", "0"], {
+      cwd: repoRoot,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+
+    let stdoutBuf = "";
+    let stderrBuf = "";
+    let settled = false;
+
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        child.kill();
+        reject(new Error(`Server startup timeout. stdout=${stdoutBuf} stderr=${stderrBuf}`));
+      }
+    }, 10000);
+
+    child.stdout.on("data", (chunk) => {
+      stdoutBuf += chunk.toString("utf8");
+      const m = stdoutBuf.match(/COMBAT_STUDIO_READY\s+(http:\/\/127\.0\.0\.1:\d+)/);
+      if (m && !settled) {
+        settled = true;
+        clearTimeout(timer);
+        resolve({ child, baseUrl: m[1] });
+      }
+    });
+
+    child.stderr.on("data", (chunk) => {
+      stderrBuf += chunk.toString("utf8");
+    });
+
+    child.on("exit", (code) => {
+      if (!settled) {
+        settled = true;
+        clearTimeout(timer);
+        reject(new Error(`Server exited early with code ${code}. stderr=${stderrBuf}`));
+      }
+    });
+  });
+}
+
+async function launchWebglBrowser() {
+  let lastErr = "none";
+  for (const args of GL_ARG_SETS) {
+    const browser = await chromium.launch({ headless: true, args });
+    try {
+      const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+      await page.setContent("<!doctype html><canvas id='probe'></canvas>");
+      const ok = await page.evaluate(() => {
+        const c = document.getElementById("probe");
+        return Boolean(c.getContext("webgl2") || c.getContext("webgl"));
+      });
+      await page.close();
+      if (ok) {
+        return browser;
+      }
+      lastErr = `WebGL probe failed for ${args.join(" ")}`;
+    } catch (err) {
+      lastErr = err?.message || String(err);
+    }
+    await browser.close().catch(() => {});
+  }
+  throw new Error(`Unable to launch Chromium with WebGL: ${lastErr}`);
+}
+
+async function checkCanvasNonUniform(page) {
+  return page.evaluate(() => {
+    const glCanvas = document.getElementById("viewportCanvas");
+    if (!glCanvas || glCanvas.width < 100 || glCanvas.height < 100) {
+      return { ok: false, reason: "canvas too small" };
+    }
+    const tmp = document.createElement("canvas");
+    tmp.width = 64;
+    tmp.height = 36;
+    const ctx = tmp.getContext("2d");
+    ctx.drawImage(glCanvas, 0, 0, tmp.width, tmp.height);
+    const data = ctx.getImageData(0, 0, tmp.width, tmp.height).data;
+    const colors = new Set();
+    for (let i = 0; i < data.length; i += 4) {
+      const key = `${data[i] >> 3},${data[i + 1] >> 3},${data[i + 2] >> 3}`;
+      colors.add(key);
+    }
+    return { ok: colors.size >= 8, distinctBuckets: colors.size, width: glCanvas.width, height: glCanvas.height };
+  });
+}
+
+async function main() {
+  const { outDir } = parseArgs(process.argv.slice(2));
+  fs.mkdirSync(outDir, { recursive: true });
+
+  const { child, baseUrl } = await startServerProcess();
+  let browser = null;
+
+  try {
+    console.log(`[verify-studio] Server listening at ${baseUrl}`);
+
+    // 0. Verify loopback-only host guard rejects non-loopback bind
+    await new Promise((resolve, reject) => {
+      const serverPath = path.join(__dirname, "server.mjs");
+      const guardChild = spawn(process.execPath, [serverPath, "--host", "0.0.0.0", "--port", "0"], {
+        cwd: repoRoot,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      let errBuf = "";
+      guardChild.stderr.on("data", (chunk) => { errBuf += chunk.toString("utf8"); });
+      guardChild.on("exit", (code) => {
+        if (code !== 0 && errBuf.includes("Refusing non-loopback host")) resolve();
+        else reject(new Error(`Loopback guard check failed: code=${code} stderr=${errBuf}`));
+      });
+    });
+
+    // 1. Verify API endpoints, 96 clips across 6 jobs (16 each), sort order, and schema integrity
+    const healthRes = await fetch(`${baseUrl}/api/health`);
+    assert(healthRes.ok, "GET /api/health failed");
+    const health = await healthRes.json();
+    assert(
+      health.ok === true && health.count === 96,
+      `Unexpected health count (expected 96): ${JSON.stringify(health)}`
+    );
+
+    const allowedEasings = new Set(["linear", "easeInQuad", "easeOutQuad", "easeInOutCubic", "easeOutCubic", "step"]);
+    const allowedKinds = new Set(["pixel_spark", "pixel_slash", "pixel_ring", "pixel_cross", "pixel_charge", "pixel_burst"]);
+    const requiredBones = ["head", "body", "rightArm", "leftArm", "rightLeg", "leftLeg", "weapon"];
+
+    const listRes = await fetch(`${baseUrl}/api/motions`);
+    assert(listRes.ok, "GET /api/motions failed");
+    const list = await listRes.json();
+    assert(
+      Array.isArray(list) && list.length === 96,
+      `Expected 96 motions in /api/motions, got ${Array.isArray(list) ? list.length : typeof list}`
+    );
+
+    const jobCounts = Object.fromEntries(JOB_ORDER.map((j) => [j, 0]));
+    let prevJobIdx = -1;
+    let prevCatRank = -1;
+    for (const item of list) {
+      assert(typeof item.id === "string" && item.id.length > 0, `Invalid item.id: ${JSON.stringify(item)}`);
+      assert(typeof item.job === "string" && JOB_ORDER.includes(item.job), `Invalid item.job in /api/motions: ${JSON.stringify(item)}`);
+      assert(typeof item.weapon === "string" && item.weapon.length > 0, `Missing item.weapon in /api/motions: ${JSON.stringify(item)}`);
+      jobCounts[item.job] += 1;
+
+      const jobIdx = JOB_ORDER.indexOf(item.job);
+      const catRank = categoryRank(item.id, item.job);
+      assert(jobIdx >= prevJobIdx, `Job sort order violated at ${item.id} (job=${item.job})`);
+      if (jobIdx !== prevJobIdx) {
+        prevJobIdx = jobIdx;
+        prevCatRank = catRank;
+      } else {
+        assert(catRank >= prevCatRank, `Category sort order violated at ${item.id} (${catRank} < ${prevCatRank})`);
+        prevCatRank = catRank;
+      }
+    }
+    for (const job of JOB_ORDER) {
+      assert(jobCounts[job] === 16, `Expected 16 clips for ${job}, got ${jobCounts[job]}`);
+    }
+
+    for (const item of list) {
+      const detailRes = await fetch(`${baseUrl}/api/motions/${encodeURIComponent(item.id)}`);
+      assert(detailRes.ok, `GET /api/motions/${item.id} failed`);
+      const detail = await detailRes.json();
+      assert(detail.schemaVersion === 1 && detail.id === item.id && detail.fps === 60, `Invalid schema for ${item.id}`);
+      assert(detail.job === item.job && detail.weapon === item.weapon, `Metadata mismatch for ${item.id}`);
+      for (const bone of requiredBones) {
+        assert(Array.isArray(detail.bones?.[bone]) && detail.bones[bone].length >= 2, `Missing bone ${bone} in ${item.id}`);
+        for (const kf of detail.bones[bone]) {
+          assert(allowedEasings.has(kf.ease || "linear"), `Disallowed ease ${kf.ease} in ${item.id}.${bone}`);
+        }
+      }
+      for (const pt of detail.particles || []) {
+        assert(allowedKinds.has(pt.kind), `Disallowed particle kind ${pt.kind} in ${item.id}`);
+      }
+      for (const cam of detail.camera || []) {
+        assert(allowedEasings.has(cam.ease || "linear"), `Disallowed camera ease ${cam.ease} in ${item.id}`);
+      }
+    }
+    console.log(`[verify-studio] Verified all ${list.length} clips across 6 jobs (16 each) via /api/motions`);
+
+    const traversalRes = await fetch(`${baseUrl}/api/motions/..%2Fserver`);
+    assert(traversalRes.status === 400 || traversalRes.status === 404, `Traversal check failed: ${traversalRes.status}`);
+
+    // 2. Launch Playwright Chromium (1280x720)
+    browser = await launchWebglBrowser();
+    const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const page = await context.newPage();
+
+    const errors = [];
+    page.on("console", (msg) => {
+      if (msg.type() === "error") errors.push(`console.error: ${msg.text()}`);
+    });
+    page.on("pageerror", (err) => {
+      errors.push(`pageerror: ${err.message}`);
+    });
+
+    await page.goto(baseUrl, { waitUntil: "networkidle" });
+    await page.waitForFunction(() => Boolean(window.__COMBAT_STUDIO__?.getState().motionId));
+
+    // 2b. Verify 1280x720 layout fit (no horizontal/vertical overflow, all sections visible)
+    const layout = await page.evaluate(() => {
+      const doc = document.documentElement;
+      const top = document.querySelector(".top-bar").getBoundingClientRect();
+      const vp = document.getElementById("viewportWrap").getBoundingClientRect();
+      const side = document.getElementById("sidePanel").getBoundingClientRect();
+      const tl = document.getElementById("timelineSection").getBoundingClientRect();
+      return {
+        scrollWidth: doc.scrollWidth,
+        clientWidth: doc.clientWidth,
+        scrollHeight: doc.scrollHeight,
+        clientHeight: doc.clientHeight,
+        topBottom: top.bottom,
+        vpWidth: vp.width,
+        vpHeight: vp.height,
+        sideWidth: side.width,
+        tlTop: tl.top,
+        tlBottom: tl.bottom,
+      };
+    });
+    assert(layout.scrollWidth <= layout.clientWidth, `Horizontal overflow: ${JSON.stringify(layout)}`);
+    assert(layout.scrollHeight <= layout.clientHeight, `Vertical overflow: ${JSON.stringify(layout)}`);
+    assert(layout.vpWidth >= 700 && layout.vpHeight >= 350, `Viewport too small: ${JSON.stringify(layout)}`);
+    assert(layout.tlBottom <= 720, `Timeline clipped bottom: ${JSON.stringify(layout)}`);
+
+    // 3. Test switching #jobFilterSelect across all 6 jobs + back to all
+    const initialOptionCount = await page.evaluate(() => document.getElementById("clipSelect").options.length);
+    assert(initialOptionCount === 96, `Expected 96 options initially in #clipSelect, got ${initialOptionCount}`);
+
+    for (const job of ["warrior", "mage", "assassin", "priest", "necromancer", "hunter"]) {
+      await page.selectOption("#jobFilterSelect", job);
+      await page.waitForFunction(
+        (targetJob) => window.__COMBAT_STUDIO__.getState().motionId?.startsWith(`${targetJob}_`),
+        job
+      );
+      const filterInfo = await page.evaluate(() => {
+        const sel = document.getElementById("clipSelect");
+        return {
+          jobFilter: window.__COMBAT_STUDIO__.getState().jobFilter,
+          motionId: window.__COMBAT_STUDIO__.getState().motionId,
+          options: Array.from(sel.options).map((o) => o.value),
+        };
+      });
+      assert(filterInfo.jobFilter === job, `Expected jobFilter=${job}, got ${filterInfo.jobFilter}`);
+      assert(filterInfo.options.length === 16, `Expected 16 filtered clips for ${job}, got ${filterInfo.options.length}`);
+      assert(filterInfo.options.every((id) => id.startsWith(`${job}_`)), `Non-${job} option in filtered list: ${filterInfo.options}`);
+      assert(filterInfo.motionId === `${job}_basic_1`, `Expected first clip ${job}_basic_1, got ${filterInfo.motionId}`);
+    }
+
+    await page.selectOption("#jobFilterSelect", "all");
+    await page.waitForFunction(() => document.getElementById("clipSelect").options.length === 96);
+    console.log("[verify-studio] Job filter (#jobFilterSelect) verified for all 6 jobs + all (96)");
+
+    // 3b. Render representative Ult clip from each of the 6 jobs & verify weapon badge + WebGL pixels
+    for (const rep of REPRESENTATIVE_ULTS) {
+      await page.selectOption("#clipSelect", rep.id);
+      await page.waitForFunction((targetId) => window.__COMBAT_STUDIO__.getState().motionId === targetId, rep.id);
+      await page.evaluate((f) => window.__COMBAT_STUDIO__.setFrame(f), rep.frame);
+      await page.waitForTimeout(80);
+      const badge = await page.textContent("#weaponBadge");
+      assert(badge?.trim() === rep.weapon, `Expected weaponBadge=${rep.weapon} for ${rep.id}, got ${badge}`);
+      const canvasCheck = await checkCanvasNonUniform(page);
+      assert(canvasCheck.ok, `Canvas uniform or empty on ${rep.id}: ${JSON.stringify(canvasCheck)}`);
+    }
+    console.log(`[verify-studio] Rendered representative clips for all 6 jobs: ${REPRESENTATIVE_ULTS.map((r) => `${r.id}(${r.weapon})`).join(", ")}`);
+
+    // 4. Frame stepping (ArrowLeft / ArrowRight) on hunter_basic_1
+    await page.selectOption("#clipSelect", "hunter_basic_1");
+    await page.waitForFunction(() => window.__COMBAT_STUDIO__.getState().motionId === "hunter_basic_1");
+    await page.evaluate(() => window.__COMBAT_STUDIO__.setFrame(10));
+    await page.keyboard.press("ArrowRight");
+    assert((await page.evaluate(() => window.__COMBAT_STUDIO__.getState().currentFrame)) === 11, "ArrowRight did not advance to 11F");
+    await page.keyboard.press("ArrowLeft");
+    assert((await page.evaluate(() => window.__COMBAT_STUDIO__.getState().currentFrame)) === 10, "ArrowLeft did not step back to 10F");
+
+    // 5. Speed 0.25x toggle
+    await page.click('.speed-btn[data-speed="0.25"]');
+    assert((await page.evaluate(() => window.__COMBAT_STUDIO__.getState().speed)) === 0.25, "Speed 0.25x toggle failed");
+
+    // 6. Camera presets (右肩三人称, 左肩三人称, 一人称) + Onion Skin toggle
+    await page.click('.preset-btn[data-preset="left_shoulder"]');
+    assert((await page.evaluate(() => window.__COMBAT_STUDIO__.getState().preset)) === "left_shoulder", "left_shoulder preset failed");
+    await page.click('.preset-btn[data-preset="first_person"]');
+    assert((await page.evaluate(() => window.__COMBAT_STUDIO__.getState().preset)) === "first_person", "first_person preset failed");
+    await page.click('.preset-btn[data-preset="right_shoulder"]');
+    assert((await page.evaluate(() => window.__COMBAT_STUDIO__.getState().preset)) === "right_shoulder", "right_shoulder preset failed");
+
+    await page.click("#toggleOnion");
+    assert((await page.evaluate(() => window.__COMBAT_STUDIO__.getState().showOnion)) === true, "Onion skin toggle ON failed");
+
+    // Screenshot 2: hunter_basic_1 at slash peak frame (12F) with right_shoulder + Onion Skin ON + hitbox ON
+    await page.evaluate(() => window.__COMBAT_STUDIO__.setFrame(12));
+    await page.waitForTimeout(100);
+    const shot2 = path.join(outDir, "02-studio-right-shoulder-onion.png");
+    await page.screenshot({ path: shot2 });
+
+    // Turn off onion skin before next checks
+    await page.click("#toggleOnion");
+    assert((await page.evaluate(() => window.__COMBAT_STUDIO__.getState().showOnion)) === false, "Onion skin toggle OFF failed");
+
+    // 7. A-B loop constrains playback
+    await page.click('.speed-btn[data-speed="1"]');
+    await page.evaluate(() => window.__COMBAT_STUDIO__.setFrame(4));
+    await page.click("#btnSetA");
+    await page.evaluate(() => window.__COMBAT_STUDIO__.setFrame(14));
+    await page.click("#btnSetB");
+    await page.evaluate(() => window.__COMBAT_STUDIO__.setFrame(5));
+    await page.click("#btnToggleAbLoop");
+    assert((await page.evaluate(() => window.__COMBAT_STUDIO__.getState().loopEnabled)) === true, "A-B loop toggle failed");
+    await page.click("#btnPlayPause");
+    await page.waitForTimeout(350);
+    await page.click("#btnPlayPause");
+    const abState = await page.evaluate(() => window.__COMBAT_STUDIO__.getState());
+    assert(abState.currentFrame >= 4 && abState.currentFrame <= 14, `A-B loop escaped bounds: ${abState.currentFrame}`);
+    await page.click("#btnToggleAbLoop");
+
+    // 8. Track Mute / Solo updates state
+    await page.click('.ms-btn.mute[data-track="particles"]');
+    assert((await page.evaluate(() => window.__COMBAT_STUDIO__.getState().visibility.particles)) === false, "Mute particles failed");
+    await page.click('.ms-btn.mute[data-track="particles"]');
+    await page.click('.ms-btn.solo[data-track="trails"]');
+    const soloVis = await page.evaluate(() => window.__COMBAT_STUDIO__.getState().visibility);
+    assert(soloVis.trails === true && soloVis.particles === false, `Solo trails failed: ${JSON.stringify(soloVis)}`);
+    await page.click('.ms-btn.solo[data-track="trails"]');
+
+    // 9. Switch to hunter_ult, jump to cut-in peak frame 14 -> Screenshot 1
+    await page.selectOption("#clipSelect", "hunter_ult");
+    await page.waitForFunction(() => window.__COMBAT_STUDIO__.getState().motionId === "hunter_ult");
+    await page.evaluate(() => window.__COMBAT_STUDIO__.setFrame(14));
+    await page.waitForTimeout(100);
+    const cutinVisible = await page.evaluate(() => !document.getElementById("cutinOverlay").classList.contains("hidden"));
+    assert(cutinVisible, "Cut-in overlay should be visible at hunter_ult frame 14");
+    const shot1 = path.join(outDir, "01-studio-ult-cutin.png");
+    await page.screenshot({ path: shot1 });
+
+    // 10. Select electric_arc_01 on particles track, switch to レビュー指摘 tab, add feedback -> Screenshot 3
+    await page.click('.track-bar[data-track="particles"][data-id="electric_arc_01"]');
+    await page.click("#tabFeedbackBtn");
+    const targetText = await page.textContent("#feedbackTargetBadge");
+    assert(targetText.includes("[6F〜38F][particles: electric_arc_01]"), `Unexpected target badge: ${targetText}`);
+
+    await page.fill("#feedbackNoteInput", "電撃粒子の発光と広がりをあと15%強める");
+    await page.click("#btnAddFeedback");
+
+    const previewVal = await page.inputValue("#feedbackPreview");
+    assert(
+      previewVal.includes("[6F〜38F][particles: electric_arc_01] 電撃粒子の発光と広がりをあと15%強める"),
+      `Unexpected feedback preview: ${previewVal}`
+    );
+
+    const shot3 = path.join(outDir, "03-studio-feedback-panel.png");
+    await page.screenshot({ path: shot3 });
+
+    assert(errors.length === 0, `Browser errors detected:\n${errors.join("\n")}`);
+
+    for (const p of [shot1, shot2, shot3]) {
+      const st = fs.statSync(p);
+      assert(st.isFile() && st.size > 1000, `Screenshot missing or empty: ${p}`);
+      console.log(`[verify-studio] Screenshot OK: ${p} (${st.size} bytes)`);
+    }
+    console.log("[verify-studio] ALL CHECKS PASSED");
+  } finally {
+    if (browser) await browser.close().catch(() => {});
+    if (child && !child.killed) {
+      child.kill();
+    }
+  }
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

@@ -1,0 +1,186 @@
+{
+    "scenario":  "combat-p4",
+    "target":  "C:\\Users\\12100f\\Desktop\\26.2",
+    "botUser":  "fugubot1",
+    "timeoutSec":  240,
+    "pass":  true,
+    "timedOut":  false,
+    "botPrepared":  true,
+    "botJoinedAt":  "2026-12-04T00:38:42.0986125Z",
+    "clientExitCode":  0,
+    "reportFound":  true,
+    "reportPass":  true,
+    "reportError":  null,
+    "report":  {
+                   "scenario":  "combat-p4",
+                   "pass":  true,
+                   "status":  "PASS",
+                   "user":  "fugubot1",
+                   "target":  "127.0.0.1:1123",
+                   "error":  null,
+                   "startedAtMs":  1796344717453,
+                   "finishedAtMs":  1796344727401,
+                   "elapsedMs":  9948,
+                   "metrics":  {
+                                   "receivedActorPacketCount":  6,
+                                   "totalSkeletalApplies":  236,
+                                   "totalFirstPersonApplies":  30,
+                                   "totalTrailQuadsSubmitted":  5472,
+                                   "totalParticlesSubmitted":  5082,
+                                   "totalHitstopTriggers":  5,
+                                   "remoteSyncVerified":  true
+                               },
+                   "steps":  [
+                                 {
+                                     "name":  "join_and_setup_hunter_arena",
+                                     "status":  "PASS",
+                                     "detail":  "job=hunter mode=COMBAT studioMode=false dummy=b1632f58-441a-4623-a213-9fb34719c060",
+                                     "durationMs":  4982
+                                 },
+                                 {
+                                     "name":  "live_combo_skeletal_and_vfx",
+                                     "status":  "PASS",
+                                     "detail":  "pkts=2 skel=28 trails=288 parts=272 hitstops=2 heavyFrame=9.1",
+                                     "durationMs":  867
+                                 },
+                                 {
+                                     "name":  "live_ult_cutin_and_vfx",
+                                     "status":  "PASS",
+                                     "detail":  "title=百獣の斉射 studioMode=false frame=10.4 trails=1680 parts=1802",
+                                     "durationMs":  681
+                                 },
+                                 {
+                                     "name":  "first_person_motion",
+                                     "status":  "PASS",
+                                     "detail":  "totalFirstPersonApplies=30 lastWeaponRot=-6.12 frame=8.2",
+                                     "durationMs":  744
+                                 },
+                                 {
+                                     "name":  "multiplayer_remote_actor_sync",
+                                     "status":  "PASS",
+                                     "detail":  "remoteUuid=11111111-2222-3333-4444-555555555555 isolated=true",
+                                     "durationMs":  651
+                                 },
+                                 {
+                                     "name":  "studio_new_clips_evolved_and_dodge",
+                                     "status":  "PASS",
+                                     "detail":  "clips=hunter_ult_evolved@16,hunter_just_dodge@12",
+                                     "durationMs":  1148
+                                 },
+                                 {
+                                     "name":  "hud_layout_editor_and_custom_hud",
+                                     "status":  "PASS",
+                                     "detail":  "skillBar=scale:0.7,opacity:0.65,x:0.0,y:0.8",
+                                     "durationMs":  875
+                                 }
+                             ],
+                   "screenshots":  [
+                                       {
+                                           "name":  "01-live-combo-slash-3p.png",
+                                           "path":  "C:\\Users\\12100f\\Desktop\\じさく\\distribution\\spikes\\evidence\\real-client\\20261204-093811-combat-p4\\01-live-combo-slash-3p.png",
+                                           "bytes":  719099
+                                       },
+                                       {
+                                           "name":  "02-live-heavy-impact.png",
+                                           "path":  "C:\\Users\\12100f\\Desktop\\じさく\\distribution\\spikes\\evidence\\real-client\\20261204-093811-combat-p4\\02-live-heavy-impact.png",
+                                           "bytes":  736438
+                                       },
+                                       {
+                                           "name":  "03-live-ult-cutin-3p.png",
+                                           "path":  "C:\\Users\\12100f\\Desktop\\じさく\\distribution\\spikes\\evidence\\real-client\\20261204-093811-combat-p4\\03-live-ult-cutin-3p.png",
+                                           "bytes":  595500
+                                       },
+                                       {
+                                           "name":  "04-first-person-motion.png",
+                                           "path":  "C:\\Users\\12100f\\Desktop\\じさく\\distribution\\spikes\\evidence\\real-client\\20261204-093811-combat-p4\\04-first-person-motion.png",
+                                           "bytes":  522168
+                                       },
+                                       {
+                                           "name":  "05-studio-ult-evolved.png",
+                                           "path":  "C:\\Users\\12100f\\Desktop\\じさく\\distribution\\spikes\\evidence\\real-client\\20261204-093811-combat-p4\\05-studio-ult-evolved.png",
+                                           "bytes":  484466
+                                       },
+                                       {
+                                           "name":  "06-studio-just-dodge.png",
+                                           "path":  "C:\\Users\\12100f\\Desktop\\じさく\\distribution\\spikes\\evidence\\real-client\\20261204-093811-combat-p4\\06-studio-just-dodge.png",
+                                           "bytes":  522520
+                                       },
+                                       {
+                                           "name":  "07-hud-layout-editor.png",
+                                           "path":  "C:\\Users\\12100f\\Desktop\\じさく\\distribution\\spikes\\evidence\\real-client\\20261204-093811-combat-p4\\07-hud-layout-editor.png",
+                                           "bytes":  448155
+                                       },
+                                       {
+                                           "name":  "08-custom-hud-left-70pct.png",
+                                           "path":  "C:\\Users\\12100f\\Desktop\\じさく\\distribution\\spikes\\evidence\\real-client\\20261204-093811-combat-p4\\08-custom-hud-left-70pct.png",
+                                           "bytes":  489340
+                                       }
+                                   ]
+               },
+    "screenshotCount":  8,
+    "screenshots":  [
+                        {
+                            "name":  "01-live-combo-slash-3p.png",
+                            "bytes":  719099,
+                            "relativePath":  "01-live-combo-slash-3p.png"
+                        },
+                        {
+                            "name":  "02-live-heavy-impact.png",
+                            "bytes":  736438,
+                            "relativePath":  "02-live-heavy-impact.png"
+                        },
+                        {
+                            "name":  "03-live-ult-cutin-3p.png",
+                            "bytes":  595500,
+                            "relativePath":  "03-live-ult-cutin-3p.png"
+                        },
+                        {
+                            "name":  "04-first-person-motion.png",
+                            "bytes":  522168,
+                            "relativePath":  "04-first-person-motion.png"
+                        },
+                        {
+                            "name":  "05-studio-ult-evolved.png",
+                            "bytes":  484466,
+                            "relativePath":  "05-studio-ult-evolved.png"
+                        },
+                        {
+                            "name":  "06-studio-just-dodge.png",
+                            "bytes":  522520,
+                            "relativePath":  "06-studio-just-dodge.png"
+                        },
+                        {
+                            "name":  "07-hud-layout-editor.png",
+                            "bytes":  448155,
+                            "relativePath":  "07-hud-layout-editor.png"
+                        },
+                        {
+                            "name":  "08-custom-hud-left-70pct.png",
+                            "bytes":  489340,
+                            "relativePath":  "08-custom-hud-left-70pct.png"
+                        }
+                    ],
+    "logOffset":  33998,
+    "serverErrorCount":  0,
+    "serverFuguErrorCount":  0,
+    "excludedKnownVerifyErrorCount":  0,
+    "serverErrorLines":  [
+
+                         ],
+    "restoredFromPrevious":  false,
+    "previousRestoreOk":  false,
+    "exposureNote":  "no tunnel config pointed at port 1123",
+    "restore":  {
+                    "opsSha256After":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "restoreOk":  true,
+                    "opsSha256Before":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "opsJsonMatch":  true,
+                    "propertiesSha256Before":  "dd741ae11a64a938fcb81a05ee387d19d0fff292190d8c60a6356b6aabf6f421",
+                    "error":  null,
+                    "propertiesSha256After":  "dd741ae11a64a938fcb81a05ee387d19d0fff292190d8c60a6356b6aabf6f421",
+                    "propertiesByteMatch":  true,
+                    "attempted":  true
+                },
+    "fatalError":  null,
+    "finishedAt":  "2026-12-04T00:38:53.3865767Z"
+}

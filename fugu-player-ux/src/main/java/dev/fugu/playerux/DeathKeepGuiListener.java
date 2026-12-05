@@ -39,68 +39,93 @@ public final class DeathKeepGuiListener implements Listener {
             return;
         }
         DeathEscrow escrow = holder.escrow();
-        if (!escrow.isOpen()) {
-            player.closeInventory();
-            return;
-        }
+        boolean paying = service.isPaying(player.getUniqueId()) || escrow.isPaying();
         ItemStack clicked = event.getCurrentItem();
-        if (clicked == null || clicked.getType().isAir()) {
-            return;
-        }
-        String action = gui.readAction(clicked);
-        if ("noop".equals(action) || "info".equals(action)) {
-            return;
-        }
-        if (action != null) {
-            if ("pay".equals(action)) {
+        String action = (clicked == null || clicked.getType().isAir()) ? null : gui.readAction(clicked);
+        int raw = event.getRawSlot();
+        ClickDecision decision = decideTopClick(escrow.isOpen(), paying, clicked != null && !clicked.getType().isAir(), action, raw);
+        switch (decision) {
+            case CLOSE_VIEW -> player.closeInventory();
+            case REJECT_PAYING -> player.sendMessage(Component.text("決済処理中です…", NamedTextColor.RED));
+            case PAY -> {
                 if (escrow.selectedItems().isEmpty()) {
                     player.sendMessage(Component.text("取り戻したいアイテムを先に選んでください", NamedTextColor.RED));
                     return;
                 }
                 service.beginPay(player, escrow);
-                return;
             }
-            if ("select_all".equals(action)) {
+            case SELECT_ALL -> {
                 escrow.selectAll();
                 gui.refresh(player, escrow, top);
-                return;
             }
-            if ("clear".equals(action)) {
+            case CLEAR -> {
                 escrow.clearSelection();
                 gui.refresh(player, escrow, top);
-                return;
             }
-            if ("later".equals(action)) {
+            case LATER -> {
                 player.closeInventory();
                 player.sendMessage(Component.text(
                         "保管したまま閉じました — /deathkeep で再開できます", NamedTextColor.AQUA));
-                return;
             }
-            if ("close".equals(action)) {
-                if (service.isPaying(player.getUniqueId())) {
-                    player.sendMessage(Component.text("決済中です", NamedTextColor.RED));
-                    return;
-                }
+            case CLOSE_DROP -> {
                 store.dropAllAndClose(escrow);
                 player.closeInventory();
                 player.sendMessage(Component.text("全アイテムを死亡地点へドロップしました", NamedTextColor.YELLOW));
-                return;
             }
-            return;
+            case TOGGLE_SLOT -> {
+                Integer slot = gui.readSlot(clicked);
+                if (slot == null) {
+                    slot = raw;
+                }
+                if (!escrow.toggleSelected(slot)) {
+                    return;
+                }
+                gui.refresh(player, escrow, top);
+            }
+            case IGNORE -> {}
         }
-        // Escrow items carry slot index only (no action key).
-        int raw = event.getRawSlot();
-        if (raw < 0 || raw >= DeathKeepGui.MAX_ITEMS) {
-            return;
+    }
+
+    enum ClickDecision {
+        CLOSE_VIEW,
+        REJECT_PAYING,
+        IGNORE,
+        PAY,
+        SELECT_ALL,
+        CLEAR,
+        LATER,
+        CLOSE_DROP,
+        TOGGLE_SLOT
+    }
+
+    static ClickDecision decideTopClick(
+            boolean escrowOpen, boolean paying, boolean hasItem, String action, int rawSlot) {
+        if (!escrowOpen) {
+            return ClickDecision.CLOSE_VIEW;
         }
-        Integer slot = gui.readSlot(clicked);
-        if (slot == null) {
-            slot = raw;
+        if (paying) {
+            return ClickDecision.REJECT_PAYING;
         }
-        if (!escrow.toggleSelected(slot)) {
-            return;
+        if (!hasItem) {
+            return ClickDecision.IGNORE;
         }
-        gui.refresh(player, escrow, top);
+        if ("noop".equals(action) || "info".equals(action)) {
+            return ClickDecision.IGNORE;
+        }
+        if (action != null) {
+            return switch (action) {
+                case "pay" -> ClickDecision.PAY;
+                case "select_all" -> ClickDecision.SELECT_ALL;
+                case "clear" -> ClickDecision.CLEAR;
+                case "later" -> ClickDecision.LATER;
+                case "close" -> ClickDecision.CLOSE_DROP;
+                default -> ClickDecision.IGNORE;
+            };
+        }
+        if (rawSlot < 0 || rawSlot >= DeathKeepGui.MAX_ITEMS) {
+            return ClickDecision.IGNORE;
+        }
+        return ClickDecision.TOGGLE_SLOT;
     }
 
     @EventHandler

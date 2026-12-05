@@ -40,7 +40,9 @@ public final class FuguGachaPlugin extends JavaPlugin {
                         CasinoWagerGate.settings(this),
                         Instant::now);
         coinflipService = new CoinflipService(this, wagerGate);
+        coinflipService.start();
         blackjackService = new BlackjackService(this, wagerGate);
+        blackjackService.start();
         SlotReelGui slotReelGui = new SlotReelGui(this);
         slotService = new SlotService(this, slotReelGui, pullService, wagerGate);
         slotService.start();
@@ -59,7 +61,12 @@ public final class FuguGachaPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new SlotReelGuiListener(slotService), this);
         getServer().getPluginManager().registerEvents(new SlotMachineListener(slotMachineManager), this);
         getServer().getPluginManager().registerEvents(new SlotFxListener(this), this);
-        getServer().getPluginManager().registerEvents(new GachaSessionListener(pullService, slotService), this);
+        getServer()
+                .getPluginManager()
+                .registerEvents(
+                        new GachaSessionListener(
+                                pullService, slotService, blackjackService, coinflipService),
+                        this);
         getServer()
                 .getPluginManager()
                 .registerEvents(new GachaResourcePackListener(resourcePackService), this);
@@ -108,6 +115,12 @@ public final class FuguGachaPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (blackjackService != null) {
+            blackjackService.shutdown();
+        }
+        if (coinflipService != null) {
+            coinflipService.shutdown();
+        }
         if (slotService != null) {
             slotService.shutdown();
         }
@@ -129,6 +142,7 @@ public final class FuguGachaPlugin extends JavaPlugin {
             resourcePackService.stop();
         }
         if (pullService != null) {
+            pullService.shutdown();
             getServer().getServicesManager().unregister(GachaTicketShopService.class, pullService);
             pullService.pity().save();
             pullService.pending().save();

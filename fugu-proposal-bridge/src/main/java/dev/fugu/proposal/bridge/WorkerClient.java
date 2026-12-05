@@ -149,8 +149,28 @@ public final class WorkerClient {
 
     static String extractObject(String json, int start) {
         int depth = 0;
+        boolean inString = false;
+        boolean escape = false;
         for (int i = start; i < json.length(); i++) {
             char c = json.charAt(i);
+            if (inString) {
+                if (escape) {
+                    escape = false;
+                    continue;
+                }
+                if (c == '\\') {
+                    escape = true;
+                    continue;
+                }
+                if (c == '"') {
+                    inString = false;
+                }
+                continue;
+            }
+            if (c == '"') {
+                inString = true;
+                continue;
+            }
             if (c == '{') {
                 depth++;
             } else if (c == '}') {

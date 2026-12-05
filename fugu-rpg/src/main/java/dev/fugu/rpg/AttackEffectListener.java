@@ -1,6 +1,8 @@
 package dev.fugu.rpg;
 
 import java.util.Locale;
+import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -21,13 +23,22 @@ import org.bukkit.projectiles.ProjectileSource;
 /** Applies ATK01/02 + ATK08 crit + ATK09–11 contextual damage multipliers to PvE hits. */
 public final class AttackEffectListener implements Listener {
     private final AttackTreeService attackTree;
+    private final BooleanSupplier delegatedSupplier;
 
     public AttackEffectListener(AttackTreeService attackTree) {
+        this(attackTree, () -> false);
+    }
+
+    public AttackEffectListener(AttackTreeService attackTree, BooleanSupplier delegatedSupplier) {
         this.attackTree = attackTree;
+        this.delegatedSupplier = delegatedSupplier == null ? () -> false : delegatedSupplier;
     }
 
     @EventHandler(priority = EventPriority.NORMAL, ignoreCancelled = true)
     public void onDamage(EntityDamageByEntityEvent event) {
+        if (delegatedSupplier.getAsBoolean()) {
+            return;
+        }
         if (!(event.getEntity() instanceof LivingEntity victim) || victim instanceof Player) {
             return;
         }
@@ -41,7 +52,7 @@ public final class AttackEffectListener implements Listener {
         boolean critical = event.isCritical();
         var unlocked = attackTree.unlocked(attacker.getUniqueId());
         double mult =
-                attackTree.outgoingDamageMultiplier(
+                effectiveMultiplier(
                         attacker.getUniqueId(), undead, boss, night, critical);
         if (mult <= 1.0d) {
             return;
@@ -81,6 +92,14 @@ public final class AttackEffectListener implements Listener {
                                         tags))
                         .color(NamedTextColor.GOLD)
                         .decorate(TextDecoration.BOLD));
+    }
+
+    double effectiveMultiplier(
+            UUID attackerId, boolean undead, boolean boss, boolean night, boolean critical) {
+        if (delegatedSupplier.getAsBoolean()) {
+            return 1.0d;
+        }
+        return attackTree.outgoingDamageMultiplier(attackerId, undead, boss, night, critical);
     }
 
     static boolean isUndead(LivingEntity victim) {

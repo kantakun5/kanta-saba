@@ -1,0 +1,32 @@
+{
+  "scenario": "combat-p3",
+  "pass": true,
+  "status": "PASS",
+  "user": "fugubot1",
+  "target": "127.0.0.1:1123",
+  "error": null,
+  "startedAtMs": 1796319952436,
+  "finishedAtMs": 1796319960680,
+  "elapsedMs": 8244,
+  "metrics": {
+    "rightDot": 0.6800,
+    "leftDot": -0.6797,
+    "wallClipFraction": 0.1538,
+    "studioCaptureCount": 4
+  },
+  "steps": [
+    { "name": "join_and_combat_mode", "status": "PASS", "detail": "job=hunter mode=COMBAT", "durationMs": 4355 },
+    { "name": "shoulder_right_and_left", "status": "PASS", "detail": "rightDot=0.680 leftDot=-0.680", "durationMs": 1390 },
+    { "name": "wall_clip_prevention", "status": "PASS", "detail": "wallClipFraction=0.154 solidRender=false", "durationMs": 756 },
+    { "name": "studio_enter_and_cutin", "status": "PASS", "detail": "title=百獣の斉射", "durationMs": 436 },
+    { "name": "studio_json_hot_reload", "status": "PASS", "detail": "reloadCount=2", "durationMs": 512 },
+    { "name": "studio_auto_capture_and_exit", "status": "PASS", "detail": "captured=4 dir=C:\\Users\\12100f\\Desktop\\じさく\\fugu-companion-fabric\\run-bot\\screenshots\\fugu-studio\\20261204-024559-hunter_ult", "durationMs": 795 }
+  ],
+  "screenshots": [
+    { "name": "01-shoulder-right.png", "path": "C:\\Users\\12100f\\Desktop\\じさく\\distribution\\spikes\\evidence\\real-client\\20261204-024527-combat-p3\\01-shoulder-right.png", "bytes": 549838 },
+    { "name": "02-shoulder-left.png", "path": "C:\\Users\\12100f\\Desktop\\じさく\\distribution\\spikes\\evidence\\real-client\\20261204-024527-combat-p3\\02-shoulder-left.png", "bytes": 528306 },
+    { "name": "03-wall-clip-safe.png", "path": "C:\\Users\\12100f\\Desktop\\じさく\\distribution\\spikes\\evidence\\real-client\\20261204-024527-combat-p3\\03-wall-clip-safe.png", "bytes": 301188 },
+    { "name": "04-studio-ult-cutin.png", "path": "C:\\Users\\12100f\\Desktop\\じさく\\distribution\\spikes\\evidence\\real-client\\20261204-024527-combat-p3\\04-studio-ult-cutin.png", "bytes": 425459 },
+    { "name": "05-studio-hot-reload.png", "path": "C:\\Users\\12100f\\Desktop\\じさく\\distribution\\spikes\\evidence\\real-client\\20261204-024527-combat-p3\\05-studio-hot-reload.png", "bytes": 424473 }
+  ]
+}

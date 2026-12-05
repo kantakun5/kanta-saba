@@ -1,13 +1,17 @@
 package dev.fugu.holdings;
 
 import dev.fugu.api.economy.ItemHoldingsService;
+import java.io.IOException;
+import java.nio.file.Path;
 import java.time.ZoneId;
 import java.util.ArrayDeque;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.logging.Level;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.World;
@@ -20,14 +24,28 @@ public final class FuguHoldingsPlugin extends JavaPlugin {
     private static final long JOIN_DELAY_TICKS = 20L * 60L;
     private static final long PLAYER_SWEEP_TICKS = 20L * 60L * 10L;
     private static final long CHUNK_SWEEP_TICKS = 20L * 60L * 30L;
+    private static final String KNOWN_SOURCES_FILE = "known-sources.txt";
 
     private final ArrayDeque<ChunkJob> chunkQueue = new ArrayDeque<>();
-    private final Set<String> reportedChunks = new HashSet<>();
+    private final Set<String> reportedChunks = new LinkedHashSet<>();
+    private KnownSourcesStore.SequencedWriter knownSourcesWriter;
+    private long knownSourcesSeq;
+    private boolean knownSourcesDirty;
+    private boolean knownSourcesLoadFailed;
+    private boolean hasSyncedChunks;
     private long lastSweepMillis;
     private boolean drainQueued;
 
     @Override
     public void onEnable() {
+        Path knownPath = getDataFolder().toPath().resolve(KNOWN_SOURCES_FILE);
+        this.knownSourcesWriter = new KnownSourcesStore.SequencedWriter(knownPath);
+        try {
+            reportedChunks.addAll(KnownSourcesStore.load(knownPath));
+        } catch (IOException ex) {
+            knownSourcesLoadFailed = true;
+            getLogger().log(Level.WARNING, "Failed to load " + KNOWN_SOURCES_FILE, ex);
+        }
         getServer().getPluginManager().registerEvents(new HoldingsListener(this), this);
         if (getCommand("fuguholdings") != null) {
             HoldingsCommand command = new HoldingsCommand(this);
@@ -37,6 +55,12 @@ public final class FuguHoldingsPlugin extends JavaPlugin {
         getServer().getScheduler().runTaskTimer(this, this::countOnlinePlayers, PLAYER_SWEEP_TICKS, PLAYER_SWEEP_TICKS);
         getServer().getScheduler().runTaskTimer(this, this::enqueueSweep, CHUNK_SWEEP_TICKS, CHUNK_SWEEP_TICKS);
         getLogger().info("FuguHoldings enabled");
+    }
+
+    @Override
+    public void onDisable() {
+        getServer().getScheduler().cancelTasks(this);
+        saveKnownSourcesSync();
     }
 
     void countPlayerNow(Player player) {
@@ -61,7 +85,9 @@ public final class FuguHoldingsPlugin extends JavaPlugin {
         if (tracked == null) {
             return;
         }
-        reportChunk(service, tracked, chunk, chunk.getWorld().getName());
+        if (reportChunk(service, tracked, chunk, chunk.getWorld().getName())) {
+            flushKnownSourcesAsyncIfDirty();
+        }
     }
 
     void scan(CommandSender sender) {
@@ -75,6 +101,7 @@ public final class FuguHoldingsPlugin extends JavaPlugin {
             sender.sendMessage(HoldingsTexts.noTargets());
             return;
         }
+        purgeMissingWorldSources(service);
         int players = reportOnline(service, tracked);
         ScanSession session = new ScanSession(sender, players);
         enqueueLoaded(session);
@@ -127,6 +154,7 @@ public final class FuguHoldingsPlugin extends JavaPlugin {
 
     private void enqueueSweep() {
         lastSweepMillis = System.currentTimeMillis();
+        purgeMissingWorldSources(service());
         enqueueLoaded(null);
     }
 
@@ -167,6 +195,7 @@ public final class FuguHoldingsPlugin extends JavaPlugin {
                 job.session().finish(reported);
             }
         }
+        flushKnownSourcesAsyncIfDirty();
         kickDrain();
     }
 
@@ -186,12 +215,79 @@ public final class FuguHoldingsPlugin extends JavaPlugin {
         }
         String key = HoldingsLogic.chunkKey(worldName, chunk.getX(), chunk.getZ());
         Map<String, Long> counts = HoldingsLogic.count(piles, tracked);
+        boolean wasKnown = reportedChunks.contains(key);
         if (!HoldingsLogic.trackChunkReport(
                 reportedChunks, key, counts.isEmpty(), StackReader.hasContainer(chunk))) {
             return false;
         }
         service.report(ItemHoldingsService.CONTAINER, key, counts);
+        hasSyncedChunks = true;
+        if (wasKnown != reportedChunks.contains(key)) {
+            knownSourcesDirty = true;
+        }
         return true;
+    }
+
+    private void purgeMissingWorldSources(ItemHoldingsService service) {
+        if (service == null || reportedChunks.isEmpty()) {
+            return;
+        }
+        Set<String> activeWorlds = new HashSet<>();
+        for (World world : Bukkit.getWorlds()) {
+            activeWorlds.add(world.getName());
+        }
+        if (activeWorlds.isEmpty()) {
+            return;
+        }
+        List<String> stale = KnownSourcesStore.findMissingWorldKeys(reportedChunks, activeWorlds);
+        if (stale.isEmpty()) {
+            return;
+        }
+        for (String key : stale) {
+            service.report(ItemHoldingsService.CONTAINER, key, Map.of());
+            reportedChunks.remove(key);
+            knownSourcesDirty = true;
+        }
+        flushKnownSourcesAsyncIfDirty();
+    }
+
+    private void flushKnownSourcesAsyncIfDirty() {
+        if (!knownSourcesDirty || knownSourcesWriter == null) {
+            return;
+        }
+        if (knownSourcesLoadFailed && !hasSyncedChunks) {
+            return;
+        }
+        knownSourcesDirty = false;
+        knownSourcesLoadFailed = false;
+        long seq = ++knownSourcesSeq;
+        Set<String> snapshot = Set.copyOf(reportedChunks);
+        if (!isEnabled()) {
+            writeKnownSources(seq, snapshot);
+            return;
+        }
+        getServer().getScheduler().runTaskAsynchronously(this, () -> writeKnownSources(seq, snapshot));
+    }
+
+    private void saveKnownSourcesSync() {
+        if (knownSourcesWriter == null) {
+            return;
+        }
+        if (knownSourcesLoadFailed && !hasSyncedChunks) {
+            return;
+        }
+        knownSourcesDirty = false;
+        knownSourcesLoadFailed = false;
+        long seq = ++knownSourcesSeq;
+        writeKnownSources(seq, Set.copyOf(reportedChunks));
+    }
+
+    private void writeKnownSources(long seq, Set<String> snapshot) {
+        try {
+            knownSourcesWriter.writeIfNewer(seq, snapshot);
+        } catch (IOException ex) {
+            getLogger().log(Level.WARNING, "Failed to save " + KNOWN_SOURCES_FILE, ex);
+        }
     }
 
     private static ItemHoldingsService service() {

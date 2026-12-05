@@ -47,7 +47,6 @@ include(
     "fugu-economy-proposal-worker",
     "fugu-proposal-bridge",
     "fugu-villager-bridge",
-    "fugu-server-shop",
     "fugu-bags",
     "fugu-command-hub",
     "fugu-trade",

@@ -33,7 +33,7 @@ public final class BagGuiListener implements Listener {
         }
         event.setCancelled(true);
         BagInstance instance = bags.store().get(holder.instanceId());
-        if (instance == null || instance.lock() == BagInstance.Lock.ESCROW) {
+        if (instance == null || !instance.isOwnedBy(player.getUniqueId(), top)) {
             player.closeInventory();
             return;
         }
@@ -51,12 +51,12 @@ public final class BagGuiListener implements Listener {
             return;
         }
         if (clicked.equals(top)) {
-            withdraw(player, instance, holder, event.getSlot(), event.isShiftClick());
+            withdraw(player, instance, event.getSlot(), event.isShiftClick());
             bags.guiRefresh(player, instance, top, holder.shell());
             return;
         }
         if (clicked instanceof PlayerInventory playerInv) {
-            deposit(player, instance, playerInv, event.getSlot(), event.isShiftClick());
+            deposit(player, instance, playerInv, event.getSlot());
             bags.guiRefresh(player, instance, top, holder.shell());
         }
     }
@@ -73,18 +73,17 @@ public final class BagGuiListener implements Listener {
         if (!(event.getPlayer() instanceof Player player)) {
             return;
         }
-        if (!(event.getInventory().getHolder() instanceof BagGui.Holder holder)) {
+        Inventory closed = event.getInventory();
+        if (!(closed.getHolder() instanceof BagGui.Holder holder)) {
             return;
         }
         BagInstance instance = bags.store().get(holder.instanceId());
-        if (instance != null) {
-            instance.unlockOpen(player.getUniqueId());
+        if (instance != null && instance.unlockOpen(player.getUniqueId(), closed)) {
             bags.refreshShell(player, instance, holder.shell());
         }
     }
 
-    private void deposit(
-            Player player, BagInstance instance, PlayerInventory inv, int slot, boolean all) {
+    private void deposit(Player player, BagInstance instance, PlayerInventory inv, int slot) {
         ItemStack current = inv.getItem(slot);
         if (current == null || current.getType().isAir()) {
             return;
@@ -97,8 +96,7 @@ public final class BagGuiListener implements Listener {
             player.sendMessage(Component.text("シュルカー・バンドル等は入れられません", NamedTextColor.RED));
             return;
         }
-        int take = all ? current.getAmount() : current.getAmount();
-        ItemStack removed = PlayerFit.takeClicked(inv, slot, take);
+        ItemStack removed = PlayerFit.takeClicked(inv, slot, current.getAmount());
         if (removed == null) {
             return;
         }
@@ -115,8 +113,7 @@ public final class BagGuiListener implements Listener {
         player.playSound(player.getLocation(), Sound.ENTITY_ITEM_PICKUP, 0.4f, 1.2f);
     }
 
-    private void withdraw(
-            Player player, BagInstance instance, BagGui.Holder holder, int slot, boolean shift) {
+    private void withdraw(Player player, BagInstance instance, int slot, boolean shift) {
         BagSlot bagSlot = instance.slot(slot);
         if (bagSlot == null || bagSlot.isEmpty()) {
             return;

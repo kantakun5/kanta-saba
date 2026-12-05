@@ -3,6 +3,7 @@ package dev.fugu.rpg;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -28,6 +29,7 @@ public final class RunesGui {
     private final AttackTreeService attackTree;
     private final AttackReachService attackReach;
     private final AttackDirectionalReach directionalReach;
+    private final BooleanSupplier delegatedSupplier;
     private final NamespacedKey actionKey;
 
     public RunesGui(
@@ -37,16 +39,56 @@ public final class RunesGui {
             AttackTreeService attackTree,
             AttackReachService attackReach,
             AttackDirectionalReach directionalReach) {
+        this(
+                plugin,
+                xpStore,
+                skillPoints,
+                attackTree,
+                attackReach,
+                directionalReach,
+                () -> false);
+    }
+
+    public RunesGui(
+            JavaPlugin plugin,
+            LifetimeXpStore xpStore,
+            SkillPointService skillPoints,
+            AttackTreeService attackTree,
+            AttackReachService attackReach,
+            AttackDirectionalReach directionalReach,
+            BooleanSupplier delegatedSupplier) {
         this.plugin = plugin;
         this.xpStore = xpStore;
         this.skillPoints = skillPoints;
         this.attackTree = attackTree;
         this.attackReach = attackReach;
         this.directionalReach = directionalReach;
-        this.actionKey = new NamespacedKey(plugin, "runes_menu");
+        this.delegatedSupplier = delegatedSupplier == null ? () -> false : delegatedSupplier;
+        this.actionKey =
+                plugin != null
+                        ? new NamespacedKey(plugin, "runes_menu")
+                        : new NamespacedKey("fugurpg", "runes_menu");
+    }
+
+    public boolean isDelegated() {
+        return delegatedSupplier.getAsBoolean();
+    }
+
+    boolean redirectIfDelegated(Player player) {
+        if (!delegatedSupplier.getAsBoolean()) {
+            return false;
+        }
+        if (player != null) {
+            player.closeInventory();
+            player.performCommand("passives");
+        }
+        return true;
     }
 
     public void open(Player player) {
+        if (redirectIfDelegated(player)) {
+            return;
+        }
         Holder holder = new Holder();
         Inventory inv = Bukkit.createInventory(holder, 54, TITLE);
         holder.inventory = inv;
@@ -134,6 +176,9 @@ public final class RunesGui {
     }
 
     public String tryUnlock(Player player, String nodeId) {
+        if (redirectIfDelegated(player)) {
+            return "攻撃ルーンは /passives（統合戦闘ツリー）へ統合されました";
+        }
         String result = attackTree.tryUnlock(player.getUniqueId(), nodeId, skillPoints);
         if (result.startsWith("OK:")) {
             attackReach.apply(player);

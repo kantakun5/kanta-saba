@@ -1,0 +1,293 @@
+package dev.fugu.villager;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.fugu.villager.ShopWireCodec.BuyEntry;
+import dev.fugu.villager.ShopWireCodec.ChatLine;
+import dev.fugu.villager.ShopWireCodec.DeliveryCard;
+import dev.fugu.villager.ShopWireCodec.SellEntry;
+import dev.fugu.villager.ShopWireCodec.ShopAction;
+import dev.fugu.villager.ShopWireCodec.ShopSnapshot;
+import dev.fugu.villager.ShopWireCodec.TraderCard;
+import dev.fugu.villager.TraderHaggleRules.HaggleConfig;
+import dev.fugu.villager.TraderHaggleService.TalkOutcome;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.logging.Logger;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class ShopCompanionBridgeTest {
+    @TempDir Path temp;
+
+    @Test
+    void capabilityCheckRequiresOnlineChannelAndNotClassic() {
+        assertTrue(ShopCompanionBridge.isCompanionCapable(true, true, false));
+        assertFalse(ShopCompanionBridge.isCompanionCapable(false, true, false));
+        assertFalse(ShopCompanionBridge.isCompanionCapable(true, false, false));
+        assertFalse(ShopCompanionBridge.isCompanionCapable(true, true, true));
+    }
+
+    @Test
+    void wireCodecEncodesSnapshotAndRoundTripsActions() {
+        ShopSnapshot snap =
+                new ShopSnapshot(
+                        true,
+                        "BUY",
+                        "general",
+                        "ポッケ",
+                        "旅商人",
+                        "general",
+                        1,
+                        "常連",
+                        25,
+                        60,
+                        200,
+                        150,
+                        64,
+                        1,
+                        4,
+                        false,
+                        false,
+                        "HAPPY",
+                        "いらっしゃい！",
+                        10_000L,
+                        2,
+                        "",
+                        0,
+                        1,
+                        "",
+                        List.of(
+                                new TraderCard(
+                                        "general", "ポッケ", "旅商人", "BUNDLE", true, 1, "常連", 25, 60, 200, 150, 15, "納品未", true)),
+                        List.of(
+                                new BuyEntry(
+                                        0, "STRING:8", "STRING", "STRING", 8, 1000L, 965L, "Oracle", 64, 64, 0, 8, true, 0, false, false, List.of(), "general", "旅商人 ポッケ", true)),
+                        List.of(
+                                new SellEntry(0, "革", "LEATHER", 4, 800L, 800L, 0L, false, true, "")),
+                        DeliveryCard.EMPTY,
+                        List.of(new ChatLine("ポッケ", "いらっしゃい！", false)));
+        byte[] packet = ShopWireCodec.encodeSnapshotS2C(snap);
+        assertEquals(ShopWireCodec.MAGIC_S2C, ByteBuffer.wrap(packet).getInt(0));
+        assertEquals(1, packet[4]);
+        String json = new String(packet, ShopWireCodec.HEADER_BYTES, packet.length - ShopWireCodec.HEADER_BYTES, StandardCharsets.UTF_8);
+        assertTrue(json.contains("\"traderId\":\"general\""));
+        assertTrue(json.contains("\"haggleDiscountBps\":150"));
+
+        ShopAction talk = new ShopAction("TALK", "general", "旅の話聞かせて！", 0, 0);
+        byte[] c2s = ShopWireCodec.encodeActionC2S(talk);
+        assertEquals(talk, ShopWireCodec.decodeActionC2S(c2s));
+
+        assertThrows(IllegalArgumentException.class, () -> ShopWireCodec.decodeActionC2S(new byte[] {'B', 'A', 'D', '1', 1, '{', '}'}));
+    }
+
+    @Test
+    void haggleServiceEnforcesCooldownTurnsAndMoodBreakdown() {
+        AtomicLong nowMs = new AtomicLong(Instant.parse("2026-12-05T03:00:00Z").toEpochMilli());
+        Clock mutableClock =
+                new Clock() {
+                    @Override public java.time.ZoneId getZone() { return ZoneOffset.UTC; }
+                    @Override public Clock withZone(java.time.ZoneId zone) { return this; }
+                    @Override public Instant instant() { return Instant.ofEpochMilli(nowMs.get()); }
+                };
+        HaggleConfig cfg =
+                new HaggleConfig(
+                        true, 4, 1000, 300, 9200, 8500, 2500L, 120, false,
+                        "http://localhost/v1", "kimi-k2.7-code", "missing.txt", 5, 6);
+        TraderHaggleStore store = new TraderHaggleStore(temp.resolve("haggle.yml"), Logger.getLogger("BridgeTest"));
+        TraderAiClient ai = new TraderAiClient(cfg, temp, Logger.getLogger("BridgeTest"));
+        TraderHaggleService svc = new TraderHaggleService(store, ai, cfg, Runnable::run, mutableClock);
+
+        TraderDefinition pokke =
+                new TraderDefinition(
+                        "general", "ポッケ", "旅商人", "LEATHERWORKER", "PLAINS", "general",
+                        1.2, false, false, List.of(), List.of(), List.of());
+        UUID player = UUID.randomUUID();
+
+        AtomicReference<TalkOutcome> out = new AtomicReference<>();
+        svc.submitTalk(player, "Tester", pokke, 0, "バックパックすごいね！", out::set);
+        assertTrue(out.get().accepted());
+        assertEquals(200, out.get().state().discountBps());
+        assertEquals(64, out.get().state().mood());
+        assertEquals(1, out.get().state().turnsUsed());
+
+        // Cooldown rejection before 2500ms
+        svc.submitTalk(player, "Tester", pokke, 0, "もう一声！", out::set);
+        assertFalse(out.get().accepted());
+        assertEquals(1, out.get().state().turnsUsed());
+
+        // Rude utterances drive mood <= 10 -> breakdown locks trader and wipes positive discount
+        for (int i = 0; i < 3; i++) {
+            nowMs.addAndGet(3_000L);
+            svc.submitTalk(player, "Tester", pokke, 0, "タダでよこせ", out::set);
+        }
+        assertTrue(out.get().state().locked());
+        assertTrue(out.get().state().discountBps() <= 0);
+
+        // Further talk after lock returns locked immediately
+        nowMs.addAndGet(3_000L);
+        svc.submitTalk(player, "Tester", pokke, 0, "ごめんね", out::set);
+        assertFalse(out.get().accepted());
+        assertTrue(out.get().state().locked());
+
+        // Admin reset restores clean state
+        svc.resetPlayer(player, "general");
+        assertEquals(0, svc.haggleDiscountBps(player, "general", 0));
+    }
+
+    @Test
+    void rejectsIntOverflowInWireCodecAndChecksBuySellPermissions() {
+        byte[] overflow =
+                "FSA1\u0001{\"type\":\"BUY\",\"traderId\":\"general\",\"arg\":\"\",\"index\":4294967296,\"quantity\":1}"
+                        .getBytes(StandardCharsets.UTF_8);
+        assertThrows(IllegalArgumentException.class, () -> ShopWireCodec.decodeActionC2S(overflow));
+
+        assertTrue(ShopCompanionBridge.hasBuyPermission(true, false));
+        assertTrue(ShopCompanionBridge.hasBuyPermission(false, true));
+        assertFalse(ShopCompanionBridge.hasBuyPermission(false, false));
+
+        assertTrue(ShopCompanionBridge.hasSellPermission(true, false));
+        assertTrue(ShopCompanionBridge.hasSellPermission(false, true));
+        assertFalse(ShopCompanionBridge.hasSellPermission(false, false));
+    }
+
+    @Test
+    void callbackToctouAndDayRolloverAndExecutorRejectionDoNotLeakOrCorrupt() {
+        // 01:59:59 JST on 2026-12-05 -> 2026-12-05 day key (16:59:59 UTC)
+        AtomicLong nowMs = new AtomicLong(Instant.parse("2026-12-05T16:59:59Z").toEpochMilli());
+        Clock mutableClock =
+                new Clock() {
+                    @Override public java.time.ZoneId getZone() { return ZoneOffset.UTC; }
+                    @Override public Clock withZone(java.time.ZoneId zone) { return this; }
+                    @Override public Instant instant() { return Instant.ofEpochMilli(nowMs.get()); }
+                };
+        HaggleConfig cfg =
+                new HaggleConfig(
+                        true, 4, 1000, 300, 9200, 8500, 2500L, 120, false,
+                        "http://localhost/v1", "kimi-k2.7-code", "missing.txt", 5, 6);
+        TraderHaggleStore store = new TraderHaggleStore(temp.resolve("haggle-rollover.yml"), Logger.getLogger("BridgeTest"));
+        TraderAiClient ai = new TraderAiClient(cfg, temp, Logger.getLogger("BridgeTest"));
+        java.util.Queue<Runnable> pendingMain = new java.util.ArrayDeque<>();
+        TraderHaggleService svc = new TraderHaggleService(store, ai, cfg, pendingMain::add, mutableClock);
+
+        TraderDefinition pokke =
+                new TraderDefinition(
+                        "general", "ポッケ", "旅商人", "LEATHERWORKER", "PLAINS", "general",
+                        1.2, false, false, List.of(), List.of(), List.of());
+        UUID playerA = UUID.randomUUID();
+        UUID playerB = UUID.randomUUID();
+
+        // Start request for playerA before 02:00 JST (day = 2026-12-05)
+        AtomicReference<TalkOutcome> outcomeA = new AtomicReference<>();
+        java.util.concurrent.atomic.AtomicBoolean inFlightInsideCallback = new java.util.concurrent.atomic.AtomicBoolean(true);
+        svc.submitTalk(
+                playerA,
+                "A",
+                pokke,
+                0,
+                "バックパックすごいね！",
+                res -> {
+                    inFlightInsideCallback.set(svc.isInFlight(playerA));
+                    outcomeA.set(res);
+                });
+        assertTrue(svc.isInFlight(playerA));
+
+        // Duplicate request while in flight is rejected without clearing inFlight
+        AtomicReference<TalkOutcome> dupOut = new AtomicReference<>();
+        svc.submitTalk(playerA, "A", pokke, 0, "もう一回！", dupOut::set);
+        assertFalse(dupOut.get().accepted());
+        assertTrue(svc.isInFlight(playerA));
+
+        // Cross 02:00 JST -> 2026-12-06 and have playerB save new-day state
+        nowMs.set(Instant.parse("2026-12-05T17:00:05Z").toEpochMilli());
+        store.putAndSave(
+                "2026-12-06",
+                playerB,
+                "general",
+                new TraderHaggleStore.HaggleState(70, 200, 1, false, "new-day", "DEAL", List.of()));
+
+        // Now execute playerA's delayed main-thread callback from 2026-12-05
+        assertEquals(1, pendingMain.size());
+        pendingMain.poll().run();
+        assertFalse(inFlightInsideCallback.get(), "inFlight must already be released when onComplete runs");
+        assertFalse(svc.isInFlight(playerA));
+        assertFalse(outcomeA.get().accepted());
+        // PlayerB's 2026-12-06 state must remain completely intact!
+        assertEquals(200, store.getOrDefault("2026-12-06", playerB, "general", 0).discountBps());
+
+        // Normal turn on new day: verify inFlight is already false inside onComplete
+        nowMs.addAndGet(5_000L);
+        java.util.concurrent.atomic.AtomicBoolean normalInFlightInsideCallback = new java.util.concurrent.atomic.AtomicBoolean(true);
+        AtomicReference<TalkOutcome> normalOut = new AtomicReference<>();
+        svc.submitTalk(
+                playerA,
+                "A",
+                pokke,
+                0,
+                "バックパックすごいね！",
+                res -> {
+                    normalInFlightInsideCallback.set(svc.isInFlight(playerA));
+                    normalOut.set(res);
+                });
+        assertTrue(svc.isInFlight(playerA));
+        pendingMain.poll().run();
+        assertFalse(normalInFlightInsideCallback.get(), "inFlight must be false inside normal completion callback");
+        assertTrue(normalOut.get().accepted());
+
+        // TOCTOU re-check: if state becomes locked while request is in flight, callback discards mutation
+        nowMs.addAndGet(5_000L);
+        AtomicReference<TalkOutcome> toctouOut = new AtomicReference<>();
+        svc.submitTalk(playerA, "A", pokke, 0, "バックパックすごいね！", toctouOut::set);
+        assertTrue(svc.isInFlight(playerA));
+        store.putAndSave(
+                "2026-12-06",
+                playerA,
+                "general",
+                new TraderHaggleStore.HaggleState(50, 0, 4, true, "locked", "ANNOYED", List.of()));
+        pendingMain.poll().run();
+        assertFalse(svc.isInFlight(playerA));
+        assertFalse(toctouOut.get().accepted());
+        assertEquals(4, store.getOrDefault("2026-12-06", playerA, "general", 0).turnsUsed());
+
+        // Rejected executor releases inFlight cleanly
+        TraderHaggleService rejectingSvc =
+                new TraderHaggleService(
+                        store,
+                        ai,
+                        cfg,
+                        r -> { throw new IllegalStateException("rejected"); },
+                        mutableClock);
+        UUID playerC = UUID.randomUUID();
+        AtomicReference<TalkOutcome> rejOut = new AtomicReference<>();
+        rejectingSvc.submitTalk(playerC, "C", pokke, 0, "バックパックすごいね！", rejOut::set);
+        assertFalse(rejectingSvc.isInFlight(playerC));
+        assertFalse(rejOut.get().accepted());
+    }
+
+    @Test
+    void computesPreDiscountPriceForOracleAndStandardizesHaggleBreakdown() {
+        TraderCatalog.TraderQuote oracleQuote =
+                new TraderCatalog.TraderQuote(118L, 100L, 1L, "trader:oracle+t0+h200", 1.20, 0, 0, 200, false);
+        assertEquals(120L, ShopCompanionBridge.preDiscountMinor(oracleQuote));
+
+        TraderCatalog.TraderQuote fixedQuote =
+                new TraderCatalog.TraderQuote(2_125_000L, 2_500_000L, 0L, "trader+t4+h1000", 1.0, 4, 800, 1000, true);
+        assertEquals(2_500_000L, ShopCompanionBridge.preDiscountMinor(fixedQuote));
+
+        String discText = ShopCompanionBridge.formatDiscountBreakdown(false, "1.00", 1.20, 200, 250);
+        assertTrue(discText.contains("(交渉割引 2.5%)"));
+        String markupText = ShopCompanionBridge.formatDiscountBreakdown(true, "10.00", 1.0, 0, -300);
+        assertTrue(markupText.contains("(割増 +3.0%)"));
+    }
+}

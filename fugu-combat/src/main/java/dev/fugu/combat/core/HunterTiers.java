@@ -4,9 +4,44 @@ package dev.fugu.combat.core;
 public final class HunterTiers {
     private HunterTiers() {}
 
+    public record MarkState(long expiryMillis, int tier, boolean evolved) {}
+
     /** Mark damage bonus: base 15%, +5% at tier I, +5% at tier III. */
     public static double markBonusPercent(int tier) {
         return 15.0 + (tier >= 1 ? 5.0 : 0.0) + (tier >= 3 ? 5.0 : 0.0);
+    }
+
+    public static double effectiveMarkBonusPercent(int tier, boolean evolved) {
+        return markBonusPercent(tier) + (evolved ? 5.0 : 0.0);
+    }
+
+    /**
+     * Merges a newly applied mark with an existing active mark.
+     * Never downgrades a higher-bonus mark; when equal or higher, keeps the longer remaining duration.
+     */
+    public static MarkState mergeMark(
+            MarkState existing,
+            long nowMillis,
+            long durationMillis,
+            int nextTier,
+            boolean nextEvolved) {
+        long nextExpiry = nowMillis + Math.max(0L, durationMillis);
+        if (existing == null || existing.expiryMillis() <= nowMillis) {
+            return new MarkState(nextExpiry, nextTier, nextEvolved);
+        }
+        double existingBonus = effectiveMarkBonusPercent(existing.tier(), existing.evolved());
+        double nextBonus = effectiveMarkBonusPercent(nextTier, nextEvolved);
+        if (nextBonus < existingBonus) {
+            return existing;
+        }
+        long mergedExpiry = Math.max(existing.expiryMillis(), nextExpiry);
+        if (nextBonus == existingBonus) {
+            return new MarkState(
+                    mergedExpiry,
+                    Math.max(existing.tier(), nextTier),
+                    existing.evolved() || nextEvolved);
+        }
+        return new MarkState(mergedExpiry, nextTier, nextEvolved);
     }
 
     /** Ult range: +5m at tier II. */

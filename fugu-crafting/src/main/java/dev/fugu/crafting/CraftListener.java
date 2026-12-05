@@ -9,7 +9,9 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.CraftItemEvent;
+import org.bukkit.event.inventory.PrepareItemCraftEvent;
 import org.bukkit.inventory.CraftingInventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -33,8 +35,32 @@ final class CraftListener implements Listener {
         this.progress = progress;
     }
 
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onPrepareCraft(PrepareItemCraftEvent event) {
+        if (!CraftSource.grantsAffix(event.getInventory().getType().name())) {
+            return;
+        }
+        CraftingInventory crafting = event.getInventory();
+        ItemStack result = crafting.getResult();
+        if (result == null || result.getType().isAir()) {
+            return;
+        }
+        CraftRules.SpecialDecision decision =
+                CraftRules.classifyRecipe(result.getType().name(), readMatrix(crafting.getMatrix()));
+        if (decision.kind() == CraftRules.SpecialRecipe.NONE) {
+            return;
+        }
+        ItemStack updated = applyPreserved(result, decision.preservedAffix());
+        if (updated != null) {
+            crafting.setResult(updated);
+        }
+    }
+
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onCraft(CraftItemEvent event) {
+        if (event.isCancelled()) {
+            return;
+        }
         if (!(event.getWhoClicked() instanceof Player player)) {
             return;
         }
@@ -56,12 +82,103 @@ final class CraftListener implements Listener {
         if (!gear.craftTarget()) {
             return;
         }
+        CraftRules.SpecialDecision decision =
+                CraftRules.classifyRecipe(type.name(), readMatrix(crafting.getMatrix()));
+        if (decision.kind() != CraftRules.SpecialRecipe.NONE) {
+            ItemStack base =
+                    shown != null && !shown.getType().isAir()
+                            ? shown
+                            : event.getRecipe().getResult();
+            ItemStack updated = applyPreserved(base, decision.preservedAffix());
+            if (updated != null) {
+                event.setCurrentItem(updated);
+            }
+            return;
+        }
+        int resultAmount =
+                shown != null && shown.getType() == type && shown.getAmount() > 0
+                        ? shown.getAmount()
+                        : Math.max(1, event.getRecipe().getResult().getAmount());
+        int possible = ShiftCraft.craftsPossible(ingredientAmounts(crafting.getMatrix()));
+        int craftedCount =
+                CraftRules.craftedCount(
+                        event.isCancelled(),
+                        event.getClick().name(),
+                        event.getAction().name(),
+                        type.name(),
+                        resultAmount,
+                        type.getMaxStackSize(),
+                        slotState(player.getItemOnCursor()),
+                        targetSlotState(player, event),
+                        emptyStorage(player),
+                        possible);
+        if (craftedCount <= 0) {
+            if (event.isShiftClick()) {
+                event.setCancelled(true);
+            }
+            return;
+        }
         boolean shift = event.isShiftClick();
         if (shift) {
             shift(event, player, crafting, type, gear, shown);
             return;
         }
         single(event, player, type, gear, shown);
+    }
+
+    private List<CraftRules.MatrixInput> readMatrix(ItemStack[] matrix) {
+        ArrayList<CraftRules.MatrixInput> inputs = new ArrayList<>();
+        if (matrix == null) {
+            return inputs;
+        }
+        for (ItemStack stack : matrix) {
+            if (stack == null || stack.getType().isAir() || stack.getAmount() <= 0) {
+                continue;
+            }
+            inputs.add(new CraftRules.MatrixInput(stack.getType().name(), items.read(stack)));
+        }
+        return inputs;
+    }
+
+    private ItemStack applyPreserved(ItemStack result, AffixRecord kept) {
+        if (result == null || result.getType().isAir()) {
+            return null;
+        }
+        if (kept == null) {
+            if (!items.has(result)) {
+                return null;
+            }
+            ItemStack stripped = result.clone();
+            items.strip(stripped);
+            return stripped;
+        }
+        if (items.matches(result, kept)) {
+            return null;
+        }
+        ItemStack out = result.clone();
+        items.apply(out, kept);
+        return out;
+    }
+
+    private static CraftRules.SlotState targetSlotState(Player player, CraftItemEvent event) {
+        if (event.getClick() == ClickType.NUMBER_KEY) {
+            int hotbar = event.getHotbarButton();
+            if (hotbar >= 0 && hotbar < 9) {
+                return slotState(player.getInventory().getItem(hotbar));
+            }
+            return new CraftRules.SlotState("BARRIER", 1);
+        }
+        if (event.getClick() == ClickType.SWAP_OFFHAND) {
+            return slotState(player.getInventory().getItemInOffHand());
+        }
+        return null;
+    }
+
+    private static CraftRules.SlotState slotState(ItemStack stack) {
+        if (stack == null || stack.getType().isAir() || stack.getAmount() <= 0) {
+            return new CraftRules.SlotState("", 0);
+        }
+        return new CraftRules.SlotState(stack.getType().name(), stack.getAmount());
     }
 
     private void single(CraftItemEvent event, Player player, Material type, GearKind gear, ItemStack shown) {

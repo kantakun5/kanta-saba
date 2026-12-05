@@ -249,6 +249,18 @@ final class AuctionTexts {
         return personalText("出品データを読めないので止めました");
     }
 
+    static Component recovering() {
+        return personalText("起動復旧中です。少し待ってからもう一度");
+    }
+
+    static Component cancelling() {
+        return personalText("前回のオークションを取り消し中です。少し待ってからもう一度");
+    }
+
+    static Component deadAction() {
+        return personalText("死亡中はオークション操作ができません");
+    }
+
     static Component sellNotInteger() {
         return personalText("最低額は半角数字です（例 10）");
     }

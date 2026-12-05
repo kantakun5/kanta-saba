@@ -85,4 +85,20 @@ class AffixEffectsTest {
         assertFalse(OreCrops.luckTarget("ANCIENT_DEBRIS"));
         assertFalse(OreCrops.luckTarget("MELON_STEM"));
     }
+
+    @Test
+    void luckBlocksPumpkinMelonAndImmatureCrops() {
+        assertFalse(OreCrops.isCrop("PUMPKIN"));
+        assertFalse(OreCrops.isCrop("MELON"));
+        assertFalse(OreCrops.luckTarget("PUMPKIN"));
+        assertFalse(OreCrops.luckTarget("MELON"));
+        assertEquals(List.of(), AffixEffects.luckCandidates("PUMPKIN", List.of("PUMPKIN")));
+        assertEquals(List.of(), AffixEffects.luckCandidates("MELON", List.of("MELON")));
+        assertEquals(List.of(), AffixEffects.luckCandidates("MELON", List.of("MELON_SLICE")));
+        assertFalse(OreCrops.isMatureAge(0, 7));
+        assertFalse(OreCrops.isMatureAge(6, 7));
+        assertFalse(OreCrops.isMatureAge(0, 0));
+        assertTrue(OreCrops.isMatureAge(7, 7));
+        assertTrue(OreCrops.isMatureAge(3, 3));
+    }
 }

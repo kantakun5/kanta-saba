@@ -1,7 +1,13 @@
 package dev.fugu.rpg.catchup;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.entity.AbstractHorse;
+import org.bukkit.entity.Allay;
 import org.bukkit.entity.AreaEffectCloud;
 import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Entity;
@@ -15,16 +21,56 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
+import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.bukkit.event.player.PlayerAnimationEvent;
 import org.bukkit.event.player.PlayerAnimationType;
 import org.bukkit.event.player.PlayerExpChangeEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.inventory.EntityEquipment;
+import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.persistence.PersistentDataContainer;
+import org.bukkit.persistence.PersistentDataType;
 
 /** Applies the catch-up bonus. Hunt-tagged mobs are skipped so hunt rewards stay on their own table. */
 public final class CatchUpListener implements Listener {
+    static final NamespacedKey PICKED_UP_KEY = new NamespacedKey("fugurpg", "catchup_picked_up");
+
+    private static final Set<String> ALLOWED_MOB_DROPS =
+            Set.of(
+                    "ROTTEN_FLESH",
+                    "BONE",
+                    "ARROW",
+                    "STRING",
+                    "SPIDER_EYE",
+                    "GUNPOWDER",
+                    "ENDER_PEARL",
+                    "BLAZE_ROD",
+                    "GHAST_TEAR",
+                    "MAGMA_CREAM",
+                    "SLIME_BALL",
+                    "PHANTOM_MEMBRANE",
+                    "PRISMARINE_SHARD",
+                    "PRISMARINE_CRYSTALS",
+                    "BREEZE_ROD",
+                    "LEATHER",
+                    "BEEF",
+                    "PORKCHOP",
+                    "CHICKEN",
+                    "MUTTON",
+                    "RABBIT",
+                    "RABBIT_HIDE",
+                    "RABBIT_FOOT",
+                    "FEATHER",
+                    "INK_SAC",
+                    "GLOW_INK_SAC",
+                    "GOLD_NUGGET",
+                    "COAL",
+                    "BONE_MEAL",
+                    "WHITE_WOOL");
+
     private final CatchUpBonus bonus;
 
     public CatchUpListener(CatchUpBonus bonus) {
@@ -103,6 +149,15 @@ public final class CatchUpListener implements Listener {
         }
     }
 
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onEntityPickup(EntityPickupItemEvent event) {
+        LivingEntity entity = event.getEntity();
+        if (entity instanceof Player || entity instanceof ArmorStand) {
+            return;
+        }
+        markPickedUp(entity.getPersistentDataContainer());
+    }
+
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onDeath(EntityDeathEvent event) {
         LivingEntity entity = event.getEntity();
@@ -116,12 +171,13 @@ public final class CatchUpListener implements Listener {
         long now = bonus.now();
         List<ItemStack> drops = event.getDrops();
         int n = drops.size();
-        if (n > 0) {
+        if (n > 0 && isEligibleEntityForDrops(entity)) {
+            List<ItemStack> equipped = equippedItems(entity.getEquipment());
             int[] amounts = new int[n];
             double[] rolls = new double[n];
             for (int i = 0; i < n; i++) {
                 ItemStack stack = drops.get(i);
-                amounts[i] = stack == null || stack.getType().isAir() ? 0 : stack.getAmount();
+                amounts[i] = isEligibleDrop(stack, equipped) ? stack.getAmount() : 0;
                 rolls[i] = ThreadLocalRandom.current().nextDouble();
             }
             int[] extras = bonus.extraCounts(killer.getUniqueId(), amounts, now, rolls);
@@ -133,6 +189,118 @@ public final class CatchUpListener implements Listener {
             }
         }
         bonus.creditKill(killer.getUniqueId(), event.getDroppedExp());
+    }
+
+    static void markPickedUp(PersistentDataContainer pdc) {
+        if (pdc != null) {
+            pdc.set(PICKED_UP_KEY, PersistentDataType.BYTE, (byte) 1);
+        }
+    }
+
+    static boolean hasPickedUpMark(PersistentDataContainer pdc) {
+        if (pdc == null) {
+            return false;
+        }
+        return pdc.has(PICKED_UP_KEY, PersistentDataType.BYTE)
+                || pdc.getKeys().contains(PICKED_UP_KEY);
+    }
+
+    static boolean isEligibleEntityForDrops(LivingEntity entity) {
+        if (entity == null) {
+            return false;
+        }
+        return isEligibleEntityFlags(
+                entity instanceof InventoryHolder,
+                entity instanceof AbstractHorse,
+                entity instanceof Allay,
+                hasPickedUpMark(entity.getPersistentDataContainer()));
+    }
+
+    /**
+     * Excludes inventory-carrying mobs (donkey/mule/llama/piglin/villager/allay) and any mob
+     * that previously picked up an item so player-supplied items cannot be duplicated (P0-2).
+     */
+    static boolean isEligibleEntityFlags(
+            boolean isInventoryHolder,
+            boolean isAbstractHorse,
+            boolean isAllay,
+            boolean hasPickedUpItem) {
+        return !isInventoryHolder && !isAbstractHorse && !isAllay && !hasPickedUpItem;
+    }
+
+    static boolean isAllowedMobDropMaterial(Material type) {
+        return type != null && ALLOWED_MOB_DROPS.contains(type.name());
+    }
+
+    static boolean isEligibleDrop(ItemStack stack, List<ItemStack> equipped) {
+        if (stack == null || stack.getType().isAir()) {
+            return false;
+        }
+        if (matchesEquipment(stack, equipped)) {
+            return false;
+        }
+        return isEligibleDropAttributes(
+                stack.getType(), stack.getAmount(), stack.getMaxStackSize(), stack.hasItemMeta());
+    }
+
+    /**
+     * Pure eligibility check for catch-up drop duplication (ECO-C05 / P0-2).
+     * Allows only plain, stackable whitelisted vanilla mob-drop materials without ItemMeta.
+     */
+    static boolean isEligibleDropAttributes(
+            Material type, int amount, int maxStackSize, boolean hasItemMeta) {
+        if (type == null || amount <= 0 || maxStackSize <= 1 || hasItemMeta) {
+            return false;
+        }
+        String name = type.name();
+        if ("AIR".equals(name) || "CAVE_AIR".equals(name) || "VOID_AIR".equals(name)) {
+            return false;
+        }
+        return isAllowedMobDropMaterial(type);
+    }
+
+    static boolean isEligibleDropAttributes(
+            Material type,
+            int amount,
+            int maxStackSize,
+            boolean hasItemMeta,
+            boolean matchesEquipment) {
+        return !matchesEquipment
+                && isEligibleDropAttributes(type, amount, maxStackSize, hasItemMeta);
+    }
+
+    private static List<ItemStack> equippedItems(EntityEquipment equipment) {
+        if (equipment == null) {
+            return List.of();
+        }
+        List<ItemStack> list = new ArrayList<>(6);
+        addIfPresent(list, equipment.getItemInMainHand());
+        addIfPresent(list, equipment.getItemInOffHand());
+        ItemStack[] armor = equipment.getArmorContents();
+        if (armor != null) {
+            for (ItemStack piece : armor) {
+                addIfPresent(list, piece);
+            }
+        }
+        return list;
+    }
+
+    private static void addIfPresent(List<ItemStack> list, ItemStack stack) {
+        if (stack != null && !stack.getType().isAir()) {
+            list.add(stack);
+        }
+    }
+
+    private static boolean matchesEquipment(ItemStack stack, List<ItemStack> equipped) {
+        if (equipped == null || equipped.isEmpty()) {
+            return false;
+        }
+        for (ItemStack eq : equipped) {
+            if (eq != null && !eq.getType().isAir() && stack.isSimilar(eq)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

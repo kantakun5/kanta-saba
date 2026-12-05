@@ -1,0 +1,113 @@
+{
+  "schemaVersion": 1,
+  "id": "hunter_dodge",
+  "name": "疾風回避（回避）",
+  "job": "hunter",
+  "fps": 60,
+  "totalFrames": 22,
+  "weapon": "DIAMOND_SWORD",
+  "keyFrames": [0, 4, 11, 17],
+  "bones": {
+    "head": [
+      { "frame": 0, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "easeOutCubic" },
+      { "frame": 4, "pos": [0, -0.18, 0.14], "rot": [16, -6, -4], "ease": "easeOutQuad" },
+      { "frame": 11, "pos": [0, -0.14, 0.36], "rot": [10, 4, 2], "ease": "easeOutQuad" },
+      { "frame": 17, "pos": [0, -0.04, 0.14], "rot": [4, 0, 0], "ease": "easeOutQuad" },
+      { "frame": 22, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "linear" }
+    ],
+    "body": [
+      { "frame": 0, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "easeOutCubic" },
+      { "frame": 4, "pos": [0, -0.22, 0.18], "rot": [28, -12, -6], "ease": "easeOutQuad" },
+      { "frame": 11, "pos": [0, -0.16, 0.44], "rot": [22, 8, 4], "ease": "easeOutQuad" },
+      { "frame": 17, "pos": [0, -0.05, 0.16], "rot": [8, 2, 0], "ease": "easeOutQuad" },
+      { "frame": 22, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "linear" }
+    ],
+    "rightArm": [
+      { "frame": 0, "pos": [0, 0, 0], "rot": [-12, 0, 8], "ease": "easeOutCubic" },
+      { "frame": 4, "pos": [0.04, -0.08, -0.12], "rot": [52, -16, 22], "ease": "easeOutQuad" },
+      { "frame": 11, "pos": [0.02, -0.06, -0.08], "rot": [44, -8, 18], "ease": "easeOutQuad" },
+      { "frame": 17, "pos": [0, -0.02, 0], "rot": [12, 0, 10], "ease": "easeOutQuad" },
+      { "frame": 22, "pos": [0, 0, 0], "rot": [-10, 0, 6], "ease": "linear" }
+    ],
+    "leftArm": [
+      { "frame": 0, "pos": [0, 0, 0], "rot": [-12, 6, -8], "ease": "easeOutCubic" },
+      { "frame": 4, "pos": [-0.04, -0.08, 0.12], "rot": [-48, 20, -24], "ease": "easeOutQuad" },
+      { "frame": 11, "pos": [-0.02, -0.06, 0.08], "rot": [-34, 12, -18], "ease": "easeOutQuad" },
+      { "frame": 17, "pos": [0, -0.02, 0.02], "rot": [-16, 6, -10], "ease": "easeOutQuad" },
+      { "frame": 22, "pos": [0, 0, 0], "rot": [-6, 0, -8], "ease": "linear" }
+    ],
+    "rightLeg": [
+      { "frame": 0, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "easeOutCubic" },
+      { "frame": 4, "pos": [0, 0.06, 0.22], "rot": [-38, -6, 4], "ease": "easeOutQuad" },
+      { "frame": 11, "pos": [0, 0.04, 0.32], "rot": [-28, 4, 0], "ease": "easeOutQuad" },
+      { "frame": 17, "pos": [0, 0, 0.10], "rot": [-10, 0, 0], "ease": "easeOutQuad" },
+      { "frame": 22, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "linear" }
+    ],
+    "leftLeg": [
+      { "frame": 0, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "easeOutCubic" },
+      { "frame": 4, "pos": [0, 0.04, -0.14], "rot": [42, 8, -4], "ease": "easeOutQuad" },
+      { "frame": 11, "pos": [0, 0.02, -0.18], "rot": [34, 4, -2], "ease": "easeOutQuad" },
+      { "frame": 17, "pos": [0, 0, -0.06], "rot": [12, 0, 0], "ease": "easeOutQuad" },
+      { "frame": 22, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "linear" }
+    ],
+    "weapon": [
+      { "frame": 0, "pos": [0, 0, 0], "rot": [8, 0, 0], "ease": "easeOutCubic" },
+      { "frame": 4, "pos": [0, -0.04, -0.06], "rot": [34, -12, 16], "ease": "easeOutQuad" },
+      { "frame": 11, "pos": [0, -0.02, -0.02], "rot": [26, -6, 10], "ease": "easeOutQuad" },
+      { "frame": 17, "pos": [0, 0, 0], "rot": [14, 0, 4], "ease": "easeOutQuad" },
+      { "frame": 22, "pos": [0, 0, 0], "rot": [8, 0, 0], "ease": "linear" }
+    ]
+  },
+  "trails": [
+    {
+      "id": "dodge_wind_trail",
+      "startFrame": 3,
+      "endFrame": 15,
+      "width": 0.34,
+      "color": "#22D3EE",
+      "glow": "#CFFAFE",
+      "pixelDensity": 8,
+      "anchor": "body",
+      "arcDeg": 90
+    }
+  ],
+  "particles": [
+    {
+      "id": "dodge_wind_sparks",
+      "startFrame": 3,
+      "endFrame": 16,
+      "kind": "pixel_spark",
+      "anchor": "body",
+      "offset": [0, 0.4, -0.2],
+      "count": 18,
+      "speed": 2.4,
+      "size": 0.09,
+      "color": "#67E8F9",
+      "gravity": 0.0
+    }
+  ],
+  "hitboxes": [],
+  "camera": [
+    {
+      "id": "dodge_dash_fov",
+      "startFrame": 2,
+      "endFrame": 15,
+      "offset": [0.06, -0.06, -0.22],
+      "yawDelta": -2,
+      "pitchDelta": 1,
+      "fovDelta": 5,
+      "shake": 0.04,
+      "ease": "easeOutQuad"
+    }
+  ],
+  "cutin": [],
+  "sounds": [
+    {
+      "id": "se_dodge_dash",
+      "frame": 2,
+      "sound": "entity.player.attack.sweep",
+      "pitch": 1.6,
+      "volume": 0.75
+    }
+  ]
+}

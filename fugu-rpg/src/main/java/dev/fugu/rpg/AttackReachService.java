@@ -1,6 +1,7 @@
 package dev.fugu.rpg;
 
 import java.util.Set;
+import java.util.function.Function;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.attribute.Attribute;
@@ -24,6 +25,7 @@ public final class AttackReachService {
     private final double atk04;
     private final double atk05Sword;
     private final double cap;
+    private final Function<Player, AttributeInstance> attributeResolver;
 
     public AttackReachService(JavaPlugin plugin, AttackTreeService attackTree) {
         this.attackTree = attackTree;
@@ -33,6 +35,20 @@ public final class AttackReachService {
         this.atk04 = plugin.getConfig().getDouble("reach.atk04", 0.25d);
         this.atk05Sword = plugin.getConfig().getDouble("reach.atk05-sword", 0.25d);
         this.cap = Math.max(0.0d, plugin.getConfig().getDouble("reach.cap", 1.0d));
+        this.attributeResolver = p -> p.getAttribute(Attribute.ENTITY_INTERACTION_RANGE);
+    }
+
+    AttackReachService(
+            AttackTreeService attackTree,
+            Function<Player, AttributeInstance> attributeResolver) {
+        this.attackTree = attackTree;
+        this.keyBase = new NamespacedKey("fugurpg", "atk_reach_base");
+        this.keySword = new NamespacedKey("fugurpg", "atk_reach_sword");
+        this.atk03 = 0.25d;
+        this.atk04 = 0.25d;
+        this.atk05Sword = 0.25d;
+        this.cap = 1.0d;
+        this.attributeResolver = attributeResolver;
     }
 
     /** Pure: base reach from ATK03/04 (no sword). */
@@ -69,7 +85,7 @@ public final class AttackReachService {
         if (player == null || !player.isOnline()) {
             return;
         }
-        AttributeInstance inst = player.getAttribute(Attribute.ENTITY_INTERACTION_RANGE);
+        AttributeInstance inst = attributeResolver.apply(player);
         if (inst == null) {
             return;
         }
@@ -100,7 +116,7 @@ public final class AttackReachService {
         if (player == null) {
             return;
         }
-        AttributeInstance inst = player.getAttribute(Attribute.ENTITY_INTERACTION_RANGE);
+        AttributeInstance inst = attributeResolver.apply(player);
         if (inst != null) {
             clearModifiers(inst);
         }

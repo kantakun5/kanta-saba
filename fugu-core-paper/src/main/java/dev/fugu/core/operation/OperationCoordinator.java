@@ -125,6 +125,7 @@ public final class OperationCoordinator implements OperationService {
                 request.playerId().value());
         if (request.sourceAmount().isPositive()) {
             currencyCore.applySourceRewardLegs(operationId, request.playerId(), request.sourceAmount());
+            currencyCore.scheduleBalanceCommitNotification(request.playerId());
         }
         EntitlementId entitlementId =
                 entitlementCore.createAvailable(
@@ -132,14 +133,21 @@ public final class OperationCoordinator implements OperationService {
                         request.playerId(),
                         request.entitlementType(),
                         request.entitlementPayloadJson());
+        if (!entitlementListeners.isEmpty()) {
+            PlayerId recipient = request.playerId();
+            engine.afterCommit(() -> notifyEntitlementCreated(recipient));
+        }
+        return OperationResult.ok(operationId, OperationStatus.COMMITTED, entitlementId.value(), false);
+    }
+
+    private void notifyEntitlementCreated(PlayerId playerId) {
         for (Consumer<PlayerId> listener : entitlementListeners) {
             try {
-                listener.accept(request.playerId());
+                listener.accept(playerId);
             } catch (RuntimeException ignored) {
                 // A UI cache hook must never fail the reward transaction.
             }
         }
-        return OperationResult.ok(operationId, OperationStatus.COMMITTED, entitlementId.value(), false);
     }
 
     @Override

@@ -11,10 +11,13 @@ import dev.fugu.contracts.ids.OperationId;
 import dev.fugu.contracts.ids.PlayerId;
 import dev.fugu.contracts.money.Money;
 import dev.fugu.contracts.state.CoreLocalState;
+import dev.fugu.contracts.state.OperationStatus;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
+import java.util.logging.Logger;
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.RegisteredServiceProvider;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -22,24 +25,48 @@ import org.bukkit.plugin.java.JavaPlugin;
 final class AuctionEconomy {
     static final AccountId UNUSED_SINK = new AccountId("unused:sink");
     static final String REASON = "auction";
+    static final String TAX_REASON = "auction_tax";
 
-    private final JavaPlugin plugin;
+    private final Logger logger;
     private final CurrencyId currencyId;
     private final int treasurySharePercent;
     private final UUID treasuryId;
+    private final Supplier<Optional<CurrencyService>> currencySupplier;
+    private final Supplier<Optional<ControlContext>> contextSupplier;
 
     AuctionEconomy(JavaPlugin plugin, String currencyName) {
-        this.plugin = plugin;
-        this.currencyId = new CurrencyId(currencyName == null || currencyName.isBlank() ? "fugu_coin" : currencyName);
-        this.treasurySharePercent =
+        this(
+                plugin.getLogger(),
+                currencyName,
                 TaxSplit.clampPercent(
                         plugin.getConfig()
-                                .getInt("treasury-share-percent", TaxSplit.DEFAULT_TREASURY_SHARE_PERCENT));
-        this.treasuryId = treasuryUuid(plugin);
+                                .getInt("treasury-share-percent", TaxSplit.DEFAULT_TREASURY_SHARE_PERCENT)),
+                treasuryUuid(plugin),
+                AuctionEconomy::defaultCurrency,
+                AuctionEconomy::defaultActiveContext);
+    }
+
+    AuctionEconomy(
+            Logger logger,
+            String currencyName,
+            int treasurySharePercent,
+            UUID treasuryId,
+            Supplier<Optional<CurrencyService>> currencySupplier,
+            Supplier<Optional<ControlContext>> contextSupplier) {
+        this.logger = logger;
+        this.currencyId = new CurrencyId(currencyName == null || currencyName.isBlank() ? "fugu_coin" : currencyName);
+        this.treasurySharePercent = TaxSplit.clampPercent(treasurySharePercent);
+        this.treasuryId = treasuryId;
+        this.currencySupplier = currencySupplier;
+        this.contextSupplier = contextSupplier;
     }
 
     int treasurySharePercent() {
         return treasurySharePercent;
+    }
+
+    UUID treasuryId() {
+        return treasuryId;
     }
 
     private static UUID treasuryUuid(JavaPlugin plugin) {
@@ -54,12 +81,20 @@ final class AuctionEconomy {
     }
 
     Optional<CurrencyService> currency() {
+        return currencySupplier.get();
+    }
+
+    Optional<ControlContext> activeContext() {
+        return contextSupplier.get();
+    }
+
+    private static Optional<CurrencyService> defaultCurrency() {
         RegisteredServiceProvider<CurrencyService> rsp =
                 Bukkit.getServicesManager().getRegistration(CurrencyService.class);
         return rsp == null ? Optional.empty() : Optional.of(rsp.getProvider());
     }
 
-    Optional<ControlContext> activeContext() {
+    private static Optional<ControlContext> defaultActiveContext() {
         RegisteredServiceProvider<ControlPlaneService> rsp =
                 Bukkit.getServicesManager().getRegistration(ControlPlaneService.class);
         if (rsp == null) {
@@ -76,8 +111,12 @@ final class AuctionEconomy {
 
     CompletableFuture<CurrencyService.PostingResult> hold(
             UUID lotId, String step, UUID buyer, UUID seller, long minor, ControlContext ctx) {
-        return currency()
-                .orElseThrow()
+        Optional<CurrencyService> service = currency();
+        if (service.isEmpty()) {
+            return failed();
+        }
+        return service
+                .get()
                 .holdFundsAsync(
                         new CurrencyService.HoldRequest(
                                 new IdempotencyKey(AuctionLogic.idempotencyKey(lotId, step)),
@@ -91,8 +130,12 @@ final class AuctionEconomy {
 
     CompletableFuture<CurrencyService.PostingResult> capture(
             UUID lotId, String step, String holdOp, ControlContext ctx) {
-        return currency()
-                .orElseThrow()
+        Optional<CurrencyService> service = currency();
+        if (service.isEmpty()) {
+            return failed();
+        }
+        return service
+                .get()
                 .captureHoldAsync(
                         new CurrencyService.CaptureRequest(
                                 new IdempotencyKey(AuctionLogic.idempotencyKey(lotId, step)),
@@ -102,8 +145,12 @@ final class AuctionEconomy {
 
     CompletableFuture<CurrencyService.PostingResult> release(
             UUID lotId, String step, String holdOp, ControlContext ctx) {
-        return currency()
-                .orElseThrow()
+        Optional<CurrencyService> service = currency();
+        if (service.isEmpty()) {
+            return failed();
+        }
+        return service
+                .get()
                 .releaseHoldAsync(
                         new CurrencyService.ReleaseRequest(
                                 new IdempotencyKey(AuctionLogic.idempotencyKey(lotId, step)),
@@ -113,8 +160,12 @@ final class AuctionEconomy {
 
     CompletableFuture<CurrencyService.PostingResult> sink(
             UUID lotId, String step, UUID playerId, long minor, ControlContext ctx) {
-        return currency()
-                .orElseThrow()
+        Optional<CurrencyService> service = currency();
+        if (service.isEmpty()) {
+            return failed();
+        }
+        return service
+                .get()
                 .postSinkChargeAsync(
                         new CurrencyService.PostingRequest(
                                 new IdempotencyKey(AuctionLogic.idempotencyKey(lotId, step)),
@@ -148,21 +199,21 @@ final class AuctionEconomy {
                         result -> {
                             if (result.treasuryFellBack()) {
                                 if (result.treasuryStuck()) {
-                                    plugin.getLogger()
+                                    logger
                                             .warning(
                                                     "auction treasury leg failed; share left in escrow minor="
                                                             + treasuryShare
                                                             + " lot="
                                                             + lotId);
                                 } else if (result.ok()) {
-                                    plugin.getLogger()
+                                    logger
                                             .warning(
                                                     "auction treasury leg failed; burning minor="
                                                             + treasuryShare
                                                             + " lot="
                                                             + lotId);
                                 } else {
-                                    plugin.getLogger()
+                                    logger
                                             .warning(
                                                     "auction treasury fallback burn failed minor="
                                                             + treasuryShare
@@ -190,9 +241,9 @@ final class AuctionEconomy {
                                 new PlayerId(treasuryId.toString()),
                                 Money.ofMinor(currencyId, minor),
                                 ctx,
-                                REASON,
+                                TAX_REASON,
                                 Optional.empty()))
-                .handle((hold, err) -> err == null && ok(hold) ? hold.operationId().orElse(null) : null)
+                .handle((hold, err) -> err == null && okHold(hold) ? hold.operationId().orElse(null) : null)
                 .thenCompose(
                         op -> {
                             if (op == null) {
@@ -224,9 +275,16 @@ final class AuctionEconomy {
     }
 
     Optional<Long> balanceMinor(UUID playerId) {
-        Optional<CurrencyService> currency = currency();
         Optional<ControlContext> ctx = activeContext();
-        if (currency.isEmpty() || ctx.isEmpty() || playerId == null) {
+        if (ctx.isEmpty()) {
+            return Optional.empty();
+        }
+        return balanceMinor(playerId, ctx.get());
+    }
+
+    Optional<Long> balanceMinor(UUID playerId, ControlContext ctx) {
+        Optional<CurrencyService> currency = currency();
+        if (currency.isEmpty() || ctx == null || playerId == null) {
             return Optional.empty();
         }
         try {
@@ -235,32 +293,38 @@ final class AuctionEconomy {
                             .get()
                             .getBalance(
                                     new CurrencyService.BalanceRequest(
-                                            new PlayerId(playerId.toString()), currencyId, ctx.get()));
+                                            new PlayerId(playerId.toString()), currencyId, ctx));
             if (result.errorCode() != FuguErrorCode.OK || result.balance().isEmpty()) {
                 return Optional.empty();
             }
             return Optional.of(result.balance().get().amountMinor());
         } catch (RuntimeException ex) {
-            plugin.getLogger().warning("auction balance read failed");
+            logger.warning("auction balance read failed");
             return Optional.empty();
         }
     }
 
-    List<CurrencyService.OpenHold> listOpen(UUID playerId, ControlContext ctx) {
+    Optional<List<CurrencyService.OpenHold>> listOpen(UUID playerId, ControlContext ctx) {
         Optional<CurrencyService> currency = currency();
         if (currency.isEmpty() || playerId == null || ctx == null) {
-            return List.of();
+            return Optional.empty();
         }
         try {
-            return currency.get().listOpenHolds(new PlayerId(playerId.toString()), ctx);
+            List<CurrencyService.OpenHold> holds =
+                    currency.get().listOpenHolds(new PlayerId(playerId.toString()), ctx);
+            return Optional.of(holds == null ? List.of() : holds);
         } catch (RuntimeException ex) {
-            plugin.getLogger().warning("auction list holds failed player=" + playerId);
-            return List.of();
+            logger.warning("auction list holds failed player=" + playerId);
+            return Optional.empty();
         }
     }
 
     static boolean ok(CurrencyService.PostingResult result) {
         return result != null && result.errorCode() == FuguErrorCode.OK && result.operationId().isPresent();
+    }
+
+    static boolean okHold(CurrencyService.PostingResult result) {
+        return ok(result) && result.status().orElse(null) == OperationStatus.HELD;
     }
 
     static CompletableFuture<CurrencyService.PostingResult> failed() {

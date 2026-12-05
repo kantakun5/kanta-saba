@@ -98,4 +98,9 @@ public final class CombatConfig {
     public int currencyScale() {
         return Math.max(0, config().getInt("rewards.currency-scale", 2));
     }
+
+    /** Optional virtual storage cap (0 = unlimited). */
+    public int virtualStorageCap() {
+        return Math.max(0, config().getInt("crazy.virtual-storage-cap", 0));
+    }
 }

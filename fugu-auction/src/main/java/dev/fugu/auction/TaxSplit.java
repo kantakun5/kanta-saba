@@ -1,5 +1,6 @@
 package dev.fugu.auction;
 
+import java.math.BigInteger;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BiFunction;
 import java.util.function.Function;
@@ -30,7 +31,11 @@ public final class TaxSplit {
                 return new Shares(0L, 0L);
             }
             int pct = clampPercent(treasurySharePercent);
-            long treasury = Math.multiplyExact(taxMinor, pct) / 100L;
+            long treasury =
+                    BigInteger.valueOf(taxMinor)
+                            .multiply(BigInteger.valueOf(pct))
+                            .divide(BigInteger.valueOf(100L))
+                            .longValueExact();
             return new Shares(treasury, taxMinor - treasury);
         }
 
@@ -49,6 +54,11 @@ public final class TaxSplit {
         boolean pending();
 
         void markPending();
+
+        default CompletableFuture<Void> markPendingAsync() {
+            markPending();
+            return CompletableFuture.completedFuture(null);
+        }
 
         static FallbackMark memory() {
             return new FallbackMark() {
@@ -120,8 +130,8 @@ public final class TaxSplit {
                                             return CompletableFuture.completedFuture(
                                                     RouteResult.done(0L, shares.burnMinor(), true, true));
                                         }
-                                        memory.markPending();
-                                        return sinkFallback(shares, sink);
+                                        return memory.markPendingAsync()
+                                                .thenCompose(ignored -> sinkFallback(shares, sink));
                                     });
                 });
     }

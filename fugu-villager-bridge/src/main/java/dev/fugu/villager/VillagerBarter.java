@@ -1,12 +1,15 @@
 package dev.fugu.villager;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.bukkit.Material;
 import org.bukkit.entity.AbstractVillager;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.MerchantRecipe;
+import org.bukkit.inventory.PlayerInventory;
 
 /**
  * D-049 item↔item: bump give qty toward Oracle parity, residual entirely in coin. No surplus
@@ -28,10 +31,28 @@ public final class VillagerBarter {
             int reputationScore,
             int qtyBumped) {}
 
+    /** Lightweight slot representation for plain-item requirement unit tests. */
+    static final class PlainSlot {
+        final Material material;
+        int amount;
+        final boolean plain;
+
+        PlainSlot(Material material, int amount, boolean plain) {
+            this.material = material;
+            this.amount = amount;
+            this.plain = plain;
+        }
+    }
+
     private final VillagerPricing pricing;
 
     public VillagerBarter(VillagerPricing pricing) {
         this.pricing = pricing;
+    }
+
+    /** Checks air materials without triggering Paper's RegistryAccess in unit tests. */
+    private static boolean isAir(Material m) {
+        return m == null || m == Material.AIR || m == Material.CAVE_AIR || m == Material.VOID_AIR;
     }
 
     public static boolean isBarter(MerchantRecipe recipe) {
@@ -42,7 +63,7 @@ public final class VillagerBarter {
             return false;
         }
         ItemStack result = recipe.getResult();
-        if (result == null || result.getType().isAir()) {
+        if (result == null || isAir(result.getType())) {
             return false;
         }
         return !nonAirIngredients(recipe).isEmpty();
@@ -51,7 +72,7 @@ public final class VillagerBarter {
     public static List<ItemStack> nonAirIngredients(MerchantRecipe recipe) {
         List<ItemStack> out = new ArrayList<>();
         for (ItemStack ing : recipe.getIngredients()) {
-            if (ing != null && !ing.getType().isAir() && ing.getAmount() > 0) {
+            if (ing != null && !isAir(ing.getType()) && ing.getAmount() > 0) {
                 out.add(ing.clone());
             }
         }
@@ -69,7 +90,6 @@ public final class VillagerBarter {
             return emptyFail(targetId, snap);
         }
 
-        // Start from vanilla-adjusted first ingredient when it matches primary.
         ItemStack primary = baseIngs.get(0).clone();
         ItemStack adjusted1 = adjustedIngredient1(villager, player, recipe);
         if (adjusted1 != null
@@ -138,16 +158,12 @@ public final class VillagerBarter {
             AbstractVillager villager, Player player, MerchantRecipe recipe) {
         int oldSpecial = recipe.getSpecialPrice();
         try {
-            if (player != null && villager instanceof org.bukkit.entity.Villager) {
-                int rep = 0;
-                if (villager instanceof org.bukkit.entity.Villager v) {
-                    rep = VillagerVanillaAdjust.reputationScore(v, player);
-                    rep += VillagerVanillaAdjust.heroOfTheVillageBonus(player);
-                }
-                if (!recipe.shouldIgnoreDiscounts()) {
-                    int special = -(int) Math.floor(rep * (double) recipe.getPriceMultiplier());
-                    recipe.setSpecialPrice(special);
-                }
+            if (player != null
+                    && villager instanceof org.bukkit.entity.Villager v
+                    && !recipe.shouldIgnoreDiscounts()) {
+                int rep = VillagerVanillaAdjust.reputationScore(v, player)
+                        + VillagerVanillaAdjust.heroOfTheVillageBonus(player);
+                recipe.setSpecialPrice(-(int) Math.floor(rep * (double) recipe.getPriceMultiplier()));
             }
             return recipe.getAdjustedIngredient1();
         } finally {
@@ -210,47 +226,142 @@ public final class VillagerBarter {
         return sb.toString();
     }
 
-    public static boolean hasItems(org.bukkit.inventory.PlayerInventory inv, List<ItemStack> give) {
-        for (ItemStack need : give) {
-            if (countSimilar(inv, need) < need.getAmount()) {
+    /**
+     * Verifies all required items exist as plain (no meta, empty PDC) items, merging duplicate
+     * materials before checking.
+     */
+    public static boolean hasItems(PlayerInventory inv, List<ItemStack> give) {
+        if (inv == null || give == null) {
+            return false;
+        }
+        Map<Material, Integer> merged = mergeItemRequirements(give);
+        for (Map.Entry<Material, Integer> entry : merged.entrySet()) {
+            if (TraderSellService.countPlain(inv, entry.getKey()) < entry.getValue()) {
                 return false;
             }
         }
         return true;
     }
 
-    public static void removeItems(org.bukkit.inventory.PlayerInventory inv, List<ItemStack> give) {
-        for (ItemStack need : give) {
-            removeSimilar(inv, need.getType(), need.getAmount());
+    /**
+     * Removes the required plain (no meta, empty PDC) items and returns clones of the actual
+     * consumed stacks. Returns an empty list (without mutating inventory) if any item is missing.
+     */
+    public static List<ItemStack> removeItems(PlayerInventory inv, List<ItemStack> give) {
+        if (inv == null || give == null) {
+            return List.of();
         }
-    }
-
-    private static int countSimilar(org.bukkit.inventory.PlayerInventory inv, ItemStack need) {
-        int n = 0;
-        for (ItemStack slot : inv.getStorageContents()) {
-            if (slot != null && slot.getType() == need.getType()) {
-                n += slot.getAmount();
+        Map<Material, Integer> merged = mergeItemRequirements(give);
+        if (merged.isEmpty()) {
+            return List.of();
+        }
+        for (Map.Entry<Material, Integer> entry : merged.entrySet()) {
+            if (TraderSellService.countPlain(inv, entry.getKey()) < entry.getValue()) {
+                return List.of();
             }
         }
-        return n;
-    }
-
-    private static void removeSimilar(
-            org.bukkit.inventory.PlayerInventory inv, Material type, int amount) {
-        int left = amount;
         ItemStack[] contents = inv.getStorageContents();
-        for (int i = 0; i < contents.length && left > 0; i++) {
-            ItemStack slot = contents[i];
-            if (slot == null || slot.getType() != type) {
-                continue;
+        ItemStack[] backup = new ItemStack[contents.length];
+        for (int i = 0; i < contents.length; i++) {
+            backup[i] = contents[i] == null ? null : contents[i].clone();
+        }
+        List<ItemStack> consumed = new ArrayList<>();
+        for (Map.Entry<Material, Integer> entry : merged.entrySet()) {
+            Material type = entry.getKey();
+            int left = entry.getValue();
+            for (int i = 0; i < contents.length && left > 0; i++) {
+                ItemStack slot = contents[i];
+                if (!TraderSellService.isPlain(slot, type)) {
+                    continue;
+                }
+                int take = Math.min(left, slot.getAmount());
+                ItemStack part = slot.clone();
+                part.setAmount(take);
+                consumed.add(part);
+                int remain = slot.getAmount() - take;
+                if (remain <= 0) {
+                    contents[i] = null;
+                } else {
+                    slot.setAmount(remain);
+                }
+                left -= take;
             }
-            int take = Math.min(left, slot.getAmount());
-            slot.setAmount(slot.getAmount() - take);
-            if (slot.getAmount() <= 0) {
-                contents[i] = null;
+            if (left > 0) {
+                inv.setStorageContents(backup);
+                return List.of();
             }
-            left -= take;
         }
         inv.setStorageContents(contents);
+        return List.copyOf(consumed);
+    }
+
+    static Map<Material, Integer> mergeItemRequirements(List<ItemStack> give) {
+        Map<Material, Integer> merged = new LinkedHashMap<>();
+        if (give == null) {
+            return merged;
+        }
+        for (ItemStack need : give) {
+            if (need == null || isAir(need.getType()) || need.getAmount() <= 0) {
+                continue;
+            }
+            merged.merge(need.getType(), need.getAmount(), Math::addExact);
+        }
+        return merged;
+    }
+
+    static Map<Material, Integer> mergeRequirements(List<TraderRequirement> requirements) {
+        Map<Material, Integer> merged = new LinkedHashMap<>();
+        if (requirements == null) {
+            return merged;
+        }
+        for (TraderRequirement req : requirements) {
+            if (req == null || isAir(req.material()) || req.amount() <= 0) {
+                continue;
+            }
+            merged.merge(req.material(), req.amount(), Math::addExact);
+        }
+        return merged;
+    }
+
+    static boolean hasPlainSlots(List<PlainSlot> slots, Map<Material, Integer> mergedRequirements) {
+        if (slots == null || mergedRequirements == null) {
+            return false;
+        }
+        for (Map.Entry<Material, Integer> entry : mergedRequirements.entrySet()) {
+            int count = 0;
+            for (PlainSlot slot : slots) {
+                if (slot != null && slot.plain && slot.material == entry.getKey() && slot.amount > 0) {
+                    count += slot.amount;
+                }
+            }
+            if (count < entry.getValue()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    static List<PlainSlot> consumePlainSlots(
+            List<PlainSlot> slots, Map<Material, Integer> mergedRequirements) {
+        if (!hasPlainSlots(slots, mergedRequirements)) {
+            return List.of();
+        }
+        List<PlainSlot> consumed = new ArrayList<>();
+        for (Map.Entry<Material, Integer> entry : mergedRequirements.entrySet()) {
+            int left = entry.getValue();
+            for (PlainSlot slot : slots) {
+                if (left <= 0) {
+                    break;
+                }
+                if (slot == null || !slot.plain || slot.material != entry.getKey() || slot.amount <= 0) {
+                    continue;
+                }
+                int take = Math.min(left, slot.amount);
+                slot.amount -= take;
+                consumed.add(new PlainSlot(slot.material, take, true));
+                left -= take;
+            }
+        }
+        return List.copyOf(consumed);
     }
 }

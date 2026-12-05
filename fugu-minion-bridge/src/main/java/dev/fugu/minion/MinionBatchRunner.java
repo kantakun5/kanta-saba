@@ -21,13 +21,18 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.block.BlockState;
+import org.bukkit.block.DoubleChest;
+import org.bukkit.inventory.DoubleChestInventory;
 import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -50,7 +55,7 @@ final class MinionBatchRunner {
     private final int intervalMinutes;
     private final long capCoins;
     private final String fallbackCurrencyId;
-    private final Set<String> paying = new HashSet<>();
+    private final Set<String> paying = ConcurrentHashMap.newKeySet();
 
     MinionBatchRunner(
             JavaPlugin plugin,
@@ -109,9 +114,9 @@ final class MinionBatchRunner {
         if (ledger == null) {
             return MinionTexts.noEconomy();
         }
-        MinionPriceMath.ShopRates rates = ShopRatesReader.rates();
+        MinionPriceMath.ShopRates rates = ShopRatesReader.rates(plugin);
         if (rates == null) {
-            return MinionTexts.noShop();
+            return MinionTexts.invalidScale();
         }
         String day = MinionDay.dayKey(Instant.now());
         Set<UUID> pendingOwners = new HashSet<>();
@@ -426,14 +431,7 @@ final class MinionBatchRunner {
         if (chest == null || chest.getWorld() == null || inventory == null) {
             return;
         }
-        String chestKey =
-                chest.getWorld().getUID()
-                        + "|"
-                        + chest.getBlockX()
-                        + "|"
-                        + chest.getBlockY()
-                        + "|"
-                        + chest.getBlockZ();
+        String chestKey = chestKey(inventory, chest);
         if (!seenChests.add(chestKey)) {
             return;
         }
@@ -472,9 +470,9 @@ final class MinionBatchRunner {
         if (status.localState() != CoreLocalState.ACTIVE || status.adoptedContext().isEmpty()) {
             return null;
         }
-        MinionPriceMath.ShopRates rates = ShopRatesReader.rates();
+        MinionPriceMath.ShopRates rates = ShopRatesReader.rates(plugin);
         int scale = rates == null ? 2 : rates.scale();
-        String currencyId = ShopRatesReader.currencyId(fallbackCurrencyId);
+        String currencyId = ShopRatesReader.currencyId(plugin, fallbackCurrencyId);
         return new Ledger(currency, status.adoptedContext().get(), scale, currencyId);
     }
 
@@ -484,6 +482,85 @@ final class MinionBatchRunner {
             return Component.text(materialKey);
         }
         return Component.translatable(material.translationKey());
+    }
+
+    static String chestKey(Inventory inventory, Location chest) {
+        if (inventory != null) {
+            try {
+                DoubleChestInventory dci = doubleChestInventory(inventory);
+                if (dci != null) {
+                    Location left = sideLocation(dci.getLeftSide());
+                    Location right = sideLocation(dci.getRightSide());
+                    if (left != null && right != null) {
+                        String a = blockKey(left);
+                        String b = blockKey(right);
+                        return a.compareTo(b) <= 0 ? a + "&" + b : b + "&" + a;
+                    }
+                    if (left != null) {
+                        return blockKey(left);
+                    }
+                    if (right != null) {
+                        return blockKey(right);
+                    }
+                }
+            } catch (RuntimeException ignored) {
+                // Fall back to the linked block coordinate if a half-unloaded double chest throws.
+            }
+        }
+        return blockKey(chest);
+    }
+
+    private static DoubleChestInventory doubleChestInventory(Inventory inventory) {
+        if (inventory instanceof DoubleChestInventory dci) {
+            return dci;
+        }
+        InventoryHolder holder = inventory.getHolder(false);
+        if (holder instanceof DoubleChest dc && dc.getInventory() instanceof DoubleChestInventory dci) {
+            return dci;
+        }
+        return null;
+    }
+
+    private static Location sideLocation(Inventory side) {
+        if (side == null) {
+            return null;
+        }
+        try {
+            Location direct = side.getLocation();
+            if (direct != null && direct.getWorld() != null) {
+                return direct;
+            }
+        } catch (RuntimeException ignored) {
+            // Try holder below.
+        }
+        try {
+            return holderLocation(side.getHolder(false));
+        } catch (RuntimeException ignored) {
+            return null;
+        }
+    }
+
+    private static Location holderLocation(InventoryHolder holder) {
+        Location loc = null;
+        if (holder instanceof BlockState state) {
+            loc = state.getLocation();
+        } else if (holder != null && holder.getInventory() != null) {
+            loc = holder.getInventory().getLocation();
+        }
+        return loc != null && loc.getWorld() != null ? loc : null;
+    }
+
+    private static String blockKey(Location loc) {
+        if (loc == null || loc.getWorld() == null) {
+            return "unknown|0|0|0";
+        }
+        return loc.getWorld().getUID()
+                + "|"
+                + loc.getBlockX()
+                + "|"
+                + loc.getBlockY()
+                + "|"
+                + loc.getBlockZ();
     }
 
     private record Slot(

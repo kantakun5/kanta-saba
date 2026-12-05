@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "fugu-client-bot",
+  "version": "0.1.0",
+  "name": "Fugu Client Bot",
+  "description": "Automated Fabric client test bot for Fugu Combat verification",
+  "authors": ["fugu"],
+  "license": "All-Rights-Reserved",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "dev.fugu.companion.bot.FuguClientBotMod"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.3",
+    "minecraft": "~26.2",
+    "fabric-api": "*",
+    "fugu-companion": "*"
+  }
+}

@@ -13,7 +13,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.logging.Logger;
 import org.bukkit.configuration.ConfigurationSection;
-import org.bukkit.configuration.file.FileConfiguration;
+import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 
 /** Unfinished lot only. SQLite is not used. */
@@ -34,7 +34,13 @@ final class AuctionStore {
         if (!file.exists()) {
             return null;
         }
-        FileConfiguration yaml = YamlConfiguration.loadConfiguration(file);
+        YamlConfiguration yaml = new YamlConfiguration();
+        try {
+            yaml.load(file);
+        } catch (IOException | InvalidConfigurationException | RuntimeException ex) {
+            logger.warning("auction lot.yml unreadable: " + ex.getMessage());
+            return null;
+        }
         String rawId = yaml.getString("lot.id");
         if (rawId == null || rawId.isBlank()) {
             logger.warning("auction lot.yml has no id");
@@ -57,6 +63,8 @@ final class AuctionStore {
             lot.itemDelivered = yaml.getBoolean("lot.item-delivered");
             lot.sinkOperationId = yaml.getString("lot.sink-operation-id", "");
             lot.captureOperationId = yaml.getString("lot.capture-operation-id", "");
+            lot.taxReleased = yaml.getBoolean("lot.tax-released");
+            lot.extensionCount = Math.max(0, yaml.getInt("lot.extension-count", 0));
             lot.taxFallback = yaml.getBoolean("lot.tax-fallback");
             lot.settledTreasuryMinor = yaml.getLong("lot.settled-treasury-minor");
             lot.settledBurnMinor = yaml.getLong("lot.settled-burn-minor");
@@ -93,38 +101,41 @@ final class AuctionStore {
         if (lot == null || lot.id == null) {
             return false;
         }
+        AuctionLot snap = lot.copy();
         YamlConfiguration yaml = new YamlConfiguration();
-        yaml.set("lot.id", lot.id.toString());
-        yaml.set("lot.seller-id", lot.sellerId.toString());
-        yaml.set("lot.seller-name", lot.sellerName);
-        yaml.set("lot.item-label", lot.itemLabel);
-        yaml.set("lot.item", Base64.getEncoder().encodeToString(lot.itemBytes));
-        yaml.set("lot.min-minor", lot.minMinor);
-        yaml.set("lot.phase", lot.phase.name());
-        yaml.set("lot.announce-ends-at", lot.announceEndsAtMs);
-        yaml.set("lot.bid-ends-at", lot.bidEndsAtMs);
-        yaml.set("lot.control-epoch", lot.controlEpoch);
-        yaml.set("lot.next-seq", lot.nextSeq);
-        yaml.set("lot.sink-done", lot.sinkDone);
-        yaml.set("lot.capture-done", lot.captureDone);
-        yaml.set("lot.item-delivered", lot.itemDelivered);
-        yaml.set("lot.sink-operation-id", lot.sinkOperationId);
-        yaml.set("lot.capture-operation-id", lot.captureOperationId);
-        yaml.set("lot.tax-fallback", lot.taxFallback);
-        yaml.set("lot.settled-treasury-minor", lot.settledTreasuryMinor);
-        yaml.set("lot.settled-burn-minor", lot.settledBurnMinor);
-        yaml.set("lot.settled-treasury-fallback", lot.settledTreasuryFallback);
+        yaml.set("lot.id", snap.id.toString());
+        yaml.set("lot.seller-id", snap.sellerId.toString());
+        yaml.set("lot.seller-name", snap.sellerName);
+        yaml.set("lot.item-label", snap.itemLabel);
+        yaml.set("lot.item", Base64.getEncoder().encodeToString(snap.itemBytes));
+        yaml.set("lot.min-minor", snap.minMinor);
+        yaml.set("lot.phase", snap.phase.name());
+        yaml.set("lot.announce-ends-at", snap.announceEndsAtMs);
+        yaml.set("lot.bid-ends-at", snap.bidEndsAtMs);
+        yaml.set("lot.control-epoch", snap.controlEpoch);
+        yaml.set("lot.next-seq", snap.nextSeq);
+        yaml.set("lot.sink-done", snap.sinkDone);
+        yaml.set("lot.capture-done", snap.captureDone);
+        yaml.set("lot.item-delivered", snap.itemDelivered);
+        yaml.set("lot.sink-operation-id", snap.sinkOperationId);
+        yaml.set("lot.capture-operation-id", snap.captureOperationId);
+        yaml.set("lot.tax-released", snap.taxReleased);
+        yaml.set("lot.extension-count", snap.extensionCount);
+        yaml.set("lot.tax-fallback", snap.taxFallback);
+        yaml.set("lot.settled-treasury-minor", snap.settledTreasuryMinor);
+        yaml.set("lot.settled-burn-minor", snap.settledBurnMinor);
+        yaml.set("lot.settled-treasury-fallback", snap.settledTreasuryFallback);
         List<String> participants = new ArrayList<>();
-        for (UUID id : lot.participants) {
+        for (UUID id : snap.participants) {
             participants.add(id.toString());
         }
         yaml.set("lot.participants", participants);
-        for (Map.Entry<UUID, Long> entry : lot.lastAcceptedAtMs.entrySet()) {
+        for (Map.Entry<UUID, Long> entry : snap.lastAcceptedAtMs.entrySet()) {
             yaml.set("lot.last-accepted." + entry.getKey(), entry.getValue());
         }
-        writeHold(yaml, "lot.standing", lot.standing);
+        writeHold(yaml, "lot.standing", snap.standing);
         int i = 0;
-        for (AuctionLot.Hold hold : lot.stale) {
+        for (AuctionLot.Hold hold : snap.stale) {
             writeHold(yaml, "lot.stale." + i, hold);
             i++;
         }
@@ -161,8 +172,10 @@ final class AuctionStore {
     }
 
     synchronized void clear() {
-        if (file.exists() && !file.delete()) {
-            logger.warning("auction lot.yml delete failed");
+        try {
+            Files.deleteIfExists(file.toPath());
+        } catch (IOException ex) {
+            logger.warning("auction lot.yml delete failed: " + ex.getMessage());
         }
     }
 

@@ -2,6 +2,7 @@ package dev.fugu.market;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
@@ -10,9 +11,11 @@ import org.junit.jupiter.api.Test;
 
 class MarketMathTest {
     @Test
-    void feeIsHalfPercentFloored() {
+    void feeIsHalfPercentFlooredWithOneMinorFloor() {
         assertEquals(50L, MarketMath.feeMinor(10_000L, 50));
-        assertEquals(0L, MarketMath.feeMinor(1L, 50));
+        assertEquals(1L, MarketMath.feeMinor(1L, 50));
+        assertEquals(1L, MarketMath.feeMinor(100L, 50));
+        assertEquals(0L, MarketMath.feeMinor(0L, 50));
         assertEquals(0L, MarketMath.feeMinor(10_000L, 0));
     }
 
@@ -117,5 +120,38 @@ class MarketMathTest {
         assertEquals(MarketDay.atTokyo(2026, 10, 13, 2), MarketDay.nextRolloverMs(afternoon));
         assertEquals(MarketDay.atTokyo(2026, 10, 12, 2), MarketDay.nextRolloverMs(MarketDay.atTokyo(2026, 10, 12, 1)));
         assertEquals(MarketDay.atTokyo(2026, 10, 13, 2), MarketDay.nextRolloverMs(MarketDay.atTokyo(2026, 10, 12, 2)));
+    }
+
+    @Test
+    void clampSignalSupportsNegativeDeltasAndSaturation() {
+        assertEquals(0, MarketMath.clampSignal(0L, 2, 15));
+        assertEquals(-6, MarketMath.clampSignal(-3L, 2, 15));
+        assertEquals(-15, MarketMath.clampSignal(-1_000L, 2, 15));
+        assertEquals(15, MarketMath.clampSignal(Long.MAX_VALUE, 2, 15));
+        assertEquals(-15, MarketMath.clampSignal(Long.MIN_VALUE, 2, 15));
+    }
+
+    @Test
+    void meanReversionPullsOutsideDeadbandAndCaps() {
+        assertEquals(0, MarketMath.meanReversionBps(10_000L, 10_000L, 200, 200, 25));
+        assertEquals(0, MarketMath.meanReversionBps(10_200L, 10_000L, 200, 200, 25));
+        assertEquals(0, MarketMath.meanReversionBps(9_800L, 10_000L, 200, 200, 25));
+        assertEquals(-15, MarketMath.meanReversionBps(10_950L, 10_000L, 200, 200, 25));
+        assertEquals(-25, MarketMath.meanReversionBps(12_000L, 10_000L, 200, 200, 25));
+        assertEquals(16, MarketMath.meanReversionBps(9_000L, 10_000L, 200, 200, 25));
+    }
+
+    @Test
+    void scaleFxRateRejectsNonPositiveNanAndOutOfBounds() {
+        assertEquals(1_500_000L, MarketMath.scaleFxRate("150"));
+        assertEquals(10_000L, MarketMath.scaleFxRate("1.0000"));
+        assertEquals(100_000_000L, MarketMath.scaleFxRate("10000.0000"));
+        assertThrows(IllegalArgumentException.class, () -> MarketMath.scaleFxRate(null));
+        assertThrows(IllegalArgumentException.class, () -> MarketMath.scaleFxRate("NaN"));
+        assertThrows(IllegalArgumentException.class, () -> MarketMath.scaleFxRate("Infinity"));
+        assertThrows(IllegalArgumentException.class, () -> MarketMath.scaleFxRate("-150"));
+        assertThrows(IllegalArgumentException.class, () -> MarketMath.scaleFxRate("0"));
+        assertThrows(IllegalArgumentException.class, () -> MarketMath.scaleFxRate("0.9999"));
+        assertThrows(IllegalArgumentException.class, () -> MarketMath.scaleFxRate("10000.0001"));
     }
 }

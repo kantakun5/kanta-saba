@@ -24,12 +24,12 @@ public final class GachaTicketShopStore {
         this.yaml = YamlConfiguration.loadConfiguration(file);
     }
 
-    public int boughtToday(UUID playerId, String periodId) {
+    public synchronized int boughtToday(UUID playerId, String periodId) {
         return cache.computeIfAbsent(
                 key(playerId, periodId), k -> yaml.getInt(k, 0));
     }
 
-    public void recordPurchase(UUID playerId, String periodId, int amount) {
+    public synchronized void recordPurchase(UUID playerId, String periodId, int amount) {
         String k = key(playerId, periodId);
         int next = boughtToday(playerId, periodId) + amount;
         cache.put(k, next);
@@ -37,7 +37,7 @@ public final class GachaTicketShopStore {
         save();
     }
 
-    public void save() {
+    public synchronized void save() {
         try {
             yaml.save(file);
         } catch (IOException ex) {

@@ -1,0 +1,80 @@
+package dev.fugu.companion.bot;
+
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/** Entrypoint for the isolated clientBot test-runner mod. */
+public final class FuguClientBotMod implements ClientModInitializer {
+    private static final Logger LOG = LoggerFactory.getLogger("fugu-client-bot");
+
+    @Override
+    public void onInitializeClient() {
+        String scenario = System.getProperty("fugu.bot.scenario", "").trim();
+        if (scenario.isEmpty()) {
+            return;
+        }
+        String envOut = System.getenv("FUGU_BOT_OUT");
+        String outDir = (envOut != null && !envOut.trim().isEmpty())
+                ? envOut.trim()
+                : System.getProperty("fugu.bot.out", "").trim();
+        String host = System.getProperty("fugu.bot.host", "127.0.0.1").trim();
+        String port = System.getProperty("fugu.bot.port", "1123").trim();
+        String user = System.getProperty("fugu.bot.user", "fugubot1").trim();
+        LOG.info(
+                "Starting clientBot scenario={} out={} target={}:{} user={}",
+                scenario,
+                outDir,
+                host,
+                port,
+                user);
+        if ("shop-ui-v2".equals(scenario)) {
+            ShopUiV2BotScenario runner = new ShopUiV2BotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
+        if ("economy-shop".equals(scenario)) {
+            EconomyShopBotScenario runner = new EconomyShopBotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
+        if ("combat-p6".equals(scenario)) {
+            CombatP6BotScenario runner = new CombatP6BotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
+        if ("combat-p5".equals(scenario)) {
+            CombatP5BotScenario runner = new CombatP5BotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
+        if ("combat-p4".equals(scenario)) {
+            CombatP4BotScenario runner = new CombatP4BotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
+        if ("combat-p3".equals(scenario)) {
+            CombatP3BotScenario runner = new CombatP3BotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
+        CombatP1BotScenario runner = new CombatP1BotScenario(scenario, outDir, host, port, user);
+        ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+        ClientPlayConnectionEvents.DISCONNECT.register(
+                (handler, client) -> runner.onDisconnect(client));
+    }
+}

@@ -14,10 +14,10 @@ import org.junit.jupiter.api.Test;
 
 class HoldingsLogicTest {
     private static final Set<String> TRACKED =
-            Set.of("minecraft:bone", "minecraft:cobblestone", "minecraft:diamond", "minecraft:shulker_box", "minecraft:blue_shulker_box");
+            Set.of("minecraft:bone", "minecraft:cobblestone", "minecraft:diamond", "minecraft:shulker_box", "minecraft:blue_shulker_box", "minecraft:bundle");
 
     @Test
-    void shulkerCountsOneLevelAndSkipsTheBoxAndUntrackedItems() {
+    void shulkerCountsBoxAndNestedContentsAndSkipsUntrackedItems() {
         HoldingsLogic.Stack nested =
                 HoldingsLogic.Stack.shulker("minecraft:shulker_box", 1, List.of(HoldingsLogic.Stack.item("minecraft:diamond", 9)));
         HoldingsLogic.Stack outer =
@@ -33,23 +33,46 @@ class HoldingsLogicTest {
                         List.of(outer, HoldingsLogic.Stack.item("minecraft:bone", 2), HoldingsLogic.Stack.item("minecraft:dirt", 5)),
                         TRACKED);
         assertEquals(66L, counts.get("minecraft:bone"));
-        assertFalse(counts.containsKey("minecraft:diamond"));
-        assertFalse(counts.containsKey("minecraft:shulker_box"));
-        assertFalse(counts.containsKey("minecraft:blue_shulker_box"));
+        assertEquals(9L, counts.get("minecraft:diamond"));
+        assertEquals(1L, counts.get("minecraft:shulker_box"));
+        assertEquals(1L, counts.get("minecraft:blue_shulker_box"));
         assertFalse(counts.containsKey("minecraft:dirt"));
     }
 
     @Test
-    void emptyShulkerAndUntrackedOnlyClearTheHolder() {
+    void emptyTrackedContainerCountsBoxWhileUntrackedOnlyIsEmpty() {
         assertEquals(
-                java.util.Map.of(),
+                java.util.Map.of("minecraft:shulker_box", 1L),
                 HoldingsLogic.count(
                         List.of(HoldingsLogic.Stack.shulker("minecraft:shulker_box", 1, List.of())),
                         Set.of("minecraft:shulker_box")));
         assertEquals(
                 java.util.Map.of(),
+                HoldingsLogic.count(
+                        List.of(HoldingsLogic.Stack.shulker("minecraft:shulker_box", 1, List.of())),
+                        Set.of("minecraft:bone")));
+        assertEquals(
+                java.util.Map.of(),
                 HoldingsLogic.count(List.of(HoldingsLogic.Stack.item("minecraft:dirt", 64)), Set.of("minecraft:bone")));
         assertEquals(java.util.Map.of(), HoldingsLogic.count(List.of(HoldingsLogic.Stack.item("minecraft:bone", 1)), Set.of()));
+    }
+
+    @Test
+    void containerAmountMultipliesContentsAndDepthGuardStopsRunawayNesting() {
+        HoldingsLogic.Stack stackedBundles = HoldingsLogic.Stack.container(
+                "minecraft:bundle",
+                3,
+                List.of(HoldingsLogic.Stack.item("minecraft:diamond", 2)));
+        var multiplied = HoldingsLogic.count(List.of(stackedBundles), TRACKED);
+        assertEquals(3L, multiplied.get("minecraft:bundle"));
+        assertEquals(6L, multiplied.get("minecraft:diamond"));
+
+        HoldingsLogic.Stack node = HoldingsLogic.Stack.item("minecraft:diamond", 5);
+        for (int i = 0; i <= HoldingsLogic.MAX_CONTAINER_DEPTH; i++) {
+            node = HoldingsLogic.Stack.container("minecraft:bundle", 1, List.of(node));
+        }
+        var capped = HoldingsLogic.count(List.of(node), Set.of("minecraft:diamond"));
+        assertFalse(capped.containsKey("minecraft:diamond"));
     }
 
     @Test
@@ -62,7 +85,9 @@ class HoldingsLogicTest {
                         List.of(bone),
                         bone,
                         List.of(bone));
-        assertEquals(java.util.Map.of("minecraft:bone", 34L), HoldingsLogic.count(piles, TRACKED));
+        assertEquals(
+                java.util.Map.of("minecraft:bone", 34L, "minecraft:shulker_box", 1L),
+                HoldingsLogic.count(piles, TRACKED));
     }
 
     @Test

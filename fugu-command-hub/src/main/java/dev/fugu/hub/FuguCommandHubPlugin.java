@@ -4,6 +4,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 public final class FuguCommandHubPlugin extends JavaPlugin {
     private int snapshotTask = -1;
+    private PriceBasketHistoryStore historyStore;
 
     @Override
     public void onEnable() {
@@ -12,13 +13,14 @@ public final class FuguCommandHubPlugin extends JavaPlugin {
         for (String warning : loaded.warnings()) {
             getLogger().warning("bukka: " + warning);
         }
+        historyStore = PriceBasketHistoryStore.open(this, loaded.settings().scale());
         HubGui gui = new HubGui(this);
         getServer().getPluginManager().registerEvents(new HubGuiListener(gui), this);
         if (getCommand("menu") != null) {
             getCommand("menu").setExecutor(new MenuCommand(gui));
         }
         if (getCommand("bukka") != null) {
-            getCommand("bukka").setExecutor(new PriceBasketCommand(this));
+            getCommand("bukka").setExecutor(new PriceBasketCommand(this, historyStore));
         } else {
             getLogger().warning("bukka command missing");
         }
@@ -27,7 +29,11 @@ public final class FuguCommandHubPlugin extends JavaPlugin {
         snapshotTask =
                 getServer()
                         .getScheduler()
-                        .runTaskTimer(this, () -> PriceBasketCommand.snapshot(this), 400L, periodTicks)
+                        .runTaskTimer(
+                                this,
+                                () -> PriceBasketCommand.snapshot(this, historyStore),
+                                400L,
+                                periodTicks)
                         .getTaskId();
         getLogger().info("FuguCommandHub enabled — /menu /bukka");
     }
@@ -37,6 +43,10 @@ public final class FuguCommandHubPlugin extends JavaPlugin {
         if (snapshotTask != -1) {
             getServer().getScheduler().cancelTask(snapshotTask);
             snapshotTask = -1;
+        }
+        if (historyStore != null) {
+            historyStore.flushAndClose();
+            historyStore = null;
         }
     }
 }

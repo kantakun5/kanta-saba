@@ -9,6 +9,14 @@ base {
     archivesName.set("FuguCompanion")
 }
 
+val clientBot = sourceSets.create("clientBot")
+
+val fuguBotScenario = providers.gradleProperty("fuguBotScenario").orElse("")
+val fuguBotOut = providers.gradleProperty("fuguBotOut").orElse("")
+val fuguBotHost = providers.gradleProperty("fuguBotHost").orElse("127.0.0.1")
+val fuguBotPort = providers.gradleProperty("fuguBotPort").orElse("1123")
+val fuguBotUser = providers.gradleProperty("fuguBotUser").orElse("fugubot1")
+
 loom {
     splitEnvironmentSourceSets()
     mods {
@@ -16,8 +24,45 @@ loom {
             sourceSet("main")
             sourceSet("client")
         }
+        create("fugu-client-bot") {
+            sourceSet(clientBot)
+        }
+    }
+    runs {
+        create("clientBot") {
+            client()
+            displayName.set("Minecraft Client Bot")
+            sourceSet.set(clientBot.name)
+            runDirectory.set(layout.projectDirectory.dir("run-bot"))
+            generateRunConfig.set(false)
+            val host = fuguBotHost.get().trim()
+            val port = fuguBotPort.get().trim()
+            val user = fuguBotUser.get().trim().ifEmpty { "fugubot1" }
+            jvmArguments.addAll(
+                "-Dfugu.bot.scenario=${fuguBotScenario.get()}",
+                "-Dfugu.bot.out=${fuguBotOut.get()}",
+                "-Dfugu.bot.host=$host",
+                "-Dfugu.bot.port=$port",
+                "-Dfugu.bot.user=$user",
+            )
+            programArguments.addAll("--username", user)
+            if (host.isNotEmpty() && port.isNotEmpty()) {
+                programArguments.addAll("--quickPlayMultiplayer", "$host:$port")
+            }
+        }
     }
 }
+
+val mainSourceSet = sourceSets.getByName("main")
+val clientSourceSet = sourceSets.getByName("client")
+clientBot.compileClasspath +=
+    mainSourceSet.output +
+        clientSourceSet.output +
+        configurations.getByName("clientCompileClasspath")
+clientBot.runtimeClasspath +=
+    mainSourceSet.output +
+        clientSourceSet.output +
+        configurations.getByName("clientRuntimeClasspath")
 
 dependencies {
     minecraft("com.mojang:minecraft:26.2")

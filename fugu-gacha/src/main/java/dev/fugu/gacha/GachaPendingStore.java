@@ -29,7 +29,7 @@ public final class GachaPendingStore {
         this.yaml = YamlConfiguration.loadConfiguration(file);
     }
 
-    public void enqueue(UUID playerId, ItemStack stack) {
+    public synchronized void enqueue(UUID playerId, ItemStack stack) {
         Objects.requireNonNull(playerId, "playerId");
         Objects.requireNonNull(stack, "stack");
         String path = playerId + ".items";
@@ -39,13 +39,13 @@ public final class GachaPendingStore {
         save();
     }
 
-    public int size(UUID playerId) {
+    public synchronized int size(UUID playerId) {
         List<?> raw = yaml.getList(playerId + ".items");
         return raw == null ? 0 : raw.size();
     }
 
     /** Deliver as many pending items as fit; returns count delivered. */
-    public int deliver(Player player) {
+    public synchronized int deliver(Player player) {
         UUID id = player.getUniqueId();
         String path = id + ".items";
         List<ItemStack> list = new ArrayList<>(cast(yaml.getList(path)));
@@ -78,7 +78,7 @@ public final class GachaPendingStore {
         return delivered;
     }
 
-    public void save() {
+    public synchronized void save() {
         try {
             yaml.save(file);
         } catch (IOException ex) {

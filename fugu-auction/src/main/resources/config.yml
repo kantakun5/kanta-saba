@@ -12,5 +12,6 @@ auction:
   bid-seconds: 120
   extend-within-seconds: 10
   extend-by-seconds: 15
+  max-extensions: 5
   debounce-ms: 500
   max-bid-minor: 1000000000

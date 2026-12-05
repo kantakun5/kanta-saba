@@ -13,7 +13,10 @@ public final class JobsMembership {
     private final boolean jobsPresent;
 
     public JobsMembership() {
-        Plugin jobs = Bukkit.getPluginManager().getPlugin("Jobs");
+        Plugin jobs =
+                Bukkit.getServer() == null
+                        ? null
+                        : Bukkit.getPluginManager().getPlugin("Jobs");
         this.jobsPresent = jobs != null && jobs.isEnabled();
     }
 

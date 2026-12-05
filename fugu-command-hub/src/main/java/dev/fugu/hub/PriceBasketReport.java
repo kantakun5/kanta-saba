@@ -37,12 +37,31 @@ public final class PriceBasketReport {
             history = PriceBasketHistory.empty();
         }
         Rendered rendered = render(settings, read, history, today);
-        if (!writable || rendered.units.isEmpty()) {
+        int configuredItems = settings.items().size();
+        int availableItems = rendered.units.size();
+        if (!writable || availableItems == 0 || availableItems < minHealthyItems(configuredItems)) {
             return new Outcome(rendered.lines, history, false);
         }
-        PriceBasketHistory next =
-                history.withDay(today, rendered.units).trimmed(today, settings.historyDays());
+        PriceBasketHistory updated =
+                history.units(today).isPresent()
+                        ? history.mergeDay(today, rendered.units)
+                        : history.withDay(today, rendered.units);
+        PriceBasketHistory next = updated.trimmed(today, settings.historyDays());
+        if (next.equals(history)) {
+            return new Outcome(rendered.lines, history, false);
+        }
         return new Outcome(rendered.lines, next, true);
+    }
+
+    /** Minimum live items required before persisting/overwriting today's snapshot. */
+    static int minHealthyItems(int configuredItems) {
+        if (configuredItems <= 0) {
+            return 0;
+        }
+        if (configuredItems <= 2) {
+            return configuredItems;
+        }
+        return (configuredItems + 1) / 2;
     }
 
     private static Rendered render(

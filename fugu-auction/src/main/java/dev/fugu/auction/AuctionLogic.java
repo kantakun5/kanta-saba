@@ -1,8 +1,14 @@
 package dev.fugu.auction;
 
 import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.function.BiPredicate;
+import java.util.function.Predicate;
+import java.util.function.ToIntFunction;
 
 /** Pure auction rules: integer bids, 2% FLOOR, debounce, +15s extension, restart, stable keys. */
 public final class AuctionLogic {
@@ -14,6 +20,7 @@ public final class AuctionLogic {
     public static final long DEFAULT_DEBOUNCE_MS = 500L;
     public static final long DEFAULT_EXTEND_WITHIN_MS = 10_000L;
     public static final long DEFAULT_EXTEND_BY_MS = 15_000L;
+    public static final int DEFAULT_MAX_EXTENSIONS = 5;
 
     public enum RestartDecision {
         NONE,
@@ -75,10 +82,17 @@ public final class AuctionLogic {
     }
 
     public static long taxMinor(long amountMinor, int taxPercent) {
-        if (amountMinor <= 0 || taxPercent <= 0) {
+        if (amountMinor <= 0) {
             return 0L;
         }
-        return Math.multiplyExact(amountMinor, taxPercent) / 100L;
+        int pct = TaxSplit.clampPercent(taxPercent);
+        if (pct <= 0) {
+            return 0L;
+        }
+        return BigInteger.valueOf(amountMinor)
+                .multiply(BigInteger.valueOf(pct))
+                .divide(BigInteger.valueOf(100L))
+                .longValueExact();
     }
 
     public static long netMinor(long amountMinor, int taxPercent) {
@@ -123,6 +137,18 @@ public final class AuctionLogic {
             return endsAtMs + byMs;
         }
         return endsAtMs;
+    }
+
+    /**
+     * Extend up to {@code maxExtensions} times when the bid falls inside the extension window.
+     * A negative {@code maxExtensions} leaves extensions uncapped.
+     */
+    public static long applyExtension(
+            long endsAtMs, long nowMs, long withinMs, long byMs, int extensionCount, int maxExtensions) {
+        if (maxExtensions >= 0 && extensionCount >= maxExtensions) {
+            return endsAtMs;
+        }
+        return applyExtension(endsAtMs, nowMs, withinMs, byMs);
     }
 
     /**
@@ -326,5 +352,129 @@ public final class AuctionLogic {
             throw new IllegalArgumentException("lotId/step");
         }
         return "auction-" + lotId + "-" + step;
+    }
+
+    /**
+     * Rejects /auction sell until startup recovery finishes, while store is unreadable or busy,
+     * or while any previous lot has not reached {@link AuctionLot.Phase#SETTLED}.
+     */
+    public static String sellBlockReason(
+            boolean recovered, boolean brokenFile, boolean busy, AuctionLot.Phase phase) {
+        if (!recovered) {
+            return "recovering";
+        }
+        if (brokenFile) {
+            return "broken";
+        }
+        if (busy) {
+            return "busy";
+        }
+        if (phase != null && phase != AuctionLot.Phase.SETTLED) {
+            return phase == AuctionLot.Phase.CANCELLED ? "cancelling" : "active";
+        }
+        return null;
+    }
+
+    /**
+     * True only when an open hold belongs to ordinary auction bidding and is neither an active
+     * keep-hold nor any hold routed to the treasury player.
+     */
+    public static boolean shouldSweepHold(
+            String holdOp,
+            String reason,
+            String sellerId,
+            String keepNetHoldId,
+            String keepTaxHoldId,
+            String treasuryId) {
+        if (holdOp == null || holdOp.isBlank()) {
+            return false;
+        }
+        if (!AuctionEconomy.REASON.equals(reason)) {
+            return false;
+        }
+        if (treasuryId != null && !treasuryId.isBlank() && treasuryId.equals(sellerId)) {
+            return false;
+        }
+        if (keepNetHoldId != null && keepNetHoldId.equals(holdOp)) {
+            return false;
+        }
+        if (keepTaxHoldId != null && keepTaxHoldId.equals(holdOp)) {
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Pure virtual slot-fit selector across queued items so pending delivery never deletes
+     * non-fitting items from pending-items.yml when inventory has no space.
+     */
+    public static <T> List<Integer> selectFittableIndices(
+            T[] storage,
+            List<T> items,
+            Predicate<T> isEmpty,
+            BiPredicate<T, T> isSimilar,
+            ToIntFunction<T> amountFn,
+            ToIntFunction<T> maxStackFn) {
+        if (storage == null || items == null || items.isEmpty()) {
+            return List.of();
+        }
+        int n = storage.length;
+        @SuppressWarnings("unchecked")
+        T[] simItems = (T[]) new Object[n];
+        int[] simAmounts = new int[n];
+        for (int i = 0; i < n; i++) {
+            T slot = storage[i];
+            if (slot != null && !isEmpty.test(slot)) {
+                int amt = amountFn.applyAsInt(slot);
+                if (amt > 0) {
+                    simItems[i] = slot;
+                    simAmounts[i] = amt;
+                }
+            }
+        }
+        List<Integer> selected = new ArrayList<>();
+        for (int idx = 0; idx < items.size(); idx++) {
+            T item = items.get(idx);
+            if (item == null || isEmpty.test(item)) {
+                continue;
+            }
+            int need = amountFn.applyAsInt(item);
+            if (need <= 0) {
+                continue;
+            }
+            int maxStack = Math.max(1, maxStackFn.applyAsInt(item));
+            int rem = need;
+            int[] planAdd = new int[n];
+            boolean[] fillEmpty = new boolean[n];
+            for (int s = 0; s < n && rem > 0; s++) {
+                if (simItems[s] != null
+                        && isSimilar.test(simItems[s], item)
+                        && simAmounts[s] < maxStack) {
+                    int take = Math.min(rem, maxStack - simAmounts[s]);
+                    planAdd[s] = take;
+                    rem -= take;
+                }
+            }
+            for (int s = 0; s < n && rem > 0; s++) {
+                if (simItems[s] == null) {
+                    int take = Math.min(rem, maxStack);
+                    planAdd[s] = take;
+                    fillEmpty[s] = true;
+                    rem -= take;
+                }
+            }
+            if (rem == 0) {
+                for (int s = 0; s < n; s++) {
+                    if (planAdd[s] > 0) {
+                        if (fillEmpty[s]) {
+                            simItems[s] = item;
+                        }
+                        simAmounts[s] += planAdd[s];
+                    }
+                }
+                selected.add(idx);
+            }
+        }
+        return selected;
     }
 }

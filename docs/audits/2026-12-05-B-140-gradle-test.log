@@ -1,0 +1,247 @@
+﻿To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.5.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+> Configure project :fugu-companion-fabric
+Fabric Loom: 1.17.19
+
+> Task :fugu-contracts:compileJava UP-TO-DATE
+> Task :fugu-core-api:compileJava UP-TO-DATE
+> Task :fugu-companion-bridge:compileJava UP-TO-DATE
+> Task :fugu-companion-bridge:processResources NO-SOURCE
+> Task :fugu-companion-bridge:classes UP-TO-DATE
+> Task :fugu-companion-bridge:jar UP-TO-DATE
+> Task :fugu-contracts:processResources NO-SOURCE
+> Task :fugu-contracts:classes UP-TO-DATE
+> Task :fugu-contracts:jar UP-TO-DATE
+> Task :fugu-core-api:processResources NO-SOURCE
+> Task :fugu-core-api:classes UP-TO-DATE
+> Task :fugu-core-api:jar UP-TO-DATE
+
+> Task :fugu-gacha:compileJava
+gradlew.bat : 繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+発生場所 行:1 文字:476
++ ... $null 2>&1; & .\gradlew.bat @testTasks --continue --no-daemon 2>&1 |  ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉...ｩ繧､繝峨＠縺ｦ縺・∪縺吶・:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-gacha:processResources
+> Task :fugu-gacha:classes
+> Task :fugu-gacha:compileTestJava
+> Task :fugu-gacha:processTestResources NO-SOURCE
+> Task :fugu-gacha:testClasses
+> Task :fugu-gacha:test
+
+> Task :fugu-bags:compileJava
+繝弱・繝・ C:\Users\12100f\Desktop\縺倥＆縺十fugu-bags\src\main\java\dev\fugu\bags\BagItems.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・
+繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-potions:compileJava UP-TO-DATE
+
+> Task :fugu-server-shop:compileJava
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-server-shop:processResources
+> Task :fugu-server-shop:classes
+> Task :fugu-server-shop:compileTestJava
+> Task :fugu-server-shop:processTestResources NO-SOURCE
+> Task :fugu-server-shop:testClasses
+> Task :fugu-server-shop:test
+
+> Task :fugu-minion-bridge:compileJava
+繝弱・繝・ C:\Users\12100f\Desktop\縺倥＆縺十fugu-minion-bridge\src\main\java\dev\fugu\minion\MinionStackRules.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БP
+I繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-minion-bridge:processResources
+> Task :fugu-minion-bridge:classes
+> Task :fugu-minion-bridge:compileTestJava
+> Task :fugu-minion-bridge:processTestResources NO-SOURCE
+> Task :fugu-minion-bridge:testClasses
+> Task :fugu-minion-bridge:test
+
+> Task :fugu-enchant-bridge:compileJava
+C:\Users\12100f\Desktop\縺倥＆縺十fugu-enchant-bridge\src\main\java\dev\fugu\enchant\RangedEnchantListener.java:51: 隴ｦ蜻・ [re
+moval] LivingEntity縺ｮgetItemInUse()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            ItemStack using = player.getItem
+InUse();
+                                    ^
+C:\Users\12100f\Desktop\縺倥＆縺十fugu-enchant-bridge\src\main\java\dev\fugu\enchant\RangedEnchantListener.java:111: 隴ｦ蜻・ [r
+emoval] AbstractArrow縺ｮsetKnockbackStrength(int)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            arrow.setKnockbackS
+trength(0);
+                 ^
+C:\Users\12100f\Desktop\縺倥＆縺十fugu-enchant-bridge\src\main\java\dev\fugu\enchant\RangedEnchantListener.java:236: 隴ｦ蜻・ [r
+emoval] AbstractArrow縺ｮgetKnockbackStrength()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        clone.setKnockbackStrength
+(primary.getKnockbackStrength());
+                                          ^
+C:\Users\12100f\Desktop\縺倥＆縺十fugu-enchant-bridge\src\main\java\dev\fugu\enchant\RangedEnchantListener.java:236: 隴ｦ蜻・ [r
+emoval] AbstractArrow縺ｮsetKnockbackStrength(int)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        clone.setKnockbackStren
+gth(primary.getKnockbackStrength());
+             ^
+C:\Users\12100f\Desktop\縺倥＆縺十fugu-enchant-bridge\src\main\java\dev\fugu\enchant\RangedEnchantListener.java:240: 隴ｦ蜻・ [r
+emoval] AbstractArrow縺ｮsetShotFromCrossbow(boolean)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        clone.setShotFromCro
+ssbow(primary.isShotFromCrossbow());
+             ^
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+隴ｦ蜻・蛟・
+
+> Task :fugu-enchant-bridge:processResources
+> Task :fugu-enchant-bridge:classes
+> Task :fugu-enchant-bridge:jar
+> Task :fugu-enchant-bridge:compileTestJava
+> Task :fugu-enchant-bridge:processTestResources NO-SOURCE
+> Task :fugu-enchant-bridge:testClasses
+> Task :fugu-enchant-bridge:test
+> Task :fugu-rewards-bridge:compileJava UP-TO-DATE
+> Task :fugu-rewards-bridge:processResources NO-SOURCE
+> Task :fugu-rewards-bridge:classes UP-TO-DATE
+> Task :fugu-rewards-bridge:jar UP-TO-DATE
+
+> Task :fugu-rpg:compileJava
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-rpg:processResources
+> Task :fugu-rpg:classes
+> Task :fugu-rpg:compileTestJava
+> Task :fugu-rpg:processTestResources NO-SOURCE
+> Task :fugu-rpg:testClasses
+> Task :fugu-rpg:test
+> Task :fugu-crafting:compileJava
+> Task :fugu-crafting:processResources
+> Task :fugu-crafting:classes
+> Task :fugu-crafting:compileTestJava
+> Task :fugu-crafting:processTestResources NO-SOURCE
+> Task :fugu-crafting:testClasses
+> Task :fugu-crafting:test
+
+> Task :fugu-raid:compileJava
+C:\Users\12100f\Desktop\縺倥＆縺十fugu-raid\src\main\java\dev\fugu\raid\RaidWorldService.java:55: 隴ｦ蜻・ [removal] GameRule縺ｮD
+O_MOB_SPAWNING縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        world.setGameRule(GameRule.DO_MOB_SPAWNING, false);
+                                  ^
+C:\Users\12100f\Desktop\縺倥＆縺十fugu-raid\src\main\java\dev\fugu\raid\RaidWorldService.java:56: 隴ｦ蜻・ [removal] GameRule縺ｮD
+O_DAYLIGHT_CYCLE縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        world.setGameRule(GameRule.DO_DAYLIGHT_CYCLE, false);
+                                  ^
+C:\Users\12100f\Desktop\縺倥＆縺十fugu-raid\src\main\java\dev\fugu\raid\RaidWorldService.java:57: 隴ｦ蜻・ [removal] GameRule縺ｮD
+O_WEATHER_CYCLE縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        world.setGameRule(GameRule.DO_WEATHER_CYCLE, false);
+                                  ^
+C:\Users\12100f\Desktop\縺倥＆縺十fugu-raid\src\main\java\dev\fugu\raid\RaidWorldService.java:58: 隴ｦ蜻・ [removal] GameRule縺ｮK
+EEP_INVENTORY縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        world.setGameRule(GameRule.KEEP_INVENTORY, true);
+                                  ^
+繝弱・繝・ C:\Users\12100f\Desktop\縺倥＆縺十fugu-raid\src\main\java\dev\fugu\raid\VoidChunkGenerator.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ
+縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+隴ｦ蜻・蛟・
+
+> Task :fugu-raid:processResources
+> Task :fugu-raid:classes
+> Task :fugu-raid:compileTestJava
+> Task :fugu-raid:processTestResources NO-SOURCE
+> Task :fugu-raid:testClasses
+> Task :fugu-raid:test
+
+> Task :fugu-player-ux:compileJava
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-player-ux:processResources
+> Task :fugu-player-ux:classes
+> Task :fugu-player-ux:compileTestJava
+> Task :fugu-player-ux:processTestResources NO-SOURCE
+> Task :fugu-player-ux:testClasses
+> Task :fugu-player-ux:test
+> Task :fugu-bags:processResources
+> Task :fugu-bags:classes
+> Task :fugu-bags:compileTestJava
+> Task :fugu-bags:processTestResources NO-SOURCE
+> Task :fugu-bags:testClasses
+> Task :fugu-bags:test
+> Task :fugu-auction:compileJava
+> Task :fugu-auction:processResources
+> Task :fugu-auction:classes
+> Task :fugu-auction:compileTestJava
+> Task :fugu-auction:processTestResources NO-SOURCE
+> Task :fugu-auction:testClasses
+> Task :fugu-auction:test
+
+> Task :fugu-sign-shop:compileJava
+C:\Users\12100f\Desktop\縺倥＆縺十fugu-sign-shop\src\main\java\dev\fugu\signshop\ItemNames.java:45: 隴ｦ蜻・ [removal] Material縺
+ｮgetTranslationKey()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        String legacy = stack.getType().getTranslationKey()
+;
+                                       ^
+繝弱・繝・ C:\Users\12100f\Desktop\縺倥＆縺十fugu-sign-shop\src\main\java\dev\fugu\signshop\ShopStore.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ
+縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+隴ｦ蜻・蛟・
+
+> Task :fugu-sign-shop:processResources
+> Task :fugu-sign-shop:classes
+
+> Task :fugu-sign-shop:compileTestJava
+C:\Users\12100f\Desktop\縺倥＆縺十fugu-sign-shop\src\test\java\dev\fugu\signshop\ShopProtectionTest.java:220: 隴ｦ蜻・ [removal]
+ BlockBurnEvent縺ｮBlockBurnEvent(@org.jetbrains.annotations.NotNull Block)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・      
+  BlockBurnEvent burnSign = new BlockBurnEvent(sign);
+                                  ^
+C:\Users\12100f\Desktop\縺倥＆縺十fugu-sign-shop\src\test\java\dev\fugu\signshop\ShopProtectionTest.java:224: 隴ｦ蜻・ [removal]
+ BlockBurnEvent縺ｮBlockBurnEvent(@org.jetbrains.annotations.NotNull Block)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・      
+  BlockBurnEvent burnDirt = new BlockBurnEvent(dirt);
+                                  ^
+繝弱・繝・ C:\Users\12100f\Desktop\縺倥＆縺十fugu-sign-shop\src\test\java\dev\fugu\signshop\ShopProtectionTest.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БP
+I繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+隴ｦ蜻・蛟・
+
+> Task :fugu-sign-shop:processTestResources NO-SOURCE
+> Task :fugu-sign-shop:testClasses
+> Task :fugu-sign-shop:test
+> Task :fugu-core-paper:compileJava
+> Task :fugu-core-paper:processResources
+> Task :fugu-core-paper:classes
+> Task :fugu-core-paper:jar
+> Task :fugu-core-paper:compileTestJava
+> Task :fugu-core-paper:processTestResources NO-SOURCE
+> Task :fugu-core-paper:testClasses
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by org.sqlite.SQLiteJDBCLoader in an unnamed module (file:/C:/gradle-ho
+me-fugu/caches/modules-2/files-2.1/org.xerial/sqlite-jdbc/3.50.3.0/220f0cdfe9c5b97926a417fa11848ce8817d2135/sqlite-jdbc
+-3.50.3.0.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+> Task :fugu-core-paper:test
+> Task :fugu-controller:compileJava UP-TO-DATE
+> Task :fugu-controller:processResources NO-SOURCE
+> Task :fugu-controller:classes UP-TO-DATE
+> Task :fugu-controller:jar UP-TO-DATE
+> Task :fugu-vault-bridge:compileJava UP-TO-DATE
+
+> Task :fugu-core-plugin:compileJava
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-core-plugin:processResources
+> Task :fugu-core-plugin:classes
+> Task :fugu-core-plugin:compileTestJava
+> Task :fugu-core-plugin:processTestResources NO-SOURCE
+> Task :fugu-core-plugin:testClasses
+> Task :fugu-vault-bridge:processResources NO-SOURCE
+> Task :fugu-vault-bridge:classes UP-TO-DATE
+> Task :fugu-vault-bridge:jar UP-TO-DATE
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by org.sqlite.SQLiteJDBCLoader in an unnamed module (file:/C:/gradle-ho
+me-fugu/caches/modules-2/files-2.1/org.xerial/sqlite-jdbc/3.50.3.0/220f0cdfe9c5b97926a417fa11848ce8817d2135/sqlite-jdbc
+-3.50.3.0.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+> Task :fugu-core-plugin:test
+
+[Incubating] Problems report is available at: file:///C:/Users/12100f/Desktop/%E3%81%98%E3%81%95%E3%81%8F/build/reports/problems/problems-report.html
+
+BUILD SUCCESSFUL in 35s
+67 actionable tasks: 54 executed, 13 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.5.1/userguide/configuration_cache_enabling.html

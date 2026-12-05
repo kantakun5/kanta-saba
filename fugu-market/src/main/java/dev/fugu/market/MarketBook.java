@@ -1,5 +1,6 @@
 package dev.fugu.market;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -20,10 +21,12 @@ public final class MarketBook {
 
     public enum Status {
         BUY_OPEN,
+        BUY_HELD,
         BUY_DEBITED,
         REVERSING,
         SELL_RESERVED,
         SELL_ESCROW_PAID,
+        SELL_NET_PAID,
         SELL_GROSS_PAID,
         SWEEP,
         APPLIED,
@@ -65,6 +68,8 @@ public final class MarketBook {
         public String officialText = "";
         public boolean admin;
         public boolean halted;
+        /** Epoch millis when FX circuit-breaker halt triggered. Zero when clear. */
+        public long fxHaltedAtMs;
         /** Fiction only. New trades stop while {@code now < bandHaltUntilMs}. Zero means clear. */
         public long bandHaltUntilMs;
         public String lastRealToken = "";
@@ -106,6 +111,7 @@ public final class MarketBook {
         public long unitsScaled;
         public long sweepMinor;
         public String dayKey = "";
+        public String holdOperationId = "";
     }
 
     public record Attempt(Refuse refuse, Order order) {
@@ -187,13 +193,13 @@ public final class MarketBook {
         return orders.get(id);
     }
 
-    public void addMobs(long count) {
+    public synchronized void addMobs(long count) {
         if (count > 0) {
             mobPending += count;
         }
     }
 
-    public long consumeMobs() {
+    public synchronized long consumeMobs() {
         long count = mobPending;
         mobPending = 0L;
         return count;
@@ -261,6 +267,7 @@ public final class MarketBook {
         if (amount > rules.capOrderMinor()) {
             return Attempt.no(Refuse.CAP_ORDER);
         }
+        clearExpiredFxHalts(nowMs, rules);
         Refuse gate = tradable(inst, nowMs, rules);
         if (gate != Refuse.OK) {
             return Attempt.no(gate);
@@ -291,7 +298,7 @@ public final class MarketBook {
         if (def != null && def.kind() == MarketCatalog.Kind.FICTION && inst.bandHaltUntilMs > nowMs) {
             return Refuse.BAND;
         }
-        if (inst.halted) {
+        if (inst.halted && !fxCooldownElapsed(inst, nowMs, rules)) {
             return Refuse.HALTED;
         }
         if (def != null && def.kind() != MarketCatalog.Kind.FICTION && !inst.admin) {
@@ -318,6 +325,8 @@ public final class MarketBook {
             long jobsCoins,
             Map<String, Long> salesCoins,
             MarketRules rules) {
+        clearExpiredFxHalts(nowMs, rules);
+        pruneStaleData(nowMs, dayKey);
         Map<String, Long> sales = salesCoins == null ? Map.of() : salesCoins;
         MarketRandom random = new MarketRandom(seed);
         for (MarketCatalog.Def def : MarketCatalog.ALL) {
@@ -333,7 +342,8 @@ public final class MarketBook {
                 }
             }
             int signal = signalBps(def, mobKills, jobsCoins, coins, rules);
-            move(def.id(), noise + signal, nowMs, dayKey, rules);
+            int reversion = meanReversionBps(instruments.get(def.id()), def, rules);
+            move(def.id(), noise + signal + reversion, nowMs, dayKey, rules);
         }
         seed = random.state();
         rollIssue(dayKey);
@@ -379,16 +389,41 @@ public final class MarketBook {
         if (inst == null || def == null || def.kind() == MarketCatalog.Kind.FICTION || print == null) {
             return false;
         }
+        boolean expiredHaltCleared = false;
+        if (inst.halted && fxCooldownElapsed(inst, nowMs, rules)) {
+            inst.halted = false;
+            inst.fxHaltedAtMs = 0L;
+            expiredHaltCleared = true;
+        }
         inst.lastRealToken = print.token();
         inst.lastRealScaled = print.rateScaled();
         inst.lastRealQuotedAt = print.quotedAtMs();
         if (inst.admin) {
+            return expiredHaltCleared;
+        }
+        long nextIndex =
+                inst.anchorRateScaled <= 0
+                        ? MarketMath.INDEX_SCALE
+                        : MarketMath.fxIndex(inst.anchorRateScaled, print.rateScaled());
+        if (!inst.halted
+                && !expiredHaltCleared
+                && inst.rateScaled > 0
+                && inst.rateScaled == print.rateScaled()
+                && inst.index == nextIndex
+                && inst.quotedAtMs == print.quotedAtMs()) {
             return false;
         }
-        if (inst.rateScaled > 0
+        if (!expiredHaltCleared
+                && inst.rateScaled > 0
                 && rules.fxMaxJumpBps() > 0
                 && MarketMath.jumpTooBig(inst.rateScaled, print.rateScaled(), rules.fxMaxJumpBps())) {
+            if (inst.halted && inst.fxHaltedAtMs > 0L) {
+                return false;
+            }
             inst.halted = true;
+            if (inst.fxHaltedAtMs <= 0L) {
+                inst.fxHaltedAtMs = nowMs;
+            }
             inst.updatedAtMs = nowMs;
             inst.generation++;
             return true;
@@ -406,6 +441,7 @@ public final class MarketBook {
         long scaled = MarketMath.scaleRate(token);
         inst.admin = true;
         inst.halted = false;
+        inst.fxHaltedAtMs = 0L;
         if (inst.anchorRateScaled <= 0 && inst.adminBaseline <= 0) {
             inst.adminBaseline = scaled;
         }
@@ -435,6 +471,55 @@ public final class MarketBook {
         return true;
     }
 
+    /** Clears an FX circuit-breaker halt and applies the latest official rate if present. */
+    public boolean clearFxHalt(String id, long nowMs, MarketRules rules) {
+        Inst inst = instrument(id);
+        MarketCatalog.Def def = MarketCatalog.find(id);
+        if (inst == null || def == null || def.kind() == MarketCatalog.Kind.FICTION || !inst.halted) {
+            return false;
+        }
+        inst.halted = false;
+        inst.fxHaltedAtMs = 0L;
+        if (!inst.admin && inst.lastRealScaled > 0) {
+            applyRate(inst, inst.lastRealScaled, inst.lastRealToken, inst.lastRealQuotedAt, false, nowMs, rules);
+        } else {
+            inst.updatedAtMs = nowMs;
+            inst.generation++;
+        }
+        return true;
+    }
+
+    /** Auto-resumes FX circuit breakers once {@code fxHaltCooldownMinutes} has elapsed. */
+    public boolean clearExpiredFxHalts(long nowMs, MarketRules rules) {
+        if (rules == null || rules.fxHaltCooldownMinutes() <= 0) {
+            return false;
+        }
+        boolean any = false;
+        for (MarketCatalog.Def def : MarketCatalog.ALL) {
+            if (def.kind() == MarketCatalog.Kind.FICTION) {
+                continue;
+            }
+            Inst inst = instruments.get(def.id());
+            if (inst != null && inst.halted && fxCooldownElapsed(inst, nowMs, rules)) {
+                if (clearFxHalt(def.id(), nowMs, rules)) {
+                    any = true;
+                }
+            }
+        }
+        return any;
+    }
+
+    private static boolean fxCooldownElapsed(Inst inst, long nowMs, MarketRules rules) {
+        if (inst == null || !inst.halted || rules == null || rules.fxHaltCooldownMinutes() <= 0) {
+            return false;
+        }
+        if (inst.fxHaltedAtMs <= 0L) {
+            return false;
+        }
+        long cooldownMs = (long) rules.fxHaltCooldownMinutes() * 60_000L;
+        return nowMs >= inst.fxHaltedAtMs + cooldownMs;
+    }
+
     public boolean clearAdmin(String id, long nowMs, MarketRules rules) {
         Inst inst = instrument(id);
         if (inst == null || !inst.admin) {
@@ -456,9 +541,22 @@ public final class MarketBook {
         return true;
     }
 
-    public boolean markDebited(UUID orderId) {
+    public boolean markBuyHeld(UUID orderId, String holdOperationId) {
         Order order = expect(orderId, Status.BUY_OPEN);
-        if (order == null) {
+        if (order == null || holdOperationId == null || holdOperationId.isBlank()) {
+            return false;
+        }
+        order.holdOperationId = holdOperationId;
+        order.status = Status.BUY_HELD;
+        return true;
+    }
+
+    public boolean markDebited(UUID orderId) {
+        Order order = orders.get(orderId);
+        if (order == null
+                || (order.status != Status.BUY_HELD
+                        && order.status != Status.BUY_OPEN
+                        && order.status != Status.REVERSING)) {
             return false;
         }
         order.status = Status.BUY_DEBITED;
@@ -485,8 +583,8 @@ public final class MarketBook {
     }
 
     public boolean markReversing(UUID orderId) {
-        Order order = expect(orderId, Status.BUY_DEBITED);
-        if (order == null) {
+        Order order = orders.get(orderId);
+        if (order == null || (order.status != Status.BUY_DEBITED && order.status != Status.BUY_HELD)) {
             return false;
         }
         order.status = Status.REVERSING;
@@ -498,7 +596,9 @@ public final class MarketBook {
         if (order == null) {
             return false;
         }
-        if (order.status != Status.BUY_OPEN && order.status != Status.REVERSING) {
+        if (order.status != Status.BUY_OPEN
+                && order.status != Status.BUY_HELD
+                && order.status != Status.REVERSING) {
             return false;
         }
         order.status = Status.FAILED;
@@ -515,12 +615,12 @@ public final class MarketBook {
         return true;
     }
 
-    public boolean markSellGrossPaid(UUID orderId) {
+    public boolean markSellNetPaid(UUID orderId) {
         Order order = expect(orderId, Status.SELL_ESCROW_PAID);
         if (order == null) {
             return false;
         }
-        order.status = Status.SELL_GROSS_PAID;
+        order.status = Status.SELL_NET_PAID;
         return true;
     }
 
@@ -557,7 +657,9 @@ public final class MarketBook {
         if (order.status == Status.APPLIED) {
             return 0L;
         }
-        if (order.status != Status.SELL_GROSS_PAID && order.status != Status.SWEEP) {
+        if (order.status != Status.SELL_NET_PAID
+                && order.status != Status.SELL_GROSS_PAID
+                && order.status != Status.SWEEP) {
             return 0L;
         }
         if (order.status == Status.SWEEP) {
@@ -582,11 +684,21 @@ public final class MarketBook {
     }
 
     public void abortSweep(UUID orderId) {
+        partialAbortSweep(orderId, 0L);
+    }
+
+    /**
+     * Aborts a sweep while preserving partial deductions already committed to sink/treasury.
+     * Only the uncollected remainder is restored to {@code escrowMinor}.
+     */
+    public void partialAbortSweep(UUID orderId, long settledMinor) {
         Order order = orders.get(orderId);
         if (order == null || order.status != Status.SWEEP) {
             return;
         }
-        escrowMinor += order.sweepMinor;
+        long clampedSettled = Math.max(0L, Math.min(order.sweepMinor, settledMinor));
+        long uncollected = order.sweepMinor - clampedSettled;
+        escrowMinor += uncollected;
         order.sweepMinor = 0L;
         order.status = Status.APPLIED;
     }
@@ -620,8 +732,15 @@ public final class MarketBook {
         if (units <= 0) {
             return Attempt.no(Refuse.NO_UNITS);
         }
+        long fee;
+        try {
+            fee = MarketMath.feeMinor(amount, rules.feeBps());
+            Math.addExact(amount, fee);
+        } catch (ArithmeticException ex) {
+            return Attempt.no(Refuse.AMOUNT);
+        }
         Order order = baseOrder(player, inst, Side.BUY, amount);
-        order.feeMinor = MarketMath.feeMinor(amount, rules.feeBps());
+        order.feeMinor = fee;
         order.unitsScaled = units;
         order.status = Status.BUY_OPEN;
         order.dayKey = issueDay;
@@ -651,6 +770,9 @@ public final class MarketBook {
             return Attempt.no(Refuse.NO_UNITS);
         }
         long fee = MarketMath.feeMinor(proceeds, rules.feeBps());
+        if (proceeds <= fee) {
+            return Attempt.no(Refuse.NO_UNITS);
+        }
         long profit = MarketMath.netProfitMinor(proceeds, fee, amount);
         long used = profitMinor.getOrDefault(key(player, dayKey), 0L);
         long cap = profitCapMinor < 0 ? 0L : profitCapMinor;
@@ -688,23 +810,45 @@ public final class MarketBook {
 
     private void applyRate(
             Inst inst, long scaled, String token, long quotedAtMs, boolean admin, long nowMs, MarketRules rules) {
+        long nextIndex;
         if (inst.anchorRateScaled <= 0) {
             inst.anchorRateScaled = scaled;
-            inst.index = MarketMath.INDEX_SCALE;
+            nextIndex = MarketMath.INDEX_SCALE;
         } else {
-            inst.index = MarketMath.fxIndex(inst.anchorRateScaled, scaled);
+            nextIndex = MarketMath.fxIndex(inst.anchorRateScaled, scaled);
         }
+        boolean changed = inst.index != nextIndex || inst.rateScaled != scaled || inst.halted || inst.admin != admin;
+        inst.index = nextIndex;
         inst.rateScaled = scaled;
         inst.officialText = token == null ? "" : token;
         inst.quotedAtMs = quotedAtMs;
         inst.admin = admin;
         inst.halted = false;
-        inst.updatedAtMs = nowMs;
-        inst.generation++;
-        push(inst, rules.historyLimit());
+        inst.fxHaltedAtMs = 0L;
+        if (changed) {
+            inst.updatedAtMs = nowMs;
+            inst.generation++;
+            push(inst, rules.historyLimit());
+        }
     }
 
-    private static int signalBps(
+    public static long sellFeeFromEscrow(Order order) {
+        return Math.min(Math.max(0L, order.fromEscrowMinor), Math.max(0L, order.feeMinor));
+    }
+
+    public static long sellFeeFromIssue(Order order) {
+        return Math.max(0L, order.feeMinor) - sellFeeFromEscrow(order);
+    }
+
+    public static long sellEscrowToPlayer(Order order) {
+        return Math.max(0L, order.fromEscrowMinor) - sellFeeFromEscrow(order);
+    }
+
+    public static long sellIssueToPlayer(Order order) {
+        return Math.max(0L, order.issueMinor) - sellFeeFromIssue(order);
+    }
+
+    public static int signalBps(
             MarketCatalog.Def def, long mobKills, long jobsCoins, long salesCoins, MarketRules rules) {
         int activity = activityBps(def, mobKills, jobsCoins, rules);
         if (!rules.salesSignalEnabled() || !MarketSales.themed(def.id())) {
@@ -714,17 +858,60 @@ public final class MarketBook {
                 activity, MarketSales.bps(salesCoins, rules.salesCoinsPerBp()), rules.signalCapBps());
     }
 
-    private static int activityBps(MarketCatalog.Def def, long mobKills, long jobsCoins, MarketRules rules) {
+    public static int activityBps(MarketCatalog.Def def, long mobKills, long jobsCoins, MarketRules rules) {
         if (def.signal() == MarketCatalog.Signal.NONE || def.signalSign() == 0) {
             return 0;
         }
         int bps;
         if (def.signal() == MarketCatalog.Signal.MOB) {
-            bps = MarketMath.clampSignal(mobKills, rules.mobBpsPerKill(), rules.signalCapBps());
+            long deltaMobs = mobKills - rules.mobBaselinePerPeriod();
+            bps = MarketMath.clampSignal(deltaMobs, rules.mobBpsPerKill(), rules.signalCapBps());
         } else {
-            bps = MarketMath.clampSignal(jobsCoins / 100L, rules.jobsBpsPer100(), rules.signalCapBps());
+            long deltaCoins = jobsCoins - rules.jobsBaselineCoinsPerPeriod();
+            bps = MarketMath.clampSignal(deltaCoins / 100L, rules.jobsBpsPer100(), rules.signalCapBps());
         }
         return bps * def.signalSign();
+    }
+
+    public static int meanReversionBps(Inst inst, MarketCatalog.Def def, MarketRules rules) {
+        if (inst == null || def == null || def.kind() != MarketCatalog.Kind.FICTION || rules == null) {
+            return 0;
+        }
+        return MarketMath.meanReversionBps(
+                inst.index,
+                def.baseIndex(),
+                rules.meanReversionDeadbandBps(),
+                rules.meanReversionStrengthBps(),
+                rules.meanReversionCapBps());
+    }
+
+    /** Removes profit tracking older than 30 days and expired per-instrument cooldowns. */
+    public void pruneStaleData(long nowMs, String currentDayKey) {
+        if (currentDayKey != null && !currentDayKey.isBlank()) {
+            try {
+                LocalDate cutoff = LocalDate.parse(currentDayKey).minusDays(30);
+                profitMinor.entrySet().removeIf(entry -> isOlderProfitEntry(entry.getKey(), cutoff));
+            } catch (RuntimeException ignored) {
+                // keep entries if dayKey cannot be parsed
+            }
+        }
+        cooldownUntilMs.entrySet().removeIf(entry -> entry.getValue() == null || entry.getValue() <= nowMs);
+    }
+
+    private static boolean isOlderProfitEntry(String compositeKey, LocalDate cutoff) {
+        if (compositeKey == null) {
+            return true;
+        }
+        int sep = compositeKey.indexOf('|');
+        if (sep < 0 || sep >= compositeKey.length() - 1) {
+            return true;
+        }
+        String dayPart = compositeKey.substring(sep + 1);
+        try {
+            return LocalDate.parse(dayPart).isBefore(cutoff);
+        } catch (RuntimeException ex) {
+            return false;
+        }
     }
 
     private void rollIssue(String dayKey) {

@@ -14,9 +14,15 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.RegisteredServiceProvider;
@@ -27,6 +33,10 @@ import org.bukkit.plugin.java.JavaPlugin;
  * Stake hold player→treasury; insurance = half stake, pays 2:1 on dealer BJ.
  */
 public final class BlackjackService {
+    static final String HOLD_REASON_STAKE = "blackjack";
+    static final String HOLD_REASON_INSURANCE = "blackjack_insurance";
+    static final String HOLD_REASON_DOUBLE = "blackjack_double";
+
     private final JavaPlugin plugin;
     private final CasinoWagerGate dailyWagers;
     private final CurrencyId currencyId;
@@ -34,6 +44,9 @@ public final class BlackjackService {
     private final int scale;
     private final int decks;
     private final Map<UUID, Session> sessions = new ConcurrentHashMap<>();
+    private final PurchaseGuard dealGuard = new PurchaseGuard();
+    private final Set<UUID> orphanScanInFlight = ConcurrentHashMap.newKeySet();
+    private final Set<CompletableFuture<Void>> inFlightSettlements = ConcurrentHashMap.newKeySet();
 
     public BlackjackService(JavaPlugin plugin, CasinoWagerGate dailyWagers) {
         this.plugin = plugin;
@@ -51,6 +64,124 @@ public final class BlackjackService {
 
     public boolean enabled() {
         return plugin.getConfig().getBoolean("blackjack-enabled", false);
+    }
+
+    public void start() {
+        plugin.getServer()
+                .getScheduler()
+                .runTaskLater(
+                        plugin,
+                        () -> {
+                            for (Player online : Bukkit.getOnlinePlayers()) {
+                                recoverOrphanHolds(online);
+                            }
+                        },
+                        40L);
+    }
+
+    public void shutdown() {
+        for (UUID playerId : List.copyOf(sessions.keySet())) {
+            Session session = sessions.remove(playerId);
+            if (session == null) {
+                continue;
+            }
+            releaseSessionOnShutdown(session);
+        }
+        List<CompletableFuture<Void>> pending = List.copyOf(inFlightSettlements);
+        if (!pending.isEmpty()) {
+            try {
+                CompletableFuture.allOf(pending.toArray(CompletableFuture[]::new))
+                        .get(3L, TimeUnit.SECONDS);
+            } catch (Exception ex) {
+                plugin.getLogger()
+                        .log(Level.WARNING, "blackjack shutdown settlement await failed", ex);
+            }
+        }
+    }
+
+    public void onQuit(Player player) {
+        if (player == null) {
+            return;
+        }
+        Session session = sessions.get(player.getUniqueId());
+        if (session == null) {
+            return;
+        }
+        synchronized (session) {
+            if (sessions.get(player.getUniqueId()) != session) {
+                return;
+            }
+            if (session.actionInFlight) {
+                session.quitRequested = true;
+                return;
+            }
+            settleForQuitLocked(player, session);
+        }
+    }
+
+    private void settleForQuitLocked(Player player, Session session) {
+        ActiveEconomy eco = economy();
+        if (eco == null) {
+            plugin.getLogger()
+                    .warning(
+                            "blackjack quit settle deferred to orphan recovery player="
+                                    + player.getUniqueId()
+                                    + " session="
+                                    + session.sessionId);
+            sessions.remove(player.getUniqueId(), session);
+            return;
+        }
+        session.awaitingInsurance = false;
+        session.awaitingPlayer = false;
+        if (!BlackjackMath.isBust(session.player)
+                && !BlackjackMath.isBlackjack(session.player)
+                && !BlackjackMath.isBlackjack(session.dealer)) {
+            BlackjackMath.dealerPlay(session.shoe, session.dealer);
+        }
+        finish(player, eco, session, BlackjackMath.resolve(session.player, session.dealer));
+    }
+
+    private void releaseSessionOnShutdown(Session session) {
+        ActiveEconomy eco = economy();
+        if (eco == null) {
+            return;
+        }
+        List<OperationId> holds = new ArrayList<>();
+        holds.add(session.stakeHold);
+        if (session.doubleHold != null) {
+            holds.add(session.doubleHold);
+        }
+        if (session.insuranceHold != null) {
+            holds.add(session.insuranceHold);
+        }
+        for (OperationId op : holds) {
+            try {
+                CurrencyService.PostingResult rel =
+                        eco.currency
+                                .releaseHoldAsync(
+                                        new CurrencyService.ReleaseRequest(
+                                                new IdempotencyKey("bj-shutdown-rel-" + op.value()),
+                                                op,
+                                                eco.ctx))
+                                .get(3L, TimeUnit.SECONDS);
+                if (isResultOk(rel)) {
+                    dailyWagers.voidHold(op.value());
+                } else {
+                    plugin.getLogger()
+                            .warning(
+                                    "blackjack shutdown release non-ok op="
+                                            + op.value()
+                                            + " code="
+                                            + (rel == null ? "null" : rel.errorCode()));
+                }
+            } catch (Exception ex) {
+                plugin.getLogger()
+                        .log(
+                                Level.WARNING,
+                                "blackjack shutdown release failed op=" + op.value(),
+                                ex);
+            }
+        }
     }
 
     public Optional<TableView> table(UUID playerId) {
@@ -103,62 +234,92 @@ public final class BlackjackService {
             player.sendMessage("ブラックジャックは未開放です");
             return;
         }
-        if (sessions.containsKey(player.getUniqueId())) {
-            player.sendMessage("進行中のハンドがあります — /blackjack status");
+        UUID playerId = player.getUniqueId();
+        if (!dealGuard.enter(playerId)) {
+            player.sendMessage("§eBJ開始処理中です§r — 少し待ってからもう一度");
             return;
         }
-        final long stake;
+        CasinoWagerGate.Attempt pendingWager = null;
+        boolean handedOff = false;
         try {
-            stake = BlackjackMath.majorToMinor(amountText, scale);
-        } catch (RuntimeException ex) {
-            player.sendMessage("金額が不正: " + amountText);
-            return;
-        }
-        long max = plugin.getConfig().getLong("blackjack-max-stake-minor", 1_000_000L);
-        if (stake > max) {
-            player.sendMessage("上限超過 最大=" + BlackjackMath.formatMinor(max, scale));
-            return;
-        }
+            DealBlockReason block =
+                    checkDealBlock(sessions.containsKey(playerId), orphanScanInFlight.contains(playerId));
+            if (block == DealBlockReason.SESSION_ACTIVE) {
+                player.sendMessage("進行中のハンドがあります — /blackjack status");
+                return;
+            }
+            if (block == DealBlockReason.ORPHAN_SCAN_ACTIVE) {
+                player.sendMessage("§e未精算賭け金の返却処理中です§r — 少し待ってからもう一度");
+                return;
+            }
+            final long stake;
+            try {
+                stake = BlackjackMath.majorToMinor(amountText, scale);
+            } catch (RuntimeException ex) {
+                player.sendMessage("金額が不正: " + amountText);
+                return;
+            }
+            long max = plugin.getConfig().getLong("blackjack-max-stake-minor", 1_000_000L);
+            if (stake > max) {
+                player.sendMessage("上限超過 最大=" + BlackjackMath.formatMinor(max, scale));
+                return;
+            }
 
-        ActiveEconomy eco = economy();
-        if (eco == null) {
-            player.sendMessage("FuguCore が利用できません / 経済が有効ではありません");
-            return;
+            ActiveEconomy eco = economy();
+            if (eco == null) {
+                player.sendMessage("FuguCore が利用できません / 経済が有効ではありません");
+                return;
+            }
+            CasinoWagerGate.Attempt wager = dailyWagers.begin(playerId, stake);
+            if (!wager.accepted()) {
+                player.sendMessage(wager.message());
+                return;
+            }
+            pendingWager = wager;
+            String idem = "bj-deal-" + playerId + "-" + UUID.randomUUID();
+            player.sendMessage(
+                    "BJ 仮押さえ中… 賭け金="
+                            + BlackjackMath.formatMinor(stake, scale)
+                            + (forceDealerAce ? " [smoke: dealer A]" : ""));
+            eco.currency
+                    .holdFundsAsync(
+                            new CurrencyService.HoldRequest(
+                                    new IdempotencyKey(idem),
+                                    new PlayerId(playerId.toString()),
+                                    new PlayerId(treasury.toString()),
+                                    Money.ofMinor(currencyId, stake),
+                                    eco.ctx,
+                                    HOLD_REASON_STAKE,
+                                    Optional.empty()))
+                    .whenComplete(
+                            (hold, err) -> {
+                                if (!runOnMain(
+                                        () ->
+                                                afterDealHold(
+                                                        player,
+                                                        eco,
+                                                        stake,
+                                                        hold,
+                                                        err,
+                                                        forceDealerAce,
+                                                        wager))) {
+                                    dealGuard.leave(playerId);
+                                    releaseHoldOnAbort(
+                                            eco, hold, err, "bj-rel-shutdown-", wager);
+                                }
+                            });
+            handedOff = true;
+        } catch (RuntimeException ex) {
+            if (pendingWager != null) {
+                dailyWagers.refund(pendingWager);
+            }
+            plugin.getLogger().log(Level.WARNING, "blackjack deal failed player=" + playerId, ex);
+            player.sendMessage("BJ開始失敗（処理エラー）");
+        } finally {
+            if (!handedOff) {
+                dealGuard.leave(playerId);
+            }
         }
-        CasinoWagerGate.Attempt wager = dailyWagers.begin(player.getUniqueId(), stake);
-        if (!wager.accepted()) {
-            player.sendMessage(wager.message());
-            return;
-        }
-        String idem = "bj-deal-" + player.getUniqueId() + "-" + System.currentTimeMillis();
-        player.sendMessage(
-                "BJ 仮押さえ中… 賭け金="
-                        + BlackjackMath.formatMinor(stake, scale)
-                        + (forceDealerAce ? " [smoke: dealer A]" : ""));
-        eco.currency
-                .holdFundsAsync(
-                        new CurrencyService.HoldRequest(
-                                new IdempotencyKey(idem),
-                                new PlayerId(player.getUniqueId().toString()),
-                                new PlayerId(treasury.toString()),
-                                Money.ofMinor(currencyId, stake),
-                                eco.ctx,
-                                "blackjack",
-                                Optional.empty()))
-                .whenComplete(
-                        (hold, err) ->
-                                Bukkit.getScheduler()
-                                        .runTask(
-                                                plugin,
-                                                () ->
-                                                        afterDealHold(
-                                                                player,
-                                                                eco,
-                                                                stake,
-                                                                hold,
-                                                                err,
-                                                                forceDealerAce,
-                                                                wager)));
     }
 
     private void afterDealHold(
@@ -169,20 +330,27 @@ public final class BlackjackService {
             Throwable err,
             boolean forceDealerAce,
             CasinoWagerGate.Attempt wager) {
-        if (err != null
-                || hold == null
-                || hold.errorCode() != FuguErrorCode.OK
-                || hold.operationId().isEmpty()) {
-            dailyWagers.refund(wager);
-            player.sendMessage("BJ開始失敗: 残高不足または仮押さえ失敗");
-            return;
-        }
-        if (sessions.containsKey(player.getUniqueId())) {
-            release(eco, hold.operationId().get(), "bj-rel-dup-" + hold.operationId().get().value());
-            dailyWagers.refund(wager);
-            player.sendMessage("BJ開始失敗: セッション競合");
-            return;
-        }
+        UUID playerId = player.getUniqueId();
+        try {
+            if (err != null
+                    || !isResultOk(hold)
+                    || hold.operationId().isEmpty()) {
+                dailyWagers.refund(wager);
+                if (player.isOnline()) {
+                    player.sendMessage("BJ開始失敗: 残高不足または仮押さえ失敗");
+                }
+                return;
+            }
+            OperationId stakeHold = hold.operationId().get();
+            if (!plugin.isEnabled() || !player.isOnline() || sessions.containsKey(playerId)) {
+                release(eco, stakeHold, "bj-rel-dup-" + stakeHold.value());
+                dailyWagers.refund(wager);
+                if (player.isOnline()) {
+                    player.sendMessage("BJ開始失敗: セッション競合");
+                }
+                return;
+            }
+            dailyWagers.attach(wager, stakeHold.value());
         List<BlackjackMath.Card> shoe = BlackjackMath.freshShoe(decks);
         List<BlackjackMath.Card> playerCards = new ArrayList<>();
         List<BlackjackMath.Card> dealerCards = new ArrayList<>();
@@ -234,6 +402,9 @@ public final class BlackjackService {
         }
         session.awaitingPlayer = true;
         player.sendMessage("/blackjack hit | stand | double");
+        } finally {
+            dealGuard.leave(playerId);
+        }
     }
 
     /** Put an Ace as dealer upcard; return previous upcard to shoe. */
@@ -271,55 +442,79 @@ public final class BlackjackService {
                             + " まず /blackjack <金額> で開始して、表が A と出た瞬間に /blackjack insurance");
             return;
         }
-        if (!session.awaitingInsurance) {
-            String up = session.dealer.isEmpty() ? "?" : session.dealer.get(0).label();
-            player.sendMessage(
-                    "いまは保険タイムではありません（ディーラー表="
-                            + up
-                            + "）。"
-                            + "保険は表が A の配り直後だけ → 出ていなければ /blackjack hit|stand");
-            return;
+        boolean handedOff = false;
+        synchronized (session) {
+            if (session.actionInFlight) {
+                player.sendMessage("§e操作処理中です§r — 少し待ってからもう一度");
+                return;
+            }
+            if (!session.awaitingInsurance) {
+                String up = session.dealer.isEmpty() ? "?" : session.dealer.get(0).label();
+                player.sendMessage(
+                        "いまは保険タイムではありません（ディーラー表="
+                                + up
+                                + "）。"
+                                + "保険は表が A の配り直後だけ → 出ていなければ /blackjack hit|stand");
+                return;
+            }
+            if (session.insuranceHold != null) {
+                player.sendMessage("すでに保険をかけています — /blackjack no は不要、行動待ちへ進みます");
+                return;
+            }
+            ActiveEconomy eco = economy();
+            if (eco == null) {
+                player.sendMessage("経済が有効ではありません");
+                return;
+            }
+            long half = session.stakeMinor / 2L;
+            if (half <= 0) {
+                player.sendMessage("保険額が小さすぎます");
+                return;
+            }
+            CasinoWagerGate.Attempt wager = dailyWagers.begin(player.getUniqueId(), half);
+            if (!wager.accepted()) {
+                player.sendMessage(wager.message());
+                player.sendMessage("保険は見送りできます — /blackjack no");
+                return;
+            }
+            session.actionInFlight = true;
+            try {
+                String idem = "bj-ins-" + session.sessionId + "-" + UUID.randomUUID();
+                player.sendMessage("保険 仮押さえ中… " + BlackjackMath.formatMinor(half, scale));
+                eco.currency
+                        .holdFundsAsync(
+                                new CurrencyService.HoldRequest(
+                                        new IdempotencyKey(idem),
+                                        new PlayerId(player.getUniqueId().toString()),
+                                        new PlayerId(treasury.toString()),
+                                        Money.ofMinor(currencyId, half),
+                                        eco.ctx,
+                                        HOLD_REASON_INSURANCE,
+                                        Optional.empty()))
+                        .whenComplete(
+                                (hold, err) -> {
+                                    if (!runOnMain(
+                                            () ->
+                                                    afterInsuranceHold(
+                                                            player, eco, session, half, hold, err, wager))) {
+                                        synchronized (session) {
+                                            session.actionInFlight = false;
+                                        }
+                                        releaseHoldOnAbort(
+                                                eco, hold, err, "bj-rel-ins-shutdown-", wager);
+                                    }
+                                });
+                handedOff = true;
+            } catch (RuntimeException ex) {
+                dailyWagers.refund(wager);
+                plugin.getLogger().log(Level.WARNING, "blackjack insurance failed", ex);
+                player.sendMessage("保険失敗（処理エラー）");
+            } finally {
+                if (!handedOff) {
+                    session.actionInFlight = false;
+                }
+            }
         }
-        if (session.insuranceHold != null) {
-            player.sendMessage("すでに保険をかけています — /blackjack no は不要、行動待ちへ進みます");
-            return;
-        }
-        ActiveEconomy eco = economy();
-        if (eco == null) {
-            player.sendMessage("経済が有効ではありません");
-            return;
-        }
-        long half = session.stakeMinor / 2L;
-        if (half <= 0) {
-            player.sendMessage("保険額が小さすぎます");
-            return;
-        }
-        CasinoWagerGate.Attempt wager = dailyWagers.begin(player.getUniqueId(), half);
-        if (!wager.accepted()) {
-            player.sendMessage(wager.message());
-            player.sendMessage("保険は見送りできます — /blackjack no");
-            return;
-        }
-        String idem = "bj-ins-" + player.getUniqueId() + "-" + System.currentTimeMillis();
-        player.sendMessage("保険 仮押さえ中… " + BlackjackMath.formatMinor(half, scale));
-        eco.currency
-                .holdFundsAsync(
-                        new CurrencyService.HoldRequest(
-                                new IdempotencyKey(idem),
-                                new PlayerId(player.getUniqueId().toString()),
-                                new PlayerId(treasury.toString()),
-                                Money.ofMinor(currencyId, half),
-                                eco.ctx,
-                                "blackjack_insurance",
-                                Optional.empty()))
-                .whenComplete(
-                        (hold, err) ->
-                                Bukkit.getScheduler()
-                                        .runTask(
-                                                plugin,
-                                                () ->
-                                                        afterInsuranceHold(
-                                                                player, eco, session, half, hold, err, wager)));
     }
 
     private void afterInsuranceHold(
@@ -330,26 +525,45 @@ public final class BlackjackService {
             CurrencyService.PostingResult hold,
             Throwable err,
             CasinoWagerGate.Attempt wager) {
-        Session live = sessions.get(player.getUniqueId());
-        if (live != session || !session.awaitingInsurance) {
-            if (hold != null && hold.operationId().isPresent()) {
-                release(eco, hold.operationId().get(), "bj-rel-ins-stale");
+        synchronized (session) {
+            try {
+                Session live = sessions.get(player.getUniqueId());
+                if (live != session || !session.awaitingInsurance) {
+                    if (hold != null && hold.operationId().isPresent()) {
+                        OperationId staleOp = hold.operationId().get();
+                        release(eco, staleOp, "bj-rel-ins-stale-" + staleOp.value());
+                    }
+                    dailyWagers.refund(wager);
+                    return;
+                }
+                if (err != null
+                        || !isResultOk(hold)
+                        || hold.operationId().isEmpty()) {
+                    dailyWagers.refund(wager);
+                    if (player.isOnline()) {
+                        player.sendMessage("保険失敗: 残高不足 — /blackjack no で続行可");
+                    }
+                    if (session.quitRequested || !player.isOnline()) {
+                        settleForQuitLocked(player, session);
+                    }
+                    return;
+                }
+                OperationId insOp = hold.operationId().get();
+                dailyWagers.attach(wager, insOp.value());
+                session.insuranceHold = insOp;
+                session.insuranceMinor = half;
+                if (player.isOnline()) {
+                    player.sendMessage("保険 OK");
+                }
+                if (session.quitRequested || !player.isOnline()) {
+                    settleForQuitLocked(player, session);
+                    return;
+                }
+                resolveAfterInsurance(player, eco, session);
+            } finally {
+                session.actionInFlight = false;
             }
-            dailyWagers.refund(wager);
-            return;
         }
-        if (err != null
-                || hold == null
-                || hold.errorCode() != FuguErrorCode.OK
-                || hold.operationId().isEmpty()) {
-            dailyWagers.refund(wager);
-            player.sendMessage("保険失敗: 残高不足 — /blackjack no で続行可");
-            return;
-        }
-        session.insuranceHold = hold.operationId().get();
-        session.insuranceMinor = half;
-        player.sendMessage("保険 OK");
-        resolveAfterInsurance(player, eco, session);
     }
 
     public void declineInsurance(Player player) {
@@ -358,17 +572,23 @@ public final class BlackjackService {
             player.sendMessage("ハンドがありません — /blackjack <金額>");
             return;
         }
-        if (!session.awaitingInsurance) {
-            player.sendMessage("保険選択中ではありません（もう過ぎたか、表が A でない）");
-            return;
+        synchronized (session) {
+            if (session.actionInFlight) {
+                player.sendMessage("§e操作処理中です§r — 少し待ってからもう一度");
+                return;
+            }
+            if (!session.awaitingInsurance) {
+                player.sendMessage("保険選択中ではありません（もう過ぎたか、表が A でない）");
+                return;
+            }
+            ActiveEconomy eco = economy();
+            if (eco == null) {
+                player.sendMessage("経済が有効ではありません");
+                return;
+            }
+            player.sendMessage("保険なし");
+            resolveAfterInsurance(player, eco, session);
         }
-        ActiveEconomy eco = economy();
-        if (eco == null) {
-            player.sendMessage("経済が有効ではありません");
-            return;
-        }
-        player.sendMessage("保険なし");
-        resolveAfterInsurance(player, eco, session);
     }
 
     private void resolveAfterInsurance(Player player, ActiveEconomy eco, Session session) {
@@ -384,82 +604,118 @@ public final class BlackjackService {
     }
 
     public void hit(Player player) {
-        Session session = requirePlayable(player);
+        Session session = sessions.get(player.getUniqueId());
         if (session == null) {
+            player.sendMessage("進行中のハンドなし — /blackjack <金額>");
             return;
         }
-        if (session.doubled) {
-            player.sendMessage("ダブル後はヒットできません");
-            return;
-        }
-        session.player.add(BlackjackMath.draw(session.shoe));
-        player.sendMessage("ヒット → " + BlackjackMath.formatHand(session.player));
-        if (BlackjackMath.isBust(session.player)) {
+        synchronized (session) {
+            if (!checkPlayableLocked(player, session)) {
+                return;
+            }
+            if (session.doubled) {
+                player.sendMessage("ダブル後はヒットできません");
+                return;
+            }
             ActiveEconomy eco = economy();
             if (eco == null) {
                 player.sendMessage("経済が落ちています — 運営に連絡");
                 return;
             }
-            session.awaitingPlayer = false;
-            finish(player, eco, session, BlackjackMath.Outcome.PLAYER_BUST);
+            session.player.add(BlackjackMath.draw(session.shoe));
+            player.sendMessage("ヒット → " + BlackjackMath.formatHand(session.player));
+            if (BlackjackMath.isBust(session.player)) {
+                session.awaitingPlayer = false;
+                finish(player, eco, session, BlackjackMath.Outcome.PLAYER_BUST);
+            }
         }
     }
 
     public void stand(Player player) {
-        Session session = requirePlayable(player);
+        Session session = sessions.get(player.getUniqueId());
         if (session == null) {
+            player.sendMessage("進行中のハンドなし — /blackjack <金額>");
             return;
         }
-        ActiveEconomy eco = economy();
-        if (eco == null) {
-            player.sendMessage("経済が有効ではありません");
-            return;
+        synchronized (session) {
+            if (!checkPlayableLocked(player, session)) {
+                return;
+            }
+            ActiveEconomy eco = economy();
+            if (eco == null) {
+                player.sendMessage("経済が有効ではありません");
+                return;
+            }
+            session.awaitingPlayer = false;
+            BlackjackMath.dealerPlay(session.shoe, session.dealer);
+            finish(player, eco, session, BlackjackMath.resolve(session.player, session.dealer));
         }
-        session.awaitingPlayer = false;
-        BlackjackMath.dealerPlay(session.shoe, session.dealer);
-        finish(player, eco, session, BlackjackMath.resolve(session.player, session.dealer));
     }
 
     public void doubleDown(Player player) {
-        Session session = requirePlayable(player);
+        Session session = sessions.get(player.getUniqueId());
         if (session == null) {
+            player.sendMessage("進行中のハンドなし — /blackjack <金額>");
             return;
         }
-        if (session.player.size() != 2 || session.doubled) {
-            player.sendMessage("ダブルは最初の2枚のときだけ");
-            return;
+        synchronized (session) {
+            if (!checkPlayableLocked(player, session)) {
+                return;
+            }
+            if (session.player.size() != 2 || session.doubled) {
+                player.sendMessage("ダブルは最初の2枚のときだけ");
+                return;
+            }
+            ActiveEconomy eco = economy();
+            if (eco == null) {
+                player.sendMessage("経済が有効ではありません");
+                return;
+            }
+            CasinoWagerGate.Attempt wager = dailyWagers.begin(player.getUniqueId(), session.stakeMinor);
+            if (!wager.accepted()) {
+                player.sendMessage(wager.message());
+                player.sendMessage("ヒットかスタンドはできます");
+                return;
+            }
+            boolean handedOff = false;
+            session.actionInFlight = true;
+            try {
+                String idem = "bj-dbl-" + session.sessionId + "-" + UUID.randomUUID();
+                player.sendMessage("ダブル 仮押さえ中…");
+                eco.currency
+                        .holdFundsAsync(
+                                new CurrencyService.HoldRequest(
+                                        new IdempotencyKey(idem),
+                                        new PlayerId(player.getUniqueId().toString()),
+                                        new PlayerId(treasury.toString()),
+                                        Money.ofMinor(currencyId, session.stakeMinor),
+                                        eco.ctx,
+                                        HOLD_REASON_DOUBLE,
+                                        Optional.empty()))
+                        .whenComplete(
+                                (hold, err) -> {
+                                    if (!runOnMain(
+                                            () ->
+                                                    afterDoubleHold(
+                                                            player, eco, session, hold, err, wager))) {
+                                        synchronized (session) {
+                                            session.actionInFlight = false;
+                                        }
+                                        releaseHoldOnAbort(
+                                                eco, hold, err, "bj-rel-dbl-shutdown-", wager);
+                                    }
+                                });
+                handedOff = true;
+            } catch (RuntimeException ex) {
+                dailyWagers.refund(wager);
+                plugin.getLogger().log(Level.WARNING, "blackjack double failed", ex);
+                player.sendMessage("ダブル失敗（処理エラー）");
+            } finally {
+                if (!handedOff) {
+                    session.actionInFlight = false;
+                }
+            }
         }
-        ActiveEconomy eco = economy();
-        if (eco == null) {
-            player.sendMessage("経済が有効ではありません");
-            return;
-        }
-        CasinoWagerGate.Attempt wager = dailyWagers.begin(player.getUniqueId(), session.stakeMinor);
-        if (!wager.accepted()) {
-            player.sendMessage(wager.message());
-            player.sendMessage("ヒットかスタンドはできます");
-            return;
-        }
-        String idem = "bj-dbl-" + player.getUniqueId() + "-" + System.currentTimeMillis();
-        player.sendMessage("ダブル 仮押さえ中…");
-        eco.currency
-                .holdFundsAsync(
-                        new CurrencyService.HoldRequest(
-                                new IdempotencyKey(idem),
-                                new PlayerId(player.getUniqueId().toString()),
-                                new PlayerId(treasury.toString()),
-                                Money.ofMinor(currencyId, session.stakeMinor),
-                                eco.ctx,
-                                "blackjack_double",
-                                Optional.empty()))
-                .whenComplete(
-                        (hold, err) ->
-                                Bukkit.getScheduler()
-                                        .runTask(
-                                                plugin,
-                                                () ->
-                                                        afterDoubleHold(
-                                                                player, eco, session, hold, err, wager)));
     }
 
     private void afterDoubleHold(
@@ -469,34 +725,50 @@ public final class BlackjackService {
             CurrencyService.PostingResult hold,
             Throwable err,
             CasinoWagerGate.Attempt wager) {
-        Session live = sessions.get(player.getUniqueId());
-        if (live != session || !session.awaitingPlayer) {
-            if (hold != null && hold.operationId().isPresent()) {
-                release(eco, hold.operationId().get(), "bj-rel-stale-" + hold.operationId().get().value());
+        synchronized (session) {
+            try {
+                Session live = sessions.get(player.getUniqueId());
+                if (live != session || !session.awaitingPlayer) {
+                    if (hold != null && hold.operationId().isPresent()) {
+                        release(eco, hold.operationId().get(), "bj-rel-stale-" + hold.operationId().get().value());
+                    }
+                    dailyWagers.refund(wager);
+                    if (player.isOnline()) {
+                        player.sendMessage("ダブル失敗: セッション無効");
+                    }
+                    return;
+                }
+                if (err != null
+                        || !isResultOk(hold)
+                        || hold.operationId().isEmpty()) {
+                    dailyWagers.refund(wager);
+                    if (player.isOnline()) {
+                        player.sendMessage("ダブル失敗: 残高不足");
+                    }
+                    if (session.quitRequested || !player.isOnline()) {
+                        settleForQuitLocked(player, session);
+                    }
+                    return;
+                }
+                OperationId dblOp = hold.operationId().get();
+                dailyWagers.attach(wager, dblOp.value());
+                session.doubleHold = dblOp;
+                session.doubled = true;
+                session.player.add(BlackjackMath.draw(session.shoe));
+                if (player.isOnline()) {
+                    player.sendMessage("ダブル → " + BlackjackMath.formatHand(session.player));
+                }
+                session.awaitingPlayer = false;
+                if (BlackjackMath.isBust(session.player)) {
+                    finish(player, eco, session, BlackjackMath.Outcome.PLAYER_BUST);
+                    return;
+                }
+                BlackjackMath.dealerPlay(session.shoe, session.dealer);
+                finish(player, eco, session, BlackjackMath.resolve(session.player, session.dealer));
+            } finally {
+                session.actionInFlight = false;
             }
-            dailyWagers.refund(wager);
-            player.sendMessage("ダブル失敗: セッション無効");
-            return;
         }
-        if (err != null
-                || hold == null
-                || hold.errorCode() != FuguErrorCode.OK
-                || hold.operationId().isEmpty()) {
-            dailyWagers.refund(wager);
-            player.sendMessage("ダブル失敗: 残高不足");
-            return;
-        }
-        session.doubleHold = hold.operationId().get();
-        session.doubled = true;
-        session.player.add(BlackjackMath.draw(session.shoe));
-        player.sendMessage("ダブル → " + BlackjackMath.formatHand(session.player));
-        session.awaitingPlayer = false;
-        if (BlackjackMath.isBust(session.player)) {
-            finish(player, eco, session, BlackjackMath.Outcome.PLAYER_BUST);
-            return;
-        }
-        BlackjackMath.dealerPlay(session.shoe, session.dealer);
-        finish(player, eco, session, BlackjackMath.resolve(session.player, session.dealer));
     }
 
     public void status(Player player) {
@@ -518,26 +790,33 @@ public final class BlackjackService {
                         + "]");
     }
 
-    private Session requirePlayable(Player player) {
-        Session session = sessions.get(player.getUniqueId());
-        if (session == null) {
-            player.sendMessage("進行中のハンドなし — /blackjack <金額>");
-            return null;
+    private boolean checkPlayableLocked(Player player, Session session) {
+        if (session.actionInFlight) {
+            player.sendMessage("§e操作処理中です§r — 少し待ってからもう一度");
+            return false;
         }
         if (session.awaitingInsurance) {
             player.sendMessage("先に保険を決めてください — /blackjack insurance | no");
-            return null;
+            return false;
         }
         if (!session.awaitingPlayer) {
             player.sendMessage("このハンドは操作できません");
-            return null;
+            return false;
         }
-        return session;
+        return true;
     }
 
     private void finish(
             Player player, ActiveEconomy eco, Session session, BlackjackMath.Outcome outcome) {
-        sessions.remove(player.getUniqueId());
+        UUID playerId = player.getUniqueId();
+        sessions.remove(playerId, session);
+        dailyWagers.commit(session.stakeHold.value());
+        if (session.doubleHold != null) {
+            dailyWagers.commit(session.doubleHold.value());
+        }
+        if (session.insuranceHold != null) {
+            dailyWagers.commit(session.insuranceHold.value());
+        }
         long totalStake = session.doubled ? session.stakeMinor * 2L : session.stakeMinor;
         long profit = winTransferMinor(outcome, totalStake);
         boolean playerKeepsStake =
@@ -546,132 +825,357 @@ public final class BlackjackService {
                         || outcome == BlackjackMath.Outcome.PLAYER_BJ
                         || outcome == BlackjackMath.Outcome.DEALER_BUST;
 
-        player.sendMessage(
-                "ディーラー: "
-                        + BlackjackMath.formatHand(session.dealer)
-                        + " → "
-                        + outcomeLabel(outcome));
+        if (player.isOnline()) {
+            player.sendMessage(
+                    "ディーラー: "
+                            + BlackjackMath.formatHand(session.dealer)
+                            + " → "
+                            + outcomeLabel(outcome));
+        }
 
-        CompletableFuture<Void> chain;
+        CompletableFuture<Void> mainChain;
         if (playerKeepsStake) {
-            chain = releaseAsVoid(eco, session.stakeHold, "bj-rel-" + session.stakeHold.value());
+            mainChain =
+                    releaseOk(eco, session.stakeHold, "bj-rel-" + session.stakeHold.value(), "bj-release");
             if (session.doubleHold != null) {
                 OperationId dbl = session.doubleHold;
-                chain = chain.thenCompose(ignored -> releaseAsVoid(eco, dbl, "bj-rel-" + dbl.value()));
+                mainChain =
+                        mainChain.thenCompose(
+                                ignored -> releaseOk(eco, dbl, "bj-rel-" + dbl.value(), "bj-dbl-release"));
             }
             if (profit > 0) {
                 long profitFinal = profit;
-                chain =
-                        chain.thenCompose(
+                mainChain =
+                        mainChain.thenCompose(
                                 ignored ->
-                                        eco.currency
-                                                .transferAsync(
+                                        requireOk(
+                                                eco.currency.transferAsync(
                                                         new CurrencyService.TransferRequest(
                                                                 new IdempotencyKey(
-                                                                        "bj-win-"
-                                                                                + player.getUniqueId()
-                                                                                + "-"
-                                                                                + System
-                                                                                        .currentTimeMillis()),
+                                                                        "bj-win-" + session.sessionId),
                                                                 new PlayerId(treasury.toString()),
-                                                                new PlayerId(
-                                                                        player.getUniqueId()
-                                                                                .toString()),
+                                                                new PlayerId(playerId.toString()),
                                                                 Money.ofMinor(currencyId, profitFinal),
                                                                 eco.ctx,
-                                                                "blackjack_win"))
-                                                .thenApply(r -> null));
+                                                                "blackjack_win")),
+                                                "bj-win-transfer"));
             }
         } else {
-            chain = captureAsVoid(eco, session.stakeHold, "bj-cap-" + session.stakeHold.value());
+            mainChain =
+                    captureOk(eco, session.stakeHold, "bj-cap-" + session.stakeHold.value(), "bj-capture");
             if (session.doubleHold != null) {
                 OperationId dbl = session.doubleHold;
-                chain = chain.thenCompose(ignored -> captureAsVoid(eco, dbl, "bj-cap-" + dbl.value()));
+                mainChain =
+                        mainChain.thenCompose(
+                                ignored -> captureOk(eco, dbl, "bj-cap-" + dbl.value(), "bj-dbl-capture"));
             }
         }
 
-        // Insurance settle: dealer BJ → release + 2:1 profit; else capture.
+        CompletableFuture<Void> insChain = CompletableFuture.completedFuture(null);
         if (session.insuranceHold != null) {
             OperationId ins = session.insuranceHold;
             long insAmt = session.insuranceMinor;
             if (BlackjackMath.isBlackjack(session.dealer)) {
-                chain =
-                        chain.thenCompose(ignored -> releaseAsVoid(eco, ins, "bj-rel-ins-" + ins.value()))
+                insChain =
+                        releaseOk(eco, ins, "bj-rel-ins-" + ins.value(), "bj-ins-release")
                                 .thenCompose(
                                         ignored ->
-                                                eco.currency
-                                                        .transferAsync(
+                                                requireOk(
+                                                        eco.currency.transferAsync(
                                                                 new CurrencyService.TransferRequest(
                                                                         new IdempotencyKey(
                                                                                 "bj-ins-win-"
-                                                                                        + player
-                                                                                                .getUniqueId()
-                                                                                        + "-"
-                                                                                        + System
-                                                                                                .currentTimeMillis()),
-                                                                        new PlayerId(
-                                                                                treasury.toString()),
-                                                                        new PlayerId(
-                                                                                player.getUniqueId()
-                                                                                        .toString()),
+                                                                                        + session.sessionId),
+                                                                        new PlayerId(treasury.toString()),
+                                                                        new PlayerId(playerId.toString()),
                                                                         Money.ofMinor(
                                                                                 currencyId,
                                                                                 insAmt * 2L),
                                                                         eco.ctx,
-                                                                        "blackjack_insurance_win"))
-                                                        .thenApply(r -> null));
+                                                                        "blackjack_insurance_win")),
+                                                        "bj-ins-transfer"));
             } else {
-                chain =
-                        chain.thenCompose(
-                                ignored -> captureAsVoid(eco, ins, "bj-cap-ins-" + ins.value()));
+                insChain = captureOk(eco, ins, "bj-cap-ins-" + ins.value(), "bj-ins-capture");
             }
         }
 
+        CompletableFuture<Void> allSettled = CompletableFuture.allOf(mainChain, insChain);
         final boolean hadInsurance = session.insuranceHold != null;
         final boolean insuranceWon = hadInsurance && BlackjackMath.isBlackjack(session.dealer);
         final long insAmtMsg = session.insuranceMinor;
         final long profitMsg = profit;
         final boolean keepMsg = playerKeepsStake;
         final long totalMsg = totalStake;
-        chain.whenComplete(
-                (ok, err) ->
-                        Bukkit.getScheduler()
-                                .runTask(
-                                        plugin,
-                                        () -> {
-                                            if (err != null) {
-                                                player.sendMessage(
-                                                        "精算エラー（運営確認）: "
-                                                                + err.getMessage());
-                                                return;
+        inFlightSettlements.add(allSettled);
+        allSettled.whenComplete(
+                (ok, err) -> {
+                    inFlightSettlements.remove(allSettled);
+                    settlementCallback(
+                                    playerId,
+                                    session.sessionId,
+                                    hadInsurance,
+                                    insuranceWon,
+                                    insAmtMsg,
+                                    profitMsg,
+                                    keepMsg,
+                                    totalMsg)
+                            .accept(ok, err);
+                });
+    }
+
+    private java.util.function.BiConsumer<Void, Throwable> settlementCallback(
+            UUID playerId,
+            UUID sessionId,
+            boolean hadInsurance,
+            boolean insuranceWon,
+            long insAmtMsg,
+            long profitMsg,
+            boolean keepMsg,
+            long totalMsg) {
+        return (ok, err) -> {
+            if (err != null) {
+                plugin.getLogger()
+                        .log(
+                                Level.SEVERE,
+                                "blackjack settle failed player="
+                                        + playerId
+                                        + " session="
+                                        + sessionId,
+                                err);
+            }
+            runOnMain(
+                    () -> {
+                        Player target = Bukkit.getPlayer(playerId);
+                        if (target == null || !target.isOnline()) {
+                            return;
+                        }
+                        if (err != null) {
+                            target.sendMessage("§c精算エラー（運営確認）: " + err.getMessage());
+                            return;
+                        }
+                        if (insuranceWon) {
+                            target.sendMessage(
+                                    "保険当たり +"
+                                            + BlackjackMath.formatMinor(insAmtMsg * 2L, scale)
+                                            + "（保険stake返却）");
+                        } else if (hadInsurance) {
+                            target.sendMessage(
+                                    "保険没収 " + BlackjackMath.formatMinor(insAmtMsg, scale));
+                        }
+                        if (profitMsg > 0) {
+                            target.sendMessage(
+                                    "受け取り +"
+                                            + BlackjackMath.formatMinor(profitMsg, scale)
+                                            + "（stake返却済み）");
+                        } else if (keepMsg) {
+                            target.sendMessage("賭け金を返却");
+                        } else {
+                            target.sendMessage(
+                                    "賭け金を没収 " + BlackjackMath.formatMinor(totalMsg, scale));
+                        }
+                    });
+        };
+    }
+
+    public void recoverOrphanHolds(Player player) {
+        if (player == null || !plugin.isEnabled()) {
+            return;
+        }
+        UUID playerId = player.getUniqueId();
+        if (sessions.containsKey(playerId) || dealGuard.active(playerId)) {
+            return;
+        }
+        ActiveEconomy eco = economy();
+        if (eco == null || !orphanScanInFlight.add(playerId)) {
+            return;
+        }
+        try {
+            plugin.getServer()
+                    .getScheduler()
+                    .runTaskAsynchronously(
+                            plugin,
+                            () -> {
+                                boolean handedOffToRelease = false;
+                                try {
+                                    List<CurrencyService.OpenHold> orphans = new ArrayList<>();
+                                    try {
+                                        for (CurrencyService.OpenHold hold :
+                                                eco.currency.listOpenHolds(
+                                                        new PlayerId(playerId.toString()),
+                                                        eco.ctx)) {
+                                            if (isBlackjackHoldReason(hold.reason())) {
+                                                orphans.add(hold);
                                             }
-                                            if (insuranceWon) {
-                                                player.sendMessage(
-                                                        "保険当たり +"
-                                                                + BlackjackMath.formatMinor(
-                                                                        insAmtMsg * 2L, scale)
-                                                                + "（保険stake返却）");
-                                            } else if (hadInsurance) {
-                                                player.sendMessage(
-                                                        "保険没収 "
-                                                                + BlackjackMath.formatMinor(
-                                                                        insAmtMsg, scale));
+                                        }
+                                    } catch (RuntimeException ex) {
+                                        plugin.getLogger()
+                                                .warning(
+                                                        "blackjack orphan scan failed: "
+                                                                + ex.getMessage());
+                                        return;
+                                    }
+                                    if (orphans.isEmpty()) {
+                                        return;
+                                    }
+                                    handedOffToRelease =
+                                            runOnMain(() -> releaseOrphans(player, eco, orphans));
+                                } finally {
+                                    if (!handedOffToRelease) {
+                                        orphanScanInFlight.remove(playerId);
+                                    }
+                                }
+                            });
+        } catch (RuntimeException ex) {
+            orphanScanInFlight.remove(playerId);
+        }
+    }
+
+    private void releaseOrphans(
+            Player player, ActiveEconomy eco, List<CurrencyService.OpenHold> orphans) {
+        UUID playerId = player.getUniqueId();
+        if (orphans.isEmpty() || sessions.containsKey(playerId) || dealGuard.active(playerId)) {
+            orphanScanInFlight.remove(playerId);
+            return;
+        }
+        releaseOrphanHoldsAsync(
+                eco.currency,
+                eco.ctx,
+                dailyWagers,
+                playerId,
+                orphans,
+                orphanScanInFlight,
+                hold ->
+                        runOnMain(
+                                () -> {
+                                    if (player.isOnline()) {
+                                        player.sendMessage(
+                                                "§eブラックジャックの未精算賭け金 "
+                                                        + BlackjackMath.formatMinor(
+                                                                hold.amount().amountMinor(), scale)
+                                                        + " を返却しました");
+                                    }
+                                }),
+                plugin.getLogger());
+    }
+
+    static DealBlockReason checkDealBlock(boolean hasSession, boolean orphanScanning) {
+        if (hasSession) {
+            return DealBlockReason.SESSION_ACTIVE;
+        }
+        if (orphanScanning) {
+            return DealBlockReason.ORPHAN_SCAN_ACTIVE;
+        }
+        return DealBlockReason.NONE;
+    }
+
+    enum DealBlockReason {
+        NONE,
+        SESSION_ACTIVE,
+        ORPHAN_SCAN_ACTIVE
+    }
+
+    static CompletableFuture<Void> releaseOrphanHoldsAsync(
+            CurrencyService currency,
+            ControlContext ctx,
+            CasinoWagerGate dailyWagers,
+            UUID playerId,
+            List<CurrencyService.OpenHold> orphans,
+            Set<UUID> orphanScanInFlight,
+            Consumer<CurrencyService.OpenHold> onReleased,
+            Logger logger) {
+        if (orphans == null || orphans.isEmpty()) {
+            orphanScanInFlight.remove(playerId);
+            return CompletableFuture.completedFuture(null);
+        }
+        AtomicInteger remaining = new AtomicInteger(orphans.size());
+        List<CompletableFuture<Void>> futures = new ArrayList<>(orphans.size());
+        for (CurrencyService.OpenHold hold : orphans) {
+            CompletableFuture<Void> single;
+            try {
+                single =
+                        requireOk(
+                                        currency.releaseHoldAsync(
+                                                new CurrencyService.ReleaseRequest(
+                                                        new IdempotencyKey(
+                                                                "bj-orphan-rel-"
+                                                                        + hold.operationId()
+                                                                                .value()),
+                                                        hold.operationId(),
+                                                        ctx)),
+                                        "bj-orphan-release")
+                                .handle(
+                                        (ok, err) -> {
+                                            try {
+                                                if (err != null) {
+                                                    if (logger != null) {
+                                                        logger.warning(
+                                                                "blackjack orphan release failed "
+                                                                        + hold.operationId()
+                                                                                .value()
+                                                                        + " "
+                                                                        + err.getMessage());
+                                                    }
+                                                    return (Void) null;
+                                                }
+                                                dailyWagers.voidHold(hold.operationId().value());
+                                                if (logger != null) {
+                                                    logger.info(
+                                                            "blackjack orphan hold released player="
+                                                                    + playerId
+                                                                    + " amount="
+                                                                    + hold.amount().amountMinor());
+                                                }
+                                                if (onReleased != null) {
+                                                    onReleased.accept(hold);
+                                                }
+                                            } finally {
+                                                if (remaining.decrementAndGet() == 0) {
+                                                    orphanScanInFlight.remove(playerId);
+                                                }
                                             }
-                                            if (profitMsg > 0) {
-                                                player.sendMessage(
-                                                        "受け取り +"
-                                                                + BlackjackMath.formatMinor(
-                                                                        profitMsg, scale)
-                                                                + "（stake返却済み）");
-                                            } else if (keepMsg) {
-                                                player.sendMessage("賭け金を返却");
-                                            } else {
-                                                player.sendMessage(
-                                                        "賭け金を没収 "
-                                                                + BlackjackMath.formatMinor(
-                                                                        totalMsg, scale));
-                                            }
-                                        }));
+                                            return (Void) null;
+                                        });
+            } catch (RuntimeException ex) {
+                if (logger != null) {
+                    logger.warning(
+                            "blackjack orphan release dispatch failed "
+                                    + hold.operationId().value()
+                                    + " "
+                                    + ex.getMessage());
+                }
+                if (remaining.decrementAndGet() == 0) {
+                    orphanScanInFlight.remove(playerId);
+                }
+                single = CompletableFuture.completedFuture(null);
+            }
+            futures.add(single);
+        }
+        return CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new));
+    }
+
+    static boolean isBlackjackHoldReason(String reason) {
+        return HOLD_REASON_STAKE.equals(reason)
+                || HOLD_REASON_INSURANCE.equals(reason)
+                || HOLD_REASON_DOUBLE.equals(reason);
+    }
+
+    static boolean isResultOk(CurrencyService.PostingResult result) {
+        return result != null && result.errorCode() == FuguErrorCode.OK;
+    }
+
+    static CompletableFuture<Void> requireOk(
+            CompletableFuture<CurrencyService.PostingResult> future, String what) {
+        return future.thenCompose(
+                result -> {
+                    if (!isResultOk(result)) {
+                        return CompletableFuture.failedFuture(
+                                new IllegalStateException(
+                                        what
+                                                + " "
+                                                + (result == null ? "null" : result.errorCode().name())));
+                    }
+                    return CompletableFuture.completedFuture(null);
+                });
     }
 
     static long winTransferMinor(BlackjackMath.Outcome outcome, long totalStake) {
@@ -692,24 +1196,71 @@ public final class BlackjackService {
     }
 
     private void release(ActiveEconomy eco, OperationId holdOp, String key) {
-        eco.currency.releaseHoldAsync(
-                new CurrencyService.ReleaseRequest(new IdempotencyKey(key), holdOp, eco.ctx));
+        requireOk(
+                        eco.currency.releaseHoldAsync(
+                                new CurrencyService.ReleaseRequest(
+                                        new IdempotencyKey(key), holdOp, eco.ctx)),
+                        "bj-release")
+                .whenComplete(
+                        (ok, err) -> {
+                            if (err != null) {
+                                plugin.getLogger()
+                                        .warning(
+                                                "blackjack release failed op="
+                                                        + holdOp.value()
+                                                        + " "
+                                                        + err.getMessage());
+                            }
+                        });
     }
 
-    private CompletableFuture<Void> releaseAsVoid(
-            ActiveEconomy eco, OperationId holdOp, String key) {
-        return eco.currency
-                .releaseHoldAsync(
-                        new CurrencyService.ReleaseRequest(new IdempotencyKey(key), holdOp, eco.ctx))
-                .thenApply(r -> null);
+    private CompletableFuture<Void> releaseOk(
+            ActiveEconomy eco, OperationId holdOp, String key, String what) {
+        return requireOk(
+                eco.currency.releaseHoldAsync(
+                        new CurrencyService.ReleaseRequest(new IdempotencyKey(key), holdOp, eco.ctx)),
+                what);
     }
 
-    private CompletableFuture<Void> captureAsVoid(
-            ActiveEconomy eco, OperationId holdOp, String key) {
-        return eco.currency
-                .captureHoldAsync(
-                        new CurrencyService.CaptureRequest(new IdempotencyKey(key), holdOp, eco.ctx))
-                .thenApply(r -> null);
+    private CompletableFuture<Void> captureOk(
+            ActiveEconomy eco, OperationId holdOp, String key, String what) {
+        return requireOk(
+                eco.currency.captureHoldAsync(
+                        new CurrencyService.CaptureRequest(new IdempotencyKey(key), holdOp, eco.ctx)),
+                what);
+    }
+
+    private void releaseHoldOnAbort(
+            ActiveEconomy eco,
+            CurrencyService.PostingResult hold,
+            Throwable err,
+            String keyPrefix,
+            CasinoWagerGate.Attempt wager) {
+        if (err == null && isResultOk(hold) && hold.operationId().isPresent()) {
+            OperationId op = hold.operationId().get();
+            release(eco, op, keyPrefix + op.value());
+        }
+        dailyWagers.refund(wager);
+    }
+
+    static boolean shouldRunUiOnMain(boolean primaryThread, boolean pluginEnabled) {
+        return primaryThread || pluginEnabled;
+    }
+
+    private boolean runOnMain(Runnable task) {
+        if (Bukkit.isPrimaryThread()) {
+            task.run();
+            return true;
+        }
+        if (!shouldRunUiOnMain(false, plugin.isEnabled())) {
+            return false;
+        }
+        try {
+            Bukkit.getScheduler().runTask(plugin, task);
+            return true;
+        } catch (RuntimeException ex) {
+            return false;
+        }
     }
 
     private ActiveEconomy economy() {
@@ -732,6 +1283,7 @@ public final class BlackjackService {
     private record ActiveEconomy(CurrencyService currency, ControlContext ctx) {}
 
     private static final class Session {
+        final UUID sessionId = UUID.randomUUID();
         final UUID playerId;
         final long stakeMinor;
         final OperationId stakeHold;
@@ -744,6 +1296,8 @@ public final class BlackjackService {
         boolean doubled;
         boolean awaitingPlayer;
         boolean awaitingInsurance;
+        boolean actionInFlight;
+        boolean quitRequested;
 
         Session(
                 UUID playerId,

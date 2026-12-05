@@ -1,0 +1,131 @@
+﻿To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.5.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+> Configure project :fugu-companion-fabric
+Fabric Loom: 1.17.19
+
+> Task :fugu-contracts:compileJava UP-TO-DATE
+> Task :fugu-contracts:processResources NO-SOURCE
+> Task :fugu-contracts:classes UP-TO-DATE
+> Task :fugu-contracts:jar UP-TO-DATE
+> Task :fugu-core-api:compileJava UP-TO-DATE
+> Task :fugu-core-api:processResources NO-SOURCE
+> Task :fugu-core-api:classes UP-TO-DATE
+> Task :fugu-core-api:jar UP-TO-DATE
+> Task :fugu-bags:compileJava UP-TO-DATE
+> Task :fugu-trade:compileJava
+> Task :fugu-trade:processResources
+> Task :fugu-trade:classes
+> Task :fugu-trade:compileTestJava
+> Task :fugu-trade:processTestResources NO-SOURCE
+> Task :fugu-trade:testClasses
+
+> Task :fugu-trade:test FAILED
+
+TradeSettlementAndStorageTest > rightTaxHoldFailureRollsBackAllLeftHoldsWithoutTaxCollection() FAILED
+    org.opentest4j.AssertionFailedError at TradeSettlementAndStorageTest.java:127
+
+TradeSettlementAndStorageTest > rightTaxFailureAfterLeftTaxSuccessRefundsLeftTaxAndReleasesAllHolds() FAILED
+    org.opentest4j.AssertionFailedError at TradeSettlementAndStorageTest.java:172
+
+TradeSettlementAndStorageTest > rollbackReleasesStuckTreasuryHoldAndPreservesBootCancelIntentAcrossRetries() FAILED
+    org.opentest4j.AssertionFailedError at TradeSettlementAndStorageTest.java:565
+.\gradlew.bat : 
+発生場所 行:1 文字:190
++ ... $null 2>&1; .\gradlew.bat :fugu-trade:test :fugu-sign-shop:test :fugu ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+26 tests completed, 3 failed
+
+> Task :fugu-sign-shop:compileJava
+C:\Users\12100f\Desktop\縺倥＆縺十fugu-sign-shop\src\main\java\dev\fugu\signshop\ItemNames.java:45: 隴ｦ蜻・ [removal] Material縺
+ｮgetTranslationKey()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        String legacy = stack.getType().getTranslationKey()
+;
+                                       ^
+繝弱・繝・ C:\Users\12100f\Desktop\縺倥＆縺十fugu-sign-shop\src\main\java\dev\fugu\signshop\ShopStore.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ
+縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+隴ｦ蜻・蛟・
+
+> Task :fugu-sign-shop:processResources
+> Task :fugu-sign-shop:classes
+
+> Task :fugu-sign-shop:compileTestJava
+C:\Users\12100f\Desktop\縺倥＆縺十fugu-sign-shop\src\test\java\dev\fugu\signshop\ShopProtectionTest.java:220: 隴ｦ蜻・ [removal]
+ BlockBurnEvent縺ｮBlockBurnEvent(@org.jetbrains.annotations.NotNull Block)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・      
+  BlockBurnEvent burnSign = new BlockBurnEvent(sign);
+                                  ^
+C:\Users\12100f\Desktop\縺倥＆縺十fugu-sign-shop\src\test\java\dev\fugu\signshop\ShopProtectionTest.java:224: 隴ｦ蜻・ [removal]
+ BlockBurnEvent縺ｮBlockBurnEvent(@org.jetbrains.annotations.NotNull Block)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・      
+  BlockBurnEvent burnDirt = new BlockBurnEvent(dirt);
+                                  ^
+繝弱・繝・ C:\Users\12100f\Desktop\縺倥＆縺十fugu-sign-shop\src\test\java\dev\fugu\signshop\ShopProtectionTest.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БP
+I繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+隴ｦ蜻・蛟・
+
+> Task :fugu-sign-shop:processTestResources NO-SOURCE
+> Task :fugu-sign-shop:testClasses
+
+> Task :fugu-sign-shop:test FAILED
+
+ShopWave3HardeningTest > syncRouteThrowReleasesLocksAndTreasuryHeldReleasedOnCaptureFailure() FAILED
+    org.opentest4j.AssertionFailedError at ShopWave3HardeningTest.java:434
+
+49 tests completed, 1 failed
+
+> Task :fugu-auction:compileJava
+> Task :fugu-auction:processResources
+> Task :fugu-auction:classes
+> Task :fugu-auction:compileTestJava
+> Task :fugu-auction:processTestResources NO-SOURCE
+> Task :fugu-auction:testClasses
+
+> Task :fugu-auction:test FAILED
+
+AuctionWave3HardeningTest > settleMoneyPersistsTaxReleasedAndRetrySkipsDoubleReleaseAndCapture() FAILED
+    org.opentest4j.AssertionFailedError at AuctionWave3HardeningTest.java:189
+
+26 tests completed, 1 failed
+
+[Incubating] Problems report is available at: file:///C:/Users/12100f/Desktop/%E3%81%98%E3%81%95%E3%81%8F/build/reports/problems/problems-report.html
+
+FAILURE: Build completed with 3 failures.
+
+1: Task failed with an exception.
+-----------
+* What went wrong:
+Execution failed for task ':fugu-trade:test'.
+> There were failing tests. See the report at: file:///C:/Users/12100f/AppData/Local/Temp/fugu-build/fugu-trade/reports
+/tests/test/index.html
+
+* Try:
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+==============================================================================
+
+2: Task failed with an exception.
+-----------
+* What went wrong:
+Execution failed for task ':fugu-sign-shop:test'.
+> There were failing tests. See the report at: file:///C:/Users/12100f/AppData/Local/Temp/fugu-build/fugu-sign-shop/rep
+orts/tests/test/index.html
+
+* Try:
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+==============================================================================
+
+3: Task failed with an exception.
+-----------
+* What went wrong:
+Execution failed for task ':fugu-auction:test'.
+> There were failing tests. See the report at: file:///C:/Users/12100f/AppData/Local/Temp/fugu-build/fugu-auction/repor
+ts/tests/test/index.html
+
+* Try:
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+==============================================================================
+
+BUILD FAILED in 12s
+17 actionable tasks: 12 executed, 5 up-to-date

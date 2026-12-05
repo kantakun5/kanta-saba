@@ -24,4 +24,21 @@ public final class CooldownMath {
     public static boolean ready(long expiryMillis, long nowMillis) {
         return expiryMillis <= nowMillis;
     }
+
+    public static double castSpeedScale(int castSpeedPercent) {
+        int pct = Math.max(0, Math.min(50, castSpeedPercent));
+        return 1.0 - pct / 100.0;
+    }
+
+    public static long scaleByCastSpeedMillis(long baseMillis, int castSpeedPercent) {
+        if (baseMillis <= 0L) {
+            return 0L;
+        }
+        return Math.max(1L, Math.round(baseMillis * castSpeedScale(castSpeedPercent)));
+    }
+
+    public static long scaleTicks(long baseTicks, int castSpeedPercent) {
+        long base = Math.max(1L, baseTicks);
+        return Math.max(1L, Math.round(base * castSpeedScale(castSpeedPercent)));
+    }
 }

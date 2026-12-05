@@ -15,7 +15,7 @@ import org.bukkit.inventory.MerchantRecipe;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 
-/** Resets fixed-trader stock at 02:00 JST and on chunk load. */
+/** Resets fixed-trader stock at 02:00 JST, on chunk load, and via admin restock. */
 public final class TraderRestockService implements Listener {
     private static final ZoneId TOKYO = ZoneId.of("Asia/Tokyo");
     private static final long CHECK_TICKS = 20L * 60L * 5L;
@@ -23,12 +23,19 @@ public final class TraderRestockService implements Listener {
     private final JavaPlugin plugin;
     private final TraderKeys keys;
     private final TraderSpawnService spawn;
+    private final TraderCatalog catalog;
     private BukkitTask task;
 
     public TraderRestockService(JavaPlugin plugin, TraderKeys keys, TraderSpawnService spawn) {
+        this(plugin, keys, spawn, null);
+    }
+
+    public TraderRestockService(
+            JavaPlugin plugin, TraderKeys keys, TraderSpawnService spawn, TraderCatalog catalog) {
         this.plugin = plugin;
         this.keys = keys;
         this.spawn = spawn;
+        this.catalog = catalog;
     }
 
     public void start() {
@@ -48,6 +55,10 @@ public final class TraderRestockService implements Listener {
     }
 
     public int restockAll(boolean force) {
+        String today = dayKey(Instant.now());
+        if (force && catalog != null) {
+            catalog.resetGlobalStock(null, today);
+        }
         int changed = 0;
         for (World world : Bukkit.getWorlds()) {
             for (Villager villager : world.getEntitiesByClass(Villager.class)) {

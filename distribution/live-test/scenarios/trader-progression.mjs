@@ -5,6 +5,10 @@ export const budgetMs = 8 * 60 * 1000;
 
 const BOT = process.env.FUGU_TRADER_BOT || "fugubot1";
 const COMMAND_GAP_MS = 11_000;
+const BAR_SLOTS = 9;
+const OFFSET_TAB_BUY = 4;
+const OFFSET_TAB_SELL = 5;
+const OFFSET_DELIVERY = 7;
 
 function strip(text) {
   return String(text ?? "")
@@ -151,7 +155,7 @@ export async function run(ctx) {
   async function buySlot(slot) {
     const heard = ctx.bots.waitMessage(
       bot,
-      (text) => /購入中…|購入完了|失敗|残高不足|売り切れ|購入上限/.test(strip(text)),
+      (text) => /購入中…|購入完了|失敗|残高が足りません|残高不足|売り切れ|購入上限/.test(strip(text)),
       20_000
     );
     await bot.clickWindow(slot, 0, 0);
@@ -163,7 +167,7 @@ export async function run(ctx) {
     const priceMinor = minorOf(priceLine[1]);
     const done = await ctx.bots.waitMessage(
       bot,
-      (text) => /購入完了|失敗|残高不足|売り切れ/.test(strip(text)),
+      (text) => /購入完了|失敗|残高が足りません|残高不足|売り切れ/.test(strip(text)),
       20_000
     );
     return { rejected: false, priceMinor, line: strip(done) };
@@ -245,6 +249,7 @@ export async function run(ctx) {
         await ctx.rcon.command(`op ${BOT}`);
         releaseOp = true;
         await ctx.sleep(500);
+        await ctx.rcon.command("fuguvillager restock");
         await command(
           "/fuguvillager represet " + BOT + " food",
           (text) => /リセットしました|プレイヤー|トレーダー|permission/.test(text),
@@ -262,22 +267,22 @@ export async function run(ctx) {
         await bot.lookAt(trader.position.offset(0, 1, 0), true);
         await openTrader();
         const containerEnd = window.inventoryStart ?? window.slots.length - 36;
-        const lineup = window.slots.slice(0, containerEnd - 3);
+        const barBase = containerEnd - BAR_SLOTS;
+        const lineup = window.slots.slice(0, barBase);
         const shown = lineup.filter((s) => s && s.name && s.name !== "barrier").length;
         const locked = lineup.filter((s) => s && s.name === "barrier").length;
-        if (shown + locked !== 20) throw new Error(`food lineup ${shown + locked} != 20`);
-        if (shown !== 10) throw new Error(`tier0 unlocked ${shown} != 10`);
+        if (shown + locked !== 27) throw new Error(`food lineup ${shown + locked} != 27`);
+        if (shown !== 17) throw new Error(`tier0 unlocked ${shown} != 17`);
         if (locked !== 10) throw new Error(`tier0 locked ${locked} != 10`);
-        const buyTab = containerEnd - 3;
-        const sellTab = containerEnd - 2;
+        const sellTab = barBase + OFFSET_TAB_SELL;
         await openTab(sellTab);
         await ctx.sleep(300);
         const tier0SellEnd = window.inventoryStart ?? window.slots.length - 36;
-        const tier0SellItems = window.slots.slice(0, tier0SellEnd - 3).filter(Boolean);
+        const tier0SellItems = window.slots.slice(0, tier0SellEnd - BAR_SLOTS).filter(Boolean);
         if (tier0SellItems.length !== 10) {
           throw new Error(`tier0 sell items ${tier0SellItems.length} != 10`);
         }
-        await openTab(buyTab);
+        await openTab(tier0SellEnd - BAR_SLOTS + OFFSET_TAB_BUY);
         await ctx.sleep(300);
         const before = await balanceMinor();
         const bought = await buySlot(0);
@@ -288,8 +293,15 @@ export async function run(ctx) {
         if (after !== before - tier0Price) {
           throw new Error(`balance ${before}->${after}, want -${tier0Price}`);
         }
+        // BREAD is basic:true (Tier0 daily limit = 5); exhaust remaining 4 purchases
+        for (let i = 1; i < 5; i += 1) {
+          const extra = await buySlot(0);
+          if (extra.rejected || !extra.line.includes("購入完了")) {
+            throw new Error(`tier0 basic purchase ${i + 1}/5 failed: ${extra.line}`);
+          }
+        }
         const again = await buySlot(0);
-        if (!again.rejected) throw new Error(`tier0 second purchase was not rejected: ${again.line}`);
+        if (!again.rejected) throw new Error(`tier0 6th purchase was not rejected: ${again.line}`);
         await command(
           "/fuguvillager repadd " + BOT + " food 20",
           (text) => /なじみ度を追加|プレイヤー|トレーダー/.test(text),
@@ -320,8 +332,15 @@ export async function run(ctx) {
         if (after !== before - bought.priceMinor) {
           throw new Error(`balance ${before}->${after}, want -${bought.priceMinor}`);
         }
+        // BREAD is basic:true (Tier1 daily limit = 8; 5 bought at Tier0 + 1 above = 6)
+        for (let i = 6; i < 8; i += 1) {
+          const extra = await buySlot(0);
+          if (extra.rejected || !extra.line.includes("購入完了")) {
+            throw new Error(`tier1 basic purchase ${i + 1}/8 failed: ${extra.line}`);
+          }
+        }
         const again = await buySlot(0);
-        if (!again.rejected) throw new Error(`tier1 second purchase was not rejected: ${again.line}`);
+        if (!again.rejected) throw new Error(`tier1 9th purchase was not rejected: ${again.line}`);
         const rep = await command(
           "/fuguvillager rep food",
           (text) => text.includes("food") && text.includes("なじみ度"),
@@ -352,14 +371,16 @@ export async function run(ctx) {
         await ctx.sleep(800);
         await openTrader();
         const containerEnd = window.inventoryStart ?? window.slots.length - 36;
-        const deliverySlot = containerEnd - 1;
-        const lineup = window.slots.slice(0, containerEnd - 3);
+        const barBase = containerEnd - BAR_SLOTS;
+        const deliverySlot = barBase + OFFSET_DELIVERY;
+        const lineup = window.slots.slice(0, barBase);
         const unlocked = lineup.filter((s) => s && s.name && s.name !== "barrier").length;
         const locked = lineup.filter((s) => s && s.name === "barrier").length;
-        if (unlocked !== 18) throw new Error(`tier2 unlocked ${unlocked} != 18`);
+        if (unlocked !== 25) throw new Error(`tier2 unlocked ${unlocked} != 25`);
         if (locked !== 2) throw new Error(`tier2 locked ${locked} != 2`);
-        if (!window.slots[14] || window.slots[14].name !== "golden_apple") {
-          throw new Error(`golden apple slot is ${window.slots[14] && window.slots[14].name}`);
+        const appleSlot = lineup.findIndex((s) => s && s.name === "golden_apple");
+        if (appleSlot < 0) {
+          throw new Error("golden_apple missing from tier2 food lineup");
         }
         const beforeBalance = await balanceMinor();
         const beforeApples = countItem(bot, "golden_apple");
@@ -414,14 +435,22 @@ export async function run(ctx) {
         await ctx.rcon.command(`clear ${BOT}`);
         await ctx.rcon.command(`give ${BOT} minecraft:wheat 16`);
         await ctx.sleep(800);
+        const repBeforeLine = await command(
+          "/fuguvillager rep food",
+          (text) => text.includes("food") && text.includes("なじみ度"),
+          20_000
+        );
+        const repBeforeMatch = repBeforeLine.match(/なじみ度\s+([0-9]+)\/140/);
+        if (!repBeforeMatch) throw new Error(`rep before missing: ${repBeforeLine}`);
+        const repBefore = Number(repBeforeMatch[1]);
         await openTrader();
         const containerEnd = window.inventoryStart ?? window.slots.length - 36;
-        const sellTab = containerEnd - 2;
+        const sellTab = containerEnd - BAR_SLOTS + OFFSET_TAB_SELL;
         await openTab(sellTab);
         await ctx.sleep(300);
         const sellEnd = window.inventoryStart ?? window.slots.length - 36;
-        if (sellEnd !== containerEnd) throw new Error(`tab size changed ${containerEnd}->${sellEnd}`);
-        const sellItems = window.slots.slice(0, sellEnd - 3).filter(Boolean);
+        if (sellEnd !== 27) throw new Error(`sell gui size ${sellEnd} != 27`);
+        const sellItems = window.slots.slice(0, sellEnd - BAR_SLOTS).filter(Boolean);
         if (sellItems.length !== 10) {
           throw new Error(`food sell items ${sellItems.length} != 10`);
         }
@@ -450,7 +479,10 @@ export async function run(ctx) {
           (text) => text.includes("food") && text.includes("なじみ度"),
           20_000
         );
-        if (!rep.includes("77/140")) throw new Error(`sale rep line: ${rep}`);
+        const repAfterMatch = rep.match(/なじみ度\s+([0-9]+)\/140/);
+        if (!repAfterMatch || Number(repAfterMatch[1]) !== repBefore + 5) {
+          throw new Error(`sale rep line: ${rep} (expected ${repBefore + 5}/140)`);
+        }
         const sixth = await sellSlot(0);
         if (!sixth.includes("上限")) throw new Error(`sixth sale: ${sixth}`);
         return `sell items=${sellItems.length} first=${firstLine} sixth=${sixth.slice(0, 160)} rep=${rep.slice(0, 160)}`;
@@ -492,18 +524,20 @@ export async function run(ctx) {
         await bot.lookAt(trader.position.offset(0, 1, 0), true);
         await openTrader();
         const containerEnd = window.inventoryStart ?? window.slots.length - 36;
-        if (containerEnd !== 54) throw new Error(`blackmarket size ${containerEnd} != 54`);
-        const sellTab = containerEnd - 2;
+        if (containerEnd !== 27) throw new Error(`blackmarket size ${containerEnd} != 27`);
+        const sellTab = containerEnd - BAR_SLOTS + OFFSET_TAB_SELL;
         await openTab(sellTab);
         await ctx.sleep(300);
         const sellEnd = window.inventoryStart ?? window.slots.length - 36;
-        const sellItems = window.slots.slice(0, sellEnd - 3).filter(Boolean);
+        const sellItems = window.slots.slice(0, sellEnd - BAR_SLOTS).filter(Boolean);
         if (sellItems.length !== 3) {
           throw new Error(`blackmarket sell items ${sellItems.length} != 3`);
         }
         const before = await balanceMinor();
         const line = await sellSlot(0);
-        if (!line.includes("売却: DIRT")) throw new Error(line);
+        if (!line.includes("売却:") || !/(?:dirt|block\.minecraft\.dirt|土)/i.test(line)) {
+          throw new Error(line);
+        }
         const priceMatch = line.match(/\+([0-9]+(?:\.[0-9]+)?)/);
         if (!priceMatch) throw new Error(`blackmarket price missing: ${line}`);
         const unitMinor = minorOf(priceMatch[1]);

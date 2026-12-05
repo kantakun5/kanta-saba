@@ -7,8 +7,9 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Marginal Jobs tax in minor units (D-050). Each bracket covers {@code (previous, upTo]} and the
- * rate applies only to that slice. {@code FLOOR(slice * rateBps / 10000)}.
+ * Marginal Jobs tax in minor units (D-050). Each bracket covers {@code (previous, upTo]} and
+ * cumulative tax is {@code FLOOR(bandWidth * rateBps / 10000)} summed per bracket; each payout's
+ * tax is {@code cumulativeTax(grossBefore + payout) - cumulativeTax(grossBefore)}.
  */
 public final class JobsBracketTax {
     public static final int BPS_SCALE = 10_000;
@@ -43,6 +44,39 @@ public final class JobsBracketTax {
                 new Bracket(Long.MAX_VALUE, 2_000));
     }
 
+    /** Cumulative marginal tax across {@code [0, totalGrossMinor]}. */
+    public static long cumulativeTax(long totalGrossMinor, List<Bracket> brackets) {
+        if (totalGrossMinor < 0L) {
+            throw new IllegalArgumentException("negative amount");
+        }
+        if (brackets == null || brackets.isEmpty()) {
+            throw new IllegalArgumentException("brackets");
+        }
+        if (totalGrossMinor == 0L) {
+            return 0L;
+        }
+        long tax = 0L;
+        long bandLo = 0L;
+        for (Bracket bracket : brackets) {
+            long bandHi = bracket.upToMinorInclusive();
+            if (bandHi <= bandLo) {
+                throw new IllegalArgumentException("brackets not increasing");
+            }
+            long sliceEnd = bandHi == Long.MAX_VALUE ? totalGrossMinor : Math.min(totalGrossMinor, bandHi);
+            if (sliceEnd > bandLo) {
+                tax = Math.addExact(tax, floorBps(sliceEnd - bandLo, bracket.rateBps()));
+            }
+            if (bandHi == Long.MAX_VALUE || bandHi >= totalGrossMinor) {
+                break;
+            }
+            bandLo = bandHi;
+        }
+        if (tax > totalGrossMinor) {
+            throw new IllegalArgumentException("tax exceeds totalGross");
+        }
+        return tax;
+    }
+
     public static long taxOnPayout(long grossBefore, long payoutMinor, List<Bracket> brackets) {
         if (grossBefore < 0L || payoutMinor < 0L) {
             throw new IllegalArgumentException("negative amount");
@@ -54,23 +88,7 @@ public final class JobsBracketTax {
             return 0L;
         }
         long end = Math.addExact(grossBefore, payoutMinor);
-        long tax = 0L;
-        long bandLo = 0L;
-        for (Bracket bracket : brackets) {
-            long bandHi = bracket.upToMinorInclusive();
-            if (bandHi < bandLo) {
-                throw new IllegalArgumentException("brackets not increasing");
-            }
-            long sliceStart = Math.max(grossBefore, bandLo);
-            long sliceEnd = bandHi == Long.MAX_VALUE ? end : Math.min(end, bandHi);
-            if (sliceEnd > sliceStart) {
-                tax = Math.addExact(tax, floorBps(sliceEnd - sliceStart, bracket.rateBps()));
-            }
-            if (bandHi == Long.MAX_VALUE || bandHi >= end) {
-                break;
-            }
-            bandLo = bandHi;
-        }
+        long tax = Math.subtractExact(cumulativeTax(end, brackets), cumulativeTax(grossBefore, brackets));
         if (tax > payoutMinor) {
             throw new IllegalArgumentException("tax exceeds payout");
         }
@@ -86,6 +104,23 @@ public final class JobsBracketTax {
             throw new IllegalArgumentException("share");
         }
         return floorBps(taxMinor, shareBps);
+    }
+
+    /**
+     * Cumulative-delta treasury allocation so repeated 1-minor taxes converge to {@code shareBps}.
+     */
+    public static long treasuryOnDelta(long taxBefore, long taxDelta, int shareBps) {
+        if (taxBefore < 0L || taxDelta < 0L) {
+            throw new IllegalArgumentException("tax");
+        }
+        if (shareBps < 0 || shareBps > BPS_SCALE) {
+            throw new IllegalArgumentException("share");
+        }
+        if (taxDelta == 0L) {
+            return 0L;
+        }
+        long taxAfter = Math.addExact(taxBefore, taxDelta);
+        return treasuryMinor(taxAfter, shareBps) - treasuryMinor(taxBefore, shareBps);
     }
 
     public static long burnMinor(long taxMinor, int shareBps) {

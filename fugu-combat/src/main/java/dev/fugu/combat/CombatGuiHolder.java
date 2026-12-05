@@ -6,10 +6,12 @@ import org.bukkit.inventory.InventoryHolder;
 /** Identifies FuguCombat GUIs. */
 public final class CombatGuiHolder implements InventoryHolder {
     public enum Type {
+        HUB,
         CLASS,
         LOADOUT,
         PASSIVES,
-        ELITE
+        ELITE,
+        MACRO
     }
 
     private final Type type;

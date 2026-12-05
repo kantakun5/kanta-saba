@@ -8,6 +8,7 @@ public final class FuguEnchantBridgePlugin extends JavaPlugin {
     private EnchantLoreService loreService;
     private DroppedEnchantItemListener dropRecovery;
     private PlacedEnchantSnapshotListener placedSnapshots;
+    private PlacedBlockTracker placedBlocks;
 
     @Override
     public void onEnable() {
@@ -51,6 +52,12 @@ public final class FuguEnchantBridgePlugin extends JavaPlugin {
                 .registerEvents(new CraftEnchantListener(loreService, bridgeConfig), this);
         getServer()
                 .getPluginManager()
+                .registerEvents(new GrindstoneEnchantListener(loreService, bridgeConfig), this);
+        getServer()
+                .getPluginManager()
+                .registerEvents(new GachaPrizeAnvilListener(), this);
+        getServer()
+                .getPluginManager()
                 .registerEvents(new ConsumedEnchantListener(bridgeConfig), this);
         for (Player online : getServer().getOnlinePlayers()) {
             ConsumedEnchantStore.warm(online);
@@ -59,9 +66,12 @@ public final class FuguEnchantBridgePlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(dropRecovery, this);
         dropRecovery.start();
         placedSnapshots = new PlacedEnchantSnapshotListener(this, loreService, bridgeConfig);
+        placedBlocks = new PlacedBlockTracker(this, bridgeConfig);
         tools.setPlacedSnapshots(placedSnapshots);
+        tools.setPlacedBlocks(placedBlocks);
         tools.setLoreService(loreService);
         getServer().getPluginManager().registerEvents(placedSnapshots, this);
+        getServer().getPluginManager().registerEvents(placedBlocks, this);
         placedSnapshots.start();
         getServer()
                 .getPluginManager()
@@ -101,6 +111,9 @@ public final class FuguEnchantBridgePlugin extends JavaPlugin {
         }
         if (placedSnapshots != null) {
             placedSnapshots.stop();
+        }
+        if (placedBlocks != null) {
+            placedBlocks.stop();
         }
     }
 

@@ -8,10 +8,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.File;
 import java.io.IOException;
+import java.lang.reflect.Proxy;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Logger;
+import org.bukkit.NamespacedKey;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.persistence.PersistentDataContainer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -116,5 +122,38 @@ final class GachaSessionStoreTest {
         assertEquals("COAL", seen.get().materialName());
         assertEquals("unbreaking", seen.get().enchantKey());
         assertEquals(99L, seen.get().createdAtMs());
+    }
+
+    @Test
+    void ensureGachaPrizeTagAddsMissingTagIdempotently() {
+        assertFalse(GachaSessionStore.ensureGachaPrizeTag((ItemStack) null));
+        assertFalse(GachaSessionStore.ensureGachaPrizeTag((PersistentDataContainer) null));
+
+        Map<String, Object> stored = new HashMap<>();
+        PersistentDataContainer pdc =
+                (PersistentDataContainer)
+                        Proxy.newProxyInstance(
+                                PersistentDataContainer.class.getClassLoader(),
+                                new Class<?>[] {PersistentDataContainer.class},
+                                (proxy, method, args) -> {
+                                    if ("has".equals(method.getName())
+                                            && args != null
+                                            && args.length >= 1
+                                            && args[0] instanceof NamespacedKey nk) {
+                                        return stored.containsKey(nk.asString());
+                                    }
+                                    if ("set".equals(method.getName())
+                                            && args != null
+                                            && args.length == 3
+                                            && args[0] instanceof NamespacedKey nk) {
+                                        stored.put(nk.asString(), args[2]);
+                                        return null;
+                                    }
+                                    throw new UnsupportedOperationException(method.getName());
+                                });
+
+        assertTrue(GachaSessionStore.ensureGachaPrizeTag(pdc));
+        assertEquals((byte) 1, stored.get("fugu:gacha_prize"));
+        assertFalse(GachaSessionStore.ensureGachaPrizeTag(pdc));
     }
 }

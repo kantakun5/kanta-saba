@@ -28,11 +28,11 @@ public final class GachaPityStore {
         return threshold;
     }
 
-    public int get(UUID playerId, GachaTicketItems.Rarity rarity) {
+    public synchronized int get(UUID playerId, GachaTicketItems.Rarity rarity) {
         return yaml.getInt(key(playerId, rarity), 0);
     }
 
-    public void set(UUID playerId, GachaTicketItems.Rarity rarity, int count) {
+    public synchronized void set(UUID playerId, GachaTicketItems.Rarity rarity, int count) {
         yaml.set(key(playerId, rarity), Math.max(0, count));
         save();
     }
@@ -43,7 +43,7 @@ public final class GachaPityStore {
     }
 
     /** Update streak after a roll; resets on upside. */
-    public void afterRoll(UUID playerId, GachaTicketItems.Rarity rarity, boolean upside) {
+    public synchronized void afterRoll(UUID playerId, GachaTicketItems.Rarity rarity, boolean upside) {
         if (upside) {
             set(playerId, rarity, 0);
         } else {
@@ -51,7 +51,7 @@ public final class GachaPityStore {
         }
     }
 
-    public void save() {
+    public synchronized void save() {
         try {
             yaml.save(file);
         } catch (IOException ex) {

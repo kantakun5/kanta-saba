@@ -35,7 +35,9 @@ function Send-Response($ctx, [int]$code, [string]$body, [string]$type) {
   $ctx.Response.StatusCode = $code
   $ctx.Response.ContentType = $type
   $ctx.Response.ContentLength64 = $bytes.Length
-  $ctx.Response.OutputStream.Write($bytes, 0, $bytes.Length)
+  if ($ctx.Request.HttpMethod -ne "HEAD") {
+    $ctx.Response.OutputStream.Write($bytes, 0, $bytes.Length)
+  }
   $ctx.Response.OutputStream.Close()
 }
 
@@ -50,14 +52,16 @@ function Send-File($ctx, [string]$filePath) {
   $ctx.Response.ContentLength64 = $bytes.Length
   $name = [IO.Path]::GetFileName($filePath)
   $ext = [IO.Path]::GetExtension($filePath).ToLowerInvariant()
-  if ($name -eq "latest.json" -or $ext -eq ".html" -or $ext -eq ".css" -or $ext -eq ".js") {
+  if ($name -eq "latest.json" -or $name -eq "data.json" -or $ext -eq ".html" -or $ext -eq ".css" -or $ext -eq ".js") {
     $ctx.Response.Headers.Add("Cache-Control", "no-store")
   }
   if ($ext -eq ".zip" -or $ext -eq ".mrpack") {
     $ctx.Response.Headers.Add("Content-Disposition", "attachment; filename=`"$name`"")
   }
   $ctx.Response.Headers.Add("Access-Control-Allow-Origin", "*")
-  $ctx.Response.OutputStream.Write($bytes, 0, $bytes.Length)
+  if ($ctx.Request.HttpMethod -ne "HEAD") {
+    $ctx.Response.OutputStream.Write($bytes, 0, $bytes.Length)
+  }
   $ctx.Response.OutputStream.Close()
 }
 
@@ -82,6 +86,14 @@ try {
       continue
     }
     if (Test-Path -LiteralPath $full -PathType Container) {
+      if (-not $ctx.Request.Url.LocalPath.EndsWith("/")) {
+        $location = $ctx.Request.Url.LocalPath + "/" + $ctx.Request.Url.Query
+        $ctx.Response.StatusCode = 301
+        $ctx.Response.RedirectLocation = $location
+        $ctx.Response.ContentLength64 = 0
+        $ctx.Response.OutputStream.Close()
+        continue
+      }
       $full = Join-Path $full "index.html"
     }
     Send-File $ctx $full

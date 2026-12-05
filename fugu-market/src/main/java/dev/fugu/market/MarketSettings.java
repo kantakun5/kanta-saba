@@ -1,6 +1,7 @@
 package dev.fugu.market;
 
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -9,6 +10,7 @@ public final class MarketSettings {
 
     private final JavaPlugin plugin;
     private final FileConfiguration config;
+    private final AtomicBoolean warnedSignalCap = new AtomicBoolean(false);
 
     public MarketSettings(JavaPlugin plugin) {
         this.plugin = plugin;
@@ -28,10 +30,10 @@ public final class MarketSettings {
                 coins("cap-profit-coins", defaults.capProfitMinor() / 100L),
                 coins("cap-issue-coins", defaults.capIssueMinor() / 100L),
                 coins("escrow-surplus-coins", defaults.surplusCeilingMinor() / 100L),
-                clamp(config.getInt("noise-bps", defaults.noiseBps()), 0, 2_000, defaults.noiseBps()),
+                noiseBps(defaults.noiseBps()),
                 clamp(config.getInt("daily-move-bps", defaults.dailyMoveBps()), 0, 10_000, defaults.dailyMoveBps()),
                 Math.max(1L, config.getLong("floor-index", defaults.floorIndex())),
-                clamp(config.getInt("signal-cap-bps", defaults.signalCapBps()), 0, 2_000, defaults.signalCapBps()),
+                signalCapBps(defaults.signalCapBps(), noiseBps(defaults.noiseBps())),
                 clamp(config.getInt("mob-bps-per-kill", defaults.mobBpsPerKill()), 0, 100, defaults.mobBpsPerKill()),
                 clamp(config.getInt("jobs-bps-per-100-coins", defaults.jobsBpsPer100()), 0, 100, defaults.jobsBpsPer100()),
                 clamp(config.getInt("blackout-after-tick-seconds", defaults.blackoutSeconds()), 0, 3_600, defaults.blackoutSeconds()),
@@ -41,7 +43,13 @@ public final class MarketSettings {
                 clamp(config.getInt("history-points", defaults.historyLimit()), 2, 48, defaults.historyLimit()),
                 jobsRatioScaled(defaults.capProfitJobsRatioScaled()),
                 config.getBoolean("sales-signal-enabled", defaults.salesSignalEnabled()),
-                salesCoinsPerBp(defaults.salesCoinsPerBp()));
+                salesCoinsPerBp(defaults.salesCoinsPerBp()),
+                clampLong(config.getLong("mob-baseline-per-period", defaults.mobBaselinePerPeriod()), 0L, 10_000L, defaults.mobBaselinePerPeriod()),
+                clampLong(config.getLong("jobs-baseline-coins-per-period", defaults.jobsBaselineCoinsPerPeriod()), 0L, 1_000_000L, defaults.jobsBaselineCoinsPerPeriod()),
+                clamp(config.getInt("mean-reversion-deadband-bps", defaults.meanReversionDeadbandBps()), 0, 5_000, defaults.meanReversionDeadbandBps()),
+                clamp(config.getInt("mean-reversion-strength-bps", defaults.meanReversionStrengthBps()), 0, 5_000, defaults.meanReversionStrengthBps()),
+                clamp(config.getInt("mean-reversion-cap-bps", defaults.meanReversionCapBps()), 0, 500, defaults.meanReversionCapBps()),
+                clamp(config.getInt("fx-halt-cooldown-minutes", defaults.fxHaltCooldownMinutes()), 0, 10_080, defaults.fxHaltCooldownMinutes()));
     }
 
     /** Whole coins for 1 bp of sales signal. Out of range falls back to the default. */
@@ -124,7 +132,49 @@ public final class MarketSettings {
         return Math.multiplyExact(value, MarketMath.MINOR_PER_COIN);
     }
 
+    private int noiseBps(int fallback) {
+        return clamp(config.getInt("noise-bps", fallback), 0, 2_000, fallback);
+    }
+
+    private int signalCapBps(int fallback, int noiseBps) {
+        int configured = config.getInt("signal-cap-bps", fallback);
+        int effective = safeSignalCapBps(configured, noiseBps, fallback);
+        if (effective != configured && warnedSignalCap.compareAndSet(false, true)) {
+            plugin.getLogger()
+                    .warning(
+                            "market signal-cap-bps="
+                                    + configured
+                                    + " clamped to "
+                                    + effective
+                                    + " (noise-bps="
+                                    + noiseBps
+                                    + ")");
+        }
+        return effective;
+    }
+
+    /**
+     * Enforces ECO-C09 invariant: when random noise is enabled ({@code noiseBps > 0}), signal cap
+     * must stay strictly below noise and at most {@code fallback} (15 bps by default) even on old
+     * server configs that still carry {@code signal-cap-bps: 40}.
+     */
+    static int safeSignalCapBps(int configured, int noiseBps, int fallback) {
+        int bounded = clamp(configured, 0, 2_000, fallback);
+        if (noiseBps > 0 && bounded >= noiseBps) {
+            int ceiling = Math.min(fallback, Math.max(0, noiseBps - 1));
+            return Math.min(bounded, ceiling);
+        }
+        return bounded;
+    }
+
     private static int clamp(int value, int min, int max, int fallback) {
+        if (value < min || value > max) {
+            return fallback;
+        }
+        return value;
+    }
+
+    private static long clampLong(long value, long min, long max, long fallback) {
         if (value < min || value > max) {
             return fallback;
         }

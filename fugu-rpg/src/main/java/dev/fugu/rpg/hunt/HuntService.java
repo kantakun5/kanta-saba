@@ -52,6 +52,7 @@ public final class HuntService {
         this.spawner = new HuntSpawner(plugin);
         this.rewards =
                 new HuntRewards(
+                        plugin,
                         plugin.getLogger(),
                         new CurrencyId(plugin.getConfig().getString("hunt.currency-id", "fugu_coin")),
                         plugin.getConfig().getInt("hunt.currency-scale", 2));
@@ -738,26 +739,47 @@ public final class HuntService {
                             Math.max(0L, now - s.firstSeenMs)));
         }
         HuntSettlement.Result result = HuntSettlement.settle(parts, now, afkMs());
+        boolean coreActive = rewards.isCoreActive();
         int minCoins = plugin.getConfig().getInt("hunt.coin-min", 80);
         int maxCoins = plugin.getConfig().getInt("hunt.coin-max", 150);
         for (UUID id : result.eligible()) {
             HuntTicketTable.Roll roll = HuntTicketTable.roll(minCoins, maxCoins);
-            String msg = rewards.grantBase(id, enc.id, roll.coins(), roll.ticket());
-            Player p = Bukkit.getPlayer(id);
-            if (p != null) {
-                p.sendMessage(PREFIX + "報酬: " + msg);
-            }
+            rewards.grantBaseAsync(
+                    id,
+                    enc.id,
+                    roll.coins(),
+                    roll.ticket(),
+                    msg -> {
+                        Player p = Bukkit.getPlayer(id);
+                        if (p != null && p.isOnline()) {
+                            p.sendMessage(PREFIX + "報酬: " + msg);
+                        }
+                    });
             if (result.damageMvp().filter(id::equals).isPresent()) {
-                String extra = rewards.grantMvpExtra(id, enc.id, "damage", roll.ticket().bump());
-                if (p != null) {
-                    p.sendMessage(PREFIX + "ダメージMVP追加: " + extra);
-                }
+                rewards.grantMvpExtraAsync(
+                        id,
+                        enc.id,
+                        "damage",
+                        roll.ticket().bump(),
+                        extra -> {
+                            Player p = Bukkit.getPlayer(id);
+                            if (p != null && p.isOnline()) {
+                                p.sendMessage(PREFIX + "ダメージMVP追加: " + extra);
+                            }
+                        });
             }
             if (result.supportMvp().filter(id::equals).isPresent()) {
-                String extra = rewards.grantMvpExtra(id, enc.id, "support", roll.ticket().bump());
-                if (p != null) {
-                    p.sendMessage(PREFIX + "支援MVP追加: " + extra);
-                }
+                rewards.grantMvpExtraAsync(
+                        id,
+                        enc.id,
+                        "support",
+                        roll.ticket().bump(),
+                        extra -> {
+                            Player p = Bukkit.getPlayer(id);
+                            if (p != null && p.isOnline()) {
+                                p.sendMessage(PREFIX + "支援MVP追加: " + extra);
+                            }
+                        });
             }
         }
         for (UUID id : stats.keySet()) {
@@ -765,6 +787,19 @@ public final class HuntService {
             if (p != null && !result.eligible().contains(id)) {
                 p.sendMessage(PREFIX + "今回は報酬資格なし（AFKまたは貢献不足）");
             }
+        }
+        if ("撃破".equals(reason) || enc.dying) {
+            Entity bossEntity = Bukkit.getEntity(enc.bossId);
+            LivingEntity livingBoss = bossEntity instanceof LivingEntity living ? living : null;
+            Bukkit.getPluginManager()
+                    .callEvent(
+                            new HuntBossDefeatedEvent(
+                                    enc.id,
+                                    enc.bossId,
+                                    livingBoss,
+                                    enc.kit.kind(),
+                                    enc.dying,
+                                    result.eligible()));
         }
         enc.kit.shutdown();
         cleanupMobs();
@@ -774,7 +809,11 @@ public final class HuntService {
         stats.clear();
         encounterGate.clear();
         ensureStage();
-        Bukkit.broadcast(Component.text("[Hunt] 撃破！報酬は郵便 /fugu claim（" + reason + "）", NamedTextColor.GOLD));
+        String broadcastText =
+                coreActive
+                        ? "[Hunt] 撃破！報酬は郵便 /fugu claim（" + reason + "）"
+                        : "[Hunt] 撃破！（" + reason + " / 経済停止中のため報酬付与不可）";
+        Bukkit.broadcast(Component.text(broadcastText, NamedTextColor.GOLD));
     }
 
     private Stats touch(UUID playerId, long now) {

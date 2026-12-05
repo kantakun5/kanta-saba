@@ -1,0 +1,151 @@
+{
+  "schemaVersion": 1,
+  "id": "hunter_rain",
+  "name": "ボルトの雨（スキル：ボルトの雨）",
+  "job": "hunter",
+  "fps": 60,
+  "totalFrames": 40,
+  "weapon": "CROSSBOW",
+  "keyFrames": [0, 10, 20, 32],
+  "bones": {
+    "head": [
+      { "frame": 0, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "easeInOutCubic" },
+      { "frame": 10, "pos": [0, -0.08, -0.06], "rot": [-14, -10, -4], "ease": "easeOutCubic" },
+      { "frame": 20, "pos": [0, 0.06, 0.04], "rot": [-28, 4, 2], "ease": "easeOutQuad" },
+      { "frame": 32, "pos": [0, 0, 0.02], "rot": [-6, 0, 0], "ease": "easeOutQuad" },
+      { "frame": 40, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "linear" }
+    ],
+    "body": [
+      { "frame": 0, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "easeInOutCubic" },
+      { "frame": 10, "pos": [0, -0.10, -0.08], "rot": [-8, -18, -4], "ease": "easeOutCubic" },
+      { "frame": 20, "pos": [0, 0.08, 0.06], "rot": [-18, 6, 2], "ease": "easeOutQuad" },
+      { "frame": 32, "pos": [0, -0.02, 0.02], "rot": [-4, 2, 0], "ease": "easeOutQuad" },
+      { "frame": 40, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "linear" }
+    ],
+    "rightArm": [
+      { "frame": 0, "pos": [0, 0, 0], "rot": [-16, -4, 6], "ease": "easeInOutCubic" },
+      { "frame": 10, "pos": [-0.02, 0.06, 0.04], "rot": [-112, -12, 10], "ease": "easeOutCubic" },
+      { "frame": 18, "pos": [-0.02, 0.12, 0.08], "rot": [-142, -6, 6], "ease": "easeOutQuad" },
+      { "frame": 24, "pos": [-0.02, 0.08, 0.04], "rot": [-128, -4, 4], "ease": "easeOutQuad" },
+      { "frame": 32, "pos": [0, 0.02, 0.02], "rot": [-58, 0, 6], "ease": "easeOutQuad" },
+      { "frame": 40, "pos": [0, 0, 0], "rot": [-12, 0, 6], "ease": "linear" }
+    ],
+    "leftArm": [
+      { "frame": 0, "pos": [0, 0, 0], "rot": [-18, 12, -10], "ease": "easeInOutCubic" },
+      { "frame": 10, "pos": [-0.08, 0.06, 0.08], "rot": [-104, 28, -16], "ease": "easeOutCubic" },
+      { "frame": 20, "pos": [-0.08, 0.10, 0.10], "rot": [-132, 26, -12], "ease": "easeOutQuad" },
+      { "frame": 32, "pos": [-0.02, 0.02, 0.04], "rot": [-48, 14, -8], "ease": "easeOutQuad" },
+      { "frame": 40, "pos": [0, 0, 0], "rot": [-10, 6, -8], "ease": "linear" }
+    ],
+    "rightLeg": [
+      { "frame": 0, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "easeInOutCubic" },
+      { "frame": 10, "pos": [0, 0, 0.12], "rot": [-20, -8, 4], "ease": "easeOutCubic" },
+      { "frame": 20, "pos": [0, 0.02, 0.14], "rot": [-24, -6, 4], "ease": "easeOutQuad" },
+      { "frame": 32, "pos": [0, 0, 0.04], "rot": [-8, -2, 0], "ease": "easeOutQuad" },
+      { "frame": 40, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "linear" }
+    ],
+    "leftLeg": [
+      { "frame": 0, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "easeInOutCubic" },
+      { "frame": 10, "pos": [0, 0, -0.10], "rot": [24, 10, -4], "ease": "easeOutCubic" },
+      { "frame": 20, "pos": [0, 0, -0.12], "rot": [28, 8, -4], "ease": "easeOutQuad" },
+      { "frame": 32, "pos": [0, 0, -0.04], "rot": [10, 4, 0], "ease": "easeOutQuad" },
+      { "frame": 40, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "linear" }
+    ],
+    "weapon": [
+      { "frame": 0, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "easeInOutCubic" },
+      { "frame": 10, "pos": [0, 0.02, 0.02], "rot": [-16, 0, 4], "ease": "easeOutCubic" },
+      { "frame": 20, "pos": [0, 0.04, 0.04], "rot": [-32, 0, -4], "ease": "easeOutQuad" },
+      { "frame": 32, "pos": [0, 0, 0.02], "rot": [-6, 0, 0], "ease": "easeOutQuad" },
+      { "frame": 40, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "linear" }
+    ]
+  },
+  "trails": [
+    {
+      "id": "rain_skyward_arc",
+      "startFrame": 12,
+      "endFrame": 28,
+      "width": 0.36,
+      "color": "#34D399",
+      "glow": "#FDE047",
+      "pixelDensity": 9,
+      "anchor": "weapon",
+      "arcDeg": 95
+    }
+  ],
+  "particles": [
+    {
+      "id": "rain_sky_ring",
+      "startFrame": 15,
+      "endFrame": 30,
+      "kind": "pixel_ring",
+      "anchor": "weapon",
+      "offset": [0, 1.15, 0.85],
+      "count": 22,
+      "speed": 2.4,
+      "size": 0.12,
+      "color": "#34D399",
+      "gravity": 0.0
+    },
+    {
+      "id": "rain_downpour_sparks",
+      "startFrame": 20,
+      "endFrame": 38,
+      "kind": "pixel_spark",
+      "anchor": "weapon",
+      "offset": [0, 1.5, 2.2],
+      "count": 28,
+      "speed": 2.6,
+      "size": 0.10,
+      "color": "#FDE047",
+      "gravity": 0.85
+    }
+  ],
+  "hitboxes": [
+    {
+      "id": "rain_volley_zone",
+      "startFrame": 20,
+      "endFrame": 34,
+      "shape": "box",
+      "offset": [0, 1.1, 2.6],
+      "size": [2.8, 2.0, 3.4],
+      "hitstopFrames": 2
+    }
+  ],
+  "camera": [
+    {
+      "id": "rain_sky_tilt",
+      "startFrame": 8,
+      "endFrame": 28,
+      "offset": [0.16, 0.12, -0.34],
+      "yawDelta": -4,
+      "pitchDelta": -5,
+      "fovDelta": -5,
+      "shake": 0.10,
+      "ease": "easeOutCubic"
+    }
+  ],
+  "cutin": [],
+  "sounds": [
+    {
+      "id": "se_rain_draw",
+      "frame": 10,
+      "sound": "item.crossbow.shoot",
+      "pitch": 1.15,
+      "volume": 0.9
+    },
+    {
+      "id": "se_rain_volley",
+      "frame": 18,
+      "sound": "entity.firework_rocket.launch",
+      "pitch": 1.35,
+      "volume": 0.95
+    },
+    {
+      "id": "se_rain_impact",
+      "frame": 24,
+      "sound": "entity.arrow.hit_player",
+      "pitch": 1.25,
+      "volume": 0.9
+    }
+  ]
+}

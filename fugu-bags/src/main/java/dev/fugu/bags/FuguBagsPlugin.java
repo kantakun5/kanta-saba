@@ -6,6 +6,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 public final class FuguBagsPlugin extends JavaPlugin {
     private BagStore store;
     private BagService service;
+    private BagHoldingsReporter holdingsReporter;
 
     @Override
     public void onEnable() {
@@ -26,7 +27,8 @@ public final class FuguBagsPlugin extends JavaPlugin {
             getCommand("bag").setTabCompleter(cmd);
         }
         try {
-            new BagHoldingsReporter(this, store).start();
+            holdingsReporter = new BagHoldingsReporter(this, store);
+            holdingsReporter.start();
         } catch (LinkageError ignored) {
         }
         getLogger()
@@ -42,6 +44,9 @@ public final class FuguBagsPlugin extends JavaPlugin {
         getServer().getScheduler().cancelTasks(this);
         if (service != null) {
             getServer().getServicesManager().unregister(BagQueryService.class, service);
+        }
+        if (holdingsReporter != null) {
+            holdingsReporter.saveKnownSync();
         }
         if (store != null) {
             store.saveSync();

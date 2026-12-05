@@ -48,11 +48,30 @@ class HubCatalogTest {
                     "tax",
                     "bukka",
                     "craftlevel",
-                    "soundboard"
+                    "soundboard",
+                    "combat"
                 }) {
             assertTrue(commands.contains(need), "missing " + need);
         }
-        assertEquals(39, HubCatalog.entries().size());
+        assertEquals(40, HubCatalog.entries().size());
+        HubCatalog.Entry shop =
+                HubCatalog.entries().stream()
+                        .filter(e -> "shop".equals(e.command()))
+                        .findFirst()
+                        .orElseThrow();
+        assertEquals(19, shop.slot());
+        assertEquals("FuguVillagerBridge", shop.plugin());
+        assertEquals("fugu.villager.use", shop.permission());
+        assertEquals("ショップ", shop.title());
+        HubCatalog.Entry combat =
+                HubCatalog.entries().stream()
+                        .filter(e -> "combat".equals(e.command()))
+                        .findFirst()
+                        .orElseThrow();
+        assertEquals(27, combat.slot());
+        assertEquals("FuguCombat", combat.plugin());
+        assertEquals("fugu.combat.use", combat.permission());
+        assertEquals("戦闘", combat.title());
         HubCatalog.Entry tax =
                 HubCatalog.entries().stream()
                         .filter(e -> "tax".equals(e.command()))
@@ -99,8 +118,8 @@ class HubCatalogTest {
                 assertEquals(53, entry.slot());
                 continue;
             }
-            if (entry.slot() == 0) {
-                continue; // root icon
+            if (entry.slot() == 0 || (entry.slot() == 27 && "combat".equals(entry.command()))) {
+                continue; // root icon or Row 3 combat hub entry
             }
             assertTrue(
                     entry.slot() % 9 >= 1 && entry.slot() % 9 <= 8,
@@ -138,5 +157,7 @@ class HubCatalogTest {
         assertTrue(yml.contains("FuguSoundboard"));
         assertTrue(yml.contains("FuguJobsBridge"));
         assertTrue(yml.contains("FuguMarket"));
+        assertTrue(yml.contains("FuguVillagerBridge"));
+        assertTrue(!yml.contains("FuguServerShop"));
     }
 }

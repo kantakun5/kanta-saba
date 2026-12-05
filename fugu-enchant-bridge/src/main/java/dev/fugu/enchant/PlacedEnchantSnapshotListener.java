@@ -116,6 +116,9 @@ public final class PlacedEnchantSnapshotListener implements Listener {
         if (event.getPlayer().getGameMode() == GameMode.CREATIVE) {
             return false;
         }
+        if (!InfinityPlacementRules.isSafeBuildingBlock(hand.getType(), hand)) {
+            return false;
+        }
         int raw = EnchantLevels.level(hand, Enchantment.INFINITY);
         int soft = EnchantHands.soft(raw, config.softCap(Enchantment.INFINITY));
         return InfinityUses.hasFreePlace(hand, soft, config.infinityUsesPerSoft(), plugin);
