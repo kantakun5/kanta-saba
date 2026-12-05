@@ -1,7 +1,7 @@
 # B-149: Fugu Raid Reborn — Combat Reborn 連携・多階層ハクスラ脱出ダンジョン＆Companion Raid HUD
 
 - **作成日**: 2026-12-05
-- **状態**: **検証完了（main 統合待ち）**
+- **状態**: **CLOSED PASS（2026-12-06・`main` 統合 `bbe88c9`）**
 - **作業ブランチ / worktree**: `feat/b149-raid-reborn`（`C:\Users\12100f\.local\share\opencode\worktree\779a04\b149-raid-reborn`）
 - **並列レーン ID**: `ses-b149-raid-reborn`
 - **前提**: `B-136`（Combat Reborn 6 職・48 スキル・458 ノード）・`B-140`〜`B-146`（経済刷新・`/shop` 統合・純正風 UI デザイン正本）・`T-PARALLEL-COORD`（3 スロット予約キュー）すべて CLOSED PASS。
@@ -95,4 +95,4 @@
 - [x] 実クライアント自動検証（`real-client-test.ps1`）でマイクラ純正風 `/raid` ロビー GUI・高天井ボスアリーナ・専用リフト・Companion Raid HUD の OpenGL スクショを撮影し、独立 Visual QA（R4 最終 PASS, P0/P1=0）合格＆2 回連続 PASS。
 - [x] `docs/audits/2026-12-05-B-149-verification.md` へ検証結果・実測値・スクショ対応表・未実施（ユーザー目視）事項を記録。
 - [x] 本番 `26.2 - コピー`・`pins.json`・秘密ファイル・本番プレイヤー DB 未変更、UAC 操作 0、残留プロセス 0。
-- [ ] `fugu-coord.ps1 acquire -Resources merge` 経由で `main` へ安全統合し、`docs/STATUS.md` / `docs/NEXT-CONTEXT.md` 更新後、本計画書を `CLOSED` 化。
+- [x] `fugu-coord.ps1 acquire -Resources merge` 経由で `main` へ安全統合（`bbe88c9`、統合後 6 モジュール単体＋`compileClientBotJava` 全 PASS）し、`docs/STATUS.md` / `docs/NEXT-CONTEXT.md` 更新後、本計画書を `CLOSED` 化。

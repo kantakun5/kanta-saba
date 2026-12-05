@@ -26,12 +26,12 @@
   - `B-143` 周辺 13 モジュール堅牢化 → `B-144` `rollback-26.2.ps1`/epoch 安全化＆27 モジュール 1,215/1,215 PASS。
   - `B-145` ショップ 3D UI＆AI 自由交渉＆代表 3 商人刷新 → `B-146` 非ネオン化＆`旧GUI` 撤去 → `B-147` 案C（`/menu` 超忠実チェスト 20 スロット棚＋スリム 3D ランタン木造屋台ドック・`MINECRAFT-UI-DESIGN-SYSTEM.md` v2 正本更新）→ **`B-151` 残り 6 商人 3D v2 刷新（全 9 商人 v2 統一）＋ショップ下ヒント撤去＋商人 AI の Sarashina API（`sarashina3-nano`・`sarashina-api-key.txt`/`SARASHINA_API_KEY`）切替** まで完了（単体 262/262・Patrol PASS・`slot-2` 実クライアント 2 連続 8 枚＆Visual QA PASS）。
   - **株式・為替市場 Phase 1（`B-154` CLOSED PASS）**: `fugu-market` を SQLite（`market.db`・WAL・`FULL`・起動 10 世代バックアップ・旧 `market.book` 無損失自動移行）＋OHLC ローソク足（`10m`/`1h`/`1d`）＋実為替マルチ日足（日銀 `USDJPY`・ECB 90 日 `EURJPY`/`EURUSD`）＆締切→次回公表自動約定（先読み抜穴封鎖）＋プレイヤー単位並列注文＆`COMMIT_UNKNOWN` 冪等再試行・指数バックオフ＋`4B` 上限改定＋ポートフォリオ/予約/履歴 GUI＆コマンドへ刷新（単体 93/93・Patrol R3 PASS・`slot-2` 実機移行＆`b154-market-hardening` 2 連続＋既存市場回帰 3 本全 PASS）。次は **Phase 2（`B-155`）**（全 8 社テーマ連動・セクター相関・日次配当・指値/逆指値・`/kabu news` NEWS 板＆個人通知トグル）→ **Phase 3（`B-156`）**（Companion 本格証券端末 UI・画面右上トースト・`/menu` NEWS 導線）。
-- **レイド系（`B-130 P0/P1` CLOSED）**:
-  - `fugu-raid` ボイドワールド、日照センサー階層移動、3×4 の 12 モジュール生成・戦利品チェストまで検証済み（`raid.enabled: false` 保護）。次は **`B-130 P2`**（マルチコア生成・バッチ配置）。
+- **レイド系（`B-149` Fugu Raid Reborn CLOSED PASS）**:
+  - `fugu-raid`＋周辺 5 モジュール（`command-hub`/`combat`/`villager-bridge`/`companion-client`/`companion-fabric`）で多階層ハクスラ脱出ダンジョンへ全面刷新（T1 2F 15m / T2 3F 20m / T3 3F+変異 25m、可変天井高 5/6/7/9m、20×20×9 ボスアリーナ、専用リフト盤、役割モブ＆固有ボス 3 体・仮想 HP スケール＆パーティ +55%/人、15s 抽出防衛＆8s 予備抽出、15s ダウン救助、P4 自前装備 100% 保護・`raid_loot` 死亡全ロスト/時間切れ 50%、高額 SINK 入場 1k/5k/15k＆CD 10/15/30 分・失敗時自動返金、鑑定アーティファクト 4 ティア 20 種 10k〜80k＆闇市ザン査定・Oracle 非汚染、ボス 1% 与ダメ全員への未鑑定スキル封印書→`fugu-combat` 開封、`/menu` slot 50 導線、非ネオン純正石 Companion Raid HUD `fugu:raid_hud_s2c` `FRH1` v1）。単体 144 スイート 809/809（`BOT_HITS=0`・`main` 統合 `bbe88c9` 後回帰 PASS）・独立パトロール全 PASS・`slot-3` 2-Bot 2 連続 5/5・実クライアント OpenGL 2 連続 8/8・独立 Visual QA（R4）10/10 全 PASS。
 - **2048LV エンチャント基盤（Wave 1 `B-150`・Wave 2 `B-153`・Wave 3A `B-156` CLOSED PASS）**:
   - **`B-150`（Wave 1）**: 全 7 モジュールで P0 緊急止血を完了（両手合算 `main+off`・安全上限＋`config-version: 2`・再入ガード・金床 >255 継承＆`<=39Lv` 緩和・2×2 修理・設置/Infinity/呪い・`/auction info`・SignShop 2 クリック確認）。単体 345/345・実機 2 連続 PASS。
   - **`B-153`（Wave 2）**: `fugu-enchant-bridge`＋`fugu-gacha` で Lv2048 実効果修復（Quick Charge 正式 API＆実経過ティック追跡・Flame・Depth Strider/Swift Sneak/Respiration・剣 Looting・Mending・Fire Protection・Protection VOID/KILL 貫通・純粋液体＆粉雪バケツ Infinity・`VanillaFortuneBlocks`）、`ENCHANTED_BOOK`（`EnchantmentStorageMeta`）全面対応（未適用本オフハンド悪用遮断）、Paper 26.2 第 43 エンチャ `LUNGE`（推進力 `<=5.0`・空腹 `<=12.0`）、`config-version: 3` 自動移行、`fugu-gacha` 個別 PDC＆本対応＆釣り幸運 `main+off+consumed` 合算を完了（単体 287/287＋`core-plugin` 82 PASS・独立パトロール A/B R2 PASS・`slot-2` 実機 2 連続＋Wave 1 回帰 PASS）。
-  - **`B-156`（Wave 3A）**: 9 モジュール（`contracts`/`core-api`/`core-plugin`/`enchant-bridge`/`crafting`/`bags`/`player-ux`/`trade`/`sign-shop`）で共通純 Java 契約 `EnchantBridgeContract`＆SPI（`EnchantBridgeQuery`/`BagCurseSpi`）導入＋`FuguCore`↔`FuguEnchantBridge` 循環依存解消、非破壊 Lore マージ（`insertion` マーカー＋`CraftListener` 誤スタンプ修正）、`EnchantLoadoutCatalog`/`EnchantStatLore`/`CombatEnchantListener` 整合、`FuguBag` 呪い預入/回収/金床/エンチャ台封鎖＆死亡時 `bags.yml` 孤児ゼロ化、`DeathKeepGui` Lore 保持＆空スロット NPE 修正、`PetGear` Lv2048/消滅呪い保護、`/trade` 束縛拒否＆呪い/高Lv 警告、`PlacedEnchantSnapshotListener` 非同期原子 YAML 永続化＆リーク修正を完了（単体 505/505・独立パトロール A/B R2 `P0/P1/P2=0`・`slot-2` 実機 `b154-enchant-wave3a` 2 連続 6/6＋Wave 1/2 回帰全 PASS）。残りは **Wave 3B**（`ses-b149-raid-reborn` 解放後に `fugu-combat`・`fugu-companion-*`・`fugu-villager-bridge` P0 3 件）。
+  - **`B-156`（Wave 3A）**: 9 モジュール（`contracts`/`core-api`/`core-plugin`/`enchant-bridge`/`crafting`/`bags`/`player-ux`/`trade`/`sign-shop`）で共通純 Java 契約 `EnchantBridgeContract`＆SPI（`EnchantBridgeQuery`/`BagCurseSpi`）導入＋`FuguCore`↔`FuguEnchantBridge` 循環依存解消、非破壊 Lore マージ（`insertion` マーカー＋`CraftListener` 誤スタンプ修正）、`EnchantLoadoutCatalog`/`EnchantStatLore`/`CombatEnchantListener` 整合、`FuguBag` 呪い預入/回収/金床/エンチャ台封鎖＆死亡時 `bags.yml` 孤児ゼロ化、`DeathKeepGui` Lore 保持＆空スロット NPE 修正、`PetGear` Lv2048/消滅呪い保護、`/trade` 束縛拒否＆呪い/高Lv 警告、`PlacedEnchantSnapshotListener` 非同期原子 YAML 永続化＆リーク修正を完了（単体 505/505・独立パトロール A/B R2 `P0/P1/P2=0`・`slot-2` 実機 `b154-enchant-wave3a` 2 連続 6/6＋Wave 1/2 回帰全 PASS）。残りは **Wave 3B**（`B-149` 完了・レーン解放済み、`fugu-combat`・`fugu-companion-*`・`fugu-villager-bridge` P0 3 件に着手可能）。
 - **並列開発・検証基盤（`T-PARALLEL-COORD` CLOSED PASS）**:
   - worktree 別 `fugu-build` 自動分離、`distribution/artifacts` 自動リンク、`fugu-coord.ps1` 予約キュー、検証 3 スロット体制を確立し、実 Paper 2 台同時稼働 2/2 PASS。
 - **メディア・外部速度の結論（`B-095`〜`B-099` CLOSED）**:
@@ -52,7 +52,7 @@
   - `distribution/client-installer/pins.json` はその会話の明示 OK まで触らない。
 - **確認済み／未確認**:
   - 自動単体テスト・2-Bot・実クライアント Bot・独立パトロール・目視 Visual QA まで全通過。
-  - **ユーザー帰宅後の実機手触り確認待ち**: [USER-REAL-CLIENT-TEST-CHECKLIST.md](ops/USER-REAL-CLIENT-TEST-CHECKLIST.md)（および `B-145` 代表 3 商人の 3D 目視）。
+  - **ユーザー帰宅後の実機手触り確認待ち**: [USER-REAL-CLIENT-TEST-CHECKLIST.md](ops/USER-REAL-CLIENT-TEST-CHECKLIST.md)（および `B-145`〜`B-151` 商人 3D・`B-149` Fugu Raid Reborn の実機手触り確認）。
 
 ---
 
@@ -81,7 +81,7 @@
 
 - **市場 Phase 2（`B-155`）→ Phase 3（`B-156`）**: 全 8 社テーマ連動・セクター相関・日次配当・指値/逆指値・`/kabu news` NEWS 板＆通知トグル → Companion 証券端末 UI＆右上トースト
 - **`B-137`**: 戦闘拡張（各職 16 スキル＝全 96 スキル＆ボス/精英ドロップ拡張）
-- **`B-130 P2`**: モジュール式レイドのマルチコア生成・バッチ配置・抽出ルール
+- **2048LV エンチャント Wave 3B**: `B-149` レーン解放済み。`fugu-combat`・`fugu-companion-*`・`fugu-villager-bridge` P0 3 件統合
 - **`B-092`**: 本番配備（ユーザー実機確認＋その会話での明示 OK 取得後）
 
 ---
@@ -90,4 +90,4 @@
 
 - 入口・正本: [AGENTS.md](../AGENTS.md) / [STATUS.md](STATUS.md) / [UI デザイン正本](design/MINECRAFT-UI-DESIGN-SYSTEM.md)
 - 並列・検証・目視: [PARALLEL-SESSIONS.md](ops/PARALLEL-SESSIONS.md) / [LIVE-TEST.md](ops/LIVE-TEST.md) / [USER-REAL-CLIENT-TEST-CHECKLIST.md](ops/USER-REAL-CLIENT-TEST-CHECKLIST.md)
-- 主な計画書: [B-156](batches/B-156-ENCHANT-2048-WAVE3A-CONTRACTS-LORE-BAGS-UI.md) / [B-154](batches/B-154-MARKET-CORE-SQLITE-FX.md) / [B-153](batches/B-153-ENCHANT-2048-WAVE2-EFFECTS-BOOK-LUNGE-GACHA.md) / [B-152](batches/B-152-COMBAT-MOTION-AND-STUDIO-V2.md) / [B-136](batches/B-136-RUNE-TREE-SYSTEM.md) / [B-151](batches/B-151-TRADER-PHASE2-6MODELS-SARASHINA-AI.md) / [B-150](batches/B-150-ENCHANT-2048-WAVE1-STOPBLEED.md) / [B-148](batches/B-148-INVENTORY-UI-MC-STYLE-AND-TOGGLE.md) / [B-147](batches/B-147-SHOP-UI-PLAN-C-MENU-FAITHFUL.md) / [B-146](batches/B-146-MINECRAFT-UI-DESIGN-SYSTEM-AND-SHOP-REFINE.md) / [B-145](batches/B-145-SHOP-UI-AI-HAGGLE-TRADER-V2.md) / [B-144](batches/B-144-ECONOMY-WAVE4-DEPLOY-AND-FINAL-VERIFY.md) / [B-130](batches/B-130-MODULAR-RAID.md) / [B-092](batches/B-092-PROD-DEPLOY.md) / [T-PARALLEL-COORD](batches/T-PARALLEL-COORD.md)
+- 主な計画書: [B-149](batches/B-149-RAID-REBORN.md) / [B-156](batches/B-156-ENCHANT-2048-WAVE3A-CONTRACTS-LORE-BAGS-UI.md) / [B-154](batches/B-154-MARKET-CORE-SQLITE-FX.md) / [B-153](batches/B-153-ENCHANT-2048-WAVE2-EFFECTS-BOOK-LUNGE-GACHA.md) / [B-152](batches/B-152-COMBAT-MOTION-AND-STUDIO-V2.md) / [B-136](batches/B-136-RUNE-TREE-SYSTEM.md) / [B-151](batches/B-151-TRADER-PHASE2-6MODELS-SARASHINA-AI.md) / [B-150](batches/B-150-ENCHANT-2048-WAVE1-STOPBLEED.md) / [B-148](batches/B-148-INVENTORY-UI-MC-STYLE-AND-TOGGLE.md) / [B-147](batches/B-147-SHOP-UI-PLAN-C-MENU-FAITHFUL.md) / [B-146](batches/B-146-MINECRAFT-UI-DESIGN-SYSTEM-AND-SHOP-REFINE.md) / [B-145](batches/B-145-SHOP-UI-AI-HAGGLE-TRADER-V2.md) / [B-144](batches/B-144-ECONOMY-WAVE4-DEPLOY-AND-FINAL-VERIFY.md) / [B-130](batches/B-130-MODULAR-RAID.md) / [B-092](batches/B-092-PROD-DEPLOY.md) / [T-PARALLEL-COORD](batches/T-PARALLEL-COORD.md)

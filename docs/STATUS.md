@@ -13,7 +13,7 @@
 
 ## スコープの読み方（混同しない）
 
-| 区分 | 範囲・意味 | 状態（2026-12-05） |
+| 区分 | 範囲・意味 | 状態（2026-12-06） |
 |---|---|---|
 | **S0〜S3 サーバー側仕上げ** | Paper / Core / 配布の薄い縦スライス（Fabric 必須・dual approval・完全 FSM なし） | **受入 PASS・片付け完了（2026-08-03）** → [アーカイブ](progress/STATUS-ARCHIVE-2026-08-11.md) |
 | **D-022 フルマイルストーン** | `companion-required=true`・人 2 名承認・完全 maintenance FSM・verified cold backup | **未実装**（`companion-required=false` 維持：configuration-phase hello 未実装のため） |
@@ -27,7 +27,7 @@
 | **Combat Reborn（P1〜P6 + Motion/Studio V2）** | 6 職・48 スキル＆進化・96 モーション V2・実機武器追従リボン＆新 4 粒子/4 軌跡・Web 3D Studio V2・肩越しカメラ・458 ノード 3 ツリー | **B-131〜B-136 / B-152 全 CLOSED PASS（2026-12-03〜05）** |
 | **経済全体改修（Wave 0〜4 + UI V2/案C・全 9 商人 3D＆Sarashina AI）** | 経済緊急止血・国庫分離・`/shop` 統合（旧 `FuguServerShop` 廃止）・13 モジュール堅牢化・配備安全化・3D 交渉 UI・案C ショップ UI＆デザイン正本 v2・全 9 商人 v2 3D 統一＆Sarashina AI 切替 | **B-140〜B-147 / B-151 全 CLOSED PASS（2026-12-05）** |
 | **2048LV エンチャント基盤改修（Wave 1〜3）** | P0 緊急止血・両手合算・金床 >255 継承・2×2 修理修正・取引保護（Wave 1）→ Lv2048 実効果修復・本・`lunge`・ガチャ PDC/釣り（Wave 2）→ 共通契約・非破壊 Lore・バッグ呪い・UI/取引・非同期永続化（Wave 3A）→ Combat/Companion/村人 P0（Wave 3B） | **Wave 1 (`B-150`)・Wave 2 (`B-153`)・Wave 3A (`B-156`) CLOSED PASS（2026-12-05〜06）** / Wave 3B 待ち |
-| **レイド（P0/P1）** | `fugu-raid` ボイド空間・階層移動・1 フロア 12 モジュール自動連結 | **B-130 P0/P1 CLOSED（2026-11-07）**（P2 未着手） |
+| **レイド（Fugu Raid Reborn）** | `fugu-raid` 多階層ハクスラ脱出ダンジョン（T1〜T3・3 固有ボス・仮想 HP スケール・15s 抽出防衛＆ダウン救助・4 系統報酬＆闇市ザン査定・高額 SINK 入場＆CD・Companion Raid HUD `FRH1` v1） | **B-149 CLOSED PASS（2026-12-06）** → [B-149](batches/B-149-RAID-REBORN.md) |
 | **並列開発＆予約キュー基盤** | worktree 別ビルド分離・3 スロット検証サーバー・`fugu-coord.ps1` 予約キュー | **T-PARALLEL-COORD CLOSED PASS（2026-12-05）** |
 | **入口文書・OpenCode 運用刷新** | 入口 3 本（`AGENTS.md`/`NEXT-CONTEXT.md`/`STATUS.md`）統合、旧ルール整理・19 項目確定 | **T-DOCS-REFRESH / T-OPENCODE-RULES-RESET CLOSED PASS（2026-12-05）** |
 
@@ -37,12 +37,13 @@
 
 ## いまここ（2026-12-06）
 
-戦闘（`B-131`〜`B-136`・`B-152` モーション＆Web 3D Studio V2）、経済・全 9 商人 3D＆Sarashina AI・ショップ＆インベントリ純正 UI（`B-140`〜`B-148`・`B-151`）、株式・為替市場 Phase 1（`B-154`）、**2048LV エンチャント Wave 1〜3A（`B-150`・`B-153`・`B-156`）**、並列開発基盤（`T-PARALLEL-COORD`）が検証環境で **CLOSED PASS**。本番 `26.2 - コピー` は完全に未変更（ユーザー実機手触り確認＆明示 OK 待ち）。
+戦闘（`B-131`〜`B-136`・`B-152` モーション＆Web 3D Studio V2）、経済・全 9 商人 3D＆Sarashina AI・ショップ＆インベントリ純正 UI（`B-140`〜`B-148`・`B-151`）、**レイド刷新 Fugu Raid Reborn（`B-149`）**、株式・為替市場 Phase 1（`B-154`）、**2048LV エンチャント Wave 1〜3A（`B-150`・`B-153`・`B-156`）**、並列開発基盤（`T-PARALLEL-COORD`）が検証環境で **CLOSED PASS**。本番 `26.2 - コピー` は完全に未変更（ユーザー実機手触り確認＆明示 OK 待ち）。
 
 ### 最新完了ライン（2026-11-07〜2026-12-06）
 
 | 日付 | ID | 内容サマリー | 主な検証結果 | 資料 |
 |---|---|---|---|---|
+| 12-06 | **B-149** | **Fugu Raid Reborn（Combat Reborn 連携・多階層ハクスラ脱出ダンジョン＆Companion Raid HUD）**: 6 モジュール横断実装 — `fugu-raid` へ `e6a7315` 非同期合成/3ms バッチ/多階層/P4 直接インベ保護（42 枠・自前装備 100% 保護・`DeathKeep` 非発動・`raid_loot` 死亡全ロスト/時間切れ 50%）を選別移植し、可変天井高（5/6/7/9m）・20×20×9 ボスアリーナ・専用リフト盤（右クリック 2s）・3 難易度（T1 2F 15m / T2 3F 20m / T3 3F+変異 25m）・高額 SINK 入場＆CD（1k/5k/15k・10/15/30 分・失敗時自動返金）・役割モブ＆固有ボス 3 体（仮想 HP スケール＋パーティ +55%/人・1% 与ダメ全員へ封印書）・15s 本抽出防衛戦/8s 予備抽出・15s ダウン救助・鑑定アーティファクト 4 ティア 20 種（10k〜80k）・永続戦績 GUI を実装。`fugu-combat`（エリート/ボス魂+XP・封印書開封 API）、`fugu-villager-bridge`（闇市ザン査定買取＆Oracle 非汚染・未脱出売却遮断）、`fugu-command-hub`（`/menu` slot 50）、`fugu-companion-client/fabric`（非ネオン純正石 HUD `fugu:raid_hud_s2c` `FRH1` v1）を統合 | 単体 144 スイート 809/809 PASS（6 モジュール・`BOT_HITS=0`・`main` 統合 `bbe88c9` 後回帰全 PASS）、独立パトロール全 Wave＋仮想 HP＋Visual QA 修正 PASS（P0:0/P1:0）、`slot-3` 2-Bot `b149-raid-reborn` 2 連続 5/5＆実クライアント OpenGL `raid-reborn` 2 連続 8/8 PASS（`fuguVia=0`）、独立 Visual QA（Sonnet 5.5 R4）10/10 PASS | [計画](batches/B-149-RAID-REBORN.md) / [検証](audits/2026-12-05-B-149-verification.md) / [Visual QA](audits/2026-12-05-B-149-visual-qa.md) |
 | 12-06 | **B-156** | **2048LV エンチャント基盤 Wave 3A（共通契約・非破壊 Lore・バッグ呪い保護・UI/取引整合・非同期永続化）**: 9 モジュール横断改修 — `fugu-contracts` 純 Java 共通契約 `EnchantBridgeContract`（PDC/保護キー/実効統合/Lore 挿入マーカー/43種日本語名）＋`fugu-core-api` 純 Java SPI（`EnchantBridgeQuery` / `BagCurseSpi`）導入＆`FuguCore`↔`FuguEnchantBridge` 循環依存撤廃、`EnchantLoreService`・`BagItems`・`ChestStock`・`PetGearGui` 非破壊 Lore マージ（`CraftListener` 誤スタンプ＆保護 PDC ガード込み）、`EnchantLoadoutCatalog`/`EnchantStatLore`/`CombatEnchantListener`/`EquipEnchantSummary`/`CombatStats` 整合（二重ソフトキャップ・`TOTAL_GEAR_SUM`・`THORNS_GEAR`・素手消費エンチャント・4種追加）、`FuguBag` 呪い預入/回収/金床/エンチャ台封鎖＆`VanishingCurseListener`/`DeathKeepListener` `BagCurseSpi` 連携（孤児 `bags.yml` 撲滅）、`DeathKeepGui` Lore 保持＆`DeathKeepPricing` 空スロット NPE 修正、`PetGear` Lv2048/消滅呪い拒否、`/trade` 束縛 Shift バイパス封鎖＆呪い/高Lv 警告、`PlacedEnchantSnapshotListener` 非同期原子 YAML 永続化＆`DroppedEnchantItemListener`/`LastPlayerDamager` リーク修正 | 単体 505/505 PASS（9 モジュール・既知環境 skip 1）、独立パトロール A/B R2 PASS（`P0/P1/P2=0`）、`slot-2` 実機 7 JAR 循環依存警告 0＋`b154-enchant-wave3a` 2 連続 6/6＆Wave 1/2 回帰 2 本 PASS（`fuguVia=0`、スクショ 5 枚） | [計画](batches/B-156-ENCHANT-2048-WAVE3A-CONTRACTS-LORE-BAGS-UI.md) / [パトロール](audits/2026-12-06-B-156-patrol.md) / [検証](audits/2026-12-06-B-156-verification.md) |
 | 12-06 | **B-154** | **株式・為替市場 Phase 1（SQLite 永続化・実為替履歴＆締切約定・`EURUSD`・並列耐性・4B 数値改定）**: `fugu-market` を SQLite（`market.db` / WAL / `synchronous=FULL` / 起動 `integrity_check` / 起動 10 世代 `VACUUM INTO` バックアップ / 旧 `market.book` 無損失自動移行）へ刷新し、`candles`（`10m`/`1h`/`1d`）・`trades`・`fx_observations`・`fx_pending` を導入。実為替マルチ日足（日銀 12 ヶ月 `USDJPY`・ECB 90 日 `EURJPY`/`EURUSD`・Frankfurter フォールバック）＋締切→次回公表自動約定（BOJ 15:00 / ECB 21:00 JST・土日スキップ・締切前取消返金・先読み封鎖、検証用 `/kabu admin fx` は即時互換維持）を実装。プレイヤー単位並列処理＋`SWEEP` 排他＋`COMMIT_UNKNOWN` 冪等再試行・指数バックオフ（10s→300s）、`4B` 上限改定（注文 25k / 銘柄 50k / 個人 150k / 全体 500k / 利益 5k / 発行 10k / 余剰 100k / 為替有効 10 日）、`/kabu portfolio`・`pending`・`cancel`・`history`＆GUI 下段ボタン追加 | 単体 93/93 PASS（11 スイート）、独立パトロール（`agy-claude`）R3 PASS（P0:0/P1:0）、`slot-2` 実機旧 `market.book` ライブ移行＋`b154-market-hardening` 2 連続 7/7＆回帰 3 本（`market` 8/8・`market-tuning` 6/6・`market-sales-signal` 4/4）全 PASS（`fuguVia=0`） | [計画](batches/B-154-MARKET-CORE-SQLITE-FX.md) / [検証](audits/2026-12-06-B-154-verification.md) |
 | 12-05 | **B-153** | **2048LV エンチャント基盤 Wave 2（Lv2048 実効果修復・エンチャント本・新エンチャ `LUNGE`・ガチャ PDC/釣り修復）**: `fugu-enchant-bridge`＋`fugu-gacha` 改修 — Quick Charge 正式 API＆実経過ティック追跡（`maxDuration=72000`・トライデント既定 10t）・Flame `EntityCombustByEntityEvent` 延長・Depth Strider/Swift Sneak 条件付き速度修飾子（上限 +500%）＆`stop()` 解放・Respiration >1024 確率減衰・剣 Looting/Mending/Fire Protection/Protection VOID・KILL 貫通・純粋液体＆粉雪バケツ Infinity（モブバケツ・空バケツ除外）・`VanillaFortuneBlocks` 補完・`ENCHANTED_BOOK`（`EnchantmentStorageMeta`）全面対応（未適用本オフハンド発動禁止）・Paper 26.2 第 43 エンチャ `LUNGE`（推進力 `<=5.0`・空腹 `<=12.0`）・`config-version: 3` 自動移行・`AnvilEnchantListener` 純バニラ 39Lv 改名維持・`fugu-gacha` 個別 PDC＆本対応＆釣り幸運 `main+off+consumed` 合算 | 単体 287/287 PASS（`enchant-bridge` 145 + `gacha` 142、`core-plugin` 82 PASS）、独立パトロール A/B R2 PASS（P0/P1 0）、`slot-2` 実機 v2→v3 自動移行＋`b153-enchant-wave2` 2 連続 5/5＆Wave 1 回帰 6/6 PASS（`fuguVia=0`、スクショ 4 枚） | [計画](batches/B-153-ENCHANT-2048-WAVE2-EFFECTS-BOOK-LUNGE-GACHA.md) / [パトロール](audits/2026-12-05-B-153-patrol.md) / [検証](audits/2026-12-05-B-153-verification.md) |
@@ -80,9 +81,9 @@
 | 候補 | 内容 | 状態 / 前提 |
 |---|---|---|
 | **B-137**（未起票） | **戦闘 96 スキル拡張**: 各職 16 スキル（6 職＝全 96 スキル）＆ボス/精英ドロップ拡張 | `B-136` ルーン側タグ対応済み。着手時に計画書起票 |
-| **B-130 P2**（未着手） | **レイドマルチコア生成・本実装**: Layout→Synthesizer→Main-thread Batcher（2〜4ms/tick）、2〜4 階層、抽出・死亡ルール、`Bags`/`DeathKeep` 接続 | P0/P1 CLOSED。着手時に計画書作成 |
+| **2048LV エンチャント Wave 3B**（着手可能） | **Combat/Companion/村人 P0 3 件統合**: `fugu-combat`・`fugu-companion-*`・`fugu-villager-bridge` 側の 2048LV エンチャント整合 | `B-156` Wave 3A 完了＆`B-149` レーン解放済み |
 | **B-092**（計画確定） | **本番 `26.2 - コピー` 一括配備**: 検証済み機能・新 JAR 群・LevelledMobs `/difficulty setday`・Kimi キー同期の本番反映 | **[B-092](batches/B-092-PROD-DEPLOY.md) — ユーザーの実機手触り確認＆その会話での明示 OK 待ち** |
-| **ユーザー実機手触り確認** | Combat Reborn P1〜P6・Shop UI V2（`B-145`）・角笛/画像/FOV/金床改名などの実クライアント目視確認 | [ops/USER-REAL-CLIENT-TEST-CHECKLIST.md](ops/USER-REAL-CLIENT-TEST-CHECKLIST.md) |
+| **ユーザー実機手触り確認** | Combat Reborn P1〜P6・Shop UI V2（`B-145`〜`B-151`）・Fugu Raid Reborn（`B-149`）・角笛/画像/FOV/金床改名などの実クライアント目視確認 | [ops/USER-REAL-CLIENT-TEST-CHECKLIST.md](ops/USER-REAL-CLIENT-TEST-CHECKLIST.md) |
 
 ### 2. 技術制約・未完の任意項目
 
@@ -137,7 +138,7 @@
 | 7 | `fugu-audit-sink` | 外部監査イベントシンク | S0〜S3 コア |
 | 8 | `fugu-preflight` | リリース前 SHA / BOM / manifest 検証 | `stage` から呼出（fail-closed） |
 | 9 | `fugu-companion-bridge` | Companion ハンドシェイク（サーバー側） | `companion-required=false` 維持 |
-| 10 | `fugu-companion-client` | Companion 共有 HUD / 通信プロトコル契約 | `FCS1`/`FCI1`/`FCM1`/`FCA1`/`FCT1`/`FCR1`/`FSH1`/`FSA1` |
+| 10 | `fugu-companion-client` | Companion 共有 HUD / 通信プロトコル契約 | `FCS1`/`FCI1`/`FCM1`/`FCA1`/`FCT1`/`FCR1`/`FSH1`/`FSA1`/`FRH1` |
 | 11 | `fugu-companion-fabric` | Fabric 26.2 Companion クライアント Mod | `0.1.6-S9`・`src/clientBot/` 完全隔離 |
 | 12 | `fugu-vault-bridge` | VaultUnlocked 互換ブリッジ | 同期 deposit は設計どおり拒否 |
 | 13 | `fugu-rewards-bridge` | 報酬 4 種（オンライン/デイリー/実績/ログイン）→ Core | `B-141` で境界・二重付与対策 |
@@ -155,9 +156,9 @@
 | 25 | `fugu-proposal-contract` | S10 AI 価格提案の共有契約スキーマ | proposal-only |
 | 26 | `fugu-economy-proposal-worker` | S10 経済価格提案ワーカー（TypeSafe `jev-1.13.0`） | DB 資格情報なし・`B-058` |
 | 27 | `fugu-proposal-bridge` | S10 Paper 側提案適用ブリッジ | `B-141` で dirty 保護・`±3%` 内側丸め |
-| 28 | `fugu-villager-bridge` | 固有トレーダー 9 人・`/shop` 統合店・3D 交渉 UI・村人 Oracle | `B-142` 統合・`B-145`/`B-151` 全 9 商人 3D v2＆Sarashina AI |
+| 28 | `fugu-villager-bridge` | 固有トレーダー 9 人・`/shop` 統合店・3D 交渉 UI・村人 Oracle | `B-142` 統合・`B-145`/`B-151` 全 9 商人 3D v2＆Sarashina AI・`B-149` 闇市レイド査定 |
 | 29 | `fugu-bags` | 自作レアリティ別バックパック（9〜54 枠） | `B-143` 原子的保存・`B-156` `BagCurseSpi`/呪い封鎖/非破壊 Lore |
-| 30 | `fugu-command-hub` | `/menu` クリックハブ・`/bukka` 物価表示 | `B-142`/`B-143` で導線＆キャッシュ更新 |
+| 30 | `fugu-command-hub` | `/menu` クリックハブ・`/bukka` 物価表示 | `B-142`/`B-143` 導線＆キャッシュ更新・`B-149` `/raid` 導線 |
 | 31 | `fugu-trade` | 直接取引 `/trade` GUI（2% 税） | `B-143` 試行単位 FSM・`B-156` 束縛拒否＆呪い/高Lv 警告 |
 | 32 | `fugu-auction` | チャット入札 `/auction`（2% 税） | `B-143` で起動ガード・原子的保存 |
 | 33 | `fugu-holdings` | サーバー全体保有量集計 v4（`ItemHoldingsCore`） | `B-143` でファントム在庫パージ |
@@ -166,8 +167,8 @@
 | 36 | `fugu-soundboard` | 角笛サウンドボード（Discord 音取込・パック配信） | 個人音量対応・パック共存 |
 | 37 | `fugu-minion-bridge` | AxMinions 連携＆自動売却・回収 | `B-142` で `FuguServerShop` 依存撤去 |
 | 38 | `fugu-market` | 架空株＆為替売買 `/market` | `B-143` でクランプ・FX 自動解除 |
-| 39 | `fugu-combat` | Combat Reborn（6 職・48 スキル・進化・鍛冶・458 ノード・かかし） | `B-131`〜`B-136` CLOSED PASS |
-| 40 | `fugu-raid` | モジュール式 PvE レイド基盤（`fugu_raid`） | `B-130 P0/P1` CLOSED（P2 未着手） |
+| 39 | `fugu-combat` | Combat Reborn（6 職・48 スキル・進化・鍛冶・458 ノード・かかし） | `B-131`〜`B-136`/`B-152` CLOSED PASS・`B-149` レイド魂/XP・封印書開封 |
+| 40 | `fugu-raid` | 多階層ハクスラ脱出レイド（`fugu_raid`・T1〜T3・3 ボス・戦績・`FRH1`） | `B-149` CLOSED PASS（2026-12-06） |
 
 ---
 
