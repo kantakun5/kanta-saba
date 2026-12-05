@@ -1,0 +1,18 @@
+START 2026-12-05T18:01:01.2993061+09:00 pidA=36216 pidB=24768
+[18:01:01] active=[] mc=(1124=False,1125=False) rcon=(25576=False,25577=False) http2=(False,False,False) http3=(False,False,False) paperCount=0
+[18:01:05] active=[slot-2=dual-live-B, slot-3=dual-live-A] mc=(1124=False,1125=False) rcon=(25576=False,25577=False) http2=(False,False,False) http3=(False,False,False) paperCount=2
+[18:01:10] active=[slot-2=dual-live-B, slot-3=dual-live-A] mc=(1124=True,1125=True) rcon=(25576=False,25577=False) http2=(False,False,False) http3=(False,False,False) paperCount=2
+[18:01:14] active=[slot-2=dual-live-B, slot-3=dual-live-A] mc=(1124=True,1125=True) rcon=(25576=False,25577=False) http2=(True,True,True) http3=(True,False,False) paperCount=2
+[18:01:18] active=[slot-2=dual-live-B, slot-3=dual-live-A] mc=(1124=True,1125=True) rcon=(25576=True,25577=True) http2=(True,True,True) http3=(True,True,True) paperCount=2
+[18:01:27] active=[slot-2=dual-live-B, slot-3=dual-live-A] mc=(1124=True,1125=True) rcon=(25576=True,25577=True) http2=(True,True,True) http3=(True,True,True) paperCount=2
+[18:01:31] active=[slot-2=dual-live-B, slot-3=dual-live-A] mc=(1124=True,1125=True) rcon=(25576=True,25577=True) http2=(True,True,True) http3=(True,True,True) paperCount=2
+[18:01:35] active=[slot-2=dual-live-B, slot-3=dual-live-A] mc=(1124=True,1125=True) rcon=(25576=True,25577=True) http2=(False,False,False) http3=(True,True,True) paperCount=2
+[18:01:39] active=[slot-2=dual-live-B, slot-3=dual-live-A] mc=(1124=False,1125=True) rcon=(25576=False,25577=True) http2=(False,False,False) http3=(True,True,True) paperCount=1
+[18:01:42] active=[slot-3=dual-live-A] mc=(1124=False,1125=True) rcon=(25576=False,25577=True) http2=(False,False,False) http3=(True,True,True) paperCount=1
+[18:01:47] active=[slot-3=dual-live-A] mc=(1124=False,1125=True) rcon=(25576=False,25577=True) http2=(False,False,False) http3=(True,True,True) paperCount=1
+[18:01:52] active=[slot-3=dual-live-A] mc=(1124=False,1125=True) rcon=(25576=False,25577=True) http2=(False,False,False) http3=(True,True,True) paperCount=1
+[18:01:57] active=[slot-3=dual-live-A] mc=(1124=False,1125=True) rcon=(25576=False,25577=True) http2=(False,False,False) http3=(True,True,True) paperCount=1
+[18:02:01] active=[slot-3=dual-live-A] mc=(1124=False,1125=True) rcon=(25576=False,25577=True) http2=(False,False,False) http3=(True,True,True) paperCount=1
+[18:02:05] active=[slot-3=dual-live-A] mc=(1124=False,1125=True) rcon=(25576=False,25577=True) http2=(False,False,False) http3=(True,True,True) paperCount=1
+[18:02:09] active=[slot-3=dual-live-A] mc=(1124=False,1125=False) rcon=(25576=False,25577=False) http2=(False,False,False) http3=(False,False,False) paperCount=0
+END 2026-12-05T18:02:12.0517183+09:00 exitA=0 exitB=0 dualLeasesSeen=True dualPortsSeen=True dualAll10PortsSeen=True dualPaperSeen=True

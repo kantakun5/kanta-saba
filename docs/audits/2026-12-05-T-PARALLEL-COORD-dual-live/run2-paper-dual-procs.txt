@@ -1,0 +1,2 @@
+PID=33176 CMD="C:\fugu-work\tools\jdk-25\bin\java.exe" -Xms1G -Xmx2G -jar paper.jar --nogui 
+PID=14504 CMD="C:\fugu-work\tools\jdk-25\bin\java.exe" -Xms1G -Xmx2G -jar paper.jar --nogui 

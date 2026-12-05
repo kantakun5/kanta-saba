@@ -1,0 +1,115 @@
+{
+  "scenario": "tax",
+  "startedAt": "2026-12-05T09:01:16.517Z",
+  "finishedAt": "2026-12-05T09:02:05.060Z",
+  "durationMs": 48543,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "verify server plugins V11",
+      "pass": true,
+      "durationMs": 1581,
+      "detail": "26.2 in version or log; tax=true treasuryBps=5000; shop tax=2%; trade tax=2%; V11 V11__jobs_daily_income"
+    },
+    {
+      "name": "join three bots",
+      "pass": true,
+      "durationMs": 8633,
+      "detail": "fugubot1..3 as 26.1; fugubot1 jobs gross=26240 tax=3648"
+    },
+    {
+      "name": "jobs grant 600",
+      "pass": true,
+      "durationMs": 1907,
+      "detail": "prior gross 26240 player +480.00 treasury +60.00 source +540.00 sink +0.00 jobs 26240->26840 tax 3648->3768 notice5=0 notice10=0 notice20=0"
+    },
+    {
+      "name": "tax command",
+      "pass": true,
+      "durationMs": 103,
+      "detail": "Jobs 収入  26840 ふぐコイン; 今日の税  3768 ふぐコイン"
+    },
+    {
+      "name": "jobs grant 600 again",
+      "pass": true,
+      "durationMs": 1981,
+      "detail": "prior gross 26840 player +480.00 treasury +60.00 source +540.00 sink +0.00 jobs 26840->27440 tax 3768->3888 notice5=0 notice10=0 notice20=0; bracket notice not repeated unless this grant crossed"
+    },
+    {
+      "name": "jobs cross 12000",
+      "pass": true,
+      "durationMs": 9285,
+      "detail": "prior gross 27440 player +80.00 treasury +10.00 source +90.00 sink +0.00 jobs 27440->27540 tax 3888->3908 notice5=0 notice10=0 notice20=0"
+    },
+    {
+      "name": "sign shop 2%",
+      "pass": true,
+      "durationMs": 7671,
+      "detail": "buyer -100.00 owner +98.00 treasury +1.00 sink +1.00; 購入: エメラルド ×1  −100.00 ふぐコイン | 売上: エメラルド ×1  +98.00 ふぐコイン（税 2%: 2.00）"
+    },
+    {
+      "name": "trade 100 coins",
+      "pass": true,
+      "durationMs": 10008,
+      "detail": "offer -100.00 receiver +98.00 treasury +1.00 sink +1.00; 取引成立。 税 2.00 / 0.00（半分は国庫へ）"
+    }
+  ],
+  "notes": [
+    "version: This server is running Paper version 26.2-87-main@a95ae8d (2026-07-28T22:11:27Z) (Implementing API version 26.2.build.87-stable) You are 48 version(s) behind Download the new version at: https://papermc.io/downloads/paper ",
+    "jobs_daily_income is read-only here (mode=ro). Paper holds the writer, so today's row is not deleted; grants assert marginal deltas.",
+    "dayKey=2026-12-05 schema=11:V11__jobs_daily_income,12:V12__price_oracle_jev,13:V13__trader_player_state,14:V14__trader_unlock_and_stock",
+    "fugubot1 version=26.1 protocol=775 uuid=cb6b4337-d129-3943-88eb-75710f561fa2",
+    "fugubot2 version=26.1 protocol=775 uuid=027d603b-0e5e-397e-8a16-c3ecc151901b",
+    "fugubot3 version=26.1 protocol=775 uuid=9f4b269b-1fef-3dec-9f0b-99a52202cefc",
+    "fugubot1 today 2026-12-05 gross=26240 tax=3648 recent=2026-12-05:2624000/364800,2026-12-04:998/0,2026-12-03:12974/0,2026-12-01:1643952/168788,2026-11-30:988/0",
+    "grant fugubot1 600: 職業収入 600 コインを fugubot1 に通します\n",
+    "grant 600 chat: ",
+    "grant fugubot1 600: 職業収入 600 コインを fugubot1 に通します\n",
+    "second grant chat: ",
+    "fugubot1 gross 27440 is already past 12000, so this grant stays in the 20% band and must not repeat the notice",
+    "grant fugubot1 100: 職業収入 100 コインを fugubot1 に通します\n",
+    "cross grant 100 chat: ",
+    "fugubot3 already has 11175.44",
+    "shop spot 27000 200 27000: Test passed | Test passed | Test passed",
+    "platform: Successfully filled 49 block(s)",
+    "stock: Replaced a slot at 27000, 200, 27000 with [Emerald] | Test passed. Count: 1",
+    "hand: Replaced a slot on fugubot2 with [Emerald]",
+    "create from 27002 27000: 店を作成しました（販売 / MANUAL）。左クリックで取引。 価格=100.00 (manual) 商品=エメラルド",
+    "sign after create: 27001, 200, 27000 has the following block data: \"fugubot2\"",
+    "shop item=エメラルド",
+    "sign after sale: 27001, 200, 27000 has the following block data: \"fugubot2\"",
+    "shop remove: 店を削除しました id=0748b5b2-0be4-40d3-8792-7083f7321801"
+  ],
+  "shots": [
+    "01-ジョブズ税.png",
+    "02-看板店.png",
+    "03-取引結果.png"
+  ],
+  "shotErrors": [],
+  "newErrorCount": 1,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[18:01:14] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1125",
+    "opsSha256After": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "propertiesSha256Before": "9b72c7994c17905b970df03e30532989df0e94b5dae04f896da2e9564959f7ad",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 0,
+    "scenario": "tax",
+    "opsSha256Before": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "9b72c7994c17905b970df03e30532989df0e94b5dae04f896da2e9564959f7ad"
+  }
+}

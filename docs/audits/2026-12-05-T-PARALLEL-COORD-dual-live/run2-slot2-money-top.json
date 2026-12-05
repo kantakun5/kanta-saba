@@ -1,0 +1,72 @@
+{
+  "scenario": "money-top",
+  "startedAt": "2026-12-05T09:01:16.192Z",
+  "finishedAt": "2026-12-05T09:01:34.022Z",
+  "durationMs": 17830,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "plugins",
+      "pass": true,
+      "durationMs": 118,
+      "detail": "FuguCore FuguPlayerUx FuguJobsBridge"
+    },
+    {
+      "name": "join three bots",
+      "pass": true,
+      "durationMs": 2179,
+      "detail": "fugubot1..3 as 26.1"
+    },
+    {
+      "name": "grant different balances",
+      "pass": true,
+      "durationMs": 8326,
+      "detail": "fugubot1 rank 2 minor 16535682; fugubot2 rank 3 minor 3378024; fugubot3 rank 4 minor 1141544"
+    },
+    {
+      "name": "baltop matches ledger order",
+      "pass": true,
+      "durationMs": 6673,
+      "detail": "fugubot1=2, fugubot2=3, fugubot3=4; richest first fugubot1 > fugubot2 > fugubot3"
+    }
+  ],
+  "notes": [
+    "fugubot1 version=26.1 uuid=undefined",
+    "fugubot2 version=26.1 uuid=undefined",
+    "fugubot3 version=26.1 uuid=undefined",
+    "grant fugubot1 120: 職業収入 120 コインを fugubot1 に通します\n",
+    "grant fugubot2 360: 職業収入 360 コインを fugubot2 に通します\n",
+    "grant fugubot3 240: 職業収入 240 コインを fugubot3 に通します\n",
+    "fugubot1 rank 2 minor 16535682; fugubot2 rank 3 minor 3378024; fugubot3 rank 4 minor 1141544"
+  ],
+  "shots": [
+    "01-所持金トップ.png"
+  ],
+  "shotErrors": [],
+  "newErrorCount": 1,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[18:01:14] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1124",
+    "opsSha256After": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "propertiesSha256Before": "3e8267f881b91ea8845d043a9dc1bcd1ecd290685f722996f21a2198f4b85037",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 0,
+    "scenario": "money-top",
+    "opsSha256Before": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "3e8267f881b91ea8845d043a9dc1bcd1ecd290685f722996f21a2198f4b85037"
+  }
+}

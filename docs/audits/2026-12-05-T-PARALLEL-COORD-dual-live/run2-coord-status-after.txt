@@ -1,0 +1,18 @@
+=== Fugu 並列調整台帳 (18:02:12 JST) ===
+台帳パス: C:\Users\12100f\AppData\Local\fugu-coord
+
+[検証サーバースロット]
+  slot-2 prio=1 port=1124/25576 dir=あり | 状態: 空き (FREE) | 次予約: なし
+  slot-3 prio=2 port=1125/25577 dir=あり | 状態: 空き (FREE) | 次予約: なし
+  slot-1 prio=9 port=1123/25575 dir=あり | 状態: 空き (FREE) | 次予約: なし
+
+[シングルトンリソース]
+  gui-client  | 状態: 空き (FREE) | 次予約: なし
+  merge       | 状態: 空き (FREE) | 次予約: なし
+  media-gw    | 状態: 空き (FREE) | 次予約: なし
+
+[稼働レーン (0件)]
+  (なし)
+
+[待ちキュー (0件)]
+  (なし)

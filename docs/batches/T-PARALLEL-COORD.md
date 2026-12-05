@@ -1,7 +1,7 @@
 # T-PARALLEL-COORD: 複数セッション完全並列開発＆予約キュー調整基盤
 
 - **作成日**: 2026-12-05
-- **状態**: 検証 PASS・統合待ち（ブランチ `feat/parallel-coord` コミット済み / `main` 未コミット 650 件の整理後にマージ＆実スロット初期化）
+- **状態**: **CLOSED PASS**（2026-12-05 `main` 統合完了・実 `slot-2`/`slot-3` 初期化＆実 Paper 2 台同時稼働 2/2 PASS 済み）
 - **ゴール**: 複数の AI セッションを同時稼働させても、ビルド・単体テスト・2-Bot 検証サーバー・実クライアントテスト・`main` 統合が一切衝突せず、各モデルが自動的に worktree 隔離と予約キューによる譲り合いを行う仕組みを構築する。
 - **非ゴール**:
   - 本番サーバー `C:\Users\12100f\Desktop\26.2 - コピー` の変更（絶対非接触）。
@@ -95,4 +95,5 @@
 - [x] 独立パトロール（`ag-local-bridge/gemini-4-neon`）によるコード・競合・エッジケース・PowerShell 5.1 互換性・安全ガード監査が Round 3 で最終 **PASS（P0: 0 / P1: 0 / P2: 4）**。
 - [x] 全検証ログ・パトロール結果を `docs/audits/2026-12-05-T-PARALLEL-COORD-*.md` / `*.log` に記録（総括: [2026-12-05-T-PARALLEL-COORD-verification.md](../audits/2026-12-05-T-PARALLEL-COORD-verification.md)）。
 - [x] 本番 `26.2 - コピー` 未変更、`main` の既存未コミット作業未干渉、UAC 要求ゼロ。
-- [ ] （統合後ステップ・未検証）`main` へマージ後、`verify-slots-init.ps1` で実 `slot-2` / `slot-3` を複製し、実 Paper 2 スロット同時稼働テストおよび `real-client-test.ps1` への予約キュー組み込みを実施。
+- [x] `main` へマージ、`real-client-test.ps1` への予約キュー（`verify-server,gui-client`）＆動的ポート統合完了、独立パトロール PASS。
+- [x] `verify-slots-init.ps1` で実 `slot-2` / `slot-3` を複製し、実 Paper 2 台同時稼働検証（`slot-1` ユーザーブロック下で `tax`＋`money-top` を `-Target auto` 同時起動・全 10 ポート分離・2/2 PASS・スクショ 4 枚・終了後残留 0）を完了。

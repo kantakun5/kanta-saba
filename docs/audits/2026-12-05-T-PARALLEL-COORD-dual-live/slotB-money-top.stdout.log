@@ -1,0 +1,22 @@
+COORD acquired slot=slot-3 leaseId=lease-53ffe8bcd587 target=C:\Users\12100f\AppData\Local\fugu-verify\slot-3 serverPort=1125 rconPort=25577
+EXPOSURE no tunnel config pointed at port 1125
+VIA ViaVersion-5.12.1.jar sha256=b8033807e7182c35003a45962352dd642c1e91880ca281da3a43cb6f481a95a2
+VIA ViaBackwards-5.12.1.jar sha256=29d94d3a26c85c8a327574b2322db4078992ae457f0173325431a12aac384911
+CHECK playwright chromium
+TEMP properties bound to 127.0.0.1 offline-mode with rcon on port 25577
+START paper pid pending
+START paper pid=27360
+RCON ready
+LOG offset=0
+RUN scenario money-top
+SHOT webgl renderer=ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver) args=--use-angle=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist --enable-webgl --disable-gpu-sandbox
+SHOT viewer fugubot1 version=26.1 port=59127
+Prismarine viewer web server running on *:59127
+SHOT C:\Users\12100f\Desktop\じさく\distribution\spikes\evidence\live-test\20261205-175103-slot-3-p17796-money-top-shots\01-所持E��トッチEpng 6260ms empty colors=2 chat=3佁Efugubot2 33,780.24 ふぐコイン | 4佁Efugubot3 11,415.44 ふぐコイン | 5佁Ekanntakun05 9,908.88 ふぐコイン | 6佁Epoterian0818 93.25 ふぐコイン | 7佁E7f6ea1ec-386e-3cbd-a126-cc5c3d13273f 6.00 ふぐコイン | 8佁Elaine10 1.00 ふぐコイン | 9佁Esato_u 1.00 ふぐコイン | 10佁EtKmnRimL 1.00 ふぐコイン
+evidence=C:\Users\12100f\Desktop\じさく\distribution\spikes\evidence\live-test\20261205-175103-slot-3-p17796-money-top.json pass=false steps=4 errors=2 fuguVia=1
+NODE exit=1
+properties sha256 before=9b72c7994c17905b970df03e30532989df0e94b5dae04f896da2e9564959f7ad after=9b72c7994c17905b970df03e30532989df0e94b5dae04f896da2e9564959f7ad match=True
+ops sha256 before=b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a after=b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a match=True
+via jars removed=True
+COORD released leaseId=lease-53ffe8bcd587
+EXIT 1
