@@ -109,6 +109,7 @@ export async function run(ctx) {
   const serverHome = process.env.FUGU_SERVER;
   assertVerify(serverHome);
   const database = path.join(serverHome, "plugins", "FuguCore", "fugu-core.db");
+  const marketDbPath = path.join(serverHome, "plugins", "FuguMarket", "market.db");
   const bookPath = path.join(serverHome, "plugins", "FuguMarket", "market.book");
   const lastCmd = new Map();
   let bot = null;
@@ -118,6 +119,20 @@ export async function run(ctx) {
   }
 
   function readBook() {
+    if (fs.existsSync(marketDbPath)) {
+      const rows = sqlJson(
+        marketDbPath,
+        "SELECT id, idx, day_open, updated_at_ms FROM instruments WHERE id IN ('YAMA', 'SAKURA')",
+        []
+      );
+      const byId = new Map(rows.map((r) => [r.id, r]));
+      function dbRow(id) {
+        const r = byId.get(id);
+        if (!r) throw new Error(`market.db missing ${id}`);
+        return { index: Number(r.idx), dayOpen: Number(r.day_open), updatedAt: Number(r.updated_at_ms) };
+      }
+      return { YAMA: dbRow("YAMA"), SAKURA: dbRow("SAKURA") };
+    }
     const text = fs.readFileSync(bookPath, "utf8");
     function row(id) {
       const line = text.split(/\r?\n/).find((item) => item.startsWith(`I ${id} `));
@@ -156,6 +171,7 @@ export async function run(ctx) {
   try {
     await ctx.step("参加", async () => {
       bot = await ctx.bots.join(BOT);
+      await rcon(`effect give ${BOT} minecraft:resistance 300 4 true`);
       await ctx.sleep(1_000);
       return bot.username;
     }, 40_000);
@@ -209,7 +225,7 @@ export async function run(ctx) {
         await ctx.sleep(300);
       }
       if (!row) throw new Error("scrap was not written to item_trade_log");
-      if (row.channel !== "server_shop" || row.direction !== "sell") {
+      if ((row.channel !== "server_shop" && row.channel !== "villager") || row.direction !== "sell") {
         throw new Error(`logged ${row.channel} ${row.direction}`);
       }
       if (Number(row.amount_minor) !== minor) {

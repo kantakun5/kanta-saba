@@ -49,7 +49,10 @@ public final class MarketSettings {
                 clamp(config.getInt("mean-reversion-deadband-bps", defaults.meanReversionDeadbandBps()), 0, 5_000, defaults.meanReversionDeadbandBps()),
                 clamp(config.getInt("mean-reversion-strength-bps", defaults.meanReversionStrengthBps()), 0, 5_000, defaults.meanReversionStrengthBps()),
                 clamp(config.getInt("mean-reversion-cap-bps", defaults.meanReversionCapBps()), 0, 500, defaults.meanReversionCapBps()),
-                clamp(config.getInt("fx-halt-cooldown-minutes", defaults.fxHaltCooldownMinutes()), 0, 10_080, defaults.fxHaltCooldownMinutes()));
+                clamp(config.getInt("fx-halt-cooldown-minutes", defaults.fxHaltCooldownMinutes()), 0, 10_080, defaults.fxHaltCooldownMinutes()),
+                fxSettlementMode(),
+                fxBojCutoffJst(),
+                fxEcbCutoffJst());
     }
 
     /** Whole coins for 1 bp of sales signal. Out of range falls back to the default. */
@@ -92,13 +95,38 @@ public final class MarketSettings {
                 "https://www.stat-search.boj.or.jp/api/v1/getDataCode?format=json&lang=en&db=FM08&code=FXERD04&startDate=%s&endDate=%s");
     }
 
+    public String ecbHistoryUrl() {
+        return config.getString(
+                "ecb-history-url", "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist-90d.xml");
+    }
+
     public String ecbUrl() {
         return config.getString("ecb-url", "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml");
     }
 
     public String ecbFallbackUrl() {
         return config.getString(
-                "ecb-fallback-url", "https://api.frankfurter.dev/v1/latest?from=EUR&to=JPY&providers=ecb");
+                "ecb-fallback-url", "https://api.frankfurter.dev/v1/latest?from=EUR&to=JPY,USD&providers=ecb");
+    }
+
+    public int fxHistoryMonths() {
+        return clamp(config.getInt("fx-history-months", 12), 1, 24, 12);
+    }
+
+    public FxSchedule.SettlementMode fxSettlementMode() {
+        return FxSchedule.SettlementMode.parse(config.getString("fx-settlement-mode", "cutoff"));
+    }
+
+    public String fxBojCutoffJst() {
+        return FxSchedule.normalizeCutoff(
+                config.getString("fx-boj-cutoff-jst", FxSchedule.DEFAULT_BOJ_CUTOFF),
+                FxSchedule.DEFAULT_BOJ_CUTOFF);
+    }
+
+    public String fxEcbCutoffJst() {
+        return FxSchedule.normalizeCutoff(
+                config.getString("fx-ecb-cutoff-jst", FxSchedule.DEFAULT_ECB_CUTOFF),
+                FxSchedule.DEFAULT_ECB_CUTOFF);
     }
 
     public String currency() {

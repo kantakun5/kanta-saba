@@ -1,7 +1,11 @@
 package dev.fugu.market;
 
+import java.io.IOException;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -14,7 +18,12 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 
 public final class MarketGui {
-    static final int[] LIST_SLOTS = {10, 11, 12, 13, 14, 19, 20, 21, 22, 23};
+    // Keep slots 0..9 unchanged (FUGU stays at index 2 -> slot 12); EURUSD uses slot 15.
+    static final int[] LIST_SLOTS = {10, 11, 12, 13, 14, 19, 20, 21, 22, 23, 15};
+    static final int[] SUB_SLOTS = {10, 11, 12, 13, 14, 15, 16};
+    static final int LIST_PORTFOLIO = 48;
+    static final int LIST_PENDING = 49;
+    static final int LIST_HISTORY = 50;
     static final int DETAIL_ICON = 4;
     static final int BUY_CUSTOM = 10;
     static final int BUY_100 = 11;
@@ -40,7 +49,9 @@ public final class MarketGui {
         holder.inventory = inventory;
         fillFrame(inventory, 54);
         long cap = profitCap(player);
-        inventory.setItem(4, item(Material.BOOK, MarketTexts.listHint(), List.of(MarketTexts.help3(), MarketTexts.profitCapStatus(cap))));
+        inventory.setItem(
+                4,
+                item(Material.BOOK, MarketTexts.listHint(), List.of(MarketTexts.help3(), MarketTexts.profitCapStatus(cap))));
         int i = 0;
         for (MarketCatalog.Def def : MarketCatalog.ALL) {
             if (i >= LIST_SLOTS.length) {
@@ -49,6 +60,35 @@ public final class MarketGui {
             inventory.setItem(LIST_SLOTS[i], instrumentIcon(player, def, cap));
             i++;
         }
+        List<MarketBook.Pos> positions = broker.book().positionsOf(player.getUniqueId());
+        long totalCost = 0L;
+        long totalVal = 0L;
+        long base = broker.rules().baseUnitMinor();
+        for (MarketBook.Pos pos : positions) {
+            MarketBook.Inst inst = broker.book().instrument(pos.instrument);
+            long val = (inst != null && inst.index > 0)
+                    ? MarketMath.positionValueMinor(pos.unitsScaled, base, inst.index)
+                    : pos.costMinor;
+            totalCost += pos.costMinor;
+            totalVal += val;
+        }
+        List<String> portLore = new ArrayList<>();
+        portLore.add("保有銘柄  " + positions.size() + "件");
+        if (!positions.isEmpty()) {
+            portLore.add(MarketTexts.positionValuation(totalVal, totalVal - totalCost));
+        }
+        inventory.setItem(LIST_PORTFOLIO, item(Material.CHEST, MarketTexts.portfolioTitle(), portLore));
+
+        int pendingCount = broker.book().openFxPendingForPlayer(player.getUniqueId()).size();
+        inventory.setItem(
+                LIST_PENDING,
+                item(
+                        Material.CLOCK,
+                        MarketTexts.pendingTitle(),
+                        List.of("予約中  " + pendingCount + "件", "締切前はクリックで取消")));
+        inventory.setItem(
+                LIST_HISTORY,
+                item(Material.WRITABLE_BOOK, MarketTexts.historyTitle(), List.of("直近の約定を確認")));
         player.openInventory(inventory);
     }
 
@@ -91,6 +131,7 @@ public final class MarketGui {
             player.sendMessage(MarketTexts.refuse(MarketBook.Refuse.AMOUNT));
             return;
         }
+        boolean fxCutoff = broker.book().usesFxCutoff(inst, broker.rules());
         long notional =
                 side == MarketBook.Side.BUY
                         ? amountMinor
@@ -110,12 +151,121 @@ public final class MarketGui {
         lore.add(MarketTexts.playPrice(MarketMath.unitMinor(broker.rules().baseUnitMinor(), inst.index)));
         lore.add(MarketTexts.feeLine(fee));
         lore.add(MarketTexts.feeDestination());
+        if (fxCutoff) {
+            long cutoff = FxSchedule.nextCutoffMs(def.kind(), System.currentTimeMillis(), broker.rules());
+            lore.add(MarketTexts.fxCutoffNotice(cutoff));
+            lore.add("締切前は /kabu cancel で取消可");
+        }
         if (side == MarketBook.Side.SELL) {
             lore.add(MarketTexts.profitCapStatus(profitCap(player)));
         }
         inventory.setItem(CONFIRM_INFO, item(Material.PAPER, action, lore));
-        inventory.setItem(CONFIRM_YES, item(Material.LIME_WOOL, MarketTexts.confirmYes(), List.of()));
+        String yesLabel = fxCutoff ? MarketTexts.confirmFxReserve() : MarketTexts.confirmYes();
+        inventory.setItem(CONFIRM_YES, item(Material.LIME_WOOL, yesLabel, List.of()));
         inventory.setItem(CONFIRM_NO, item(Material.RED_WOOL, MarketTexts.confirmNo(), List.of()));
+        player.openInventory(inventory);
+    }
+
+    public void openPortfolio(Player player) {
+        Holder holder = new Holder(View.PORTFOLIO);
+        Inventory inventory = Bukkit.createInventory(holder, 27, title(MarketTexts.portfolioTitle()));
+        holder.inventory = inventory;
+        fillFrame(inventory, 27);
+        List<MarketBook.Pos> positions = broker.book().positionsOf(player.getUniqueId());
+        long base = broker.rules().baseUnitMinor();
+        long totalCost = 0L;
+        long totalVal = 0L;
+        for (int i = 0; i < positions.size() && i < SUB_SLOTS.length; i++) {
+            MarketBook.Pos pos = positions.get(i);
+            MarketCatalog.Def def = MarketCatalog.find(pos.instrument);
+            MarketBook.Inst inst = broker.book().instrument(pos.instrument);
+            long val = (inst != null && inst.index > 0)
+                    ? MarketMath.positionValueMinor(pos.unitsScaled, base, inst.index)
+                    : pos.costMinor;
+            long pnl = val - pos.costMinor;
+            totalCost += pos.costMinor;
+            totalVal += val;
+            String name = def == null ? pos.instrument : def.name();
+            List<String> lore = new ArrayList<>();
+            lore.add(MarketTexts.position(pos.costMinor));
+            lore.add(MarketTexts.positionValuation(val, pnl));
+            lore.add("クリックで売買画面へ");
+            int slot = SUB_SLOTS[i];
+            holder.slotInstruments.put(slot, pos.instrument);
+            inventory.setItem(slot, item(icon(pos.instrument), name, lore));
+        }
+        if (positions.isEmpty()) {
+            inventory.setItem(13, item(Material.BARRIER, MarketTexts.portfolioEmpty(), List.of()));
+        }
+        List<String> summaryLore = new ArrayList<>();
+        summaryLore.add("合計元本  " + MarketMath.formatMinor(totalCost));
+        summaryLore.add(MarketTexts.positionValuation(totalVal, totalVal - totalCost));
+        inventory.setItem(4, item(Material.CHEST, MarketTexts.portfolioTitle(), summaryLore));
+        inventory.setItem(BACK, item(Material.ARROW, MarketTexts.back(), List.of()));
+        player.openInventory(inventory);
+    }
+
+    public void openPending(Player player) {
+        Holder holder = new Holder(View.PENDING);
+        Inventory inventory = Bukkit.createInventory(holder, 27, title(MarketTexts.pendingTitle()));
+        holder.inventory = inventory;
+        fillFrame(inventory, 27);
+        List<MarketBook.FxPending> list = broker.book().openFxPendingForPlayer(player.getUniqueId());
+        long now = System.currentTimeMillis();
+        for (int i = 0; i < list.size() && i < SUB_SLOTS.length; i++) {
+            MarketBook.FxPending p = list.get(i);
+            MarketCatalog.Def def = MarketCatalog.find(p.instrument);
+            String name = def == null ? p.instrument : def.name();
+            String sideLabel = p.side == MarketBook.Side.BUY ? "買い予約" : "売り予約";
+            List<String> lore = new ArrayList<>();
+            lore.add("金額  " + MarketMath.formatMinor(p.amountMinor));
+            if (p.feeMinor > 0) {
+                lore.add(MarketTexts.feeLine(p.feeMinor));
+            }
+            lore.add("締切  " + FxSchedule.formatJstShort(p.cutoffAtMs) + " JST");
+            lore.add(now < p.cutoffAtMs ? "クリックで取り消し" : "締切済み（次回公表値で約定）");
+            int slot = SUB_SLOTS[i];
+            holder.slotPendingIds.put(slot, p.id);
+            inventory.setItem(slot, item(icon(p.instrument), name + " " + sideLabel, lore));
+        }
+        if (list.isEmpty()) {
+            inventory.setItem(13, item(Material.BARRIER, MarketTexts.noPendingOrders(), List.of()));
+        }
+        inventory.setItem(4, item(Material.CLOCK, MarketTexts.pendingTitle(), List.of("予約中  " + list.size() + "件")));
+        inventory.setItem(BACK, item(Material.ARROW, MarketTexts.back(), List.of()));
+        player.openInventory(inventory);
+    }
+
+    public void openHistory(Player player) {
+        Holder holder = new Holder(View.HISTORY);
+        Inventory inventory = Bukkit.createInventory(holder, 27, title(MarketTexts.historyTitle()));
+        holder.inventory = inventory;
+        fillFrame(inventory, 27);
+        List<MarketStore.TradeRecord> trades = List.of();
+        try {
+            trades = broker.store().listTradesForPlayer(player.getUniqueId(), SUB_SLOTS.length);
+        } catch (IOException ignored) {
+        }
+        for (int i = 0; i < trades.size() && i < SUB_SLOTS.length; i++) {
+            MarketStore.TradeRecord t = trades.get(i);
+            MarketCatalog.Def def = MarketCatalog.find(t.instrument());
+            String name = def == null ? t.instrument() : def.name();
+            String sideLabel = t.side() == MarketBook.Side.BUY ? "買い" : "売り";
+            Material mat = t.side() == MarketBook.Side.BUY ? Material.LIME_DYE : Material.RED_DYE;
+            List<String> lore = new ArrayList<>();
+            lore.add("日時  " + FxSchedule.formatJstShort(t.createdAtMs()) + " JST");
+            lore.add("金額  " + MarketMath.formatMinor(t.amountMinor()));
+            lore.add(MarketTexts.feeLine(t.feeMinor()));
+            if (t.side() == MarketBook.Side.SELL && t.profitMinor() > 0) {
+                lore.add("利益  " + MarketMath.formatMinor(t.profitMinor()));
+            }
+            inventory.setItem(SUB_SLOTS[i], item(mat, name + "（" + sideLabel + "）", lore));
+        }
+        if (trades.isEmpty()) {
+            inventory.setItem(13, item(Material.BARRIER, MarketTexts.historyEmpty(), List.of()));
+        }
+        inventory.setItem(4, item(Material.WRITABLE_BOOK, MarketTexts.historyTitle(), List.of("最新 " + trades.size() + "件")));
+        inventory.setItem(BACK, item(Material.ARROW, MarketTexts.back(), List.of()));
         player.openInventory(inventory);
     }
 
@@ -139,7 +289,8 @@ public final class MarketGui {
     private ItemStack instrumentIcon(Player player, MarketCatalog.Def def, long profitCapMinor) {
         MarketBook.Inst inst = broker.book().instrument(def.id());
         List<String> lore = new ArrayList<>();
-        long unit = inst == null ? 0L : MarketMath.unitMinor(broker.rules().baseUnitMinor(), inst.index);
+        long base = broker.rules().baseUnitMinor();
+        long unit = inst == null ? 0L : MarketMath.unitMinor(base, inst.index);
         lore.add(MarketTexts.playPrice(unit));
         if (def.kind() == MarketCatalog.Kind.FICTION) {
             lore.add(MarketTexts.fiction());
@@ -150,6 +301,10 @@ public final class MarketGui {
             lore.add(MarketTexts.official(inst == null ? "" : inst.officialText));
             lore.add(def.kind() == MarketCatalog.Kind.FX_BOJ ? MarketTexts.creditBoj() : MarketTexts.creditEcb());
             lore.add(MarketTexts.notRealFx());
+            if (inst != null && broker.book().usesFxCutoff(inst, broker.rules())) {
+                long cutoff = FxSchedule.nextCutoffMs(def.kind(), System.currentTimeMillis(), broker.rules());
+                lore.add(MarketTexts.fxCutoffNotice(cutoff));
+            }
         }
         if (inst != null) {
             lore.add(MarketTexts.change(broker.book().changeLabel(inst)));
@@ -166,7 +321,13 @@ public final class MarketGui {
             lore.add(MarketTexts.waiting());
         }
         lore.add(MarketTexts.profitCapStatus(profitCapMinor));
-        lore.add(MarketTexts.position(broker.book().positionCost(player.getUniqueId(), def.id())));
+        MarketBook.Pos pos = broker.book().positionOf(player.getUniqueId(), def.id());
+        long cost = pos == null ? 0L : pos.costMinor;
+        lore.add(MarketTexts.position(cost));
+        if (pos != null && pos.costMinor > 0 && pos.unitsScaled > 0 && inst != null && inst.index > 0) {
+            long val = MarketMath.positionValueMinor(pos.unitsScaled, base, inst.index);
+            lore.add(MarketTexts.positionValuation(val, val - pos.costMinor));
+        }
         lore.add(MarketTexts.listHint());
         return item(icon(def.id()), def.name(), lore);
     }
@@ -175,6 +336,7 @@ public final class MarketGui {
         return switch (id) {
             case "USDJPY" -> Material.GOLD_INGOT;
             case "EURJPY" -> Material.EMERALD;
+            case "EURUSD" -> Material.LAPIS_LAZULI;
             case "FUGU" -> Material.COD;
             case "SAKURA" -> Material.MINECART;
             case "NEON" -> Material.REDSTONE;
@@ -218,7 +380,10 @@ public final class MarketGui {
     enum View {
         LIST,
         DETAIL,
-        CONFIRM
+        CONFIRM,
+        PORTFOLIO,
+        PENDING,
+        HISTORY
     }
 
     static final class Holder implements InventoryHolder {
@@ -227,6 +392,8 @@ public final class MarketGui {
         MarketBook.Side side;
         long coins;
         long generation;
+        final Map<Integer, String> slotInstruments = new LinkedHashMap<>();
+        final Map<Integer, UUID> slotPendingIds = new LinkedHashMap<>();
         Inventory inventory;
 
         Holder(View view) {

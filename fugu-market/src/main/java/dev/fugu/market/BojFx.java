@@ -5,6 +5,8 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 
 /**
  * Bank of Japan time-series API, series FXERD04 (Tokyo USD/JPY spot at 17:00). No API key. The
@@ -16,37 +18,47 @@ public final class BojFx {
     private BojFx() {}
 
     public static FxPrint parse(String body) {
+        List<FxPrint> series = parseSeries(body);
+        return series.isEmpty() ? null : series.get(series.size() - 1);
+    }
+
+    /**
+     * Parses all non-null observations in chronological ascending order.
+     * Returns an empty list if the payload status/series is invalid or any non-null observation is malformed.
+     */
+    public static List<FxPrint> parseSeries(String body) {
         if (body == null || !body.contains("\"STATUS\":200") || !body.contains("\"SERIES_CODE\":\"FXERD04\"")) {
-            return null;
+            return List.of();
         }
         int series = body.indexOf("\"SERIES_CODE\":\"FXERD04\"");
         int datesAt = arrayAfter(body, "\"SURVEY_DATES\"", series);
         int valuesAt = arrayAfter(body, "\"VALUES\"", datesAt);
         if (datesAt < 0 || valuesAt < 0) {
-            return null;
+            return List.of();
         }
         List<String> dates = tokens(body, datesAt);
         List<String> values = tokens(body, valuesAt);
         int n = Math.min(dates.size(), values.size());
-        for (int i = n - 1; i >= 0; i--) {
+        Map<String, FxPrint> ordered = new TreeMap<>();
+        for (int i = 0; i < n; i++) {
             String token = values.get(i);
             if (token == null || "null".equals(token)) {
                 continue;
             }
-            int ymd;
             try {
                 String dateToken = dates.get(i);
                 if (!dateToken.matches("\\d{8}")) {
-                    return null;
+                    return List.of();
                 }
-                ymd = Integer.parseInt(dateToken);
+                int ymd = Integer.parseInt(dateToken);
                 long scaled = MarketMath.scaleFxRate(token);
-                return new FxPrint(token, scaled, tokyo1700(ymd), formatDate(ymd));
+                String isoDate = formatDate(ymd);
+                ordered.put(isoDate, new FxPrint(token, scaled, tokyo1700(ymd), isoDate));
             } catch (RuntimeException ex) {
-                return null;
+                return List.of();
             }
         }
-        return null;
+        return List.copyOf(ordered.values());
     }
 
     public static long tokyo1700(int yyyymmdd) {

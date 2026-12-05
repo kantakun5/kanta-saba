@@ -64,7 +64,7 @@ class MarketBookTest {
 
         MarketRules server = quiet(1_000_000L, 2_000_000L, 100_000L, 200_000L, 15_000L);
         assertEquals(MarketBook.Refuse.CAP_SERVER, acceptRefuse("SAKURA", MarketBook.Side.BUY, 100, server));
-        assertEquals(MarketBook.Refuse.CAP_ORDER, acceptRefuse("SAKURA", MarketBook.Side.BUY, 6_000, quiet()));
+        assertEquals(MarketBook.Refuse.CAP_ORDER, acceptRefuse("SAKURA", MarketBook.Side.BUY, 25_001, quiet()));
     }
 
     @Test
@@ -141,7 +141,7 @@ class MarketBookTest {
         MarketRules rules = quiet();
         book.noteOfficial("USDJPY", new FxPrint("100", MarketMath.scaleRate("100"), now, "2026-10-12"), rules, now);
         assertEquals(10_000L, book.instrument("USDJPY").index);
-        book.instrument("USDJPY").quotedAtMs = now - 5L * 86_400_000L - 1;
+        book.instrument("USDJPY").quotedAtMs = now - 10L * 86_400_000L - 1;
         book.instrument("USDJPY").updatedAtMs = 0;
         assertEquals(MarketBook.Refuse.STALE, book.tradable(book.instrument("USDJPY"), now, rules));
         book.instrument("USDJPY").admin = true;
@@ -285,7 +285,7 @@ class MarketBookTest {
     @Test
     void customAmountUsesTheSameOrderCap() {
         MarketRules rules = quiet();
-        assertEquals(MarketBook.Refuse.CAP_ORDER, acceptRefuse("FUGU", MarketBook.Side.BUY, 5_001, rules));
+        assertEquals(MarketBook.Refuse.CAP_ORDER, acceptRefuse("FUGU", MarketBook.Side.BUY, 25_001, rules));
         MarketBook.Order custom = accept(player, "FUGU", MarketBook.Side.BUY, 250, rules, null);
         assertEquals(25_000L, custom.amountMinor);
         assertEquals(MarketAmount.Kind.OK, MarketAmount.parse("250", 5_000).kind());

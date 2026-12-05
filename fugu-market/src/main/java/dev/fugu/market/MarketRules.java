@@ -31,7 +31,10 @@ public record MarketRules(
         int meanReversionDeadbandBps,
         int meanReversionStrengthBps,
         int meanReversionCapBps,
-        int fxHaltCooldownMinutes) {
+        int fxHaltCooldownMinutes,
+        FxSchedule.SettlementMode fxSettlementMode,
+        String fxBojCutoffJst,
+        String fxEcbCutoffJst) {
 
     public static final int DEFAULT_SIGNAL_CAP_BPS = 15;
     public static final long DEFAULT_MOB_BASELINE = 10L;
@@ -40,6 +43,16 @@ public record MarketRules(
     public static final int DEFAULT_MEAN_REVERSION_STRENGTH_BPS = 200;
     public static final int DEFAULT_MEAN_REVERSION_CAP_BPS = 25;
     public static final int DEFAULT_FX_HALT_COOLDOWN_MINUTES = 120;
+    public static final int DEFAULT_FX_MAX_AGE_DAYS = 10;
+    public static final FxSchedule.SettlementMode DEFAULT_FX_SETTLEMENT_MODE = FxSchedule.SettlementMode.CUTOFF;
+
+    public MarketRules {
+        if (fxSettlementMode == null) {
+            fxSettlementMode = DEFAULT_FX_SETTLEMENT_MODE;
+        }
+        fxBojCutoffJst = FxSchedule.normalizeCutoff(fxBojCutoffJst, FxSchedule.DEFAULT_BOJ_CUTOFF);
+        fxEcbCutoffJst = FxSchedule.normalizeCutoff(fxEcbCutoffJst, FxSchedule.DEFAULT_ECB_CUTOFF);
+    }
 
     public MarketRules(
             int feeBps,
@@ -96,7 +109,77 @@ public record MarketRules(
                 DEFAULT_MEAN_REVERSION_DEADBAND_BPS,
                 DEFAULT_MEAN_REVERSION_STRENGTH_BPS,
                 DEFAULT_MEAN_REVERSION_CAP_BPS,
-                DEFAULT_FX_HALT_COOLDOWN_MINUTES);
+                DEFAULT_FX_HALT_COOLDOWN_MINUTES,
+                DEFAULT_FX_SETTLEMENT_MODE,
+                FxSchedule.DEFAULT_BOJ_CUTOFF,
+                FxSchedule.DEFAULT_ECB_CUTOFF);
+    }
+
+    public MarketRules(
+            int feeBps,
+            int treasurySharePercent,
+            long baseUnitMinor,
+            long capInstrumentMinor,
+            long capPlayerMinor,
+            long capOrderMinor,
+            long capServerMinor,
+            long capProfitMinor,
+            long capIssueMinor,
+            long surplusCeilingMinor,
+            int noiseBps,
+            int dailyMoveBps,
+            long floorIndex,
+            int signalCapBps,
+            int mobBpsPerKill,
+            int jobsBpsPer100,
+            int blackoutSeconds,
+            int cooldownSeconds,
+            int fxMaxAgeDays,
+            int fxMaxJumpBps,
+            int historyLimit,
+            int capProfitJobsRatioScaled,
+            boolean salesSignalEnabled,
+            long salesCoinsPerBp,
+            long mobBaselinePerPeriod,
+            long jobsBaselineCoinsPerPeriod,
+            int meanReversionDeadbandBps,
+            int meanReversionStrengthBps,
+            int meanReversionCapBps,
+            int fxHaltCooldownMinutes) {
+        this(
+                feeBps,
+                treasurySharePercent,
+                baseUnitMinor,
+                capInstrumentMinor,
+                capPlayerMinor,
+                capOrderMinor,
+                capServerMinor,
+                capProfitMinor,
+                capIssueMinor,
+                surplusCeilingMinor,
+                noiseBps,
+                dailyMoveBps,
+                floorIndex,
+                signalCapBps,
+                mobBpsPerKill,
+                jobsBpsPer100,
+                blackoutSeconds,
+                cooldownSeconds,
+                fxMaxAgeDays,
+                fxMaxJumpBps,
+                historyLimit,
+                capProfitJobsRatioScaled,
+                salesSignalEnabled,
+                salesCoinsPerBp,
+                mobBaselinePerPeriod,
+                jobsBaselineCoinsPerPeriod,
+                meanReversionDeadbandBps,
+                meanReversionStrengthBps,
+                meanReversionCapBps,
+                fxHaltCooldownMinutes,
+                DEFAULT_FX_SETTLEMENT_MODE,
+                FxSchedule.DEFAULT_BOJ_CUTOFF,
+                FxSchedule.DEFAULT_ECB_CUTOFF);
     }
 
     public static MarketRules defaults() {
@@ -104,13 +187,13 @@ public record MarketRules(
                 50,
                 50,
                 10_000L,
-                1_000_000L,
-                2_000_000L,
+                5_000_000L,
+                15_000_000L,
+                2_500_000L,
+                50_000_000L,
                 500_000L,
-                4_000_000L,
-                100_000L,
-                200_000L,
-                2_000_000L,
+                1_000_000L,
+                10_000_000L,
                 40,
                 800,
                 2_000L,
@@ -119,7 +202,7 @@ public record MarketRules(
                 1,
                 60,
                 15,
-                5,
+                DEFAULT_FX_MAX_AGE_DAYS,
                 800,
                 24,
                 5_000,
@@ -130,6 +213,9 @@ public record MarketRules(
                 DEFAULT_MEAN_REVERSION_DEADBAND_BPS,
                 DEFAULT_MEAN_REVERSION_STRENGTH_BPS,
                 DEFAULT_MEAN_REVERSION_CAP_BPS,
-                DEFAULT_FX_HALT_COOLDOWN_MINUTES);
+                DEFAULT_FX_HALT_COOLDOWN_MINUTES,
+                DEFAULT_FX_SETTLEMENT_MODE,
+                FxSchedule.DEFAULT_BOJ_CUTOFF,
+                FxSchedule.DEFAULT_ECB_CUTOFF);
     }
 }

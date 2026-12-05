@@ -3,7 +3,7 @@ package dev.fugu.market;
 import java.util.List;
 import java.util.Locale;
 
-/** Locked instrument list. Real FX is two names. The rest are fictional companies. */
+/** Locked instrument list. Real FX is three names (BOJ USDJPY, ECB EURJPY/EURUSD). The rest are fictional companies. */
 public final class MarketCatalog {
     public enum Kind {
         FX_BOJ,
@@ -23,6 +23,7 @@ public final class MarketCatalog {
         }
     }
 
+    // Keep indices 0..9 fixed so existing GUI slot indices (notably FUGU at index 2 / slot 12) remain compatible.
     public static final List<Def> ALL =
             List.of(
                     new Def("USDJPY", "ドル円", Kind.FX_BOJ, Signal.NONE, 0),
@@ -34,7 +35,24 @@ public final class MarketCatalog {
                     new Def("YAMA", "やま鉱山", Kind.FICTION, Signal.MOB, 1),
                     new Def("TSUKI", "つき醸造", Kind.FICTION, Signal.JOBS, 1),
                     new Def("KAZE", "かぜ運輸", Kind.FICTION, Signal.NONE, 0),
-                    new Def("HOSHI", "ほし観測", Kind.FICTION, Signal.NONE, 0));
+                    new Def("HOSHI", "ほし観測", Kind.FICTION, Signal.NONE, 0),
+                    new Def("EURUSD", "ユーロドル", Kind.FX_ECB, Signal.NONE, 0));
+
+    public static boolean isFx(Def def) {
+        return def != null && def.kind() != Kind.FICTION;
+    }
+
+    public static List<Def> fxDefs() {
+        return ALL.stream().filter(MarketCatalog::isFx).toList();
+    }
+
+    public static long fxMinScaled(String id) {
+        return "EURUSD".equalsIgnoreCase(id) ? MarketMath.EURUSD_MIN_FX_SCALED : MarketMath.MIN_FX_SCALED;
+    }
+
+    public static long fxMaxScaled(String id) {
+        return "EURUSD".equalsIgnoreCase(id) ? MarketMath.EURUSD_MAX_FX_SCALED : MarketMath.MAX_FX_SCALED;
+    }
 
     private MarketCatalog() {}
 

@@ -17,6 +17,7 @@ import java.util.Queue;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.logging.Logger;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -40,8 +41,15 @@ class MarketBrokerTest {
         rules = quietRules(2_000_000L);
         book.adminFx("USDJPY", "150", now, rules);
         dir = Files.createTempDirectory("fugu-market-broker");
-        storeFile = dir.resolve("market.book");
-        store = new MarketStore(storeFile);
+        storeFile = dir.resolve("market.db");
+        store = new MarketStore(storeFile, null);
+    }
+
+    @AfterEach
+    void tearDown() throws Exception {
+        if (store != null) {
+            store.close();
+        }
     }
 
     @Test
@@ -181,6 +189,7 @@ class MarketBrokerTest {
         ledger.beforeHoldReturn =
                 () -> {
                     try {
+                        store.close();
                         Files.deleteIfExists(storeFile);
                         Files.createDirectories(storeFile);
                         Files.writeString(storeFile.resolve("blocker"), "lock");

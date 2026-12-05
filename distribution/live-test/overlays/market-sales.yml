@@ -10,4 +10,5 @@ fx-check-minutes: 0
 noise-bps: 0
 mob-bps-per-kill: 0
 jobs-bps-per-100-coins: 0
+mean-reversion-strength-bps: 0
 signal-cap-bps: 40
