@@ -32,6 +32,7 @@ class CombatClientSettingsTest {
         assertEquals("", settings.motionDir());
         assertEquals(CombatClientSettings.HintMode.FULL, settings.hintMode());
         assertTrue(settings.autoSwitchPerspective());
+        assertTrue(settings.showInventoryStatsOverlay());
 
         settings.setLifeFov(30); // clamped to 50
         assertEquals(50, settings.lifeFov());
@@ -57,6 +58,7 @@ class CombatClientSettingsTest {
         settings.cycleHintMode();
         settings.toggleRememberCombatPerspective();
         settings.setAutoSwitchPerspective(false);
+        assertFalse(settings.toggleInventoryStatsOverlay());
 
         CombatClientSettings reloaded = new CombatClientSettings();
         reloaded.ensureLoaded(tempDir);
@@ -71,6 +73,13 @@ class CombatClientSettingsTest {
         assertEquals("C:\\テスト\\motions", reloaded.motionDir());
         assertEquals(CombatClientSettings.HintMode.COMPACT, reloaded.hintMode());
         assertFalse(reloaded.autoSwitchPerspective());
+        assertFalse(reloaded.showInventoryStatsOverlay());
+        assertTrue(reloaded.toggleInventoryStatsOverlay());
+        assertTrue(reloaded.showInventoryStatsOverlay());
+
+        CombatClientSettings reloadedOn = new CombatClientSettings();
+        reloadedOn.ensureLoaded(tempDir);
+        assertTrue(reloadedOn.showInventoryStatsOverlay());
     }
 
     @Test
@@ -78,7 +87,7 @@ class CombatClientSettingsTest {
         Path cfg = tempDir.resolve("combat.properties");
         Files.writeString(
                 cfg,
-                "lifeFov=abc\ncombatFov=10\nlastCombatPerspective=NOPE\nhintMode=BAD\nshoulderDistance=NaN\nshoulderOffset=bad\nshoulderHeight=Infinity\n",
+                "lifeFov=abc\ncombatFov=10\nlastCombatPerspective=NOPE\nhintMode=BAD\nshoulderDistance=NaN\nshoulderOffset=bad\nshoulderHeight=Infinity\nshowInventoryStatsOverlay=not_bool\n",
                 StandardCharsets.UTF_8);
         CombatClientSettings settings = new CombatClientSettings();
         settings.loadFromFile(cfg);
@@ -90,5 +99,6 @@ class CombatClientSettingsTest {
         assertEquals(0.68, settings.shoulderOffset(), 1e-6);
         assertEquals(0.22, settings.shoulderHeight(), 1e-6);
         assertEquals("", settings.motionDir());
+        assertTrue(settings.showInventoryStatsOverlay());
     }
 }

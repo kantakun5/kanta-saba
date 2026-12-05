@@ -56,6 +56,7 @@ public final class CombatClientSettings {
     private String motionDir = "";
     private HintMode hintMode = HintMode.FULL;
     private boolean autoSwitchPerspective = true;
+    private boolean showInventoryStatsOverlay = true;
     private final EnumMap<HudPart, HudPartConfig> hudLayouts = createDefaultHudLayouts();
     private Path file;
     private boolean loaded;
@@ -126,6 +127,8 @@ public final class CombatClientSettings {
             hintMode = parseEnum(p.getProperty("hintMode"), HintMode.class, HintMode.FULL);
             autoSwitchPerspective =
                     parseBoolean(p.getProperty("autoSwitchPerspective"), true);
+            showInventoryStatsOverlay =
+                    parseBoolean(p.getProperty("showInventoryStatsOverlay"), true);
             for (HudPart part : HudPart.values()) {
                 hudLayouts.put(part, parseHudPart(p, part));
             }
@@ -176,6 +179,10 @@ public final class CombatClientSettings {
 
     public synchronized boolean autoSwitchPerspective() {
         return autoSwitchPerspective;
+    }
+
+    public synchronized boolean showInventoryStatsOverlay() {
+        return showInventoryStatsOverlay;
     }
 
     public synchronized void setLifeFov(int value) {
@@ -298,6 +305,19 @@ public final class CombatClientSettings {
             this.autoSwitchPerspective = value;
             save();
         }
+    }
+
+    public synchronized void setShowInventoryStatsOverlay(boolean value) {
+        if (this.showInventoryStatsOverlay != value) {
+            this.showInventoryStatsOverlay = value;
+            save();
+        }
+    }
+
+    public synchronized boolean toggleInventoryStatsOverlay() {
+        this.showInventoryStatsOverlay = !this.showInventoryStatsOverlay;
+        save();
+        return this.showInventoryStatsOverlay;
     }
 
     public synchronized HudPartConfig hudLayout(HudPart part) {
@@ -447,7 +467,8 @@ public final class CombatClientSettings {
                 .append("shoulderHeight=").append(shoulderHeight).append('\n')
                 .append("motionDir=").append(escapePropertyValue(motionDir)).append('\n')
                 .append("hintMode=").append(hintMode.name()).append('\n')
-                .append("autoSwitchPerspective=").append(autoSwitchPerspective).append('\n');
+                .append("autoSwitchPerspective=").append(autoSwitchPerspective).append('\n')
+                .append("showInventoryStatsOverlay=").append(showInventoryStatsOverlay).append('\n');
         for (HudPart part : HudPart.values()) {
             HudPartConfig cfg = hudLayout(part);
             String prefix = propertyPrefix(part);

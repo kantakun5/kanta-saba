@@ -2,6 +2,8 @@ package dev.fugu.companion.fabric.client;
 
 import dev.fugu.companion.client.CompanionHudState;
 import dev.fugu.companion.client.InventoryOverlayLayout;
+import dev.fugu.companion.client.combat.CombatClientSettings;
+import dev.fugu.companion.client.ui.McUiPalette;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -17,13 +19,8 @@ import java.util.List;
  * Content is pushed by Paper ({@code equip_enchants}) so true PDC levels show, not the 255 cap.
  */
 public final class InventoryEnchantOverlay {
-    private static final int GOLD = 0xFFE8A838;
-    private static final int BODY = 0xFFB8E0FF;
-    private static final int MUTED = 0xFF94A3B8;
-    private static final int PANEL_BG = 0xCC111827;
-    private static final int PANEL_BORDER = 0xFF334155;
-    private static final float TEXT_SCALE = 0.7f;
-    private static final int LINE_ADVANCE = 10;
+    private static final float TEXT_SCALE = 1.0f;
+    private static final int LINE_ADVANCE = 9;
     private static final int PAD_X = InventoryOverlayLayout.ENCHANT_PAD_X;
     private static final int PAD_Y = InventoryOverlayLayout.ENCHANT_PAD_Y;
     private static final int INV_WIDTH = 176;
@@ -47,6 +44,9 @@ public final class InventoryEnchantOverlay {
             int mouseX,
             int mouseY,
             float tickProgress) {
+        if (!CombatClientSettings.get().showInventoryStatsOverlay()) {
+            return;
+        }
         List<String> lines = CompanionHudState.get().equipPanelLines();
         if (lines.isEmpty()) {
             return;
@@ -70,10 +70,9 @@ public final class InventoryEnchantOverlay {
             return;
         }
 
-        int x = 6;
+        int x = InventoryOverlayLayout.LEFT_PANEL_X;
         int y = plan.enchantY();
-        int maxCharsPx = (int) (innerMaxW / TEXT_SCALE);
-        List<String> wrapped = wrap(font, lines, maxCharsPx);
+        List<String> wrapped = wrap(font, lines, innerMaxW);
         if (wrapped.isEmpty()) {
             return;
         }
@@ -89,26 +88,14 @@ public final class InventoryEnchantOverlay {
         int panelW =
                 Math.min(
                         panelMaxW,
-                        Math.max(
-                                InventoryOverlayLayout.MIN_PANEL_WIDTH,
-                                (int) Math.ceil(maxTextPx * TEXT_SCALE) + PAD_X * 2));
+                        Math.max(InventoryOverlayLayout.MIN_PANEL_WIDTH, maxTextPx + PAD_X * 2));
         int panelH = panelHeightPx(rendered.size());
 
-        context.fill(x, y, x + panelW, y + panelH, PANEL_BG);
-        context.outline(x, y, panelW, panelH, PANEL_BORDER);
-
-        var pose = context.pose();
-        pose.pushMatrix();
-        try {
-            pose.translate(x + PAD_X, y + PAD_Y);
-            pose.scale(TEXT_SCALE, TEXT_SCALE);
-            int row = 0;
-            for (String line : rendered) {
-                context.text(font, line, 0, row, colorFor(line), true);
-                row += LINE_ADVANCE;
-            }
-        } finally {
-            pose.popMatrix();
+        McGuiChrome.drawContainerPanel(context, x, y, panelW, panelH);
+        int row = 0;
+        for (String line : rendered) {
+            context.text(font, line, x + PAD_X, y + PAD_Y + row, colorFor(line), false);
+            row += LINE_ADVANCE;
         }
     }
 
@@ -117,7 +104,7 @@ public final class InventoryEnchantOverlay {
     }
 
     static int renderedHeightPx(Font font, int sw, int invLeft) {
-        if (font == null) {
+        if (!CombatClientSettings.get().showInventoryStatsOverlay() || font == null) {
             return 0;
         }
         List<String> lines = CompanionHudState.get().equipPanelLines();
@@ -129,7 +116,7 @@ public final class InventoryEnchantOverlay {
         if (innerMaxW < InventoryOverlayLayout.ENCHANT_MIN_WIDTH) {
             return 0;
         }
-        int maxCharsPx = (int) (innerMaxW / TEXT_SCALE);
+        int maxCharsPx = innerMaxW;
         List<String> wrapped = wrap(font, lines, maxCharsPx);
         if (wrapped.isEmpty()) {
             return 0;
@@ -178,21 +165,18 @@ public final class InventoryEnchantOverlay {
 
     private static int colorFor(String line) {
         if (line.startsWith("直前") || line.startsWith("実効")) {
-            return GOLD;
+            return McUiPalette.TEXT_PRICE_GOLD;
         }
-        if (line.startsWith("—")) {
-            return MUTED;
-        }
-        if (line.startsWith("※") || line.startsWith("（") || line.startsWith("...")) {
-            return MUTED;
+        if (line.startsWith("—") || line.startsWith("※") || line.startsWith("（") || line.startsWith("...")) {
+            return McUiPalette.TEXT_TITLE;
         }
         if (line.startsWith("防護") || line.contains("耐性") || line.startsWith("棘")) {
-            return 0xFF88FF88;
+            return McUiPalette.TEXT_SELL_GREEN;
         }
         if (line.startsWith("宝釣り") || line.startsWith("入れ食い")) {
-            return 0xFF7EC8E3;
+            return McUiPalette.TEXT_ACCENT_BLUE;
         }
-        return BODY;
+        return McUiPalette.TEXT_PRIMARY;
     }
 
     static boolean isPlayerInventory(Screen screen) {

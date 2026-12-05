@@ -4,7 +4,9 @@ import dev.fugu.companion.client.InventoryOverlayLayout;
 import dev.fugu.companion.client.InventoryOverlayLayout.Input;
 import dev.fugu.companion.client.InventoryOverlayLayout.Plan;
 import dev.fugu.companion.client.InventoryOverlayLayout.RunePlacement;
+import dev.fugu.companion.client.combat.CombatClientSettings;
 import dev.fugu.companion.client.combat.CombatRuneTreeState;
+import dev.fugu.companion.client.ui.McUiPalette;
 import dev.fugu.companion.fabric.client.mixin.AbstractContainerScreenAccessor;
 import java.util.ArrayList;
 import java.util.List;
@@ -19,21 +21,12 @@ import net.minecraft.client.gui.screens.Screen;
  * pairing cleanly with {@link InventoryEnchantOverlay} on the left.
  */
 public final class InventoryRuneBuffOverlay {
-    private static final int HEADER_GOLD = 0xFFE8A838;
-    private static final int KEYSTONE_GOLD = 0xFFFDE047;
-    private static final int BUFF_MINT = 0xFF6EE7B7;
-    private static final int DRAWBACK_CORAL = 0xFFFCA5A5;
-    private static final int MUTED_SLATE = 0xFF94A3B8;
-    private static final int BODY_ICE = 0xFFB8E0FF;
-    private static final int PANEL_BG = 0xDC111827;
-    private static final int PANEL_BORDER = 0xFF334155;
-
     private static final float TEXT_SCALE = 1.0f;
-    private static final int LINE_ADVANCE = 10;
+    private static final int LINE_ADVANCE = 9;
     private static final int INV_WIDTH = 176;
     private static final int INV_HEIGHT = 166;
-    private static final int PAD_X = 5;
-    private static final int PAD_Y = 4;
+    private static final int PAD_X = InventoryOverlayLayout.RUNE_PAD_X;
+    private static final int PAD_Y = InventoryOverlayLayout.RUNE_PAD_Y;
 
     private record StyledLine(String text, int color) {}
 
@@ -74,6 +67,9 @@ public final class InventoryRuneBuffOverlay {
             int mouseX,
             int mouseY,
             float tickProgress) {
+        if (!CombatClientSettings.get().showInventoryStatsOverlay()) {
+            return;
+        }
         List<String> lines = CombatRuneTreeState.get().summaryLines();
         if (!hasNonBlankLines(lines)) {
             return;
@@ -133,10 +129,11 @@ public final class InventoryRuneBuffOverlay {
         int activeEffects = client.player == null ? 0 : client.player.getActiveEffects().size();
         int scaledStep = Math.max(1, Math.round(LINE_ADVANCE * TEXT_SCALE));
 
-        int enchantHeightPx = InventoryEnchantOverlay.renderedHeightPx(font, sw, invLeft);
-        boolean hasEnchant = enchantHeightPx > 0;
+        boolean showStats = CombatClientSettings.get().showInventoryStatsOverlay();
+        int enchantHeightPx = showStats ? InventoryEnchantOverlay.renderedHeightPx(font, sw, invLeft) : 0;
+        boolean hasEnchant = showStats && enchantHeightPx > 0;
 
-        boolean hasRune = hasNonBlankLines(lines);
+        boolean hasRune = showStats && hasNonBlankLines(lines);
         int runeRightHeightPx = 0;
         int runeLeftHeightPx = 0;
         if (hasRune) {
@@ -145,7 +142,7 @@ public final class InventoryRuneBuffOverlay {
                 int innerMaxPx = Math.max(24, (int) ((rightMaxW - PAD_X * 2) / TEXT_SCALE));
                 runeRightHeightPx = wrap(font, lines, innerMaxPx).size() * scaledStep + PAD_Y * 2;
             }
-            int leftMaxW = invLeft - 12;
+            int leftMaxW = invLeft - InventoryOverlayLayout.LEFT_PANEL_MARGIN_TOTAL;
             if (!recipeBookOpen && leftMaxW >= InventoryOverlayLayout.LEFT_MIN_WIDTH) {
                 int innerMaxPx = Math.max(24, (int) ((leftMaxW - PAD_X * 2) / TEXT_SCALE));
                 runeLeftHeightPx = wrap(font, lines, innerMaxPx).size() * scaledStep + PAD_Y * 2;
@@ -190,10 +187,10 @@ public final class InventoryRuneBuffOverlay {
             int keep = maxLines - 1;
             List<StyledLine> rendered = new ArrayList<>(maxLines);
             rendered.addAll(wrapped.subList(0, keep));
-            rendered.add(new StyledLine("...他 " + (wrapped.size() - keep) + " 件", MUTED_SLATE));
+            rendered.add(new StyledLine("...他 " + (wrapped.size() - keep) + " 件", McUiPalette.TEXT_TITLE));
             return rendered;
         }
-        return List.of(new StyledLine("...他 " + wrapped.size() + " 件", MUTED_SLATE));
+        return List.of(new StyledLine("...他 " + wrapped.size() + " 件", McUiPalette.TEXT_TITLE));
     }
 
     private static int computePanelWidth(Font font, List<StyledLine> rendered, int panelMaxWidth, int padX) {
@@ -216,11 +213,10 @@ public final class InventoryRuneBuffOverlay {
             int panelH,
             int padX,
             int padY) {
-        context.fill(x, y, x + panelW, y + panelH, PANEL_BG);
-        context.outline(x, y, panelW, panelH, PANEL_BORDER);
+        McGuiChrome.drawContainerPanel(context, x, y, panelW, panelH);
         int row = 0;
         for (StyledLine line : rendered) {
-            context.text(font, line.text(), x + padX, y + padY + row, line.color(), true);
+            context.text(font, line.text(), x + padX, y + padY + row, line.color(), false);
             row += LINE_ADVANCE;
         }
     }
@@ -303,20 +299,23 @@ public final class InventoryRuneBuffOverlay {
 
     private static int colorFor(String line) {
         if (line.startsWith("ルーン効果")) {
-            return HEADER_GOLD;
+            return McUiPalette.TEXT_TITLE;
         }
-        if (line.startsWith("★ ") || line.startsWith("★")) {
-            return KEYSTONE_GOLD;
+        if (line.startsWith("★")) {
+            return McUiPalette.TEXT_PRICE_GOLD;
         }
-        if (line.startsWith("+ ") || line.startsWith("+")) {
-            return BUFF_MINT;
+        if (line.startsWith("+")) {
+            return McUiPalette.TEXT_SELL_GREEN;
         }
-        if (line.startsWith("- ") || line.startsWith("-")) {
-            return DRAWBACK_CORAL;
+        if (line.startsWith("-")) {
+            return McUiPalette.TEXT_DANGER;
         }
-        if (line.startsWith("※") || line.startsWith("—") || line.startsWith("（")) {
-            return MUTED_SLATE;
+        if (line.startsWith("※")
+                || line.startsWith("—")
+                || line.startsWith("（")
+                || line.startsWith("...")) {
+            return McUiPalette.TEXT_TITLE;
         }
-        return BODY_ICE;
+        return McUiPalette.TEXT_PRIMARY;
     }
 }
