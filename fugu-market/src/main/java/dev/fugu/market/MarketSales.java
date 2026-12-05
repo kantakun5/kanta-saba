@@ -8,11 +8,13 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Maps logged item ids onto fictional names. Fish, then brewing, then copper and redstone, then
- * ores, then crops, then other food. SAKURA, KAZE, and HOSHI are never returned.
+ * Maps logged item ids onto all 8 fictional company themes.
+ * Priority keeps B-083's original 5 themes intact (Fish -> Brewing -> Copper/Redstone -> Ores/Minerals -> Crops -> Food)
+ * and maps the remaining 3 themes (SAKURA rail/wood/building, KAZE logistics/air/storage, HOSHI astronomy/enchant/end).
  */
 public final class MarketSales {
-    private static final Set<String> THEMED = Set.of("FUGU", "YAMA", "MOCHI", "NEON", "TSUKI");
+    private static final Set<String> THEMED =
+            Set.of("FUGU", "YAMA", "MOCHI", "NEON", "TSUKI", "SAKURA", "KAZE", "HOSHI");
 
     private static final Set<String> FISH =
             Set.of(
@@ -163,6 +165,75 @@ public final class MarketSales {
                     "baked_potato",
                     "chorus_fruit");
 
+    private static final Set<String> TRANSIT_SAKURA =
+            Set.of(
+                    "rail",
+                    "minecart",
+                    "chest_minecart",
+                    "hopper_minecart",
+                    "furnace_minecart",
+                    "tnt_minecart",
+                    "saddle",
+                    "lead",
+                    "name_tag",
+                    "bricks",
+                    "stone_bricks",
+                    "lantern",
+                    "soul_lantern",
+                    "bell");
+
+    private static final Set<String> LOGISTICS_KAZE =
+            Set.of(
+                    "elytra",
+                    "firework_rocket",
+                    "wind_charge",
+                    "breeze_rod",
+                    "shulker_shell",
+                    "shulker_box",
+                    "bundle",
+                    "ender_chest",
+                    "chest",
+                    "trapped_chest",
+                    "barrel",
+                    "ice",
+                    "packed_ice",
+                    "blue_ice",
+                    "compass",
+                    "recovery_compass",
+                    "map",
+                    "filled_map",
+                    "trident");
+
+    private static final Set<String> COSMOS_HOSHI =
+            Set.of(
+                    "spyglass",
+                    "ender_pearl",
+                    "ender_eye",
+                    "end_crystal",
+                    "end_rod",
+                    "purpur_block",
+                    "nether_star",
+                    "beacon",
+                    "conduit",
+                    "heart_of_the_sea",
+                    "enchanted_book",
+                    "experience_bottle",
+                    "bookshelf",
+                    "chiseled_bookshelf",
+                    "enchanting_table",
+                    "echo_shard",
+                    "clock",
+                    "glowstone",
+                    "sea_lantern",
+                    "prismarine",
+                    "prismarine_shard",
+                    "prismarine_crystals",
+                    "blaze_rod",
+                    "obsidian",
+                    "crying_obsidian",
+                    "respawn_anchor",
+                    "totem_of_undying");
+
     private MarketSales() {}
 
     public static boolean themed(String instrumentId) {
@@ -197,6 +268,23 @@ public final class MarketSales {
         if (FOOD.contains(path)) {
             return "FUGU";
         }
+        if (TRANSIT_SAKURA.contains(path)
+                || path.endsWith("_boat")
+                || path.endsWith("_chest_boat")
+                || path.endsWith("_raft")
+                || path.endsWith("_log")
+                || path.endsWith("_planks")
+                || path.startsWith("cherry_")) {
+            return "SAKURA";
+        }
+        if (LOGISTICS_KAZE.contains(path)
+                || path.endsWith("_shulker_box")
+                || path.endsWith("_bundle")) {
+            return "KAZE";
+        }
+        if (COSMOS_HOSHI.contains(path)) {
+            return "HOSHI";
+        }
         return null;
     }
 
@@ -224,6 +312,21 @@ public final class MarketSales {
             }
         }
         return Map.copyOf(coins);
+    }
+
+    /** Total whole coins traded across all logged items in this window (for KAZE commerce signal). */
+    public static long totalCoins(List<ItemTradeVolume> rows) {
+        if (rows == null || rows.isEmpty()) {
+            return 0L;
+        }
+        long totalMinor = 0L;
+        for (ItemTradeVolume row : rows) {
+            if (row == null || row.amountMinor() <= 0L) {
+                continue;
+            }
+            totalMinor = add(totalMinor, row.amountMinor());
+        }
+        return totalMinor / MarketMath.MINOR_PER_COIN;
     }
 
     /** {@code coins / coinsPerBp}, never negative. A non-positive divisor is zero. */

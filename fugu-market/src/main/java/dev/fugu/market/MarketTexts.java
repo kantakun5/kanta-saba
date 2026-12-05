@@ -146,6 +146,11 @@ public final class MarketTexts {
             case NO_UNITS -> "数量が小さすぎます";
             case UNKNOWN -> "その銘柄はありません";
             case BAND -> "取引停止中";
+            case FICTION_ONLY -> "指値・逆指値は架空の会社だけです（為替は締切予約になります）";
+            case LIMIT_DISABLED -> "いまは指値・逆指値を使えません";
+            case LIMIT_COUNT_CAP -> "指値・逆指値の上限件数に達しています";
+            case LIMIT_ALREADY_MET -> "いまの値段ですでに条件を満たしています。通常の売買を使ってください";
+            case LIMIT_BAD_TARGET -> "目標株価が使えません";
             case OK -> "";
         };
     }
@@ -406,5 +411,131 @@ public final class MarketTexts {
 
     public static String listHint() {
         return "クリックで売買";
+    }
+
+    public static String newsTitle() {
+        return "市場NEWS板";
+    }
+
+    public static String newsEmpty() {
+        return "まだ市場NEWSはありません";
+    }
+
+    public static String newsNotifyLabel(boolean enabled) {
+        return enabled ? "NEWS通知: ON" : "NEWS通知: OFF";
+    }
+
+    public static String newsNotifyToggled(boolean enabled) {
+        return enabled ? "市場NEWS通知を ON にしました" : "市場NEWS通知を OFF にしました";
+    }
+
+    public static String newsChatLine(String headline) {
+        return "[市場NEWS] " + headline + "（/kabu news で一覧）";
+    }
+
+    public static String newsActionBar(String headline) {
+        return "[市場速報] " + headline;
+    }
+
+    public static String sectorAndRegime(MarketCatalog.Sector sector, MarketRegime regime) {
+        if (sector == null || sector == MarketCatalog.Sector.FX) {
+            return "";
+        }
+        return "業種: " + sector.label() + " / 相場: " + (regime == null ? MarketRegime.NORMAL.label() : regime.label());
+    }
+
+    public static String limitBuyReserved(String name, long amountMinor, long targetUnitMinor, long feeMinor) {
+        return "指値買いを予約した "
+                + name
+                + " "
+                + MarketMath.formatMinor(amountMinor)
+                + "（目標 "
+                + MarketMath.formatMinor(targetUnitMinor)
+                + " 以下・手数料 "
+                + MarketMath.formatMinor(feeMinor)
+                + "）";
+    }
+
+    public static String limitSellReserved(String name, long amountMinor, long targetUnitMinor) {
+        return "指値売りを予約した "
+                + name
+                + " "
+                + MarketMath.formatMinor(amountMinor)
+                + "（目標 "
+                + MarketMath.formatMinor(targetUnitMinor)
+                + " 以上）";
+    }
+
+    public static String stopSellReserved(String name, long amountMinor, long targetUnitMinor) {
+        return "逆指値売りを予約した "
+                + name
+                + " "
+                + MarketMath.formatMinor(amountMinor)
+                + "（目標 "
+                + MarketMath.formatMinor(targetUnitMinor)
+                + " 以下）";
+    }
+
+    public static String limitCancelled(String name, long amountMinor) {
+        return "指値を取り消した " + name + " " + MarketMath.formatMinor(amountMinor);
+    }
+
+    public static String limitExpired(String name, long amountMinor) {
+        return "指値が期限切れになりました " + name + " " + MarketMath.formatMinor(amountMinor);
+    }
+
+    public static String limitCountCap(int max) {
+        return "指値・逆指値の上限件数（" + max + "件）に達しています";
+    }
+
+    public static String limitTypeLabel(MarketBook.LimitType type) {
+        if (type == null) {
+            return "指値";
+        }
+        return switch (type) {
+            case LIMIT_BUY -> "指値買い";
+            case LIMIT_SELL -> "指値売り";
+            case STOP_SELL -> "逆指値売り";
+        };
+    }
+
+    public static String limitUsage() {
+        return "使い方: /kabu limit <buy|sell> <銘柄> <コイン> <目標株価>  /  /kabu limit list  /  /kabu limit cancel <ID|銘柄>";
+    }
+
+    public static String stopUsage() {
+        return "使い方: /kabu stop sell <銘柄> <コイン> <目標株価>";
+    }
+
+    public static String dividendReceived(long amountMinor, int instrumentCount) {
+        return "日次配当を受け取りました +" + MarketMath.formatMinor(amountMinor) + "（対象 " + instrumentCount + "銘柄）";
+    }
+
+    public static String dividendTitle() {
+        return "日次配当（毎日 02:00 JST）";
+    }
+
+    public static String adminDividendDone(String dayKey, int players, long totalMinor) {
+        return "日次配当を処理した（" + dayKey + " / 対象 " + players + "名 / 合計 " + MarketMath.formatMinor(totalMinor) + "）";
+    }
+
+    public static String adminPriceUsage() {
+        return "使い方: /kabu admin price <架空銘柄> <株価>";
+    }
+
+    public static String adminPriceSet(String name, long unitMinor) {
+        return "検証用の株価を入れた " + name + " " + MarketMath.formatMinor(unitMinor);
+    }
+
+    public static String adminNewsUsage() {
+        return "使い方: /kabu admin news <見出し> | <本文>";
+    }
+
+    public static String adminNewsPublished(String headline) {
+        return "市場NEWSを投稿した: " + headline;
+    }
+
+    public static String help7() {
+        return "/kabu limit <buy|sell> <銘柄> <額> <目標>  /  /kabu stop sell <銘柄> <額> <目標>  /  /kabu news [notify on|off]  /  /kabu dividend";
     }
 }

@@ -31,6 +31,26 @@ public final class FuguMarketPlugin extends JavaPlugin {
     private volatile long salesWindowEndMs;
     private volatile String lastCandlePruneDay = "";
 
+    private record SalesSample(Map<String, Long> byInstrument, long totalCoins) {
+        static final SalesSample EMPTY = new SalesSample(Map.of(), 0L);
+    }
+
+    public MarketBroker broker() {
+        return broker;
+    }
+
+    public void addNewsListener(MarketNews.Listener listener) {
+        if (broker != null) {
+            broker.addNewsListener(listener);
+        }
+    }
+
+    public void removeNewsListener(MarketNews.Listener listener) {
+        if (broker != null) {
+            broker.removeNewsListener(listener);
+        }
+    }
+
     @Override
     public void onEnable() {
         saveDefaultConfig();
@@ -56,7 +76,13 @@ public final class FuguMarketPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new MarketListener(gui, broker, prompts), this);
         MarketCommand command =
                 new MarketCommand(
-                        broker, gui, settings, this::requestTick, this::requestFetch, this::publishAdminFx);
+                        broker,
+                        gui,
+                        settings,
+                        this::requestTick,
+                        this::requestFetch,
+                        this::publishAdminFx,
+                        this::adminSetFictionPrice);
         if (getCommand("kabu") != null) {
             getCommand("kabu").setExecutor(command);
             getCommand("kabu").setTabCompleter(command);
@@ -109,9 +135,59 @@ public final class FuguMarketPlugin extends JavaPlugin {
         }
         broker.save();
         if (res.latest() != null) {
+            publishFxNews(instrumentId, res.latest(), broker.book().instrument(instrumentId));
             broker.settleEligibleFxPending(instrumentId, res.latest().observationDate(), res.latest().quotedAtMs(), true);
         }
         return true;
+    }
+
+    private MarketBook.MoveAlert adminSetFictionPrice(String instrumentId, long targetIndex) {
+        if (broker == null || store == null) {
+            return null;
+        }
+        long now = System.currentTimeMillis();
+        String day = MarketDay.dayKey(now);
+        MarketRules rules = broker.rules();
+        MarketBook.MoveAlert alert = broker.book().adminSetFictionPrice(instrumentId, targetIndex, now, day, rules);
+        if (alert == null) {
+            return null;
+        }
+        broker.save();
+        recordTickCandles(now, day);
+        if (rules.newsMoveThresholdBps() > 0 && Math.abs(alert.deltaBps()) >= rules.newsMoveThresholdBps()) {
+            broker.publishMoveAlert(alert);
+        }
+        broker.processLimitOrders();
+        return alert;
+    }
+
+    private void publishFxNews(String id, FxPrint latest, MarketBook.Inst inst) {
+        if (broker == null || latest == null) {
+            return;
+        }
+        MarketCatalog.Def def = MarketCatalog.find(id);
+        String name = def == null ? id : def.name();
+        String credit =
+                def != null && def.kind() == MarketCatalog.Kind.FX_BOJ
+                        ? MarketTexts.creditBoj()
+                        : MarketTexts.creditEcb();
+        if (inst != null && inst.halted) {
+            broker.publishNews(
+                    MarketNews.Category.FX_HALT,
+                    id,
+                    MarketNews.Severity.HIGH,
+                    name + "が急変により一時停止（公表 " + latest.token() + "）",
+                    "観測日 " + latest.observationDate() + " / " + credit,
+                    0);
+        } else {
+            broker.publishNews(
+                    MarketNews.Category.FX,
+                    id,
+                    MarketNews.Severity.INFO,
+                    name + "の新規公表値を反映（" + latest.token() + "）",
+                    "観測日 " + latest.observationDate() + " / " + credit,
+                    0);
+        }
     }
 
     private void requestTick() {
@@ -119,6 +195,8 @@ public final class FuguMarketPlugin extends JavaPlugin {
             return;
         }
         long mobs = broker.book().consumeMobs();
+        long transit = broker.book().consumeTransit();
+        long arcane = broker.book().consumeArcane();
         var players = broker.book().knownPlayerIds();
         String day = MarketDay.dayKey(System.currentTimeMillis());
         MarketRules rules = broker.rules();
@@ -131,7 +209,7 @@ public final class FuguMarketPlugin extends JavaPlugin {
                                 boolean scheduledMain = false;
                                 try {
                                     Long sample = sampleJobs(players, day);
-                                    Map<String, Long> salesCoins = readSales(rules);
+                                    SalesSample salesSample = readSales(rules);
                                     if (!isEnabled()) {
                                         return;
                                     }
@@ -143,6 +221,8 @@ public final class FuguMarketPlugin extends JavaPlugin {
                                                         try {
                                                             if (!isEnabled()) {
                                                                 broker.book().addMobs(mobs);
+                                                                broker.book().addTransit(transit);
+                                                                broker.book().addArcane(arcane);
                                                                 return;
                                                             }
                                                             long now = System.currentTimeMillis();
@@ -150,16 +230,27 @@ public final class FuguMarketPlugin extends JavaPlugin {
                                                                     sample == null
                                                                             ? 0L
                                                                             : broker.book().consumeJobsCoins(day, sample);
-                                                            broker.book()
-                                                                    .tickFiction(
-                                                                            now,
-                                                                            day,
-                                                                            mobs,
-                                                                            coins,
-                                                                            salesCoins,
-                                                                            rules);
+                                                            MarketBook.TickSummary summary =
+                                                                    broker.book()
+                                                                            .tickFiction(
+                                                                                    now,
+                                                                                    day,
+                                                                                    mobs,
+                                                                                    coins,
+                                                                                    salesSample.byInstrument(),
+                                                                                    transit,
+                                                                                    salesSample.totalCoins(),
+                                                                                    arcane,
+                                                                                    rules);
                                                             broker.save();
                                                             recordTickCandles(now, day);
+                                                            broker.handleTickSummary(summary);
+                                                            broker.processLimitOrders();
+                                                            if (settings.tickMinutes() > 0
+                                                                    && rules.dividendEnabled()
+                                                                    && !day.equals(broker.book().lastDividendDay())) {
+                                                                broker.distributeDailyDividends(day);
+                                                            }
                                                         } finally {
                                                             ticking.set(false);
                                                         }
@@ -175,6 +266,8 @@ public final class FuguMarketPlugin extends JavaPlugin {
                             });
         } catch (RuntimeException ex) {
             broker.book().addMobs(mobs);
+            broker.book().addTransit(transit);
+            broker.book().addArcane(arcane);
             ticking.set(false);
         }
     }
@@ -187,6 +280,7 @@ public final class FuguMarketPlugin extends JavaPlugin {
             store.recordFictionTickCandles(broker.book(), now, day);
             if (!day.equals(lastCandlePruneDay)) {
                 store.pruneOldCandles(now);
+                store.pruneOldNews(now);
                 lastCandlePruneDay = day;
             }
         } catch (IOException ex) {
@@ -194,12 +288,12 @@ public final class FuguMarketPlugin extends JavaPlugin {
         }
     }
 
-    private Map<String, Long> readSales(MarketRules rules) {
+    private SalesSample readSales(MarketRules rules) {
         try {
             return sampleSales(rules);
         } catch (RuntimeException ex) {
             getLogger().warning("market sales sample failed");
-            return Map.of();
+            return SalesSample.EMPTY;
         }
     }
 
@@ -208,15 +302,15 @@ public final class FuguMarketPlugin extends JavaPlugin {
      * automatic ticks are off. A failed read leaves the watermark so the next tick retries. While
      * the kill switch is off the watermark still advances, so the off period is not applied later.
      */
-    private Map<String, Long> sampleSales(MarketRules rules) {
+    private SalesSample sampleSales(MarketRules rules) {
         if (!rules.salesSignalEnabled()) {
             salesWindowEndMs = System.currentTimeMillis();
-            return Map.of();
+            return SalesSample.EMPTY;
         }
         RegisteredServiceProvider<ItemTradeLogService> rsp =
                 Bukkit.getServicesManager().getRegistration(ItemTradeLogService.class);
         if (rsp == null || rsp.getProvider() == null) {
-            return Map.of();
+            return SalesSample.EMPTY;
         }
         long now = System.currentTimeMillis();
         long windowMs = settings.tickMinutes() > 0 ? settings.tickMinutes() * 60_000L : 600_000L;
@@ -225,7 +319,7 @@ public final class FuguMarketPlugin extends JavaPlugin {
                 rsp.getProvider()
                         .volumeBetween(Instant.ofEpochMilli(fromMs), Instant.ofEpochMilli(now));
         salesWindowEndMs = now;
-        return MarketSales.coinsByInstrument(rows);
+        return new SalesSample(MarketSales.coinsByInstrument(rows), MarketSales.totalCoins(rows));
     }
 
     private Long sampleJobs(java.util.List<String> players, String day) {
@@ -406,6 +500,9 @@ public final class FuguMarketPlugin extends JavaPlugin {
         }
         if (res.newOfficialPublished() && res.latest() != null) {
             toSettle.put(id, res.latest());
+            publishFxNews(id, res.latest(), inst);
+        } else if (res.changed() && inst != null && inst.halted && res.latest() != null) {
+            publishFxNews(id, res.latest(), inst);
         }
         return res.changed();
     }

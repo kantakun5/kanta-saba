@@ -52,7 +52,17 @@ public final class MarketSettings {
                 clamp(config.getInt("fx-halt-cooldown-minutes", defaults.fxHaltCooldownMinutes()), 0, 10_080, defaults.fxHaltCooldownMinutes()),
                 fxSettlementMode(),
                 fxBojCutoffJst(),
-                fxEcbCutoffJst());
+                fxEcbCutoffJst(),
+                clamp(config.getInt("sector-correlation-bps", defaults.sectorCorrelationBps()), 0, 8_000, defaults.sectorCorrelationBps()),
+                config.getBoolean("regime-enabled", defaults.regimeEnabled()),
+                config.getBoolean("dividend-enabled", defaults.dividendEnabled()),
+                clamp(config.getInt("dividend-yield-bps", defaults.dividendYieldBps()), 0, 500, defaults.dividendYieldBps()),
+                clamp(config.getInt("dividend-min-hold-hours", defaults.dividendMinHoldHours()), 0, 168, defaults.dividendMinHoldHours()),
+                coinsOrZero("dividend-daily-cap-coins", defaults.dividendDailyCapMinor() / 100L),
+                config.getBoolean("limit-orders-enabled", defaults.limitOrdersEnabled()),
+                clamp(config.getInt("limit-max-per-player", defaults.limitMaxPerPlayer()), 1, 50, defaults.limitMaxPerPlayer()),
+                clamp(config.getInt("limit-order-ttl-hours", defaults.limitOrderTtlHours()), 1, 720, defaults.limitOrderTtlHours()),
+                clamp(config.getInt("news-move-threshold-bps", defaults.newsMoveThresholdBps()), 50, 5_000, defaults.newsMoveThresholdBps()));
     }
 
     /** Whole coins for 1 bp of sales signal. Out of range falls back to the default. */
@@ -155,6 +165,14 @@ public final class MarketSettings {
     private long coins(String path, long defaultCoins) {
         long value = config.getLong(path, defaultCoins);
         if (value <= 0) {
+            value = defaultCoins;
+        }
+        return Math.multiplyExact(value, MarketMath.MINOR_PER_COIN);
+    }
+
+    private long coinsOrZero(String path, long defaultCoins) {
+        long value = config.getLong(path, defaultCoins);
+        if (value < 0) {
             value = defaultCoins;
         }
         return Math.multiplyExact(value, MarketMath.MINOR_PER_COIN);
