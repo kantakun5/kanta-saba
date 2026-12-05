@@ -28,6 +28,6 @@ public final class EnchantGearSlots {
     }
 
     public static int sumBridge(Player player, org.bukkit.enchantments.Enchantment enchantment) {
-        return EnchantHands.gearPower(player, enchantment, 10);
+        return EnchantHands.gearPower(player, enchantment, EnchantSoftCaps.DEFAULT_SOFT_CAP);
     }
 }

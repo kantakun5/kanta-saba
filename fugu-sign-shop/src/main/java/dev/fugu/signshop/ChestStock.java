@@ -1,5 +1,6 @@
 package dev.fugu.signshop;
 
+import dev.fugu.contracts.enchant.EnchantBridgeContract;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -29,7 +30,10 @@ import org.bukkit.persistence.PersistentDataType;
 
 public final class ChestStock {
     static final NamespacedKey STAT_LORE_SIG_KEY =
-            NamespacedKey.fromString("fuguenchantbridge:stat_lore_sig");
+            NamespacedKey.fromString(
+                    EnchantBridgeContract.BRIDGE_NAMESPACE
+                            + ":"
+                            + EnchantBridgeContract.STAT_LORE_SIG_KEY);
     private static final List<PersistentDataType<?, ?>> SCALAR_PDC_TYPES =
             List.of(
                     PersistentDataType.INTEGER,
@@ -158,7 +162,7 @@ public final class ChestStock {
                 List<Component> stripped = stripStatLore(meta.lore());
                 meta.lore(stripped.isEmpty() ? null : stripped);
             }
-            meta.removeItemFlags(ItemFlag.HIDE_ENCHANTS);
+            meta.removeItemFlags(ItemFlag.HIDE_ENCHANTS, ItemFlag.HIDE_STORED_ENCHANTS);
             copy.setItemMeta(meta);
         }
         return copy;
@@ -245,7 +249,7 @@ public final class ChestStock {
         return out;
     }
 
-    private static boolean hasStatLoreOrSig(ItemMeta meta) {
+    static boolean hasStatLoreOrSig(ItemMeta meta) {
         if (meta == null) {
             return false;
         }
@@ -265,11 +269,15 @@ public final class ChestStock {
             return false;
         }
         for (Component line : lore) {
-            if (isStatLoreHeader(line)) {
+            if (isBridgeLoreLine(line) || isStatLoreHeader(line)) {
                 return true;
             }
         }
         return false;
+    }
+
+    private static boolean isBridgeLoreLine(Component line) {
+        return line != null && EnchantBridgeContract.isBridgeLoreInsertion(line.insertion());
     }
 
     private static boolean isStatLoreHeader(Component line) {
@@ -277,19 +285,57 @@ public final class ChestStock {
             return false;
         }
         String plain = PlainTextComponentSerializer.plainText().serialize(line);
-        return plain.contains("✦ 実効") || plain.contains("✦ エンチャント");
+        return EnchantBridgeContract.isLegacyBridgeHeader(plain);
     }
 
-    private static List<Component> stripStatLore(List<Component> lore) {
+    static List<Component> stripStatLore(List<Component> lore) {
         if (lore == null || lore.isEmpty()) {
             return List.of();
         }
-        List<Component> kept = new ArrayList<>();
+        boolean hasBridgeInsertion = false;
         for (Component line : lore) {
-            if (isStatLoreHeader(line)) {
+            if (isBridgeLoreLine(line)) {
+                hasBridgeInsertion = true;
                 break;
             }
-            kept.add(line);
+        }
+        if (hasBridgeInsertion) {
+            List<Component> kept = new ArrayList<>(lore.size());
+            for (Component line : lore) {
+                if (!isBridgeLoreLine(line)) {
+                    kept.add(line);
+                }
+            }
+            return kept;
+        }
+        boolean inLegacyBridge = false;
+        List<Component> kept = new ArrayList<>(lore.size());
+        for (Component line : lore) {
+            if (line == null) {
+                if (!inLegacyBridge) {
+                    kept.add(null);
+                }
+                continue;
+            }
+            String insertion = line.insertion();
+            if (EnchantBridgeContract.isAffixLoreInsertion(insertion)
+                    || EnchantBridgeContract.isBagLoreInsertion(insertion)) {
+                inLegacyBridge = false;
+                kept.add(line);
+                continue;
+            }
+            String plain = PlainTextComponentSerializer.plainText().serialize(line);
+            if (!inLegacyBridge) {
+                if (EnchantBridgeContract.isLegacyBridgeHeader(plain)) {
+                    inLegacyBridge = true;
+                    continue;
+                }
+                kept.add(line);
+                continue;
+            }
+            if (EnchantBridgeContract.isLegacyBridgeFooter(plain)) {
+                inLegacyBridge = false;
+            }
         }
         return kept;
     }
@@ -304,7 +350,7 @@ public final class ChestStock {
         return map == null ? Map.of() : map;
     }
 
-    private static boolean nonStatFlagsEqual(Set<ItemFlag> a, Set<ItemFlag> b) {
+    static boolean nonStatFlagsEqual(Set<ItemFlag> a, Set<ItemFlag> b) {
         EnumSet<ItemFlag> fa = EnumSet.noneOf(ItemFlag.class);
         EnumSet<ItemFlag> fb = EnumSet.noneOf(ItemFlag.class);
         if (a != null) {
@@ -314,7 +360,9 @@ public final class ChestStock {
             fb.addAll(b);
         }
         fa.remove(ItemFlag.HIDE_ENCHANTS);
+        fa.remove(ItemFlag.HIDE_STORED_ENCHANTS);
         fb.remove(ItemFlag.HIDE_ENCHANTS);
+        fb.remove(ItemFlag.HIDE_STORED_ENCHANTS);
         return fa.equals(fb);
     }
 

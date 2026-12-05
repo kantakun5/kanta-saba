@@ -252,7 +252,9 @@ public final class PetGearListener implements Listener {
             return;
         }
         List<ItemStack> gear = takeGear(entity, holder);
-        dropStacks(entity.getLocation(), gear);
+        dropStacks(
+                entity.getLocation(),
+                filterNonVanishing(gear, piece -> !piece.isEmpty() && hasVanishingCurse(piece)));
         if (event.getCause() != EntityRemoveEvent.Cause.DEATH) {
             deathHandled.remove(entity.getUniqueId());
         }
@@ -432,6 +434,10 @@ public final class PetGearListener implements Listener {
             player.sendMessage(bindingRejected());
             return;
         }
+        if (hasVanishingCurse(moving)) {
+            player.sendMessage(vanishingRejected());
+            return;
+        }
         ItemStack taken = moving.clone();
         event.getClickedInventory().setItem(event.getSlot(), null);
         top.setItem(raw, gui.display(taken, dest, pet.getType()));
@@ -468,6 +474,10 @@ public final class PetGearListener implements Listener {
         }
         if (!hotbarEmpty && hasBindingCurse(hotbar)) {
             player.sendMessage(bindingRejected());
+            return;
+        }
+        if (!hotbarEmpty && hasVanishingCurse(hotbar)) {
+            player.sendMessage(vanishingRejected());
             return;
         }
         ItemStack oldHotbar = hotbarEmpty ? null : hotbar.clone();
@@ -611,6 +621,10 @@ public final class PetGearListener implements Listener {
             player.sendMessage(bindingRejected());
             return false;
         }
+        if (hasVanishingCurse(incoming)) {
+            player.sendMessage(vanishingRejected());
+            return false;
+        }
         return true;
     }
 
@@ -656,8 +670,43 @@ public final class PetGearListener implements Listener {
         return DeathKeepListener.hasVanishing(stack);
     }
 
+    static boolean hasVanishingCurse(
+            int vanillaVanishingLevel,
+            int storedVanishingLevel,
+            PersistentDataContainerView pdc) {
+        return DeathKeepListener.hasVanishing(vanillaVanishingLevel, storedVanishingLevel, pdc);
+    }
+
+    static String equipCurseRejection(boolean hasBinding, boolean hasVanishing) {
+        if (hasBinding) {
+            return "束縛の呪いが付いたアイテムはペットに装備できません";
+        }
+        if (hasVanishing) {
+            return "消滅の呪いが付いたアイテムはペットに装備できません";
+        }
+        return null;
+    }
+
+    static <T> List<T> filterNonVanishing(
+            List<T> items, java.util.function.Predicate<T> isVanishing) {
+        if (items == null || items.isEmpty()) {
+            return List.of();
+        }
+        List<T> kept = new ArrayList<>(items.size());
+        for (T item : items) {
+            if (item != null && !isVanishing.test(item)) {
+                kept.add(item);
+            }
+        }
+        return kept;
+    }
+
     private static Component bindingRejected() {
-        return PetGearTexts.plain("束縛の呪いが付いたアイテムはペットに装備できません", NamedTextColor.RED);
+        return PetGearTexts.plain(equipCurseRejection(true, false), NamedTextColor.RED);
+    }
+
+    private static Component vanishingRejected() {
+        return PetGearTexts.plain(equipCurseRejection(false, true), NamedTextColor.RED);
     }
 
     private static ItemStack piece(ItemStack[] gear, PetGearSlot slot) {

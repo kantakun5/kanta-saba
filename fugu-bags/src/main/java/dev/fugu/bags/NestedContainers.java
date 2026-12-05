@@ -13,7 +13,7 @@ public final class NestedContainers {
     private NestedContainers() {}
 
     public static boolean isContainer(ItemStack stack) {
-        if (stack == null || stack.getType().isAir()) {
+        if (stack == null || BagCurseRules.isAir(stack.getType())) {
             return false;
         }
         if (isContainerMaterial(stack.getType())) {
@@ -36,7 +36,7 @@ public final class NestedContainers {
     }
 
     public static boolean isContainerMaterial(Material material) {
-        if (material == null || material.isAir()) {
+        if (BagCurseRules.isAir(material)) {
             return false;
         }
         return isContainerMaterialName(material.name());

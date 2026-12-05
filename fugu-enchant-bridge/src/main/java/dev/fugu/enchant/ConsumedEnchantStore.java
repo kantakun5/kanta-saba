@@ -100,10 +100,23 @@ public final class ConsumedEnchantStore {
         }
     }
 
+    public static boolean hasAny(Player player) {
+        if (player == null) {
+            return false;
+        }
+        Map<Enchantment, Integer> levels =
+                CACHE.computeIfAbsent(player.getUniqueId(), ignored -> read(player));
+        return !levels.isEmpty();
+    }
+
     public static void unload(Player player) {
         if (player != null) {
             CACHE.remove(player.getUniqueId());
         }
+    }
+
+    public static void clearCache() {
+        CACHE.clear();
     }
 
     private static Map<Enchantment, Integer> read(Player player) {

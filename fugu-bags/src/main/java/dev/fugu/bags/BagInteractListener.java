@@ -1,5 +1,7 @@
 package dev.fugu.bags;
 
+import java.util.List;
+import java.util.UUID;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -76,6 +78,52 @@ public final class BagInteractListener implements Listener {
     @EventHandler(priority = EventPriority.LOWEST)
     public void onDeath(PlayerDeathEvent event) {
         closeIfOpen(event.getEntity());
+    }
+
+    /**
+     * Idempotent post-VanishingCurse sweep: strips any remaining vanishing contents from carried
+     * bags (e.g. when FuguEnchantBridge is disabled) and refreshes shell lore.
+     */
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onDeathCurseSweep(PlayerDeathEvent event) {
+        Player player = event.getEntity();
+        if (player == null) {
+            return;
+        }
+        sweepBagStacks(player.getInventory().getContents());
+        sweepBagStacks(event.getDrops());
+        sweepBagStacks(event.getItemsToKeep());
+    }
+
+    private void sweepBagStacks(ItemStack[] stacks) {
+        if (stacks == null) {
+            return;
+        }
+        for (ItemStack stack : stacks) {
+            sweepBagStack(stack);
+        }
+    }
+
+    private void sweepBagStacks(List<ItemStack> stacks) {
+        if (stacks == null) {
+            return;
+        }
+        for (ItemStack stack : stacks) {
+            sweepBagStack(stack);
+        }
+    }
+
+    private void sweepBagStack(ItemStack stack) {
+        UUID bagId = bags.instanceId(stack);
+        if (bagId == null) {
+            return;
+        }
+        BagInstance instance = bags.store().get(bagId);
+        if (instance == null) {
+            return;
+        }
+        bags.stripVanishingItemsInBag(bagId);
+        BagItems.refreshLore(stack, instance);
     }
 
     private void closeIfOpen(Player player) {

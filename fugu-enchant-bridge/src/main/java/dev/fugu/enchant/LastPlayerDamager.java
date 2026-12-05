@@ -20,6 +20,8 @@ import org.bukkit.plugin.java.JavaPlugin;
  */
 public final class LastPlayerDamager implements Listener {
     private static final long STALE_MS = 15_000L;
+    static final long EXPIRY_MS = 60_000L;
+    static final int SWEEP_THRESHOLD = 128;
     private static final Map<UUID, Hit> HITS = new ConcurrentHashMap<>();
 
     private final JavaPlugin plugin;
@@ -34,7 +36,31 @@ public final class LastPlayerDamager implements Listener {
         if (victim == null || attacker == null) {
             return;
         }
-        HITS.put(victim.getUniqueId(), new Hit(attacker.getUniqueId(), System.currentTimeMillis()));
+        remember(victim.getUniqueId(), attacker.getUniqueId(), System.currentTimeMillis());
+    }
+
+    static void remember(UUID victimId, UUID attackerId, long nowMs) {
+        if (victimId == null || attackerId == null) {
+            return;
+        }
+        HITS.put(victimId, new Hit(attackerId, nowMs));
+        if (HITS.size() >= SWEEP_THRESHOLD) {
+            sweepExpired(nowMs);
+        }
+    }
+
+    static int sweepExpired(long nowMs) {
+        int before = HITS.size();
+        HITS.entrySet().removeIf(entry -> nowMs - entry.getValue().atMs() > EXPIRY_MS);
+        return Math.max(0, before - HITS.size());
+    }
+
+    static int size() {
+        return HITS.size();
+    }
+
+    public static void clear() {
+        HITS.clear();
     }
 
     public static Player resolve(LivingEntity victim) {

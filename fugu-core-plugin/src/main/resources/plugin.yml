@@ -9,7 +9,6 @@ softdepend:
   - Vault
   - VaultUnlocked
   - PlaceholderAPI
-  - FuguEnchantBridge
   - FuguRpg
 commands:
   fugu:

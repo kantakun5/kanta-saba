@@ -74,7 +74,7 @@ final class B153Lane2CBookAndLungeLoreTest {
         assertEquals("突進", rows.get(0).label());
         assertEquals("HANDS_SUM", EnchantLoadoutCatalog.modeNameFor("lunge"));
         List<String> lines = EnchantLoadoutCatalog.toLines(rows);
-        assertTrue(lines.stream().anyMatch(s -> s.equals("突進  Lv2048  突進5.00")), lines.toString());
+        assertTrue(lines.stream().anyMatch(s -> s.equals("突進  合計Lv2048  突進5.00*")), lines.toString());
     }
 
     @Test

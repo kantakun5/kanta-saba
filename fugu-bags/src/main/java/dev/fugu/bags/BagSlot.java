@@ -26,7 +26,7 @@ public final class BagSlot {
     }
 
     public void set(ItemStack prototype, long count) {
-        if (prototype == null || prototype.getType().isAir() || count <= 0L) {
+        if (prototype == null || BagCurseRules.isAir(prototype.getType()) || count <= 0L) {
             clear();
             return;
         }
@@ -55,7 +55,7 @@ public final class BagSlot {
     }
 
     public boolean matches(ItemStack other) {
-        if (isEmpty() || other == null || other.getType().isAir()) {
+        if (isEmpty() || other == null || BagCurseRules.isAir(other.getType())) {
             return false;
         }
         ItemStack probe = other.clone();

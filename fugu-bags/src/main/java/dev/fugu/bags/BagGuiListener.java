@@ -22,7 +22,7 @@ public final class BagGuiListener implements Listener {
         this.bags = bags;
     }
 
-    @EventHandler(priority = EventPriority.HIGH)
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onClick(InventoryClickEvent event) {
         if (!(event.getWhoClicked() instanceof Player player)) {
             return;
@@ -38,6 +38,21 @@ public final class BagGuiListener implements Listener {
             return;
         }
         ClickType type = event.getClick();
+        ItemStack current = event.getCurrentItem();
+        int hotbar = event.getHotbarButton();
+        ItemStack hotbarItem =
+                (type == ClickType.NUMBER_KEY && hotbar >= 0 && hotbar < 9)
+                        ? player.getInventory().getItem(hotbar)
+                        : null;
+        ItemStack offHandItem =
+                type == ClickType.SWAP_OFFHAND
+                        ? player.getInventory().getItemInOffHand()
+                        : null;
+        if (BagCurseRules.hasBindingOrVanishingCurse(hotbarItem)
+                || BagCurseRules.hasBindingOrVanishingCurse(offHandItem)) {
+            denyCurse(player);
+            return;
+        }
         if (type == ClickType.NUMBER_KEY
                 || type == ClickType.SWAP_OFFHAND
                 || type == ClickType.DROP
@@ -56,6 +71,10 @@ public final class BagGuiListener implements Listener {
             return;
         }
         if (clicked instanceof PlayerInventory playerInv) {
+            if (BagCurseRules.hasBindingOrVanishingCurse(current)) {
+                denyCurse(player);
+                return;
+            }
             deposit(player, instance, playerInv, event.getSlot());
             bags.guiRefresh(player, instance, top, holder.shell());
         }
@@ -85,7 +104,7 @@ public final class BagGuiListener implements Listener {
 
     private void deposit(Player player, BagInstance instance, PlayerInventory inv, int slot) {
         ItemStack current = inv.getItem(slot);
-        if (current == null || current.getType().isAir()) {
+        if (current == null || BagCurseRules.isAir(current.getType())) {
             return;
         }
         if (BagItems.isBag(current)) {
@@ -94,6 +113,10 @@ public final class BagGuiListener implements Listener {
         }
         if (NestedContainers.isContainer(current)) {
             player.sendMessage(Component.text("シュルカー・バンドル等は入れられません", NamedTextColor.RED));
+            return;
+        }
+        if (BagCurseRules.hasBindingOrVanishingCurse(current)) {
+            denyCurse(player);
             return;
         }
         ItemStack removed = PlayerFit.takeClicked(inv, slot, current.getAmount());
@@ -136,5 +159,9 @@ public final class BagGuiListener implements Listener {
             PlayerFit.giveOrDrop(player, stack);
         }
         player.playSound(player.getLocation(), Sound.ENTITY_ITEM_PICKUP, 0.4f, 0.8f);
+    }
+
+    private static void denyCurse(Player player) {
+        player.sendMessage(Component.text("呪い付きアイテム（束縛/消滅）はバッグに入れられません", NamedTextColor.RED));
     }
 }

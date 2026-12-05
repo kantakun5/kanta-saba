@@ -1,5 +1,6 @@
 package dev.fugu.crafting;
 
+import dev.fugu.contracts.enchant.EnchantBridgeContract;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
@@ -71,7 +72,7 @@ final class AffixItems {
         data.set(keys.version, PersistentDataType.INTEGER, CraftKeys.VERSION);
         data.set(keys.rarity, PersistentDataType.STRING, record.rarity().id());
         data.set(keys.body, PersistentDataType.STRING, record.encodeBody());
-        data.set(keys.loreMark, PersistentDataType.STRING, CraftKeys.MARKER);
+        data.set(keys.loreMark, PersistentDataType.STRING, EnchantBridgeContract.LORE_INSERTION_AFFIX);
         writeAttributes(meta, stack.getType(), record);
         writeLore(meta, record);
         stack.setItemMeta(meta);
@@ -256,7 +257,7 @@ final class AffixItems {
 
     private String marker(ItemMeta meta) {
         String stored = meta.getPersistentDataContainer().get(keys.loreMark, PersistentDataType.STRING);
-        return stored == null || stored.isEmpty() ? CraftKeys.MARKER : stored;
+        return stored == null || stored.isEmpty() ? EnchantBridgeContract.LORE_INSERTION_AFFIX : stored;
     }
 
     private static Component line(List<CraftTexts.ColoredSpan> spans, String marker) {

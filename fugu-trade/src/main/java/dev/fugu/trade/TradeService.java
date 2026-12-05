@@ -456,12 +456,13 @@ final class TradeService {
                 }
             }
         } else {
-            if (!pending.enqueueAll(deadId, deadItems)) {
+            List<ItemStack> keptDeadItems = filterNonVanishing(deadItems);
+            if (!keptDeadItems.isEmpty() && !pending.enqueueAll(deadId, keptDeadItems)) {
                 plugin.getLogger()
                         .severe(
                                 "failed to persist keepInventory trade return items; dropping safely player="
                                         + deadId);
-                for (ItemStack stack : deadItems) {
+                for (ItemStack stack : keptDeadItems) {
                     if (!TradeSession.isEmpty(stack)) {
                         event.getDrops().add(stack);
                     }
@@ -626,7 +627,43 @@ final class TradeService {
         if (TradeSession.isEmpty(incoming)) {
             return null;
         }
+        if (TradeEnchantInspector.hasBindingCurse(incoming)) {
+            return rejectBindingMessage();
+        }
         return BagSoftDep.rejectReason(incoming);
+    }
+
+    static String rejectBindingMessage() {
+        return "束縛の呪い付きアイテムは取引に出せません";
+    }
+
+    static String rejectPlaceReason(boolean hasBindingCurse, String bagRejectReason) {
+        if (hasBindingCurse) {
+            return rejectBindingMessage();
+        }
+        return bagRejectReason;
+    }
+
+    static List<ItemStack> filterNonVanishing(List<ItemStack> items) {
+        return filterNonVanishing(
+                items,
+                stack ->
+                        TradeSession.isEmpty(stack)
+                                || TradeEnchantInspector.hasVanishingCurse(stack));
+    }
+
+    static <T> List<T> filterNonVanishing(
+            List<T> items, java.util.function.Predicate<T> isVanishing) {
+        if (items == null || items.isEmpty()) {
+            return List.of();
+        }
+        List<T> kept = new ArrayList<>(items.size());
+        for (T item : items) {
+            if (item != null && !isVanishing.test(item)) {
+                kept.add(item);
+            }
+        }
+        return kept;
     }
 
     void onOfferMutated(TradeSession session) {

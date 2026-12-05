@@ -1,16 +1,22 @@
 package dev.fugu.paper.companion;
 
+import dev.fugu.contracts.enchant.EnchantBridgeContract;
+import dev.fugu.core.api.EnchantBridgeQuery;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
-import org.bukkit.plugin.Plugin;
+import org.bukkit.inventory.meta.EnchantmentStorageMeta;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.persistence.PersistentDataContainer;
+import org.bukkit.persistence.PersistentDataType;
 
 /** Companion inventory panel: combined enchant catalog + last hit. */
 public final class EquipEnchantSummary {
@@ -44,22 +50,28 @@ public final class EquipEnchantSummary {
     }
 
     static List<String> bodyLines(Player player) {
+        if (player == null) {
+            return List.of();
+        }
         try {
-            Plugin plugin = player.getServer().getPluginManager().getPlugin("FuguEnchantBridge");
-            if (plugin instanceof dev.fugu.enchant.FuguEnchantBridgePlugin enchant
-                    && enchant.isEnabled()) {
-                var cfg = enchant.bridgeConfig();
-                if (cfg != null && cfg.enabled()) {
-                    return dev.fugu.enchant.EnchantLoadoutCatalog.lines(player, cfg);
+            EnchantBridgeQuery query =
+                    player.getServer().getServicesManager().load(EnchantBridgeQuery.class);
+            if (query != null) {
+                List<String> lines = query.loadoutLines(player.getUniqueId());
+                if (lines != null) {
+                    return lines;
                 }
             }
         } catch (NoClassDefFoundError | RuntimeException ignored) {
-            // vanilla names below
+            // Fall back to local PDC/vanilla resolution below.
         }
         return vanillaCombined(player);
     }
 
-    private static List<String> vanillaCombined(Player player) {
+    static List<String> vanillaCombined(Player player) {
+        if (player == null || player.getInventory() == null) {
+            return List.of();
+        }
         LinkedHashMap<String, Integer> levels = new LinkedHashMap<>();
         PlayerInventory inv = player.getInventory();
         addVanilla(levels, inv.getHelmet());
@@ -73,19 +85,79 @@ public final class EquipEnchantSummary {
         }
         List<String> out = new ArrayList<>();
         for (Map.Entry<String, Integer> e : levels.entrySet()) {
-            out.add(e.getKey().replace('_', ' ') + "  合計Lv" + e.getValue());
+            out.add(EnchantBridgeContract.formatDisplayNameJa(e.getKey()) + "  合計Lv" + e.getValue());
         }
         return out;
     }
 
-    private static void addVanilla(Map<String, Integer> levels, ItemStack stack) {
-        if (stack == null || stack.getType() == Material.AIR || !stack.hasItemMeta()) {
+    static void addVanilla(Map<String, Integer> levels, ItemStack stack) {
+        if (stack == null
+                || isAir(stack.getType())
+                || stack.getType() == Material.ENCHANTED_BOOK
+                || !stack.hasItemMeta()) {
             return;
         }
-        for (Map.Entry<Enchantment, Integer> e : stack.getItemMeta().getEnchants().entrySet()) {
-            String key = e.getKey().getKey().getKey();
-            levels.merge(key, e.getValue(), Integer::sum);
+        ItemMeta meta = stack.getItemMeta();
+        if (meta == null || meta instanceof EnchantmentStorageMeta) {
+            return;
         }
+        Map<String, Integer> baseEnchants = new LinkedHashMap<>();
+        Map<Enchantment, Integer> enchants = meta.getEnchants();
+        if (enchants != null) {
+            for (Map.Entry<Enchantment, Integer> e : enchants.entrySet()) {
+                if (e.getKey() != null && e.getKey().getKey() != null && e.getValue() != null) {
+                    baseEnchants.put(e.getKey().getKey().toString(), e.getValue());
+                }
+            }
+        }
+        Map<String, Integer> effective =
+                resolveEffectiveEnchants(baseEnchants, meta.getPersistentDataContainer());
+        for (Map.Entry<String, Integer> e : effective.entrySet()) {
+            levels.merge(e.getKey(), e.getValue(), Integer::sum);
+        }
+    }
+
+    static Map<String, Integer> resolveEffectiveEnchants(
+            Map<String, Integer> baseEnchants, PersistentDataContainer pdc) {
+        Map<String, Integer> perEnchantTrue = new LinkedHashMap<>();
+        String legacyKey = null;
+        Integer legacyLevel = null;
+        if (pdc != null) {
+            for (NamespacedKey key : pdc.getKeys()) {
+                if (key == null || !EnchantBridgeContract.PDC_NAMESPACE.equals(key.getNamespace())) {
+                    continue;
+                }
+                String keyName = key.getKey();
+                if (EnchantBridgeContract.LEGACY_TRUE_KEY_KEY.equals(keyName)) {
+                    if (pdc.has(key, PersistentDataType.STRING)) {
+                        legacyKey = pdc.get(key, PersistentDataType.STRING);
+                    }
+                    continue;
+                }
+                if (EnchantBridgeContract.LEGACY_TRUE_LEVEL_KEY.equals(keyName)) {
+                    if (pdc.has(key, PersistentDataType.INTEGER)) {
+                        legacyLevel = pdc.get(key, PersistentDataType.INTEGER);
+                    }
+                    continue;
+                }
+                String enchantKey = EnchantBridgeContract.extractEnchantKeyFromTruePdc(keyName);
+                if (enchantKey != null && pdc.has(key, PersistentDataType.INTEGER)) {
+                    Integer value = pdc.get(key, PersistentDataType.INTEGER);
+                    if (value != null && value > 0) {
+                        perEnchantTrue.merge(enchantKey, value, Math::max);
+                    }
+                }
+            }
+        }
+        return EnchantBridgeContract.resolveEffectiveEnchants(
+                baseEnchants, perEnchantTrue, legacyKey, legacyLevel);
+    }
+
+    private static boolean isAir(Material material) {
+        return material == null
+                || material == Material.AIR
+                || material == Material.CAVE_AIR
+                || material == Material.VOID_AIR;
     }
 
     static String utf8Truncate(String text, int maxBytes) {

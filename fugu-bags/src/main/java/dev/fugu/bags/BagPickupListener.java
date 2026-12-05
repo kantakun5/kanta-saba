@@ -27,7 +27,8 @@ public final class BagPickupListener implements Listener {
         }
         Item entity = event.getItem();
         ItemStack stack = entity.getItemStack();
-        if (stack == null || stack.getType().isAir() || BagItems.cannotDeposit(stack)) {
+        // BagItems.cannotDeposit checks bags, nested containers, and BagCurseRules.hasBindingOrVanishingCurse.
+        if (stack == null || BagCurseRules.isAir(stack.getType()) || BagItems.cannotDeposit(stack)) {
             return;
         }
         long accepted = bags.autoDeposit(player, stack);

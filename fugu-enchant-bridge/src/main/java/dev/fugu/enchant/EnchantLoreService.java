@@ -1,9 +1,13 @@
 package dev.fugu.enchant;
 
+import dev.fugu.contracts.enchant.EnchantBridgeContract;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.NamespacedKey;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.inventory.ItemFlag;
@@ -17,6 +21,17 @@ import org.bukkit.plugin.java.JavaPlugin;
  * Writes condensed Bridge-effective numbers into item lore (always on — no sneak toggle).
  */
 public final class EnchantLoreService {
+    private static final PlainTextComponentSerializer PLAIN =
+            PlainTextComponentSerializer.plainText();
+    private static final Set<String> BRIDGE_CATEGORY_HEADERS =
+            Set.of(
+                    "— 攻撃 —",
+                    "— 防御 —",
+                    "— 移動 —",
+                    "— ツール —",
+                    "— 汎用 —",
+                    "— 呪い —",
+                    "— その他 —");
     private final EnchantBridgeConfig config;
     private final JavaPlugin plugin;
     private final NamespacedKey loreSigKey;
@@ -67,10 +82,14 @@ public final class EnchantLoreService {
             if (meta == null) {
                 return cleaned;
             }
-            if (!meta.getPersistentDataContainer().has(loreSigKey, PersistentDataType.STRING)) {
+            boolean hadSig =
+                    meta.getPersistentDataContainer().has(loreSigKey, PersistentDataType.STRING);
+            List<Component> existingLore = meta.lore();
+            if (!hadSig && !hasBridgeLore(existingLore)) {
                 return cleaned;
             }
-            meta.lore(null);
+            List<Component> merged = mergeLore(existingLore, List.of(), hadSig);
+            meta.lore(merged.isEmpty() ? null : merged);
             meta.removeItemFlags(ItemFlag.HIDE_ENCHANTS, ItemFlag.HIDE_STORED_ENCHANTS);
             meta.getPersistentDataContainer().remove(loreSigKey);
             stack.setItemMeta(meta);
@@ -130,20 +149,23 @@ public final class EnchantLoreService {
         }
         String sig =
                 signature(enchants)
-                        + "|v12-book|"
+                        + "|v13-merge|"
                         + isStorageBook
                         + "|"
                         + unbreakingSoft
                         + durSig
                         + infinitySig
                         + bindingSig;
+        List<Component> existingLore = meta.lore();
         String existing =
                 meta.getPersistentDataContainer().get(loreSigKey, PersistentDataType.STRING);
-        if (sig.equals(existing)) {
+        if (sig.equals(existing) && hasBridgeLore(existingLore)) {
             return stateChanged;
         }
+        boolean hadLegacySig = existing != null && !existing.isBlank();
         List<Component> built = EnchantStatLore.buildAlwaysOn(stack, config, plugin);
-        meta.lore(built);
+        List<Component> merged = mergeLore(existingLore, built, hadLegacySig);
+        meta.lore(merged.isEmpty() ? null : merged);
         meta.addItemFlags(ItemFlag.HIDE_ENCHANTS);
         if (meta instanceof EnchantmentStorageMeta) {
             meta.addItemFlags(ItemFlag.HIDE_STORED_ENCHANTS);
@@ -151,6 +173,142 @@ public final class EnchantLoreService {
         meta.getPersistentDataContainer().set(loreSigKey, PersistentDataType.STRING, sig);
         stack.setItemMeta(meta);
         return true;
+    }
+
+    static boolean hasBridgeLore(List<Component> lore) {
+        if (lore == null || lore.isEmpty()) {
+            return false;
+        }
+        for (Component line : lore) {
+            if (line != null && EnchantBridgeContract.isBridgeLoreInsertion(line.insertion())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static List<Component> mergeLore(
+            List<Component> existingLore, List<Component> bridgeLines, boolean hadLegacySig) {
+        List<Component> foreign = stripBridgeLore(existingLore, hadLegacySig);
+        if (bridgeLines == null || bridgeLines.isEmpty()) {
+            return List.copyOf(foreign);
+        }
+        int insertAt = foreign.size();
+        for (int i = 0; i < foreign.size(); i++) {
+            Component line = foreign.get(i);
+            if (line != null && EnchantBridgeContract.isAffixLoreInsertion(line.insertion())) {
+                insertAt = i;
+                break;
+            }
+        }
+        List<Component> merged = new ArrayList<>(foreign.size() + bridgeLines.size());
+        merged.addAll(foreign.subList(0, insertAt));
+        for (Component bridgeLine : bridgeLines) {
+            if (bridgeLine != null) {
+                merged.add(bridgeLine);
+            }
+        }
+        merged.addAll(foreign.subList(insertAt, foreign.size()));
+        return List.copyOf(merged);
+    }
+
+    private static List<Component> stripBridgeLore(
+            List<Component> existingLore, boolean hadLegacySig) {
+        if (existingLore == null || existingLore.isEmpty()) {
+            return List.of();
+        }
+        boolean hasMarkedBridge = hasBridgeLore(existingLore);
+        List<Component> foreign = new ArrayList<>(existingLore.size());
+        if (hasMarkedBridge) {
+            for (Component line : existingLore) {
+                if (line != null && !EnchantBridgeContract.isBridgeLoreInsertion(line.insertion())) {
+                    foreign.add(line);
+                }
+            }
+            return foreign;
+        }
+        if (!hadLegacySig) {
+            for (Component line : existingLore) {
+                if (line != null) {
+                    foreign.add(line);
+                }
+            }
+            return foreign;
+        }
+        int size = existingLore.size();
+        for (int i = 0; i < size; i++) {
+            Component line = existingLore.get(i);
+            if (line == null) {
+                continue;
+            }
+            if (!hasForeignInsertion(line) && EnchantBridgeContract.isLegacyBridgeHeader(plain(line))) {
+                int footerIdx = findLegacyFooter(existingLore, i);
+                if (footerIdx >= i) {
+                    i = footerIdx;
+                    continue;
+                }
+                while (i + 1 < size) {
+                    Component next = existingLore.get(i + 1);
+                    if (next == null || hasForeignInsertion(next) || !isLegacyBridgeBodyLine(plain(next))) {
+                        break;
+                    }
+                    i++;
+                }
+                continue;
+            }
+            foreign.add(line);
+        }
+        return foreign;
+    }
+
+    private static int findLegacyFooter(List<Component> lore, int start) {
+        for (int j = start; j < lore.size(); j++) {
+            Component candidate = lore.get(j);
+            if (candidate == null) {
+                continue;
+            }
+            if (hasForeignInsertion(candidate)) {
+                return -1;
+            }
+            if (EnchantBridgeContract.isLegacyBridgeFooter(plain(candidate))) {
+                return j;
+            }
+        }
+        return -1;
+    }
+
+    private static boolean hasForeignInsertion(Component line) {
+        String ins = line.insertion();
+        return ins != null && !ins.isBlank();
+    }
+
+    private static boolean isLegacyBridgeBodyLine(String plain) {
+        if (plain == null || plain.isBlank()) {
+            return false;
+        }
+        String trimmed = plain.trim();
+        if (trimmed.startsWith("耐久 ")
+                || BRIDGE_CATEGORY_HEADERS.contains(trimmed)
+                || "* 高Lvは計算側で頭打ち".equals(trimmed)
+                || EnchantBridgeContract.isLegacyBridgeFooter(trimmed)) {
+            return true;
+        }
+        return containsLvNumber(trimmed);
+    }
+
+    private static boolean containsLvNumber(String text) {
+        int idx = text.indexOf("Lv");
+        while (idx >= 0 && idx + 2 < text.length()) {
+            if (Character.isDigit(text.charAt(idx + 2))) {
+                return true;
+            }
+            idx = text.indexOf("Lv", idx + 2);
+        }
+        return false;
+    }
+
+    private static String plain(Component component) {
+        return component == null ? "" : PLAIN.serialize(component);
     }
 
     private static boolean removeIntPdc(ItemStack stack, NamespacedKey key) {

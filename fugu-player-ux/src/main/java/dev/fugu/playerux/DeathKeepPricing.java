@@ -1,9 +1,14 @@
 package dev.fugu.playerux;
 
 import dev.fugu.api.economy.PriceOracleService;
+import dev.fugu.contracts.enchant.EnchantBridgeContract;
+import io.papermc.paper.datacomponent.DataComponentTypes;
+import io.papermc.paper.datacomponent.item.BundleContents;
+import io.papermc.paper.datacomponent.item.ItemContainerContents;
 import io.papermc.paper.persistence.PersistentDataContainerView;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -45,10 +50,15 @@ public final class DeathKeepPricing {
     static final NamespacedKey FUGU_POTION_KIND = NamespacedKey.fromString("fugupotions:kind");
     static final NamespacedKey GACHA_TICKET_RARITY =
             NamespacedKey.fromString("fugu:gacha_ticket_rarity");
-    static final NamespacedKey GACHA_PRIZE = NamespacedKey.fromString("fugu:gacha_prize");
-    static final NamespacedKey TRUE_LEVEL = NamespacedKey.fromString("fugu:enchant_true_level");
-    static final NamespacedKey TRUE_KEY = NamespacedKey.fromString("fugu:enchant_true_key");
-    private static final String TRUE_PREFIX = "enchant_true_";
+    static final NamespacedKey GACHA_PRIZE =
+            NamespacedKey.fromString(
+                    EnchantBridgeContract.PDC_NAMESPACE + ":" + EnchantBridgeContract.GACHA_PRIZE_KEY);
+    static final NamespacedKey TRUE_LEVEL =
+            NamespacedKey.fromString(
+                    EnchantBridgeContract.PDC_NAMESPACE + ":" + EnchantBridgeContract.LEGACY_TRUE_LEVEL_KEY);
+    static final NamespacedKey TRUE_KEY =
+            NamespacedKey.fromString(
+                    EnchantBridgeContract.PDC_NAMESPACE + ":" + EnchantBridgeContract.LEGACY_TRUE_KEY_KEY);
 
     @FunctionalInterface
     interface OracleLookup {
@@ -160,13 +170,13 @@ public final class DeathKeepPricing {
                         source.append("+bag");
                     }
                 }
-                ContainerQuote containerQuote = quoteMetaContents(meta, lookup, depth + 1);
+                ContainerQuote containerQuote = quoteMetaContents(stack, meta, lookup, depth + 1);
                 if (containerQuote.totalMinor() > 0L) {
                     contents = saturatingAdd(contents, containerQuote.totalMinor());
                     maxVersion = Math.max(maxVersion, containerQuote.maxVersion());
                     source.append("+").append(containerQuote.tag());
                 }
-            } else if (hasBag || hasNonEmptyVanillaContainer(meta)) {
+            } else if (hasBag || hasNonEmptyVanillaContainer(stack, meta)) {
                 contents = fallbackMinor;
                 source.append("+depth_cap");
             }
@@ -226,19 +236,10 @@ public final class DeathKeepPricing {
         return new ItemQuote(item.targetId(), unit, total, maxVersion, source.toString());
     }
 
-    private ContainerQuote quoteMetaContents(ItemMeta meta, OracleLookup oracle, int nextDepth) {
-        if (meta instanceof BundleMeta bundle) {
-            if (!bundle.hasItems()) {
-                return new ContainerQuote(0L, 0L, "");
-            }
-            long sum = 0L;
-            long maxVer = 0L;
-            for (ItemStack inner : bundle.getItems()) {
-                ItemQuote q = quoteItem(inner, oracle, nextDepth);
-                sum = saturatingAdd(sum, q.totalMinor());
-                maxVer = Math.max(maxVer, q.oracleVersion());
-            }
-            return new ContainerQuote(sum, maxVer, "bundle");
+    ContainerQuote quoteMetaContents(
+            ItemStack stack, ItemMeta meta, OracleLookup oracle, int nextDepth) {
+        if (meta instanceof BundleMeta bundle && bundle.hasItems()) {
+            return quoteItemCollection(bundle.getItems(), oracle, nextDepth, "bundle");
         }
         if (meta instanceof BlockStateMeta blockMeta && blockMeta.hasBlockState()) {
             BlockState state = blockMeta.getBlockState();
@@ -248,23 +249,75 @@ public final class DeathKeepPricing {
             } else if (state instanceof InventoryHolder holder) {
                 contents = holder.getInventory().getContents();
             }
-            if (contents != null) {
-                long sum = 0L;
-                long maxVer = 0L;
-                for (ItemStack inner : contents) {
-                    ItemQuote q = quoteItem(inner, oracle, nextDepth);
-                    sum = saturatingAdd(sum, q.totalMinor());
-                    maxVer = Math.max(maxVer, q.oracleVersion());
-                }
-                return new ContainerQuote(sum, maxVer, "container");
+            ContainerQuote q = quoteContainerContents(contents, oracle, nextDepth);
+            if (q.totalMinor() > 0L) {
+                return q;
             }
+        }
+        try {
+            if (stack != null && stack.hasData(DataComponentTypes.BUNDLE_CONTENTS)) {
+                BundleContents bundle = stack.getData(DataComponentTypes.BUNDLE_CONTENTS);
+                if (bundle != null && !bundle.contents().isEmpty()) {
+                    return quoteItemCollection(bundle.contents(), oracle, nextDepth, "bundle");
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // Ignore stacks or test doubles without Paper data components.
+        }
+        try {
+            if (stack != null && stack.hasData(DataComponentTypes.CONTAINER)) {
+                ItemContainerContents contents = stack.getData(DataComponentTypes.CONTAINER);
+                if (contents != null && !contents.contents().isEmpty()) {
+                    return quoteItemCollection(contents.contents(), oracle, nextDepth, "container");
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // Ignore stacks or test doubles without Paper data components.
         }
         return new ContainerQuote(0L, 0L, "");
     }
 
-    private static boolean hasNonEmptyVanillaContainer(ItemMeta meta) {
-        if (meta instanceof BundleMeta bundle) {
-            return bundle.hasItems();
+    ContainerQuote quoteContainerContents(
+            ItemStack[] contents, OracleLookup oracle, int nextDepth) {
+        if (contents == null || contents.length == 0) {
+            return new ContainerQuote(0L, 0L, "");
+        }
+        return quoteItemCollection(Arrays.asList(contents), oracle, nextDepth, "container");
+    }
+
+    ContainerQuote quoteItemCollection(
+            Iterable<ItemStack> items, OracleLookup oracle, int nextDepth, String tag) {
+        return quoteItemCollection(
+                items,
+                DeathKeepPricing::isEmpty,
+                inner -> quoteItem(inner, oracle, nextDepth),
+                tag);
+    }
+
+    static <T> ContainerQuote quoteItemCollection(
+            Iterable<T> items,
+            java.util.function.Predicate<T> emptyFn,
+            java.util.function.Function<T, ItemQuote> quoteFn,
+            String tag) {
+        if (items == null) {
+            return new ContainerQuote(0L, 0L, "");
+        }
+        long sum = 0L;
+        long maxVer = 0L;
+        for (T inner : items) {
+            if (inner == null || emptyFn.test(inner)) {
+                continue;
+            }
+            ItemQuote q = quoteFn.apply(inner);
+            sum = saturatingAdd(sum, q.totalMinor());
+            maxVer = Math.max(maxVer, q.oracleVersion());
+        }
+        return sum > 0L ? new ContainerQuote(sum, maxVer, tag) : new ContainerQuote(0L, 0L, "");
+    }
+
+    private static boolean hasNonEmptyVanillaContainer(ItemStack stack, ItemMeta meta) {
+        if (meta instanceof BundleMeta bundle && bundle.hasItems()) {
+            return true;
         }
         if (meta instanceof BlockStateMeta blockMeta && blockMeta.hasBlockState()) {
             BlockState state = blockMeta.getBlockState();
@@ -275,6 +328,34 @@ public final class DeathKeepPricing {
                     }
                 }
             }
+        }
+        try {
+            if (stack != null && stack.hasData(DataComponentTypes.BUNDLE_CONTENTS)) {
+                BundleContents bundle = stack.getData(DataComponentTypes.BUNDLE_CONTENTS);
+                if (bundle != null) {
+                    for (ItemStack inner : bundle.contents()) {
+                        if (!isEmpty(inner)) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // Ignore stacks or test doubles without Paper data components.
+        }
+        try {
+            if (stack != null && stack.hasData(DataComponentTypes.CONTAINER)) {
+                ItemContainerContents contents = stack.getData(DataComponentTypes.CONTAINER);
+                if (contents != null) {
+                    for (ItemStack inner : contents.contents()) {
+                        if (!isEmpty(inner)) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // Ignore stacks or test doubles without Paper data components.
         }
         return false;
     }
@@ -366,13 +447,19 @@ public final class DeathKeepPricing {
         Map<String, Integer> base = new LinkedHashMap<>();
         for (Map.Entry<Enchantment, Integer> e : meta.getEnchants().entrySet()) {
             if (e.getKey() != null && e.getValue() != null && e.getValue() > 0) {
-                base.merge(bareKey(e.getKey().getKey().getKey()), e.getValue(), Math::max);
+                String key = EnchantBridgeContract.normalizeEnchantKey(e.getKey().getKey().getKey());
+                if (key != null) {
+                    base.merge(key, e.getValue(), Math::max);
+                }
             }
         }
         if (meta instanceof EnchantmentStorageMeta storage) {
             for (Map.Entry<Enchantment, Integer> e : storage.getStoredEnchants().entrySet()) {
                 if (e.getKey() != null && e.getValue() != null && e.getValue() > 0) {
-                    base.merge(bareKey(e.getKey().getKey().getKey()), e.getValue(), Math::max);
+                    String key = EnchantBridgeContract.normalizeEnchantKey(e.getKey().getKey().getKey());
+                    if (key != null) {
+                        base.merge(key, e.getValue(), Math::max);
+                    }
                 }
             }
         }
@@ -408,21 +495,22 @@ public final class DeathKeepPricing {
 
     static Map<String, Integer> collectEnchantLevels(
             Map<String, Integer> baseEnchants, PersistentDataContainerView pdc) {
-        Map<String, Integer> levels = new LinkedHashMap<>();
-        if (baseEnchants != null) {
-            for (Map.Entry<String, Integer> entry : baseEnchants.entrySet()) {
-                if (entry.getKey() == null || entry.getValue() == null || entry.getValue() <= 0) {
-                    continue;
-                }
-                String key = bareKey(entry.getKey());
-                if (!key.isEmpty()) {
-                    levels.merge(key, entry.getValue(), Math::max);
-                }
+        Map<String, Integer> perEnchant = extractPerEnchantTrueLevels(pdc);
+        String legacyKey = extractLegacyTrueKey(pdc);
+        Integer legacyLevel = extractLegacyTrueLevel(pdc);
+        Map<String, Integer> levels =
+                new LinkedHashMap<>(
+                        EnchantBridgeContract.resolveEffectiveEnchants(
+                                baseEnchants, perEnchant, legacyKey, legacyLevel));
+        if (legacyLevel != null
+                && legacyLevel > 0
+                && EnchantBridgeContract.normalizeEnchantKey(legacyKey) == null) {
+            if (levels.size() == 1) {
+                String onlyKey = levels.keySet().iterator().next();
+                levels.merge(onlyKey, legacyLevel, Math::max);
+            } else {
+                levels.merge("_legacy_true_level", legacyLevel, Math::max);
             }
-        }
-        if (pdc != null) {
-            applyPerEnchantTrueLevels(pdc, levels);
-            applyLegacyTrueLevel(pdc, levels);
         }
         return levels;
     }
@@ -446,25 +534,39 @@ public final class DeathKeepPricing {
         if (pdc == null || enchantBareKey == null || enchantBareKey.isBlank()) {
             return false;
         }
-        Map<String, Integer> levels = collectEnchantLevels(null, pdc);
-        Integer lv = levels.get(bareKey(enchantBareKey));
-        return lv != null && lv > 0;
+        return EnchantBridgeContract.hasCurse(collectEnchantLevels(null, pdc), enchantBareKey);
+    }
+
+    static Map<String, Integer> extractPerEnchantTrueLevels(PersistentDataContainerView pdc) {
+        Map<String, Integer> levels = new LinkedHashMap<>();
+        if (pdc != null) {
+            applyPerEnchantTrueLevels(pdc, levels);
+        }
+        return levels;
+    }
+
+    static String extractLegacyTrueKey(PersistentDataContainerView pdc) {
+        if (pdc == null || TRUE_KEY == null || !pdc.has(TRUE_KEY, PersistentDataType.STRING)) {
+            return null;
+        }
+        return pdc.get(TRUE_KEY, PersistentDataType.STRING);
+    }
+
+    static Integer extractLegacyTrueLevel(PersistentDataContainerView pdc) {
+        if (pdc == null || TRUE_LEVEL == null || !pdc.has(TRUE_LEVEL, PersistentDataType.INTEGER)) {
+            return null;
+        }
+        return pdc.get(TRUE_LEVEL, PersistentDataType.INTEGER);
     }
 
     private static void applyPerEnchantTrueLevels(
             PersistentDataContainerView pdc, Map<String, Integer> levels) {
         for (NamespacedKey key : pdc.getKeys()) {
-            if (!"fugu".equals(key.getNamespace())) {
+            if (!EnchantBridgeContract.PDC_NAMESPACE.equals(key.getNamespace())) {
                 continue;
             }
-            String name = key.getKey();
-            if (!name.startsWith(TRUE_PREFIX)
-                    || "enchant_true_level".equals(name)
-                    || "enchant_true_key".equals(name)) {
-                continue;
-            }
-            String enchantName = name.substring(TRUE_PREFIX.length()).toLowerCase(Locale.ROOT);
-            if (enchantName.isEmpty() || !pdc.has(key, PersistentDataType.INTEGER)) {
+            String enchantName = EnchantBridgeContract.extractEnchantKeyFromTruePdc(key.getKey());
+            if (enchantName == null || !pdc.has(key, PersistentDataType.INTEGER)) {
                 continue;
             }
             Integer lv = pdc.get(key, PersistentDataType.INTEGER);
@@ -474,41 +576,26 @@ public final class DeathKeepPricing {
         }
     }
 
+    @SuppressWarnings("unused")
     private static void applyLegacyTrueLevel(
             PersistentDataContainerView pdc, Map<String, Integer> levels) {
-        if (TRUE_LEVEL == null || !pdc.has(TRUE_LEVEL, PersistentDataType.INTEGER)) {
-            return;
-        }
-        Integer trueLevel = pdc.get(TRUE_LEVEL, PersistentDataType.INTEGER);
+        String legacyKey = extractLegacyTrueKey(pdc);
+        Integer trueLevel = extractLegacyTrueLevel(pdc);
         if (trueLevel == null || trueLevel <= 0) {
             return;
         }
-        String storedKey =
-                TRUE_KEY != null && pdc.has(TRUE_KEY, PersistentDataType.STRING)
-                        ? pdc.get(TRUE_KEY, PersistentDataType.STRING)
-                        : null;
-        if (storedKey != null && !storedKey.isBlank()) {
-            String name = bareKey(storedKey);
-            if (!name.isEmpty()) {
-                levels.merge(name, trueLevel, Math::max);
-                return;
+        Map<String, Integer> merged =
+                EnchantBridgeContract.resolveEffectiveEnchants(levels, null, legacyKey, trueLevel);
+        levels.clear();
+        levels.putAll(merged);
+        if (EnchantBridgeContract.normalizeEnchantKey(legacyKey) == null) {
+            if (levels.size() == 1) {
+                String onlyKey = levels.keySet().iterator().next();
+                levels.merge(onlyKey, trueLevel, Math::max);
+            } else {
+                levels.merge("_legacy_true_level", trueLevel, Math::max);
             }
         }
-        if (levels.size() == 1) {
-            String onlyKey = levels.keySet().iterator().next();
-            levels.merge(onlyKey, trueLevel, Math::max);
-        } else {
-            levels.merge("_legacy_true_level", trueLevel, Math::max);
-        }
-    }
-
-    private static String bareKey(String raw) {
-        if (raw == null) {
-            return "";
-        }
-        String trimmed = raw.trim().toLowerCase(Locale.ROOT);
-        int colon = trimmed.indexOf(':');
-        return colon >= 0 ? trimmed.substring(colon + 1) : trimmed;
     }
 
     private static Optional<PriceOracleService.Quote> loadOracleQuote(String targetId) {
@@ -651,7 +738,7 @@ public final class DeathKeepPricing {
 
     private record BaseQuote(long unitMinor, long version, String source) {}
 
-    private record ContainerQuote(long totalMinor, long maxVersion, String tag) {}
+    record ContainerQuote(long totalMinor, long maxVersion, String tag) {}
 
     record SpecialPdcQuote(long minor, String tag) {}
 }

@@ -30,7 +30,7 @@ final class EnchantLoadoutCatalogTest {
         LinkedHashMap<String, Integer> levels = new LinkedHashMap<>();
         levels.put("luck_of_the_sea", 1024);
         List<String> lines = EnchantLoadoutCatalog.toLines(EnchantLoadoutCatalog.rowsFromLevels(levels, cfg));
-        assertTrue(lines.stream().anyMatch(s -> s.equals("宝釣り  Lv1024  +16個  ガチャ11%")), lines.toString());
+        assertTrue(lines.stream().anyMatch(s -> s.equals("宝釣り  合計Lv1024  +16個  ガチャ11%")), lines.toString());
     }
 
     @Test

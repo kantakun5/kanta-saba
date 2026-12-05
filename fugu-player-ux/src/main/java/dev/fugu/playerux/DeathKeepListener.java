@@ -1,5 +1,7 @@
 package dev.fugu.playerux;
 
+import dev.fugu.contracts.enchant.EnchantBridgeContract;
+import dev.fugu.core.api.BagCurseSpi;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import io.papermc.paper.datacomponent.item.BundleContents;
 import io.papermc.paper.datacomponent.item.ItemContainerContents;
@@ -9,11 +11,15 @@ import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.Bukkit;
+import org.bukkit.NamespacedKey;
 import org.bukkit.block.BlockState;
 import org.bukkit.block.Container;
 import org.bukkit.enchantments.Enchantment;
@@ -29,10 +35,14 @@ import org.bukkit.inventory.meta.BlockStateMeta;
 import org.bukkit.inventory.meta.BundleMeta;
 import org.bukkit.inventory.meta.EnchantmentStorageMeta;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class DeathKeepListener implements Listener {
     static final int MAX_VANISHING_DEPTH = 4;
+    private static final NamespacedKey BAG_INSTANCE_KEY =
+            NamespacedKey.fromString(
+                    EnchantBridgeContract.PDC_NAMESPACE + ":" + EnchantBridgeContract.BAG_INSTANCE_KEY);
 
     private final JavaPlugin plugin;
     private final DeathLocationStore deaths;
@@ -68,7 +78,13 @@ public final class DeathKeepListener implements Listener {
             return;
         }
         List<ItemStack> captured = new ArrayList<>();
-        filterDeathDrops(event.getDrops(), captured);
+        BagCurseSpi spi = loadBagCurseSpi();
+        filterDeathDrops(
+                event.getDrops(),
+                captured,
+                DeathKeepPricing::isEmpty,
+                stack -> shouldExcludeFromDeathEscrow(stack, spi),
+                ItemStack::clone);
         if (captured.isEmpty()) {
             return;
         }
@@ -146,12 +162,58 @@ public final class DeathKeepListener implements Listener {
     }
 
     static boolean hasVanishing(ItemStack stack) {
+        return hasVanishing(stack, 0);
+    }
+
+    static boolean hasVanishing(ItemStack stack, int depth) {
+        return hasVanishingRecursive(
+                stack,
+                depth,
+                DeathKeepPricing::isEmpty,
+                s -> hasDirectVanishing(s, true),
+                DeathKeepListener::containerChildren);
+    }
+
+    private static boolean hasShellVanishing(ItemStack stack) {
         return hasVanishingRecursive(
                 stack,
                 0,
                 DeathKeepPricing::isEmpty,
-                DeathKeepListener::hasDirectVanishing,
+                s -> hasDirectVanishing(s, false),
                 DeathKeepListener::containerChildren);
+    }
+
+    static boolean shouldExcludeFromDeathEscrow(ItemStack stack, BagCurseSpi spi) {
+        UUID bagId = extractBagInstanceId(stack);
+        if (bagId == null) {
+            return hasVanishing(stack);
+        }
+        return resolveDeathBagVanishing(bagId, hasShellVanishing(stack), spi);
+    }
+
+    static boolean resolveDeathBagVanishing(
+            UUID bagId, boolean shellHasVanishing, BagCurseSpi spi) {
+        if (shellHasVanishing) {
+            if (spi != null && bagId != null) {
+                try {
+                    spi.deleteBagInstance(bagId);
+                } catch (RuntimeException | LinkageError ignored) {
+                    // Fail-safe: still exclude vanishing bag shell from escrow.
+                }
+            }
+            return true;
+        }
+        if (spi == null || bagId == null) {
+            return false;
+        }
+        try {
+            if (spi.bagHasVanishingContents(bagId)) {
+                spi.stripVanishingItemsInBag(bagId);
+            }
+            return spi.bagHasVanishingContents(bagId);
+        } catch (RuntimeException | LinkageError ignored) {
+            return false;
+        }
     }
 
     static boolean hasVanishing(int vanillaVanishingLevel, PersistentDataContainerView pdc) {
@@ -195,7 +257,7 @@ public final class DeathKeepListener implements Listener {
         return false;
     }
 
-    private static boolean hasDirectVanishing(ItemStack stack) {
+    private static boolean hasDirectVanishing(ItemStack stack, boolean checkBagSpi) {
         if (DeathKeepPricing.isEmpty(stack)) {
             return false;
         }
@@ -220,7 +282,69 @@ public final class DeathKeepListener implements Listener {
                 return true;
             }
         }
-        return DeathKeepPricing.hasTrueEnchant(meta.getPersistentDataContainer(), "vanishing_curse");
+        PersistentDataContainerView pdc = meta.getPersistentDataContainer();
+        if (DeathKeepPricing.hasTrueEnchant(pdc, EnchantBridgeContract.VANISHING_CURSE_KEY)) {
+            return true;
+        }
+        return checkBagSpi && hasBagVanishingContents(pdc);
+    }
+
+    private static UUID extractBagInstanceId(ItemStack stack) {
+        if (DeathKeepPricing.isEmpty(stack) || !stack.hasItemMeta()) {
+            return null;
+        }
+        ItemMeta meta = stack.getItemMeta();
+        if (meta == null) {
+            return null;
+        }
+        return extractBagInstanceId(meta.getPersistentDataContainer());
+    }
+
+    private static UUID extractBagInstanceId(PersistentDataContainerView pdc) {
+        if (pdc == null || BAG_INSTANCE_KEY == null) {
+            return null;
+        }
+        try {
+            if (!pdc.has(BAG_INSTANCE_KEY, PersistentDataType.STRING)) {
+                return null;
+            }
+            String raw = pdc.get(BAG_INSTANCE_KEY, PersistentDataType.STRING);
+            if (raw == null || raw.isBlank()) {
+                return null;
+            }
+            return UUID.fromString(raw.trim());
+        } catch (RuntimeException | LinkageError ignored) {
+            return null;
+        }
+    }
+
+    static boolean hasBagVanishingContents(PersistentDataContainerView pdc) {
+        return hasBagVanishingContents(pdc, DeathKeepListener::loadBagCurseSpi);
+    }
+
+    static boolean hasBagVanishingContents(
+            PersistentDataContainerView pdc, Supplier<BagCurseSpi> spiSupplier) {
+        UUID bagId = extractBagInstanceId(pdc);
+        if (bagId == null) {
+            return false;
+        }
+        try {
+            BagCurseSpi spi = spiSupplier == null ? null : spiSupplier.get();
+            return spi != null && spi.bagHasVanishingContents(bagId);
+        } catch (RuntimeException | LinkageError ignored) {
+            return false;
+        }
+    }
+
+    private static BagCurseSpi loadBagCurseSpi() {
+        try {
+            if (Bukkit.getServer() == null) {
+                return null;
+            }
+            return Bukkit.getServicesManager().load(BagCurseSpi.class);
+        } catch (RuntimeException | LinkageError ignored) {
+            return null;
+        }
     }
 
     private static List<ItemStack> containerChildren(ItemStack stack) {

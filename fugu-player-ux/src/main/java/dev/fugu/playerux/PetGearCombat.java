@@ -79,27 +79,27 @@ public final class PetGearCombat {
         if (cause == null) {
             return 0;
         }
-        int total = 0;
+        long total = 0L;
         if (genericProtection(cause)) {
             total += nonneg(protection);
         }
         if (fireCause(cause) || blazeFireball || hotBlock) {
-            total += 2 * nonneg(fire);
+            total += 2L * nonneg(fire);
         }
         if (cause == EntityDamageEvent.DamageCause.BLOCK_EXPLOSION
                 || cause == EntityDamageEvent.DamageCause.ENTITY_EXPLOSION) {
-            total += 2 * nonneg(blast);
+            total += 2L * nonneg(blast);
         }
         if (cause == EntityDamageEvent.DamageCause.PROJECTILE || blazeFireball || ghastFireball) {
-            total += 2 * nonneg(projectile);
+            total += 2L * nonneg(projectile);
         }
         if (cause == EntityDamageEvent.DamageCause.FALL) {
-            total += 3 * nonneg(feather);
+            total += 3L * nonneg(feather);
         }
-        if (total < 0) {
+        if (total <= 0L) {
             return 0;
         }
-        return Math.min(20, total);
+        return (int) Math.min(20L, total);
     }
 
     public static double mitigate(

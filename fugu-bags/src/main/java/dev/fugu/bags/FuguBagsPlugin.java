@@ -1,5 +1,6 @@
 package dev.fugu.bags;
 
+import dev.fugu.core.api.BagCurseSpi;
 import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -17,6 +18,9 @@ public final class FuguBagsPlugin extends JavaPlugin {
         getServer()
                 .getServicesManager()
                 .register(BagQueryService.class, service, this, ServicePriority.Normal);
+        getServer()
+                .getServicesManager()
+                .register(BagCurseSpi.class, service, this, ServicePriority.Normal);
         getServer().getPluginManager().registerEvents(new BagGuiListener(service), this);
         getServer().getPluginManager().registerEvents(new BagInteractListener(service), this);
         getServer().getPluginManager().registerEvents(new BagProtectListener(service), this);
@@ -44,6 +48,7 @@ public final class FuguBagsPlugin extends JavaPlugin {
         getServer().getScheduler().cancelTasks(this);
         if (service != null) {
             getServer().getServicesManager().unregister(BagQueryService.class, service);
+            getServer().getServicesManager().unregister(BagCurseSpi.class, service);
         }
         if (holdingsReporter != null) {
             holdingsReporter.saveKnownSync();

@@ -1,5 +1,6 @@
 package dev.fugu.bags;
 
+import dev.fugu.core.api.BagCurseSpi;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.ToLongFunction;
@@ -8,7 +9,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 
-public final class BagService implements BagQueryService {
+public final class BagService implements BagQueryService, BagCurseSpi {
     private final BagStore store;
     private final BagGui gui;
 
@@ -42,10 +43,7 @@ public final class BagService implements BagQueryService {
         if (instance == null || !instance.isEmpty()) {
             return false;
         }
-        closeOpenView(instance.id());
-        store.remove(instance.id());
-        store.saveAsync();
-        return true;
+        return deleteBagInstance(instance.id());
     }
 
     public boolean openHeld(Player player) {
@@ -219,7 +217,7 @@ public final class BagService implements BagQueryService {
         }
         UUID viewer = instance.openBy();
         Object view = instance.openView();
-        if (viewer != null) {
+        if (viewer != null && Bukkit.getServer() != null) {
             Player player = Bukkit.getPlayer(viewer);
             if (player != null) {
                 Inventory top = player.getOpenInventory().getTopInventory();
@@ -266,8 +264,59 @@ public final class BagService implements BagQueryService {
     /**
      * Pickup auto-collect: only types already stored in a carried bag. Does not open new slots.
      */
+    @Override
+    public int maxVanishingLevelInBag(UUID bagId) {
+        if (bagId == null) {
+            return 0;
+        }
+        BagInstance instance = store.get(bagId);
+        if (instance == null) {
+            return 0;
+        }
+        int max = 0;
+        for (int i = 0; i < instance.slotCount(); i++) {
+            BagSlot slot = instance.slot(i);
+            if (slot == null || slot.isEmpty()) {
+                continue;
+            }
+            max = Math.max(max, BagCurseRules.vanishingLevel(slot.prototype()));
+        }
+        return max;
+    }
+
+    @Override
+    public boolean bagHasVanishingContents(UUID bagId) {
+        return maxVanishingLevelInBag(bagId) > 0;
+    }
+
+    @Override
+    public int stripVanishingItemsInBag(UUID bagId) {
+        if (bagId == null) {
+            return 0;
+        }
+        BagInstance instance = store.get(bagId);
+        if (instance == null) {
+            return 0;
+        }
+        closeOpenView(bagId);
+        int cleared = instance.stripVanishingSlots();
+        if (cleared > 0) {
+            store.saveAsync();
+        }
+        return cleared;
+    }
+
+    @Override
+    public boolean deleteBagInstance(UUID bagId) {
+        if (bagId == null) {
+            return false;
+        }
+        closeOpenView(bagId);
+        return store.deleteInstance(bagId);
+    }
+
     public long autoDeposit(Player player, ItemStack incoming) {
-        if (player == null || incoming == null || incoming.getType().isAir()) {
+        if (player == null || incoming == null || BagCurseRules.isAir(incoming.getType())) {
             return 0L;
         }
         if (BagItems.cannotDeposit(incoming)) {

@@ -5,9 +5,11 @@ plugins {
 version = "0.1.0-CRAFTING"
 
 dependencies {
+    compileOnly(project(":fugu-contracts"))
     compileOnly(project(":fugu-core-api"))
     compileOnly(libs.paper.api)
 
+    testImplementation(project(":fugu-contracts"))
     testImplementation(project(":fugu-core-api"))
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
