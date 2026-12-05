@@ -9,20 +9,29 @@ import java.util.Map;
  */
 public final class McUiPalette {
     // Screen backdrop & generic_54-style stone container panel
-    public static final int SCREEN_DIM_TOP = 0xC0101010;
-    public static final int SCREEN_DIM_BOTTOM = 0xD0101010;
+    public static final int SCREEN_DIM_TOP = 0x90101010;
+    public static final int SCREEN_DIM_BOTTOM = 0xA8101010;
     public static final int PANEL_BG = 0xFFC6C6C6;
+    public static final int STONE_GRAIN_TINT = 0x1CFFFFFF;
     public static final int PANEL_OUTLINE = 0xFF000000;
     public static final int PANEL_BEVEL_LIGHT = 0xFFFFFFFF;
     public static final int PANEL_BEVEL_DARK = 0xFF555555;
     public static final int DIVIDER_DARK = 0xFF555555;
     public static final int DIVIDER_LIGHT = 0xFFFFFFFF;
+    public static final int CREATIVE_TAB_INACTIVE = 0xFFA6A6A6;
+    public static final int CREATIVE_TAB_HOVER = 0xFFB8B8B8;
+    public static final int CREATIVE_TAB_GOLD = 0xFFE0A838;
 
-    // Recessed wells, 18x18 vanilla slots & stone cards
+    // Recessed wells, 18x18 vanilla slots, dense slot tiles, stone cards & muted disabled buttons
     public static final int WELL_BG = 0xFF8B8B8B;
     public static final int SLOT_SHADOW = 0xFF373737;
     public static final int SLOT_LIGHT = 0xFFFFFFFF;
-    public static final int SLOT_HOVER_OVERLAY = 0x80FFFFFF;
+    public static final int SLOT_HOVER_OVERLAY = 0x68FFFFFF;
+    public static final int SLOT_TILE_BG = 0xFFB6B6B6;
+    public static final int SLOT_TILE_OUTLINE = 0xFF707070;
+    public static final int SLOT_TILE_HOVER = 0xFFDAD4C2;
+    public static final int SLOT_TILE_LOCKED = 0xFF9A9A9A;
+    public static final int SLOT_TILE_LOCKED_OUTLINE = 0xFF5C5C5C;
     public static final int CARD_BG = 0xFFC6C6C6;
     public static final int CARD_BG_HOVER = 0xFFDAD6C8;
     public static final int CARD_BG_DISABLED = 0xFFA4A4A4;
@@ -30,11 +39,26 @@ public final class McUiPalette {
     public static final int CARD_OUTLINE_HOVER = 0xFFFFFFFF;
     public static final int CARD_BEVEL_LIGHT = 0xFFEAEAEA;
     public static final int CARD_BEVEL_DARK = 0xFF6B6B6B;
+    public static final int DISABLED_BTN_BG = 0xFFA8A8A8;
+    public static final int DISABLED_BTN_OUTLINE = 0xFF727272;
+    public static final int DISABLED_BTN_LIGHT = 0xFFBEBEBE;
+    public static final int DISABLED_BTN_DARK = 0xFF8E8E8E;
+    public static final int DISABLED_BTN_TEXT = 0xFF4A4A4A;
 
-    // 3D entity stage, lectern/book parchment & dark counters
+    // Wood headers, lantern wood stall 3D stage, lectern parchment & dark micro-tags/counters
+    public static final int WOOD_HEADER_TINT = 0xFFA4968A;
+    public static final int WOOD_BORDER_DARK = 0xFF24170E;
+    public static final int WOOD_BEVEL_LIGHT = 0xFF8E6442;
+    public static final int WOOD_BEVEL_DARK = 0xFF362214;
+    public static final int WOOD_HEADER_TEXT = 0xFFFFF7E6;
+    public static final int STALL_WALL_TINT = 0xFF8A8075;
+    public static final int STALL_AWNING_TINT = 0xFFB8A898;
+    public static final int STALL_COUNTER_TINT = 0xFFC7B8A8;
+    public static final int STALL_LANTERN_GLOW_INNER = 0x38FFB84D;
+    public static final int STALL_LANTERN_GLOW_OUTER = 0x16FF9E2C;
     public static final int STAGE_BG_TOP = 0xFF1F1E1C;
     public static final int STAGE_BG_BOTTOM = 0xFF2E2C28;
-    public static final int STAGE_FLOOR_SHADOW = 0x55000000;
+    public static final int STAGE_FLOOR_SHADOW = 0x68000000;
     public static final int STAGE_BADGE_BG = 0xCC1E1D1B;
     public static final int PARCHMENT_BG = 0xFFECE4D0;
     public static final int PARCHMENT_BORDER = 0xFF5C5244;
@@ -42,7 +66,10 @@ public final class McUiPalette {
     public static final int PARCHMENT_SHADOW = 0xFFD2C7AE;
     public static final int PARCHMENT_TEXT = 0xFF2B241B;
     public static final int PARCHMENT_THINKING = 0xFF7D4900;
-    public static final int COUNTER_BG = 0xFF262626;
+    public static final int COUNTER_BG = 0xFF1A1A1C;
+    public static final int MICRO_TAG_BG = 0xFF26262A;
+    public static final int MICRO_TAG_SHADOW = 0xFF121214;
+    public static final int MICRO_TAG_LIGHT = 0xFF48484E;
 
     // Light-surface semantic text (shadow=false)
     public static final int TEXT_TITLE = 0xFF404040;
@@ -53,7 +80,7 @@ public final class McUiPalette {
     public static final int TEXT_PRICE_GOLD = 0xFF754400;
     public static final int TEXT_SELL_GREEN = 0xFF145E25;
     public static final int TEXT_ACCENT_BLUE = 0xFF1B5482;
-    public static final int TEXT_DANGER = 0xFF741212;
+    public static final int TEXT_DANGER = 0xFF680D0D;
 
     // Dark-surface text (shadow=true)
     public static final int DARK_TEXT_PRIMARY = 0xFFF2F2F2;
@@ -63,6 +90,7 @@ public final class McUiPalette {
     public static final int DARK_GREEN = 0xFF55FF55;
     public static final int DARK_AQUA = 0xFF55FFFF;
     public static final int DARK_RED = 0xFFFF5555;
+    public static final int DARK_CORAL_RED = 0xFFFF6B6B;
 
     // Progress bars & active tab highlight
     public static final int BAR_TRACK = 0xFF555555;
