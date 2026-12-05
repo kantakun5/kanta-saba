@@ -185,8 +185,8 @@ public final class ShopLayoutMath {
         int moodAreaH = sh >= 280 ? 16 : 13;
         int quickChipsH = sh >= 280 ? 15 : 13;
         int inputRowH = sh >= 280 ? 15 : 14;
-        int dockHintH = sh >= 300 ? 9 : 0;
-        int leftGaps = dockHintH > 0 ? SECTION_GAP * 6 : SECTION_GAP * 5;
+        int dockHintH = 0;
+        int leftGaps = SECTION_GAP * 5;
         int fixedLeftH = previewHeaderH + moodAreaH + quickChipsH + inputRowH + dockHintH + leftGaps;
         int flexLeftH = Math.max(24, lInnerH - fixedLeftH);
         int speechH = flexLeftH >= 58
@@ -205,7 +205,7 @@ public final class ShopLayoutMath {
         ly += speechH + SECTION_GAP;
         Rect quickChips = new Rect(lx, ly, lw, quickChipsH);
         ly += quickChipsH + SECTION_GAP;
-        int inputTop = Math.min(ly, lBottom - inputRowH - (dockHintH > 0 ? dockHintH + SECTION_GAP : 0));
+        int inputTop = Math.min(ly, lBottom - inputRowH);
         int sendW = clamp(lw / 4, 26, 34);
         int inputW = Math.max(20, lw - sendW - SECTION_GAP);
         Rect inputBox = new Rect(lx, inputTop, inputW, inputRowH);
@@ -214,9 +214,7 @@ public final class ShopLayoutMath {
                 inputTop,
                 Math.max(1, lx + lw - (inputBox.right() + SECTION_GAP)),
                 inputRowH);
-        Rect dockHint = dockHintH > 0
-                ? new Rect(lx, inputTop + inputRowH + SECTION_GAP, lw, Math.max(1, lBottom - (inputTop + inputRowH + SECTION_GAP)))
-                : new Rect(lx, lBottom, lw, 0);
+        Rect dockHint = new Rect(lx, lBottom, lw, 0);
 
         // Right chest tray vertical stack (inset by INNER_PAD = 6)
         int rx = rightPane.x() + INNER_PAD;

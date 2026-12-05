@@ -124,7 +124,7 @@
 | `TEXT_ACCENT_BLUE` | `0xFF1B5482` | `#C6C6C6` | なし | 明面上のエンチャ査定・検索元表示（WCAG AA ≥4.5:1） |
 | `TEXT_DANGER` | `0xFF680D0D` | `#C6C6C6`/`#9A9A9A` | なし | ロック左肩 `Lv.3`・売切・割増（WCAG AA ≥4.5:1） |
 | `DARK_TEXT_PRIMARY` | `0xFFF2F2F2` | 暗面 | あり | 暗面上の白文字 |
-| `DARK_TEXT_MUTED` | `0xFFB8B4AA` | 暗面 | あり | ドラッグ案内等の補助文 |
+| `DARK_TEXT_MUTED` | `0xFFB8B4AA` | 暗面 | あり | バッジ等の補助文 |
 | `DARK_GOLD` | `0xFFFFAA00` | 暗面 | あり | 残高 `¥...`・通常価格値札（純正 `ChatFormatting.GOLD`） |
 | `DARK_YELLOW` | `0xFFFFFF55` | 暗面 | あり | 通知帯（純正 `ChatFormatting.YELLOW`） |
 | `DARK_GREEN` | `0xFF55FF55` | 暗面 | あり | 割引価格値札・売却価格値札・上機嫌（純正 `GREEN`） |

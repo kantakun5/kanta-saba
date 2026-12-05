@@ -1,17 +1,16 @@
 #!/usr/bin/env python3
-"""B-145 Single-Source 3D Trader Generator (v2).
+"""B-145 / B-151 Single-Source 3D Trader Generator (v2).
 
 Generates:
   1. BetterModel .bbmodel (format_version 4.10, embedded 128x128 PNG, idle animation)
-     for the 3 redesigned hero traders:
-       - distribution/spikes/villager-traders/v2/models/general.bbmodel
-       - distribution/spikes/villager-traders/v2/models/blackmarket.bbmodel
-       - distribution/spikes/villager-traders/v2/models/potion.bbmodel
+     for ALL 9 hero traders:
+       - distribution/spikes/villager-traders/v2/models/<id>.bbmodel
   2. Companion client 3D model JSON + 128x128 RGBA PNG for ALL 9 traders:
        - fugu-companion-fabric/src/client/resources/assets/fugu-companion/models/traders/<id>.json
        - fugu-companion-fabric/src/client/resources/assets/fugu-companion/textures/traders/<id>.png
-  3. Multi-angle software-rendered verification sheet:
+  3. Multi-angle software-rendered verification sheets:
        - distribution/spikes/villager-traders/v2/preview-v2-3traders.png
+       - distribution/spikes/villager-traders/v2/preview-v2-6traders.png
 
 Run:
   python distribution/spikes/villager-traders/v2/generate_v2_traders.py
@@ -37,8 +36,10 @@ V2_MODELS_DIR = V2_DIR / "models"
 V2_TEXTURES_DIR = V2_DIR / "textures"
 
 TEX_SIZE = 128
-LEGACY_TRADERS = ["weapons", "armor", "food", "ores", "magic", "blocks"]
-HERO_TRADERS = ["general", "blackmarket", "potion"]
+ORIGINAL_3_TRADERS = ["general", "blackmarket", "potion"]
+NEW_6_TRADERS = ["weapons", "armor", "food", "ores", "magic", "blocks"]
+LEGACY_TRADERS: List[str] = []
+HERO_TRADERS = ORIGINAL_3_TRADERS + NEW_6_TRADERS
 
 RGBA = Tuple[int, int, int, int]
 Vec3 = Tuple[float, float, float]
@@ -1138,6 +1139,1355 @@ def build_potion() -> TraderBuilder:
 
 
 # ---------------------------------------------------------------------------
+# Character 4: weapons (武器屋 ガルド - Veteran Blacksmith)
+# ---------------------------------------------------------------------------
+
+def build_weapons() -> TraderBuilder:
+    b = TraderBuilder("weapons")
+    b.add_bone("root", None, (0, 0, 0))
+    b.add_bone("body", "root", (0, 10, 0))
+    b.add_bone("head", "body", (0, 22, 0))
+    b.add_bone("headband", "head", (0, 28, 0))
+    b.add_bone("sword", "body", (0, 17, 3))
+    b.add_bone("hammer", "body", (-3, 11, -3))
+    b.add_bone("right_arm", "body", (6, 22, 0))
+    b.add_bone("left_arm", "body", (-6, 22, 0))
+    b.add_bone("right_leg", "root", (2, 10, 0))
+    b.add_bone("left_leg", "root", (-2, 10, 0))
+
+    # Palette (charcoal iron, burnt leather, brass, warm ember copper #9E4B1E)
+    skin = hexc("#D9A882")
+    skin_s = hexc("#B6815B")
+    hair = hexc("#4A2E1E")
+    hair_l = hexc("#66422C")
+    hair_s = hexc("#2E1A10")
+    iris_dark = hexc("#3B2618")
+    iris_amber = hexc("#A86828")
+    sclera = hexc("#F5EFE4")
+
+    iron = hexc("#454A54")
+    iron_l = hexc("#68707E")
+    iron_d = hexc("#2B2F36")
+    steel = hexc("#A9B4C2")
+    steel_l = hexc("#D5DFEB")
+    slate = hexc("#4B5362")
+    slate_s = hexc("#333945")
+
+    leather = hexc("#5C3522")
+    leather_l = hexc("#7C4B33")
+    leather_d = hexc("#3D2114")
+    copper = hexc("#9E4B1E")
+    copper_l = hexc("#C86932")
+    brass = hexc("#D6A53A")
+    brass_d = hexc("#9A701D")
+    trouser = hexc("#3B3532")
+    lens_amber = hexc("#E6962E")
+    lens_hi = hexc("#FFE4A8")
+
+    # Legs & Heavy Steel-Toed Blacksmith Boots
+    b.add_cube("r_leg", "right_leg", (0, 3, -2), (4, 7, 4), paint_trousers(trouser, iron_l, seed=401))
+    b.add_cube("r_boot", "right_leg", (0, 0, -2), (4, 4, 4), paint_boot(leather_d, iron_d, iron, buckle=brass, seed=402), inflate=0.2)
+    b.add_cube("r_boot_toe", "right_leg", (0, 0, -3), (4, 2, 1), paint_solid_shaded(iron, variance=5, seed=403))
+
+    b.add_cube("l_leg", "left_leg", (-4, 3, -2), (4, 7, 4), paint_trousers(trouser, iron_l, seed=404))
+    b.add_cube("l_boot", "left_leg", (-4, 0, -2), (4, 4, 4), paint_boot(leather_d, iron_d, iron, buckle=brass, seed=405), inflate=0.2)
+    b.add_cube("l_boot_toe", "left_leg", (-4, 0, -3), (4, 2, 1), paint_solid_shaded(iron, variance=5, seed=406))
+
+    # Torso, Burnt-Leather Blacksmith Apron & Ember-Copper Accents
+    def paint_weapons_torso(faces: Dict[str, FaceCanvas]) -> None:
+        paint_solid_shaded(slate, variance=7, seed=410)(faces)
+        n = faces["north"]
+        n.rect(2, 0, 4, 3, skin_s)  # rugged open collar
+        n.hline(2, 2, 4, copper)
+        # Diagonal sword strap across chest
+        for i in range(8):
+            n.px(7 - i, min(11, i + 1), leather_d)
+            if 7 - i > 0:
+                n.px(6 - i, min(11, i + 1), leather)
+        n.rect(3, 5, 2, 2, brass)
+        s = faces["south"]
+        s.vline(2, 1, 10, slate_s)
+        s.vline(5, 1, 10, slate_s)
+        for i in range(8):
+            s.px(i, min(11, i + 1), leather_d)
+        s.hline(1, 5, 6, leather)  # apron back strap
+
+    b.add_cube("torso", "body", (-4, 10, -2), (8, 12, 4), paint_weapons_torso)
+
+    def paint_apron_bib(faces: Dict[str, FaceCanvas]) -> None:
+        paint_solid_shaded(leather, variance=7, seed=411)(faces)
+        n = faces["north"]
+        n.hline(0, 0, 6, leather_l)
+        n.hline(0, 7, 6, copper)
+        n.px(0, 0, brass)  # brass rivets
+        n.px(5, 0, brass)
+        n.px(0, 6, brass)
+        n.px(5, 6, brass)
+        n.rect(1, 4, 4, 2, leather_d)  # tool pocket
+        n.px(2, 4, copper_l)
+
+    b.add_cube("apron_bib", "body", (-3, 13, -3), (6, 8, 1), paint_apron_bib)
+    b.add_cube("apron_skirt", "body", (-4, 6, -3), (8, 5, 1), lambda f: (
+        paint_solid_shaded(leather, variance=7, seed=412)(f),
+        f["north"].hline(0, 4, 8, copper),
+        f["north"].px(1, 3, brass),
+        f["north"].px(6, 3, brass),
+    ), pivot=(0, 11, -2), rotation=(-7, 0, 0))
+    b.add_cube("apron_strap_r", "body", (2, 20, -3), (1, 2, 5), paint_solid_shaded(leather_d, variance=4, seed=413))
+    b.add_cube("apron_strap_l", "body", (-3, 20, -3), (1, 2, 5), paint_solid_shaded(leather_d, variance=4, seed=414))
+    b.add_cube("waist_belt", "body", (-4, 11, -2), (8, 2, 4), lambda f: (
+        paint_solid_shaded(leather_d, variance=5, seed=415)(f),
+        f["north"].rect(3, 0, 2, 2, brass),
+        f["north"].px(3, 0, copper_l),
+    ), inflate=0.3)
+    b.add_cube("whetstone_pouch", "body", (2, 8, -4), (3, 3, 2), lambda f: (
+        paint_solid_shaded(copper, variance=6, seed=416)(f),
+        f["north"].hline(0, 0, 3, brass),
+        f["north"].px(1, 1, steel),
+    ), pivot=(3, 11, -3), rotation=(-8, -8, -6))
+
+    # Diagonal Broadsword Strapped Across Back (sword bone)
+    sword_piv = (0, 17, 3)
+    sword_rot = (0.0, 0.0, -36.0)
+    b.add_cube("sword_strap", "sword", (-2, 16, 2), (4, 2, 2), paint_solid_shaded(leather_d, variance=4, seed=420), pivot=sword_piv, rotation=sword_rot)
+    def paint_blade(faces: Dict[str, FaceCanvas]) -> None:
+        paint_solid_shaded(steel, variance=4, seed=421)(faces)
+        for fname in ("north", "south"):
+            fc = faces[fname]
+            fc.vline(0, 0, fc.h, steel_l)
+            fc.vline(1, 1, fc.h - 2, iron)
+    b.add_cube("sword_blade", "sword", (-1, 9, 3), (2, 14, 1), paint_blade, pivot=sword_piv, rotation=sword_rot)
+    b.add_cube("sword_guard", "sword", (-3, 23, 2), (6, 1, 3), lambda f: (
+        paint_solid_shaded(brass, variance=5, seed=422)(f),
+        f["south"].rect(2, 0, 2, 1, copper),
+    ), pivot=sword_piv, rotation=sword_rot)
+    b.add_cube("sword_hilt", "sword", (-1, 24, 3), (2, 4, 1), paint_solid_shaded(leather, variance=5, seed=423), pivot=sword_piv, rotation=sword_rot)
+    b.add_cube("sword_pommel", "sword", (-1, 28, 2), (2, 2, 2), lambda f: (
+        paint_solid_shaded(brass, variance=4, seed=424)(f),
+        f["south"].px(0, 0, copper_l),
+    ), pivot=sword_piv, rotation=sword_rot)
+
+    # Smithing Hammer on Front-Left Hip (hammer bone)
+    ham_piv = (-3, 11, -3)
+    ham_rot = (-12.0, 0.0, 14.0)
+    b.add_cube("hammer_loop", "hammer", (-4, 10, -4), (2, 2, 2), paint_solid_shaded(leather_d, variance=4, seed=425))
+    b.add_cube("hammer_handle", "hammer", (-4, 6, -4), (1, 6, 1), paint_solid_shaded(leather_l, variance=5, seed=426), pivot=ham_piv, rotation=ham_rot)
+    b.add_cube("hammer_head", "hammer", (-5, 5, -5), (3, 2, 2), lambda f: (
+        paint_solid_shaded(iron, variance=5, seed=427)(f),
+        f["north"].hline(0, 0, 3, iron_l),
+        f["east"].fill(copper),
+        f["west"].fill(steel),
+    ), pivot=ham_piv, rotation=ham_rot)
+
+    # Arms: Asymmetric Iron Right Pauldron + Cuffed Forearm Bracers
+    b.add_cube("r_sleeve", "right_arm", (4, 16, -2), (4, 6, 4), paint_arm_sleeve(slate, leather_l, seed=430))
+    b.add_cube("r_pauldron", "right_arm", (4, 19, -2), (4, 4, 4), lambda f: (
+        paint_solid_shaded(iron, variance=6, seed=431)(f),
+        f["north"].hline(0, 3, 4, brass),
+        f["south"].hline(0, 3, 4, brass),
+        f["east"].hline(0, 3, 4, brass),
+        f["east"].px(1, 1, copper_l),
+        f["up"].rect(1, 1, 2, 2, iron_l),
+    ), inflate=0.45)
+    b.add_cube("r_bracer", "right_arm", (4, 12, -2), (4, 4, 4), lambda f: (
+        paint_solid_shaded(leather_d, variance=5, seed=432)(f),
+        f["north"].hline(0, 0, 4, iron_l),
+        f["north"].px(1, 2, brass),
+        f["east"].hline(0, 0, 4, iron),
+    ), inflate=0.25)
+    b.add_cube("r_hand", "right_arm", (4, 10, -2), (4, 2, 4), paint_solid_shaded(skin, variance=4, seed=433))
+
+    b.add_cube("l_sleeve", "left_arm", (-8, 16, -2), (4, 6, 4), paint_arm_sleeve(slate, leather_l, seed=434))
+    b.add_cube("l_bracer", "left_arm", (-8, 12, -2), (4, 4, 4), lambda f: (
+        paint_solid_shaded(leather_d, variance=5, seed=435)(f),
+        f["north"].hline(0, 0, 4, iron_l),
+        f["north"].px(2, 2, brass),
+        f["west"].hline(0, 0, 4, iron),
+    ), inflate=0.25)
+    b.add_cube("l_hand", "left_arm", (-8, 10, -2), (4, 2, 4), paint_solid_shaded(skin, variance=4, seed=436))
+
+    # Head, Veteran Beard, Stern Brows & Forged Goggles
+    def paint_weapons_head(faces: Dict[str, FaceCanvas]) -> None:
+        paint_solid_shaded(skin, variance=4, seed=440)(faces)
+        faces["up"].fill_textured(hair, variance=6, seed=441)
+        faces["south"].fill_textured(hair, variance=7, seed=442)
+        faces["south"].hline(0, 7, 8, hair_s)
+        faces["east"].rect(0, 0, 5, 6, hair)
+        faces["east"].rect(0, 0, 8, 2, hair)
+        faces["west"].rect(3, 0, 5, 6, hair)
+        faces["west"].rect(0, 0, 8, 2, hair)
+
+        n = faces["north"]
+        n.rect(0, 0, 8, 2, hair)
+        n.hline(0, 2, 8, skin_s)
+        # Thick stern veteran brows
+        n.hline(1, 2, 2, hair_s)
+        n.hline(5, 2, 2, hair_s)
+        # Steady amber-brown eyes
+        n.px(1, 3, (255, 255, 255, 255))
+        n.px(2, 3, iris_dark)
+        n.px(1, 4, sclera)
+        n.px(2, 4, iris_amber)
+        n.px(5, 3, iris_dark)
+        n.px(6, 3, (255, 255, 255, 255))
+        n.px(5, 4, iris_amber)
+        n.px(6, 4, sclera)
+        # Lower jaw framed by beard
+        n.rect(0, 6, 8, 2, hair_s)
+        n.hline(3, 6, 2, hexc("#7C4538"))
+
+    b.add_cube("head_base", "head", (-4, 22, -4), (8, 8, 8), paint_weapons_head)
+    b.add_cube("nose", "head", (-1, 24, -5), (2, 2, 1), paint_solid_shaded(skin_s, variance=3, seed=443))
+    b.add_cube("beard_main", "head", (-4, 19, -5), (8, 5, 2), lambda f: (
+        paint_solid_shaded(hair, variance=8, seed=444)(f),
+        f["north"].hline(1, 0, 6, hair_l),
+        f["north"].rect(3, 1, 2, 1, hexc("#8C5042")),
+        f["north"].vline(2, 2, 3, hair_s),
+        f["north"].vline(5, 2, 3, hair_s),
+    ), pivot=(0, 23, -4), rotation=(-6, 0, 0))
+    b.add_cube("beard_chin", "head", (-2, 18, -5), (4, 2, 2), lambda f: (
+        paint_solid_shaded(hair_s, variance=6, seed=445)(f),
+        f["north"].hline(1, 0, 2, brass),
+    ))
+    b.add_cube("hair_side_r", "head", (3, 25, -3), (2, 4, 5), paint_solid_shaded(hair, variance=6, seed=446))
+    b.add_cube("hair_side_l", "head", (-5, 25, -3), (2, 4, 5), paint_solid_shaded(hair, variance=6, seed=447))
+
+    # Headband & Brass Forged Goggles (headband bone)
+    b.add_cube("headband_strap", "headband", (-4, 27, -4), (8, 2, 8), lambda f: (
+        paint_solid_shaded(iron_d, variance=5, seed=450)(f),
+        f["north"].hline(0, 0, 8, leather),
+        f["south"].hline(0, 1, 8, brass_d),
+    ), inflate=0.25)
+    b.add_cube("goggle_bridge", "headband", (-1, 28, -5), (2, 1, 1), paint_solid_shaded(brass, variance=3, seed=451))
+
+    def paint_goggle(seed: int):
+        def _fn(faces: Dict[str, FaceCanvas]) -> None:
+            paint_solid_shaded(brass, variance=4, seed=seed)(faces)
+            n = faces["north"]
+            n.fill(brass)
+            n.px(1, 1, lens_amber)
+            n.px(0, 0, brass_d)
+            n.px(2, 2, brass_d)
+            n.px(1, 0, shade_color(brass, 16))
+            n.px(1, 1, lens_hi)
+        return _fn
+
+    b.add_cube("goggle_r", "headband", (1, 27, -5), (3, 3, 1), paint_goggle(452))
+    b.add_cube("goggle_l", "headband", (-4, 27, -5), (3, 3, 1), paint_goggle(453))
+
+    return b
+
+
+# ---------------------------------------------------------------------------
+# Character 5: armor (防具屋 ベルカ - Master Female Armorer)
+# ---------------------------------------------------------------------------
+
+def build_armor() -> TraderBuilder:
+    b = TraderBuilder("armor")
+    b.add_bone("root", None, (0, 0, 0))
+    b.add_bone("body", "root", (0, 10, 0))
+    b.add_bone("head", "body", (0, 22, 0))
+    b.add_bone("circlet", "head", (0, 28, 0))
+    b.add_bone("ponytail", "head", (0, 27, 4))
+    b.add_bone("shield", "body", (0, 16, 4))
+    b.add_bone("right_arm", "body", (6, 22, 0))
+    b.add_bone("left_arm", "body", (-6, 22, 0))
+    b.add_bone("right_leg", "root", (2, 10, 0))
+    b.add_bone("left_leg", "root", (-2, 10, 0))
+
+    # Palette (steel blue #3E618C, brushed iron, deep navy, muted gold)
+    skin = hexc("#EBD0BF")
+    skin_s = hexc("#C9A48E")
+    hair = hexc("#432C24")
+    hair_l = hexc("#604136")
+    hair_s = hexc("#2A1A14")
+    iris_blue = hexc("#345C8A")
+    iris_hi = hexc("#72A4D8")
+    sclera = hexc("#F7F8FA")
+    smile = hexc("#A65A5E")
+
+    steel_blue = hexc("#3E618C")
+    steel_blue_l = hexc("#5C84B5")
+    iron = hexc("#98A4B3")
+    iron_l = hexc("#C4CEDB")
+    iron_d = hexc("#5E6775")
+    navy = hexc("#1F2B44")
+    navy_l = hexc("#2E4066")
+    navy_s = hexc("#131B2C")
+    gold = hexc("#C9A448")
+    gold_d = hexc("#8F7026")
+    leather = hexc("#543A2A")
+
+    # Legs & Steel Greaves
+    b.add_cube("r_leg", "right_leg", (0, 4, -2), (4, 6, 4), paint_trousers(navy, iron_l, seed=501))
+    b.add_cube("r_greave", "right_leg", (0, 0, -2), (4, 5, 4), paint_boot(iron, iron_d, steel_blue_l, buckle=gold, seed=502), inflate=0.25)
+    b.add_cube("r_sabaton", "right_leg", (0, 0, -3), (4, 2, 1), paint_solid_shaded(iron_d, variance=4, seed=503))
+
+    b.add_cube("l_leg", "left_leg", (-4, 4, -2), (4, 6, 4), paint_trousers(navy, iron_l, seed=504))
+    b.add_cube("l_greave", "left_leg", (-4, 0, -2), (4, 5, 4), paint_boot(iron, iron_d, steel_blue_l, buckle=gold, seed=505), inflate=0.25)
+    b.add_cube("l_sabaton", "left_leg", (-4, 0, -3), (4, 2, 1), paint_solid_shaded(iron_d, variance=4, seed=506))
+
+    # Torso, Sculpted Iron Breastplate, Gorget & Navy Quilted Tabard/Tassets
+    def paint_armor_torso(faces: Dict[str, FaceCanvas]) -> None:
+        paint_solid_shaded(navy, variance=5, seed=510)(faces)
+        for fname in ("north", "south"):
+            fc = faces[fname]
+            fc.weave(navy, navy_l, step=2)
+            fc.vline(3, 0, 12, navy_s)
+            fc.vline(4, 0, 12, navy_s)
+
+    b.add_cube("torso", "body", (-4, 10, -2), (8, 12, 4), paint_armor_torso)
+
+    def paint_breastplate(faces: Dict[str, FaceCanvas]) -> None:
+        paint_solid_shaded(iron, variance=5, seed=511)(faces)
+        n = faces["north"]
+        n.rect(2, 1, 4, 4, iron_l)
+        n.vline(3, 2, 4, steel_blue)
+        n.vline(4, 2, 4, steel_blue)
+        n.hline(0, 6, 8, gold)
+        n.px(0, 0, gold)  # gold-trim rivets
+        n.px(7, 0, gold)
+        n.px(1, 5, gold)
+        n.px(6, 5, gold)
+        s = faces["south"]
+        s.vline(3, 0, 7, iron_d)
+        s.vline(4, 0, 7, iron_d)
+        s.hline(0, 6, 8, gold_d)
+
+    b.add_cube("breastplate", "body", (-4, 14, -3), (8, 7, 6), paint_breastplate, inflate=0.2)
+    b.add_cube("gorget", "body", (-3, 20, -3), (6, 2, 6), lambda f: (
+        paint_solid_shaded(steel_blue, variance=4, seed=512)(f),
+        f["north"].hline(0, 1, 6, gold),
+        f["north"].px(2, 0, iron_l),
+        f["north"].px(3, 0, iron_l),
+    ), inflate=0.22)
+    b.add_cube("waist_belt", "body", (-4, 11, -2), (8, 2, 4), lambda f: (
+        paint_solid_shaded(leather, variance=4, seed=513)(f),
+        f["north"].rect(3, 0, 2, 2, gold),
+    ), inflate=0.3)
+    b.add_cube("tabard_front", "body", (-3, 6, -3), (6, 6, 1), lambda f: (
+        paint_solid_shaded(navy, variance=5, seed=514)(f),
+        f["north"].weave(navy, navy_l, step=2),
+        f["north"].hline(0, 5, 6, gold),
+        f["north"].vline(0, 0, 5, steel_blue),
+        f["north"].vline(5, 0, 5, steel_blue),
+    ), pivot=(0, 12, -2), rotation=(-6, 0, 0))
+    b.add_cube("tabard_back", "body", (-3, 6, 2), (6, 6, 1), lambda f: (
+        paint_solid_shaded(navy, variance=5, seed=515)(f),
+        f["south"].hline(0, 5, 6, gold_d),
+    ), pivot=(0, 12, 2), rotation=(6, 0, 0))
+    b.add_cube("tasset_r", "body", (3, 8, -2), (2, 4, 4), lambda f: (
+        paint_solid_shaded(iron, variance=5, seed=516)(f),
+        f["east"].hline(0, 1, 4, gold),
+        f["east"].hline(0, 3, 4, steel_blue),
+    ), pivot=(4, 12, 0), rotation=(0, 0, -10))
+    b.add_cube("tasset_l", "body", (-5, 8, -2), (2, 4, 4), lambda f: (
+        paint_solid_shaded(iron, variance=5, seed=517)(f),
+        f["west"].hline(0, 1, 4, gold),
+        f["west"].hline(0, 3, 4, steel_blue),
+    ), pivot=(-4, 12, 0), rotation=(0, 0, 10))
+
+    # Dual Layered Shoulder Pauldrons & Armored Gauntlets
+    for side, ox, s_fn in (("r", 4, 520), ("l", -8, 525)):
+        arm = "right_arm" if side == "r" else "left_arm"
+        out_face = "east" if side == "r" else "west"
+        b.add_cube(f"{side}_pauldron_top", arm, (ox, 19, -2), (4, 4, 4), lambda f, of=out_face, sd=s_fn: (
+            paint_solid_shaded(iron, variance=5, seed=sd)(f),
+            f[of].hline(0, 0, 4, steel_blue),
+            f[of].hline(0, 3, 4, gold),
+            f["north"].hline(0, 3, 4, gold),
+        ), inflate=0.55)
+        b.add_cube(f"{side}_pauldron_sub", arm, (ox, 17, -2), (4, 2, 4), lambda f, of=out_face, sd=s_fn + 1: (
+            paint_solid_shaded(steel_blue, variance=4, seed=sd)(f),
+            f[of].px(1, 0, gold),
+        ), inflate=0.35)
+        b.add_cube(f"{side}_sleeve", arm, (ox, 14, -2), (4, 4, 4), paint_arm_sleeve(navy, gold_d, seed=s_fn + 2))
+        b.add_cube(f"{side}_gauntlet", arm, (ox, 10, -2), (4, 4, 4), lambda f, sd=s_fn + 3: (
+            paint_solid_shaded(iron_d, variance=5, seed=sd)(f),
+            f["north"].hline(0, 0, 4, gold),
+            f["north"].hline(0, 2, 4, iron_l),
+        ), inflate=0.2)
+
+    # Heraldic Tower Shield Strapped on Back (shield bone)
+    b.add_cube("shield_strap", "shield", (-3, 15, 2), (6, 4, 2), paint_solid_shaded(leather, variance=4, seed=530))
+
+    def paint_tower_shield(faces: Dict[str, FaceCanvas]) -> None:
+        paint_solid_shaded(iron, variance=5, seed=531)(faces)
+        s = faces["south"]
+        s.fill(iron)
+        s.rect(1, 1, 6, 9, navy)
+        s.hline(1, 1, 6, steel_blue)
+        s.hline(1, 9, 6, steel_blue)
+        # Gold crest emblem
+        s.vline(3, 2, 7, gold)
+        s.vline(4, 2, 7, gold)
+        s.hline(2, 4, 4, gold)
+        s.px(1, 0, gold)
+        s.px(6, 0, gold)
+
+    b.add_cube("shield_body", "shield", (-4, 10, 3), (8, 11, 2), paint_tower_shield)
+    b.add_cube("shield_rim_top", "shield", (-5, 21, 3), (10, 2, 2), lambda f: (
+        paint_solid_shaded(iron_l, variance=4, seed=532)(f),
+        f["south"].hline(0, 1, 10, steel_blue),
+        f["south"].px(1, 0, gold),
+        f["south"].px(8, 0, gold),
+    ))
+    b.add_cube("shield_rim_bot", "shield", (-3, 8, 3), (6, 2, 2), lambda f: (
+        paint_solid_shaded(iron_d, variance=4, seed=533)(f),
+        f["south"].hline(1, 0, 4, gold),
+    ))
+    b.add_cube("shield_boss", "shield", (-2, 15, 5), (4, 4, 1), lambda f: (
+        paint_solid_shaded(gold, variance=4, seed=534)(f),
+        f["south"].rect(1, 1, 2, 2, steel_blue_l),
+    ))
+
+    # Head, Braided Hair, Ponytail & Steel-Blue Circlet / Half-Helm
+    def paint_armor_head(faces: Dict[str, FaceCanvas]) -> None:
+        paint_solid_shaded(skin, variance=3, seed=540)(faces)
+        faces["up"].fill_textured(hair, variance=5, seed=541)
+        faces["south"].fill_textured(hair, variance=6, seed=542)
+        faces["east"].rect(0, 0, 5, 8, hair)
+        faces["east"].rect(0, 0, 8, 2, hair)
+        faces["west"].rect(3, 0, 5, 8, hair)
+        faces["west"].rect(0, 0, 8, 2, hair)
+
+        n = faces["north"]
+        n.rect(0, 0, 8, 2, hair)
+        n.hline(0, 2, 8, skin_s)
+        n.hline(1, 2, 2, hair_s)
+        n.hline(5, 2, 2, hair_s)
+        # Calm, steady steel-blue eyes
+        n.px(1, 3, (255, 255, 255, 255))
+        n.px(2, 3, iris_blue)
+        n.px(1, 4, sclera)
+        n.px(2, 4, iris_hi)
+        n.px(5, 3, iris_blue)
+        n.px(6, 3, (255, 255, 255, 255))
+        n.px(5, 4, iris_hi)
+        n.px(6, 4, sclera)
+        # Composed subtle smile
+        n.hline(3, 6, 2, smile)
+
+    b.add_cube("head_base", "head", (-4, 22, -4), (8, 8, 8), paint_armor_head)
+    b.add_cube("nose", "head", (-1, 24, -5), (2, 2, 1), paint_solid_shaded(skin_s, variance=3, seed=543))
+    b.add_cube("hair_bangs", "head", (-4, 27, -5), (8, 3, 1), lambda f: (
+        paint_solid_shaded(hair, variance=6, seed=544)(f),
+        f["north"].px(3, 2, hair_l),
+        f["north"].px(4, 2, hair_s),
+    ))
+    b.add_cube("braid_r", "head", (3, 19, -4), (2, 8, 2), lambda f: (
+        paint_solid_shaded(hair, variance=6, seed=545)(f),
+        f["north"].weave(hair, hair_l, step=2),
+        f["north"].hline(0, 6, 2, gold),
+    ), pivot=(4, 27, -3), rotation=(-4, 0, -4))
+    b.add_cube("braid_l", "head", (-5, 19, -4), (2, 8, 2), lambda f: (
+        paint_solid_shaded(hair, variance=6, seed=546)(f),
+        f["north"].weave(hair, hair_l, step=2),
+        f["north"].hline(0, 6, 2, gold),
+    ), pivot=(-4, 27, -3), rotation=(-4, 0, 4))
+
+    # Ponytail (ponytail bone)
+    b.add_cube("ponytail_upper", "ponytail", (-2, 21, 4), (4, 6, 2), lambda f: (
+        paint_solid_shaded(hair, variance=6, seed=547)(f),
+        f["south"].weave(hair, hair_l, step=2),
+        f["south"].hline(0, 0, 4, gold),
+    ), pivot=(0, 27, 4), rotation=(14, 0, 0))
+    b.add_cube("ponytail_lower", "ponytail", (-1, 16, 5), (2, 5, 2), lambda f: (
+        paint_solid_shaded(hair_s, variance=5, seed=548)(f),
+        f["south"].hline(0, 3, 2, gold),
+    ), pivot=(0, 21, 5), rotation=(20, 0, 0))
+
+    # Ornamental Circlet / Half-Helm (circlet bone)
+    b.add_cube("helm_band", "circlet", (-4, 28, -4), (8, 2, 8), lambda f: (
+        paint_solid_shaded(steel_blue, variance=5, seed=550)(f),
+        f["north"].hline(0, 1, 8, gold),
+        f["south"].hline(0, 1, 8, gold),
+        f["east"].hline(0, 1, 8, iron_l),
+        f["west"].hline(0, 1, 8, iron_l),
+    ), inflate=0.3)
+    b.add_cube("helm_crest", "circlet", (-1, 29, -5), (2, 3, 2), lambda f: (
+        paint_solid_shaded(iron_l, variance=4, seed=551)(f),
+        f["north"].px(0, 1, gold),
+        f["north"].px(1, 1, steel_blue_l),
+    ))
+    b.add_cube("helm_ear_r", "circlet", (4, 26, -2), (1, 3, 3), paint_solid_shaded(iron, variance=4, seed=552))
+    b.add_cube("helm_ear_l", "circlet", (-5, 26, -2), (1, 3, 3), paint_solid_shaded(iron, variance=4, seed=553))
+
+    return b
+
+
+# ---------------------------------------------------------------------------
+# Character 6: food (食料品 マロン - Warm Farmer & Chef)
+# ---------------------------------------------------------------------------
+
+def build_food() -> TraderBuilder:
+    b = TraderBuilder("food")
+    b.add_bone("root", None, (0, 0, 0))
+    b.add_bone("body", "root", (0, 10, 0))
+    b.add_bone("head", "body", (0, 22, 0))
+    b.add_bone("hat", "head", (0, 28, 0))
+    b.add_bone("basket", "body", (0, 16, 3))
+    b.add_bone("ladle", "body", (3, 11, -3))
+    b.add_bone("right_arm", "body", (6, 22, 0))
+    b.add_bone("left_arm", "body", (-6, 22, 0))
+    b.add_bone("right_leg", "root", (2, 10, 0))
+    b.add_bone("left_leg", "root", (-2, 10, 0))
+
+    # Palette (golden straw, warm terracotta #A66321, cream linen, harvest red/green)
+    skin = hexc("#ECC1A2")
+    skin_s = hexc("#CC9A79")
+    blush = hexc("#E88F7F")
+    hair = hexc("#7C4B2C")
+    hair_l = hexc("#9E653F")
+    hair_s = hexc("#56311B")
+    iris_dark = hexc("#4E321E")
+    iris_warm = hexc("#A66321")
+    sclera = hexc("#FAF7F0")
+    smile = hexc("#A65048")
+
+    terra = hexc("#A66321")
+    terra_l = hexc("#C97D32")
+    terra_s = hexc("#754212")
+    plaid_r = hexc("#B6422C")
+    linen = hexc("#F4ECD8")
+    linen_s = hexc("#D6C9AD")
+    straw = hexc("#E2BD59")
+    straw_l = hexc("#F2D67B")
+    straw_s = hexc("#B38D2F")
+    leather = hexc("#6E4528")
+    leather_d = hexc("#4A2C17")
+    wood = hexc("#9E6E3B")
+    bread_crust = hexc("#C98234")
+    bread_top = hexc("#E6AD55")
+    apple_r = hexc("#CC2D28")
+    apple_hi = hexc("#FF8A7A")
+    apple_g = hexc("#5EAB3F")
+    leaf_g = hexc("#3E8528")
+
+    # Legs & Sturdy Farm Boots
+    b.add_cube("r_leg", "right_leg", (0, 4, -2), (4, 6, 4), paint_trousers(leather, linen, seed=601))
+    b.add_cube("r_boot", "right_leg", (0, 0, -2), (4, 4, 4), paint_boot(leather, leather_d, linen_s, lace=straw, seed=602), inflate=0.2)
+    b.add_cube("r_boot_toe", "right_leg", (0, 0, -3), (4, 2, 1), paint_solid_shaded(leather_d, variance=4, seed=603))
+
+    b.add_cube("l_leg", "left_leg", (-4, 4, -2), (4, 6, 4), paint_trousers(leather, linen, seed=604))
+    b.add_cube("l_boot", "left_leg", (-4, 0, -2), (4, 4, 4), paint_boot(leather, leather_d, linen_s, lace=straw, seed=605), inflate=0.2)
+    b.add_cube("l_boot_toe", "left_leg", (-4, 0, -3), (4, 2, 1), paint_solid_shaded(leather_d, variance=4, seed=606))
+
+    # Torso, Harvest-Plaid Dress Tunic & Cream Linen Apron
+    def paint_food_torso(faces: Dict[str, FaceCanvas]) -> None:
+        paint_solid_shaded(terra, variance=7, seed=610)(faces)
+        for fname in ("north", "south", "east", "west"):
+            fc = faces[fname]
+            fc.weave(terra, terra_l, step=3)
+            fc.hline(0, 4, fc.w, plaid_r)
+            fc.hline(0, 8, fc.w, plaid_r)
+        n = faces["north"]
+        n.rect(2, 0, 4, 4, linen)  # cream peasant blouse collar
+        n.px(3, 2, apple_r)
+        n.px(4, 2, leaf_g)
+
+    b.add_cube("torso", "body", (-4, 10, -2), (8, 12, 4), paint_food_torso)
+    b.add_cube("dress_skirt", "body", (-4, 7, -2), (8, 4, 4), lambda f: (
+        paint_solid_shaded(terra, variance=7, seed=611)(f),
+        f["north"].hline(0, 3, 8, plaid_r),
+        f["south"].hline(0, 3, 8, plaid_r),
+        f["east"].hline(0, 3, 4, plaid_r),
+        f["west"].hline(0, 3, 4, plaid_r),
+    ), inflate=0.35)
+    b.add_cube("apron_bib", "body", (-3, 13, -3), (6, 7, 1), lambda f: (
+        paint_solid_shaded(linen, variance=5, seed=612)(f),
+        f["north"].hline(0, 0, 6, linen_s),
+        f["north"].rect(1, 3, 4, 2, linen_s),
+        f["north"].px(2, 3, apple_r),
+        f["north"].px(3, 3, leaf_g),
+    ))
+    b.add_cube("apron_skirt", "body", (-3, 6, -3), (6, 7, 1), lambda f: (
+        paint_solid_shaded(linen, variance=5, seed=613)(f),
+        f["north"].hline(0, 6, 6, terra_l),
+        f["north"].hline(0, 5, 6, linen_s),
+    ), pivot=(0, 13, -2), rotation=(-7, 0, 0))
+    b.add_cube("apron_sash", "body", (-4, 11, -2), (8, 2, 4), lambda f: (
+        paint_solid_shaded(plaid_r, variance=5, seed=614)(f),
+        f["north"].hline(0, 0, 8, terra_l),
+    ), inflate=0.3)
+    b.add_cube("apron_bow", "body", (-2, 10, 2), (4, 2, 1), paint_solid_shaded(linen, variance=4, seed=615))
+    b.add_cube("collar_scarf", "body", (-4, 20, -3), (8, 2, 6), paint_solid_shaded(linen, variance=4, seed=616), inflate=0.15)
+
+    # Wooden Ladle Tucked into Apron Sash (ladle bone)
+    ladle_piv = (3, 12, -3)
+    ladle_rot = (-10.0, 0.0, -14.0)
+    b.add_cube("ladle_handle", "ladle", (2, 10, -4), (1, 6, 1), paint_solid_shaded(wood, variance=5, seed=617), pivot=ladle_piv, rotation=ladle_rot)
+    b.add_cube("ladle_bowl", "ladle", (2, 8, -4), (2, 2, 2), lambda f: (
+        paint_solid_shaded(wood, variance=5, seed=618)(f),
+        f["up"].fill(shade_color(wood, -28)),
+    ), pivot=ladle_piv, rotation=ladle_rot)
+
+    # Woven Wicker Basket Overflowing with Fresh Bread & Red Apples (basket bone)
+    def paint_wicker(faces: Dict[str, FaceCanvas]) -> None:
+        for fname in faces:
+            faces[fname].weave(straw, straw_s, step=2)
+        for fname in ("north", "south", "east", "west"):
+            faces[fname].hline(0, 0, faces[fname].w, leather)
+            faces[fname].hline(0, faces[fname].h - 1, faces[fname].w, straw_s)
+
+    b.add_cube("basket_body", "basket", (-4, 12, 2), (8, 7, 5), paint_wicker)
+    b.add_cube("basket_strap_r", "basket", (2, 18, 2), (1, 3, 2), paint_solid_shaded(leather, variance=4, seed=620))
+    b.add_cube("basket_strap_l", "basket", (-3, 18, 2), (1, 3, 2), paint_solid_shaded(leather, variance=4, seed=621))
+    b.add_cube("bread_loaf", "basket", (-3, 19, 3), (5, 3, 3), lambda f: (
+        paint_solid_shaded(bread_crust, variance=6, seed=622)(f),
+        f["up"].fill_textured(bread_top, variance=6, seed=623),
+        f["up"].px(1, 1, linen),
+        f["up"].px(3, 1, linen),
+        f["south"].hline(0, 0, 5, bread_top),
+    ), pivot=(-1, 19, 4), rotation=(10, 0, 12))
+
+    def paint_apple(col: RGBA, hi: RGBA, seed: int):
+        def _fn(faces: Dict[str, FaceCanvas]) -> None:
+            paint_solid_shaded(col, variance=5, seed=seed)(faces)
+            faces["south"].px(0, 0, hi)
+            faces["north"].px(0, 0, hi)
+            faces["up"].px(0, 0, leather_d)
+        return _fn
+
+    b.add_cube("apple_red_1", "basket", (1, 19, 4), (2, 2, 2), paint_apple(apple_r, apple_hi, 624))
+    b.add_cube("apple_red_2", "basket", (-4, 18, 5), (2, 2, 2), paint_apple(apple_r, apple_hi, 625))
+    b.add_cube("apple_green", "basket", (-1, 19, 5), (2, 2, 2), paint_apple(apple_g, hexc("#B6F090"), 626))
+    b.add_cube("leaf_garnish", "basket", (2, 21, 4), (1, 1, 1), paint_solid_shaded(leaf_g, variance=3, seed=627))
+
+    # Arms (Rolled Sleeves)
+    for side, ox, sd in (("r", 4, 630), ("l", -8, 634)):
+        arm = "right_arm" if side == "r" else "left_arm"
+        b.add_cube(f"{side}_sleeve", arm, (ox, 15, -2), (4, 7, 4), paint_arm_sleeve(terra, plaid_r, seed=sd))
+        b.add_cube(f"{side}_cuff", arm, (ox, 14, -2), (4, 2, 4), paint_solid_shaded(linen, variance=4, seed=sd + 1), inflate=0.22)
+        b.add_cube(f"{side}_hand", arm, (ox, 10, -2), (4, 4, 4), paint_solid_shaded(skin, variance=3, seed=sd + 2))
+
+    # Head, Chestnut Side-Braids & Wide-Brim Straw Sun Hat
+    def paint_food_head(faces: Dict[str, FaceCanvas]) -> None:
+        paint_solid_shaded(skin, variance=3, seed=640)(faces)
+        faces["up"].fill_textured(hair_l, variance=5, seed=641)
+        faces["south"].fill_textured(hair, variance=7, seed=642)
+        faces["east"].rect(0, 0, 5, 7, hair)
+        faces["east"].rect(0, 0, 8, 2, hair)
+        faces["west"].rect(3, 0, 5, 7, hair)
+        faces["west"].rect(0, 0, 8, 2, hair)
+
+        n = faces["north"]
+        n.rect(0, 0, 8, 2, hair)
+        n.hline(0, 2, 8, skin_s)
+        n.hline(1, 2, 2, hair_s)
+        n.hline(5, 2, 2, hair_s)
+        # Warm gentle eyes
+        n.px(1, 3, (255, 255, 255, 255))
+        n.px(2, 3, iris_dark)
+        n.px(1, 4, sclera)
+        n.px(2, 4, iris_warm)
+        n.px(5, 3, iris_dark)
+        n.px(6, 3, (255, 255, 255, 255))
+        n.px(5, 4, iris_warm)
+        n.px(6, 4, sclera)
+        # Rosy cheeks & warm cheerful smile
+        n.px(1, 5, blush)
+        n.px(6, 5, blush)
+        n.px(2, 6, smile)
+        n.hline(3, 6, 2, smile)
+        n.px(5, 6, smile)
+
+    b.add_cube("head_base", "head", (-4, 22, -4), (8, 8, 8), paint_food_head)
+    b.add_cube("nose", "head", (-1, 23, -5), (2, 2, 1), paint_solid_shaded(skin_s, variance=3, seed=643))
+    b.add_cube("hair_bangs", "head", (-4, 27, -5), (8, 3, 1), lambda f: (
+        paint_solid_shaded(hair, variance=6, seed=644)(f),
+        f["north"].px(2, 2, hair_l),
+        f["north"].px(5, 2, hair_l),
+    ))
+    b.add_cube("side_braid_r", "head", (3, 19, -4), (2, 7, 2), lambda f: (
+        paint_solid_shaded(hair, variance=6, seed=645)(f),
+        f["north"].weave(hair, hair_l, step=2),
+        f["north"].hline(0, 5, 2, plaid_r),
+    ), pivot=(4, 26, -3), rotation=(-6, 0, -8))
+    b.add_cube("side_braid_l", "head", (-5, 19, -4), (2, 7, 2), lambda f: (
+        paint_solid_shaded(hair, variance=6, seed=646)(f),
+        f["north"].weave(hair, hair_l, step=2),
+        f["north"].hline(0, 5, 2, plaid_r),
+    ), pivot=(-4, 26, -3), rotation=(-6, 0, 8))
+
+    # Wide-Brim Straw Sun Hat with Terracotta Ribbon, Wheat Sprig & Red Apple Pin
+    b.add_cube("hat_brim", "hat", (-6, 28, -6), (12, 1, 12), lambda f: (
+        [f[k].weave(straw, straw_l, step=2) for k in f],
+        f["north"].fill(straw_s),
+        f["south"].fill(straw_s),
+        f["east"].fill(straw_s),
+        f["west"].fill(straw_s),
+        f["down"].fill(straw_s),
+    ))
+    b.add_cube("hat_crown", "hat", (-4, 29, -4), (8, 4, 8), lambda f: [f[k].weave(straw, straw_l, step=2) for k in f])
+    b.add_cube("hat_ribbon", "hat", (-4, 29, -4), (8, 1, 8), paint_solid_shaded(plaid_r, variance=4, seed=650), inflate=0.22)
+    b.add_cube("apple_pin", "hat", (3, 30, -5), (2, 2, 1), paint_apple(apple_r, apple_hi, 651))
+    b.add_cube("wheat_sprig_1", "hat", (-5, 30, -1), (1, 4, 2), paint_solid_shaded(straw_l, variance=5, seed=652), pivot=(-4, 30, 0), rotation=(-18, 0, 22))
+    b.add_cube("wheat_sprig_2", "hat", (-5, 30, 1), (1, 3, 1), paint_solid_shaded(straw, variance=5, seed=653), pivot=(-4, 30, 1), rotation=(-28, 0, 18))
+
+    return b
+
+
+# ---------------------------------------------------------------------------
+# Character 7: ores (鉱石商 ドルガ - Veteran Miner Merchant)
+# ---------------------------------------------------------------------------
+
+def build_ores() -> TraderBuilder:
+    b = TraderBuilder("ores")
+    b.add_bone("root", None, (0, 0, 0))
+    b.add_bone("body", "root", (0, 10, 0))
+    b.add_bone("head", "body", (0, 22, 0))
+    b.add_bone("helmet", "head", (0, 28, 0))
+    b.add_bone("headlamp", "helmet", (0, 30, -5))
+    b.add_bone("backpack", "body", (0, 17, 3))
+    b.add_bone("pickaxe", "backpack", (0, 17, 6))
+    b.add_bone("right_arm", "body", (6, 22, 0))
+    b.add_bone("left_arm", "body", (-6, 22, 0))
+    b.add_bone("right_leg", "root", (2, 10, 0))
+    b.add_bone("left_leg", "root", (-2, 10, 0))
+
+    # Palette (deep teal slate #247870, rugged leather, brass, authentic MC ore gems)
+    skin = hexc("#D59F77")
+    skin_s = hexc("#B27B55")
+    hair = hexc("#8C4124")
+    hair_l = hexc("#B05934")
+    hair_s = hexc("#5C2814")
+    iris_dark = hexc("#3B2618")
+    iris_gold = hexc("#B0802C")
+    sclera = hexc("#FAF5EA")
+
+    teal = hexc("#247870")
+    teal_l = hexc("#369E94")
+    teal_s = hexc("#164F49")
+    slate = hexc("#49505C")
+    leather = hexc("#684027")
+    leather_l = hexc("#875637")
+    leather_d = hexc("#422716")
+    brass = hexc("#DFAC3A")
+    brass_d = hexc("#9A701D")
+    iron = hexc("#8A94A3")
+    iron_l = hexc("#BCC5D4")
+    iron_d = hexc("#4B525E")
+
+    dia = hexc("#3CE6DC")
+    dia_hi = hexc("#C4FFF9")
+    em = hexc("#28D164")
+    em_hi = hexc("#B8FFD0")
+    gold_ore = hexc("#F2BE36")
+    gold_hi = hexc("#FFF0A3")
+    glow_hot = hexc("#FFF8CC")
+    glow_mid = hexc("#FFD24D")
+
+    # Legs & Heavy Cuffed Work Boots
+    b.add_cube("r_leg", "right_leg", (0, 4, -2), (4, 6, 4), paint_trousers(slate, leather_l, seed=701))
+    b.add_cube("r_boot", "right_leg", (0, 0, -2), (4, 5, 4), paint_boot(leather_d, iron_d, leather_l, buckle=brass, seed=702), inflate=0.25)
+    b.add_cube("r_boot_toe", "right_leg", (0, 0, -3), (4, 2, 1), paint_solid_shaded(leather_d, variance=4, seed=703))
+
+    b.add_cube("l_leg", "left_leg", (-4, 4, -2), (4, 6, 4), paint_trousers(slate, leather_l, seed=704))
+    b.add_cube("l_boot", "left_leg", (-4, 0, -2), (4, 5, 4), paint_boot(leather_d, iron_d, leather_l, buckle=brass, seed=705), inflate=0.25)
+    b.add_cube("l_boot_toe", "left_leg", (-4, 0, -3), (4, 2, 1), paint_solid_shaded(leather_d, variance=4, seed=706))
+
+    # Torso, Teal-Slate Mining Vest & Leather Suspenders
+    def paint_ores_torso(faces: Dict[str, FaceCanvas]) -> None:
+        paint_solid_shaded(teal, variance=7, seed=710)(faces)
+        n = faces["north"]
+        n.rect(2, 0, 4, 4, slate)
+        n.vline(1, 0, 12, teal_s)
+        n.vline(6, 0, 12, teal_s)
+        s = faces["south"]
+        s.vline(1, 0, 12, leather_d)
+        s.vline(6, 0, 12, leather_d)
+        s.hline(0, 10, 8, teal_s)
+
+    b.add_cube("torso", "body", (-4, 10, -2), (8, 12, 4), paint_ores_torso)
+    b.add_cube("vest_belt", "body", (-4, 10, -2), (8, 2, 4), lambda f: (
+        paint_solid_shaded(leather_d, variance=4, seed=711)(f),
+        f["north"].rect(3, 0, 2, 2, brass),
+    ), inflate=0.25)
+    b.add_cube("suspender_r", "body", (2, 12, -3), (1, 9, 1), lambda f: (
+        paint_solid_shaded(leather, variance=4, seed=712)(f),
+        f["north"].px(0, 6, brass),
+    ))
+    b.add_cube("suspender_l", "body", (-3, 12, -3), (1, 9, 1), lambda f: (
+        paint_solid_shaded(leather, variance=4, seed=713)(f),
+        f["north"].px(0, 6, brass),
+    ))
+    b.add_cube("ore_pouch", "body", (2, 8, -4), (3, 3, 2), lambda f: (
+        paint_solid_shaded(leather, variance=6, seed=714)(f),
+        f["north"].hline(0, 0, 3, brass),
+        f["north"].px(1, 1, dia),
+    ), pivot=(3, 11, -3), rotation=(-6, 0, -6))
+    b.add_cube("gem_chisel", "body", (-4, 8, -4), (2, 4, 2), lambda f: (
+        paint_solid_shaded(iron, variance=4, seed=715)(f),
+        f["north"].hline(0, 0, 2, leather_l),
+    ), pivot=(-3, 12, -3), rotation=(-8, 0, 10))
+
+    # Packed Ore-Hauler Backpack Overflowing with Diamond/Emerald/Gold (backpack bone)
+    b.add_cube("pack_frame", "backpack", (-4, 12, 2), (8, 9, 4), lambda f: (
+        paint_solid_shaded(leather, variance=8, seed=720)(f),
+        f["south"].rect(1, 1, 6, 7, teal_s),
+        f["south"].px(0, 0, brass),
+        f["south"].px(7, 0, brass),
+        f["south"].px(0, 8, brass),
+        f["south"].px(7, 8, brass),
+    ))
+    b.add_cube("pack_rim", "backpack", (-4, 19, 2), (8, 2, 5), paint_solid_shaded(leather_d, variance=5, seed=721), inflate=0.15)
+    b.add_cube("ore_rock_base", "backpack", (-3, 20, 3), (6, 2, 3), paint_solid_shaded(iron_d, variance=8, seed=722))
+
+    def paint_gem(col: RGBA, hi: RGBA, seed: int):
+        def _fn(faces: Dict[str, FaceCanvas]) -> None:
+            paint_solid_shaded(col, variance=6, seed=seed)(faces)
+            for fname in ("north", "south", "east", "west", "up"):
+                faces[fname].px(0, 0, hi)
+        return _fn
+
+    b.add_cube("gem_diamond_1", "backpack", (1, 21, 3), (3, 3, 2), paint_gem(dia, dia_hi, 723), pivot=(2, 21, 4), rotation=(12, 15, -14))
+    b.add_cube("gem_diamond_2", "backpack", (0, 22, 4), (2, 2, 2), paint_gem(dia, dia_hi, 724), pivot=(1, 22, 5), rotation=(-10, 0, 18))
+    b.add_cube("gem_emerald", "backpack", (-3, 21, 3), (3, 3, 2), paint_gem(em, em_hi, 725), pivot=(-2, 21, 4), rotation=(14, -15, 16))
+    b.add_cube("gem_gold_1", "backpack", (-1, 21, 5), (2, 2, 2), paint_gem(gold_ore, gold_hi, 726), pivot=(0, 21, 6), rotation=(18, 0, -8))
+    b.add_cube("gem_gold_2", "backpack", (-4, 19, 5), (2, 2, 2), paint_gem(gold_ore, gold_hi, 727))
+    b.add_cube("pack_side_pocket", "backpack", (4, 13, 3), (2, 4, 3), paint_solid_shaded(leather_l, variance=6, seed=728))
+
+    # Iron Pickaxe Strapped Diagonally Across Back (pickaxe bone)
+    pick_piv = (0, 17, 6)
+    pick_rot = (0.0, 0.0, 38.0)
+    b.add_cube("pick_shaft", "pickaxe", (-1, 8, 6), (2, 16, 1), paint_solid_shaded(leather_l, variance=6, seed=730), pivot=pick_piv, rotation=pick_rot)
+    b.add_cube("pick_head_mid", "pickaxe", (-2, 22, 6), (4, 2, 2), paint_solid_shaded(iron, variance=5, seed=731), pivot=pick_piv, rotation=pick_rot)
+    b.add_cube("pick_blade_r", "pickaxe", (2, 21, 6), (4, 2, 1), lambda f: (
+        paint_solid_shaded(iron_l, variance=4, seed=732)(f),
+        f["south"].px(3, 0, (0, 0, 0, 0)),
+        f["north"].px(0, 0, (0, 0, 0, 0)),
+    ), pivot=pick_piv, rotation=pick_rot)
+    b.add_cube("pick_blade_l", "pickaxe", (-6, 21, 6), (4, 2, 1), lambda f: (
+        paint_solid_shaded(iron_l, variance=4, seed=733)(f),
+        f["south"].px(0, 0, (0, 0, 0, 0)),
+        f["north"].px(3, 0, (0, 0, 0, 0)),
+    ), pivot=pick_piv, rotation=pick_rot)
+
+    # Arms
+    for side, ox, sd in (("r", 4, 740), ("l", -8, 744)):
+        arm = "right_arm" if side == "r" else "left_arm"
+        b.add_cube(f"{side}_sleeve", arm, (ox, 15, -2), (4, 7, 4), paint_arm_sleeve(teal, brass_d, seed=sd))
+        b.add_cube(f"{side}_forearm", arm, (ox, 12, -2), (4, 3, 4), paint_solid_shaded(leather, variance=5, seed=sd + 1), inflate=0.2)
+        b.add_cube(f"{side}_hand", arm, (ox, 10, -2), (4, 2, 4), paint_solid_shaded(leather_d, variance=4, seed=sd + 2))
+
+    # Head, Hearty Russet Beard, Jovial Grin & Miner's Helmet + Headlamp
+    def paint_ores_head(faces: Dict[str, FaceCanvas]) -> None:
+        paint_solid_shaded(skin, variance=4, seed=750)(faces)
+        faces["up"].fill_textured(hair, variance=6, seed=751)
+        faces["south"].fill_textured(hair, variance=7, seed=752)
+        faces["east"].rect(0, 0, 5, 6, hair)
+        faces["east"].rect(0, 0, 8, 2, hair)
+        faces["west"].rect(3, 0, 5, 6, hair)
+        faces["west"].rect(0, 0, 8, 2, hair)
+
+        n = faces["north"]
+        n.rect(0, 0, 8, 2, hair)
+        n.hline(0, 2, 8, skin_s)
+        n.hline(1, 2, 2, hair_l)
+        n.hline(5, 2, 2, hair_l)
+        # Twinkling warm eyes
+        n.px(1, 3, (255, 255, 255, 255))
+        n.px(2, 3, iris_dark)
+        n.px(1, 4, sclera)
+        n.px(2, 4, iris_gold)
+        n.px(5, 3, iris_dark)
+        n.px(6, 3, (255, 255, 255, 255))
+        n.px(5, 4, iris_gold)
+        n.px(6, 4, sclera)
+        # Jovial grin framed by russet beard
+        n.rect(0, 6, 8, 2, hair)
+        n.hline(2, 6, 4, sclera)
+
+    b.add_cube("head_base", "head", (-4, 22, -4), (8, 8, 8), paint_ores_head)
+    b.add_cube("nose", "head", (-1, 24, -5), (2, 2, 1), paint_solid_shaded(skin_s, variance=3, seed=753))
+    b.add_cube("beard_main", "head", (-4, 19, -5), (8, 5, 2), lambda f: (
+        paint_solid_shaded(hair, variance=7, seed=754)(f),
+        f["north"].rect(2, 0, 4, 1, sclera),
+        f["north"].hline(1, 1, 6, hair_l),
+        f["north"].vline(2, 2, 3, hair_s),
+        f["north"].vline(5, 2, 3, hair_s),
+    ), pivot=(0, 23, -4), rotation=(-6, 0, 0))
+    b.add_cube("beard_tip", "head", (-2, 17, -5), (4, 2, 2), paint_solid_shaded(hair_s, variance=6, seed=755))
+    b.add_cube("hair_side_r", "head", (3, 25, -3), (2, 3, 5), paint_solid_shaded(hair_l, variance=6, seed=756))
+    b.add_cube("hair_side_l", "head", (-5, 25, -3), (2, 3, 5), paint_solid_shaded(hair_l, variance=6, seed=757))
+
+    b.add_cube("helmet_dome", "helmet", (-4, 28, -4), (8, 4, 8), lambda f: (
+        paint_solid_shaded(teal_s, variance=6, seed=758)(f),
+        f["up"].rect(3, 0, 2, 8, brass),
+        f["north"].hline(0, 3, 8, brass),
+        f["south"].hline(0, 3, 8, brass_d),
+    ), inflate=0.25)
+    b.add_cube("helmet_brim", "helmet", (-5, 28, -5), (10, 1, 10), lambda f: (
+        paint_solid_shaded(brass, variance=5, seed=759)(f),
+        f["up"].rect(1, 1, 8, 8, teal),
+    ))
+    b.add_cube("lamp_housing", "headlamp", (-2, 29, -6), (4, 3, 2), paint_solid_shaded(brass_d, variance=4, seed=760))
+    b.add_cube("lamp_glow", "headlamp", (-1, 30, -7), (2, 2, 1), lambda f: (
+        paint_solid_shaded(glow_mid, variance=3, seed=761)(f),
+        f["north"].fill(glow_hot),
+        f["north"].px(1, 1, glow_mid),
+    ), light_emission=12)
+
+    return b
+
+
+# ---------------------------------------------------------------------------
+# Character 8: magic (魔術師 セラ - Arcane Librarian)
+# ---------------------------------------------------------------------------
+
+def build_magic() -> TraderBuilder:
+    b = TraderBuilder("magic")
+    b.add_bone("root", None, (0, 0, 0))
+    b.add_bone("body", "root", (0, 10, 0))
+    b.add_bone("head", "body", (0, 22, 0))
+    b.add_bone("circlet", "head", (0, 29, 0))
+    b.add_bone("cape", "body", (0, 21, 3))
+    b.add_bone("tome", "body", (-4, 13, -4))
+    b.add_bone("right_arm", "body", (6, 22, 0))
+    b.add_bone("left_arm", "body", (-6, 22, 0))
+    b.add_bone("right_leg", "root", (2, 10, 0))
+    b.add_bone("left_leg", "root", (-2, 10, 0))
+
+    # Palette (royal indigo #3B4D9B, silver-lavender, muted amethyst, antique gold)
+    skin = hexc("#F2DCD4")
+    skin_s = hexc("#D3B5AD")
+    hair = hexc("#C6BEE6")
+    hair_l = hexc("#E2DCF8")
+    hair_s = hexc("#968CC2")
+    iris_indigo = hexc("#3B4D9B")
+    iris_hi = hexc("#8C9EE8")
+    sclera = hexc("#FAF9FD")
+    smile = hexc("#A86274")
+
+    indigo = hexc("#3B4D9B")
+    indigo_l = hexc("#566BC2")
+    indigo_s = hexc("#243066")
+    indigo_d = hexc("#192147")
+    amethyst = hexc("#8D5CC4")
+    amethyst_hi = hexc("#CFAEF7")
+    amethyst_d = hexc("#563280")
+    gold = hexc("#D4AE52")
+    gold_d = hexc("#96752B")
+    silver = hexc("#CFD6E6")
+    parchment = hexc("#F0E4C8")
+    leather = hexc("#4D384F")
+
+    # Legs & Scholarly Boots
+    b.add_cube("r_leg", "right_leg", (0, 3, -2), (4, 7, 4), paint_trousers(indigo_d, gold_d, seed=801))
+    b.add_cube("r_boot", "right_leg", (0, 0, -2), (4, 4, 4), paint_boot(indigo_s, indigo_d, gold, buckle=silver, seed=802), inflate=0.2)
+    b.add_cube("l_leg", "left_leg", (-4, 3, -2), (4, 7, 4), paint_trousers(indigo_d, gold_d, seed=803))
+    b.add_cube("l_boot", "left_leg", (-4, 0, -2), (4, 4, 4), paint_boot(indigo_s, indigo_d, gold, buckle=silver, seed=804), inflate=0.2)
+
+    # Torso, Layered Mage-Librarian Robe, Gold Stole & Scroll Pouch
+    def paint_magic_torso(faces: Dict[str, FaceCanvas]) -> None:
+        paint_solid_shaded(indigo, variance=6, seed=810)(faces)
+        n = faces["north"]
+        n.rect(2, 0, 4, 5, parchment)  # cream scholar collar
+        n.px(3, 2, amethyst_hi)
+        n.px(4, 2, gold)
+        s = faces["south"]
+        s.vline(3, 0, 12, indigo_s)
+        s.vline(4, 0, 12, indigo_s)
+        s.hline(0, 11, 8, gold_d)
+
+    b.add_cube("torso", "body", (-4, 10, -2), (8, 12, 4), paint_magic_torso)
+    b.add_cube("robe_skirt", "body", (-4, 5, -2), (8, 6, 4), lambda f: (
+        paint_solid_shaded(indigo_s, variance=6, seed=811)(f),
+        f["north"].hline(0, 5, 8, gold),
+        f["north"].hline(0, 4, 8, silver),
+        f["south"].hline(0, 5, 8, gold_d),
+        f["east"].hline(0, 5, 4, gold),
+        f["west"].hline(0, 5, 4, gold),
+    ), inflate=0.35)
+    b.add_cube("stole_r", "body", (1, 11, -3), (2, 10, 1), lambda f: (
+        paint_solid_shaded(indigo_l, variance=4, seed=812)(f),
+        f["north"].vline(0, 0, 10, gold),
+        f["north"].px(1, 7, amethyst_hi),
+    ))
+    b.add_cube("stole_l", "body", (-3, 11, -3), (2, 10, 1), lambda f: (
+        paint_solid_shaded(indigo_l, variance=4, seed=813)(f),
+        f["north"].vline(1, 0, 10, gold),
+        f["north"].px(0, 7, amethyst_hi),
+    ))
+    b.add_cube("waist_belt", "body", (-4, 11, -2), (8, 2, 4), lambda f: (
+        paint_solid_shaded(indigo_d, variance=4, seed=814)(f),
+        f["north"].rect(3, 0, 2, 2, gold),
+        f["south"].hline(0, 0, 8, gold_d),
+    ), inflate=0.32)
+    b.add_cube("scroll_pouch", "body", (2, 8, -4), (3, 3, 2), lambda f: (
+        paint_solid_shaded(leather, variance=5, seed=815)(f),
+        f["north"].hline(0, 0, 3, gold),
+    ), pivot=(3, 11, -3), rotation=(-6, 0, -6))
+    b.add_cube("scroll_tube", "body", (3, 9, -5), (1, 4, 1), lambda f: (
+        paint_solid_shaded(parchment, variance=4, seed=816)(f),
+        f["north"].px(0, 2, amethyst),
+    ), pivot=(3, 11, -3), rotation=(-6, 0, -6))
+
+    # Hooded Shoulder Cape (cape bone)
+    b.add_cube("cape_mantle", "cape", (-5, 19, -3), (10, 3, 6), lambda f: (
+        paint_solid_shaded(indigo_l, variance=5, seed=820)(f),
+        f["north"].hline(0, 2, 10, gold),
+        f["east"].hline(0, 2, 6, gold),
+        f["west"].hline(0, 2, 6, gold),
+    ), inflate=0.15)
+    b.add_cube("cape_hood_rest", "cape", (-4, 20, 2), (8, 3, 3), lambda f: (
+        paint_solid_shaded(indigo_s, variance=5, seed=821)(f),
+        f["south"].hline(0, 0, 8, silver),
+    ), pivot=(0, 21, 2), rotation=(14, 0, 0))
+    b.add_cube("cape_upper", "cape", (-4, 12, 2), (8, 8, 2), lambda f: (
+        paint_solid_shaded(indigo, variance=6, seed=822)(f),
+        f["south"].vline(1, 0, 8, indigo_l),
+        f["south"].vline(6, 0, 8, indigo_l),
+        f["north"].fill(amethyst_d),
+    ), pivot=(0, 20, 3), rotation=(6, 0, 0))
+    b.add_cube("cape_lower", "cape", (-4, 5, 3), (8, 8, 2), lambda f: (
+        paint_solid_shaded(indigo_s, variance=6, seed=823)(f),
+        f["south"].hline(0, 7, 8, gold),
+        f["south"].hline(0, 6, 8, amethyst),
+        f["north"].fill(amethyst_d),
+    ), pivot=(0, 13, 4), rotation=(9, 0, 0))
+    b.add_cube("cape_brooch", "cape", (-1, 19, -4), (2, 2, 1), lambda f: (
+        paint_solid_shaded(silver, variance=3, seed=824)(f),
+        f["north"].px(0, 0, amethyst_hi),
+        f["north"].px(1, 1, amethyst),
+    ))
+
+    # Ornate Gold-Clasped Grimoire & Tethered Amethyst Orb (tome bone)
+    tome_piv = (-4, 14, -5)
+    tome_rot = (-16.0, 20.0, -8.0)
+    b.add_cube("tome_chain", "tome", (-4, 11, -4), (1, 3, 2), paint_solid_shaded(gold_d, variance=3, seed=825))
+    b.add_cube("tome_cover", "tome", (-6, 12, -6), (4, 5, 2), lambda f: (
+        paint_solid_shaded(indigo_s, variance=5, seed=826)(f),
+        f["north"].px(0, 0, gold),
+        f["north"].px(3, 0, gold),
+        f["north"].px(0, 4, gold),
+        f["north"].px(3, 4, gold),
+        f["north"].rect(1, 2, 2, 1, amethyst_hi),
+    ), pivot=tome_piv, rotation=tome_rot)
+    b.add_cube("tome_pages", "tome", (-6, 12, -4), (4, 5, 1), paint_solid_shaded(parchment, variance=5, seed=827), pivot=tome_piv, rotation=tome_rot)
+    b.add_cube("tome_back", "tome", (-6, 12, -3), (4, 5, 1), paint_solid_shaded(indigo_d, variance=4, seed=828), pivot=tome_piv, rotation=tome_rot)
+    b.add_cube("orb_tether", "tome", (-5, 17, -5), (1, 2, 1), paint_solid_shaded(gold, variance=3, seed=829), pivot=tome_piv, rotation=tome_rot)
+    b.add_cube("amethyst_orb", "tome", (-6, 18, -6), (3, 3, 3), lambda f: (
+        paint_solid_shaded(amethyst, variance=6, seed=830)(f),
+        f["north"].px(0, 0, amethyst_hi),
+        f["north"].px(1, 1, (255, 255, 255, 255)),
+        f["up"].px(1, 1, amethyst_hi),
+    ), pivot=tome_piv, rotation=tome_rot, light_emission=10)
+
+    # Arms
+    for side, ox, sd in (("r", 4, 835), ("l", -8, 838)):
+        arm = "right_arm" if side == "r" else "left_arm"
+        b.add_cube(f"{side}_sleeve", arm, (ox, 15, -2), (4, 7, 4), paint_arm_sleeve(indigo, gold, seed=sd))
+        b.add_cube(f"{side}_cuff", arm, (ox, 12, -2), (4, 3, 4), paint_arm_sleeve(indigo_l, silver, seed=sd + 1, stripe=gold), inflate=0.3)
+        b.add_cube(f"{side}_hand", arm, (ox, 10, -2), (4, 2, 4), paint_solid_shaded(skin, variance=3, seed=sd + 2))
+
+    # Head, Silver-Lavender Hair, Round Spectacles & Scholar Circlet
+    def paint_magic_head(faces: Dict[str, FaceCanvas]) -> None:
+        paint_solid_shaded(skin, variance=3, seed=840)(faces)
+        faces["up"].fill_textured(hair_l, variance=5, seed=841)
+        faces["south"].fill_textured(hair, variance=6, seed=842)
+        faces["east"].rect(0, 0, 5, 8, hair)
+        faces["east"].rect(0, 0, 8, 2, hair)
+        faces["west"].rect(3, 0, 5, 8, hair)
+        faces["west"].rect(0, 0, 8, 2, hair)
+
+        n = faces["north"]
+        n.rect(0, 0, 8, 2, hair)
+        n.hline(0, 2, 8, skin_s)
+        n.hline(1, 2, 2, hair_s)
+        n.hline(5, 2, 2, hair_s)
+        # Serene indigo eyes
+        n.px(1, 3, (255, 255, 255, 255))
+        n.px(2, 3, iris_indigo)
+        n.px(1, 4, sclera)
+        n.px(2, 4, iris_hi)
+        n.px(5, 3, iris_indigo)
+        n.px(6, 3, (255, 255, 255, 255))
+        n.px(5, 4, iris_hi)
+        n.px(6, 4, sclera)
+        n.hline(3, 6, 2, smile)
+
+    b.add_cube("head_base", "head", (-4, 22, -4), (8, 8, 8), paint_magic_head)
+    b.add_cube("nose", "head", (-1, 23, -5), (2, 2, 1), paint_solid_shaded(skin_s, variance=3, seed=843))
+    b.add_cube("hair_bangs", "head", (-4, 27, -5), (8, 3, 1), lambda f: (
+        paint_solid_shaded(hair_l, variance=5, seed=844)(f),
+        f["north"].px(3, 2, hair_s),
+        f["north"].px(4, 2, hair),
+    ))
+    b.add_cube("hair_lock_r", "head", (3, 19, -4), (2, 9, 3), paint_solid_shaded(hair, variance=6, seed=845), pivot=(4, 27, -3), rotation=(-6, 0, -6))
+    b.add_cube("hair_lock_l", "head", (-5, 19, -4), (2, 9, 3), paint_solid_shaded(hair, variance=6, seed=846), pivot=(-4, 27, -3), rotation=(-6, 0, 6))
+    b.add_cube("hair_back", "head", (-4, 17, 3), (8, 11, 2), paint_solid_shaded(hair_s, variance=6, seed=847), pivot=(0, 27, 4), rotation=(8, 0, 0))
+
+    # Symmetrical Round Scholar Spectacles (transparent centers)
+    def paint_spectacle(faces: Dict[str, FaceCanvas]) -> None:
+        for fname in faces:
+            faces[fname].fill((0, 0, 0, 0))
+        for fname in ("north", "south"):
+            fc = faces[fname]
+            fc.px(1, 0, gold)
+            fc.px(0, 1, gold)
+            fc.px(2, 1, gold_d)
+            fc.px(1, 2, gold_d)
+        faces["north"].px(2, 1, amethyst_hi)
+        faces["up"].px(1, 0, gold)
+        faces["down"].px(1, 0, gold_d)
+        faces["east"].px(0, 1, gold)
+        faces["west"].px(0, 1, gold_d)
+
+    b.add_cube("spec_r", "head", (1, 25, -5), (3, 3, 1), paint_spectacle)
+    b.add_cube("spec_l", "head", (-4, 25, -5), (3, 3, 1), paint_spectacle)
+    b.add_cube("spec_bridge", "head", (-1, 26, -5), (2, 1, 1), paint_solid_shaded(gold, variance=2, seed=848))
+
+    # Scholar Circlet (circlet bone)
+    b.add_cube("circlet_band", "circlet", (-4, 28, -4), (8, 2, 8), lambda f: (
+        paint_solid_shaded(indigo, variance=4, seed=850)(f),
+        f["north"].hline(0, 1, 8, silver),
+        f["south"].hline(0, 1, 8, silver),
+        f["east"].hline(0, 1, 8, silver),
+        f["west"].hline(0, 1, 8, silver),
+    ), inflate=0.25)
+    b.add_cube("circlet_crest", "circlet", (-1, 29, -5), (2, 3, 1), lambda f: (
+        paint_solid_shaded(silver, variance=3, seed=851)(f),
+        f["north"].px(0, 1, amethyst_hi),
+        f["north"].px(1, 1, amethyst),
+    ), light_emission=8)
+    b.add_cube("circlet_wing_r", "circlet", (4, 28, -2), (1, 3, 3), paint_solid_shaded(silver, variance=4, seed=852), pivot=(4, 29, -1), rotation=(-12, 0, -14))
+    b.add_cube("circlet_wing_l", "circlet", (-5, 28, -2), (1, 3, 3), paint_solid_shaded(silver, variance=4, seed=853), pivot=(-4, 29, -1), rotation=(-12, 0, 14))
+
+    return b
+
+
+# ---------------------------------------------------------------------------
+# Character 9: blocks (建築士 トビ - Master Carpenter & Architect)
+# ---------------------------------------------------------------------------
+
+def build_blocks() -> TraderBuilder:
+    b = TraderBuilder("blocks")
+    b.add_bone("root", None, (0, 0, 0))
+    b.add_bone("body", "root", (0, 10, 0))
+    b.add_bone("head", "body", (0, 22, 0))
+    b.add_bone("cap", "head", (0, 29, 0))
+    b.add_bone("blueprints", "body", (0, 17, 3))
+    b.add_bone("toolbelt", "body", (0, 11, -2))
+    b.add_bone("right_arm", "body", (6, 22, 0))
+    b.add_bone("left_arm", "body", (-6, 22, 0))
+    b.add_bone("right_leg", "root", (2, 10, 0))
+    b.add_bone("left_leg", "root", (-2, 10, 0))
+
+    # Palette (moss green #4E7A38, warm oak wood, khaki canvas, brick-red accent)
+    skin = hexc("#E2B48D")
+    skin_s = hexc("#C18F68")
+    hair = hexc("#3B261B")
+    hair_l = hexc("#593B2A")
+    hair_s = hexc("#24160F")
+    iris_dark = hexc("#2E4725")
+    iris_green = hexc("#4E7A38")
+    sclera = hexc("#FAF7F2")
+    smile = hexc("#9E5146")
+
+    moss = hexc("#4E7A38")
+    moss_l = hexc("#699E4E")
+    moss_s = hexc("#365626")
+    khaki = hexc("#BFA678")
+    khaki_s = hexc("#967F56")
+    cream = hexc("#F0E7D2")
+    brick = hexc("#A84232")
+    brick_l = hexc("#CC5A47")
+    oak = hexc("#B88448")
+    oak_l = hexc("#D4A061")
+    oak_s = hexc("#8C5F2E")
+    leather = hexc("#633D24")
+    leather_d = hexc("#402514")
+    brass = hexc("#E0B03E")
+    steel = hexc("#A7B2C2")
+    bp_cyan = hexc("#2F78A8")
+    bp_line = hexc("#E4F4FF")
+    pencil_y = hexc("#E8BA3B")
+
+    # Legs & Knee-Patched Carpenter Trousers & Work Boots
+    def paint_carpenter_leg(seed: int):
+        def _fn(faces: Dict[str, FaceCanvas]) -> None:
+            paint_trousers(khaki, oak_s, seed=seed)(faces)
+            faces["north"].rect(1, 2, 2, 2, khaki_s)  # stitched knee patch
+            faces["north"].px(0, 1, brick)  # pocket trim
+        return _fn
+
+    b.add_cube("r_leg", "right_leg", (0, 4, -2), (4, 6, 4), paint_carpenter_leg(901))
+    b.add_cube("r_boot", "right_leg", (0, 0, -2), (4, 4, 4), paint_boot(leather, leather_d, oak, lace=cream, buckle=brass, seed=902), inflate=0.2)
+    b.add_cube("r_boot_toe", "right_leg", (0, 0, -3), (4, 2, 1), paint_solid_shaded(leather_d, variance=4, seed=903))
+
+    b.add_cube("l_leg", "left_leg", (-4, 4, -2), (4, 6, 4), paint_carpenter_leg(904))
+    b.add_cube("l_boot", "left_leg", (-4, 0, -2), (4, 4, 4), paint_boot(leather, leather_d, oak, lace=cream, buckle=brass, seed=905), inflate=0.2)
+    b.add_cube("l_boot_toe", "left_leg", (-4, 0, -3), (4, 2, 1), paint_solid_shaded(leather_d, variance=4, seed=906))
+
+    # Torso & Moss-Green / Khaki Utility Work Vest
+    def paint_blocks_torso(faces: Dict[str, FaceCanvas]) -> None:
+        paint_solid_shaded(moss, variance=7, seed=910)(faces)
+        n = faces["north"]
+        n.rect(2, 0, 4, 8, cream)  # cream work shirt open V
+        n.vline(2, 0, 8, moss_s)
+        n.vline(5, 0, 8, moss_s)
+        n.px(3, 3, brick)  # shirt placket
+        n.px(4, 5, brick)
+        s = faces["south"]
+        s.rect(1, 2, 6, 6, khaki)
+        s.vline(3, 2, 6, moss_s)
+
+    b.add_cube("torso", "body", (-4, 10, -2), (8, 12, 4), paint_blocks_torso)
+    b.add_cube("vest_collar", "body", (-4, 20, -3), (8, 2, 6), paint_solid_shaded(moss_l, variance=5, seed=911), inflate=0.18)
+    b.add_cube("vest_pocket_r", "body", (1, 15, -3), (3, 3, 1), lambda f: (
+        paint_solid_shaded(khaki, variance=5, seed=912)(f),
+        f["north"].px(1, 0, brick_l),
+        f["north"].px(2, 0, pencil_y),
+    ))
+    b.add_cube("vest_pocket_l", "body", (-4, 15, -3), (3, 3, 1), lambda f: (
+        paint_solid_shaded(khaki, variance=5, seed=913)(f),
+        f["north"].px(1, 1, brass),
+    ))
+    b.add_cube("vest_hem", "body", (-4, 10, -2), (8, 2, 4), paint_solid_shaded(khaki_s, variance=5, seed=914), inflate=0.2)
+
+    # Chunky Tool Belt & Hip Tools (toolbelt bone)
+    b.add_cube("belt_main", "toolbelt", (-4, 11, -2), (8, 2, 4), lambda f: (
+        paint_solid_shaded(leather_d, variance=4, seed=915)(f),
+        f["north"].rect(3, 0, 2, 2, brass),
+        f["south"].hline(0, 0, 8, leather),
+    ), inflate=0.35)
+    b.add_cube("tool_pouch_r", "toolbelt", (2, 8, -4), (3, 3, 2), lambda f: (
+        paint_solid_shaded(leather, variance=5, seed=916)(f),
+        f["north"].rect(0, 0, 2, 2, pencil_y),  # tape measure detail
+        f["north"].px(1, 1, brass),
+    ), pivot=(3, 11, -3), rotation=(-6, -8, -6))
+    b.add_cube("tool_pouch_l", "toolbelt", (-4, 8, -4), (3, 3, 2), lambda f: (
+        paint_solid_shaded(khaki_s, variance=5, seed=917)(f),
+        f["north"].hline(0, 0, 3, leather),
+    ), pivot=(-3, 11, -3), rotation=(-6, 8, 6))
+    b.add_cube("hip_mallet", "toolbelt", (-4, 7, -5), (2, 4, 1), lambda f: (
+        paint_solid_shaded(oak, variance=5, seed=918)(f),
+        f["north"].hline(0, 3, 2, oak_s),
+        f["north"].hline(0, 0, 2, brick),
+    ), pivot=(-3, 11, -4), rotation=(-10, 0, 12))
+    b.add_cube("hip_handsaw", "toolbelt", (3, 6, -5), (1, 5, 2), lambda f: (
+        paint_solid_shaded(steel, variance=4, seed=919)(f),
+        f["east"].hline(0, 0, 2, brick),
+        f["east"].hline(0, 1, 2, brick_l),
+    ), pivot=(3, 11, -4), rotation=(-12, 0, -14))
+
+    # Back-Strapped Blueprint Tubes & Bundled Oak Planks (blueprints bone)
+    b.add_cube("pack_harness", "blueprints", (-4, 13, 2), (8, 7, 2), paint_solid_shaded(khaki_s, variance=6, seed=920))
+    plank_piv = (0, 17, 4)
+    plank_rot = (5.0, 0.0, -8.0)
+    def paint_plank(seed: int):
+        def _fn(faces: Dict[str, FaceCanvas]) -> None:
+            paint_solid_shaded(oak, variance=7, seed=seed)(faces)
+            for fname in ("north", "south"):
+                faces[fname].vline(1, 0, faces[fname].h, oak_s)
+                faces[fname].vline(0, 0, faces[fname].h, oak_l)
+            faces["up"].fill(oak_l)
+            faces["up"].px(1, 1, oak_s)
+        return _fn
+
+    b.add_cube("plank_1", "blueprints", (-3, 11, 3), (3, 12, 2), paint_plank(921), pivot=plank_piv, rotation=plank_rot)
+    b.add_cube("plank_2", "blueprints", (0, 12, 3), (3, 11, 2), paint_plank(922), pivot=plank_piv, rotation=plank_rot)
+    b.add_cube("lashing_strap", "blueprints", (-4, 15, 3), (8, 2, 3), paint_solid_shaded(leather_d, variance=4, seed=923), inflate=0.15, pivot=plank_piv, rotation=plank_rot)
+
+    bp_piv1 = (-4, 17, 5)
+    bp_rot1 = (8.0, 0.0, 22.0)
+    def paint_blueprint(seed: int):
+        def _fn(faces: Dict[str, FaceCanvas]) -> None:
+            paint_solid_shaded(bp_cyan, variance=5, seed=seed)(faces)
+            for fname in ("north", "south", "east", "west"):
+                fc = faces[fname]
+                fc.hline(0, 2, fc.w, bp_line)
+                fc.hline(0, 5, fc.w, bp_line)
+                fc.hline(0, fc.h - 2, fc.w, bp_line)
+            faces["up"].fill(bp_line)
+            faces["up"].px(1, 1, bp_cyan)
+        return _fn
+
+    b.add_cube("blueprint_tube_1", "blueprints", (-5, 14, 4), (2, 11, 2), paint_blueprint(924), pivot=bp_piv1, rotation=bp_rot1)
+    b.add_cube("blueprint_cap_1", "blueprints", (-5, 25, 4), (2, 1, 2), paint_solid_shaded(brick, variance=4, seed=925), pivot=bp_piv1, rotation=bp_rot1)
+    b.add_cube("blueprint_tube_2", "blueprints", (-3, 15, 5), (2, 9, 2), paint_blueprint(926), pivot=(-2, 17, 6), rotation=(12, 0, 14))
+
+    # Arms (Rolled Cream Sleeves & Brick-Red Carpenter Wrist-Wrap)
+    for side, ox, sd in (("r", 4, 930), ("l", -8, 934)):
+        arm = "right_arm" if side == "r" else "left_arm"
+        b.add_cube(f"{side}_sleeve", arm, (ox, 16, -2), (4, 6, 4), paint_arm_sleeve(moss, cream, seed=sd))
+        b.add_cube(f"{side}_cuff", arm, (ox, 15, -2), (4, 2, 4), paint_solid_shaded(cream, variance=4, seed=sd + 1), inflate=0.22)
+        b.add_cube(f"{side}_hand", arm, (ox, 10, -2), (4, 5, 4), lambda f, s=sd + 2: (
+            paint_solid_shaded(skin, variance=4, seed=s)(f),
+            f["north"].hline(0, 2, 4, brick),
+            f["south"].hline(0, 2, 4, brick),
+        ))
+
+    # Head, Bright Smile, Peaked Work Cap / Hachimaki & Pencil Behind Ear
+    def paint_blocks_head(faces: Dict[str, FaceCanvas]) -> None:
+        paint_solid_shaded(skin, variance=4, seed=940)(faces)
+        faces["up"].fill_textured(hair, variance=5, seed=941)
+        faces["south"].fill_textured(hair, variance=6, seed=942)
+        faces["east"].rect(0, 0, 5, 6, hair)
+        faces["east"].rect(0, 0, 8, 2, hair)
+        faces["west"].rect(3, 0, 5, 6, hair)
+        faces["west"].rect(0, 0, 8, 2, hair)
+
+        n = faces["north"]
+        n.rect(0, 0, 8, 2, hair)
+        n.hline(0, 2, 8, skin_s)
+        n.hline(1, 2, 2, hair_s)
+        n.hline(5, 2, 2, hair_s)
+        # Lively hazel-green eyes
+        n.px(1, 3, (255, 255, 255, 255))
+        n.px(2, 3, iris_dark)
+        n.px(1, 4, sclera)
+        n.px(2, 4, iris_green)
+        n.px(5, 3, iris_dark)
+        n.px(6, 3, (255, 255, 255, 255))
+        n.px(5, 4, iris_green)
+        n.px(6, 4, sclera)
+        # Bright energetic grin
+        n.px(2, 6, smile)
+        n.hline(3, 6, 2, sclera)
+        n.px(5, 6, smile)
+        n.hline(3, 7, 2, smile)
+
+    b.add_cube("head_base", "head", (-4, 22, -4), (8, 8, 8), paint_blocks_head)
+    b.add_cube("nose", "head", (-1, 23, -5), (2, 2, 1), paint_solid_shaded(skin_s, variance=3, seed=943))
+    b.add_cube("hair_bangs", "head", (-4, 27, -5), (8, 2, 1), lambda f: (
+        paint_solid_shaded(hair, variance=5, seed=944)(f),
+        f["north"].px(1, 1, hair_l),
+        f["north"].px(4, 1, hair_s),
+        f["north"].px(6, 1, hair_l),
+    ))
+    b.add_cube("hair_tuft_r", "head", (3, 25, -3), (2, 3, 5), paint_solid_shaded(hair_l, variance=5, seed=945))
+    b.add_cube("hair_tuft_l", "head", (-5, 25, -3), (2, 3, 5), paint_solid_shaded(hair_l, variance=5, seed=946))
+
+    # Peaked Work Cap + Twisted Headband + Carpenter's Pencil Behind Ear (cap bone)
+    b.add_cube("cap_crown", "cap", (-4, 28, -4), (8, 4, 8), lambda f: (
+        paint_solid_shaded(moss, variance=6, seed=950)(f),
+        f["north"].rect(2, 0, 4, 3, khaki),
+        f["north"].px(3, 1, brick),
+    ), inflate=0.25)
+    b.add_cube("cap_hachimaki", "cap", (-4, 28, -4), (8, 2, 8), lambda f: (
+        [f[k].weave(brick, cream, step=2) for k in f],
+    ), inflate=0.35)
+    b.add_cube("cap_visor", "cap", (-4, 28, -7), (8, 1, 3), paint_solid_shaded(khaki_s, variance=5, seed=951), pivot=(0, 29, -4), rotation=(12, 0, 0))
+    b.add_cube("cap_knot", "cap", (-2, 28, 4), (4, 2, 2), lambda f: (
+        paint_solid_shaded(brick, variance=4, seed=952)(f),
+        f["south"].px(1, 0, cream),
+        f["south"].px(2, 1, cream),
+    ))
+    b.add_cube("pencil_ear", "cap", (4, 26, -3), (1, 1, 4), lambda f: (
+        paint_solid_shaded(pencil_y, variance=3, seed=953)(f),
+        f["north"].fill(hair_s),  # graphite tip
+        f["south"].fill(brick_l),  # pink eraser
+        f["east"].px(0, 0, brick_l),
+        f["east"].px(3, 0, oak_l),
+    ), pivot=(4, 27, -1), rotation=(18, 0, -6))
+
+    return b
+
+
+# ---------------------------------------------------------------------------
 # Exporters: BetterModel .bbmodel & Companion JSON
 # ---------------------------------------------------------------------------
 
@@ -1291,6 +2641,101 @@ def build_bbmodel(builder: TraderBuilder, png_bytes: bytes) -> dict:
             kf("rotation", 0.0, 0, 0, -1.8, f"{builder.trader_id}/idle/vials/r0"),
             kf("rotation", 2.0, 1.2, 0, 1.8, f"{builder.trader_id}/idle/vials/r2"),
             kf("rotation", 4.0, 0, 0, -1.8, f"{builder.trader_id}/idle/vials/r4"),
+        ])
+        animators[bu] = bd
+    if "sword" in builder.bone_map:
+        bu, bd = bone_track("sword", [
+            kf("rotation", 0.0, 0, 0, 0, f"{builder.trader_id}/idle/sword/r0"),
+            kf("rotation", 2.0, 0.8, 0, -0.6, f"{builder.trader_id}/idle/sword/r2"),
+            kf("rotation", 4.0, 0, 0, 0, f"{builder.trader_id}/idle/sword/r4"),
+        ])
+        animators[bu] = bd
+    if "hammer" in builder.bone_map:
+        bu, bd = bone_track("hammer", [
+            kf("rotation", 0.0, 0, 0, -1.4, f"{builder.trader_id}/idle/hammer/r0"),
+            kf("rotation", 2.0, 0.8, 0, 1.4, f"{builder.trader_id}/idle/hammer/r2"),
+            kf("rotation", 4.0, 0, 0, -1.4, f"{builder.trader_id}/idle/hammer/r4"),
+        ])
+        animators[bu] = bd
+    if "ponytail" in builder.bone_map:
+        bu, bd = bone_track("ponytail", [
+            kf("rotation", 0.0, 0, 0, -1.5, f"{builder.trader_id}/idle/ponytail/r0"),
+            kf("rotation", 2.0, 2.0, 1.2, 1.5, f"{builder.trader_id}/idle/ponytail/r2"),
+            kf("rotation", 4.0, 0, 0, -1.5, f"{builder.trader_id}/idle/ponytail/r4"),
+        ])
+        animators[bu] = bd
+    if "shield" in builder.bone_map:
+        bu, bd = bone_track("shield", [
+            kf("rotation", 0.0, 0, 0, 0, f"{builder.trader_id}/idle/shield/r0"),
+            kf("rotation", 2.0, 1.0, 0.5, 0, f"{builder.trader_id}/idle/shield/r2"),
+            kf("rotation", 4.0, 0, 0, 0, f"{builder.trader_id}/idle/shield/r4"),
+        ])
+        animators[bu] = bd
+    if "basket" in builder.bone_map:
+        bu, bd = bone_track("basket", [
+            kf("position", 0.0, 0, 0, 0, f"{builder.trader_id}/idle/basket/p0"),
+            kf("position", 2.0, 0, 0.25, 0, f"{builder.trader_id}/idle/basket/p2"),
+            kf("position", 4.0, 0, 0, 0, f"{builder.trader_id}/idle/basket/p4"),
+            kf("rotation", 0.0, 0, 0, -0.8, f"{builder.trader_id}/idle/basket/r0"),
+            kf("rotation", 2.0, 1.2, 0, 0.8, f"{builder.trader_id}/idle/basket/r2"),
+            kf("rotation", 4.0, 0, 0, -0.8, f"{builder.trader_id}/idle/basket/r4"),
+        ])
+        animators[bu] = bd
+    if "ladle" in builder.bone_map:
+        bu, bd = bone_track("ladle", [
+            kf("rotation", 0.0, 0, 0, -1.5, f"{builder.trader_id}/idle/ladle/r0"),
+            kf("rotation", 2.0, 1.0, 0, 1.5, f"{builder.trader_id}/idle/ladle/r2"),
+            kf("rotation", 4.0, 0, 0, -1.5, f"{builder.trader_id}/idle/ladle/r4"),
+        ])
+        animators[bu] = bd
+    if "headlamp" in builder.bone_map:
+        bu, bd = bone_track("headlamp", [
+            kf("rotation", 0.0, 0, 0, 0, f"{builder.trader_id}/idle/headlamp/r0"),
+            kf("rotation", 2.0, -1.0, 0, 0, f"{builder.trader_id}/idle/headlamp/r2"),
+            kf("rotation", 4.0, 0, 0, 0, f"{builder.trader_id}/idle/headlamp/r4"),
+        ])
+        animators[bu] = bd
+    if "backpack" in builder.bone_map and builder.trader_id == "ores":
+        bu, bd = bone_track("backpack", [
+            kf("position", 0.0, 0, 0, 0, f"{builder.trader_id}/idle/backpack/p0"),
+            kf("position", 2.0, 0, 0.18, 0, f"{builder.trader_id}/idle/backpack/p2"),
+            kf("position", 4.0, 0, 0, 0, f"{builder.trader_id}/idle/backpack/p4"),
+        ])
+        animators[bu] = bd
+    if "pickaxe" in builder.bone_map:
+        bu, bd = bone_track("pickaxe", [
+            kf("rotation", 0.0, 0, 0, 0, f"{builder.trader_id}/idle/pickaxe/r0"),
+            kf("rotation", 2.0, 0.8, 0, 0.6, f"{builder.trader_id}/idle/pickaxe/r2"),
+            kf("rotation", 4.0, 0, 0, 0, f"{builder.trader_id}/idle/pickaxe/r4"),
+        ])
+        animators[bu] = bd
+    if "tome" in builder.bone_map:
+        bu, bd = bone_track("tome", [
+            kf("position", 0.0, 0, 0, 0, f"{builder.trader_id}/idle/tome/p0"),
+            kf("position", 1.0, 0, 0.3, 0, f"{builder.trader_id}/idle/tome/p1"),
+            kf("position", 2.0, 0, 0.48, 0, f"{builder.trader_id}/idle/tome/p2"),
+            kf("position", 3.0, 0, 0.2, 0, f"{builder.trader_id}/idle/tome/p3"),
+            kf("position", 4.0, 0, 0, 0, f"{builder.trader_id}/idle/tome/p4"),
+            kf("rotation", 0.0, -1.5, -2.0, 0, f"{builder.trader_id}/idle/tome/r0"),
+            kf("rotation", 2.0, 1.5, 2.0, 0, f"{builder.trader_id}/idle/tome/r2"),
+            kf("rotation", 4.0, -1.5, -2.0, 0, f"{builder.trader_id}/idle/tome/r4"),
+        ])
+        animators[bu] = bd
+    if "blueprints" in builder.bone_map:
+        bu, bd = bone_track("blueprints", [
+            kf("position", 0.0, 0, 0, 0, f"{builder.trader_id}/idle/blueprints/p0"),
+            kf("position", 2.0, 0, 0.2, 0, f"{builder.trader_id}/idle/blueprints/p2"),
+            kf("position", 4.0, 0, 0, 0, f"{builder.trader_id}/idle/blueprints/p4"),
+            kf("rotation", 0.0, 0, 0, -0.8, f"{builder.trader_id}/idle/blueprints/r0"),
+            kf("rotation", 2.0, 1.0, 0, 0.8, f"{builder.trader_id}/idle/blueprints/r2"),
+            kf("rotation", 4.0, 0, 0, -0.8, f"{builder.trader_id}/idle/blueprints/r4"),
+        ])
+        animators[bu] = bd
+    if "toolbelt" in builder.bone_map:
+        bu, bd = bone_track("toolbelt", [
+            kf("rotation", 0.0, 0, 0, -0.8, f"{builder.trader_id}/idle/toolbelt/r0"),
+            kf("rotation", 2.0, 0.5, 0, 0.8, f"{builder.trader_id}/idle/toolbelt/r2"),
+            kf("rotation", 4.0, 0, 0, -0.8, f"{builder.trader_id}/idle/toolbelt/r4"),
         ])
         animators[bu] = bd
 
@@ -1622,8 +3067,14 @@ def main() -> None:
         "general": build_general(),
         "blackmarket": build_blackmarket(),
         "potion": build_potion(),
+        "weapons": build_weapons(),
+        "armor": build_armor(),
+        "food": build_food(),
+        "ores": build_ores(),
+        "magic": build_magic(),
+        "blocks": build_blocks(),
     }
-    hero_rendered: List[Tuple[TraderBuilder, Image.Image]] = []
+    rendered_by_id: Dict[str, Tuple[TraderBuilder, Image.Image]] = {}
     cube_counts: Dict[str, int] = {}
 
     for tid, builder in builders.items():
@@ -1639,7 +3090,7 @@ def main() -> None:
         comp = build_companion_json(builder, tex_w=TEX_SIZE, tex_h=TEX_SIZE)
         (COMPANION_MODELS_DIR / f"{tid}.json").write_text(json.dumps(comp, indent=2), encoding="utf-8")
 
-        hero_rendered.append((builder, tex))
+        rendered_by_id[tid] = (builder, tex)
         cube_counts[tid] = len(builder.cubes)
 
     for tid in LEGACY_TRADERS:
@@ -1650,7 +3101,8 @@ def main() -> None:
         (COMPANION_MODELS_DIR / f"{tid}.json").write_text(json.dumps(comp, indent=2), encoding="utf-8")
         cube_counts[tid] = 7
 
-    render_preview_sheet(hero_rendered, V2_DIR / "preview-v2-3traders.png")
+    render_preview_sheet([rendered_by_id[t] for t in ORIGINAL_3_TRADERS], V2_DIR / "preview-v2-3traders.png")
+    render_preview_sheet([rendered_by_id[t] for t in NEW_6_TRADERS], V2_DIR / "preview-v2-6traders.png")
     verify_outputs(cube_counts)
     print("Generated v2 traders successfully:", json.dumps(cube_counts))
 

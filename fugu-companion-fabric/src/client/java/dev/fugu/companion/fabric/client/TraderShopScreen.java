@@ -387,7 +387,6 @@ public final class TraderShopScreen extends Screen {
             renderModelStage(graphics, emx, emy);
             renderMoodArea(graphics);
             renderSpeechBubble(graphics);
-            renderDockHint(graphics);
 
             // Right chest tray
             renderRightHeader(graphics);
@@ -589,34 +588,6 @@ public final class TraderShopScreen extends Screen {
         }
         if (!thinking && !typewriterFinished) {
             g.text(font, "▼", box.right() - 10, box.bottom() - 10, McUiPalette.PARCHMENT_THINKING, false);
-        }
-    }
-
-    private void renderDockHint(GuiGraphicsExtractor g) {
-        Rect hint = layout.dockHint();
-        if (hint == null || hint.isEmpty()) {
-            return;
-        }
-        String msg = ("HUB".equals(snapshot.view()) || snapshot.traderId().isEmpty())
-                ? "3Dドラッグで回転"
-                : (draggingModel ? "回転中... · 交渉最大-10%" : "3D回転 · 交渉最大-10%");
-        int msgW = font.width(msg);
-        if (msgW <= hint.width()) {
-            g.text(font, msg, hint.x(), hint.y() + 1, McUiPalette.TEXT_SECONDARY, false);
-            return;
-        }
-        float scale = Math.max(0.75f, hint.width() / (float) msgW);
-        String shown = msgW * scale <= hint.width()
-                ? msg
-                : trim(msg, Math.max(1, (int) Math.floor(hint.width() / scale)));
-        var pose = g.pose();
-        pose.pushMatrix();
-        try {
-            pose.translate(hint.x(), hint.y() + 1);
-            pose.scale(scale, scale);
-            g.text(font, shown, 0, 0, McUiPalette.TEXT_SECONDARY, false);
-        } finally {
-            pose.popMatrix();
         }
     }
 

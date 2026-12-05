@@ -39,8 +39,46 @@ public final class TraderHaggleRules {
             String aiBaseUrl,
             String aiModel,
             String aiKeyFile,
+            String aiKeyEnv,
+            String aiReasoningEffort,
+            int aiMaxCompletionTokens,
             int aiTimeoutSeconds,
             int aiMaxConcurrent) {
+
+        public HaggleConfig(
+                boolean enabled,
+                int maxTurnsPerDay,
+                int maxDiscountBps,
+                int maxMarkupBps,
+                int minOracleBuyBps,
+                int minFixedBuyBps,
+                long cooldownMs,
+                int maxInputChars,
+                boolean aiEnabled,
+                String aiBaseUrl,
+                String aiModel,
+                String aiKeyFile,
+                int aiTimeoutSeconds,
+                int aiMaxConcurrent) {
+            this(
+                    enabled,
+                    maxTurnsPerDay,
+                    maxDiscountBps,
+                    maxMarkupBps,
+                    minOracleBuyBps,
+                    minFixedBuyBps,
+                    cooldownMs,
+                    maxInputChars,
+                    aiEnabled,
+                    aiBaseUrl,
+                    aiModel,
+                    aiKeyFile,
+                    "SARASHINA_API_KEY",
+                    "",
+                    512,
+                    aiTimeoutSeconds,
+                    aiMaxConcurrent);
+        }
 
         public static HaggleConfig defaults() {
             return new HaggleConfig(
@@ -53,9 +91,12 @@ public final class TraderHaggleRules {
                     2_500L,
                     120,
                     true,
-                    "https://api.moonshot.ai/v1",
-                    "kimi-k2.7-code",
-                    "../FuguDiscordHub/kimi-api-key.txt",
+                    "https://api.sarashina.ai/v1",
+                    "sarashina3-nano",
+                    "sarashina-api-key.txt",
+                    "SARASHINA_API_KEY",
+                    "",
+                    512,
                     25,
                     6);
         }
@@ -74,6 +115,10 @@ public final class TraderHaggleRules {
             String baseUrl = ai != null ? ai.getString("base-url", d.aiBaseUrl()) : d.aiBaseUrl();
             String model = ai != null ? ai.getString("model", d.aiModel()) : d.aiModel();
             String keyFile = ai != null ? ai.getString("api-key-file", d.aiKeyFile()) : d.aiKeyFile();
+            String keyEnv = ai != null ? ai.getString("api-key-env", d.aiKeyEnv()) : d.aiKeyEnv();
+            String rawEffort = ai != null ? ai.getString("reasoning-effort", d.aiReasoningEffort()) : d.aiReasoningEffort();
+            int rawMaxTokens = ai != null ? ai.getInt("max-completion-tokens", d.aiMaxCompletionTokens()) : d.aiMaxCompletionTokens();
+            int maxCompletionTokens = rawMaxTokens <= 0 ? 0 : Math.max(1, Math.min(32_768, rawMaxTokens));
             int timeoutSec = ai != null ? Math.max(2, Math.min(60, ai.getInt("timeout-seconds", d.aiTimeoutSeconds()))) : d.aiTimeoutSeconds();
             int maxConcurrent = ai != null ? Math.max(1, Math.min(32, ai.getInt("max-concurrent", d.aiMaxConcurrent()))) : d.aiMaxConcurrent();
             return new HaggleConfig(
@@ -89,9 +134,20 @@ public final class TraderHaggleRules {
                     baseUrl == null || baseUrl.isBlank() ? d.aiBaseUrl() : baseUrl.strip(),
                     model == null || model.isBlank() ? d.aiModel() : model.strip(),
                     keyFile == null || keyFile.isBlank() ? d.aiKeyFile() : keyFile.strip(),
+                    keyEnv == null || keyEnv.isBlank() ? d.aiKeyEnv() : keyEnv.strip(),
+                    normalizeReasoningEffort(rawEffort),
+                    maxCompletionTokens,
                     timeoutSec,
                     maxConcurrent);
         }
+    }
+
+    public static String normalizeReasoningEffort(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "";
+        }
+        String norm = raw.strip().toLowerCase(Locale.ROOT);
+        return ("low".equals(norm) || "medium".equals(norm) || "high".equals(norm)) ? norm : "";
     }
 
     public static int clampTurnDiscountDelta(int raw) {

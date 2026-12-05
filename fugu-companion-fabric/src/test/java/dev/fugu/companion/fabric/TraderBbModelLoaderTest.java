@@ -9,6 +9,7 @@ import dev.fugu.companion.fabric.client.TraderBbModelLoader.ConvertedPart;
 import dev.fugu.companion.fabric.client.TraderBbModelLoader.PoseResult;
 import dev.fugu.companion.fabric.client.TraderBbModelLoader.ResolvedSpec;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -35,6 +36,9 @@ class TraderBbModelLoaderTest {
         for (String id : ALL_TRADERS) {
             ResolvedSpec resolved = TraderBbModelLoader.loadSpecFromClasspathOrFallback(id);
             assertEquals(id, resolved.resolvedId());
+            assertEquals(128, resolved.spec().textureWidth(), "Expected 128px textureWidth for " + id);
+            assertEquals(128, resolved.spec().textureHeight(), "Expected 128px textureHeight for " + id);
+            assertTrue(resolved.spec().totalCubes() >= 25, "Expected >= 25 cubes for v2 trader " + id);
             ConvertedPart root = TraderBbModelLoader.convertSpec(resolved.spec());
             assertEquals("root", root.name());
             assertEquals(24.0f, root.pose().y(), 1e-4f);
@@ -156,5 +160,43 @@ class TraderBbModelLoaderTest {
         assertTrue(annoyed.leftArm().zRot() > 0.10f);
         assertTrue(Math.abs(annoyed.rightArm().yRot()) > 0.10f);
         assertTrue(Math.abs(annoyed.leftArm().yRot()) > 0.10f);
+    }
+
+    @Test
+    void sixRedesignedTradersExposeExpectedAccessorySubBones() {
+        Map<String, List<String>> expectedBodyChildren = Map.of(
+                "weapons", List.of("sword", "hammer"),
+                "armor", List.of("shield"),
+                "food", List.of("basket", "ladle"),
+                "ores", List.of("backpack"),
+                "magic", List.of("cape", "tome"),
+                "blocks", List.of("blueprints", "toolbelt"));
+        Map<String, List<String>> expectedHeadChildren = Map.of(
+                "weapons", List.of("headband"),
+                "armor", List.of("circlet", "ponytail"),
+                "food", List.of("hat"),
+                "ores", List.of("helmet"),
+                "magic", List.of("circlet"),
+                "blocks", List.of("cap"));
+
+        for (String id : expectedBodyChildren.keySet()) {
+            ResolvedSpec resolved = TraderBbModelLoader.loadSpecFromClasspathOrFallback(id);
+            assertEquals(id, resolved.resolvedId());
+            ConvertedPart root = TraderBbModelLoader.convertSpec(resolved.spec());
+            ConvertedPart body = root.child("body").orElseThrow();
+            ConvertedPart head = body.child("head").orElseThrow();
+            for (String child : expectedBodyChildren.get(id)) {
+                assertTrue(body.child(child).isPresent(), id + " missing body sub-bone " + child);
+            }
+            for (String child : expectedHeadChildren.get(id)) {
+                assertTrue(head.child(child).isPresent(), id + " missing head sub-bone " + child);
+            }
+        }
+
+        ConvertedPart oresBody = TraderBbModelLoader.convertSpec(
+                        TraderBbModelLoader.loadSpecFromClasspathOrFallback("ores").spec())
+                .child("body").orElseThrow();
+        assertTrue(oresBody.child("backpack").orElseThrow().child("pickaxe").isPresent());
+        assertTrue(oresBody.child("head").orElseThrow().child("helmet").orElseThrow().child("headlamp").isPresent());
     }
 }
