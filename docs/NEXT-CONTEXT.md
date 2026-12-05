@@ -27,6 +27,8 @@
   - `B-145` ショップ 3D UI＆AI 自由交渉＆代表 3 商人刷新 → `B-146` 非ネオン化＆`旧GUI` 撤去 → **`B-147` 案C（`/menu` 超忠実チェスト 20 スロット棚＋スリム 3D ランタン木造屋台ドック・上付け Creative タブ 4 枚・`MINECRAFT-UI-DESIGN-SYSTEM.md` v2 正本更新）** まで完了（単体 196/196・Patrol R2 PASS・`slot-2` 実クライアント 2 連続＆Visual QA R2 PASS）。次は目視後に **残り 6 商人 3D Phase 2**。
 - **レイド系（`B-130 P0/P1` CLOSED）**:
   - `fugu-raid` ボイドワールド、日照センサー階層移動、3×4 の 12 モジュール生成・戦利品チェストまで検証済み（`raid.enabled: false` 保護）。次は **`B-130 P2`**（マルチコア生成・バッチ配置）。
+- **2048LV エンチャント基盤（Wave 1 `B-150` CLOSED PASS）**:
+  - 全 7 モジュール（`enchant-bridge`/`mob-bridge`/`crafting`/`player-ux`/`minion-bridge`/`auction`/`sign-shop`）で P0 緊急止血を完了（両手合算 `main+off`・安全上限＋`config-version: 2` 自動移行・Combat/Mining 再入ガード・金床 >255 継承＆`<=39Lv` 緩和・2×2 修理修正・設置/Infinity/呪い修正・`/auction info`・SignShop 2 クリック確認＆すり替え遮断）。単体 345/345 PASS・独立パトロール A/B PASS・`slot-2` 実機 `b150-enchant-wave1` 2 連続 PASS。次は **Wave 2**（Lv2048 実効果修復・エンチャント本・Paper 26.2 新エンチャ `lunge`・ガチャ個別 PDC＆釣り）→ **Wave 3**（共通 PDC・Lore 非破壊マージ・HUD/UI 横断整合）。
 - **並列開発・検証基盤（`T-PARALLEL-COORD` CLOSED PASS）**:
   - worktree 別 `fugu-build` 自動分離、`distribution/artifacts` 自動リンク、`fugu-coord.ps1` 予約キュー、検証 3 スロット体制を確立し、実 Paper 2 台同時稼働 2/2 PASS。
 - **メディア・外部速度の結論（`B-095`〜`B-099` CLOSED）**:
