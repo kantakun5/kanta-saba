@@ -53,6 +53,15 @@ class McUiPaletteTest {
     }
 
     @Test
+    void disabledButtonTextMeetsContrastAgainstLightStoneButtonBg() {
+        double ratio = McUiPalette.contrastRatio(McUiPalette.DISABLED_BTN_TEXT, McUiPalette.DISABLED_BTN_BG);
+        assertTrue(
+                ratio >= 3.5,
+                String.format(
+                        "DISABLED_BTN_TEXT contrast against DISABLED_BTN_BG was %.2f", ratio));
+    }
+
+    @Test
     void parchmentTextMeetsWcagAaContrastAgainstParchmentBg() {
         int[] tokens = {McUiPalette.PARCHMENT_TEXT, McUiPalette.PARCHMENT_THINKING};
         for (int fg : tokens) {
@@ -82,6 +91,32 @@ class McUiPaletteTest {
                         String.format("Dark token 0x%08X contrast against 0x%08X was %.2f", fg, bg, ratio));
             }
         }
+    }
+
+    @Test
+    void microTagLockedTileAndWoodHeaderMeetWcagAaContrast() {
+        int[] microTagTokens = {
+            McUiPalette.DARK_GOLD,
+            McUiPalette.DARK_GREEN,
+            McUiPalette.DARK_CORAL_RED,
+            McUiPalette.DARK_TEXT_PRIMARY
+        };
+        for (int fg : microTagTokens) {
+            double ratio = McUiPalette.contrastRatio(fg, McUiPalette.MICRO_TAG_BG);
+            assertTrue(
+                    ratio >= 4.5,
+                    String.format("Micro-tag token 0x%08X contrast against MICRO_TAG_BG was %.2f", fg, ratio));
+        }
+
+        double dangerOnLockedRatio = McUiPalette.contrastRatio(McUiPalette.TEXT_DANGER, McUiPalette.SLOT_TILE_LOCKED);
+        assertTrue(
+                dangerOnLockedRatio >= 4.5,
+                String.format("TEXT_DANGER contrast against SLOT_TILE_LOCKED was %.2f", dangerOnLockedRatio));
+
+        double woodHeaderRatio = McUiPalette.contrastRatio(McUiPalette.WOOD_HEADER_TEXT, McUiPalette.WOOD_BEVEL_DARK);
+        assertTrue(
+                woodHeaderRatio >= 4.5,
+                String.format("WOOD_HEADER_TEXT contrast against WOOD_BEVEL_DARK was %.2f", woodHeaderRatio));
     }
 
     @Test

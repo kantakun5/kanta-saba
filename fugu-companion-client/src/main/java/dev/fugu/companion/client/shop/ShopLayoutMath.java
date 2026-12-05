@@ -2,20 +2,25 @@ package dev.fugu.companion.client.shop;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
- * Pure layout geometry for the 2-pane {@code TraderShopScreen}, guaranteed zero overlap across
- * desktop and compact Minecraft GUI scales.
+ * Pure layout geometry for the Plan C compact 2-container {@code TraderShopScreen} (slim 3D
+ * trader dock + {@code /menu}-faithful chest tray with top-attached Creative tabs and dense 5x4
+ * slot grid), plus compact price formatting.
  */
 public final class ShopLayoutMath {
-    public static final int MAX_PANEL_WIDTH = 860;
-    public static final int MAX_PANEL_HEIGHT = 480;
-    public static final int PANEL_GAP = 8;
-    public static final int INNER_PAD = 8;
-    public static final int SECTION_GAP = 4;
-    public static final int GRID_GAP = 4;
-    public static final int DEFAULT_ITEM_CELL_HEIGHT = 46;
-    public static final int DEFAULT_HUB_CELL_HEIGHT = 58;
+    public static final int MAX_PANEL_WIDTH = 442;
+    public static final int MAX_PANEL_HEIGHT = 256;
+    public static final int TAB_STRIP_HEIGHT = 18;
+    public static final int PANEL_GAP = 4;
+    public static final int INNER_PAD = 6;
+    public static final int SECTION_GAP = 3;
+    public static final int GRID_GAP = 3;
+    public static final int WELL_PAD = 4;
+    public static final int DEFAULT_SLOT_CELL_HEIGHT = 40;
+    public static final int DEFAULT_ITEM_CELL_HEIGHT = DEFAULT_SLOT_CELL_HEIGHT;
+    public static final int DEFAULT_HUB_CELL_HEIGHT = 56;
 
     private ShopLayoutMath() {}
 
@@ -59,13 +64,16 @@ public final class ShopLayoutMath {
             Rect leftPane,
             Rect previewHeader,
             Rect modelPreview,
+            Rect moodArea,
             Rect speechBox,
             Rect quickChips,
             Rect inputBox,
             Rect sendButton,
+            Rect dockHint,
             Rect rightPane,
-            Rect rightHeader,
             Rect tabBar,
+            Rect rightHeader,
+            Rect searchRow,
             Rect itemGrid,
             Rect footer,
             int columns,
@@ -74,23 +82,28 @@ public final class ShopLayoutMath {
             int itemsPerPage) {
 
         public Rect gridCell(int indexInPage, int cellHeight) {
+            int wellInnerX = itemGrid.x() + WELL_PAD;
+            int wellInnerY = itemGrid.y() + WELL_PAD;
+            int wellInnerW = Math.max(16, itemGrid.width() - WELL_PAD * 2);
             int cols = Math.max(1, columns);
             int ch = Math.max(20, cellHeight);
             int row = indexInPage / cols;
             int col = indexInPage % cols;
             int totalGapW = GRID_GAP * Math.max(0, cols - 1);
-            int cellW = Math.max(16, (itemGrid.width() - totalGapW) / cols);
-            int cx = itemGrid.x() + col * (cellW + GRID_GAP);
-            int cy = itemGrid.y() + row * (ch + GRID_GAP);
+            int cellW = Math.max(16, (wellInnerW - totalGapW) / cols);
+            int extraX = Math.max(0, (wellInnerW - (cellW * cols + totalGapW)) / 2);
+            int cx = wellInnerX + extraX + col * (cellW + GRID_GAP);
+            int cy = wellInnerY + row * (ch + GRID_GAP);
             return new Rect(cx, cy, cellW, ch);
         }
 
         public List<Rect> gridCells(int count, int cellHeight) {
             int safeCount = Math.max(0, count);
+            int maxBottom = itemGrid.bottom() - WELL_PAD;
             List<Rect> out = new ArrayList<>(safeCount);
             for (int i = 0; i < safeCount; i++) {
                 Rect r = gridCell(i, cellHeight);
-                if (r.bottom() <= itemGrid.bottom()) {
+                if (r.bottom() <= maxBottom) {
                     out.add(r);
                 }
             }
@@ -98,25 +111,31 @@ public final class ShopLayoutMath {
         }
 
         public Rect hubCell(int index) {
+            int wellInnerX = itemGrid.x() + WELL_PAD;
+            int wellInnerY = itemGrid.y() + WELL_PAD;
+            int wellInnerW = Math.max(16, itemGrid.width() - WELL_PAD * 2);
+            int wellInnerH = Math.max(16, itemGrid.height() - WELL_PAD * 2);
             int cols = Math.max(1, hubColumns);
             int rowCount = Math.max(1, (9 + cols - 1) / cols);
             int totalGapH = GRID_GAP * Math.max(0, rowCount - 1);
-            int ch = Math.max(24, Math.min(DEFAULT_HUB_CELL_HEIGHT, (itemGrid.height() - totalGapH) / rowCount));
+            int ch = Math.max(24, Math.min(DEFAULT_HUB_CELL_HEIGHT, (wellInnerH - totalGapH) / rowCount));
             int row = index / cols;
             int col = index % cols;
             int totalGapW = GRID_GAP * Math.max(0, cols - 1);
-            int cellW = Math.max(24, (itemGrid.width() - totalGapW) / cols);
-            int cx = itemGrid.x() + col * (cellW + GRID_GAP);
-            int cy = itemGrid.y() + row * (ch + GRID_GAP);
+            int cellW = Math.max(24, (wellInnerW - totalGapW) / cols);
+            int extraX = Math.max(0, (wellInnerW - (cellW * cols + totalGapW)) / 2);
+            int cx = wellInnerX + extraX + col * (cellW + GRID_GAP);
+            int cy = wellInnerY + row * (ch + GRID_GAP);
             return new Rect(cx, cy, cellW, ch);
         }
 
         public List<Rect> hubCells(int count) {
             int safeCount = Math.max(0, count);
+            int maxBottom = itemGrid.bottom() - WELL_PAD;
             List<Rect> out = new ArrayList<>(safeCount);
             for (int i = 0; i < safeCount; i++) {
                 Rect r = hubCell(i);
-                if (r.bottom() <= itemGrid.bottom()) {
+                if (r.bottom() <= maxBottom) {
                     out.add(r);
                 }
             }
@@ -129,77 +148,104 @@ public final class ShopLayoutMath {
         int sh = Math.max(100, screenH);
         int outerPadX = sw >= 600 ? 16 : 6;
         int outerPadY = sh >= 360 ? 14 : 6;
+        int tabH = sh >= 280 ? TAB_STRIP_HEIGHT : 15;
 
         int panelW = Math.min(MAX_PANEL_WIDTH, Math.max(100, sw - outerPadX * 2));
-        int panelH = Math.min(MAX_PANEL_HEIGHT, Math.max(88, sh - outerPadY * 2));
+        int availPanelH = Math.max(88, sh - outerPadY * 2 - tabH);
+        int panelH = Math.min(MAX_PANEL_HEIGHT, availPanelH);
         int panelX = (sw - panelW) / 2;
-        int panelY = (sh - panelH) / 2;
+        int groupTop = Math.max(outerPadY, (sh - (panelH + tabH)) / 2);
+        int panelY = Math.max(outerPadY + tabH, groupTop + tabH);
+        if (panelY + panelH > sh - outerPadY) {
+            panelY = Math.max(outerPadY + tabH, sh - outerPadY - panelH);
+        }
         Rect panel = new Rect(panelX, panelY, panelW, panelH);
 
-        int innerX = panelX + INNER_PAD;
-        int innerY = panelY + INNER_PAD;
-        int innerW = Math.max(60, panelW - INNER_PAD * 2);
-        int innerH = Math.max(60, panelH - INNER_PAD * 2);
-
-        int leftW = clamp((int) Math.round(innerW * 0.35), 110, Math.min(290, innerW - 120));
-        if (leftW >= innerW - PANEL_GAP) {
-            leftW = Math.max(40, (innerW - PANEL_GAP) / 3);
+        int dockW = clamp((int) Math.round(panelW * 0.325), 112, 144);
+        if (dockW > panelW - PANEL_GAP - 60) {
+            dockW = Math.max(40, (panelW - PANEL_GAP) / 3);
         }
-        int rightW = Math.max(40, innerW - leftW - PANEL_GAP);
-        Rect leftPane = new Rect(innerX, innerY, leftW, innerH);
-        Rect rightPane = new Rect(innerX + leftW + PANEL_GAP, innerY, rightW, innerH);
+        int trayW = Math.max(40, panelW - dockW - PANEL_GAP);
+        Rect leftPane = new Rect(panelX, panelY, dockW, panelH);
+        Rect rightPane = new Rect(panelX + dockW + PANEL_GAP, panelY, trayW, panelH);
+        Rect tabBar = new Rect(
+                rightPane.x() + INNER_PAD,
+                rightPane.y() - tabH,
+                Math.max(20, rightPane.width() - INNER_PAD * 2),
+                tabH);
 
-        // Left pane vertical stack: previewHeader -> modelPreview -> speechBox -> quickChips -> inputRow
-        int previewHeaderH = sh >= 300 ? 24 : 18;
-        int quickChipsH = sh >= 300 ? 18 : 14;
-        int inputRowH = sh >= 300 ? 20 : 18;
-        int fixedLeftH = previewHeaderH + quickChipsH + inputRowH + SECTION_GAP * 4;
-        int flexLeftH = Math.max(16, innerH - fixedLeftH);
-        int speechH = flexLeftH >= 72
-                ? clamp((int) Math.round(flexLeftH * 0.36), 36, flexLeftH - 36)
-                : Math.max(8, (int) Math.round(flexLeftH * 0.40));
-        int modelH = Math.max(8, flexLeftH - speechH);
+        // Left slim dock vertical stack (inset by INNER_PAD = 6)
+        int lx = leftPane.x() + INNER_PAD;
+        int lyTop = leftPane.y() + INNER_PAD;
+        int lw = Math.max(20, leftPane.width() - INNER_PAD * 2);
+        int lInnerH = Math.max(40, leftPane.height() - INNER_PAD * 2);
+        int lBottom = lyTop + lInnerH;
 
-        int ly = innerY;
-        Rect previewHeader = new Rect(leftPane.x(), ly, leftPane.width(), previewHeaderH);
+        int previewHeaderH = sh >= 280 ? 16 : 14;
+        int moodAreaH = sh >= 280 ? 16 : 13;
+        int quickChipsH = sh >= 280 ? 15 : 13;
+        int inputRowH = sh >= 280 ? 15 : 14;
+        int dockHintH = sh >= 300 ? 9 : 0;
+        int leftGaps = dockHintH > 0 ? SECTION_GAP * 6 : SECTION_GAP * 5;
+        int fixedLeftH = previewHeaderH + moodAreaH + quickChipsH + inputRowH + dockHintH + leftGaps;
+        int flexLeftH = Math.max(24, lInnerH - fixedLeftH);
+        int speechH = flexLeftH >= 58
+                ? clamp((int) Math.round(flexLeftH * 0.34), 26, Math.min(42, flexLeftH - 32))
+                : Math.max(12, Math.min(42, (int) Math.round(flexLeftH * 0.34)));
+        int modelH = Math.max(12, flexLeftH - speechH);
+
+        int ly = lyTop;
+        Rect previewHeader = new Rect(lx, ly, lw, previewHeaderH);
         ly += previewHeaderH + SECTION_GAP;
-        Rect modelPreview = new Rect(leftPane.x(), ly, leftPane.width(), modelH);
+        Rect modelPreview = new Rect(lx, ly, lw, modelH);
         ly += modelH + SECTION_GAP;
-        Rect speechBox = new Rect(leftPane.x(), ly, leftPane.width(), speechH);
+        Rect moodArea = new Rect(lx, ly, lw, moodAreaH);
+        ly += moodAreaH + SECTION_GAP;
+        Rect speechBox = new Rect(lx, ly, lw, speechH);
         ly += speechH + SECTION_GAP;
-        Rect quickChips = new Rect(leftPane.x(), ly, leftPane.width(), quickChipsH);
+        Rect quickChips = new Rect(lx, ly, lw, quickChipsH);
         ly += quickChipsH + SECTION_GAP;
-        int inputRowTop = Math.min(ly, leftPane.bottom() - inputRowH);
-        int sendW = clamp(leftPane.width() / 4, 30, 48);
-        int inputW = Math.max(20, leftPane.width() - sendW - SECTION_GAP);
-        Rect inputBox = new Rect(leftPane.x(), inputRowTop, inputW, Math.max(1, leftPane.bottom() - inputRowTop));
-        Rect sendButton =
-                new Rect(
-                        inputBox.right() + SECTION_GAP,
-                        inputRowTop,
-                        Math.max(1, leftPane.right() - (inputBox.right() + SECTION_GAP)),
-                        inputBox.height());
+        int inputTop = Math.min(ly, lBottom - inputRowH - (dockHintH > 0 ? dockHintH + SECTION_GAP : 0));
+        int sendW = clamp(lw / 4, 26, 34);
+        int inputW = Math.max(20, lw - sendW - SECTION_GAP);
+        Rect inputBox = new Rect(lx, inputTop, inputW, inputRowH);
+        Rect sendButton = new Rect(
+                inputBox.right() + SECTION_GAP,
+                inputTop,
+                Math.max(1, lx + lw - (inputBox.right() + SECTION_GAP)),
+                inputRowH);
+        Rect dockHint = dockHintH > 0
+                ? new Rect(lx, inputTop + inputRowH + SECTION_GAP, lw, Math.max(1, lBottom - (inputTop + inputRowH + SECTION_GAP)))
+                : new Rect(lx, lBottom, lw, 0);
 
-        // Right pane vertical stack: rightHeader -> tabBar -> itemGrid -> footer
-        int rightHeaderH = sh >= 300 ? 24 : 18;
-        int tabBarH = sh >= 300 ? 22 : 18;
-        int footerH = sh >= 300 ? 20 : 16;
-        int fixedRightH = rightHeaderH + tabBarH + footerH + SECTION_GAP * 3;
-        int gridH = Math.max(24, innerH - fixedRightH);
+        // Right chest tray vertical stack (inset by INNER_PAD = 6)
+        int rx = rightPane.x() + INNER_PAD;
+        int ryTop = rightPane.y() + INNER_PAD;
+        int rw = Math.max(20, rightPane.width() - INNER_PAD * 2);
+        int rInnerH = Math.max(40, rightPane.height() - INNER_PAD * 2);
+        int rBottom = ryTop + rInnerH;
 
-        int ry = innerY;
-        Rect rightHeader = new Rect(rightPane.x(), ry, rightPane.width(), rightHeaderH);
+        int rightHeaderH = sh >= 280 ? 15 : 14;
+        int searchRowH = sh >= 280 ? 15 : 14;
+        int footerH = sh >= 280 ? 15 : 14;
+        int fixedRightH = rightHeaderH + searchRowH + footerH + SECTION_GAP * 3;
+        int gridH = Math.max(24, rInnerH - fixedRightH);
+
+        int ry = ryTop;
+        Rect rightHeader = new Rect(rx, ry, rw, rightHeaderH);
         ry += rightHeaderH + SECTION_GAP;
-        Rect tabBar = new Rect(rightPane.x(), ry, rightPane.width(), tabBarH);
-        ry += tabBarH + SECTION_GAP;
-        Rect itemGrid = new Rect(rightPane.x(), ry, rightPane.width(), gridH);
+        Rect searchRow = new Rect(rx, ry, rw, searchRowH);
+        ry += searchRowH + SECTION_GAP;
+        Rect itemGrid = new Rect(rx, ry, rw, gridH);
         ry += gridH + SECTION_GAP;
-        int footerTop = Math.min(ry, rightPane.bottom() - footerH);
-        Rect footer = new Rect(rightPane.x(), footerTop, rightPane.width(), Math.max(1, rightPane.bottom() - footerTop));
+        int footerTop = Math.min(ry, rBottom - footerH);
+        Rect footer = new Rect(rx, footerTop, rw, Math.max(1, rBottom - footerTop));
 
-        int columns = responsiveColumns(itemGrid.width());
-        int hubColumns = itemGrid.width() >= 230 ? 3 : itemGrid.width() >= 150 ? 2 : 1;
-        int rows = Math.max(1, (itemGrid.height() + GRID_GAP) / (DEFAULT_ITEM_CELL_HEIGHT + GRID_GAP));
+        int wellInnerW = Math.max(16, itemGrid.width() - WELL_PAD * 2);
+        int wellInnerH = Math.max(16, itemGrid.height() - WELL_PAD * 2);
+        int columns = responsiveColumns(wellInnerW);
+        int hubColumns = wellInnerW >= 180 ? 3 : (wellInnerW >= 115 ? 2 : 1);
+        int rows = Math.max(1, (wellInnerH + GRID_GAP) / (DEFAULT_SLOT_CELL_HEIGHT + GRID_GAP));
         int itemsPerPage = Math.max(1, columns * rows);
 
         return new Layout(
@@ -207,13 +253,16 @@ public final class ShopLayoutMath {
                 leftPane,
                 previewHeader,
                 modelPreview,
+                moodArea,
                 speechBox,
                 quickChips,
                 inputBox,
                 sendButton,
+                dockHint,
                 rightPane,
-                rightHeader,
                 tabBar,
+                rightHeader,
+                searchRow,
                 itemGrid,
                 footer,
                 columns,
@@ -230,12 +279,11 @@ public final class ShopLayoutMath {
         int safeServerTotal = Math.max(1, serverTotalPages);
         int safeServerPage = Math.max(0, Math.min(safeServerTotal - 1, serverPage));
         int safeItems = Math.max(0, localItemCount);
-        int maxScroll = Math.max(0, safeItems - safePerPage);
-        int clampedScroll = Math.max(0, Math.min(localScrollIndex, maxScroll));
         int localTotalPages = Math.max(1, (safeItems + safePerPage - 1) / safePerPage);
-        int localPage = Math.min(localTotalPages - 1, (clampedScroll + safePerPage - 1) / safePerPage);
-        boolean hasPrev = safeServerPage > 0 || clampedScroll > 0;
-        boolean hasNext = safeServerPage + 1 < safeServerTotal || (clampedScroll + safePerPage) < safeItems;
+        int localPage = Math.max(0, Math.min(localTotalPages - 1, Math.max(0, localScrollIndex) / safePerPage));
+        int clampedScroll = localPage * safePerPage;
+        boolean hasPrev = safeServerPage > 0 || localPage > 0;
+        boolean hasNext = safeServerPage + 1 < safeServerTotal || (localPage + 1) < localTotalPages;
         String label;
         if (safeServerTotal <= 1) {
             label = (localPage + 1) + "/" + localTotalPages;
@@ -247,17 +295,82 @@ public final class ShopLayoutMath {
         return new PaginationState(label, hasPrev, hasNext, clampedScroll);
     }
 
-    public static int responsiveColumns(int gridWidth) {
-        if (gridWidth >= 480) {
+    public static int responsiveColumns(int gridInnerWidth) {
+        if (gridInnerWidth >= 235) {
+            return 5;
+        }
+        if (gridInnerWidth >= 185) {
             return 4;
         }
-        if (gridWidth >= 320) {
+        if (gridInnerWidth >= 135) {
             return 3;
         }
-        if (gridWidth >= 190) {
+        if (gridInnerWidth >= 90) {
             return 2;
         }
         return 1;
+    }
+
+    /**
+     * Formats a minor-unit price into a compact {@code /menu} slot tag (e.g. {@code ¥180},
+     * {@code ¥1.4k}, {@code ¥24.3k}, {@code ¥250k}, {@code ¥2.5M}, or {@code 無料} when non-positive).
+     */
+    public static String formatCompactPrice(long minor, int scale) {
+        if (minor <= 0L) {
+            return "無料";
+        }
+        int safeScale = Math.max(0, Math.min(6, scale));
+        double div = 1.0;
+        for (int i = 0; i < safeScale; i++) {
+            div *= 10.0;
+        }
+        double major = minor / div;
+        if (major < 1000.0) {
+            long whole = Math.max(1L, Math.round(major));
+            if (whole < 1000L) {
+                return "¥" + whole;
+            }
+        }
+        if (major < 100_000.0) {
+            long tenthsK = Math.round((major / 1000.0) * 10.0);
+            if (tenthsK < 1000L) {
+                return tenthsK % 10L == 0L
+                        ? "¥" + (tenthsK / 10L) + "k"
+                        : "¥" + (tenthsK / 10L) + "." + (tenthsK % 10L) + "k";
+            }
+        }
+        if (major < 1_000_000.0) {
+            long wholeK = Math.round(major / 1000.0);
+            if (wholeK < 1000L) {
+                return "¥" + wholeK + "k";
+            }
+        }
+        long tenthsM = Math.round((major / 1_000_000.0) * 10.0);
+        return tenthsM % 10L == 0L
+                ? "¥" + (tenthsM / 10L) + "M"
+                : "¥" + (tenthsM / 10L) + "." + (tenthsM % 10L) + "M";
+    }
+
+    /**
+     * Formats a minor-unit sell price as a compact signed tag (e.g. {@code +¥300}, {@code +¥1.7k}).
+     */
+    public static String formatCompactSignedPrice(long minor, int scale) {
+        if (minor <= 0L) {
+            return "¥0";
+        }
+        return "+" + formatCompactPrice(minor, scale);
+    }
+
+    /** Formats basis points as an unsigned percentage string (e.g. {@code 0.5%}, {@code 1.25%}, {@code 2%}). */
+    public static String formatBpsPercent(int bps) {
+        int abs = Math.abs(bps);
+        if (abs % 100 == 0) {
+            return (abs / 100) + "%";
+        }
+        if (abs % 10 == 0) {
+            return String.format(Locale.ROOT, "%.1f%%", abs / 100.0);
+        }
+        return String.format(Locale.ROOT, "%.2f%%", abs / 100.0);
     }
 
     private static int clamp(int value, int min, int max) {

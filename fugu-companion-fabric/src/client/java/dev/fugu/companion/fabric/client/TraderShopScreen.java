@@ -11,6 +11,8 @@ import dev.fugu.companion.client.shop.ShopSnapshot.DeliveryCard;
 import dev.fugu.companion.client.shop.ShopSnapshot.SellEntry;
 import dev.fugu.companion.client.shop.ShopSnapshot.TraderCard;
 import dev.fugu.companion.client.ui.McUiPalette;
+import dev.fugu.companion.fabric.client.McGuiChrome.McCreativeTabButton;
+import dev.fugu.companion.fabric.client.McGuiChrome.McLightDisabledButton;
 import dev.fugu.companion.fabric.client.TraderBbModelLoader.LoadedTraderModel;
 import java.util.ArrayList;
 import java.util.List;
@@ -36,9 +38,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Polished 2-pane RPG Trader Shop screen with live 3D Blockbench/JSON trader preview,
- * emotion & cursor head-tracking, typewriter speech bubble, AI haggle input, and
- * responsive BUY / SELL / DELIVERY / SEARCH / HUB views.
+ * Plan C {@code /menu}-faithful 2-container RPG Trader Shop screen: slim left 3D lantern-stall
+ * trader dock + right authentic stone chest tray with top-attached Creative tabs and dense 5x4
+ * slot grid.
  */
 public final class TraderShopScreen extends Screen {
     private static final Logger LOG = LoggerFactory.getLogger("fugu-companion");
@@ -46,11 +48,15 @@ public final class TraderShopScreen extends Screen {
     private static final float MODEL_PIVOT_Y = -1.35f;
     private static final float DEFAULT_PREVIEW_YAW = 22.0f;
     private static final float DEFAULT_PREVIEW_PITCH = -6.0f;
+    private static final int PAGE_BTN_W = 30;
+    private static final int PAGE_LABEL_W = 28;
+    private static final int PAGE_GAP = 2;
 
     private final Screen returnScreen;
     private ShopSnapshot snapshot;
     private Layout layout;
     private Rect balancePillRect;
+    private int searchCountReserve = 36;
 
     private EditBox talkInput;
     private Button sendBtn;
@@ -124,63 +130,120 @@ public final class TraderShopScreen extends Screen {
                         ? searchInput.getValue()
                         : (snapshot.searchQuery() == null ? "" : snapshot.searchQuery());
 
-        // Left pane quick chips (3 small buttons)
+        // Left slim dock quick chips (3 compact buttons: 挨拶 / 値切る / おすすめ)
         Rect chips = layout.quickChips();
-        int chipGap = 3;
+        int chipGap = 2;
         int chipW = Math.max(20, (chips.width() - chipGap * 2) / 3);
         int chipWLast = Math.max(20, chips.width() - chipW * 2 - chipGap * 2);
         chipGreetBtn =
                 addRenderableWidget(
-                        Button.builder(
-                                        Component.literal("挨拶する"),
-                                        b -> submitTalk("こんにちは！今日もいい品揃えだね。"))
-                                .bounds(chips.x(), chips.y(), chipW, chips.height())
-                                .build());
+                        new McLightDisabledButton(
+                                chips.x(),
+                                chips.y(),
+                                chipW,
+                                chips.height(),
+                                Component.literal("挨拶"),
+                                b -> submitTalk("こんにちは！今日もいい品揃えだね。")));
         chipDiscountBtn =
                 addRenderableWidget(
-                        Button.builder(
-                                        Component.literal("少し負けて！"),
-                                        b -> submitTalk("もう少し安くしてもらえませんか？"))
-                                .bounds(chips.x() + chipW + chipGap, chips.y(), chipW, chips.height())
-                                .build());
+                        new McLightDisabledButton(
+                                chips.x() + chipW + chipGap,
+                                chips.y(),
+                                chipW,
+                                chips.height(),
+                                Component.literal("値切る"),
+                                b -> submitTalk("もう少し安くしてもらえませんか？")));
         chipRecommendBtn =
                 addRenderableWidget(
-                        Button.builder(
-                                        Component.literal("おすすめは？"),
-                                        b -> submitTalk("今日のおすすめ商品を教えてください！"))
-                                .bounds(
-                                        chips.x() + (chipW + chipGap) * 2,
-                                        chips.y(),
-                                        chipWLast,
-                                        chips.height())
-                                .build());
+                        new McLightDisabledButton(
+                                chips.x() + (chipW + chipGap) * 2,
+                                chips.y(),
+                                chipWLast,
+                                chips.height(),
+                                Component.literal("おすすめ"),
+                                b -> submitTalk("今日のおすすめ商品を教えてください！")));
 
-        // Left pane free-text negotiation row
+        // Left slim dock free-text negotiation row
         Rect inRect = layout.inputBox();
         talkInput = new EditBox(font, inRect.x(), inRect.y(), inRect.width(), inRect.height(), Component.literal("会話入力"));
         talkInput.setMaxLength(120);
-        talkInput.setHint(Component.literal("話しかける・値切る (Enter)...").withStyle(ChatFormatting.GRAY));
+        talkInput.setHint(Component.literal("交渉メッセージ...").withStyle(ChatFormatting.GRAY));
         talkInput.setValue(prevTalk);
         addRenderableWidget(talkInput);
 
         Rect sendRect = layout.sendButton();
         sendBtn =
                 addRenderableWidget(
-                        Button.builder(Component.literal("送信"), b -> submitTalkInput())
-                                .bounds(sendRect.x(), sendRect.y(), sendRect.width(), sendRect.height())
+                        new McLightDisabledButton(
+                                sendRect.x(),
+                                sendRect.y(),
+                                sendRect.width(),
+                                sendRect.height(),
+                                Component.literal("送信"),
+                                b -> submitTalkInput()));
+
+        // Top-attached Creative tabs above rightPane (購入 / 売却 / 納品 / 全商人)
+        Rect tb = layout.tabBar();
+        int tabGap = 3;
+        int tabW = Math.min(62, Math.max(26, (tb.width() - tabGap * 3) / 4));
+        tabBuyBtn =
+                addRenderableWidget(
+                        new McCreativeTabButton(
+                                tb.x(),
+                                tb.y(),
+                                tabW,
+                                tb.height(),
+                                Component.literal("購入"),
+                                b -> switchTab("BUY"),
+                                () -> "BUY".equals(snapshot.view())));
+        tabSellBtn =
+                addRenderableWidget(
+                        new McCreativeTabButton(
+                                tb.x() + (tabW + tabGap),
+                                tb.y(),
+                                tabW,
+                                tb.height(),
+                                Component.literal("売却"),
+                                b -> switchTab("SELL"),
+                                () -> "SELL".equals(snapshot.view())));
+        tabDeliveryBtn =
+                addRenderableWidget(
+                        new McCreativeTabButton(
+                                tb.x() + (tabW + tabGap) * 2,
+                                tb.y(),
+                                tabW,
+                                tb.height(),
+                                Component.literal("納品"),
+                                b -> switchTab("DELIVERY"),
+                                () -> "DELIVERY".equals(snapshot.view())));
+        tabHubBtn =
+                addRenderableWidget(
+                        new McCreativeTabButton(
+                                tb.x() + (tabW + tabGap) * 3,
+                                tb.y(),
+                                tabW,
+                                tb.height(),
+                                Component.literal("全商人"),
+                                b -> switchTab("HUB"),
+                                () -> "HUB".equals(snapshot.view())));
+
+        // Right chest tray header: shelf title (drawn) + emerald balance pill (drawn) + × close
+        Rect rh = layout.rightHeader();
+        int closeW = 16;
+        int balW = Math.min(82, Math.max(54, rh.width() / 3));
+        balancePillRect = new Rect(rh.right() - closeW - 3 - balW, rh.y(), balW, rh.height());
+        closeBtn =
+                addRenderableWidget(
+                        Button.builder(Component.literal("×"), b -> onClose())
+                                .bounds(rh.right() - closeW, rh.y(), closeW, rh.height())
                                 .build());
 
-        // Right pane header: search + balance + close
-        Rect rh = layout.rightHeader();
-        int closeW = 38;
-        int balanceReserve = Math.min(96, Math.max(60, rh.width() / 4));
-        int searchBtnW = 30;
-        int searchBoxW = Math.max(40, rh.width() - closeW - balanceReserve - searchBtnW - 10);
-        int rhH = Math.min(20, rh.height());
-        int rhY = rh.y() + Math.max(0, (rh.height() - rhH) / 2);
-
-        searchInput =
-                new EditBox(font, rh.x(), rhY, searchBoxW, rhH, Component.literal("アイテム検索"));
+        // Right chest tray search row: EditBox + 検索 button + right-aligned slot/item count
+        Rect sr = layout.searchRow();
+        searchCountReserve = Math.min(46, Math.max(34, sr.width() / 6));
+        int searchBtnW = 28;
+        int searchBoxW = Math.max(40, sr.width() - searchCountReserve - searchBtnW - 6);
+        searchInput = new EditBox(font, sr.x(), sr.y(), searchBoxW, sr.height(), Component.literal("アイテム検索"));
         searchInput.setMaxLength(80);
         searchInput.setHint(Component.literal("アイテム検索...").withStyle(ChatFormatting.GRAY));
         searchInput.setValue(prevSearch);
@@ -189,72 +252,36 @@ public final class TraderShopScreen extends Screen {
         searchBtn =
                 addRenderableWidget(
                         Button.builder(Component.literal("検索"), b -> submitSearchInput())
-                                .bounds(rh.x() + searchBoxW + 3, rhY, searchBtnW, rhH)
-                                .build());
-
-        closeBtn =
-                addRenderableWidget(
-                        Button.builder(Component.literal("閉じる"), b -> onClose())
-                                .bounds(rh.right() - closeW, rhY, closeW, rhH)
-                                .build());
-
-        int pillLeft = rh.x() + searchBoxW + 3 + searchBtnW + 4;
-        int pillRight = rh.right() - closeW - 4;
-        balancePillRect = new Rect(pillLeft, rhY, Math.max(0, pillRight - pillLeft), rhH);
-
-        // Right pane tab bar: 購入 / 売却 / 納品 / 全商人 (evenly spanning full tabBar width)
-        Rect tb = layout.tabBar();
-        int tabGap = 3;
-        int tabW = Math.max(24, (tb.width() - tabGap * 3) / 4);
-        int tabWLast = Math.max(24, tb.width() - (tabW + tabGap) * 3);
-        int tabH = Math.min(20, tb.height());
-        int tabY = tb.y() + Math.max(0, (tb.height() - tabH) / 2);
-
-        tabBuyBtn =
-                addRenderableWidget(
-                        Button.builder(Component.literal("購入"), b -> switchTab("BUY"))
-                                .bounds(tb.x(), tabY, tabW, tabH)
-                                .build());
-        tabSellBtn =
-                addRenderableWidget(
-                        Button.builder(Component.literal("売却"), b -> switchTab("SELL"))
-                                .bounds(tb.x() + (tabW + tabGap), tabY, tabW, tabH)
-                                .build());
-        tabDeliveryBtn =
-                addRenderableWidget(
-                        Button.builder(Component.literal("納品"), b -> switchTab("DELIVERY"))
-                                .bounds(tb.x() + (tabW + tabGap) * 2, tabY, tabW, tabH)
-                                .build());
-        tabHubBtn =
-                addRenderableWidget(
-                        Button.builder(Component.literal("全商人"), b -> switchTab("HUB"))
-                                .bounds(tb.x() + (tabW + tabGap) * 3, tabY, tabWLast, tabH)
+                                .bounds(sr.x() + searchBoxW + 3, sr.y(), searchBtnW, sr.height())
                                 .build());
 
         // Delivery action button (visible only in DELIVERY view)
         Rect grid = layout.itemGrid();
-        int delW = Math.min(120, Math.max(76, grid.width() / 2));
+        int delW = Math.min(110, Math.max(72, grid.width() / 2));
         deliverBtn =
                 addRenderableWidget(
-                        Button.builder(Component.literal("納品する"), b -> submitDelivery())
-                                .bounds(grid.x() + (grid.width() - delW) / 2, grid.bottom() - 32, delW, 20)
-                                .build());
+                        new McLightDisabledButton(
+                                grid.x() + (grid.width() - delW) / 2,
+                                grid.bottom() - 28,
+                                delW,
+                                18,
+                                Component.literal("納品する"),
+                                b -> submitDelivery()));
 
-        // Footer pagination
+        // Footer pagination using McLightDisabledButton
         Rect ft = layout.footer();
-        int pageBtnW = 38;
-        int ftH = Math.min(18, ft.height());
+        int ftH = Math.min(15, ft.height());
         int ftY = ft.y() + Math.max(0, (ft.height() - ftH) / 2);
+        int nextX = ft.right() - PAGE_BTN_W;
+        int prevX = nextX - PAGE_LABEL_W - PAGE_GAP * 2 - PAGE_BTN_W;
         prevPageBtn =
                 addRenderableWidget(
-                        Button.builder(Component.literal("< 前"), b -> stepPage(-1))
-                                .bounds(ft.x(), ftY, pageBtnW, ftH)
-                                .build());
+                        new McLightDisabledButton(
+                                prevX, ftY, PAGE_BTN_W, ftH, Component.literal("< 前"), b -> stepPage(-1)));
         nextPageBtn =
                 addRenderableWidget(
-                        Button.builder(Component.literal("次 >"), b -> stepPage(1))
-                                .bounds(ft.x() + pageBtnW + 38, ftY, pageBtnW, ftH)
-                                .build());
+                        new McLightDisabledButton(
+                                nextX, ftY, PAGE_BTN_W, ftH, Component.literal("次 >"), b -> stepPage(1)));
 
         syncWidgets();
     }
@@ -273,11 +300,11 @@ public final class TraderShopScreen extends Screen {
             talkInput.setEditable(talkEnabled);
             talkInput.active = talkEnabled;
             if (inHub || !hasTrader) {
-                talkInput.setHint(Component.literal("商人を選ぶと交渉できます").withStyle(ChatFormatting.GRAY));
+                talkInput.setHint(Component.literal("商人を選択...").withStyle(ChatFormatting.GRAY));
             } else if (snap.haggleLocked()) {
-                talkInput.setHint(Component.literal("交渉終了（ロック中）").withStyle(ChatFormatting.GRAY));
+                talkInput.setHint(Component.literal("交渉終了").withStyle(ChatFormatting.GRAY));
             } else {
-                talkInput.setHint(Component.literal("話しかける・値切る (Enter)...").withStyle(ChatFormatting.GRAY));
+                talkInput.setHint(Component.literal("交渉メッセージ...").withStyle(ChatFormatting.GRAY));
             }
         }
         if (sendBtn != null) {
@@ -349,23 +376,27 @@ public final class TraderShopScreen extends Screen {
             double emx = testMouseX != null ? testMouseX : mouseX;
             double emy = testMouseY != null ? testMouseY : mouseY;
 
-            // Outer Minecraft /menu-aligned stone container panel + etched vertical divider
-            Rect panel = layout.panel();
-            McGuiChrome.drawContainerPanel(graphics, panel.x(), panel.y(), panel.width(), panel.height());
+            // Two separate textured Minecraft stone containers (slim left dock + right chest tray)
             Rect lp = layout.leftPane();
-            McGuiChrome.drawDividerVertical(graphics, lp.right() + 3, lp.y() + 2, lp.height() - 4);
+            Rect rp = layout.rightPane();
+            McGuiChrome.drawTexturedContainerPanel(graphics, lp.x(), lp.y(), lp.width(), lp.height());
+            McGuiChrome.drawTexturedContainerPanel(graphics, rp.x(), rp.y(), rp.width(), rp.height());
 
+            // Left slim dock
             renderLeftHeader(graphics);
             renderModelStage(graphics, emx, emy);
+            renderMoodArea(graphics);
             renderSpeechBubble(graphics);
+            renderDockHint(graphics);
 
-            renderRightHeaderBalance(graphics);
+            // Right chest tray
+            renderRightHeader(graphics);
+            renderSearchMeta(graphics);
             renderFooterMeta(graphics);
-
             List<Component> hoveredTooltip = renderRightContent(graphics, emx, emy);
 
+            // Draw widgets after panels so active McCreativeTabButton fuses seamlessly over rightPane top border
             super.extractRenderState(graphics, mouseX, mouseY, partialTick);
-            renderActiveTabIndicator(graphics);
 
             if (hoveredTooltip != null && !hoveredTooltip.isEmpty()) {
                 graphics.setComponentTooltipForNextFrame(
@@ -386,93 +417,31 @@ public final class TraderShopScreen extends Screen {
         Rect h = layout.previewHeader();
         boolean hasTrader = !"HUB".equals(snapshot.view()) && !snapshot.traderId().isEmpty();
         int accent = hasTrader ? McUiPalette.traderAccent(activeModelId()) : McUiPalette.ACCENT_NONE;
-        McGuiChrome.drawStoneCard(g, h.x(), h.y(), h.width(), h.height(), false, false, accent);
+        McGuiChrome.drawWoodHeaderBar(g, h.x(), h.y(), h.width(), h.height(), accent);
 
-        int textLeft = h.x() + (accent != McUiPalette.ACCENT_NONE ? 6 : 4);
-        int textRightPad = 4;
-        String titleName = hasTrader ? nonEmpty(snapshot.traderName(), snapshot.traderId()) : "商人ハブ";
-        String genre = hasTrader ? snapshot.traderGenre() : "全9名のトレーダー";
-
-        if (h.height() >= 22) {
-            String tierBadge = hasTrader ? buildTierBadge() : "";
-            int tierW = tierBadge.isEmpty() ? 0 : font.width(tierBadge) + 6;
-            String leftLine = genre.isEmpty() ? titleName : titleName + " · " + genre;
-            int maxTitleW = Math.max(16, h.right() - textRightPad - textLeft - tierW);
-            g.text(font, trim(leftLine, maxTitleW), textLeft, h.y() + 2, McUiPalette.TEXT_PRIMARY, false);
-            if (!tierBadge.isEmpty()) {
-                g.text(
-                        font,
-                        tierBadge,
-                        h.right() - font.width(tierBadge) - textRightPad,
-                        h.y() + 2,
-                        McUiPalette.TEXT_PRICE_GOLD,
-                        false);
-            }
-
-            // Second line: Mood bar + Haggle discount badge + remaining turns
-            if (hasTrader) {
-                int row2Y = h.y() + 13;
-                int mood = snapshot.mood();
-                String moodLbl = "機嫌" + mood;
-                g.text(font, moodLbl, textLeft, row2Y, McUiPalette.TEXT_TITLE, false);
-                int barX = textLeft + font.width(moodLbl) + 3;
-                int barW = Math.max(20, Math.min(48, h.width() / 4));
-                int barY = row2Y + 1;
-                McGuiChrome.drawProgressBar(
-                        g, barX, barY, barW, 6, mood / 100.0f, McUiPalette.moodBarColor(mood));
-
-                int hagglePct = snapshot.haggleDiscountBps() / 100;
-                int remTurns = Math.max(0, snapshot.haggleTurnsMax() - snapshot.haggleTurnsUsed());
-                String haggleStr =
-                        formatHaggleBadge(snapshot.haggleDiscountBps())
-                                + " 残" + remTurns + "/" + snapshot.haggleTurnsMax();
-                int haggleCol =
-                        hagglePct > 0
-                                ? McUiPalette.TEXT_PRICE_GOLD
-                                : (hagglePct < 0 ? McUiPalette.TEXT_DANGER : McUiPalette.TEXT_SECONDARY);
-                int maxHaggleW = Math.max(16, h.right() - textRightPad - (barX + barW + 4));
-                String trimmedHaggle = trim(haggleStr, maxHaggleW);
-                g.text(
-                        font,
-                        trimmedHaggle,
-                        h.right() - font.width(trimmedHaggle) - textRightPad,
-                        row2Y,
-                        haggleCol,
-                        false);
-            } else {
-                g.text(
-                        font,
-                        trim("右のカードから商人を選択", h.right() - textRightPad - textLeft),
-                        textLeft,
-                        h.y() + 13,
-                        McUiPalette.TEXT_SECONDARY,
-                        false);
-            }
-        } else {
-            g.text(
-                    font,
-                    trim(titleName + " " + genre, h.right() - textRightPad - textLeft),
-                    textLeft,
-                    h.y() + 4,
-                    McUiPalette.TEXT_PRIMARY,
-                    false);
-        }
-    }
-
-    private String buildTierBadge() {
-        String tName = snapshot.tierName().isEmpty() ? "Lv." + snapshot.tier() : snapshot.tierName();
-        int tierDiscPct = snapshot.tierDiscountBps() / 100;
-        return tierDiscPct > 0 ? tName + "(-" + tierDiscPct + "%)" : tName;
+        int textLeft = h.x() + (accent != McUiPalette.ACCENT_NONE ? 9 : 5);
+        int maxW = Math.max(16, h.right() - 4 - textLeft);
+        String title =
+                hasTrader
+                        ? (snapshot.traderGenre().isEmpty()
+                                ? nonEmpty(snapshot.traderName(), snapshot.traderId())
+                                : nonEmpty(snapshot.traderName(), snapshot.traderId()) + " · " + snapshot.traderGenre())
+                        : "商人ハブ · 全9名";
+        int ty = h.y() + Math.max(2, (h.height() - 8) / 2);
+        g.text(font, trim(title, maxW), textLeft, ty, McUiPalette.WOOD_HEADER_TEXT, true);
     }
 
     private void renderModelStage(GuiGraphicsExtractor g, double emx, double emy) {
         Rect stage = layout.modelPreview();
-        McGuiChrome.drawStageWell(g, stage.x(), stage.y(), stage.width(), stage.height());
+        McGuiChrome.drawLanternWoodStall(g, stage.x(), stage.y(), stage.width(), stage.height());
 
-        int x0 = stage.x() + 2;
-        int y0 = stage.y() + 2;
-        int x1 = stage.right() - 2;
-        int y1 = Math.max(y0 + 1, stage.bottom() - 14);
+        int awningH = Math.min(10, Math.max(4, stage.height() / 6));
+        int counterH = Math.min(15, Math.max(6, stage.height() / 5));
+        int counterY = stage.bottom() - 1 - counterH;
+        int x0 = stage.x() + 4;
+        int y0 = stage.y() + 1 + awningH + 2;
+        int x1 = stage.right() - 4;
+        int y1 = Math.max(y0 + 1, counterY + 3);
         int cx = (stage.x() + stage.right()) / 2;
 
         LoadedTraderModel model = TraderBbModelLoader.loadOrGet(activeModelId());
@@ -482,8 +451,9 @@ public final class TraderShopScreen extends Screen {
         float cursorYawRad = Mth.clamp(-normDx * 0.35f, -0.35f, 0.35f);
         float cursorPitchRad = Mth.clamp(normDy * 0.25f, -0.35f, 0.35f);
 
-        String emotion = ShopClientState.get().isAiThinking() ? "THINKING" : snapshot.emotion();
-        TraderBbModelLoader.applyPose(model, emotion, timeSec, cursorYawRad, cursorPitchRad);
+        boolean aiThinking = ShopClientState.get().isAiThinking();
+        String normEmotion = ShopSnapshot.normalizeEmotion(aiThinking ? "THINKING" : snapshot.emotion());
+        TraderBbModelLoader.applyPose(model, normEmotion, timeSec, cursorYawRad, cursorPitchRad);
 
         if (model != null && x1 > x0 && y1 > y0) {
             float scale = 0.94f * (y1 - y0) / MODEL_FIT_HEIGHT;
@@ -501,27 +471,66 @@ public final class TraderShopScreen extends Screen {
         }
 
         boolean hasTrader = !"HUB".equals(snapshot.view()) && !snapshot.traderId().isEmpty();
-        if (hasTrader) {
-            // Emotion pill at top-right of stage
-            String emoLabel = emotionLabel(emotion);
-            int emoCol = McUiPalette.emotionBadgeColor(emotion);
-            int pillW = font.width(emoLabel) + 8;
+        if (hasTrader && (aiThinking || !"NEUTRAL".equals(normEmotion))) {
+            String emoLabel = aiThinking ? "考え中..." : emotionLabel(normEmotion);
+            int emoCol = McUiPalette.emotionBadgeColor(normEmotion);
+            int pillW = font.width(emoLabel) + 6;
             int px = stage.right() - pillW - 4;
-            int py = stage.y() + 4;
-            g.fill(px, py, px + pillW, py + 12, McUiPalette.STAGE_BADGE_BG);
-            g.outline(px, py, pillW, 12, McUiPalette.CARD_BEVEL_DARK);
-            g.text(font, emoLabel, px + 4, py + 2, emoCol, true);
+            int py = y0 + 1;
+            g.fill(px, py, px + pillW, py + 11, McUiPalette.STAGE_BADGE_BG);
+            g.outline(px, py, pillW, 11, McUiPalette.WOOD_BORDER_DARK);
+            g.text(font, emoLabel, px + 3, py + 2, emoCol, true);
         }
+    }
 
-        String dragHint = draggingModel ? "回転中..." : "ドラッグで回転";
-        g.centeredText(font, dragHint, cx, stage.bottom() - 10, McUiPalette.DARK_TEXT_MUTED);
+    private void renderMoodArea(GuiGraphicsExtractor g) {
+        Rect ma = layout.moodArea();
+        boolean hasTrader = !"HUB".equals(snapshot.view()) && !snapshot.traderId().isEmpty();
+        if (!hasTrader) {
+            g.text(
+                    font,
+                    trim("右のカードから商人を選択", ma.width()),
+                    ma.x(),
+                    ma.y() + Math.max(0, (ma.height() - 8) / 2),
+                    McUiPalette.TEXT_SECONDARY,
+                    false);
+            return;
+        }
+        int mood = snapshot.mood();
+        int haggleBps = snapshot.haggleDiscountBps();
+        int remTurns = Math.max(0, snapshot.haggleTurnsMax() - snapshot.haggleTurnsUsed());
+        String rightTxt =
+                haggleBps != 0
+                        ? formatHaggleCompact(haggleBps) + " 残" + remTurns + "/" + snapshot.haggleTurnsMax()
+                        : "残" + remTurns + "/" + snapshot.haggleTurnsMax();
+        int rightCol =
+                haggleBps > 0
+                        ? McUiPalette.TEXT_PRICE_GOLD
+                        : (haggleBps < 0
+                                ? McUiPalette.TEXT_DANGER
+                                : (remTurns > 0 ? McUiPalette.TEXT_SELL_GREEN : McUiPalette.TEXT_SECONDARY));
+        int rightW = font.width(rightTxt);
+        String leftTxt = "機嫌" + mood + " · " + buildTierBadge();
+        int maxLeftW = Math.max(16, ma.width() - rightW - 4);
+        g.text(font, trim(leftTxt, maxLeftW), ma.x(), ma.y(), McUiPalette.TEXT_PRIMARY, false);
+        g.text(font, rightTxt, ma.right() - rightW, ma.y(), rightCol, false);
+
+        int barH = Math.min(5, Math.max(4, ma.height() - 10));
+        McGuiChrome.drawVillagerMoodBar(
+                g, ma.x(), ma.bottom() - barH, ma.width(), barH, mood / 100.0f, mood);
+    }
+
+    private String buildTierBadge() {
+        String tName = snapshot.tierName().isEmpty() ? "Lv." + snapshot.tier() : snapshot.tierName();
+        return snapshot.tierDiscountBps() > 0
+                ? tName + "(-" + ShopLayoutMath.formatBpsPercent(snapshot.tierDiscountBps()) + ")"
+                : tName;
     }
 
     private void renderSpeechBubble(GuiGraphicsExtractor g) {
         Rect box = layout.speechBox();
         boolean thinking = ShopClientState.get().isAiThinking();
-        int pointerX = (box.x() + box.right()) / 2;
-        McGuiChrome.drawParchmentSpeechBox(g, box.x(), box.y(), box.width(), box.height(), pointerX, thinking);
+        McGuiChrome.drawParchmentSpeechBox(g, box.x(), box.y(), box.width(), box.height(), 0, thinking, false);
 
         String display;
         int textCol = McUiPalette.PARCHMENT_TEXT;
@@ -545,18 +554,34 @@ public final class TraderShopScreen extends Screen {
             }
         }
 
-        int padX = 5;
-        int padY = 4;
-        int maxTextW = Math.max(16, box.width() - padX * 2);
-        List<FormattedCharSequence> lines = font.split(Component.literal(display), maxTextW);
-        int lineH = 10;
-        int maxLines = Math.max(1, (box.height() - padY * 2) / lineH);
+        int padX = 4;
+        int padY = 3;
+        float textScale = 0.84f;
+        int scaledMaxW = Math.max(16, (int) Math.floor((box.width() - padX * 2) / textScale));
+        List<FormattedCharSequence> lines = font.split(Component.literal(display), scaledMaxW);
+        int lineH = 9;
+        int maxLines = Math.max(1, (int) Math.floor((box.height() - padY * 2) / (9.0f * textScale)));
         if (box.width() > 4 && box.height() > 4) {
             g.enableScissor(box.x() + 2, box.y() + 2, box.right() - 2, box.bottom() - 2);
             try {
-                int count = Math.min(lines.size(), maxLines);
-                for (int i = 0; i < count; i++) {
-                    g.text(font, lines.get(i), box.x() + padX, box.y() + padY + i * lineH, textCol, false);
+                var pose = g.pose();
+                pose.pushMatrix();
+                try {
+                    pose.translate(box.x() + padX, box.y() + padY);
+                    pose.scale(textScale, textScale);
+                    if (lines.size() > maxLines) {
+                        for (int i = 0; i < maxLines - 1; i++) {
+                            g.text(font, lines.get(i), 0, i * lineH, textCol, false);
+                        }
+                        String lastLine = trimWithEllipsis(extractPlainText(lines.get(maxLines - 1)), scaledMaxW);
+                        g.text(font, lastLine, 0, (maxLines - 1) * lineH, textCol, false);
+                    } else {
+                        for (int i = 0; i < lines.size(); i++) {
+                            g.text(font, lines.get(i), 0, i * lineH, textCol, false);
+                        }
+                    }
+                } finally {
+                    pose.popMatrix();
                 }
             } finally {
                 g.disableScissor();
@@ -567,62 +592,118 @@ public final class TraderShopScreen extends Screen {
         }
     }
 
-    private void renderRightHeaderBalance(GuiGraphicsExtractor g) {
-        if (balancePillRect == null || balancePillRect.width() < 12 || balancePillRect.height() < 6) {
+    private void renderDockHint(GuiGraphicsExtractor g) {
+        Rect hint = layout.dockHint();
+        if (hint == null || hint.isEmpty()) {
             return;
         }
-        McGuiChrome.drawDarkCounter(
-                g,
-                balancePillRect.x(),
-                balancePillRect.y(),
-                balancePillRect.width(),
-                balancePillRect.height());
-        String bal = trim(formatMinor(snapshot.balanceMinor(), snapshot.currencyScale()), Math.max(8, balancePillRect.width() - 6));
-        int balX = balancePillRect.right() - 3 - font.width(bal);
-        int balY = balancePillRect.y() + Math.max(0, (balancePillRect.height() - 8) / 2);
-        g.text(font, bal, balX, balY, McUiPalette.DARK_GOLD, true);
+        String msg = ("HUB".equals(snapshot.view()) || snapshot.traderId().isEmpty())
+                ? "3Dドラッグで回転"
+                : (draggingModel ? "回転中... · 交渉最大-10%" : "3D回転 · 交渉最大-10%");
+        int msgW = font.width(msg);
+        if (msgW <= hint.width()) {
+            g.text(font, msg, hint.x(), hint.y() + 1, McUiPalette.TEXT_SECONDARY, false);
+            return;
+        }
+        float scale = Math.max(0.75f, hint.width() / (float) msgW);
+        String shown = msgW * scale <= hint.width()
+                ? msg
+                : trim(msg, Math.max(1, (int) Math.floor(hint.width() / scale)));
+        var pose = g.pose();
+        pose.pushMatrix();
+        try {
+            pose.translate(hint.x(), hint.y() + 1);
+            pose.scale(scale, scale);
+            g.text(font, shown, 0, 0, McUiPalette.TEXT_SECONDARY, false);
+        } finally {
+            pose.popMatrix();
+        }
+    }
+
+    private void renderRightHeader(GuiGraphicsExtractor g) {
+        Rect rh = layout.rightHeader();
+        PaginationState paging = currentPagination();
+        String title = switch (snapshot.view()) {
+            case "SELL" -> "売却（クリックで売却）";
+            case "DELIVERY" -> "本日の納品依頼";
+            case "HUB" -> "全" + Math.max(9, snapshot.traders().size()) + "名のトレーダー";
+            case "SEARCH" -> "検索結果 (" + paging.label() + ")";
+            default -> nonEmpty(snapshot.traderGenre(), "商品") + "棚 (" + paging.label() + ")";
+        };
+        int rightLimit = balancePillRect != null ? balancePillRect.x() - 4 : rh.right() - 20;
+        int maxTitleW = Math.max(16, rightLimit - rh.x());
+        int ty = rh.y() + Math.max(1, (rh.height() - 8) / 2);
+        g.text(font, trim(title, maxTitleW), rh.x(), ty, McUiPalette.TEXT_TITLE, false);
+
+        if (balancePillRect != null) {
+            McGuiChrome.drawBalancePillWithEmerald(
+                    g,
+                    font,
+                    balancePillRect.x(),
+                    balancePillRect.y(),
+                    balancePillRect.width(),
+                    balancePillRect.height(),
+                    formatBalanceWhole(snapshot.balanceMinor(), snapshot.currencyScale()));
+        }
+    }
+
+    private void renderSearchMeta(GuiGraphicsExtractor g) {
+        Rect sr = layout.searchRow();
+        String countTxt = switch (snapshot.view()) {
+            case "BUY", "SEARCH" -> "全" + snapshot.buyItems().size() + "品";
+            case "SELL" -> "全" + snapshot.sellItems().size() + "枠";
+            case "HUB" -> snapshot.traders().size() + "商人";
+            case "DELIVERY" -> "日替わり";
+            default -> "";
+        };
+        if (!countTxt.isEmpty()) {
+            String shown = trim(countTxt, searchCountReserve);
+            int tx = sr.right() - font.width(shown);
+            int ty = sr.y() + Math.max(1, (sr.height() - 8) / 2);
+            g.text(font, shown, tx, ty, McUiPalette.TEXT_SECONDARY, false);
+        }
     }
 
     private void renderFooterMeta(GuiGraphicsExtractor g) {
         Rect ft = layout.footer();
-        int ftH = Math.min(18, ft.height());
+        int ftH = Math.min(15, ft.height());
         int ftY = ft.y() + Math.max(0, (ft.height() - ftH) / 2);
-        int textY = ftY + Math.max(0, (ftH - 8) / 2);
+        int textY = ftY + Math.max(1, (ftH - 8) / 2);
         PaginationState paging = currentPagination();
         boolean showPaging = isPaginationVisible(paging);
-        int noticeStartX = ft.x() + 4;
+
+        int leftEnd = ft.right();
         if (showPaging) {
+            int nextX = ft.right() - PAGE_BTN_W;
+            int prevX = nextX - PAGE_LABEL_W - PAGE_GAP * 2 - PAGE_BTN_W;
+            int labelCenterX = prevX + PAGE_BTN_W + PAGE_GAP + PAGE_LABEL_W / 2;
             String pageTxt = paging.label();
-            int pageCenterX = ft.x() + 38 + 19;
-            g.text(font, pageTxt, pageCenterX - font.width(pageTxt) / 2, textY, McUiPalette.TEXT_TITLE, false);
-            noticeStartX = ft.x() + 38 + 38 + 38 + 6;
+            g.text(font, pageTxt, labelCenterX - font.width(pageTxt) / 2, textY, McUiPalette.TEXT_TITLE, false);
+            leftEnd = prevX - 4;
+        }
+
+        int availW = Math.max(0, leftEnd - ft.x());
+        if (availW < 16) {
+            return;
         }
         String notice = snapshot.notice();
         if (!notice.isEmpty()) {
-            int availW = Math.max(16, ft.right() - noticeStartX - 2);
-            if (availW >= 24) {
-                McGuiChrome.drawDarkCounter(g, noticeStartX, ftY, availW, ftH);
-                g.text(font, trim(notice, availW - 8), noticeStartX + 4, textY, McUiPalette.DARK_YELLOW, true);
-            }
-        }
-    }
-
-    private void renderActiveTabIndicator(GuiGraphicsExtractor g) {
-        Button active = switch (snapshot.view()) {
-            case "BUY" -> tabBuyBtn;
-            case "SELL" -> tabSellBtn;
-            case "DELIVERY" -> tabDeliveryBtn;
-            case "HUB" -> tabHubBtn;
-            default -> null;
-        };
-        if (active != null) {
-            McGuiChrome.drawActiveTabMarker(g, active.getX(), active.getY(), active.getWidth(), active.getHeight());
+            McGuiChrome.drawDarkCounter(g, ft.x(), ftY, availW, ftH);
+            g.text(font, trim(notice, availW - 6), ft.x() + 3, textY, McUiPalette.DARK_YELLOW, true);
+        } else {
+            String hint = switch (snapshot.view()) {
+                case "SELL" -> "ホバーで詳細 · クリックで売却";
+                case "HUB" -> "クリックで商人を開く";
+                case "DELIVERY" -> "報酬と進捗を確認";
+                default -> "ホバーで詳細 · クリックで購入";
+            };
+            g.text(font, trim(hint, availW), ft.x(), textY, McUiPalette.TEXT_SECONDARY, false);
         }
     }
 
     private List<Component> renderRightContent(GuiGraphicsExtractor g, double emx, double emy) {
         Rect grid = layout.itemGrid();
-        McGuiChrome.drawInsetWell(g, grid.x() - 2, grid.y() - 2, grid.width() + 4, grid.height() + 4, McUiPalette.WELL_BG);
+        McGuiChrome.drawInsetWell(g, grid.x(), grid.y(), grid.width(), grid.height(), McUiPalette.WELL_BG);
 
         return switch (snapshot.view()) {
             case "HUB" -> renderHubGrid(g, emx, emy);
@@ -636,7 +717,12 @@ public final class TraderShopScreen extends Screen {
     private List<Component> renderHubGrid(GuiGraphicsExtractor g, double emx, double emy) {
         List<TraderCard> traders = snapshot.traders();
         if (traders.isEmpty()) {
-            g.centeredText(font, "商人データ待機中...", (layout.itemGrid().x() + layout.itemGrid().right()) / 2, layout.itemGrid().y() + 24, McUiPalette.DARK_TEXT_PRIMARY);
+            g.centeredText(
+                    font,
+                    "商人データ待機中...",
+                    (layout.itemGrid().x() + layout.itemGrid().right()) / 2,
+                    layout.itemGrid().y() + 24,
+                    McUiPalette.DARK_TEXT_PRIMARY);
             return List.of();
         }
         List<Rect> cells = layout.hubCells(traders.size());
@@ -646,24 +732,52 @@ public final class TraderShopScreen extends Screen {
             Rect cell = cells.get(i);
             boolean hovered = cell.contains(emx, emy);
             int accent = card.unlocked() ? McUiPalette.traderAccent(card.id()) : McUiPalette.ACCENT_NONE;
-            McGuiChrome.drawStoneCard(g, cell.x(), cell.y(), cell.width(), cell.height(), hovered, !card.unlocked(), accent);
-            McGuiChrome.drawItemSlot(g, cell.x() + 6, cell.y() + 4, hovered && card.unlocked());
+            McGuiChrome.drawStoneCard(
+                    g, cell.x(), cell.y(), cell.width(), cell.height(), hovered, !card.unlocked(), accent);
 
+            int slotX = cell.x() + 5;
+            int slotY = cell.y() + 4;
+            McGuiChrome.drawVanillaItemSlot(g, slotX, slotY, hovered && card.unlocked(), !card.unlocked());
             ItemStack icon = resolveItemStack(card.iconMaterial(), 1);
-            g.item(icon, cell.x() + 7, cell.y() + 5);
+            g.item(icon, slotX + 1, slotY + 1);
+            McGuiChrome.drawVanillaItemSlotOverlay(g, slotX, slotY, hovered && card.unlocked());
 
-            int textX = cell.x() + 27;
-            int textW = Math.max(16, cell.width() - 31);
-            g.text(font, trim(card.name(), textW), textX, cell.y() + 5, card.unlocked() ? McUiPalette.TEXT_PRIMARY : McUiPalette.TEXT_ON_DISABLED, false);
-            g.text(font, trim(card.genre(), textW), textX, cell.y() + 16, card.unlocked() ? McUiPalette.TEXT_SECONDARY : McUiPalette.TEXT_ON_DISABLED, false);
+            int textX = slotX + 21;
+            int textW = Math.max(12, cell.right() - 4 - textX);
+            g.text(
+                    font,
+                    trim(card.name(), textW),
+                    textX,
+                    cell.y() + 5,
+                    card.unlocked() ? McUiPalette.TEXT_PRIMARY : McUiPalette.TEXT_ON_DISABLED,
+                    false);
+            g.text(
+                    font,
+                    trim(card.genre(), textW),
+                    textX,
+                    cell.y() + 15,
+                    card.unlocked() ? McUiPalette.TEXT_SECONDARY : McUiPalette.TEXT_ON_DISABLED,
+                    false);
 
-            if (cell.height() >= 42) {
+            if (cell.height() >= 36) {
                 String status = card.unlocked() ? (card.tierName().isEmpty() ? "解放済み" : card.tierName()) : "未訪問";
                 int statusCol = card.unlocked() ? McUiPalette.TEXT_SELL_GREEN : McUiPalette.TEXT_ON_DISABLED;
                 String countStr = card.itemCount() + "品";
                 int countW = font.width(countStr);
-                g.text(font, trim(status, Math.max(16, cell.width() - countW - 14)), cell.x() + 6, cell.bottom() - 12, statusCol, false);
-                g.text(font, countStr, cell.right() - countW - 5, cell.bottom() - 12, card.unlocked() ? McUiPalette.TEXT_SECONDARY : McUiPalette.TEXT_ON_DISABLED, false);
+                g.text(
+                        font,
+                        trim(status, Math.max(12, cell.width() - countW - 12)),
+                        cell.x() + 5,
+                        cell.bottom() - 11,
+                        statusCol,
+                        false);
+                g.text(
+                        font,
+                        countStr,
+                        cell.right() - countW - 4,
+                        cell.bottom() - 11,
+                        card.unlocked() ? McUiPalette.TEXT_SECONDARY : McUiPalette.TEXT_ON_DISABLED,
+                        false);
             }
 
             if (hovered) {
@@ -677,13 +791,18 @@ public final class TraderShopScreen extends Screen {
         List<BuyEntry> items = snapshot.buyItems();
         if (items.isEmpty()) {
             String emptyMsg = "SEARCH".equals(snapshot.view()) ? "検索結果がありません" : "販売商品がありません";
-            g.centeredText(font, emptyMsg, (layout.itemGrid().x() + layout.itemGrid().right()) / 2, layout.itemGrid().y() + 24, McUiPalette.DARK_TEXT_PRIMARY);
+            g.centeredText(
+                    font,
+                    emptyMsg,
+                    (layout.itemGrid().x() + layout.itemGrid().right()) / 2,
+                    layout.itemGrid().y() + 24,
+                    McUiPalette.DARK_TEXT_PRIMARY);
             return List.of();
         }
-        int perPage = visibleItemCount(items.size(), ShopLayoutMath.DEFAULT_ITEM_CELL_HEIGHT);
-        int start = Math.max(0, Math.min(localScrollIndex, Math.max(0, items.size() - perPage)));
+        int perPage = visibleItemCount(items.size(), ShopLayoutMath.DEFAULT_SLOT_CELL_HEIGHT);
+        int start = currentPageStart(items.size(), perPage);
         int count = Math.min(perPage, items.size() - start);
-        List<Rect> cells = layout.gridCells(count, ShopLayoutMath.DEFAULT_ITEM_CELL_HEIGHT);
+        List<Rect> cells = layout.gridCells(count, ShopLayoutMath.DEFAULT_SLOT_CELL_HEIGHT);
         List<Component> hoveredTip = List.of();
         for (int i = 0; i < cells.size(); i++) {
             BuyEntry entry = items.get(start + i);
@@ -691,89 +810,54 @@ public final class TraderShopScreen extends Screen {
             boolean hovered = cell.contains(emx, emy);
             boolean soldOut = entry.stockMax() > 0 && entry.stockRemaining() <= 0;
             boolean locked = entry.lockedByTier() || ("SEARCH".equals(snapshot.view()) && !entry.traderUnlocked());
-            McGuiChrome.drawStoneCard(
-                    g, cell.x(), cell.y(), cell.width(), cell.height(), hovered, locked || soldOut, McUiPalette.ACCENT_NONE);
-            McGuiChrome.drawItemSlot(g, cell.x() + 4, cell.y() + 4, hovered && !locked && !soldOut);
+
+            McGuiChrome.drawDenseSlotTile(g, cell.x(), cell.y(), cell.width(), cell.height(), hovered, locked || soldOut);
+            int sx = cell.x() + (cell.width() - 18) / 2;
+            int sy = cell.y() + 3;
+            McGuiChrome.drawVanillaItemSlot(g, sx, sy, hovered && !locked && !soldOut, locked || soldOut);
 
             ItemStack icon = resolveItemStack(entry.material(), entry.amount());
-            g.item(icon, cell.x() + 5, cell.y() + 5);
+            g.item(icon, sx + 1, sy + 1);
             if (entry.amount() > 1) {
-                g.itemDecorations(font, icon, cell.x() + 5, cell.y() + 5);
+                g.itemDecorations(font, icon, sx + 1, sy + 1);
+            }
+            McGuiChrome.drawVanillaItemSlotOverlay(g, sx, sy, hovered && !locked && !soldOut);
+
+            if (locked) {
+                String lockMark = entry.lockedByTier() ? "Lv." + entry.minTier() : "未";
+                int availW = Math.max(4, sx - (cell.x() + 3));
+                float badgeScale = Math.min(0.66f, Math.max(0.50f, availW / (float) Math.max(1, font.width(lockMark))));
+                var pose = g.pose();
+                pose.pushMatrix();
+                try {
+                    pose.translate(cell.x() + 2, cell.y() + 2);
+                    pose.scale(badgeScale, badgeScale);
+                    g.text(font, lockMark, 0, 0, McUiPalette.TEXT_DANGER, false);
+                } finally {
+                    pose.popMatrix();
+                }
             }
 
-            int tx = cell.x() + 26;
-            int tw = Math.max(16, cell.width() - 31);
-            String itemTitle = localizeItemName(entry.displayName(), entry.material(), icon);
-            g.text(font, trim(itemTitle, tw), tx, cell.y() + 5, (locked || soldOut) ? McUiPalette.TEXT_ON_DISABLED : McUiPalette.TEXT_PRIMARY, false);
-
-            // Price line (strikethrough base price + bold dark-gold discounted price when discounted)
-            int priceY = cell.y() + 17;
-            if (locked) {
-                String lockedPriceStr =
+            String tagText;
+            int tagCol;
+            if (soldOut) {
+                tagText = "売切";
+                tagCol = McUiPalette.DARK_CORAL_RED;
+            } else if (locked) {
+                tagText =
                         entry.finalPriceMinor() > 0
-                                ? formatMinor(entry.finalPriceMinor(), snapshot.currencyScale())
+                                ? ShopLayoutMath.formatCompactPrice(entry.finalPriceMinor(), snapshot.currencyScale())
                                 : "未解放";
-                g.text(font, trim(lockedPriceStr, tw), tx, priceY, McUiPalette.TEXT_ON_DISABLED, false);
+                tagCol = McUiPalette.DARK_CORAL_RED;
             } else if (entry.finalPriceMinor() > 0 && entry.basePriceMinor() > entry.finalPriceMinor()) {
-                Component baseComp =
-                        Component.literal(formatMinor(entry.basePriceMinor(), snapshot.currencyScale()))
-                                .withStyle(ChatFormatting.DARK_GRAY, ChatFormatting.STRIKETHROUGH);
-                String finalStr = formatMinor(entry.finalPriceMinor(), snapshot.currencyScale());
-                Component finalComp = Component.literal(finalStr).withStyle(ChatFormatting.BOLD);
-                int baseW = font.width(baseComp);
-                int finalW = font.width(finalComp);
-                int totalW = baseW + finalW + 4;
-                if (totalW <= tw) {
-                    g.text(font, baseComp, tx, priceY, McUiPalette.TEXT_MUTED, false);
-                    g.text(font, finalComp, tx + baseW + 4, priceY, McUiPalette.TEXT_PRICE_GOLD, false);
-                } else {
-                    float ratio = tw / (float) Math.max(1, totalW);
-                    if (ratio >= 0.52f) {
-                        var pose = g.pose();
-                        pose.pushMatrix();
-                        try {
-                            pose.translate(tx, priceY);
-                            pose.scale(ratio, ratio);
-                            g.text(font, baseComp, 0, 0, McUiPalette.TEXT_MUTED, false);
-                            g.text(font, finalComp, baseW + 4, 0, McUiPalette.TEXT_PRICE_GOLD, false);
-                        } finally {
-                            pose.popMatrix();
-                        }
-                    } else {
-                        String trimmedFinal = trim(finalStr, tw);
-                        Component trimmedBold = Component.literal(trimmedFinal).withStyle(ChatFormatting.BOLD);
-                        if (font.width(trimmedBold) <= tw) {
-                            g.text(font, trimmedBold, tx, priceY, McUiPalette.TEXT_PRICE_GOLD, false);
-                        } else {
-                            g.text(font, trimmedFinal, tx, priceY, McUiPalette.TEXT_PRICE_GOLD, false);
-                        }
-                    }
-                }
+                tagText = ShopLayoutMath.formatCompactPrice(entry.finalPriceMinor(), snapshot.currencyScale());
+                tagCol = McUiPalette.DARK_GREEN;
             } else {
-                String finalStr =
-                        entry.finalPriceMinor() > 0
-                                ? formatMinor(entry.finalPriceMinor(), snapshot.currencyScale())
-                                : "無料";
-                g.text(font, trim(finalStr, tw), tx, priceY, McUiPalette.TEXT_PRIMARY, false);
+                tagText = ShopLayoutMath.formatCompactPrice(entry.finalPriceMinor(), snapshot.currencyScale());
+                tagCol = McUiPalette.DARK_GOLD;
             }
-
-            // Bottom badge row: stock + daily limit or search trader label
-            int botY = cell.bottom() - 12;
-            if (locked) {
-                String lockStr = entry.lockedByTier() ? "要Lv." + entry.minTier() : "未開放";
-                g.text(font, lockStr, cell.x() + 5, botY, McUiPalette.TEXT_DANGER, false);
-            } else if (soldOut) {
-                g.text(font, "売切", cell.x() + 5, botY, McUiPalette.TEXT_DANGER, false);
-            } else if ("SEARCH".equals(snapshot.view())) {
-                g.text(font, trim(entry.traderName(), cell.width() - 10), cell.x() + 5, botY, McUiPalette.TEXT_ACCENT_BLUE, false);
-            } else {
-                String stockStr = entry.stockMax() > 0 ? "在庫" + entry.stockRemaining() + "/" + entry.stockMax() : "在庫∞";
-                g.text(font, stockStr, cell.x() + 5, botY, McUiPalette.TEXT_SECONDARY, false);
-                if (entry.dailyLimit() > 0) {
-                    String limStr = "日" + entry.dailyBought() + "/" + entry.dailyLimit();
-                    g.text(font, limStr, cell.right() - font.width(limStr) - 5, botY, McUiPalette.TEXT_MUTED, false);
-                }
-            }
+            int tagH = Math.min(12, Math.max(9, cell.bottom() - (sy + 21)));
+            McGuiChrome.drawMicroPriceTag(g, font, cell.x() + 3, sy + 20, cell.width() - 6, tagH, tagText, tagCol);
 
             if (hovered) {
                 hoveredTip = buildBuyTooltip(entry);
@@ -785,44 +869,52 @@ public final class TraderShopScreen extends Screen {
     private List<Component> renderSellGrid(GuiGraphicsExtractor g, double emx, double emy) {
         List<SellEntry> items = snapshot.sellItems();
         if (items.isEmpty()) {
-            g.centeredText(font, "売却できるアイテムがありません", (layout.itemGrid().x() + layout.itemGrid().right()) / 2, layout.itemGrid().y() + 24, McUiPalette.DARK_TEXT_PRIMARY);
+            g.centeredText(
+                    font,
+                    "売却できるアイテムがありません",
+                    (layout.itemGrid().x() + layout.itemGrid().right()) / 2,
+                    layout.itemGrid().y() + 24,
+                    McUiPalette.DARK_TEXT_PRIMARY);
             return List.of();
         }
-        int perPage = visibleItemCount(items.size(), ShopLayoutMath.DEFAULT_ITEM_CELL_HEIGHT);
-        int start = Math.max(0, Math.min(localScrollIndex, Math.max(0, items.size() - perPage)));
+        int perPage = visibleItemCount(items.size(), ShopLayoutMath.DEFAULT_SLOT_CELL_HEIGHT);
+        int start = currentPageStart(items.size(), perPage);
         int count = Math.min(perPage, items.size() - start);
-        List<Rect> cells = layout.gridCells(count, ShopLayoutMath.DEFAULT_ITEM_CELL_HEIGHT);
+        List<Rect> cells = layout.gridCells(count, ShopLayoutMath.DEFAULT_SLOT_CELL_HEIGHT);
         List<Component> hoveredTip = List.of();
         for (int i = 0; i < cells.size(); i++) {
             SellEntry entry = items.get(start + i);
             Rect cell = cells.get(i);
             boolean hovered = cell.contains(emx, emy);
-            McGuiChrome.drawStoneCard(
-                    g, cell.x(), cell.y(), cell.width(), cell.height(), hovered, !entry.sellable(), McUiPalette.ACCENT_NONE);
-            McGuiChrome.drawItemSlot(g, cell.x() + 4, cell.y() + 4, hovered && entry.sellable());
+            McGuiChrome.drawDenseSlotTile(g, cell.x(), cell.y(), cell.width(), cell.height(), hovered, !entry.sellable());
+            int sx = cell.x() + (cell.width() - 18) / 2;
+            int sy = cell.y() + 3;
+            McGuiChrome.drawVanillaItemSlot(g, sx, sy, hovered && entry.sellable(), !entry.sellable());
 
             ItemStack icon = resolveItemStack(entry.material(), entry.count());
-            g.item(icon, cell.x() + 5, cell.y() + 5);
-            g.itemDecorations(font, icon, cell.x() + 5, cell.y() + 5);
+            g.item(icon, sx + 1, sy + 1);
+            g.itemDecorations(font, icon, sx + 1, sy + 1);
+            McGuiChrome.drawVanillaItemSlotOverlay(g, sx, sy, hovered && entry.sellable());
 
-            int tx = cell.x() + 26;
-            int tw = Math.max(16, cell.width() - 29);
-            String itemTitle = localizeItemName(entry.displayName(), entry.material(), icon);
-            g.text(font, trim(itemTitle, tw), tx, cell.y() + 5, entry.sellable() ? McUiPalette.TEXT_PRIMARY : McUiPalette.TEXT_ON_DISABLED, false);
-
-            if (entry.sellable()) {
-                String price = "+" + formatMinor(entry.unitSellMinor(), snapshot.currencyScale());
-                g.text(font, trim(price, tw), tx, cell.y() + 17, McUiPalette.TEXT_SELL_GREEN, false);
-                if (entry.enchantBonusMinor() > 0) {
-                    g.text(font, "★エンチャ査定", cell.x() + 5, cell.bottom() - 12, McUiPalette.TEXT_ACCENT_BLUE, false);
-                } else if (entry.gachaPrize()) {
-                    g.text(font, "ガチャ景品", cell.x() + 5, cell.bottom() - 12, McUiPalette.TEXT_MUTED, false);
-                } else {
-                    g.text(font, "クリック売却", cell.x() + 5, cell.bottom() - 12, McUiPalette.TEXT_SECONDARY, false);
+            if (entry.enchantBonusMinor() > 0) {
+                var pose = g.pose();
+                pose.pushMatrix();
+                try {
+                    pose.translate(cell.x() + 2, cell.y() + 2);
+                    pose.scale(0.75f, 0.75f);
+                    g.text(font, "★", 0, 0, McUiPalette.TEXT_ACCENT_BLUE, false);
+                } finally {
+                    pose.popMatrix();
                 }
-            } else {
-                g.text(font, "売却不可", tx, cell.y() + 17, McUiPalette.TEXT_ON_DISABLED, false);
             }
+
+            String tagText =
+                    entry.sellable()
+                            ? ShopLayoutMath.formatCompactSignedPrice(entry.unitSellMinor(), snapshot.currencyScale())
+                            : "不可";
+            int tagCol = entry.sellable() ? McUiPalette.DARK_GREEN : McUiPalette.DARK_TEXT_MUTED;
+            int tagH = Math.min(12, Math.max(9, cell.bottom() - (sy + 21)));
+            McGuiChrome.drawMicroPriceTag(g, font, cell.x() + 3, sy + 20, cell.width() - 6, tagH, tagText, tagCol);
 
             if (hovered) {
                 hoveredTip = buildSellTooltip(entry);
@@ -835,40 +927,49 @@ public final class TraderShopScreen extends Screen {
         Rect grid = layout.itemGrid();
         DeliveryCard d = snapshot.delivery();
         if (!d.available()) {
-            g.centeredText(font, "本日の納品依頼はありません", (grid.x() + grid.right()) / 2, grid.y() + 36, McUiPalette.DARK_TEXT_PRIMARY);
+            g.centeredText(
+                    font,
+                    "本日の納品依頼はありません",
+                    (grid.x() + grid.right()) / 2,
+                    grid.y() + 36,
+                    McUiPalette.DARK_TEXT_PRIMARY);
             return List.of();
         }
-        int cardW = Math.min(grid.width() - 20, 260);
-        int cardH = Math.min(grid.height() - 16, 138);
+        int cardW = Math.min(grid.width() - 16, 240);
+        int cardH = Math.min(grid.height() - 32, 120);
         int cx = grid.x() + (grid.width() - cardW) / 2;
-        int cy = grid.y() + Math.max(8, (grid.height() - cardH - 26) / 2);
+        int cy = grid.y() + Math.max(6, (grid.height() - cardH - 24) / 2);
         McGuiChrome.drawStoneCard(g, cx, cy, cardW, cardH, false, false, McUiPalette.traderAccent(activeModelId()));
 
-        g.text(font, "本日の納品クエスト", cx + 10, cy + 8, McUiPalette.TEXT_TITLE, false);
-        McGuiChrome.drawItemSlot(g, cx + 10, cy + 23, false);
+        g.text(font, "本日の納品クエスト", cx + 8, cy + 7, McUiPalette.TEXT_TITLE, false);
+        McGuiChrome.drawVanillaItemSlot(g, cx + 8, cy + 20, false, false);
         ItemStack reqStack = resolveItemStack(d.material(), Math.max(1, d.requiredAmount()));
-        g.item(reqStack, cx + 11, cy + 24);
+        g.item(reqStack, cx + 9, cy + 21);
         String delName = localizeItemName(d.itemName(), d.material(), reqStack);
-        g.text(font, trim(delName + " ×" + d.requiredAmount(), cardW - 42), cx + 32, cy + 28, McUiPalette.TEXT_PRIMARY, false);
+        g.text(font, trim(delName + " ×" + d.requiredAmount(), cardW - 38), cx + 30, cy + 25, McUiPalette.TEXT_PRIMARY, false);
 
-        // Progress bar
-        int barX = cx + 10;
-        int barY = cy + 48;
-        int barW = cardW - 20;
         int req = Math.max(1, d.requiredAmount());
         float pct = Math.min(1.0f, d.heldAmount() / (float) req);
-        int fillCol = d.heldAmount() >= req ? McUiPalette.BAR_GOOD : McUiPalette.BAR_MID;
-        McGuiChrome.drawProgressBar(g, barX, barY, barW, 11, pct, fillCol);
-        g.centeredText(font, "所持 " + d.heldAmount() + " / " + req, cx + cardW / 2, barY + 1, McUiPalette.DARK_TEXT_PRIMARY);
+        int barX = cx + 8;
+        int barY = cy + 44;
+        int barW = cardW - 16;
+        g.text(
+                font,
+                "所持 " + d.heldAmount() + " / " + req,
+                barX,
+                barY,
+                d.heldAmount() >= req ? McUiPalette.TEXT_SELL_GREEN : McUiPalette.TEXT_PRIMARY,
+                false);
+        McGuiChrome.drawVillagerMoodBar(g, barX, barY + 11, barW, 6, pct, d.heldAmount() >= req ? 80 : 50);
 
-        int ry = cy + 68;
+        int ry = barY + 23;
         String rewardMoney = "報酬: " + formatMinor(d.rewardCoinsMinor(), snapshot.currencyScale()) + "  評判 +" + d.rewardRep();
-        g.text(font, trim(rewardMoney, cardW - 20), cx + 10, ry, McUiPalette.TEXT_PRICE_GOLD, false);
+        g.text(font, trim(rewardMoney, cardW - 16), cx + 8, ry, McUiPalette.TEXT_PRICE_GOLD, false);
         if (!d.bonusItemName().isEmpty()) {
-            g.text(font, trim("おまけ: " + d.bonusItemName(), cardW - 20), cx + 10, ry + 13, McUiPalette.TEXT_SELL_GREEN, false);
+            g.text(font, trim("おまけ: " + d.bonusItemName(), cardW - 16), cx + 8, ry + 11, McUiPalette.TEXT_SELL_GREEN, false);
         }
         if (deliverBtn != null) {
-            deliverBtn.setPosition(cx + (cardW - deliverBtn.getWidth()) / 2, cy + cardH + 6);
+            deliverBtn.setPosition(cx + (cardW - deliverBtn.getWidth()) / 2, cy + cardH + 5);
         }
         return List.of();
     }
@@ -877,19 +978,22 @@ public final class TraderShopScreen extends Screen {
         List<Component> lines = new ArrayList<>();
         lines.add(Component.literal(c.name() + " [" + c.genre() + "]").withStyle(ChatFormatting.GOLD));
         if (c.unlocked()) {
-            lines.add(Component.literal("ランク: " + nonEmpty(c.tierName(), "Lv." + c.tier()) + " (評判 " + c.reputation() + ")").withStyle(ChatFormatting.GREEN));
+            lines.add(
+                    Component.literal("ランク: " + nonEmpty(c.tierName(), "Lv." + c.tier()) + " (評判 " + c.reputation() + ")")
+                            .withStyle(ChatFormatting.GREEN));
             if (c.tierDiscountBps() > 0 || c.haggleDiscountBps() != 0) {
                 lines.add(
                         Component.literal(
-                                        "割引: 店"
-                                                + (c.tierDiscountBps() / 100)
-                                                + "% / "
+                                        "割引: 店 "
+                                                + ShopLayoutMath.formatBpsPercent(c.tierDiscountBps())
+                                                + " / "
                                                 + formatHaggleBadge(c.haggleDiscountBps()))
                                 .withStyle(ChatFormatting.YELLOW));
             }
             lines.add(Component.literal("商品数: " + c.itemCount() + "品").withStyle(ChatFormatting.GRAY));
             if (!c.deliveryStatus().isEmpty()) {
-                lines.add(Component.literal("納品: " + c.deliveryStatus()).withStyle(ChatFormatting.AQUA));
+                String normalizedDelivery = c.deliveryStatus().replace("納品未", "未納品");
+                lines.add(Component.literal("納品: " + normalizedDelivery).withStyle(ChatFormatting.AQUA));
             }
             lines.add(Component.literal("クリックして商人と話す").withStyle(ChatFormatting.YELLOW));
         } else {
@@ -921,7 +1025,7 @@ public final class TraderShopScreen extends Screen {
                     Component.literal("価格: " + formatMinor(e.finalPriceMinor(), snapshot.currencyScale()))
                             .withStyle(e.lockedByTier() ? ChatFormatting.GRAY : ChatFormatting.GOLD));
         }
-        if (snapshot.haggleDiscountBps() != 0 && !e.lockedByTier()) {
+        if (snapshot.haggleDiscountBps() != 0 && !e.lockedByTier() && !e.priceBreakdown().contains("交渉")) {
             lines.add(Component.literal(formatHaggleBadge(snapshot.haggleDiscountBps())).withStyle(ChatFormatting.YELLOW));
         }
         if (!e.priceBreakdown().isEmpty()) {
@@ -931,6 +1035,12 @@ public final class TraderShopScreen extends Screen {
             if (!loreLine.isEmpty()) {
                 lines.add(Component.literal(loreLine).withStyle(ChatFormatting.GRAY));
             }
+        }
+        if (e.stockMax() > 0) {
+            lines.add(Component.literal("在庫: " + e.stockRemaining() + " / " + e.stockMax()).withStyle(ChatFormatting.GRAY));
+        }
+        if (e.dailyLimit() > 0) {
+            lines.add(Component.literal("日次上限: " + e.dailyBought() + " / " + e.dailyLimit()).withStyle(ChatFormatting.GRAY));
         }
         if (e.lockedByTier()) {
             lines.add(Component.literal("必要ランク: Lv." + e.minTier()).withStyle(ChatFormatting.RED));
@@ -1006,9 +1116,9 @@ public final class TraderShopScreen extends Screen {
             }
         } else if ("BUY".equals(view) || "SEARCH".equals(view)) {
             List<BuyEntry> items = snapshot.buyItems();
-            int perPage = visibleItemCount(items.size(), ShopLayoutMath.DEFAULT_ITEM_CELL_HEIGHT);
-            int start = Math.max(0, Math.min(localScrollIndex, Math.max(0, items.size() - perPage)));
-            List<Rect> cells = layout.gridCells(Math.min(perPage, items.size() - start), ShopLayoutMath.DEFAULT_ITEM_CELL_HEIGHT);
+            int perPage = visibleItemCount(items.size(), ShopLayoutMath.DEFAULT_SLOT_CELL_HEIGHT);
+            int start = currentPageStart(items.size(), perPage);
+            List<Rect> cells = layout.gridCells(Math.min(perPage, items.size() - start), ShopLayoutMath.DEFAULT_SLOT_CELL_HEIGHT);
             for (int i = 0; i < cells.size(); i++) {
                 if (cells.get(i).contains(mx, my)) {
                     BuyEntry entry = items.get(start + i);
@@ -1024,9 +1134,9 @@ public final class TraderShopScreen extends Screen {
             }
         } else if ("SELL".equals(view)) {
             List<SellEntry> items = snapshot.sellItems();
-            int perPage = visibleItemCount(items.size(), ShopLayoutMath.DEFAULT_ITEM_CELL_HEIGHT);
-            int start = Math.max(0, Math.min(localScrollIndex, Math.max(0, items.size() - perPage)));
-            List<Rect> cells = layout.gridCells(Math.min(perPage, items.size() - start), ShopLayoutMath.DEFAULT_ITEM_CELL_HEIGHT);
+            int perPage = visibleItemCount(items.size(), ShopLayoutMath.DEFAULT_SLOT_CELL_HEIGHT);
+            int start = currentPageStart(items.size(), perPage);
+            List<Rect> cells = layout.gridCells(Math.min(perPage, items.size() - start), ShopLayoutMath.DEFAULT_SLOT_CELL_HEIGHT);
             for (int i = 0; i < cells.size(); i++) {
                 if (cells.get(i).contains(mx, my)) {
                     SellEntry entry = items.get(start + i);
@@ -1063,16 +1173,10 @@ public final class TraderShopScreen extends Screen {
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
         if (scrollY != 0.0 && layout != null && layout.itemGrid().contains(mouseX, mouseY)) {
-            int step = Math.max(1, layout.columns());
-            int itemCount = currentViewItemCount();
-            int perPage = currentPerPage(itemCount);
-            int maxScroll = Math.max(0, itemCount - perPage);
-            localScrollIndex = Math.max(0, Math.min(localScrollIndex, maxScroll));
-            if (scrollY < 0.0 && localScrollIndex < maxScroll) {
-                localScrollIndex = Math.min(maxScroll, localScrollIndex + step);
-                return true;
-            } else if (scrollY > 0.0 && localScrollIndex > 0) {
-                localScrollIndex = Math.max(0, localScrollIndex - step);
+            PaginationState paging = currentPagination();
+            int delta = scrollY < 0.0 ? 1 : -1;
+            if ((delta > 0 && paging.hasNext()) || (delta < 0 && paging.hasPrev())) {
+                stepPage(delta);
                 return true;
             }
         }
@@ -1097,7 +1201,7 @@ public final class TraderShopScreen extends Screen {
             }
         }
         if (talkInput != null && talkInput.isFocused()) {
-            return talkInput.keyPressed(event) || super.keyPressed(event); // allow E while typing
+            return talkInput.keyPressed(event) || super.keyPressed(event);
         }
         if (searchInput != null && searchInput.isFocused()) {
             return searchInput.keyPressed(event) || super.keyPressed(event);
@@ -1186,18 +1290,24 @@ public final class TraderShopScreen extends Screen {
         }
     }
 
+    private int currentPageStart(int itemCount, int perPage) {
+        return ShopLayoutMath.computePagination(
+                        snapshot.page(), snapshot.totalPages(), localScrollIndex, itemCount, perPage)
+                .clampedScrollIndex();
+    }
+
     private void stepPage(int delta) {
         int itemCount = currentViewItemCount();
         int perPage = currentPerPage(itemCount);
         PaginationState paging = ShopLayoutMath.computePagination(
                 snapshot.page(), snapshot.totalPages(), localScrollIndex, itemCount, perPage);
         localScrollIndex = paging.clampedScrollIndex();
-        if (delta < 0 && localScrollIndex > 0) {
-            localScrollIndex = Math.max(0, localScrollIndex - perPage);
+        if (delta < 0 && paging.clampedScrollIndex() > 0) {
+            localScrollIndex = Math.max(0, paging.clampedScrollIndex() - perPage);
             return;
         }
-        if (delta > 0 && localScrollIndex + perPage < itemCount) {
-            localScrollIndex = Math.min(Math.max(0, itemCount - perPage), localScrollIndex + perPage);
+        if (delta > 0 && paging.clampedScrollIndex() + perPage < itemCount) {
+            localScrollIndex = paging.clampedScrollIndex() + perPage;
             return;
         }
         int next = Math.max(0, Math.min(Math.max(0, snapshot.totalPages() - 1), snapshot.page() + delta));
@@ -1216,7 +1326,7 @@ public final class TraderShopScreen extends Screen {
     }
 
     private int currentPerPage(int itemCount) {
-        return visibleItemCount(itemCount, ShopLayoutMath.DEFAULT_ITEM_CELL_HEIGHT);
+        return visibleItemCount(itemCount, ShopLayoutMath.DEFAULT_SLOT_CELL_HEIGHT);
     }
 
     private PaginationState currentPagination() {
@@ -1238,8 +1348,7 @@ public final class TraderShopScreen extends Screen {
         if (layout == null) {
             return Math.max(1, total);
         }
-        int perPage = Math.max(1, layout.gridCells(Math.max(1, total), cellHeight).size());
-        return perPage;
+        return Math.max(1, layout.gridCells(Math.max(1, total), cellHeight).size());
     }
 
     private String activeModelId() {
@@ -1265,7 +1374,7 @@ public final class TraderShopScreen extends Screen {
     private static String emotionLabel(String emotion) {
         return switch (ShopSnapshot.normalizeEmotion(emotion)) {
             case "HAPPY" -> "上機嫌";
-            case "THINKING" -> "思考中";
+            case "THINKING" -> "思案中";
             case "ANNOYED" -> "不機嫌";
             case "DEAL" -> "商談成立";
             default -> "平常";
@@ -1287,6 +1396,16 @@ public final class TraderShopScreen extends Screen {
             item = Items.CHEST;
         }
         return new ItemStack(item, safeAmt);
+    }
+
+    private static String formatBalanceWhole(long minor, int scale) {
+        int s = Math.max(0, Math.min(4, scale));
+        long div = 1L;
+        for (int i = 0; i < s; i++) {
+            div *= 10L;
+        }
+        long whole = minor / div;
+        return String.format(Locale.ROOT, "¥%,d", whole);
     }
 
     private static String formatMinor(long minor, int scale) {
@@ -1323,6 +1442,33 @@ public final class TraderShopScreen extends Screen {
         return font.plainSubstrByWidth(text, limit, false) + ellipsis;
     }
 
+    private static String extractPlainText(FormattedCharSequence seq) {
+        if (seq == null) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        seq.accept((index, style, codePoint) -> {
+            sb.appendCodePoint(codePoint);
+            return true;
+        });
+        return sb.toString();
+    }
+
+    private String trimWithEllipsis(String text, int maxWidth) {
+        if (text == null || maxWidth <= 0) {
+            return "";
+        }
+        String ellipsis = "…";
+        int limit = maxWidth - font.width(ellipsis);
+        if (limit <= 0) {
+            return ellipsis;
+        }
+        if (font.width(text) <= limit) {
+            return text + ellipsis;
+        }
+        return font.plainSubstrByWidth(text, limit, false) + ellipsis;
+    }
+
     private static String localizeItemName(String displayName, String material, ItemStack icon) {
         String trimmed = displayName == null ? "" : displayName.trim();
         String mat = material == null ? "" : material.trim();
@@ -1338,13 +1484,22 @@ public final class TraderShopScreen extends Screen {
         return trimmed;
     }
 
-    private static String formatHaggleBadge(int haggleDiscountBps) {
-        int pct = haggleDiscountBps / 100;
-        if (pct > 0) {
-            return "交渉割引 " + pct + "%";
+    private static String formatHaggleCompact(int bps) {
+        if (bps > 0) {
+            return "交渉-" + ShopLayoutMath.formatBpsPercent(bps);
         }
-        if (pct < 0) {
-            return "割増 +" + Math.abs(pct) + "%";
+        if (bps < 0) {
+            return "割増+" + ShopLayoutMath.formatBpsPercent(bps);
+        }
+        return "交渉0%";
+    }
+
+    private static String formatHaggleBadge(int bps) {
+        if (bps > 0) {
+            return "交渉割引 " + ShopLayoutMath.formatBpsPercent(bps);
+        }
+        if (bps < 0) {
+            return "交渉割増 +" + ShopLayoutMath.formatBpsPercent(bps);
         }
         return "交渉 0%";
     }
@@ -1398,20 +1553,18 @@ public final class TraderShopScreen extends Screen {
         } else if ("BUY".equals(view) || "SEARCH".equals(view)) {
             int total = snapshot.buyItems().size();
             if (index < total) {
-                int perPage = Math.max(1, activeLayout.gridCells(total, ShopLayoutMath.DEFAULT_ITEM_CELL_HEIGHT).size());
-                if (index < localScrollIndex || index >= localScrollIndex + perPage) {
-                    localScrollIndex = Math.max(0, Math.min(index, Math.max(0, total - perPage)));
-                }
-                target = activeLayout.gridCell(index - localScrollIndex, ShopLayoutMath.DEFAULT_ITEM_CELL_HEIGHT);
+                int perPage = Math.max(1, activeLayout.gridCells(total, ShopLayoutMath.DEFAULT_SLOT_CELL_HEIGHT).size());
+                int targetPage = index / perPage;
+                localScrollIndex = targetPage * perPage;
+                target = activeLayout.gridCell(index - localScrollIndex, ShopLayoutMath.DEFAULT_SLOT_CELL_HEIGHT);
             }
         } else if ("SELL".equals(view)) {
             int total = snapshot.sellItems().size();
             if (index < total) {
-                int perPage = Math.max(1, activeLayout.gridCells(total, ShopLayoutMath.DEFAULT_ITEM_CELL_HEIGHT).size());
-                if (index < localScrollIndex || index >= localScrollIndex + perPage) {
-                    localScrollIndex = Math.max(0, Math.min(index, Math.max(0, total - perPage)));
-                }
-                target = activeLayout.gridCell(index - localScrollIndex, ShopLayoutMath.DEFAULT_ITEM_CELL_HEIGHT);
+                int perPage = Math.max(1, activeLayout.gridCells(total, ShopLayoutMath.DEFAULT_SLOT_CELL_HEIGHT).size());
+                int targetPage = index / perPage;
+                localScrollIndex = targetPage * perPage;
+                target = activeLayout.gridCell(index - localScrollIndex, ShopLayoutMath.DEFAULT_SLOT_CELL_HEIGHT);
             }
         }
         if (target == null || target.isEmpty()) {
