@@ -11,6 +11,10 @@ public final class VanillaFortuneBlocks {
             EnumSet.of(
                     Material.COAL_ORE,
                     Material.DEEPSLATE_COAL_ORE,
+                    Material.IRON_ORE,
+                    Material.DEEPSLATE_IRON_ORE,
+                    Material.GOLD_ORE,
+                    Material.DEEPSLATE_GOLD_ORE,
                     Material.DIAMOND_ORE,
                     Material.DEEPSLATE_DIAMOND_ORE,
                     Material.EMERALD_ORE,
@@ -28,7 +32,14 @@ public final class VanillaFortuneBlocks {
                     Material.MEDIUM_AMETHYST_BUD,
                     Material.SMALL_AMETHYST_BUD,
                     Material.GLOWSTONE,
+                    Material.SEA_LANTERN,
+                    Material.GRAVEL,
+                    Material.GILDED_BLACKSTONE,
+                    Material.CREAKING_HEART,
+                    Material.SHORT_GRASS,
+                    Material.FERN,
                     Material.MELON,
+                    Material.NETHER_WART,
                     Material.SWEET_BERRY_BUSH,
                     Material.WHEAT,
                     Material.CARROTS,
@@ -37,6 +48,10 @@ public final class VanillaFortuneBlocks {
                     Material.COCOA);
 
     private VanillaFortuneBlocks() {}
+
+    public static boolean isVanillaFortuneBlock(Material type) {
+        return affects(type);
+    }
 
     public static boolean affects(Material type) {
         if (FortuneRules.isAir(type) || type == Material.SEA_PICKLE) {

@@ -1,10 +1,13 @@
 package dev.fugu.gacha;
 
+import io.papermc.paper.persistence.PersistentDataContainerView;
 import java.util.concurrent.ThreadLocalRandom;
+import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.EnchantmentStorageMeta;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
 
@@ -18,10 +21,14 @@ public final class GachaFishingOdds {
     static final double GATE_MULTIPLIER_AT_MAX = 10.0;
     static final int LUCK_CAP = 2048;
 
-    private static final NamespacedKey TRUE_LEVEL =
+    static final NamespacedKey TRUE_LEVEL =
             NamespacedKey.fromString("fugu:enchant_true_level");
-    private static final NamespacedKey TRUE_KEY =
+    static final NamespacedKey TRUE_KEY =
             NamespacedKey.fromString("fugu:enchant_true_key");
+    static final NamespacedKey PER_ENCHANT_LOTS_KEY =
+            NamespacedKey.fromString("fugu:enchant_true_luck_of_the_sea");
+    static final NamespacedKey CONSUMED_LOTS_KEY =
+            NamespacedKey.fromString("fugu:consumed_luck_of_the_sea");
 
     private GachaFishingOdds() {}
 
@@ -51,8 +58,7 @@ public final class GachaFishingOdds {
     }
 
     /**
-     * Effective LotS: open water required. Main × off when both have it, then capped at {@link
-     * #LUCK_CAP}.
+     * Effective LotS: open water required. Main + off + consumed, capped at {@link #LUCK_CAP}.
      */
     public static int effectiveLuck(Player player, boolean openWater) {
         if (player == null || !openWater) {
@@ -60,11 +66,24 @@ public final class GachaFishingOdds {
         }
         int main = soft(level(player.getInventory().getItemInMainHand(), Enchantment.LUCK_OF_THE_SEA));
         int off = soft(level(player.getInventory().getItemInOffHand(), Enchantment.LUCK_OF_THE_SEA));
-        if (main > 0 && off > 0) {
-            long prod = (long) main * (long) off;
-            return (int) Math.min(LUCK_CAP, prod);
+        int consumed = soft(consumedLuck(player.getPersistentDataContainer()));
+        return combineLuck(main, off, consumed);
+    }
+
+    static int combineLuck(int main, int off, int consumed) {
+        long sum = (long) Math.max(0, main) + Math.max(0, off) + Math.max(0, consumed);
+        return (int) Math.min(LUCK_CAP, Math.max(0L, sum));
+    }
+
+    static int consumedLuck(PersistentDataContainerView pdc) {
+        if (pdc == null || CONSUMED_LOTS_KEY == null) {
+            return 0;
         }
-        return Math.max(main, off);
+        if (!pdc.has(CONSUMED_LOTS_KEY, PersistentDataType.INTEGER)) {
+            return 0;
+        }
+        Integer value = pdc.get(CONSUMED_LOTS_KEY, PersistentDataType.INTEGER);
+        return value == null ? 0 : Math.max(0, value);
     }
 
     /** Weighted single rarity using the chest D-030 table as weights. */
@@ -104,40 +123,85 @@ public final class GachaFishingOdds {
     }
 
     static int level(ItemStack stack, Enchantment enchantment) {
-        if (stack == null || stack.getType().isAir() || enchantment == null) {
-            return 0;
-        }
-        int trueLevel = trueLevel(stack, enchantment);
-        if (trueLevel > 0) {
-            return trueLevel;
-        }
-        ItemMeta meta = stack.getItemMeta();
-        if (meta != null) {
-            Integer stored = meta.getEnchants().get(enchantment);
-            if (stored != null && stored > 0) {
-                return stored;
-            }
-        }
-        return stack.getEnchantmentLevel(enchantment);
-    }
-
-    private static int trueLevel(ItemStack stack, Enchantment enchantment) {
-        if (!stack.hasItemMeta() || TRUE_LEVEL == null || TRUE_KEY == null) {
+        if (stack == null || isAir(stack.getType()) || enchantment == null || !stack.hasItemMeta()) {
             return 0;
         }
         ItemMeta meta = stack.getItemMeta();
         if (meta == null) {
             return 0;
         }
-        String key = meta.getPersistentDataContainer().get(TRUE_KEY, PersistentDataType.STRING);
-        Integer value = meta.getPersistentDataContainer().get(TRUE_LEVEL, PersistentDataType.INTEGER);
+        boolean hasEnchant = meta.hasEnchant(enchantment);
+        int vanillaLevel = hasEnchant ? meta.getEnchantLevel(enchantment) : 0;
+        if (hasEnchant && vanillaLevel <= 0) {
+            Integer mapLevel = meta.getEnchants().get(enchantment);
+            vanillaLevel = mapLevel != null ? mapLevel : 0;
+        }
+        return resolveAppliedLevel(
+                stack.getType(), meta, hasEnchant, vanillaLevel, enchantment.getKey().toString());
+    }
+
+    static int resolveAppliedLevel(
+            Material type,
+            ItemMeta meta,
+            boolean hasEnchant,
+            int vanillaLevel,
+            String enchantKey) {
+        if (isAir(type)
+                || type == Material.ENCHANTED_BOOK
+                || meta == null
+                || meta instanceof EnchantmentStorageMeta
+                || !hasEnchant) {
+            return 0;
+        }
+        int trueLevel = trueLevel(meta.getPersistentDataContainer(), enchantKey);
+        return Math.max(trueLevel, Math.max(0, vanillaLevel));
+    }
+
+    static boolean isAir(Material type) {
+        return type == null
+                || type == Material.AIR
+                || type == Material.CAVE_AIR
+                || type == Material.VOID_AIR;
+    }
+
+    static int trueLevel(PersistentDataContainerView pdc, String enchantKey) {
+        if (pdc == null || enchantKey == null || enchantKey.isBlank()) {
+            return 0;
+        }
+        String perName = GachaPrizePool.perEnchantKeyName(enchantKey);
+        if (perName != null) {
+            NamespacedKey perKey = NamespacedKey.fromString("fugu:" + perName);
+            if (perKey != null && pdc.has(perKey, PersistentDataType.INTEGER)) {
+                Integer perVal = pdc.get(perKey, PersistentDataType.INTEGER);
+                if (perVal != null && perVal > 0) {
+                    return perVal;
+                }
+            }
+        }
+        if (TRUE_KEY == null || TRUE_LEVEL == null) {
+            return 0;
+        }
+        if (!pdc.has(TRUE_KEY, PersistentDataType.STRING)
+                || !pdc.has(TRUE_LEVEL, PersistentDataType.INTEGER)) {
+            return 0;
+        }
+        String key = pdc.get(TRUE_KEY, PersistentDataType.STRING);
+        Integer value = pdc.get(TRUE_LEVEL, PersistentDataType.INTEGER);
         if (key == null || value == null || value <= 0) {
             return 0;
         }
-        String full = enchantment.getKey().toString();
-        if (full.equalsIgnoreCase(key) || enchantment.getKey().getKey().equalsIgnoreCase(key)) {
+        if (matchesKey(enchantKey, key)) {
             return value;
         }
         return 0;
+    }
+
+    private static boolean matchesKey(String enchantKey, String storedKey) {
+        if (enchantKey.equalsIgnoreCase(storedKey)) {
+            return true;
+        }
+        int colon = enchantKey.indexOf(':');
+        String bare = colon >= 0 ? enchantKey.substring(colon + 1) : enchantKey;
+        return bare.equalsIgnoreCase(storedKey);
     }
 }

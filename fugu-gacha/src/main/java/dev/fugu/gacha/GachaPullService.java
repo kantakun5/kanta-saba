@@ -18,6 +18,7 @@ import java.time.ZonedDateTime;
 import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -38,10 +39,14 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.Registry;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.EnchantmentStorageMeta;
+import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.plugin.RegisteredServiceProvider;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -1154,10 +1159,74 @@ public final class GachaPullService implements GachaTicketShopService {
                 true);
     }
 
-    private static Enchantment resolveSessionEnchant(GachaSessionStore.Session session) {
+    static Enchantment resolveSessionEnchant(GachaSessionStore.Session session) {
+        if (session == null) {
+            return null;
+        }
         ItemStack prize = session.prize();
-        if (prize != null && prize.hasItemMeta() && !prize.getItemMeta().getEnchants().isEmpty()) {
-            return prize.getItemMeta().getEnchants().keySet().iterator().next();
+        if (prize != null && prize.hasItemMeta()) {
+            Enchantment fromMeta = firstEnchant(prize.getItemMeta());
+            if (fromMeta != null) {
+                return fromMeta;
+            }
+        }
+        Enchantment byKey = resolveEnchantByKey(session.enchantKey());
+        if (byKey != null) {
+            return byKey;
+        }
+        return resolveEnchantByKey(session.enchantLabel());
+    }
+
+    static Enchantment firstEnchant(ItemMeta meta) {
+        if (meta == null) {
+            return null;
+        }
+        Map<Enchantment, Integer> direct = meta.getEnchants();
+        Map<Enchantment, Integer> stored =
+                meta instanceof EnchantmentStorageMeta storage
+                        ? storage.getStoredEnchants()
+                        : Map.of();
+        return firstKey(direct, stored);
+    }
+
+    static <T> T firstKey(
+            Map<T, Integer> directEnchants, Map<T, Integer> storedEnchants) {
+        if (directEnchants != null && !directEnchants.isEmpty()) {
+            for (T key : directEnchants.keySet()) {
+                if (key != null) {
+                    return key;
+                }
+            }
+        }
+        if (storedEnchants != null && !storedEnchants.isEmpty()) {
+            for (T key : storedEnchants.keySet()) {
+                if (key != null) {
+                    return key;
+                }
+            }
+        }
+        return null;
+    }
+
+    static Enchantment resolveEnchantByKey(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        String lower = trimmed.toLowerCase(Locale.ROOT);
+        NamespacedKey key =
+                NamespacedKey.fromString(lower.contains(":") ? lower : "minecraft:" + lower);
+        if (key != null) {
+            Enchantment byKey = Registry.ENCHANTMENT.get(key);
+            if (byKey != null) {
+                return byKey;
+            }
+        }
+        for (Enchantment enchantment : Registry.ENCHANTMENT) {
+            if (enchantment.getKey().getKey().equalsIgnoreCase(trimmed)
+                    || enchantment.getKey().asString().equalsIgnoreCase(trimmed)) {
+                return enchantment;
+            }
         }
         return null;
     }
@@ -1417,21 +1486,53 @@ public final class GachaPullService implements GachaTicketShopService {
                         mat.append(Component.text(" · ")).append(ench)));
     }
 
-    private static Component enchantComponent(GachaSessionStore.Session session) {
+    static Component enchantComponent(GachaSessionStore.Session session) {
+        if (session == null) {
+            return Component.text("?");
+        }
         ItemStack prize = session.prize();
         if (prize != null && prize.hasItemMeta()) {
-            var enchants = prize.getItemMeta().getEnchants();
-            if (!enchants.isEmpty()) {
-                return GachaJaNames.enchant(enchants.keySet().iterator().next());
+            Enchantment fromMeta = firstEnchant(prize.getItemMeta());
+            if (fromMeta != null) {
+                return GachaJaNames.enchant(fromMeta);
             }
         }
-        String key = session.enchantLabel();
-        if (key != null && !key.isBlank()) {
-            String translationKey =
-                    "enchantment.minecraft." + key.toLowerCase().replace(' ', '_');
-            return Component.text(JaLang.translateOr(translationKey, key));
+        Enchantment resolved = resolveEnchantByKey(session.enchantKey());
+        if (resolved == null) {
+            resolved = resolveEnchantByKey(session.enchantLabel());
         }
-        return Component.text("?");
+        if (resolved != null) {
+            return GachaJaNames.enchant(resolved);
+        }
+        return enchantFallbackComponent(nonBlankKey(session.enchantKey(), session.enchantLabel()));
+    }
+
+    static String nonBlankKey(String primary, String secondary) {
+        if (primary != null && !primary.isBlank()) {
+            return primary;
+        }
+        if (secondary != null && !secondary.isBlank()) {
+            return secondary;
+        }
+        return null;
+    }
+
+    static Component enchantFallbackComponent(String rawKey) {
+        if (rawKey == null || rawKey.isBlank()) {
+            return Component.text("?");
+        }
+        String trimmed = rawKey.trim().toLowerCase(Locale.ROOT);
+        int colon = trimmed.indexOf(':');
+        String namespace = colon > 0 ? trimmed.substring(0, colon).trim() : "minecraft";
+        String bare = (colon >= 0 ? trimmed.substring(colon + 1) : trimmed).trim();
+        if (namespace.isEmpty()) {
+            namespace = "minecraft";
+        }
+        if (bare.isEmpty()) {
+            return Component.text("?");
+        }
+        String translationKey = "enchantment." + namespace + "." + bare.replace(' ', '_');
+        return Component.text(JaLang.translateOr(translationKey, bare.replace('_', ' ')));
     }
 
     private static Optional<ControlContext> activeContext(ControlPlaneService control) {

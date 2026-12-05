@@ -31,7 +31,8 @@ public final class EnchantSoftCaps {
                     "fire_aspect",
                     "knockback",
                     "looting",
-                    "sweeping_edge");
+                    "sweeping_edge",
+                    "lunge");
     private static final Set<String> TOOLS =
             Set.of("efficiency", "fortune", "silk_touch", "lure", "luck_of_the_sea");
     private static final Set<String> MOVEMENT =

@@ -4,6 +4,7 @@ import java.util.Locale;
 import java.util.concurrent.ThreadLocalRandom;
 import org.bukkit.GameMode;
 import org.bukkit.World;
+import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -24,6 +25,9 @@ public final class GachaFishingListener implements Listener {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onFish(PlayerFishEvent event) {
         if (event.getState() != PlayerFishEvent.State.CAUGHT_FISH) {
+            return;
+        }
+        if (!(event.getCaught() instanceof Item)) {
             return;
         }
         if (!(event.getPlayer() instanceof Player player)) {

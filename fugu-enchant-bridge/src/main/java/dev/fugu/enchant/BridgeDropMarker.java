@@ -12,13 +12,16 @@ public final class BridgeDropMarker {
 
     private BridgeDropMarker() {}
 
-    /** Bridge-enchanted drops; silk-touch-only tools are ignored. */
+    /** Bridge-enchanted drops (including enchanted books); silk-touch-only tools are ignored. */
     public static boolean qualifies(ItemStack stack) {
         if (!EnchantLevels.hasAny(stack)) {
             return false;
         }
-        var enchants = EnchantStatLore.enchantsOf(stack);
-        if (enchants.isEmpty()) {
+        return qualifiesEnchants(EnchantStatLore.enchantsOf(stack));
+    }
+
+    static boolean qualifiesEnchants(java.util.Map<Enchantment, Integer> enchants) {
+        if (enchants == null || enchants.isEmpty()) {
             return false;
         }
         return !(enchants.size() == 1 && enchants.containsKey(Enchantment.SILK_TOUCH));

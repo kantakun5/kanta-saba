@@ -3,6 +3,7 @@ package dev.fugu.enchant;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -10,7 +11,6 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.player.PlayerBucketEmptyEvent;
-import org.bukkit.event.player.PlayerBucketFillEvent;
 import org.bukkit.event.player.PlayerItemConsumeEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
@@ -48,8 +48,15 @@ public final class InfinityItemListener implements Listener {
         }
         EquipmentSlot hand = event.getHand() == null ? EquipmentSlot.HAND : event.getHand();
         ItemStack placed = event.getItemInHand();
+        if (placed == null || placed.getType().isAir()) {
+            return;
+        }
+        if (isPowderSnowBucketPlace(placed.getType(), event.getBlockPlaced().getType())) {
+            handlePowderSnowBucketPlace(event, player, hand, placed);
+            return;
+        }
         // Only safe common building blocks without TileEntity/BlockStateMeta may be refunded.
-        if (placed == null || placed.getType().isAir() || !placed.getType().isBlock()) {
+        if (!placed.getType().isBlock()) {
             return;
         }
         if (!InfinityPlacementRules.isSafeBuildingBlock(placed.getType(), placed)) {
@@ -116,38 +123,100 @@ public final class InfinityItemListener implements Listener {
         event.setReplacement(keep);
     }
 
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onBucketEmpty(PlayerBucketEmptyEvent event) {
-        scheduleBucketRefund(event.getPlayer(), event.getItemStack(), event.getHand());
-    }
-
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-    public void onBucketFill(PlayerBucketFillEvent event) {
-        scheduleBucketRefund(event.getPlayer(), event.getItemStack(), event.getHand());
-    }
-
-    private void scheduleBucketRefund(Player player, ItemStack bucket, EquipmentSlot hand) {
-        if (!config.enabled() || player == null || bucket == null || bucket.getType().isAir()) {
+        if (!config.enabled()) {
             return;
         }
-        if (player.getGameMode() == GameMode.CREATIVE) {
+        Player player = event.getPlayer();
+        if (player == null || player.getGameMode() == GameMode.CREATIVE) {
             return;
         }
-        int soft = softInfinity(bucket);
+        EquipmentSlot hand = event.getHand() == null ? EquipmentSlot.HAND : event.getHand();
+        ItemStack held = player.getInventory().getItem(hand);
+        if (held == null || !isRefundableFluidBucket(held.getType(), held.getAmount())) {
+            return;
+        }
+        int soft = softInfinity(held);
         if (soft <= 0) {
             return;
         }
-        if (InfinityUses.remaining(bucket, soft, config.infinityUsesPerSoft(), plugin) <= 0) {
+        ItemStack keep = held.clone();
+        keep.setAmount(1);
+        if (!InfinityUses.trySpend(keep, soft, config.infinityUsesPerSoft(), plugin)) {
             return;
         }
-        ItemStack template = bucket.clone();
-        template.setAmount(1);
-        EquipmentSlot slot = hand == null ? EquipmentSlot.HAND : hand;
+        if (loreService != null) {
+            loreService.refresh(keep);
+        }
+        event.setItemStack(keep);
+    }
+
+    static boolean isRefundableFluidBucket(Material type, int amount) {
+        return amount == 1
+                && (type == Material.WATER_BUCKET || type == Material.LAVA_BUCKET);
+    }
+
+    private void handlePowderSnowBucketPlace(
+            BlockPlaceEvent event, Player player, EquipmentSlot hand, ItemStack placed) {
+        if (placed.getAmount() != 1) {
+            return;
+        }
+        int soft = softInfinity(placed);
+        if (soft <= 0) {
+            return;
+        }
+        if (InfinityUses.remaining(placed, soft, config.infinityUsesPerSoft(), plugin) <= 0) {
+            return;
+        }
         final int heldSlot =
-                slot == EquipmentSlot.HAND ? player.getInventory().getHeldItemSlot() : -1;
+                hand == EquipmentSlot.HAND ? player.getInventory().getHeldItemSlot() : -1;
+        ItemStack template = placed.clone();
+        template.setAmount(1);
+        Location blockLoc = event.getBlockPlaced().getLocation();
+        if (placedSnapshots != null) {
+            placedSnapshots.clearSnapshot(blockLoc);
+        }
         plugin.getServer()
                 .getScheduler()
-                .runTask(plugin, () -> refundAfterUse(player, slot, heldSlot, -1, template, soft));
+                .runTask(
+                        plugin,
+                        () -> {
+                            if (!player.isOnline()
+                                    || blockLoc.getWorld() == null
+                                    || blockLoc.getBlock().getType() != Material.POWDER_SNOW) {
+                                return;
+                            }
+                            ItemStack cur = getSlotItem(player, hand, heldSlot);
+                            if (!isPlainEmptyBucketReplacement(cur)) {
+                                return;
+                            }
+                            ItemStack keep = template.clone();
+                            keep.setAmount(1);
+                            if (!InfinityUses.trySpend(
+                                    keep, soft, config.infinityUsesPerSoft(), plugin)) {
+                                return;
+                            }
+                            if (loreService != null) {
+                                loreService.refresh(keep);
+                            }
+                            setSlotItem(player, hand, heldSlot, keep);
+                            if (placedSnapshots != null) {
+                                placedSnapshots.clearSnapshot(blockLoc);
+                            }
+                        });
+    }
+
+    static boolean isPowderSnowBucketPlace(Material itemType, Material placedBlockType) {
+        return itemType == Material.POWDER_SNOW_BUCKET
+                && placedBlockType == Material.POWDER_SNOW;
+    }
+
+    static boolean isPlainEmptyBucketReplacement(ItemStack cur) {
+        if (cur == null || cur.getType() != Material.BUCKET || cur.getAmount() != 1) {
+            return false;
+        }
+        return !EnchantLevels.hasAny(cur) && cur.getEnchantments().isEmpty();
     }
 
     static boolean matchesPostPlaceCount(

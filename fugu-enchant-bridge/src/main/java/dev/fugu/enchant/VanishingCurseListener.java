@@ -19,7 +19,6 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.meta.BlockStateMeta;
 import org.bukkit.inventory.meta.BundleMeta;
-import org.bukkit.inventory.meta.EnchantmentStorageMeta;
 import org.bukkit.inventory.meta.ItemMeta;
 
 /**
@@ -39,17 +38,7 @@ public final class VanishingCurseListener implements Listener {
         if (stack == null || stack.getType().isAir()) {
             return 0;
         }
-        int level = EnchantLevels.level(stack, Enchantment.VANISHING_CURSE);
-        if (stack.hasItemMeta()) {
-            ItemMeta meta = stack.getItemMeta();
-            if (meta instanceof EnchantmentStorageMeta storage) {
-                Integer stored = storage.getStoredEnchants().get(Enchantment.VANISHING_CURSE);
-                if (stored != null && stored > level) {
-                    level = stored;
-                }
-            }
-        }
-        return Math.max(0, level);
+        return EnchantLevels.storedOrAppliedLevel(stack, Enchantment.VANISHING_CURSE);
     }
 
     static boolean hasVanishing(ItemStack stack) {

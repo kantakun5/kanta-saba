@@ -1,5 +1,9 @@
 package dev.fugu.enchant;
 
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadLocalRandom;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -21,6 +25,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.entity.EntityAirChangeEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
@@ -30,8 +35,11 @@ import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
+import org.bukkit.event.player.PlayerToggleSneakEvent;
 import org.bukkit.inventory.EquipmentSlotGroup;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitTask;
 
 /**
  * Movement / environment armor enchants: Aqua Affinity (efficiency-like + tunnel), Soul Speed, Swift
@@ -44,12 +52,16 @@ public final class MovementEnchantListener implements Listener {
     private final NamespacedKey keyAqua;
     private final NamespacedKey keyAquaEff;
     private final NamespacedKey keySwift;
+    private final NamespacedKey keySwiftMove;
     private final NamespacedKey keyDepth;
+    private final NamespacedKey keyDepthWater;
     private final NamespacedKey keyResp;
     private final NamespacedKey keySoul;
     private final NamespacedKey keyFall;
     private final NamespacedKey keyBurn;
     private final NamespacedKey keyBlastKb;
+    private final Map<UUID, Boolean> lastInWater = new ConcurrentHashMap<>();
+    private BukkitTask tickTask;
 
     public MovementEnchantListener(EnchantBridgeConfig config, JavaPlugin plugin) {
         this.config = config;
@@ -57,7 +69,9 @@ public final class MovementEnchantListener implements Listener {
         this.keyAqua = new NamespacedKey(plugin, "bridge_aqua_affinity");
         this.keyAquaEff = new NamespacedKey(plugin, "bridge_aqua_efficiency");
         this.keySwift = new NamespacedKey(plugin, "bridge_swift_sneak");
+        this.keySwiftMove = new NamespacedKey(plugin, "swift_sneak_move_speed");
         this.keyDepth = new NamespacedKey(plugin, "bridge_depth_strider");
+        this.keyDepthWater = new NamespacedKey(plugin, "depth_strider_water_speed");
         this.keyResp = new NamespacedKey(plugin, "bridge_respiration");
         this.keySoul = new NamespacedKey(plugin, "bridge_soul_speed");
         this.keyFall = new NamespacedKey(plugin, "bridge_feather_falling");
@@ -66,7 +80,18 @@ public final class MovementEnchantListener implements Listener {
     }
 
     public void start() {
-        Bukkit.getScheduler().runTaskTimer(plugin, this::tickOnline, 20L, 10L);
+        tickTask = Bukkit.getScheduler().runTaskTimer(plugin, this::tickOnline, 20L, 10L);
+    }
+
+    public void stop() {
+        if (tickTask != null) {
+            tickTask.cancel();
+            tickTask = null;
+        }
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            clearAll(player);
+        }
+        lastInWater.clear();
     }
 
     private void tickOnline() {
@@ -127,13 +152,58 @@ public final class MovementEnchantListener implements Listener {
         if (!config.enabled()) {
             return;
         }
-        if (event.getTo() == null || !event.hasChangedBlock()) {
+        if (event.getTo() == null) {
             return;
         }
         Player player = event.getPlayer();
-        refreshSoulSpeed(player);
+        boolean inWater = player.isInWater();
+        Boolean prevWater = lastInWater.put(player.getUniqueId(), inWater);
+        boolean waterChanged = prevWater == null || prevWater != inWater;
+        if (!event.hasChangedBlock() && !waterChanged) {
+            return;
+        }
+        if (event.hasChangedBlock()) {
+            refreshSoulSpeed(player);
+            applyFrostWalker(player, event.getTo());
+        }
         refreshAttributes(player);
-        applyFrostWalker(player, event.getTo());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onToggleSneak(PlayerToggleSneakEvent event) {
+        if (!config.enabled()) {
+            return;
+        }
+        refreshSwiftSneakMove(event.getPlayer(), event.isSneaking());
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onAirChange(EntityAirChangeEvent event) {
+        if (!config.enabled()) {
+            return;
+        }
+        if (!(event.getEntity() instanceof Player player)) {
+            return;
+        }
+        if (event.getAmount() >= player.getRemainingAir()) {
+            return;
+        }
+        int totalResp =
+                totalGearLevel(
+                        player,
+                        Enchantment.RESPIRATION,
+                        config.softCap(Enchantment.RESPIRATION));
+        double skipChance = respirationExtraSkipChance(totalResp);
+        if (skipChance > 0.0 && ThreadLocalRandom.current().nextDouble() < skipChance) {
+            event.setCancelled(true);
+        }
+    }
+
+    static double respirationExtraSkipChance(int totalResp) {
+        if (totalResp <= 1024) {
+            return 0.0;
+        }
+        return 1.0 - (1025.0 / (totalResp + 1.0));
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -262,17 +332,67 @@ public final class MovementEnchantListener implements Listener {
         }
         setModifier(player, miningAttr, keyAquaEff, aquaEff);
 
-        setModifier(player, Attribute.SNEAKING_SPEED, keySwift, config.swiftSneakSpeed(swift));
+        setModifier(
+                player,
+                Attribute.SNEAKING_SPEED,
+                keySwift,
+                Math.min(1.0, config.swiftSneakSpeed(swift)));
         setModifier(
                 player,
                 Attribute.WATER_MOVEMENT_EFFICIENCY,
                 keyDepth,
-                config.depthStriderEfficiency(depth));
-        setModifier(player, Attribute.OXYGEN_BONUS, keyResp, (double) resp);
+                Math.min(1.0, config.depthStriderEfficiency(depth)));
+        setModifier(player, Attribute.OXYGEN_BONUS, keyResp, Math.min(1024.0, (double) resp));
+        refreshDepthStriderWaterSpeed(player);
+        refreshSwiftSneakMove(player, player.isSneaking());
 
         clearModifier(player, Attribute.FALL_DAMAGE_MULTIPLIER, keyFall);
         clearModifier(player, Attribute.BURNING_TIME, keyBurn);
         clearModifier(player, Attribute.EXPLOSION_KNOCKBACK_RESISTANCE, keyBlastKb);
+    }
+
+    private void refreshDepthStriderWaterSpeed(Player player) {
+        int totalDepth =
+                totalGearLevel(
+                        player,
+                        Enchantment.DEPTH_STRIDER,
+                        config.softCap(Enchantment.DEPTH_STRIDER));
+        double bonus =
+                player.isInWater() ? config.depthStriderWaterSpeedBonus(totalDepth) : 0.0;
+        lastInWater.put(player.getUniqueId(), player.isInWater());
+        setModifier(
+                player,
+                Attribute.MOVEMENT_SPEED,
+                keyDepthWater,
+                bonus,
+                AttributeModifier.Operation.ADD_SCALAR);
+    }
+
+    private void refreshSwiftSneakMove(Player player, boolean sneaking) {
+        int totalSwift =
+                totalGearLevel(
+                        player,
+                        Enchantment.SWIFT_SNEAK,
+                        config.softCap(Enchantment.SWIFT_SNEAK));
+        double bonus = sneaking ? config.swiftSneakBonusScalar(totalSwift) : 0.0;
+        setModifier(
+                player,
+                Attribute.MOVEMENT_SPEED,
+                keySwiftMove,
+                bonus,
+                AttributeModifier.Operation.ADD_SCALAR);
+    }
+
+    static int totalGearLevel(Player player, Enchantment enchantment, int softCap) {
+        if (player == null || enchantment == null) {
+            return 0;
+        }
+        long sum = 0;
+        for (ItemStack armor : player.getInventory().getArmorContents()) {
+            sum += EnchantHands.soft(EnchantLevels.level(armor, enchantment), softCap);
+        }
+        sum += EnchantHands.mainOffSum(player, enchantment, softCap);
+        return (int) Math.min(Integer.MAX_VALUE, sum);
     }
 
     private void refreshSoulSpeed(Player player) {
@@ -369,12 +489,15 @@ public final class MovementEnchantListener implements Listener {
         clearModifier(player, Attribute.MINING_EFFICIENCY, keyAquaEff);
         clearModifier(player, Attribute.BLOCK_BREAK_SPEED, keyAquaEff);
         clearModifier(player, Attribute.SNEAKING_SPEED, keySwift);
+        clearModifier(player, Attribute.MOVEMENT_SPEED, keySwiftMove);
         clearModifier(player, Attribute.WATER_MOVEMENT_EFFICIENCY, keyDepth);
+        clearModifier(player, Attribute.MOVEMENT_SPEED, keyDepthWater);
         clearModifier(player, Attribute.OXYGEN_BONUS, keyResp);
         clearModifier(player, Attribute.MOVEMENT_SPEED, keySoul);
         clearModifier(player, Attribute.FALL_DAMAGE_MULTIPLIER, keyFall);
         clearModifier(player, Attribute.BURNING_TIME, keyBurn);
         clearModifier(player, Attribute.EXPLOSION_KNOCKBACK_RESISTANCE, keyBlastKb);
+        lastInWater.remove(player.getUniqueId());
     }
 
     private void setModifier(Player player, Attribute attribute, NamespacedKey key, double amount) {

@@ -323,7 +323,7 @@ final class B150Lane1ACapsAndReentryTest {
         v1.set("aqua-tunnel-max-breaks", 16);
 
         assertTrue(EnchantConfigMigration.migrateIfNeeded(v1));
-        assertEquals(2, v1.getInt("config-version"));
+        assertEquals(EnchantConfigMigration.CURRENT_VERSION, v1.getInt("config-version"));
         assertEquals(20.0, v1.getDouble("knockback-cap"), 1e-9);
         assertEquals(12, v1.getInt("frost-walker-radius-cap"));
         assertEquals(3.5, v1.getDouble("soul-speed-scalar-cap"), 1e-9);
@@ -336,7 +336,7 @@ final class B150Lane1ACapsAndReentryTest {
     @Test
     void migrationDoesNotOverwriteExplicitV2Zeros() {
         YamlConfiguration v2 = new YamlConfiguration();
-        v2.set("config-version", 2);
+        v2.set("config-version", EnchantConfigMigration.CURRENT_VERSION);
         v2.set("knockback-cap", 0);
         v2.set("frost-walker-radius-cap", 0);
         v2.set("soul-speed-scalar-cap", 0);

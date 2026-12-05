@@ -1,5 +1,5 @@
 # Soft caps keep level-2048 tickets from freezing the server.
-config-version: 2
+config-version: 3
 enabled: true
 
 # Result caps (final numbers after level math). 0 = unlimited.
@@ -34,8 +34,10 @@ aqua-tunnel-max-breaks: 48
 frost-walker-radius-cap: 24
 # Soul Speed: ADD_SCALAR = soft×0.105+0.3. 0 = no scalar ceiling.
 soul-speed-scalar-cap: 5.0
-# Swift Sneak: SNEAKING_SPEED = 0.15×soft. 0 = no ceiling.
-swift-sneak-speed-cap: 0
+# Depth Strider: Lv1-3 uses WATER_MOVEMENT_EFFICIENCY <= 1.0; Lv4+ adds in-water MOVEMENT_SPEED (ADD_SCALAR). 0 = no ceiling.
+depth-strider-water-speed-cap: 5.0
+# Swift Sneak: SNEAKING_SPEED = 0.15×soft (<= 1.0); Lv6+ adds sneaking MOVEMENT_SPEED (ADD_SCALAR). 0 = no ceiling.
+swift-sneak-speed-cap: 5.0
 # Looting: extra rolls = bridge power. 0 = no rolls ceiling.
 looting-rolls-cap: 128
 # Fortune: extra rolls = soft. 0 = no rolls ceiling. Chance still caps at 0.95.
@@ -69,7 +71,7 @@ multishot-arrows-at-max: 64
 # Quick Charge: draw/charge ticks lerp from base → 1 at soft-cap. Bow + crossbow + trident.
 quick-charge-bow-base-ticks: 20
 quick-charge-crossbow-base-ticks: 25
-quick-charge-trident-base-ticks: 20
+quick-charge-trident-base-ticks: 10
 # Loyalty: throw velocity × at soft-cap; return yank blocks/tick at soft-cap.
 loyalty-throw-speed-at-max: 12.0
 loyalty-return-speed-at-max: 64.0
@@ -92,6 +94,11 @@ wind-burst-forward-cap: 4.0
 # Binding: deaths to release = max(1, soft/2). soft2048 → 1024 deaths; cannot unequip until then.
 # Vanishing: on death, wipe whole inventory with chance (wipe%/100)×(soft/softCap). soft2048 → 100%.
 vanishing-wipe-percent-at-max: 100.0
+# Lunge (Paper 26.2 spear): horizontal impulse = min(cap, per-level × soft), exhaustion = min(cap, per-level × soft). 0 = no cap.
+lunge-impulse-per-level: 0.458
+lunge-impulse-cap: 5.0
+lunge-exhaustion-per-level: 4.0
+lunge-exhaustion-cap: 12.0
 
 # High-level effect soft-caps (canvas: エンチャント × 高レベル挙動).
 # mode:
@@ -132,6 +139,7 @@ soft-caps:
     knockback: 2048
     looting: 2048
     sweeping_edge: 2048
+    lunge: 2048
     efficiency: 2048
     fortune: 2048
     silk_touch: 2048

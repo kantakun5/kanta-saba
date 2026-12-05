@@ -464,12 +464,33 @@ public final class ToolEnchantListener implements Listener {
         if (amount <= 0) {
             return;
         }
-        Player player = event.getPlayer();
+        var inv = event.getPlayer().getInventory();
         int remaining = amount;
-        remaining = tryMend(player.getInventory().getItemInMainHand(), remaining);
-        remaining = tryMend(player.getInventory().getItemInOffHand(), remaining);
-        for (ItemStack armor : player.getInventory().getArmorContents()) {
-            remaining = tryMend(armor, remaining);
+        ItemStack main = inv.getItemInMainHand();
+        int afterMain = tryMend(main, remaining);
+        if (afterMain != remaining) {
+            inv.setItemInMainHand(main);
+            remaining = afterMain;
+        }
+        ItemStack off = inv.getItemInOffHand();
+        int afterOff = tryMend(off, remaining);
+        if (afterOff != remaining) {
+            inv.setItemInOffHand(off);
+            remaining = afterOff;
+        }
+        ItemStack[] armor = inv.getArmorContents();
+        if (armor != null) {
+            boolean armorChanged = false;
+            for (ItemStack piece : armor) {
+                int afterArmor = tryMend(piece, remaining);
+                if (afterArmor != remaining) {
+                    armorChanged = true;
+                    remaining = afterArmor;
+                }
+            }
+            if (armorChanged) {
+                inv.setArmorContents(armor);
+            }
         }
         if (remaining != amount) {
             event.setAmount(Math.max(0, remaining));
@@ -497,13 +518,31 @@ public final class ToolEnchantListener implements Listener {
         if (damage <= 0) {
             return xp;
         }
-        int repair = (int) Math.min(damage, (long) xp * (long) perXp);
-        int usedXp = (repair + perXp - 1) / perXp;
-        damageable.setDamage(damage - repair);
+        long[] step = computeMendStep(damage, xp, perXp);
+        int repair = (int) Math.min(damage, step[0]);
+        int usedXp = (int) Math.min(xp, step[1]);
+        if (repair <= 0 || usedXp <= 0) {
+            return xp;
+        }
+        damageable.setDamage(Math.max(0, damage - repair));
         stack.setItemMeta(meta);
         if (loreService != null) {
             loreService.refresh(stack);
         }
         return xp - usedXp;
+    }
+
+    static long[] computeMendStep(int damage, int xp, int perXp) {
+        if (damage <= 0 || xp <= 0 || perXp <= 0) {
+            return new long[] {0L, 0L};
+        }
+        long maxRepair = (long) xp * (long) perXp;
+        long repaired = Math.min((long) damage, maxRepair);
+        if (repaired <= 0L) {
+            return new long[] {0L, 0L};
+        }
+        long xpSpent = Math.min((long) xp, (repaired + (long) perXp - 1L) / (long) perXp);
+        xpSpent = Math.max(1L, xpSpent);
+        return new long[] {repaired, xpSpent};
     }
 }

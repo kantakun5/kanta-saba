@@ -8,6 +8,7 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.EnchantmentStorageMeta;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -56,9 +57,10 @@ public final class EnchantLoreService {
         if (meta == null) {
             return false;
         }
+        boolean isStorageBook = meta instanceof EnchantmentStorageMeta;
         Map<Enchantment, Integer> enchants = EnchantStatLore.enchantsOf(stack);
         if (enchants.isEmpty()) {
-            boolean cleaned = UnbreakingDurability.resetToBase(stack, plugin);
+            boolean cleaned = !isStorageBook && UnbreakingDurability.resetToBase(stack, plugin);
             cleaned |= removeIntPdc(stack, InfinityUses.key(plugin));
             cleaned |= removeIntPdc(stack, BindingDeaths.key(plugin));
             meta = stack.getItemMeta();
@@ -69,63 +71,68 @@ public final class EnchantLoreService {
                 return cleaned;
             }
             meta.lore(null);
-            meta.removeItemFlags(ItemFlag.HIDE_ENCHANTS);
+            meta.removeItemFlags(ItemFlag.HIDE_ENCHANTS, ItemFlag.HIDE_STORED_ENCHANTS);
             meta.getPersistentDataContainer().remove(loreSigKey);
             stack.setItemMeta(meta);
             return true;
         }
         boolean stateChanged = false;
-        int unbreakingSoft =
-                EnchantHands.soft(
-                        EnchantLevels.level(stack, Enchantment.UNBREAKING),
-                        config.softCap(Enchantment.UNBREAKING));
-        if (unbreakingSoft > 0) {
-            stateChanged |= UnbreakingDurability.apply(stack, unbreakingSoft, plugin);
-        } else {
-            stateChanged |= UnbreakingDurability.resetToBase(stack, plugin);
-        }
-        meta = stack.getItemMeta();
-        if (meta == null) {
-            return stateChanged;
-        }
+        int unbreakingSoft = 0;
         String durSig = "";
-        if (config.durabilityLore()) {
-            durSig =
-                    DurabilityDisplay.read(stack)
-                            .map(d -> "|dur:" + d.remaining() + "/" + d.max())
-                            .orElse("");
-        }
         String infinitySig = "";
-        int infinitySoft =
-                EnchantHands.soft(
-                        EnchantLevels.level(stack, Enchantment.INFINITY),
-                        config.softCap(Enchantment.INFINITY));
-        if (infinitySoft > 0) {
-            infinitySig =
-                    InfinityDisplay.read(stack, infinitySoft, config.infinityUsesPerSoft(), plugin)
-                            .map(s -> "|inf:" + s.remaining() + "/" + s.budget())
-                            .orElse("");
-        } else {
-            stateChanged |= removeIntPdc(stack, InfinityUses.key(plugin));
-        }
         String bindingSig = "";
-        int bindingSoft =
-                EnchantHands.soft(
-                        EnchantLevels.level(stack, Enchantment.BINDING_CURSE),
-                        config.softCap(Enchantment.BINDING_CURSE));
-        if (bindingSoft > 0) {
-            BindingDeaths.ensureInitialized(stack, bindingSoft, plugin);
-            bindingSig = "|bind:" + BindingDeaths.remaining(stack, bindingSoft, plugin);
-        } else {
-            stateChanged |= removeIntPdc(stack, BindingDeaths.key(plugin));
-        }
-        meta = stack.getItemMeta();
-        if (meta == null) {
-            return stateChanged;
+        if (!isStorageBook) {
+            unbreakingSoft =
+                    EnchantHands.soft(
+                            EnchantLevels.level(stack, Enchantment.UNBREAKING),
+                            config.softCap(Enchantment.UNBREAKING));
+            if (unbreakingSoft > 0) {
+                stateChanged |= UnbreakingDurability.apply(stack, unbreakingSoft, plugin);
+            } else {
+                stateChanged |= UnbreakingDurability.resetToBase(stack, plugin);
+            }
+            meta = stack.getItemMeta();
+            if (meta == null) {
+                return stateChanged;
+            }
+            if (config.durabilityLore()) {
+                durSig =
+                        DurabilityDisplay.read(stack)
+                                .map(d -> "|dur:" + d.remaining() + "/" + d.max())
+                                .orElse("");
+            }
+            int infinitySoft =
+                    EnchantHands.soft(
+                            EnchantLevels.level(stack, Enchantment.INFINITY),
+                            config.softCap(Enchantment.INFINITY));
+            if (infinitySoft > 0) {
+                infinitySig =
+                        InfinityDisplay.read(stack, infinitySoft, config.infinityUsesPerSoft(), plugin)
+                                .map(s -> "|inf:" + s.remaining() + "/" + s.budget())
+                                .orElse("");
+            } else {
+                stateChanged |= removeIntPdc(stack, InfinityUses.key(plugin));
+            }
+            int bindingSoft =
+                    EnchantHands.soft(
+                            EnchantLevels.level(stack, Enchantment.BINDING_CURSE),
+                            config.softCap(Enchantment.BINDING_CURSE));
+            if (bindingSoft > 0) {
+                BindingDeaths.ensureInitialized(stack, bindingSoft, plugin);
+                bindingSig = "|bind:" + BindingDeaths.remaining(stack, bindingSoft, plugin);
+            } else {
+                stateChanged |= removeIntPdc(stack, BindingDeaths.key(plugin));
+            }
+            meta = stack.getItemMeta();
+            if (meta == null) {
+                return stateChanged;
+            }
         }
         String sig =
                 signature(enchants)
-                        + "|v11-bind|"
+                        + "|v12-book|"
+                        + isStorageBook
+                        + "|"
                         + unbreakingSoft
                         + durSig
                         + infinitySig
@@ -138,6 +145,9 @@ public final class EnchantLoreService {
         List<Component> built = EnchantStatLore.buildAlwaysOn(stack, config, plugin);
         meta.lore(built);
         meta.addItemFlags(ItemFlag.HIDE_ENCHANTS);
+        if (meta instanceof EnchantmentStorageMeta) {
+            meta.addItemFlags(ItemFlag.HIDE_STORED_ENCHANTS);
+        }
         meta.getPersistentDataContainer().set(loreSigKey, PersistentDataType.STRING, sig);
         stack.setItemMeta(meta);
         return true;
