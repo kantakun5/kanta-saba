@@ -1,6 +1,8 @@
 package dev.fugu.enchant;
 
-import java.util.Iterator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -27,10 +29,17 @@ import org.bukkit.plugin.java.JavaPlugin;
 public final class BindingCurseListener implements Listener {
     private final EnchantBridgeConfig config;
     private final JavaPlugin plugin;
+    private final EnchantLoreService loreService;
 
     public BindingCurseListener(EnchantBridgeConfig config, JavaPlugin plugin) {
+        this(config, plugin, null);
+    }
+
+    public BindingCurseListener(
+            EnchantBridgeConfig config, JavaPlugin plugin, EnchantLoreService loreService) {
         this.config = config;
         this.plugin = plugin;
+        this.loreService = loreService;
     }
 
     static boolean hasBinding(ItemStack stack) {
@@ -107,9 +116,21 @@ public final class BindingCurseListener implements Listener {
             return;
         }
 
-        if (event.getClick() == ClickType.NUMBER_KEY && hasBinding(current)) {
-            event.setCancelled(true);
-            return;
+        if (event.getClick() == ClickType.NUMBER_KEY) {
+            int hb = event.getHotbarButton();
+            ItemStack hotbar = hb >= 0 ? player.getInventory().getItem(hb) : null;
+            if (hasBinding(current) || hasBinding(hotbar)) {
+                event.setCancelled(true);
+                return;
+            }
+        }
+
+        if (event.getClick() == ClickType.SWAP_OFFHAND) {
+            ItemStack offhand = player.getInventory().getItemInOffHand();
+            if (hasBinding(current) || hasBinding(offhand)) {
+                event.setCancelled(true);
+                return;
+            }
         }
 
         if (event.getClick() == ClickType.DROP || event.getClick() == ClickType.CONTROL_DROP) {
@@ -138,15 +159,62 @@ public final class BindingCurseListener implements Listener {
             return;
         }
         PlayerInventory inv = event.getEntity().getInventory();
-        keepBound(event, inv.getItemInMainHand());
-        keepBound(event, inv.getItemInOffHand());
-        keepBound(event, inv.getHelmet());
-        keepBound(event, inv.getChestplate());
-        keepBound(event, inv.getLeggings());
-        keepBound(event, inv.getBoots());
+        if (shouldUseKeepInventoryPath(event.getKeepInventory())) {
+            processKeepInventoryDeath(inv);
+            return;
+        }
+        Set<Integer> handledDropIndices = new HashSet<>();
+        // Scan all 41 slots (0..35 storage including mainhand, 36..39 armor, 40 offhand) without
+        // double-processing mainhand.
+        for (int slot = 0; slot < inv.getSize(); slot++) {
+            keepBound(event, inv.getItem(slot), handledDropIndices);
+        }
+        // Also process any remaining bound items dropped from cursor or 2x2 crafting grid.
+        List<ItemStack> drops = event.getDrops();
+        for (int i = 0; i < drops.size(); i++) {
+            if (handledDropIndices.contains(i)) {
+                continue;
+            }
+            ItemStack drop = drops.get(i);
+            if (!hasBinding(drop) || EnchantLevels.level(drop, Enchantment.VANISHING_CURSE) > 0) {
+                continue;
+            }
+            ItemStack kept = drop.clone();
+            int left = BindingDeaths.consumeDeath(kept, softBinding(drop), plugin);
+            if (left <= 0) {
+                if (loreService != null) {
+                    loreService.refresh(kept);
+                }
+                drops.set(i, kept);
+            } else {
+                event.getItemsToKeep().add(kept);
+                drops.set(i, null);
+            }
+        }
+        drops.removeIf(item -> item == null || item.getType().isAir());
     }
 
-    private void keepBound(PlayerDeathEvent event, ItemStack stack) {
+    static boolean shouldUseKeepInventoryPath(boolean keepInventory) {
+        return keepInventory;
+    }
+
+    private void processKeepInventoryDeath(PlayerInventory inv) {
+        for (int slot = 0; slot < inv.getSize(); slot++) {
+            ItemStack stack = inv.getItem(slot);
+            if (!hasBinding(stack) || EnchantLevels.level(stack, Enchantment.VANISHING_CURSE) > 0) {
+                continue;
+            }
+            ItemStack kept = stack.clone();
+            BindingDeaths.consumeDeath(kept, softBinding(stack), plugin);
+            if (loreService != null) {
+                loreService.refresh(kept);
+            }
+            inv.setItem(slot, kept);
+        }
+    }
+
+    private void keepBound(
+            PlayerDeathEvent event, ItemStack stack, Set<Integer> handledDropIndices) {
         if (!hasBinding(stack)) {
             return;
         }
@@ -157,19 +225,48 @@ public final class BindingCurseListener implements Listener {
         int soft = softBinding(stack);
         ItemStack kept = stack.clone();
         int left = BindingDeaths.consumeDeath(kept, soft, plugin);
+        List<ItemStack> drops = event.getDrops();
+        int matchIdx = findMatchingDropIndex(drops, stack, handledDropIndices);
         if (left <= 0) {
-            // Curse lifted — item drops normally this death.
+            // Curse lifted — refresh lore and replace the cursed item in drops with kept.
+            if (loreService != null) {
+                loreService.refresh(kept);
+            }
+            if (matchIdx >= 0) {
+                drops.set(matchIdx, kept);
+                handledDropIndices.add(matchIdx);
+            }
             return;
         }
         event.getItemsToKeep().add(kept);
-        Iterator<ItemStack> it = event.getDrops().iterator();
-        while (it.hasNext()) {
-            ItemStack drop = it.next();
-            if (drop != null && drop.isSimilar(stack)) {
-                it.remove();
-                break;
+        if (matchIdx >= 0) {
+            drops.set(matchIdx, null);
+            handledDropIndices.add(matchIdx);
+        }
+    }
+
+    private static int findMatchingDropIndex(
+            List<ItemStack> drops, ItemStack stack, Set<Integer> handledDropIndices) {
+        int targetAmount = stack.getAmount();
+        for (int i = 0; i < drops.size(); i++) {
+            if (handledDropIndices.contains(i)) {
+                continue;
+            }
+            ItemStack drop = drops.get(i);
+            if (drop != null && drop.getAmount() == targetAmount && drop.isSimilar(stack)) {
+                return i;
             }
         }
+        for (int i = 0; i < drops.size(); i++) {
+            if (handledDropIndices.contains(i)) {
+                continue;
+            }
+            ItemStack drop = drops.get(i);
+            if (drop != null && drop.isSimilar(stack)) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     private static boolean wouldRemoveFromSlot(InventoryClickEvent event) {

@@ -1,5 +1,6 @@
 package dev.fugu.enchant;
 
+import io.papermc.paper.datacomponent.DataComponentTypes;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.enchantments.Enchantment;
@@ -61,6 +62,9 @@ public final class InfinityItemListener implements Listener {
         if (InfinityUses.remaining(placed, soft, config.infinityUsesPerSoft(), plugin) <= 0) {
             return;
         }
+        final int heldSlot =
+                hand == EquipmentSlot.HAND ? player.getInventory().getHeldItemSlot() : -1;
+        final int expectedAfterPlace = Math.max(0, placed.getAmount() - 1);
         ItemStack template = placed.clone();
         template.setAmount(1);
         org.bukkit.Material placedType = event.getBlockPlaced().getType();
@@ -74,7 +78,8 @@ public final class InfinityItemListener implements Listener {
                                     || blockLoc.getBlock().getType() != placedType) {
                                 return;
                             }
-                            if (refundAfterUse(player, hand, template, soft)) {
+                            if (refundAfterUse(
+                                    player, hand, heldSlot, expectedAfterPlace, template, soft)) {
                                 if (placedSnapshots != null) {
                                     placedSnapshots.clearSnapshot(blockLoc);
                                 }
@@ -97,27 +102,18 @@ public final class InfinityItemListener implements Listener {
             return;
         }
         ItemStack keep = item.clone();
-        keep.setAmount(1);
+        keep.setAmount(Math.max(1, item.getAmount()));
         if (!InfinityUses.trySpend(keep, soft, config.infinityUsesPerSoft(), plugin)) {
             return;
         }
         if (loreService != null) {
             loreService.refresh(keep);
         }
-        event.setItem(keep);
-        try {
-            event.getClass().getMethod("setReplacement", ItemStack.class).invoke(event, keep);
-        } catch (ReflectiveOperationException ignored) {
-            EquipmentSlot hand =
-                    similarHand(player, item) == EquipmentSlot.OFF_HAND
-                            ? EquipmentSlot.OFF_HAND
-                            : EquipmentSlot.HAND;
-            plugin.getServer()
-                    .getScheduler()
-                    .runTask(plugin, () -> setHand(player, hand, keep));
-        }
-        EquipmentSlot slot = similarHand(player, item);
-        refreshLore(player, slot);
+        ItemStack consumeCopy = keep.clone();
+        consumeCopy.setAmount(1);
+        consumeCopy.unsetData(DataComponentTypes.USE_REMAINDER);
+        event.setItem(consumeCopy);
+        event.setReplacement(keep);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -147,47 +143,64 @@ public final class InfinityItemListener implements Listener {
         ItemStack template = bucket.clone();
         template.setAmount(1);
         EquipmentSlot slot = hand == null ? EquipmentSlot.HAND : hand;
+        final int heldSlot =
+                slot == EquipmentSlot.HAND ? player.getInventory().getHeldItemSlot() : -1;
         plugin.getServer()
                 .getScheduler()
-                .runTask(plugin, () -> refundAfterUse(player, slot, template, soft));
+                .runTask(plugin, () -> refundAfterUse(player, slot, heldSlot, -1, template, soft));
+    }
+
+    static boolean matchesPostPlaceCount(
+            boolean currentEmpty, int currentAmount, int expectedAfterPlace) {
+        if (expectedAfterPlace < 0) {
+            return true;
+        }
+        if (currentEmpty) {
+            return expectedAfterPlace == 0;
+        }
+        return expectedAfterPlace > 0 && currentAmount == expectedAfterPlace;
     }
 
     /** @return true when a free Infinity use was spent and the stack was refunded */
-    private boolean refundAfterUse(Player player, EquipmentSlot hand, ItemStack template, int soft) {
+    private boolean refundAfterUse(
+            Player player,
+            EquipmentSlot hand,
+            int heldSlot,
+            int expectedAfterPlace,
+            ItemStack template,
+            int soft) {
         if (player == null || !player.isOnline()) {
             return false;
         }
-        ItemStack cur = getHand(player, hand);
+        ItemStack cur = getSlotItem(player, hand, heldSlot);
         if (cur == null || cur.getType().isAir()) {
+            if (!matchesPostPlaceCount(true, 0, expectedAfterPlace)) {
+                return false;
+            }
             ItemStack one = template.clone();
             one.setAmount(1);
             if (!InfinityUses.trySpend(one, soft, config.infinityUsesPerSoft(), plugin)) {
                 return false;
             }
-            setHand(player, hand, one);
-            refreshLore(player, hand);
+            if (loreService != null) {
+                loreService.refresh(one);
+            }
+            setSlotItem(player, hand, heldSlot, one);
             return true;
         }
-        if (!isRefundTargetMatch(cur, template)) {
+        if (!isRefundTargetMatch(cur, template)
+                || !matchesPostPlaceCount(false, cur.getAmount(), expectedAfterPlace)) {
             return false;
         }
         if (!InfinityUses.trySpend(cur, soft, config.infinityUsesPerSoft(), plugin)) {
             return false;
         }
         cur.setAmount(Math.min(cur.getMaxStackSize(), cur.getAmount() + 1));
-        setHand(player, hand, cur);
-        refreshLore(player, hand);
+        if (loreService != null) {
+            loreService.refresh(cur);
+        }
+        setSlotItem(player, hand, heldSlot, cur);
         return true;
-    }
-
-    private void refreshLore(Player player, EquipmentSlot hand) {
-        if (loreService == null) {
-            return;
-        }
-        ItemStack stack = getHand(player, hand);
-        if (stack != null && !stack.getType().isAir()) {
-            loreService.refresh(stack);
-        }
     }
 
     private int softInfinity(ItemStack stack) {
@@ -198,27 +211,26 @@ public final class InfinityItemListener implements Listener {
         return EnchantHands.soft(raw, config.softCap(Enchantment.INFINITY));
     }
 
-    private static EquipmentSlot similarHand(Player player, ItemStack item) {
-        ItemStack off = player.getInventory().getItemInOffHand();
-        if (off != null && off.isSimilar(item)) {
-            return EquipmentSlot.OFF_HAND;
-        }
-        return EquipmentSlot.HAND;
-    }
-
     static boolean isRefundTargetMatch(ItemStack current, ItemStack template) {
         return current != null && template != null && current.isSimilar(template);
     }
 
-    private static ItemStack getHand(Player player, EquipmentSlot hand) {
-        return hand == EquipmentSlot.OFF_HAND
-                ? player.getInventory().getItemInOffHand()
-                : player.getInventory().getItemInMainHand();
+    private static ItemStack getSlotItem(Player player, EquipmentSlot hand, int heldSlot) {
+        if (hand == EquipmentSlot.OFF_HAND) {
+            return player.getInventory().getItemInOffHand();
+        }
+        if (heldSlot >= 0 && heldSlot < 9) {
+            return player.getInventory().getItem(heldSlot);
+        }
+        return player.getInventory().getItemInMainHand();
     }
 
-    private static void setHand(Player player, EquipmentSlot hand, ItemStack stack) {
+    private static void setSlotItem(
+            Player player, EquipmentSlot hand, int heldSlot, ItemStack stack) {
         if (hand == EquipmentSlot.OFF_HAND) {
             player.getInventory().setItemInOffHand(stack);
+        } else if (heldSlot >= 0 && heldSlot < 9) {
+            player.getInventory().setItem(heldSlot, stack);
         } else {
             player.getInventory().setItemInMainHand(stack);
         }

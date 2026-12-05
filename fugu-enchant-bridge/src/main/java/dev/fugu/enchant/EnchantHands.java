@@ -5,31 +5,18 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
 /**
- * Main/off and armor combining. Attack/tools often use {@link #mainOffProduct}; protection-family
- * uses {@link #mainOffSum} / {@link #gearPowerSum} so defense stays additive.
+ * Main/off and armor combining. All families combine additively ({@link #mainOffSum} / {@link
+ * #gearPowerSum}) using {@code long} arithmetic clamped to {@link Integer#MAX_VALUE}.
  */
 public final class EnchantHands {
     private EnchantHands() {}
 
-    /** Soft-capped product of main × off when both have the enchant; otherwise the non-zero hand. */
+    /**
+     * Compatibility alias for {@link #mainOffSum(Player, Enchantment, int)} (additive main + off
+     * + consumed, zero multiplication).
+     */
     public static int mainOffProduct(Player player, Enchantment enchantment, int softCap) {
-        if (player == null || enchantment == null) {
-            return 0;
-        }
-        int main =
-                soft(
-                        EnchantLevels.level(player.getInventory().getItemInMainHand(), enchantment),
-                        softCap);
-        int off =
-                soft(
-                        EnchantLevels.level(player.getInventory().getItemInOffHand(), enchantment),
-                        softCap);
-        if (main > 0 && off > 0) {
-            long prod = (long) main * (long) off;
-            long max = (long) softCap * (long) softCap;
-            return addConsumed(player, enchantment, softCap, (int) Math.min(max, prod));
-        }
-        return addConsumed(player, enchantment, softCap, Math.max(main, off));
+        return mainOffSum(player, enchantment, softCap);
     }
 
     /** Higher of main/off soft levels, capped at {@code softCap} (no product). */
@@ -65,8 +52,16 @@ public final class EnchantHands {
                 soft(
                         EnchantLevels.level(player.getInventory().getItemInOffHand(), enchantment),
                         softCap);
-        long sum = (long) main + (long) off;
-        return addConsumed(player, enchantment, softCap, (int) Math.min(Integer.MAX_VALUE, sum));
+        return sumWithConsumed(main, off, consumed(player, enchantment, softCap));
+    }
+
+    static int sumHandsLevels(int mainRaw, int offRaw, int consumedRaw, int softCap) {
+        return sumWithConsumed(soft(mainRaw, softCap), soft(offRaw, softCap), soft(consumedRaw, softCap));
+    }
+
+    private static int sumWithConsumed(int mainSoft, int offSoft, int consumedSoft) {
+        long sum = (long) Math.max(0, mainSoft) + (long) Math.max(0, offSoft) + (long) Math.max(0, consumedSoft);
+        return (int) Math.min(Integer.MAX_VALUE, sum);
     }
 
     /**
@@ -114,19 +109,9 @@ public final class EnchantHands {
         return (int) Math.min(Integer.MAX_VALUE, sum);
     }
 
-    /**
-     * Armor sum + main/off product. If both armor and hands contribute, those two groups also
-     * multiply (chaos stacking). Prefer {@link #gearPowerSum} for protection-family.
-     */
+    /** Compatibility alias for {@link #gearPowerSum(Player, Enchantment, int)} (additive). */
     public static int gearPower(Player player, Enchantment enchantment, int softCap) {
-        int armor = armorSum(player, enchantment, softCap);
-        int hands = mainOffProduct(player, enchantment, softCap);
-        if (armor > 0 && hands > 0) {
-            long prod = (long) armor * (long) hands;
-            long max = (long) softCap * (long) softCap;
-            return (int) Math.min(max, prod);
-        }
-        return Math.max(armor, hands);
+        return gearPowerSum(player, enchantment, softCap);
     }
 
     /** Armor (true−vanilla headroom) + hands, all additive. */
@@ -149,7 +134,7 @@ public final class EnchantHands {
 
     private static int addConsumed(
             Player player, Enchantment enchantment, int softCap, int current) {
-        long sum = (long) Math.max(0, current) + consumed(player, enchantment, softCap);
+        long sum = (long) Math.max(0, current) + (long) consumed(player, enchantment, softCap);
         return (int) Math.min(Integer.MAX_VALUE, sum);
     }
 

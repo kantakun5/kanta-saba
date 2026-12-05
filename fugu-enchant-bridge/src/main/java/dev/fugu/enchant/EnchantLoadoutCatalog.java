@@ -20,7 +20,8 @@ public final class EnchantLoadoutCatalog {
 
     private enum Mode {
         GEAR_SUM,
-        HANDS_PRODUCT
+        HANDS_SUM,
+        HANDS_MAX
     }
 
     private record Spec(String key, String group, String label, Mode mode) {}
@@ -33,38 +34,38 @@ public final class EnchantLoadoutCatalog {
                     new Spec("projectile_protection", "防御", "飛び道具耐性", Mode.GEAR_SUM),
                     new Spec("feather_falling", "防御", "落下耐性", Mode.GEAR_SUM),
                     new Spec("thorns", "防御", "棘の鎧", Mode.GEAR_SUM),
-                    new Spec("sharpness", "攻撃", "ダメージ増加", Mode.HANDS_PRODUCT),
-                    new Spec("smite", "攻撃", "アンデッド特効", Mode.HANDS_PRODUCT),
-                    new Spec("bane_of_arthropods", "攻撃", "虫特効", Mode.HANDS_PRODUCT),
-                    new Spec("impaling", "攻撃", "水生特効", Mode.HANDS_PRODUCT),
-                    new Spec("fire_aspect", "攻撃", "火属性", Mode.HANDS_PRODUCT),
-                    new Spec("knockback", "攻撃", "ノックバック", Mode.HANDS_PRODUCT),
-                    new Spec("looting", "攻撃", "ドロップ増加", Mode.HANDS_PRODUCT),
-                    new Spec("sweeping_edge", "攻撃", "範囲ダメージ", Mode.HANDS_PRODUCT),
-                    new Spec("density", "攻撃", "密度", Mode.HANDS_PRODUCT),
-                    new Spec("breach", "攻撃", "防具貫通", Mode.HANDS_PRODUCT),
-                    new Spec("wind_burst", "攻撃", "ウィンドバースト", Mode.HANDS_PRODUCT),
-                    new Spec("power", "攻撃", "パワー", Mode.HANDS_PRODUCT),
-                    new Spec("punch", "攻撃", "パンチ", Mode.HANDS_PRODUCT),
-                    new Spec("flame", "攻撃", "フレイム", Mode.HANDS_PRODUCT),
-                    new Spec("luck_of_the_sea", "釣り", "宝釣り", Mode.HANDS_PRODUCT),
-                    new Spec("lure", "釣り", "入れ食い", Mode.HANDS_PRODUCT),
-                    new Spec("efficiency", "ツール", "効率強化", Mode.HANDS_PRODUCT),
-                    new Spec("fortune", "ツール", "幸運", Mode.HANDS_PRODUCT),
-                    new Spec("silk_touch", "ツール", "シルクタッチ", Mode.HANDS_PRODUCT),
+                    new Spec("sharpness", "攻撃", "ダメージ増加", Mode.HANDS_SUM),
+                    new Spec("smite", "攻撃", "アンデッド特効", Mode.HANDS_SUM),
+                    new Spec("bane_of_arthropods", "攻撃", "虫特効", Mode.HANDS_SUM),
+                    new Spec("impaling", "攻撃", "水生特効", Mode.HANDS_SUM),
+                    new Spec("fire_aspect", "攻撃", "火属性", Mode.HANDS_SUM),
+                    new Spec("knockback", "攻撃", "ノックバック", Mode.HANDS_SUM),
+                    new Spec("looting", "攻撃", "ドロップ増加", Mode.HANDS_SUM),
+                    new Spec("sweeping_edge", "攻撃", "範囲ダメージ", Mode.HANDS_SUM),
+                    new Spec("density", "攻撃", "密度", Mode.HANDS_SUM),
+                    new Spec("breach", "攻撃", "防具貫通", Mode.HANDS_SUM),
+                    new Spec("wind_burst", "攻撃", "ウィンドバースト", Mode.HANDS_SUM),
+                    new Spec("power", "攻撃", "パワー", Mode.HANDS_SUM),
+                    new Spec("punch", "攻撃", "パンチ", Mode.HANDS_SUM),
+                    new Spec("flame", "攻撃", "フレイム", Mode.HANDS_SUM),
+                    new Spec("luck_of_the_sea", "釣り", "宝釣り", Mode.HANDS_SUM),
+                    new Spec("lure", "釣り", "入れ食い", Mode.HANDS_MAX),
+                    new Spec("efficiency", "ツール", "効率強化", Mode.HANDS_SUM),
+                    new Spec("fortune", "ツール", "幸運", Mode.HANDS_SUM),
+                    new Spec("silk_touch", "ツール", "シルクタッチ", Mode.HANDS_SUM),
                     new Spec("aqua_affinity", "移動", "水中採掘", Mode.GEAR_SUM),
                     new Spec("depth_strider", "移動", "水中歩行", Mode.GEAR_SUM),
                     new Spec("respiration", "移動", "水中呼吸", Mode.GEAR_SUM),
                     new Spec("frost_walker", "移動", "氷渡り", Mode.GEAR_SUM),
                     new Spec("soul_speed", "移動", "ソウルスピード", Mode.GEAR_SUM),
                     new Spec("swift_sneak", "移動", "スニーク速度", Mode.GEAR_SUM),
-                    new Spec("infinity", "飛び道具", "無限", Mode.HANDS_PRODUCT),
-                    new Spec("piercing", "飛び道具", "貫通", Mode.HANDS_PRODUCT),
-                    new Spec("multishot", "飛び道具", "拡散", Mode.HANDS_PRODUCT),
-                    new Spec("quick_charge", "飛び道具", "高速装填", Mode.HANDS_PRODUCT),
-                    new Spec("loyalty", "トライデント", "忠誠", Mode.HANDS_PRODUCT),
-                    new Spec("channeling", "トライデント", "召雷", Mode.HANDS_PRODUCT),
-                    new Spec("riptide", "トライデント", "激流", Mode.HANDS_PRODUCT));
+                    new Spec("infinity", "飛び道具", "無限", Mode.HANDS_SUM),
+                    new Spec("piercing", "飛び道具", "貫通", Mode.HANDS_SUM),
+                    new Spec("multishot", "飛び道具", "拡散", Mode.HANDS_SUM),
+                    new Spec("quick_charge", "飛び道具", "高速装填", Mode.HANDS_SUM),
+                    new Spec("loyalty", "トライデント", "忠誠", Mode.HANDS_SUM),
+                    new Spec("channeling", "トライデント", "召雷", Mode.HANDS_SUM),
+                    new Spec("riptide", "トライデント", "激流", Mode.HANDS_SUM));
 
     public static List<String> lines(Player player, EnchantBridgeConfig cfg) {
         List<Row> rows = new ArrayList<>();
@@ -137,10 +138,20 @@ public final class EnchantLoadoutCatalog {
             return 0;
         }
         int cap = cfg.softCap(enchantment);
-        if (spec.mode() == Mode.GEAR_SUM) {
-            return EnchantHands.gearPowerSum(player, enchantment, cap);
+        return switch (spec.mode()) {
+            case GEAR_SUM -> EnchantHands.gearPowerSum(player, enchantment, cap);
+            case HANDS_SUM -> EnchantHands.mainOffSum(player, enchantment, cap);
+            case HANDS_MAX -> EnchantHands.mainOffMax(player, enchantment, cap);
+        };
+    }
+
+    static String modeNameFor(String key) {
+        for (Spec spec : SPECS) {
+            if (spec.key().equals(key)) {
+                return spec.mode().name();
+            }
         }
-        return EnchantHands.mainOffProduct(player, enchantment, cap);
+        return null;
     }
 
     private static Enchantment enchantment(String key) {

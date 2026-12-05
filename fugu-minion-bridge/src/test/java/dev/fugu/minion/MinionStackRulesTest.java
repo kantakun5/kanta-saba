@@ -1,19 +1,24 @@
 package dev.fugu.minion;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.papermc.paper.persistence.PersistentDataContainerView;
 import java.lang.reflect.Proxy;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Set;
 import org.bukkit.NamespacedKey;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.persistence.PersistentDataType;
 import org.junit.jupiter.api.Test;
 
 class MinionStackRulesTest {
     @Test
-    void skipProtectsCustomItemsAndAllowsPlainOrGachaPrizePdc() {
+    void skipProtectsCustomItemsRegardlessOfPdcTypeAndAllowsPlainOrGachaPrizePdc() {
         assertTrue(MinionStackRules.skip(null));
         assertFalse(MinionStackRules.hasProtectedCustomPdc(null));
         assertFalse(MinionStackRules.hasProtectedCustomPdc(pdcWith()));
@@ -25,41 +30,198 @@ class MinionStackRulesTest {
         assertTrue(MinionStackRules.hasProtectedCustomPdc(pdcWith("fugucrafting:affix_rarity")));
         assertTrue(MinionStackRules.hasProtectedCustomPdc(pdcWith("fugucombat:skill_id")));
         assertTrue(MinionStackRules.hasProtectedCustomPdc(pdcWith("fugucombat:training_dummy_item")));
+
+        // Type changes on protected keys must NOT bypass protection
+        assertTrue(MinionStackRules.hasProtectedCustomPdc(pdcOf("fugu:bag_instance", 42)));
+        assertTrue(MinionStackRules.hasProtectedCustomPdc(pdcOf("fugu:gacha_ticket_rarity", 99)));
+        assertTrue(MinionStackRules.hasProtectedCustomPdc(pdcOf("fugupotions:kind", (byte) 7)));
     }
 
     @Test
     void gachaPrizePdcDropsEnchantBonusToZero() {
         assertTrue(MinionStackRules.isGachaPrize(pdcWith("fugu:gacha_prize")));
+        assertTrue(MinionStackRules.isGachaPrize(pdcOf("fugu:gacha_prize", "yes")));
         assertFalse(MinionStackRules.isGachaPrize(pdcWith("fugu:enchant_true_level")));
         assertFalse(MinionStackRules.isGachaPrize(null));
         assertEquals(0, MinionStackRules.enchantLevelList((ItemStack) null).length);
         assertEquals(0, MinionStackRules.enchantLevels((ItemStack) null));
 
+        Map<String, Integer> base = Map.of("sharpness", 255, "efficiency", 255);
+        Map<NamespacedKey, Object> pdcMap = new LinkedHashMap<>();
+        pdcMap.put(MinionStackRules.GACHA_PRIZE, (byte) 1);
+        pdcMap.put(NamespacedKey.fromString("fugu:enchant_true_sharpness"), 2048);
+        pdcMap.put(MinionStackRules.TRUE_LEVEL, 2048);
+        pdcMap.put(MinionStackRules.TRUE_KEY, "minecraft:sharpness");
+
+        int[] extracted = MinionStackRules.extractLevels(base, pdcFromMap(pdcMap));
+        assertEquals(0, extracted.length);
+        assertEquals(0, MinionStackRules.enchantLevels(base, pdcFromMap(pdcMap)));
+
         MinionPriceMath.ShopRates rates =
                 MinionPriceMath.rates(2, 12_000, 8_000, 100L, 45, 2000);
-        long baseOnly = MinionPriceMath.unitSellMinor(rates, 100.0d, new int[0]);
+        long baseOnly = MinionPriceMath.unitSellMinor(rates, 100.0d, extracted);
         long enchanted = MinionPriceMath.unitSellMinor(rates, 100.0d, new int[] {2048});
         assertEquals(8_000L, baseOnly);
         assertTrue(enchanted > baseOnly);
     }
 
+    @Test
+    void singleAndMultiplePerEnchantTrueKeysOverrideVanilla255() {
+        Map<String, Integer> singleBase = Map.of("sharpness", 255);
+        int[] single = MinionStackRules.extractLevels(singleBase, pdcOf("fugu:enchant_true_sharpness", 2048));
+        assertArrayEquals(new int[] {2048}, single);
+
+        Map<String, Integer> multiBase = new LinkedHashMap<>();
+        multiBase.put("sharpness", 255);
+        multiBase.put("efficiency", 255);
+        multiBase.put("unbreaking", 3);
+        Map<NamespacedKey, Object> pdcMap = new LinkedHashMap<>();
+        pdcMap.put(NamespacedKey.fromString("fugu:enchant_true_sharpness"), 2048);
+        pdcMap.put(NamespacedKey.fromString("fugu:enchant_true_efficiency"), 1500);
+
+        int[] multi = MinionStackRules.extractLevels(multiBase, pdcFromMap(pdcMap));
+        Arrays.sort(multi);
+        assertArrayEquals(new int[] {3, 1500, 2048}, multi);
+        assertEquals(3 + 1500 + 2048, MinionStackRules.enchantLevels(multiBase, pdcFromMap(pdcMap)));
+    }
+
+    @Test
+    void legacyTrueLevelAndKeyFallbackAppliesToMatchingEnchant() {
+        Map<String, Integer> base = Map.of("minecraft:sharpness", 255, "unbreaking", 5);
+        Map<NamespacedKey, Object> pdcMap = new LinkedHashMap<>();
+        pdcMap.put(MinionStackRules.TRUE_LEVEL, 2048);
+        pdcMap.put(MinionStackRules.TRUE_KEY, "minecraft:SHARPNESS");
+
+        int[] levels = MinionStackRules.extractLevels(base, pdcFromMap(pdcMap));
+        Arrays.sort(levels);
+        assertArrayEquals(new int[] {5, 2048}, levels);
+
+        Map<NamespacedKey, Object> barePdc = new LinkedHashMap<>();
+        barePdc.put(MinionStackRules.TRUE_LEVEL, 1024);
+        barePdc.put(MinionStackRules.TRUE_KEY, "unbreaking");
+        int[] bareLevels = MinionStackRules.extractLevels(base, pdcFromMap(barePdc));
+        Arrays.sort(bareLevels);
+        assertArrayEquals(new int[] {255, 1024}, bareLevels);
+    }
+
+    @Test
+    void grindstonePromotedPerEnchantKeyWorksWithLegacyRemoved() {
+        Map<String, Integer> base = Map.of("sharpness", 255);
+        Map<NamespacedKey, Object> pdcMap = new LinkedHashMap<>();
+        pdcMap.put(NamespacedKey.fromString("fugu:enchant_true_sharpness"), 2048);
+
+        int[] levels = MinionStackRules.extractLevels(base, pdcFromMap(pdcMap));
+        assertArrayEquals(new int[] {2048}, levels);
+        assertEquals(2048, MinionStackRules.enchantLevels(base, pdcFromMap(pdcMap)));
+    }
+
+    @Test
+    void orphanedTrueEnchantPdcWithoutMatchingEnchantIsIgnored() {
+        Map<NamespacedKey, Object> pdcMap = new LinkedHashMap<>();
+        pdcMap.put(NamespacedKey.fromString("fugu:enchant_true_sharpness"), 2048);
+        pdcMap.put(MinionStackRules.TRUE_LEVEL, 1500);
+        pdcMap.put(MinionStackRules.TRUE_KEY, "minecraft:efficiency");
+        PersistentDataContainerView pdc = pdcFromMap(pdcMap);
+
+        // No enchants on item at all -> 0 bonus
+        assertEquals(0, MinionStackRules.extractLevels(Map.of(), pdc).length);
+        assertEquals(0, MinionStackRules.enchantLevels(Map.of(), pdc));
+
+        // Different enchant on item -> orphaned sharpness & efficiency PDC ignored
+        Map<String, Integer> otherBase = Map.of("unbreaking", 3);
+        assertArrayEquals(new int[] {3}, MinionStackRules.extractLevels(otherBase, pdc));
+    }
+
+    @Test
+    void malformedWrongTypePdcDoesNotThrowOrZeroOutValidEnchants() {
+        Map<String, Integer> base = new LinkedHashMap<>();
+        base.put("sharpness", 255);
+        base.put("efficiency", 255);
+
+        Map<NamespacedKey, Object> pdcMap = new LinkedHashMap<>();
+        pdcMap.put(NamespacedKey.fromString("fugu:enchant_true_sharpness"), "not-an-integer");
+        pdcMap.put(NamespacedKey.fromString("fugu:enchant_true_efficiency"), 1500);
+        pdcMap.put(MinionStackRules.TRUE_LEVEL, "bad-int");
+        pdcMap.put(MinionStackRules.TRUE_KEY, 12345);
+
+        int[] levels = MinionStackRules.extractLevels(base, pdcFromMap(pdcMap));
+        Arrays.sort(levels);
+        assertArrayEquals(new int[] {255, 1500}, levels);
+    }
+
+    @Test
+    void trueLevelTakesMaxWithExistingAndClampsSumOverflow() {
+        Map<String, Integer> base = Map.of("sharpness", 500, "efficiency", 255);
+        Map<NamespacedKey, Object> pdcMap = new LinkedHashMap<>();
+        pdcMap.put(NamespacedKey.fromString("fugu:enchant_true_sharpness"), 200);
+        pdcMap.put(NamespacedKey.fromString("fugu:enchant_true_efficiency"), 1500);
+
+        int[] levels = MinionStackRules.extractLevels(base, pdcFromMap(pdcMap));
+        Arrays.sort(levels);
+        assertArrayEquals(new int[] {500, 1500}, levels);
+
+        Map<String, Integer> huge = Map.of("sharpness", Integer.MAX_VALUE, "efficiency", 10);
+        assertEquals(Integer.MAX_VALUE, MinionStackRules.enchantLevels(huge, null));
+    }
+
     private static PersistentDataContainerView pdcWith(String... keys) {
-        Set<String> keySet = Set.of(keys);
+        Map<NamespacedKey, Object> map = new LinkedHashMap<>();
+        for (String key : keys) {
+            NamespacedKey nk = NamespacedKey.fromString(key);
+            if (nk != null) {
+                map.put(nk, (byte) 1);
+            }
+        }
+        return pdcFromMap(map);
+    }
+
+    private static PersistentDataContainerView pdcOf(String key, Object value) {
+        Map<NamespacedKey, Object> map = new LinkedHashMap<>();
+        NamespacedKey nk = NamespacedKey.fromString(key);
+        if (nk != null) {
+            map.put(nk, value);
+        }
+        return pdcFromMap(map);
+    }
+
+    private static PersistentDataContainerView pdcFromMap(Map<NamespacedKey, Object> store) {
         return (PersistentDataContainerView)
                 Proxy.newProxyInstance(
                         PersistentDataContainerView.class.getClassLoader(),
                         new Class<?>[] {PersistentDataContainerView.class},
                         (proxy, method, args) -> {
-                            if ("has".equals(method.getName())
-                                    && args != null
-                                    && args.length >= 1
-                                    && args[0] instanceof NamespacedKey nk) {
-                                return keySet.contains(nk.asString());
+                            String name = method.getName();
+                            if ("has".equals(name) && args != null && args.length >= 1) {
+                                NamespacedKey key = (NamespacedKey) args[0];
+                                Object val = store.get(key);
+                                if (val == null) {
+                                    return false;
+                                }
+                                if (args.length >= 2
+                                        && args[1] instanceof PersistentDataType<?, ?> type) {
+                                    return type.getComplexType().isInstance(val);
+                                }
+                                return true;
                             }
-                            if ("isEmpty".equals(method.getName())) {
-                                return keySet.isEmpty();
+                            if ("get".equals(name) && args != null && args.length >= 2) {
+                                Object val = store.get((NamespacedKey) args[0]);
+                                if (val == null) {
+                                    return null;
+                                }
+                                if (args[1] instanceof PersistentDataType<?, ?> type
+                                        && !type.getComplexType().isInstance(val)) {
+                                    throw new IllegalArgumentException(
+                                            "Type mismatch for " + args[0]);
+                                }
+                                return val;
                             }
-                            throw new UnsupportedOperationException(method.getName());
+                            if ("getKeys".equals(name)) {
+                                return Set.copyOf(store.keySet());
+                            }
+                            if ("isEmpty".equals(name)) {
+                                return store.isEmpty();
+                            }
+                            throw new UnsupportedOperationException(name);
                         });
     }
 }

@@ -12,20 +12,26 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.Vector;
 
 /**
- * Weapon-like enchants from main × off hand (product when both). Vanilla-compatible items still
- * contribute their true level into the product; Bridge applies the combined result.
+ * Weapon-like enchants from main + off hand (additive). Vanilla-compatible items contribute their
+ * true level into the sum; Bridge applies the combined result.
  */
 public final class CombatEnchantListener implements Listener {
     private final EnchantBridgeConfig config;
 
     public CombatEnchantListener(EnchantBridgeConfig config) {
         this.config = config;
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        CombatReentryGuard.clear(event.getPlayer().getUniqueId());
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -40,7 +46,7 @@ public final class CombatEnchantListener implements Listener {
                 && proj.getShooter() instanceof Player p) {
             attacker = p;
         }
-        if (attacker == null) {
+        if (attacker == null || CombatReentryGuard.isActive(attacker.getUniqueId())) {
             return;
         }
         if (!(event.getEntity() instanceof LivingEntity victim)) {
@@ -64,7 +70,8 @@ public final class CombatEnchantListener implements Listener {
         int bane = EnchantHands.mainOffProduct(attacker, Enchantment.BANE_OF_ARTHROPODS, config.softCap(Enchantment.BANE_OF_ARTHROPODS));
         if (bane > 0 && isArthropod(victim)) {
             bonus += 2.5 * bane * 2.0;
-            int ticks = config.clampFireTicks(20 + 10 * bane);
+            int ticks =
+                    config.clampFireTicks((int) Math.min(Integer.MAX_VALUE, 20L + 10L * (long) bane));
             victim.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, ticks, 3));
         }
         int impaling = EnchantHands.mainOffProduct(attacker, Enchantment.IMPALING, config.softCap(Enchantment.IMPALING));
@@ -91,7 +98,8 @@ public final class CombatEnchantListener implements Listener {
 
         int fireAspect = EnchantHands.mainOffProduct(attacker, Enchantment.FIRE_ASPECT, config.softCap(Enchantment.FIRE_ASPECT));
         if (fireAspect > 0) {
-            int ticks = config.clampFireTicks(80 * fireAspect);
+            int ticks =
+                    config.clampFireTicks((int) Math.min(Integer.MAX_VALUE, 80L * (long) fireAspect));
             victim.setFireTicks(Math.max(victim.getFireTicks(), ticks));
         }
 
@@ -108,12 +116,11 @@ public final class CombatEnchantListener implements Listener {
             }
         }
 
-        int wind = EnchantHands.mainOffProduct(attacker, Enchantment.WIND_BURST, config.softCap(Enchantment.WIND_BURST));
+        int wind = EnchantHands.mainOffSum(attacker, Enchantment.WIND_BURST, config.softCap(Enchantment.WIND_BURST));
         if (wind > 0 && smash && event.getDamager() instanceof Player) {
-            // No Lv3 clamp: soft2048 → up ≈ 717 / forward ≈ 307.
             Vector up = attacker.getVelocity().clone();
-            up.setY(Math.max(up.getY(), 0.85 + 0.35 * wind));
-            Vector forward = attacker.getLocation().getDirection().multiply(0.15 * wind);
+            up.setY(Math.max(up.getY(), config.windBurstUp(wind)));
+            Vector forward = attacker.getLocation().getDirection().multiply(config.windBurstForward(wind));
             attacker.setVelocity(up.add(forward));
             attacker.setFallDistance(0);
         }
@@ -122,7 +129,8 @@ public final class CombatEnchantListener implements Listener {
     }
 
     private void applySweeping(Player attacker, LivingEntity primary, EntityDamageByEntityEvent event) {
-        if (!(event.getDamager() instanceof Player)) {
+        if (!(event.getDamager() instanceof Player)
+                || CombatReentryGuard.isActive(attacker.getUniqueId())) {
             return;
         }
         int softCap = config.softCap(Enchantment.SWEEPING_EDGE);
@@ -171,22 +179,29 @@ public final class CombatEnchantListener implements Listener {
         } else {
             look.normalize();
         }
-        Collection<Entity> nearby =
-                attacker.getWorld()
-                        .getNearbyEntities(attacker.getLocation(), radius, radius, radius);
-        for (Entity e : nearby) {
-            if (!(e instanceof LivingEntity living)
-                    || living.equals(primary)
-                    || living.equals(attacker)) {
-                continue;
+        if (!CombatReentryGuard.tryEnter(attacker.getUniqueId())) {
+            return;
+        }
+        try {
+            Collection<Entity> nearby =
+                    attacker.getWorld()
+                            .getNearbyEntities(attacker.getLocation(), radius, radius, radius);
+            for (Entity e : nearby) {
+                if (!(e instanceof LivingEntity living)
+                        || living.equals(primary)
+                        || living.equals(attacker)) {
+                    continue;
+                }
+                if (!living.isValid() || living.isDead()) {
+                    continue;
+                }
+                if (!withinSweepCone(attacker, living, look, radius, halfAngle)) {
+                    continue;
+                }
+                living.damage(splash, attacker);
             }
-            if (!living.isValid() || living.isDead()) {
-                continue;
-            }
-            if (!withinSweepCone(attacker, living, look, radius, halfAngle)) {
-                continue;
-            }
-            living.damage(splash, attacker);
+        } finally {
+            CombatReentryGuard.exit(attacker.getUniqueId());
         }
     }
 

@@ -14,6 +14,7 @@ import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntitySpawnEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
@@ -32,6 +33,11 @@ public final class TridentEnchantBridgeListener implements Listener {
         this.config = config;
         this.plugin = plugin;
         this.keyLoyaltySoft = new NamespacedKey(plugin, "bridge_loyalty_soft");
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        CombatReentryGuard.clear(event.getPlayer().getUniqueId());
     }
 
     public void start() {
@@ -140,7 +146,7 @@ public final class TridentEnchantBridgeListener implements Listener {
                 player = p;
             }
         }
-        if (player == null) {
+        if (player == null || CombatReentryGuard.isActive(player.getUniqueId())) {
             return;
         }
         World world = victim.getWorld();
@@ -173,21 +179,28 @@ public final class TridentEnchantBridgeListener implements Listener {
         if (bolts <= 0 || victim.isDead() || !victim.isValid()) {
             return;
         }
-        Location base = victim.getLocation();
-        for (int i = 0; i < bolts; i++) {
-            Location at = base.clone();
-            if (bolts > 1) {
-                // Tiny jitter so stacked bolts render; still on the mob.
-                at.add((i % 3) * 0.05, 0, ((i / 3) % 3) * 0.05);
-            }
-            world.strikeLightning(at);
+        if (!CombatReentryGuard.tryEnter(source.getUniqueId())) {
+            return;
         }
-        // Guarantee: vanilla lightning can miss/absorb; force damage on the target.
-        double perBolt = 5.0; // vanilla-ish lightning hit
-        double total = config.clampBonusDamage(perBolt * bolts);
-        if (total > 0.05 && victim.isValid() && !victim.isDead()) {
-            victim.damage(total, source);
-            victim.setFireTicks(Math.max(victim.getFireTicks(), 100));
+        try {
+            Location base = victim.getLocation();
+            for (int i = 0; i < bolts; i++) {
+                Location at = base.clone();
+                if (bolts > 1) {
+                    // Tiny jitter so stacked bolts render; still on the mob.
+                    at.add((i % 3) * 0.05, 0, ((i / 3) % 3) * 0.05);
+                }
+                world.strikeLightning(at);
+            }
+            // Guarantee: vanilla lightning can miss/absorb; force damage on the target.
+            double perBolt = 5.0; // vanilla-ish lightning hit
+            double total = config.clampBonusDamage(perBolt * bolts);
+            if (total > 0.05 && victim.isValid() && !victim.isDead()) {
+                victim.damage(total, source);
+                victim.setFireTicks(Math.max(victim.getFireTicks(), 100));
+            }
+        } finally {
+            CombatReentryGuard.exit(source.getUniqueId());
         }
     }
 

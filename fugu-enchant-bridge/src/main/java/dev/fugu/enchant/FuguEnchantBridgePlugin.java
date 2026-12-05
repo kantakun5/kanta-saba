@@ -13,6 +13,13 @@ public final class FuguEnchantBridgePlugin extends JavaPlugin {
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        if (EnchantConfigMigration.migrateIfNeeded(getConfig())) {
+            saveConfig();
+            getLogger()
+                    .info(
+                            "Migrated FuguEnchantBridge config.yml to config-version="
+                                    + EnchantConfigMigration.CURRENT_VERSION);
+        }
         bridgeConfig = new EnchantBridgeConfig(getConfig());
         DropRecoveryConfig dropRecoveryConfig = new DropRecoveryConfig(getConfig());
         boolean statLore = getConfig().getBoolean("stat-lore", true);
@@ -39,7 +46,7 @@ public final class FuguEnchantBridgePlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new BlockArmorEquipListener(bridgeConfig), this);
         getServer()
                 .getPluginManager()
-                .registerEvents(new BindingCurseListener(bridgeConfig, this), this);
+                .registerEvents(new BindingCurseListener(bridgeConfig, this, loreService), this);
         getServer().getPluginManager().registerEvents(new VanishingCurseListener(bridgeConfig), this);
         MovementEnchantListener movement = new MovementEnchantListener(bridgeConfig, this);
         getServer().getPluginManager().registerEvents(movement, this);
@@ -49,10 +56,14 @@ public final class FuguEnchantBridgePlugin extends JavaPlugin {
         loreListener.start();
         getServer()
                 .getPluginManager()
-                .registerEvents(new CraftEnchantListener(loreService, bridgeConfig), this);
+                .registerEvents(new CraftEnchantListener(loreService, bridgeConfig, this), this);
         getServer()
                 .getPluginManager()
-                .registerEvents(new GrindstoneEnchantListener(loreService, bridgeConfig), this);
+                .registerEvents(
+                        new GrindstoneEnchantListener(loreService, bridgeConfig, this), this);
+        getServer()
+                .getPluginManager()
+                .registerEvents(new AnvilEnchantListener(loreService, bridgeConfig, this), this);
         getServer()
                 .getPluginManager()
                 .registerEvents(new GachaPrizeAnvilListener(), this);

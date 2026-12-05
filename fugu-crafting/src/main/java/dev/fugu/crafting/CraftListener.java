@@ -1,5 +1,6 @@
 package dev.fugu.crafting;
 
+import dev.fugu.crafting.CraftSnapshotGuard.SlotSnap;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
@@ -182,23 +183,19 @@ final class CraftListener implements Listener {
     }
 
     private void single(CraftItemEvent event, Player player, Material type, GearKind gear, ItemStack shown) {
-        int amount = 1;
-        if (shown != null && shown.getType() == type && shown.getAmount() > 0) {
-            amount = shown.getAmount();
-        } else if (event.getRecipe().getResult().getAmount() > 0) {
-            amount = event.getRecipe().getResult().getAmount();
+        if (!CraftSnapshotGuard.isUsableTemplate(shown, s -> s.getType() == type, ItemStack::getAmount)) {
+            event.setCancelled(true);
+            return;
         }
+        int amount = shown.getAmount();
         int count = progress.count(player);
-        ItemStack stamped =
-                shown != null && shown.getType() == type
-                        ? shown.clone()
-                        : new ItemStack(type, amount);
+        ItemStack stamped = shown.clone();
         stamped.setAmount(amount);
         items.apply(stamped, roll(player, gear, count));
         event.setCurrentItem(stamped);
         commit(player, count + amount, type, 0);
-        List<SlotSnap> storage = snap(player.getInventory().getStorageContents());
-        SlotSnap cursor = snapOne(player.getItemOnCursor());
+        List<SlotSnap<ItemStack>> storage = snap(player.getInventory().getStorageContents());
+        SlotSnap<ItemStack> cursor = snapOne(player.getItemOnCursor());
         plugin.getServer()
                 .getScheduler()
                 .runTask(
@@ -219,10 +216,13 @@ final class CraftListener implements Listener {
             GearKind gear,
             ItemStack template) {
         event.setCancelled(true);
-        List<SlotSnap> matrix = snap(crafting.getMatrix());
-        List<SlotSnap> storage = snap(player.getInventory().getStorageContents());
+        if (!CraftSnapshotGuard.isUsableTemplate(template, s -> s.getType() == type, ItemStack::getAmount)) {
+            return;
+        }
+        List<SlotSnap<ItemStack>> matrix = snap(crafting.getMatrix());
+        List<SlotSnap<ItemStack>> storage = snap(player.getInventory().getStorageContents());
         int yield = Math.max(1, event.getRecipe().getResult().getAmount());
-        ItemStack copy = template == null ? null : template.clone();
+        ItemStack copy = template.clone();
         plugin.getServer()
                 .getScheduler()
                 .runTask(
@@ -232,8 +232,8 @@ final class CraftListener implements Listener {
 
     private void finishShift(
             Player player,
-            List<SlotSnap> matrix,
-            List<SlotSnap> storage,
+            List<SlotSnap<ItemStack>> matrix,
+            List<SlotSnap<ItemStack>> storage,
             Material type,
             GearKind gear,
             int yield,
@@ -283,13 +283,13 @@ final class CraftListener implements Listener {
             int yield,
             int count,
             ItemStack template) {
+        if (!CraftSnapshotGuard.isUsableTemplate(template, s -> s.getType() == type, ItemStack::getAmount)) {
+            return 0;
+        }
         ArrayList<ItemStack> placed = new ArrayList<>();
         int running = count;
         for (int n = 0; n < yield; n++) {
-            ItemStack one =
-                    template != null && template.getType() == type
-                            ? template.clone()
-                            : new ItemStack(type);
+            ItemStack one = template.clone();
             one.setAmount(1);
             items.apply(one, roll(player, gear, running));
             if (!player.getInventory().addItem(one).isEmpty()) {
@@ -304,7 +304,7 @@ final class CraftListener implements Listener {
         return yield;
     }
 
-    private void stampInserted(Player player, List<SlotSnap> before, Material type, GearKind gear) {
+    private void stampInserted(Player player, List<SlotSnap<ItemStack>> before, Material type, GearKind gear) {
         ItemStack[] storage = player.getInventory().getStorageContents();
         int count = progress.count(player);
         int stamped = 0;
@@ -326,7 +326,7 @@ final class CraftListener implements Listener {
     }
 
     private void restoreUnstamped(
-            Player player, List<SlotSnap> storageBefore, SlotSnap cursorBefore, Material type, GearKind gear, int countBefore) {
+            Player player, List<SlotSnap<ItemStack>> storageBefore, SlotSnap<ItemStack> cursorBefore, Material type, GearKind gear, int countBefore) {
         ItemStack cursor = player.getItemOnCursor();
         if (needsStamp(cursorBefore, cursor, type)) {
             items.apply(cursor, roll(player, gear, countBefore));
@@ -372,11 +372,15 @@ final class CraftListener implements Listener {
         }
     }
 
-    private boolean needsStamp(SlotSnap before, ItemStack after, Material type) {
+    private boolean needsStamp(SlotSnap<ItemStack> before, ItemStack after, Material type) {
         if (after == null || after.getType() != type || after.getAmount() <= 0 || items.has(after)) {
             return false;
         }
-        if (before != null && type.name().equals(before.type()) && after.getAmount() <= before.amount()) {
+        if (before != null
+                && before.sample() != null
+                && before.sample().getType() == type
+                && after.getAmount() <= before.amount()
+                && after.isSimilar(before.sample())) {
             return false;
         }
         return true;
@@ -430,8 +434,8 @@ final class CraftListener implements Listener {
         return empty;
     }
 
-    private static List<SlotSnap> snap(ItemStack[] stacks) {
-        ArrayList<SlotSnap> out = new ArrayList<>();
+    private static List<SlotSnap<ItemStack>> snap(ItemStack[] stacks) {
+        ArrayList<SlotSnap<ItemStack>> out = new ArrayList<>();
         if (stacks == null) {
             return out;
         }
@@ -441,26 +445,19 @@ final class CraftListener implements Listener {
         return out;
     }
 
-    private static SlotSnap snapOne(ItemStack stack) {
+    private static SlotSnap<ItemStack> snapOne(ItemStack stack) {
         if (stack == null || stack.getType().isAir() || stack.getAmount() <= 0) {
-            return new SlotSnap("", 0);
+            return new SlotSnap<>(null, 0);
         }
-        return new SlotSnap(stack.getType().name(), stack.getAmount());
+        return new SlotSnap<>(stack.clone(), stack.getAmount());
     }
 
-    private static boolean same(ItemStack[] matrix, List<SlotSnap> snapshot) {
-        if (matrix == null || matrix.length != snapshot.size()) {
-            return false;
-        }
-        for (int i = 0; i < matrix.length; i++) {
-            SlotSnap expected = snapshot.get(i);
-            SlotSnap live = snapOne(matrix[i]);
-            if (!expected.type().equals(live.type()) || expected.amount() != live.amount()) {
-                return false;
-            }
-        }
-        return true;
+    private static boolean same(ItemStack[] matrix, List<SlotSnap<ItemStack>> snapshot) {
+        return CraftSnapshotGuard.matchesMatrix(
+                matrix,
+                snapshot,
+                stack -> stack == null || stack.getType().isAir(),
+                ItemStack::getAmount,
+                ItemStack::isSimilar);
     }
-
-    private record SlotSnap(String type, int amount) {}
 }

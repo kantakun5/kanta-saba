@@ -1,9 +1,6 @@
 package dev.fugu.enchant;
 
 import java.util.Collection;
-import java.util.HashSet;
-import java.util.Set;
-import java.util.UUID;
 import org.bukkit.FluidCollisionMode;
 import org.bukkit.GameMode;
 import org.bukkit.NamespacedKey;
@@ -37,7 +34,6 @@ public final class PiercingReachListener implements Listener {
     private final JavaPlugin plugin;
     private final NamespacedKey keyEntityReach;
     private final NamespacedKey keyBlockReach;
-    private final Set<UUID> piercing = new HashSet<>();
 
     public PiercingReachListener(EnchantBridgeConfig config, JavaPlugin plugin) {
         this.config = config;
@@ -67,7 +63,7 @@ public final class PiercingReachListener implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         clearReach(event.getPlayer());
-        piercing.remove(event.getPlayer().getUniqueId());
+        CombatReentryGuard.clear(event.getPlayer().getUniqueId());
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -134,7 +130,7 @@ public final class PiercingReachListener implements Listener {
         if (!(event.getEntity() instanceof LivingEntity primary)) {
             return;
         }
-        if (piercing.contains(attacker.getUniqueId())) {
+        if (CombatReentryGuard.isActive(attacker.getUniqueId())) {
             return;
         }
         if (attacker.getGameMode() == GameMode.SPECTATOR) {
@@ -152,7 +148,9 @@ public final class PiercingReachListener implements Listener {
             return;
         }
         Vector dir = attacker.getEyeLocation().getDirection().normalize();
-        piercing.add(attacker.getUniqueId());
+        if (!CombatReentryGuard.tryEnter(attacker.getUniqueId())) {
+            return;
+        }
         try {
             Collection<Entity> nearby =
                     attacker.getWorld()
@@ -173,7 +171,7 @@ public final class PiercingReachListener implements Listener {
                 living.damage(splash, attacker);
             }
         } finally {
-            piercing.remove(attacker.getUniqueId());
+            CombatReentryGuard.exit(attacker.getUniqueId());
         }
     }
 

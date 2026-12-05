@@ -29,6 +29,9 @@ import org.bukkit.plugin.java.JavaPlugin;
 /** Rolls a subset of natural hostiles into glowing, named, enchanted "crazy" mobs. */
 public final class CrazyMobSpawnListener implements Listener {
     static final String TAG = "fugu_crazy_mob";
+    static final int VANILLA_ENCHANT_CAP = 255;
+    static final int MAX_HELMET_UNBREAKING = 20;
+    static final int MAX_ARMOR_PROTECTION = 20;
 
     private final MobBridgeConfig config;
     private final NamespacedKey crazyKey;
@@ -83,7 +86,7 @@ public final class CrazyMobSpawnListener implements Listener {
             return;
         }
 
-        int day = ServerDayAccess.currentDay();
+        int day = ServerDayAccess.cappedDay();
         int pctPerDay = ServerDayAccess.percentPerDay();
 
         ItemStack weapon = rollWeapon(mob, day, pctPerDay);
@@ -163,8 +166,8 @@ public final class CrazyMobSpawnListener implements Listener {
 
     private static ItemStack glowHelmet(int day, int pctPerDay) {
         ItemStack helm = new ItemStack(Material.GOLDEN_HELMET);
-        enchant(helm, Enchantment.UNBREAKING, ServerDayAccess.scaleEnchant(5, day, pctPerDay));
-        enchant(helm, Enchantment.PROTECTION, ServerDayAccess.scaleEnchant(5, day, pctPerDay));
+        enchant(helm, Enchantment.UNBREAKING, helmetUnbreakingLevel(day, pctPerDay));
+        enchant(helm, Enchantment.PROTECTION, helmetProtectionLevel(day, pctPerDay));
         nameGear(helm, "イカれ冠");
         return helm;
     }
@@ -178,19 +181,38 @@ public final class CrazyMobSpawnListener implements Listener {
                     Component.text("イカれ防具", NamedTextColor.LIGHT_PURPLE, TextDecoration.BOLD));
             stack.setItemMeta(leather);
         }
-        enchant(stack, Enchantment.PROTECTION, ServerDayAccess.scaleEnchant(4, day, pctPerDay));
+        enchant(stack, Enchantment.PROTECTION, leatherProtectionLevel(day, pctPerDay));
         return stack;
     }
 
+    static int helmetUnbreakingLevel(int day, int pctPerDay) {
+        return cappedArmorEnchant(5, MAX_HELMET_UNBREAKING, day, pctPerDay);
+    }
+
+    static int helmetProtectionLevel(int day, int pctPerDay) {
+        return cappedArmorEnchant(5, MAX_ARMOR_PROTECTION, day, pctPerDay);
+    }
+
+    static int leatherProtectionLevel(int day, int pctPerDay) {
+        return cappedArmorEnchant(4, MAX_ARMOR_PROTECTION, day, pctPerDay);
+    }
+
+    private static int cappedArmorEnchant(int baseLevel, int maxArmorCap, int day, int pctPerDay) {
+        int cappedDay = ServerDayAccess.capMobDay(day);
+        int scaled = ServerDayAccess.scaleEnchant(baseLevel, cappedDay, pctPerDay);
+        return Math.min(VANILLA_ENCHANT_CAP, Math.min(maxArmorCap, scaled));
+    }
+
     private static void enchant(ItemStack stack, Enchantment enchantment, int level) {
-        if (level <= 0) {
+        int safeLevel = Math.min(VANILLA_ENCHANT_CAP, level);
+        if (safeLevel <= 0) {
             return;
         }
         ItemMeta meta = stack.getItemMeta();
         if (meta == null) {
             return;
         }
-        meta.addEnchant(enchantment, level, true);
+        meta.addEnchant(enchantment, safeLevel, true);
         stack.setItemMeta(meta);
     }
 

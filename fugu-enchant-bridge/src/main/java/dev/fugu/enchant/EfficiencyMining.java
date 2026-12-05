@@ -57,6 +57,14 @@ public final class EfficiencyMining {
         return bedrockLevel > 0 && soft >= bedrockLevel;
     }
 
+    /** Bedrock may only be broken one block at a time on the Nether ceiling (y >= 123). */
+    public static boolean canBreakBedrockAt(
+            org.bukkit.World.Environment env, int y, int soft, int bedrockLevel) {
+        return env == org.bukkit.World.Environment.NETHER
+                && y >= 123
+                && canBreakBedrock(soft, bedrockLevel);
+    }
+
     /** Face the player is digging into (from eye toward block center). */
     public static BlockFace digFace(Player player, Block origin) {
         var eye = player.getEyeLocation().toVector();
@@ -75,17 +83,14 @@ public final class EfficiencyMining {
     }
 
     /**
-     * Whether {@code candidate} may be broken as Efficiency AoE (or forced bedrock). Skips air /
-     * barrier / unbreakable hardness unless bedrock unlock applies.
+     * Whether {@code candidate} may be broken as Efficiency AoE. Never allows air, barrier, bedrock,
+     * or unbreakable hardness.
      */
     public static boolean canAoeBreak(
             Player player, Block candidate, int soft, int bedrockLevel) {
         Material type = candidate.getType();
-        if (type.isAir() || type == Material.BARRIER) {
+        if (FortuneRules.isAir(type) || type == Material.BARRIER || type == Material.BEDROCK) {
             return false;
-        }
-        if (type == Material.BEDROCK) {
-            return canBreakBedrock(soft, bedrockLevel);
         }
         if (type.getHardness() < 0.0f) {
             return false;

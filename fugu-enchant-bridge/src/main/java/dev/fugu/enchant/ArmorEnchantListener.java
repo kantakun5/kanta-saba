@@ -1,5 +1,6 @@
 package dev.fugu.enchant;
 
+import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import org.bukkit.Bukkit;
 import org.bukkit.enchantments.Enchantment;
@@ -11,6 +12,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityCombustEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.util.Vector;
@@ -27,6 +29,11 @@ public final class ArmorEnchantListener implements Listener {
     public ArmorEnchantListener(EnchantBridgeConfig config, JavaPlugin plugin) {
         this.config = config;
         this.plugin = plugin;
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        CombatReentryGuard.clear(event.getPlayer().getUniqueId());
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -117,8 +124,13 @@ public final class ArmorEnchantListener implements Listener {
         if (!(event.getDamager() instanceof LivingEntity attacker)) {
             return;
         }
+        UUID victimId = victim.getUniqueId();
+        UUID attackerId = attacker.getUniqueId();
+        if (CombatReentryGuard.isActive(victimId) || CombatReentryGuard.isActive(attackerId)) {
+            return;
+        }
         int softCap = config.softCap(Enchantment.THORNS);
-        int soft = 0;
+        long soft = 0L;
         int pieces = 0;
         // Armor 4 + offhand only (5 slots × 20% = 100%). Main hand ignored.
         for (ItemStack armor : victim.getInventory().getArmorContents()) {
@@ -151,9 +163,17 @@ public final class ArmorEnchantListener implements Listener {
             return;
         }
         double incoming = Math.max(event.getFinalDamage(), event.getDamage());
-        double reflect = config.thornsReflectDamage(soft, softCap, incoming);
+        int clampedSoft = (int) Math.min(Integer.MAX_VALUE, soft);
+        double reflect = config.thornsReflectDamage(clampedSoft, softCap, incoming);
         if (reflect > 0) {
-            attacker.damage(reflect, victim);
+            if (!CombatReentryGuard.tryEnter(victimId)) {
+                return;
+            }
+            try {
+                attacker.damage(reflect, victim);
+            } finally {
+                CombatReentryGuard.exit(victimId);
+            }
         }
     }
 

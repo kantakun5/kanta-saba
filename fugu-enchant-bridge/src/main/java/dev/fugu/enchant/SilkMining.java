@@ -6,6 +6,12 @@ import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.block.data.Ageable;
 import org.bukkit.block.data.BlockData;
+import org.bukkit.block.data.type.Candle;
+import org.bukkit.block.data.type.FlowerBed;
+import org.bukkit.block.data.type.SeaPickle;
+import org.bukkit.block.data.type.Slab;
+import org.bukkit.block.data.type.Snow;
+import org.bukkit.block.data.type.TurtleEgg;
 
 /** Silk Touch Bridge helpers: chest-loot proc chance and eligible natural block rules. */
 public final class SilkMining {
@@ -49,6 +55,28 @@ public final class SilkMining {
                     Material.FIRE,
                     Material.SOUL_FIRE);
 
+    private static final Set<Material> DISALLOWED_SILK_BRIDGE_BLOCKS =
+            EnumSet.of(
+                    Material.BEDROCK,
+                    Material.BARRIER,
+                    Material.END_PORTAL_FRAME,
+                    Material.SPAWNER,
+                    Material.TRIAL_SPAWNER,
+                    Material.VAULT,
+                    Material.BUDDING_AMETHYST,
+                    Material.REINFORCED_DEEPSLATE,
+                    Material.FARMLAND,
+                    Material.DIRT_PATH,
+                    Material.WHEAT,
+                    Material.CARROTS,
+                    Material.POTATOES,
+                    Material.BEETROOTS,
+                    Material.NETHER_WART,
+                    Material.SEA_PICKLE,
+                    Material.PINK_PETALS,
+                    Material.TURTLE_EGG,
+                    Material.CANDLE);
+
     private SilkMining() {}
 
     /**
@@ -87,6 +115,56 @@ public final class SilkMining {
             return false;
         }
         return safePositiveHardness(type);
+    }
+
+    /**
+     * Whether Bridge Silk Touch may replace vanilla drops with the block item itself. Excludes
+     * tile states, special/unbreakable blocks, infested blocks, double slabs, and blocks that do
+     * not drop with the held tool (unless instant-break zero hardness).
+     */
+    public static boolean isAllowedSilkBridgeBlock(
+            Material type,
+            BlockData data,
+            boolean isTileState,
+            boolean hasDropsWithTool,
+            float hardness) {
+        if (FortuneRules.isAir(type) || !safeIsItem(type)) {
+            return false;
+        }
+        if (isTileState || hardness < 0.0f) {
+            return false;
+        }
+        if (DISALLOWED_SILK_BRIDGE_BLOCKS.contains(type)) {
+            return false;
+        }
+        if (type.name().startsWith("INFESTED_") || type.name().endsWith("_CANDLE")) {
+            return false;
+        }
+        if (data instanceof Ageable
+                || data instanceof SeaPickle
+                || data instanceof Candle
+                || data instanceof FlowerBed
+                || data instanceof TurtleEgg) {
+            return false;
+        }
+        if (data instanceof Snow snow && snow.getLayers() > 1) {
+            return false;
+        }
+        if (data instanceof Slab slab && slab.getType() == Slab.Type.DOUBLE) {
+            return false;
+        }
+        return hasDropsWithTool || hardness == 0.0f;
+    }
+
+    private static boolean safeIsItem(Material type) {
+        if (Bukkit.getServer() == null) {
+            return true;
+        }
+        try {
+            return type.isItem();
+        } catch (Throwable ignored) {
+            return true;
+        }
     }
 
     private static boolean safePositiveHardness(Material type) {

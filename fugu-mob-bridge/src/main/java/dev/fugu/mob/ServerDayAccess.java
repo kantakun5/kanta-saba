@@ -6,6 +6,8 @@ import org.bukkit.plugin.RegisteredServiceProvider;
 
 /** Resolves operating-day difficulty for crazy gear scaling. */
 final class ServerDayAccess {
+    static final int MOB_DAY_CAP = 26;
+
     private ServerDayAccess() {}
 
     static int currentDay() {
@@ -15,6 +17,14 @@ final class ServerDayAccess {
             return Math.max(1, rsp.getProvider().currentDay());
         }
         return 1;
+    }
+
+    static int cappedDay() {
+        return capMobDay(currentDay());
+    }
+
+    static int capMobDay(int day) {
+        return Math.min(Math.max(1, day), MOB_DAY_CAP);
     }
 
     static int percentPerDay() {
@@ -31,12 +41,13 @@ final class ServerDayAccess {
         if (baseLevel <= 0) {
             return 0;
         }
-        int d = Math.max(1, day);
-        int pct = Math.multiplyExact(d - 1, Math.max(0, pctPerDay));
-        long scaled = (long) Math.ceil(baseLevel * (100.0 + pct) / 100.0);
-        if (scaled > Integer.MAX_VALUE) {
+        long d = Math.max(1L, (long) day);
+        long p = Math.max(0L, (long) pctPerDay);
+        long pct = (d - 1L) * p;
+        double raw = Math.ceil(baseLevel * (100.0 + pct) / 100.0);
+        if (!Double.isFinite(raw) || raw >= Integer.MAX_VALUE) {
             return Integer.MAX_VALUE;
         }
-        return Math.max(1, (int) scaled);
+        return Math.max(1, (int) raw);
     }
 }

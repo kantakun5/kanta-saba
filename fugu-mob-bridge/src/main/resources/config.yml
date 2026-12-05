@@ -3,6 +3,7 @@ enabled: true
 # Ultra-rare RGB mob (0.0001% = 0.000001). Drops かんたもりもり ticket; Looting adds extras.
 rainbow-enabled: true
 rainbow-chance: 0.000001
+rainbow-max-extra-tickets: 15
 # Chance that an eligible natural spawn becomes crazy.
 chance: 0.08
 # Base enchant levels on weapons (then scaled +8%/operating-day via FuguCore ServerDayQuery).
