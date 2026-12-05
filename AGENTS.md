@@ -10,7 +10,7 @@ OpenCode で **Fugu Platform**（Minecraft 26.2 Paper＋Fabric Companion 40 モ�
 
 ## 基本ルール
 
-- **全領域を OpenCode で開発可**: UI・見た目・HUD・文言・Web サイト・リソースパック・モデル等もすべて自由に実装・改善してよい（デザイン参考資料が必要なときは `.cursor/skills/refero-design/` を参照可）。
+- **全領域を OpenCode で開発可**: UI・見た目・HUD・文言・Web サイト・リソースパック・モデル等もすべて自由に実装・改善してよい。**ゲーム内 UI・Companion 画面・チェスト GUI を作るときは必ず [docs/design/MINECRAFT-UI-DESIGN-SYSTEM.md](docs/design/MINECRAFT-UI-DESIGN-SYSTEM.md)（`/menu` 準拠・非ネオン・`McUiPalette`/`McGuiChrome`）に従う**（外部デザイン参考が必要なときは `.cursor/skills/refero-design/` も参照可）。
 - **日本語＆簡潔報告**: 返事・質問・報告・計画書・コミット本文は日本語（コード識別子は英語可）。結論先・短く・選択肢＋おすすめ 1 つ・生ログ非貼付。進捗 Discord 投稿（`progress-report.ps1`）はユーザー指示時のみ。
 - **計画書先行（毎回必須）**: 実装・改修前に必ず `docs/batches/` へ計画書を書いてから着手し、完了後 `CLOSED` 化する。
 - **数値・仕様は毎回ユーザー確認**: 値段・確率・税率・上限・倍率・時間・新機能優先度・外部サービス追加・友達に見える仕様変更は勝手に決めず、「いまの値 / 案 / 理由」を並べて確認する。

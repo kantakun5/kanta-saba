@@ -25,7 +25,7 @@
 | **S9 Media Gateway** | 外部 MediaGateway＋Companion 画像投稿/サムネ/プレビュー＋公開 URL フォールバック | **S9-0〜3 / B-095〜099 CLOSED** → [S9 手順](ops/S9-MEDIA-SMOKE.md) |
 | **S10 AI Workers** | proposal-only 経済価格提案（2026-10-10 から TypeSafe `jev-1.13.0`） | **S10-0〜3 / B-058〜061 / B-141 CLOSED** → [S10 手順](ops/S10-AI-SMOKE.md) |
 | **Combat Reborn（P1〜P6）** | 6 職・48 スキル＆進化・96 モーション・Web 3D Studio・肩越しカメラ・458 ノード 3 ツリー | **B-131〜B-136 全 CLOSED PASS（2026-12-03〜04）** |
-| **経済全体改修（Wave 0〜4 + UI V2）** | 経済緊急止血・国庫分離・`/shop` 統合（旧 `FuguServerShop` 廃止）・13 モジュール堅牢化・配備安全化・3D 交渉 UI | **B-140〜B-145 全 CLOSED PASS（2026-12-05）** |
+| **経済全体改修（Wave 0〜4 + UI V2/純正風標準化）** | 経済緊急止血・国庫分離・`/shop` 統合（旧 `FuguServerShop` 廃止）・13 モジュール堅牢化・配備安全化・3D 交渉 UI・`/menu` 準拠マイクラ純正風 UI 標準化 | **B-140〜B-146 全 CLOSED PASS（2026-12-05）** |
 | **レイド（P0/P1）** | `fugu-raid` ボイド空間・階層移動・1 フロア 12 モジュール自動連結 | **B-130 P0/P1 CLOSED（2026-11-07）**（P2 未着手） |
 | **並列開発＆予約キュー基盤** | worktree 別ビルド分離・3 スロット検証サーバー・`fugu-coord.ps1` 予約キュー | **T-PARALLEL-COORD CLOSED PASS（2026-12-05）** |
 | **入口文書・OpenCode 運用刷新** | 入口 3 本（`AGENTS.md`/`NEXT-CONTEXT.md`/`STATUS.md`）統合、旧ルール整理・19 項目確定 | **T-DOCS-REFRESH / T-OPENCODE-RULES-RESET CLOSED PASS（2026-12-05）** |
@@ -42,6 +42,7 @@
 
 | 日付 | ID | 内容サマリー | 主な検証結果 | 資料 |
 |---|---|---|---|---|
+| 12-05 | **B-146** | **マイクラ純正風（`/menu` 準拠）UI デザインシステム標準化・ショップ UI 刷新・旧 GUI 撤去**: `MINECRAFT-UI-DESIGN-SYSTEM.md` 正本化、`McUiPalette`/`McGuiChrome` 共通基盤、ショップ非ネオン化・`旧GUI` 撤去・実効ページネーション・`+¥` 補完 | 単体 192/192（WCAG AA ≥4.5:1・`BOT_HITS=0`）、Patrol R2 PASS（P0/1/2 0）、実クライアント `slot-2` 初回 2 連続＆Visual QA R2 PASS（P0/1/2 0） | [計画](batches/B-146-MINECRAFT-UI-DESIGN-SYSTEM-AND-SHOP-REFINE.md) / [デザイン](design/MINECRAFT-UI-DESIGN-SYSTEM.md) / [検証](audits/2026-12-05-B-146-verification.md) |
 | 12-05 | **T-OPENCODE-RULES-RESET** | **OpenCode 専用ルール刷新・3 本構成統合・旧 IDE 遺物撤廃**: 入口 3 本統合・案内 3 本更新・全 19 項目確定反映（`OPENCODE-HANDOFF.md`・不要設定廃止） | 45 ファイル 298 リンク切れ 0・テスト 18/18＆15/15・Patrol PASS | [計画](batches/T-OPENCODE-RULES-RESET.md) / [検証](audits/2026-12-05-T-OPENCODE-RULES-RESET-verification.md) |
 | 12-05 | **T-DOCS-REFRESH** | **AI 入口文書の一括整理・スリム化・無損失退避**: `9681668` で 12 ファイル整理・`-100.5 KB` 圧縮、`STATUS-ARCHIVE` へ欠落 0 行退避 | 14 ファイル 281 リンク切れ 0・40 モジュール一致・Patrol PASS | [計画](batches/T-DOCS-REFRESH.md) / [検証](audits/2026-12-05-T-DOCS-REFRESH-verification.md) |
 | 12-05 | **T-PARALLEL-COORD** | **並列開発＆予約キュー基盤**: Gradle/PS 決定論ビルド分離、`distribution/artifacts` 自動リンク、3 スロット（`slot-1/2/3`）9 ポート分離、`fugu-coord.ps1` 事前予約・GAP・自動回収・`user` ブロック | `test-parallel-coord.ps1` 18/18、回帰 15/15、Gradle 41 モジュール（当時）＆Patrol PASS、**実 Paper 2 台同時稼働 2/2 PASS**（10 ポート分離・残留 0） | [計画](batches/T-PARALLEL-COORD.md) / [検証](audits/2026-12-05-T-PARALLEL-COORD-verification.md) |
@@ -74,7 +75,6 @@
 | **B-130 P2**（未着手） | **レイドマルチコア生成・本実装**: Layout→Synthesizer→Main-thread Batcher（2〜4ms/tick）、2〜4 階層、抽出・死亡ルール、`Bags`/`DeathKeep` 接続 | P0/P1 CLOSED。着手時に計画書作成 |
 | **B-092**（計画確定） | **本番 `26.2 - コピー` 一括配備**: 検証済み機能・新 JAR 群・LevelledMobs `/difficulty setday`・Kimi キー同期の本番反映 | **[B-092](batches/B-092-PROD-DEPLOY.md) — ユーザーの実機手触り確認＆その会話での明示 OK 待ち** |
 | **ユーザー実機手触り確認** | Combat Reborn P1〜P6・Shop UI V2（`B-145`）・角笛/画像/FOV/金床改名などの実クライアント目視確認 | [ops/USER-REAL-CLIENT-TEST-CHECKLIST.md](ops/USER-REAL-CLIENT-TEST-CHECKLIST.md) |
-| **並列 `real-client-test.ps1` 初回実走** | `slot-2`/`slot-3` 経由での実 Minecraft 26.2 クライアント起動・画面撮影の動作確認 | 予約キュー統合＆隔離プローブ T1〜T7 は PASS 済み（次回実クライアント検証時に確認） |
 
 ### 2. 技術制約・未完の任意項目
 

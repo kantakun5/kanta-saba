@@ -28,6 +28,7 @@
 | `docs/STATUS.md` | **実装進捗の正本** | マイルストーン完了のたび。作業ブランチでは編集しない |
 | `docs/progress/STATUS-ARCHIVE-2026-08-11.md` | 旧 `STATUS.md` 2026-08〜11-07 詳細履歴の無損失退避先 | 参照用アーカイブ |
 | `docs/batches/` | **実装チャットへ渡す計画書** | 着手前に 1 ファイル。完了後は CLOSED 追記のみ |
+| `docs/design/MINECRAFT-UI-DESIGN-SYSTEM.md` | **マイクラ純正風（`/menu` 準拠）UI デザインシステム正本**（色・ベベル・`McGuiChrome` ガイド） | UI 共通基盤変更時 |
 | `docs/audits/` | 検証報告・テストログ・パトロール結果・Visual QA 証跡 | バッチ検証のたび追加 |
 | `docs/ops/PARALLEL-SESSIONS.md` | 複数セッション並列・worktree・3 スロット予約キュー運用 | 並列基盤変更時 |
 | `docs/ops/LIVE-TEST.md` | 2-Bot ライブテスト＆実クライアント Bot（`real-client-test.ps1`）手順 | ハーネス更新時 |

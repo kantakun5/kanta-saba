@@ -259,10 +259,45 @@ public final class ShopUiV2BotScenario {
             }
             return;
         }
+        verifyShopTabChrome(shopScreen);
         shopScreen.openTraderForTest("general");
         subTicks = 0;
         tickWait = 2;
         phase = Phase.POKKE_BUY_WAIT;
+    }
+
+    private static void verifyShopTabChrome(TraderShopScreen shopScreen) {
+        boolean hasBuy = false;
+        boolean hasSell = false;
+        boolean hasDelivery = false;
+        boolean hasHub = false;
+        for (AbstractWidget widget : Screens.getWidgets(shopScreen)) {
+            if (widget instanceof Button button) {
+                String label = button.getMessage().getString();
+                if (label.contains("旧GUI")) {
+                    throw new IllegalStateException("Legacy 旧GUI button must not be present");
+                }
+                switch (label.trim()) {
+                    case "購入" -> hasBuy = true;
+                    case "売却" -> hasSell = true;
+                    case "納品" -> hasDelivery = true;
+                    case "全商人" -> hasHub = true;
+                    default -> {}
+                }
+            }
+        }
+        if (!hasBuy || !hasSell || !hasDelivery || !hasHub) {
+            throw new IllegalStateException(
+                    "Missing expected shop tab buttons (buy="
+                            + hasBuy
+                            + ", sell="
+                            + hasSell
+                            + ", delivery="
+                            + hasDelivery
+                            + ", hub="
+                            + hasHub
+                            + ")");
+        }
     }
 
     private void tickPokkeBuyWait(Minecraft client) {

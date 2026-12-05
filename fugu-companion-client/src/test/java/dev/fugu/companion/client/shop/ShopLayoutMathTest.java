@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.fugu.companion.client.shop.ShopLayoutMath.Layout;
+import dev.fugu.companion.client.shop.ShopLayoutMath.PaginationState;
 import dev.fugu.companion.client.shop.ShopLayoutMath.Rect;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -87,5 +88,43 @@ class ShopLayoutMathTest {
         assertEquals(3, gui3.hubColumns());
         assertEquals(9, hd.hubCells(9).size());
         assertEquals(9, gui3.hubCells(9).size());
+    }
+
+    @Test
+    void effectivePaginationTracksLocalAndServerPages() {
+        // Pokke: 15 items, perPage=12, serverTotal=1
+        PaginationState pokke1 = ShopLayoutMath.computePagination(0, 1, 0, 15, 12);
+        assertEquals("1/2", pokke1.label());
+        assertFalse(pokke1.hasPrev());
+        assertTrue(pokke1.hasNext());
+        assertEquals(0, pokke1.clampedScrollIndex());
+
+        PaginationState pokke2 = ShopLayoutMath.computePagination(0, 1, 12, 15, 12);
+        assertEquals("2/2", pokke2.label());
+        assertTrue(pokke2.hasPrev());
+        assertFalse(pokke2.hasNext());
+        assertEquals(3, pokke2.clampedScrollIndex());
+
+        // Lila: 37 items, perPage=12, serverTotal=1
+        assertEquals("1/4", ShopLayoutMath.computePagination(0, 1, 0, 37, 12).label());
+        assertEquals("2/4", ShopLayoutMath.computePagination(0, 1, 12, 37, 12).label());
+        assertEquals("3/4", ShopLayoutMath.computePagination(0, 1, 24, 37, 12).label());
+        PaginationState lila4 = ShopLayoutMath.computePagination(0, 1, 36, 37, 12);
+        assertEquals("4/4", lila4.label());
+        assertTrue(lila4.hasPrev());
+        assertFalse(lila4.hasNext());
+        assertEquals(25, lila4.clampedScrollIndex());
+
+        // Single page: 8 items, perPage=12, serverTotal=1
+        PaginationState single = ShopLayoutMath.computePagination(0, 1, 0, 8, 12);
+        assertEquals("1/1", single.label());
+        assertFalse(single.hasPrev());
+        assertFalse(single.hasNext());
+
+        // Multi server pages: serverPage=0, serverTotal=3, 10 items, perPage=12
+        PaginationState multi = ShopLayoutMath.computePagination(0, 3, 0, 10, 12);
+        assertEquals("1/3", multi.label());
+        assertFalse(multi.hasPrev());
+        assertTrue(multi.hasNext());
     }
 }

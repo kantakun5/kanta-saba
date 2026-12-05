@@ -222,6 +222,31 @@ public final class ShopLayoutMath {
                 itemsPerPage);
     }
 
+    public record PaginationState(String label, boolean hasPrev, boolean hasNext, int clampedScrollIndex) {}
+
+    public static PaginationState computePagination(
+            int serverPage, int serverTotalPages, int localScrollIndex, int localItemCount, int perPage) {
+        int safePerPage = Math.max(1, perPage);
+        int safeServerTotal = Math.max(1, serverTotalPages);
+        int safeServerPage = Math.max(0, Math.min(safeServerTotal - 1, serverPage));
+        int safeItems = Math.max(0, localItemCount);
+        int maxScroll = Math.max(0, safeItems - safePerPage);
+        int clampedScroll = Math.max(0, Math.min(localScrollIndex, maxScroll));
+        int localTotalPages = Math.max(1, (safeItems + safePerPage - 1) / safePerPage);
+        int localPage = Math.min(localTotalPages - 1, (clampedScroll + safePerPage - 1) / safePerPage);
+        boolean hasPrev = safeServerPage > 0 || clampedScroll > 0;
+        boolean hasNext = safeServerPage + 1 < safeServerTotal || (clampedScroll + safePerPage) < safeItems;
+        String label;
+        if (safeServerTotal <= 1) {
+            label = (localPage + 1) + "/" + localTotalPages;
+        } else if (localTotalPages <= 1) {
+            label = (safeServerPage + 1) + "/" + safeServerTotal;
+        } else {
+            label = (safeServerPage + 1) + "." + (localPage + 1) + "/" + safeServerTotal;
+        }
+        return new PaginationState(label, hasPrev, hasNext, clampedScroll);
+    }
+
     public static int responsiveColumns(int gridWidth) {
         if (gridWidth >= 480) {
             return 4;
