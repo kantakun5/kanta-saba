@@ -283,4 +283,471 @@ final class RigPoseAndPixelVfxTest {
         // 80 -> capped at REDUCE_MOTION_PARTICLE_CAP (24), 20 -> halved to 10
         assertEquals(PixelVfxMath.REDUCE_MOTION_PARTICLE_CAP + 10, reduced.size());
     }
+
+    @Test
+    void supportsWeaponSweptRibbonTiltedCrescentRingThrustAndCap() {
+        Map<String, List<BoneKeyframe>> swingBones = Map.of(
+                "body",
+                List.of(
+                        new BoneKeyframe(0, Vec3f.ZERO, new Vec3f(0, -20, 0), Easing.LINEAR),
+                        new BoneKeyframe(12, new Vec3f(0, 0, 0.2f), new Vec3f(0, 30, 0), Easing.LINEAR)),
+                "rightArm",
+                List.of(
+                        new BoneKeyframe(0, Vec3f.ZERO, new Vec3f(30, -30, 20), Easing.LINEAR),
+                        new BoneKeyframe(12, Vec3f.ZERO, new Vec3f(-100, 40, -30), Easing.LINEAR)),
+                "leftArm",
+                List.of(
+                        new BoneKeyframe(0, Vec3f.ZERO, new Vec3f(-20, 20, -15), Easing.LINEAR),
+                        new BoneKeyframe(12, Vec3f.ZERO, new Vec3f(45, -35, 25), Easing.LINEAR)),
+                "weapon",
+                List.of(
+                        new BoneKeyframe(0, Vec3f.ZERO, new Vec3f(10, 0, 10), Easing.LINEAR),
+                        new BoneKeyframe(12, Vec3f.ZERO, new Vec3f(50, -15, -20), Easing.LINEAR)));
+
+        // 1. Weapon and leftArm swept ribbons
+        MotionTimeline ribbonClip = new MotionTimeline(
+                1, "vfx_ribbon", "Ribbon", "hunter", 60, 20, "SWORD", List.of(0, 12),
+                swingBones,
+                List.of(
+                        new TrailEvent("r_main", 0, 16, 0.5f, "#06B6D4", "#67E8F9", 8, "weapon", 120f, Float.NaN, 0f, "ribbon", 1.0f),
+                        new TrailEvent("r_off", 0, 16, 0.45f, "#F472B6", "#FBCFE8", 8, "leftArm", 120f, Float.NaN, 0f, "ribbon", 1.0f)),
+                List.of(), List.of(), List.of(), List.of(), List.of());
+        List<TrailQuad> ribbonQuads = PixelVfxMath.buildTrailQuads(ribbonClip, 10.0, 0f, 64f, 0f, 0f, false);
+        List<TrailQuad> ribbonReduced = PixelVfxMath.buildTrailQuads(ribbonClip, 10.0, 0f, 64f, 0f, 0f, true);
+        assertFalse(ribbonQuads.isEmpty());
+        assertTrue(ribbonQuads.stream().anyMatch(q -> !q.additive()));
+        assertTrue(ribbonQuads.stream().anyMatch(TrailQuad::additive));
+        assertTrue(ribbonReduced.size() < ribbonQuads.size());
+
+        // Degenerate stationary ribbon skips all segments
+        MotionTimeline staticRibbon = new MotionTimeline(
+                1, "vfx_static_ribbon", "Static", "hunter", 60, 20, "SWORD", List.of(0),
+                Map.of("body", List.of(new BoneKeyframe(0, Vec3f.ZERO, Vec3f.ZERO, Easing.LINEAR))),
+                List.of(new TrailEvent("r_static", 0, 16, 0.5f, "#06B6D4", "#67E8F9", 8, "weapon", 120f, Float.NaN, 0f, "ribbon", 1.0f)),
+                List.of(), List.of(), List.of(), List.of(), List.of());
+        assertTrue(PixelVfxMath.buildTrailQuads(staticRibbon, 10.0, 0f, 64f, 0f, 0f, false).isEmpty());
+
+        // 2. Tilted crescent + scaled radius (> 1.95 legacy max)
+        MotionTimeline tiltedCrescent = new MotionTimeline(
+                1, "vfx_tilted", "Tilted", "hunter", 60, 20, "SWORD", List.of(0),
+                Map.of("body", List.of(new BoneKeyframe(0, Vec3f.ZERO, Vec3f.ZERO, Easing.LINEAR))),
+                List.of(new TrailEvent("c_vert", 0, 16, 0.6f, "#38BDF8", "#E0F7FF", 8, "body", 160f, 80f, 15f, "crescent", 1.5f)),
+                List.of(), List.of(), List.of(), List.of(), List.of());
+        List<TrailQuad> tiltedQuads = PixelVfxMath.buildTrailQuads(tiltedCrescent, 10.0, 0f, 64f, 0f, 0f, false);
+        assertEquals(48, tiltedQuads.size());
+        double minY = tiltedQuads.stream().mapToDouble(q -> q.v0().y()).min().orElseThrow();
+        double maxY = tiltedQuads.stream().mapToDouble(q -> q.v0().y()).max().orElseThrow();
+        assertTrue(maxY - minY > 2.0, "Vertical tilted crescent should span vertically, got " + (maxY - minY));
+
+        // 3. Ring style
+        MotionTimeline ringClip = new MotionTimeline(
+                1, "vfx_ring", "Ring", "mage", 60, 20, "STAFF", List.of(0),
+                Map.of("body", List.of(new BoneKeyframe(0, Vec3f.ZERO, Vec3f.ZERO, Easing.LINEAR))),
+                List.of(new TrailEvent("ring1", 0, 16, 0.5f, "#A855F7", "#F3E8FF", 8, "body", 360f, 10f, 0f, "ring", 1.3f)),
+                List.of(), List.of(), List.of(), List.of(), List.of());
+        List<TrailQuad> ringQuads = PixelVfxMath.buildTrailQuads(ringClip, 12.0, 0f, 64f, 0f, 0f, false);
+        List<TrailQuad> ringReduced = PixelVfxMath.buildTrailQuads(ringClip, 12.0, 0f, 64f, 0f, 0f, true);
+        assertEquals(48, ringQuads.size());
+        assertEquals(24, ringReduced.size());
+        assertTrue(ringQuads.stream().anyMatch(q -> q.v0().z() > 1.5f));
+        assertTrue(ringQuads.stream().anyMatch(q -> q.v0().z() < -1.5f));
+
+        // 4. Thrust style (extends along +Z at yaw=0)
+        MotionTimeline thrustClip = new MotionTimeline(
+                1, "vfx_thrust", "Thrust", "hunter", 60, 20, "SPEAR", List.of(0),
+                Map.of("body", List.of(new BoneKeyframe(0, Vec3f.ZERO, Vec3f.ZERO, Easing.LINEAR))),
+                List.of(new TrailEvent("th1", 0, 16, 0.4f, "#FB7185", "#FFE4E6", 8, "body", 0f, 45f, 0f, "thrust", 1.2f)),
+                List.of(), List.of(), List.of(), List.of(), List.of());
+        List<TrailQuad> thrustQuads = PixelVfxMath.buildTrailQuads(thrustClip, 12.0, 0f, 64f, 0f, 0f, false);
+        List<TrailQuad> thrustReduced = PixelVfxMath.buildTrailQuads(thrustClip, 12.0, 0f, 64f, 0f, 0f, true);
+        assertFalse(thrustQuads.isEmpty());
+        assertTrue(thrustReduced.size() < thrustQuads.size());
+        double maxZ = thrustQuads.stream().mapToDouble(q -> Math.max(q.v0().z(), q.v1().z())).max().orElseThrow();
+        assertTrue(maxZ > 2.5, "Thrust lance should extend along +Z, maxZ=" + maxZ);
+
+        // 5. MAX_TRAIL_QUADS_PER_ACTOR cap
+        List<TrailEvent> manyTrails = new java.util.ArrayList<>();
+        for (int i = 0; i < 15; i++) {
+            manyTrails.add(new TrailEvent("m_" + i, 0, 20, 0.5f, "#38BDF8", "#E0F7FF", 8, "body", 140f, 0f, 0f, "crescent", 1.0f));
+        }
+        MotionTimeline cappedClip = new MotionTimeline(
+                1, "vfx_capped", "Capped", "hunter", 60, 20, "SWORD", List.of(0),
+                Map.of("body", List.of(new BoneKeyframe(0, Vec3f.ZERO, Vec3f.ZERO, Easing.LINEAR))),
+                manyTrails, List.of(), List.of(), List.of(), List.of(), List.of());
+        List<TrailQuad> capped = PixelVfxMath.buildTrailQuads(cappedClip, 10.0, 0f, 64f, 0f, 0f, false);
+        assertEquals(PixelVfxMath.MAX_TRAIL_QUADS_PER_ACTOR, capped.size());
+    }
+
+    @Test
+    void buildsFourNewParticleKindsAndLeftArmFeetAnchors() {
+        MotionTimeline v2Particles = new MotionTimeline(
+                1, "vfx_particles_v2", "V2 Particles", "mage", 60, 30, "STAFF", List.of(0, 15),
+                Map.of(
+                        "body", List.of(new BoneKeyframe(0, new Vec3f(0, 0.1f, 0), Vec3f.ZERO, Easing.LINEAR)),
+                        "leftArm", List.of(new BoneKeyframe(0, Vec3f.ZERO, Vec3f.ZERO, Easing.LINEAR))),
+                List.of(),
+                List.of(
+                        new ParticleEvent("p_sw", 0, 30, "pixel_shockwave", "feet", Vec3f.ZERO, 16, 3.0f, 0.14f, "#38BDF8", 0.0f),
+                        new ParticleEvent("p_pil_up", 0, 30, "pixel_pillar", "feet", Vec3f.ZERO, 12, 2.5f, 0.12f, "#FACC15", 0.2f),
+                        new ParticleEvent("p_pil_dn", 0, 30, "pixel_pillar", "feet", Vec3f.ZERO, 12, 2.5f, 0.12f, "#F472B6", -0.2f),
+                        new ParticleEvent("p_vor", 0, 30, "pixel_vortex", "leftArm", Vec3f.ZERO, 60, 2.0f, 0.14f, "#A855F7", 0.0f),
+                        new ParticleEvent("p_dust", 0, 30, "pixel_trail_dust", "feet", Vec3f.ZERO, 10, 2.2f, 0.15f, "#E2E8F0", 0.1f)),
+                List.of(), List.of(), List.of(), List.of());
+
+        List<ParticleSprite> atStart = PixelVfxMath.buildParticles(v2Particles, 0.0, 10f, 64f, -5f, 0f, false);
+        List<ParticleSprite> atMidA = PixelVfxMath.buildParticles(v2Particles, 12.0, 10f, 64f, -5f, 0f, false);
+        List<ParticleSprite> atMidB = PixelVfxMath.buildParticles(v2Particles, 12.0, 10f, 64f, -5f, 0f, false);
+        assertEquals(atMidA, atMidB);
+        assertEquals(16 + 12 + 12 + 60 + 10, atMidA.size());
+        for (ParticleSprite s : atMidA) {
+            assertTrue(Float.isFinite(s.worldPos().x()));
+            assertTrue(Float.isFinite(s.worldPos().y()));
+            assertTrue(Float.isFinite(s.worldPos().z()));
+            assertTrue(s.size() >= 0.09f);
+        }
+
+        // Shockwave expands horizontally from feet anchor (y ~ 64.1)
+        double rStart = Math.hypot(atStart.get(0).worldPos().x() - 10f, atStart.get(0).worldPos().z() + 5f);
+        double rMid = Math.hypot(atMidA.get(0).worldPos().x() - 10f, atMidA.get(0).worldPos().z() + 5f);
+        assertEquals(0.30, rStart, 0.02);
+        assertTrue(rMid > rStart + 0.3);
+        assertTrue(Math.abs(atStart.get(0).worldPos().y() - 64.10f) < 0.15f);
+
+        // Vortex anchored at leftArm (+0.375, 0.75+0.1+0.68-0.58=0.95, 0.08) + spiral radius
+        int vortexOffset = 16 + 12 + 12;
+        ParticleSprite v0 = atStart.get(vortexOffset);
+        ParticleSprite v12 = atMidA.get(vortexOffset);
+        assertTrue(v0.worldPos().x() > 10f, "leftArm anchor is on +X side at yaw=0");
+        assertTrue(v12.worldPos().y() > v0.worldPos().y(), "vortex rises over time");
+
+        // Trail dust moves backward (-Z at yaw=0)
+        int dustOffset = vortexOffset + 60;
+        assertTrue(atMidA.get(dustOffset).worldPos().z() < -5f);
+
+        // ReduceMotion halves & caps at 24
+        List<ParticleSprite> reduced = PixelVfxMath.buildParticles(v2Particles, 12.0, 10f, 64f, -5f, 0f, true);
+        assertEquals(8 + 6 + 6 + PixelVfxMath.REDUCE_MOTION_PARTICLE_CAP + 5, reduced.size());
+    }
+
+    @Test
+    void rendersNonEmptyFiniteBodyRibbonsForDodgeMotionsAndVerticalHalfHeight() throws Exception {
+        for (String motionId : List.of("assassin_dodge", "warrior_dodge", "necromancer_dodge")) {
+            try (InputStream in =
+                    RigPoseAndPixelVfxTest.class.getResourceAsStream(
+                            "/fugu-companion/motions/" + motionId + ".json")) {
+                MotionTimeline clip =
+                        MotionTimelineJson.parse(
+                                new String(in.readAllBytes(), StandardCharsets.UTF_8));
+                List<TrailQuad> quads =
+                        PixelVfxMath.buildTrailQuads(clip, 9.0, 0f, 64f, 0f, 0f, false);
+                List<TrailQuad> reduced =
+                        PixelVfxMath.buildTrailQuads(clip, 9.0, 0f, 64f, 0f, 0f, true);
+
+                assertFalse(quads.isEmpty(), motionId + " should emit body ribbon quads");
+                assertTrue(quads.stream().anyMatch(q -> !q.additive()), motionId + " outer layer");
+                assertTrue(quads.stream().anyMatch(TrailQuad::additive), motionId + " core layer");
+                assertTrue(
+                        reduced.size() < quads.size(),
+                        motionId + " reduceMotion should reduce ribbon segments");
+                for (TrailQuad q : quads) {
+                    assertFiniteVec(q.v0());
+                    assertFiniteVec(q.v1());
+                    assertFiniteVec(q.v2());
+                    assertFiniteVec(q.v3());
+                }
+            }
+        }
+
+        // Verify vertical half-height and tail taper on moving body anchor
+        MotionTimeline movingBody =
+                new MotionTimeline(
+                        1,
+                        "vfx_body_ribbon_move",
+                        "Body Ribbon",
+                        "assassin",
+                        60,
+                        20,
+                        "DAGGER",
+                        List.of(0, 10),
+                        Map.of(
+                                "body",
+                                List.of(
+                                        new BoneKeyframe(0, Vec3f.ZERO, Vec3f.ZERO, Easing.LINEAR),
+                                        new BoneKeyframe(
+                                                10, new Vec3f(0f, 0f, 1.0f), Vec3f.ZERO, Easing.LINEAR))),
+                        List.of(
+                                new TrailEvent(
+                                        "rb_body", 0, 12, 0.6f, "#7C3AED", "#C4B5FD", 10, "body", 0f, 0f, 0f, "ribbon", 1.5f)),
+                        List.of(),
+                        List.of(),
+                        List.of(),
+                        List.of(),
+                        List.of());
+        List<TrailQuad> bodyQuads =
+                PixelVfxMath.buildTrailQuads(movingBody, 10.0, 0f, 64f, 0f, 0f, false);
+        List<TrailQuad> outer =
+                bodyQuads.stream().filter(q -> !q.additive()).toList();
+        List<TrailQuad> core =
+                bodyQuads.stream().filter(TrailQuad::additive).toList();
+        assertFalse(outer.isEmpty());
+        assertEquals(outer.size(), core.size());
+        double expectedHalfH = Math.max(0.18, 0.6 * 0.55) * 1.5;
+        TrailQuad lastOuter = outer.get(outer.size() - 1);
+        TrailQuad lastCore = core.get(core.size() - 1);
+        assertEquals(2.0 * expectedHalfH, lastOuter.v1().y() - lastOuter.v2().y(), 1e-4);
+        assertEquals(
+                2.0 * 0.42 * expectedHalfH, lastCore.v1().y() - lastCore.v2().y(), 1e-4);
+        TrailQuad firstOuter = outer.get(0);
+        assertEquals(2.0 * expectedHalfH * 0.25, firstOuter.v0().y() - firstOuter.v3().y(), 1e-4);
+
+        // Stationary body ribbon skips degenerate segments
+        MotionTimeline staticBody =
+                new MotionTimeline(
+                        1,
+                        "vfx_body_ribbon_static",
+                        "Static Body Ribbon",
+                        "assassin",
+                        60,
+                        20,
+                        "DAGGER",
+                        List.of(0),
+                        Map.of("body", List.of(new BoneKeyframe(0, Vec3f.ZERO, Vec3f.ZERO, Easing.LINEAR))),
+                        List.of(
+                                new TrailEvent(
+                                        "rb_static", 0, 12, 0.6f, "#7C3AED", "#C4B5FD", 10, "body", 0f, 0f, 0f, "ribbon", 1.0f)),
+                        List.of(),
+                        List.of(),
+                        List.of(),
+                        List.of(),
+                        List.of());
+        assertTrue(PixelVfxMath.buildTrailQuads(staticBody, 10.0, 0f, 64f, 0f, 0f, false).isEmpty());
+    }
+
+    @Test
+    void crescentAppliesYawAfterTiltAndRoll() {
+        // tiltDeg=90 puts arc into YZ plane first; then R_y(baseYaw=30deg) rotates it out of x=0
+        MotionTimeline verticalYawed =
+                new MotionTimeline(
+                        1,
+                        "vfx_crescent_yaw_order",
+                        "Crescent Yaw Order",
+                        "hunter",
+                        60,
+                        20,
+                        "SWORD",
+                        List.of(0),
+                        Map.of(
+                                "body",
+                                List.of(
+                                        new BoneKeyframe(
+                                                0, Vec3f.ZERO, new Vec3f(0f, 120f, 0f), Easing.LINEAR))),
+                        List.of(
+                                new TrailEvent(
+                                        "c_yaw", 0, 10, 0.48f, "#38BDF8", "#E0F7FF", 8, "body", 120f, 90f, 0f, "crescent", 1.0f)),
+                        List.of(),
+                        List.of(),
+                        List.of(),
+                        List.of(),
+                        List.of());
+        List<TrailQuad> quads =
+                PixelVfxMath.buildTrailQuads(verticalYawed, 10.0, 0f, 64f, 0f, 0f, false);
+        assertEquals(48, quads.size());
+        // Under old buggy order (ang = baseYaw + ..., then R_z(90)), v0.x stayed 0 for all quads.
+        assertTrue(
+                quads.stream().anyMatch(q -> Math.abs(q.v0().x()) > 0.5f),
+                "R_y(baseYaw) after R_z(90) must rotate the vertical arc along X");
+        // At i=12 (u=0.5, ang=0), (0, 0, rOut) -> R_z(90) -> (0,0,rOut) -> R_y(30) -> (rOut*sin30, 0, rOut*cos30)
+        double outerR = Math.max(1.50, Math.min(1.95, 1.48 + 0.48 * 0.68));
+        double yaw30 = Math.toRadians(30.0);
+        Vec3f midOuter = quads.get(12).v0();
+        assertEquals(outerR * Math.sin(yaw30), midOuter.x(), 1e-4);
+        assertEquals(64.0 + 1.34, midOuter.y(), 1e-4);
+        assertEquals(0.30 + outerR * Math.cos(yaw30), midOuter.z(), 1e-4);
+
+        // Combine tiltDeg=45, rollDeg=30, body.rot.y=80 (baseYaw=20deg), radiusScale=1.5
+        MotionTimeline combo =
+                new MotionTimeline(
+                        1,
+                        "vfx_crescent_combo",
+                        "Crescent Combo",
+                        "hunter",
+                        60,
+                        20,
+                        "SWORD",
+                        List.of(0),
+                        Map.of(
+                                "body",
+                                List.of(
+                                        new BoneKeyframe(
+                                                0, Vec3f.ZERO, new Vec3f(0f, 80f, 0f), Easing.LINEAR))),
+                        List.of(
+                                new TrailEvent(
+                                        "c_combo", 0, 10, 0.48f, "#38BDF8", "#E0F7FF", 8, "body", 120f, 45f, 30f, "crescent", 1.5f)),
+                        List.of(),
+                        List.of(),
+                        List.of(),
+                        List.of(),
+                        List.of());
+        List<TrailQuad> comboQuads =
+                PixelVfxMath.buildTrailQuads(combo, 10.0, 0f, 64f, 0f, 0f, false);
+        double comboR = Math.max(0.95, Math.min(2.85, (1.48 + 0.48 * 0.68) * 1.5));
+        double roll30 = Math.toRadians(30.0);
+        double yaw20 = Math.toRadians(20.0);
+        Vec3f comboMid = comboQuads.get(12).v0();
+        assertEquals(comboR * Math.cos(roll30) * Math.sin(yaw20), comboMid.x(), 1e-4);
+        assertEquals(64.0 + 1.34 - comboR * Math.sin(roll30), comboMid.y(), 1e-4);
+        assertEquals(0.30 + comboR * Math.cos(roll30) * Math.cos(yaw20), comboMid.z(), 1e-4);
+    }
+
+    @Test
+    void thrustRotatesAlongBaseYawAndUsesExactLengthAndTaper() {
+        MotionTimeline thrustYawed =
+                new MotionTimeline(
+                        1,
+                        "vfx_thrust_yaw",
+                        "Thrust Yaw",
+                        "hunter",
+                        60,
+                        20,
+                        "SPEAR",
+                        List.of(0),
+                        Map.of(
+                                "body",
+                                List.of(
+                                        new BoneKeyframe(
+                                                0, Vec3f.ZERO, new Vec3f(0f, 120f, 0f), Easing.LINEAR))),
+                        List.of(
+                                new TrailEvent(
+                                        "th_yaw", 0, 10, 0.5f, "#FB7185", "#FFE4E6", 8, "body", 0f, 0f, 0f, "thrust", 1.5f)),
+                        List.of(),
+                        List.of(),
+                        List.of(),
+                        List.of(),
+                        List.of());
+        List<TrailQuad> quads =
+                PixelVfxMath.buildTrailQuads(thrustYawed, 10.0, 0f, 64f, 0f, 0f, false);
+        List<TrailQuad> reduced =
+                PixelVfxMath.buildTrailQuads(thrustYawed, 10.0, 0f, 64f, 0f, 0f, true);
+        assertEquals(48, quads.size());
+        assertEquals(24, reduced.size());
+
+        List<TrailQuad> outer = quads.stream().filter(q -> !q.additive()).toList();
+        List<TrailQuad> core = quads.stream().filter(TrailQuad::additive).toList();
+        assertEquals(24, outer.size());
+        assertEquals(24, core.size());
+
+        double baseYaw = Math.toRadians(30.0);
+        double thrustLen = 2.35 * 1.5;
+        double zTip = 0.25 + thrustLen;
+        // Plane 1 (vertical) is the second block of 12 outer quads (indices 12..23)
+        TrailQuad tipQuad = outer.get(23);
+        double tipCenterX = 0.5 * (tipQuad.v1().x() + tipQuad.v2().x());
+        double tipCenterY = 0.5 * (tipQuad.v1().y() + tipQuad.v2().y());
+        double tipCenterZ = 0.5 * (tipQuad.v1().z() + tipQuad.v2().z());
+        assertEquals(zTip * Math.sin(baseYaw), tipCenterX, 1e-4);
+        assertEquals(64.0 + 1.34, tipCenterY, 1e-4);
+        assertEquals(0.30 + zTip * Math.cos(baseYaw), tipCenterZ, 1e-4);
+
+        // Midpoint u=0.5 (segment index 6 on vertical plane -> index 18)
+        double baseHalfW = Math.max(0.20, 0.5 * 0.60) * 1.5;
+        double midTaper = Math.max(0.03, Math.sin(Math.pow(0.5, 0.7) * Math.PI) * (1.0 - 0.5 * 0.22));
+        TrailQuad midOuterVert = outer.get(18);
+        TrailQuad midCoreVert = core.get(18);
+        assertEquals(2.0 * baseHalfW * midTaper, midOuterVert.v0().y() - midOuterVert.v3().y(), 1e-4);
+        assertEquals(
+                2.0 * baseHalfW * 0.42 * midTaper,
+                midCoreVert.v0().y() - midCoreVert.v3().y(),
+                1e-4);
+
+        // At prog=0 (frame=0), sweepFrac = 0.35 -> thrustLen = 2.35 * 1.5 * 0.35
+        List<TrailQuad> startQuads =
+                PixelVfxMath.buildTrailQuads(thrustYawed, 0.0, 0f, 64f, 0f, 0f, false);
+        TrailQuad startTip =
+                startQuads.stream().filter(q -> !q.additive()).toList().get(23);
+        double zStartTip = 0.25 + 2.35 * 1.5 * 0.35;
+        assertEquals(zStartTip * Math.sin(baseYaw), 0.5 * (startTip.v1().x() + startTip.v2().x()), 1e-4);
+        assertEquals(0.30 + zStartTip * Math.cos(baseYaw), 0.5 * (startTip.v1().z() + startTip.v2().z()), 1e-4);
+    }
+
+    @Test
+    void weaponSweptRibbonRespectsRadiusScale() {
+        Map<String, List<BoneKeyframe>> swingBones =
+                Map.of(
+                        "body",
+                        List.of(new BoneKeyframe(0, Vec3f.ZERO, Vec3f.ZERO, Easing.LINEAR)),
+                        "rightArm",
+                        List.of(
+                                new BoneKeyframe(0, Vec3f.ZERO, new Vec3f(30f, 0f, 0f), Easing.LINEAR),
+                                new BoneKeyframe(10, Vec3f.ZERO, new Vec3f(-90f, 0f, 0f), Easing.LINEAR)),
+                        "weapon",
+                        List.of(new BoneKeyframe(0, Vec3f.ZERO, Vec3f.ZERO, Easing.LINEAR)));
+
+        MotionTimeline smallClip =
+                new MotionTimeline(
+                        1,
+                        "vfx_ribbon_small",
+                        "Small Ribbon",
+                        "hunter",
+                        60,
+                        20,
+                        "SWORD",
+                        List.of(0, 10),
+                        swingBones,
+                        List.of(
+                                new TrailEvent(
+                                        "r_small", 0, 14, 0.5f, "#38BDF8", "#E0F7FF", 8, "weapon", 120f, Float.NaN, 0f, "ribbon", 0.6f)),
+                        List.of(),
+                        List.of(),
+                        List.of(),
+                        List.of(),
+                        List.of());
+        MotionTimeline largeClip =
+                new MotionTimeline(
+                        1,
+                        "vfx_ribbon_large",
+                        "Large Ribbon",
+                        "hunter",
+                        60,
+                        20,
+                        "SWORD",
+                        List.of(0, 10),
+                        swingBones,
+                        List.of(
+                                new TrailEvent(
+                                        "r_large", 0, 14, 0.5f, "#38BDF8", "#E0F7FF", 8, "weapon", 120f, Float.NaN, 0f, "ribbon", 1.8f)),
+                        List.of(),
+                        List.of(),
+                        List.of(),
+                        List.of(),
+                        List.of());
+
+        List<TrailQuad> smallOuter =
+                PixelVfxMath.buildTrailQuads(smallClip, 10.0, 0f, 64f, 0f, 0f, false).stream()
+                        .filter(q -> !q.additive())
+                        .toList();
+        List<TrailQuad> largeOuter =
+                PixelVfxMath.buildTrailQuads(largeClip, 10.0, 0f, 64f, 0f, 0f, false).stream()
+                        .filter(q -> !q.additive())
+                        .toList();
+        assertFalse(smallOuter.isEmpty());
+        assertEquals(smallOuter.size(), largeOuter.size());
+
+        TrailQuad sLast = smallOuter.get(smallOuter.size() - 1);
+        TrailQuad lLast = largeOuter.get(largeOuter.size() - 1);
+        double smallSpan = distance(sLast.v1(), sLast.v2());
+        double largeSpan = distance(lLast.v1(), lLast.v2());
+        // Weapon tip-base length is 0.78 * radiusScale -> 1.8 / 0.6 = 3.0x wider span
+        assertEquals(3.0, largeSpan / smallSpan, 1e-4);
+    }
+
+    private static void assertFiniteVec(Vec3f v) {
+        assertTrue(Float.isFinite(v.x()) && Float.isFinite(v.y()) && Float.isFinite(v.z()));
+    }
+
+    private static double distance(Vec3f a, Vec3f b) {
+        double dx = a.x() - b.x();
+        double dy = a.y() - b.y();
+        double dz = a.z() - b.z();
+        return Math.sqrt(dx * dx + dy * dy + dz * dz);
+    }
 }

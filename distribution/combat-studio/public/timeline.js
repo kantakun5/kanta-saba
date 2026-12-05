@@ -12,6 +12,7 @@ export class CombatTimelineUI {
     this.loopEnabled = false;
     this.muted = new Set();
     this.solo = new Set();
+    this.bonesExpanded = false;
     this._draggingRuler = false;
 
     this._buildHeaders();
@@ -31,14 +32,47 @@ export class CombatTimelineUI {
     return vis;
   }
 
+  toggleBoneRows(force) {
+    this.bonesExpanded = typeof force === "boolean" ? force : !this.bonesExpanded;
+    this._buildHeaders();
+    this.renderLanes();
+    if (this.cb.onBoneRowsToggle) this.cb.onBoneRowsToggle(this.bonesExpanded);
+    return this.bonesExpanded;
+  }
+
   _buildHeaders() {
     this.dom.trackHeaders.innerHTML = "";
     this.headerButtons = {};
+    this.boneSubHeaders = {};
+
+    const spacer = document.createElement("div");
+    spacer.className = "track-headers-spacer";
+    spacer.textContent = "TRACKS";
+    this.dom.trackHeaders.appendChild(spacer);
+
     for (const tr of TRACK_DEFS) {
       const row = document.createElement("div");
       row.className = "track-header-row";
       row.dataset.track = tr.key;
       row.title = `${tr.label} (${tr.key})`;
+
+      const labelWrap = document.createElement("div");
+      labelWrap.className = "track-label-wrap";
+
+      if (tr.key === "bones") {
+        const expandBtn = document.createElement("button");
+        expandBtn.id = "btnToggleBoneRows";
+        expandBtn.type = "button";
+        expandBtn.className = "bone-expand-btn";
+        expandBtn.textContent = this.bonesExpanded ? "▾" : "▸";
+        expandBtn.title = "7ボーン個別行を展開/折畳";
+        expandBtn.setAttribute("aria-expanded", String(this.bonesExpanded));
+        expandBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          this.toggleBoneRows();
+        });
+        labelWrap.appendChild(expandBtn);
+      }
 
       const label = document.createElement("span");
       label.className = "track-label";
@@ -46,9 +80,21 @@ export class CombatTimelineUI {
       label.title = `${tr.label} (${tr.key})`;
       label.style.borderLeft = `3px solid ${tr.color}`;
       label.style.paddingLeft = "6px";
+      labelWrap.appendChild(label);
 
       const ms = document.createElement("div");
       ms.className = "track-ms";
+
+      const addBtn = document.createElement("button");
+      addBtn.type = "button";
+      addBtn.className = "ms-btn track-add-btn";
+      addBtn.textContent = "+";
+      addBtn.title = `${tr.label} を現在フレームに追加`;
+      addBtn.dataset.track = tr.key;
+      addBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (this.cb.onAddEvent) this.cb.onAddEvent(tr.key);
+      });
 
       const muteBtn = document.createElement("button");
       muteBtn.type = "button";
@@ -70,11 +116,45 @@ export class CombatTimelineUI {
       soloBtn.setAttribute("aria-pressed", "false");
       soloBtn.addEventListener("click", () => this.toggleSolo(tr.key));
 
-      ms.append(muteBtn, soloBtn);
-      row.append(label, ms);
+      ms.append(addBtn, muteBtn, soloBtn);
+      row.append(labelWrap, ms);
       this.dom.trackHeaders.appendChild(row);
-      this.headerButtons[tr.key] = { muteBtn, soloBtn };
+      this.headerButtons[tr.key] = { muteBtn, soloBtn, addBtn };
+
+      if (tr.key === "bones" && this.bonesExpanded) {
+        for (const bone of BONE_NAMES) {
+          const subRow = document.createElement("div");
+          const isSelBone = this.selected?.track === "bones" && this.selected?.bone === bone;
+          subRow.className = `track-header-row bone-sub-row${isSelBone ? " selected-bone" : ""}`;
+          subRow.dataset.bone = bone;
+
+          const subLabel = document.createElement("span");
+          subLabel.className = "track-label bone-sub-label";
+          subLabel.textContent = bone;
+          subLabel.title = `ボーン選択: ${bone}`;
+          subLabel.addEventListener("click", () => {
+            if (this.cb.onSelectBone) this.cb.onSelectBone(bone);
+          });
+
+          const subAdd = document.createElement("button");
+          subAdd.type = "button";
+          subAdd.className = "ms-btn track-add-btn bone-sub-add-btn";
+          subAdd.textContent = "+";
+          subAdd.title = `${bone} に現在Fのキーを追加`;
+          subAdd.dataset.track = "bones";
+          subAdd.dataset.bone = bone;
+          subAdd.addEventListener("click", (e) => {
+            e.stopPropagation();
+            if (this.cb.onAddEvent) this.cb.onAddEvent("bones", { bone });
+          });
+
+          subRow.append(subLabel, subAdd);
+          this.dom.trackHeaders.appendChild(subRow);
+          this.boneSubHeaders[bone] = subRow;
+        }
+      }
     }
+    this._syncHeaderStates();
   }
 
   toggleMute(trackKey) {
@@ -105,12 +185,22 @@ export class CombatTimelineUI {
     }
   }
 
+  _syncBoneSubHeaderHighlight() {
+    if (!this.bonesExpanded) return;
+    for (const bone of BONE_NAMES) {
+      const row = this.boneSubHeaders[bone];
+      if (!row) continue;
+      const isSel = this.selected?.track === "bones" && this.selected?.bone === bone;
+      row.classList.toggle("selected-bone", isSel);
+    }
+  }
+
   _bindRulerDrag() {
     const frameFromClientX = (clientX) => {
       if (!this.motion) return 0;
       const rect = (this.dom.rulerTicks || this.dom.frameRuler).getBoundingClientRect();
       const ratio = clamp((clientX - rect.left) / Math.max(1, rect.width), 0, 1);
-      return Math.round(ratio * this.motion.totalFrames);
+      return Math.round(ratio * Math.max(1, this.motion.totalFrames));
     };
 
     this.dom.frameRuler.addEventListener("pointerdown", (e) => {
@@ -141,6 +231,7 @@ export class CombatTimelineUI {
 
   setSelected(sel) {
     this.selected = sel;
+    this._syncBoneSubHeaderHighlight();
     this.renderLanes();
   }
 
@@ -183,7 +274,7 @@ export class CombatTimelineUI {
     this.dom.rulerTicks.innerHTML = "";
     const total = Math.max(1, this.motion.totalFrames);
     const step = total <= 30 ? 2 : 5;
-    const majorEvery = total <= 30 ? 10 : 10;
+    const majorEvery = 10;
     for (let f = 0; f <= total; f += 1) {
       if (f % step !== 0 && f !== total) continue;
       const pct = (f / total) * 100;
@@ -201,6 +292,131 @@ export class CombatTimelineUI {
         this.dom.rulerTicks.appendChild(lbl);
       }
     }
+  }
+
+  _attachPointDrag(el, laneInner, total, initialFrame, onDragMove, onDragEnd, onClick, onDragStart = null, coalesceKey = "timeline-drag") {
+    let dragState = null;
+    el.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      e.stopPropagation();
+      if (onDragStart) onDragStart(initialFrame);
+      const laneW = Math.max(1, laneInner.getBoundingClientRect().width);
+      dragState = {
+        startX: e.clientX,
+        origFrame: initialFrame,
+        curFrame: initialFrame,
+        laneW,
+        moved: false,
+      };
+      el.setPointerCapture(e.pointerId);
+    });
+    el.addEventListener("pointermove", (e) => {
+      if (!dragState) return;
+      const dx = e.clientX - dragState.startX;
+      if (!dragState.moved && Math.abs(dx) < 3) return;
+      if (!dragState.moved) {
+        dragState.moved = true;
+        if (this.cb.onBeforeMutate) this.cb.onBeforeMutate(coalesceKey);
+      }
+      const df = Math.round((dx / dragState.laneW) * total);
+      const nextFrame = clamp(dragState.origFrame + df, 0, total);
+      if (nextFrame !== dragState.curFrame) {
+        const prevFrame = dragState.curFrame;
+        dragState.curFrame = nextFrame;
+        el.style.left = `${(nextFrame / total) * 100}%`;
+        el.dataset.frame = String(nextFrame);
+        onDragMove(prevFrame, nextFrame);
+      }
+    });
+    const finish = (e) => {
+      if (!dragState) return;
+      const st = dragState;
+      dragState = null;
+      try { el.releasePointerCapture(e.pointerId); } catch {}
+      if (st.moved) {
+        onDragEnd(st.curFrame);
+      } else {
+        onClick();
+      }
+    };
+    el.addEventListener("pointerup", finish);
+    el.addEventListener("pointercancel", finish);
+  }
+
+  _attachSpanDrag(bar, laneInner, total, item, trKey, idx, sf, ef) {
+    let dragState = null;
+    bar.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      e.stopPropagation();
+      let mode = "move";
+      if (e.target.classList.contains("bar-handle-l")) mode = "resize-l";
+      else if (e.target.classList.contains("bar-handle-r")) mode = "resize-r";
+      const laneW = Math.max(1, laneInner.getBoundingClientRect().width);
+      dragState = {
+        mode,
+        startX: e.clientX,
+        origStart: Number(item.startFrame) || sf,
+        origEnd: Number(item.endFrame) || ef,
+        laneW,
+        moved: false,
+      };
+      bar.setPointerCapture(e.pointerId);
+    });
+    bar.addEventListener("pointermove", (e) => {
+      if (!dragState) return;
+      const dx = e.clientX - dragState.startX;
+      if (!dragState.moved && Math.abs(dx) < 3) return;
+      if (!dragState.moved) {
+        dragState.moved = true;
+        if (this.cb.onBeforeMutate) this.cb.onBeforeMutate(`timeline-drag:${trKey}:${item.id || idx}`);
+      }
+      const df = Math.round((dx / dragState.laneW) * total);
+      let nextStart = dragState.origStart;
+      let nextEnd = dragState.origEnd;
+      if (dragState.mode === "move") {
+        const dur = Math.max(0, dragState.origEnd - dragState.origStart);
+        nextStart = clamp(dragState.origStart + df, 0, Math.max(0, total - dur));
+        nextEnd = nextStart + dur;
+      } else if (dragState.mode === "resize-l") {
+        nextStart = clamp(dragState.origStart + df, 0, dragState.origEnd);
+      } else {
+        nextEnd = clamp(dragState.origEnd + df, dragState.origStart, total);
+      }
+      item.startFrame = nextStart;
+      item.endFrame = nextEnd;
+      bar.style.left = `${(nextStart / total) * 100}%`;
+      bar.style.width = `${Math.max(2.2, ((nextEnd - nextStart) / total) * 100)}%`;
+      bar.title = `${item.id} (${nextStart}F〜${nextEnd}F)`;
+      if (this.cb.onTimelineMutated) {
+        this.cb.onTimelineMutated({
+          track: trKey,
+          id: item.id || `${trKey}_${idx}`,
+          index: idx,
+          startFrame: nextStart,
+          endFrame: nextEnd,
+        }, { live: true });
+      }
+    });
+    const finish = (e) => {
+      if (!dragState) return;
+      const st = dragState;
+      dragState = null;
+      try { bar.releasePointerCapture(e.pointerId); } catch {}
+      const sel = {
+        track: trKey,
+        id: item.id || `${trKey}_${idx}`,
+        index: idx,
+        startFrame: Number(item.startFrame),
+        endFrame: Number(item.endFrame),
+      };
+      if (st.moved) {
+        if (this.cb.onTimelineMutated) this.cb.onTimelineMutated(sel, { live: false });
+      } else {
+        this.cb.onSelectEvent(sel);
+      }
+    };
+    bar.addEventListener("pointerup", finish);
+    bar.addEventListener("pointercancel", finish);
   }
 
   renderLanes() {
@@ -236,19 +452,121 @@ export class CombatTimelineUI {
           d.title = `骨格キーフレーム ${f}F (${info.bone})`;
           d.dataset.track = "bones";
           d.dataset.frame = String(f);
-          d.addEventListener("click", (e) => {
-            e.stopPropagation();
-            this.cb.onSelectEvent({
-              track: "bones",
-              id: info.bone,
-              bone: info.bone,
-              index: info.index,
-              frame: f,
-            });
-          });
+          let draggedRefs = [];
+          this._attachPointDrag(
+            d,
+            laneInner,
+            total,
+            f,
+            (_prevF, nextF) => {
+              for (const ref of draggedRefs) {
+                ref.kf.frame = nextF;
+              }
+              d.title = `骨格キーフレーム ${nextF}F (${info.bone})`;
+              if (this.cb.onTimelineMutated) {
+                this.cb.onTimelineMutated({ track: "bones", id: info.bone, bone: info.bone, index: info.index, frame: nextF }, { live: true });
+              }
+            },
+            (finalF) => {
+              for (const b of BONE_NAMES) {
+                if (Array.isArray(this.motion.bones?.[b])) {
+                  this.motion.bones[b].sort((a, c) => Number(a.frame) - Number(c.frame));
+                }
+              }
+              const selBone = this.selected?.track === "bones" ? this.selected.bone : info.bone;
+              const matchedRef = draggedRefs.find((r) => r.bone === selBone) || draggedRefs[0];
+              const newIdx = matchedRef
+                ? (this.motion.bones?.[selBone] || []).indexOf(matchedRef.kf)
+                : (this.motion.bones?.[selBone] || []).findIndex((k) => Number(k.frame) === finalF);
+              draggedRefs = [];
+              if (this.cb.onTimelineMutated) {
+                this.cb.onTimelineMutated({ track: "bones", id: selBone, bone: selBone, index: Math.max(0, newIdx), frame: finalF }, { live: false });
+              }
+            },
+            () => {
+              draggedRefs = [];
+              this.cb.onSelectEvent({
+                track: "bones",
+                id: info.bone,
+                bone: info.bone,
+                index: info.index,
+                frame: f,
+              });
+            },
+            (initF) => {
+              draggedRefs = [];
+              for (const b of BONE_NAMES) {
+                for (const kf of this.motion.bones?.[b] || []) {
+                  if (Number(kf.frame) === initF) {
+                    draggedRefs.push({ bone: b, kf });
+                  }
+                }
+              }
+            },
+            `timeline-drag:bones:${info.bone}:${f}`
+          );
           laneInner.appendChild(d);
         }
-      } else if (tr.key === "sounds") {
+        this.dom.trackLanes.appendChild(lane);
+
+        if (this.bonesExpanded) {
+          for (const bone of BONE_NAMES) {
+            const subLane = document.createElement("div");
+            subLane.className = `track-lane bone-sub-lane${vis.bones ? "" : " dimmed"}`;
+            subLane.dataset.track = "bones";
+            subLane.dataset.bone = bone;
+            const subInner = document.createElement("div");
+            subInner.className = "track-lane-inner";
+            subLane.appendChild(subInner);
+
+            const kfs = this.motion.bones?.[bone] || [];
+            kfs.forEach((kf, idx) => {
+              const f = Number(kf.frame) || 0;
+              const d = document.createElement("div");
+              const isSel = this.selected?.track === "bones"
+                && this.selected?.bone === bone
+                && Number(this.selected?.frame) === f;
+              d.className = `track-diamond${isSel ? " selected" : ""}`;
+              d.style.left = `${clamp(f / total, 0, 1) * 100}%`;
+              d.style.background = (this.motion.keyFrames || []).includes(f) ? "#facc15" : "#93c5fd";
+              d.title = `${bone} (${f}F)`;
+              d.dataset.track = "bones";
+              d.dataset.bone = bone;
+              d.dataset.frame = String(f);
+              this._attachPointDrag(
+                d,
+                subInner,
+                total,
+                f,
+                (_prevF, nextF) => {
+                  kf.frame = nextF;
+                  d.title = `${bone} (${nextF}F)`;
+                  if (this.cb.onTimelineMutated) {
+                    this.cb.onTimelineMutated({ track: "bones", id: bone, bone, index: idx, frame: nextF }, { live: true });
+                  }
+                },
+                (finalF) => {
+                  this.motion.bones[bone].sort((a, b) => Number(a.frame) - Number(b.frame));
+                  const newIdx = this.motion.bones[bone].indexOf(kf);
+                  if (this.cb.onTimelineMutated) {
+                    this.cb.onTimelineMutated({ track: "bones", id: bone, bone, index: Math.max(0, newIdx), frame: finalF }, { live: false });
+                  }
+                },
+                () => {
+                  this.cb.onSelectEvent({ track: "bones", id: bone, bone, index: idx, frame: f });
+                },
+                null,
+                `timeline-drag:bones:${bone}:${idx}`
+              );
+              subInner.appendChild(d);
+            });
+            this.dom.trackLanes.appendChild(subLane);
+          }
+        }
+        continue;
+      }
+
+      if (tr.key === "sounds") {
         const list = this.motion.sounds || [];
         list.forEach((se, idx) => {
           const f = Number(se.frame) || 0;
@@ -261,15 +579,31 @@ export class CombatTimelineUI {
           d.dataset.track = "sounds";
           d.dataset.id = se.id;
           d.dataset.index = String(idx);
-          d.addEventListener("click", (e) => {
-            e.stopPropagation();
-            this.cb.onSelectEvent({
-              track: "sounds",
-              id: se.id,
-              index: idx,
-              frame: f,
-            });
-          });
+          this._attachPointDrag(
+            d,
+            laneInner,
+            total,
+            f,
+            (_prevF, nextF) => {
+              se.frame = nextF;
+              d.title = `${se.id} (${nextF}F): ${se.sound}`;
+              if (this.cb.onTimelineMutated) {
+                this.cb.onTimelineMutated({ track: "sounds", id: se.id, index: idx, frame: nextF }, { live: true });
+              }
+            },
+            (finalF) => {
+              this.motion.sounds.sort((a, b) => Number(a.frame) - Number(b.frame));
+              const newIdx = this.motion.sounds.indexOf(se);
+              if (this.cb.onTimelineMutated) {
+                this.cb.onTimelineMutated({ track: "sounds", id: se.id, index: Math.max(0, newIdx), frame: finalF }, { live: false });
+              }
+            },
+            () => {
+              this.cb.onSelectEvent({ track: "sounds", id: se.id, index: idx, frame: f });
+            },
+            null,
+            `timeline-drag:sounds:${se.id || idx}`
+          );
           laneInner.appendChild(d);
         });
       } else {
@@ -310,21 +644,20 @@ export class CombatTimelineUI {
           bar.style.left = `${leftPct}%`;
           bar.style.width = `${widthPct}%`;
           bar.style.background = item.color || item.accentColor || tr.color;
-          bar.textContent = item.id || `${tr.key}_${idx}`;
           bar.title = `${item.id} (${sf}F〜${ef}F)`;
           bar.dataset.track = tr.key;
           bar.dataset.id = item.id || `${tr.key}_${idx}`;
           bar.dataset.index = String(idx);
-          bar.addEventListener("click", (e) => {
-            e.stopPropagation();
-            this.cb.onSelectEvent({
-              track: tr.key,
-              id: item.id || `${tr.key}_${idx}`,
-              index: idx,
-              startFrame: sf,
-              endFrame: ef,
-            });
-          });
+
+          const handleL = document.createElement("span");
+          handleL.className = "bar-handle-l";
+          handleL.title = "開始フレーム変更";
+          const handleR = document.createElement("span");
+          handleR.className = "bar-handle-r";
+          handleR.title = "終了フレーム変更";
+          bar.append(handleL, document.createTextNode(item.id || `${tr.key}_${idx}`), handleR);
+
+          this._attachSpanDrag(bar, laneInner, total, item, tr.key, idx, sf, ef);
           laneInner.appendChild(bar);
         }
       }

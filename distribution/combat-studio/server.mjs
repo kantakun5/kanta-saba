@@ -1,6 +1,7 @@
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
+import crypto from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -63,18 +64,25 @@ function sendError(res, statusCode, message) {
 function readBody(req, maxBytes) {
   return new Promise((resolve, reject) => {
     let total = 0;
+    let aborted = false;
     const chunks = [];
     req.on("data", (chunk) => {
+      if (aborted) return;
       total += chunk.length;
       if (total > maxBytes) {
+        aborted = true;
+        req.pause();
         reject(Object.assign(new Error("Payload too large"), { statusCode: 413 }));
-        req.destroy();
         return;
       }
       chunks.push(chunk);
     });
-    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
-    req.on("error", reject);
+    req.on("end", () => {
+      if (!aborted) resolve(Buffer.concat(chunks).toString("utf8"));
+    });
+    req.on("error", (err) => {
+      if (!aborted) reject(err);
+    });
   });
 }
 
@@ -84,12 +92,42 @@ function getClientMotionsTargetDir() {
   return path.join(appData, ".minecraft", "config", "fugu-companion", "motions");
 }
 
+function getBundledMotionsTargetDir() {
+  const repoRoot = path.resolve(__dirname, "..", "..");
+  const candidate = path.join(
+    repoRoot,
+    "fugu-companion-client",
+    "src",
+    "main",
+    "resources",
+    "fugu-companion",
+    "motions"
+  );
+  try {
+    if (fs.existsSync(candidate) && fs.statSync(candidate).isDirectory()) {
+      return candidate;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 function atomicWriteUtf8(targetPath, content) {
   const dir = path.dirname(targetPath);
   fs.mkdirSync(dir, { recursive: true });
-  const tmpPath = path.join(dir, `.${path.basename(targetPath)}.tmp.${process.pid}.${Date.now()}`);
-  fs.writeFileSync(tmpPath, content, "utf8");
-  fs.renameSync(tmpPath, targetPath);
+  const rand = crypto.randomBytes(6).toString("hex");
+  const tmpPath = path.join(dir, `.${path.basename(targetPath)}.tmp.${process.pid}.${Date.now()}.${rand}`);
+  try {
+    fs.writeFileSync(tmpPath, content, "utf8");
+    fs.renameSync(tmpPath, targetPath);
+  } finally {
+    try {
+      if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+    } catch {
+      // Ignore temp cleanup failure
+    }
+  }
 }
 
 function resolveSafeMotionPath(motionsDir, id) {
@@ -201,7 +239,13 @@ export function createStudioServer({ motionsDir, publicDir, threeRoot } = {}) {
   const server = http.createServer(async (req, res) => {
     try {
       const urlObj = new URL(req.url || "/", "http://127.0.0.1");
-      const pathname = decodeURIComponent(urlObj.pathname);
+      let pathname;
+      try {
+        pathname = decodeURIComponent(urlObj.pathname);
+      } catch {
+        sendError(res, 400, "Malformed URL encoding");
+        return;
+      }
       const method = (req.method || "GET").toUpperCase();
 
       if (method === "GET" && pathname === "/api/health") {
@@ -273,6 +317,10 @@ export function createStudioServer({ motionsDir, publicDir, threeRoot } = {}) {
             sendError(res, 400, errMsg);
             return;
           }
+          const syncBundledFromBody = parsed?.syncBundled === true;
+          if (parsed && Object.prototype.hasOwnProperty.call(parsed, "syncBundled")) {
+            delete parsed.syncBundled;
+          }
           const formatted = `${JSON.stringify(parsed, null, 2)}\n`;
           atomicWriteUtf8(filePath, formatted);
 
@@ -281,12 +329,28 @@ export function createStudioServer({ motionsDir, publicDir, threeRoot } = {}) {
           if (urlObj.searchParams.get("syncClient") === "1") {
             const targetDir = getClientMotionsTargetDir();
             if (targetDir) {
-              targetPath = path.join(targetDir, `${id}.json`);
-              atomicWriteUtf8(targetPath, formatted);
-              synced = true;
+              const safeTarget = resolveSafeMotionPath(targetDir, id);
+              if (safeTarget) {
+                targetPath = safeTarget;
+                atomicWriteUtf8(targetPath, formatted);
+                synced = true;
+              }
             }
           }
-          sendJson(res, 200, { ok: true, id, synced, targetPath });
+          let bundledSynced = false;
+          let bundledPath = null;
+          if (urlObj.searchParams.get("syncBundled") === "1" || syncBundledFromBody) {
+            const bundledDir = getBundledMotionsTargetDir();
+            if (bundledDir) {
+              const safeBundled = resolveSafeMotionPath(bundledDir, id);
+              if (safeBundled) {
+                bundledPath = safeBundled;
+                atomicWriteUtf8(bundledPath, formatted);
+                bundledSynced = true;
+              }
+            }
+          }
+          sendJson(res, 200, { ok: true, id, synced, targetPath, bundledSynced, bundledPath });
           return;
         }
 
@@ -295,18 +359,44 @@ export function createStudioServer({ motionsDir, publicDir, threeRoot } = {}) {
       }
 
       if (method === "POST" && pathname === "/api/sync-all") {
+        let syncBundled = urlObj.searchParams.get("syncBundled") === "1";
+        if (!syncBundled) {
+          try {
+            const rawBody = await readBody(req, 16 * 1024);
+            if (rawBody.trim()) {
+              const bodyObj = JSON.parse(rawBody);
+              if (bodyObj?.syncBundled === true) syncBundled = true;
+            }
+          } catch (err) {
+            if (err?.statusCode === 413) throw err;
+            // Ignore optional body parse errors
+          }
+        }
         const files = listMotionFiles(resolvedMotionsDir);
         const targetDir = getClientMotionsTargetDir();
         let syncedCount = 0;
         if (targetDir) {
           fs.mkdirSync(targetDir, { recursive: true });
           for (const { id, filePath } of files) {
+            const safeTarget = resolveSafeMotionPath(targetDir, id);
+            if (!safeTarget) continue;
             const content = fs.readFileSync(filePath, "utf8");
-            atomicWriteUtf8(path.join(targetDir, `${id}.json`), content);
+            atomicWriteUtf8(safeTarget, content);
             syncedCount += 1;
           }
         }
-        sendJson(res, 200, { ok: true, syncedCount, targetDir });
+        const bundledDir = syncBundled ? getBundledMotionsTargetDir() : null;
+        let bundledCount = 0;
+        if (bundledDir) {
+          for (const { id, filePath } of files) {
+            const safeBundled = resolveSafeMotionPath(bundledDir, id);
+            if (!safeBundled) continue;
+            const content = fs.readFileSync(filePath, "utf8");
+            atomicWriteUtf8(safeBundled, content);
+            bundledCount += 1;
+          }
+        }
+        sendJson(res, 200, { ok: true, syncedCount, targetDir, bundledCount, bundledDir });
         return;
       }
 
@@ -362,7 +452,16 @@ export function createStudioServer({ motionsDir, publicDir, threeRoot } = {}) {
       sendError(res, 404, "Not found");
     } catch (err) {
       const code = err && Number.isInteger(err.statusCode) ? err.statusCode : 500;
-      sendError(res, code, err?.message || "Internal error");
+      if (code === 413) {
+        res.once("finish", () => {
+          try { req.destroy(); } catch {}
+        });
+      }
+      if (!res.headersSent) {
+        sendError(res, code, err?.message || "Internal error");
+      } else if (!res.writableEnded) {
+        res.end();
+      }
     }
   });
 

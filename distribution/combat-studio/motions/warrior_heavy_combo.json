@@ -8,10 +8,14 @@
   "weapon": "SWORD",
   "keyFrames": [
     0,
-    9,
-    18,
-    28,
-    36
+    5,
+    10,
+    16,
+    20,
+    26,
+    29,
+    33,
+    38
   ],
   "bones": {
     "head": [
@@ -27,61 +31,117 @@
           0,
           0
         ],
-        "ease": "easeInOutCubic"
+        "ease": "easeInOutBack"
       },
       {
-        "frame": 9,
+        "frame": 5,
         "pos": [
           0,
-          -0.06,
-          -0.06
+          -0.08,
+          -0.05
         ],
         "rot": [
           10,
-          -24,
-          -6
+          -14,
+          -4
         ],
-        "ease": "easeOutCubic"
+        "ease": "easeInExpo"
       },
       {
-        "frame": 18,
+        "frame": 10,
+        "pos": [
+          0,
+          0.18,
+          -0.06
+        ],
+        "rot": [
+          -18,
+          -10,
+          -4
+        ],
+        "ease": "easeOutExpo"
+      },
+      {
+        "frame": 16,
+        "pos": [
+          0,
+          -0.1,
+          0.24
+        ],
+        "rot": [
+          16,
+          10,
+          4
+        ],
+        "ease": "easeOutBack"
+      },
+      {
+        "frame": 20,
+        "pos": [
+          0,
+          -0.08,
+          0.18
+        ],
+        "rot": [
+          10,
+          -28,
+          -8
+        ],
+        "ease": "easeInExpo"
+      },
+      {
+        "frame": 26,
         "pos": [
           0,
           0.02,
-          0.2
+          0.34
         ],
         "rot": [
-          -6,
-          26,
-          6
+          -10,
+          32,
+          8
+        ],
+        "ease": "easeOutBack"
+      },
+      {
+        "frame": 29,
+        "pos": [
+          0,
+          0.01,
+          0.36
+        ],
+        "rot": [
+          -12,
+          36,
+          10
         ],
         "ease": "easeOutQuad"
       },
       {
-        "frame": 28,
+        "frame": 33,
         "pos": [
           0,
-          -0.06,
+          0.01,
           0.34
         ],
         "rot": [
-          12,
-          -28,
-          -8
+          -10,
+          32,
+          8
         ],
         "ease": "easeOutCubic"
       },
       {
-        "frame": 36,
+        "frame": 38,
         "pos": [
           0,
-          0,
-          0.14
+          -0.02,
+          0.04
         ],
         "rot": [
           4,
-          -10,
-          -2
+          6,
+          0
         ],
         "ease": "easeOutQuad"
       },
@@ -113,61 +173,117 @@
           0,
           0
         ],
-        "ease": "easeInOutCubic"
+        "ease": "easeInOutBack"
       },
       {
-        "frame": 9,
+        "frame": 5,
         "pos": [
           0,
-          -0.08,
-          -0.1
+          -0.1,
+          -0.08
         ],
         "rot": [
           16,
-          -42,
-          -8
+          -24,
+          -6
         ],
-        "ease": "easeOutCubic"
+        "ease": "easeInExpo"
       },
       {
-        "frame": 18,
+        "frame": 10,
+        "pos": [
+          0,
+          0.22,
+          -0.1
+        ],
+        "rot": [
+          -24,
+          -18,
+          -6
+        ],
+        "ease": "easeOutExpo"
+      },
+      {
+        "frame": 16,
+        "pos": [
+          0,
+          -0.14,
+          0.34
+        ],
+        "rot": [
+          34,
+          18,
+          6
+        ],
+        "ease": "easeOutBack"
+      },
+      {
+        "frame": 20,
+        "pos": [
+          0,
+          -0.12,
+          0.22
+        ],
+        "rot": [
+          18,
+          -52,
+          -12
+        ],
+        "ease": "easeInExpo"
+      },
+      {
+        "frame": 26,
         "pos": [
           0,
           0.02,
-          0.3
+          0.48
         ],
         "rot": [
-          -10,
-          48,
-          10
+          -14,
+          58,
+          12
+        ],
+        "ease": "easeOutBack"
+      },
+      {
+        "frame": 29,
+        "pos": [
+          0,
+          0.01,
+          0.5
+        ],
+        "rot": [
+          -16,
+          64,
+          14
         ],
         "ease": "easeOutQuad"
       },
       {
-        "frame": 28,
+        "frame": 33,
         "pos": [
           0,
-          -0.08,
-          0.46
+          0.01,
+          0.48
         ],
         "rot": [
-          20,
-          -52,
-          -10
+          -14,
+          60,
+          12
         ],
         "ease": "easeOutCubic"
       },
       {
-        "frame": 36,
+        "frame": 38,
         "pos": [
           0,
-          -0.02,
-          0.18
+          -0.04,
+          0.06
         ],
         "rot": [
-          6,
-          -18,
-          -4
+          8,
+          12,
+          2
         ],
         "ease": "easeOutQuad"
       },
@@ -199,61 +315,117 @@
           0,
           6
         ],
-        "ease": "easeInOutCubic"
+        "ease": "easeInOutBack"
       },
       {
-        "frame": 9,
+        "frame": 5,
+        "pos": [
+          0.03,
+          0.08,
+          -0.08
+        ],
+        "rot": [
+          -92,
+          -16,
+          18
+        ],
+        "ease": "easeInExpo"
+      },
+      {
+        "frame": 10,
         "pos": [
           0.04,
-          -0.04,
-          -0.1
+          0.2,
+          -0.08
         ],
         "rot": [
-          36,
-          -44,
-          52
+          -166,
+          -16,
+          20
         ],
-        "ease": "easeOutCubic"
+        "ease": "easeOutExpo"
       },
       {
-        "frame": 18,
+        "frame": 16,
         "pos": [
+          -0.04,
           -0.06,
-          0.08,
-          0.16
+          0.22
         ],
         "rot": [
-          -118,
-          48,
-          -54
+          -28,
+          12,
+          -14
+        ],
+        "ease": "easeOutBack"
+      },
+      {
+        "frame": 20,
+        "pos": [
+          0.08,
+          -0.04,
+          -0.04
+        ],
+        "rot": [
+          42,
+          -52,
+          60
+        ],
+        "ease": "easeInExpo"
+      },
+      {
+        "frame": 26,
+        "pos": [
+          -0.1,
+          0.06,
+          0.24
+        ],
+        "rot": [
+          -108,
+          62,
+          -68
+        ],
+        "ease": "easeOutBack"
+      },
+      {
+        "frame": 29,
+        "pos": [
+          -0.11,
+          0.05,
+          0.25
+        ],
+        "rot": [
+          -114,
+          68,
+          -74
         ],
         "ease": "easeOutQuad"
       },
       {
-        "frame": 28,
+        "frame": 33,
         "pos": [
-          0.08,
-          -0.02,
-          0.2
+          -0.1,
+          0.05,
+          0.24
         ],
         "rot": [
-          -74,
-          -48,
-          48
+          -108,
+          62,
+          -68
         ],
         "ease": "easeOutCubic"
       },
       {
-        "frame": 36,
+        "frame": 38,
         "pos": [
-          0.02,
+          -0.02,
           0,
-          0.08
+          0.04
         ],
         "rot": [
-          -38,
-          -18,
-          18
+          -26,
+          12,
+          -8
         ],
         "ease": "easeOutQuad"
       },
@@ -265,9 +437,9 @@
           0
         ],
         "rot": [
-          -10,
           0,
-          6
+          0,
+          0
         ],
         "ease": "linear"
       }
@@ -285,61 +457,117 @@
           4,
           -6
         ],
-        "ease": "easeInOutCubic"
+        "ease": "easeInOutBack"
       },
       {
-        "frame": 9,
+        "frame": 5,
         "pos": [
-          -0.02,
-          0,
-          0.08
+          -0.03,
+          0.06,
+          -0.06
         ],
         "rot": [
-          -44,
-          28,
-          -28
+          -88,
+          16,
+          -16
         ],
-        "ease": "easeOutCubic"
+        "ease": "easeInExpo"
       },
       {
-        "frame": 18,
+        "frame": 10,
         "pos": [
-          0.04,
-          0,
+          -0.04,
+          0.18,
           -0.08
         ],
         "rot": [
-          32,
-          -20,
-          32
+          -160,
+          18,
+          -18
+        ],
+        "ease": "easeOutExpo"
+      },
+      {
+        "frame": 16,
+        "pos": [
+          0.04,
+          -0.06,
+          0.18
+        ],
+        "rot": [
+          -22,
+          -12,
+          12
+        ],
+        "ease": "easeOutBack"
+      },
+      {
+        "frame": 20,
+        "pos": [
+          -0.04,
+          0.02,
+          0.12
+        ],
+        "rot": [
+          -52,
+          34,
+          -30
+        ],
+        "ease": "easeInExpo"
+      },
+      {
+        "frame": 26,
+        "pos": [
+          0.08,
+          0.02,
+          -0.12
+        ],
+        "rot": [
+          44,
+          -30,
+          44
+        ],
+        "ease": "easeOutBack"
+      },
+      {
+        "frame": 29,
+        "pos": [
+          0.09,
+          0.02,
+          -0.13
+        ],
+        "rot": [
+          48,
+          -34,
+          48
         ],
         "ease": "easeOutQuad"
       },
       {
-        "frame": 28,
+        "frame": 33,
         "pos": [
-          -0.04,
-          0.04,
-          0.1
+          0.08,
+          0.02,
+          -0.12
         ],
         "rot": [
-          -36,
-          28,
-          -24
+          44,
+          -30,
+          44
         ],
         "ease": "easeOutCubic"
       },
       {
-        "frame": 36,
+        "frame": 38,
         "pos": [
-          -0.02,
+          0.02,
           0,
-          0.04
+          -0.02
         ],
         "rot": [
-          -16,
-          10,
-          -10
+          -14,
+          -8,
+          6
         ],
         "ease": "easeOutQuad"
       },
@@ -351,9 +579,9 @@
           0
         ],
         "rot": [
-          -8,
-          4,
-          -6
+          0,
+          0,
+          0
         ],
         "ease": "linear"
       }
@@ -371,61 +599,117 @@
           0,
           0
         ],
-        "ease": "easeInOutCubic"
+        "ease": "easeInOutBack"
       },
       {
-        "frame": 9,
+        "frame": 5,
         "pos": [
           0,
+          0.02,
+          -0.1
+        ],
+        "rot": [
+          20,
+          -10,
+          4
+        ],
+        "ease": "easeInExpo"
+      },
+      {
+        "frame": 10,
+        "pos": [
           0,
+          0.1,
           -0.12
         ],
         "rot": [
-          24,
-          -14,
+          28,
+          -12,
           6
         ],
-        "ease": "easeOutCubic"
+        "ease": "easeOutExpo"
       },
       {
-        "frame": 18,
+        "frame": 16,
+        "pos": [
+          0,
+          0.02,
+          0.3
+        ],
+        "rot": [
+          -36,
+          8,
+          -4
+        ],
+        "ease": "easeOutBack"
+      },
+      {
+        "frame": 20,
+        "pos": [
+          0,
+          0.02,
+          0.2
+        ],
+        "rot": [
+          -24,
+          -14,
+          8
+        ],
+        "ease": "easeInExpo"
+      },
+      {
+        "frame": 26,
         "pos": [
           0,
           0.04,
-          0.26
+          0.4
         ],
         "rot": [
-          -28,
-          12,
-          -6
+          -40,
+          18,
+          -8
+        ],
+        "ease": "easeOutBack"
+      },
+      {
+        "frame": 29,
+        "pos": [
+          0,
+          0.04,
+          0.42
+        ],
+        "rot": [
+          -42,
+          20,
+          -8
         ],
         "ease": "easeOutQuad"
       },
       {
-        "frame": 28,
+        "frame": 33,
         "pos": [
           0,
           0.04,
-          0.36
+          0.4
         ],
         "rot": [
-          -34,
-          -14,
-          8
+          -40,
+          18,
+          -8
         ],
         "ease": "easeOutCubic"
       },
       {
-        "frame": 36,
+        "frame": 38,
         "pos": [
           0,
           0,
-          0.14
+          0.08
         ],
         "rot": [
-          -14,
-          -6,
-          2
+          -12,
+          4,
+          -2
         ],
         "ease": "easeOutQuad"
       },
@@ -457,61 +741,117 @@
           0,
           0
         ],
-        "ease": "easeInOutCubic"
+        "ease": "easeInOutBack"
       },
       {
-        "frame": 9,
+        "frame": 5,
         "pos": [
           0,
           0,
           0.08
         ],
         "rot": [
-          -20,
-          14,
+          -18,
+          10,
           -4
         ],
-        "ease": "easeOutCubic"
+        "ease": "easeInExpo"
       },
       {
-        "frame": 18,
+        "frame": 10,
+        "pos": [
+          0,
+          0.08,
+          0.08
+        ],
+        "rot": [
+          -24,
+          12,
+          -6
+        ],
+        "ease": "easeOutExpo"
+      },
+      {
+        "frame": 16,
         "pos": [
           0,
           0,
-          -0.12
+          -0.16
         ],
         "rot": [
-          30,
-          -12,
-          6
+          38,
+          -8,
+          4
+        ],
+        "ease": "easeOutBack"
+      },
+      {
+        "frame": 20,
+        "pos": [
+          0,
+          0,
+          -0.1
+        ],
+        "rot": [
+          26,
+          14,
+          -6
+        ],
+        "ease": "easeInExpo"
+      },
+      {
+        "frame": 26,
+        "pos": [
+          0,
+          0,
+          -0.22
+        ],
+        "rot": [
+          46,
+          -18,
+          8
+        ],
+        "ease": "easeOutBack"
+      },
+      {
+        "frame": 29,
+        "pos": [
+          0,
+          0,
+          -0.24
+        ],
+        "rot": [
+          48,
+          -20,
+          8
         ],
         "ease": "easeOutQuad"
       },
       {
-        "frame": 28,
+        "frame": 33,
         "pos": [
           0,
           0,
-          -0.18
+          -0.22
         ],
         "rot": [
-          40,
-          14,
-          -6
+          46,
+          -18,
+          8
         ],
         "ease": "easeOutCubic"
       },
       {
-        "frame": 36,
+        "frame": 38,
         "pos": [
           0,
           0,
-          -0.06
+          -0.05
         ],
         "rot": [
-          16,
-          6,
-          -2
+          14,
+          -4,
+          2
         ],
         "ease": "easeOutQuad"
       },
@@ -543,61 +883,117 @@
           0,
           0
         ],
-        "ease": "easeInOutCubic"
+        "ease": "easeInOutBack"
       },
       {
-        "frame": 9,
-        "pos": [
-          0,
-          0,
-          0
-        ],
-        "rot": [
-          30,
-          -14,
-          32
-        ],
-        "ease": "easeOutCubic"
-      },
-      {
-        "frame": 18,
+        "frame": 5,
         "pos": [
           0,
           0.02,
-          0.06
+          -0.02
         ],
         "rot": [
-          56,
-          -24,
-          -36
+          -20,
+          0,
+          8
+        ],
+        "ease": "easeInExpo"
+      },
+      {
+        "frame": 10,
+        "pos": [
+          0,
+          0.06,
+          -0.06
+        ],
+        "rot": [
+          -44,
+          0,
+          0
+        ],
+        "ease": "easeOutExpo"
+      },
+      {
+        "frame": 16,
+        "pos": [
+          0,
+          -0.04,
+          0.12
+        ],
+        "rot": [
+          84,
+          0,
+          0
+        ],
+        "ease": "easeOutBack"
+      },
+      {
+        "frame": 20,
+        "pos": [
+          0,
+          0,
+          -0.02
+        ],
+        "rot": [
+          34,
+          -16,
+          40
+        ],
+        "ease": "easeInExpo"
+      },
+      {
+        "frame": 26,
+        "pos": [
+          0,
+          0,
+          0.12
+        ],
+        "rot": [
+          82,
+          -32,
+          -46
+        ],
+        "ease": "easeOutBack"
+      },
+      {
+        "frame": 29,
+        "pos": [
+          0,
+          0,
+          0.13
+        ],
+        "rot": [
+          88,
+          -36,
+          -50
         ],
         "ease": "easeOutQuad"
       },
       {
-        "frame": 28,
+        "frame": 33,
         "pos": [
           0,
           0,
-          0.1
+          0.12
         ],
         "rot": [
-          72,
-          24,
-          38
+          82,
+          -32,
+          -46
         ],
         "ease": "easeOutCubic"
       },
       {
-        "frame": 36,
+        "frame": 38,
         "pos": [
           0,
           0,
-          0.04
+          0.02
         ],
         "rot": [
-          32,
-          8,
-          14
+          18,
+          -6,
+          -6
         ],
         "ease": "easeOutQuad"
       },
@@ -609,7 +1005,7 @@
           0
         ],
         "rot": [
-          8,
+          0,
           0,
           0
         ],
@@ -620,32 +1016,38 @@
   "trails": [
     {
       "id": "warrior_hc_slash_1",
-      "startFrame": 8,
-      "endFrame": 22,
-      "width": 0.56,
+      "startFrame": 10,
+      "endFrame": 21,
+      "width": 0.62,
       "color": "#EF4444",
       "glow": "#FBBF24",
-      "pixelDensity": 11,
+      "pixelDensity": 12,
       "anchor": "weapon",
-      "arcDeg": 150
+      "arcDeg": 165,
+      "tiltDeg": 80,
+      "style": "crescent",
+      "radiusScale": 1.45
     },
     {
       "id": "warrior_hc_slash_2",
-      "startFrame": 20,
+      "startFrame": 21,
       "endFrame": 35,
-      "width": 0.64,
+      "width": 0.68,
       "color": "#FBBF24",
       "glow": "#EF4444",
-      "pixelDensity": 13,
+      "pixelDensity": 14,
       "anchor": "weapon",
-      "arcDeg": 165
+      "arcDeg": 175,
+      "tiltDeg": -18,
+      "style": "crescent",
+      "radiusScale": 1.45
     }
   ],
   "particles": [
     {
       "id": "warrior_hc_cross_burst",
-      "startFrame": 22,
-      "endFrame": 36,
+      "startFrame": 24,
+      "endFrame": 37,
       "kind": "pixel_cross",
       "anchor": "weapon",
       "offset": [
@@ -654,27 +1056,44 @@
         1.25
       ],
       "count": 26,
-      "speed": 2.9,
+      "speed": 3,
       "size": 0.17,
       "color": "#FBBF24",
       "gravity": 0.1
     },
     {
       "id": "warrior_hc_shock_ring",
-      "startFrame": 26,
-      "endFrame": 40,
-      "kind": "pixel_ring",
-      "anchor": "body",
+      "startFrame": 25,
+      "endFrame": 41,
+      "kind": "pixel_shockwave",
+      "anchor": "feet",
       "offset": [
         0,
-        0.6,
-        1.4
+        0.06,
+        1.5
       ],
-      "count": 24,
-      "speed": 2.8,
-      "size": 0.16,
+      "count": 30,
+      "speed": 3.4,
+      "size": 0.18,
       "color": "#EF4444",
       "gravity": 0
+    },
+    {
+      "id": "warrior_hc_dust",
+      "startFrame": 14,
+      "endFrame": 32,
+      "kind": "pixel_trail_dust",
+      "anchor": "feet",
+      "offset": [
+        0,
+        0.06,
+        0.25
+      ],
+      "count": 18,
+      "speed": 2.3,
+      "size": 0.16,
+      "color": "#D6D3D1",
+      "gravity": 0.25
     }
   ],
   "hitboxes": [

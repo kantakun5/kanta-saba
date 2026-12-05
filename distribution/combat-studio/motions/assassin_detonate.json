@@ -6,56 +6,77 @@
   "fps": 60,
   "totalFrames": 38,
   "weapon": "DAGGER",
-  "keyFrames": [0, 9, 18, 28],
+  "keyFrames": [0, 5, 9, 14, 18, 23, 29],
   "bones": {
     "head": [
-      { "frame": 0, "pos": [0,0,0], "rot": [0,0,0], "ease": "easeInOutCubic" },
-      { "frame": 9, "pos": [0,-0.06,-0.06], "rot": [10,-14,-4], "ease": "easeInQuad" },
-      { "frame": 18, "pos": [0,0.06,0.04], "rot": [-10,12,4], "ease": "easeOutCubic" },
-      { "frame": 28, "pos": [0,0.02,0.02], "rot": [-4,4,0], "ease": "easeOutQuad" },
-      { "frame": 38, "pos": [0,0,0], "rot": [0,0,0], "ease": "linear" }
+      { "frame": 0, "pos": [0, -0.06, 0], "rot": [6, 0, 0], "ease": "easeOutCubic" },
+      { "frame": 5, "pos": [0, -0.14, -0.04], "rot": [12, -10, -3], "ease": "easeInExpo" },
+      { "frame": 9, "pos": [0, -0.18, -0.08], "rot": [16, -18, -6], "ease": "easeInExpo" },
+      { "frame": 14, "pos": [0, 0.04, 0.04], "rot": [-8, 10, 4], "ease": "easeOutExpo" },
+      { "frame": 18, "pos": [0, 0.08, 0.08], "rot": [-12, 16, 6], "ease": "easeOutBack" },
+      { "frame": 23, "pos": [0, 0.04, 0.04], "rot": [-6, 8, 2], "ease": "easeOutQuad" },
+      { "frame": 29, "pos": [0, 0, 0.02], "rot": [-2, 2, 0], "ease": "easeOutQuad" },
+      { "frame": 38, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "linear" }
     ],
     "body": [
-      { "frame": 0, "pos": [0,0,0], "rot": [0,0,0], "ease": "easeInOutCubic" },
-      { "frame": 9, "pos": [0,-0.1,-0.08], "rot": [12,-26,-6], "ease": "easeInQuad" },
-      { "frame": 18, "pos": [0,0.04,0.06], "rot": [-10,22,6], "ease": "easeOutCubic" },
-      { "frame": 28, "pos": [0,0,0.02], "rot": [-4,8,2], "ease": "easeOutQuad" },
-      { "frame": 38, "pos": [0,0,0], "rot": [0,0,0], "ease": "linear" }
+      { "frame": 0, "pos": [0, -0.08, 0], "rot": [8, 0, 0], "ease": "easeOutCubic" },
+      { "frame": 5, "pos": [0, -0.16, -0.06], "rot": [16, -18, -4], "ease": "easeInExpo" },
+      { "frame": 9, "pos": [0, -0.22, -0.1], "rot": [22, -30, -8], "ease": "easeInExpo" },
+      { "frame": 14, "pos": [0, 0.04, 0.06], "rot": [-10, 18, 5], "ease": "easeOutExpo" },
+      { "frame": 18, "pos": [0, 0.08, 0.1], "rot": [-14, 28, 8], "ease": "easeOutBack" },
+      { "frame": 23, "pos": [0, 0.02, 0.04], "rot": [-6, 12, 4], "ease": "easeOutQuad" },
+      { "frame": 29, "pos": [0, -0.02, 0.02], "rot": [0, 4, 1], "ease": "easeOutQuad" },
+      { "frame": 38, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "linear" }
     ],
     "rightArm": [
-      { "frame": 0, "pos": [0,0,0], "rot": [-14,0,8], "ease": "easeInOutCubic" },
-      { "frame": 9, "pos": [-0.04,0.02,0.1], "rot": [-78,-22,24], "ease": "easeInQuad" },
-      { "frame": 18, "pos": [0.06,0.12,0.14], "rot": [-126,18,28], "ease": "easeOutCubic" },
-      { "frame": 28, "pos": [0.02,0.04,0.06], "rot": [-72,8,12], "ease": "easeOutQuad" },
-      { "frame": 38, "pos": [0,0,0], "rot": [-10,0,6], "ease": "linear" }
+      { "frame": 0, "pos": [0, -0.02, 0], "rot": [-16, 0, 10], "ease": "easeOutCubic" },
+      { "frame": 5, "pos": [-0.04, 0, 0.08], "rot": [-62, -16, 18], "ease": "easeInExpo" },
+      { "frame": 9, "pos": [-0.06, 0.04, 0.12], "rot": [-88, -26, 28], "ease": "easeInExpo" },
+      { "frame": 14, "pos": [0.06, 0.12, 0.16], "rot": [-122, 16, 26], "ease": "easeOutExpo" },
+      { "frame": 18, "pos": [0.08, 0.16, 0.18], "rot": [-134, 22, 34], "ease": "easeOutBack" },
+      { "frame": 23, "pos": [0.04, 0.08, 0.1], "rot": [-92, 12, 18], "ease": "easeOutQuad" },
+      { "frame": 29, "pos": [0.02, 0.03, 0.04], "rot": [-48, 6, 8], "ease": "easeOutQuad" },
+      { "frame": 38, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "linear" }
     ],
     "leftArm": [
-      { "frame": 0, "pos": [0,0,0], "rot": [-14,6,-8], "ease": "easeInOutCubic" },
-      { "frame": 9, "pos": [0.04,-0.04,0.08], "rot": [-44,34,-26], "ease": "easeInQuad" },
-      { "frame": 18, "pos": [0.06,-0.06,-0.12], "rot": [36,-32,34], "ease": "easeOutCubic" },
-      { "frame": 28, "pos": [0.02,-0.02,-0.04], "rot": [12,-12,12], "ease": "easeOutQuad" },
-      { "frame": 38, "pos": [0,0,0], "rot": [-6,0,-8], "ease": "linear" }
+      { "frame": 0, "pos": [0, -0.02, 0], "rot": [-16, 6, -10], "ease": "easeOutCubic" },
+      { "frame": 5, "pos": [0.04, -0.04, 0.06], "rot": [-38, 26, -20], "ease": "easeInExpo" },
+      { "frame": 9, "pos": [0.06, -0.06, 0.1], "rot": [-52, 38, -30], "ease": "easeInExpo" },
+      { "frame": 14, "pos": [0.06, -0.04, -0.1], "rot": [32, -28, 30], "ease": "easeOutExpo" },
+      { "frame": 18, "pos": [0.08, -0.06, -0.16], "rot": [44, -38, 40], "ease": "easeOutBack" },
+      { "frame": 23, "pos": [0.04, -0.03, -0.08], "rot": [22, -20, 20], "ease": "easeOutQuad" },
+      { "frame": 29, "pos": [0.01, -0.01, -0.03], "rot": [8, -8, 8], "ease": "easeOutQuad" },
+      { "frame": 38, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "linear" }
     ],
     "rightLeg": [
-      { "frame": 0, "pos": [0,0,0], "rot": [0,0,0], "ease": "easeInOutCubic" },
-      { "frame": 9, "pos": [0,0,-0.08], "rot": [20,-10,4], "ease": "easeInQuad" },
-      { "frame": 18, "pos": [0,0.02,0.12], "rot": [-18,8,-4], "ease": "easeOutCubic" },
-      { "frame": 28, "pos": [0,0,0.04], "rot": [-8,4,-2], "ease": "easeOutQuad" },
-      { "frame": 38, "pos": [0,0,0], "rot": [0,0,0], "ease": "linear" }
+      { "frame": 0, "pos": [0, 0, 0], "rot": [8, 0, 0], "ease": "easeOutCubic" },
+      { "frame": 5, "pos": [0, 0.02, -0.06], "rot": [18, -8, 4], "ease": "easeInExpo" },
+      { "frame": 9, "pos": [0, 0.03, -0.1], "rot": [26, -12, 5], "ease": "easeInExpo" },
+      { "frame": 14, "pos": [0, 0.02, 0.1], "rot": [-18, 6, -4], "ease": "easeOutExpo" },
+      { "frame": 18, "pos": [0, 0.03, 0.16], "rot": [-24, 10, -5], "ease": "easeOutBack" },
+      { "frame": 23, "pos": [0, 0.01, 0.08], "rot": [-12, 4, -2], "ease": "easeOutQuad" },
+      { "frame": 29, "pos": [0, 0, 0.03], "rot": [-6, 2, -1], "ease": "easeOutQuad" },
+      { "frame": 38, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "linear" }
     ],
     "leftLeg": [
-      { "frame": 0, "pos": [0,0,0], "rot": [0,0,0], "ease": "easeInOutCubic" },
-      { "frame": 9, "pos": [0,0,0.08], "rot": [-18,10,-4], "ease": "easeInQuad" },
-      { "frame": 18, "pos": [0,0,-0.08], "rot": [22,-8,4], "ease": "easeOutCubic" },
-      { "frame": 28, "pos": [0,0,-0.04], "rot": [8,-4,2], "ease": "easeOutQuad" },
-      { "frame": 38, "pos": [0,0,0], "rot": [0,0,0], "ease": "linear" }
+      { "frame": 0, "pos": [0, 0, 0], "rot": [-8, 0, 0], "ease": "easeOutCubic" },
+      { "frame": 5, "pos": [0, 0.01, 0.06], "rot": [-16, 8, -4], "ease": "easeInExpo" },
+      { "frame": 9, "pos": [0, 0.02, 0.1], "rot": [-24, 12, -5], "ease": "easeInExpo" },
+      { "frame": 14, "pos": [0, 0, -0.06], "rot": [20, -6, 4], "ease": "easeOutExpo" },
+      { "frame": 18, "pos": [0, 0, -0.1], "rot": [28, -10, 5], "ease": "easeOutBack" },
+      { "frame": 23, "pos": [0, 0, -0.06], "rot": [14, -4, 2], "ease": "easeOutQuad" },
+      { "frame": 29, "pos": [0, 0, -0.02], "rot": [6, -2, 0], "ease": "easeOutQuad" },
+      { "frame": 38, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "linear" }
     ],
     "weapon": [
-      { "frame": 0, "pos": [0,0,0], "rot": [8,0,0], "ease": "easeInOutCubic" },
-      { "frame": 9, "pos": [0,0.02,-0.04], "rot": [32,-14,18], "ease": "easeInQuad" },
-      { "frame": 18, "pos": [0,0.04,0.04], "rot": [-22,12,-22], "ease": "easeOutCubic" },
-      { "frame": 28, "pos": [0,0.01,0], "rot": [10,4,-6], "ease": "easeOutQuad" },
-      { "frame": 38, "pos": [0,0,0], "rot": [8,0,0], "ease": "linear" }
+      { "frame": 0, "pos": [0, 0, 0], "rot": [8, 0, 0], "ease": "easeOutCubic" },
+      { "frame": 5, "pos": [0, 0.01, -0.03], "rot": [24, -10, 14], "ease": "easeInExpo" },
+      { "frame": 9, "pos": [0, 0.02, -0.05], "rot": [36, -16, 22], "ease": "easeInExpo" },
+      { "frame": 14, "pos": [0, 0.04, 0.04], "rot": [-18, 12, -20], "ease": "easeOutExpo" },
+      { "frame": 18, "pos": [0, 0.05, 0.06], "rot": [-28, 16, -28], "ease": "easeOutBack" },
+      { "frame": 23, "pos": [0, 0.02, 0.02], "rot": [0, 8, -12], "ease": "easeOutQuad" },
+      { "frame": 29, "pos": [0, 0.01, 0], "rot": [8, 2, -4], "ease": "easeOutQuad" },
+      { "frame": 38, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "linear" }
     ]
   },
   "trails": [
@@ -63,26 +84,56 @@
       "id": "detonate_snap_arc",
       "startFrame": 8,
       "endFrame": 24,
-      "width": 0.5,
+      "width": 0.54,
       "color": "#A855F7",
       "glow": "#10B981",
-      "pixelDensity": 11,
+      "pixelDensity": 13,
       "anchor": "weapon",
-      "arcDeg": 150
+      "arcDeg": 165,
+      "tiltDeg": -44,
+      "style": "crescent",
+      "radiusScale": 1.25
+    },
+    {
+      "id": "detonate_emerald_left",
+      "startFrame": 10,
+      "endFrame": 25,
+      "width": 0.48,
+      "color": "#10B981",
+      "glow": "#D9F99D",
+      "pixelDensity": 12,
+      "anchor": "leftArm",
+      "arcDeg": 160,
+      "tiltDeg": 44,
+      "style": "crescent",
+      "radiusScale": 1.2
     }
   ],
   "particles": [
     {
-      "id": "detonate_venom_ring",
-      "startFrame": 16,
-      "endFrame": 34,
-      "kind": "pixel_ring",
+      "id": "detonate_venom_vortex",
+      "startFrame": 8,
+      "endFrame": 24,
+      "kind": "pixel_vortex",
       "anchor": "weapon",
-      "offset": [0,0.25,1.3],
-      "count": 28,
-      "speed": 3.2,
-      "size": 0.19,
+      "offset": [0, 0.25, 1.2],
+      "count": 24,
+      "speed": 2.8,
+      "size": 0.16,
       "color": "#10B981",
+      "gravity": 0
+    },
+    {
+      "id": "detonate_shockwave",
+      "startFrame": 17,
+      "endFrame": 34,
+      "kind": "pixel_shockwave",
+      "anchor": "feet",
+      "offset": [0, 0.1, 1.3],
+      "count": 28,
+      "speed": 3.6,
+      "size": 0.18,
+      "color": "#A855F7",
       "gravity": 0
     },
     {
@@ -91,7 +142,7 @@
       "endFrame": 34,
       "kind": "pixel_burst",
       "anchor": "weapon",
-      "offset": [0,0.3,1.4],
+      "offset": [0, 0.3, 1.4],
       "count": 30,
       "speed": 3.4,
       "size": 0.2,
@@ -104,7 +155,7 @@
       "endFrame": 35,
       "kind": "pixel_cross",
       "anchor": "weapon",
-      "offset": [0,0.3,1.45],
+      "offset": [0, 0.3, 1.45],
       "count": 24,
       "speed": 3,
       "size": 0.17,
@@ -118,8 +169,8 @@
       "startFrame": 17,
       "endFrame": 24,
       "shape": "box",
-      "offset": [0,1.1,2],
-      "size": [3.2,2.2,3.6],
+      "offset": [0, 1.1, 2],
+      "size": [3.2, 2.2, 3.6],
       "hitstopFrames": 4
     }
   ],
@@ -128,17 +179,17 @@
       "id": "detonate_cam",
       "startFrame": 14,
       "endFrame": 30,
-      "offset": [-0.18,0.1,-0.38],
+      "offset": [-0.18, 0.1, -0.38],
       "yawDelta": -6,
       "pitchDelta": -2,
       "fovDelta": 7,
-      "shake": 0.28,
-      "ease": "easeOutCubic"
+      "shake": 0.3,
+      "ease": "easeOutExpo"
     }
   ],
   "cutin": [],
   "sounds": [
-    {"id": "se_detonate_snap", "frame": 15, "sound": "block.amethyst_block.chime", "pitch": 1.65, "volume": 0.9},
-    {"id": "se_detonate_boom", "frame": 18, "sound": "entity.firework_rocket.large_blast", "pitch": 1.15, "volume": 1}
+    { "id": "se_detonate_snap", "frame": 15, "sound": "block.amethyst_block.chime", "pitch": 1.65, "volume": 0.9 },
+    { "id": "se_detonate_boom", "frame": 18, "sound": "entity.firework_rocket.large_blast", "pitch": 1.15, "volume": 1 }
   ]
 }

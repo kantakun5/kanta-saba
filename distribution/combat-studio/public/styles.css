@@ -52,16 +52,18 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 0 10px;
+  gap: 6px;
+  padding: 0 8px;
   background: var(--bg-panel);
   border-bottom: 1px solid var(--border);
+  overflow: hidden;
 }
 
 .brand-group, .header-toggles, .header-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
+  min-width: 0;
 }
 
 .brand-badge {
@@ -70,16 +72,19 @@ html, body {
   font-weight: 800;
   font-size: 10px;
   letter-spacing: 0.08em;
-  padding: 2px 6px;
+  padding: 2px 5px;
   border-radius: 4px;
+  flex-shrink: 0;
 }
 
 .brand-title {
   font-weight: 700;
-  font-size: 12px;
-  letter-spacing: 0.05em;
+  font-size: 11px;
+  letter-spacing: 0.04em;
   color: var(--text);
-  margin-right: 4px;
+  margin-right: 2px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .clip-select {
@@ -87,33 +92,34 @@ html, body {
   color: var(--text);
   border: 1px solid var(--border-bright);
   border-radius: 5px;
-  padding: 4px 7px;
-  font-size: 12px;
+  padding: 3px 6px;
+  font-size: 11.5px;
   font-family: var(--font-sans);
-  max-width: 220px;
+  max-width: 168px;
   outline: none;
 }
 
 .job-filter-select {
-  max-width: 118px;
+  max-width: 100px;
   font-weight: 600;
 }
 
 .weapon-badge {
   font-family: var(--font-mono);
   font-size: 10px;
-  padding: 2px 6px;
+  padding: 2px 5px;
   border-radius: 4px;
   background: rgba(56, 189, 248, 0.14);
   color: var(--accent);
   border: 1px solid rgba(56, 189, 248, 0.35);
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .status-msg {
   font-size: 11px;
   color: var(--text-dim);
-  max-width: 140px;
+  max-width: 105px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -133,21 +139,37 @@ html, body {
   background: var(--bg-elev);
   color: var(--text);
   border-radius: 5px;
-  padding: 4px 9px;
+  padding: 4px 7px;
   font-size: 11px;
   font-family: var(--font-sans);
   cursor: pointer;
   transition: background 0.12s, border-color 0.12s;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
-.btn:hover, .preset-btn:hover, .speed-btn:hover {
+.btn:hover:not(:disabled), .preset-btn:hover, .speed-btn:hover {
   background: var(--bg-hover);
 }
 
+.btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
 .btn-sm {
-  padding: 3px 7px;
+  padding: 3px 6px;
   font-size: 11px;
+}
+
+.btn-danger {
+  background: rgba(244, 63, 94, 0.18);
+  border-color: var(--accent-red);
+  color: #fecdd3;
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: rgba(244, 63, 94, 0.32);
 }
 
 .btn-primary {
@@ -157,13 +179,18 @@ html, body {
   font-weight: 600;
 }
 
-.btn-primary:hover {
+.btn-primary:hover:not(:disabled) {
   background: #0369a1;
 }
 
 .btn-secondary {
   background: #1e293b;
   border-color: #475569;
+}
+
+.btn-secondary.dirty {
+  border-color: var(--accent-amber);
+  color: #fde68a;
 }
 
 .btn-accent {
@@ -472,6 +499,58 @@ html, body {
   gap: 4px;
 }
 
+.insp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.vec-sliders {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.vec-axis-row {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) 54px;
+  gap: 4px;
+  align-items: center;
+}
+
+.vec-axis-tag {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-dim);
+  text-align: center;
+}
+
+.insp-range {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.clip-settings-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 8px;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.quick-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  margin-top: 2px;
+}
+
 /* Feedback Tab */
 .feedback-composer {
   display: flex;
@@ -598,6 +677,7 @@ html, body {
   display: flex;
   flex-direction: column;
   background: var(--bg-panel);
+  overflow: hidden;
 }
 
 .transport-bar {
@@ -646,16 +726,34 @@ html, body {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 192px minmax(0, 1fr);
+  grid-template-columns: 208px minmax(0, 1fr);
+  overflow-y: auto;
+  overflow-x: hidden;
+  align-items: start;
 }
 
 .track-headers {
   display: flex;
   flex-direction: column;
-  padding-top: 22px;
   padding-bottom: 10px;
   background: #0f1520;
   border-right: 1px solid var(--border);
+}
+
+.track-headers-spacer {
+  height: 22px;
+  flex-shrink: 0;
+  position: sticky;
+  top: 0;
+  z-index: 7;
+  background: #131b29;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  font-size: 10px;
+  color: var(--text-dim);
+  font-family: var(--font-mono);
 }
 
 .track-header-row {
@@ -663,8 +761,44 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 6px 0 8px;
+  gap: 4px;
+  padding: 0 6px 0 6px;
   border-bottom: 1px solid rgba(38, 51, 73, 0.6);
+}
+
+.track-header-row.bone-sub-row {
+  height: 24px;
+  padding-left: 18px;
+  background: #0c111b;
+}
+
+.track-header-row.bone-sub-row.selected-bone {
+  background: rgba(34, 211, 238, 0.14);
+}
+
+.track-label-wrap {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.bone-expand-btn {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-dim);
+  cursor: pointer;
+  font-size: 10px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.bone-expand-btn:hover {
+  color: var(--accent);
 }
 
 .track-label {
@@ -674,9 +808,22 @@ html, body {
   text-overflow: ellipsis;
 }
 
+.bone-sub-label {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: #93c5fd;
+  cursor: pointer;
+}
+
 .track-ms {
   display: flex;
   gap: 3px;
+  flex-shrink: 0;
+}
+
+.track-add-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .ms-btn {
@@ -706,12 +853,15 @@ html, body {
 
 .timeline-viewport {
   position: relative;
-  overflow: hidden;
+  min-height: 100%;
+  overflow: visible;
   background: #0c1018;
 }
 
 .frame-ruler {
-  position: relative;
+  position: sticky;
+  top: 0;
+  z-index: 7;
   height: 22px;
   background: #131b29;
   border-bottom: 1px solid var(--border);
@@ -791,6 +941,15 @@ html, body {
   border-bottom: 1px solid rgba(38, 51, 73, 0.55);
 }
 
+.track-lane.bone-sub-lane {
+  height: 24px;
+  background: rgba(15, 23, 42, 0.45);
+}
+
+.track-lane.bone-sub-lane .track-diamond {
+  top: 6px;
+}
+
 .track-lane-inner {
   position: relative;
   width: 100%;
@@ -807,7 +966,7 @@ html, body {
   height: 18px;
   border-radius: 4px;
   border: 1px solid rgba(255, 255, 255, 0.25);
-  padding: 0 5px;
+  padding: 0 7px;
   font-size: 10px;
   font-family: var(--font-mono);
   line-height: 16px;
@@ -816,7 +975,34 @@ html, body {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  cursor: pointer;
+  cursor: grab;
+}
+
+.track-bar:active {
+  cursor: grabbing;
+}
+
+.bar-handle-l, .bar-handle-r {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  cursor: ew-resize;
+  z-index: 2;
+}
+
+.bar-handle-l {
+  left: 0;
+  border-radius: 3px 0 0 3px;
+}
+
+.bar-handle-r {
+  right: 0;
+  border-radius: 0 3px 3px 0;
+}
+
+.bar-handle-l:hover, .bar-handle-r:hover {
+  background: rgba(255, 255, 255, 0.45);
 }
 
 .track-bar.sub-top {
@@ -865,7 +1051,7 @@ html, body {
   left: 10px;
   right: 18px;
   pointer-events: none;
-  z-index: 6;
+  z-index: 8;
 }
 
 .playhead {
@@ -877,6 +1063,8 @@ html, body {
 }
 
 .playhead-head {
+  position: sticky;
+  top: 0;
   width: 10px;
   height: 12px;
   margin-left: -5px;

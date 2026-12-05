@@ -174,8 +174,15 @@ async function main() {
       `Unexpected health count (expected 96): ${JSON.stringify(health)}`
     );
 
-    const allowedEasings = new Set(["linear", "easeInQuad", "easeOutQuad", "easeInOutCubic", "easeOutCubic", "step"]);
-    const allowedKinds = new Set(["pixel_spark", "pixel_slash", "pixel_ring", "pixel_cross", "pixel_charge", "pixel_burst"]);
+    const allowedEasings = new Set([
+      "linear", "easeInQuad", "easeOutQuad", "easeInOutCubic", "easeOutCubic", "step",
+      "easeInExpo", "easeOutExpo", "easeOutBack", "easeInOutBack",
+    ]);
+    const allowedKinds = new Set([
+      "pixel_spark", "pixel_slash", "pixel_ring", "pixel_cross", "pixel_charge", "pixel_burst",
+      "pixel_shockwave", "pixel_pillar", "pixel_vortex", "pixel_trail_dust",
+    ]);
+    const allowedTrailStyles = new Set(["crescent", "ribbon", "ring", "thrust"]);
     const requiredBones = ["head", "body", "rightArm", "leftArm", "rightLeg", "leftLeg", "weapon"];
 
     const listRes = await fetch(`${baseUrl}/api/motions`);
@@ -225,6 +232,20 @@ async function main() {
       for (const pt of detail.particles || []) {
         assert(allowedKinds.has(pt.kind), `Disallowed particle kind ${pt.kind} in ${item.id}`);
       }
+      for (const tr of detail.trails || []) {
+        if (tr.style !== undefined) {
+          assert(allowedTrailStyles.has(tr.style), `Disallowed trail style ${tr.style} in ${item.id}`);
+        }
+        if (tr.tiltDeg !== undefined && tr.tiltDeg !== null) {
+          assert(typeof tr.tiltDeg === "number" && Number.isFinite(tr.tiltDeg), `Invalid tiltDeg in ${item.id}`);
+        }
+        if (tr.rollDeg !== undefined && tr.rollDeg !== null) {
+          assert(typeof tr.rollDeg === "number" && Number.isFinite(tr.rollDeg), `Invalid rollDeg in ${item.id}`);
+        }
+        if (tr.radiusScale !== undefined && tr.radiusScale !== null) {
+          assert(typeof tr.radiusScale === "number" && Number.isFinite(tr.radiusScale), `Invalid radiusScale in ${item.id}`);
+        }
+      }
       for (const cam of detail.camera || []) {
         assert(allowedEasings.has(cam.ease || "linear"), `Disallowed camera ease ${cam.ease} in ${item.id}`);
       }
@@ -233,6 +254,8 @@ async function main() {
 
     const traversalRes = await fetch(`${baseUrl}/api/motions/..%2Fserver`);
     assert(traversalRes.status === 400 || traversalRes.status === 404, `Traversal check failed: ${traversalRes.status}`);
+    const malformedPctRes = await fetch(`${baseUrl}/api/motions/%E0%A4%A`);
+    assert(malformedPctRes.status === 400, `Malformed URL encoding check failed: ${malformedPctRes.status}`);
 
     // 2. Launch Playwright Chromium (1280x720)
     browser = await launchWebglBrowser();
@@ -402,6 +425,291 @@ async function main() {
 
     const shot3 = path.join(outDir, "03-studio-feedback-panel.png");
     await page.screenshot({ path: shot3 });
+
+    // 11. V2 Interactive Editor Checks (in-memory only, no disk save)
+    await page.click("#tabInspectorBtn");
+    await page.evaluate(() => window.__COMBAT_STUDIO__.setFrame(10));
+    const beforeMotion = await page.evaluate(() => window.__COMBAT_STUDIO__.getMotion());
+    const origTrails = (beforeMotion.trails || []).length;
+    const origParticles = (beforeMotion.particles || []).length;
+
+    // Add trail via '+' button
+    await page.click('.track-add-btn[data-track="trails"]');
+    const afterAddTrail = await page.evaluate(() => window.__COMBAT_STUDIO__.getMotion().trails.length);
+    assert(afterAddTrail === origTrails + 1, `Expected trails=${origTrails + 1}, got ${afterAddTrail}`);
+
+    // Duplicate via #btnDuplicateEvent
+    await page.click("#btnDuplicateEvent");
+    const afterDupTrail = await page.evaluate(() => window.__COMBAT_STUDIO__.getMotion().trails.length);
+    assert(afterDupTrail === origTrails + 2, `Expected trails=${origTrails + 2} after duplicate, got ${afterDupTrail}`);
+
+    // Delete via #btnDeleteEvent
+    await page.click("#btnDeleteEvent");
+    const afterDelTrail = await page.evaluate(() => window.__COMBAT_STUDIO__.getMotion().trails.length);
+    assert(afterDelTrail === origTrails + 1, `Expected trails=${origTrails + 1} after delete, got ${afterDelTrail}`);
+
+    // Add particle via '+' button
+    await page.click('.track-add-btn[data-track="particles"]');
+    const afterAddParticle = await page.evaluate(() => window.__COMBAT_STUDIO__.getMotion().particles.length);
+    assert(afterAddParticle === origParticles + 1, `Expected particles=${origParticles + 1}, got ${afterAddParticle}`);
+
+    // Undo & Redo restores cleanly
+    await page.evaluate(() => window.__COMBAT_STUDIO__.undo());
+    const afterUndo1 = await page.evaluate(() => ({
+      particles: window.__COMBAT_STUDIO__.getMotion().particles.length,
+      trails: window.__COMBAT_STUDIO__.getMotion().trails.length,
+      canRedo: window.__COMBAT_STUDIO__.canRedo(),
+    }));
+    assert(afterUndo1.particles === origParticles && afterUndo1.canRedo === true, `Undo 1 failed: ${JSON.stringify(afterUndo1)}`);
+
+    await page.evaluate(() => window.__COMBAT_STUDIO__.redo());
+    const afterRedo1 = await page.evaluate(() => window.__COMBAT_STUDIO__.getMotion().particles.length);
+    assert(afterRedo1 === origParticles + 1, `Redo failed: expected ${origParticles + 1}, got ${afterRedo1}`);
+
+    // Undo all 4 mutations back to original counts
+    for (let u = 0; u < 4; u += 1) {
+      await page.evaluate(() => window.__COMBAT_STUDIO__.undo());
+    }
+    const restored = await page.evaluate(() => ({
+      trails: window.__COMBAT_STUDIO__.getMotion().trails.length,
+      particles: window.__COMBAT_STUDIO__.getMotion().particles.length,
+    }));
+    assert(restored.trails === origTrails && restored.particles === origParticles, `Undo restore mismatch: ${JSON.stringify(restored)}`);
+
+    // Toggle bone sub-lanes expand & collapse and check 1280x720 zero-overflow
+    await page.click("#btnToggleBoneRows");
+    const expandedCount = await page.locator(".bone-sub-lane").count();
+    assert(expandedCount === 7, `Expected 7 expanded bone sub-lanes, got ${expandedCount}`);
+    const expandedLayout = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      clientWidth: document.documentElement.clientWidth,
+      scrollHeight: document.documentElement.scrollHeight,
+      clientHeight: document.documentElement.clientHeight,
+      tlBottom: document.getElementById("timelineSection").getBoundingClientRect().bottom,
+    }));
+    assert(expandedLayout.scrollWidth <= expandedLayout.clientWidth, `Expanded horizontal overflow: ${JSON.stringify(expandedLayout)}`);
+    assert(expandedLayout.scrollHeight <= expandedLayout.clientHeight, `Expanded vertical overflow: ${JSON.stringify(expandedLayout)}`);
+    assert(expandedLayout.tlBottom <= 720, `Expanded timeline clipped bottom: ${JSON.stringify(expandedLayout)}`);
+
+    await page.click("#btnToggleBoneRows");
+    const collapsedCount = await page.locator(".bone-sub-lane").count();
+    assert(collapsedCount === 0, `Expected 0 bone sub-lanes after collapse, got ${collapsedCount}`);
+
+    // Select bone via __COMBAT_STUDIO__.selectBone
+    await page.evaluate(() => window.__COMBAT_STUDIO__.selectBone("rightArm"));
+    const boneSelState = await page.evaluate(() => window.__COMBAT_STUDIO__.getState().selected);
+    assert(boneSelState?.track === "bones" && boneSelState?.bone === "rightArm", `selectBone failed: ${JSON.stringify(boneSelState)}`);
+    const hasBoneInspector = await page.evaluate(() => Boolean(document.getElementById("btnInsertBoneKey") || document.getElementById("btnResetBonePose")));
+    assert(hasBoneInspector, "Bone inspector controls missing after selectBone");
+
+    // Verify all 10 easings and 10 particle kinds evaluate cleanly in browser
+    const mathParityOk = await page.evaluate(async () => {
+      const mod = await import("/motion-eval.js");
+      const easings = ["linear", "easeInQuad", "easeOutQuad", "easeInOutCubic", "easeOutCubic", "step", "easeInExpo", "easeOutExpo", "easeOutBack", "easeInOutBack"];
+      const kinds = ["pixel_spark", "pixel_slash", "pixel_ring", "pixel_cross", "pixel_charge", "pixel_burst", "pixel_shockwave", "pixel_pillar", "pixel_vortex", "pixel_trail_dust"];
+      for (const e of easings) {
+        const v0 = mod.applyEase(e, 0);
+        const v1 = mod.applyEase(e, 1);
+        const vm = mod.applyEase(e, 0.5);
+        if (!Number.isFinite(v0) || !Number.isFinite(v1) || !Number.isFinite(vm)) return false;
+      }
+      for (const k of kinds) {
+        const pts = mod.computeDeterministicParticles({ id: "test", startFrame: 0, endFrame: 20, kind: k, count: 8, speed: 2, size: 0.12, gravity: 0.5 }, 10, 60, [0, 1, 0]);
+        if (!Array.isArray(pts) || pts.length !== 8) return false;
+        if (pts.some((p) => !Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(p.z) || !Number.isFinite(p.size))) return false;
+      }
+      return true;
+    });
+    assert(mathParityOk, "V2 easing/particle evaluation failed");
+
+    console.log("[verify-studio] V2 interactive editor, undo/redo, bone sub-lanes, and math parity checks passed");
+
+    // 12. Patrol Round 1 Regression Checks (in-memory only)
+    // (b) motion-eval.js Java parity: count=0, NaN guards, snake_case easings, k0.ease precedence
+    const patrolMathOk = await page.evaluate(async () => {
+      const mod = await import("/motion-eval.js");
+      if (mod.clamp(NaN, 0, 1) !== 0) return "clamp NaN failed";
+      if (mod.applyEase("linear", NaN) !== 0) return "applyEase linear NaN failed";
+      if (mod.applyEase("easeOutBack", NaN) !== mod.applyEase("easeOutBack", 0) || Math.abs(mod.applyEase("easeOutBack", NaN)) > 1e-12) return "applyEase easeOutBack NaN failed";
+      const zeroPts = mod.computeDeterministicParticles(
+        { id: "t", startFrame: 0, endFrame: 10, kind: "pixel_spark", count: 0, speed: 2, size: 0.12, gravity: 0 },
+        5, 60, [0, 1, 0]
+      );
+      if (!Array.isArray(zeroPts) || zeroPts.length !== 0) return `count=0 returned ${zeroPts?.length}`;
+      const negPts = mod.computeDeterministicParticles(
+        { id: "t", startFrame: 0, endFrame: 10, kind: "pixel_spark", count: -3 },
+        5, 60, [0, 1, 0]
+      );
+      if (!Array.isArray(negPts) || negPts.length !== 0) return `count=-3 returned ${negPts?.length}`;
+      const nanFramePts = mod.computeDeterministicParticles(
+        { id: "t", startFrame: 0, endFrame: 10, count: 4 },
+        NaN, 60, [0, 1, 0]
+      );
+      if (!Array.isArray(nanFramePts) || nanFramePts.length !== 0) return "NaN frame returned non-empty";
+      const nanParamPts = mod.computeDeterministicParticles(
+        { id: "t", startFrame: 0, endFrame: 10, count: 4, speed: NaN, size: NaN, gravity: NaN },
+        5, 60, [0, 1, 0]
+      );
+      if (nanParamPts.length !== 4 || nanParamPts.some((p) => !Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(p.z) || !Number.isFinite(p.size))) {
+        return "NaN params produced invalid particles";
+      }
+      const pairs = [
+        ["ease_in_quad", "easeInQuad"],
+        ["ease_out_quad", "easeOutQuad"],
+        ["ease_in_out_cubic", "easeInOutCubic"],
+        ["ease_out_cubic", "easeOutCubic"],
+        ["ease_in_expo", "easeInExpo"],
+        ["ease_out_expo", "easeOutExpo"],
+        ["ease_out_back", "easeOutBack"],
+        ["ease_in_out_back", "easeInOutBack"],
+      ];
+      for (const [snake, camel] of pairs) {
+        if (Math.abs(mod.applyEase(snake, 0.37) - mod.applyEase(camel, 0.37)) > 1e-12) {
+          return `snake_case mismatch: ${snake} vs ${camel}`;
+        }
+        if (Math.abs(mod.applyEase(snake.toUpperCase(), 0.37) - mod.applyEase(camel, 0.37)) > 1e-12) {
+          return `UPPER_SNAKE mismatch: ${snake} vs ${camel}`;
+        }
+      }
+      const trackRes = mod.evaluateBoneTrack([
+        { frame: 0, pos: [0, 0, 0], rot: [0, 0, 0], ease: "step" },
+        { frame: 10, pos: [10, 0, 0], rot: [0, 0, 0], ease: "linear" },
+      ], 5);
+      if (trackRes.pos[0] !== 0) return `evaluateBoneTrack used k1.ease instead of k0.ease: ${trackRes.pos[0]}`;
+      return "ok";
+    });
+    assert(patrolMathOk === "ok", `Patrol motion-eval parity failed: ${patrolMathOk}`);
+
+    // (a) Inspector header XSS escaping & (c) startFrame <= endFrame & clamping
+    await page.selectOption("#clipSelect", "hunter_basic_1");
+    await page.waitForFunction(() => window.__COMBAT_STUDIO__.getState().motionId === "hunter_basic_1");
+    await page.click("#tabInspectorBtn");
+    await page.evaluate(() => window.__COMBAT_STUDIO__.setFrame(4));
+    await page.click('.track-add-btn[data-track="trails"]');
+
+    const xssPayload = "<img src=x onerror=alert(1)>";
+    const idInput = page.locator('#inspectorContent input[type="text"]').first();
+    await idInput.fill(xssPayload);
+    // Re-select the newly added trail bar to force full renderInspector() with the HTML-like id
+    await page.locator('.track-bar[data-track="trails"]').last().click();
+    const headerCheck = await page.evaluate((expected) => {
+      const hdr = document.querySelector("#inspectorContent .insp-header");
+      if (!hdr) return { ok: false, reason: "missing header" };
+      const injected = hdr.querySelectorAll("img, script, svg, iframe").length;
+      const muted = hdr.querySelector(".label-muted");
+      return {
+        ok: injected === 0 && hdr.children.length === 2 && muted?.textContent === expected,
+        injected,
+        childrenCount: hdr.children.length,
+        mutedText: muted?.textContent,
+      };
+    }, xssPayload);
+    assert(headerCheck.ok, `Inspector header XSS escape check failed: ${JSON.stringify(headerCheck)}`);
+
+    const startInp = page.locator('#inspectorContent input[data-field="startFrame"]');
+    const endInp = page.locator('#inspectorContent input[data-field="endFrame"]');
+    await startInp.fill("22");
+    await startInp.dispatchEvent("change");
+    const afterPushEnd = await page.evaluate(() => {
+      const m = window.__COMBAT_STUDIO__.getMotion();
+      const tr = m.trails[m.trails.length - 1];
+      return {
+        sf: tr.startFrame,
+        ef: tr.endFrame,
+        sfVal: document.querySelector('#inspectorContent input[data-field="startFrame"]').value,
+        efVal: document.querySelector('#inspectorContent input[data-field="endFrame"]').value,
+      };
+    });
+    assert(
+      afterPushEnd.sf === 22 && afterPushEnd.ef === 22 && afterPushEnd.efVal === "22",
+      `startFrame > endFrame did not push endFrame: ${JSON.stringify(afterPushEnd)}`
+    );
+
+    await endInp.fill("8");
+    await endInp.dispatchEvent("change");
+    const afterPullStart = await page.evaluate(() => {
+      const m = window.__COMBAT_STUDIO__.getMotion();
+      const tr = m.trails[m.trails.length - 1];
+      return {
+        sf: tr.startFrame,
+        ef: tr.endFrame,
+        sfVal: document.querySelector('#inspectorContent input[data-field="startFrame"]').value,
+        efVal: document.querySelector('#inspectorContent input[data-field="endFrame"]').value,
+      };
+    });
+    assert(
+      afterPullStart.sf === 8 && afterPullStart.ef === 8 && afterPullStart.sfVal === "8",
+      `endFrame < startFrame did not pull startFrame: ${JSON.stringify(afterPullStart)}`
+    );
+
+    await endInp.fill("999");
+    await endInp.dispatchEvent("change");
+    const afterClampEnd = await page.evaluate(() => {
+      const m = window.__COMBAT_STUDIO__.getMotion();
+      const tr = m.trails[m.trails.length - 1];
+      return { ef: tr.endFrame, total: m.totalFrames };
+    });
+    assert(afterClampEnd.ef === afterClampEnd.total, `endFrame not clamped to totalFrames: ${JSON.stringify(afterClampEnd)}`);
+
+    // Empty undo guard on missing bone keyframe + revision/dirty reset after undo
+    await page.evaluate(() => {
+      window.__COMBAT_STUDIO__.setFrame(3);
+      window.__COMBAT_STUDIO__.selectBone("leftLeg", 3);
+    });
+    const disabledStates = await page.evaluate(() => ({
+      dup: document.getElementById("btnDuplicateEvent")?.disabled,
+      del: document.getElementById("btnDeleteEvent")?.disabled,
+      mov: document.getElementById("btnMoveToCurrentFrame")?.disabled,
+    }));
+    assert(disabledStates.dup && disabledStates.del && disabledStates.mov, `Expected action buttons disabled for missing bone kf: ${JSON.stringify(disabledStates)}`);
+
+    while (await page.evaluate(() => window.__COMBAT_STUDIO__.canUndo())) {
+      await page.evaluate(() => window.__COMBAT_STUDIO__.undo());
+    }
+    assert((await page.evaluate(() => window.__COMBAT_STUDIO__.getState().dirty)) === false, "dirty should be false after undoing back to saved revision");
+
+    // (d) Aggregate bone drag across another keyframe preserves distinct keyframe counts
+    const dragSetup = await page.evaluate(() => {
+      const m = window.__COMBAT_STUDIO__.getMotion();
+      const counts = {};
+      for (const [b, arr] of Object.entries(m.bones || {})) {
+        counts[b] = arr.length;
+      }
+      const diamonds = Array.from(document.querySelectorAll('.track-lane[data-track="bones"] .track-diamond'))
+        .map((el) => {
+          const r = el.getBoundingClientRect();
+          return { frame: Number(el.dataset.frame), x: r.left + r.width / 2, y: r.top + r.height / 2 };
+        })
+        .sort((a, b) => a.frame - b.frame);
+      return { counts, diamonds, totalFrames: m.totalFrames };
+    });
+    assert(dragSetup.diamonds.length >= 3, `Need >= 3 aggregate bone diamonds for drag test, got ${dragSetup.diamonds.length}`);
+    const dSrc = dragSetup.diamonds[1];
+    const dCross = dragSetup.diamonds[2];
+    const laneRect = await page.locator('.track-lane[data-track="bones"] .track-lane-inner').boundingBox();
+    const targetX = Math.min(laneRect.x + laneRect.width - 8, dCross.x + Math.max(24, (dCross.x - dSrc.x) * 0.6));
+
+    await page.mouse.move(dSrc.x, dSrc.y);
+    await page.mouse.down();
+    await page.mouse.move(dCross.x, dSrc.y, { steps: 6 });
+    await page.mouse.move(targetX, dSrc.y, { steps: 6 });
+    await page.mouse.up();
+    await page.waitForTimeout(80);
+
+    const afterDrag = await page.evaluate(() => {
+      const m = window.__COMBAT_STUDIO__.getMotion();
+      const counts = {};
+      for (const [b, arr] of Object.entries(m.bones || {})) {
+        counts[b] = arr.length;
+      }
+      return counts;
+    });
+    for (const [b, c] of Object.entries(dragSetup.counts)) {
+      assert(afterDrag[b] === c, `Aggregate bone drag corrupted keyframe count for ${b}: before=${c}, after=${afterDrag[b]}`);
+    }
+    await page.evaluate(() => window.__COMBAT_STUDIO__.undo());
+    assert((await page.evaluate(() => window.__COMBAT_STUDIO__.getState().dirty)) === false, "dirty should be false after undoing aggregate drag");
+    console.log("[verify-studio] Patrol Round 1 checks (XSS, motion-eval parity, clamp/span, aggregate drag) passed");
 
     assert(errors.length === 0, `Browser errors detected:\n${errors.join("\n")}`);
 
