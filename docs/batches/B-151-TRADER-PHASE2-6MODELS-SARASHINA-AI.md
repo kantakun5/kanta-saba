@@ -2,7 +2,7 @@
 
 - **作成日**: 2026-12-05
 - **作業ブランチ / worktree**: `feat/b151-traders-v2-sarashina`（`C:\Users\12100f\.local\share\opencode\worktree\779a04\b151-traders-v2-sarashina`）
-- **状態**: 検証全 PASS（`main` 統合準備完了）
+- **状態**: **CLOSED PASS（2026-12-05、`main` 統合＆検証クライアント／検証スロット配置完了）**
 - **ユーザー確定判断（2026-12-05）**:
   - 残り 6 商人（`weapons` ガルド / `armor` ベルカ / `food` マロン / `ores` ドルガ / `magic` セラ / `blocks` トビ）をポッケ・ザン・リラ同等の v2 立体 3D モデルへ刷新する。
   - ショップ UI 左ドック下端のヒント表記（`3D回転 · 交渉最大-10%` / `3Dドラッグで回転`）を完全撤去し、3D ドラッグ回転や最大値切り幅は明記せずプレイヤーに発見して楽しんでもらう（機能自体は維持）。
@@ -61,4 +61,4 @@
 - [x] 独立パトロール（`agy-neon`）PASS（`P0: 0 / P1: 0 / P2: 2`）（[2026-12-05-B-151-patrol.md](../audits/2026-12-05-B-151-patrol.md)）。
 - [x] 検証スロットへ最新 `FuguVillagerBridge` JAR・6 商人 `.bbmodel`/`.png` を反映し、`real-client-test.ps1 -Scenario shop-ui-v2`（予約キュー `slot-2`）が **2 回連続 PASS（`fuguErrors=0`・8 枚撮影・SHA-256 復元一致）**（[2026-12-05-B-151-verification.md](../audits/2026-12-05-B-151-verification.md)）。
 - [x] 実クライアント OpenGL スクショ全 8 枚の独立マルチモーダル Visual QA（`gemini-4-neon-high`）が **PASS（`P0: 0 / P1: 0 / P2: 1`）**（[2026-12-05-B-151-visual-qa.md](../audits/2026-12-05-B-151-visual-qa.md)）。
-- [ ] `merge` リース経由で `main` 統合・`STATUS.md` / `NEXT-CONTEXT.md` 更新・検証クライアント Mod 配置（バックアップ付き）・worktree 片付け完了。本番 `26.2 - コピー` 完全未変更。
+- [x] `merge` リース経由で `main` 統合・`STATUS.md` / `NEXT-CONTEXT.md` 更新・検証クライアント Mod 配置（バックアップ付き）・worktree 片付け完了。本番 `26.2 - コピー` 完全未変更。
