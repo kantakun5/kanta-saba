@@ -1,41 +1,69 @@
 # AGENTS.md
 
-opencode などのエージェントが最初に読む入口ファイル。
+OpenCode で **Fugu Platform**（Minecraft 26.2 Paper＋Fabric Companion 40 モジュール、`settings.gradle.kts`）を開発する全セッションの最優先入口。
 
-## 初回に読む順番
+## 初回に読む順番（3 本構成）
 
-0. [docs/NEXT-CONTEXT.md](docs/NEXT-CONTEXT.md) — いまの状態・完了済み・やらないこと・次の一手（1 回で全文読める軽量版）
-1. [docs/STATUS.md](docs/STATUS.md) の冒頭「いまここ」 — 実装進捗の正本
-2. 初回のみ／迷ったとき: [docs/OPENCODE-HANDOFF.md](docs/OPENCODE-HANDOFF.md) — 不変ルール・分担・コマンド・Companion 鉄則
+1. [docs/NEXT-CONTEXT.md](docs/NEXT-CONTEXT.md) — いまの状態・完了済み・保護ルール・次の一手
+2. [docs/STATUS.md](docs/STATUS.md) の冒頭「いまここ」 — 実装進捗の正本
+3. 着手時は対象バッチ計画書（`docs/batches/`、[docs/batches/README.md](docs/batches/README.md)）
 
-ユーザーへの返事、質問、報告、計画書は日本語で書く。ユーザーは英語を読まない。
+## 基本ルール
 
-## 特に守ること
+- **全領域を OpenCode で開発可**: UI・見た目・HUD・文言・Web サイト・リソースパック・モデル等もすべて自由に実装・改善してよい（デザイン参考資料が必要なときは `.cursor/skills/refero-design/` を参照可）。
+- **日本語＆簡潔報告**: 返事・質問・報告・計画書・コミット本文は日本語（コード識別子は英語可）。結論先・短く・選択肢＋おすすめ 1 つ・生ログ非貼付。進捗 Discord 投稿（`progress-report.ps1`）はユーザー指示時のみ。
+- **計画書先行（毎回必須）**: 実装・改修前に必ず `docs/batches/` へ計画書を書いてから着手し、完了後 `CLOSED` 化する。
+- **数値・仕様は毎回ユーザー確認**: 値段・確率・税率・上限・倍率・時間・新機能優先度・外部サービス追加・友達に見える仕様変更は勝手に決めず、「いまの値 / 案 / 理由」を並べて確認する。
+- **品質ゲート＆証拠規律**: 触ったモジュールの単体テスト全実行（既知環境依存 2 件: `PlayerdataPathsTest.liveWorldFolderUsesModernLayoutWhenPresent`、`PhaseAClaimOrchestrationEvidenceTest.writesClaimedAndNosaveEvidence`）、ライブテスト 2 回連続 PASS、独立パトロール合格を完了基準とする。**ゲーム内検証はスクリーンショットや実測ログ等の証拠付きのみ「検証済み」**とし、推測を完了扱いにしない。実クライアントの手触り・最終目視合格はユーザー担当（[VISUAL-CHECKS.md](docs/ops/VISUAL-CHECKS.md) / [USER-REAL-CLIENT-TEST-CHECKLIST.md](docs/ops/USER-REAL-CLIENT-TEST-CHECKLIST.md)）。
 
-- デザイン（見た目、`docs/design/` の文言表、サイト、素材）はやらない
-- 計画書（`docs/batches/`）を書いてから実装する
-- 秘密（キー、webhook URL、`*.secret`、`secrets/`、`ai-worker/`）の中身を読まない・出さない・コミットしない
-- 本番 `C:\Users\12100f\Desktop\26.2 - コピー` は、その会話でユーザーが OK を出したときだけ触る
-- プレイヤー DB、`playerdata`、`bags.yml` をコピー・上書きしない
-- ボットは `fugubot1`〜`fugubot3` だけ（人の OP 名をテストに使わない）
-- コミットでは `distribution/resourcepack/FuguGachaTickets.zip` を毎回外す（勝手に push しない）
-- **UAC（管理者昇格）絶対禁止**: ユーザー範囲ツール（`%LOCALAPPDATA%` 等）で代替し、必須時のみ `NEEDS-ADMIN.md` へ記録して止まる
-- **ゲーム内検証は証拠付きのみ「検証済み」**: スクリーンショットや実測ログ等の証拠が揃った場合のみ「検証済み」とし、推測を完了扱いにしない
+## 安全・保護ルール（絶対厳守）
+
+- **本番サーバー保護**: `C:\Users\12100f\Desktop\26.2 - コピー`、`distribution/client-installer/pins.json`、本番 Gateway・playit 設定は、**その会話でユーザーが明示 OK したときだけ**触る（過去会話や計画書の OK は不可）。
+- **本番プレイヤーデータ保護**: **本番の**プレイヤー DB、`playerdata`、`bags.yml` をコピー・上書き・移行しない（検証スロット内のテストデータ操作は自由）。
+- **秘密の秘匿**: `secrets/`、`*.secret`、API キー（`typesafe-api-key.txt` / `kimi-api-key.txt` 等）、webhook URL、`ai-worker/` は **画面・ログ出力禁止＆git コミット禁止**（デバッグ等のローカル参照のみ許可）。
+- **ボット＆人の OP 名保護**: ボットは `fugubot1`〜`fugubot3` のみ。人の OP 名 5 名（`kanntakun05` / `poterian0818` / `kantatest` / `sato` / `ttmhs417`）をテストに使わない。`offline-mode` は `127.0.0.1` 限定。
+- **UAC（管理者昇格）絶対禁止**: ユーザー範囲ツール（`%LOCALAPPDATA%` 等）で代替し、必須時のみ `NEEDS-ADMIN.md` へ記録して止まる。
+- **技術的に危険な制約（3 点のみ維持）**:
+  1. `companion-required: false` 維持（configuration-phase hello 未実装のため、`true` にすると Companion 利用者も切断される）
+  2. 廃止済み `fugu-server-shop` を復活させない（`B-142` で `fugu-villager-bridge` へ完全統合済み）
+  3. `B-092` 本番配備時（[B-092-PROD-DEPLOY.md](docs/batches/B-092-PROD-DEPLOY.md)）は (1) その会話の明示 OK、(2) `companion-required: false` 維持、(3) 本番 `config.yml` 手動差分反映、(4) `rollback-26.2.ps1` 確認、(5) 起動後 `/difficulty status` → `/difficulty setday <n>` → `-ApplyLevelledMobsRules` を守る
+
+## 環境とよく使うコマンド
+
+| 環境 | パス | ポート（Paper / RCON / 補助） | 扱い |
+|---|---|---|---|
+| 検証 `slot-1` | `C:\Users\12100f\Desktop\26.2` | `1123` / `25575` / `8165-8167` | `priority=9`（人間確認用に温存） |
+| 検証 `slot-2` | `%LOCALAPPDATA%\fugu-verify\slot-2` | `1124` / `25576` / `8265-8267` | `priority=1`（AI 第 1 候補） |
+| 検証 `slot-3` | `%LOCALAPPDATA%\fugu-verify\slot-3` | `1125` / `25577` / `8365-8367` | `priority=2`（AI 第 2 候補） |
+| **本番** | `C:\Users\12100f\Desktop\26.2 - コピー` | `25565`（`atoms-buy.tun.ply.gg`） | **その会話の明示 OK 時のみ** |
+
+Paper `26.2-87` / JDK `C:\fugu-work\tools\jdk-25` / Gradle `C:\gradle-home-fugu` / Gateway `127.0.0.1:8787`。
+
+```powershell
+# ビルド（<LOCALAPPDATA>\Temp\fugu-build\<slug>-<hash8> へ自動分離）
+$env:JAVA_HOME='C:\fugu-work\tools\jdk-25'; $env:GRADLE_USER_HOME='C:\gradle-home-fugu'; .\gradlew.bat <タスク> --no-daemon
+
+# ステージ配備・ロールバック（-StageNext 必須、config.yml 保持・バックアップ・旧 Shop JAR 自動削除）
+distribution\scripts\stage-prod-26.2.ps1 -Target auto -StageS5 -StageS6F -StageNext -StageS9 -StageS10
+distribution\scripts\rollback-26.2.ps1 -Target <パス> [-DryRun]
+
+# ライブテスト（2 回連続 PASS）・実クライアント検証・並列調整・報告（指示時のみ）
+distribution\scripts\live-test.ps1 -Scenario <名>
+distribution\scripts\real-client-test.ps1 -Scenario <名>
+distribution\scripts\fugu-coord.ps1 status
+distribution\scripts\progress-report.ps1 -Batch B-xxx -Scenario <名>
+```
+
+参照: [LIVE-TEST.md](docs/ops/LIVE-TEST.md) / [MEDIA-GATEWAY-PLAYIT.md](docs/ops/MEDIA-GATEWAY-PLAYIT.md)
 
 ## 複数セッション並列ルール（自動実行・必読）
 
-詳細手順とトラブル復旧は [docs/ops/PARALLEL-SESSIONS.md](docs/ops/PARALLEL-SESSIONS.md) を参照。
+詳細は [docs/ops/PARALLEL-SESSIONS.md](docs/ops/PARALLEL-SESSIONS.md) を参照。
 
-1. **起動直後の状態確認**: 作業開始直後に以下を実行し、他セッションの稼働状況・担当モジュール・`main` のクリーン状態を確認する。
+1. **起動直後の状態確認**: 開始直後に以下で他セッション状況・担当モジュール・`main` 状態を確認する。
    - `powershell.exe -NoProfile -ExecutionPolicy Bypass -File distribution\scripts\fugu-coord.ps1 status`
-   - `powershell.exe -NoProfile -ExecutionPolicy Bypass -File distribution\scripts\fugu-coord.ps1 check-main-clean`（専用 worktree 内から実行しても `main` 側を自動検査する）
-2. **自動 worktree 隔離とレーン登録**: 他セッションが稼働中、または `main` に未コミット差分がある場合は、ユーザーへ確認せず自動で専用 worktree（`opencode.worktree_create` + `opencode.session.move`）および専用ブランチへ隔離し、`fugu-coord.ps1 lane-register -Session <id> -Branch <branch> -Worktree <path> -Modules <csv> -Batch <batch_id>` で担当モジュールを登録する。
-   - `lane-register` 実行時に `distribution/artifacts` も自動準備される。
-   - 他セッションと **担当モジュールが重複する場合のみ** 事前にユーザーへ確認する。
-3. **作業ブランチでの記録制限**: 作業ブランチでは `docs/STATUS.md` と `docs/NEXT-CONTEXT.md` を編集しない（ただしドキュメント整理バッチのように明示指示された場合を除く）。
-   - 専用のバッチ計画書（`docs/batches/<ID>.md`）と監査ログ（`docs/audits/...`）のみを更新する。
-4. **事前予約と予約キュー経由の検証実行**: 実機検証（2-Bot / 実クライアント）が見えてきた段階で事前に `fugu-coord.ps1 reserve` で予約を入れる。
-   - `live-test.ps1` / `real-client-test.ps1` / `stage-prod-26.2.ps1` は予約キュー経由で実行する（`user` ブロック中の `slot-1` は避け、`slot-2` / `slot-3` を優先利用する）。
-5. **`main` への安全な順次マージと片付け**: テストおよび独立パトロール合格後、`fugu-coord.ps1 acquire -Owner <id> -Resources merge -Wait` と `check-main-clean` を通して 1 本ずつ安全に `main` へ統合する。
-   - 完了後は必ず `fugu-coord.ps1 release -LeaseId <id>` で `merge` リースを解放した上で `fugu-coord.ps1 lane-done -Session <id>` と worktree 片付けを行う。
-   - `main` が未コミット変更で汚れている間、またはマージ競合が発生した場合は無理にマージせず、`merge` リースを解放して現状をそのままユーザーへ報告する。
+   - `powershell.exe -NoProfile -ExecutionPolicy Bypass -File distribution\scripts\fugu-coord.ps1 check-main-clean`（worktree 内からも `main` を検査）
+2. **自動 worktree 隔離とレーン登録**: 他セッション稼働中または `main` 未コミット時は確認せず専用 worktree（`opencode.worktree_create` + `opencode.session.move`）とブランチへ隔離し、`fugu-coord.ps1 lane-register -Session <id> -Branch <branch> -Worktree <path> -Modules <csv> -Batch <batch_id>` を実行する（`distribution/artifacts` も自動準備）。**担当モジュール重複時のみ**事前確認する。
+3. **作業ブランチでの記録制限**: 作業ブランチでは `docs/STATUS.md` と `docs/NEXT-CONTEXT.md` を編集しない（明示指示除く）。バッチ計画書（`docs/batches/<ID>.md`）と監査ログ（`docs/audits/...`）のみ更新する。
+4. **事前予約と予約キュー経由の検証実行**: 実機検証が見えたら事前に `fugu-coord.ps1 reserve` で予約し、`live-test.ps1` / `real-client-test.ps1` / `stage-prod-26.2.ps1` を予約キュー経由で実行する（`user` ブロック中の `slot-1` を避け `slot-2` / `slot-3` を優先）。
+5. **`main` への安全な順次マージと片付け**: テスト＆独立パトロール合格後、`fugu-coord.ps1 acquire -Owner <id> -Resources merge -Wait` と `check-main-clean` を通し 1 本ずつ `main` へ統合。完了後は `fugu-coord.ps1 release -LeaseId <id>` → `lane-done -Session <id>` と worktree 片付けを行う。`main` 汚れや競合時は無理せず `merge` リースを解放して報告する。

@@ -66,7 +66,7 @@
 
 playit トンネル `practically-terrier.tun.ply.gg:58136` → `127.0.0.1:8787` は 2026-10-18 と 2026-10-22 に `/health` HTTP 200 を確認した。B-097 の `/health` 実測はローカル 18〜19ms、公開 URL 176〜861ms。B-092 の本番配備はユーザーの OK 待ち。B-092 の目視確認には B-095 の公開 URL 受信、B-096 のサムネイルサイズ、B-097 のプレビュー全体表示を足す（B-096 / B-097 は 2026-10-22 に確認済み。ローカル短絡は検証接続だけ。公開 URL 経由の外部速度は別）。
 
-2026-10-21: デザイン以外の作業を opencode に渡す。分担・決まり・目標・順番は [OPENCODE-HANDOFF.md](../OPENCODE-HANDOFF.md)（リポジトリ根の `AGENTS.md` から読ませる）。
+2026-10-21: デザイン以外の作業を opencode に渡す。分担・決まり・目標・順番は `OPENCODE-HANDOFF.md`（2026-12-05 廃止・`AGENTS.md` へ統合）（リポジトリ根の `AGENTS.md` から読ませる）。
 
 第1波（検証済み）:
 - [B-081](../batches/B-081-PRICE-TABLE.md) 値段表 — 済（CLOSED）。`price-table` PASS x2（2026-10-18）

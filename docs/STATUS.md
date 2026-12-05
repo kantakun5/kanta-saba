@@ -4,7 +4,7 @@
 対象ランタイム: 本番 `C:\Users\12100f\Desktop\26.2 - コピー` / 検証 3 スロット `slot-1`（`C:\Users\12100f\Desktop\26.2`）・`slot-2`・`slot-3`（Paper `26.2-87`）
 
 このファイルが **「いま何が終わっていて、次は何か」** の唯一の正本。  
-- コンテキスト圧縮後・作業開始時の引き継ぎ: [NEXT-CONTEXT.md](NEXT-CONTEXT.md) / 不変ルール・分担: [OPENCODE-HANDOFF.md](OPENCODE-HANDOFF.md)
+- コンテキスト圧縮後・作業開始時の引き継ぎ: [NEXT-CONTEXT.md](NEXT-CONTEXT.md) / 運用ルール・環境・コマンド: [AGENTS.md](../AGENTS.md)
 - 元ルートとの対応: [progress/ROUTE-VS-NOW.md](progress/ROUTE-VS-NOW.md) / S5〜S10 ゲート: [progress/S5-S10-IMPLEMENTATION.md](progress/S5-S10-IMPLEMENTATION.md)
 - 計画書一覧: [batches/README.md](batches/README.md) / 並列運用ガイド: [ops/PARALLEL-SESSIONS.md](ops/PARALLEL-SESSIONS.md)
 - 2026-11-07 以前の完了ログ・S0〜S10 詳細・8/10 以降の積み上げ: **[progress/STATUS-ARCHIVE-2026-08-11.md](progress/STATUS-ARCHIVE-2026-08-11.md)**
@@ -16,7 +16,7 @@
 | 区分 | 範囲・意味 | 状態（2026-12-05） |
 |---|---|---|
 | **S0〜S3 サーバー側仕上げ** | Paper / Core / 配布の薄い縦スライス（Fabric 必須・dual approval・完全 FSM なし） | **受入 PASS・片付け完了（2026-08-03）** → [アーカイブ](progress/STATUS-ARCHIVE-2026-08-11.md) |
-| **D-022 フルマイルストーン** | `companion-required=true`・人 2 名承認・完全 maintenance FSM・verified cold backup | **未完了（意図的に後回し）** |
+| **D-022 フルマイルストーン** | `companion-required=true`・人 2 名承認・完全 maintenance FSM・verified cold backup | **未実装**（`companion-required=false` 維持：configuration-phase hello 未実装のため） |
 | **S4 Discord Hub** | 必須リンク＋双方向テキスト・タブ表示・catch-up・通知音（D-067/068） | **LIVE PASS（2026-08-03〜09）**（検証テスト中は link 一時 off） |
 | **S5 Jobs / AxMinions** | Jobs Reborn → Core SOURCE＋AxMinions（seller なし） | **CLOSED PASS（2026-08-08）** → [S5](progress/S5-JOBS-AXMINIONS.md) |
 | **S6 Market / 看板店** | 自作看板店＋Oracle 購読＋株/為替 `/market` | **CLOSED PASS（2026-08-09〜12-05）** → [S6](progress/S6-MARKET.md) |
@@ -28,6 +28,7 @@
 | **経済全体改修（Wave 0〜4 + UI V2）** | 経済緊急止血・国庫分離・`/shop` 統合（旧 `FuguServerShop` 廃止）・13 モジュール堅牢化・配備安全化・3D 交渉 UI | **B-140〜B-145 全 CLOSED PASS（2026-12-05）** |
 | **レイド（P0/P1）** | `fugu-raid` ボイド空間・階層移動・1 フロア 12 モジュール自動連結 | **B-130 P0/P1 CLOSED（2026-11-07）**（P2 未着手） |
 | **並列開発＆予約キュー基盤** | worktree 別ビルド分離・3 スロット検証サーバー・`fugu-coord.ps1` 予約キュー | **T-PARALLEL-COORD CLOSED PASS（2026-12-05）** |
+| **入口文書・OpenCode 運用刷新** | 入口 3 本（`AGENTS.md`/`NEXT-CONTEXT.md`/`STATUS.md`）統合、旧ルール整理・19 項目確定 | **T-DOCS-REFRESH / T-OPENCODE-RULES-RESET CLOSED PASS（2026-12-05）** |
 
 > S0〜S10 各フェーズの詳細チェック表および 2026-08〜11-07 の個別ログは [progress/STATUS-ARCHIVE-2026-08-11.md](progress/STATUS-ARCHIVE-2026-08-11.md) に無損失で退避済み。
 
@@ -41,6 +42,8 @@
 
 | 日付 | ID | 内容サマリー | 主な検証結果 | 資料 |
 |---|---|---|---|---|
+| 12-05 | **T-OPENCODE-RULES-RESET** | **OpenCode 専用ルール刷新・3 本構成統合・旧 IDE 遺物撤廃**: 入口 3 本統合・案内 3 本更新・全 19 項目確定反映（`OPENCODE-HANDOFF.md`・不要設定廃止） | 45 ファイル 298 リンク切れ 0・テスト 18/18＆15/15・Patrol PASS | [計画](batches/T-OPENCODE-RULES-RESET.md) / [検証](audits/2026-12-05-T-OPENCODE-RULES-RESET-verification.md) |
+| 12-05 | **T-DOCS-REFRESH** | **AI 入口文書の一括整理・スリム化・無損失退避**: `9681668` で 12 ファイル整理・`-100.5 KB` 圧縮、`STATUS-ARCHIVE` へ欠落 0 行退避 | 14 ファイル 281 リンク切れ 0・40 モジュール一致・Patrol PASS | [計画](batches/T-DOCS-REFRESH.md) / [検証](audits/2026-12-05-T-DOCS-REFRESH-verification.md) |
 | 12-05 | **T-PARALLEL-COORD** | **並列開発＆予約キュー基盤**: Gradle/PS 決定論ビルド分離、`distribution/artifacts` 自動リンク、3 スロット（`slot-1/2/3`）9 ポート分離、`fugu-coord.ps1` 事前予約・GAP・自動回収・`user` ブロック | `test-parallel-coord.ps1` 18/18、回帰 15/15、Gradle 41 モジュール（当時）＆Patrol PASS、**実 Paper 2 台同時稼働 2/2 PASS**（10 ポート分離・残留 0） | [計画](batches/T-PARALLEL-COORD.md) / [検証](audits/2026-12-05-T-PARALLEL-COORD-verification.md) |
 | 12-05 | **B-145** | **ショップ 2 ペイン 3D UI・AI 自由交渉・代表 3 商人刷新**: `FSH1`/`FSA1` v1、`GuiGraphicsExtractor.skin` 360° 回転・感情ポーズ、Kimi 値切り（下限 Oracle ≥92%/固定 ≥85%）、ポッケ・ザン・リラ 3D 刷新 | 単体 244/244（`BOT_HITS=0`）、Patrol A/B PASS、実クライアント `shop-ui-v2` 2 連続＆Visual QA R2 PASS、非 Mod 回帰 PASS | [計画](batches/B-145-SHOP-UI-AI-HAGGLE-TRADER-V2.md) / [検証](audits/2026-12-05-B-145-verification.md) |
 | 12-05 | **B-144** | **経済 Wave 4（配備安全化＆総合検証）**: `controlEpoch` 自動増分（OP-01 解消）、`stage-prod-26.2.ps1` 事前自動退避・重複掃除、`rollback-26.2.ps1` 新設 | `test-stage-epoch-rollback.mjs` 15/15、Patrol R2 PASS、**全 27 経済モジュール 1,215/1,215 PASS**、2-Bot 回帰 10 本 PASS | [計画](batches/B-144-ECONOMY-WAVE4-DEPLOY-AND-FINAL-VERIFY.md) / [検証](audits/2026-12-05-B-144-verification.md) |
@@ -73,10 +76,9 @@
 | **ユーザー実機手触り確認** | Combat Reborn P1〜P6・Shop UI V2（`B-145`）・角笛/画像/FOV/金床改名などの実クライアント目視確認 | [ops/USER-REAL-CLIENT-TEST-CHECKLIST.md](ops/USER-REAL-CLIENT-TEST-CHECKLIST.md) |
 | **並列 `real-client-test.ps1` 初回実走** | `slot-2`/`slot-3` 経由での実 Minecraft 26.2 クライアント起動・画面撮影の動作確認 | 予約キュー統合＆隔離プローブ T1〜T7 は PASS 済み（次回実クライアント検証時に確認） |
 
-### 2. 原案の未着手・保留（現行方針）
+### 2. 技術制約・未完の任意項目
 
-- **D-066（ルーン他スポーク停止）**: 戦闘系（`fugu-combat`）は `B-136` で 3 ツリー（戦闘・生活・職別）へ刷新済み。旧 `fugu-rpg` 側の別スポーク拡張は D-066 停止のまま再開しない。
-- **D-022（飛ばした基盤・`companion-required=false` 維持）**: dual approval・完全 maintenance FSM・verified cold backup は引き続き後回し。`companion-required=false` は **configuration-phase hello 未実装のため当面維持**（PLAY 後 hello の現状で `true` にすると Companion 利用者も `MISSING_MOD` 切断されるため）。
+- **技術制約（`companion-required=false` 維持）**: configuration-phase hello 未実装のため **`companion-required=false` を維持**（PLAY 後 hello の現状で `true` にすると Companion 利用者も `MISSING_MOD` 切断されるため）。
 - **旧 `I-*` からの未完・任意項目**（検証 CLOSED 済みの `I-050`/`I-006`/`I-060`/`I-061`/`I-064`/`I-090` 等は完了済みのため除外）:
   - `I-042` 時給目安表示: 数字待ち（税は `B-067`/`B-141`、物価かごは `B-073` で検証 CLOSED）。
   - `I-052` 株・為替の本格本番データ接続: 架空株＋為替自体は `B-080`/`B-143` で検証 CLOSED（実株データは規約上不可。本番導入時は実為替取得設定を確認）。
@@ -118,7 +120,7 @@
 
 | # | モジュール | 役割 | 主な状態・備考 |
 |---:|---|---|---|
-| 1 | `fugu-contracts` | ID・通貨・状態名前空間・コーデック・BOM 契約 | 凍結契約・SHA/BOM 正本 |
+| 1 | `fugu-contracts` | ID・通貨・状態名前空間・コーデック・BOM 契約 | 共通契約・SHA/BOM 正本 |
 | 2 | `fugu-core-api` | Versioned Bridge → Core サービス API | 通貨・台帳・Oracle・郵便 |
 | 3 | `fugu-core-paper` | `FuguCore` SQLite DB / サービス実装 | V14 対応・`SYSTEM` 国庫分離済み |
 | 4 | `fugu-core-plugin` | Paper コアプラグイン | `/fugu`・`/fuguprice`・郵便・日数 |

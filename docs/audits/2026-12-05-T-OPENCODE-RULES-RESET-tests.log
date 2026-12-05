@@ -1,0 +1,58 @@
+=== test-parallel-coord.ps1 EXIT=0 ===
+[verify-slots-init] 初期化完了: slot-2 -> C:\Users\12100f\AppData\Local\Temp\fugu-coord-test-2cfa20a2\r2-regressions\rel-cwd\rel-slots\slot-2 (port=1124, rcon=25576, gachaHttp=8265, rpgHuntHttp=8266, soundboardHttp=8267, robocopy=1)
+[verify-slots-init] 初期化完了: slot-3 -> C:\Users\12100f\AppData\Local\Temp\fugu-coord-test-2cfa20a2\r2-regressions\rel-cwd\rel-slots\slot-3 (port=1125, rcon=25577, gachaHttp=8365, rpgHuntHttp=8366, soundboardHttp=8367, robocopy=1)
+[PASS] 18. R2RegressionsMainRootReserveMinutesRelativeInitAndWorktreePrep
+
+=== テスト結果サマリー ===
+  [PASS] 1. BuildKeyConsistency (Gradle<->PS)
+  [PASS] 2. SlotPriorityOrder
+  [PASS] 3. ReservationNoIntrusion
+  [PASS] 4. GapUseClamping
+  [PASS] 5. NoShowReap
+  [PASS] 6. DeadPidReap
+  [PASS] 7. UserPriorityBlock
+  [PASS] 8. Concurrent6ProcessesAndMultiResource
+  [PASS] 9. ProductionRefusalAndSlotsInit
+  [PASS] 10. LaneConflictAndMainClean
+  [PASS] 11. BackToBackReservationCheckin
+  [PASS] 12. FutureReservationWaitNonBlocking
+  [PASS] 13. SlotSpecificWaiterDoesNotBlockOtherSlots
+  [PASS] 14. ResourceMismatchPastRejectJsonFailDeadWaiter
+  [PASS] 15. LaneConflictsArrayAndTextCount
+  [PASS] 16. CheckMainCleanFromWorktree
+  [PASS] 17. JunctionSubpathHeartbeatPidAndGachaPort
+  [PASS] 18. R2RegressionsMainRootReserveMinutesRelativeInitAndWorktreePrep
+PASS=18 / SKIP=0 / FAIL=0
+=== test-stage-epoch-rollback.mjs EXIT=0 ===
+PASS [1]: 1. controller-set-desired initial -> controlEpoch=1 and no UTF-8 BOM
+PASS [2]: 2. controller-set-desired same deploymentId -> controlEpoch stays 1
+PASS [3]: 3. controller-set-desired changed deploymentId -> auto-increment to 2
+PASS [4]: 4. controller-set-desired stale JSON=2 vs DB=6 (OP-01) -> advances to 7
+PASS [5]: 5. controller-set-desired explicit downgrade (-ControlEpoch 5 < DB 6) -> rejected & JSON intact
+PASS [6]: 6. controller-set-desired explicit same epoch=6 with changed deploymentId -> rejected
+PASS [7]: 7. rollback-26.2 DryRun + real restore + epoch advance + DB untouched
+PASS [8]: 8. rollback-26.2 tampered backup JAR -> SHA-256 rejection & target untouched
+PASS [9]: 9. rollback-26.2 production-like path ("26.2 - ") without -AllowProduction -> rejected
+PASS [10]: 10. PowerShell AST parser check (0 syntax errors on all 3 scripts)
+PASS [11]: 11. stage-prod-26.2 Backup-TargetRuntime whitelist & rollback integration
+PASS [12]: 12. P0-1 Set-Location split-brain: "26.2 - コピー" and "コピーのみ" with -Target "." rejected; relative controller-set-desired writes to $PWD
+PASS [13]: 13. P1-1 & P2-2 rollback-26.2 rejects ADS (:), traversal (..), rooted, forbidden files, and empty manifest
+PASS [14]: 14. P1-2 controller-set-desired normalizes uppercase hex and uses case-sensitive -ceq
+PASS [15]: 15. P1-3 controller-set-desired empty control_contract table & corrupt desired-state.json fail-closed
+ALL 15 TESTS PASSED
+=== gradlew printBuildRoot :fugu-contracts:test EXIT=0 ===
+
+> Task :printBuildRoot
+C:/Users/12100f/AppData/Local/Temp/fugu-build/opencode-rules-6b01e05f
+
+> Task :fugu-contracts:compileJava UP-TO-DATE
+> Task :fugu-contracts:processResources NO-SOURCE
+> Task :fugu-contracts:classes UP-TO-DATE
+> Task :fugu-contracts:compileTestJava UP-TO-DATE
+> Task :fugu-contracts:processTestResources NO-SOURCE
+> Task :fugu-contracts:testClasses UP-TO-DATE
+> Task :fugu-contracts:test UP-TO-DATE
+
+BUILD SUCCESSFUL in 7s
+4 actionable tasks: 1 executed, 3 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.5.1/userguide/configuration_cache_enabling.html

@@ -5,11 +5,10 @@
 
 ## 読む順番
 
-1. **[AGENTS.md](../AGENTS.md)** — 絶対禁止事項・言語・複数セッション並列ルール（最優先）
+1. **[AGENTS.md](../AGENTS.md)** — OpenCode 全セッション最優先ルール・保護ルール・コマンド・複数セッション並列ルール
 2. **[NEXT-CONTEXT.md](NEXT-CONTEXT.md)** — いまの状態・最新完了ライン・やらないこと・次にやること
 3. **[STATUS.md](STATUS.md)** — 実装進捗の正本・現行 40 モジュール表・現役残件・ランタイム＆ピン
-4. **[OPENCODE-HANDOFF.md](OPENCODE-HANDOFF.md)** — 不変の分担・決まり・環境・Companion 開発鉄則・凍結プロトコル
-5. **[batches/](batches/README.md)** — 実装チャットへ渡す計画書（着手前に 1 ファイル書く）
+4. **[batches/](batches/README.md)** — 実装チャットへ渡す計画書（着手前に 1 ファイル書く）
 
 並列セッション・検証 3 スロット運用の詳細は **[ops/PARALLEL-SESSIONS.md](ops/PARALLEL-SESSIONS.md)**、テスト実行手順は **[ops/LIVE-TEST.md](ops/LIVE-TEST.md)**、実機目視確認は **[ops/USER-REAL-CLIENT-TEST-CHECKLIST.md](ops/USER-REAL-CLIENT-TEST-CHECKLIST.md)** を参照。
 
@@ -24,10 +23,9 @@
 
 | 場所 | 役割 | 更新方針 |
 |------|------|----------|
-| `AGENTS.md` | 全セッション最優先ルール・並列規則 | 運用ルール変更時 |
+| `AGENTS.md` | OpenCode 全セッション最優先ルール・保護ルール・コマンド・並列規則 | 運用ルール変更時 |
 | `docs/NEXT-CONTEXT.md` | 直近状態の超鮮明引き継ぎ書 | 節目・コンテキスト更新時 |
 | `docs/STATUS.md` | **実装進捗の正本** | マイルストーン完了のたび。作業ブランチでは編集しない |
-| `docs/OPENCODE-HANDOFF.md` | 不変の分担・決まり・プロトコル鉄則 | 原則不変（仕様・環境変更時のみ） |
 | `docs/progress/STATUS-ARCHIVE-2026-08-11.md` | 旧 `STATUS.md` 2026-08〜11-07 詳細履歴の無損失退避先 | 参照用アーカイブ |
 | `docs/batches/` | **実装チャットへ渡す計画書** | 着手前に 1 ファイル。完了後は CLOSED 追記のみ |
 | `docs/audits/` | 検証報告・テストログ・パトロール結果・Visual QA 証跡 | バッチ検証のたび追加 |
@@ -43,7 +41,6 @@
 | `distribution/spikes/README.md` | スパイク手順・証拠の置き方 | 手順変更時 |
 | `distribution/spikes/evidence/` | 実行証拠（live-test / real-client / preflight / ログ/JSON） | 検証のたび追記 |
 | `distribution/scripts/` | coord / verify-slots-init / stage / rollback / live / real-client / preflight / pin | スクリプト本体 |
-| Cursor `.cursor/plans/*.plan.md` | エージェント作業計画 | 使い捨て可。**正本にしない**（`docs/batches/` を使う） |
 
 ## 鮮度ルール
 
@@ -51,7 +48,6 @@
 - 「このチャットで何を実装するか？」→ **`docs/batches/` の計画書**（無ければ先に書く）
 - 「並列運用や 3 スロット予約はどうするか？」→ **[ops/PARALLEL-SESSIONS.md](ops/PARALLEL-SESSIONS.md)**
 - `plans/INDEX.md` の「実build未選定」などの古い一文は設計当時の文脈が残ることがある。実装ピンは [STATUS.md](STATUS.md) と `distribution/artifacts.lock.json` を信じる
-- Cursor plan ファイルと `docs/progress/` が食い違う場合は **`docs/progress/` + [STATUS.md](STATUS.md) が正**
 - 過去バッチの「次は〜」は **その日の記録**。いまの本線ではない
 
 ## 証拠ディレクトリ（固定）
