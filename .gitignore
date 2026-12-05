@@ -62,6 +62,7 @@ distribution/spikes/run-paper-s3/
 distribution/spikes/evidence/
 **/paper-server/
 **/run/
+fugu-companion-fabric/run-bot/
 
 # OS
 desktop.ini

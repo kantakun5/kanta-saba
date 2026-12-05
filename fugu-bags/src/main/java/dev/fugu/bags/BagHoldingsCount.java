@@ -2,6 +2,7 @@ package dev.fugu.bags;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -70,6 +71,55 @@ final class BagHoldingsCount {
             }
         }
         return List.copyOf(reports);
+    }
+
+    /**
+     * Reconciles current non-empty bags against both in-memory previous counts and persisted
+     * known-non-empty bag ids from prior sessions (plus existing empty bags on initial sync) so
+     * disappeared or emptied bags are purged to zero after server restarts.
+     */
+    static List<Report> diffWithStartupPurge(
+            Map<String, Map<String, Long>> previous,
+            Map<String, Map<String, Long>> current,
+            Set<String> persistedKnownIds,
+            Set<String> emptyExistingIds,
+            boolean initialSync) {
+        Map<String, Map<String, Long>> before = previous == null ? Map.of() : previous;
+        Map<String, Map<String, Long>> now = current == null ? Map.of() : current;
+        Map<String, Report> byId = new LinkedHashMap<>();
+        for (Report report : diff(before, now)) {
+            byId.put(report.bagId(), report);
+        }
+        if (persistedKnownIds != null) {
+            for (String knownId : persistedKnownIds) {
+                if (knownId == null || knownId.isBlank() || byId.containsKey(knownId)) {
+                    continue;
+                }
+                if (normalize(now.get(knownId)).isEmpty()) {
+                    byId.put(knownId, new Report(knownId, Map.of()));
+                }
+            }
+        }
+        if (initialSync && emptyExistingIds != null) {
+            for (String emptyId : emptyExistingIds) {
+                if (emptyId == null || emptyId.isBlank() || byId.containsKey(emptyId)) {
+                    continue;
+                }
+                if (normalize(now.get(emptyId)).isEmpty()) {
+                    byId.put(emptyId, new Report(emptyId, Map.of()));
+                }
+            }
+        }
+        return byId.isEmpty() ? List.of() : List.copyOf(byId.values());
+    }
+
+    static Set<String> excludeIds(Set<String> sourceIds, Set<String> excludedIds) {
+        if (sourceIds == null || sourceIds.isEmpty() || excludedIds == null || excludedIds.isEmpty()) {
+            return sourceIds == null ? Set.of() : sourceIds;
+        }
+        Set<String> filtered = new LinkedHashSet<>(sourceIds);
+        filtered.removeAll(excludedIds);
+        return filtered.isEmpty() ? Set.of() : Set.copyOf(filtered);
     }
 
     private static void add(

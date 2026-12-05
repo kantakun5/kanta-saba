@@ -1,0 +1,581 @@
+{
+  "schemaVersion": 1,
+  "id": "mage_dodge",
+  "name": "魔導滑走",
+  "job": "mage",
+  "fps": 60,
+  "totalFrames": 22,
+  "weapon": "STAFF",
+  "keyFrames": [
+    0,
+    5,
+    12,
+    17
+  ],
+  "bones": {
+    "head": [
+      {
+        "frame": 0,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 5,
+        "pos": [
+          0,
+          0.1,
+          0.14
+        ],
+        "rot": [
+          10,
+          -8,
+          -4
+        ],
+        "ease": "easeOutQuad"
+      },
+      {
+        "frame": 12,
+        "pos": [
+          0,
+          0.14,
+          0.36
+        ],
+        "rot": [
+          6,
+          4,
+          2
+        ],
+        "ease": "easeOutQuad"
+      },
+      {
+        "frame": 17,
+        "pos": [
+          0,
+          0.04,
+          0.14
+        ],
+        "rot": [
+          2,
+          0,
+          0
+        ],
+        "ease": "easeOutQuad"
+      },
+      {
+        "frame": 22,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "ease": "linear"
+      }
+    ],
+    "body": [
+      {
+        "frame": 0,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 5,
+        "pos": [
+          0,
+          0.12,
+          0.16
+        ],
+        "rot": [
+          18,
+          -14,
+          -6
+        ],
+        "ease": "easeOutQuad"
+      },
+      {
+        "frame": 12,
+        "pos": [
+          0,
+          0.16,
+          0.42
+        ],
+        "rot": [
+          14,
+          8,
+          4
+        ],
+        "ease": "easeOutQuad"
+      },
+      {
+        "frame": 17,
+        "pos": [
+          0,
+          0.05,
+          0.16
+        ],
+        "rot": [
+          4,
+          2,
+          0
+        ],
+        "ease": "easeOutQuad"
+      },
+      {
+        "frame": 22,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "ease": "linear"
+      }
+    ],
+    "rightArm": [
+      {
+        "frame": 0,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          -14,
+          0,
+          8
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 5,
+        "pos": [
+          0.06,
+          0.06,
+          -0.1
+        ],
+        "rot": [
+          42,
+          -14,
+          26
+        ],
+        "ease": "easeOutQuad"
+      },
+      {
+        "frame": 12,
+        "pos": [
+          0.04,
+          0.08,
+          -0.06
+        ],
+        "rot": [
+          36,
+          -8,
+          22
+        ],
+        "ease": "easeOutQuad"
+      },
+      {
+        "frame": 17,
+        "pos": [
+          0.02,
+          0.02,
+          0
+        ],
+        "rot": [
+          10,
+          0,
+          10
+        ],
+        "ease": "easeOutQuad"
+      },
+      {
+        "frame": 22,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          -14,
+          0,
+          6
+        ],
+        "ease": "linear"
+      }
+    ],
+    "leftArm": [
+      {
+        "frame": 0,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          -12,
+          6,
+          -8
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 5,
+        "pos": [
+          -0.06,
+          0.06,
+          0.08
+        ],
+        "rot": [
+          -32,
+          16,
+          -24
+        ],
+        "ease": "easeOutQuad"
+      },
+      {
+        "frame": 12,
+        "pos": [
+          -0.04,
+          0.08,
+          0.06
+        ],
+        "rot": [
+          -24,
+          10,
+          -18
+        ],
+        "ease": "easeOutQuad"
+      },
+      {
+        "frame": 17,
+        "pos": [
+          0,
+          0.02,
+          0.02
+        ],
+        "rot": [
+          -14,
+          4,
+          -10
+        ],
+        "ease": "easeOutQuad"
+      },
+      {
+        "frame": 22,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          -10,
+          4,
+          -8
+        ],
+        "ease": "linear"
+      }
+    ],
+    "rightLeg": [
+      {
+        "frame": 0,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 5,
+        "pos": [
+          0,
+          0.12,
+          0.18
+        ],
+        "rot": [
+          -22,
+          -4,
+          2
+        ],
+        "ease": "easeOutQuad"
+      },
+      {
+        "frame": 12,
+        "pos": [
+          0,
+          0.16,
+          0.28
+        ],
+        "rot": [
+          -16,
+          2,
+          0
+        ],
+        "ease": "easeOutQuad"
+      },
+      {
+        "frame": 17,
+        "pos": [
+          0,
+          0.04,
+          0.08
+        ],
+        "rot": [
+          -6,
+          0,
+          0
+        ],
+        "ease": "easeOutQuad"
+      },
+      {
+        "frame": 22,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "ease": "linear"
+      }
+    ],
+    "leftLeg": [
+      {
+        "frame": 0,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 5,
+        "pos": [
+          0,
+          0.1,
+          -0.1
+        ],
+        "rot": [
+          28,
+          6,
+          -2
+        ],
+        "ease": "easeOutQuad"
+      },
+      {
+        "frame": 12,
+        "pos": [
+          0,
+          0.14,
+          -0.14
+        ],
+        "rot": [
+          24,
+          4,
+          0
+        ],
+        "ease": "easeOutQuad"
+      },
+      {
+        "frame": 17,
+        "pos": [
+          0,
+          0.04,
+          -0.04
+        ],
+        "rot": [
+          8,
+          0,
+          0
+        ],
+        "ease": "easeOutQuad"
+      },
+      {
+        "frame": 22,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "ease": "linear"
+      }
+    ],
+    "weapon": [
+      {
+        "frame": 0,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          8,
+          0,
+          0
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 5,
+        "pos": [
+          0,
+          0.02,
+          -0.04
+        ],
+        "rot": [
+          36,
+          -10,
+          16
+        ],
+        "ease": "easeOutQuad"
+      },
+      {
+        "frame": 12,
+        "pos": [
+          0,
+          0.02,
+          -0.02
+        ],
+        "rot": [
+          28,
+          -4,
+          10
+        ],
+        "ease": "easeOutQuad"
+      },
+      {
+        "frame": 17,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          14,
+          0,
+          4
+        ],
+        "ease": "easeOutQuad"
+      },
+      {
+        "frame": 22,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          8,
+          0,
+          0
+        ],
+        "ease": "linear"
+      }
+    ]
+  },
+  "trails": [
+    {
+      "id": "arcane_glide_wisp_trail",
+      "startFrame": 3,
+      "endFrame": 16,
+      "width": 0.42,
+      "color": "#60A5FA",
+      "glow": "#E0F2FE",
+      "pixelDensity": 9,
+      "anchor": "body",
+      "arcDeg": 105
+    }
+  ],
+  "particles": [
+    {
+      "id": "arcane_glide_wisps",
+      "startFrame": 3,
+      "endFrame": 17,
+      "kind": "pixel_spark",
+      "anchor": "body",
+      "offset": [
+        0,
+        0.65,
+        -0.2
+      ],
+      "count": 20,
+      "speed": 2.3,
+      "size": 0.14,
+      "color": "#60A5FA",
+      "gravity": -0.05
+    }
+  ],
+  "hitboxes": [],
+  "camera": [
+    {
+      "id": "mage_glide_fov",
+      "startFrame": 2,
+      "endFrame": 16,
+      "offset": [
+        0.08,
+        0.04,
+        -0.24
+      ],
+      "yawDelta": -2,
+      "pitchDelta": 1,
+      "fovDelta": 5,
+      "shake": 0.03,
+      "ease": "easeOutQuad"
+    }
+  ],
+  "cutin": [],
+  "sounds": [
+    {
+      "id": "se_mage_glide",
+      "frame": 2,
+      "sound": "entity.illusioner.mirror_move",
+      "pitch": 1.45,
+      "volume": 0.8
+    }
+  ]
+}

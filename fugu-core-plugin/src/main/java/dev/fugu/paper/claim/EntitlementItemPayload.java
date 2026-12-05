@@ -10,9 +10,13 @@ import org.bukkit.inventory.ItemStack;
 
 /** Entitlement payload parser: {"id":"minecraft:diamond"|"fugu:gacha_ticket_common","count":1}. */
 public final class EntitlementItemPayload {
-    public record Parsed(String materialKey, int count, String itemB64) {
+    public record Parsed(String materialKey, int count, String itemB64, boolean countSpecified) {
         public Parsed(String materialKey, int count) {
-            this(materialKey, count, null);
+            this(materialKey, count, null, true);
+        }
+
+        public Parsed(String materialKey, int count, String itemB64) {
+            this(materialKey, count, itemB64, true);
         }
 
         public Optional<GachaTicketRarity> gachaTicket() {
@@ -44,15 +48,21 @@ public final class EntitlementItemPayload {
             return Optional.empty();
         }
         String id = extractString(payloadJson, "id");
-        if (id == null) {
+        if (id == null || id.isBlank()) {
             return Optional.empty();
         }
-        int count = extractInt(payloadJson, "count", 1);
-        if (count < 1) {
-            return Optional.empty();
+        boolean countSpecified = findFieldColon(payloadJson, "count") >= 0;
+        int count;
+        if (countSpecified) {
+            count = extractInt(payloadJson, "count", -1);
+            if (count < 1) {
+                return Optional.empty();
+            }
+        } else {
+            count = 1;
         }
         String itemB64 = extractString(payloadJson, "item_b64");
-        return Optional.of(new Parsed(id, count, itemB64));
+        return Optional.of(new Parsed(id, count, itemB64, countSpecified));
     }
 
     public static Optional<ItemStack> toItemStack(Parsed parsed) {
@@ -61,7 +71,11 @@ public final class EntitlementItemPayload {
                 byte[] bytes = Base64.getDecoder().decode(parsed.itemB64());
                 ItemStack stack = ItemStack.deserializeBytes(bytes);
                 if (stack != null && !stack.getType().isAir()) {
-                    stack.setAmount(Math.max(1, parsed.count()));
+                    if (parsed.countSpecified()) {
+                        stack.setAmount(Math.max(1, parsed.count()));
+                    } else if (stack.getAmount() < 1) {
+                        stack.setAmount(1);
+                    }
                     return Optional.of(stack);
                 }
             } catch (RuntimeException ignored) {
@@ -69,20 +83,38 @@ public final class EntitlementItemPayload {
             }
             return Optional.empty();
         }
-        Optional<GachaTicketRarity> ticket = parsed.gachaTicket();
+        Optional<GachaTicketRarity> ticket = parsed.gachaTicket(); 
         if (ticket.isPresent()) {
             return Optional.of(GachaTicketItems.create(ticket.get(), parsed.count()));
         }
         return parsed.material().map(m -> new ItemStack(m, parsed.count()));
     }
 
-    static String extractString(String json, String field) {
-        String needle = "\"" + field + "\"";
-        int i = json.indexOf(needle);
-        if (i < 0) {
-            return null;
+    private static int findFieldColon(String json, String field) {
+        if (json == null || field == null) {
+            return -1;
         }
-        int colon = json.indexOf(':', i + needle.length());
+        String needle = "\"" + field + "\"";
+        int from = 0;
+        while (from < json.length()) {
+            int i = json.indexOf(needle, from);
+            if (i < 0) {
+                return -1;
+            }
+            int cursor = i + needle.length();
+            while (cursor < json.length() && Character.isWhitespace(json.charAt(cursor))) {
+                cursor++;
+            }
+            if (cursor < json.length() && json.charAt(cursor) == ':') {
+                return cursor;
+            }
+            from = i + needle.length();
+        }
+        return -1;
+    }
+
+    static String extractString(String json, String field) {
+        int colon = findFieldColon(json, field);
         if (colon < 0) {
             return null;
         }
@@ -98,12 +130,7 @@ public final class EntitlementItemPayload {
     }
 
     static int extractInt(String json, String field, int defaultValue) {
-        String needle = "\"" + field + "\"";
-        int i = json.indexOf(needle);
-        if (i < 0) {
-            return defaultValue;
-        }
-        int colon = json.indexOf(':', i + needle.length());
+        int colon = findFieldColon(json, field);
         if (colon < 0) {
             return defaultValue;
         }
@@ -112,12 +139,20 @@ public final class EntitlementItemPayload {
             start++;
         }
         int end = start;
+        if (end < json.length() && json.charAt(end) == '-') {
+            end++;
+        }
+        int digitsStart = end;
         while (end < json.length() && Character.isDigit(json.charAt(end))) {
             end++;
         }
-        if (end == start) {
+        if (end == digitsStart) {
             return defaultValue;
         }
-        return Integer.parseInt(json.substring(start, end));
+        try {
+            return Integer.parseInt(json.substring(start, end));
+        } catch (NumberFormatException ex) {
+            return defaultValue;
+        }
     }
 }

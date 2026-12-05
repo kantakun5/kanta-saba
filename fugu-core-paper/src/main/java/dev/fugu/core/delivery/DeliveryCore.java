@@ -2,6 +2,7 @@ package dev.fugu.core.delivery;
 
 import dev.fugu.api.admission.AdmissionService;
 import dev.fugu.api.delivery.DeliveryService;
+import dev.fugu.contracts.control.ControlContext;
 import dev.fugu.contracts.error.FuguErrorCode;
 import dev.fugu.contracts.ids.ClaimAttemptId;
 import dev.fugu.contracts.state.ClaimStatus;
@@ -32,8 +33,13 @@ public final class DeliveryCore implements DeliveryService {
         if (!admitted.errorCode().isOk()) {
             return ClaimResult.error(admitted.errorCode());
         }
+        ControlContext effectiveContext =
+                admitted.assignedContext() != null ? admitted.assignedContext() : request.controlContext();
+        if (effectiveContext == null) {
+            return ClaimResult.error(FuguErrorCode.INVALID_ARGUMENT);
+        }
         try {
-            return engine.submitAndJoin(() -> startClaimLocked(engine.connection(), request));
+            return engine.submitAndJoin(() -> startClaimLocked(engine.connection(), request, effectiveContext));
         } catch (SingleWriterSqliteEngine.QueueFullException ex) {
             return ClaimResult.error(FuguErrorCode.QUEUE_FULL);
         }
@@ -48,6 +54,11 @@ public final class DeliveryCore implements DeliveryService {
         if (!admitted.errorCode().isOk()) {
             return ClaimResult.error(admitted.errorCode());
         }
+        ControlContext effectiveContext =
+                admitted.assignedContext() != null ? admitted.assignedContext() : request.controlContext();
+        if (effectiveContext == null) {
+            return ClaimResult.error(FuguErrorCode.INVALID_ARGUMENT);
+        }
         try {
             return engine.submitAndJoin(() -> completeClaimLocked(engine.connection(), request));
         } catch (SingleWriterSqliteEngine.QueueFullException ex) {
@@ -55,7 +66,8 @@ public final class DeliveryCore implements DeliveryService {
         }
     }
 
-    private ClaimResult startClaimLocked(Connection connection, StartClaimRequest request) throws SQLException {
+    private ClaimResult startClaimLocked(
+            Connection connection, StartClaimRequest request, ControlContext context) throws SQLException {
         EntitlementRow entitlement = loadEntitlement(connection, request.entitlementId().value());
         if (entitlement == null) {
             return ClaimResult.error(FuguErrorCode.NOT_FOUND);
@@ -64,6 +76,10 @@ public final class DeliveryCore implements DeliveryService {
             return ClaimResult.error(FuguErrorCode.PERMISSION_DENIED);
         }
         if (entitlement.status() != EntitlementStatus.AVAILABLE) {
+            return ClaimResult.error(FuguErrorCode.VALIDATION_FAILED);
+        }
+        // Block auto-reclaim once any attempt on this entitlement has been quarantined (ECO-C10).
+        if (hasQuarantinedClaim(connection, request.entitlementId().value())) {
             return ClaimResult.error(FuguErrorCode.VALIDATION_FAILED);
         }
 
@@ -91,8 +107,8 @@ public final class DeliveryCore implements DeliveryService {
             ps.setString(2, request.entitlementId().value());
             ps.setString(3, request.playerId().value());
             ps.setString(4, ClaimStatus.CLAIMING.name());
-            ps.setString(5, request.controlContext().deploymentId().value());
-            ps.setLong(6, request.controlContext().controlEpoch());
+            ps.setString(5, context.deploymentId().value());
+            ps.setLong(6, context.controlEpoch());
             ps.setString(7, now);
             ps.setString(8, now);
             ps.executeUpdate();
@@ -148,6 +164,17 @@ public final class DeliveryCore implements DeliveryService {
                     request.claimAttemptId(), ClaimStatus.QUARANTINED, EntitlementStatus.AVAILABLE);
         }
 
+        try (PreparedStatement ps =
+                connection.prepareStatement(
+                        """
+                        UPDATE entitlements SET status = ? WHERE entitlement_id = ? AND status = 'AVAILABLE'
+                        """)) {
+            ps.setString(1, EntitlementStatus.FULFILLED.name());
+            ps.setString(2, request.entitlementId().value());
+            if (ps.executeUpdate() != 1) {
+                return ClaimResult.error(FuguErrorCode.VALIDATION_FAILED);
+            }
+        }
         String now = Instant.now().toString();
         try (PreparedStatement ps =
                 connection.prepareStatement(
@@ -161,17 +188,24 @@ public final class DeliveryCore implements DeliveryService {
             ps.setString(3, request.claimAttemptId().value());
             ps.executeUpdate();
         }
+
+        return ClaimResult.ok(request.claimAttemptId(), ClaimStatus.CLAIMED, EntitlementStatus.FULFILLED);
+    }
+
+    private static boolean hasQuarantinedClaim(Connection connection, String entitlementId) throws SQLException {
         try (PreparedStatement ps =
                 connection.prepareStatement(
                         """
-                        UPDATE entitlements SET status = ? WHERE entitlement_id = ?
+                        SELECT 1 FROM claim_attempts
+                        WHERE entitlement_id = ? AND status = ?
+                        LIMIT 1
                         """)) {
-            ps.setString(1, EntitlementStatus.FULFILLED.name());
-            ps.setString(2, request.entitlementId().value());
-            ps.executeUpdate();
+            ps.setString(1, entitlementId);
+            ps.setString(2, ClaimStatus.QUARANTINED.name());
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
+            }
         }
-
-        return ClaimResult.ok(request.claimAttemptId(), ClaimStatus.CLAIMED, EntitlementStatus.FULFILLED);
     }
 
     private static ClaimRow loadActiveClaim(Connection connection, String entitlementId) throws SQLException {

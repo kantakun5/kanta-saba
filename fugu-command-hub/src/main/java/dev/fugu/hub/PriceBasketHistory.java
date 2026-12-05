@@ -75,6 +75,37 @@ public final class PriceBasketHistory {
         return new PriceBasketHistory(next);
     }
 
+    /**
+     * Updates {@code day} with {@code units} while retaining already-recorded items for {@code day}
+     * that are temporarily absent from {@code units}.
+     */
+    public PriceBasketHistory mergeDay(LocalDate day, Map<String, Long> units) {
+        if (day == null) {
+            return this;
+        }
+        Map<String, Long> incoming = freeze(units);
+        if (incoming.isEmpty()) {
+            return this;
+        }
+        Optional<Map<String, Long>> existing = units(day);
+        if (existing.isEmpty() || existing.get().isEmpty()) {
+            return withDay(day, incoming);
+        }
+        LinkedHashMap<String, Long> merged = new LinkedHashMap<>(existing.get());
+        merged.putAll(incoming);
+        return withDay(day, merged);
+    }
+
+    @Override
+    public boolean equals(Object obj) {
+        return this == obj || (obj instanceof PriceBasketHistory other && snapshots.equals(other.snapshots));
+    }
+
+    @Override
+    public int hashCode() {
+        return snapshots.hashCode();
+    }
+
     /** Drops dates strictly before {@code today - (keepDays - 1)}. Later dates stay. */
     public PriceBasketHistory trimmed(LocalDate today, int keepDays) {
         if (today == null || keepDays < 1 || snapshots.isEmpty()) {
@@ -195,11 +226,15 @@ public final class PriceBasketHistory {
             Files.createDirectories(parent);
         }
         Path tmp = path.resolveSibling(path.getFileName().toString() + ".tmp");
-        Files.writeString(tmp, history.format(scale), StandardCharsets.UTF_8);
         try {
-            Files.move(tmp, path, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        } catch (IOException ex) {
-            Files.move(tmp, path, StandardCopyOption.REPLACE_EXISTING);
+            Files.writeString(tmp, history.format(scale), StandardCharsets.UTF_8);
+            try {
+                Files.move(tmp, path, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (IOException ex) {
+                Files.move(tmp, path, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(tmp);
         }
     }
 

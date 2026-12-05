@@ -8,6 +8,8 @@ progression:
   discounts-bps: [0, 200, 400, 600, 800]
   purchase-limit-base: 1
   purchase-limit-per-tier: 1
+  basic-purchase-limit-base: 5
+  basic-purchase-limit-per-tier: 3
   delivery-secret: "fugu-trader-delivery-v1"
   sell-rate-bps: 8000
   sell-rep-per-sale: 1
@@ -36,10 +38,12 @@ traders:
         stock: 6
       - material: ARROW
         amount: 32
-        stock: 16
+        stock: 64
+        basic: true
       - material: SPECTRAL_ARROW
         amount: 16
-        stock: 8
+        stock: 64
+        basic: true
       - material: DIAMOND_SWORD
         stock: 4
         min-tier: 1
@@ -54,7 +58,7 @@ traders:
         amount: 8
         potion-type: HARMING
         stock: 8
-        price-minor: 48000
+        price-minor: 100000
         min-tier: 2
       - material: BOW
         enchantment: power
@@ -215,34 +219,72 @@ traders:
     items:
       - material: BREAD
         amount: 8
-        stock: 16
+        stock: 64
+        basic: true
       - material: COOKED_BEEF
         amount: 8
-        stock: 16
+        stock: 64
+        basic: true
       - material: COOKED_PORKCHOP
         amount: 8
-        stock: 16
+        stock: 64
+        basic: true
       - material: COOKED_CHICKEN
         amount: 8
-        stock: 16
+        stock: 64
+        basic: true
       - material: COOKED_MUTTON
         amount: 8
-        stock: 16
+        stock: 64
+        basic: true
       - material: COOKED_RABBIT
         amount: 8
-        stock: 16
+        stock: 64
+        basic: true
       - material: BAKED_POTATO
         amount: 8
-        stock: 16
+        stock: 64
+        basic: true
       - material: APPLE
         amount: 8
-        stock: 16
+        stock: 64
+        basic: true
       - material: CARROT
         amount: 8
-        stock: 16
+        stock: 64
+        basic: true
       - material: COOKIE
         amount: 16
-        stock: 16
+        stock: 64
+        basic: true
+      - material: WHEAT
+        amount: 16
+        stock: 64
+        basic: true
+      - material: POTATO
+        amount: 16
+        stock: 64
+        basic: true
+      - material: SUGAR_CANE
+        amount: 16
+        stock: 64
+        basic: true
+      - material: PUMPKIN
+        amount: 8
+        stock: 64
+        basic: true
+      - material: BEEF
+        amount: 8
+        stock: 64
+        basic: true
+      - material: PORKCHOP
+        amount: 8
+        stock: 64
+        basic: true
+      - material: CHICKEN
+        amount: 8
+        stock: 64
+        basic: true
       - material: GOLDEN_CARROT
         amount: 4
         stock: 8
@@ -323,7 +365,12 @@ traders:
     type: SWAMP
     model: "potion"
     price-multiplier: 1.30
+    include-fugu-potions: true
     items:
+      - material: NETHER_WART
+        amount: 8
+        stock: 64
+        basic: true
       - material: POTION
         potion-type: HEALING
         stock: 8
@@ -345,8 +392,9 @@ traders:
         stock: 8
         price-minor: 160000
       - material: MILK_BUCKET
-        stock: 8
+        stock: 64
         price-minor: 50000
+        basic: true
       - material: POTION
         potion-type: STRENGTH
         stock: 8
@@ -470,34 +518,48 @@ traders:
     items:
       - material: COAL
         amount: 16
-        stock: 16
+        stock: 64
+        basic: true
       - material: CHARCOAL
         amount: 16
-        stock: 16
+        stock: 64
+        basic: true
       - material: IRON_INGOT
         amount: 8
-        stock: 16
+        stock: 64
+        basic: true
       - material: COPPER_INGOT
         amount: 16
-        stock: 16
+        stock: 64
+        basic: true
       - material: GOLD_INGOT
         amount: 8
-        stock: 12
+        stock: 64
+        basic: true
       - material: REDSTONE
         amount: 16
-        stock: 16
+        stock: 64
+        basic: true
+      - material: REDSTONE_BLOCK
+        amount: 4
+        stock: 64
+        basic: true
       - material: LAPIS_LAZULI
         amount: 8
-        stock: 12
+        stock: 64
+        basic: true
       - material: QUARTZ
         amount: 8
-        stock: 12
+        stock: 64
+        basic: true
       - material: RAW_IRON
         amount: 8
-        stock: 12
+        stock: 64
+        basic: true
       - material: RAW_COPPER
         amount: 16
-        stock: 12
+        stock: 64
+        basic: true
       - material: DIAMOND
         amount: 2
         stock: 6
@@ -583,28 +645,36 @@ traders:
     items:
       - material: LAPIS_LAZULI
         amount: 16
-        stock: 12
+        stock: 64
+        basic: true
       - material: AMETHYST_SHARD
         amount: 8
-        stock: 12
+        stock: 64
+        basic: true
       - material: ENDER_PEARL
         amount: 4
-        stock: 8
+        stock: 64
+        basic: true
       - material: BLAZE_ROD
         amount: 4
-        stock: 8
+        stock: 64
+        basic: true
       - material: EXPERIENCE_BOTTLE
         amount: 8
-        stock: 8
+        stock: 64
+        basic: true
       - material: GLOWSTONE_DUST
         amount: 8
-        stock: 12
+        stock: 64
+        basic: true
       - material: REDSTONE
         amount: 16
-        stock: 16
+        stock: 64
+        basic: true
       - material: GUNPOWDER
         amount: 8
-        stock: 12
+        stock: 64
+        basic: true
       - material: ENCHANTED_BOOK
         enchantment: unbreaking
         level: 2
@@ -730,40 +800,80 @@ traders:
     items:
       - material: OAK_LOG
         amount: 16
-        stock: 32
+        stock: 64
+        basic: true
       - material: SPRUCE_LOG
         amount: 16
-        stock: 32
+        stock: 64
+        basic: true
       - material: BIRCH_LOG
         amount: 16
-        stock: 32
+        stock: 64
+        basic: true
       - material: JUNGLE_LOG
         amount: 16
-        stock: 32
+        stock: 64
+        basic: true
       - material: ACACIA_LOG
         amount: 16
-        stock: 32
+        stock: 64
+        basic: true
       - material: DARK_OAK_LOG
         amount: 16
-        stock: 32
+        stock: 64
+        basic: true
+      - material: OAK_PLANKS
+        amount: 32
+        stock: 64
+        basic: true
+      - material: COBBLESTONE
+        amount: 32
+        stock: 64
+        basic: true
       - material: STONE
         amount: 32
-        stock: 32
+        stock: 64
+        basic: true
       - material: STONE_BRICKS
         amount: 32
-        stock: 32
+        stock: 64
+        basic: true
       - material: GLASS
         amount: 16
-        stock: 32
+        stock: 64
+        basic: true
       - material: SAND
         amount: 32
-        stock: 32
+        stock: 64
+        basic: true
       - material: GRAVEL
         amount: 32
-        stock: 32
+        stock: 64
+        basic: true
       - material: DIRT
         amount: 32
-        stock: 32
+        stock: 64
+        basic: true
+      - material: NETHERRACK
+        amount: 32
+        stock: 64
+        basic: true
+      - material: END_STONE
+        amount: 16
+        stock: 64
+        basic: true
+      - material: GLOWSTONE
+        amount: 8
+        stock: 64
+        basic: true
+      - material: NETHER_BRICK
+        amount: 16
+        stock: 64
+        basic: true
+      - material: SOUL_SAND
+        amount: 16
+        stock: 64
+        basic: true
       - material: WHITE_CONCRETE
         amount: 16
         stock: 32
@@ -946,4 +1056,116 @@ traders:
             rep-bonus: 4
             item:
               material: ELYTRA
+              amount: 1
+
+  # 9人目（仮名・仮文言: デザイン待ち）
+  general:
+    name: "ポッケ"
+    genre: "旅商人"
+    profession: LEATHERWORKER
+    type: PLAINS
+    model: "general"
+    price-multiplier: 1.20
+    items:
+      - material: STRING
+        amount: 8
+        stock: 64
+        basic: true
+      - material: LEATHER
+        amount: 8
+        stock: 64
+        basic: true
+      - material: BONE
+        amount: 8
+        stock: 64
+        basic: true
+      - material: FEATHER
+        amount: 8
+        stock: 64
+        basic: true
+      - material: ROTTEN_FLESH
+        amount: 16
+        stock: 64
+        basic: true
+      - material: SPIDER_EYE
+        amount: 4
+        stock: 64
+        basic: true
+      - material: LEAD
+        amount: 2
+        stock: 16
+        basic: true
+      - material: BUNDLE
+        special: bag
+        bag-rarity: COMMON
+        stock: 16
+        price-minor: 2500000
+        min-tier: 0
+      - material: BUNDLE
+        special: bag
+        bag-rarity: UNCOMMON
+        stock: 16
+        price-minor: 8000000
+        min-tier: 0
+      - material: BUNDLE
+        special: bag
+        bag-rarity: RARE
+        stock: 16
+        price-minor: 25000000
+        min-tier: 1
+      - material: BUNDLE
+        special: bag
+        bag-rarity: EPIC
+        stock: 16
+        price-minor: 80000000
+        min-tier: 2
+      - material: BUNDLE
+        special: bag
+        bag-rarity: LEGENDARY
+        stock: 16
+        price-minor: 250000000
+        min-tier: 3
+      - material: SLIME_BALL
+        amount: 4
+        stock: 12
+        min-tier: 1
+      - material: POPPED_CHORUS_FRUIT
+        amount: 8
+        stock: 12
+        min-tier: 2
+      - material: SHULKER_SHELL
+        amount: 1
+        stock: 2
+        min-tier: 3
+    buyback:
+      - material: STRING
+      - material: LEATHER
+      - material: BONE
+      - material: FEATHER
+      - material: SLIME_BALL
+      - material: ROTTEN_FLESH
+      - material: SPIDER_EYE
+      - material: RABBIT_HIDE
+      - material: INK_SAC
+    deliveries:
+      - key: traveler_supplies
+        require:
+          - material: LEATHER
+            amount: 8
+          - material: STRING
+            amount: 16
+        coins-minor: 15000
+        rep: 8
+        tier-bonus:
+          - min-tier: 2
+            coins-multiplier-bps: 15000
+            rep-bonus: 2
+            item:
+              material: SLIME_BALL
+              amount: 4
+          - min-tier: 4
+            coins-multiplier-bps: 20000
+            rep-bonus: 4
+            item:
+              material: SHULKER_SHELL
               amount: 1

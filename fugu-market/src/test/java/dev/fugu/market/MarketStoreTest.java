@@ -86,4 +86,43 @@ class MarketStoreTest {
         assertTrue(line.startsWith("▁"));
         assertTrue(line.endsWith("█"));
     }
+
+    @Test
+    void roundTripKeepsBuyHoldIdAndFxHaltedAtMsAndPrunesStaleData() throws Exception {
+        UUID player = UUID.fromString("22222222-2222-2222-2222-222222222222");
+        long now = MarketDay.atTokyo(2026, 10, 12, 15);
+        String day = MarketDay.dayKey(now);
+        MarketBook book = new MarketBook();
+        book.ensure(day);
+        MarketRules rules = MarketRules.defaults();
+
+        book.noteOfficial("USDJPY", new FxPrint("150", MarketMath.scaleFxRate("150"), now, day), rules, now);
+        book.noteOfficial("USDJPY", new FxPrint("180", MarketMath.scaleFxRate("180"), now + 1000, day), rules, now + 5000);
+        assertTrue(book.instrument("USDJPY").halted);
+        assertEquals(now + 5000, book.instrument("USDJPY").fxHaltedAtMs);
+
+        MarketBook.Attempt buy = book.tryAccept(player, "FUGU", MarketBook.Side.BUY, 100, now + 61_000, day, rules, null);
+        assertEquals(MarketBook.Refuse.OK, buy.refuse());
+        assertTrue(book.markBuyHeld(buy.order().id, "hold-op-123"));
+
+        long wallNow = System.currentTimeMillis();
+        book.profitMinor.put(MarketBook.key(player, "2026-09-11"), 5_000L);
+        book.profitMinor.put(MarketBook.key(player, "2026-09-12"), 6_000L);
+        book.cooldownUntilMs.put(MarketBook.key(player, "SAKURA"), wallNow - 10_000L);
+        book.cooldownUntilMs.put(MarketBook.key(player, "NEON"), wallNow + 600_000L);
+
+        Path dir = Files.createTempDirectory("fugu-market-fx-hold");
+        Path file = dir.resolve("market.book");
+        MarketStore store = new MarketStore(file);
+        store.save(book);
+        MarketBook loaded = store.load(day);
+
+        assertEquals(now + 5000, loaded.instrument("USDJPY").fxHaltedAtMs);
+        assertEquals(MarketBook.Status.BUY_HELD, loaded.inFlight().status);
+        assertEquals("hold-op-123", loaded.inFlight().holdOperationId);
+        assertNull(loaded.profitMinor.get(MarketBook.key(player, "2026-09-11")));
+        assertEquals(6_000L, loaded.profitMinor.get(MarketBook.key(player, "2026-09-12")));
+        assertNull(loaded.cooldownUntilMs.get(MarketBook.key(player, "SAKURA")));
+        assertEquals(wallNow + 600_000L, loaded.cooldownUntilMs.get(MarketBook.key(player, "NEON")));
+    }
 }

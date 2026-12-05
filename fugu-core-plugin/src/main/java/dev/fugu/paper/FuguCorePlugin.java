@@ -12,18 +12,17 @@ import dev.fugu.contracts.error.FuguErrorCode;
 import dev.fugu.contracts.ids.AccountId;
 import dev.fugu.contracts.ids.CurrencyId;
 import dev.fugu.contracts.ids.DeploymentId;
-import dev.fugu.contracts.ids.EntitlementId;
 import dev.fugu.contracts.ids.IdempotencyKey;
 import dev.fugu.contracts.ids.OperationId;
 import dev.fugu.contracts.ids.PlayerId;
 import dev.fugu.contracts.money.Money;
-import dev.fugu.contracts.state.ClaimStatus;
-import dev.fugu.contracts.state.EntitlementStatus;
 import dev.fugu.core.FuguCore;
 import dev.fugu.core.currency.CurrencyCore;
 import dev.fugu.core.operation.OperationCoordinator;
 import dev.fugu.paper.claim.ClaimEvidenceWriter;
+import dev.fugu.paper.claim.ClaimStorageFit;
 import dev.fugu.paper.claim.EntitlementItemPayload;
+import dev.fugu.paper.claim.MailboxClaimRunner;
 import dev.fugu.paper.claim.MailboxCounts;
 import dev.fugu.paper.claim.MailboxPendingQueryRegistrar;
 import dev.fugu.paper.claim.PhaseAAutoVerifyListener;
@@ -69,6 +68,7 @@ import dev.fugu.paper.economy.ItemHoldingsServiceRegistrar;
 import dev.fugu.paper.economy.ItemTradeLogServiceRegistrar;
 import dev.fugu.paper.economy.JobsDailyIncomeServiceRegistrar;
 import dev.fugu.paper.economy.PriceOracleServiceRegistrar;
+import dev.fugu.paper.price.FuguPriceCommand;
 import dev.fugu.paper.reward.AchievementRewardCommand;
 import dev.fugu.paper.reward.AchievementRewardConfig;
 import dev.fugu.paper.reward.AchievementRewardListener;
@@ -103,7 +103,9 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 import net.milkbowl.vault.economy.Economy;
@@ -716,6 +718,20 @@ public final class FuguCorePlugin extends JavaPlugin {
                     getLogger().severe("plugin.yml missing command difficulty");
                 }
             }
+            FuguPriceCommand fuguPriceCmd =
+                    new FuguPriceCommand(
+                            () ->
+                                    registeredPriceOracle != null
+                                            ? registeredPriceOracle
+                                            : Bukkit.getServicesManager()
+                                                    .load(PriceOracleService.class));
+            var fuguPriceCommand = getCommand("fuguprice");
+            if (fuguPriceCommand != null) {
+                fuguPriceCommand.setExecutor(fuguPriceCmd);
+                fuguPriceCommand.setTabCompleter(fuguPriceCmd);
+            } else {
+                getLogger().severe("plugin.yml missing command fuguprice");
+            }
             if (Bukkit.getPluginManager().getPlugin("PlaceholderAPI") != null) {
                 boolean coordsOk = new FuguCoordsExpansion(coordinateShareBridge).register();
                 getLogger().info("PlaceholderAPI expansion fugucoords registered=" + coordsOk);
@@ -804,7 +820,16 @@ public final class FuguCorePlugin extends JavaPlugin {
             onlineBonusListener.stopTicker();
             onlineBonusListener = null;
         }
-        onlineBonusService = null;
+        if (onlineBonusService != null) {
+            for (Player online : getServer().getOnlinePlayers()) {
+                try {
+                    onlineBonusService.onQuit(online);
+                } catch (RuntimeException ex) {
+                    getLogger().log(Level.WARNING, "online-bonus flush failed player=" + online.getName(), ex);
+                }
+            }
+            onlineBonusService = null;
+        }
         if (serverDayTicker != null) {
             serverDayTicker.stop();
             serverDayTicker = null;
@@ -1541,221 +1566,104 @@ public final class FuguCorePlugin extends JavaPlugin {
         }
     }
 
-    private enum ClaimStep {
-        EMPTY,
-        OK,
-        STOP
-    }
-
     private void claimFirst(CommandSender sender, Player player, String[] args) {
         boolean forceNosave = args.length >= 2 && "nosave".equalsIgnoreCase(args[1]);
-        if (forceNosave) {
-            if (claimOne(sender, player, true) == ClaimStep.EMPTY) {
-                sender.sendMessage("mailbox empty");
-            }
-            if (mailboxCounts != null) {
-                mailboxCounts.invalidate(player.getUniqueId());
-            }
+        if (forceNosave && !(sender.isOp() || sender.hasPermission("fugu.admin"))) {
+            sender.sendMessage("permission fugu.admin が必要");
             return;
         }
-        int claimed = 0;
-        ClaimStep last = ClaimStep.EMPTY;
-        for (int i = 0; i < 64; i++) {
-            last = claimOne(sender, player, false);
-            if (last != ClaimStep.OK) {
-                break;
-            }
-            claimed++;
-        }
-        if (claimed == 0 && last == ClaimStep.EMPTY) {
-            sender.sendMessage("mailbox empty");
-            return;
-        }
-        if (claimed > 0) {
-            int left = mailbox.listAvailable(toPlayerId(player), controlContext).size();
-            sender.sendMessage(
-                    "郵便を "
-                            + claimed
-                            + " 件受け取りました claimStatus=CLAIMED saveObserved=true"
-                            + (left > 0 ? " remaining=" + left : ""));
-        }
+        MailboxClaimRunner<ItemStack> runner =
+                new MailboxClaimRunner<>(
+                        mailbox,
+                        core.delivery(),
+                        controlContext,
+                        this::writeClaimEvidence,
+                        getLogger());
+        runner.claimBatch(
+                toPlayerId(player),
+                forceNosave,
+                sender::sendMessage,
+                new MailboxClaimRunner.ItemAdapter<>() {
+                    @Override
+                    public Optional<ItemStack> resolveGift(
+                            String payloadJson, Consumer<String> errorSink) {
+                        var parsed = EntitlementItemPayload.parse(payloadJson);
+                        if (parsed.isEmpty()) {
+                            errorSink.accept("unparseable payload " + payloadJson);
+                            return Optional.empty();
+                        }
+                        var giftOpt = EntitlementItemPayload.toItemStack(parsed.get());
+                        if (giftOpt.isEmpty()) {
+                            errorSink.accept("unknown material " + parsed.get().materialKey());
+                            return Optional.empty();
+                        }
+                        return giftOpt;
+                    }
+
+                    @Override
+                    public boolean canFit(ItemStack gift) {
+                        return canFitInStorage(player.getInventory().getStorageContents(), gift);
+                    }
+
+                    @Override
+                    public ItemStack[] snapshotStorage() {
+                        return cloneStorage(player.getInventory().getStorageContents());
+                    }
+
+                    @Override
+                    public boolean addItem(ItemStack gift) {
+                        return player.getInventory().addItem(gift).isEmpty();
+                    }
+
+                    @Override
+                    public boolean observeSave() {
+                        return saveBarrier.observeSave(player);
+                    }
+
+                    @Override
+                    public void restoreAndSave(ItemStack[] beforeStorage) {
+                        restoreInventoryAndSave(player, beforeStorage);
+                    }
+                });
         if (mailboxCounts != null) {
             mailboxCounts.invalidate(player.getUniqueId());
         }
     }
 
-    private ClaimStep claimOne(CommandSender sender, Player player, boolean forceNosave) {
-        List<EntitlementService.MailboxEntry> entries =
-                mailbox.listAvailable(toPlayerId(player), controlContext);
-        if (entries.isEmpty()) {
-            return ClaimStep.EMPTY;
+    public static boolean canFitInStorage(ItemStack[] storage, ItemStack gift) {
+        return ClaimStorageFit.canFit(
+                storage,
+                gift,
+                stack -> stack.getType().isAir(),
+                ItemStack::isSimilar,
+                ItemStack::getAmount,
+                ItemStack::getMaxStackSize);
+    }
+
+    private static ItemStack[] cloneStorage(ItemStack[] storage) {
+        ItemStack[] copy = new ItemStack[storage.length];
+        for (int i = 0; i < storage.length; i++) {
+            if (storage[i] != null) {
+                copy[i] = storage[i].clone();
+            }
         }
-        EntitlementService.MailboxEntry entry = entries.getFirst();
-        EntitlementId entitlementId = entry.entitlementId();
-        PlayerId playerId = toPlayerId(player);
+        return copy;
+    }
 
-        DeliveryService.ClaimResult started =
-                core.delivery()
-                        .startClaim(new DeliveryService.StartClaimRequest(playerId, entitlementId, controlContext));
-        if (!started.errorCode().isOk()) {
-            sender.sendMessage("claim start failed: " + started.errorCode());
-            return ClaimStep.STOP;
+    private void restoreInventoryAndSave(Player player, ItemStack[] beforeStorage) {
+        if (beforeStorage == null) {
+            return;
         }
-
-        var attemptId = started.claimAttemptId().orElseThrow();
-
-        if (forceNosave) {
-            DeliveryService.ClaimResult quarantined =
-                    core.delivery()
-                            .completeClaim(
-                                    new DeliveryService.CompleteClaimRequest(
-                                            playerId,
-                                            entitlementId,
-                                            attemptId,
-                                            controlContext,
-                                            false,
-                                            false));
-            writeClaimEvidence(quarantined, false, false, true);
-            sender.sendMessage(
-                    "claim claimStatus="
-                            + quarantined.claimStatus().orElse(null)
-                            + " entitlementStatus="
-                            + quarantined.entitlementStatus().orElse(null)
-                            + " saveObserved=false physicalDelivered=false attempt="
-                            + quarantined.claimAttemptId().map(id -> id.value()).orElse("?"));
-            return ClaimStep.STOP;
-        }
-
         try {
-            var parsed = EntitlementItemPayload.parse(entry.payloadJson());
-            if (parsed.isEmpty()) {
-                sender.sendMessage("claim aborted: unparseable payload " + entry.payloadJson());
-                core.delivery()
-                        .completeClaim(
-                                new DeliveryService.CompleteClaimRequest(
-                                        playerId,
-                                        entitlementId,
-                                        attemptId,
-                                        controlContext,
-                                        false,
-                                        false));
-                return ClaimStep.STOP;
-            }
-
-            var giftOpt = EntitlementItemPayload.toItemStack(parsed.get());
-            if (giftOpt.isEmpty()) {
-                sender.sendMessage("claim aborted: unknown material " + parsed.get().materialKey());
-                core.delivery()
-                        .completeClaim(
-                                new DeliveryService.CompleteClaimRequest(
-                                        playerId,
-                                        entitlementId,
-                                        attemptId,
-                                        controlContext,
-                                        false,
-                                        false));
-                return ClaimStep.STOP;
-            }
-            ItemStack gift = giftOpt.get();
-            sender.sendMessage(
-                    "claim delivering type="
-                            + entry.entitlementType()
-                            + " payload="
-                            + entry.payloadJson());
-            ItemStack[] before = player.getInventory().getStorageContents();
-            for (int i = 0; i < before.length; i++) {
-                if (before[i] != null) {
-                    before[i] = before[i].clone();
-                }
-            }
-            var leftover = player.getInventory().addItem(gift);
-            if (!leftover.isEmpty()) {
-                // addItem may have added part of the stack. Roll the inventory back before
-                // quarantining, otherwise a later claim after making space grants it again.
-                player.getInventory().setStorageContents(before);
-                sender.sendMessage("claim aborted: inventory full");
-                core.delivery()
-                        .completeClaim(
-                                new DeliveryService.CompleteClaimRequest(
-                                        playerId,
-                                        entitlementId,
-                                        attemptId,
-                                        controlContext,
-                                        false,
-                                        false));
-                return ClaimStep.STOP;
-            }
-
-            boolean saveObserved = saveBarrier.observeSave(player);
-            if (!saveObserved) {
-                player.getInventory().removeItem(gift.clone());
-                DeliveryService.ClaimResult quarantined =
-                        core.delivery()
-                                .completeClaim(
-                                        new DeliveryService.CompleteClaimRequest(
-                                                playerId,
-                                                entitlementId,
-                                                attemptId,
-                                                controlContext,
-                                                false,
-                                                false));
-                writeClaimEvidence(quarantined, false, false, false);
-                sender.sendMessage(
-                        "claim claimStatus="
-                                + quarantined.claimStatus().orElse(null)
-                                + " entitlementStatus="
-                                + quarantined.entitlementStatus().orElse(null)
-                                + " saveObserved=false physicalDelivered=false attempt="
-                                + quarantined.claimAttemptId().map(id -> id.value()).orElse("?"));
-                return ClaimStep.STOP;
-            }
-
-            DeliveryService.ClaimResult result =
-                    core.delivery()
-                            .completeClaim(
-                                    new DeliveryService.CompleteClaimRequest(
-                                            playerId,
-                                            entitlementId,
-                                            attemptId,
-                                            controlContext,
-                                            true,
-                                            true));
-            if (!result.errorCode().isOk()
-                    || result.claimStatus().orElse(null) != ClaimStatus.CLAIMED
-                    || result.entitlementStatus().orElse(null) != EntitlementStatus.FULFILLED) {
-                player.getInventory().removeItem(gift.clone());
-            }
-            boolean delivered = result.claimStatus().orElse(null) == ClaimStatus.CLAIMED;
-            writeClaimEvidence(result, true, delivered, false);
-            if (forceNosave || !delivered) {
-                sender.sendMessage(
-                        "claim claimStatus="
-                                + result.claimStatus().orElse(null)
-                                + " entitlementStatus="
-                                + result.entitlementStatus().orElse(null)
-                                + " saveObserved=true physicalDelivered="
-                                + delivered
-                                + " attempt="
-                                + result.claimAttemptId().map(id -> id.value()).orElse("?"));
-            }
-            return delivered ? ClaimStep.OK : ClaimStep.STOP;
+            player.getInventory().setStorageContents(cloneStorage(beforeStorage));
         } catch (RuntimeException ex) {
-            getLogger().log(Level.SEVERE, "claim delivery failed entitlement=" + entitlementId.value(), ex);
-            try {
-                core.delivery()
-                        .completeClaim(
-                                new DeliveryService.CompleteClaimRequest(
-                                        playerId,
-                                        entitlementId,
-                                        attemptId,
-                                        controlContext,
-                                        false,
-                                        false));
-            } catch (RuntimeException nested) {
-                getLogger().log(Level.SEVERE, "claim quarantine after failure also failed", nested);
-            }
-            sender.sendMessage("claim aborted: " + ex.getClass().getSimpleName() + " — retry /fugu claim");
-            return ClaimStep.STOP;
+            getLogger().log(Level.SEVERE, "inventory rollback failed for " + player.getUniqueId(), ex);
+            return;
+        }
+        try {
+            player.saveData();
+        } catch (RuntimeException ex) {
+            getLogger().log(Level.SEVERE, "player.saveData after rollback failed for " + player.getUniqueId(), ex);
         }
     }
 

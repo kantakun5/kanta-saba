@@ -25,6 +25,7 @@ final class HunterSkillsTest {
         assertEquals("自然", net.element());
         assertEquals(12, blast.soulCost());
         assertEquals(10.0, blast.cooldownSeconds());
-        assertEquals("雷", blast.element());
+        assertEquals("火", blast.element());
+        assertEquals("火", ElementType.forSkill(HunterSkills.BLAST, false).display());
     }
 }

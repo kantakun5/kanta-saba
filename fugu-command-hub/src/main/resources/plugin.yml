@@ -9,7 +9,6 @@ softdepend:
   - FuguCore
   - FuguGacha
   - FuguRpg
-  - FuguServerShop
   - FuguPlayerUx
   - FuguBags
   - FuguVillagerBridge
@@ -21,6 +20,7 @@ softdepend:
   - FuguSoundboard
   - FuguJobsBridge
   - FuguMarket
+  - FuguCombat
   - Jobs
 commands:
   menu:

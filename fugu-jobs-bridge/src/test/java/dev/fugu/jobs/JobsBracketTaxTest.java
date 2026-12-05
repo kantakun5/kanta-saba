@@ -57,8 +57,86 @@ class JobsBracketTaxTest {
         assertEquals(1L, JobsBracketTax.taxOnPayout(200_000L, 20L, BANDS));
         // 10 minor still in the 0% band, 20 minor at 5% → 1 minor.
         assertEquals(1L, JobsBracketTax.taxOnPayout(199_990L, 30L, BANDS));
-        // 15 minor at 10% floors to 1; 25 minor at 20% floors to 5.
-        assertEquals(6L, JobsBracketTax.taxOnPayout(1_199_985L, 40L, BANDS));
+        // Cumulative at 1,199,985 is 20,000 + floor(599,985 * 10%) = 79,998;
+        // at 1,200,025 is 20,000 + 60,000 + floor(25 * 20%) = 80,005 -> delta = 7.
+        assertEquals(7L, JobsBracketTax.taxOnPayout(1_199_985L, 40L, BANDS));
+    }
+
+    @Test
+    void smallSlicesMatchSingleLumpSumExactly() {
+        // 0.15 coin (15 minor) x 1000 payouts in the 5% band must equal 150 coin lump sum (750 minor).
+        long gross = 200_000L;
+        long totalTax = 0L;
+        for (int i = 0; i < 1_000; i++) {
+            long sliceTax = JobsBracketTax.taxOnPayout(gross, 15L, BANDS);
+            totalTax += sliceTax;
+            gross += 15L;
+        }
+        assertEquals(750L, totalTax);
+        assertEquals(JobsBracketTax.taxOnPayout(200_000L, 15_000L, BANDS), totalTax);
+
+        // 0.09 coin (9 minor) x 1000 payouts in the 10% band must equal 90 coin lump sum (900 minor).
+        long gross10 = 600_000L;
+        long totalTax10 = 0L;
+        for (int i = 0; i < 1_000; i++) {
+            totalTax10 += JobsBracketTax.taxOnPayout(gross10, 9L, BANDS);
+            gross10 += 9L;
+        }
+        assertEquals(900L, totalTax10);
+        assertEquals(JobsBracketTax.taxOnPayout(600_000L, 9_000L, BANDS), totalTax10);
+
+        // Full sweep across all four brackets in 0.15-coin steps matches cumulativeTax with zero drift.
+        long sweepGross = 0L;
+        long sweepTax = 0L;
+        for (int i = 0; i < 86_667; i++) {
+            sweepTax += JobsBracketTax.taxOnPayout(sweepGross, 15L, BANDS);
+            sweepGross += 15L;
+        }
+        assertEquals(1_300_005L, sweepGross);
+        assertEquals(100_001L, sweepTax);
+        assertEquals(JobsBracketTax.cumulativeTax(sweepGross, BANDS), sweepTax);
+    }
+
+    @Test
+    void treasuryOnDeltaAccumulatesAcrossOneMinorTaxes() {
+        long taxBefore = 0L;
+        long totalTreasury = 0L;
+        for (int i = 0; i < 100; i++) {
+            long delta = JobsBracketTax.treasuryOnDelta(taxBefore, 1L, 5_000);
+            totalTreasury += delta;
+            taxBefore += 1L;
+            assertEquals(JobsBracketTax.treasuryMinor(taxBefore, 5_000), totalTreasury);
+        }
+        assertEquals(50L, totalTreasury);
+
+        JobsTaxSettings settings =
+                JobsTaxSettings.parse(true, 5_000, JobsTaxSettings.DEFAULT_TREASURY, 2, List.of())
+                        .settings();
+        assertEquals(1L, settings.treasuryOnDelta(1L, 1L));
+        assertEquals(0L, settings.treasuryOnDelta(0L, 1L));
+    }
+
+    @Test
+    void cumulativeTaxAndBracketCrossingsAreExact() {
+        assertEquals(0L, JobsBracketTax.cumulativeTax(0L, BANDS));
+        assertEquals(0L, JobsBracketTax.cumulativeTax(200_000L, BANDS));
+        assertEquals(0L, JobsBracketTax.cumulativeTax(200_019L, BANDS));
+        assertEquals(1L, JobsBracketTax.cumulativeTax(200_020L, BANDS));
+        assertEquals(19_999L, JobsBracketTax.cumulativeTax(599_999L, BANDS));
+        assertEquals(20_000L, JobsBracketTax.cumulativeTax(600_000L, BANDS));
+        assertEquals(79_999L, JobsBracketTax.cumulativeTax(1_199_999L, BANDS));
+        assertEquals(80_000L, JobsBracketTax.cumulativeTax(1_200_000L, BANDS));
+        assertEquals(80_001L, JobsBracketTax.cumulativeTax(1_200_005L, BANDS));
+
+        assertEquals(1L, JobsBracketTax.taxOnPayout(599_999L, 1L, BANDS));
+        assertEquals(0L, JobsBracketTax.taxOnPayout(600_000L, 9L, BANDS));
+        assertEquals(1L, JobsBracketTax.taxOnPayout(600_009L, 1L, BANDS));
+        assertEquals(2L, JobsBracketTax.taxOnPayout(599_999L, 11L, BANDS));
+        assertEquals(1L, JobsBracketTax.taxOnPayout(1_199_999L, 1L, BANDS));
+        assertEquals(0L, JobsBracketTax.taxOnPayout(1_200_000L, 4L, BANDS));
+        assertEquals(1L, JobsBracketTax.taxOnPayout(1_200_004L, 1L, BANDS));
+        assertEquals(2L, JobsBracketTax.taxOnPayout(1_199_999L, 6L, BANDS));
+        assertEquals(80_001L, JobsBracketTax.taxOnPayout(199_999L, 1_000_006L, BANDS));
     }
 
     @Test

@@ -22,4 +22,23 @@ class ShopPriceParserTest {
     void rejectsNonPositive() {
         assertThrows(IllegalArgumentException.class, () -> ShopPriceParser.toMinorExact("0", 2));
     }
+
+    @Test
+    void acceptsMaxPriceAndRejectsOverflowRisk() {
+        assertEquals(
+                ShopPriceParser.MAX_PRICE_MINOR,
+                ShopPriceParser.toMinorExact("1000000000", 2));
+        assertEquals(
+                0L,
+                ShopTax.taxMinor(ShopPriceParser.MAX_PRICE_MINOR, 0));
+        assertEquals(
+                2_000_000_000L,
+                ShopTax.taxMinor(ShopPriceParser.MAX_PRICE_MINOR, 2));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> ShopPriceParser.toMinorExact("1000000000.01", 2));
+        assertThrows(
+                ArithmeticException.class,
+                () -> ShopPriceParser.toMinorExact("99999999999999999999", 2));
+    }
 }

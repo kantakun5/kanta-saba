@@ -25,7 +25,79 @@ public record MarketRules(
         int historyLimit,
         int capProfitJobsRatioScaled,
         boolean salesSignalEnabled,
-        long salesCoinsPerBp) {
+        long salesCoinsPerBp,
+        long mobBaselinePerPeriod,
+        long jobsBaselineCoinsPerPeriod,
+        int meanReversionDeadbandBps,
+        int meanReversionStrengthBps,
+        int meanReversionCapBps,
+        int fxHaltCooldownMinutes) {
+
+    public static final int DEFAULT_SIGNAL_CAP_BPS = 15;
+    public static final long DEFAULT_MOB_BASELINE = 10L;
+    public static final long DEFAULT_JOBS_BASELINE_COINS = 500L;
+    public static final int DEFAULT_MEAN_REVERSION_DEADBAND_BPS = 200;
+    public static final int DEFAULT_MEAN_REVERSION_STRENGTH_BPS = 200;
+    public static final int DEFAULT_MEAN_REVERSION_CAP_BPS = 25;
+    public static final int DEFAULT_FX_HALT_COOLDOWN_MINUTES = 120;
+
+    public MarketRules(
+            int feeBps,
+            int treasurySharePercent,
+            long baseUnitMinor,
+            long capInstrumentMinor,
+            long capPlayerMinor,
+            long capOrderMinor,
+            long capServerMinor,
+            long capProfitMinor,
+            long capIssueMinor,
+            long surplusCeilingMinor,
+            int noiseBps,
+            int dailyMoveBps,
+            long floorIndex,
+            int signalCapBps,
+            int mobBpsPerKill,
+            int jobsBpsPer100,
+            int blackoutSeconds,
+            int cooldownSeconds,
+            int fxMaxAgeDays,
+            int fxMaxJumpBps,
+            int historyLimit,
+            int capProfitJobsRatioScaled,
+            boolean salesSignalEnabled,
+            long salesCoinsPerBp) {
+        this(
+                feeBps,
+                treasurySharePercent,
+                baseUnitMinor,
+                capInstrumentMinor,
+                capPlayerMinor,
+                capOrderMinor,
+                capServerMinor,
+                capProfitMinor,
+                capIssueMinor,
+                surplusCeilingMinor,
+                noiseBps,
+                dailyMoveBps,
+                floorIndex,
+                signalCapBps,
+                mobBpsPerKill,
+                jobsBpsPer100,
+                blackoutSeconds,
+                cooldownSeconds,
+                fxMaxAgeDays,
+                fxMaxJumpBps,
+                historyLimit,
+                capProfitJobsRatioScaled,
+                salesSignalEnabled,
+                salesCoinsPerBp,
+                DEFAULT_MOB_BASELINE,
+                DEFAULT_JOBS_BASELINE_COINS,
+                DEFAULT_MEAN_REVERSION_DEADBAND_BPS,
+                DEFAULT_MEAN_REVERSION_STRENGTH_BPS,
+                DEFAULT_MEAN_REVERSION_CAP_BPS,
+                DEFAULT_FX_HALT_COOLDOWN_MINUTES);
+    }
 
     public static MarketRules defaults() {
         return new MarketRules(
@@ -42,7 +114,7 @@ public record MarketRules(
                 40,
                 800,
                 2_000L,
-                40,
+                DEFAULT_SIGNAL_CAP_BPS,
                 2,
                 1,
                 60,
@@ -52,6 +124,12 @@ public record MarketRules(
                 24,
                 5_000,
                 true,
-                100L);
+                100L,
+                DEFAULT_MOB_BASELINE,
+                DEFAULT_JOBS_BASELINE_COINS,
+                DEFAULT_MEAN_REVERSION_DEADBAND_BPS,
+                DEFAULT_MEAN_REVERSION_STRENGTH_BPS,
+                DEFAULT_MEAN_REVERSION_CAP_BPS,
+                DEFAULT_FX_HALT_COOLDOWN_MINUTES);
     }
 }

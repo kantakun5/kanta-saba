@@ -7,6 +7,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 public final class FuguVillagerBridgePlugin extends JavaPlugin {
     private VillagerPurchaseService purchaseService;
     private VillagerTradeGui tradeGui;
+    private ShopHubGui shopHubGui;
     private TraderKeys traderKeys;
     private TraderCatalog traders;
     private TraderSpawnService traderSpawn;
@@ -14,6 +15,10 @@ public final class FuguVillagerBridgePlugin extends JavaPlugin {
     private BetterModelHook betterModel;
     private TraderDeliveryService traderDelivery;
     private TraderSellService traderSell;
+    private TraderHaggleStore haggleStore;
+    private TraderAiClient aiClient;
+    private TraderHaggleService haggleService;
+    private ShopCompanionBridge shopBridge;
     private DailyChallengeProgressService dailyProgress;
 
     @Override
@@ -22,13 +27,24 @@ public final class FuguVillagerBridgePlugin extends JavaPlugin {
         traderKeys = new TraderKeys(this);
         traders = new TraderCatalog(this, new VillagerPricing(this), traderKeys);
         traders.reload();
+        TraderHaggleRules.HaggleConfig haggleConfig =
+                TraderHaggleRules.HaggleConfig.fromConfig(getConfig());
+        haggleStore =
+                new TraderHaggleStore(
+                        getDataFolder().toPath().resolve("haggle-state.yml"), getLogger());
+        aiClient = new TraderAiClient(haggleConfig, getDataFolder().toPath(), getLogger());
+        haggleService = new TraderHaggleService(this, haggleStore, aiClient, haggleConfig);
+        traders.setHaggleService(haggleService);
         tradeGui = new VillagerTradeGui(this);
+        shopHubGui = new ShopHubGui(this);
         purchaseService = new VillagerPurchaseService(this);
         betterModel = new BetterModelHook(this);
         traderSpawn = new TraderSpawnService(traders, traderKeys, betterModel);
-        traderRestock = new TraderRestockService(this, traderKeys, traderSpawn);
+        traderRestock = new TraderRestockService(this, traderKeys, traderSpawn, traders);
         traderDelivery = new TraderDeliveryService(this, traders);
         traderSell = new TraderSellService(this, traders);
+        shopBridge = new ShopCompanionBridge(this, haggleService);
+        shopBridge.start();
         getServer()
                 .getScheduler()
                 .runTaskLater(
@@ -43,6 +59,7 @@ public final class FuguVillagerBridgePlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new VillagerTradeGuiListener(this), this);
         getServer().getPluginManager().registerEvents(new TraderProtectionListener(traderKeys), this);
         getServer().getPluginManager().registerEvents(traderRestock, this);
+        getServer().getPluginManager().registerEvents(shopBridge, this);
         traderSpawn.reapplyAll();
         traderRestock.start();
         if (getCommand("fuguvillager") != null) {
@@ -50,15 +67,26 @@ public final class FuguVillagerBridgePlugin extends JavaPlugin {
             getCommand("fuguvillager").setExecutor(cmd);
             getCommand("fuguvillager").setTabCompleter(cmd);
         }
+        if (getCommand("shop") != null) {
+            var shopCmd = new ShopCommand(this);
+            getCommand("shop").setExecutor(shopCmd);
+            getCommand("shop").setTabCompleter(shopCmd);
+        }
         getLogger()
                 .info(
-                        "FuguVillagerBridge enabled (Oracle-priced emerald buys + barter + "
+                        "FuguVillagerBridge enabled (Oracle-priced SINK buys + barter + "
                                 + traders.all().size()
-                                + " fixed traders)");
+                                + " fixed traders + /shop hub)");
     }
 
     @Override
     public void onDisable() {
+        if (shopBridge != null) {
+            shopBridge.stop();
+        }
+        if (aiClient != null) {
+            aiClient.close();
+        }
         if (traderRestock != null) {
             traderRestock.stop();
         }
@@ -70,6 +98,10 @@ public final class FuguVillagerBridgePlugin extends JavaPlugin {
 
     public VillagerTradeGui tradeGui() {
         return tradeGui;
+    }
+
+    public ShopHubGui shopHubGui() {
+        return shopHubGui;
     }
 
     public TraderCatalog traders() {
@@ -98,6 +130,14 @@ public final class FuguVillagerBridgePlugin extends JavaPlugin {
 
     public TraderSellService traderSell() {
         return traderSell;
+    }
+
+    public TraderHaggleService haggleService() {
+        return haggleService;
+    }
+
+    public ShopCompanionBridge shopBridge() {
+        return shopBridge;
     }
 
     public DailyChallengeProgressService dailyProgress() {

@@ -2,5 +2,15 @@
 interval-minutes: 10
 # 1人あたりの1日の上限（ふぐコイン）。0 は上限なし。上限があるときの区切りは東京 02:00
 daily-cap-coins: 0
-# 店の config に currency-id が無いときだけ使う
+# 通貨ID
 currency-id: fugu_coin
+# 通貨の小数桁数（0..9）
+currency-scale: 2
+# 買取計算に使う買値/売値スプレッド（bps）
+buy-bps: 12000
+sell-bps: 8000
+# Oracle フォールバック最小単位
+oracle-fallback-minor: 100
+# エンチャント査定ボーナス（round(base * sqrt(level))、上限 cap-major）
+enchant-bonus-base: 45
+enchant-bonus-cap-major: 2000

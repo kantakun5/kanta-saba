@@ -61,7 +61,19 @@ public final class LoginRewardPeriods {
      * Claimed period ids must be ISO dates; gaps of 1 day keep streak, gaps of 2+ reset.
      */
     public static int consecutiveWithGrace(List<LocalDate> claimedNewestFirst) {
+        return consecutiveWithGrace(claimedNewestFirst, (LocalDate) null);
+    }
+
+    /**
+     * Consecutive streak with 1-period grace relative to {@code currentPeriod}.
+     * Returns 0 if the latest claimed date is more than 2 periods behind {@code currentPeriod}.
+     */
+    public static int consecutiveWithGrace(List<LocalDate> claimedNewestFirst, LocalDate currentPeriod) {
         if (claimedNewestFirst == null || claimedNewestFirst.isEmpty()) {
+            return 0;
+        }
+        if (currentPeriod != null
+                && currentPeriod.toEpochDay() - claimedNewestFirst.get(0).toEpochDay() > 2) {
             return 0;
         }
         int streak = 1;
@@ -72,11 +84,8 @@ public final class LoginRewardPeriods {
             if (gap <= 0) {
                 continue;
             }
-            if (gap == 1) {
-                streak++;
-                prev = cur;
-            } else if (gap == 2) {
-                // one-period grace: skip the missing day, keep counting from cur
+            if (gap == 1 || gap == 2) {
+                // one-period grace: skip up to 1 missing day, keep counting from cur
                 streak++;
                 prev = cur;
             } else {
@@ -84,5 +93,23 @@ public final class LoginRewardPeriods {
             }
         }
         return streak;
+    }
+
+    /** String-based overload accepting ISO period IDs (newest-first). */
+    public static int consecutiveWithGrace(List<String> claimedDesc, String currentPeriod) {
+        if (claimedDesc == null || claimedDesc.isEmpty()) {
+            return 0;
+        }
+        List<LocalDate> dates = new ArrayList<>(claimedDesc.size());
+        for (String id : claimedDesc) {
+            if (id != null && !id.isBlank()) {
+                dates.add(LocalDate.parse(id.trim()));
+            }
+        }
+        LocalDate current =
+                (currentPeriod == null || currentPeriod.isBlank())
+                        ? null
+                        : LocalDate.parse(currentPeriod.trim());
+        return consecutiveWithGrace(dates, current);
     }
 }

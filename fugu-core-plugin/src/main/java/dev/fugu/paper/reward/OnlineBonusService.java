@@ -19,6 +19,8 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Logger;
+import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
 import org.bukkit.entity.Player;
 
 /** Online connection bonus sessions + claim (D-025 / D-056). */
@@ -60,37 +62,36 @@ public final class OnlineBonusService {
 
     public void onJoin(Player player) {
         UUID id = player.getUniqueId();
-        sessions.put(id, new Session(clock.millis(), 0));
-        credit(player.getUniqueId());
+        sessions.put(id, new Session(clock.millis(), 0L, 0, isEligiblePlayer(player)));
     }
 
     public void onQuit(Player player) {
         UUID id = player.getUniqueId();
-        credit(id);
+        credit(id, isEligiblePlayer(player));
         Session session = sessions.remove(id);
-        if (session == null) {
+        if (session == null || session.eligibleMs() <= 0L) {
             return;
         }
-        long elapsed = Math.max(0L, clock.millis() - session.startedAtMs());
-        OnlineBonusCore.PlayerState state = store.load(id.toString()).addCumulative(elapsed);
+        OnlineBonusCore.PlayerState state = store.load(id.toString()).addCumulative(session.eligibleMs());
         store.save(state);
     }
 
     /** Periodic tick for online players. */
     public void tick(Player player) {
-        credit(player.getUniqueId());
+        credit(player.getUniqueId(), isEligiblePlayer(player));
     }
 
     public Snapshot snapshot(PlayerId playerId) {
-        credit(UUID.fromString(playerId.value()));
+        UUID uuid = UUID.fromString(playerId.value());
+        credit(uuid, null);
         OnlineBonusCore.PlayerState state = store.load(playerId.value());
         String periodId = LoginRewardPeriods.periodId(LoginRewardPeriods.currentPeriod(clock));
         OnlineBonusCore.DayState day = store.loadDay(playerId.value(), periodId);
         int tier = state.upgradeTier();
         int cap15 = OnlineBonusCore.cap15(tier);
         int cap60 = OnlineBonusCore.cap60(tier);
-        Session session = sessions.get(UUID.fromString(playerId.value()));
-        long sessionMs = session == null ? 0L : Math.max(0L, clock.millis() - session.startedAtMs());
+        Session session = sessions.get(uuid);
+        long sessionMs = session == null ? 0L : session.eligibleMs();
         long next15InMs =
                 session == null
                         ? INTERVAL_15_MS
@@ -111,7 +112,7 @@ public final class OnlineBonusService {
     }
 
     public ClaimResult claim(PlayerId playerId) {
-        credit(UUID.fromString(playerId.value()));
+        credit(UUID.fromString(playerId.value()), null);
         OnlineBonusCore.PlayerState state = store.load(playerId.value());
         int take15 = state.pending15();
         int take60 = state.pending60();
@@ -129,54 +130,74 @@ public final class OnlineBonusService {
             return ClaimResult.failed("DAILY_CAP");
         }
 
-        long coinMinor = grant15 * coinMinorPer15;
-        if (coinMinor > 0) {
-            CurrencyService.PostingResult coin =
-                    currency.postSourceReward(
-                                    new CurrencyService.PostingRequest(
-                                    new IdempotencyKey(
-                                            "onlinebonus-coin-"
-                                                    + playerId.value()
-                                                    + "-"
-                                                    + periodId
-                                                    + "-"
-                                                    + (day.claimed15() + grant15)),
-                                    playerId,
-                                    new AccountId("system:source"),
-                                    Money.ofMinor(currencyId, coinMinor),
-                                    controlContext,
-                                    "online_bonus_15"));
-            if (coin.errorCode() != FuguErrorCode.OK) {
-                return ClaimResult.failed(coin.errorCode().name());
+        long perSlotCoin = Math.max(0L, coinMinorPer15);
+        int coinsGranted = 0;
+        int ticketsGranted = 0;
+        if (perSlotCoin > 0L) {
+            for (int i = 0; i < grant15; i++) {
+                int slotIndex = day.claimed15() + i + 1;
+                CurrencyService.PostingResult coin =
+                        currency.postSourceReward(
+                                new CurrencyService.PostingRequest(
+                                        new IdempotencyKey(
+                                                coinIdempotencyKey(playerId.value(), periodId, slotIndex)),
+                                        playerId,
+                                        new AccountId("system:source"),
+                                        Money.ofMinor(currencyId, perSlotCoin),
+                                        controlContext,
+                                        "online_bonus_15"));
+                if (coin.errorCode() != FuguErrorCode.OK) {
+                    persistClaimedProgress(
+                            playerId, periodId, state, day, take15, take60, coinsGranted, ticketsGranted);
+                    return ClaimResult.failed(coin.errorCode().name());
+                }
+                coinsGranted++;
             }
+        } else {
+            coinsGranted = grant15;
         }
         for (int i = 0; i < grant60; i++) {
             int claimIndex = day.claimed60() + i + 1;
             IdempotencyKey key =
                     new IdempotencyKey(
-                            "onlinebonus-ticket-"
-                                    + playerId.value()
-                                    + "-"
-                                    + periodId
-                                    + "-"
-                                    + claimIndex);
+                            ticketIdempotencyKey(playerId.value(), periodId, claimIndex));
             OperationService.OperationResult grant =
                     grants.grant(key, playerId, commonTicket, controlContext);
             if (!grant.errorCode().isOk()) {
+                persistClaimedProgress(
+                        playerId, periodId, state, day, take15, take60, coinsGranted, ticketsGranted);
                 return ClaimResult.failed(grant.errorCode().name());
             }
+            ticketsGranted++;
         }
 
+        persistClaimedProgress(
+                playerId, periodId, state, day, take15, take60, coinsGranted, ticketsGranted);
+        return ClaimResult.ok(coinsGranted, ticketsGranted, coinsGranted * perSlotCoin);
+    }
+
+    private void persistClaimedProgress(
+            PlayerId playerId,
+            String periodId,
+            OnlineBonusCore.PlayerState state,
+            OnlineBonusCore.DayState day,
+            int take15,
+            int take60,
+            int coinsGranted,
+            int ticketsGranted) {
+        if (coinsGranted <= 0 && ticketsGranted <= 0) {
+            return;
+        }
         store.save(
                 state.withPending(
-                        take15 - grant15, take60 - grant60));
+                        Math.max(0, take15 - coinsGranted),
+                        Math.max(0, take60 - ticketsGranted)));
         store.saveDay(
                 new OnlineBonusCore.DayState(
                         playerId.value(),
                         periodId,
-                        day.claimed15() + grant15,
-                        day.claimed60() + grant60));
-        return ClaimResult.ok(grant15, grant60, coinMinor);
+                        day.claimed15() + coinsGranted,
+                        day.claimed60() + ticketsGranted));
     }
 
     /** OP smoke: credit one pending 15 + one pending 60 without waiting. */
@@ -196,15 +217,43 @@ public final class OnlineBonusService {
         store.save(state.withPending(p15, p60));
     }
 
-    private void credit(UUID uuid) {
+    static String coinIdempotencyKey(String playerId, String periodId, int slotIndex) {
+        return "online-bonus-coin-" + playerId + "-" + periodId + "-" + slotIndex;
+    }
+
+    static String ticketIdempotencyKey(String playerId, String periodId, int slotIndex) {
+        return "onlinebonus-ticket-" + playerId + "-" + periodId + "-" + slotIndex;
+    }
+
+    static boolean isEligibleGameMode(GameMode mode) {
+        return mode == GameMode.SURVIVAL || mode == GameMode.ADVENTURE;
+    }
+
+    private static boolean isEligiblePlayer(Player player) {
+        return player != null && isEligibleGameMode(player.getGameMode());
+    }
+
+    private synchronized void credit(UUID uuid, Boolean knownEligible) {
         Session session = sessions.get(uuid);
         if (session == null) {
             return;
         }
+        Boolean effective = knownEligible;
+        if (effective == null && Bukkit.getServer() != null) {
+            Player online = Bukkit.getPlayer(uuid);
+            if (online != null) {
+                effective = isEligiblePlayer(online);
+            }
+        }
+        boolean eligible = effective != null ? effective : session.lastEligible();
         long now = clock.millis();
-        long elapsed = Math.max(0L, now - session.startedAtMs());
-        int milestone = (int) (elapsed / INTERVAL_15_MS);
-        if (milestone <= session.lastCreditedMilestones()) {
+        long delta = Math.max(0L, now - session.lastUpdatedMs());
+        long nextEligibleMs = eligible ? session.eligibleMs() + delta : session.eligibleMs();
+        int milestone = (int) (nextEligibleMs / INTERVAL_15_MS);
+        if (!eligible || milestone <= session.lastCreditedMilestones()) {
+            sessions.put(
+                    uuid,
+                    new Session(now, nextEligibleMs, session.lastCreditedMilestones(), eligible));
             return;
         }
         OnlineBonusCore.PlayerState state = store.load(uuid.toString());
@@ -225,7 +274,7 @@ public final class OnlineBonusService {
             }
         }
         store.save(state.withPending(p15, p60));
-        sessions.put(uuid, new Session(session.startedAtMs(), milestone));
+        sessions.put(uuid, new Session(now, nextEligibleMs, milestone, eligible));
         if (p15 != state.pending15() || p60 != state.pending60()) {
             logger.info(
                     "online-bonus credit player="
@@ -235,11 +284,12 @@ public final class OnlineBonusService {
                             + " pending60="
                             + p60
                             + " sessionMin="
-                            + (elapsed / 60_000L));
+                            + (nextEligibleMs / 60_000L));
         }
     }
 
-    private record Session(long startedAtMs, int lastCreditedMilestones) {}
+    private record Session(
+            long lastUpdatedMs, long eligibleMs, int lastCreditedMilestones, boolean lastEligible) {}
 
     public record Snapshot(
             String periodId,

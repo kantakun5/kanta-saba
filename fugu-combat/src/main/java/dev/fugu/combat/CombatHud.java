@@ -1,7 +1,7 @@
 package dev.fugu.combat;
 
 import dev.fugu.combat.core.CombatPlayer;
-import dev.fugu.combat.core.HunterSkills;
+import dev.fugu.combat.core.CombatSkills;
 import dev.fugu.combat.core.SkillDefinition;
 import java.util.Optional;
 import net.kyori.adventure.text.Component;
@@ -45,6 +45,9 @@ public final class CombatHud {
 
     private void tick() {
         for (Player player : plugin.getServer().getOnlinePlayers()) {
+            if (player.getListeningPluginChannels().contains(dev.fugu.combat.core.CombatProtocolCodec.CHANNEL_STATE_S2C)) {
+                continue;
+            }
             CombatPlayer data = store.get(player.getUniqueId());
             if (data == null || data.job() == null) {
                 continue;
@@ -62,7 +65,7 @@ public final class CombatHud {
             if (skillId == null || skillId.isBlank()) {
                 continue;
             }
-            Optional<SkillDefinition> definition = HunterSkills.byId(skillId);
+            Optional<SkillDefinition> definition = CombatSkills.byId(skillId);
             if (definition.isEmpty()) {
                 continue;
             }

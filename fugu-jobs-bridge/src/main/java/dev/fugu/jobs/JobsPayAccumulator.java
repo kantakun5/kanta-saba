@@ -49,6 +49,28 @@ public final class JobsPayAccumulator {
     }
 
     /**
+     * Rolls back optimistic Core credit when an async drained payout fails before landing, so a
+     * subsequent {@link #remainderAfterBatch(UUID, long)} can compensate the unpaid amount.
+     */
+    public void uncredit(UUID playerId, long minor) {
+        Objects.requireNonNull(playerId, "playerId");
+        if (minor <= 0L) {
+            return;
+        }
+        Slot slot = slots.get(playerId);
+        if (slot == null) {
+            return;
+        }
+        while (true) {
+            long credited = slot.credited.get();
+            long rollback = Math.min(credited, minor);
+            if (rollback == 0L || slot.credited.compareAndSet(credited, credited - rollback)) {
+                return;
+            }
+        }
+    }
+
+    /**
      * Consumes already-posted Core credit against a Jobs batch. Returns the leftover batch amount
      * that still needs a Core SOURCE post (0 if instance/fast path already covered it).
      */

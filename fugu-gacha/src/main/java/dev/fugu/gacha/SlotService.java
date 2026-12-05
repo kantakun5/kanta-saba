@@ -11,12 +11,19 @@ import dev.fugu.contracts.ids.PlayerId;
 import dev.fugu.contracts.money.Money;
 import dev.fugu.contracts.state.CoreLocalState;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.RegisteredServiceProvider;
@@ -37,6 +44,9 @@ public final class SlotService {
     private final UUID treasury;
     private final int scale;
     private final Map<UUID, PendingSpin> pendingByPlayer = new ConcurrentHashMap<>();
+    private final Map<UUID, String> playerLocks = new ConcurrentHashMap<>();
+    private final List<TrackedSettlement> inFlightSettlements =
+            Collections.synchronizedList(new ArrayList<>());
 
     public SlotService(
             JavaPlugin plugin, SlotReelGui reelGui, GachaPullService pullService, CasinoWagerGate dailyWagers) {
@@ -79,12 +89,44 @@ public final class SlotService {
         return scale;
     }
 
+    public long minStakeMinor() {
+        return Math.max(1L, plugin.getConfig().getLong("slot-min-stake-minor", 10_000L));
+    }
+
     public long defaultStakeMinor() {
-        return plugin.getConfig().getLong("slot-default-stake-minor", 1000L);
+        long min = minStakeMinor();
+        return clampDefaultStake(plugin.getConfig().getLong("slot-default-stake-minor", min), min);
+    }
+
+    static long clampDefaultStake(long configuredDefault, long minMinor) {
+        return Math.max(Math.max(1L, minMinor), configuredDefault);
+    }
+
+    static String validateStake(long stakeMinor, long minMinor, long maxMinor, int scale) {
+        if (stakeMinor <= 0L) {
+            return "金額が不正です";
+        }
+        if (stakeMinor < minMinor) {
+            return "最低賭け金は " + BlackjackMath.formatMinor(minMinor, scale) + " コインです";
+        }
+        if (stakeMinor > maxMinor) {
+            return "上限超過 最大=" + BlackjackMath.formatMinor(maxMinor, scale);
+        }
+        return null;
     }
 
     public boolean isSpinning(java.util.UUID playerId) {
-        return pendingByPlayer.containsKey(playerId);
+        return pendingByPlayer.containsKey(playerId) || "SPIN".equals(playerLocks.get(playerId));
+    }
+
+    boolean tryAcquireLock(UUID playerId, String kind) {
+        return playerId != null && kind != null && playerLocks.putIfAbsent(playerId, kind) == null;
+    }
+
+    void releaseLock(UUID playerId, String kind) {
+        if (playerId != null && kind != null) {
+            playerLocks.remove(playerId, kind);
+        }
     }
 
     public void start() {
@@ -102,7 +144,31 @@ public final class SlotService {
 
     public void shutdown() {
         for (UUID playerId : List.copyOf(pendingByPlayer.keySet())) {
-            settle(playerId);
+            settleInternal(playerId);
+        }
+        List<TrackedSettlement> snapshot;
+        synchronized (inFlightSettlements) {
+            snapshot = List.copyOf(inFlightSettlements);
+        }
+        for (TrackedSettlement handle : snapshot) {
+            if (handle.completed.get()) {
+                inFlightSettlements.remove(handle);
+                continue;
+            }
+            try {
+                handle.dbChain.get(3L, TimeUnit.SECONDS);
+            } catch (Exception ex) {
+                handle.dbError.compareAndSet(null, ex);
+                plugin.getLogger()
+                        .log(
+                                Level.WARNING,
+                                "slot shutdown await settle failed player=" + handle.playerId,
+                                ex);
+            }
+            if (handle.completed.compareAndSet(false, true)) {
+                inFlightSettlements.remove(handle);
+                finishShutdownSettlement(handle);
+            }
         }
     }
 
@@ -144,53 +210,53 @@ public final class SlotService {
             onFail.run();
             return;
         }
-        if (pendingByPlayer.containsKey(player.getUniqueId())) {
-            player.sendMessage("スピン中です — 演出完了を待ってください");
+        UUID playerId = player.getUniqueId();
+        if (pendingByPlayer.containsKey(playerId) || !tryAcquireLock(playerId, "SPIN")) {
+            player.sendMessage("スピンまたは復旧処理中です — 完了を待ってください");
             onFail.run();
             return;
         }
-        if (stakeMinor <= 0L) {
-            player.sendMessage("金額が不正です");
-            onFail.run();
-            return;
-        }
-        long max = plugin.getConfig().getLong("slot-max-stake-minor", 1_000_000L);
-        if (stakeMinor > max) {
-            player.sendMessage("上限超過 最大=" + BlackjackMath.formatMinor(max, scale));
-            onFail.run();
-            return;
-        }
-        ActiveEconomy eco = economy();
-        if (eco == null) {
-            player.sendMessage("FuguCore が利用できません / 経済が有効ではありません");
-            onFail.run();
-            return;
-        }
-        CasinoWagerGate.Attempt wager = dailyWagers.begin(player.getUniqueId(), stakeMinor);
-        if (!wager.accepted()) {
-            player.sendMessage(wager.message());
-            onFail.run();
-            return;
-        }
-
-        String idem = "slot-" + player.getUniqueId() + "-" + System.currentTimeMillis();
-        player.sendMessage(
-                "スロット 仮押さえ中… 賭け金=" + BlackjackMath.formatMinor(stakeMinor, scale));
-        eco.currency
-                .holdFundsAsync(
-                        new CurrencyService.HoldRequest(
-                                new IdempotencyKey(idem),
-                                new PlayerId(player.getUniqueId().toString()),
-                                new PlayerId(treasury.toString()),
-                                Money.ofMinor(currencyId, stakeMinor),
-                                eco.ctx,
-                                HOLD_REASON,
-                                Optional.empty()))
-                .whenComplete(
-                        (hold, err) ->
-                                Bukkit.getScheduler()
-                                        .runTask(
-                                                plugin,
+        boolean handedOff = false;
+        CasinoWagerGate.Attempt wager = null;
+        try {
+            long min = minStakeMinor();
+            long max = plugin.getConfig().getLong("slot-max-stake-minor", 1_000_000L);
+            String stakeError = validateStake(stakeMinor, min, max, scale);
+            if (stakeError != null) {
+                player.sendMessage(stakeError);
+                onFail.run();
+                return;
+            }
+            ActiveEconomy eco = economy();
+            if (eco == null) {
+                player.sendMessage("FuguCore が利用できません / 経済が有効ではありません");
+                onFail.run();
+                return;
+            }
+            wager = dailyWagers.begin(playerId, stakeMinor);
+            if (!wager.accepted()) {
+                player.sendMessage(wager.message());
+                onFail.run();
+                return;
+            }
+            final CasinoWagerGate.Attempt reservedWager = wager;
+            String idem = "slot-" + playerId + "-" + UUID.randomUUID();
+            player.sendMessage(
+                    "スロット 仮押さえ中… 賭け金=" + BlackjackMath.formatMinor(stakeMinor, scale));
+            eco.currency
+                    .holdFundsAsync(
+                            new CurrencyService.HoldRequest(
+                                    new IdempotencyKey(idem),
+                                    new PlayerId(playerId.toString()),
+                                    new PlayerId(treasury.toString()),
+                                    Money.ofMinor(currencyId, stakeMinor),
+                                    eco.ctx,
+                                    HOLD_REASON,
+                                    Optional.empty()))
+                    .whenComplete(
+                            (hold, err) -> {
+                                boolean scheduled =
+                                        runOnMain(
                                                 () ->
                                                         afterHold(
                                                                 player,
@@ -201,7 +267,32 @@ public final class SlotService {
                                                                 show,
                                                                 onFail,
                                                                 skipSettleFx,
-                                                                wager)));
+                                                                reservedWager));
+                                if (!scheduled) {
+                                    releaseLock(playerId, "SPIN");
+                                    dailyWagers.refund(reservedWager);
+                                    if (err == null
+                                            && hold != null
+                                            && hold.errorCode() == FuguErrorCode.OK
+                                            && hold.operationId().isPresent()) {
+                                        OperationId op = hold.operationId().get();
+                                        releaseQuiet(eco, op, "slot-rel-dup-" + op.value());
+                                    }
+                                }
+                            });
+            handedOff = true;
+        } catch (RuntimeException ex) {
+            if (wager != null) {
+                dailyWagers.refund(wager);
+            }
+            plugin.getLogger().log(Level.WARNING, "slot spin failed player=" + playerId, ex);
+            player.sendMessage("スロット開始失敗（処理エラー）");
+            onFail.run();
+        } finally {
+            if (!handedOff) {
+                releaseLock(playerId, "SPIN");
+            }
+        }
     }
 
     private void afterHold(
@@ -214,23 +305,30 @@ public final class SlotService {
             Runnable onFail,
             boolean skipSettleFx,
             CasinoWagerGate.Attempt wager) {
-        if (err != null
-                || hold == null
-                || hold.errorCode() != FuguErrorCode.OK
-                || hold.operationId().isEmpty()) {
-            dailyWagers.refund(wager);
-            player.sendMessage("スロット開始失敗: 残高不足または仮押さえ失敗");
-            onFail.run();
-            return;
-        }
-        if (pendingByPlayer.containsKey(player.getUniqueId())) {
-            releaseQuiet(eco, hold.operationId().get(), "slot-rel-dup-" + hold.operationId().get().value());
-            dailyWagers.refund(wager);
-            player.sendMessage("スロット開始失敗: セッション競合");
-            onFail.run();
-            return;
-        }
-        dailyWagers.attach(wager, hold.operationId().get().value());
+        UUID playerId = player.getUniqueId();
+        try {
+            if (err != null
+                    || hold == null
+                    || hold.errorCode() != FuguErrorCode.OK
+                    || hold.operationId().isEmpty()) {
+                dailyWagers.refund(wager);
+                if (player.isOnline()) {
+                    player.sendMessage("スロット開始失敗: 残高不足または仮押さえ失敗");
+                }
+                onFail.run();
+                return;
+            }
+            OperationId holdOp = hold.operationId().get();
+            if (!plugin.isEnabled() || !player.isOnline() || pendingByPlayer.containsKey(playerId)) {
+                releaseQuiet(eco, holdOp, "slot-rel-dup-" + holdOp.value());
+                dailyWagers.refund(wager);
+                if (player.isOnline()) {
+                    player.sendMessage("スロット開始失敗: セッション競合");
+                }
+                onFail.run();
+                return;
+            }
+            dailyWagers.attach(wager, holdOp.value());
 
         SlotMath.SpinResult result = SlotMath.roll(stakeMinor);
         if (SlotLuck.current().active()) {
@@ -259,174 +357,322 @@ public final class SlotService {
                         },
                         400L);
 
-        Runnable settle = () -> settle(player.getUniqueId());
-        try {
-            if (show != null) {
-                show.show(player, result, settle);
-            } else if (guiEnabled()) {
-                reelGui.open(player, result, settle);
-            } else {
+            Runnable settle = () -> settle(player.getUniqueId());
+            try {
+                if (show != null) {
+                    show.show(player, result, settle);
+                } else if (guiEnabled()) {
+                    reelGui.open(player, result, settle);
+                } else {
+                    settle.run();
+                }
+            } catch (RuntimeException ex) {
+                plugin.getLogger().warning("slot show failed: " + ex.getMessage());
                 settle.run();
             }
-        } catch (RuntimeException ex) {
-            plugin.getLogger().warning("slot show failed: " + ex.getMessage());
-            settle.run();
+        } finally {
+            releaseLock(playerId, "SPIN");
         }
     }
 
     /** Called when reel animation completes or GUI closes. Idempotent. */
     public void settle(UUID playerId) {
+        settleInternal(playerId);
+    }
+
+    private CompletableFuture<Void> settleInternal(UUID playerId) {
         PendingSpin pending = pendingByPlayer.get(playerId);
         if (pending == null || pending.settled) {
-            return;
+            return CompletableFuture.completedFuture(null);
         }
         pending.settled = true;
         pendingByPlayer.remove(playerId);
         dailyWagers.commit(pending.hold.value());
 
-        Player player = Bukkit.getPlayer(playerId);
         ActiveEconomy eco = pending.eco;
         long payoutMinor =
                 SlotMath.cashPayoutMinor(pending.result.profitMultiplier(), pending.stakeMinor);
         long extraMinor =
                 SlotMath.winProfitTransferMinor(pending.result.profitMultiplier(), pending.stakeMinor);
         boolean coinWin = pending.result.coinWin();
+        AtomicBoolean holdSettled = new AtomicBoolean(false);
+        Player snapshotPlayer = Bukkit.isPrimaryThread() ? Bukkit.getPlayer(playerId) : null;
+        String playerName = snapshotPlayer != null ? snapshotPlayer.getName() : "";
 
-        CompletableFuture<Void> chain;
+        CompletableFuture<Void> dbChain =
+                buildSettleDbChain(eco, playerId, pending.hold, coinWin, extraMinor, holdSettled);
+        TrackedSettlement handle =
+                new TrackedSettlement(
+                        playerId,
+                        playerName,
+                        eco,
+                        pending.hold,
+                        pending.hold.value(),
+                        coinWin,
+                        holdSettled,
+                        payoutMinor,
+                        extraMinor,
+                        pending.stakeMinor,
+                        pending.result,
+                        pending.skipSettleFx,
+                        dbChain);
+        inFlightSettlements.add(handle);
+        dbChain.whenComplete(
+                (ok, settleErr) -> {
+                    handle.dbError.set(settleErr);
+                    runOnMain(() -> finishLiveSettlement(handle));
+                });
+        return dbChain;
+    }
+
+    private CompletableFuture<Void> buildSettleDbChain(
+            ActiveEconomy eco,
+            UUID playerId,
+            OperationId holdOp,
+            boolean coinWin,
+            long extraMinor,
+            AtomicBoolean holdSettled) {
+        return buildSettleChain(
+                eco.currency,
+                eco.ctx,
+                currencyId,
+                treasury,
+                playerId,
+                holdOp,
+                coinWin,
+                extraMinor,
+                holdSettled);
+    }
+
+    static CompletableFuture<Void> buildSettleChain(
+            CurrencyService currency,
+            ControlContext ctx,
+            CurrencyId currencyId,
+            UUID treasury,
+            UUID playerId,
+            OperationId holdOp,
+            boolean coinWin,
+            long extraMinor,
+            AtomicBoolean holdSettled) {
+        String holdKey = holdSettleKey(holdOp, coinWin);
         if (coinWin) {
-            chain =
+            CompletableFuture<Void> chain =
                     requireOk(
-                            eco.currency.releaseHoldAsync(
-                                    new CurrencyService.ReleaseRequest(
-                                            new IdempotencyKey("slot-rel-" + pending.hold.value()),
-                                            pending.hold,
-                                            eco.ctx)),
-                            "slot-release");
+                                    currency.releaseHoldAsync(
+                                            new CurrencyService.ReleaseRequest(
+                                                    new IdempotencyKey(holdKey),
+                                                    holdOp,
+                                                    ctx)),
+                                    "slot-release")
+                            .thenRun(() -> holdSettled.set(true));
             if (extraMinor > 0L) {
                 long extraPay = extraMinor;
                 chain =
                         chain.thenCompose(
                                 ignored ->
                                         requireOk(
-                                                eco.currency.transferAsync(
+                                                currency.transferAsync(
                                                         new CurrencyService.TransferRequest(
                                                                 new IdempotencyKey(
                                                                         "slot-win-"
                                                                                 + playerId
                                                                                 + "-"
-                                                                                + pending.hold.value()),
+                                                                                + holdOp.value()),
                                                                 new PlayerId(treasury.toString()),
                                                                 new PlayerId(playerId.toString()),
                                                                 Money.ofMinor(currencyId, extraPay),
-                                                                eco.ctx,
+                                                                ctx,
                                                                 "slot_win")),
                                                 "slot-win-transfer"));
             }
-        } else {
-            chain =
-                    requireOk(
-                            eco.currency.captureHoldAsync(
-                                    new CurrencyService.CaptureRequest(
-                                            new IdempotencyKey("slot-cap-" + pending.hold.value()),
-                                            pending.hold,
-                                            eco.ctx)),
-                            "slot-capture");
+            return chain;
         }
-
-        final long profitMsg = payoutMinor;
-        final long stakeMsg = pending.stakeMinor;
-        final SlotMath.SpinResult resultMsg = pending.result;
-        final boolean skipFx = pending.skipSettleFx;
-        chain.whenComplete(
-                (ok, settleErr) ->
-                        Bukkit.getScheduler()
-                                .runTask(
-                                        plugin,
-                                        () -> {
-                                            if (settleErr != null) {
-                                                plugin.getLogger()
-                                                        .warning(
-                                                                "slot settle failed player="
-                                                                        + playerId
-                                                                        + " "
-                                                                        + settleErr.getMessage());
-                                                retryHold(eco, pending.hold, coinWin);
-                                                if (player != null) {
-                                                    player.sendMessage(
-                                                            "スロット精算エラー。賭け金の仮押さえを再処理します");
-                                                }
-                                                return;
-                                            }
-                                            grantTicketBonuses(playerId, player, resultMsg);
-                                            String name =
-                                                    player != null
-                                                            ? player.getName()
-                                                            : Bukkit.getOfflinePlayer(playerId).getName();
-                                            SlotAnnounce.afterSettle(
-                                                    plugin,
-                                                    name == null ? playerId.toString() : name,
-                                                    resultMsg,
-                                                    stakeMsg,
-                                                    profitMsg,
-                                                    scale);
-                                            if (player == null) {
-                                                return;
-                                            }
-                                            if (coinWin) {
-                                                player.sendMessage(
-                                                        "§a当たり! "
-                                                                + resultMsg.displayLine()
-                                                                + "  ×"
-                                                                + resultMsg.profitMultiplier()
-                                                                + "  受け取り "
-                                                                + BlackjackMath.formatMinor(profitMsg, scale)
-                                                                + "（賭け金込み）");
-                                            } else {
-                                                player.sendMessage(
-                                                        "§7はずれ  "
-                                                                + resultMsg.displayLine()
-                                                                + "  賭け金 "
-                                                                + BlackjackMath.formatMinor(
-                                                                        stakeMsg, scale)
-                                                                + " 没収");
-                                            }
-                                            if (resultMsg.hasTicketBonus()) {
-                                                StringBuilder extras = new StringBuilder("§eおまけ");
-                                                for (GachaTicketItems.Rarity rarity :
-                                                        resultMsg.ticketBonuses()) {
-                                                    extras.append(' ')
-                                                            .append(GachaJaNames.ticketRarity(rarity))
-                                                            .append('×')
-                                                            .append(SlotMath.TICKET_PAYOUT);
-                                                }
-                                                player.sendMessage(extras.toString());
-                                            }
-                                            if (!skipFx) {
-                                                if (coinWin) {
-                                                    SlotFx.win(
-                                                            plugin, player, player.getLocation(), resultMsg);
-                                                }
-                                                if (resultMsg.hasTicketBonus()) {
-                                                    SlotFx.ticketBonus(
-                                                            plugin, player, player.getLocation(), resultMsg);
-                                                }
-                                            }
-                                        }));
+        return requireOk(
+                        currency.captureHoldAsync(
+                                new CurrencyService.CaptureRequest(
+                                        new IdempotencyKey(holdKey),
+                                        holdOp,
+                                        ctx)),
+                        "slot-capture")
+                .thenRun(() -> holdSettled.set(true));
     }
 
-    private void grantTicketBonuses(UUID playerId, Player player, SlotMath.SpinResult result) {
+    static String holdSettleKey(OperationId holdOp, boolean coinWin) {
+        return (coinWin ? "slot-rel-" : "slot-cap-") + holdOp.value();
+    }
+
+    private void finishLiveSettlement(TrackedSettlement handle) {
+        if (!handle.completed.compareAndSet(false, true)) {
+            return;
+        }
+        inFlightSettlements.remove(handle);
+        Throwable settleErr = handle.dbError.get();
+        Player player = Bukkit.getPlayer(handle.playerId);
+        SettlementView outcome =
+                classifySettlement(handle.coinWin, handle.holdSettled.get(), settleErr);
+        if (outcome == SettlementView.HOLD_FAILED) {
+            plugin.getLogger()
+                    .warning(
+                            "slot settle hold failed player="
+                                    + handle.playerId
+                                    + " hold="
+                                    + handle.holdId
+                                    + " err="
+                                    + (settleErr == null ? "null" : settleErr.getMessage()));
+            retryHold(handle.eco, handle.holdOp, handle.coinWin);
+            if (player != null && player.isOnline()) {
+                player.sendMessage("スロット精算エラー。賭け金の仮押さえを再処理します");
+            }
+            return;
+        }
+        grantTicketBonuses(handle.playerId, player, handle.result, handle.holdId);
+        if (outcome == SettlementView.WIN_TRANSFER_FAILED) {
+            plugin.getLogger()
+                    .severe(
+                            "slot win transfer failed player="
+                                    + handle.playerId
+                                    + " hold="
+                                    + handle.holdId
+                                    + " profitMinor="
+                                    + handle.extraMsg
+                                    + " err="
+                                    + (settleErr == null ? "null" : settleErr.getMessage()));
+            if (player != null && player.isOnline()) {
+                player.sendMessage(
+                        "§cスロット配当（+"
+                                + BlackjackMath.formatMinor(handle.extraMsg, scale)
+                                + "）の送金に失敗しました（賭け金は返却済み・運営確認）");
+            }
+            return;
+        }
+        String name =
+                player != null ? player.getName() : Bukkit.getOfflinePlayer(handle.playerId).getName();
+        SlotAnnounce.afterSettle(
+                plugin,
+                name == null ? handle.playerId.toString() : name,
+                handle.result,
+                handle.stakeMsg,
+                handle.profitMsg,
+                scale);
+        if (player == null || !player.isOnline()) {
+            return;
+        }
+        if (handle.coinWin) {
+            player.sendMessage(
+                    "§a当たり! "
+                            + handle.result.displayLine()
+                            + "  ×"
+                            + handle.result.profitMultiplier()
+                            + "  受け取り "
+                            + BlackjackMath.formatMinor(handle.profitMsg, scale)
+                            + "（賭け金込み）");
+        } else {
+            player.sendMessage(
+                    "§7はずれ  "
+                            + handle.result.displayLine()
+                            + "  賭け金 "
+                            + BlackjackMath.formatMinor(handle.stakeMsg, scale)
+                            + " 没収");
+        }
+        if (handle.result.hasTicketBonus()) {
+            StringBuilder extras = new StringBuilder("§eおまけ");
+            for (GachaTicketItems.Rarity rarity : handle.result.ticketBonuses()) {
+                extras.append(' ')
+                        .append(GachaJaNames.ticketRarity(rarity))
+                        .append('×')
+                        .append(SlotMath.TICKET_PAYOUT);
+            }
+            player.sendMessage(extras.toString());
+        }
+        if (!handle.skipFx) {
+            if (handle.coinWin) {
+                SlotFx.win(plugin, player, player.getLocation(), handle.result);
+            }
+            if (handle.result.hasTicketBonus()) {
+                SlotFx.ticketBonus(plugin, player, player.getLocation(), handle.result);
+            }
+        }
+    }
+
+    /** Main-thread shutdown handler: waits for DB only and persists tickets to mailbox/pending safely. */
+    private void finishShutdownSettlement(TrackedSettlement handle) {
+        Throwable settleErr = handle.dbError.get();
+        SettlementView outcome =
+                classifySettlement(handle.coinWin, handle.holdSettled.get(), settleErr);
+        if (outcome == SettlementView.HOLD_FAILED) {
+            plugin.getLogger()
+                    .warning(
+                            "slot shutdown settle hold failed player="
+                                    + handle.playerId
+                                    + " hold="
+                                    + handle.holdId
+                                    + " err="
+                                    + (settleErr == null ? "null" : settleErr.getMessage()));
+            retryHold(handle.eco, handle.holdOp, handle.coinWin);
+            return;
+        }
+        if (pullService != null && handle.result.hasTicketBonus()) {
+            int index = 0;
+            for (GachaTicketItems.Rarity rarity : handle.result.ticketBonuses()) {
+                index++;
+                pullService.deliverTicketToMail(
+                        handle.playerId,
+                        handle.playerName,
+                        rarity,
+                        SlotMath.TICKET_PAYOUT,
+                        "slot-ticket-" + handle.holdId + "-" + index + "-" + rarity.name());
+            }
+        }
+        if (outcome == SettlementView.WIN_TRANSFER_FAILED) {
+            plugin.getLogger()
+                    .severe(
+                            "slot shutdown win transfer failed player="
+                                    + handle.playerId
+                                    + " hold="
+                                    + handle.holdId
+                                    + " profitMinor="
+                                    + handle.extraMsg
+                                    + " err="
+                                    + (settleErr == null ? "null" : settleErr.getMessage()));
+        }
+    }
+
+    enum SettlementView {
+        OK,
+        HOLD_FAILED,
+        WIN_TRANSFER_FAILED
+    }
+
+    static SettlementView classifySettlement(boolean coinWin, boolean holdSettled, Throwable settleErr) {
+        if (settleErr == null) {
+            return SettlementView.OK;
+        }
+        if (coinWin && holdSettled) {
+            return SettlementView.WIN_TRANSFER_FAILED;
+        }
+        return SettlementView.HOLD_FAILED;
+    }
+
+    private void grantTicketBonuses(
+            UUID playerId, Player player, SlotMath.SpinResult result, String holdId) {
         if (pullService == null || !result.hasTicketBonus()) {
             return;
         }
+        boolean liveDeliver = plugin.isEnabled() && player != null && player.isOnline();
+        String playerName = player != null ? player.getName() : "";
+        int index = 0;
         for (GachaTicketItems.Rarity rarity : result.ticketBonuses()) {
-            if (player != null && player.isOnline()) {
+            index++;
+            if (liveDeliver) {
                 pullService.deliverTicket(
                         player, rarity, SlotMath.TICKET_PAYOUT, !SlotMath.ultimateOrAbove(rarity));
             } else {
-                pullService
-                        .pending()
-                        .enqueue(playerId, GachaTicketItems.create(rarity, SlotMath.TICKET_PAYOUT));
-                LifeNotes.ticket(playerId, player == null ? "" : player.getName(), rarity);
+                pullService.deliverTicketToMail(
+                        playerId,
+                        playerName,
+                        rarity,
+                        SlotMath.TICKET_PAYOUT,
+                        "slot-ticket-" + holdId + "-" + index + "-" + rarity.name());
             }
         }
     }
@@ -439,47 +685,60 @@ public final class SlotService {
         if (player == null) {
             return;
         }
-        if (pendingByPlayer.containsKey(player.getUniqueId())) {
-            return;
-        }
-        ActiveEconomy eco = economy();
-        if (eco == null) {
-            return;
-        }
         UUID playerId = player.getUniqueId();
-        plugin.getServer()
-                .getScheduler()
-                .runTaskAsynchronously(
-                        plugin,
-                        () -> {
-                            List<CurrencyService.OpenHold> orphans = new ArrayList<>();
-                            try {
-                                for (CurrencyService.OpenHold hold :
-                                        eco.currency.listOpenHolds(
-                                                new PlayerId(playerId.toString()), eco.ctx)) {
-                                    if (HOLD_REASON.equals(hold.reason())) {
-                                        orphans.add(hold);
+        if (pendingByPlayer.containsKey(playerId) || !tryAcquireLock(playerId, "ORPHAN")) {
+            return;
+        }
+        boolean handedOff = false;
+        try {
+            ActiveEconomy eco = economy();
+            if (eco == null) {
+                return;
+            }
+            plugin.getServer()
+                    .getScheduler()
+                    .runTaskAsynchronously(
+                            plugin,
+                            () -> {
+                                boolean scheduledMain = false;
+                                try {
+                                    List<CurrencyService.OpenHold> orphans = new ArrayList<>();
+                                    for (CurrencyService.OpenHold hold :
+                                            eco.currency.listOpenHolds(
+                                                    new PlayerId(playerId.toString()), eco.ctx)) {
+                                        if (HOLD_REASON.equals(hold.reason())) {
+                                            orphans.add(hold);
+                                        }
+                                    }
+                                    if (orphans.isEmpty()) {
+                                        return;
+                                    }
+                                    scheduledMain =
+                                            runOnMain(() -> releaseOrphans(player, eco, orphans));
+                                } catch (RuntimeException ex) {
+                                    plugin.getLogger()
+                                            .warning("slot orphan scan failed: " + ex.getMessage());
+                                } finally {
+                                    if (!scheduledMain) {
+                                        releaseLock(playerId, "ORPHAN");
                                     }
                                 }
-                            } catch (RuntimeException ex) {
-                                plugin.getLogger()
-                                        .warning("slot orphan scan failed: " + ex.getMessage());
-                                return;
-                            }
-                            if (orphans.isEmpty()) {
-                                return;
-                            }
-                            Bukkit.getScheduler()
-                                    .runTask(
-                                            plugin,
-                                            () -> releaseOrphans(player, eco, orphans));
-                        });
+                            });
+            handedOff = true;
+        } finally {
+            if (!handedOff) {
+                releaseLock(playerId, "ORPHAN");
+            }
+        }
     }
 
     private void releaseOrphans(Player player, ActiveEconomy eco, List<CurrencyService.OpenHold> orphans) {
-        if (pendingByPlayer.containsKey(player.getUniqueId())) {
+        UUID playerId = player.getUniqueId();
+        if (pendingByPlayer.containsKey(playerId) || orphans.isEmpty()) {
+            releaseLock(playerId, "ORPHAN");
             return;
         }
+        AtomicInteger remaining = new AtomicInteger(orphans.size());
         for (CurrencyService.OpenHold hold : orphans) {
             requireOk(
                             eco.currency.releaseHoldAsync(
@@ -489,58 +748,90 @@ public final class SlotService {
                                             eco.ctx)),
                             "slot-orphan-release")
                     .whenComplete(
-                            (ok, err) ->
-                                    Bukkit.getScheduler()
-                                            .runTask(
-                                                    plugin,
-                                                    () -> {
-                                                        if (err != null) {
-                                                            plugin.getLogger()
-                                                                    .warning(
-                                                                            "slot orphan release failed "
-                                                                                    + hold.operationId().value()
-                                                                                    + " "
-                                                                                    + err.getMessage());
-                                                            return;
-                                                        }
-                                                        plugin.getLogger()
-                                                                .info(
-                                                                        "slot orphan hold released player="
-                                                                                + player.getUniqueId()
-                                                                                + " amount="
-                                                                                + hold.amount().amountMinor());
-                                                        dailyWagers.voidHold(hold.operationId().value());
-                                                        if (player.isOnline()) {
-                                                            player.sendMessage(
-                                                                    "§eスロットの未精算の賭け金 "
-                                                                            + BlackjackMath.formatMinor(
-                                                                                    hold.amount().amountMinor(),
-                                                                                    scale)
-                                                                            + " を返した");
-                                                        }
-                                                    }));
+                            (ok, err) -> {
+                                try {
+                                    if (err != null) {
+                                        plugin.getLogger()
+                                                .warning(
+                                                        "slot orphan release failed "
+                                                                + hold.operationId().value()
+                                                                + " "
+                                                                + err.getMessage());
+                                        return;
+                                    }
+                                    plugin.getLogger()
+                                            .info(
+                                                    "slot orphan hold released player="
+                                                            + playerId
+                                                            + " amount="
+                                                            + hold.amount().amountMinor());
+                                    dailyWagers.voidHold(hold.operationId().value());
+                                    runOnMain(
+                                            () -> {
+                                                if (player.isOnline()) {
+                                                    player.sendMessage(
+                                                            "§eスロットの未精算の賭け金 "
+                                                                    + BlackjackMath.formatMinor(
+                                                                            hold.amount().amountMinor(),
+                                                                            scale)
+                                                                    + " を返した");
+                                                }
+                                            });
+                                } finally {
+                                    if (remaining.decrementAndGet() == 0) {
+                                        releaseLock(playerId, "ORPHAN");
+                                    }
+                                }
+                            });
+        }
+    }
+
+    static boolean shouldRunUiOnMain(boolean primaryThread, boolean pluginEnabled) {
+        return primaryThread || pluginEnabled;
+    }
+
+    private boolean runOnMain(Runnable task) {
+        if (Bukkit.isPrimaryThread()) {
+            task.run();
+            return true;
+        }
+        if (!shouldRunUiOnMain(false, plugin.isEnabled())) {
+            return false;
+        }
+        try {
+            Bukkit.getScheduler().runTask(plugin, task);
+            return true;
+        } catch (RuntimeException ex) {
+            return false;
         }
     }
 
     private void retryHold(ActiveEconomy eco, OperationId holdOp, boolean release) {
-        requireOk(
+        executeRetryHold(eco.currency, eco.ctx, holdOp, release, plugin.getLogger());
+    }
+
+    static CompletableFuture<Void> executeRetryHold(
+            CurrencyService currency,
+            ControlContext ctx,
+            OperationId holdOp,
+            boolean release,
+            Logger logger) {
+        IdempotencyKey key = new IdempotencyKey(holdSettleKey(holdOp, release));
+        return requireOk(
                         release
-                                ? eco.currency.releaseHoldAsync(
-                                        new CurrencyService.ReleaseRequest(
-                                                new IdempotencyKey("slot-rel-retry-" + holdOp.value()),
-                                                holdOp,
-                                                eco.ctx))
-                                : eco.currency.captureHoldAsync(
-                                        new CurrencyService.CaptureRequest(
-                                                new IdempotencyKey("slot-cap-retry-" + holdOp.value()),
-                                                holdOp,
-                                                eco.ctx)),
+                                ? currency.releaseHoldAsync(
+                                        new CurrencyService.ReleaseRequest(key, holdOp, ctx))
+                                : currency.captureHoldAsync(
+                                        new CurrencyService.CaptureRequest(key, holdOp, ctx)),
                         release ? "slot-release-retry" : "slot-capture-retry")
                 .whenComplete(
                         (ok, err) -> {
-                            if (err != null) {
-                                plugin.getLogger()
-                                        .warning("slot hold retry failed " + holdOp.value() + " " + err.getMessage());
+                            if (err != null && logger != null) {
+                                logger.warning(
+                                        "slot hold retry failed "
+                                                + holdOp.value()
+                                                + " "
+                                                + err.getMessage());
                             }
                         });
     }
@@ -583,6 +874,53 @@ public final class SlotService {
     }
 
     private record ActiveEconomy(CurrencyService currency, ControlContext ctx) {}
+
+    private static final class TrackedSettlement {
+        final UUID playerId;
+        final String playerName;
+        final ActiveEconomy eco;
+        final OperationId holdOp;
+        final String holdId;
+        final boolean coinWin;
+        final AtomicBoolean holdSettled;
+        final long profitMsg;
+        final long extraMsg;
+        final long stakeMsg;
+        final SlotMath.SpinResult result;
+        final boolean skipFx;
+        final CompletableFuture<Void> dbChain;
+        final AtomicBoolean completed = new AtomicBoolean(false);
+        final AtomicReference<Throwable> dbError = new AtomicReference<>();
+
+        TrackedSettlement(
+                UUID playerId,
+                String playerName,
+                ActiveEconomy eco,
+                OperationId holdOp,
+                String holdId,
+                boolean coinWin,
+                AtomicBoolean holdSettled,
+                long profitMsg,
+                long extraMsg,
+                long stakeMsg,
+                SlotMath.SpinResult result,
+                boolean skipFx,
+                CompletableFuture<Void> dbChain) {
+            this.playerId = playerId;
+            this.playerName = playerName;
+            this.eco = eco;
+            this.holdOp = holdOp;
+            this.holdId = holdId;
+            this.coinWin = coinWin;
+            this.holdSettled = holdSettled;
+            this.profitMsg = profitMsg;
+            this.extraMsg = extraMsg;
+            this.stakeMsg = stakeMsg;
+            this.result = result;
+            this.skipFx = skipFx;
+            this.dbChain = dbChain;
+        }
+    }
 
     private static final class PendingSpin {
         final UUID playerId;

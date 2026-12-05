@@ -1,8 +1,8 @@
 package dev.fugu.minion;
 
 /**
- * Same buy/sell spread as {@code dev.fugu.servershop.ShopSpread}. Kept here so this plugin does
- * not load server-shop classes (separate plugin classloader).
+ * Computes buy and sell minor prices from the price oracle and this plugin's own spread rates
+ * ({@code buy-bps} / {@code sell-bps}) so that {@code sellMinor < buyMinor}.
  */
 public final class MinionSellSpread {
     private MinionSellSpread() {}

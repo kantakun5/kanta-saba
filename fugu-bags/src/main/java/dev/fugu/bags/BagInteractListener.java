@@ -11,7 +11,7 @@ import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
-import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 
@@ -24,9 +24,6 @@ public final class BagInteractListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH)
     public void onUse(PlayerInteractEvent event) {
-        if (event.getHand() != EquipmentSlot.HAND) {
-            return;
-        }
         Action action = event.getAction();
         if (action != Action.RIGHT_CLICK_AIR && action != Action.RIGHT_CLICK_BLOCK) {
             return;
@@ -35,7 +32,9 @@ public final class BagInteractListener implements Listener {
         if (!BagItems.isBag(item)) {
             return;
         }
-        if (action == Action.RIGHT_CLICK_BLOCK && event.getPlayer().isSneaking()) {
+        if (BagProtectRules.shouldCancelInteractUseOnly(
+                event.getHand(), action, event.getPlayer().isSneaking())) {
+            event.setCancelled(true);
             return;
         }
         event.setCancelled(true);
@@ -80,12 +79,13 @@ public final class BagInteractListener implements Listener {
     }
 
     private void closeIfOpen(Player player) {
-        if (player.getOpenInventory().getTopInventory().getHolder() instanceof BagGui.Holder holder) {
+        Inventory top = player.getOpenInventory().getTopInventory();
+        if (top.getHolder() instanceof BagGui.Holder holder) {
+            player.closeInventory();
             BagInstance instance = bags.store().get(holder.instanceId());
             if (instance != null) {
-                instance.unlockOpen(player.getUniqueId());
+                instance.unlockOpen(player.getUniqueId(), top);
             }
-            player.closeInventory();
         }
     }
 }

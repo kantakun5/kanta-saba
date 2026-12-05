@@ -74,4 +74,80 @@ class ProposalSchemaValidatorTest {
         ProposalVerifier v = new ProposalVerifier("secret", "deploy-s3-paper-26.2-87");
         assertTrue(v.verify(doc, 1_700_000_000L).ok());
     }
+
+    @Test
+    void rejectsNonFiniteAndExtremePrices() {
+        var obs = List.of(new ProposalDocument.Observation("gini", 0.5, 0.9));
+        assertEquals(
+                "PROP_NUM",
+                ProposalSchemaValidator.validate(
+                                "live-day",
+                                obs,
+                                List.of(
+                                        new ProposalDocument.PriceProposal(
+                                                "price",
+                                                "minecraft:diamond",
+                                                Double.POSITIVE_INFINITY,
+                                                100.0,
+                                                "low")),
+                                List.of(),
+                                "")
+                        .code());
+        assertEquals(
+                "PROP_NUM",
+                ProposalSchemaValidator.validate(
+                                "live-day",
+                                obs,
+                                List.of(
+                                        new ProposalDocument.PriceProposal(
+                                                "price",
+                                                "minecraft:diamond",
+                                                100.0,
+                                                Double.NaN,
+                                                "low")),
+                                List.of(),
+                                "")
+                        .code());
+        assertEquals(
+                "PROP_NUM",
+                ProposalSchemaValidator.validate(
+                                "live-day",
+                                obs,
+                                List.of(
+                                        new ProposalDocument.PriceProposal(
+                                                "price",
+                                                "minecraft:diamond",
+                                                Double.MAX_VALUE,
+                                                Double.MAX_VALUE,
+                                                "low")),
+                                List.of(),
+                                "")
+                        .code());
+        assertEquals(
+                "PROP_NUM",
+                ProposalSchemaValidator.validate(
+                                "live-day",
+                                obs,
+                                List.of(
+                                        new ProposalDocument.PriceProposal(
+                                                "price",
+                                                "minecraft:diamond",
+                                                100.0,
+                                                ProposalSchemaValidator.MAX_PRICE + 1.0,
+                                                "low")),
+                                List.of(),
+                                "")
+                        .code());
+        assertEquals(
+                "OBS_VALUE",
+                ProposalSchemaValidator.validate(
+                                "live-day",
+                                List.of(
+                                        new ProposalDocument.Observation(
+                                                "gini", Double.POSITIVE_INFINITY, 0.9)),
+                                List.of(),
+                                List.of(),
+                                "hold")
+                        .code());
+    }
 }

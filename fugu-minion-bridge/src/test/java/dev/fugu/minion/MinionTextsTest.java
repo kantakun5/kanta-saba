@@ -29,5 +29,6 @@ class MinionTextsTest {
         assertEquals("ミニオンの自動売却はオンです（今日 1.00、上限なし）", MinionTexts.statusOpen(true, "1.00"));
         assertEquals("売れる荷物はありません", MinionTexts.nothing());
         assertEquals("今日の自動売却の上限です", MinionTexts.capped());
+        assertEquals("設定の通貨スケールが不正なので売れません", MinionTexts.invalidScale());
     }
 }

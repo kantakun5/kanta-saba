@@ -2,9 +2,12 @@ package dev.fugu.paper.claim;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.attribute.FileTime;
+import java.security.MessageDigest;
+import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.logging.Logger;
+import org.bukkit.Bukkit;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 
@@ -20,14 +23,30 @@ public final class PlayerdataSaveBarrier {
 
     static Path playerdataPath(Player player) {
         Objects.requireNonNull(player, "player");
-        World world = player.getWorld();
+        World world = resolvePrimaryWorld(player);
         return PlayerdataPaths.resolve(world.getWorldFolder().toPath(), player.getUniqueId());
+    }
+
+    private static World resolvePrimaryWorld(Player player) {
+        if (Bukkit.getServer() != null) {
+            List<World> worlds = Bukkit.getWorlds();
+            if (worlds != null && !worlds.isEmpty()) {
+                return worlds.getFirst();
+            }
+        }
+        if (player.getServer() != null) {
+            List<World> worlds = player.getServer().getWorlds();
+            if (worlds != null && !worlds.isEmpty()) {
+                return worlds.getFirst();
+            }
+        }
+        return player.getWorld();
     }
 
     public boolean observeSave(Player player) {
         Objects.requireNonNull(player, "player");
         Path dat = playerdataPath(player);
-        long before = readMtime(dat);
+        FileSnapshot before = readSnapshot(dat);
         try {
             player.saveData();
         } catch (RuntimeException ex) {
@@ -38,12 +57,26 @@ public final class PlayerdataSaveBarrier {
             logger.warning("playerdata missing after saveData: " + dat);
             return false;
         }
-        long after = readMtime(dat);
-        boolean ok = advanced(before, after);
+        FileSnapshot after = readSnapshot(dat);
+        boolean ok = observedChange(before, after);
         if (!ok) {
-            logger.warning("playerdata mtime did not advance for " + player.getUniqueId() + " path=" + dat);
+            logger.warning(
+                    "playerdata save not observed for "
+                            + player.getUniqueId()
+                            + " path="
+                            + dat
+                            + " before="
+                            + before.status()
+                            + " after="
+                            + after.status());
         } else {
-            logger.info("playerdata save observed path=" + dat + " mtime=" + after);
+            logger.info(
+                    "playerdata save observed path="
+                            + dat
+                            + " mtime="
+                            + after.mtime()
+                            + " size="
+                            + after.size());
         }
         return ok;
     }
@@ -53,15 +86,57 @@ public final class PlayerdataSaveBarrier {
         return after >= 0 && (before < 0 || after > before);
     }
 
-    private static long readMtime(Path dat) {
-        try {
-            if (!Files.exists(dat)) {
-                return -1L;
-            }
-            FileTime ft = Files.getLastModifiedTime(dat);
-            return ft.toMillis();
-        } catch (Exception ex) {
-            return -1L;
+    static boolean observedChange(FileSnapshot before, FileSnapshot after) {
+        if (before == null || after == null) {
+            return false;
         }
+        if (before.status() == SnapshotStatus.READ_ERROR
+                || after.status() == SnapshotStatus.READ_ERROR) {
+            return false;
+        }
+        if (after.status() != SnapshotStatus.PRESENT || after.mtime() == null) {
+            return false;
+        }
+        if (before.status() == SnapshotStatus.MISSING || before.mtime() == null) {
+            return true;
+        }
+        if (after.mtime().isAfter(before.mtime())) {
+            return true;
+        }
+        if (after.size() != before.size()) {
+            return true;
+        }
+        return before.sha256() != null
+                && after.sha256() != null
+                && !MessageDigest.isEqual(before.sha256(), after.sha256());
+    }
+
+    static FileSnapshot readSnapshot(Path dat) {
+        try {
+            if (Files.notExists(dat)) {
+                return FileSnapshot.MISSING;
+            }
+            if (!Files.isRegularFile(dat)) {
+                return FileSnapshot.READ_ERROR;
+            }
+            Instant mtime = Files.getLastModifiedTime(dat).toInstant();
+            long size = Files.size(dat);
+            byte[] bytes = Files.readAllBytes(dat);
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(bytes);
+            return new FileSnapshot(SnapshotStatus.PRESENT, mtime, size, digest);
+        } catch (Exception ex) {
+            return FileSnapshot.READ_ERROR;
+        }
+    }
+
+    enum SnapshotStatus {
+        PRESENT,
+        MISSING,
+        READ_ERROR
+    }
+
+    record FileSnapshot(SnapshotStatus status, Instant mtime, long size, byte[] sha256) {
+        static final FileSnapshot MISSING = new FileSnapshot(SnapshotStatus.MISSING, null, -1L, null);
+        static final FileSnapshot READ_ERROR = new FileSnapshot(SnapshotStatus.READ_ERROR, null, -1L, null);
     }
 }

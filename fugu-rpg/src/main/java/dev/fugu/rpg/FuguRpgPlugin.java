@@ -26,6 +26,8 @@ import dev.fugu.rpg.jobskill.JobSkillService;
 import dev.fugu.rpg.jobskill.JobSkillVeinListener;
 import dev.fugu.rpg.jobskill.JobSkillWeakPointListener;
 import dev.fugu.rpg.jobskill.JobsMembership;
+import java.util.function.Predicate;
+import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class FuguRpgPlugin extends JavaPlugin {
@@ -40,6 +42,8 @@ public final class FuguRpgPlugin extends JavaPlugin {
     private HuntService hunt;
     private HuntModelPack huntPack;
     private CatchUpBonus catchUp;
+    private volatile boolean attackDelegatedToCombat;
+    private volatile Predicate<Player> combatModeChecker = p -> false;
 
     @Override
     public void onEnable() {
@@ -70,13 +74,20 @@ public final class FuguRpgPlugin extends JavaPlugin {
                 .forEach(player -> catchUp.markActive(player.getUniqueId(), catchUpNow));
         getServer().getPluginManager().registerEvents(new CatchUpListener(catchUp), this);
         getServer().getPluginManager().registerEvents(new LifetimeXpListener(xpStore, skillPoints), this);
-        getServer().getPluginManager().registerEvents(new AttackEffectListener(attackTree), this);
-        getServer().getPluginManager().registerEvents(new AttackReachListener(this, attackReach), this);
+        getServer().getPluginManager().registerEvents(new AttackEffectListener(attackTree, this::isAttackDelegatedToCombat), this);
+        getServer().getPluginManager().registerEvents(new AttackReachListener(this, attackReach, this::isAttackDelegatedToCombat), this);
         getServer()
                 .getPluginManager()
-                .registerEvents(new AttackDirectionalReachListener(directionalReach), this);
+                .registerEvents(new AttackDirectionalReachListener(directionalReach, this::isAttackDelegatedToCombat), this);
         RunesGui runesGui =
-                new RunesGui(this, xpStore, skillPoints, attackTree, attackReach, directionalReach);
+                new RunesGui(
+                        this,
+                        xpStore,
+                        skillPoints,
+                        attackTree,
+                        attackReach,
+                        directionalReach,
+                        this::isAttackDelegatedToCombat);
         if (getCommand("progress") != null) {
             getCommand("progress").setExecutor(new ProgressCommand(xpStore, skillPoints, attackTree, catchUp));
         }
@@ -84,7 +95,7 @@ public final class FuguRpgPlugin extends JavaPlugin {
             getCommand("runes")
                     .setExecutor(
                             new RunesCommand(
-                                    skillPoints, attackTree, attackReach, directionalReach, runesGui));
+                                    skillPoints, attackTree, attackReach, directionalReach, runesGui, this::isAttackDelegatedToCombat));
         }
         EncounterGate encounter = new EncounterGate();
         JobsMembership jobs = new JobsMembership();
@@ -101,6 +112,8 @@ public final class FuguRpgPlugin extends JavaPlugin {
                         jobSkillCd,
                         new JobSkillEffects(this, jobSkillModes, hits, weakPoints),
                         binds);
+        jobSkills.setCombatModeChecker(combatModeChecker);
+        jobSkills.setCombatDelegated(this::isAttackDelegatedToCombat);
         hunt = new HuntService(this, encounter, jobSkillModes);
         huntPack = new HuntModelPack(this);
         huntPack.start();
@@ -197,5 +210,40 @@ public final class FuguRpgPlugin extends JavaPlugin {
 
     public JobSkillService jobSkills() {
         return jobSkills;
+    }
+
+    public LifetimeXpStore lifetimeXpStore() {
+        return xpStore;
+    }
+
+    public SkillPointService skillPoints() {
+        return skillPoints;
+    }
+
+    public AttackDirectionalReach directionalReach() {
+        return directionalReach;
+    }
+
+    public boolean isAttackDelegatedToCombat() {
+        return attackDelegatedToCombat;
+    }
+
+    public void setAttackDelegatedToCombat(boolean delegated) {
+        this.attackDelegatedToCombat = delegated;
+        if (attackReach == null) {
+            return;
+        }
+        if (delegated) {
+            getServer().getOnlinePlayers().forEach(attackReach::clear);
+        } else {
+            getServer().getOnlinePlayers().forEach(attackReach::apply);
+        }
+    }
+
+    public void setCombatModeChecker(Predicate<Player> checker) {
+        this.combatModeChecker = checker == null ? p -> false : checker;
+        if (jobSkills != null) {
+            jobSkills.setCombatModeChecker(this.combatModeChecker);
+        }
     }
 }

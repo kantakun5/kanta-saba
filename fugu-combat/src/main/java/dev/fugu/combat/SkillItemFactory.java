@@ -1,7 +1,8 @@
 package dev.fugu.combat;
 
-import dev.fugu.combat.core.HunterSkills;
-import dev.fugu.combat.core.HunterEvolutions;
+import dev.fugu.combat.core.CombatEvolutions;
+import dev.fugu.combat.core.CombatSkills;
+import dev.fugu.combat.core.ElementType;
 import dev.fugu.combat.core.Rarity;
 import dev.fugu.combat.core.SkillDefinition;
 import dev.fugu.combat.core.SkillItem;
@@ -45,7 +46,7 @@ public final class SkillItemFactory {
         if (item == null) {
             return null;
         }
-        Optional<SkillDefinition> definition = HunterSkills.byId(item.skillId());
+        Optional<SkillDefinition> definition = CombatSkills.byId(item.skillId());
         if (definition.isEmpty()) {
             return null;
         }
@@ -55,7 +56,7 @@ public final class SkillItemFactory {
             return stack;
         }
         Rarity rarity = item.rarity();
-        String evolvedName = item.evolved() ? HunterEvolutions.name(item.skillId()) : null;
+        String evolvedName = item.evolved() ? CombatEvolutions.name(item.skillId()) : null;
         String skillName = evolvedName == null ? definition.get().name() : evolvedName;
         meta.displayName(
                 Component.text(
@@ -63,13 +64,17 @@ public final class SkillItemFactory {
                                 rarity.color())
                         .decoration(TextDecoration.ITALIC, false));
         List<Component> lore = new ArrayList<>();
-        lore.add(line("属性: " + definition.get().element(), NamedTextColor.AQUA));
+        ElementType element = ElementType.forSkill(item.skillId(), item.evolved());
+        lore.add(
+                line(
+                        "属性: " + (element != null ? element.display() : definition.get().element()),
+                        NamedTextColor.AQUA));
         lore.add(
                 line(
                         "ソウル " + definition.get().soulCost() + " / CD " + formatSeconds(definition.get().cooldownSeconds()),
                         NamedTextColor.GRAY));
         String evolvedDescription =
-                item.evolved() ? HunterEvolutions.description(item.skillId()) : null;
+                item.evolved() ? CombatEvolutions.description(item.skillId()) : null;
         lore.add(
                 line(
                         evolvedDescription == null
@@ -87,7 +92,7 @@ public final class SkillItemFactory {
         for (Map.Entry<StatKey, Integer> entry : item.stats().entrySet()) {
             lore.add(line(statLine(entry.getKey(), entry.getValue()), NamedTextColor.GREEN));
         }
-        lore.add(line("右クリックで発動（クロスボウ必須）", NamedTextColor.DARK_GRAY));
+        lore.add(line("右クリックで発動（/combat で仮想ストレージ取込可）", NamedTextColor.DARK_GRAY));
         meta.lore(lore);
         meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES);
         meta.setMaxStackSize(1);

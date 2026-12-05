@@ -1,0 +1,216 @@
+package dev.fugu.companion.fabric.client.mixin;
+
+import dev.fugu.companion.client.combat.CombatClientSettings;
+import dev.fugu.companion.client.combat.CombatClientSettings.ShoulderSide;
+import dev.fugu.companion.client.combat.CombatHudState;
+import dev.fugu.companion.client.combat.ShoulderCameraMath;
+import dev.fugu.companion.client.combat.ShoulderCameraMath.ConvergenceAngles;
+import dev.fugu.companion.client.combat.ShoulderCameraMath.LocalOffset;
+import dev.fugu.companion.client.combat.motion.MotionTimelineEvaluator.CameraSample;
+import dev.fugu.companion.fabric.client.CombatCameraController;
+import dev.fugu.companion.fabric.client.CombatMotionRuntime;
+import dev.fugu.companion.fabric.client.FovClientSettings;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Optional;
+import net.minecraft.client.Camera;
+import net.minecraft.client.CameraType;
+import net.minecraft.client.Minecraft;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3f;
+import org.spongepowered.asm.mixin.Final;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+@Mixin(Camera.class)
+public abstract class CameraShoulderMixin {
+    @Unique private static final long FUGU_EPOCH_NANOS = System.nanoTime();
+
+    @Shadow private Level level;
+    @Shadow private Entity entity;
+    @Shadow private Vec3 position;
+    @Shadow private boolean detached;
+    @Shadow private float xRot;
+    @Shadow private float yRot;
+    @Shadow @Final private Vector3f forwards;
+    @Shadow @Final private Vector3f up;
+    @Shadow @Final private Vector3f left;
+    @Shadow private float eyeHeight;
+    @Shadow private float eyeHeightOld;
+    @Shadow @Final private Minecraft minecraft;
+
+    @Shadow
+    protected abstract void setPosition(Vec3 pos);
+
+    @Shadow
+    protected abstract void setRotation(float yRot, float xRot);
+
+    @Inject(method = "alignWithEntity(F)V", at = @At("TAIL"))
+    private void fugu$applyOverShoulderCamera(float partialTick, CallbackInfo ci) {
+        if (!this.detached
+                || this.entity == null
+                || this.level == null
+                || this.minecraft == null
+                || this.minecraft.options == null
+                || this.minecraft.options.getCameraType() != CameraType.THIRD_PERSON_BACK) {
+            return;
+        }
+        boolean active =
+                CombatHudState.get().isCombatMode()
+                        || CombatMotionRuntime.get().isLocalMotionCameraActive(this.minecraft);
+        if (!active) {
+            return;
+        }
+
+        Path gameDir =
+                this.minecraft.gameDirectory == null
+                        ? null
+                        : this.minecraft.gameDirectory.toPath();
+        CombatClientSettings settings = CombatClientSettings.get();
+        settings.ensureLoaded(gameDir);
+        FovClientSettings.ensureLoaded(gameDir);
+
+        // 1. Player eye anchor interpolated with partialTick
+        Vec3 anchor =
+                new Vec3(
+                        Mth.lerp((double) partialTick, this.entity.xo, this.entity.getX()),
+                        Mth.lerp((double) partialTick, this.entity.yo, this.entity.getY())
+                                + (double) Mth.lerp(partialTick, this.eyeHeightOld, this.eyeHeight),
+                        Mth.lerp((double) partialTick, this.entity.zo, this.entity.getZ()));
+
+        // 2. Smooth shoulder side sign (+1 RIGHT, -1 LEFT)
+        double dt = CombatCameraController.stepFrameDtSeconds();
+        double sideSign =
+                CombatCameraController.smoothShoulderSideSign(
+                        settings.shoulderSide() == ShoulderSide.RIGHT, dt);
+
+        // 3. Active motion camera track + shake (respecting reduceMotion)
+        CameraSample camTrack = CombatMotionRuntime.get().sampleLocalCamera(this.minecraft);
+        double elapsedSec = (System.nanoTime() - FUGU_EPOCH_NANOS) / 1_000_000_000.0;
+        LocalOffset shake =
+                FovClientSettings.reduceMotion()
+                        ? LocalOffset.ZERO
+                        : ShoulderCameraMath.shakeOffset(camTrack.shake(), elapsedSec);
+
+        // 4. Desired camera-local offset (+right, +up, +back)
+        LocalOffset baseLocal =
+                ShoulderCameraMath.computeLocalOffset(
+                        sideSign,
+                        settings.shoulderOffset(),
+                        settings.shoulderHeight(),
+                        settings.shoulderDistance(),
+                        camTrack.offset().x(),
+                        camTrack.offset().y(),
+                        camTrack.offset().z());
+        double desiredRight = baseLocal.right() + shake.right();
+        double desiredUp = baseLocal.up() + shake.up();
+        double desiredBack = Math.max(0.0, baseLocal.back() + shake.back());
+
+        // 5. Convert local (right, up, back) to world offset using Camera basis (left = player LEFT)
+        float baseYRot = this.yRot;
+        float baseXRot = this.xRot;
+        Vec3 fwdVec = new Vec3(this.forwards.x(), this.forwards.y(), this.forwards.z());
+        Vec3 upVec = new Vec3(this.up.x(), this.up.y(), this.up.z());
+        Vec3 rightVec = new Vec3(-this.left.x(), -this.left.y(), -this.left.z());
+        Vec3 desiredOffset =
+                rightVec.scale(desiredRight)
+                        .add(upVec.scale(desiredUp))
+                        .add(fwdVec.scale(-desiredBack));
+        Vec3 desiredPos = anchor.add(desiredOffset);
+
+        // 6. Wall-clip prevention via 8-corner 0.1f-padded block raycast
+        double minFraction = 1.0;
+        for (int i = 0; i < 8; i++) {
+            double ox = ((i & 1) * 2 - 1) * 0.1;
+            double oy = (((i >> 1) & 1) * 2 - 1) * 0.1;
+            double oz = (((i >> 2) & 1) * 2 - 1) * 0.1;
+            Vec3 cornerStart = anchor.add(ox, oy, oz);
+            Vec3 cornerEnd = desiredPos.add(ox, oy, oz);
+            double span = cornerStart.distanceTo(cornerEnd);
+            if (span <= 1.0e-6) {
+                continue;
+            }
+            BlockHitResult hit =
+                    this.level.clip(
+                            new ClipContext(
+                                    cornerStart,
+                                    cornerEnd,
+                                    ClipContext.Block.VISUAL,
+                                    ClipContext.Fluid.NONE,
+                                    this.entity));
+            if (hit.getType() != HitResult.Type.MISS) {
+                double hitDist = cornerStart.distanceTo(hit.getLocation());
+                double t = Mth.clamp(hitDist / span, 0.0, 1.0);
+                if (t < minFraction) {
+                    minFraction = t;
+                }
+            }
+        }
+        minFraction = Math.max(0.0, Math.min(1.0, minFraction));
+
+        Vec3 appliedOffset = desiredOffset.scale(minFraction);
+        Vec3 safePos = anchor.add(appliedOffset);
+        double actualRight = desiredRight * minFraction;
+        double actualUp = desiredUp * minFraction;
+        double actualBack = desiredBack * minFraction;
+
+        // 7. Crosshair parallax convergence along player look vector
+        Vec3 lookRayEnd = anchor.add(fwdVec.scale(ShoulderCameraMath.MAX_CONVERGENCE_DISTANCE));
+        BlockHitResult blockRay =
+                this.level.clip(
+                        new ClipContext(
+                                anchor,
+                                lookRayEnd,
+                                ClipContext.Block.VISUAL,
+                                ClipContext.Fluid.NONE,
+                                this.entity));
+        double targetRayDist =
+                blockRay.getType() != HitResult.Type.MISS
+                        ? anchor.distanceTo(blockRay.getLocation())
+                        : ShoulderCameraMath.MAX_CONVERGENCE_DISTANCE;
+
+        AABB searchBox = new AABB(anchor, lookRayEnd).inflate(1.0);
+        List<Entity> candidates =
+                this.level.getEntities(
+                        this.entity,
+                        searchBox,
+                        e -> e instanceof LivingEntity && !(e instanceof Player) && e.isAlive());
+        for (Entity candidate : candidates) {
+            Optional<Vec3> entityHit =
+                    candidate.getBoundingBox().inflate(candidate.getPickRadius()).clip(anchor, lookRayEnd);
+            if (entityHit.isPresent()) {
+                double d = anchor.distanceTo(entityHit.get());
+                if (d < targetRayDist) {
+                    targetRayDist = d;
+                }
+            }
+        }
+
+        double smoothedConvDist = CombatCameraController.smoothConvergence(targetRayDist, dt);
+        ConvergenceAngles conv =
+                ShoulderCameraMath.computeConvergenceAngles(
+                        actualRight, actualUp, actualBack, smoothedConvDist);
+
+        float finalYRot = baseYRot + (float) conv.yawDelta() + camTrack.yawDelta();
+        float finalXRot =
+                Mth.clamp(baseXRot + (float) conv.pitchDelta() + camTrack.pitchDelta(), -89.9f, 89.9f);
+        setRotation(finalYRot, finalXRot);
+
+        // 8. Apply safe camera position & record diagnostics
+        setPosition(safePos);
+        CombatCameraController.recordShoulderState(appliedOffset, minFraction, smoothedConvDist);
+    }
+}

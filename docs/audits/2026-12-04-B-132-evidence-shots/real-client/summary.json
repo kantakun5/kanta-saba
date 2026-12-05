@@ -1,0 +1,161 @@
+{
+    "scenario":  "combat-p1",
+    "target":  "C:\\Users\\12100f\\Desktop\\26.2",
+    "botUser":  "fugubot1",
+    "timeoutSec":  240,
+    "pass":  true,
+    "timedOut":  false,
+    "botPrepared":  true,
+    "botJoinedAt":  "2026-12-03T16:44:19.0171410Z",
+    "clientExitCode":  0,
+    "reportFound":  true,
+    "reportPass":  true,
+    "reportError":  null,
+    "report":  {
+                   "scenario":  "combat-p1",
+                   "pass":  true,
+                   "status":  "PASS",
+                   "user":  "fugubot1",
+                   "target":  "127.0.0.1:1123",
+                   "error":  null,
+                   "startedAtMs":  1796316255259,
+                   "finishedAtMs":  1796316269788,
+                   "elapsedMs":  14529,
+                   "metrics":  {
+                                   "lifeFov":  70.000,
+                                   "combatFov":  100.000,
+                                   "buttonBounds":  {
+                                                        "x":  334,
+                                                        "y":  75,
+                                                        "width":  74,
+                                                        "height":  20
+                                                    },
+                                   "dummyDps":  4.950,
+                                   "dummyTotal":  24.750,
+                                   "dummyMaxHit":  11.200,
+                                   "dummyHits":  3
+                               },
+                   "steps":  [
+                                 {
+                                     "name":  "join_and_sync",
+                                     "status":  "PASS",
+                                     "detail":  "pos=(10000.50,150.00,10000.50)",
+                                     "durationMs":  4361
+                                 },
+                                 {
+                                     "name":  "select_hunter_and_setup",
+                                     "status":  "PASS",
+                                     "detail":  "job=hunter equippedSlots=6",
+                                     "durationMs":  100
+                                 },
+                                 {
+                                     "name":  "inventory_and_combat_menu",
+                                     "status":  "PASS",
+                                     "detail":  "btn=(334,75,74x20) topEdge=true dummyItems=1",
+                                     "durationMs":  1195
+                                 },
+                                 {
+                                     "name":  "mode_perspective_fov_memory",
+                                     "status":  "PASS",
+                                     "detail":  "lifeFov=70.00 combatFov=100.00 shoulder=LEFT",
+                                     "durationMs":  3005
+                                 },
+                                 {
+                                     "name":  "direct_menu_keeps_combat_mode",
+                                     "status":  "PASS",
+                                     "detail":  "menu=CombatMenuScreen mode=COMBAT",
+                                     "durationMs":  201
+                                 },
+                                 {
+                                     "name":  "vanilla_suppression_in_combat",
+                                     "status":  "PASS",
+                                     "detail":  "Q/E/F suppressed vanilla \u0026 triggered skills",
+                                     "durationMs":  884
+                                 },
+                                 {
+                                     "name":  "dummy_place_combat_dps_hud",
+                                     "status":  "PASS",
+                                     "detail":  "dps=4.95 total=24.75 maxHit=11.20 hits=3",
+                                     "durationMs":  4783
+                                 }
+                             ],
+                   "screenshots":  [
+                                       {
+                                           "name":  "01-inventory-combat-tab.png",
+                                           "path":  "C:\\Users\\12100f\\Desktop\\じさく\\distribution\\spikes\\evidence\\real-client\\20261204-014349-combat-p1\\01-inventory-combat-tab.png",
+                                           "bytes":  238167
+                                       },
+                                       {
+                                           "name":  "02-combat-menu-3d-pose.png",
+                                           "path":  "C:\\Users\\12100f\\Desktop\\じさく\\distribution\\spikes\\evidence\\real-client\\20261204-014349-combat-p1\\02-combat-menu-3d-pose.png",
+                                           "bytes":  183169
+                                       },
+                                       {
+                                           "name":  "03-life-mode-hud.png",
+                                           "path":  "C:\\Users\\12100f\\Desktop\\じさく\\distribution\\spikes\\evidence\\real-client\\20261204-014349-combat-p1\\03-life-mode-hud.png",
+                                           "bytes":  499591
+                                       },
+                                       {
+                                           "name":  "04-combat-mode-3rdperson-hud.png",
+                                           "path":  "C:\\Users\\12100f\\Desktop\\じさく\\distribution\\spikes\\evidence\\real-client\\20261204-014349-combat-p1\\04-combat-mode-3rdperson-hud.png",
+                                           "bytes":  499155
+                                       },
+                                       {
+                                           "name":  "05-combat-dummy-dps-hud.png",
+                                           "path":  "C:\\Users\\12100f\\Desktop\\じさく\\distribution\\spikes\\evidence\\real-client\\20261204-014349-combat-p1\\05-combat-dummy-dps-hud.png",
+                                           "bytes":  500305
+                                       }
+                                   ]
+               },
+    "screenshotCount":  5,
+    "screenshots":  [
+                        {
+                            "name":  "01-inventory-combat-tab.png",
+                            "bytes":  238167,
+                            "relativePath":  "01-inventory-combat-tab.png"
+                        },
+                        {
+                            "name":  "02-combat-menu-3d-pose.png",
+                            "bytes":  183169,
+                            "relativePath":  "02-combat-menu-3d-pose.png"
+                        },
+                        {
+                            "name":  "03-life-mode-hud.png",
+                            "bytes":  499591,
+                            "relativePath":  "03-life-mode-hud.png"
+                        },
+                        {
+                            "name":  "04-combat-mode-3rdperson-hud.png",
+                            "bytes":  499155,
+                            "relativePath":  "04-combat-mode-3rdperson-hud.png"
+                        },
+                        {
+                            "name":  "05-combat-dummy-dps-hud.png",
+                            "bytes":  500305,
+                            "relativePath":  "05-combat-dummy-dps-hud.png"
+                        }
+                    ],
+    "logOffset":  34128,
+    "serverErrorCount":  0,
+    "serverFuguErrorCount":  0,
+    "excludedKnownVerifyErrorCount":  0,
+    "serverErrorLines":  [
+
+                         ],
+    "restoredFromPrevious":  false,
+    "previousRestoreOk":  false,
+    "exposureNote":  "no tunnel config pointed at port 1123",
+    "restore":  {
+                    "opsSha256After":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "restoreOk":  true,
+                    "opsSha256Before":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "opsJsonMatch":  true,
+                    "propertiesSha256Before":  "dd741ae11a64a938fcb81a05ee387d19d0fff292190d8c60a6356b6aabf6f421",
+                    "error":  null,
+                    "propertiesSha256After":  "dd741ae11a64a938fcb81a05ee387d19d0fff292190d8c60a6356b6aabf6f421",
+                    "propertiesByteMatch":  true,
+                    "attempted":  true
+                },
+    "fatalError":  null,
+    "finishedAt":  "2026-12-03T16:44:36.3736012Z"
+}

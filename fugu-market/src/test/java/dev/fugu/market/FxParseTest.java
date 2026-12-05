@@ -47,4 +47,31 @@ class FxParseTest {
         assertEquals("177.34", print.token());
         assertEquals("2026-10-09", print.observationDate());
     }
+
+    @Test
+    void bojRejectsZeroNegativeExtremeAndMalformedValues() {
+        String header = "{\"STATUS\":200,\"RESULTSET\":[{\"SERIES_CODE\":\"FXERD04\",\"VALUES\":{";
+        assertNull(BojFx.parse(header + "\"SURVEY_DATES\":[20261007],\"VALUES\":[0]}}]}"));
+        assertNull(BojFx.parse(header + "\"SURVEY_DATES\":[20261007],\"VALUES\":[-158.12]}}]}"));
+        assertNull(BojFx.parse(header + "\"SURVEY_DATES\":[20261007],\"VALUES\":[0.5]}}]}"));
+        assertNull(BojFx.parse(header + "\"SURVEY_DATES\":[20261007],\"VALUES\":[99999]}}]}"));
+        assertNull(BojFx.parse(header + "\"SURVEY_DATES\":[20261007],\"VALUES\":[\"NaN\"]}}]}"));
+        assertNull(BojFx.parse(header + "\"SURVEY_DATES\":[20261345],\"VALUES\":[158.12]}}]}"));
+    }
+
+    @Test
+    void ecbAndFrankfurterRejectInvalidExtremeAndMalformedRates() {
+        assertNull(EcbFx.parseDailyXml("<Cube time='2026-10-09'><Cube currency='JPY' rate='NaN'/></Cube>"));
+        assertNull(EcbFx.parseDailyXml("<Cube time='2026-10-09'><Cube currency='JPY' rate='0'/></Cube>"));
+        assertNull(EcbFx.parseDailyXml("<Cube time='2026-10-09'><Cube currency='JPY' rate='-10'/></Cube>"));
+        assertNull(EcbFx.parseDailyXml("<Cube time='2026-10-09'><Cube currency='JPY' rate='0.5'/></Cube>"));
+        assertNull(EcbFx.parseDailyXml("<Cube time='2026-10-09'><Cube currency='JPY' rate='10001'/></Cube>"));
+        assertNull(EcbFx.parseDailyXml("<Cube time='not-a-date'><Cube currency='JPY' rate='177.34'/></Cube>"));
+        assertNull(
+                EcbFx.parseFrankfurter(
+                        "{\"amount\":1.0,\"base\":\"EUR\",\"date\":\"2026-10-09\",\"rates\":{\"JPY\":0}}"));
+        assertNull(
+                EcbFx.parseFrankfurter(
+                        "{\"amount\":1.0,\"base\":\"EUR\",\"date\":\"2026-10-09\",\"rates\":{\"JPY\":999999}}"));
+    }
 }

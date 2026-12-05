@@ -4,21 +4,39 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 import org.bukkit.entity.Player;
 
 public final class JobSkillService {
+    @FunctionalInterface
+    public interface EffectApplier {
+        void apply(Player caster, Player targetOrNull, JobSkillType skill, boolean hunt);
+    }
+
     private final EncounterGate encounter;
     private final JobsMembership jobs;
     private final JobSkillCooldownStore cooldown;
-    private final JobSkillEffects effects;
+    private final EffectApplier effects;
     private final JobSkillBindStore binds;
     private volatile BiConsumer<Player, JobSkillType> huntHook;
+    private volatile Predicate<Player> combatModeChecker = p -> false;
+    private volatile BooleanSupplier combatDelegated = () -> false;
 
     public JobSkillService(
             EncounterGate encounter,
             JobsMembership jobs,
             JobSkillCooldownStore cooldown,
             JobSkillEffects effects,
+            JobSkillBindStore binds) {
+        this(encounter, jobs, cooldown, Objects.requireNonNull(effects)::apply, binds);
+    }
+
+    public JobSkillService(
+            EncounterGate encounter,
+            JobsMembership jobs,
+            JobSkillCooldownStore cooldown,
+            EffectApplier effects,
             JobSkillBindStore binds) {
         this.encounter = Objects.requireNonNull(encounter);
         this.jobs = Objects.requireNonNull(jobs);
@@ -41,6 +59,14 @@ public final class JobSkillService {
 
     public void setHuntHook(BiConsumer<Player, JobSkillType> huntHook) {
         this.huntHook = huntHook;
+    }
+
+    public void setCombatModeChecker(Predicate<Player> combatModeChecker) {
+        this.combatModeChecker = combatModeChecker == null ? p -> false : combatModeChecker;
+    }
+
+    public void setCombatDelegated(BooleanSupplier combatDelegated) {
+        this.combatDelegated = combatDelegated == null ? () -> false : combatDelegated;
     }
 
     public UseResult use(Player caster, Player targetOrNull) {
@@ -70,7 +96,10 @@ public final class JobSkillService {
     }
 
     public UseResult use(Player caster, Player targetOrNull, JobSkillType preferred) {
-        boolean hunt = encounter.isInEncounter(caster.getUniqueId());
+        if (caster != null && combatModeChecker.test(caster)) {
+            return UseResult.fail("戦闘モード中は生活職スキルを使えません（G で生活モードへ）");
+        }
+        boolean hunt = !combatDelegated.getAsBoolean() && encounter.isInEncounter(caster.getUniqueId());
         List<JobSkillType> owned = listSkills(caster);
         JobSkillType skill;
         if (preferred != null) {
@@ -113,12 +142,12 @@ public final class JobSkillService {
     }
 
     public long cooldownRemainingMs(Player caster, JobSkillType skill) {
-        boolean hunt = encounter.isInEncounter(caster.getUniqueId());
+        boolean hunt = !combatDelegated.getAsBoolean() && encounter.isInEncounter(caster.getUniqueId());
         return cooldown.remainingMs(caster.getUniqueId(), skill, hunt);
     }
 
     public boolean huntActive(Player caster) {
-        return encounter.isInEncounter(caster.getUniqueId());
+        return !combatDelegated.getAsBoolean() && encounter.isInEncounter(caster.getUniqueId());
     }
 
     private JobSkillType defaultForSlot(Player caster, int slot) {

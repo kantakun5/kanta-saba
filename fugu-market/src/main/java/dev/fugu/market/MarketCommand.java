@@ -49,6 +49,17 @@ public final class MarketCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage(MarketTexts.help6());
             return true;
         }
+        if ("fx-resume".equals(head)) {
+            if (!sender.hasPermission("fugu.market.admin")) {
+                sender.sendMessage(MarketTexts.noPerm());
+                return true;
+            }
+            if (args.length > 2) {
+                sender.sendMessage(MarketTexts.adminFxResumeUsage());
+                return true;
+            }
+            return fxResume(sender, args.length == 2 ? args[1] : null);
+        }
         if ("admin".equals(head)) {
             return admin(sender, args);
         }
@@ -99,6 +110,9 @@ public final class MarketCommand implements CommandExecutor, TabCompleter {
                 sender.sendMessage(MarketTexts.profitCapStatus(broker.profitCapMinor(player.getUniqueId(), System.currentTimeMillis())));
             }
             return true;
+        }
+        if (args.length >= 2 && args.length <= 3 && "fx-resume".equalsIgnoreCase(args[1])) {
+            return fxResume(sender, args.length == 3 ? args[2] : null);
         }
         if (args.length == 3 && "resume".equalsIgnoreCase(args[1])) {
             MarketCatalog.Def def = MarketCatalog.find(args[2]);
@@ -176,18 +190,59 @@ public final class MarketCommand implements CommandExecutor, TabCompleter {
         }
         sender.sendMessage(MarketTexts.adminUsage());
         sender.sendMessage(MarketTexts.adminResumeUsage());
+        sender.sendMessage(MarketTexts.adminFxResumeUsage());
         sender.sendMessage(MarketTexts.adminBandUsage());
+        return true;
+    }
+
+    private boolean fxResume(CommandSender sender, String rawTarget) {
+        long now = System.currentTimeMillis();
+        if (rawTarget != null) {
+            MarketCatalog.Def def = MarketCatalog.find(rawTarget);
+            if (def == null || def.kind() == MarketCatalog.Kind.FICTION) {
+                sender.sendMessage(MarketTexts.adminFxOnly());
+                return true;
+            }
+            if (!broker.book().clearFxHalt(def.id(), now, broker.rules())) {
+                sender.sendMessage(MarketTexts.notHalted());
+                return true;
+            }
+            broker.save();
+            sender.sendMessage(MarketTexts.adminResumed(def.name()));
+            return true;
+        }
+        boolean any = false;
+        for (MarketCatalog.Def def : MarketCatalog.ALL) {
+            if (def.kind() != MarketCatalog.Kind.FICTION
+                    && broker.book().clearFxHalt(def.id(), now, broker.rules())) {
+                any = true;
+                sender.sendMessage(MarketTexts.adminResumed(def.name()));
+            }
+        }
+        if (!any) {
+            sender.sendMessage(MarketTexts.notHalted());
+        } else {
+            broker.save();
+        }
         return true;
     }
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        return complete(sender.hasPermission("fugu.market.admin"), args);
+    }
+
+    static List<String> complete(boolean admin, String[] args) {
         List<String> out = new ArrayList<>();
         if (args.length == 1) {
             add(out, args[0], "help", "buy", "sell");
-            if (sender.hasPermission("fugu.market.admin")) {
-                add(out, args[0], "admin");
+            if (admin) {
+                add(out, args[0], "admin", "fx-resume");
             }
+            return out;
+        }
+        if (args.length == 2 && "fx-resume".equalsIgnoreCase(args[0]) && admin) {
+            add(out, args[1], "USDJPY", "EURJPY");
             return out;
         }
         if (args.length == 2 && ("buy".equalsIgnoreCase(args[0]) || "sell".equalsIgnoreCase(args[0]))) {
@@ -196,19 +251,22 @@ public final class MarketCommand implements CommandExecutor, TabCompleter {
             }
             return out;
         }
-        if (args.length == 2 && "admin".equalsIgnoreCase(args[0]) && sender.hasPermission("fugu.market.admin")) {
-            add(out, args[1], "fx", "clear", "tick", "status", "fetch", "resume", "band");
+        if (args.length == 2 && "admin".equalsIgnoreCase(args[0]) && admin) {
+            add(out, args[1], "fx", "clear", "tick", "status", "fetch", "resume", "fx-resume", "band");
             return out;
         }
         if (args.length == 3
                 && "admin".equalsIgnoreCase(args[0])
-                && ("fx".equalsIgnoreCase(args[1]) || "clear".equalsIgnoreCase(args[1]))) {
+                && admin
+                && ("fx".equalsIgnoreCase(args[1])
+                        || "clear".equalsIgnoreCase(args[1])
+                        || "fx-resume".equalsIgnoreCase(args[1]))) {
             add(out, args[2], "USDJPY", "EURJPY");
         }
         if (args.length == 3
                 && "admin".equalsIgnoreCase(args[0])
                 && ("resume".equalsIgnoreCase(args[1]) || "band".equalsIgnoreCase(args[1]))
-                && sender.hasPermission("fugu.market.admin")) {
+                && admin) {
             for (MarketCatalog.Def def : MarketCatalog.ALL) {
                 if (def.kind() == MarketCatalog.Kind.FICTION) {
                     add(out, args[2], def.id());

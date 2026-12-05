@@ -33,25 +33,34 @@ public final class OwnerBook {
     }
 
     public long spent(UUID playerId, String dayKey) {
+        if (playerId == null || dayKey == null) {
+            return 0L;
+        }
         DaySpend row = spent.get(playerId);
-        if (row == null || !row.day.equals(dayKey)) {
+        if (row == null || !dayKey.equals(row.day)) {
             return 0L;
         }
         return row.minor;
     }
 
     public boolean counted(UUID playerId, String dayKey, String operationId) {
-        DaySpend row = spent.get(playerId);
-        return row != null && row.day.equals(dayKey) && operationId != null && row.ops.contains(operationId);
-    }
-
-    /** @return false when this operation was already counted for that day */
-    public boolean addSpent(UUID playerId, String dayKey, String operationId, long minor) {
-        if (minor < 1L || operationId == null || operationId.isBlank()) {
+        if (playerId == null || dayKey == null || operationId == null) {
             return false;
         }
         DaySpend row = spent.get(playerId);
-        if (row == null || !row.day.equals(dayKey)) {
+        return row != null && dayKey.equals(row.day) && row.ops.contains(operationId);
+    }
+
+    /** @return false when invalid, already counted for that day, or belonging to a past day */
+    public boolean addSpent(UUID playerId, String dayKey, String operationId, long minor) {
+        if (playerId == null || minor < 1L || !day(dayKey) || operationId == null || operationId.isBlank()) {
+            return false;
+        }
+        DaySpend row = spent.get(playerId);
+        if (row != null && row.day != null && dayKey.compareTo(row.day) < 0) {
+            return false;
+        }
+        if (row == null || !dayKey.equals(row.day)) {
             row = new DaySpend(dayKey);
             spent.put(playerId, row);
         }

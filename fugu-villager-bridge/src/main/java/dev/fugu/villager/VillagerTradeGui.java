@@ -1,18 +1,21 @@
 package dev.fugu.villager;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.entity.AbstractVillager;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
@@ -24,6 +27,19 @@ public final class VillagerTradeGui {
     public static final String TITLE_PREFIX = "Fugu村人 ";
     public static final String KIND_EMERALD = "emerald";
     public static final String KIND_BARTER = "barter";
+    public static final String KIND_FIXED = "fixed";
+    public static final String KIND_FUGU_POTION = "fugu_potion";
+
+    public static final String ACTION_PREV = "page_prev";
+    public static final String ACTION_NEXT = "page_next";
+    public static final String ACTION_HUB = "hub";
+    public static final String ACTION_TAB_BUY = "tab_buy";
+    public static final String ACTION_TAB_SELL = "tab_sell";
+    public static final String ACTION_DELIVERY = "delivery";
+    public static final String ACTION_CLOSE = "close";
+    public static final String ACTION_NOOP = "noop";
+    public static final String ACTION_OFFER = "offer";
+    public static final String ACTION_SELL = "sell";
 
     public enum Tab {
         BUY,
@@ -33,31 +49,36 @@ public final class VillagerTradeGui {
     private final FuguVillagerBridgePlugin plugin;
     private final VillagerPricing pricing;
     private final VillagerBarter barter;
+    private final NamespacedKey keyAction;
     private final NamespacedKey keyVillager;
+    private final NamespacedKey keyTrader;
     private final NamespacedKey keyRecipe;
+    private final NamespacedKey keyItemKey;
+    private final NamespacedKey keyPotionKind;
+    private final NamespacedKey keyBagRarity;
     private final NamespacedKey keyMinor;
     private final NamespacedKey keyVersion;
     private final NamespacedKey keySource;
     private final NamespacedKey keyKind;
     private final NamespacedKey keyGiveSpec;
-    private final NamespacedKey keyDelivery;
-    private final NamespacedKey keyTab;
     private final NamespacedKey keySell;
-    private final Map<UUID, Tab> tabs = new ConcurrentHashMap<>();
 
     public VillagerTradeGui(FuguVillagerBridgePlugin plugin) {
         this.plugin = plugin;
         this.pricing = new VillagerPricing(plugin);
         this.barter = new VillagerBarter(pricing);
+        this.keyAction = new NamespacedKey(plugin, "gui_action");
         this.keyVillager = new NamespacedKey(plugin, "villager_id");
+        this.keyTrader = new NamespacedKey(plugin, "trader_id");
         this.keyRecipe = new NamespacedKey(plugin, "recipe_index");
+        this.keyItemKey = new NamespacedKey(plugin, "trader_item_key");
+        this.keyPotionKind = new NamespacedKey(plugin, "trader_potion_kind");
+        this.keyBagRarity = new NamespacedKey(plugin, "trader_bag_rarity");
         this.keyMinor = new NamespacedKey(plugin, "price_minor");
         this.keyVersion = new NamespacedKey(plugin, "oracle_version");
         this.keySource = new NamespacedKey(plugin, "price_source");
         this.keyKind = new NamespacedKey(plugin, "trade_kind");
         this.keyGiveSpec = new NamespacedKey(plugin, "give_spec");
-        this.keyDelivery = new NamespacedKey(plugin, "trader_delivery");
-        this.keyTab = new NamespacedKey(plugin, "trader_tab");
         this.keySell = new NamespacedKey(plugin, "trader_sell_material");
     }
 
@@ -66,170 +87,488 @@ public final class VillagerTradeGui {
     }
 
     public void open(Player player, AbstractVillager villager, Tab tab) {
-        tabs.put(player.getUniqueId(), tab);
-        int size = inventorySize(villager);
-        String name = villagerDisplayName(villager);
+        Optional<TraderDefinition> trader = plugin.traders().definition(villager);
+        if (trader.isPresent()) {
+            openTrader(player, villager.getUniqueId(), trader.get(), tab, 0);
+        } else {
+            openVanilla(player, villager, 0);
+        }
+    }
+
+    public void openTrader(Player player, TraderDefinition def, Tab tab, int page) {
+        openTrader(player, null, def, tab, page);
+    }
+
+    public void openTrader(
+            Player player, UUID villagerId, TraderDefinition def, Tab tab, int page) {
+        if (player == null || def == null) {
+            return;
+        }
+        Tab useTab = tab == null ? Tab.BUY : tab;
+        int itemCount = fixedItemCount(player, def, useTab);
+        int size = VillagerTradeGuiLayout.inventorySize(itemCount);
+        int totalPages = VillagerTradeGuiLayout.totalPages(itemCount);
+        int clampedPage = VillagerTradeGuiLayout.clampPage(page, totalPages);
+        TraderGuiHolder holder =
+                new TraderGuiHolder(player.getUniqueId(), villagerId, def.id(), useTab, clampedPage);
+        String titleText =
+                TITLE_PREFIX
+                        + def.displayName()
+                        + (totalPages > 1 ? " (" + (clampedPage + 1) + "/" + totalPages + ")" : "");
         Inventory inv =
                 Bukkit.createInventory(
-                        player, size, Component.text(TITLE_PREFIX + name, NamedTextColor.DARK_GREEN));
-        populate(inv, player, villager, tab);
+                        holder, size, Component.text(titleText, NamedTextColor.DARK_GREEN));
+        holder.setInventory(inv);
+        populateFixed(inv, player, holder, def);
         player.openInventory(inv);
     }
 
-    /** Rebuild offer slots while the player keeps the Fugu trade GUI open. */
-    public void refresh(Player player, AbstractVillager villager) {
-        if (player == null || villager == null || !player.isOnline()) {
+    public void openVanilla(Player player, AbstractVillager villager, int page) {
+        if (player == null || villager == null) {
             return;
         }
-        if (player.getOpenInventory() == null
-                || player.getOpenInventory().getTopInventory() == null
-                || player.getOpenInventory().title() == null
-                || !isOurTitle(player.getOpenInventory().title())) {
+        List<Integer> indices = tradeableIndices(villager);
+        int size = VillagerTradeGuiLayout.inventorySize(indices.size());
+        int totalPages = VillagerTradeGuiLayout.totalPages(indices.size());
+        int clampedPage = VillagerTradeGuiLayout.clampPage(page, totalPages);
+        TraderGuiHolder holder =
+                new TraderGuiHolder(
+                        player.getUniqueId(), villager.getUniqueId(), null, Tab.BUY, clampedPage);
+        String titleText =
+                TITLE_PREFIX
+                        + villagerDisplayName(villager)
+                        + (totalPages > 1 ? " (" + (clampedPage + 1) + "/" + totalPages + ")" : "");
+        Inventory inv =
+                Bukkit.createInventory(
+                        holder, size, Component.text(titleText, NamedTextColor.DARK_GREEN));
+        holder.setInventory(inv);
+        populateVanilla(inv, player, villager, holder, indices);
+        player.openInventory(inv);
+    }
+
+    /** Rebuild offer slots while the player keeps the trade GUI open. */
+    public void refresh(Player player, TraderGuiHolder holder) {
+        if (player == null || holder == null || !player.isOnline()) {
             return;
         }
-        Inventory inv = player.getOpenInventory().getTopInventory();
-        inv.clear();
-        populate(inv, player, villager, tabs.getOrDefault(player.getUniqueId(), Tab.BUY));
+        Inventory top = player.getOpenInventory().getTopInventory();
+        if (top.getHolder() != holder) {
+            return;
+        }
+        if (holder.isFixedTrader()) {
+            TraderDefinition def = plugin.traders().get(holder.traderId()).orElse(null);
+            if (def == null) {
+                player.closeInventory();
+                return;
+            }
+            int itemCount = fixedItemCount(player, def, holder.tab());
+            int neededSize = VillagerTradeGuiLayout.inventorySize(itemCount);
+            int totalPages = VillagerTradeGuiLayout.totalPages(itemCount);
+            int clampedPage = VillagerTradeGuiLayout.clampPage(holder.page(), totalPages);
+            if (neededSize != top.getSize()) {
+                openTrader(player, holder.villagerId(), def, holder.tab(), clampedPage);
+                return;
+            }
+            holder.setPage(clampedPage);
+            top.clear();
+            populateFixed(top, player, holder, def);
+            player.updateInventory();
+            return;
+        }
+        Entity entity = holder.villagerId() == null ? null : Bukkit.getEntity(holder.villagerId());
+        if (!(entity instanceof AbstractVillager villager) || !villager.isValid()) {
+            player.closeInventory();
+            return;
+        }
+        List<Integer> indices = tradeableIndices(villager);
+        int neededSize = VillagerTradeGuiLayout.inventorySize(indices.size());
+        int totalPages = VillagerTradeGuiLayout.totalPages(indices.size());
+        int clampedPage = VillagerTradeGuiLayout.clampPage(holder.page(), totalPages);
+        if (neededSize != top.getSize()) {
+            openVanilla(player, villager, clampedPage);
+            return;
+        }
+        holder.setPage(clampedPage);
+        top.clear();
+        populateVanilla(top, player, villager, holder, indices);
         player.updateInventory();
     }
 
-    private int inventorySize(AbstractVillager villager) {
-        List<Integer> indices = tradeableIndices(villager);
-        TraderDefinition def = plugin.traders().definition(villager).orElse(null);
-        if (def != null && def.buybackAll()) {
-            return 54;
+    /** Refresh by matching an open {@link TraderGuiHolder} for this player/villager. */
+    public void refresh(Player player, AbstractVillager villager) {
+        if (player == null || !player.isOnline()) {
+            return;
         }
-        boolean tabs = def != null;
-        int buyback = def == null ? 0 : def.buyback().size();
-        int items = Math.max(indices.size(), buyback);
-        int extra = tabs ? 3 : (hasDeliveries(villager) ? 1 : 0);
-        int needed = items + extra;
-        int size = Math.min(54, Math.max(9, ((needed + 8) / 9) * 9));
-        return size == 0 ? 9 : size;
+        if (player.getOpenInventory().getTopInventory().getHolder() instanceof TraderGuiHolder holder) {
+            refresh(player, holder);
+        } else if (villager != null) {
+            open(player, villager);
+        }
     }
 
-    private boolean hasTabs(AbstractVillager villager) {
-        return plugin.traders().definition(villager).isPresent();
-    }
-
-    private boolean hasDeliveries(AbstractVillager villager) {
-        return plugin.traders()
-                .definition(villager)
-                .map(def -> !def.deliveries().isEmpty())
-                .orElse(false);
-    }
-
-    private static String villagerDisplayName(AbstractVillager villager) {
-        return villager.customName() != null
-                ? net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
-                        .plainText()
-                        .serialize(villager.customName())
-                : villager.getType().name();
-    }
-
-    private List<Integer> tradeableIndices(AbstractVillager villager) {
-        List<MerchantRecipe> recipes = villager.getRecipes();
-        List<Integer> indices = new ArrayList<>();
-        for (int i = 0; i < recipes.size(); i++) {
-            MerchantRecipe r = recipes.get(i);
-            if (VillagerPricing.isEmeraldBuy(r) || VillagerBarter.isBarter(r)) {
-                indices.add(i);
+    private int fixedItemCount(Player player, TraderDefinition def, Tab tab) {
+        if (tab == Tab.SELL) {
+            if (def.buybackAll()) {
+                return collectPlainMaterials(player).size();
             }
+            int count = def.buyback().size();
+            if (def.hasBags() && BagSoftDep.available()) {
+                count += emptyBagRarities(player).size();
+            }
+            return count;
         }
-        return indices;
+        int count = def.items().size();
+        List<String> potions = potionKindsFor(def);
+        return count + potions.size();
     }
 
-    private void populate(
-            Inventory inv, Player player, AbstractVillager villager, Tab tab) {
-        boolean tabs = hasTabs(villager);
-        boolean deliveries = hasDeliveries(villager);
-        int itemLimit = inv.getSize() - (tabs ? 3 : (deliveries ? 1 : 0));
-        if (tab == Tab.SELL && tabs) {
-            populateSell(inv, player, villager, itemLimit);
+    private List<String> potionKindsFor(TraderDefinition def) {
+        if (!def.includeFuguPotions() || !PotionSoftDep.available()) {
+            return List.of();
+        }
+        List<String> kinds = PotionSoftDep.pricedKinds();
+        return TraderPotionRules.showPotions(def.includeFuguPotions(), true, kinds.size())
+                ? kinds
+                : List.of();
+    }
+
+    private void populateFixed(
+            Inventory inv, Player player, TraderGuiHolder holder, TraderDefinition def) {
+        int totalItems = fixedItemCount(player, def, holder.tab());
+        int totalPages = VillagerTradeGuiLayout.totalPages(totalItems);
+        int page = VillagerTradeGuiLayout.clampPage(holder.page(), totalPages);
+        holder.setPage(page);
+        if (holder.tab() == Tab.SELL) {
+            populateFixedSell(inv, player, def, page);
         } else {
-            populateBuy(inv, player, villager, itemLimit);
+            populateFixedBuy(inv, player, def, page);
         }
-        if (tabs) {
-            int base = inv.getSize() - 3;
-            inv.setItem(base, tabButton(villager, Tab.BUY, tab == Tab.BUY));
-            inv.setItem(base + 1, tabButton(villager, Tab.SELL, tab == Tab.SELL));
-            if (deliveries) {
-                inv.setItem(inv.getSize() - 1, deliveryButton(villager, player));
-            }
-        } else if (deliveries) {
-            inv.setItem(inv.getSize() - 1, deliveryButton(villager, player));
-        }
+        fillFixedControlBar(inv, player, def, holder.tab(), page, totalPages);
     }
 
-    private void populateBuy(
-            Inventory inv, Player player, AbstractVillager villager, int itemLimit) {
-        List<Integer> indices = tradeableIndices(villager);
-        int tier =
-                plugin.traders()
-                        .definition(villager)
-                        .map(def -> plugin.traders().tier(player, def.id()))
-                        .orElse(0);
+    private void populateFixedBuy(
+            Inventory inv, Player player, TraderDefinition def, int page) {
+        int slotCap = VillagerTradeGuiLayout.itemSlotsPerPage(inv.getSize());
+        int from = page * VillagerTradeGuiLayout.MAX_ITEMS_PER_PAGE;
+        int tier = plugin.traders().tier(player, def.id());
+        List<TraderItem> items = def.items();
+        List<String> potions = potionKindsFor(def);
+        int total = items.size() + potions.size();
+        if (total == 0) {
+            inv.setItem(4, infoBarrier("取扱商品がありません", List.of()));
+            return;
+        }
+        String period = TraderRestockService.dayKey(Instant.now());
         int slot = 0;
-        for (int recipeIndex : indices) {
-            if (slot >= itemLimit) {
-                break;
-            }
-            MerchantRecipe recipe = villager.getRecipes().get(recipeIndex);
-            TraderItem traderItem = plugin.traders().itemFor(villager, recipe).orElse(null);
-            if (traderItem != null && traderItem.minTier() > tier) {
-                inv.setItem(slot++, lockedDisplay(traderItem));
-            } else if (VillagerBarter.isBarter(recipe)) {
-                inv.setItem(slot++, barterDisplay(villager, player, recipe, recipeIndex));
+        for (int idx = from; idx < total && slot < slotCap; idx++) {
+            if (idx < items.size()) {
+                inv.setItem(
+                        slot++,
+                        fixedItemDisplay(player, def, items.get(idx), idx, tier, period));
             } else {
-                inv.setItem(slot++, emeraldDisplay(villager, player, recipe, recipeIndex));
+                String kindId = potions.get(idx - items.size());
+                inv.setItem(slot++, fuguPotionDisplay(player, def, kindId, tier, period));
             }
-        }
-        if (indices.isEmpty()) {
-            ItemStack empty = new ItemStack(Material.BARRIER);
-            ItemMeta meta = empty.getItemMeta();
-            if (meta != null) {
-                meta.displayName(Component.text("コイン化できる取引なし", NamedTextColor.RED));
-                empty.setItemMeta(meta);
-            }
-            inv.setItem(4, empty);
         }
     }
 
-    private void populateSell(
-            Inventory inv, Player player, AbstractVillager villager, int itemLimit) {
-        TraderDefinition def = plugin.traders().definition(villager).orElse(null);
-        if (def == null) {
-            return;
+    private ItemStack fixedItemDisplay(
+            Player player,
+            TraderDefinition def,
+            TraderItem item,
+            int itemIndex,
+            int tier,
+            String period) {
+        if (item.minTier() > tier) {
+            return lockedDisplay(item);
         }
-        if (def.buybackAll()) {
-            populateSellAll(inv, player, villager, def, itemLimit);
-            return;
+        if (item.isBag() && !BagSoftDep.available()) {
+            return unavailableDisplay(
+                    "バックパック [" + item.normalizedBagRarity() + "]",
+                    "FuguBags が起動していません");
         }
-        if (def.buyback().isEmpty()) {
-            ItemStack empty = new ItemStack(Material.BARRIER);
-            ItemMeta meta = empty.getItemMeta();
-            if (meta != null) {
-                meta.displayName(Component.text("このトレーダーの買取はありません", NamedTextColor.RED));
-                empty.setItemMeta(meta);
+        Optional<TraderCatalog.TraderQuote> quoted = plugin.traders().quoteFixed(player, def, item);
+        if (quoted.isEmpty()) {
+            // Fail-closed: never fall back to vanilla 1-coin pricing for fixed traders.
+            return unavailableDisplay(
+                    item.material().name(), "Oracle 価格未設定・購入不可");
+        }
+        TraderCatalog.TraderQuote quote = quoted.get();
+        int maxStock = Math.max(1, item.stock());
+        int used = plugin.traders().globalUsed(def.id(), item.key(), period);
+        int remaining = Math.max(0, maxStock - used);
+        boolean soldOut = remaining <= 0;
+
+        ItemStack display =
+                soldOut
+                        ? new ItemStack(Material.BARRIER)
+                        : (item.isBag()
+                                ? BagSoftDep.displayIcon(item.normalizedBagRarity())
+                                : item.createStack());
+        ItemMeta meta = display.getItemMeta();
+        if (meta != null) {
+            if (soldOut) {
+                meta.displayName(
+                        Component.text(
+                                (item.isBag()
+                                                ? "バックパック [" + item.normalizedBagRarity() + "]"
+                                                : item.material().name())
+                                        + " 売り切れ",
+                                NamedTextColor.RED));
             }
-            inv.setItem(4, empty);
+            List<Component> lore = new ArrayList<>();
+            if (soldOut) {
+                lore.add(Component.text("売り切れ（restock待ち）", NamedTextColor.RED));
+                lore.add(
+                        Component.text(
+                                "全体在庫 0/" + maxStock, NamedTextColor.DARK_GRAY));
+            } else {
+                if (item.isBag()) {
+                    lore.addAll(BagSoftDep.extraLore(item.normalizedBagRarity()));
+                }
+                lore.add(
+                        Component.text(
+                                "価格: " + pricing.formatMajor(quote.amountMinor()) + " ふぐコイン",
+                                NamedTextColor.GOLD));
+                String discountLabel = plugin.traders().progression().formatDiscount(tier);
+                String breakdown =
+                        quote.fixedPrice()
+                                ? VillagerTradeGuiLayout.formatFixedPriceBreakdown(
+                                        pricing.formatMajor(quote.baseMinor()), discountLabel)
+                                : VillagerTradeGuiLayout.formatOraclePriceBreakdown(
+                                        pricing.formatMajor(quote.baseMinor()),
+                                        quote.factor(),
+                                        discountLabel);
+                lore.add(Component.text(breakdown, NamedTextColor.GRAY));
+                if (item.isBag()) {
+                    lore.add(Component.text("仮価格", NamedTextColor.DARK_GRAY));
+                }
+                int limit = plugin.traders().purchaseLimit(tier, item.basic());
+                int bought = plugin.traders().purchased(player, def.id(), item.key(), period);
+                lore.add(
+                        Component.text(
+                                "全体在庫 "
+                                        + remaining
+                                        + "/"
+                                        + maxStock
+                                        + " / 本日上限 "
+                                        + bought
+                                        + "/"
+                                        + limit
+                                        + (item.basic() ? "（基本資材）" : ""),
+                                NamedTextColor.GRAY));
+                int rep = plugin.traders().reputation(player, def.id());
+                int next = plugin.traders().progression().nextTierPoints(tier);
+                lore.add(
+                        Component.text(
+                                "なじみ度 "
+                                        + rep
+                                        + (next > 0 ? "/" + next : " (MAX)")
+                                        + "（"
+                                        + plugin.traders().progression().tierName(tier)
+                                        + "） 割引 "
+                                        + discountLabel,
+                                NamedTextColor.LIGHT_PURPLE));
+                if (bought >= limit) {
+                    lore.add(Component.text("本日の購入上限に達しました", NamedTextColor.RED));
+                } else {
+                    lore.add(Component.text("クリックで購入（残高から）", NamedTextColor.AQUA));
+                }
+                var pdc = meta.getPersistentDataContainer();
+                pdc.set(keyAction, PersistentDataType.STRING, ACTION_OFFER);
+                pdc.set(keyKind, PersistentDataType.STRING, KIND_FIXED);
+                pdc.set(keyTrader, PersistentDataType.STRING, def.id());
+                pdc.set(keyRecipe, PersistentDataType.INTEGER, itemIndex);
+                pdc.set(keyItemKey, PersistentDataType.STRING, item.key());
+                pdc.set(keyMinor, PersistentDataType.LONG, quote.amountMinor());
+                pdc.set(keyVersion, PersistentDataType.LONG, quote.oracleVersion());
+                pdc.set(keySource, PersistentDataType.STRING, quote.source());
+                if (item.isBag()) {
+                    pdc.set(
+                            keyBagRarity,
+                            PersistentDataType.STRING,
+                            item.normalizedBagRarity());
+                }
+            }
+            meta.lore(lore);
+            display.setItemMeta(meta);
+        }
+        return display;
+    }
+
+    private ItemStack fuguPotionDisplay(
+            Player player, TraderDefinition def, String kindId, int tier, String period) {
+        long priceCoins = PotionSoftDep.priceCoins(kindId);
+        int scale = plugin.traders().scale();
+        long baseMinor = TraderPotionRules.baseBuyMinor(priceCoins, scale);
+        long buyMinor = plugin.traders().quoteFuguPotionMinor(player, def, kindId);
+        if (buyMinor < 1L) {
+            return unavailableDisplay(PotionSoftDep.displayName(kindId), "価格未設定・購入不可");
+        }
+        String itemKey = TraderPotionRules.itemKey(kindId);
+        int maxStock = TraderPotionRules.DEFAULT_STOCK;
+        int used = plugin.traders().globalUsed(def.id(), itemKey, period);
+        int remaining = Math.max(0, maxStock - used);
+        boolean soldOut = remaining <= 0;
+        ItemStack display = soldOut ? new ItemStack(Material.BARRIER) : PotionSoftDep.create(kindId, 1);
+        if (display == null) {
+            return unavailableDisplay(PotionSoftDep.displayName(kindId), "FuguPotions が無効です");
+        }
+        ItemMeta meta = display.getItemMeta();
+        if (meta != null) {
+            List<Component> lore = new ArrayList<>();
+            if (soldOut) {
+                meta.displayName(
+                        Component.text(
+                                PotionSoftDep.displayName(kindId) + " 売り切れ",
+                                NamedTextColor.RED));
+                lore.add(Component.text("売り切れ（restock待ち）", NamedTextColor.RED));
+                lore.add(Component.text("全体在庫 0/" + maxStock, NamedTextColor.DARK_GRAY));
+            } else {
+                if (meta.lore() != null) {
+                    lore.addAll(meta.lore());
+                }
+                lore.add(Component.empty());
+                lore.add(
+                        Component.text(
+                                "価格: " + pricing.formatMajor(buyMinor) + " ふぐコイン",
+                                NamedTextColor.GOLD));
+                String discountLabel = plugin.traders().progression().formatDiscount(tier);
+                lore.add(
+                        Component.text(
+                                VillagerTradeGuiLayout.formatFixedPriceBreakdown(
+                                        pricing.formatMajor(baseMinor), discountLabel),
+                                NamedTextColor.GRAY));
+                lore.add(Component.text("買うだけ・買取不可", NamedTextColor.DARK_GRAY));
+                int limit = plugin.traders().purchaseLimit(tier, TraderPotionRules.DEFAULT_BASIC);
+                int bought = plugin.traders().purchased(player, def.id(), itemKey, period);
+                lore.add(
+                        Component.text(
+                                "全体在庫 "
+                                        + remaining
+                                        + "/"
+                                        + maxStock
+                                        + " / 本日上限 "
+                                        + bought
+                                        + "/"
+                                        + limit
+                                        + "（基本資材）",
+                                NamedTextColor.GRAY));
+                int rep = plugin.traders().reputation(player, def.id());
+                int next = plugin.traders().progression().nextTierPoints(tier);
+                lore.add(
+                        Component.text(
+                                "なじみ度 "
+                                        + rep
+                                        + (next > 0 ? "/" + next : " (MAX)")
+                                        + "（"
+                                        + plugin.traders().progression().tierName(tier)
+                                        + "） 割引 "
+                                        + discountLabel,
+                                NamedTextColor.LIGHT_PURPLE));
+                if (bought >= limit) {
+                    lore.add(Component.text("本日の購入上限に達しました", NamedTextColor.RED));
+                } else {
+                    lore.add(Component.text("クリックで購入（残高から）", NamedTextColor.AQUA));
+                }
+                var pdc = meta.getPersistentDataContainer();
+                pdc.set(keyAction, PersistentDataType.STRING, ACTION_OFFER);
+                pdc.set(keyKind, PersistentDataType.STRING, KIND_FUGU_POTION);
+                pdc.set(keyTrader, PersistentDataType.STRING, def.id());
+                pdc.set(keyPotionKind, PersistentDataType.STRING, kindId);
+                pdc.set(keyItemKey, PersistentDataType.STRING, itemKey);
+                pdc.set(keyMinor, PersistentDataType.LONG, buyMinor);
+                pdc.set(keyVersion, PersistentDataType.LONG, 0L);
+                pdc.set(keySource, PersistentDataType.STRING, "fugu-potion");
+            }
+            meta.lore(lore);
+            display.setItemMeta(meta);
+        }
+        return display;
+    }
+
+    private void populateFixedSell(
+            Inventory inv, Player player, TraderDefinition def, int page) {
+        int slotCap = VillagerTradeGuiLayout.itemSlotsPerPage(inv.getSize());
+        int from = page * VillagerTradeGuiLayout.MAX_ITEMS_PER_PAGE;
+        if (def.buybackAll()) {
+            List<Material> materials = collectPlainMaterials(player);
+            if (materials.isEmpty()) {
+                inv.setItem(
+                        4,
+                        infoBarrier(
+                                "下のインベントリをクリックして売却",
+                                List.of(
+                                        Component.text(
+                                                "エンチャント付きや装備は下の枠から直接クリックできます",
+                                                NamedTextColor.AQUA),
+                                        Component.text(
+                                                "左クリック ×1 / シフトでそのスロット全部",
+                                                NamedTextColor.GRAY),
+                                        Component.text(
+                                                "エンチャント査定: 1つあたり round("
+                                                        + plugin.traders().enchantBaseMajor()
+                                                        + "×√Lv)（上限 "
+                                                        + plugin.traders().enchantCapMajor()
+                                                        + "）",
+                                                NamedTextColor.GOLD))));
+                return;
+            }
+            int slot = 0;
+            for (int idx = from; idx < materials.size() && slot < slotCap; idx++) {
+                inv.setItem(
+                        slot++,
+                        sellDisplay(player, def, new TraderBuyback(materials.get(idx))));
+            }
+            return;
+        }
+        List<TraderBuyback> buybacks = def.buyback();
+        List<String> bagRarities =
+                def.hasBags() && BagSoftDep.available() ? emptyBagRarities(player) : List.of();
+        int total = buybacks.size() + bagRarities.size();
+        if (total == 0) {
+            inv.setItem(4, infoBarrier("このトレーダーの買取はありません", List.of()));
             return;
         }
         int slot = 0;
-        for (TraderBuyback entry : def.buyback()) {
-            if (slot >= itemLimit) {
-                break;
+        for (int idx = from; idx < total && slot < slotCap; idx++) {
+            if (idx < buybacks.size()) {
+                inv.setItem(slot++, sellDisplay(player, def, buybacks.get(idx)));
+            } else {
+                String rarity = bagRarities.get(idx - buybacks.size());
+                inv.setItem(slot++, emptyBagSellDisplay(def, rarity));
             }
-            inv.setItem(slot++, sellDisplay(villager, player, def, entry));
         }
     }
 
-    private void populateSellAll(
-            Inventory inv,
-            Player player,
-            AbstractVillager villager,
-            TraderDefinition def,
-            int itemLimit) {
+    private ItemStack emptyBagSellDisplay(TraderDefinition def, String rarity) {
+        long buyMinor = plugin.traders().bagPriceMinor(rarity);
+        long sellMinor =
+                TraderBuybackMath.listedSellMinor(
+                        buyMinor, plugin.traders().progression().sellRateBps());
+        if (sellMinor < 1L) {
+            return unavailableDisplay("バックパック [" + rarity + "]", "買取不可");
+        }
+        ItemStack display = BagSoftDep.displayIcon(rarity);
+        ItemMeta meta = display.getItemMeta();
+        if (meta != null) {
+            List<Component> lore = new ArrayList<>();
+            lore.addAll(BagSoftDep.extraLore(rarity));
+            lore.add(
+                    Component.text(
+                            "買取: " + pricing.formatMajor(sellMinor) + " ふぐコイン（空のみ）",
+                            NamedTextColor.GOLD));
+            lore.add(Component.text("下のインベントリの空バッグをクリックして売却", NamedTextColor.AQUA));
+            meta.lore(lore);
+            var pdc = meta.getPersistentDataContainer();
+            pdc.set(keyAction, PersistentDataType.STRING, ACTION_NOOP);
+            pdc.set(keyTrader, PersistentDataType.STRING, def.id());
+            display.setItemMeta(meta);
+        }
+        return display;
+    }
+
+    private List<Material> collectPlainMaterials(Player player) {
         LinkedHashSet<Material> materials = new LinkedHashSet<>();
         for (ItemStack stack : player.getInventory().getStorageContents()) {
             if (stack == null || stack.getType() == Material.AIR) {
@@ -239,33 +578,245 @@ public final class VillagerTradeGui {
                 materials.add(stack.getType());
             }
         }
-        if (materials.isEmpty()) {
-            ItemStack empty = new ItemStack(Material.BARRIER);
-            ItemMeta meta = empty.getItemMeta();
-            if (meta != null) {
-                meta.displayName(Component.text("売却できるアイテムがありません", NamedTextColor.RED));
-                empty.setItemMeta(meta);
+        return List.copyOf(materials);
+    }
+
+    private List<String> emptyBagRarities(Player player) {
+        LinkedHashSet<String> rarities = new LinkedHashSet<>();
+        for (ItemStack stack : player.getInventory().getStorageContents()) {
+            if (BagSoftDep.isEmptyBag(stack)) {
+                String r = BagSoftDep.rarityName(stack);
+                if (r != null) {
+                    rarities.add(r.toUpperCase(Locale.ROOT));
+                }
             }
-            inv.setItem(4, empty);
-            return;
         }
-        int slot = 0;
-        for (Material material : materials) {
-            if (slot >= itemLimit) {
-                break;
+        return List.copyOf(rarities);
+    }
+
+    private ItemStack sellDisplay(
+            Player player, TraderDefinition def, TraderBuyback entry) {
+        Optional<TraderCatalog.SellQuote> quoted = plugin.traders().sellQuote(player, def, entry);
+        if (quoted.isEmpty()) {
+            return unavailableDisplay(entry.material().name() + " 買取不可", "Oracle価格がありません");
+        }
+        TraderCatalog.SellQuote quote = quoted.get();
+        int owned = TraderSellService.countPlain(player.getInventory(), entry.material());
+        ItemStack display = new ItemStack(entry.material());
+        ItemMeta meta = display.getItemMeta();
+        if (meta != null) {
+            meta.displayName(Component.text(entry.material().name(), NamedTextColor.WHITE));
+            List<Component> lore = new ArrayList<>();
+            lore.add(
+                    Component.text(
+                            "買取: "
+                                    + pricing.formatMajor(quote.unitMinor())
+                                    + " ふぐコイン / 個",
+                            NamedTextColor.GOLD));
+            lore.add(Component.text("所持（プレーン）: " + owned, NamedTextColor.GRAY));
+            lore.add(
+                    Component.text(
+                            "本日の売却評価: "
+                                    + quote.repToday()
+                                    + "/"
+                                    + quote.repCap(),
+                            NamedTextColor.LIGHT_PURPLE));
+            if (quote.repToday() >= quote.repCap()) {
+                lore.add(
+                        Component.text(
+                                "本日の評価は上限（コインは受け取れます）", NamedTextColor.DARK_GRAY));
             }
+            int shiftQty = Math.max(1, plugin.getConfig().getInt("sell-shift-qty", 16));
+            lore.add(
+                    Component.text(
+                            "クリックで1個 / Shift+クリックで最大" + shiftQty + "個",
+                            NamedTextColor.AQUA));
+            meta.lore(lore);
+            var pdc = meta.getPersistentDataContainer();
+            pdc.set(keyAction, PersistentDataType.STRING, ACTION_SELL);
+            pdc.set(keyTrader, PersistentDataType.STRING, def.id());
+            pdc.set(keySell, PersistentDataType.STRING, entry.material().name());
+            pdc.set(keyMinor, PersistentDataType.LONG, quote.unitMinor());
+            pdc.set(keyVersion, PersistentDataType.LONG, quote.oracleVersion());
+            pdc.set(keySource, PersistentDataType.STRING, quote.source());
+            display.setItemMeta(meta);
+        }
+        return display;
+    }
+
+    private void fillFixedControlBar(
+            Inventory inv,
+            Player player,
+            TraderDefinition def,
+            Tab tab,
+            int page,
+            int totalPages) {
+        int base = VillagerTradeGuiLayout.barBase(inv.getSize());
+        if (page > 0) {
             inv.setItem(
-                    slot++, sellDisplay(villager, player, def, new TraderBuyback(material)));
+                    base + VillagerTradeGuiLayout.OFFSET_PREV,
+                    controlButton(
+                            Material.ARROW,
+                            ACTION_PREV,
+                            "前のページ",
+                            NamedTextColor.YELLOW,
+                            List.of()));
         }
+        inv.setItem(
+                base + VillagerTradeGuiLayout.OFFSET_INFO,
+                traderInfoButton(player, def, tab, page, totalPages));
+        if (page + 1 < totalPages) {
+            inv.setItem(
+                    base + VillagerTradeGuiLayout.OFFSET_NEXT,
+                    controlButton(
+                            Material.ARROW,
+                            ACTION_NEXT,
+                            "次のページ",
+                            NamedTextColor.YELLOW,
+                            List.of()));
+        }
+        inv.setItem(
+                base + VillagerTradeGuiLayout.OFFSET_HUB,
+                controlButton(
+                        Material.CHEST,
+                        ACTION_HUB,
+                        "ハブへ戻る",
+                        NamedTextColor.GOLD,
+                        List.of(Component.text("/shop 一覧に戻る", NamedTextColor.GRAY))));
+        inv.setItem(
+                base + VillagerTradeGuiLayout.OFFSET_TAB_BUY,
+                tabButton(Tab.BUY, tab == Tab.BUY));
+        inv.setItem(
+                base + VillagerTradeGuiLayout.OFFSET_TAB_SELL,
+                tabButton(Tab.SELL, tab == Tab.SELL));
+        if (!def.deliveries().isEmpty()) {
+            inv.setItem(
+                    base + VillagerTradeGuiLayout.OFFSET_DELIVERY,
+                    deliveryButton(def, player));
+        }
+        inv.setItem(
+                base + VillagerTradeGuiLayout.OFFSET_CLOSE,
+                controlButton(
+                        Material.BARRIER,
+                        ACTION_CLOSE,
+                        "閉じる",
+                        NamedTextColor.RED,
+                        List.of()));
+    }
+
+    private ItemStack traderInfoButton(
+            Player player, TraderDefinition def, Tab tab, int page, int totalPages) {
+        int tier = plugin.traders().tier(player, def.id());
+        int rep = plugin.traders().reputation(player, def.id());
+        int next = plugin.traders().progression().nextTierPoints(tier);
+        List<Component> lore = new ArrayList<>();
+        lore.add(
+                Component.text(
+                        "なじみ度 "
+                                + rep
+                                + (next > 0 ? "/" + next : " (MAX)")
+                                + "（"
+                                + plugin.traders().progression().tierName(tier)
+                                + "）",
+                        NamedTextColor.LIGHT_PURPLE));
+        lore.add(
+                Component.text(
+                        "割引 "
+                                + plugin.traders().progression().formatDiscount(tier)
+                                + " / ページ "
+                                + (page + 1)
+                                + "/"
+                                + totalPages,
+                        NamedTextColor.GRAY));
+        if (tab == Tab.SELL && def.buybackAll()) {
+            lore.add(Component.text("下のインベントリをクリックして売却", NamedTextColor.AQUA));
+            lore.add(Component.text("左=1個 / Shift=スロット全部", NamedTextColor.GRAY));
+            lore.add(
+                    Component.text(
+                            "エンチャント査定: 1つあたり √Lv×"
+                                    + plugin.traders().enchantBaseMajor()
+                                    + "（上限"
+                                    + plugin.traders().enchantCapMajor()
+                                    + "）",
+                            NamedTextColor.GOLD));
+            lore.add(Component.text("中身入りコンテナ・極端ポーション等は不可", NamedTextColor.DARK_GRAY));
+        } else if (tab == Tab.SELL && def.hasBags()) {
+            lore.add(Component.text("空バッグは下のインベントリをクリックして売却", NamedTextColor.AQUA));
+        }
+        return controlButton(
+                Material.BOOK, ACTION_NOOP, def.displayName(), NamedTextColor.WHITE, lore);
+    }
+
+    private void populateVanilla(
+            Inventory inv,
+            Player player,
+            AbstractVillager villager,
+            TraderGuiHolder holder,
+            List<Integer> indices) {
+        int slotCap = VillagerTradeGuiLayout.itemSlotsPerPage(inv.getSize());
+        int totalPages = VillagerTradeGuiLayout.totalPages(indices.size());
+        int page = VillagerTradeGuiLayout.clampPage(holder.page(), totalPages);
+        holder.setPage(page);
+        int from = page * VillagerTradeGuiLayout.MAX_ITEMS_PER_PAGE;
+        if (indices.isEmpty()) {
+            inv.setItem(4, infoBarrier("コイン化できる取引なし", List.of()));
+        } else {
+            int slot = 0;
+            for (int idx = from; idx < indices.size() && slot < slotCap; idx++) {
+                int recipeIndex = indices.get(idx);
+                MerchantRecipe recipe = villager.getRecipes().get(recipeIndex);
+                if (VillagerBarter.isBarter(recipe)) {
+                    inv.setItem(slot++, barterDisplay(villager, player, recipe, recipeIndex));
+                } else {
+                    inv.setItem(slot++, emeraldDisplay(villager, player, recipe, recipeIndex));
+                }
+            }
+        }
+        int base = VillagerTradeGuiLayout.barBase(inv.getSize());
+        if (page > 0) {
+            inv.setItem(
+                    base + VillagerTradeGuiLayout.OFFSET_PREV,
+                    controlButton(
+                            Material.ARROW,
+                            ACTION_PREV,
+                            "前のページ",
+                            NamedTextColor.YELLOW,
+                            List.of()));
+        }
+        inv.setItem(
+                base + VillagerTradeGuiLayout.OFFSET_INFO,
+                controlButton(
+                        Material.BOOK,
+                        ACTION_NOOP,
+                        villagerDisplayName(villager),
+                        NamedTextColor.WHITE,
+                        List.of(
+                                Component.text(
+                                        "ページ " + (page + 1) + "/" + totalPages,
+                                        NamedTextColor.GRAY))));
+        if (page + 1 < totalPages) {
+            inv.setItem(
+                    base + VillagerTradeGuiLayout.OFFSET_NEXT,
+                    controlButton(
+                            Material.ARROW,
+                            ACTION_NEXT,
+                            "次のページ",
+                            NamedTextColor.YELLOW,
+                            List.of()));
+        }
+        inv.setItem(
+                base + VillagerTradeGuiLayout.OFFSET_CLOSE,
+                controlButton(
+                        Material.BARRIER,
+                        ACTION_CLOSE,
+                        "閉じる",
+                        NamedTextColor.RED,
+                        List.of()));
     }
 
     private ItemStack emeraldDisplay(
             AbstractVillager villager, Player player, MerchantRecipe recipe, int recipeIndex) {
-        VillagerPricing.Quote quote =
-                plugin.traders()
-                        .quote(villager, player, recipe)
-                        .orElseGet(() -> pricing.priceOf(villager, player, recipe));
-        TraderItem traderItem = plugin.traders().itemFor(villager, recipe).orElse(null);
+        VillagerPricing.Quote quote = pricing.priceOf(villager, player, recipe);
         ItemStack display =
                 quote.soldOut() ? new ItemStack(Material.BARRIER) : recipe.getResult().clone();
         ItemMeta meta = display.getItemMeta();
@@ -273,7 +824,8 @@ public final class VillagerTradeGui {
             if (quote.soldOut()) {
                 meta.displayName(
                         Component.text(
-                                recipe.getResult().getType().name() + " 売り切れ", NamedTextColor.RED));
+                                recipe.getResult().getType().name() + " 売り切れ",
+                                NamedTextColor.RED));
             }
             List<Component> lore = new ArrayList<>();
             if (quote.soldOut()) {
@@ -295,8 +847,7 @@ public final class VillagerTradeGui {
                                                 ? " v" + quote.oracleVersion()
                                                 : "")
                                         + " ×"
-                                        + String.format(
-                                                java.util.Locale.ROOT, "%.2f", quote.factor()),
+                                        + String.format(Locale.ROOT, "%.2f", quote.factor()),
                                 NamedTextColor.GRAY));
                 lore.add(
                         Component.text(
@@ -313,64 +864,10 @@ public final class VillagerTradeGui {
                         Component.text(
                                 "uses " + quote.uses() + "/" + quote.maxUses(),
                                 NamedTextColor.DARK_GRAY));
-                if (traderItem != null) {
-                    plugin.traders()
-                            .definition(villager)
-                            .ifPresent(
-                                    def -> {
-                                        int tier = plugin.traders().tier(player, def.id());
-                                        int rep = plugin.traders().reputation(player, def.id());
-                                        int next =
-                                                plugin.traders()
-                                                        .progression()
-                                                        .nextTierPoints(tier);
-                                        int limit = plugin.traders().purchaseLimit(tier);
-                                        String period =
-                                                TraderRestockService.dayKey(
-                                                        java.time.Instant.now());
-                                        int bought =
-                                                plugin.traders()
-                                                        .purchased(
-                                                                player,
-                                                                def.id(),
-                                                                traderItem.key(),
-                                                                period);
-                                        lore.add(
-                                                Component.text(
-                                                        "なじみ度 "
-                                                                + rep
-                                                                + (next > 0
-                                                                        ? "/" + next
-                                                                        : " (MAX)")
-                                                                + "（"
-                                                                + plugin.traders()
-                                                                        .progression()
-                                                                        .tierName(tier)
-                                                                + "）",
-                                                        NamedTextColor.LIGHT_PURPLE));
-                                        lore.add(
-                                                Component.text(
-                                                        "割引 "
-                                                                + plugin.traders()
-                                                                        .progression()
-                                                                        .formatDiscount(tier)
-                                                                + " / 本日 "
-                                                                + bought
-                                                                + "/"
-                                                                + limit,
-                                                        NamedTextColor.GRAY));
-                                        if (bought >= limit) {
-                                            lore.add(
-                                                    Component.text(
-                                                            "本日の購入上限に達しました",
-                                                            NamedTextColor.RED));
-                                        }
-                                    });
-                }
                 lore.add(Component.text("クリックで購入（残高から）", NamedTextColor.AQUA));
             }
             meta.lore(lore);
-            writeCommon(
+            writeVanillaCommon(
                     meta,
                     villager.getUniqueId(),
                     recipeIndex,
@@ -394,7 +891,8 @@ public final class VillagerTradeGui {
             if (quote.soldOut()) {
                 meta.displayName(
                         Component.text(
-                                recipe.getResult().getType().name() + " 売り切れ", NamedTextColor.RED));
+                                recipe.getResult().getType().name() + " 売り切れ",
+                                NamedTextColor.RED));
             }
             List<Component> lore = new ArrayList<>();
             if (quote.soldOut()) {
@@ -449,7 +947,7 @@ public final class VillagerTradeGui {
                 lore.add(Component.text("クリックで交換", NamedTextColor.AQUA));
             }
             meta.lore(lore);
-            writeCommon(
+            writeVanillaCommon(
                     meta,
                     villager.getUniqueId(),
                     recipeIndex,
@@ -464,176 +962,95 @@ public final class VillagerTradeGui {
     }
 
     private ItemStack lockedDisplay(TraderItem item) {
+        String name =
+                item.isBag()
+                        ? "バックパック [" + item.normalizedBagRarity() + "]"
+                        : item.material().name();
+        return infoBarrier(
+                name + " 未解放",
+                List.of(
+                        Component.text(
+                                "ティア "
+                                        + item.minTier()
+                                        + "（"
+                                        + plugin.traders()
+                                                .progression()
+                                                .tierName(item.minTier())
+                                        + "）以上で解放",
+                                NamedTextColor.GRAY),
+                        Component.text("納品・購入・売却でなじみ度を上げよう", NamedTextColor.DARK_GRAY)));
+    }
+
+    private static ItemStack unavailableDisplay(String title, String reason) {
+        return infoBarrier(title, List.of(Component.text(reason, NamedTextColor.GRAY)));
+    }
+
+    private static ItemStack infoBarrier(String title, List<Component> lore) {
         ItemStack barrier = new ItemStack(Material.BARRIER);
         ItemMeta meta = barrier.getItemMeta();
         if (meta != null) {
-            meta.displayName(Component.text(item.material().name() + " 未解放", NamedTextColor.RED));
-            meta.lore(
-                    List.of(
-                            Component.text(
-                                    "ティア "
-                                            + item.minTier()
-                                            + "（"
-                                            + plugin.traders()
-                                                    .progression()
-                                                    .tierName(item.minTier())
-                                            + "）以上で解放",
-                                    NamedTextColor.GRAY),
-                            Component.text(
-                                    "納品・購入・売却でなじみ度を上げよう", NamedTextColor.DARK_GRAY)));
+            meta.displayName(
+                    Component.text(title, NamedTextColor.RED)
+                            .decoration(TextDecoration.ITALIC, false));
+            if (!lore.isEmpty()) {
+                meta.lore(lore);
+            }
+            barrier.setItemMeta(meta);
         }
         return barrier;
     }
 
-    private ItemStack tabButton(AbstractVillager villager, Tab tab, boolean selected) {
+    private ItemStack controlButton(
+            Material material,
+            String action,
+            String title,
+            NamedTextColor color,
+            List<Component> lore) {
+        ItemStack button = new ItemStack(material);
+        ItemMeta meta = button.getItemMeta();
+        if (meta != null) {
+            meta.displayName(Component.text(title, color).decoration(TextDecoration.ITALIC, false));
+            if (!lore.isEmpty()) {
+                meta.lore(lore);
+            }
+            meta.getPersistentDataContainer().set(keyAction, PersistentDataType.STRING, action);
+            button.setItemMeta(meta);
+        }
+        return button;
+    }
+
+    private ItemStack tabButton(Tab tab, boolean selected) {
         ItemStack button = new ItemStack(tab == Tab.BUY ? Material.EMERALD : Material.GOLD_INGOT);
         ItemMeta meta = button.getItemMeta();
         if (meta != null) {
             String label = tab == Tab.BUY ? "購入" : "売却";
             meta.displayName(
                     Component.text(
-                            (selected ? "■ " : "□ ") + label,
-                            selected ? NamedTextColor.GREEN : NamedTextColor.GRAY));
+                                    (selected ? "■ " : "□ ") + label,
+                                    selected ? NamedTextColor.GREEN : NamedTextColor.GRAY)
+                            .decoration(TextDecoration.ITALIC, false));
             meta.lore(
                     List.of(
                             Component.text(
                                     selected ? "表示中" : "クリックで切替",
                                     NamedTextColor.DARK_GRAY)));
-            var pdc = meta.getPersistentDataContainer();
-            pdc.set(keyTab, PersistentDataType.STRING, tab == Tab.BUY ? "buy" : "sell");
-            pdc.set(keyVillager, PersistentDataType.STRING, villager.getUniqueId().toString());
+            if (selected) {
+                meta.setEnchantmentGlintOverride(true);
+            }
+            meta.getPersistentDataContainer()
+                    .set(
+                            keyAction,
+                            PersistentDataType.STRING,
+                            tab == Tab.BUY ? ACTION_TAB_BUY : ACTION_TAB_SELL);
             button.setItemMeta(meta);
         }
         return button;
     }
 
-    private ItemStack sellDisplay(
-            AbstractVillager villager,
-            Player player,
-            TraderDefinition def,
-            TraderBuyback entry) {
-        Optional<TraderCatalog.SellQuote> quoted = plugin.traders().sellQuote(player, def, entry);
-        if (quoted.isEmpty()) {
-            ItemStack barrier = new ItemStack(Material.BARRIER);
-            ItemMeta meta = barrier.getItemMeta();
-            if (meta != null) {
-                meta.displayName(
-                        Component.text(
-                                entry.material().name() + " 買取不可", NamedTextColor.RED));
-                meta.lore(List.of(Component.text("Oracle価格がありません", NamedTextColor.GRAY)));
-            }
-            return barrier;
-        }
-        TraderCatalog.SellQuote quote = quoted.get();
-        int owned = TraderSellService.countPlain(player.getInventory(), entry.material());
-        ItemStack display = new ItemStack(entry.material());
-        ItemMeta meta = display.getItemMeta();
-        if (meta != null) {
-            meta.displayName(Component.text(entry.material().name(), NamedTextColor.WHITE));
-            List<Component> lore = new ArrayList<>();
-            lore.add(
-                    Component.text(
-                            "買取: "
-                                    + pricing.formatMajor(quote.unitMinor())
-                                    + " ふぐコイン / 個",
-                            NamedTextColor.GOLD));
-            lore.add(Component.text("所持: " + owned, NamedTextColor.GRAY));
-            lore.add(
-                    Component.text(
-                            "本日の売却評価: "
-                                    + quote.repToday()
-                                    + "/"
-                                    + quote.repCap(),
-                            NamedTextColor.LIGHT_PURPLE));
-            if (quote.repToday() >= quote.repCap()) {
-                lore.add(
-                        Component.text(
-                                "本日の評価は上限（コインは受け取れます）", NamedTextColor.DARK_GRAY));
-            }
-            lore.add(
-                    Component.text(
-                            "クリックで1個 / Shift+クリックで最大16個", NamedTextColor.AQUA));
-            meta.lore(lore);
-            var pdc = meta.getPersistentDataContainer();
-            pdc.set(keyVillager, PersistentDataType.STRING, villager.getUniqueId().toString());
-            pdc.set(keySell, PersistentDataType.STRING, entry.material().name());
-            pdc.set(keyMinor, PersistentDataType.LONG, quote.unitMinor());
-            pdc.set(keyVersion, PersistentDataType.LONG, quote.oracleVersion());
-            pdc.set(keySource, PersistentDataType.STRING, quote.source());
-            display.setItemMeta(meta);
-        }
-        return display;
-    }
-
-    public record TabMeta(UUID villagerId, Tab tab) {}
-
-    public Optional<TabMeta> readTab(ItemStack stack) {
-        if (stack == null || !stack.hasItemMeta()) {
-            return Optional.empty();
-        }
-        var pdc = stack.getItemMeta().getPersistentDataContainer();
-        String rawTab = pdc.get(keyTab, PersistentDataType.STRING);
-        String rawVillager = pdc.get(keyVillager, PersistentDataType.STRING);
-        if (rawTab == null || rawVillager == null) {
-            return Optional.empty();
-        }
-        Tab tab =
-                switch (rawTab.toLowerCase(java.util.Locale.ROOT)) {
-                    case "sell" -> Tab.SELL;
-                    case "buy" -> Tab.BUY;
-                    default -> null;
-                };
-        if (tab == null) {
-            return Optional.empty();
-        }
-        try {
-            return Optional.of(new TabMeta(UUID.fromString(rawVillager), tab));
-        } catch (IllegalArgumentException ex) {
-            return Optional.empty();
-        }
-    }
-
-    public record SellMeta(
-            UUID villagerId,
-            Material material,
-            long unitMinor,
-            long oracleVersion,
-            String source) {}
-
-    public Optional<SellMeta> readSell(ItemStack stack) {
-        if (stack == null || !stack.hasItemMeta()) {
-            return Optional.empty();
-        }
-        var pdc = stack.getItemMeta().getPersistentDataContainer();
-        String rawVillager = pdc.get(keyVillager, PersistentDataType.STRING);
-        String rawMaterial = pdc.get(keySell, PersistentDataType.STRING);
-        Long unit = pdc.get(keyMinor, PersistentDataType.LONG);
-        Long version = pdc.get(keyVersion, PersistentDataType.LONG);
-        String source = pdc.get(keySource, PersistentDataType.STRING);
-        if (rawVillager == null
-                || rawMaterial == null
-                || unit == null
-                || version == null
-                || source == null) {
-            return Optional.empty();
-        }
-        Material material = Material.matchMaterial(rawMaterial);
-        if (material == null || material == Material.AIR) {
-            return Optional.empty();
-        }
-        try {
-            return Optional.of(
-                    new SellMeta(UUID.fromString(rawVillager), material, unit, version, source));
-        } catch (IllegalArgumentException ex) {
-            return Optional.empty();
-        }
-    }
-
-    private ItemStack deliveryButton(AbstractVillager villager, Player player) {
+    private ItemStack deliveryButton(TraderDefinition def, Player player) {
         ItemStack button = new ItemStack(Material.PAPER);
         ItemMeta meta = button.getItemMeta();
-        TraderDefinition def = plugin.traders().definition(villager).orElse(null);
-        if (meta == null || def == null) {
+        if (meta == null) {
             return button;
         }
         meta.displayName(Component.text("納品", NamedTextColor.GOLD));
@@ -669,8 +1086,8 @@ public final class VillagerTradeGui {
         }
         meta.lore(lore);
         var pdc = meta.getPersistentDataContainer();
-        pdc.set(keyDelivery, PersistentDataType.STRING, def.id());
-        pdc.set(keyVillager, PersistentDataType.STRING, villager.getUniqueId().toString());
+        pdc.set(keyAction, PersistentDataType.STRING, ACTION_DELIVERY);
+        pdc.set(keyTrader, PersistentDataType.STRING, def.id());
         button.setItemMeta(meta);
         return button;
     }
@@ -690,36 +1107,165 @@ public final class VillagerTradeGui {
         return item.material().name() + "×" + item.amount();
     }
 
-    public Optional<String> readDelivery(ItemStack stack) {
-        if (stack == null || !stack.hasItemMeta()) {
-            return Optional.empty();
-        }
-        String id =
-                stack.getItemMeta()
-                        .getPersistentDataContainer()
-                        .get(keyDelivery, PersistentDataType.STRING);
-        return Optional.ofNullable(id);
+    private static String villagerDisplayName(AbstractVillager villager) {
+        return villager.customName() != null
+                ? PlainTextComponentSerializer.plainText().serialize(villager.customName())
+                : villager.getType().name();
     }
 
-    public Optional<UUID> readVillagerId(ItemStack stack) {
+    private static List<Integer> tradeableIndices(AbstractVillager villager) {
+        List<MerchantRecipe> recipes = villager.getRecipes();
+        List<Integer> indices = new ArrayList<>();
+        for (int i = 0; i < recipes.size(); i++) {
+            MerchantRecipe r = recipes.get(i);
+            if (VillagerPricing.isEmeraldBuy(r) || VillagerBarter.isBarter(r)) {
+                indices.add(i);
+            }
+        }
+        return indices;
+    }
+
+    public String readAction(ItemStack stack) {
+        if (stack == null || !stack.hasItemMeta()) {
+            return null;
+        }
+        return stack.getItemMeta()
+                .getPersistentDataContainer()
+                .get(keyAction, PersistentDataType.STRING);
+    }
+
+    public record SellMeta(
+            String traderId,
+            Material material,
+            long unitMinor,
+            long oracleVersion,
+            String source) {}
+
+    public Optional<SellMeta> readSell(ItemStack stack) {
         if (stack == null || !stack.hasItemMeta()) {
             return Optional.empty();
         }
-        String raw =
-                stack.getItemMeta()
-                        .getPersistentDataContainer()
-                        .get(keyVillager, PersistentDataType.STRING);
-        if (raw == null) {
+        var pdc = stack.getItemMeta().getPersistentDataContainer();
+        if (!ACTION_SELL.equals(pdc.get(keyAction, PersistentDataType.STRING))) {
             return Optional.empty();
+        }
+        String traderId = pdc.get(keyTrader, PersistentDataType.STRING);
+        String rawMaterial = pdc.get(keySell, PersistentDataType.STRING);
+        Long unit = pdc.get(keyMinor, PersistentDataType.LONG);
+        Long version = pdc.get(keyVersion, PersistentDataType.LONG);
+        String source = pdc.get(keySource, PersistentDataType.STRING);
+        if (traderId == null
+                || rawMaterial == null
+                || unit == null
+                || version == null
+                || source == null) {
+            return Optional.empty();
+        }
+        Material material = Material.matchMaterial(rawMaterial);
+        if (material == null || material == Material.AIR) {
+            return Optional.empty();
+        }
+        return Optional.of(new SellMeta(traderId, material, unit, version, source));
+    }
+
+    public record OfferMeta(
+            UUID villagerId,
+            String traderId,
+            int recipeIndex,
+            String itemKey,
+            String potionKind,
+            String bagRarity,
+            long priceMinor,
+            long oracleVersion,
+            String source,
+            String kind,
+            List<ItemStack> give) {}
+
+    public OptionalOffer readOffer(ItemStack stack) {
+        if (stack == null || !stack.hasItemMeta()) {
+            return OptionalOffer.empty();
+        }
+        var pdc = stack.getItemMeta().getPersistentDataContainer();
+        String action = pdc.get(keyAction, PersistentDataType.STRING);
+        if (!ACTION_OFFER.equals(action)) {
+            return OptionalOffer.empty();
+        }
+        String kind = pdc.get(keyKind, PersistentDataType.STRING);
+        Long minor = pdc.get(keyMinor, PersistentDataType.LONG);
+        Long ver = pdc.get(keyVersion, PersistentDataType.LONG);
+        String source = pdc.get(keySource, PersistentDataType.STRING);
+        if (kind == null || minor == null || ver == null || source == null) {
+            return OptionalOffer.empty();
+        }
+        if (KIND_FIXED.equals(kind)) {
+            String traderId = pdc.get(keyTrader, PersistentDataType.STRING);
+            Integer itemIndex = pdc.get(keyRecipe, PersistentDataType.INTEGER);
+            String itemKey = pdc.get(keyItemKey, PersistentDataType.STRING);
+            String bagRarity = pdc.get(keyBagRarity, PersistentDataType.STRING);
+            if (traderId == null || itemIndex == null || itemKey == null) {
+                return OptionalOffer.empty();
+            }
+            return OptionalOffer.of(
+                    new OfferMeta(
+                            null,
+                            traderId,
+                            itemIndex,
+                            itemKey,
+                            null,
+                            bagRarity,
+                            minor,
+                            ver,
+                            source,
+                            KIND_FIXED,
+                            List.of()));
+        }
+        if (KIND_FUGU_POTION.equals(kind)) {
+            String traderId = pdc.get(keyTrader, PersistentDataType.STRING);
+            String potionKind = pdc.get(keyPotionKind, PersistentDataType.STRING);
+            String itemKey = pdc.get(keyItemKey, PersistentDataType.STRING);
+            if (traderId == null || potionKind == null || itemKey == null) {
+                return OptionalOffer.empty();
+            }
+            return OptionalOffer.of(
+                    new OfferMeta(
+                            null,
+                            traderId,
+                            -1,
+                            itemKey,
+                            potionKind,
+                            null,
+                            minor,
+                            ver,
+                            source,
+                            KIND_FUGU_POTION,
+                            List.of()));
+        }
+        String vid = pdc.get(keyVillager, PersistentDataType.STRING);
+        Integer recipe = pdc.get(keyRecipe, PersistentDataType.INTEGER);
+        String giveSpec = pdc.get(keyGiveSpec, PersistentDataType.STRING);
+        if (vid == null || recipe == null) {
+            return OptionalOffer.empty();
         }
         try {
-            return Optional.of(UUID.fromString(raw));
+            return OptionalOffer.of(
+                    new OfferMeta(
+                            UUID.fromString(vid),
+                            null,
+                            recipe,
+                            null,
+                            null,
+                            null,
+                            minor,
+                            ver,
+                            source,
+                            kind,
+                            decodeGive(giveSpec)));
         } catch (IllegalArgumentException ex) {
-            return Optional.empty();
+            return OptionalOffer.empty();
         }
     }
 
-    private void writeCommon(
+    private void writeVanillaCommon(
             ItemMeta meta,
             UUID villagerId,
             int recipeIndex,
@@ -729,6 +1275,7 @@ public final class VillagerTradeGui {
             String kind,
             String giveSpec) {
         var pdc = meta.getPersistentDataContainer();
+        pdc.set(keyAction, PersistentDataType.STRING, ACTION_OFFER);
         pdc.set(keyVillager, PersistentDataType.STRING, villagerId.toString());
         pdc.set(keyRecipe, PersistentDataType.INTEGER, recipeIndex);
         pdc.set(keyMinor, PersistentDataType.LONG, minor);
@@ -776,55 +1323,6 @@ public final class VillagerTradeGui {
             }
         }
         return out;
-    }
-
-    public static boolean isOurTitle(Component title) {
-        String plain =
-                net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
-                        .serialize(title);
-        return plain.startsWith(TITLE_PREFIX);
-    }
-
-    public record OfferMeta(
-            UUID villagerId,
-            int recipeIndex,
-            long priceMinor,
-            long oracleVersion,
-            String source,
-            String kind,
-            List<ItemStack> give) {}
-
-    public OptionalOffer readOffer(ItemStack stack) {
-        if (stack == null || !stack.hasItemMeta()) {
-            return OptionalOffer.empty();
-        }
-        var pdc = stack.getItemMeta().getPersistentDataContainer();
-        String vid = pdc.get(keyVillager, PersistentDataType.STRING);
-        Integer recipe = pdc.get(keyRecipe, PersistentDataType.INTEGER);
-        Long minor = pdc.get(keyMinor, PersistentDataType.LONG);
-        Long ver = pdc.get(keyVersion, PersistentDataType.LONG);
-        String source = pdc.get(keySource, PersistentDataType.STRING);
-        String kind = pdc.get(keyKind, PersistentDataType.STRING);
-        String giveSpec = pdc.get(keyGiveSpec, PersistentDataType.STRING);
-        if (vid == null || recipe == null || minor == null || ver == null || source == null) {
-            return OptionalOffer.empty();
-        }
-        if (kind == null) {
-            kind = KIND_EMERALD;
-        }
-        try {
-            return OptionalOffer.of(
-                    new OfferMeta(
-                            UUID.fromString(vid),
-                            recipe,
-                            minor,
-                            ver,
-                            source,
-                            kind,
-                            decodeGive(giveSpec)));
-        } catch (IllegalArgumentException ex) {
-            return OptionalOffer.empty();
-        }
     }
 
     public record OptionalOffer(OfferMeta value) {

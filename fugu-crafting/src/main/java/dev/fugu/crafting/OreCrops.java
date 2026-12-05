@@ -25,6 +25,8 @@ final class OreCrops {
                     "NETHER_GOLD_ORE",
                     "NETHER_QUARTZ_ORE");
 
+    // MELON and PUMPKIN are excluded: single-block crops can be player-placed and broken
+    // immediately (even after piston moves), so LUCK must not trigger on them (ECO-C06).
     private static final Set<String> CROPS =
             Set.of(
                     "WHEAT",
@@ -34,10 +36,13 @@ final class OreCrops {
                     "NETHER_WART",
                     "COCOA",
                     "SWEET_BERRY_BUSH",
-                    "MELON",
-                    "PUMPKIN",
                     "TORCHFLOWER_CROP",
                     "PITCHER_CROP");
+
+    // Ageable crops whose harvested item shares the block material name (safe because immature
+    // stages are blocked before luckCandidates is evaluated).
+    private static final Set<String> SAME_NAME_AGEABLE_CROPS =
+            Set.of("WHEAT", "NETHER_WART");
 
     private OreCrops() {}
 
@@ -51,6 +56,14 @@ final class OreCrops {
 
     static boolean luckTarget(String block) {
         return isOre(block) || isCrop(block);
+    }
+
+    static boolean allowsSameDrop(String block) {
+        return SAME_NAME_AGEABLE_CROPS.contains(normalize(block));
+    }
+
+    static boolean isMatureAge(int age, int maximumAge) {
+        return maximumAge > 0 && age >= maximumAge;
     }
 
     static boolean same(String left, String right) {

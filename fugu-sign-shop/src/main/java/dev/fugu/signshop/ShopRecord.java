@@ -56,7 +56,7 @@ public final class ShopRecord {
         this.signX = signX;
         this.signY = signY;
         this.signZ = signZ;
-        this.template = Objects.requireNonNull(template, "template").clone();
+        this.template = template == null ? null : template.clone();
         this.unitPriceMinor = unitPriceMinor;
         this.mode = mode == null ? ShopMode.SELL : mode;
         this.pricingMode = pricingMode == null ? PricingMode.MANUAL : pricingMode;
@@ -215,7 +215,7 @@ public final class ShopRecord {
     }
 
     public ItemStack template() {
-        return template.clone();
+        return template == null ? null : template.clone();
     }
 
     public long unitPriceMinor() {
@@ -239,6 +239,9 @@ public final class ShopRecord {
     }
 
     public Location chestLocation() {
+        if (Bukkit.getServer() == null) {
+            return null;
+        }
         World world = Bukkit.getWorld(worldName);
         if (world == null) {
             return null;
@@ -247,6 +250,9 @@ public final class ShopRecord {
     }
 
     public Location signLocation() {
+        if (Bukkit.getServer() == null) {
+            return null;
+        }
         World world = Bukkit.getWorld(worldName);
         if (world == null) {
             return null;

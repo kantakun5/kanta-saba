@@ -7,7 +7,10 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.block.CrafterCraftEvent;
+import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.CraftItemEvent;
+import org.bukkit.event.inventory.InventoryAction;
 import org.bukkit.event.inventory.PrepareItemCraftEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.inventory.ItemStack;
@@ -47,6 +50,26 @@ public final class GachaTicketCraftListener implements Listener {
         }
     }
 
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onCrafterCraft(CrafterCraftEvent event) {
+        if (shouldCancelCrafter(event.getRecipe())) {
+            event.setCancelled(true);
+        }
+    }
+
+    boolean shouldCancelCrafter(Recipe recipe) {
+        return recipe instanceof ShapedRecipe shaped
+                && matchesTicketRecipeKey(shaped.getKey(), upgradeKey, downgradeKey);
+    }
+
+    static boolean matchesTicketRecipeKey(
+            NamespacedKey recipeKey, NamespacedKey upgradeKey, NamespacedKey downgradeKey) {
+        if (recipeKey == null) {
+            return false;
+        }
+        return recipeKey.equals(upgradeKey) || recipeKey.equals(downgradeKey);
+    }
+
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
         event.getPlayer().discoverRecipe(upgradeKey);
@@ -74,35 +97,112 @@ public final class GachaTicketCraftListener implements Listener {
     }
 
     private void craftUpgrade(CraftItemEvent event) {
-        Optional<GachaTicketItems.Rarity> next =
-                GachaTicketUpgrade.resultFromMatrix(event.getInventory().getMatrix());
+        ItemStack[] matrix = event.getInventory().getMatrix();
+        Optional<GachaTicketItems.Rarity> next = GachaTicketUpgrade.resultFromMatrix(matrix);
         if (next.isEmpty()) {
             event.setCancelled(true);
             event.getInventory().setResult(null);
             return;
         }
-        event.getInventory().setResult(GachaTicketItems.create(next.get(), 1));
-        if (event.getWhoClicked() instanceof Player player) {
-            player.sendMessage("§aクラフト: §r" + next.get().rarityLabel() + "§a チケット ×1");
-            GachaFx.ticketAcquired(player, next.get(), plugin);
-            LifeNotes.ticket(player.getUniqueId(), player.getName(), next.get());
+        ItemStack resultProto = GachaTicketItems.create(next.get(), 1);
+        event.getInventory().setResult(resultProto);
+        if (!(event.getWhoClicked() instanceof Player player)) {
+            event.setCancelled(true);
+            return;
         }
+        int crafted = computeCraftCount(event, player, GachaTicketUpgrade.maxUpgradeCrafts(matrix), resultProto);
+        if (crafted <= 0) {
+            event.setCancelled(true);
+            return;
+        }
+        player.sendMessage("§aクラフト: §r" + next.get().rarityLabel() + "§a チケット ×" + crafted);
+        GachaFx.ticketAcquired(player, next.get(), plugin);
+        LifeNotes.ticket(player.getUniqueId(), player.getName(), next.get());
     }
 
     private void craftDowngrade(CraftItemEvent event) {
-        Optional<GachaTicketItems.Rarity> lower =
-                GachaTicketUpgrade.downgradeFromMatrix(event.getInventory().getMatrix());
+        ItemStack[] matrix = event.getInventory().getMatrix();
+        Optional<GachaTicketItems.Rarity> lower = GachaTicketUpgrade.downgradeFromMatrix(matrix);
         if (lower.isEmpty()) {
             event.setCancelled(true);
             event.getInventory().setResult(null);
             return;
         }
-        event.getInventory().setResult(GachaTicketItems.create(lower.get(), GachaTicketUpgrade.INPUT_COUNT));
-        if (event.getWhoClicked() instanceof Player player) {
-            player.sendMessage(
-                    "§a分解: §r" + lower.get().rarityLabel() + "§a チケット ×" + GachaTicketUpgrade.INPUT_COUNT);
-            LifeNotes.ticket(player.getUniqueId(), player.getName(), lower.get());
+        ItemStack resultProto =
+                GachaTicketItems.create(lower.get(), GachaTicketUpgrade.INPUT_COUNT);
+        event.getInventory().setResult(resultProto);
+        if (!(event.getWhoClicked() instanceof Player player)) {
+            event.setCancelled(true);
+            return;
         }
+        int crafted =
+                computeCraftCount(event, player, GachaTicketUpgrade.maxDowngradeCrafts(matrix), resultProto);
+        if (crafted <= 0) {
+            event.setCancelled(true);
+            return;
+        }
+        long totalProduced = (long) crafted * GachaTicketUpgrade.INPUT_COUNT;
+        player.sendMessage("§a分解: §r" + lower.get().rarityLabel() + "§a チケット ×" + totalProduced);
+        LifeNotes.ticket(player.getUniqueId(), player.getName(), lower.get());
+    }
+
+    private static int computeCraftCount(
+            CraftItemEvent event, Player player, int maxMatrixCrafts, ItemStack resultProto) {
+        boolean shift = event.isShiftClick();
+        if (shift) {
+            int capacity = InventoryFit.availableOutputCapacity(player.getInventory(), resultProto);
+            return GachaTicketUpgrade.actualCraftCount(
+                    maxMatrixCrafts, resultProto.getAmount(), capacity, true, false);
+        }
+        ItemStack cursor = event.getCursor();
+        boolean cursorEmpty = isAirOrNull(cursor);
+        boolean cursorFits =
+                !cursorEmpty
+                        && cursor.isSimilar(resultProto)
+                        && cursor.getAmount() + resultProto.getAmount() <= resultProto.getMaxStackSize();
+        ItemStack targetSlot = resolveSwapTargetSlot(event, player);
+        boolean targetEmpty = isAirOrNull(targetSlot);
+        boolean canSingle =
+                canPlaceSingleOutput(
+                        event.getClick(), event.getAction(), cursorEmpty, cursorFits, targetEmpty);
+        return GachaTicketUpgrade.actualCraftCount(
+                maxMatrixCrafts, resultProto.getAmount(), 0, false, canSingle);
+    }
+
+    private static ItemStack resolveSwapTargetSlot(CraftItemEvent event, Player player) {
+        ClickType click = event.getClick();
+        if (click == ClickType.NUMBER_KEY) {
+            int button = event.getHotbarButton();
+            if (button >= 0 && button < 9) {
+                return player.getInventory().getItem(button);
+            }
+            return new ItemStack(Material.BARRIER);
+        }
+        if (click == ClickType.SWAP_OFFHAND) {
+            return player.getInventory().getItemInOffHand();
+        }
+        return null;
+    }
+
+    static boolean canPlaceSingleOutput(
+            ClickType click,
+            InventoryAction action,
+            boolean cursorEmpty,
+            boolean cursorMatchesAndFits,
+            boolean targetSlotEmpty) {
+        if (click == null || action == null || action == InventoryAction.NOTHING) {
+            return false;
+        }
+        return switch (click) {
+            case LEFT, RIGHT, SHIFT_LEFT, SHIFT_RIGHT -> cursorEmpty || cursorMatchesAndFits;
+            case NUMBER_KEY, SWAP_OFFHAND -> targetSlotEmpty;
+            case DROP, CONTROL_DROP -> cursorEmpty;
+            default -> false;
+        };
+    }
+
+    private static boolean isAirOrNull(ItemStack stack) {
+        return stack == null || stack.getType().isAir();
     }
 
     private boolean isUpgrade(Recipe recipe) {

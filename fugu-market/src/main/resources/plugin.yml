@@ -10,6 +10,8 @@ depend:
 commands:
   kabu:
     description: 株と為替
+    aliases:
+      - market
     usage: /kabu [help|buy|sell]
     permission: fugu.market.use
     permission-message: 権限がありません

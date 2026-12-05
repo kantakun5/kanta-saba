@@ -1,0 +1,239 @@
+{
+  "schemaVersion": 1,
+  "id": "assassin_ult_evolved",
+  "name": "絶影・百花繚乱斬",
+  "job": "assassin",
+  "fps": 60,
+  "totalFrames": 78,
+  "weapon": "DAGGER",
+  "keyFrames": [0, 14, 29, 41, 55, 66],
+  "bones": {
+    "head": [
+      { "frame": 0, "pos": [0,0,0], "rot": [0,0,0], "ease": "easeInOutCubic" },
+      { "frame": 14, "pos": [0,-0.24,-0.12], "rot": [22,-26,-8], "ease": "easeOutCubic" },
+      { "frame": 29, "pos": [0,0.08,0.38], "rot": [-10,20,6], "ease": "easeOutCubic" },
+      { "frame": 41, "pos": [0,0.12,0.48], "rot": [-12,-18,-6], "ease": "easeOutCubic" },
+      { "frame": 55, "pos": [0,0.06,0.62], "rot": [-8,16,4], "ease": "easeOutCubic" },
+      { "frame": 66, "pos": [0,-0.02,0.2], "rot": [4,4,0], "ease": "easeOutQuad" },
+      { "frame": 78, "pos": [0,0,0], "rot": [0,0,0], "ease": "linear" }
+    ],
+    "body": [
+      { "frame": 0, "pos": [0,0,0], "rot": [0,0,0], "ease": "easeInOutCubic" },
+      { "frame": 14, "pos": [0,-0.3,-0.18], "rot": [32,-48,-10], "ease": "easeInQuad" },
+      { "frame": 29, "pos": [0,0.1,0.46], "rot": [12,42,10], "ease": "easeOutCubic" },
+      { "frame": 37, "pos": [0,0.18,0.54], "rot": [-8,178,8], "ease": "linear" },
+      { "frame": 42, "pos": [0,0.1,0.6], "rot": [10,360,-10], "ease": "step" },
+      { "frame": 43, "pos": [0,0.1,0.6], "rot": [10,0,-10], "ease": "easeOutCubic" },
+      { "frame": 55, "pos": [0,0.02,0.74], "rot": [18,-46,-12], "ease": "easeOutCubic" },
+      { "frame": 66, "pos": [0,-0.04,0.24], "rot": [6,-10,-2], "ease": "easeOutQuad" },
+      { "frame": 78, "pos": [0,0,0], "rot": [0,0,0], "ease": "linear" }
+    ],
+    "rightArm": [
+      { "frame": 0, "pos": [0,0,0], "rot": [-14,0,8], "ease": "easeInOutCubic" },
+      { "frame": 14, "pos": [0.06,-0.08,-0.16], "rot": [62,-46,52], "ease": "easeOutCubic" },
+      { "frame": 29, "pos": [-0.06,0.1,0.24], "rot": [-124,52,-58], "ease": "easeOutCubic" },
+      { "frame": 41, "pos": [0.06,0.08,0.2], "rot": [50,-52,58], "ease": "easeOutCubic" },
+      { "frame": 55, "pos": [-0.08,0.1,0.28], "rot": [-132,60,-68], "ease": "easeOutCubic" },
+      { "frame": 66, "pos": [-0.02,0.02,0.08], "rot": [-56,14,-18], "ease": "easeOutQuad" },
+      { "frame": 78, "pos": [0,0,0], "rot": [-10,0,6], "ease": "linear" }
+    ],
+    "leftArm": [
+      { "frame": 0, "pos": [0,0,0], "rot": [-14,8,-10], "ease": "easeInOutCubic" },
+      { "frame": 14, "pos": [-0.04,-0.06,0.14], "rot": [-66,38,-32], "ease": "easeOutCubic" },
+      { "frame": 29, "pos": [0.06,0.04,-0.14], "rot": [52,-34,48], "ease": "easeOutCubic" },
+      { "frame": 41, "pos": [-0.06,0.1,0.22], "rot": [-122,48,-58], "ease": "easeOutCubic" },
+      { "frame": 55, "pos": [0.08,0.1,0.26], "rot": [-126,-58,66], "ease": "easeOutCubic" },
+      { "frame": 66, "pos": [0.02,0.02,0.06], "rot": [-46,-14,18], "ease": "easeOutQuad" },
+      { "frame": 78, "pos": [0,0,0], "rot": [-6,0,-8], "ease": "linear" }
+    ],
+    "rightLeg": [
+      { "frame": 0, "pos": [0,0,0], "rot": [0,0,0], "ease": "easeInOutCubic" },
+      { "frame": 14, "pos": [0,0.04,-0.18], "rot": [40,-16,6], "ease": "easeOutCubic" },
+      { "frame": 29, "pos": [0,0.14,0.4], "rot": [-42,12,-4], "ease": "easeOutCubic" },
+      { "frame": 41, "pos": [0,0.16,0.46], "rot": [-36,12,-4], "ease": "easeOutCubic" },
+      { "frame": 55, "pos": [0,0.02,0.6], "rot": [-48,16,-6], "ease": "easeOutCubic" },
+      { "frame": 66, "pos": [0,0,0.2], "rot": [-16,4,-2], "ease": "easeOutQuad" },
+      { "frame": 78, "pos": [0,0,0], "rot": [0,0,0], "ease": "linear" }
+    ],
+    "leftLeg": [
+      { "frame": 0, "pos": [0,0,0], "rot": [0,0,0], "ease": "easeInOutCubic" },
+      { "frame": 14, "pos": [0,0.02,0.12], "rot": [-36,16,-6], "ease": "easeOutCubic" },
+      { "frame": 29, "pos": [0,0.08,-0.14], "rot": [44,-14,6], "ease": "easeOutCubic" },
+      { "frame": 41, "pos": [0,0.1,-0.18], "rot": [38,-12,6], "ease": "easeOutCubic" },
+      { "frame": 55, "pos": [0,0,-0.22], "rot": [52,-16,6], "ease": "easeOutCubic" },
+      { "frame": 66, "pos": [0,0,-0.08], "rot": [16,-4,2], "ease": "easeOutQuad" },
+      { "frame": 78, "pos": [0,0,0], "rot": [0,0,0], "ease": "linear" }
+    ],
+    "weapon": [
+      { "frame": 0, "pos": [0,0,0], "rot": [10,0,0], "ease": "easeInOutCubic" },
+      { "frame": 14, "pos": [0,-0.02,-0.04], "rot": [48,-16,30], "ease": "easeOutCubic" },
+      { "frame": 29, "pos": [0,0.04,0.16], "rot": [86,-20,-40], "ease": "easeOutCubic" },
+      { "frame": 41, "pos": [0,0.04,0.18], "rot": [90,20,44], "ease": "easeOutCubic" },
+      { "frame": 55, "pos": [0,0.04,0.22], "rot": [96,-26,-52], "ease": "easeOutCubic" },
+      { "frame": 66, "pos": [0,0.01,0.06], "rot": [36,-6,-14], "ease": "easeOutQuad" },
+      { "frame": 78, "pos": [0,0,0], "rot": [8,0,0], "ease": "linear" }
+    ]
+  },
+  "trails": [
+    {
+      "id": "eclipse_blossom_1",
+      "startFrame": 12,
+      "endFrame": 34,
+      "width": 0.56,
+      "color": "#E879F9",
+      "glow": "#F5D0FE",
+      "pixelDensity": 12,
+      "anchor": "weapon",
+      "arcDeg": 165
+    },
+    {
+      "id": "eclipse_emerald_rend",
+      "startFrame": 28,
+      "endFrame": 52,
+      "width": 0.62,
+      "color": "#10B981",
+      "glow": "#E879F9",
+      "pixelDensity": 13,
+      "anchor": "weapon",
+      "arcDeg": 185
+    },
+    {
+      "id": "eclipse_dimensional_finale",
+      "startFrame": 46,
+      "endFrame": 70,
+      "width": 0.66,
+      "color": "#C084FC",
+      "glow": "#10B981",
+      "pixelDensity": 14,
+      "anchor": "weapon",
+      "arcDeg": 195
+    }
+  ],
+  "particles": [
+    {
+      "id": "eclipse_charge_core",
+      "startFrame": 2,
+      "endFrame": 28,
+      "kind": "pixel_charge",
+      "anchor": "weapon",
+      "offset": [0,0.18,0.48],
+      "count": 30,
+      "speed": 1.9,
+      "size": 0.18,
+      "color": "#E879F9",
+      "gravity": 0
+    },
+    {
+      "id": "eclipse_emerald_ring",
+      "startFrame": 28,
+      "endFrame": 52,
+      "kind": "pixel_ring",
+      "anchor": "body",
+      "offset": [0,0.9,0.45],
+      "count": 28,
+      "speed": 3.2,
+      "size": 0.18,
+      "color": "#10B981",
+      "gravity": 0
+    },
+    {
+      "id": "eclipse_magenta_burst",
+      "startFrame": 40,
+      "endFrame": 62,
+      "kind": "pixel_burst",
+      "anchor": "weapon",
+      "offset": [0,0.25,1.45],
+      "count": 32,
+      "speed": 3.5,
+      "size": 0.19,
+      "color": "#E879F9",
+      "gravity": 0.1
+    },
+    {
+      "id": "eclipse_apex_cross",
+      "startFrame": 50,
+      "endFrame": 71,
+      "kind": "pixel_cross",
+      "anchor": "weapon",
+      "offset": [0,0.3,1.8],
+      "count": 32,
+      "speed": 3.8,
+      "size": 0.21,
+      "color": "#10B981",
+      "gravity": 0.05
+    }
+  ],
+  "hitboxes": [
+    {
+      "id": "eclipse_wave_1",
+      "startFrame": 28,
+      "endFrame": 37,
+      "shape": "box",
+      "offset": [0,1,2.1],
+      "size": [2.8,1.9,3.8],
+      "hitstopFrames": 3
+    },
+    {
+      "id": "eclipse_wave_2",
+      "startFrame": 39,
+      "endFrame": 48,
+      "shape": "box",
+      "offset": [0,1.05,2.3],
+      "size": [3.2,2,4.2],
+      "hitstopFrames": 4
+    },
+    {
+      "id": "eclipse_wave_finale",
+      "startFrame": 52,
+      "endFrame": 63,
+      "shape": "box",
+      "offset": [0,1.15,2.5],
+      "size": [3.8,2.4,5],
+      "hitstopFrames": 6
+    }
+  ],
+  "camera": [
+    {
+      "id": "eclipse_ult_zoom",
+      "startFrame": 0,
+      "endFrame": 27,
+      "offset": [-0.18,-0.06,0.14],
+      "yawDelta": -6,
+      "pitchDelta": 2,
+      "fovDelta": -6,
+      "shake": 0,
+      "ease": "easeInOutCubic"
+    },
+    {
+      "id": "eclipse_impact_cam",
+      "startFrame": 28,
+      "endFrame": 66,
+      "offset": [0.26,0.14,-0.5],
+      "yawDelta": 12,
+      "pitchDelta": -3,
+      "fovDelta": 8,
+      "shake": 0.38,
+      "ease": "easeOutCubic"
+    }
+  ],
+  "cutin": [
+    {
+      "id": "assassin_ult_evolved_cutin",
+      "startFrame": 2,
+      "endFrame": 28,
+      "title": "絶影・百花繚乱斬",
+      "subtitle": "PHANTOM ECLIPSE",
+      "barRatio": 0.15,
+      "accentColor": "#E879F9",
+      "timeScale": 0.3,
+      "cameraMode": "hero_closeup"
+    }
+  ],
+  "sounds": [
+    {"id": "se_eclipse_charge", "frame": 2, "sound": "entity.enderman.teleport", "pitch": 1.1, "volume": 0.95},
+    {"id": "se_eclipse_cutin", "frame": 14, "sound": "entity.wither.spawn", "pitch": 1.7, "volume": 0.65},
+    {"id": "se_eclipse_rush", "frame": 29, "sound": "entity.player.attack.sweep", "pitch": 1.5, "volume": 1},
+    {"id": "se_eclipse_spin", "frame": 41, "sound": "entity.player.attack.strong", "pitch": 1.6, "volume": 1},
+    {"id": "se_eclipse_finale", "frame": 54, "sound": "entity.lightning_bolt.thunder", "pitch": 1.35, "volume": 1}
+  ]
+}

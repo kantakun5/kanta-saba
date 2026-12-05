@@ -59,6 +59,9 @@ public final class GachaReelGui {
             return;
         }
         cancelTasks(holder);
+        holder.itemStopped = false;
+        holder.enchantStopped = false;
+        holder.levelStopped = false;
         holder.phase = Phase.SPINNING;
         fillSpinning(holder.inventory);
         startStaggeredReveal(player, holder, session);
@@ -201,18 +204,14 @@ public final class GachaReelGui {
         holder.spinTask = task;
     }
 
-    public void finishIfSpinning(Player player, Holder holder) {
-        if (holder.phase != Phase.SPINNING) {
+    public void abortSpinOnClose(Player player, Holder holder) {
+        if (holder == null || holder.phase != Phase.SPINNING) {
             return;
         }
-        GachaSessionStore.Session session = pullService.sessions().get(player.getUniqueId());
-        if (session == null) {
-            holder.phase = Phase.REVEALED;
-            cancelTasks(holder);
-            return;
-        }
-        finishReveal(player, holder, session);
         cancelTasks(holder);
+        if (player != null && player.isOnline()) {
+            player.sendMessage("§eガチャ演出を中断しました — /gacha resume で再開できます");
+        }
     }
 
     private void finishReveal(Player player, Holder holder, GachaSessionStore.Session session) {

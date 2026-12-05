@@ -2,11 +2,13 @@ package dev.fugu.signshop;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -40,5 +42,15 @@ class ShopYamlFileTest {
         assertTrue(
                 Files.readString(main, StandardCharsets.UTF_8)
                         .contains("22222222-2222-2222-2222-222222222222"));
+    }
+
+    @Test
+    void readThrowsInvalidConfigurationExceptionOnSyntaxError() throws Exception {
+        Path broken = temp.resolve("shops.yml");
+        Files.writeString(broken, "shops:\n  bad: [unclosed\n", StandardCharsets.UTF_8);
+
+        assertThrows(
+                InvalidConfigurationException.class,
+                () -> ShopYamlFile.read(broken.toFile()));
     }
 }

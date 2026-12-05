@@ -1,0 +1,314 @@
+package dev.fugu.companion.client.combat.motion;
+
+import dev.fugu.companion.client.combat.CombatMotionCodec;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * Single-source 60fps motion and VFX timeline definition ({@code schemaVersion = 1}).
+ */
+public record MotionTimeline(
+        int schemaVersion,
+        String id,
+        String name,
+        String job,
+        int fps,
+        int totalFrames,
+        String weapon,
+        List<Integer> keyFrames,
+        Map<String, List<BoneKeyframe>> bones,
+        List<TrailEvent> trails,
+        List<ParticleEvent> particles,
+        List<HitboxEvent> hitboxes,
+        List<CameraEvent> camera,
+        List<CutinEvent> cutin,
+        List<SoundEvent> sounds) {
+
+    public static final int SCHEMA_VERSION = 1;
+    public static final int DEFAULT_FPS = 60;
+    public static final List<String> BONE_NAMES =
+            List.of("head", "body", "rightArm", "leftArm", "rightLeg", "leftLeg", "weapon");
+
+    public MotionTimeline {
+        if (schemaVersion != SCHEMA_VERSION) {
+            throw new IllegalArgumentException("Unsupported schemaVersion: " + schemaVersion);
+        }
+        if (!CombatMotionCodec.isValidMotionId(id)) {
+            throw new IllegalArgumentException("Invalid motion id: " + id);
+        }
+        if (totalFrames <= 0) {
+            throw new IllegalArgumentException("totalFrames must be > 0: " + totalFrames);
+        }
+        name = nonNull(name);
+        job = nonNull(job);
+        fps = fps <= 0 ? DEFAULT_FPS : fps;
+        weapon = nonNull(weapon);
+        keyFrames = keyFrames == null ? List.of() : List.copyOf(keyFrames);
+        bones = normalizeBones(bones);
+        trails = trails == null ? List.of() : List.copyOf(trails);
+        particles = particles == null ? List.of() : List.copyOf(particles);
+        hitboxes = hitboxes == null ? List.of() : List.copyOf(hitboxes);
+        camera = camera == null ? List.of() : List.copyOf(camera);
+        cutin = cutin == null ? List.of() : List.copyOf(cutin);
+        sounds = sortSounds(sounds);
+    }
+
+    public record Vec3f(float x, float y, float z) {
+        public static final Vec3f ZERO = new Vec3f(0f, 0f, 0f);
+        public static final Vec3f ONE = new Vec3f(1f, 1f, 1f);
+
+        public Vec3f {
+            x = finiteOrZero(x);
+            y = finiteOrZero(y);
+            z = finiteOrZero(z);
+        }
+
+        public static Vec3f lerp(Vec3f a, Vec3f b, double t) {
+            Vec3f va = a == null ? ZERO : a;
+            Vec3f vb = b == null ? ZERO : b;
+            float ft = (float) t;
+            return new Vec3f(
+                    va.x + (vb.x - va.x) * ft,
+                    va.y + (vb.y - va.y) * ft,
+                    va.z + (vb.z - va.z) * ft);
+        }
+    }
+
+    public enum Easing {
+        LINEAR("linear"),
+        EASE_IN_QUAD("easeInQuad"),
+        EASE_OUT_QUAD("easeOutQuad"),
+        EASE_IN_OUT_CUBIC("easeInOutCubic"),
+        EASE_OUT_CUBIC("easeOutCubic"),
+        STEP("step");
+
+        private final String jsonName;
+
+        Easing(String jsonName) {
+            this.jsonName = jsonName;
+        }
+
+        public String jsonName() {
+            return jsonName;
+        }
+
+        public double apply(double t) {
+            double x = Math.max(0.0, Math.min(1.0, Double.isFinite(t) ? t : 0.0));
+            return switch (this) {
+                case EASE_IN_QUAD -> x * x;
+                case EASE_OUT_QUAD -> 1.0 - (1.0 - x) * (1.0 - x);
+                case EASE_IN_OUT_CUBIC ->
+                        x < 0.5
+                                ? 4.0 * x * x * x
+                                : 1.0 - Math.pow(-2.0 * x + 2.0, 3.0) / 2.0;
+                case EASE_OUT_CUBIC -> 1.0 - Math.pow(1.0 - x, 3.0);
+                case STEP -> x >= 1.0 ? 1.0 : 0.0;
+                case LINEAR -> x;
+            };
+        }
+
+        public static Easing fromString(String raw) {
+            if (raw == null || raw.isBlank()) {
+                return LINEAR;
+            }
+            String trimmed = raw.trim();
+            for (Easing e : values()) {
+                if (e.jsonName.equalsIgnoreCase(trimmed) || e.name().equalsIgnoreCase(trimmed)) {
+                    return e;
+                }
+            }
+            return switch (trimmed.toLowerCase(Locale.ROOT)) {
+                case "ease_in_quad" -> EASE_IN_QUAD;
+                case "ease_out_quad" -> EASE_OUT_QUAD;
+                case "ease_in_out_cubic" -> EASE_IN_OUT_CUBIC;
+                case "ease_out_cubic" -> EASE_OUT_CUBIC;
+                default -> LINEAR;
+            };
+        }
+    }
+
+    public record BoneKeyframe(double frame, Vec3f pos, Vec3f rot, Easing ease) {
+        public BoneKeyframe {
+            frame = finiteOrZero(frame);
+            pos = pos == null ? Vec3f.ZERO : pos;
+            rot = rot == null ? Vec3f.ZERO : rot;
+            ease = ease == null ? Easing.LINEAR : ease;
+        }
+    }
+
+    public record TrailEvent(
+            String id,
+            double startFrame,
+            double endFrame,
+            float width,
+            String color,
+            String glow,
+            int pixelDensity,
+            String anchor,
+            float arcDeg) {
+        public TrailEvent {
+            id = nonNull(id);
+            startFrame = finiteOrZero(startFrame);
+            endFrame = finiteOrZero(endFrame);
+            width = finiteOrDefault(width, 0.35f);
+            color = defaultIfBlank(color, "#38BDF8");
+            glow = defaultIfBlank(glow, "#E0F7FF");
+            pixelDensity = Math.max(1, pixelDensity);
+            anchor = defaultIfBlank(anchor, "weapon");
+            arcDeg = finiteOrDefault(arcDeg, 90f);
+        }
+    }
+
+    public record ParticleEvent(
+            String id,
+            double startFrame,
+            double endFrame,
+            String kind,
+            String anchor,
+            Vec3f offset,
+            int count,
+            float speed,
+            float size,
+            String color,
+            float gravity) {
+        public ParticleEvent {
+            id = nonNull(id);
+            startFrame = finiteOrZero(startFrame);
+            endFrame = finiteOrZero(endFrame);
+            kind = defaultIfBlank(kind, "pixel_spark");
+            anchor = defaultIfBlank(anchor, "weapon");
+            offset = offset == null ? Vec3f.ZERO : offset;
+            count = Math.max(0, count);
+            speed = finiteOrDefault(speed, 1.0f);
+            size = finiteOrDefault(size, 0.1f);
+            color = defaultIfBlank(color, "#FFFFFF");
+            gravity = finiteOrZero(gravity);
+        }
+    }
+
+    public record HitboxEvent(
+            String id,
+            double startFrame,
+            double endFrame,
+            String shape,
+            Vec3f offset,
+            Vec3f size,
+            int hitstopFrames) {
+        public HitboxEvent {
+            id = nonNull(id);
+            startFrame = finiteOrZero(startFrame);
+            endFrame = finiteOrZero(endFrame);
+            shape = defaultIfBlank(shape, "box");
+            offset = offset == null ? Vec3f.ZERO : offset;
+            size = size == null ? Vec3f.ONE : size;
+            hitstopFrames = Math.max(0, hitstopFrames);
+        }
+    }
+
+    public record CameraEvent(
+            String id,
+            double startFrame,
+            double endFrame,
+            Vec3f offset,
+            float yawDelta,
+            float pitchDelta,
+            float fovDelta,
+            float shake,
+            Easing ease) {
+        public CameraEvent {
+            id = nonNull(id);
+            startFrame = finiteOrZero(startFrame);
+            endFrame = finiteOrZero(endFrame);
+            offset = offset == null ? Vec3f.ZERO : offset;
+            yawDelta = finiteOrZero(yawDelta);
+            pitchDelta = finiteOrZero(pitchDelta);
+            fovDelta = finiteOrZero(fovDelta);
+            shake = Math.max(0f, finiteOrZero(shake));
+            ease = ease == null ? Easing.EASE_IN_OUT_CUBIC : ease;
+        }
+    }
+
+    public record CutinEvent(
+            String id,
+            double startFrame,
+            double endFrame,
+            String title,
+            String subtitle,
+            float barRatio,
+            String accentColor,
+            float timeScale,
+            String cameraMode) {
+        public CutinEvent {
+            id = nonNull(id);
+            startFrame = finiteOrZero(startFrame);
+            endFrame = finiteOrZero(endFrame);
+            title = nonNull(title);
+            subtitle = nonNull(subtitle);
+            barRatio = finiteOrDefault(barRatio, 0.14f);
+            accentColor = defaultIfBlank(accentColor, "#FFB830");
+            timeScale = finiteOrDefault(timeScale, 1.0f);
+            cameraMode = nonNull(cameraMode);
+        }
+    }
+
+    public record SoundEvent(
+            String id, double frame, String sound, float pitch, float volume) {
+        public SoundEvent {
+            id = nonNull(id);
+            frame = finiteOrZero(frame);
+            sound = nonNull(sound);
+            pitch = finiteOrDefault(pitch, 1.0f);
+            volume = finiteOrDefault(volume, 1.0f);
+        }
+    }
+
+    private static Map<String, List<BoneKeyframe>> normalizeBones(Map<String, List<BoneKeyframe>> raw) {
+        if (raw == null || raw.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, List<BoneKeyframe>> out = new LinkedHashMap<>();
+        for (Map.Entry<String, List<BoneKeyframe>> entry : raw.entrySet()) {
+            if (entry.getKey() == null || entry.getKey().isBlank() || entry.getValue() == null) {
+                continue;
+            }
+            List<BoneKeyframe> copy = new ArrayList<>(entry.getValue());
+            copy.sort(Comparator.comparingDouble(BoneKeyframe::frame));
+            out.put(entry.getKey(), Collections.unmodifiableList(copy));
+        }
+        return Collections.unmodifiableMap(out);
+    }
+
+    private static List<SoundEvent> sortSounds(List<SoundEvent> raw) {
+        if (raw == null || raw.isEmpty()) {
+            return List.of();
+        }
+        List<SoundEvent> copy = new ArrayList<>(raw);
+        copy.sort(Comparator.comparingDouble(SoundEvent::frame));
+        return Collections.unmodifiableList(copy);
+    }
+
+    private static String nonNull(String s) {
+        return s == null ? "" : s;
+    }
+
+    private static String defaultIfBlank(String s, String fallback) {
+        return (s == null || s.isBlank()) ? fallback : s;
+    }
+
+    private static float finiteOrZero(float v) {
+        return Float.isFinite(v) ? v : 0f;
+    }
+
+    private static double finiteOrZero(double v) {
+        return Double.isFinite(v) ? v : 0.0;
+    }
+
+    private static float finiteOrDefault(float v, float fallback) {
+        return Float.isFinite(v) ? v : fallback;
+    }
+}

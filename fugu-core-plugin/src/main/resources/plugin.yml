@@ -49,6 +49,10 @@ commands:
     usage: /difficulty | /difficulty status|help|setday <n>
     permission: fugu.difficulty.view
     aliases: [fdifficulty, serverday]
+  fuguprice:
+    description: 保存されている値段を値段表へ戻す
+    usage: /fuguprice reset-to-table [--all|<item>]
+    permission-message: 権限がありません
 permissions:
   fugu.command:
     description: Use /fugu base command (subcommands may require more)
@@ -76,4 +80,7 @@ permissions:
     default: true
   fugu.difficulty.admin:
     description: Force set operating day (smoke / ops)
+    default: op
+  fugu.servershop.admin:
+    description: /fuguprice 互換権限
     default: op

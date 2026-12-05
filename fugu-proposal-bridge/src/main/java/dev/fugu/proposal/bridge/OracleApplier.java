@@ -14,38 +14,67 @@ final class OracleApplier {
     private OracleApplier() {}
 
     static PriceOracleService.ApplyResult apply(ProposalDocument doc, String actorNote) {
+        PriceOracleService svc =
+                Bukkit.getServer() == null
+                        ? null
+                        : Bukkit.getServicesManager().load(PriceOracleService.class);
+        return apply(doc, actorNote, svc);
+    }
+
+    static PriceOracleService.ApplyResult apply(
+            ProposalDocument doc, String actorNote, PriceOracleService svc) {
         ProposalSchemaValidator.Result schema = ProposalSchemaValidator.validateDocument(doc);
         if (!schema.ok()) {
             return PriceOracleService.ApplyResult.fail(schema.code(), schema.detail());
         }
-        Optional<PriceOracleService> oracle =
-                Optional.ofNullable(Bukkit.getServicesManager().load(PriceOracleService.class));
-        if (oracle.isEmpty()) {
+        if (svc == null) {
             return PriceOracleService.ApplyResult.fail("NO_ORACLE", "PriceOracleService missing");
         }
-        PriceOracleService svc = oracle.get();
         double maxDelta = ProposalSchemaValidator.effectiveMaxPriceDeltaRatio();
         List<PriceOracleService.PriceChange> changes = new ArrayList<>();
         for (ProposalDocument.PriceProposal p : doc.proposals()) {
             if (!"price".equals(p.targetType())) {
                 return PriceOracleService.ApplyResult.fail("PROP_TYPE", p.targetType());
             }
+            if (!Double.isFinite(p.current())
+                    || !Double.isFinite(p.proposed())
+                    || p.current() <= 0.0
+                    || p.proposed() <= 0.0
+                    || p.current() > ProposalSchemaValidator.MAX_PRICE
+                    || p.proposed() > ProposalSchemaValidator.MAX_PRICE) {
+                return PriceOracleService.ApplyResult.fail("BAD_NUM", p.targetId());
+            }
             // Rebase onto live catalog so worker hard-coded anchors stay valid after seed/apply.
-            java.util.Optional<PriceOracleService.Quote> liveQuote = svc.getQuote(p.targetId());
+            Optional<PriceOracleService.Quote> liveQuote = svc.getQuote(p.targetId());
             if (liveQuote.isEmpty()) {
                 return PriceOracleService.ApplyResult.fail("NO_QUOTE", p.targetId());
             }
             double live = liveQuote.get().price();
-            double ratio = p.current() <= 0 ? 1.0 : (p.proposed() / p.current());
-            double to = round2(live * ratio);
-            if (Double.isFinite(maxDelta)) {
-                double max = live * (1.0 + maxDelta);
-                double min = live * (1.0 - maxDelta);
-                to = Math.min(max, Math.max(min, to));
-                to = round2(to);
+            if (!Double.isFinite(live) || live <= 0.0 || live > ProposalSchemaValidator.MAX_PRICE) {
+                return PriceOracleService.ApplyResult.fail("BAD_LIVE", p.targetId());
             }
-            if (Math.abs(to - live) < 1e-9) {
-                continue;
+            double ratio = p.proposed() / p.current();
+            if (!Double.isFinite(ratio) || ratio <= 0.0) {
+                return PriceOracleService.ApplyResult.fail("BAD_NUM", p.targetId());
+            }
+            double candidate = live * ratio;
+            double to;
+            if (Double.isFinite(maxDelta)) {
+                Double rounded = ProposalDocument.roundInsideGuardrail(live, candidate);
+                if (rounded == null) {
+                    continue;
+                }
+                to = rounded;
+            } else {
+                if (!Double.isFinite(candidate)
+                        || candidate <= 0.0
+                        || candidate > ProposalSchemaValidator.MAX_PRICE) {
+                    continue;
+                }
+                to = ProposalDocument.round2(candidate);
+                if (!Double.isFinite(to) || to <= 0.0 || Math.abs(to - live) < 1e-9) {
+                    continue;
+                }
             }
             changes.add(new PriceOracleService.PriceChange(p.targetId(), live, to));
         }
@@ -125,6 +154,9 @@ final class OracleApplier {
             String proposalId,
             List<PriceOracleService.PriceChange> changes,
             long catalogVersion) {
+        if (Bukkit.getServer() == null) {
+            return;
+        }
         Logger log = Bukkit.getLogger();
         String actor = actorNote == null ? "bridge" : actorNote;
         String lines = formatYenLines(changes);
@@ -146,7 +178,4 @@ final class OracleApplier {
         return String.valueOf(v);
     }
 
-    private static double round2(double v) {
-        return Math.round(v * 100.0) / 100.0;
-    }
 }

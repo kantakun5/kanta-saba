@@ -1,9 +1,14 @@
 package dev.fugu.combat;
 
+import dev.fugu.combat.core.CombatMode;
+import dev.fugu.combat.core.CombatPlayer;
+import java.util.List;
+import java.util.UUID;
 import org.bukkit.command.PluginCommand;
+import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
-/** FuguCombat P1: job-linked Hunter skills, souls, passives and buffed crazy mobs. */
+/** FuguCombat: job-linked Hunter skills, virtual storage, modes, training dummies, and Companion HUD bridge. */
 public final class FuguCombatPlugin extends JavaPlugin {
     private boolean enabled;
     private CombatConfig config;
@@ -14,10 +19,22 @@ public final class FuguCombatPlugin extends JavaPlugin {
     private SoulService souls;
     private PassiveService passives;
     private SkillService skills;
-    private CombatHud hud;
     private CombatDamageListener damage;
+    private CombatModeService modeService;
+    private TrainingDummyService dummyService;
+    private CombatHud hud;
     private CrazyEliteService crazy;
     private CombatParticipationService participation;
+    private CombatCompanionBridge companionBridge;
+    private RpgTreeBridge rpgBridge;
+    private CombatTreeService treeService;
+    private ElementalReactionService elementalReactions;
+    private ComboMacroService macroService;
+    private CombatStudioService studioService;
+    private CombatMotionBroadcaster motionBroadcaster;
+    private NecroMinionManager minionManager;
+    private RuneTreeBridge runeTreeBridge;
+    private LifeRuneListener lifeRuneListener;
 
     @Override
     public void onEnable() {
@@ -35,22 +52,72 @@ public final class FuguCombatPlugin extends JavaPlugin {
         cooldowns = new CooldownService(config);
         souls = new SoulService(config, store, stats);
         passives = new PassiveService(this, store, stats);
+        elementalReactions = new ElementalReactionService();
         skills =
                 new SkillService(
                         this, config, store, itemFactory, stats, cooldowns, souls, passives);
         damage = new CombatDamageListener(config, store, stats, passives, skills);
+        modeService = new CombatModeService(store, stats, souls, damage, skills);
+        motionBroadcaster = new CombatMotionBroadcaster(this);
+        skills.setModeService(modeService);
+        skills.setElementalReactions(elementalReactions);
+        skills.setMotionBroadcaster(motionBroadcaster);
+        minionManager = new NecroMinionManager(this, store, stats, skills);
+        skills.setMinionManager(minionManager);
+        modeService.setMinionManager(minionManager);
+        damage.setMinionManager(minionManager);
+        damage.setModeService(modeService);
+        damage.setElementalReactions(elementalReactions);
+        damage.setMotionBroadcaster(motionBroadcaster);
+        modeService.setMotionBroadcaster(motionBroadcaster);
+
+        dummyService = new TrainingDummyService(this);
+        skills.setDummyService(dummyService);
         hud = new CombatHud(this, store, souls, cooldowns);
         crazy = new CrazyEliteService(this, config);
-        CombatRewards rewards = new CombatRewards(getLogger(), config);
+        CombatRewards rewards = new CombatRewards(this, getLogger(), config);
         MailboxRewards mailbox = new MailboxRewards(this, config);
         participation =
                 new CombatParticipationService(
-                        this, config, store, itemFactory, mailbox, rewards);
+                        this, config, store, rewards);
+        participation.setMailbox(mailbox);
+        participation.setItemFactory(itemFactory);
         ClassService classService = new ClassService(store, itemFactory, passives);
+        classService.setSoulService(souls);
         CombatGui gui =
-                new CombatGui(store, itemFactory, stats, classService, passives, cooldowns, crazy);
-        SkillForgeService forgeService = new SkillForgeService(this, store, itemFactory);
-        SkillForgeGui forgeGui = new SkillForgeGui(forgeService, itemFactory);
+                new CombatGui(
+                        store,
+                        itemFactory,
+                        stats,
+                        classService,
+                        passives,
+                        cooldowns,
+                        crazy,
+                        souls,
+                        modeService,
+                        dummyService,
+                        config);
+        SkillForgeService forgeService =
+                new SkillForgeService(this, store, itemFactory, stats, passives);
+        SkillForgeGui forgeGui = new SkillForgeGui(forgeService, itemFactory, store, stats);
+        companionBridge =
+                new CombatCompanionBridge(
+                        this,
+                        config,
+                        store,
+                        stats,
+                        souls,
+                        cooldowns,
+                        damage,
+                        passives,
+                        modeService,
+                        skills,
+                        dummyService,
+                        gui,
+                        forgeGui);
+        modeService.setBridge(companionBridge);
+        dummyService.setBridge(companionBridge);
+
         CombatCommand command =
                 new CombatCommand(
                         gui,
@@ -61,17 +128,120 @@ public final class FuguCombatPlugin extends JavaPlugin {
                         cooldowns,
                         souls,
                         forgeGui,
-                        forgeService);
+                        forgeService,
+                        stats,
+                        passives,
+                        modeService,
+                        dummyService,
+                        store);
+
+        macroService =
+                new ComboMacroService(
+                        this,
+                        new ComboMacroService.MacroContext() {
+                            @Override
+                            public List<Integer> getSequence(UUID playerId) {
+                                return store.getOrCreate(playerId).effectiveMacro();
+                            }
+
+                            @Override
+                            public void setSequence(UUID playerId, List<Integer> sequence) {
+                                CombatPlayer data = store.getOrCreate(playerId);
+                                data.macro(sequence);
+                                store.save(data);
+                            }
+
+                            @Override
+                            public boolean isCombatMode(Player player) {
+                                return modeService.mode(player) == CombatMode.COMBAT;
+                            }
+
+                            @Override
+                            public boolean castSlot(Player player, int slot) {
+                                return skills.castFromSlot(player, slot, false);
+                            }
+                        });
+        gui.setMacroService(macroService);
+        modeService.setMacroService(macroService);
+        companionBridge.setMacroService(macroService);
+        command.setMacroService(macroService);
+
+        rpgBridge = new RpgTreeBridge();
+        boolean rpgConnected =
+                rpgBridge.connect(player -> modeService.mode(player) == CombatMode.COMBAT);
+        treeService = new CombatTreeService(store, passives, rpgBridge);
+        treeService.setSoulService(souls);
+        treeService.setSkillService(skills);
+        treeService.setMinionManager(minionManager);
+        souls.setTreeService(treeService);
+        passives.setTreeService(treeService);
+        passives.setModeService(modeService);
+        modeService.setTreeService(treeService);
+        modeService.setPassives(passives);
+        damage.setTreeService(treeService);
+        damage.setSoulService(souls);
+        skills.setTreeService(treeService);
+        minionManager.setTreeService(treeService);
+        participation.setTreeService(treeService);
+        companionBridge.setTreeService(treeService);
+        command.setTreeService(treeService);
+        studioService = new CombatStudioService(this, modeService, souls, dummyService);
+        command.setStudioService(studioService);
+        gui.setTreeService(treeService);
+        CombatTreeGui treeGui = new CombatTreeGui(store, treeService, modeService);
+        gui.setTreeGui(treeGui);
+        runeTreeBridge = new RuneTreeBridge(this, store, treeService, modeService, companionBridge);
+        lifeRuneListener = new LifeRuneListener(this, store, treeService, modeService);
+        command.setRuneTreeBridge(runeTreeBridge);
+        command.setCompanionBridge(companionBridge);
+        gui.setRuneTreeBridge(runeTreeBridge);
+        companionBridge.setRuneTreeBridge(runeTreeBridge);
+        classService.setOnJobChanged(p -> {
+            skills.clear(p.getUniqueId());
+            runeTreeBridge.pushSummarySilent(p);
+        });
+
+        SoulListener soulListener =
+                new SoulListener(config, store, souls, passives, cooldowns, damage);
+        soulListener.setMailbox(mailbox);
+        soulListener.setModeService(modeService);
+        soulListener.setTreeService(treeService);
+        soulListener.setMacroService(macroService);
+        soulListener.setSkills(skills);
 
         getServer().getPluginManager().registerEvents(damage, this);
+        getServer().getPluginManager().registerEvents(minionManager, this);
+        getServer().getPluginManager().registerEvents(soulListener, this);
         getServer()
                 .getPluginManager()
-                .registerEvents(new SoulListener(config, store, souls, passives, cooldowns, damage), this);
+                .registerEvents(new CombatTreeListener(this, passives, treeService), this);
+        getServer().getPluginManager().registerEvents(treeGui, this);
         getServer().getPluginManager().registerEvents(new SkillItemListener(skills, itemFactory), this);
         getServer().getPluginManager().registerEvents(crazy, this);
         getServer().getPluginManager().registerEvents(participation, this);
+        if (rpgConnected) {
+            try {
+                getServer().getPluginManager().registerEvents(new HuntBossBridgeListener(participation), this);
+            } catch (LinkageError | RuntimeException ignored) {
+                // FuguRpg hunt event absent or incompatible; remain gracefully isolated.
+            }
+        }
+        getServer().getPluginManager().registerEvents(dummyService, this);
         getServer().getPluginManager().registerEvents(new CombatGuiListener(gui, forgeGui), this);
+        getServer().getPluginManager().registerEvents(companionBridge, this);
+        getServer().getPluginManager().registerEvents(runeTreeBridge, this);
+        getServer().getPluginManager().registerEvents(lifeRuneListener, this);
+        getServer().getPluginManager().registerEvents(studioService, this);
 
+        getServer()
+                .getOnlinePlayers()
+                .forEach(
+                        p -> {
+                            treeService.syncAndMigrate(p);
+                            passives.apply(p);
+                        });
+
+        register("combat", command);
         register("class", command);
         register("loadout", command);
         register("passives", command);
@@ -80,13 +250,24 @@ public final class FuguCombatPlugin extends JavaPlugin {
         register("skillforge", command);
 
         skills.start();
+        souls.start(this);
+        minionManager.start();
         participation.start();
+        dummyService.start();
         hud.start();
+        companionBridge.start();
+        runeTreeBridge.start();
+        lifeRuneListener.start();
+        studioService.start();
+        motionBroadcaster.start();
         getServer().getScheduler().runTaskTimer(this, store::flush, 400L, 400L);
+        getServer().getScheduler().runTaskTimer(this, elementalReactions::cleanup, 1200L, 1200L);
         getLogger()
                 .info(
-                        "FuguCombat enabled (Hunter P1 + B-121a/b/c, souls="
+                        "FuguCombat enabled (Combat Reborn P4, souls="
                                 + config.soulBaseCap()
+                                + ", rpgBridge="
+                                + rpgConnected
                                 + "; "
                                 + crazy.describe()
                                 + ")");
@@ -97,11 +278,47 @@ public final class FuguCombatPlugin extends JavaPlugin {
         if (!enabled) {
             return;
         }
+        if (passives != null) {
+            getServer().getOnlinePlayers().forEach(passives::clear);
+        }
+        if (rpgBridge != null) {
+            rpgBridge.disconnect();
+        }
+        if (motionBroadcaster != null) {
+            motionBroadcaster.stop();
+        }
+        if (studioService != null) {
+            studioService.stop();
+        }
+        if (companionBridge != null) {
+            companionBridge.stop();
+        }
+        if (runeTreeBridge != null) {
+            runeTreeBridge.stop();
+        }
+        if (lifeRuneListener != null) {
+            lifeRuneListener.stop();
+        }
+        if (souls != null) {
+            souls.stop();
+        }
         if (skills != null) {
             skills.stop();
         }
+        if (minionManager != null) {
+            minionManager.stop();
+        }
         if (participation != null) {
             participation.stop();
+        }
+        if (dummyService != null) {
+            dummyService.stop();
+        }
+        if (macroService != null) {
+            macroService.stopAll();
+        }
+        if (elementalReactions != null) {
+            elementalReactions.clear();
         }
         if (hud != null) {
             hud.stop();

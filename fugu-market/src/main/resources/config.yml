@@ -18,9 +18,14 @@ tick-minutes: 10
 noise-bps: 40
 daily-move-bps: 800
 floor-index: 2000
-signal-cap-bps: 40
+signal-cap-bps: 15
 mob-bps-per-kill: 2
+mob-baseline-per-period: 10
 jobs-bps-per-100-coins: 1
+jobs-baseline-coins-per-period: 500
+mean-reversion-deadband-bps: 200
+mean-reversion-strength-bps: 200
+mean-reversion-cap-bps: 25
 # Coin volume since the previous tick, from item_trade_log (server shop, sign shop, villager, minion).
 # Added onto the themed fictional names, then clamped together with mob and jobs by signal-cap-bps.
 # false skips the read.
@@ -32,6 +37,7 @@ trade-cooldown-seconds: 15
 fx-check-minutes: 60
 fx-max-age-days: 5
 fx-max-jump-bps: 800
+fx-halt-cooldown-minutes: 120
 fx-timeout-seconds: 10
 history-points: 24
 # Verification servers set this true. Production stays false.

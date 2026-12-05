@@ -1,11 +1,10 @@
 package dev.fugu.bags;
 
 import java.io.File;
-import java.nio.file.AtomicMoveNotSupportedException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -20,11 +19,15 @@ import org.bukkit.plugin.java.JavaPlugin;
 public final class BagStore {
     private final JavaPlugin plugin;
     private final File storeFile;
+    private final BagSnapshot.SequencedFileWriter writer;
+    private final Object snapshotLock = new Object();
     private final ConcurrentHashMap<UUID, BagInstance> bags = new ConcurrentHashMap<>();
+    private long nextSeq;
 
     public BagStore(JavaPlugin plugin) {
         this.plugin = plugin;
         this.storeFile = new File(plugin.getDataFolder(), "bags.yml");
+        this.writer = new BagSnapshot.SequencedFileWriter(storeFile.toPath());
         load();
     }
 
@@ -54,62 +57,62 @@ public final class BagStore {
     }
 
     public void saveAsync() {
+        BagSnapshot.StoreSnapshot snapshot = captureSnapshot();
         if (!plugin.isEnabled()) {
-            saveSync();
+            writeSnapshot(snapshot);
             return;
         }
-        Bukkit.getScheduler().runTaskAsynchronously(plugin, this::saveSync);
+        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> writeSnapshot(snapshot));
     }
 
-    public synchronized void saveSync() {
-        YamlConfiguration yaml = new YamlConfiguration();
-        for (BagInstance bag : bags.values()) {
-            String base = "bags." + bag.id();
-            yaml.set(base + ".rarity", bag.rarity().name());
-            yaml.set(base + ".generation", bag.generation());
-            yaml.set(base + ".revision", bag.revision());
-            yaml.set(base + ".lock", bag.lock().name());
-            yaml.set(base + ".lock-reason", bag.lockReason());
-            for (int i = 0; i < bag.slotCount(); i++) {
-                BagSlot slot = bag.slot(i);
-                if (slot == null || slot.isEmpty()) {
+    public void saveSync() {
+        BagSnapshot.StoreSnapshot snapshot = captureSnapshot();
+        writeSnapshot(snapshot);
+    }
+
+    /**
+     * Builds an immutable, already-encoded snapshot on the calling (main) thread so async IO
+     * never touches mutable {@link BagInstance}, {@link BagSlot}, or Bukkit {@link ItemStack} state.
+     */
+    private BagSnapshot.StoreSnapshot captureSnapshot() {
+        synchronized (snapshotLock) {
+            long seq = ++nextSeq;
+            List<BagSnapshot.BagRecord> records = new ArrayList<>(bags.size());
+            for (BagInstance bag : bags.values()) {
+                if (bag == null || bag.id() == null) {
                     continue;
                 }
-                String row = base + ".slots." + i;
-                yaml.set(row + ".count", slot.count());
-                yaml.set(row + ".item-bytes", encode(slot.prototype()));
+                List<BagSnapshot.SlotRecord> slots = new ArrayList<>();
+                for (int i = 0; i < bag.slotCount(); i++) {
+                    BagSlot slot = bag.slot(i);
+                    if (slot == null || slot.isEmpty()) {
+                        continue;
+                    }
+                    String encoded = encode(slot.prototype());
+                    if (!encoded.isEmpty()) {
+                        slots.add(new BagSnapshot.SlotRecord(i, slot.count(), encoded));
+                    }
+                }
+                records.add(
+                        new BagSnapshot.BagRecord(
+                                bag.id(),
+                                bag.rarity(),
+                                bag.generation(),
+                                bag.revision(),
+                                bag.lock(),
+                                bag.lockReason(),
+                                slots));
             }
-        }
-        try {
-            if (!plugin.getDataFolder().exists()) {
-                plugin.getDataFolder().mkdirs();
-            }
-            saveAtomically(yaml, storeFile.toPath());
-        } catch (Exception ex) {
-            plugin.getLogger().log(Level.WARNING, "Failed to save bags.yml", ex);
+            records.sort(Comparator.comparing(record -> record.id().toString()));
+            return new BagSnapshot.StoreSnapshot(seq, records);
         }
     }
 
-    private static void saveAtomically(YamlConfiguration yaml, Path target) throws Exception {
-        Path dir = target.toAbsolutePath().getParent();
-        if (dir == null) {
-            throw new IllegalStateException("bags.yml has no parent directory");
-        }
-        Files.createDirectories(dir);
-        Path tmp = Files.createTempFile(dir, "bags.yml.", ".tmp");
+    private void writeSnapshot(BagSnapshot.StoreSnapshot snapshot) {
         try {
-            yaml.save(tmp.toFile());
-            try {
-                Files.move(
-                        tmp,
-                        target,
-                        StandardCopyOption.REPLACE_EXISTING,
-                        StandardCopyOption.ATOMIC_MOVE);
-            } catch (AtomicMoveNotSupportedException ex) {
-                Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
-            }
-        } finally {
-            Files.deleteIfExists(tmp);
+            writer.writeIfNewer(snapshot.sequence(), () -> BagSnapshot.renderYaml(snapshot));
+        } catch (Exception ex) {
+            plugin.getLogger().log(Level.WARNING, "Failed to save bags.yml", ex);
         }
     }
 

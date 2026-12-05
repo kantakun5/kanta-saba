@@ -72,19 +72,22 @@ final class AffixEffects {
         return percent > 0 && roll01 < percent / 100.0;
     }
 
-    /** Indexes into {@code dropNames}. Silk-touch ore blocks (the drop is the ore itself) are skipped. */
+    /**
+     * Indexes into {@code dropNames}. Self-drops (silk-touch ores and single-block crops) are
+     * skipped unless the block is an ageable crop whose harvest shares the block name.
+     */
     static List<Integer> luckCandidates(String block, List<String> dropNames) {
         if (!OreCrops.luckTarget(block) || dropNames == null || dropNames.isEmpty()) {
             return List.of();
         }
-        boolean ore = OreCrops.isOre(block);
+        boolean allowSame = OreCrops.allowsSameDrop(block);
         ArrayList<Integer> candidates = new ArrayList<>();
         for (int i = 0; i < dropNames.size(); i++) {
             String drop = dropNames.get(i);
             if (drop == null || drop.isBlank()) {
                 continue;
             }
-            if (ore && OreCrops.same(block, drop)) {
+            if (!allowSame && OreCrops.same(block, drop)) {
                 continue;
             }
             candidates.add(i);

@@ -4,7 +4,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** P2 evolutions for the original six Hunter skills. */
+/** Evolutions for all eight Hunter skills. */
 public final class HunterEvolutions {
     public record Evolution(String skillId, String name, String description) {}
 
@@ -30,6 +30,14 @@ public final class HunterEvolutions {
                             HunterSkills.RAIN,
                             "雷嵐",
                             "広範囲を雷で制圧する。"),
+                    new Evolution(
+                            HunterSkills.NET,
+                            "縛雷網",
+                            "広範囲を縛り、感電ダメージを追加する。"),
+                    new Evolution(
+                            HunterSkills.BLAST,
+                            "連環爆矢",
+                            "二連爆と炎上連鎖で周囲を焼き払う。"),
                     new Evolution(
                             HunterSkills.ULT,
                             "百獣の王",

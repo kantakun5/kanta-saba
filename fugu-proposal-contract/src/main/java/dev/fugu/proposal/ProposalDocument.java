@@ -363,14 +363,25 @@ public final class ProposalDocument {
             up = 0.015;
         }
         List<PriceProposal> props = new ArrayList<>();
+        boolean bootstrap = ProposalSchemaValidator.bootstrapActive();
         for (CatalogPrice item : picked) {
-            double proposed = round2(item.price() * (1.0 + up));
-            if (!ProposalSchemaValidator.bootstrapActive()
-                    && trim
-                    && "minecraft:iron_ingot".equals(item.targetId())) {
-                proposed = round2(item.price() * 0.99);
+            if (!Double.isFinite(item.price())
+                    || item.price() <= 0.0
+                    || item.price() > ProposalSchemaValidator.MAX_PRICE) {
+                continue;
             }
-            if (proposed <= 0) {
+            double candidate = item.price() * (1.0 + up);
+            if (!bootstrap && trim && "minecraft:iron_ingot".equals(item.targetId())) {
+                candidate = item.price() * 0.99;
+            }
+            Double rounded;
+            if (bootstrap) {
+                double r = round2(candidate);
+                rounded = Double.isFinite(r) && r > 0.0 && r <= ProposalSchemaValidator.MAX_PRICE ? r : null;
+            } else {
+                rounded = roundInsideGuardrail(item.price(), candidate);
+            }
+            if (rounded == null) {
                 continue;
             }
             props.add(
@@ -378,7 +389,7 @@ public final class ProposalDocument {
                             "price",
                             item.targetId(),
                             item.price(),
-                            proposed,
+                            rounded,
                             gini > 0.5 ? "medium" : "low"));
         }
         double imbalance =
@@ -701,11 +712,58 @@ public final class ProposalDocument {
         return end < 0 ? null : json.substring(start, end);
     }
 
-    private static double round2(double v) {
+    /**
+     * Rounds {@code candidate} to 0.01 inside the ±3% guardrail relative to {@code live}. Returns
+     * {@code null} when inputs are non-finite/non-positive/out-of-range, when rounding produces no
+     * price change, or when the rounded price still exceeds ±3%.
+     */
+    public static Double roundInsideGuardrail(double live, double candidate) {
+        if (!Double.isFinite(live)
+                || !Double.isFinite(candidate)
+                || live <= 0.0
+                || candidate <= 0.0
+                || live > ProposalSchemaValidator.MAX_PRICE
+                || candidate > ProposalSchemaValidator.MAX_PRICE) {
+            return null;
+        }
+        double rounded;
+        if (candidate > live) {
+            double maxAllowed = live * (1.0 + ProposalSchemaValidator.MAX_PRICE_DELTA_RATIO);
+            double clamped = Math.min(candidate, maxAllowed);
+            rounded = Math.floor(clamped * 100.0 + 1e-9) / 100.0;
+        } else if (candidate < live) {
+            double minAllowed = live * (1.0 - ProposalSchemaValidator.MAX_PRICE_DELTA_RATIO);
+            double clamped = Math.max(candidate, minAllowed);
+            rounded = Math.ceil(clamped * 100.0 - 1e-9) / 100.0;
+        } else {
+            return null;
+        }
+        if (!Double.isFinite(rounded) || rounded <= 0.0 || rounded > ProposalSchemaValidator.MAX_PRICE) {
+            return null;
+        }
+        if (Math.abs(rounded - live) < 1e-9) {
+            return null;
+        }
+        if (Math.abs(rounded - live) / live > ProposalSchemaValidator.MAX_PRICE_DELTA_RATIO + 1e-9) {
+            return null;
+        }
+        return rounded;
+    }
+
+    public static double round2(double v) {
+        if (!Double.isFinite(v) || Math.abs(v) > ProposalSchemaValidator.MAX_PRICE) {
+            return Double.NaN;
+        }
         return Math.round(v * 100.0) / 100.0;
     }
 
     private static double round4(double v) {
+        if (!Double.isFinite(v)) {
+            return 0.0;
+        }
+        if (Math.abs(v) > 1e12) {
+            return v;
+        }
         return Math.round(v * 10000.0) / 10000.0;
     }
 

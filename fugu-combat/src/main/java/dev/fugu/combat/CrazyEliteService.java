@@ -79,11 +79,47 @@ public final class CrazyEliteService implements Listener {
         mob.getPersistentDataContainer().set(buffKey, PersistentDataType.BYTE, (byte) 1);
         mob.addScoreboardTag(TAG_BUFFED);
         mob.addScoreboardTag(TAG_ELITE);
+        applyModifiers(mob);
+        mob.setHealth(maxHealthOf(mob));
+        // LevelledMobs may re-apply attributes slightly after spawn; re-verify after 25 ticks.
+        plugin.getServer().getScheduler().runTaskLater(plugin, () -> verifyAndReapply(mob), 25L);
+        return true;
+    }
+
+    private void applyModifiers(LivingEntity mob) {
         applyModifier(mob, Attribute.MAX_HEALTH, healthKey, config.crazyHealthPercent() / 100.0);
         applyModifier(mob, Attribute.ATTACK_DAMAGE, damageKey, config.crazyDamagePercent() / 100.0);
         applyModifier(mob, Attribute.MOVEMENT_SPEED, speedKey, config.crazySpeedPercent() / 100.0);
-        mob.setHealth(mob.getMaxHealth());
-        return true;
+    }
+
+    private void verifyAndReapply(LivingEntity mob) {
+        if (mob == null || mob.isDead() || !mob.isValid()) {
+            return;
+        }
+        boolean missingHealth = !hasModifier(mob, Attribute.MAX_HEALTH, healthKey);
+        boolean missingDamage = !hasModifier(mob, Attribute.ATTACK_DAMAGE, damageKey);
+        boolean missingSpeed = !hasModifier(mob, Attribute.MOVEMENT_SPEED, speedKey);
+        if (!missingHealth && !missingDamage && !missingSpeed) {
+            return;
+        }
+        double prevMax = maxHealthOf(mob);
+        double ratio = Math.min(1.0, Math.max(0.0, mob.getHealth() / prevMax));
+        applyModifiers(mob);
+        double newMax = maxHealthOf(mob);
+        mob.setHealth(Math.min(newMax, Math.max(1.0, newMax * ratio)));
+    }
+
+    private static boolean hasModifier(LivingEntity entity, Attribute attribute, NamespacedKey key) {
+        AttributeInstance instance = entity.getAttribute(attribute);
+        if (instance == null) {
+            return true;
+        }
+        for (AttributeModifier modifier : instance.getModifiers()) {
+            if (key.equals(modifier.getKey())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public boolean spawnTest(Player player) {
@@ -139,5 +175,10 @@ public final class CrazyEliteService implements Listener {
         }
         instance.addModifier(
                 new AttributeModifier(key, amount, AttributeModifier.Operation.ADD_SCALAR, EquipmentSlotGroup.ANY));
+    }
+
+    private static double maxHealthOf(LivingEntity entity) {
+        AttributeInstance instance = entity.getAttribute(Attribute.MAX_HEALTH);
+        return instance == null ? 20.0 : Math.max(1.0, instance.getValue());
     }
 }

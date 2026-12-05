@@ -9,14 +9,16 @@ coinflip-expire-seconds: 60
 coinflip-max-stake-minor: 1000000
 slot-enabled: true
 slot-gui-enabled: true
+# 最低賭け金 100 コイン (scale 2)
+slot-min-stake-minor: 10000
 slot-max-stake-minor: 1000000
-slot-default-stake-minor: 1000
-# 1 / 10 / 100 / 1000 / 10000 coin at scale 2
+slot-default-stake-minor: 10000
+# 100 / 500 / 1000 / 5000 / 10000 coin at scale 2
 slot-bet-presets-minor:
-  - 100
-  - 1000
   - 10000
+  - 50000
   - 100000
+  - 500000
   - 1000000
 currency-scale: 2
 # 1日の賭け合計（BJ・スロット・コイントス）。床はコイン。仕事グロス×比率との大きい方。日は東京 02:00

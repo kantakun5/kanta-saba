@@ -1,0 +1,86 @@
+﻿To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.5.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+> Configure project :fugu-companion-fabric
+Fabric Loom: 1.17.19
+
+> Task :fugu-contracts:compileJava UP-TO-DATE
+> Task :fugu-core-api:compileJava UP-TO-DATE
+> Task :fugu-rewards-bridge:compileJava UP-TO-DATE
+> Task :fugu-rpg:compileJava UP-TO-DATE
+> Task :fugu-rpg:processResources UP-TO-DATE
+> Task :fugu-rpg:classes UP-TO-DATE
+> Task :fugu-contracts:processResources NO-SOURCE
+> Task :fugu-contracts:classes UP-TO-DATE
+> Task :fugu-contracts:jar UP-TO-DATE
+> Task :fugu-core-api:processResources NO-SOURCE
+> Task :fugu-core-api:classes UP-TO-DATE
+> Task :fugu-core-api:jar UP-TO-DATE
+> Task :fugu-rewards-bridge:processResources NO-SOURCE
+> Task :fugu-rewards-bridge:classes UP-TO-DATE
+> Task :fugu-rewards-bridge:jar UP-TO-DATE
+> Task :fugu-rpg:compileTestJava UP-TO-DATE
+> Task :fugu-rpg:processTestResources NO-SOURCE
+> Task :fugu-rpg:testClasses UP-TO-DATE
+> Task :fugu-rpg:test UP-TO-DATE
+> Task :fugu-combat:clean
+> Task :fugu-rpg:jar UP-TO-DATE
+
+> Task :fugu-combat:compileJava
+gradlew.bat : 繝弱・繝・ C:\Users\12100f\Desktop\縺倥＆縺十fugu-combat\src\main\java\dev\fugu\combat\MailboxRewards.java縺ｯ謗ｨ螂ｨ縺輔ｌ
+縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+発生場所 行:1 文字:265
++ ... og'; $out = & .\gradlew.bat :fugu-rpg:test :fugu-combat:clean :fugu-c ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (繝弱・繝・ C:\Users\...ｩ繧､繝峨＠縺ｦ縺・∪縺吶・:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-combat:processResources
+> Task :fugu-combat:classes
+> Task :fugu-combat:jar
+> Task :fugu-combat:compileTestJava
+> Task :fugu-combat:processTestResources NO-SOURCE
+> Task :fugu-combat:testClasses
+> Task :fugu-combat:test
+> Task :fugu-command-hub:compileJava UP-TO-DATE
+> Task :fugu-command-hub:processResources UP-TO-DATE
+> Task :fugu-command-hub:classes UP-TO-DATE
+> Task :fugu-command-hub:compileTestJava UP-TO-DATE
+> Task :fugu-command-hub:processTestResources NO-SOURCE
+> Task :fugu-command-hub:testClasses UP-TO-DATE
+> Task :fugu-command-hub:test UP-TO-DATE
+> Task :fugu-companion-client:clean
+> Task :fugu-companion-bridge:compileJava UP-TO-DATE
+> Task :fugu-companion-client:compileJava
+> Task :fugu-companion-client:processResources
+> Task :fugu-companion-client:classes
+> Task :fugu-companion-bridge:processResources NO-SOURCE
+> Task :fugu-companion-bridge:classes UP-TO-DATE
+> Task :fugu-companion-bridge:jar UP-TO-DATE
+> Task :fugu-companion-client:compileTestJava
+> Task :fugu-companion-client:processTestResources NO-SOURCE
+> Task :fugu-companion-client:testClasses
+> Task :fugu-companion-client:test
+> Task :fugu-companion-fabric:clean
+> Task :fugu-companion-client:jar
+> Task :fugu-companion-fabric:compileJava
+> Task :fugu-companion-fabric:processResources
+> Task :fugu-companion-fabric:classes
+> Task :fugu-companion-fabric:compileClientJava
+> Task :fugu-companion-fabric:processClientResources
+> Task :fugu-companion-fabric:processIncludeJars
+> Task :fugu-companion-fabric:clientClasses
+> Task :fugu-companion-fabric:jar
+> Task :fugu-companion-fabric:compileTestJava
+> Task :fugu-companion-fabric:processTestResources NO-SOURCE
+> Task :fugu-companion-fabric:testClasses
+> Task :fugu-companion-fabric:test
+> Task :fugu-companion-fabric:compileClientBotJava
+
+[Incubating] Problems report is available at: file:///C:/Users/12100f/Desktop/%E3%81%98%E3%81%95%E3%81%8F/build/reports/problems/problems-report.html
+
+BUILD SUCCESSFUL in 20s
+39 actionable tasks: 22 executed, 17 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.5.1/userguide/configuration_cache_enabling.html

@@ -132,7 +132,7 @@ public final class BindingCurseListener implements Listener {
         }
     }
 
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.NORMAL, ignoreCancelled = true)
     public void onDeath(PlayerDeathEvent event) {
         if (!config.enabled()) {
             return;

@@ -1,0 +1,836 @@
+{
+  "schemaVersion": 1,
+  "id": "priest_ult_evolved",
+  "name": "神域・ミカエル聖審判（進化必殺）",
+  "job": "priest",
+  "fps": 60,
+  "totalFrames": 82,
+  "weapon": "MACE",
+  "keyFrames": [
+    0,
+    14,
+    28,
+    46,
+    62
+  ],
+  "bones": {
+    "head": [
+      {
+        "frame": 0,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "ease": "easeInOutCubic"
+      },
+      {
+        "frame": 14,
+        "pos": [
+          0,
+          0.18,
+          -0.06
+        ],
+        "rot": [
+          -26,
+          -8,
+          -4
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 28,
+        "pos": [
+          0,
+          0.34,
+          0.06
+        ],
+        "rot": [
+          -16,
+          6,
+          0
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 46,
+        "pos": [
+          0,
+          0.16,
+          0.24
+        ],
+        "rot": [
+          8,
+          10,
+          4
+        ],
+        "ease": "easeInOutCubic"
+      },
+      {
+        "frame": 62,
+        "pos": [
+          0,
+          0.04,
+          0.1
+        ],
+        "rot": [
+          4,
+          -4,
+          0
+        ],
+        "ease": "easeOutQuad"
+      },
+      {
+        "frame": 82,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "ease": "linear"
+      }
+    ],
+    "body": [
+      {
+        "frame": 0,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "ease": "easeInOutCubic"
+      },
+      {
+        "frame": 14,
+        "pos": [
+          0,
+          0.22,
+          -0.06
+        ],
+        "rot": [
+          -16,
+          -16,
+          -4
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 28,
+        "pos": [
+          0,
+          0.4,
+          0.1
+        ],
+        "rot": [
+          -12,
+          12,
+          4
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 46,
+        "pos": [
+          0,
+          0.14,
+          0.3
+        ],
+        "rot": [
+          18,
+          22,
+          6
+        ],
+        "ease": "easeInOutCubic"
+      },
+      {
+        "frame": 62,
+        "pos": [
+          0,
+          0.04,
+          0.12
+        ],
+        "rot": [
+          6,
+          -6,
+          0
+        ],
+        "ease": "easeOutQuad"
+      },
+      {
+        "frame": 82,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "ease": "linear"
+      }
+    ],
+    "rightArm": [
+      {
+        "frame": 0,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          -14,
+          0,
+          8
+        ],
+        "ease": "easeInOutCubic"
+      },
+      {
+        "frame": 14,
+        "pos": [
+          -0.04,
+          0.12,
+          0.06
+        ],
+        "rot": [
+          -146,
+          -16,
+          22
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 28,
+        "pos": [
+          0.06,
+          0.14,
+          0.02
+        ],
+        "rot": [
+          -126,
+          -34,
+          62
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 46,
+        "pos": [
+          -0.04,
+          0.06,
+          0.22
+        ],
+        "rot": [
+          -92,
+          34,
+          -38
+        ],
+        "ease": "easeInOutCubic"
+      },
+      {
+        "frame": 62,
+        "pos": [
+          -0.02,
+          0.04,
+          0.08
+        ],
+        "rot": [
+          -58,
+          -14,
+          24
+        ],
+        "ease": "easeOutQuad"
+      },
+      {
+        "frame": 82,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          -12,
+          0,
+          6
+        ],
+        "ease": "linear"
+      }
+    ],
+    "leftArm": [
+      {
+        "frame": 0,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          -14,
+          6,
+          -8
+        ],
+        "ease": "easeInOutCubic"
+      },
+      {
+        "frame": 14,
+        "pos": [
+          0.04,
+          0.12,
+          0.06
+        ],
+        "rot": [
+          -142,
+          18,
+          -20
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 28,
+        "pos": [
+          -0.06,
+          0.14,
+          0.02
+        ],
+        "rot": [
+          -124,
+          34,
+          -62
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 46,
+        "pos": [
+          0.04,
+          0.02,
+          -0.12
+        ],
+        "rot": [
+          38,
+          -22,
+          36
+        ],
+        "ease": "easeInOutCubic"
+      },
+      {
+        "frame": 62,
+        "pos": [
+          0.02,
+          0,
+          -0.04
+        ],
+        "rot": [
+          12,
+          -8,
+          14
+        ],
+        "ease": "easeOutQuad"
+      },
+      {
+        "frame": 82,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          -8,
+          4,
+          -8
+        ],
+        "ease": "linear"
+      }
+    ],
+    "rightLeg": [
+      {
+        "frame": 0,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "ease": "easeInOutCubic"
+      },
+      {
+        "frame": 14,
+        "pos": [
+          0,
+          0.14,
+          0.04
+        ],
+        "rot": [
+          16,
+          -6,
+          4
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 28,
+        "pos": [
+          0,
+          0.28,
+          0.12
+        ],
+        "rot": [
+          24,
+          -8,
+          6
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 46,
+        "pos": [
+          0,
+          0.06,
+          0.28
+        ],
+        "rot": [
+          -28,
+          8,
+          -4
+        ],
+        "ease": "easeInOutCubic"
+      },
+      {
+        "frame": 62,
+        "pos": [
+          0,
+          0,
+          0.1
+        ],
+        "rot": [
+          -10,
+          2,
+          0
+        ],
+        "ease": "easeOutQuad"
+      },
+      {
+        "frame": 82,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "ease": "linear"
+      }
+    ],
+    "leftLeg": [
+      {
+        "frame": 0,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "ease": "easeInOutCubic"
+      },
+      {
+        "frame": 14,
+        "pos": [
+          0,
+          0.12,
+          -0.04
+        ],
+        "rot": [
+          10,
+          6,
+          -4
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 28,
+        "pos": [
+          0,
+          0.24,
+          -0.08
+        ],
+        "rot": [
+          14,
+          8,
+          -6
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 46,
+        "pos": [
+          0,
+          0.02,
+          -0.12
+        ],
+        "rot": [
+          30,
+          -8,
+          4
+        ],
+        "ease": "easeInOutCubic"
+      },
+      {
+        "frame": 62,
+        "pos": [
+          0,
+          0,
+          -0.04
+        ],
+        "rot": [
+          10,
+          -2,
+          0
+        ],
+        "ease": "easeOutQuad"
+      },
+      {
+        "frame": 82,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "ease": "linear"
+      }
+    ],
+    "weapon": [
+      {
+        "frame": 0,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          8,
+          0,
+          0
+        ],
+        "ease": "easeInOutCubic"
+      },
+      {
+        "frame": 14,
+        "pos": [
+          0,
+          0.04,
+          0.02
+        ],
+        "rot": [
+          -26,
+          0,
+          10
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 28,
+        "pos": [
+          0,
+          0.06,
+          0.04
+        ],
+        "rot": [
+          -14,
+          -10,
+          20
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 46,
+        "pos": [
+          0,
+          0.02,
+          0.14
+        ],
+        "rot": [
+          78,
+          8,
+          -22
+        ],
+        "ease": "easeInOutCubic"
+      },
+      {
+        "frame": 62,
+        "pos": [
+          0,
+          0,
+          0.04
+        ],
+        "rot": [
+          34,
+          -4,
+          8
+        ],
+        "ease": "easeOutQuad"
+      },
+      {
+        "frame": 82,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          8,
+          0,
+          0
+        ],
+        "ease": "linear"
+      }
+    ]
+  },
+  "trails": [
+    {
+      "id": "michael_halo_ascend",
+      "startFrame": 2,
+      "endFrame": 28,
+      "width": 0.56,
+      "color": "#FEF08A",
+      "glow": "#FFFFFF",
+      "pixelDensity": 12,
+      "anchor": "weapon",
+      "arcDeg": 155
+    },
+    {
+      "id": "michael_judgment_wave_1",
+      "startFrame": 28,
+      "endFrame": 52,
+      "width": 0.66,
+      "color": "#FDE047",
+      "glow": "#FFFFFF",
+      "pixelDensity": 14,
+      "anchor": "weapon",
+      "arcDeg": 175
+    },
+    {
+      "id": "michael_judgment_wave_2",
+      "startFrame": 48,
+      "endFrame": 72,
+      "width": 0.68,
+      "color": "#FFFFFF",
+      "glow": "#FACC15",
+      "pixelDensity": 14,
+      "anchor": "body",
+      "arcDeg": 185
+    }
+  ],
+  "particles": [
+    {
+      "id": "michael_halo_charge",
+      "startFrame": 2,
+      "endFrame": 26,
+      "kind": "pixel_charge",
+      "anchor": "body",
+      "offset": [
+        0,
+        1.45,
+        0.15
+      ],
+      "count": 30,
+      "speed": 1.8,
+      "size": 0.18,
+      "color": "#FEF08A",
+      "gravity": -0.05
+    },
+    {
+      "id": "michael_seraph_crosses",
+      "startFrame": 18,
+      "endFrame": 48,
+      "kind": "pixel_cross",
+      "anchor": "body",
+      "offset": [
+        0,
+        1.65,
+        0.25
+      ],
+      "count": 30,
+      "speed": 2.6,
+      "size": 0.21,
+      "color": "#FFFFFF",
+      "gravity": -0.08
+    },
+    {
+      "id": "michael_divine_ring_1",
+      "startFrame": 29,
+      "endFrame": 54,
+      "kind": "pixel_ring",
+      "anchor": "body",
+      "offset": [
+        0,
+        1,
+        2.2
+      ],
+      "count": 30,
+      "speed": 3.2,
+      "size": 0.2,
+      "color": "#FDE047",
+      "gravity": 0
+    },
+    {
+      "id": "michael_blinding_finale_burst",
+      "startFrame": 48,
+      "endFrame": 74,
+      "kind": "pixel_burst",
+      "anchor": "body",
+      "offset": [
+        0,
+        1.35,
+        2.5
+      ],
+      "count": 32,
+      "speed": 3.6,
+      "size": 0.22,
+      "color": "#FFFFFF",
+      "gravity": 0.15
+    }
+  ],
+  "hitboxes": [
+    {
+      "id": "michael_wave_1",
+      "startFrame": 30,
+      "endFrame": 42,
+      "shape": "box",
+      "offset": [
+        0,
+        1.3,
+        2.4
+      ],
+      "size": [
+        3.4,
+        3.2,
+        4.2
+      ],
+      "hitstopFrames": 4
+    },
+    {
+      "id": "michael_wave_2",
+      "startFrame": 48,
+      "endFrame": 62,
+      "shape": "box",
+      "offset": [
+        0,
+        1.4,
+        2.7
+      ],
+      "size": [
+        4.2,
+        3.4,
+        5.2
+      ],
+      "hitstopFrames": 5
+    }
+  ],
+  "camera": [
+    {
+      "id": "michael_cutin_zoom",
+      "startFrame": 0,
+      "endFrame": 28,
+      "offset": [
+        -0.16,
+        0.04,
+        0.14
+      ],
+      "yawDelta": -6,
+      "pitchDelta": -4,
+      "fovDelta": -6,
+      "shake": 0,
+      "ease": "easeInOutCubic"
+    },
+    {
+      "id": "michael_judgment_shake",
+      "startFrame": 29,
+      "endFrame": 68,
+      "offset": [
+        -0.24,
+        0.2,
+        -0.4
+      ],
+      "yawDelta": 10,
+      "pitchDelta": -3,
+      "fovDelta": 7,
+      "shake": 0.36,
+      "ease": "easeOutCubic"
+    }
+  ],
+  "cutin": [
+    {
+      "id": "priest_ult_evolved_banner",
+      "startFrame": 2,
+      "endFrame": 28,
+      "title": "神域・ミカエル聖審判",
+      "subtitle": "SERAPHIM JUDGEMENT",
+      "barRatio": 0.15,
+      "accentColor": "#FEF08A",
+      "timeScale": 0.3,
+      "cameraMode": "hero_closeup"
+    }
+  ],
+  "sounds": [
+    {
+      "id": "se_michael_chime",
+      "frame": 2,
+      "sound": "block.amethyst_block.chime",
+      "pitch": 1.15,
+      "volume": 0.95
+    },
+    {
+      "id": "se_michael_ascend",
+      "frame": 15,
+      "sound": "block.beacon.activate",
+      "pitch": 1.45,
+      "volume": 1
+    },
+    {
+      "id": "se_michael_judgment_1",
+      "frame": 31,
+      "sound": "entity.lightning_bolt.thunder",
+      "pitch": 1.15,
+      "volume": 1
+    },
+    {
+      "id": "se_michael_judgment_2",
+      "frame": 50,
+      "sound": "entity.firework_rocket.large_blast",
+      "pitch": 1.05,
+      "volume": 1
+    }
+  ]
+}

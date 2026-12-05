@@ -34,11 +34,12 @@ public final class CooldownService {
         if (playerId == null || skillId == null) {
             return;
         }
+        int cap = config == null ? 60 : config.globalCooldownCapPercent();
         long effective =
                 CooldownMath.effectiveMillis(
                         baseMillis,
-                        stats == null ? 0 : stats.cooldownPercent(config.globalCooldownCapPercent()),
-                        config.globalCooldownCapPercent());
+                        stats == null ? 0 : stats.cooldownPercent(cap),
+                        cap);
         expiry.computeIfAbsent(playerId, ignored -> new ConcurrentHashMap<>())
                 .put(skillId, System.currentTimeMillis() + effective);
     }
@@ -56,6 +57,23 @@ public final class CooldownService {
         map.computeIfPresent(
                 skillId,
                 (ignored, until) -> CooldownMath.reducedExpiry(until, reduceMillis, now));
+    }
+
+    /** Flat reduction applied to all active skill cooldowns for the player. */
+    public void reduceAll(UUID playerId, long reduceMillis) {
+        if (playerId == null || reduceMillis <= 0L) {
+            return;
+        }
+        Map<String, Long> map = expiry.get(playerId);
+        if (map == null || map.isEmpty()) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        for (String skillId : map.keySet()) {
+            map.computeIfPresent(
+                    skillId,
+                    (ignored, until) -> CooldownMath.reducedExpiry(until, reduceMillis, now));
+        }
     }
 
     public void clear(UUID playerId) {

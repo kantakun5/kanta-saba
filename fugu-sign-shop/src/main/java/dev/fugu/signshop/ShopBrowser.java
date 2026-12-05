@@ -89,6 +89,13 @@ public final class ShopBrowser {
                 + z;
     }
 
+    static int resolveStock(boolean chunkLoaded, int liveStock, Integer cachedStock) {
+        if (chunkLoaded) {
+            return Math.max(0, liveStock);
+        }
+        return cachedStock == null ? 0 : Math.max(0, cachedStock);
+    }
+
     static String normalize(String value) {
         if (value == null) {
             return "";

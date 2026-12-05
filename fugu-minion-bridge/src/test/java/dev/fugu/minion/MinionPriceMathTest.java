@@ -43,6 +43,14 @@ class MinionPriceMathTest {
     }
 
     @Test
+    void roomMinor_preventsUnderflowWhenUsedExceedsCapAndReservedIsMax() {
+        assertEquals(0L, MinionPriceMath.roomMinor(5_000L, 2, 500_001L, Long.MAX_VALUE));
+        assertEquals(0L, MinionPriceMath.roomMinor(5_000L, 2, 100L, Long.MAX_VALUE));
+        assertEquals(0L, MinionPriceMath.roomMinor(5_000L, 2, Long.MAX_VALUE, Long.MAX_VALUE));
+        assertEquals(250_000L, MinionPriceMath.roomMinor(5_000L, 2, 100_000L, 150_000L));
+    }
+
+    @Test
     void defaultSpread_noRoundTripProfit() {
         long buy = MinionSellSpread.buyMinor(10_000L, 12_000);
         long sell = MinionSellSpread.sellMinor(10_000L, 8_000, buy);

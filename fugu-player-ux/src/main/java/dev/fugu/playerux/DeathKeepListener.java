@@ -1,5 +1,6 @@
 package dev.fugu.playerux;
 
+import io.papermc.paper.persistence.PersistentDataContainerView;
 import java.util.ArrayList;
 import java.util.List;
 import net.kyori.adventure.text.Component;
@@ -33,7 +34,11 @@ public final class DeathKeepListener implements Listener {
         this.enabled = plugin.getConfig().getBoolean("deathkeep-enabled", true);
     }
 
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    /**
+     * Runs at HIGHEST (after BindingCurseListener at NORMAL and VanishingCurseListener at HIGH)
+     * and explicitly excludes Curse of Vanishing items from death escrow.
+     */
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onDeath(PlayerDeathEvent event) {
         Player player = event.getEntity();
         var loc = player.getLocation();
@@ -94,7 +99,20 @@ public final class DeathKeepListener implements Listener {
     }
 
     static boolean hasVanishing(ItemStack stack) {
-        return stack != null && stack.getEnchantmentLevel(Enchantment.VANISHING_CURSE) > 0;
+        if (stack == null || stack.getType().isAir()) {
+            return false;
+        }
+        if (stack.getEnchantmentLevel(Enchantment.VANISHING_CURSE) > 0) {
+            return true;
+        }
+        return DeathKeepPricing.hasTrueEnchant(stack, "vanishing_curse");
+    }
+
+    static boolean hasVanishing(int vanillaVanishingLevel, PersistentDataContainerView pdc) {
+        if (vanillaVanishingLevel > 0) {
+            return true;
+        }
+        return DeathKeepPricing.hasTrueEnchant(pdc, "vanishing_curse");
     }
 
     private static int countItems(List<ItemStack> items) {

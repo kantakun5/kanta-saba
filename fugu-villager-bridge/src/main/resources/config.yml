@@ -1,8 +1,34 @@
 currency-id: fugu_coin
 currency-scale: 2
-# Used when result item has no Price Oracle quote: emeraldCount * this
+# Used when vanilla villager result item has no Price Oracle quote: emeraldCount * this
 emerald-fallback-minor: 100
-treasury-player-uuid: "00000000-0000-0000-0000-000000000001"
 # Shift+click sell amount in the fixed-trader sell tab.
 sell-shift-qty: 16
+# 闇市エンチャント査定設定: 1つあたり round(base * sqrt(level)) ふぐコイン、合計上限 cap-major
+enchant-bonus-base: 45
+enchant-bonus-cap-major: 2000
+# バックパック既定買値（major、空バッグ買取=sell-rate-bps基準と共有）
+bags:
+  prices:
+    COMMON: 25000
+    UNCOMMON: 80000
+    RARE: 250000
+    EPIC: 800000
+    LEGENDARY: 2500000
+haggle:
+  enabled: true
+  max-turns-per-day: 4
+  max-discount-bps: 1000
+  max-markup-bps: 300
+  min-oracle-buy-bps: 9200
+  min-fixed-buy-bps: 8500
+  cooldown-ms: 2500
+  max-input-chars: 120
+  ai:
+    enabled: true
+    base-url: "https://api.moonshot.ai/v1"
+    model: "kimi-k2.7-code"
+    api-key-file: "../FuguDiscordHub/kimi-api-key.txt"
+    timeout-seconds: 25
+    max-concurrent: 6
 enabled: true

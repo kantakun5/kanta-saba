@@ -14,9 +14,9 @@ import java.util.regex.Pattern;
 public final class EcbFx {
     private static final ZoneId BERLIN = ZoneId.of("Europe/Berlin");
     private static final Pattern TIME = Pattern.compile("<Cube\\s+time='(\\d{4}-\\d{2}-\\d{2})'");
-    private static final Pattern JPY = Pattern.compile("<Cube\\s+currency='JPY'\\s+rate='([0-9]+(?:\\.[0-9]+)?)'");
+    private static final Pattern JPY = Pattern.compile("<Cube\\s+currency='JPY'\\s+rate='([^']*)'");
     private static final Pattern FRANKFURTER_DATE = Pattern.compile("\"date\"\\s*:\\s*\"(\\d{4}-\\d{2}-\\d{2})\"");
-    private static final Pattern FRANKFURTER_JPY = Pattern.compile("\"JPY\"\\s*:\\s*([0-9]+(?:\\.[0-9]+)?)");
+    private static final Pattern FRANKFURTER_JPY = Pattern.compile("\"JPY\"\\s*:\\s*([^,}\\]]+)");
 
     private EcbFx() {}
 
@@ -53,7 +53,11 @@ public final class EcbFx {
             return null;
         }
         try {
-            return print(date.group(1), jpy.group(1));
+            String rawRate = jpy.group(1).trim();
+            if (rawRate.startsWith("\"") && rawRate.endsWith("\"") && rawRate.length() >= 2) {
+                rawRate = rawRate.substring(1, rawRate.length() - 1).trim();
+            }
+            return print(date.group(1), rawRate);
         } catch (RuntimeException ex) {
             return null;
         }
@@ -65,6 +69,7 @@ public final class EcbFx {
 
     private static FxPrint print(String isoDate, String token) {
         LocalDate date = LocalDate.parse(isoDate);
-        return new FxPrint(token, MarketMath.scaleRate(token), berlin1600(date), isoDate);
+        String clean = token == null ? "" : token.trim();
+        return new FxPrint(clean, MarketMath.scaleFxRate(clean), berlin1600(date), isoDate);
     }
 }

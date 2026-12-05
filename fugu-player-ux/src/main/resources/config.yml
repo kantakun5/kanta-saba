@@ -18,9 +18,13 @@ money-top-hidden-players:
 combat-block-ms: 5000
 deathkeep-enabled: true
 deathkeep-rate: 0.8
-deathkeep-fallback-minor: 100
+# Oracle 停止・未登録アイテム時の安全下限（既定 50000 = 500 コイン、0.80 コイン格安回収を防止）
+deathkeep-fallback-minor: 50000
+deathkeep-fallback-item-minor: 50000
 deathkeep-ttl-ms: 172800000
 deathkeep-expiry-sweep-ticks: 6000
+# true: RTP の巻物 / 魔法の鏡は専用 PDC (fugu:rtp_scroll / fugu:magic_mirror) のみ有効（金床改名バイパス防止）
+ux-items-require-pdc: true
 pet-gear:
   # false にすると、被ダメージの軽減と武器の上乗せを止める。装備の出し入れは残る
   # 以前の max-reduction-percent と armor-reduction-percent は使わない

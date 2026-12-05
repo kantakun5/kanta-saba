@@ -50,7 +50,7 @@ public final class ItemHoldingsCore implements ItemHoldingsService {
                 return;
             }
             Map<String, Long> kept = keepPositive(counts);
-            String updatedAt = Instant.now().toString();
+            String updatedAt = ItemTradeLogCore.formatUtcMillis(Instant.now());
             engine.submit(
                             () -> {
                                 replace(kind, key, kept, updatedAt);

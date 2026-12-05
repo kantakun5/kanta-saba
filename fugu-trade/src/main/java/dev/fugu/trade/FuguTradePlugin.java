@@ -22,11 +22,11 @@ public final class FuguTradePlugin extends JavaPlugin {
             getCommand("trade").setTabCompleter(command);
         }
         getServer().getScheduler().runTask(this, service::recoverOnEnable);
-        getServer().getScheduler().runTaskTimer(this, service::refreshOpenCountdowns, 20L, 20L);
+        getServer().getScheduler().runTaskTimer(this, service::tick, 20L, 20L);
         getLogger()
                 .info(
                         "FuguTrade enabled tax="
-                                + getConfig().getInt("tax-percent", 2)
+                                + service.taxPercent()
                                 + "% FLOOR treasuryShare="
                                 + economy.treasurySharePercent()
                                 + "% windowMs="

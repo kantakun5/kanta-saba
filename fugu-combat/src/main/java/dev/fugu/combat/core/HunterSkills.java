@@ -82,7 +82,7 @@ public final class HunterSkills {
                             BLAST,
                             "hunter",
                             "炸裂矢",
-                            "雷",
+                            "火",
                             12,
                             10.0,
                             1.6,

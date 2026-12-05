@@ -1,5 +1,6 @@
 package dev.fugu.signshop;
 
+import java.math.BigInteger;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BiFunction;
 import java.util.function.Function;
@@ -16,10 +17,14 @@ public final class ShopTax {
     private ShopTax() {}
 
     public static long taxMinor(long priceMinor, int taxPercent) {
-        if (priceMinor <= 0 || taxPercent <= 0) {
+        int pct = clampPercent(taxPercent);
+        if (priceMinor <= 0 || pct <= 0) {
             return 0L;
         }
-        return Math.multiplyExact(priceMinor, taxPercent) / 100L;
+        return BigInteger.valueOf(priceMinor)
+                .multiply(BigInteger.valueOf(pct))
+                .divide(BigInteger.valueOf(100L))
+                .longValueExact();
     }
 
     public static long netMinor(long priceMinor, int taxPercent) {
@@ -45,7 +50,10 @@ public final class ShopTax {
                 return new Shares(0L, 0L);
             }
             int pct = clampPercent(treasurySharePercent);
-            long treasury = Math.multiplyExact(taxMinor, pct) / 100L;
+            long treasury = BigInteger.valueOf(taxMinor)
+                    .multiply(BigInteger.valueOf(pct))
+                    .divide(BigInteger.valueOf(100L))
+                    .longValueExact();
             return new Shares(treasury, taxMinor - treasury);
         }
 

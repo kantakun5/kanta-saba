@@ -8,10 +8,12 @@ dependencies {
     compileOnly(project(":fugu-contracts"))
     compileOnly(project(":fugu-core-api"))
     compileOnly(project(":fugu-rewards-bridge"))
+    compileOnly(project(":fugu-rpg"))
     compileOnly(libs.paper.api)
 
     testImplementation(project(":fugu-contracts"))
     testImplementation(project(":fugu-core-api"))
+    testImplementation(project(":fugu-rpg"))
     testImplementation(libs.paper.api)
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)

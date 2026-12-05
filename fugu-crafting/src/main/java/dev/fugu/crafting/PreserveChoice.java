@@ -19,4 +19,15 @@ final class PreserveChoice {
         }
         return null;
     }
+
+    /** Crafting-table repair keeps an existing affix without rerolling; higher rarity wins. */
+    static AffixRecord bestForRepair(AffixRecord first, AffixRecord second) {
+        if (first == null) {
+            return second;
+        }
+        if (second == null) {
+            return first;
+        }
+        return first.rarity().ordinal() >= second.rarity().ordinal() ? first : second;
+    }
 }

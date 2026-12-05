@@ -55,8 +55,8 @@ public final class MinionTexts {
         return "ミニオンプラグインが無いので売れません";
     }
 
-    public static String noShop() {
-        return "店の価格が読めないので売れません";
+    public static String invalidScale() {
+        return "設定の通貨スケールが不正なので売れません";
     }
 
     public static String noEconomy() {

@@ -13,6 +13,6 @@ commands:
 
 permissions:
   fugu.raid.use:
-    default: true
+    default: op
   fugu.raid.admin:
     default: op

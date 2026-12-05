@@ -1,0 +1,825 @@
+{
+  "schemaVersion": 1,
+  "id": "priest_ult",
+  "name": "天光・セラフィム降臨（必殺）",
+  "job": "priest",
+  "fps": 60,
+  "totalFrames": 74,
+  "weapon": "MACE",
+  "keyFrames": [
+    0,
+    14,
+    28,
+    44,
+    58
+  ],
+  "bones": {
+    "head": [
+      {
+        "frame": 0,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "ease": "easeInOutCubic"
+      },
+      {
+        "frame": 14,
+        "pos": [
+          0,
+          0.14,
+          -0.04
+        ],
+        "rot": [
+          -24,
+          0,
+          0
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 28,
+        "pos": [
+          0,
+          0.28,
+          0.04
+        ],
+        "rot": [
+          -14,
+          0,
+          0
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 44,
+        "pos": [
+          0,
+          0.12,
+          0.18
+        ],
+        "rot": [
+          6,
+          0,
+          0
+        ],
+        "ease": "easeInOutCubic"
+      },
+      {
+        "frame": 58,
+        "pos": [
+          0,
+          0.02,
+          0.06
+        ],
+        "rot": [
+          2,
+          0,
+          0
+        ],
+        "ease": "easeOutQuad"
+      },
+      {
+        "frame": 74,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "ease": "linear"
+      }
+    ],
+    "body": [
+      {
+        "frame": 0,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "ease": "easeInOutCubic"
+      },
+      {
+        "frame": 14,
+        "pos": [
+          0,
+          0.18,
+          -0.04
+        ],
+        "rot": [
+          -14,
+          0,
+          0
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 28,
+        "pos": [
+          0,
+          0.34,
+          0.06
+        ],
+        "rot": [
+          -10,
+          0,
+          0
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 44,
+        "pos": [
+          0,
+          0.1,
+          0.22
+        ],
+        "rot": [
+          12,
+          0,
+          0
+        ],
+        "ease": "easeInOutCubic"
+      },
+      {
+        "frame": 58,
+        "pos": [
+          0,
+          0.02,
+          0.08
+        ],
+        "rot": [
+          4,
+          0,
+          0
+        ],
+        "ease": "easeOutQuad"
+      },
+      {
+        "frame": 74,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "ease": "linear"
+      }
+    ],
+    "rightArm": [
+      {
+        "frame": 0,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          -14,
+          0,
+          8
+        ],
+        "ease": "easeInOutCubic"
+      },
+      {
+        "frame": 14,
+        "pos": [
+          -0.04,
+          0.1,
+          0.06
+        ],
+        "rot": [
+          -134,
+          20,
+          -14
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 28,
+        "pos": [
+          0.06,
+          0.12,
+          -0.02
+        ],
+        "rot": [
+          -118,
+          -28,
+          56
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 44,
+        "pos": [
+          -0.02,
+          0.04,
+          0.14
+        ],
+        "rot": [
+          -68,
+          12,
+          -12
+        ],
+        "ease": "easeInOutCubic"
+      },
+      {
+        "frame": 58,
+        "pos": [
+          -0.01,
+          0.02,
+          0.04
+        ],
+        "rot": [
+          -34,
+          4,
+          4
+        ],
+        "ease": "easeOutQuad"
+      },
+      {
+        "frame": 74,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          -12,
+          0,
+          6
+        ],
+        "ease": "linear"
+      }
+    ],
+    "leftArm": [
+      {
+        "frame": 0,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          -14,
+          6,
+          -8
+        ],
+        "ease": "easeInOutCubic"
+      },
+      {
+        "frame": 14,
+        "pos": [
+          0.04,
+          0.1,
+          0.06
+        ],
+        "rot": [
+          -134,
+          -20,
+          14
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 28,
+        "pos": [
+          -0.06,
+          0.12,
+          -0.02
+        ],
+        "rot": [
+          -118,
+          28,
+          -56
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 44,
+        "pos": [
+          0.02,
+          0.04,
+          0.1
+        ],
+        "rot": [
+          -56,
+          -12,
+          16
+        ],
+        "ease": "easeInOutCubic"
+      },
+      {
+        "frame": 58,
+        "pos": [
+          0.01,
+          0.02,
+          0.04
+        ],
+        "rot": [
+          -24,
+          -4,
+          -4
+        ],
+        "ease": "easeOutQuad"
+      },
+      {
+        "frame": 74,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          -8,
+          4,
+          -8
+        ],
+        "ease": "linear"
+      }
+    ],
+    "rightLeg": [
+      {
+        "frame": 0,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "ease": "easeInOutCubic"
+      },
+      {
+        "frame": 14,
+        "pos": [
+          0,
+          0.12,
+          0.04
+        ],
+        "rot": [
+          14,
+          -4,
+          4
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 28,
+        "pos": [
+          0,
+          0.24,
+          0.1
+        ],
+        "rot": [
+          22,
+          -6,
+          6
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 44,
+        "pos": [
+          0,
+          0.04,
+          0.22
+        ],
+        "rot": [
+          -22,
+          4,
+          -2
+        ],
+        "ease": "easeInOutCubic"
+      },
+      {
+        "frame": 58,
+        "pos": [
+          0,
+          0,
+          0.08
+        ],
+        "rot": [
+          -8,
+          0,
+          0
+        ],
+        "ease": "easeOutQuad"
+      },
+      {
+        "frame": 74,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "ease": "linear"
+      }
+    ],
+    "leftLeg": [
+      {
+        "frame": 0,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "ease": "easeInOutCubic"
+      },
+      {
+        "frame": 14,
+        "pos": [
+          0,
+          0.1,
+          -0.04
+        ],
+        "rot": [
+          8,
+          4,
+          -4
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 28,
+        "pos": [
+          0,
+          0.2,
+          -0.06
+        ],
+        "rot": [
+          12,
+          6,
+          -6
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 44,
+        "pos": [
+          0,
+          0,
+          -0.1
+        ],
+        "rot": [
+          24,
+          -4,
+          2
+        ],
+        "ease": "easeInOutCubic"
+      },
+      {
+        "frame": 58,
+        "pos": [
+          0,
+          0,
+          -0.04
+        ],
+        "rot": [
+          8,
+          0,
+          0
+        ],
+        "ease": "easeOutQuad"
+      },
+      {
+        "frame": 74,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "ease": "linear"
+      }
+    ],
+    "weapon": [
+      {
+        "frame": 0,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          8,
+          0,
+          0
+        ],
+        "ease": "easeInOutCubic"
+      },
+      {
+        "frame": 14,
+        "pos": [
+          0,
+          0.04,
+          0.02
+        ],
+        "rot": [
+          -20,
+          0,
+          0
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 28,
+        "pos": [
+          0,
+          0.06,
+          0.04
+        ],
+        "rot": [
+          -10,
+          -8,
+          16
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 44,
+        "pos": [
+          0,
+          0,
+          0.1
+        ],
+        "rot": [
+          64,
+          0,
+          0
+        ],
+        "ease": "easeInOutCubic"
+      },
+      {
+        "frame": 58,
+        "pos": [
+          0,
+          0,
+          0.02
+        ],
+        "rot": [
+          24,
+          0,
+          0
+        ],
+        "ease": "easeOutQuad"
+      },
+      {
+        "frame": 74,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          8,
+          0,
+          0
+        ],
+        "ease": "linear"
+      }
+    ]
+  },
+  "trails": [
+    {
+      "id": "seraph_ascend_trail",
+      "startFrame": 4,
+      "endFrame": 30,
+      "width": 0.58,
+      "color": "#FDE047",
+      "glow": "#FFFFFF",
+      "pixelDensity": 11,
+      "anchor": "weapon",
+      "arcDeg": 155
+    },
+    {
+      "id": "seraph_pillar_trail",
+      "startFrame": 28,
+      "endFrame": 60,
+      "width": 0.64,
+      "color": "#FEF08A",
+      "glow": "#34D399",
+      "pixelDensity": 13,
+      "anchor": "body",
+      "arcDeg": 180
+    }
+  ],
+  "particles": [
+    {
+      "id": "seraph_prayer_charge",
+      "startFrame": 2,
+      "endFrame": 26,
+      "kind": "pixel_charge",
+      "anchor": "body",
+      "offset": [
+        0,
+        1.35,
+        0.15
+      ],
+      "count": 28,
+      "speed": 1.6,
+      "size": 0.18,
+      "color": "#FDE047",
+      "gravity": -0.05
+    },
+    {
+      "id": "seraph_wing_crosses",
+      "startFrame": 12,
+      "endFrame": 42,
+      "kind": "pixel_cross",
+      "anchor": "body",
+      "offset": [
+        0,
+        1.5,
+        -0.15
+      ],
+      "count": 28,
+      "speed": 2.2,
+      "size": 0.2,
+      "color": "#FFFFFF",
+      "gravity": -0.1
+    },
+    {
+      "id": "seraph_light_pillar_burst",
+      "startFrame": 28,
+      "endFrame": 56,
+      "kind": "pixel_burst",
+      "anchor": "body",
+      "offset": [
+        0,
+        1.6,
+        2.2
+      ],
+      "count": 32,
+      "speed": 3.2,
+      "size": 0.22,
+      "color": "#FDE047",
+      "gravity": 0.15
+    },
+    {
+      "id": "seraph_healing_rings",
+      "startFrame": 34,
+      "endFrame": 64,
+      "kind": "pixel_ring",
+      "anchor": "body",
+      "offset": [
+        0,
+        0.55,
+        1.2
+      ],
+      "count": 28,
+      "speed": 2.8,
+      "size": 0.19,
+      "color": "#34D399",
+      "gravity": 0
+    }
+  ],
+  "hitboxes": [
+    {
+      "id": "seraph_pillar_hit_1",
+      "startFrame": 28,
+      "endFrame": 40,
+      "shape": "box",
+      "offset": [
+        0,
+        1.3,
+        2.2
+      ],
+      "size": [
+        3.2,
+        3,
+        3.4
+      ],
+      "hitstopFrames": 4
+    },
+    {
+      "id": "seraph_pillar_hit_2",
+      "startFrame": 42,
+      "endFrame": 56,
+      "shape": "box",
+      "offset": [
+        0,
+        1.2,
+        2.4
+      ],
+      "size": [
+        3.8,
+        2.8,
+        4.2
+      ],
+      "hitstopFrames": 5
+    }
+  ],
+  "camera": [
+    {
+      "id": "seraph_ascend_zoom",
+      "startFrame": 0,
+      "endFrame": 26,
+      "offset": [
+        -0.15,
+        0.04,
+        0.14
+      ],
+      "yawDelta": -6,
+      "pitchDelta": -3,
+      "fovDelta": -5,
+      "shake": 0,
+      "ease": "easeInOutCubic"
+    },
+    {
+      "id": "seraph_pillar_cam",
+      "startFrame": 27,
+      "endFrame": 58,
+      "offset": [
+        0.22,
+        0.18,
+        -0.42
+      ],
+      "yawDelta": 8,
+      "pitchDelta": 2,
+      "fovDelta": 7,
+      "shake": 0.3,
+      "ease": "easeOutCubic"
+    }
+  ],
+  "cutin": [
+    {
+      "id": "priest_ult_banner",
+      "startFrame": 2,
+      "endFrame": 26,
+      "title": "天光・セラフィム降臨",
+      "subtitle": "PRIEST ULTIMATE",
+      "barRatio": 0.14,
+      "accentColor": "#FDE047",
+      "timeScale": 0.35,
+      "cameraMode": "hero_closeup"
+    }
+  ],
+  "sounds": [
+    {
+      "id": "se_seraph_chime",
+      "frame": 2,
+      "sound": "block.amethyst_block.chime",
+      "pitch": 1.25,
+      "volume": 0.9
+    },
+    {
+      "id": "se_seraph_ascend",
+      "frame": 14,
+      "sound": "block.beacon.activate",
+      "pitch": 1.35,
+      "volume": 0.95
+    },
+    {
+      "id": "se_seraph_pillar",
+      "frame": 30,
+      "sound": "entity.lightning_bolt.thunder",
+      "pitch": 1.2,
+      "volume": 1
+    },
+    {
+      "id": "se_seraph_heal_ring",
+      "frame": 44,
+      "sound": "entity.player.levelup",
+      "pitch": 1.35,
+      "volume": 0.9
+    }
+  ]
+}

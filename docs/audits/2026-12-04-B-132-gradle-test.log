@@ -1,0 +1,90 @@
+﻿To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.5.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+> Configure project :fugu-companion-fabric
+Fabric Loom: 1.17.19
+
+> Task :fugu-rpg:clean
+> Task :fugu-contracts:compileJava UP-TO-DATE
+> Task :fugu-core-api:compileJava UP-TO-DATE
+> Task :fugu-rewards-bridge:compileJava UP-TO-DATE
+
+> Task :fugu-rpg:compileJava
+gradlew.bat : 繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+発生場所 行:1 文字:265
++ ... og'; $out = & .\gradlew.bat :fugu-rpg:clean :fugu-rpg:test :fugu-rpg: ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉...ｩ繧､繝峨＠縺ｦ縺・∪縺吶・:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-rpg:processResources
+> Task :fugu-rpg:classes
+> Task :fugu-rpg:jar
+> Task :fugu-contracts:processResources NO-SOURCE
+> Task :fugu-contracts:classes UP-TO-DATE
+> Task :fugu-contracts:jar UP-TO-DATE
+> Task :fugu-core-api:processResources NO-SOURCE
+> Task :fugu-core-api:classes UP-TO-DATE
+> Task :fugu-core-api:jar UP-TO-DATE
+> Task :fugu-rewards-bridge:processResources NO-SOURCE
+> Task :fugu-rewards-bridge:classes UP-TO-DATE
+> Task :fugu-rewards-bridge:jar UP-TO-DATE
+> Task :fugu-rpg:compileTestJava
+> Task :fugu-rpg:processTestResources NO-SOURCE
+> Task :fugu-rpg:testClasses
+> Task :fugu-rpg:test
+> Task :fugu-combat:clean
+
+> Task :fugu-combat:compileJava
+繝弱・繝・ C:\Users\12100f\Desktop\縺倥＆縺十fugu-combat\src\main\java\dev\fugu\combat\MailboxRewards.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ
+縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-combat:processResources
+> Task :fugu-combat:classes
+> Task :fugu-combat:jar
+> Task :fugu-combat:compileTestJava
+> Task :fugu-combat:processTestResources NO-SOURCE
+> Task :fugu-combat:testClasses
+> Task :fugu-combat:test
+> Task :fugu-command-hub:compileJava UP-TO-DATE
+> Task :fugu-command-hub:processResources UP-TO-DATE
+> Task :fugu-command-hub:classes UP-TO-DATE
+> Task :fugu-command-hub:compileTestJava UP-TO-DATE
+> Task :fugu-command-hub:processTestResources NO-SOURCE
+> Task :fugu-command-hub:testClasses UP-TO-DATE
+> Task :fugu-command-hub:test UP-TO-DATE
+> Task :fugu-companion-client:clean
+> Task :fugu-companion-bridge:compileJava UP-TO-DATE
+> Task :fugu-companion-client:compileJava
+> Task :fugu-companion-client:processResources NO-SOURCE
+> Task :fugu-companion-client:classes
+> Task :fugu-companion-bridge:processResources NO-SOURCE
+> Task :fugu-companion-bridge:classes UP-TO-DATE
+> Task :fugu-companion-bridge:jar UP-TO-DATE
+> Task :fugu-companion-client:compileTestJava
+> Task :fugu-companion-client:processTestResources NO-SOURCE
+> Task :fugu-companion-client:testClasses
+> Task :fugu-companion-client:test
+> Task :fugu-companion-fabric:clean
+> Task :fugu-companion-client:jar
+> Task :fugu-companion-fabric:compileJava
+> Task :fugu-companion-fabric:processResources
+> Task :fugu-companion-fabric:classes
+> Task :fugu-companion-fabric:compileClientJava
+> Task :fugu-companion-fabric:processClientResources
+> Task :fugu-companion-fabric:processIncludeJars
+> Task :fugu-companion-fabric:clientClasses
+> Task :fugu-companion-fabric:jar
+> Task :fugu-companion-fabric:compileTestJava
+> Task :fugu-companion-fabric:processTestResources NO-SOURCE
+> Task :fugu-companion-fabric:testClasses
+> Task :fugu-companion-fabric:test
+
+[Incubating] Problems report is available at: file:///C:/Users/12100f/Desktop/%E3%81%98%E3%81%95%E3%81%8F/build/reports/problems/problems-report.html
+
+BUILD SUCCESSFUL in 21s
+38 actionable tasks: 26 executed, 12 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.5.1/userguide/configuration_cache_enabling.html

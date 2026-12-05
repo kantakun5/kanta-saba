@@ -113,6 +113,24 @@ class CashTopCoreTest {
     }
 
     @Test
+    void excludesTreasuryAndMarketEscrowByDefaultEvenWithEmptyExcludeSet() throws Exception {
+        try (FuguCore core = FuguCore.openInMemory()) {
+            put(core, "player:" + TREASURY + ":" + COIN, TREASURY, "PLAYER", COIN, 9_000_000L);
+            put(
+                    core,
+                    "player:00000000-0000-0000-0000-000000000002:" + COIN,
+                    "00000000-0000-0000-0000-000000000002",
+                    "PLAYER",
+                    COIN,
+                    8_000_000L);
+            put(core, "player:normal:" + COIN, "normal", "PLAYER", COIN, 250L);
+
+            assertEquals(List.of("normal"), core.cashTop().list(COIN, Set.of()).get(5, TimeUnit.SECONDS).stream().map(Row::playerId).toList());
+            assertEquals(List.of("normal"), core.cashTop().list(COIN, null).get(5, TimeUnit.SECONDS).stream().map(Row::playerId).toList());
+        }
+    }
+
+    @Test
     void emptyLedgerIsAnEmptyBoard() throws Exception {
         try (FuguCore core = FuguCore.openInMemory()) {
             List<Row> rows = core.cashTop().list(COIN, null).get(5, TimeUnit.SECONDS);

@@ -16,15 +16,18 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 import java.util.logging.Level;
 import org.bukkit.Bukkit;
-import org.bukkit.entity.Entity;
+import org.bukkit.Location;
 import org.bukkit.entity.Player;
-import org.bukkit.entity.Villager;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.RegisteredServiceProvider;
 
-/** Daily delivery: reserve items, pay coins, grant tier-scaled reputation and item rewards. */
+/**
+ * Daily delivery: reserve plain items, pay coins, grant tier-scaled reputation and item rewards.
+ * Entity-independent so remote /shop trades work identically to world NPC clicks.
+ */
 public final class TraderDeliveryService {
     private static final AccountId UNUSED_SINK = new AccountId("unused:source");
 
@@ -39,37 +42,59 @@ public final class TraderDeliveryService {
         this.currencyId = new CurrencyId(plugin.getConfig().getString("currency-id", "fugu_coin"));
     }
 
-    public void deliver(Player player, UUID villagerId) {
+    public record CompanionDeliveryResult(boolean ok, String message, int repGain) {}
+
+    public void deliver(Player player, TraderGuiHolder holder, String traderId) {
+        deliverInternal(player, holder, traderId, null);
+    }
+
+    public void deliverCompanion(
+            Player player, String traderId, Consumer<CompanionDeliveryResult> onDone) {
+        deliverInternal(player, null, traderId, onDone);
+    }
+
+    private void deliverInternal(
+            Player player,
+            TraderGuiHolder holder,
+            String traderId,
+            Consumer<CompanionDeliveryResult> onDone) {
         if (inFlight.putIfAbsent(player.getUniqueId(), Boolean.TRUE) != null) {
-            player.sendMessage("納品処理中です…");
+            String msg = "納品処理中です…";
+            if (holder != null) player.sendMessage(msg);
+            finishDelivery(onDone, false, msg, 0);
             return;
         }
         boolean async = false;
         try {
-            Entity entity = Bukkit.getEntity(villagerId);
-            if (!(entity instanceof Villager villager) || !villager.isValid()) {
-                player.sendMessage("トレーダーが見つかりません");
-                return;
-            }
-            TraderDefinition def = catalog.definition(villager).orElse(null);
+            TraderDefinition def = catalog.get(traderId).orElse(null);
             if (def == null) {
-                player.sendMessage("トレーダーが見つかりません");
+                String msg = "トレーダーが見つかりません";
+                if (holder != null) player.sendMessage(msg);
+                finishDelivery(onDone, false, msg, 0);
                 return;
             }
             TraderCatalog.DeliveryOffer offer = catalog.deliveryFor(player, def).orElse(null);
             if (offer == null) {
-                player.sendMessage("本日の納品はありません");
+                String msg = "本日の納品はありません";
+                if (holder != null) player.sendMessage(msg);
+                finishDelivery(onDone, false, msg, 0);
                 return;
             }
             if (offer.completed()) {
-                player.sendMessage("本日分は納品済みです");
-                plugin.tradeGui().refresh(player, villager);
+                String msg = "本日分は納品済みです";
+                if (holder != null) {
+                    player.sendMessage(msg);
+                    plugin.tradeGui().refresh(player, holder);
+                }
+                finishDelivery(onDone, false, msg, 0);
                 return;
             }
             List<ItemStack> required =
                     offer.delivery().require().stream().map(TraderRequirement::stack).toList();
             if (!VillagerBarter.hasItems(player.getInventory(), required)) {
-                player.sendMessage("納品するアイテムが足りません: " + requirementsText(offer));
+                String msg = "納品するアイテムが足りません（プレーン品のみ）: " + requirementsText(offer);
+                if (holder != null) player.sendMessage(msg);
+                finishDelivery(onDone, false, msg, 0);
                 return;
             }
             RegisteredServiceProvider<CurrencyService> currencyRsp =
@@ -77,20 +102,31 @@ public final class TraderDeliveryService {
             RegisteredServiceProvider<ControlPlaneService> controlRsp =
                     Bukkit.getServicesManager().getRegistration(ControlPlaneService.class);
             if (currencyRsp == null || controlRsp == null) {
-                player.sendMessage("FuguCore が利用できません");
+                String msg = "FuguCore が利用できません";
+                if (holder != null) player.sendMessage(msg);
+                finishDelivery(onDone, false, msg, 0);
                 return;
             }
             ControlPlaneService.StatusResult status = controlRsp.getProvider().status();
             if (status.errorCode() != FuguErrorCode.OK
                     || status.localState() != CoreLocalState.ACTIVE
                     || status.adoptedContext().isEmpty()) {
-                player.sendMessage("経済が ACTIVE ではありません");
+                String msg = "経済が ACTIVE ではありません";
+                if (holder != null) player.sendMessage(msg);
+                finishDelivery(onDone, false, msg, 0);
                 return;
             }
             ControlContext ctx = status.adoptedContext().get();
             CurrencyService currency = currencyRsp.getProvider();
 
-            VillagerBarter.removeItems(player.getInventory(), required);
+            List<ItemStack> consumed = VillagerBarter.removeItems(player.getInventory(), required);
+            if (consumed.isEmpty()) {
+                String msg = "納品するアイテムが足りません（プレーン品のみ）: " + requirementsText(offer);
+                if (holder != null) player.sendMessage(msg);
+                finishDelivery(onDone, false, msg, 0);
+                return;
+            }
+            Location dropAt = player.getLocation().clone();
             String idem =
                     "trader-delivery-"
                             + offer.periodId()
@@ -98,32 +134,47 @@ public final class TraderDeliveryService {
                             + player.getUniqueId()
                             + "-"
                             + def.id();
-            async = true;
-            currency
-                    .postSourceRewardAsync(
-                            new CurrencyService.PostingRequest(
-                                    new IdempotencyKey(idem),
-                                    new PlayerId(player.getUniqueId().toString()),
-                                    UNUSED_SINK,
-                                    Money.ofMinor(currencyId, offer.reward().coinsMinor()),
-                                    ctx,
-                                    "trader_delivery"))
-                    .whenComplete(
-                            (result, error) ->
-                                    Bukkit.getScheduler()
-                                            .runTask(
-                                                    plugin,
-                                                    () ->
-                                                            afterPay(
-                                                                    player,
-                                                                    villager,
-                                                                    def,
-                                                                    offer,
-                                                                    required,
-                                                                    idem,
-                                                                    ctx,
-                                                                    result,
-                                                                    error)));
+            try {
+                async = true;
+                currency
+                        .postSourceRewardAsync(
+                                new CurrencyService.PostingRequest(
+                                        new IdempotencyKey(idem),
+                                        new PlayerId(player.getUniqueId().toString()),
+                                        UNUSED_SINK,
+                                        Money.ofMinor(currencyId, offer.reward().coinsMinor()),
+                                        ctx,
+                                        "trader_delivery"))
+                        .whenComplete(
+                                (result, error) ->
+                                        Bukkit.getScheduler()
+                                                .runTask(
+                                                        plugin,
+                                                        () ->
+                                                                afterPay(
+                                                                        player,
+                                                                        holder,
+                                                                        def,
+                                                                        offer,
+                                                                        consumed,
+                                                                        dropAt,
+                                                                        idem,
+                                                                        ctx,
+                                                                        result,
+                                                                        error,
+                                                                        onDone)));
+            } catch (RuntimeException ex) {
+                async = false;
+                returnItems(player, dropAt, consumed);
+                plugin.getLogger()
+                        .log(
+                                Level.WARNING,
+                                "delivery reward post failed player=" + player.getUniqueId(),
+                                ex);
+                String msg = "納品の報酬処理に失敗しました";
+                if (holder != null) player.sendMessage(msg);
+                finishDelivery(onDone, false, msg, 0);
+            }
         } finally {
             if (!async) {
                 inFlight.remove(player.getUniqueId());
@@ -133,23 +184,29 @@ public final class TraderDeliveryService {
 
     private void afterPay(
             Player player,
-            Villager villager,
+            TraderGuiHolder holder,
             TraderDefinition def,
             TraderCatalog.DeliveryOffer offer,
-            List<ItemStack> required,
+            List<ItemStack> consumed,
+            Location dropAt,
             String idem,
             ControlContext ctx,
             CurrencyService.PostingResult result,
-            Throwable error) {
+            Throwable error,
+            Consumer<CompanionDeliveryResult> onDone) {
         try {
             boolean paid =
                     error == null
                             && result != null
                             && result.errorCode() == FuguErrorCode.OK;
             if (!paid) {
-                returnItems(player, villager, required);
+                returnItems(player, dropAt, consumed);
                 FuguErrorCode code = result == null ? FuguErrorCode.INTERNAL : result.errorCode();
-                player.sendMessage("納品の報酬を受け取れませんでした: " + code.name());
+                String msg = "納品の報酬を受け取れませんでした: " + code.name();
+                if (player.isOnline() && holder != null) {
+                    player.sendMessage(msg);
+                }
+                finishDelivery(onDone, false, msg, 0);
                 return;
             }
             boolean completed =
@@ -159,10 +216,12 @@ public final class TraderDeliveryService {
                             offer.periodId(),
                             offer.delivery().key());
             if (!completed) {
-                // The same delivery was already completed. The coin posting is idempotent, so
-                // return the reserved items and do not grant reputation/items again.
-                returnItems(player, villager, required);
-                player.sendMessage("本日分は納品済みです");
+                returnItems(player, dropAt, consumed);
+                String msg = "本日分は納品済みです";
+                if (player.isOnline() && holder != null) {
+                    player.sendMessage(msg);
+                }
+                finishDelivery(onDone, false, msg, 0);
                 return;
             }
             if (offer.reward().rep() > 0) {
@@ -176,36 +235,51 @@ public final class TraderDeliveryService {
                 daily.onObjective(
                         new PlayerId(player.getUniqueId().toString()), "deliver_items", 1);
             }
-            player.sendMessage(
-                    "納品完了: "
-                            + def.displayName()
-                            + " / +"
-                            + plugin.purchaseService()
-                                    .pricing()
-                                    .formatMajor(offer.reward().coinsMinor())
-                            + " ふぐコイン / なじみ度 +"
-                            + offer.reward().rep());
-            plugin.tradeGui().refresh(player, villager);
+            if (player.isOnline()) {
+                String okMsg =
+                        "納品完了: "
+                                + def.displayName()
+                                + " / +"
+                                + plugin.purchaseService()
+                                        .pricing()
+                                        .formatMajor(offer.reward().coinsMinor())
+                                + " ふぐコイン / なじみ度 +"
+                                + offer.reward().rep();
+                if (holder != null) {
+                    player.sendMessage(okMsg);
+                    plugin.tradeGui().refresh(player, holder);
+                }
+                finishDelivery(onDone, true, okMsg, offer.reward().rep());
+            }
         } finally {
             inFlight.remove(player.getUniqueId());
         }
     }
 
+    private static void finishDelivery(
+            Consumer<CompanionDeliveryResult> cb, boolean ok, String msg, int repGain) {
+        if (cb != null) {
+            cb.accept(new CompanionDeliveryResult(ok, msg, repGain));
+        }
+    }
+
     private void grantItem(Player player, TraderItem item, String idem, ControlContext ctx) {
         ItemStack stack = item.createStack();
-        Map<Integer, ItemStack> leftover = player.getInventory().addItem(stack);
-        if (leftover.isEmpty()) {
-            player.sendMessage("アイテム報酬: " + stack.getType().name() + " ×" + stack.getAmount());
-            return;
+        if (player.isOnline()) {
+            Map<Integer, ItemStack> leftover = player.getInventory().addItem(stack);
+            if (leftover.isEmpty()) {
+                player.sendMessage("アイテム報酬: " + stack.getType().name() + " ×" + stack.getAmount());
+                return;
+            }
+            stack = leftover.values().iterator().next();
         }
-        ItemStack overflow = leftover.values().iterator().next();
         OperationService operations = Bukkit.getServicesManager().load(OperationService.class);
         if (operations == null) {
-            drop(player, overflow);
+            drop(player, stack);
             return;
         }
         try {
-            String encoded = Base64.getEncoder().encodeToString(overflow.serializeAsBytes());
+            String encoded = Base64.getEncoder().encodeToString(stack.serializeAsBytes());
             String payload =
                     "{\"id\":\"fugu:trader_delivery\",\"count\":1,\"item_b64\":\""
                             + encoded
@@ -220,14 +294,16 @@ public final class TraderDeliveryService {
                                     payload,
                                     ctx));
             if (granted.errorCode() == FuguErrorCode.OK) {
-                player.sendMessage("インベントリが満杯のため郵便に送りました: /fugu claim");
+                if (player.isOnline()) {
+                    player.sendMessage("インベントリが満杯のため郵便に送りました: /fugu claim");
+                }
             } else {
-                drop(player, overflow);
+                drop(player, stack);
             }
         } catch (RuntimeException ex) {
             plugin.getLogger()
                     .log(Level.WARNING, "delivery item grant failed player=" + player.getUniqueId(), ex);
-            drop(player, overflow);
+            drop(player, stack);
         }
     }
 
@@ -242,13 +318,13 @@ public final class TraderDeliveryService {
         return sb.toString();
     }
 
-    private void returnItems(Player player, Villager villager, List<ItemStack> required) {
-        for (ItemStack stack : required) {
+    private static void returnItems(Player player, Location dropAt, List<ItemStack> items) {
+        for (ItemStack stack : items) {
             if (player.isOnline()) {
                 Map<Integer, ItemStack> leftover = player.getInventory().addItem(stack.clone());
                 leftover.values().forEach(left -> drop(player, left));
-            } else {
-                villager.getWorld().dropItemNaturally(villager.getLocation(), stack.clone());
+            } else if (dropAt != null && dropAt.getWorld() != null) {
+                dropAt.getWorld().dropItemNaturally(dropAt, stack.clone());
             }
         }
     }

@@ -114,24 +114,43 @@ class PlayerdataBarrierSpikeTest {
                     {
                       "availableCount": %d,
                       "entitlementId": "%s",
-                      "note": "After barrier-miss QUARANTINED; mailbox remains AVAILABLE for resume.",
+                      "note": "After barrier-miss QUARANTINED; mailbox remains AVAILABLE but auto-reclaim is blocked (ECO-C10).",
                       "at": "%s"
                     }
                     """
                             .formatted(available, entitlementId.value(), Instant.now()),
                     StandardCharsets.UTF_8);
 
-            DeliveryService.ClaimResult resumed =
+            DeliveryService.ClaimResult blocked =
                     restarted.delivery().startClaim(new DeliveryService.StartClaimRequest(PLAYER, entitlementId, ctx));
-            assertEquals(FuguErrorCode.OK, resumed.errorCode());
+            assertEquals(FuguErrorCode.VALIDATION_FAILED, blocked.errorCode());
+
+            OperationService.OperationResult freshReward =
+                    restarted
+                            .operations()
+                            .executeReward(
+                                    new OperationService.RewardOperationRequest(
+                                            new IdempotencyKey("spike-playerdata-2"),
+                                            PLAYER,
+                                            Money.ofMinor(COIN, 100L),
+                                            "item",
+                                            "{\"id\":\"minecraft:diamond\"}",
+                                            ctx));
+            assertEquals(FuguErrorCode.OK, freshReward.errorCode());
+            EntitlementId freshEntitlementId = new EntitlementId(freshReward.entitlementId().orElseThrow());
+            DeliveryService.ClaimResult freshStarted =
+                    restarted
+                            .delivery()
+                            .startClaim(new DeliveryService.StartClaimRequest(PLAYER, freshEntitlementId, ctx));
+            assertEquals(FuguErrorCode.OK, freshStarted.errorCode());
             DeliveryService.ClaimResult success =
                     restarted
                             .delivery()
                             .completeClaim(
                                     new DeliveryService.CompleteClaimRequest(
                                             PLAYER,
-                                            entitlementId,
-                                            resumed.claimAttemptId().orElseThrow(),
+                                            freshEntitlementId,
+                                            freshStarted.claimAttemptId().orElseThrow(),
                                             ctx,
                                             true,
                                             true));
@@ -154,7 +173,7 @@ class PlayerdataBarrierSpikeTest {
             Files.writeString(
                     evidenceRoot.resolve("server.log"),
                     Instant.now()
-                            + " barrier_missing->QUARANTINED; reopen AVAILABLE; barrier_ok->CLAIMED/FULFILLED"
+                            + " barrier_missing->QUARANTINED; reopen AVAILABLE; reclaim_blocked=VALIDATION_FAILED; fresh_barrier_ok->CLAIMED/FULFILLED"
                             + System.lineSeparator(),
                     StandardCharsets.UTF_8);
         }

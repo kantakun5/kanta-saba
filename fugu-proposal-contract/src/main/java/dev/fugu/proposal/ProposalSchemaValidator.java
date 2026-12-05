@@ -11,11 +11,13 @@ import java.util.regex.Pattern;
  */
 public final class ProposalSchemaValidator {
     public static final double MAX_PRICE_DELTA_RATIO = 0.03;
+    /** Upper bound for finite prices so 0.01-unit rounding never overflows or saturates. */
+    public static final double MAX_PRICE = 1_000_000_000_000.0;
     /** Early-game: until 2026-08-12 02:00 JST, price ±% guardrail is off. */
     public static final Instant BOOTSTRAP_UNTIL = Instant.parse("2026-08-11T17:00:00Z");
 
     private static final int MAX_OBS = 24;
-    private static final int MAX_PROPS = 12;
+    public static final int MAX_PROPS = 12;
     private static final int MAX_WARNINGS = 16;
     private static final int MAX_TEXT = 200;
     private static final Pattern METRIC = Pattern.compile("^[a-z][a-z0-9_]{0,63}$");
@@ -141,11 +143,14 @@ public final class ProposalSchemaValidator {
         if (!risk.equals("low") && !risk.equals("medium") && !risk.equals("high")) {
             return Result.fail("PROP_RISK", String.valueOf(p.risk()));
         }
-        if (!Double.isFinite(p.current()) || !Double.isFinite(p.proposed()) || p.current() <= 0) {
+        if (!Double.isFinite(p.current())
+                || !Double.isFinite(p.proposed())
+                || p.current() <= 0
+                || p.current() > MAX_PRICE) {
             return Result.fail("PROP_NUM", p.targetId());
         }
-        if (p.proposed() <= 0) {
-            return Result.fail("PROP_NUM", p.targetId() + " proposed<=0");
+        if (p.proposed() <= 0 || p.proposed() > MAX_PRICE) {
+            return Result.fail("PROP_NUM", p.targetId() + " proposed out of range");
         }
         double maxDelta = effectiveMaxPriceDeltaRatio();
         if (Double.isFinite(maxDelta)) {

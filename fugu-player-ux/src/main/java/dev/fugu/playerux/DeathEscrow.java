@@ -1,11 +1,9 @@
 package dev.fugu.playerux;
 
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.Collections;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicBoolean;
 import org.bukkit.Location;
 import org.bukkit.inventory.ItemStack;
 
@@ -16,6 +14,8 @@ public final class DeathEscrow {
         CLOSED
     }
 
+    public record SelectionSnapshot(List<ItemStack> selected, List<ItemStack> unselected) {}
+
     private final UUID escrowId;
     private final UUID playerId;
     private final String worldName;
@@ -25,9 +25,8 @@ public final class DeathEscrow {
     private final long createdAtMs;
     private final long expiresAtMs;
     private final List<ItemStack> items;
-    private final Set<Integer> selected = new HashSet<>();
+    private final DeathEscrowSelection selection;
     private Status status;
-    private final AtomicBoolean settled = new AtomicBoolean(false);
 
     public DeathEscrow(
             UUID escrowId,
@@ -49,17 +48,18 @@ public final class DeathEscrow {
         this.createdAtMs = createdAtMs;
         this.expiresAtMs = expiresAtMs;
         this.items = new ArrayList<>(items.size());
-        for (ItemStack stack : items) {
+        boolean[] occupied = new boolean[items.size()];
+        for (int i = 0; i < items.size(); i++) {
+            ItemStack stack = items.get(i);
             if (DeathKeepPricing.isEmpty(stack)) {
                 this.items.add(null);
             } else {
                 this.items.add(stack.clone());
+                occupied[i] = true;
             }
         }
         this.status = status;
-        if (status == Status.CLOSED) {
-            this.settled.set(true);
-        }
+        this.selection = new DeathEscrowSelection(occupied, status == Status.CLOSED);
     }
 
     public UUID escrowId() {
@@ -95,7 +95,7 @@ public final class DeathEscrow {
     }
 
     public List<ItemStack> items() {
-        return List.copyOf(items);
+        return Collections.unmodifiableList(new ArrayList<>(items));
     }
 
     public Status status() {
@@ -106,63 +106,45 @@ public final class DeathEscrow {
         return status == Status.OPEN && System.currentTimeMillis() < expiresAtMs;
     }
 
+    public boolean isPaying() {
+        return selection.isPaying();
+    }
+
+    public boolean tryStartPaying() {
+        return selection.tryStartPaying(isOpen());
+    }
+
+    public void finishPaying() {
+        selection.finishPaying();
+    }
+
     public boolean toggleSelected(int index) {
-        if (index < 0 || index >= items.size()) {
-            return false;
-        }
-        if (DeathKeepPricing.isEmpty(items.get(index))) {
-            return false;
-        }
-        if (selected.contains(index)) {
-            selected.remove(index);
-        } else {
-            selected.add(index);
-        }
-        return true;
+        return selection.toggleSelected(index, isOpen());
     }
 
     public boolean isSelected(int index) {
-        return selected.contains(index);
+        return selection.isSelected(index);
     }
 
     public void selectAll() {
-        selected.clear();
-        for (int i = 0; i < items.size(); i++) {
-            if (!DeathKeepPricing.isEmpty(items.get(i))) {
-                selected.add(i);
-            }
-        }
+        selection.selectAll(isOpen());
     }
 
     public void clearSelection() {
-        selected.clear();
+        selection.clearSelection(isOpen());
+    }
+
+    public SelectionSnapshot snapshotSelection() {
+        DeathEscrowSelection.Partition<ItemStack> part = selection.snapshot(items, ItemStack::clone);
+        return new SelectionSnapshot(part.selected(), part.unselected());
     }
 
     public List<ItemStack> selectedItems() {
-        List<ItemStack> out = new ArrayList<>();
-        for (int i : selected) {
-            if (i >= 0 && i < items.size()) {
-                ItemStack stack = items.get(i);
-                if (!DeathKeepPricing.isEmpty(stack)) {
-                    out.add(stack.clone());
-                }
-            }
-        }
-        return out;
+        return snapshotSelection().selected();
     }
 
     public List<ItemStack> unselectedItems() {
-        List<ItemStack> out = new ArrayList<>();
-        for (int i = 0; i < items.size(); i++) {
-            if (selected.contains(i)) {
-                continue;
-            }
-            ItemStack stack = items.get(i);
-            if (!DeathKeepPricing.isEmpty(stack)) {
-                out.add(stack.clone());
-            }
-        }
-        return out;
+        return snapshotSelection().unselected();
     }
 
     public List<ItemStack> allItems() {
@@ -177,11 +159,11 @@ public final class DeathEscrow {
 
     /** First caller wins. Prevents double-give / double-drop. */
     public boolean trySettle() {
-        return settled.compareAndSet(false, true);
+        return selection.trySettle();
     }
 
     public void markClosed() {
-        settled.set(true);
+        selection.markClosed();
         status = Status.CLOSED;
     }
 

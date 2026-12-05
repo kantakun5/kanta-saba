@@ -1,0 +1,9108 @@
+{
+  "schema": 1,
+  "mode": "public",
+  "generatedAt": "2026-11-07T04:24:14.763Z",
+  "source": {
+    "head": "4d42c29"
+  },
+  "summary": {
+    "batches": 125,
+    "closed": 116,
+    "review": 1,
+    "open": 9,
+    "actionable": 8,
+    "remaining": {
+      "visual": 4,
+      "verified": 3,
+      "prod": 1,
+      "planned": 0,
+      "inProgress": 0
+    },
+    "foundation": {
+      "total": 11,
+      "done": 11,
+      "label": "S0〜S10"
+    },
+    "production": {
+      "state": "unchanged",
+      "gate": "B-092"
+    },
+    "tests": {
+      "scenarios": 46,
+      "runs": 277,
+      "pass": 162,
+      "fail": 115,
+      "currentPass": 46
+    },
+    "pastPlans": 20
+  },
+  "regions": [
+    {
+      "id": "shop",
+      "name": "ショップ",
+      "color": "#ffb86b",
+      "center": [
+        -48,
+        6,
+        0
+      ]
+    },
+    {
+      "id": "hunt",
+      "name": "ハント",
+      "color": "#ff7a7a",
+      "center": [
+        -24,
+        28,
+        8
+      ]
+    },
+    {
+      "id": "gacha",
+      "name": "ガチャ",
+      "color": "#ffd166",
+      "center": [
+        2,
+        34,
+        4
+      ]
+    },
+    {
+      "id": "discord",
+      "name": "Discord",
+      "color": "#a78bfa",
+      "center": [
+        32,
+        24,
+        12
+      ]
+    },
+    {
+      "id": "media",
+      "name": "画像",
+      "color": "#62d9ff",
+      "center": [
+        52,
+        2,
+        0
+      ]
+    },
+    {
+      "id": "life",
+      "name": "生活",
+      "color": "#7ef0c8",
+      "center": [
+        32,
+        -22,
+        8
+      ]
+    },
+    {
+      "id": "foundation",
+      "name": "土台",
+      "color": "#e8ecff",
+      "center": [
+        0,
+        -32,
+        -8
+      ]
+    },
+    {
+      "id": "server",
+      "name": "サーバー",
+      "color": "#9aa4b5",
+      "center": [
+        -32,
+        -22,
+        4
+      ]
+    }
+  ],
+  "modules": [
+    {
+      "id": "fugu-contracts",
+      "name": "共通契約",
+      "label": "共通契約",
+      "region": "foundation",
+      "regionName": "土台",
+      "loc": 1475,
+      "files": 41,
+      "batchCount": 5,
+      "evidenceRuns": 139,
+      "openBatches": [
+        "B-105"
+      ],
+      "position": [
+        7,
+        -36,
+        -11
+      ],
+      "size": 0.872,
+      "color": "#c7d2fe",
+      "status": "review",
+      "statusLabel": "レビュー完了"
+    },
+    {
+      "id": "fugu-core-api",
+      "name": "Core API",
+      "label": "Core API",
+      "region": "foundation",
+      "regionName": "土台",
+      "loc": 936,
+      "files": 20,
+      "batchCount": 10,
+      "evidenceRuns": 223,
+      "openBatches": [
+        "B-111"
+      ],
+      "position": [
+        7,
+        -28,
+        -5
+      ],
+      "size": 0.877,
+      "color": "#62d9ff",
+      "status": "verified",
+      "statusLabel": "実装済み"
+    },
+    {
+      "id": "fugu-core-paper",
+      "name": "Core Paper",
+      "label": "Core Paper",
+      "region": "foundation",
+      "regionName": "土台",
+      "loc": 5014,
+      "files": 23,
+      "batchCount": 17,
+      "evidenceRuns": 289,
+      "openBatches": [
+        "B-109",
+        "B-111"
+      ],
+      "position": [
+        -2,
+        -26,
+        -5
+      ],
+      "size": 0.963,
+      "color": "#ff7ad9",
+      "status": "visual",
+      "statusLabel": "確認待ち"
+    },
+    {
+      "id": "fugu-core-plugin",
+      "name": "Core",
+      "label": "Core",
+      "region": "foundation",
+      "regionName": "土台",
+      "loc": 9708,
+      "files": 70,
+      "batchCount": 26,
+      "evidenceRuns": 393,
+      "openBatches": [
+        "B-092",
+        "B-109",
+        "B-111",
+        "B-120",
+        "B-121"
+      ],
+      "position": [
+        -8,
+        -32,
+        -11
+      ],
+      "size": 1,
+      "color": "#ff9a3c",
+      "status": "prod",
+      "statusLabel": "公開待ち"
+    },
+    {
+      "id": "fugu-controller",
+      "name": "Controller",
+      "label": "Controller",
+      "region": "foundation",
+      "regionName": "土台",
+      "loc": 484,
+      "files": 3,
+      "batchCount": 2,
+      "evidenceRuns": 108,
+      "openBatches": [
+        "B-105"
+      ],
+      "position": [
+        -3,
+        -37,
+        -10
+      ],
+      "size": 0.782,
+      "color": "#c7d2fe",
+      "status": "review",
+      "statusLabel": "レビュー完了"
+    },
+    {
+      "id": "fugu-identity-registry",
+      "name": "認証",
+      "label": "認証",
+      "region": "server",
+      "regionName": "サーバー",
+      "loc": 146,
+      "files": 1,
+      "batchCount": 1,
+      "evidenceRuns": 52,
+      "openBatches": [],
+      "position": [
+        -24,
+        -25,
+        1
+      ],
+      "size": 0.575,
+      "color": "#ffe9b0",
+      "status": "closed",
+      "statusLabel": "完了"
+    },
+    {
+      "id": "fugu-audit-sink",
+      "name": "監査",
+      "label": "監査",
+      "region": "server",
+      "regionName": "サーバー",
+      "loc": 143,
+      "files": 1,
+      "batchCount": 1,
+      "evidenceRuns": 52,
+      "openBatches": [],
+      "position": [
+        -26,
+        -18,
+        7
+      ],
+      "size": 0.55,
+      "color": "#ffe9b0",
+      "status": "closed",
+      "statusLabel": "完了"
+    },
+    {
+      "id": "fugu-preflight",
+      "name": "Preflight",
+      "label": "Preflight",
+      "region": "server",
+      "regionName": "サーバー",
+      "loc": 537,
+      "files": 3,
+      "batchCount": 3,
+      "evidenceRuns": 52,
+      "openBatches": [],
+      "position": [
+        -36,
+        -16,
+        6
+      ],
+      "size": 0.781,
+      "color": "#ffe9b0",
+      "status": "closed",
+      "statusLabel": "完了"
+    },
+    {
+      "id": "fugu-companion-bridge",
+      "name": "Companion連携",
+      "label": "Companion連携",
+      "region": "media",
+      "regionName": "画像",
+      "loc": 1335,
+      "files": 21,
+      "batchCount": 6,
+      "evidenceRuns": 86,
+      "openBatches": [],
+      "position": [
+        52,
+        8,
+        3
+      ],
+      "size": 0.863,
+      "color": "#ffe9b0",
+      "status": "closed",
+      "statusLabel": "完了"
+    },
+    {
+      "id": "fugu-companion-client",
+      "name": "Companion",
+      "label": "Companion",
+      "region": "media",
+      "regionName": "画像",
+      "loc": 1437,
+      "files": 15,
+      "batchCount": 5,
+      "evidenceRuns": 91,
+      "openBatches": [],
+      "position": [
+        44,
+        4,
+        -2
+      ],
+      "size": 0.863,
+      "color": "#ffe9b0",
+      "status": "closed",
+      "statusLabel": "完了"
+    },
+    {
+      "id": "fugu-companion-fabric",
+      "name": "Companion配布",
+      "label": "Companion配布",
+      "region": "media",
+      "regionName": "画像",
+      "loc": 6419,
+      "files": 40,
+      "batchCount": 17,
+      "evidenceRuns": 149,
+      "openBatches": [],
+      "position": [
+        47,
+        -3,
+        -4
+      ],
+      "size": 0.963,
+      "color": "#ffe9b0",
+      "status": "closed",
+      "statusLabel": "完了"
+    },
+    {
+      "id": "fugu-vault-bridge",
+      "name": "通貨",
+      "label": "通貨",
+      "region": "life",
+      "regionName": "生活",
+      "loc": 232,
+      "files": 4,
+      "batchCount": 1,
+      "evidenceRuns": 52,
+      "openBatches": [],
+      "position": [
+        31,
+        -17,
+        11
+      ],
+      "size": 0.672,
+      "color": "#ffe9b0",
+      "status": "closed",
+      "statusLabel": "完了"
+    },
+    {
+      "id": "fugu-rewards-bridge",
+      "name": "報酬",
+      "label": "報酬",
+      "region": "discord",
+      "regionName": "Discord",
+      "loc": 202,
+      "files": 4,
+      "batchCount": 1,
+      "evidenceRuns": 52,
+      "openBatches": [],
+      "position": [
+        26,
+        20,
+        8
+      ],
+      "size": 0.653,
+      "color": "#ffe9b0",
+      "status": "closed",
+      "statusLabel": "完了"
+    },
+    {
+      "id": "fugu-discord-hub",
+      "name": "Discord",
+      "label": "Discord",
+      "region": "discord",
+      "regionName": "Discord",
+      "loc": 4509,
+      "files": 47,
+      "batchCount": 13,
+      "evidenceRuns": 217,
+      "openBatches": [
+        "B-092",
+        "B-105"
+      ],
+      "position": [
+        35,
+        19,
+        8
+      ],
+      "size": 0.949,
+      "color": "#ff9a3c",
+      "status": "prod",
+      "statusLabel": "公開待ち"
+    },
+    {
+      "id": "fugu-test-harness",
+      "name": "テスト基盤",
+      "label": "テスト基盤",
+      "region": "server",
+      "regionName": "サーバー",
+      "loc": 132,
+      "files": 3,
+      "batchCount": 2,
+      "evidenceRuns": 52,
+      "openBatches": [],
+      "position": [
+        -41,
+        -23,
+        0
+      ],
+      "size": 0.621,
+      "color": "#ffe9b0",
+      "status": "closed",
+      "statusLabel": "完了"
+    },
+    {
+      "id": "fugu-jobs-bridge",
+      "name": "職業",
+      "label": "職業",
+      "region": "gacha",
+      "regionName": "ガチャ",
+      "loc": 1450,
+      "files": 9,
+      "batchCount": 8,
+      "evidenceRuns": 150,
+      "openBatches": [],
+      "position": [
+        -4,
+        38,
+        4
+      ],
+      "size": 0.884,
+      "color": "#ffe9b0",
+      "status": "closed",
+      "statusLabel": "完了"
+    },
+    {
+      "id": "fugu-sign-shop",
+      "name": "看板店",
+      "label": "看板店",
+      "region": "shop",
+      "regionName": "ショップ",
+      "loc": 3339,
+      "files": 21,
+      "batchCount": 10,
+      "evidenceRuns": 177,
+      "openBatches": [],
+      "position": [
+        -48,
+        0,
+        -4
+      ],
+      "size": 0.928,
+      "color": "#ffe9b0",
+      "status": "closed",
+      "statusLabel": "完了"
+    },
+    {
+      "id": "fugu-player-ux",
+      "name": "HUD",
+      "label": "HUD",
+      "region": "discord",
+      "regionName": "Discord",
+      "loc": 5537,
+      "files": 51,
+      "batchCount": 9,
+      "evidenceRuns": 206,
+      "openBatches": [
+        "B-109"
+      ],
+      "position": [
+        34,
+        30,
+        16
+      ],
+      "size": 0.949,
+      "color": "#ff7ad9",
+      "status": "visual",
+      "statusLabel": "確認待ち"
+    },
+    {
+      "id": "fugu-gacha",
+      "name": "ガチャ",
+      "label": "ガチャ",
+      "region": "gacha",
+      "regionName": "ガチャ",
+      "loc": 13168,
+      "files": 73,
+      "batchCount": 9,
+      "evidenceRuns": 237,
+      "openBatches": [
+        "B-105",
+        "B-109"
+      ],
+      "position": [
+        4,
+        29,
+        0
+      ],
+      "size": 0.983,
+      "color": "#ff7ad9",
+      "status": "visual",
+      "statusLabel": "確認待ち"
+    },
+    {
+      "id": "fugu-enchant-bridge",
+      "name": "エンチャント",
+      "label": "エンチャント",
+      "region": "hunt",
+      "regionName": "ハント",
+      "loc": 8281,
+      "files": 51,
+      "batchCount": 3,
+      "evidenceRuns": 65,
+      "openBatches": [],
+      "position": [
+        -25,
+        34,
+        11
+      ],
+      "size": 0.925,
+      "color": "#ffe9b0",
+      "status": "closed",
+      "statusLabel": "完了"
+    },
+    {
+      "id": "fugu-mob-bridge",
+      "name": "モブ",
+      "label": "モブ",
+      "region": "hunt",
+      "regionName": "ハント",
+      "loc": 1943,
+      "files": 15,
+      "batchCount": 2,
+      "evidenceRuns": 56,
+      "openBatches": [
+        "B-120"
+      ],
+      "position": [
+        -18,
+        32,
+        11
+      ],
+      "size": 0.848,
+      "color": "#62d9ff",
+      "status": "verified",
+      "statusLabel": "実装済み"
+    },
+    {
+      "id": "fugu-rpg",
+      "name": "RPG",
+      "label": "RPG",
+      "region": "hunt",
+      "regionName": "ハント",
+      "loc": 9638,
+      "files": 72,
+      "batchCount": 22,
+      "evidenceRuns": 195,
+      "openBatches": [
+        "B-092",
+        "B-105",
+        "B-110"
+      ],
+      "position": [
+        -23,
+        22,
+        4
+      ],
+      "size": 0.987,
+      "color": "#ff9a3c",
+      "status": "prod",
+      "statusLabel": "公開待ち"
+    },
+    {
+      "id": "fugu-media-gateway",
+      "name": "画像Gateway",
+      "label": "画像Gateway",
+      "region": "media",
+      "regionName": "画像",
+      "loc": 2800,
+      "files": 16,
+      "batchCount": 11,
+      "evidenceRuns": 119,
+      "openBatches": [
+        "B-092"
+      ],
+      "position": [
+        56,
+        -3,
+        -3
+      ],
+      "size": 0.917,
+      "color": "#ff9a3c",
+      "status": "prod",
+      "statusLabel": "公開待ち"
+    },
+    {
+      "id": "fugu-media-bridge",
+      "name": "画像連携",
+      "label": "画像連携",
+      "region": "media",
+      "regionName": "画像",
+      "loc": 2294,
+      "files": 22,
+      "batchCount": 13,
+      "evidenceRuns": 141,
+      "openBatches": [
+        "B-092"
+      ],
+      "position": [
+        61,
+        4,
+        2
+      ],
+      "size": 0.915,
+      "color": "#ff9a3c",
+      "status": "prod",
+      "statusLabel": "公開待ち"
+    },
+    {
+      "id": "fugu-proposal-contract",
+      "name": "提案契約",
+      "label": "提案契約",
+      "region": "server",
+      "regionName": "サーバー",
+      "loc": 1076,
+      "files": 4,
+      "batchCount": 6,
+      "evidenceRuns": 86,
+      "openBatches": [],
+      "position": [
+        -34,
+        -28,
+        2
+      ],
+      "size": 0.852,
+      "color": "#ffe9b0",
+      "status": "closed",
+      "statusLabel": "完了"
+    },
+    {
+      "id": "fugu-economy-proposal-worker",
+      "name": "経済AI",
+      "label": "経済AI",
+      "region": "life",
+      "regionName": "生活",
+      "loc": 2331,
+      "files": 4,
+      "batchCount": 7,
+      "evidenceRuns": 94,
+      "openBatches": [],
+      "position": [
+        28,
+        -27,
+        5
+      ],
+      "size": 0.894,
+      "color": "#ffe9b0",
+      "status": "closed",
+      "statusLabel": "完了"
+    },
+    {
+      "id": "fugu-proposal-bridge",
+      "name": "価格提案",
+      "label": "価格提案",
+      "region": "life",
+      "regionName": "生活",
+      "loc": 1653,
+      "files": 10,
+      "batchCount": 6,
+      "evidenceRuns": 98,
+      "openBatches": [
+        "B-092",
+        "B-110"
+      ],
+      "position": [
+        24,
+        -21,
+        5
+      ],
+      "size": 0.876,
+      "color": "#ff9a3c",
+      "status": "prod",
+      "statusLabel": "公開待ち"
+    },
+    {
+      "id": "fugu-villager-bridge",
+      "name": "トレーダー",
+      "label": "トレーダー",
+      "region": "life",
+      "regionName": "生活",
+      "loc": 5199,
+      "files": 28,
+      "batchCount": 6,
+      "evidenceRuns": 133,
+      "openBatches": [
+        "B-110c"
+      ],
+      "position": [
+        37,
+        -26,
+        5
+      ],
+      "size": 0.931,
+      "color": "#ff7ad9",
+      "status": "visual",
+      "statusLabel": "確認待ち"
+    },
+    {
+      "id": "fugu-server-shop",
+      "name": "サーバーショップ",
+      "label": "サーバーショップ",
+      "region": "shop",
+      "regionName": "ショップ",
+      "loc": 3606,
+      "files": 22,
+      "batchCount": 7,
+      "evidenceRuns": 77,
+      "openBatches": [],
+      "position": [
+        -41,
+        4,
+        -1
+      ],
+      "size": 0.91,
+      "color": "#ffe9b0",
+      "status": "closed",
+      "statusLabel": "完了"
+    },
+    {
+      "id": "fugu-bags",
+      "name": "バッグ",
+      "label": "バッグ",
+      "region": "gacha",
+      "regionName": "ガチャ",
+      "loc": 2267,
+      "files": 20,
+      "batchCount": 5,
+      "evidenceRuns": 134,
+      "openBatches": [],
+      "position": [
+        10,
+        34,
+        4
+      ],
+      "size": 0.892,
+      "color": "#ffe9b0",
+      "status": "closed",
+      "statusLabel": "完了"
+    },
+    {
+      "id": "fugu-command-hub",
+      "name": "メニュー",
+      "label": "メニュー",
+      "region": "discord",
+      "regionName": "Discord",
+      "loc": 1770,
+      "files": 16,
+      "batchCount": 8,
+      "evidenceRuns": 189,
+      "openBatches": [
+        "B-109"
+      ],
+      "position": [
+        40,
+        25,
+        13
+      ],
+      "size": 0.898,
+      "color": "#ff7ad9",
+      "status": "visual",
+      "statusLabel": "確認待ち"
+    },
+    {
+      "id": "fugu-trade",
+      "name": "トレード",
+      "label": "トレード",
+      "region": "shop",
+      "regionName": "ショップ",
+      "loc": 3004,
+      "files": 15,
+      "batchCount": 8,
+      "evidenceRuns": 231,
+      "openBatches": [
+        "B-109"
+      ],
+      "position": [
+        -44,
+        11,
+        4
+      ],
+      "size": 0.924,
+      "color": "#ff7ad9",
+      "status": "visual",
+      "statusLabel": "確認待ち"
+    },
+    {
+      "id": "fugu-auction",
+      "name": "オークション",
+      "label": "オークション",
+      "region": "shop",
+      "regionName": "ショップ",
+      "loc": 3163,
+      "files": 14,
+      "batchCount": 9,
+      "evidenceRuns": 217,
+      "openBatches": [],
+      "position": [
+        -53,
+        11,
+        1
+      ],
+      "size": 0.927,
+      "color": "#ffe9b0",
+      "status": "closed",
+      "statusLabel": "完了"
+    },
+    {
+      "id": "fugu-holdings",
+      "name": "資産",
+      "label": "資産",
+      "region": "life",
+      "regionName": "生活",
+      "loc": 638,
+      "files": 6,
+      "batchCount": 2,
+      "evidenceRuns": 60,
+      "openBatches": [],
+      "position": [
+        40,
+        -19,
+        10
+      ],
+      "size": 0.785,
+      "color": "#ffe9b0",
+      "status": "closed",
+      "statusLabel": "完了"
+    },
+    {
+      "id": "fugu-potions",
+      "name": "ポーション",
+      "label": "ポーション",
+      "region": "hunt",
+      "regionName": "ハント",
+      "loc": 2962,
+      "files": 19,
+      "batchCount": 8,
+      "evidenceRuns": 99,
+      "openBatches": [],
+      "position": [
+        -31,
+        30,
+        6
+      ],
+      "size": 0.909,
+      "color": "#ffe9b0",
+      "status": "closed",
+      "statusLabel": "完了"
+    },
+    {
+      "id": "fugu-crafting",
+      "name": "作業台",
+      "label": "作業台",
+      "region": "gacha",
+      "regionName": "ガチャ",
+      "loc": 2156,
+      "files": 26,
+      "batchCount": 7,
+      "evidenceRuns": 129,
+      "openBatches": [],
+      "position": [
+        -4,
+        31,
+        0
+      ],
+      "size": 0.896,
+      "color": "#ffe9b0",
+      "status": "closed",
+      "statusLabel": "完了"
+    },
+    {
+      "id": "fugu-soundboard",
+      "name": "サウンドボード",
+      "label": "サウンドボード",
+      "region": "discord",
+      "regionName": "Discord",
+      "loc": 3153,
+      "files": 28,
+      "batchCount": 7,
+      "evidenceRuns": 165,
+      "openBatches": [
+        "B-092",
+        "B-109"
+      ],
+      "position": [
+        24,
+        27,
+        11
+      ],
+      "size": 0.917,
+      "color": "#ff9a3c",
+      "status": "prod",
+      "statusLabel": "公開待ち"
+    },
+    {
+      "id": "fugu-minion-bridge",
+      "name": "ミニオン",
+      "label": "ミニオン",
+      "region": "gacha",
+      "regionName": "ガチャ",
+      "loc": 1682,
+      "files": 14,
+      "batchCount": 3,
+      "evidenceRuns": 65,
+      "openBatches": [],
+      "position": [
+        5,
+        40,
+        8
+      ],
+      "size": 0.852,
+      "color": "#ffe9b0",
+      "status": "closed",
+      "statusLabel": "完了"
+    },
+    {
+      "id": "fugu-market",
+      "name": "株・為替",
+      "label": "株・為替",
+      "region": "shop",
+      "regionName": "ショップ",
+      "loc": 4300,
+      "files": 25,
+      "batchCount": 5,
+      "evidenceRuns": 139,
+      "openBatches": [],
+      "position": [
+        -56,
+        4,
+        -4
+      ],
+      "size": 0.92,
+      "color": "#ffe9b0",
+      "status": "closed",
+      "statusLabel": "完了"
+    },
+    {
+      "id": "fugu-combat",
+      "name": "戦闘",
+      "label": "戦闘",
+      "region": "hunt",
+      "regionName": "ハント",
+      "loc": 5380,
+      "files": 44,
+      "batchCount": 2,
+      "evidenceRuns": 22,
+      "openBatches": [
+        "B-120",
+        "B-121"
+      ],
+      "position": [
+        -16,
+        26,
+        6
+      ],
+      "size": 0.88,
+      "color": "#ff7ad9",
+      "status": "visual",
+      "statusLabel": "確認待ち"
+    },
+    {
+      "id": "fugu-raid",
+      "name": "レイド",
+      "label": "レイド",
+      "region": "hunt",
+      "regionName": "ハント",
+      "loc": 590,
+      "files": 6,
+      "batchCount": 1,
+      "evidenceRuns": 23,
+      "openBatches": [],
+      "position": [
+        -30,
+        24,
+        4
+      ],
+      "size": 0.734,
+      "color": "#ffe9b0",
+      "status": "closed",
+      "statusLabel": "完了"
+    }
+  ],
+  "batches": [
+    {
+      "id": "A-15-BAGS-HUNT",
+      "title": "バッグとハント",
+      "publicTitle": "バッグとハント",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-08-21",
+      "era": "past",
+      "region": "gacha",
+      "modules": [
+        "fugu-bags",
+        "fugu-rpg"
+      ],
+      "scenarios": [],
+      "docLines": 59,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0626,
+      "size": 0.333,
+      "position": [
+        -17,
+        2,
+        -108
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-050-TRADE",
+      "title": "直接取引 `",
+      "publicTitle": "直接取引 `",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-08-22",
+      "era": "past",
+      "region": "shop",
+      "modules": [
+        "fugu-sign-shop",
+        "fugu-player-ux",
+        "fugu-core-api",
+        "fugu-gacha",
+        "fugu-trade",
+        "fugu-core-plugin",
+        "fugu-bags"
+      ],
+      "scenarios": [
+        "soundboard",
+        "tax"
+      ],
+      "docLines": 117,
+      "evidenceRuns": 33,
+      "evidencePass": 10,
+      "evidenceFail": 23,
+      "shots": 37,
+      "weight": 0.3196,
+      "size": 0.474,
+      "position": [
+        4,
+        36,
+        -118
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-055-AUCTION-SPIKE",
+      "title": "オークション製品 spike",
+      "publicTitle": "オークション製品 spike",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-09-07",
+      "era": "past",
+      "region": "shop",
+      "modules": [
+        "fugu-auction",
+        "fugu-core-plugin"
+      ],
+      "scenarios": [
+        "soundboard"
+      ],
+      "docLines": 96,
+      "evidenceRuns": 21,
+      "evidencePass": 2,
+      "evidenceFail": 19,
+      "shots": 19,
+      "weight": 0.1865,
+      "size": 0.414,
+      "position": [
+        -8,
+        -11,
+        -94
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-056-AUCTION",
+      "title": "自作オークション",
+      "publicTitle": "自作オークション",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-10",
+      "era": "past",
+      "region": "foundation",
+      "modules": [
+        "fugu-core-api",
+        "fugu-auction",
+        "fugu-trade",
+        "fugu-core-plugin",
+        "fugu-bags"
+      ],
+      "scenarios": [
+        "auction",
+        "soundboard"
+      ],
+      "docLines": 151,
+      "evidenceRuns": 41,
+      "evidencePass": 11,
+      "evidenceFail": 30,
+      "shots": 48,
+      "weight": 0.2957,
+      "size": 0.465,
+      "position": [
+        -66,
+        -28,
+        -46
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-057-AUCTION-COPY",
+      "title": "オークションのチャット表示を直す",
+      "publicTitle": "オークションのチャット表示を直す",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-10",
+      "era": "past",
+      "region": "shop",
+      "modules": [
+        "fugu-auction",
+        "fugu-trade"
+      ],
+      "scenarios": [
+        "auction"
+      ],
+      "docLines": 105,
+      "evidenceRuns": 20,
+      "evidencePass": 9,
+      "evidenceFail": 11,
+      "shots": 29,
+      "weight": 0.1887,
+      "size": 0.415,
+      "position": [
+        -39,
+        -31,
+        -37
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-058-JEV-PRICE",
+      "title": "店売り価格の調整 AI を Kimi から TypeSafe AI の Jev へ",
+      "publicTitle": "店売り価格の調整 AI を Kimi から TypeSafe AI の Jev へ",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-10",
+      "era": "past",
+      "region": "life",
+      "modules": [
+        "fugu-economy-proposal-worker",
+        "fugu-proposal-contract",
+        "fugu-proposal-bridge"
+      ],
+      "scenarios": [
+        "ai-price"
+      ],
+      "docLines": 99,
+      "evidenceRuns": 2,
+      "evidencePass": 1,
+      "evidenceFail": 1,
+      "shots": 0,
+      "weight": 0.1474,
+      "size": 0.393,
+      "position": [
+        -57,
+        -22,
+        -30
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-059-JEV-ITEM-SIGNALS",
+      "title": "Jev に品目ごとの売買量を渡す（全部据え置きの解消）",
+      "publicTitle": "Jev に品目ごとの売買量を渡す（全部据え置きの解消）",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-10",
+      "era": "past",
+      "region": "life",
+      "modules": [
+        "fugu-economy-proposal-worker",
+        "fugu-proposal-contract",
+        "fugu-core-plugin",
+        "fugu-core-paper"
+      ],
+      "scenarios": [
+        "ai-price",
+        "item-flows"
+      ],
+      "docLines": 98,
+      "evidenceRuns": 5,
+      "evidencePass": 4,
+      "evidenceFail": 1,
+      "shots": 6,
+      "weight": 0.1986,
+      "size": 0.421,
+      "position": [
+        -81,
+        -21,
+        -33
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-060-JEV-HOLDINGS",
+      "title": "Jev にサーバー全体の保有量を渡す",
+      "publicTitle": "Jev にサーバー全体の保有量を渡す",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-10",
+      "era": "past",
+      "region": "life",
+      "modules": [
+        "fugu-economy-proposal-worker",
+        "fugu-core-plugin",
+        "fugu-core-paper",
+        "fugu-core-api",
+        "fugu-holdings",
+        "fugu-sign-shop",
+        "fugu-bags"
+      ],
+      "scenarios": [
+        "holdings",
+        "item-flows"
+      ],
+      "docLines": 138,
+      "evidenceRuns": 8,
+      "evidencePass": 6,
+      "evidenceFail": 2,
+      "shots": 6,
+      "weight": 0.2857,
+      "size": 0.461,
+      "position": [
+        -54,
+        -20,
+        -30
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-061-JEV-MIN-TRADES",
+      "title": "取引が少ない品目は機械的に据え置く",
+      "publicTitle": "取引が少ない品目は機械的に据え置く",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-10",
+      "era": "past",
+      "region": "life",
+      "modules": [
+        "fugu-economy-proposal-worker",
+        "fugu-proposal-contract"
+      ],
+      "scenarios": [],
+      "docLines": 51,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0568,
+      "size": 0.327,
+      "position": [
+        -83,
+        -23,
+        -39
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-062-LM-RULES",
+      "title": "LevelledMobs の rules.yml を読めるようにする（日数モブの復旧）",
+      "publicTitle": "LevelledMobs の rules.yml を読めるようにする（日数モブの復旧）",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-10",
+      "era": "past",
+      "region": "server",
+      "modules": [],
+      "scenarios": [
+        "day-mobs"
+      ],
+      "docLines": 64,
+      "evidenceRuns": 5,
+      "evidencePass": 1,
+      "evidenceFail": 4,
+      "shots": 0,
+      "weight": 0.09,
+      "size": 0.355,
+      "position": [
+        -40,
+        -32,
+        -37
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-063-EXTREME-POTIONS",
+      "title": "極端ポーション MVP",
+      "publicTitle": "極端ポーション MVP",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-10",
+      "era": "past",
+      "region": "hunt",
+      "modules": [
+        "fugu-potions",
+        "fugu-core-plugin"
+      ],
+      "scenarios": [],
+      "docLines": 99,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0834,
+      "size": 0.35,
+      "position": [
+        -62,
+        -26,
+        -30
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-064-FOV-POTIONS",
+      "title": "FOV ポーションと Companion の FOV 信号",
+      "publicTitle": "FOV ポーションと Companion の FOV 信号",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-10",
+      "era": "past",
+      "region": "media",
+      "modules": [
+        "fugu-companion-bridge",
+        "fugu-companion-fabric",
+        "fugu-potions"
+      ],
+      "scenarios": [
+        "potions"
+      ],
+      "docLines": 75,
+      "evidenceRuns": 8,
+      "evidencePass": 4,
+      "evidenceFail": 4,
+      "shots": 16,
+      "weight": 0.1697,
+      "size": 0.405,
+      "position": [
+        -41,
+        -10,
+        -43
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-065-PROGRESS-REPORT",
+      "title": "開発の進捗を Discord に投稿する",
+      "publicTitle": "開発の進捗を Discord に投稿する",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-11",
+      "era": "past",
+      "region": "hunt",
+      "modules": [
+        "fugu-potions"
+      ],
+      "scenarios": [
+        "day-mobs",
+        "holdings",
+        "potions"
+      ],
+      "docLines": 103,
+      "evidenceRuns": 18,
+      "evidencePass": 8,
+      "evidenceFail": 10,
+      "shots": 16,
+      "weight": 0.1849,
+      "size": 0.414,
+      "position": [
+        -68,
+        -9,
+        -32
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-066-POTION-SHOP-BREW",
+      "title": "極端ポーションを",
+      "publicTitle": "極端ポーションを",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-11",
+      "era": "past",
+      "region": "shop",
+      "modules": [
+        "fugu-server-shop",
+        "fugu-sign-shop",
+        "fugu-potions"
+      ],
+      "scenarios": [
+        "potion-shop"
+      ],
+      "docLines": 71,
+      "evidenceRuns": 4,
+      "evidencePass": 2,
+      "evidenceFail": 2,
+      "shots": 8,
+      "weight": 0.1496,
+      "size": 0.394,
+      "position": [
+        -40,
+        -30,
+        -39
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-067-TAX",
+      "title": "税",
+      "publicTitle": "税",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-11",
+      "era": "past",
+      "region": "foundation",
+      "modules": [
+        "fugu-core-plugin",
+        "fugu-command-hub",
+        "fugu-jobs-bridge",
+        "fugu-core-paper",
+        "fugu-sign-shop",
+        "fugu-auction",
+        "fugu-trade"
+      ],
+      "scenarios": [
+        "auction",
+        "tax"
+      ],
+      "docLines": 83,
+      "evidenceRuns": 32,
+      "evidencePass": 17,
+      "evidenceFail": 15,
+      "shots": 47,
+      "weight": 0.3049,
+      "size": 0.468,
+      "position": [
+        -69,
+        -29,
+        -27
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-068-CRAFT-AFFIX",
+      "title": "クラフトの付加効果と作業台レベル",
+      "publicTitle": "クラフトの付加効果と作業台レベル",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-11",
+      "era": "past",
+      "region": "hunt",
+      "modules": [
+        "fugu-enchant-bridge",
+        "fugu-crafting",
+        "fugu-core-plugin"
+      ],
+      "scenarios": [
+        "craft-affix"
+      ],
+      "docLines": 77,
+      "evidenceRuns": 13,
+      "evidencePass": 8,
+      "evidenceFail": 5,
+      "shots": 3,
+      "weight": 0.1842,
+      "size": 0.413,
+      "position": [
+        -58,
+        -1,
+        -41
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-069-PET-GEAR",
+      "title": "ペット装備の画面",
+      "publicTitle": "ペット装備の画面",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-11",
+      "era": "past",
+      "region": "discord",
+      "modules": [
+        "fugu-player-ux"
+      ],
+      "scenarios": [
+        "pet-gear"
+      ],
+      "docLines": 76,
+      "evidenceRuns": 14,
+      "evidencePass": 3,
+      "evidenceFail": 11,
+      "shots": 25,
+      "weight": 0.1451,
+      "size": 0.391,
+      "position": [
+        -37,
+        -4,
+        -38
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-070-SOUNDBOARD-SPIKE",
+      "title": "角笛 Soundboard の下調べ",
+      "publicTitle": "角笛 Soundboard の下調べ",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-11",
+      "era": "past",
+      "region": "discord",
+      "modules": [
+        "fugu-discord-hub"
+      ],
+      "scenarios": [
+        "soundboard"
+      ],
+      "docLines": 43,
+      "evidenceRuns": 21,
+      "evidencePass": 2,
+      "evidenceFail": 19,
+      "shots": 19,
+      "weight": 0.1341,
+      "size": 0.385,
+      "position": [
+        -41,
+        -30,
+        -38
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-071-HORN-SOUNDBOARD",
+      "title": "角笛サウンドボード（簡単版）",
+      "publicTitle": "角笛サウンドボード（簡単版）",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-11",
+      "era": "past",
+      "region": "discord",
+      "modules": [
+        "fugu-soundboard"
+      ],
+      "scenarios": [
+        "soundboard"
+      ],
+      "docLines": 77,
+      "evidenceRuns": 21,
+      "evidencePass": 2,
+      "evidenceFail": 19,
+      "shots": 19,
+      "weight": 0.1574,
+      "size": 0.399,
+      "position": [
+        -55,
+        1,
+        -42
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-072-CATCH-UP",
+      "title": "後発プレイヤーの追いつき補正",
+      "publicTitle": "後発プレイヤーの追いつき補正",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-12",
+      "era": "past",
+      "region": "hunt",
+      "modules": [
+        "fugu-rpg"
+      ],
+      "scenarios": [
+        "catch-up"
+      ],
+      "docLines": 97,
+      "evidenceRuns": 5,
+      "evidencePass": 2,
+      "evidenceFail": 3,
+      "shots": 2,
+      "weight": 0.127,
+      "size": 0.38,
+      "position": [
+        -45,
+        -8,
+        -39
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-073-PRICE-BASKET",
+      "title": "物価かご（5品の今の値段と合計）",
+      "publicTitle": "物価かご（5品の今の値段と合計）",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-12",
+      "era": "past",
+      "region": "media",
+      "modules": [
+        "fugu-companion-fabric",
+        "fugu-media-bridge",
+        "fugu-server-shop",
+        "fugu-discord-hub",
+        "fugu-command-hub",
+        "fugu-player-ux",
+        "fugu-rpg"
+      ],
+      "scenarios": [
+        "price-basket"
+      ],
+      "docLines": 78,
+      "evidenceRuns": 4,
+      "evidencePass": 4,
+      "evidenceFail": 0,
+      "shots": 2,
+      "weight": 0.2347,
+      "size": 0.438,
+      "position": [
+        -56,
+        -17,
+        -43
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-074",
+      "title": "— Discord 画像をゲーム内で見る",
+      "publicTitle": "— Discord 画像をゲーム内で見る",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-12",
+      "era": "past",
+      "region": "media",
+      "modules": [
+        "fugu-companion-bridge",
+        "fugu-companion-fabric",
+        "fugu-media-gateway",
+        "fugu-media-bridge",
+        "fugu-discord-hub"
+      ],
+      "scenarios": [
+        "discord-image"
+      ],
+      "docLines": 107,
+      "evidenceRuns": 3,
+      "evidencePass": 2,
+      "evidenceFail": 1,
+      "shots": 0,
+      "weight": 0.1999,
+      "size": 0.421,
+      "position": [
+        -52,
+        -13,
+        -41
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-075-MONEY-TOP",
+      "title": "所持金トップ 10",
+      "publicTitle": "所持金トップ 10",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-12",
+      "era": "past",
+      "region": "media",
+      "modules": [
+        "fugu-companion-fabric",
+        "fugu-media-bridge",
+        "fugu-core-plugin",
+        "fugu-discord-hub",
+        "fugu-command-hub",
+        "fugu-core-paper",
+        "fugu-player-ux",
+        "fugu-jobs-bridge",
+        "fugu-core-api",
+        "fugu-rpg"
+      ],
+      "scenarios": [
+        "money-top"
+      ],
+      "docLines": 110,
+      "evidenceRuns": 3,
+      "evidencePass": 3,
+      "evidenceFail": 0,
+      "shots": 2,
+      "weight": 0.3027,
+      "size": 0.468,
+      "position": [
+        -64,
+        -22,
+        -27
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-076",
+      "title": "— Discord 絵文字の双方向",
+      "publicTitle": "— Discord 絵文字の双方向",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-12",
+      "era": "past",
+      "region": "media",
+      "modules": [
+        "fugu-companion-fabric",
+        "fugu-media-bridge",
+        "fugu-discord-hub"
+      ],
+      "scenarios": [
+        "discord-emoji"
+      ],
+      "docLines": 67,
+      "evidenceRuns": 2,
+      "evidencePass": 2,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.1317,
+      "size": 0.383,
+      "position": [
+        -80,
+        7,
+        -30
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-077",
+      "title": "— 不在中の会話まとめ",
+      "publicTitle": "— 不在中の会話まとめ",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-12",
+      "era": "past",
+      "region": "discord",
+      "modules": [
+        "fugu-discord-hub"
+      ],
+      "scenarios": [
+        "chat-summary"
+      ],
+      "docLines": 77,
+      "evidenceRuns": 2,
+      "evidencePass": 2,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0966,
+      "size": 0.36,
+      "position": [
+        -62,
+        -2,
+        -26
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-078",
+      "title": "— ミニオンの自動売却",
+      "publicTitle": "— ミニオンの自動売却",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-12",
+      "era": "past",
+      "region": "gacha",
+      "modules": [
+        "fugu-minion-bridge",
+        "fugu-server-shop",
+        "fugu-jobs-bridge",
+        "fugu-potions"
+      ],
+      "scenarios": [
+        "minion-autosell"
+      ],
+      "docLines": 84,
+      "evidenceRuns": 2,
+      "evidencePass": 2,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.1611,
+      "size": 0.401,
+      "position": [
+        -80,
+        7,
+        -29
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-079-MARKET-SPIKE",
+      "title": "現実の株と為替をコインで売買する下調べ",
+      "publicTitle": "現実の株と為替をコインで売買する下調べ",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-12",
+      "era": "past",
+      "region": "server",
+      "modules": [],
+      "scenarios": [
+        "tax"
+      ],
+      "docLines": 233,
+      "evidenceRuns": 12,
+      "evidencePass": 8,
+      "evidenceFail": 4,
+      "shots": 18,
+      "weight": 0.1656,
+      "size": 0.403,
+      "position": [
+        -44,
+        -30,
+        -40
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-080",
+      "title": "— 株と為替の売買",
+      "publicTitle": "— 株と為替の売買",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-12",
+      "era": "past",
+      "region": "media",
+      "modules": [
+        "fugu-companion-fabric",
+        "fugu-media-bridge",
+        "fugu-discord-hub",
+        "fugu-command-hub",
+        "fugu-jobs-bridge",
+        "fugu-player-ux",
+        "fugu-market",
+        "fugu-rpg"
+      ],
+      "scenarios": [
+        "auction",
+        "market",
+        "tax"
+      ],
+      "docLines": 156,
+      "evidenceRuns": 34,
+      "evidencePass": 19,
+      "evidenceFail": 15,
+      "shots": 47,
+      "weight": 0.3626,
+      "size": 0.491,
+      "position": [
+        -84,
+        -19,
+        -36
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-081",
+      "title": "— 値段表",
+      "publicTitle": "— 値段表",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-18",
+      "era": "past",
+      "region": "life",
+      "modules": [
+        "fugu-economy-proposal-worker",
+        "fugu-proposal-contract",
+        "fugu-proposal-bridge",
+        "fugu-minion-bridge",
+        "fugu-core-plugin",
+        "fugu-server-shop",
+        "fugu-command-hub",
+        "fugu-jobs-bridge",
+        "fugu-core-paper",
+        "fugu-soundboard",
+        "fugu-sign-shop",
+        "fugu-core-api",
+        "fugu-crafting",
+        "fugu-auction",
+        "fugu-potions",
+        "fugu-market",
+        "fugu-gacha"
+      ],
+      "scenarios": [
+        "price-table"
+      ],
+      "docLines": 115,
+      "evidenceRuns": 11,
+      "evidencePass": 6,
+      "evidenceFail": 5,
+      "shots": 0,
+      "weight": 0.4803,
+      "size": 0.532,
+      "position": [
+        -55,
+        -2,
+        -31
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-082",
+      "title": "— 税と物価",
+      "publicTitle": "— 税と物価",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-18",
+      "era": "past",
+      "region": "discord",
+      "modules": [
+        "fugu-command-hub",
+        "fugu-jobs-bridge",
+        "fugu-core-paper",
+        "fugu-sign-shop",
+        "fugu-auction",
+        "fugu-trade"
+      ],
+      "scenarios": [
+        "price-basket",
+        "tax"
+      ],
+      "docLines": 133,
+      "evidenceRuns": 16,
+      "evidencePass": 12,
+      "evidenceFail": 4,
+      "shots": 20,
+      "weight": 0.2833,
+      "size": 0.46,
+      "position": [
+        -83,
+        -5,
+        -23
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-083",
+      "title": "— 株の調整",
+      "publicTitle": "— 株の調整",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-18",
+      "era": "past",
+      "region": "foundation",
+      "modules": [
+        "fugu-core-plugin",
+        "fugu-core-paper",
+        "fugu-core-api",
+        "fugu-market"
+      ],
+      "scenarios": [
+        "auction",
+        "market",
+        "market-sales-signal",
+        "market-tuning"
+      ],
+      "docLines": 197,
+      "evidenceRuns": 26,
+      "evidencePass": 15,
+      "evidenceFail": 11,
+      "shots": 29,
+      "weight": 0.293,
+      "size": 0.464,
+      "position": [
+        -64,
+        -9,
+        -32
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-084",
+      "title": "— カジノの上限とスロット",
+      "publicTitle": "— カジノの上限とスロット",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-18",
+      "era": "past",
+      "region": "gacha",
+      "modules": [
+        "fugu-gacha"
+      ],
+      "scenarios": [
+        "casino-limits"
+      ],
+      "docLines": 100,
+      "evidenceRuns": 3,
+      "evidencePass": 2,
+      "evidenceFail": 1,
+      "shots": 0,
+      "weight": 0.1159,
+      "size": 0.373,
+      "position": [
+        -69,
+        6,
+        -16
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-085",
+      "title": "— ポーションの調整",
+      "publicTitle": "— ポーションの調整",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-18",
+      "era": "past",
+      "region": "hunt",
+      "modules": [
+        "fugu-potions"
+      ],
+      "scenarios": [
+        "potion-tuning"
+      ],
+      "docLines": 122,
+      "evidenceRuns": 4,
+      "evidencePass": 4,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.1307,
+      "size": 0.383,
+      "position": [
+        -77,
+        -18,
+        -17
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-086",
+      "title": "— 作業台の調整",
+      "publicTitle": "— 作業台の調整",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-18",
+      "era": "past",
+      "region": "discord",
+      "modules": [
+        "fugu-player-ux",
+        "fugu-crafting"
+      ],
+      "scenarios": [
+        "craft-affix"
+      ],
+      "docLines": 131,
+      "evidenceRuns": 13,
+      "evidencePass": 8,
+      "evidenceFail": 5,
+      "shots": 3,
+      "weight": 0.1853,
+      "size": 0.414,
+      "position": [
+        -92,
+        -11,
+        -22
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-087",
+      "title": "— 角笛の音量",
+      "publicTitle": "— 角笛の音量",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-18",
+      "era": "past",
+      "region": "discord",
+      "modules": [
+        "fugu-soundboard"
+      ],
+      "scenarios": [
+        "soundboard",
+        "soundboard-volume"
+      ],
+      "docLines": 94,
+      "evidenceRuns": 23,
+      "evidencePass": 4,
+      "evidenceFail": 19,
+      "shots": 19,
+      "weight": 0.1782,
+      "size": 0.41,
+      "position": [
+        -86,
+        16,
+        -25
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-088",
+      "title": "— ペットの装備と所持金トップ",
+      "publicTitle": "— ペットの装備と所持金トップ",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-18",
+      "era": "past",
+      "region": "discord",
+      "modules": [
+        "fugu-player-ux",
+        "fugu-crafting",
+        "fugu-market"
+      ],
+      "scenarios": [
+        "pet-gear",
+        "pet-gear-vanilla"
+      ],
+      "docLines": 106,
+      "evidenceRuns": 16,
+      "evidencePass": 5,
+      "evidenceFail": 11,
+      "shots": 25,
+      "weight": 0.2132,
+      "size": 0.428,
+      "position": [
+        -46,
+        -18,
+        -30
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-089",
+      "title": "— 日数モブの上限と追いつき",
+      "publicTitle": "— 日数モブの上限と追いつき",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-18",
+      "era": "past",
+      "region": "foundation",
+      "modules": [
+        "fugu-core-plugin",
+        "fugu-core-paper",
+        "fugu-core-api",
+        "fugu-rpg"
+      ],
+      "scenarios": [
+        "catch-up",
+        "lm-cap-catchup"
+      ],
+      "docLines": 116,
+      "evidenceRuns": 9,
+      "evidencePass": 4,
+      "evidenceFail": 5,
+      "shots": 2,
+      "weight": 0.221,
+      "size": 0.432,
+      "position": [
+        -78,
+        -20,
+        -21
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-090",
+      "title": "— 会話まとめの材料",
+      "publicTitle": "— 会話まとめの材料",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-18",
+      "era": "past",
+      "region": "foundation",
+      "modules": [
+        "fugu-core-plugin",
+        "fugu-discord-hub",
+        "fugu-core-paper",
+        "fugu-core-api",
+        "fugu-crafting",
+        "fugu-auction",
+        "fugu-gacha"
+      ],
+      "scenarios": [
+        "auction",
+        "chat-summary-sources"
+      ],
+      "docLines": 130,
+      "evidenceRuns": 24,
+      "evidencePass": 11,
+      "evidenceFail": 13,
+      "shots": 29,
+      "weight": 0.3145,
+      "size": 0.472,
+      "position": [
+        -63,
+        -8,
+        -32
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-091",
+      "title": "— 画像の webp と動く GIF",
+      "publicTitle": "— 画像の webp と動く GIF",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-18",
+      "era": "past",
+      "region": "media",
+      "modules": [
+        "fugu-companion-fabric",
+        "fugu-media-gateway",
+        "fugu-media-bridge"
+      ],
+      "scenarios": [
+        "media-webp-gif"
+      ],
+      "docLines": 141,
+      "evidenceRuns": 4,
+      "evidencePass": 4,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.1772,
+      "size": 0.409,
+      "position": [
+        -82,
+        -4,
+        -22
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-092",
+      "title": "本番公開",
+      "publicTitle": "本番公開",
+      "publicSummary": "検証ずみの機能を本番へまとめて載せる、最後のゲートです。",
+      "status": "prod",
+      "statusLabel": "公開待ち",
+      "date": "2026-10-18",
+      "era": "past",
+      "region": "life",
+      "modules": [
+        "fugu-proposal-bridge",
+        "fugu-media-bridge",
+        "fugu-discord-hub",
+        "fugu-soundboard",
+        "fugu-media-gateway",
+        "fugu-core-plugin",
+        "fugu-rpg"
+      ],
+      "scenarios": [],
+      "docLines": 158,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.2039,
+      "size": 0.423,
+      "position": [
+        -78,
+        -19,
+        -21
+      ],
+      "actionable": true
+    },
+    {
+      "id": "B-093",
+      "title": "— 画像選択が戻らず upload が終わらない",
+      "publicTitle": "— 画像選択が戻らず upload が終わらない",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-18",
+      "era": "past",
+      "region": "media",
+      "modules": [
+        "fugu-companion-fabric"
+      ],
+      "scenarios": [],
+      "docLines": 48,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.034,
+      "size": 0.303,
+      "position": [
+        -46,
+        -18,
+        -30
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-094",
+      "title": "— 画像選択をゲーム内の一覧にする",
+      "publicTitle": "— 画像選択をゲーム内の一覧にする",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-18",
+      "era": "past",
+      "region": "media",
+      "modules": [
+        "fugu-companion-fabric"
+      ],
+      "scenarios": [],
+      "docLines": 58,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0416,
+      "size": 0.312,
+      "position": [
+        -92,
+        12,
+        -27
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-095",
+      "title": "— 画像の送り先をサーバーが教える",
+      "publicTitle": "— 画像の送り先をサーバーが教える",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-22",
+      "era": "current",
+      "region": "media",
+      "modules": [
+        "fugu-companion-bridge",
+        "fugu-companion-client",
+        "fugu-companion-fabric",
+        "fugu-media-gateway",
+        "fugu-media-bridge",
+        "fugu-core-plugin"
+      ],
+      "scenarios": [
+        "media-gateway-config",
+        "smoke"
+      ],
+      "docLines": 114,
+      "evidenceRuns": 23,
+      "evidencePass": 21,
+      "evidenceFail": 2,
+      "shots": 15,
+      "weight": 0.2876,
+      "size": 0.699,
+      "position": [
+        41,
+        0,
+        -4
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-096",
+      "title": "— チャット画像サムネイルの大きさを設定できるようにする",
+      "publicTitle": "— チャット画像サムネイルの大きさを設定できるようにする",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-22",
+      "era": "current",
+      "region": "media",
+      "modules": [
+        "fugu-companion-bridge",
+        "fugu-companion-client",
+        "fugu-companion-fabric",
+        "fugu-media-gateway",
+        "fugu-media-bridge",
+        "fugu-core-plugin"
+      ],
+      "scenarios": [],
+      "docLines": 115,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.1707,
+      "size": 0.619,
+      "position": [
+        35,
+        11,
+        -2
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-097",
+      "title": "— 画像プレビューの左上拡大と読み込み遅延を直す",
+      "publicTitle": "— 画像プレビューの左上拡大と読み込み遅延を直す",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-22",
+      "era": "current",
+      "region": "media",
+      "modules": [
+        "fugu-companion-client",
+        "fugu-companion-fabric",
+        "fugu-media-gateway",
+        "fugu-media-bridge"
+      ],
+      "scenarios": [],
+      "docLines": 114,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.1297,
+      "size": 0.584,
+      "position": [
+        31,
+        10,
+        -4
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-098",
+      "title": "— 外部プレイヤーの画像送信・表示を速くする",
+      "publicTitle": "— 外部プレイヤーの画像送信・表示を速くする",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-23",
+      "era": "current",
+      "region": "media",
+      "modules": [
+        "fugu-companion-fabric",
+        "fugu-media-gateway",
+        "fugu-media-bridge"
+      ],
+      "scenarios": [],
+      "docLines": 204,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.1329,
+      "size": 0.587,
+      "position": [
+        32,
+        -8,
+        -12
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-099",
+      "title": "— 画像取得の公開URLフォールバック",
+      "publicTitle": "— 画像取得の公開URLフォールバック",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-24",
+      "era": "current",
+      "region": "media",
+      "modules": [
+        "fugu-companion-fabric"
+      ],
+      "scenarios": [],
+      "docLines": 70,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0491,
+      "size": 0.494,
+      "position": [
+        59,
+        -13,
+        2
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-100",
+      "title": "— 本番前の総点検と片付け",
+      "publicTitle": "— 本番前の総点検と片付け",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-24",
+      "era": "current",
+      "region": "life",
+      "modules": [
+        "fugu-economy-proposal-worker",
+        "fugu-identity-registry",
+        "fugu-proposal-contract",
+        "fugu-companion-bridge",
+        "fugu-companion-client",
+        "fugu-companion-fabric",
+        "fugu-villager-bridge",
+        "fugu-proposal-bridge",
+        "fugu-enchant-bridge",
+        "fugu-rewards-bridge",
+        "fugu-media-gateway",
+        "fugu-minion-bridge",
+        "fugu-media-bridge",
+        "fugu-test-harness",
+        "fugu-vault-bridge",
+        "fugu-core-plugin",
+        "fugu-server-shop",
+        "fugu-discord-hub",
+        "fugu-command-hub",
+        "fugu-jobs-bridge",
+        "fugu-core-paper",
+        "fugu-soundboard",
+        "fugu-mob-bridge",
+        "fugu-controller",
+        "fugu-audit-sink",
+        "fugu-sign-shop",
+        "fugu-player-ux",
+        "fugu-preflight",
+        "fugu-core-api",
+        "fugu-holdings",
+        "fugu-crafting",
+        "fugu-auction",
+        "fugu-potions",
+        "fugu-market",
+        "fugu-gacha",
+        "fugu-trade",
+        "fugu-bags",
+        "fugu-rpg",
+        "fugu-contracts"
+      ],
+      "scenarios": [
+        "auction",
+        "price-table",
+        "soundboard"
+      ],
+      "docLines": 136,
+      "evidenceRuns": 52,
+      "evidencePass": 17,
+      "evidenceFail": 35,
+      "shots": 48,
+      "weight": 1,
+      "size": 1,
+      "position": [
+        17,
+        -35,
+        -2
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-101",
+      "title": "— Discord サウンドボード連携（判断待ち）",
+      "publicTitle": "— Discord サウンドボード連携（判断待ち）",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-24",
+      "era": "current",
+      "region": "discord",
+      "modules": [
+        "fugu-soundboard",
+        "fugu-media-gateway",
+        "fugu-gacha"
+      ],
+      "scenarios": [
+        "soundboard"
+      ],
+      "docLines": 124,
+      "evidenceRuns": 21,
+      "evidencePass": 2,
+      "evidenceFail": 19,
+      "shots": 19,
+      "weight": 0.2172,
+      "size": 0.653,
+      "position": [
+        25,
+        15,
+        11
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-102",
+      "title": "— 価格オラクルを全アイテムに埋める",
+      "publicTitle": "— 価格オラクルを全アイテムに埋める",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-24",
+      "era": "current",
+      "region": "foundation",
+      "modules": [
+        "fugu-core-paper"
+      ],
+      "scenarios": [],
+      "docLines": 80,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0545,
+      "size": 0.502,
+      "position": [
+        -18,
+        -22,
+        -9
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-103",
+      "title": "— HUD の日次DB負荷を下げる",
+      "publicTitle": "— HUD の日次DB負荷を下げる",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-24",
+      "era": "current",
+      "region": "media",
+      "modules": [
+        "fugu-companion-bridge",
+        "fugu-core-plugin"
+      ],
+      "scenarios": [],
+      "docLines": 51,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0568,
+      "size": 0.505,
+      "position": [
+        41,
+        20,
+        6
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-104",
+      "title": "— 旧spike 4本の整理",
+      "publicTitle": "— 旧spike 4本の整理",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-24",
+      "era": "current",
+      "region": "foundation",
+      "modules": [
+        "fugu-core-plugin",
+        "fugu-jobs-bridge",
+        "fugu-sign-shop",
+        "fugu-server-shop",
+        "fugu-auction"
+      ],
+      "scenarios": [],
+      "docLines": 60,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.1242,
+      "size": 0.579,
+      "position": [
+        -10,
+        -44,
+        -14
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-105",
+      "title": "実装の棚卸し",
+      "publicTitle": "実装の棚卸し",
+      "publicSummary": "全体の実装をレビューし、危険な箇所を洗い出しました。",
+      "status": "review",
+      "statusLabel": "レビュー完了",
+      "date": "2026-10-25",
+      "era": "current",
+      "region": "discord",
+      "modules": [
+        "fugu-discord-hub",
+        "fugu-controller",
+        "fugu-gacha",
+        "fugu-rpg",
+        "fugu-contracts"
+      ],
+      "scenarios": [
+        "auction",
+        "holdings",
+        "market",
+        "potions",
+        "soundboard"
+      ],
+      "docLines": 45,
+      "evidenceRuns": 56,
+      "evidencePass": 20,
+      "evidenceFail": 36,
+      "shots": 64,
+      "weight": 0.2869,
+      "size": 0.698,
+      "position": [
+        19,
+        23,
+        4
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-106",
+      "title": "— P0だけ先に直す",
+      "publicTitle": "— P0だけ先に直す",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-25",
+      "era": "current",
+      "region": "discord",
+      "modules": [
+        "fugu-discord-hub",
+        "fugu-trade"
+      ],
+      "scenarios": [],
+      "docLines": 62,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0646,
+      "size": 0.515,
+      "position": [
+        26,
+        31,
+        12
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-107",
+      "title": "— B-092 release gate",
+      "publicTitle": "— B-092 release gate",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-25",
+      "era": "current",
+      "region": "media",
+      "modules": [
+        "fugu-companion-fabric",
+        "fugu-preflight",
+        "fugu-media-gateway",
+        "fugu-core-plugin"
+      ],
+      "scenarios": [],
+      "docLines": 149,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.1405,
+      "size": 0.594,
+      "position": [
+        53,
+        -17,
+        -1
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-108",
+      "title": "— セキュリティとプライバシー",
+      "publicTitle": "— セキュリティとプライバシー",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-25",
+      "era": "current",
+      "region": "life",
+      "modules": [
+        "fugu-economy-proposal-worker",
+        "fugu-proposal-contract",
+        "fugu-companion-client",
+        "fugu-companion-fabric",
+        "fugu-proposal-bridge",
+        "fugu-media-gateway",
+        "fugu-media-bridge",
+        "fugu-discord-hub",
+        "fugu-core-paper",
+        "fugu-contracts"
+      ],
+      "scenarios": [
+        "smoke"
+      ],
+      "docLines": 209,
+      "evidenceRuns": 16,
+      "evidencePass": 15,
+      "evidenceFail": 1,
+      "shots": 8,
+      "weight": 0.3727,
+      "size": 0.747,
+      "position": [
+        26,
+        -14,
+        12
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-109",
+      "title": "同期DBと表示",
+      "publicTitle": "同期DBと表示",
+      "publicSummary": "DBと画面の表示を揃え、操作の待ち時間を減らしました。",
+      "status": "visual",
+      "statusLabel": "確認待ち",
+      "date": "2026-10-25",
+      "era": "current",
+      "region": "foundation",
+      "modules": [
+        "fugu-core-plugin",
+        "fugu-command-hub",
+        "fugu-core-paper",
+        "fugu-soundboard",
+        "fugu-player-ux",
+        "fugu-gacha",
+        "fugu-trade"
+      ],
+      "scenarios": [
+        "smoke",
+        "soundboard"
+      ],
+      "docLines": 142,
+      "evidenceRuns": 37,
+      "evidencePass": 17,
+      "evidenceFail": 20,
+      "shots": 27,
+      "weight": 0.3308,
+      "size": 0.724,
+      "position": [
+        -24,
+        -24,
+        -13
+      ],
+      "actionable": true
+    },
+    {
+      "id": "B-109b",
+      "title": "クライアントの不具合修正",
+      "publicTitle": "クライアントの不具合修正",
+      "publicSummary": "実クライアントで見つかった表示と操作の不具合を直しました。",
+      "status": "visual",
+      "statusLabel": "確認待ち",
+      "date": "2026-10-25",
+      "era": "current",
+      "region": "server",
+      "modules": [],
+      "scenarios": [
+        "soundboard"
+      ],
+      "docLines": 95,
+      "evidenceRuns": 21,
+      "evidencePass": 2,
+      "evidenceFail": 19,
+      "shots": 19,
+      "weight": 0.1455,
+      "size": 0.598,
+      "position": [
+        12,
+        1,
+        15
+      ],
+      "actionable": true
+    },
+    {
+      "id": "B-109c",
+      "title": "109c — エンチャントの残り・クラフト・落下・乗り物",
+      "publicTitle": "109c — エンチャントの残り・クラフト・落下・乗り物",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-29",
+      "era": "current",
+      "region": "hunt",
+      "modules": [
+        "fugu-enchant-bridge",
+        "fugu-crafting",
+        "fugu-gacha"
+      ],
+      "scenarios": [],
+      "docLines": 89,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0994,
+      "size": 0.555,
+      "position": [
+        -29,
+        23,
+        7
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-110",
+      "title": "ハントの参加者ルール",
+      "publicTitle": "ハントの参加者ルール",
+      "publicSummary": "ハントに参加した人だけが報酬を受け取れるようにしました。",
+      "status": "verified",
+      "statusLabel": "実装済み",
+      "date": "2026-11-01",
+      "era": "current",
+      "region": "life",
+      "modules": [
+        "fugu-proposal-bridge",
+        "fugu-rpg"
+      ],
+      "scenarios": [
+        "hunt-participation",
+        "smoke"
+      ],
+      "docLines": 101,
+      "evidenceRuns": 17,
+      "evidencePass": 16,
+      "evidenceFail": 1,
+      "shots": 8,
+      "weight": 0.1926,
+      "size": 0.635,
+      "position": [
+        11,
+        -27,
+        -3
+      ],
+      "actionable": true
+    },
+    {
+      "id": "B-110b",
+      "title": "取引の整合性",
+      "publicTitle": "取引の整合性",
+      "publicSummary": "村人と看板店の取引で、アイテムとコインの受け渡しがずれないようにしました。",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-11-02",
+      "era": "current",
+      "region": "life",
+      "modules": [
+        "fugu-villager-bridge",
+        "fugu-sign-shop",
+        "fugu-contracts"
+      ],
+      "scenarios": [
+        "tax",
+        "villager-integrity"
+      ],
+      "docLines": 152,
+      "evidenceRuns": 15,
+      "evidencePass": 11,
+      "evidenceFail": 4,
+      "shots": 18,
+      "weight": 0.2259,
+      "size": 0.659,
+      "position": [
+        53,
+        -29,
+        13
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-110c",
+      "title": "固有トレーダー",
+      "publicTitle": "固有トレーダー",
+      "publicSummary": "8人の固有トレーダーを設置し、品揃えと在庫を持たせました。",
+      "status": "visual",
+      "statusLabel": "確認待ち",
+      "date": "2026-11-02",
+      "era": "current",
+      "region": "life",
+      "modules": [
+        "fugu-villager-bridge"
+      ],
+      "scenarios": [
+        "bm-probe",
+        "trader-all",
+        "trader-smoke"
+      ],
+      "docLines": 181,
+      "evidenceRuns": 15,
+      "evidencePass": 6,
+      "evidenceFail": 9,
+      "shots": 0,
+      "weight": 0.2024,
+      "size": 0.642,
+      "position": [
+        54,
+        -31,
+        14
+      ],
+      "actionable": true
+    },
+    {
+      "id": "B-110d",
+      "title": "110d 店の深さ（サーバーショップ・看板店）",
+      "publicTitle": "110d 店の深さ（サーバーショップ・看板店）",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-11-02",
+      "era": "current",
+      "region": "server",
+      "modules": [],
+      "scenarios": [],
+      "docLines": 108,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0462,
+      "size": 0.49,
+      "position": [
+        19,
+        6,
+        18
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-110d-1",
+      "title": "サーバーショップ検索",
+      "publicTitle": "サーバーショップ検索",
+      "publicSummary": "サーバーショップで検索、数量指定、価格の内訳ができるようになりました。",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-11-02",
+      "era": "current",
+      "region": "shop",
+      "modules": [
+        "fugu-server-shop"
+      ],
+      "scenarios": [
+        "server-shop-search"
+      ],
+      "docLines": 104,
+      "evidenceRuns": 4,
+      "evidencePass": 4,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.1243,
+      "size": 0.579,
+      "position": [
+        -25,
+        2,
+        7
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-110d-2",
+      "title": "看板店の公開一覧",
+      "publicTitle": "看板店の公開一覧",
+      "publicSummary": "看板店を探せる公開一覧を作る予定です。",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-11-02",
+      "era": "current",
+      "region": "shop",
+      "modules": [
+        "fugu-sign-shop"
+      ],
+      "scenarios": [
+        "sign-shop-browse"
+      ],
+      "docLines": 106,
+      "evidenceRuns": 6,
+      "evidencePass": 4,
+      "evidenceFail": 2,
+      "shots": 0,
+      "weight": 0.1353,
+      "size": 0.589,
+      "position": [
+        -50,
+        -12,
+        -7
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-111",
+      "title": "証拠とドキュメント",
+      "publicTitle": "証拠とドキュメント",
+      "publicSummary": "検証の証拠を実際のDB結果から作り、ドキュメントと揃えました。",
+      "status": "verified",
+      "statusLabel": "実装済み",
+      "date": "2026-11-01",
+      "era": "current",
+      "region": "foundation",
+      "modules": [
+        "fugu-core-plugin",
+        "fugu-core-paper",
+        "fugu-core-api"
+      ],
+      "scenarios": [
+        "smoke"
+      ],
+      "docLines": 109,
+      "evidenceRuns": 16,
+      "evidencePass": 15,
+      "evidenceFail": 1,
+      "shots": 8,
+      "weight": 0.2041,
+      "size": 0.644,
+      "position": [
+        -24,
+        -22,
+        -11
+      ],
+      "actionable": true
+    },
+    {
+      "id": "B-111b",
+      "title": "111b canonical BOM hash・test-harness 統合",
+      "publicTitle": "111b canonical BOM hash・test-harness 統合",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-11-02",
+      "era": "current",
+      "region": "server",
+      "modules": [
+        "fugu-test-harness",
+        "fugu-core-paper",
+        "fugu-preflight",
+        "fugu-core-plugin",
+        "fugu-contracts"
+      ],
+      "scenarios": [],
+      "docLines": 94,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.1423,
+      "size": 0.595,
+      "position": [
+        -51,
+        -17,
+        0
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-120",
+      "title": "Hunter P1",
+      "publicTitle": "Hunter P1",
+      "publicSummary": "自然に湧く強いモブを狩る戦闘プロトタイプです。",
+      "status": "verified",
+      "statusLabel": "実装済み",
+      "date": "2026-11-01",
+      "era": "current",
+      "region": "foundation",
+      "modules": [
+        "fugu-core-plugin",
+        "fugu-mob-bridge",
+        "fugu-combat"
+      ],
+      "scenarios": [
+        "combat-two"
+      ],
+      "docLines": 129,
+      "evidenceRuns": 4,
+      "evidencePass": 1,
+      "evidenceFail": 3,
+      "shots": 0,
+      "weight": 0.1736,
+      "size": 0.621,
+      "position": [
+        8,
+        -28,
+        -5
+      ],
+      "actionable": true
+    },
+    {
+      "id": "B-121",
+      "title": "MMO戦闘 P2 — Hunter",
+      "publicTitle": "MMO戦闘 P2 — Hunter",
+      "publicSummary": "",
+      "status": "visual",
+      "statusLabel": "確認待ち",
+      "date": "2026-11-07",
+      "era": "current",
+      "region": "hunt",
+      "modules": [
+        "fugu-combat",
+        "fugu-core-plugin"
+      ],
+      "scenarios": [
+        "hunter-p1-fixes",
+        "hunter-p2-forge",
+        "hunter-p2-skills"
+      ],
+      "docLines": 478,
+      "evidenceRuns": 18,
+      "evidencePass": 8,
+      "evidenceFail": 10,
+      "shots": 0,
+      "weight": 0.2673,
+      "size": 0.686,
+      "position": [
+        -1,
+        29,
+        8
+      ],
+      "actionable": true
+    },
+    {
+      "id": "B-122",
+      "title": "トレーダーのなじみ度",
+      "publicTitle": "トレーダーのなじみ度",
+      "publicSummary": "買い物と納品でトレーダーとのなじみ度が上がり、特典が増えます。",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-11-02",
+      "era": "current",
+      "region": "life",
+      "modules": [
+        "fugu-villager-bridge",
+        "fugu-core-plugin",
+        "fugu-core-paper"
+      ],
+      "scenarios": [
+        "trader-progression"
+      ],
+      "docLines": 301,
+      "evidenceRuns": 17,
+      "evidencePass": 13,
+      "evidenceFail": 4,
+      "shots": 0,
+      "weight": 0.2469,
+      "size": 0.673,
+      "position": [
+        57,
+        -27,
+        15
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-123",
+      "title": "トレーダーの売却タブ",
+      "publicTitle": "トレーダーの売却タブ",
+      "publicSummary": "トレーダーにアイテムを売れるようになりました。",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-11-02",
+      "era": "current",
+      "region": "life",
+      "modules": [
+        "fugu-villager-bridge",
+        "fugu-core-paper"
+      ],
+      "scenarios": [
+        "trader-progression"
+      ],
+      "docLines": 170,
+      "evidenceRuns": 17,
+      "evidencePass": 13,
+      "evidenceFail": 4,
+      "shots": 0,
+      "weight": 0.2035,
+      "size": 0.643,
+      "position": [
+        26,
+        -18,
+        -3
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-124",
+      "title": "闇市の全アイテム買取",
+      "publicTitle": "闇市の全アイテム買取",
+      "publicSummary": "闇市だけ、ふつうのアイテムを何でも買い取ります。",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-11-02",
+      "era": "current",
+      "region": "life",
+      "modules": [
+        "fugu-villager-bridge"
+      ],
+      "scenarios": [
+        "trader-progression"
+      ],
+      "docLines": 114,
+      "evidenceRuns": 17,
+      "evidencePass": 13,
+      "evidenceFail": 4,
+      "shots": 0,
+      "weight": 0.167,
+      "size": 0.616,
+      "position": [
+        32,
+        -13,
+        -3
+      ],
+      "actionable": false
+    },
+    {
+      "id": "B-130",
+      "title": "MODULAR RAID — P0 技術スパイク",
+      "publicTitle": "MODULAR RAID — P0 技術スパイク",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-11-07",
+      "era": "current",
+      "region": "hunt",
+      "modules": [
+        "fugu-raid"
+      ],
+      "scenarios": [
+        "auction",
+        "raidmap-p0-spike"
+      ],
+      "docLines": 184,
+      "evidenceRuns": 23,
+      "evidencePass": 12,
+      "evidenceFail": 11,
+      "shots": 35,
+      "weight": 0.2053,
+      "size": 0.645,
+      "position": [
+        -44,
+        22,
+        -3
+      ],
+      "actionable": false
+    },
+    {
+      "id": "CLIENT-INSTALLER-1.0.5",
+      "title": "開発メモ",
+      "publicTitle": "開発メモ",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-09-07",
+      "era": "past",
+      "region": "server",
+      "modules": [],
+      "scenarios": [],
+      "docLines": 38,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0044,
+      "size": 0.25,
+      "position": [
+        -27,
+        -6,
+        -80
+      ],
+      "actionable": false
+    },
+    {
+      "id": "CLIENT-INSTALLER-FORCE-QUIT",
+      "title": "開発メモ",
+      "publicTitle": "開発メモ",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-09-07",
+      "era": "past",
+      "region": "server",
+      "modules": [],
+      "scenarios": [],
+      "docLines": 41,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0074,
+      "size": 0.259,
+      "position": [
+        -18,
+        -18,
+        -81
+      ],
+      "actionable": false
+    },
+    {
+      "id": "HUNT-4-PROD-JAR",
+      "title": "ハント",
+      "publicTitle": "ハント",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-08-22",
+      "era": "past",
+      "region": "hunt",
+      "modules": [
+        "fugu-rpg"
+      ],
+      "scenarios": [],
+      "docLines": 42,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0287,
+      "size": 0.296,
+      "position": [
+        2,
+        15,
+        -120
+      ],
+      "actionable": false
+    },
+    {
+      "id": "HUNT-AIM-BLINK",
+      "title": "ハント",
+      "publicTitle": "ハント",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-10",
+      "era": "past",
+      "region": "hunt",
+      "modules": [
+        "fugu-rpg"
+      ],
+      "scenarios": [],
+      "docLines": 44,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0306,
+      "size": 0.299,
+      "position": [
+        -57,
+        -22,
+        -29
+      ],
+      "actionable": false
+    },
+    {
+      "id": "HUNT-ARENA-GUARD",
+      "title": "ハント",
+      "publicTitle": "ハント",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-08-31",
+      "era": "past",
+      "region": "hunt",
+      "modules": [
+        "fugu-rpg"
+      ],
+      "scenarios": [],
+      "docLines": 60,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0429,
+      "size": 0.313,
+      "position": [
+        15,
+        -8,
+        -100
+      ],
+      "actionable": false
+    },
+    {
+      "id": "HUNT-ARENA-HOLD",
+      "title": "ハント",
+      "publicTitle": "ハント",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-09-01",
+      "era": "past",
+      "region": "server",
+      "modules": [],
+      "scenarios": [],
+      "docLines": 50,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0153,
+      "size": 0.276,
+      "position": [
+        -6,
+        16,
+        -89
+      ],
+      "actionable": false
+    },
+    {
+      "id": "HUNT-ARENA-STAGE",
+      "title": "ハント",
+      "publicTitle": "ハント",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-08-31",
+      "era": "past",
+      "region": "hunt",
+      "modules": [
+        "fugu-rpg"
+      ],
+      "scenarios": [],
+      "docLines": 51,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0364,
+      "size": 0.306,
+      "position": [
+        -22,
+        -14,
+        -96
+      ],
+      "actionable": false
+    },
+    {
+      "id": "HUNT-CHOGATH",
+      "title": "ハント",
+      "publicTitle": "ハント",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-10",
+      "era": "past",
+      "region": "hunt",
+      "modules": [
+        "fugu-rpg"
+      ],
+      "scenarios": [],
+      "docLines": 58,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0416,
+      "size": 0.312,
+      "position": [
+        -49,
+        -16,
+        -42
+      ],
+      "actionable": false
+    },
+    {
+      "id": "HUNT-COMBAT-ALIGN",
+      "title": "ハント",
+      "publicTitle": "ハント",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-10",
+      "era": "past",
+      "region": "hunt",
+      "modules": [
+        "fugu-rpg"
+      ],
+      "scenarios": [],
+      "docLines": 57,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0409,
+      "size": 0.311,
+      "position": [
+        -47,
+        -14,
+        -43
+      ],
+      "actionable": false
+    },
+    {
+      "id": "HUNT-MODEL-LIMBS",
+      "title": "ハント",
+      "publicTitle": "ハント",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-09-01",
+      "era": "past",
+      "region": "hunt",
+      "modules": [
+        "fugu-rpg"
+      ],
+      "scenarios": [],
+      "docLines": 44,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0306,
+      "size": 0.299,
+      "position": [
+        -20,
+        6,
+        -90
+      ],
+      "actionable": false
+    },
+    {
+      "id": "HUNT-NIKILLUM-4",
+      "title": "ハント",
+      "publicTitle": "ハント",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-08-21",
+      "era": "past",
+      "region": "hunt",
+      "modules": [
+        "fugu-rpg"
+      ],
+      "scenarios": [],
+      "docLines": 45,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0314,
+      "size": 0.3,
+      "position": [
+        -9,
+        8,
+        -108
+      ],
+      "actionable": false
+    },
+    {
+      "id": "HUNT-NIKILLUM-FX",
+      "title": "ハント",
+      "publicTitle": "ハント",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-10",
+      "era": "past",
+      "region": "hunt",
+      "modules": [
+        "fugu-rpg"
+      ],
+      "scenarios": [],
+      "docLines": 42,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0287,
+      "size": 0.296,
+      "position": [
+        -78,
+        4,
+        -37
+      ],
+      "actionable": false
+    },
+    {
+      "id": "HUNT-NIKILLUM-IDLE-WALK",
+      "title": "ハント",
+      "publicTitle": "ハント",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-08-27",
+      "era": "past",
+      "region": "server",
+      "modules": [],
+      "scenarios": [],
+      "docLines": 45,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0111,
+      "size": 0.267,
+      "position": [
+        18,
+        22,
+        -108
+      ],
+      "actionable": false
+    },
+    {
+      "id": "HUNT-NIKILLUM-LOOK",
+      "title": "ハント",
+      "publicTitle": "ハント",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-08-27",
+      "era": "past",
+      "region": "hunt",
+      "modules": [
+        "fugu-rpg"
+      ],
+      "scenarios": [],
+      "docLines": 46,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0323,
+      "size": 0.301,
+      "position": [
+        -35,
+        0,
+        -107
+      ],
+      "actionable": false
+    },
+    {
+      "id": "HUNT-SKILL-REBUILD",
+      "title": "ハント",
+      "publicTitle": "ハント",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-10",
+      "era": "past",
+      "region": "hunt",
+      "modules": [
+        "fugu-rpg"
+      ],
+      "scenarios": [],
+      "docLines": 63,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0449,
+      "size": 0.315,
+      "position": [
+        -66,
+        -10,
+        -32
+      ],
+      "actionable": false
+    },
+    {
+      "id": "REFERO-STYLES",
+      "title": "開発メモ",
+      "publicTitle": "開発メモ",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-08-31",
+      "era": "past",
+      "region": "server",
+      "modules": [],
+      "scenarios": [],
+      "docLines": 41,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0074,
+      "size": 0.259,
+      "position": [
+        -22,
+        -13,
+        -94
+      ],
+      "actionable": false
+    },
+    {
+      "id": "SITE-HYPERSTUDIO",
+      "title": "サイト改善",
+      "publicTitle": "サイト改善",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-08-31",
+      "era": "past",
+      "region": "server",
+      "modules": [],
+      "scenarios": [],
+      "docLines": 44,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0102,
+      "size": 0.265,
+      "position": [
+        4,
+        6,
+        -104
+      ],
+      "actionable": false
+    },
+    {
+      "id": "SITE-KNT5-APP-ORIGIN",
+      "title": "サイト改善",
+      "publicTitle": "サイト改善",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-09-06",
+      "era": "past",
+      "region": "server",
+      "modules": [],
+      "scenarios": [],
+      "docLines": 42,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0084,
+      "size": 0.261,
+      "position": [
+        -3,
+        13,
+        -96
+      ],
+      "actionable": false
+    },
+    {
+      "id": "SITE-KNT5-APP-PORTAL",
+      "title": "サイト改善",
+      "publicTitle": "サイト改善",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-09-06",
+      "era": "past",
+      "region": "server",
+      "modules": [],
+      "scenarios": [],
+      "docLines": 42,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0084,
+      "size": 0.261,
+      "position": [
+        -25,
+        -3,
+        -81
+      ],
+      "actionable": false
+    },
+    {
+      "id": "SITE-KNT5-AUTH-SHAPE",
+      "title": "サイト改善",
+      "publicTitle": "サイト改善",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-09-07",
+      "era": "past",
+      "region": "server",
+      "modules": [],
+      "scenarios": [],
+      "docLines": 48,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0137,
+      "size": 0.273,
+      "position": [
+        8,
+        -21,
+        -92
+      ],
+      "actionable": false
+    },
+    {
+      "id": "SITE-KNT5-BOARD-AI-UI",
+      "title": "サイト改善",
+      "publicTitle": "サイト改善",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-09-07",
+      "era": "past",
+      "region": "server",
+      "modules": [],
+      "scenarios": [],
+      "docLines": 44,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0102,
+      "size": 0.265,
+      "position": [
+        -8,
+        8,
+        -79
+      ],
+      "actionable": false
+    },
+    {
+      "id": "SITE-KNT5-BOARD-COLOR",
+      "title": "サイト改善",
+      "publicTitle": "サイト改善",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-09-07",
+      "era": "past",
+      "region": "server",
+      "modules": [],
+      "scenarios": [],
+      "docLines": 38,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0044,
+      "size": 0.25,
+      "position": [
+        -38,
+        -15,
+        -89
+      ],
+      "actionable": false
+    },
+    {
+      "id": "SITE-KNT5-BOARD-SWEEP",
+      "title": "サイト改善",
+      "publicTitle": "サイト改善",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-09-07",
+      "era": "past",
+      "region": "server",
+      "modules": [],
+      "scenarios": [],
+      "docLines": 39,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0054,
+      "size": 0.253,
+      "position": [
+        -25,
+        -23,
+        -83
+      ],
+      "actionable": false
+    },
+    {
+      "id": "SITE-KNT5-BOT-SHAPE",
+      "title": "サイト改善",
+      "publicTitle": "サイト改善",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-09-07",
+      "era": "past",
+      "region": "server",
+      "modules": [],
+      "scenarios": [],
+      "docLines": 46,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.012,
+      "size": 0.269,
+      "position": [
+        -20,
+        -19,
+        -96
+      ],
+      "actionable": false
+    },
+    {
+      "id": "SITE-KNT5-CACHE",
+      "title": "サイト改善",
+      "publicTitle": "サイト改善",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-09-06",
+      "era": "past",
+      "region": "server",
+      "modules": [],
+      "scenarios": [],
+      "docLines": 37,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0033,
+      "size": 0.246,
+      "position": [
+        -9,
+        8,
+        -82
+      ],
+      "actionable": false
+    },
+    {
+      "id": "SITE-KNT5-CASTLE-MAP",
+      "title": "サイト改善",
+      "publicTitle": "サイト改善",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-09-07",
+      "era": "past",
+      "region": "server",
+      "modules": [],
+      "scenarios": [],
+      "docLines": 110,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0469,
+      "size": 0.317,
+      "position": [
+        -35,
+        11,
+        -88
+      ],
+      "actionable": false
+    },
+    {
+      "id": "SITE-KNT5-CLOUD-TRANSLATE",
+      "title": "サイト改善",
+      "publicTitle": "サイト改善",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-09-07",
+      "era": "past",
+      "region": "server",
+      "modules": [],
+      "scenarios": [],
+      "docLines": 43,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0093,
+      "size": 0.263,
+      "position": [
+        -35,
+        -12,
+        -84
+      ],
+      "actionable": false
+    },
+    {
+      "id": "SITE-KNT5-COPY",
+      "title": "サイト改善",
+      "publicTitle": "サイト改善",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-09-05",
+      "era": "past",
+      "region": "server",
+      "modules": [],
+      "scenarios": [],
+      "docLines": 42,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0084,
+      "size": 0.261,
+      "position": [
+        10,
+        5,
+        -90
+      ],
+      "actionable": false
+    },
+    {
+      "id": "SITE-KNT5-DEAD-TRIM",
+      "title": "サイト改善",
+      "publicTitle": "サイト改善",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-09-07",
+      "era": "past",
+      "region": "server",
+      "modules": [],
+      "scenarios": [],
+      "docLines": 47,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0128,
+      "size": 0.271,
+      "position": [
+        -19,
+        -19,
+        -95
+      ],
+      "actionable": false
+    },
+    {
+      "id": "SITE-KNT5-DM-VIEW",
+      "title": "サイト改善",
+      "publicTitle": "サイト改善",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-09-07",
+      "era": "past",
+      "region": "server",
+      "modules": [],
+      "scenarios": [],
+      "docLines": 40,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0064,
+      "size": 0.256,
+      "position": [
+        -36,
+        10,
+        -85
+      ],
+      "actionable": false
+    },
+    {
+      "id": "SITE-KNT5-FAVICON",
+      "title": "サイト改善",
+      "publicTitle": "サイト改善",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-09-05",
+      "era": "past",
+      "region": "server",
+      "modules": [],
+      "scenarios": [],
+      "docLines": 34,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0,
+      "size": 0.22,
+      "position": [
+        1,
+        17,
+        -92
+      ],
+      "actionable": false
+    },
+    {
+      "id": "SITE-KNT5-FRONT-SHAPE",
+      "title": "サイト改善",
+      "publicTitle": "サイト改善",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-09-07",
+      "era": "past",
+      "region": "server",
+      "modules": [],
+      "scenarios": [],
+      "docLines": 47,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0128,
+      "size": 0.271,
+      "position": [
+        -20,
+        -19,
+        -83
+      ],
+      "actionable": false
+    },
+    {
+      "id": "SITE-KNT5-HOST-ERROR",
+      "title": "サイト改善",
+      "publicTitle": "サイト改善",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-09-05",
+      "era": "past",
+      "region": "server",
+      "modules": [],
+      "scenarios": [],
+      "docLines": 40,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0064,
+      "size": 0.256,
+      "position": [
+        -34,
+        14,
+        -90
+      ],
+      "actionable": false
+    },
+    {
+      "id": "SITE-KNT5-HTTP-SHAPE",
+      "title": "サイト改善",
+      "publicTitle": "サイト改善",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-09-07",
+      "era": "past",
+      "region": "server",
+      "modules": [],
+      "scenarios": [],
+      "docLines": 46,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.012,
+      "size": 0.269,
+      "position": [
+        -36,
+        -13,
+        -87
+      ],
+      "actionable": false
+    },
+    {
+      "id": "SITE-KNT5-HUB-MC-BACK",
+      "title": "サイト改善",
+      "publicTitle": "サイト改善",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-09-05",
+      "era": "past",
+      "region": "server",
+      "modules": [],
+      "scenarios": [],
+      "docLines": 38,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0044,
+      "size": 0.25,
+      "position": [
+        -4,
+        13,
+        -82
+      ],
+      "actionable": false
+    },
+    {
+      "id": "SITE-KNT5-HUB-NO-MC",
+      "title": "サイト改善",
+      "publicTitle": "サイト改善",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-09-05",
+      "era": "past",
+      "region": "server",
+      "modules": [],
+      "scenarios": [],
+      "docLines": 41,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0074,
+      "size": 0.259,
+      "position": [
+        -10,
+        9,
+        -96
+      ],
+      "actionable": false
+    },
+    {
+      "id": "SITE-KNT5-HUB-SPLIT",
+      "title": "サイト改善",
+      "publicTitle": "サイト改善",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-09-05",
+      "era": "past",
+      "region": "server",
+      "modules": [],
+      "scenarios": [],
+      "docLines": 34,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0,
+      "size": 0.22,
+      "position": [
+        -5,
+        13,
+        -96
+      ],
+      "actionable": false
+    },
+    {
+      "id": "SITE-KNT5-LAUNCH",
+      "title": "サイト改善",
+      "publicTitle": "サイト改善",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-09-05",
+      "era": "past",
+      "region": "server",
+      "modules": [],
+      "scenarios": [],
+      "docLines": 41,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0074,
+      "size": 0.259,
+      "position": [
+        10,
+        5,
+        -95
+      ],
+      "actionable": false
+    },
+    {
+      "id": "SITE-KNT5-MOBILE-UI",
+      "title": "サイト改善",
+      "publicTitle": "サイト改善",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-09-06",
+      "era": "past",
+      "region": "server",
+      "modules": [],
+      "scenarios": [],
+      "docLines": 42,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0084,
+      "size": 0.261,
+      "position": [
+        -11,
+        -12,
+        -97
+      ],
+      "actionable": false
+    },
+    {
+      "id": "SITE-KNT5-NAV-PROGRESS",
+      "title": "サイト改善",
+      "publicTitle": "サイト改善",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-09-05",
+      "era": "past",
+      "region": "server",
+      "modules": [],
+      "scenarios": [],
+      "docLines": 39,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0054,
+      "size": 0.253,
+      "position": [
+        -4,
+        -5,
+        -82
+      ],
+      "actionable": false
+    },
+    {
+      "id": "SITE-KNT5-PROGRESS-MOBILE",
+      "title": "サイト改善",
+      "publicTitle": "サイト改善",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-09-07",
+      "era": "past",
+      "region": "server",
+      "modules": [],
+      "scenarios": [],
+      "docLines": 41,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0074,
+      "size": 0.259,
+      "position": [
+        3,
+        -25,
+        -88
+      ],
+      "actionable": false
+    },
+    {
+      "id": "SITE-KNT5-PROGRESS",
+      "title": "サイト改善",
+      "publicTitle": "サイト改善",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-09-05",
+      "era": "past",
+      "region": "server",
+      "modules": [],
+      "scenarios": [],
+      "docLines": 40,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0064,
+      "size": 0.256,
+      "position": [
+        -2,
+        -4,
+        -99
+      ],
+      "actionable": false
+    },
+    {
+      "id": "SITE-KNT5-ROOT-ISOLATE",
+      "title": "サイト改善",
+      "publicTitle": "サイト改善",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-09-10",
+      "era": "past",
+      "region": "server",
+      "modules": [],
+      "scenarios": [],
+      "docLines": 50,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0153,
+      "size": 0.276,
+      "position": [
+        5,
+        -27,
+        -86
+      ],
+      "actionable": false
+    },
+    {
+      "id": "SITE-KNT5-UNIFY",
+      "title": "サイト改善",
+      "publicTitle": "サイト改善",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-09-05",
+      "era": "past",
+      "region": "server",
+      "modules": [],
+      "scenarios": [],
+      "docLines": 51,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0161,
+      "size": 0.277,
+      "position": [
+        3,
+        0,
+        -94
+      ],
+      "actionable": false
+    },
+    {
+      "id": "SITE-MOBILE",
+      "title": "サイト改善",
+      "publicTitle": "サイト改善",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-08-31",
+      "era": "past",
+      "region": "server",
+      "modules": [],
+      "scenarios": [],
+      "docLines": 40,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0064,
+      "size": 0.256,
+      "position": [
+        18,
+        17,
+        -99
+      ],
+      "actionable": false
+    },
+    {
+      "id": "SITE-NOTION-TYPE",
+      "title": "サイト改善",
+      "publicTitle": "サイト改善",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-08-31",
+      "era": "past",
+      "region": "server",
+      "modules": [],
+      "scenarios": [],
+      "docLines": 37,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0033,
+      "size": 0.246,
+      "position": [
+        -35,
+        19,
+        -95
+      ],
+      "actionable": false
+    },
+    {
+      "id": "SITE-NOTION",
+      "title": "サイト改善",
+      "publicTitle": "サイト改善",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-08-31",
+      "era": "past",
+      "region": "server",
+      "modules": [],
+      "scenarios": [],
+      "docLines": 44,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0102,
+      "size": 0.265,
+      "position": [
+        4,
+        25,
+        -106
+      ],
+      "actionable": false
+    },
+    {
+      "id": "SITE-READ",
+      "title": "サイト改善",
+      "publicTitle": "サイト改善",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-08-31",
+      "era": "past",
+      "region": "server",
+      "modules": [],
+      "scenarios": [],
+      "docLines": 40,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0064,
+      "size": 0.256,
+      "position": [
+        -27,
+        25,
+        -94
+      ],
+      "actionable": false
+    },
+    {
+      "id": "SITE-WRAP",
+      "title": "サイト改善",
+      "publicTitle": "サイト改善",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-08-31",
+      "era": "past",
+      "region": "server",
+      "modules": [],
+      "scenarios": [],
+      "docLines": 38,
+      "evidenceRuns": 0,
+      "evidencePass": 0,
+      "evidenceFail": 0,
+      "shots": 0,
+      "weight": 0.0044,
+      "size": 0.25,
+      "position": [
+        -3,
+        1,
+        -104
+      ],
+      "actionable": false
+    },
+    {
+      "id": "T-BOT-SCREENSHOT",
+      "title": "テスト基盤",
+      "publicTitle": "テスト基盤",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-10",
+      "era": "past",
+      "region": "server",
+      "modules": [],
+      "scenarios": [
+        "auction",
+        "hunt-nikillum",
+        "hunt-skills",
+        "smoke"
+      ],
+      "docLines": 89,
+      "evidenceRuns": 51,
+      "evidencePass": 31,
+      "evidenceFail": 20,
+      "shots": 37,
+      "weight": 0.1996,
+      "size": 0.421,
+      "position": [
+        -65,
+        -9,
+        -31
+      ],
+      "actionable": false
+    },
+    {
+      "id": "T-HUNT-VERIFY",
+      "title": "テスト基盤",
+      "publicTitle": "テスト基盤",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-10",
+      "era": "past",
+      "region": "hunt",
+      "modules": [
+        "fugu-rpg"
+      ],
+      "scenarios": [
+        "hunt-nikillum",
+        "hunt-skills"
+      ],
+      "docLines": 78,
+      "evidenceRuns": 15,
+      "evidencePass": 7,
+      "evidenceFail": 8,
+      "shots": 0,
+      "weight": 0.1583,
+      "size": 0.399,
+      "position": [
+        -40,
+        -9,
+        -41
+      ],
+      "actionable": false
+    },
+    {
+      "id": "T-LIVE-HARNESS",
+      "title": "テスト基盤",
+      "publicTitle": "テスト基盤",
+      "publicSummary": "",
+      "status": "closed",
+      "statusLabel": "完了",
+      "date": "2026-10-10",
+      "era": "past",
+      "region": "server",
+      "modules": [],
+      "scenarios": [
+        "smoke"
+      ],
+      "docLines": 123,
+      "evidenceRuns": 16,
+      "evidencePass": 15,
+      "evidenceFail": 1,
+      "shots": 8,
+      "weight": 0.148,
+      "size": 0.393,
+      "position": [
+        -80,
+        2,
+        -34
+      ],
+      "actionable": false
+    }
+  ],
+  "milestones": [
+    {
+      "id": "S0",
+      "title": "Paper / Java / Manifest",
+      "date": "2026-08-02",
+      "detail": "Paper 26.2-87、JDK 25、platform manifest、preflight の土台。",
+      "position": [
+        -38,
+        -2,
+        -155
+      ],
+      "size": 0.9,
+      "color": "#ffcf8a",
+      "status": "closed",
+      "statusLabel": "完了"
+    },
+    {
+      "id": "S1",
+      "title": "Core / Controller / 通貨",
+      "date": "2026-08-02",
+      "detail": "FuguCore、controller snapshot、通貨と claim の土台。",
+      "position": [
+        -25,
+        11,
+        -141
+      ],
+      "size": 0.9,
+      "color": "#ffcf8a",
+      "status": "closed",
+      "statusLabel": "完了"
+    },
+    {
+      "id": "S2",
+      "title": "Companion / HUD / 参加ゲート",
+      "date": "2026-08-02",
+      "detail": "Companion handshake、読み取り専用 HUD、参加ゲート。",
+      "position": [
+        -15,
+        19,
+        -128
+      ],
+      "size": 0.9,
+      "color": "#ffcf8a",
+      "status": "closed",
+      "statusLabel": "完了"
+    },
+    {
+      "id": "S3",
+      "title": "Vault / 報酬 / メールボックス",
+      "date": "2026-08-02",
+      "detail": "VaultBridge、ログイン報酬、claim、メールボックス。",
+      "position": [
+        -9,
+        18,
+        -114
+      ],
+      "size": 0.9,
+      "color": "#ffcf8a",
+      "status": "closed",
+      "statusLabel": "完了"
+    },
+    {
+      "id": "S4",
+      "title": "Discord 連携",
+      "date": "2026-08-03",
+      "detail": "DiscordSRV と双方向チャット、identity、TAB presence。",
+      "position": [
+        -9,
+        9,
+        -101
+      ],
+      "size": 0.9,
+      "color": "#ffcf8a",
+      "status": "closed",
+      "statusLabel": "完了"
+    },
+    {
+      "id": "S5",
+      "title": "Jobs / AxMinions",
+      "date": "2026-08-08",
+      "detail": "JobsBridge、AxMinions（seller なし）の縦スライス。",
+      "position": [
+        -14,
+        -5,
+        -87
+      ],
+      "size": 0.9,
+      "color": "#ffcf8a",
+      "status": "closed",
+      "statusLabel": "完了"
+    },
+    {
+      "id": "S6",
+      "title": "市場 / 看板店",
+      "date": "2026-08-09",
+      "detail": "hold / capture / release / transfer と自作看板店。",
+      "position": [
+        -24,
+        -18,
+        -74
+      ],
+      "size": 0.9,
+      "color": "#ffcf8a",
+      "status": "closed",
+      "statusLabel": "完了"
+    },
+    {
+      "id": "S7",
+      "title": "ガチャ / カジノ",
+      "date": "2026-08-09",
+      "detail": "ガチャ、コイントス、ブラックジャック、スロット。",
+      "position": [
+        -36,
+        -24,
+        -60
+      ],
+      "size": 0.9,
+      "color": "#ffcf8a",
+      "status": "closed",
+      "statusLabel": "完了"
+    },
+    {
+      "id": "S8",
+      "title": "RPG / 攻撃ルーン",
+      "date": "2026-08-10",
+      "detail": "生涯XP、攻撃ルーン。他のスポークは D-066 で停止。",
+      "position": [
+        -49,
+        -21,
+        -47
+      ],
+      "size": 0.9,
+      "color": "#ffcf8a",
+      "status": "closed",
+      "statusLabel": "完了"
+    },
+    {
+      "id": "S9",
+      "title": "メディアゲートウェイ",
+      "date": "2026-08-09",
+      "detail": "画像を Paper の外へ。upload、トークン、サムネ、プレビュー。",
+      "position": [
+        -60,
+        -9,
+        -33
+      ],
+      "size": 0.9,
+      "color": "#ffcf8a",
+      "status": "closed",
+      "statusLabel": "完了"
+    },
+    {
+      "id": "S10",
+      "title": "AI 価格提案",
+      "date": "2026-08-09",
+      "detail": "proposal-only の経済 worker。残高 write なし。",
+      "position": [
+        -67,
+        5,
+        -20
+      ],
+      "size": 0.9,
+      "color": "#ffcf8a",
+      "status": "closed",
+      "statusLabel": "完了"
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "ai-price",
+      "name": "ai-price",
+      "runs": 2,
+      "pass": 1,
+      "fail": 1,
+      "currentStreak": 1,
+      "maxStreak": 1,
+      "lastRun": "2026-10-10T10:43:54.927Z",
+      "lastPass": true,
+      "shots": 0,
+      "batches": [
+        "B-058-JEV-PRICE",
+        "B-059-JEV-ITEM-SIGNALS"
+      ],
+      "position": [
+        46,
+        -19,
+        12
+      ],
+      "size": 0.476,
+      "color": "#6fffb0",
+      "weight": 0.1275
+    },
+    {
+      "id": "auction",
+      "name": "auction",
+      "runs": 20,
+      "pass": 9,
+      "fail": 11,
+      "currentStreak": 4,
+      "maxStreak": 4,
+      "lastRun": "2026-10-17T20:00:08.346Z",
+      "lastPass": true,
+      "shots": 29,
+      "batches": [
+        "B-056-AUCTION",
+        "B-057-AUCTION-COPY",
+        "B-067-TAX",
+        "B-080",
+        "B-083",
+        "B-090",
+        "B-100",
+        "B-105",
+        "B-130",
+        "T-BOT-SCREENSHOT"
+      ],
+      "position": [
+        25,
+        -12,
+        14
+      ],
+      "size": 0.797,
+      "color": "#6fffb0",
+      "weight": 0.8836
+    },
+    {
+      "id": "bm-probe",
+      "name": "bm-probe",
+      "runs": 1,
+      "pass": 1,
+      "fail": 0,
+      "currentStreak": 1,
+      "maxStreak": 1,
+      "lastRun": "2026-11-02T02:16:58.504Z",
+      "lastPass": true,
+      "shots": 0,
+      "batches": [
+        "B-110c"
+      ],
+      "position": [
+        32,
+        -41,
+        -3
+      ],
+      "size": 0.28,
+      "color": "#6fffb0",
+      "weight": 0
+    },
+    {
+      "id": "casino-limits",
+      "name": "casino-limits",
+      "runs": 3,
+      "pass": 2,
+      "fail": 1,
+      "currentStreak": 2,
+      "maxStreak": 2,
+      "lastRun": "2026-10-17T17:31:14.054Z",
+      "lastPass": true,
+      "shots": 0,
+      "batches": [
+        "B-084"
+      ],
+      "position": [
+        -9,
+        17,
+        -11
+      ],
+      "size": 0.572,
+      "color": "#6fffb0",
+      "weight": 0.2817
+    },
+    {
+      "id": "catch-up",
+      "name": "catch-up",
+      "runs": 5,
+      "pass": 2,
+      "fail": 3,
+      "currentStreak": 2,
+      "maxStreak": 2,
+      "lastRun": "2026-10-11T17:07:59.236Z",
+      "lastPass": true,
+      "shots": 2,
+      "batches": [
+        "B-072-CATCH-UP",
+        "B-089"
+      ],
+      "position": [
+        -2,
+        26,
+        15
+      ],
+      "size": 0.632,
+      "color": "#6fffb0",
+      "weight": 0.4093
+    },
+    {
+      "id": "chat-summary",
+      "name": "chat-summary",
+      "runs": 2,
+      "pass": 2,
+      "fail": 0,
+      "currentStreak": 2,
+      "maxStreak": 2,
+      "lastRun": "2026-10-11T17:16:29.622Z",
+      "lastPass": true,
+      "shots": 0,
+      "batches": [
+        "B-077"
+      ],
+      "position": [
+        37,
+        34,
+        9
+      ],
+      "size": 0.521,
+      "color": "#6fffb0",
+      "weight": 0.1913
+    },
+    {
+      "id": "chat-summary-sources",
+      "name": "chat-summary-sources",
+      "runs": 4,
+      "pass": 2,
+      "fail": 2,
+      "currentStreak": 2,
+      "maxStreak": 2,
+      "lastRun": "2026-10-17T20:18:01.302Z",
+      "lastPass": true,
+      "shots": 0,
+      "batches": [
+        "B-090"
+      ],
+      "position": [
+        -28,
+        -38,
+        -19
+      ],
+      "size": 0.606,
+      "color": "#6fffb0",
+      "weight": 0.3519
+    },
+    {
+      "id": "combat-two",
+      "name": "combat-two",
+      "runs": 4,
+      "pass": 1,
+      "fail": 3,
+      "currentStreak": 1,
+      "maxStreak": 1,
+      "lastRun": "2026-11-01T05:39:51.497Z",
+      "lastPass": true,
+      "shots": 0,
+      "batches": [
+        "B-120"
+      ],
+      "position": [
+        4,
+        -45,
+        -10
+      ],
+      "size": 0.575,
+      "color": "#6fffb0",
+      "weight": 0.2882
+    },
+    {
+      "id": "craft-affix",
+      "name": "craft-affix",
+      "runs": 13,
+      "pass": 8,
+      "fail": 5,
+      "currentStreak": 2,
+      "maxStreak": 4,
+      "lastRun": "2026-10-17T17:59:09.087Z",
+      "lastPass": true,
+      "shots": 3,
+      "batches": [
+        "B-068-CRAFT-AFFIX",
+        "B-086"
+      ],
+      "position": [
+        -45,
+        40,
+        0
+      ],
+      "size": 0.758,
+      "color": "#6fffb0",
+      "weight": 0.756
+    },
+    {
+      "id": "day-mobs",
+      "name": "day-mobs",
+      "runs": 5,
+      "pass": 1,
+      "fail": 4,
+      "currentStreak": 1,
+      "maxStreak": 1,
+      "lastRun": "2026-10-10T13:12:20.042Z",
+      "lastPass": true,
+      "shots": 0,
+      "batches": [
+        "B-062-LM-RULES",
+        "B-065-PROGRESS-REPORT"
+      ],
+      "position": [
+        -39,
+        -33,
+        5
+      ],
+      "size": 0.603,
+      "color": "#6fffb0",
+      "weight": 0.3455
+    },
+    {
+      "id": "discord-emoji",
+      "name": "discord-emoji",
+      "runs": 2,
+      "pass": 2,
+      "fail": 0,
+      "currentStreak": 2,
+      "maxStreak": 2,
+      "lastRun": "2026-10-11T17:14:00.570Z",
+      "lastPass": true,
+      "shots": 0,
+      "batches": [
+        "B-076"
+      ],
+      "position": [
+        59,
+        9,
+        3
+      ],
+      "size": 0.521,
+      "color": "#6fffb0",
+      "weight": 0.1913
+    },
+    {
+      "id": "discord-image",
+      "name": "discord-image",
+      "runs": 3,
+      "pass": 2,
+      "fail": 1,
+      "currentStreak": 2,
+      "maxStreak": 2,
+      "lastRun": "2026-10-11T17:29:27.999Z",
+      "lastPass": true,
+      "shots": 0,
+      "batches": [
+        "B-074"
+      ],
+      "position": [
+        69,
+        -1,
+        13
+      ],
+      "size": 0.572,
+      "color": "#6fffb0",
+      "weight": 0.2817
+    },
+    {
+      "id": "holdings",
+      "name": "holdings",
+      "runs": 5,
+      "pass": 3,
+      "fail": 2,
+      "currentStreak": 3,
+      "maxStreak": 3,
+      "lastRun": "2026-10-10T12:30:17.943Z",
+      "lastPass": true,
+      "shots": 0,
+      "batches": [
+        "B-060-JEV-HOLDINGS",
+        "B-065-PROGRESS-REPORT",
+        "B-105"
+      ],
+      "position": [
+        35,
+        4,
+        14
+      ],
+      "size": 0.651,
+      "color": "#6fffb0",
+      "weight": 0.4545
+    },
+    {
+      "id": "hunt-nikillum",
+      "name": "hunt-nikillum",
+      "runs": 4,
+      "pass": 2,
+      "fail": 2,
+      "currentStreak": 2,
+      "maxStreak": 2,
+      "lastRun": "2026-10-10T06:54:17.093Z",
+      "lastPass": true,
+      "shots": 0,
+      "batches": [
+        "T-BOT-SCREENSHOT",
+        "T-HUNT-VERIFY"
+      ],
+      "position": [
+        -20,
+        -13,
+        1
+      ],
+      "size": 0.606,
+      "color": "#6fffb0",
+      "weight": 0.3519
+    },
+    {
+      "id": "hunt-participation",
+      "name": "hunt-participation",
+      "runs": 1,
+      "pass": 1,
+      "fail": 0,
+      "currentStreak": 1,
+      "maxStreak": 1,
+      "lastRun": "2026-11-01T13:37:14.426Z",
+      "lastPass": true,
+      "shots": 0,
+      "batches": [
+        "B-110"
+      ],
+      "position": [
+        24,
+        -36,
+        11
+      ],
+      "size": 0.28,
+      "color": "#6fffb0",
+      "weight": 0
+    },
+    {
+      "id": "hunt-skills",
+      "name": "hunt-skills",
+      "runs": 11,
+      "pass": 5,
+      "fail": 6,
+      "currentStreak": 2,
+      "maxStreak": 2,
+      "lastRun": "2026-10-10T07:08:36.609Z",
+      "lastPass": true,
+      "shots": 0,
+      "batches": [
+        "T-BOT-SCREENSHOT",
+        "T-HUNT-VERIFY"
+      ],
+      "position": [
+        -46,
+        -14,
+        -3
+      ],
+      "size": 0.716,
+      "color": "#6fffb0",
+      "weight": 0.6272
+    },
+    {
+      "id": "hunter-p1-fixes",
+      "name": "hunter-p1-fixes",
+      "runs": 10,
+      "pass": 3,
+      "fail": 7,
+      "currentStreak": 2,
+      "maxStreak": 2,
+      "lastRun": "2026-11-02T07:53:43.386Z",
+      "lastPass": true,
+      "shots": 0,
+      "batches": [
+        "B-121"
+      ],
+      "position": [
+        -34,
+        18,
+        13
+      ],
+      "size": 0.706,
+      "color": "#6fffb0",
+      "weight": 0.5999
+    },
+    {
+      "id": "hunter-p2-forge",
+      "name": "hunter-p2-forge",
+      "runs": 5,
+      "pass": 3,
+      "fail": 2,
+      "currentStreak": 2,
+      "maxStreak": 2,
+      "lastRun": "2026-11-07T04:17:03.641Z",
+      "lastPass": true,
+      "shots": 0,
+      "batches": [
+        "B-121"
+      ],
+      "position": [
+        -4,
+        38,
+        0
+      ],
+      "size": 0.632,
+      "color": "#6fffb0",
+      "weight": 0.4093
+    },
+    {
+      "id": "hunter-p2-skills",
+      "name": "hunter-p2-skills",
+      "runs": 3,
+      "pass": 2,
+      "fail": 1,
+      "currentStreak": 2,
+      "maxStreak": 2,
+      "lastRun": "2026-11-07T03:56:27.480Z",
+      "lastPass": true,
+      "shots": 0,
+      "batches": [
+        "B-121"
+      ],
+      "position": [
+        -37,
+        24,
+        8
+      ],
+      "size": 0.572,
+      "color": "#6fffb0",
+      "weight": 0.2817
+    },
+    {
+      "id": "item-flows",
+      "name": "item-flows",
+      "runs": 3,
+      "pass": 3,
+      "fail": 0,
+      "currentStreak": 3,
+      "maxStreak": 3,
+      "lastRun": "2026-10-10T12:29:01.499Z",
+      "lastPass": true,
+      "shots": 6,
+      "batches": [
+        "B-059-JEV-ITEM-SIGNALS",
+        "B-060-JEV-HOLDINGS"
+      ],
+      "position": [
+        47,
+        -21,
+        -5
+      ],
+      "size": 0.595,
+      "color": "#6fffb0",
+      "weight": 0.327
+    },
+    {
+      "id": "lm-cap-catchup",
+      "name": "lm-cap-catchup",
+      "runs": 4,
+      "pass": 2,
+      "fail": 2,
+      "currentStreak": 2,
+      "maxStreak": 2,
+      "lastRun": "2026-10-17T20:15:58.921Z",
+      "lastPass": true,
+      "shots": 0,
+      "batches": [
+        "B-089"
+      ],
+      "position": [
+        13,
+        -37,
+        -13
+      ],
+      "size": 0.606,
+      "color": "#6fffb0",
+      "weight": 0.3519
+    },
+    {
+      "id": "market",
+      "name": "market",
+      "runs": 2,
+      "pass": 2,
+      "fail": 0,
+      "currentStreak": 2,
+      "maxStreak": 2,
+      "lastRun": "2026-10-11T17:22:29.545Z",
+      "lastPass": true,
+      "shots": 0,
+      "batches": [
+        "B-080",
+        "B-083",
+        "B-105"
+      ],
+      "position": [
+        18,
+        10,
+        16
+      ],
+      "size": 0.521,
+      "color": "#6fffb0",
+      "weight": 0.1913
+    },
+    {
+      "id": "market-sales-signal",
+      "name": "market-sales-signal",
+      "runs": 2,
+      "pass": 2,
+      "fail": 0,
+      "currentStreak": 2,
+      "maxStreak": 2,
+      "lastRun": "2026-10-17T19:53:26.581Z",
+      "lastPass": true,
+      "shots": 0,
+      "batches": [
+        "B-083"
+      ],
+      "position": [
+        -22,
+        -20,
+        -9
+      ],
+      "size": 0.521,
+      "color": "#6fffb0",
+      "weight": 0.1913
+    },
+    {
+      "id": "market-tuning",
+      "name": "market-tuning",
+      "runs": 2,
+      "pass": 2,
+      "fail": 0,
+      "currentStreak": 2,
+      "maxStreak": 2,
+      "lastRun": "2026-10-17T17:34:16.789Z",
+      "lastPass": true,
+      "shots": 0,
+      "batches": [
+        "B-083"
+      ],
+      "position": [
+        0,
+        -18,
+        -21
+      ],
+      "size": 0.521,
+      "color": "#6fffb0",
+      "weight": 0.1913
+    },
+    {
+      "id": "media-gateway-config",
+      "name": "media-gateway-config",
+      "runs": 7,
+      "pass": 6,
+      "fail": 1,
+      "currentStreak": 6,
+      "maxStreak": 6,
+      "lastRun": "2026-10-21T14:00:29.160Z",
+      "lastPass": true,
+      "shots": 7,
+      "batches": [
+        "B-095"
+      ],
+      "position": [
+        70,
+        15,
+        -7
+      ],
+      "size": 0.718,
+      "color": "#6fffb0",
+      "weight": 0.633
+    },
+    {
+      "id": "media-webp-gif",
+      "name": "media-webp-gif",
+      "runs": 4,
+      "pass": 4,
+      "fail": 0,
+      "currentStreak": 4,
+      "maxStreak": 4,
+      "lastRun": "2026-10-21T13:37:16.188Z",
+      "lastPass": true,
+      "shots": 0,
+      "batches": [
+        "B-091"
+      ],
+      "position": [
+        67,
+        3,
+        -14
+      ],
+      "size": 0.642,
+      "color": "#6fffb0",
+      "weight": 0.4322
+    },
+    {
+      "id": "minion-autosell",
+      "name": "minion-autosell",
+      "runs": 2,
+      "pass": 2,
+      "fail": 0,
+      "currentStreak": 2,
+      "maxStreak": 2,
+      "lastRun": "2026-10-11T17:18:58.378Z",
+      "lastPass": true,
+      "shots": 0,
+      "batches": [
+        "B-078"
+      ],
+      "position": [
+        12,
+        26,
+        4
+      ],
+      "size": 0.521,
+      "color": "#6fffb0",
+      "weight": 0.1913
+    },
+    {
+      "id": "money-top",
+      "name": "money-top",
+      "runs": 3,
+      "pass": 3,
+      "fail": 0,
+      "currentStreak": 3,
+      "maxStreak": 3,
+      "lastRun": "2026-10-17T20:07:27.681Z",
+      "lastPass": true,
+      "shots": 2,
+      "batches": [
+        "B-075-MONEY-TOP"
+      ],
+      "position": [
+        66,
+        5,
+        -14
+      ],
+      "size": 0.595,
+      "color": "#6fffb0",
+      "weight": 0.327
+    },
+    {
+      "id": "pet-gear",
+      "name": "pet-gear",
+      "runs": 14,
+      "pass": 3,
+      "fail": 11,
+      "currentStreak": 2,
+      "maxStreak": 2,
+      "lastRun": "2026-10-11T06:47:12.839Z",
+      "lastPass": true,
+      "shots": 25,
+      "batches": [
+        "B-069-PET-GEAR",
+        "B-088"
+      ],
+      "position": [
+        17,
+        39,
+        21
+      ],
+      "size": 0.739,
+      "color": "#6fffb0",
+      "weight": 0.6974
+    },
+    {
+      "id": "pet-gear-vanilla",
+      "name": "pet-gear-vanilla",
+      "runs": 2,
+      "pass": 2,
+      "fail": 0,
+      "currentStreak": 2,
+      "maxStreak": 2,
+      "lastRun": "2026-10-17T19:47:10.153Z",
+      "lastPass": true,
+      "shots": 0,
+      "batches": [
+        "B-088"
+      ],
+      "position": [
+        31,
+        15,
+        18
+      ],
+      "size": 0.521,
+      "color": "#6fffb0",
+      "weight": 0.1913
+    },
+    {
+      "id": "potion-shop",
+      "name": "potion-shop",
+      "runs": 4,
+      "pass": 2,
+      "fail": 2,
+      "currentStreak": 2,
+      "maxStreak": 2,
+      "lastRun": "2026-10-11T06:09:33.366Z",
+      "lastPass": true,
+      "shots": 8,
+      "batches": [
+        "B-066-POTION-SHOP-BREW"
+      ],
+      "position": [
+        -21,
+        9,
+        -9
+      ],
+      "size": 0.606,
+      "color": "#6fffb0",
+      "weight": 0.3519
+    },
+    {
+      "id": "potion-tuning",
+      "name": "potion-tuning",
+      "runs": 4,
+      "pass": 4,
+      "fail": 0,
+      "currentStreak": 4,
+      "maxStreak": 4,
+      "lastRun": "2026-10-21T13:35:40.890Z",
+      "lastPass": true,
+      "shots": 0,
+      "batches": [
+        "B-085"
+      ],
+      "position": [
+        -20,
+        17,
+        0
+      ],
+      "size": 0.642,
+      "color": "#6fffb0",
+      "weight": 0.4322
+    },
+    {
+      "id": "potions",
+      "name": "potions",
+      "runs": 8,
+      "pass": 4,
+      "fail": 4,
+      "currentStreak": 2,
+      "maxStreak": 2,
+      "lastRun": "2026-10-10T14:01:12.917Z",
+      "lastPass": true,
+      "shots": 16,
+      "batches": [
+        "B-064-FOV-POTIONS",
+        "B-065-PROGRESS-REPORT",
+        "B-105"
+      ],
+      "position": [
+        24,
+        32,
+        18
+      ],
+      "size": 0.683,
+      "color": "#6fffb0",
+      "weight": 0.5368
+    },
+    {
+      "id": "price-basket",
+      "name": "price-basket",
+      "runs": 4,
+      "pass": 4,
+      "fail": 0,
+      "currentStreak": 4,
+      "maxStreak": 4,
+      "lastRun": "2026-10-17T17:44:51.958Z",
+      "lastPass": true,
+      "shots": 2,
+      "batches": [
+        "B-073-PRICE-BASKET",
+        "B-082"
+      ],
+      "position": [
+        34,
+        9,
+        7
+      ],
+      "size": 0.642,
+      "color": "#6fffb0",
+      "weight": 0.4322
+    },
+    {
+      "id": "price-table",
+      "name": "price-table",
+      "runs": 11,
+      "pass": 6,
+      "fail": 5,
+      "currentStreak": 2,
+      "maxStreak": 2,
+      "lastRun": "2026-10-24T12:58:18.155Z",
+      "lastPass": true,
+      "shots": 0,
+      "batches": [
+        "B-081",
+        "B-100"
+      ],
+      "position": [
+        27,
+        -12,
+        12
+      ],
+      "size": 0.716,
+      "color": "#6fffb0",
+      "weight": 0.6272
+    },
+    {
+      "id": "raidmap-p0-spike",
+      "name": "raidmap-p0-spike",
+      "runs": 3,
+      "pass": 3,
+      "fail": 0,
+      "currentStreak": 3,
+      "maxStreak": 3,
+      "lastRun": "2026-11-07T04:03:56.917Z",
+      "lastPass": true,
+      "shots": 6,
+      "batches": [
+        "B-130"
+      ],
+      "position": [
+        -12,
+        30,
+        -2
+      ],
+      "size": 0.595,
+      "color": "#6fffb0",
+      "weight": 0.327
+    },
+    {
+      "id": "server-shop-search",
+      "name": "server-shop-search",
+      "runs": 4,
+      "pass": 4,
+      "fail": 0,
+      "currentStreak": 4,
+      "maxStreak": 4,
+      "lastRun": "2026-11-02T06:24:47.007Z",
+      "lastPass": true,
+      "shots": 0,
+      "batches": [
+        "B-110d-1"
+      ],
+      "position": [
+        -62,
+        1,
+        3
+      ],
+      "size": 0.642,
+      "color": "#6fffb0",
+      "weight": 0.4322
+    },
+    {
+      "id": "sign-shop-browse",
+      "name": "sign-shop-browse",
+      "runs": 6,
+      "pass": 4,
+      "fail": 2,
+      "currentStreak": 4,
+      "maxStreak": 4,
+      "lastRun": "2026-11-02T06:54:58.706Z",
+      "lastPass": true,
+      "shots": 0,
+      "batches": [
+        "B-110d-2"
+      ],
+      "position": [
+        -47,
+        -15,
+        -14
+      ],
+      "size": 0.683,
+      "color": "#6fffb0",
+      "weight": 0.5381
+    },
+    {
+      "id": "smoke",
+      "name": "smoke",
+      "runs": 16,
+      "pass": 15,
+      "fail": 1,
+      "currentStreak": 15,
+      "maxStreak": 15,
+      "lastRun": "2026-10-21T14:01:58.786Z",
+      "lastPass": true,
+      "shots": 8,
+      "batches": [
+        "B-095",
+        "B-108",
+        "B-109",
+        "B-110",
+        "B-111",
+        "T-BOT-SCREENSHOT",
+        "T-LIVE-HARNESS"
+      ],
+      "position": [
+        42,
+        -5,
+        -3
+      ],
+      "size": 0.83,
+      "color": "#6fffb0",
+      "weight": 1
+    },
+    {
+      "id": "soundboard",
+      "name": "soundboard",
+      "runs": 21,
+      "pass": 2,
+      "fail": 19,
+      "currentStreak": 2,
+      "maxStreak": 2,
+      "lastRun": "2026-10-11T07:45:37.913Z",
+      "lastPass": true,
+      "shots": 19,
+      "batches": [
+        "B-050-TRADE",
+        "B-055-AUCTION-SPIKE",
+        "B-056-AUCTION",
+        "B-070-SOUNDBOARD-SPIKE",
+        "B-071-HORN-SOUNDBOARD",
+        "B-087",
+        "B-100",
+        "B-101",
+        "B-105",
+        "B-109",
+        "B-109b"
+      ],
+      "position": [
+        9,
+        -20,
+        15
+      ],
+      "size": 0.777,
+      "color": "#6fffb0",
+      "weight": 0.8179
+    },
+    {
+      "id": "soundboard-volume",
+      "name": "soundboard-volume",
+      "runs": 2,
+      "pass": 2,
+      "fail": 0,
+      "currentStreak": 2,
+      "maxStreak": 2,
+      "lastRun": "2026-10-17T17:43:01.517Z",
+      "lastPass": true,
+      "shots": 0,
+      "batches": [
+        "B-087"
+      ],
+      "position": [
+        32,
+        13,
+        0
+      ],
+      "size": 0.521,
+      "color": "#6fffb0",
+      "weight": 0.1913
+    },
+    {
+      "id": "tax",
+      "name": "tax",
+      "runs": 12,
+      "pass": 8,
+      "fail": 4,
+      "currentStreak": 3,
+      "maxStreak": 3,
+      "lastRun": "2026-11-01T17:20:18.617Z",
+      "lastPass": true,
+      "shots": 18,
+      "batches": [
+        "B-050-TRADE",
+        "B-067-TAX",
+        "B-079-MARKET-SPIKE",
+        "B-080",
+        "B-082",
+        "B-110b"
+      ],
+      "position": [
+        58,
+        -23,
+        8
+      ],
+      "size": 0.739,
+      "color": "#6fffb0",
+      "weight": 0.6976
+    },
+    {
+      "id": "trader-all",
+      "name": "trader-all",
+      "runs": 2,
+      "pass": 1,
+      "fail": 1,
+      "currentStreak": 1,
+      "maxStreak": 1,
+      "lastRun": "2026-11-02T02:24:23.537Z",
+      "lastPass": true,
+      "shots": 0,
+      "batches": [
+        "B-110c"
+      ],
+      "position": [
+        16,
+        -30,
+        -4
+      ],
+      "size": 0.476,
+      "color": "#6fffb0",
+      "weight": 0.1275
+    },
+    {
+      "id": "trader-progression",
+      "name": "trader-progression",
+      "runs": 17,
+      "pass": 13,
+      "fail": 4,
+      "currentStreak": 10,
+      "maxStreak": 10,
+      "lastRun": "2026-11-02T05:48:27.835Z",
+      "lastPass": true,
+      "shots": 0,
+      "batches": [
+        "B-122",
+        "B-123",
+        "B-124"
+      ],
+      "position": [
+        43,
+        -40,
+        -6
+      ],
+      "size": 0.819,
+      "color": "#6fffb0",
+      "weight": 0.9591
+    },
+    {
+      "id": "trader-smoke",
+      "name": "trader-smoke",
+      "runs": 12,
+      "pass": 4,
+      "fail": 8,
+      "currentStreak": 4,
+      "maxStreak": 4,
+      "lastRun": "2026-11-02T02:21:07.928Z",
+      "lastPass": true,
+      "shots": 0,
+      "batches": [
+        "B-110c"
+      ],
+      "position": [
+        18,
+        -33,
+        -5
+      ],
+      "size": 0.751,
+      "color": "#6fffb0",
+      "weight": 0.7327
+    },
+    {
+      "id": "villager-integrity",
+      "name": "villager-integrity",
+      "runs": 3,
+      "pass": 3,
+      "fail": 0,
+      "currentStreak": 3,
+      "maxStreak": 3,
+      "lastRun": "2026-11-01T17:21:27.429Z",
+      "lastPass": true,
+      "shots": 0,
+      "batches": [
+        "B-110b"
+      ],
+      "position": [
+        55,
+        -17,
+        12
+      ],
+      "size": 0.595,
+      "color": "#6fffb0",
+      "weight": 0.327
+    }
+  ],
+  "runs": [
+    {
+      "scenario": "smoke",
+      "pass": false,
+      "at": "",
+      "position": [
+        46,
+        -4,
+        -2
+      ]
+    },
+    {
+      "scenario": "hunt-skills",
+      "pass": false,
+      "at": "",
+      "position": [
+        -42,
+        -13,
+        -2
+      ]
+    },
+    {
+      "scenario": "hunt-skills",
+      "pass": false,
+      "at": "",
+      "position": [
+        -50,
+        -12,
+        -5
+      ]
+    },
+    {
+      "scenario": "hunt-skills",
+      "pass": false,
+      "at": "",
+      "position": [
+        -44,
+        -17,
+        -1
+      ]
+    },
+    {
+      "scenario": "ai-price",
+      "pass": false,
+      "at": "",
+      "position": [
+        49,
+        -17,
+        14
+      ]
+    },
+    {
+      "scenario": "smoke",
+      "pass": true,
+      "at": "2026-10-10T05:45:08.038Z",
+      "position": [
+        38,
+        -4,
+        -5
+      ]
+    },
+    {
+      "scenario": "smoke",
+      "pass": true,
+      "at": "2026-10-10T05:46:26.608Z",
+      "position": [
+        45,
+        -8,
+        -2
+      ]
+    },
+    {
+      "scenario": "smoke",
+      "pass": true,
+      "at": "2026-10-10T05:46:59.982Z",
+      "position": [
+        45,
+        -1,
+        -3
+      ]
+    },
+    {
+      "scenario": "smoke",
+      "pass": true,
+      "at": "2026-10-10T05:48:24.171Z",
+      "position": [
+        37,
+        -8,
+        -6
+      ]
+    },
+    {
+      "scenario": "hunt-skills",
+      "pass": true,
+      "at": "2026-10-10T06:20:33.673Z",
+      "position": [
+        -44,
+        -10,
+        -3
+      ]
+    },
+    {
+      "scenario": "hunt-skills",
+      "pass": true,
+      "at": "2026-10-10T06:30:46.473Z",
+      "position": [
+        -51,
+        -17,
+        -6
+      ]
+    },
+    {
+      "scenario": "hunt-skills",
+      "pass": false,
+      "at": "2026-10-10T06:33:36.694Z",
+      "position": [
+        -40,
+        -16,
+        0
+      ]
+    },
+    {
+      "scenario": "hunt-skills",
+      "pass": false,
+      "at": "2026-10-10T06:38:36.274Z",
+      "position": [
+        -49,
+        -10,
+        -4
+      ]
+    },
+    {
+      "scenario": "hunt-skills",
+      "pass": true,
+      "at": "2026-10-10T06:42:10.173Z",
+      "position": [
+        -48,
+        -19,
+        -5
+      ]
+    },
+    {
+      "scenario": "hunt-nikillum",
+      "pass": false,
+      "at": "2026-10-10T06:44:13.371Z",
+      "position": [
+        -16,
+        -12,
+        2
+      ]
+    },
+    {
+      "scenario": "hunt-nikillum",
+      "pass": false,
+      "at": "2026-10-10T06:46:36.656Z",
+      "position": [
+        -24,
+        -11,
+        -1
+      ]
+    },
+    {
+      "scenario": "hunt-nikillum",
+      "pass": true,
+      "at": "2026-10-10T06:51:41.945Z",
+      "position": [
+        -18,
+        -16,
+        3
+      ]
+    },
+    {
+      "scenario": "hunt-nikillum",
+      "pass": true,
+      "at": "2026-10-10T06:54:17.093Z",
+      "position": [
+        -18,
+        -9,
+        1
+      ]
+    },
+    {
+      "scenario": "hunt-skills",
+      "pass": false,
+      "at": "2026-10-10T06:58:56.422Z",
+      "position": [
+        -40,
+        -11,
+        1
+      ]
+    },
+    {
+      "scenario": "hunt-skills",
+      "pass": true,
+      "at": "2026-10-10T07:04:57.951Z",
+      "position": [
+        -54,
+        -14,
+        -4
+      ]
+    },
+    {
+      "scenario": "hunt-skills",
+      "pass": true,
+      "at": "2026-10-10T07:08:36.609Z",
+      "position": [
+        -41,
+        -18,
+        -4
+      ]
+    },
+    {
+      "scenario": "auction",
+      "pass": false,
+      "at": "2026-10-10T07:40:59.991Z",
+      "position": [
+        29,
+        -11,
+        15
+      ]
+    },
+    {
+      "scenario": "auction",
+      "pass": false,
+      "at": "2026-10-10T07:47:25.039Z",
+      "position": [
+        21,
+        -10,
+        12
+      ]
+    },
+    {
+      "scenario": "auction",
+      "pass": false,
+      "at": "2026-10-10T07:50:41.374Z",
+      "position": [
+        28,
+        -15,
+        15
+      ]
+    },
+    {
+      "scenario": "auction",
+      "pass": false,
+      "at": "2026-10-10T07:55:30.787Z",
+      "position": [
+        25,
+        -8,
+        16
+      ]
+    },
+    {
+      "scenario": "auction",
+      "pass": false,
+      "at": "2026-10-10T07:58:52.651Z",
+      "position": [
+        20,
+        -14,
+        11
+      ]
+    },
+    {
+      "scenario": "auction",
+      "pass": false,
+      "at": "2026-10-10T08:02:03.365Z",
+      "position": [
+        31,
+        -13,
+        17
+      ]
+    },
+    {
+      "scenario": "auction",
+      "pass": false,
+      "at": "2026-10-10T08:05:30.737Z",
+      "position": [
+        20,
+        -9,
+        15
+      ]
+    },
+    {
+      "scenario": "auction",
+      "pass": false,
+      "at": "2026-10-10T08:10:14.589Z",
+      "position": [
+        25,
+        -17,
+        11
+      ]
+    },
+    {
+      "scenario": "auction",
+      "pass": false,
+      "at": "2026-10-10T08:17:00.616Z",
+      "position": [
+        29,
+        -8,
+        17
+      ]
+    },
+    {
+      "scenario": "auction",
+      "pass": true,
+      "at": "2026-10-10T08:23:04.859Z",
+      "position": [
+        18,
+        -13,
+        14
+      ]
+    },
+    {
+      "scenario": "auction",
+      "pass": true,
+      "at": "2026-10-10T08:29:54.746Z",
+      "position": [
+        31,
+        -16,
+        12
+      ]
+    },
+    {
+      "scenario": "smoke",
+      "pass": true,
+      "at": "2026-10-10T09:16:12.755Z",
+      "position": [
+        48,
+        -7,
+        0
+      ]
+    },
+    {
+      "scenario": "smoke",
+      "pass": true,
+      "at": "2026-10-10T09:18:04.310Z",
+      "position": [
+        37,
+        -2,
+        -2
+      ]
+    },
+    {
+      "scenario": "auction",
+      "pass": true,
+      "at": "2026-10-10T09:19:26.974Z",
+      "position": [
+        25,
+        -6,
+        18
+      ]
+    },
+    {
+      "scenario": "smoke",
+      "pass": true,
+      "at": "2026-10-10T09:26:54.451Z",
+      "position": [
+        39,
+        -9,
+        -4
+      ]
+    },
+    {
+      "scenario": "smoke",
+      "pass": true,
+      "at": "2026-10-10T09:27:47.204Z",
+      "position": [
+        49,
+        -3,
+        1
+      ]
+    },
+    {
+      "scenario": "auction",
+      "pass": false,
+      "at": "2026-10-10T09:53:26.541Z",
+      "position": [
+        21,
+        -17,
+        12
+      ]
+    },
+    {
+      "scenario": "auction",
+      "pass": true,
+      "at": "2026-10-10T10:04:11.950Z",
+      "position": [
+        33,
+        -13,
+        15
+      ]
+    },
+    {
+      "scenario": "auction",
+      "pass": true,
+      "at": "2026-10-10T10:11:25.690Z",
+      "position": [
+        17,
+        -9,
+        18
+      ]
+    },
+    {
+      "scenario": "ai-price",
+      "pass": true,
+      "at": "2026-10-10T10:43:54.927Z",
+      "position": [
+        42,
+        -17,
+        10
+      ]
+    },
+    {
+      "scenario": "item-flows",
+      "pass": true,
+      "at": "2026-10-10T11:36:01.653Z",
+      "position": [
+        51,
+        -21,
+        -5
+      ]
+    },
+    {
+      "scenario": "item-flows",
+      "pass": true,
+      "at": "2026-10-10T11:37:15.584Z",
+      "position": [
+        43,
+        -19,
+        -7
+      ]
+    },
+    {
+      "scenario": "holdings",
+      "pass": false,
+      "at": "2026-10-10T12:16:25.594Z",
+      "position": [
+        39,
+        5,
+        15
+      ]
+    },
+    {
+      "scenario": "holdings",
+      "pass": false,
+      "at": "2026-10-10T12:18:23.892Z",
+      "position": [
+        30,
+        5,
+        12
+      ]
+    },
+    {
+      "scenario": "holdings",
+      "pass": true,
+      "at": "2026-10-10T12:25:47.800Z",
+      "position": [
+        37,
+        1,
+        16
+      ]
+    },
+    {
+      "scenario": "holdings",
+      "pass": true,
+      "at": "2026-10-10T12:27:08.743Z",
+      "position": [
+        37,
+        8,
+        15
+      ]
+    },
+    {
+      "scenario": "item-flows",
+      "pass": true,
+      "at": "2026-10-10T12:29:01.499Z",
+      "position": [
+        49,
+        -25,
+        -3
+      ]
+    },
+    {
+      "scenario": "holdings",
+      "pass": true,
+      "at": "2026-10-10T12:30:17.943Z",
+      "position": [
+        29,
+        3,
+        12
+      ]
+    },
+    {
+      "scenario": "day-mobs",
+      "pass": false,
+      "at": "2026-10-10T13:02:35.748Z",
+      "position": [
+        -35,
+        -32,
+        6
+      ]
+    },
+    {
+      "scenario": "day-mobs",
+      "pass": false,
+      "at": "2026-10-10T13:06:23.832Z",
+      "position": [
+        -44,
+        -32,
+        3
+      ]
+    },
+    {
+      "scenario": "day-mobs",
+      "pass": false,
+      "at": "2026-10-10T13:09:18.675Z",
+      "position": [
+        -37,
+        -37,
+        7
+      ]
+    },
+    {
+      "scenario": "day-mobs",
+      "pass": false,
+      "at": "2026-10-10T13:10:51.361Z",
+      "position": [
+        -38,
+        -29,
+        7
+      ]
+    },
+    {
+      "scenario": "day-mobs",
+      "pass": true,
+      "at": "2026-10-10T13:12:20.042Z",
+      "position": [
+        -45,
+        -34,
+        3
+      ]
+    },
+    {
+      "scenario": "potions",
+      "pass": false,
+      "at": "2026-10-10T13:46:20.806Z",
+      "position": [
+        28,
+        33,
+        19
+      ]
+    },
+    {
+      "scenario": "potions",
+      "pass": false,
+      "at": "2026-10-10T13:48:31.515Z",
+      "position": [
+        20,
+        34,
+        16
+      ]
+    },
+    {
+      "scenario": "potions",
+      "pass": true,
+      "at": "2026-10-10T13:50:51.636Z",
+      "position": [
+        26,
+        28,
+        20
+      ]
+    },
+    {
+      "scenario": "potions",
+      "pass": false,
+      "at": "2026-10-10T13:52:37.644Z",
+      "position": [
+        26,
+        36,
+        18
+      ]
+    },
+    {
+      "scenario": "potions",
+      "pass": true,
+      "at": "2026-10-10T13:55:27.247Z",
+      "position": [
+        19,
+        30,
+        15
+      ]
+    },
+    {
+      "scenario": "potions",
+      "pass": false,
+      "at": "2026-10-10T13:57:19.309Z",
+      "position": [
+        30,
+        30,
+        21
+      ]
+    },
+    {
+      "scenario": "potions",
+      "pass": true,
+      "at": "2026-10-10T13:59:38.061Z",
+      "position": [
+        21,
+        36,
+        17
+      ]
+    },
+    {
+      "scenario": "potions",
+      "pass": true,
+      "at": "2026-10-10T14:01:12.917Z",
+      "position": [
+        23,
+        27,
+        15
+      ]
+    },
+    {
+      "scenario": "tax",
+      "pass": false,
+      "at": "2026-10-11T05:39:27.471Z",
+      "position": [
+        62,
+        -22,
+        9
+      ]
+    },
+    {
+      "scenario": "tax",
+      "pass": true,
+      "at": "2026-10-11T05:40:00.088Z",
+      "position": [
+        54,
+        -21,
+        6
+      ]
+    },
+    {
+      "scenario": "tax",
+      "pass": true,
+      "at": "2026-10-11T05:41:13.349Z",
+      "position": [
+        61,
+        -26,
+        9
+      ]
+    },
+    {
+      "scenario": "auction",
+      "pass": false,
+      "at": "2026-10-11T05:42:09.590Z",
+      "position": [
+        25,
+        -18,
+        10
+      ]
+    },
+    {
+      "scenario": "auction",
+      "pass": true,
+      "at": "2026-10-11T05:43:35.654Z",
+      "position": [
+        29,
+        -6,
+        14
+      ]
+    },
+    {
+      "scenario": "auction",
+      "pass": true,
+      "at": "2026-10-11T05:49:56.356Z",
+      "position": [
+        16,
+        -13,
+        17
+      ]
+    },
+    {
+      "scenario": "potion-shop",
+      "pass": false,
+      "at": "2026-10-11T05:56:42.987Z",
+      "position": [
+        -17,
+        10,
+        -8
+      ]
+    },
+    {
+      "scenario": "craft-affix",
+      "pass": false,
+      "at": "2026-10-11T05:57:39.924Z",
+      "position": [
+        -41,
+        41,
+        1
+      ]
+    },
+    {
+      "scenario": "potion-shop",
+      "pass": false,
+      "at": "2026-10-11T06:00:05.734Z",
+      "position": [
+        -25,
+        11,
+        -11
+      ]
+    },
+    {
+      "scenario": "craft-affix",
+      "pass": false,
+      "at": "2026-10-11T06:01:43.285Z",
+      "position": [
+        -49,
+        42,
+        -2
+      ]
+    },
+    {
+      "scenario": "potion-shop",
+      "pass": true,
+      "at": "2026-10-11T06:04:00.641Z",
+      "position": [
+        -18,
+        6,
+        -8
+      ]
+    },
+    {
+      "scenario": "craft-affix",
+      "pass": false,
+      "at": "2026-10-11T06:06:31.912Z",
+      "position": [
+        -43,
+        37,
+        2
+      ]
+    },
+    {
+      "scenario": "craft-affix",
+      "pass": true,
+      "at": "2026-10-11T06:08:35.618Z",
+      "position": [
+        -43,
+        44,
+        1
+      ]
+    },
+    {
+      "scenario": "potion-shop",
+      "pass": true,
+      "at": "2026-10-11T06:09:33.366Z",
+      "position": [
+        -19,
+        13,
+        -9
+      ]
+    },
+    {
+      "scenario": "craft-affix",
+      "pass": true,
+      "at": "2026-10-11T06:12:03.938Z",
+      "position": [
+        -50,
+        38,
+        -3
+      ]
+    },
+    {
+      "scenario": "pet-gear",
+      "pass": false,
+      "at": "2026-10-11T06:14:18.051Z",
+      "position": [
+        21,
+        39,
+        21
+      ]
+    },
+    {
+      "scenario": "pet-gear",
+      "pass": false,
+      "at": "2026-10-11T06:16:00.223Z",
+      "position": [
+        13,
+        41,
+        19
+      ]
+    },
+    {
+      "scenario": "pet-gear",
+      "pass": false,
+      "at": "2026-10-11T06:17:14.711Z",
+      "position": [
+        20,
+        36,
+        22
+      ]
+    },
+    {
+      "scenario": "pet-gear",
+      "pass": false,
+      "at": "2026-10-11T06:24:04.502Z",
+      "position": [
+        19,
+        43,
+        21
+      ]
+    },
+    {
+      "scenario": "pet-gear",
+      "pass": false,
+      "at": "2026-10-11T06:27:01.409Z",
+      "position": [
+        12,
+        36,
+        18
+      ]
+    },
+    {
+      "scenario": "pet-gear",
+      "pass": false,
+      "at": "2026-10-11T06:30:14.907Z",
+      "position": [
+        23,
+        37,
+        24
+      ]
+    },
+    {
+      "scenario": "pet-gear",
+      "pass": false,
+      "at": "2026-10-11T06:32:14.908Z",
+      "position": [
+        12,
+        42,
+        22
+      ]
+    },
+    {
+      "scenario": "pet-gear",
+      "pass": false,
+      "at": "2026-10-11T06:34:30.275Z",
+      "position": [
+        15,
+        34,
+        19
+      ]
+    },
+    {
+      "scenario": "pet-gear",
+      "pass": false,
+      "at": "2026-10-11T06:38:24.591Z",
+      "position": [
+        23,
+        42,
+        25
+      ]
+    },
+    {
+      "scenario": "pet-gear",
+      "pass": true,
+      "at": "2026-10-11T06:40:29.058Z",
+      "position": [
+        9,
+        39,
+        20
+      ]
+    },
+    {
+      "scenario": "pet-gear",
+      "pass": false,
+      "at": "2026-10-11T06:41:49.478Z",
+      "position": [
+        22,
+        35,
+        19
+      ]
+    },
+    {
+      "scenario": "pet-gear",
+      "pass": false,
+      "at": "2026-10-11T06:44:01.204Z",
+      "position": [
+        15,
+        45,
+        25
+      ]
+    },
+    {
+      "scenario": "pet-gear",
+      "pass": true,
+      "at": "2026-10-11T06:45:49.458Z",
+      "position": [
+        12,
+        34,
+        19
+      ]
+    },
+    {
+      "scenario": "pet-gear",
+      "pass": true,
+      "at": "2026-10-11T06:47:12.839Z",
+      "position": [
+        25,
+        38,
+        22
+      ]
+    },
+    {
+      "scenario": "soundboard",
+      "pass": false,
+      "at": "2026-10-11T06:48:37.893Z",
+      "position": [
+        13,
+        -19,
+        16
+      ]
+    },
+    {
+      "scenario": "soundboard",
+      "pass": false,
+      "at": "2026-10-11T06:50:04.008Z",
+      "position": [
+        5,
+        -19,
+        13
+      ]
+    },
+    {
+      "scenario": "soundboard",
+      "pass": false,
+      "at": "2026-10-11T06:52:15.137Z",
+      "position": [
+        11,
+        -23,
+        17
+      ]
+    },
+    {
+      "scenario": "soundboard",
+      "pass": false,
+      "at": "2026-10-11T06:53:42.412Z",
+      "position": [
+        10,
+        -16,
+        17
+      ]
+    },
+    {
+      "scenario": "soundboard",
+      "pass": false,
+      "at": "2026-10-11T06:54:56.981Z",
+      "position": [
+        4,
+        -22,
+        12
+      ]
+    },
+    {
+      "scenario": "soundboard",
+      "pass": false,
+      "at": "2026-10-11T06:58:26.802Z",
+      "position": [
+        14,
+        -22,
+        18
+      ]
+    },
+    {
+      "scenario": "soundboard",
+      "pass": false,
+      "at": "2026-10-11T07:00:32.762Z",
+      "position": [
+        5,
+        -16,
+        15
+      ]
+    },
+    {
+      "scenario": "soundboard",
+      "pass": false,
+      "at": "2026-10-11T07:04:56.415Z",
+      "position": [
+        7,
+        -25,
+        13
+      ]
+    },
+    {
+      "scenario": "soundboard",
+      "pass": false,
+      "at": "2026-10-11T07:05:39.798Z",
+      "position": [
+        16,
+        -18,
+        19
+      ]
+    },
+    {
+      "scenario": "soundboard",
+      "pass": false,
+      "at": "2026-10-11T07:14:52.234Z",
+      "position": [
+        1,
+        -20,
+        14
+      ]
+    },
+    {
+      "scenario": "soundboard",
+      "pass": false,
+      "at": "2026-10-11T07:18:10.806Z",
+      "position": [
+        14,
+        -24,
+        13
+      ]
+    },
+    {
+      "scenario": "soundboard",
+      "pass": false,
+      "at": "2026-10-11T07:19:55.522Z",
+      "position": [
+        7,
+        -15,
+        19
+      ]
+    },
+    {
+      "scenario": "soundboard",
+      "pass": false,
+      "at": "2026-10-11T07:27:35.733Z",
+      "position": [
+        2,
+        -23,
+        11
+      ]
+    },
+    {
+      "scenario": "soundboard",
+      "pass": false,
+      "at": "2026-10-11T07:29:36.304Z",
+      "position": [
+        17,
+        -18,
+        13
+      ]
+    },
+    {
+      "scenario": "soundboard",
+      "pass": false,
+      "at": "2026-10-11T07:32:11.209Z",
+      "position": [
+        1,
+        -17,
+        19
+      ]
+    },
+    {
+      "scenario": "soundboard",
+      "pass": false,
+      "at": "2026-10-11T07:34:28.716Z",
+      "position": [
+        10,
+        -26,
+        11
+      ]
+    },
+    {
+      "scenario": "soundboard",
+      "pass": false,
+      "at": "2026-10-11T07:36:54.957Z",
+      "position": [
+        16,
+        -16,
+        18
+      ]
+    },
+    {
+      "scenario": "soundboard",
+      "pass": false,
+      "at": "2026-10-11T07:38:50.195Z",
+      "position": [
+        0,
+        -20,
+        16
+      ]
+    },
+    {
+      "scenario": "soundboard",
+      "pass": false,
+      "at": "2026-10-11T07:41:40.592Z",
+      "position": [
+        18,
+        -22,
+        11
+      ]
+    },
+    {
+      "scenario": "soundboard",
+      "pass": true,
+      "at": "2026-10-11T07:43:51.011Z",
+      "position": [
+        5,
+        -14,
+        17
+      ]
+    },
+    {
+      "scenario": "soundboard",
+      "pass": true,
+      "at": "2026-10-11T07:45:37.913Z",
+      "position": [
+        3,
+        -25,
+        15
+      ]
+    },
+    {
+      "scenario": "catch-up",
+      "pass": false,
+      "at": "2026-10-11T16:43:20.606Z",
+      "position": [
+        2,
+        27,
+        16
+      ]
+    },
+    {
+      "scenario": "catch-up",
+      "pass": false,
+      "at": "2026-10-11T16:48:59.966Z",
+      "position": [
+        -6,
+        28,
+        13
+      ]
+    },
+    {
+      "scenario": "catch-up",
+      "pass": false,
+      "at": "2026-10-11T16:59:58.433Z",
+      "position": [
+        1,
+        23,
+        16
+      ]
+    },
+    {
+      "scenario": "catch-up",
+      "pass": true,
+      "at": "2026-10-11T17:05:05.936Z",
+      "position": [
+        0,
+        30,
+        15
+      ]
+    },
+    {
+      "scenario": "catch-up",
+      "pass": true,
+      "at": "2026-10-11T17:07:59.236Z",
+      "position": [
+        -7,
+        24,
+        12
+      ]
+    },
+    {
+      "scenario": "price-basket",
+      "pass": true,
+      "at": "2026-10-11T17:10:16.705Z",
+      "position": [
+        38,
+        10,
+        8
+      ]
+    },
+    {
+      "scenario": "price-basket",
+      "pass": true,
+      "at": "2026-10-11T17:10:57.455Z",
+      "position": [
+        30,
+        11,
+        5
+      ]
+    },
+    {
+      "scenario": "money-top",
+      "pass": true,
+      "at": "2026-10-11T17:11:35.306Z",
+      "position": [
+        70,
+        5,
+        -14
+      ]
+    },
+    {
+      "scenario": "money-top",
+      "pass": true,
+      "at": "2026-10-11T17:12:35.891Z",
+      "position": [
+        61,
+        6,
+        -16
+      ]
+    },
+    {
+      "scenario": "discord-emoji",
+      "pass": true,
+      "at": "2026-10-11T17:13:24.575Z",
+      "position": [
+        63,
+        10,
+        4
+      ]
+    },
+    {
+      "scenario": "discord-emoji",
+      "pass": true,
+      "at": "2026-10-11T17:14:00.570Z",
+      "position": [
+        55,
+        11,
+        1
+      ]
+    },
+    {
+      "scenario": "chat-summary",
+      "pass": true,
+      "at": "2026-10-11T17:14:38.509Z",
+      "position": [
+        40,
+        36,
+        11
+      ]
+    },
+    {
+      "scenario": "chat-summary",
+      "pass": true,
+      "at": "2026-10-11T17:16:29.622Z",
+      "position": [
+        33,
+        35,
+        7
+      ]
+    },
+    {
+      "scenario": "minion-autosell",
+      "pass": true,
+      "at": "2026-10-11T17:17:49.666Z",
+      "position": [
+        16,
+        27,
+        5
+      ]
+    },
+    {
+      "scenario": "minion-autosell",
+      "pass": true,
+      "at": "2026-10-11T17:18:58.378Z",
+      "position": [
+        8,
+        28,
+        2
+      ]
+    },
+    {
+      "scenario": "market",
+      "pass": true,
+      "at": "2026-10-11T17:20:07.577Z",
+      "position": [
+        22,
+        11,
+        17
+      ]
+    },
+    {
+      "scenario": "market",
+      "pass": true,
+      "at": "2026-10-11T17:22:29.545Z",
+      "position": [
+        14,
+        12,
+        14
+      ]
+    },
+    {
+      "scenario": "discord-image",
+      "pass": false,
+      "at": "2026-10-11T17:24:52.216Z",
+      "position": [
+        73,
+        0,
+        15
+      ]
+    },
+    {
+      "scenario": "discord-image",
+      "pass": true,
+      "at": "2026-10-11T17:28:05.576Z",
+      "position": [
+        64,
+        0,
+        11
+      ]
+    },
+    {
+      "scenario": "discord-image",
+      "pass": true,
+      "at": "2026-10-11T17:29:27.999Z",
+      "position": [
+        70,
+        -5,
+        15
+      ]
+    },
+    {
+      "scenario": "smoke",
+      "pass": true,
+      "at": "2026-10-11T17:30:59.550Z",
+      "position": [
+        34,
+        -5,
+        -5
+      ]
+    },
+    {
+      "scenario": "tax",
+      "pass": true,
+      "at": "2026-10-11T17:32:05.706Z",
+      "position": [
+        61,
+        -20,
+        8
+      ]
+    },
+    {
+      "scenario": "price-table",
+      "pass": false,
+      "at": "2026-10-17T17:16:06.722Z",
+      "position": [
+        31,
+        -11,
+        13
+      ]
+    },
+    {
+      "scenario": "price-table",
+      "pass": true,
+      "at": "2026-10-17T17:19:15.270Z",
+      "position": [
+        22,
+        -11,
+        10
+      ]
+    },
+    {
+      "scenario": "price-table",
+      "pass": false,
+      "at": "2026-10-17T17:23:48.903Z",
+      "position": [
+        29,
+        -15,
+        14
+      ]
+    },
+    {
+      "scenario": "price-table",
+      "pass": true,
+      "at": "2026-10-17T17:26:15.949Z",
+      "position": [
+        29,
+        -8,
+        12
+      ]
+    },
+    {
+      "scenario": "casino-limits",
+      "pass": false,
+      "at": "2026-10-17T17:27:36.092Z",
+      "position": [
+        -5,
+        17,
+        -11
+      ]
+    },
+    {
+      "scenario": "casino-limits",
+      "pass": true,
+      "at": "2026-10-17T17:29:25.606Z",
+      "position": [
+        -13,
+        18,
+        -13
+      ]
+    },
+    {
+      "scenario": "casino-limits",
+      "pass": true,
+      "at": "2026-10-17T17:31:14.054Z",
+      "position": [
+        -7,
+        14,
+        -9
+      ]
+    },
+    {
+      "scenario": "market-tuning",
+      "pass": true,
+      "at": "2026-10-17T17:33:02.538Z",
+      "position": [
+        4,
+        -18,
+        -20
+      ]
+    },
+    {
+      "scenario": "market-tuning",
+      "pass": true,
+      "at": "2026-10-17T17:34:16.789Z",
+      "position": [
+        -4,
+        -17,
+        -23
+      ]
+    },
+    {
+      "scenario": "potion-tuning",
+      "pass": true,
+      "at": "2026-10-17T17:35:31.476Z",
+      "position": [
+        -16,
+        17,
+        0
+      ]
+    },
+    {
+      "scenario": "potion-tuning",
+      "pass": true,
+      "at": "2026-10-17T17:36:43.166Z",
+      "position": [
+        -25,
+        18,
+        -2
+      ]
+    },
+    {
+      "scenario": "craft-affix",
+      "pass": false,
+      "at": "2026-10-17T17:37:43.846Z",
+      "position": [
+        -39,
+        39,
+        3
+      ]
+    },
+    {
+      "scenario": "craft-affix",
+      "pass": true,
+      "at": "2026-10-17T17:40:00.605Z",
+      "position": [
+        -48,
+        44,
+        -1
+      ]
+    },
+    {
+      "scenario": "craft-affix",
+      "pass": true,
+      "at": "2026-10-17T17:40:46.945Z",
+      "position": [
+        -45,
+        35,
+        -3
+      ]
+    },
+    {
+      "scenario": "soundboard-volume",
+      "pass": true,
+      "at": "2026-10-17T17:41:34.747Z",
+      "position": [
+        36,
+        14,
+        1
+      ]
+    },
+    {
+      "scenario": "soundboard-volume",
+      "pass": true,
+      "at": "2026-10-17T17:43:01.517Z",
+      "position": [
+        28,
+        15,
+        -2
+      ]
+    },
+    {
+      "scenario": "price-basket",
+      "pass": true,
+      "at": "2026-10-17T17:44:31.493Z",
+      "position": [
+        35,
+        5,
+        9
+      ]
+    },
+    {
+      "scenario": "price-basket",
+      "pass": true,
+      "at": "2026-10-17T17:44:51.958Z",
+      "position": [
+        37,
+        13,
+        7
+      ]
+    },
+    {
+      "scenario": "tax",
+      "pass": false,
+      "at": "2026-10-17T17:45:11.750Z",
+      "position": [
+        53,
+        -25,
+        5
+      ]
+    },
+    {
+      "scenario": "tax",
+      "pass": true,
+      "at": "2026-10-17T17:48:44.066Z",
+      "position": [
+        64,
+        -24,
+        11
+      ]
+    },
+    {
+      "scenario": "tax",
+      "pass": true,
+      "at": "2026-10-17T17:49:50.279Z",
+      "position": [
+        55,
+        -19,
+        7
+      ]
+    },
+    {
+      "scenario": "craft-affix",
+      "pass": true,
+      "at": "2026-10-17T17:50:56.978Z",
+      "position": [
+        -39,
+        43,
+        4
+      ]
+    },
+    {
+      "scenario": "craft-affix",
+      "pass": true,
+      "at": "2026-10-17T17:52:15.420Z",
+      "position": [
+        -53,
+        39,
+        0
+      ]
+    },
+    {
+      "scenario": "craft-affix",
+      "pass": false,
+      "at": "2026-10-17T17:55:06.149Z",
+      "position": [
+        -41,
+        35,
+        -1
+      ]
+    },
+    {
+      "scenario": "craft-affix",
+      "pass": true,
+      "at": "2026-10-17T17:57:57.882Z",
+      "position": [
+        -46,
+        46,
+        4
+      ]
+    },
+    {
+      "scenario": "craft-affix",
+      "pass": true,
+      "at": "2026-10-17T17:59:09.087Z",
+      "position": [
+        -52,
+        37,
+        -4
+      ]
+    },
+    {
+      "scenario": "pet-gear-vanilla",
+      "pass": true,
+      "at": "2026-10-17T19:43:56.418Z",
+      "position": [
+        35,
+        15,
+        18
+      ]
+    },
+    {
+      "scenario": "pet-gear-vanilla",
+      "pass": true,
+      "at": "2026-10-17T19:47:10.153Z",
+      "position": [
+        27,
+        17,
+        16
+      ]
+    },
+    {
+      "scenario": "lm-cap-catchup",
+      "pass": false,
+      "at": "2026-10-17T19:47:55.578Z",
+      "position": [
+        17,
+        -37,
+        -13
+      ]
+    },
+    {
+      "scenario": "lm-cap-catchup",
+      "pass": false,
+      "at": "2026-10-17T19:48:20.498Z",
+      "position": [
+        8,
+        -36,
+        -15
+      ]
+    },
+    {
+      "scenario": "chat-summary-sources",
+      "pass": false,
+      "at": "2026-10-17T19:48:59.357Z",
+      "position": [
+        -24,
+        -37,
+        -18
+      ]
+    },
+    {
+      "scenario": "chat-summary-sources",
+      "pass": false,
+      "at": "2026-10-17T19:50:29.002Z",
+      "position": [
+        -32,
+        -36,
+        -21
+      ]
+    },
+    {
+      "scenario": "media-webp-gif",
+      "pass": true,
+      "at": "2026-10-17T19:52:01.511Z",
+      "position": [
+        71,
+        4,
+        -13
+      ]
+    },
+    {
+      "scenario": "media-webp-gif",
+      "pass": true,
+      "at": "2026-10-17T19:52:32.533Z",
+      "position": [
+        63,
+        4,
+        -16
+      ]
+    },
+    {
+      "scenario": "market-sales-signal",
+      "pass": true,
+      "at": "2026-10-17T19:53:03.176Z",
+      "position": [
+        -18,
+        -19,
+        -8
+      ]
+    },
+    {
+      "scenario": "market-sales-signal",
+      "pass": true,
+      "at": "2026-10-17T19:53:26.581Z",
+      "position": [
+        -27,
+        -20,
+        -11
+      ]
+    },
+    {
+      "scenario": "auction",
+      "pass": true,
+      "at": "2026-10-17T19:53:49.544Z",
+      "position": [
+        34,
+        -14,
+        10
+      ]
+    },
+    {
+      "scenario": "auction",
+      "pass": true,
+      "at": "2026-10-17T20:00:08.346Z",
+      "position": [
+        22,
+        -6,
+        16
+      ]
+    },
+    {
+      "scenario": "price-table",
+      "pass": false,
+      "at": "2026-10-17T20:06:26.177Z",
+      "position": [
+        22,
+        -14,
+        9
+      ]
+    },
+    {
+      "scenario": "money-top",
+      "pass": true,
+      "at": "2026-10-17T20:07:27.681Z",
+      "position": [
+        67,
+        1,
+        -12
+      ]
+    },
+    {
+      "scenario": "lm-cap-catchup",
+      "pass": true,
+      "at": "2026-10-17T20:15:16.926Z",
+      "position": [
+        15,
+        -40,
+        -12
+      ]
+    },
+    {
+      "scenario": "lm-cap-catchup",
+      "pass": true,
+      "at": "2026-10-17T20:15:58.921Z",
+      "position": [
+        15,
+        -33,
+        -12
+      ]
+    },
+    {
+      "scenario": "chat-summary-sources",
+      "pass": true,
+      "at": "2026-10-17T20:16:41.430Z",
+      "position": [
+        -26,
+        -41,
+        -17
+      ]
+    },
+    {
+      "scenario": "chat-summary-sources",
+      "pass": true,
+      "at": "2026-10-17T20:18:01.302Z",
+      "position": [
+        -26,
+        -34,
+        -19
+      ]
+    },
+    {
+      "scenario": "price-table",
+      "pass": true,
+      "at": "2026-10-17T20:19:23.142Z",
+      "position": [
+        33,
+        -12,
+        14
+      ]
+    },
+    {
+      "scenario": "smoke",
+      "pass": true,
+      "at": "2026-10-21T13:33:09.963Z",
+      "position": [
+        47,
+        -9,
+        -4
+      ]
+    },
+    {
+      "scenario": "smoke",
+      "pass": true,
+      "at": "2026-10-21T13:33:54.131Z",
+      "position": [
+        41,
+        1,
+        1
+      ]
+    },
+    {
+      "scenario": "potion-tuning",
+      "pass": true,
+      "at": "2026-10-21T13:34:38.839Z",
+      "position": [
+        -18,
+        14,
+        1
+      ]
+    },
+    {
+      "scenario": "potion-tuning",
+      "pass": true,
+      "at": "2026-10-21T13:35:40.890Z",
+      "position": [
+        -19,
+        21,
+        1
+      ]
+    },
+    {
+      "scenario": "media-webp-gif",
+      "pass": true,
+      "at": "2026-10-21T13:36:42.760Z",
+      "position": [
+        70,
+        0,
+        -13
+      ]
+    },
+    {
+      "scenario": "media-webp-gif",
+      "pass": true,
+      "at": "2026-10-21T13:37:16.188Z",
+      "position": [
+        68,
+        7,
+        -13
+      ]
+    },
+    {
+      "scenario": "media-gateway-config",
+      "pass": false,
+      "at": "2026-10-21T13:52:34.673Z",
+      "position": [
+        74,
+        15,
+        -6
+      ]
+    },
+    {
+      "scenario": "media-gateway-config",
+      "pass": true,
+      "at": "2026-10-21T13:53:23.585Z",
+      "position": [
+        66,
+        16,
+        -9
+      ]
+    },
+    {
+      "scenario": "media-gateway-config",
+      "pass": true,
+      "at": "2026-10-21T13:54:02.056Z",
+      "position": [
+        73,
+        12,
+        -6
+      ]
+    },
+    {
+      "scenario": "smoke",
+      "pass": true,
+      "at": "2026-10-21T13:54:39.906Z",
+      "position": [
+        37,
+        -10,
+        -5
+      ]
+    },
+    {
+      "scenario": "smoke",
+      "pass": true,
+      "at": "2026-10-21T13:55:18.583Z",
+      "position": [
+        50,
+        -5,
+        -3
+      ]
+    },
+    {
+      "scenario": "media-gateway-config",
+      "pass": true,
+      "at": "2026-10-21T13:57:48.731Z",
+      "position": [
+        72,
+        19,
+        -7
+      ]
+    },
+    {
+      "scenario": "media-gateway-config",
+      "pass": true,
+      "at": "2026-10-21T13:58:28.946Z",
+      "position": [
+        65,
+        13,
+        -10
+      ]
+    },
+    {
+      "scenario": "media-gateway-config",
+      "pass": true,
+      "at": "2026-10-21T13:59:38.175Z",
+      "position": [
+        76,
+        15,
+        -5
+      ]
+    },
+    {
+      "scenario": "media-gateway-config",
+      "pass": true,
+      "at": "2026-10-21T14:00:29.160Z",
+      "position": [
+        67,
+        19,
+        -8
+      ]
+    },
+    {
+      "scenario": "smoke",
+      "pass": true,
+      "at": "2026-10-21T14:01:19.039Z",
+      "position": [
+        34,
+        -3,
+        1
+      ]
+    },
+    {
+      "scenario": "smoke",
+      "pass": true,
+      "at": "2026-10-21T14:01:58.786Z",
+      "position": [
+        45,
+        -11,
+        -6
+      ]
+    },
+    {
+      "scenario": "price-table",
+      "pass": false,
+      "at": "2026-10-24T12:51:51.422Z",
+      "position": [
+        22,
+        -9,
+        13
+      ]
+    },
+    {
+      "scenario": "price-table",
+      "pass": true,
+      "at": "2026-10-24T12:53:30.847Z",
+      "position": [
+        26,
+        -17,
+        9
+      ]
+    },
+    {
+      "scenario": "price-table",
+      "pass": false,
+      "at": "2026-10-24T12:54:52.417Z",
+      "position": [
+        33,
+        -9,
+        16
+      ]
+    },
+    {
+      "scenario": "price-table",
+      "pass": true,
+      "at": "2026-10-24T12:56:58.070Z",
+      "position": [
+        20,
+        -11,
+        10
+      ]
+    },
+    {
+      "scenario": "price-table",
+      "pass": true,
+      "at": "2026-10-24T12:58:18.155Z",
+      "position": [
+        33,
+        -16,
+        10
+      ]
+    },
+    {
+      "scenario": "combat-two",
+      "pass": false,
+      "at": "2026-11-01T05:36:26.954Z",
+      "position": [
+        8,
+        -44,
+        -9
+      ]
+    },
+    {
+      "scenario": "combat-two",
+      "pass": false,
+      "at": "2026-11-01T05:38:04.436Z",
+      "position": [
+        0,
+        -43,
+        -12
+      ]
+    },
+    {
+      "scenario": "combat-two",
+      "pass": false,
+      "at": "2026-11-01T05:38:46.655Z",
+      "position": [
+        5,
+        -49,
+        -8
+      ]
+    },
+    {
+      "scenario": "combat-two",
+      "pass": true,
+      "at": "2026-11-01T05:39:51.497Z",
+      "position": [
+        7,
+        -42,
+        -11
+      ]
+    },
+    {
+      "scenario": "hunt-participation",
+      "pass": true,
+      "at": "2026-11-01T13:37:14.426Z",
+      "position": [
+        28,
+        -35,
+        12
+      ]
+    },
+    {
+      "scenario": "tax",
+      "pass": false,
+      "at": "2026-11-01T17:07:58.716Z",
+      "position": [
+        57,
+        -28,
+        5
+      ]
+    },
+    {
+      "scenario": "tax",
+      "pass": false,
+      "at": "2026-11-01T17:08:35.564Z",
+      "position": [
+        64,
+        -20,
+        12
+      ]
+    },
+    {
+      "scenario": "tax",
+      "pass": true,
+      "at": "2026-11-01T17:09:53.832Z",
+      "position": [
+        50,
+        -22,
+        6
+      ]
+    },
+    {
+      "scenario": "villager-integrity",
+      "pass": true,
+      "at": "2026-11-01T17:11:18.168Z",
+      "position": [
+        59,
+        -17,
+        13
+      ]
+    },
+    {
+      "scenario": "tax",
+      "pass": true,
+      "at": "2026-11-01T17:13:02.827Z",
+      "position": [
+        64,
+        -26,
+        5
+      ]
+    },
+    {
+      "scenario": "villager-integrity",
+      "pass": true,
+      "at": "2026-11-01T17:14:10.421Z",
+      "position": [
+        51,
+        -16,
+        10
+      ]
+    },
+    {
+      "scenario": "tax",
+      "pass": true,
+      "at": "2026-11-01T17:20:18.617Z",
+      "position": [
+        58,
+        -17,
+        12
+      ]
+    },
+    {
+      "scenario": "villager-integrity",
+      "pass": true,
+      "at": "2026-11-01T17:21:27.429Z",
+      "position": [
+        56,
+        -21,
+        14
+      ]
+    },
+    {
+      "scenario": "trader-smoke",
+      "pass": false,
+      "at": "2026-11-01T17:44:54.478Z",
+      "position": [
+        22,
+        -32,
+        -4
+      ]
+    },
+    {
+      "scenario": "trader-smoke",
+      "pass": false,
+      "at": "2026-11-01T17:46:19.804Z",
+      "position": [
+        14,
+        -31,
+        -7
+      ]
+    },
+    {
+      "scenario": "trader-smoke",
+      "pass": false,
+      "at": "2026-11-01T17:47:52.269Z",
+      "position": [
+        21,
+        -36,
+        -4
+      ]
+    },
+    {
+      "scenario": "trader-smoke",
+      "pass": false,
+      "at": "2026-11-01T17:48:22.879Z",
+      "position": [
+        18,
+        -29,
+        -3
+      ]
+    },
+    {
+      "scenario": "trader-smoke",
+      "pass": false,
+      "at": "2026-11-01T17:49:44.152Z",
+      "position": [
+        13,
+        -36,
+        -8
+      ]
+    },
+    {
+      "scenario": "trader-smoke",
+      "pass": false,
+      "at": "2026-11-01T17:51:17.371Z",
+      "position": [
+        24,
+        -33,
+        -3
+      ]
+    },
+    {
+      "scenario": "trader-smoke",
+      "pass": false,
+      "at": "2026-11-01T17:52:45.750Z",
+      "position": [
+        14,
+        -29,
+        -5
+      ]
+    },
+    {
+      "scenario": "trader-smoke",
+      "pass": false,
+      "at": "2026-11-01T17:55:03.290Z",
+      "position": [
+        16,
+        -38,
+        -7
+      ]
+    },
+    {
+      "scenario": "trader-smoke",
+      "pass": true,
+      "at": "2026-11-01T17:56:41.651Z",
+      "position": [
+        25,
+        -31,
+        -2
+      ]
+    },
+    {
+      "scenario": "trader-smoke",
+      "pass": true,
+      "at": "2026-11-01T17:58:50.927Z",
+      "position": [
+        11,
+        -34,
+        -5
+      ]
+    },
+    {
+      "scenario": "bm-probe",
+      "pass": true,
+      "at": "2026-11-02T02:16:58.504Z",
+      "position": [
+        36,
+        -40,
+        -1
+      ]
+    },
+    {
+      "scenario": "trader-smoke",
+      "pass": true,
+      "at": "2026-11-02T02:18:14.043Z",
+      "position": [
+        25,
+        -36,
+        -8
+      ]
+    },
+    {
+      "scenario": "trader-smoke",
+      "pass": true,
+      "at": "2026-11-02T02:21:07.928Z",
+      "position": [
+        19,
+        -27,
+        -1
+      ]
+    },
+    {
+      "scenario": "trader-all",
+      "pass": false,
+      "at": "2026-11-02T02:23:18.355Z",
+      "position": [
+        20,
+        -30,
+        -4
+      ]
+    },
+    {
+      "scenario": "trader-all",
+      "pass": true,
+      "at": "2026-11-02T02:24:23.537Z",
+      "position": [
+        12,
+        -29,
+        -6
+      ]
+    },
+    {
+      "scenario": "trader-progression",
+      "pass": false,
+      "at": "2026-11-02T03:12:22.335Z",
+      "position": [
+        47,
+        -40,
+        -6
+      ]
+    },
+    {
+      "scenario": "trader-progression",
+      "pass": false,
+      "at": "2026-11-02T03:14:51.496Z",
+      "position": [
+        39,
+        -39,
+        -8
+      ]
+    },
+    {
+      "scenario": "trader-progression",
+      "pass": true,
+      "at": "2026-11-02T03:16:39.484Z",
+      "position": [
+        44,
+        -44,
+        -4
+      ]
+    },
+    {
+      "scenario": "trader-progression",
+      "pass": true,
+      "at": "2026-11-02T03:19:12.010Z",
+      "position": [
+        45,
+        -36,
+        -6
+      ]
+    },
+    {
+      "scenario": "trader-progression",
+      "pass": false,
+      "at": "2026-11-02T04:39:10.550Z",
+      "position": [
+        39,
+        -43,
+        -9
+      ]
+    },
+    {
+      "scenario": "trader-progression",
+      "pass": true,
+      "at": "2026-11-02T04:42:47.885Z",
+      "position": [
+        49,
+        -41,
+        -3
+      ]
+    },
+    {
+      "scenario": "trader-progression",
+      "pass": false,
+      "at": "2026-11-02T04:45:49.587Z",
+      "position": [
+        40,
+        -36,
+        -7
+      ]
+    },
+    {
+      "scenario": "trader-progression",
+      "pass": true,
+      "at": "2026-11-02T04:48:01.517Z",
+      "position": [
+        40,
+        -45,
+        -7
+      ]
+    },
+    {
+      "scenario": "trader-progression",
+      "pass": true,
+      "at": "2026-11-02T04:51:02.374Z",
+      "position": [
+        50,
+        -38,
+        -2
+      ]
+    },
+    {
+      "scenario": "trader-progression",
+      "pass": true,
+      "at": "2026-11-02T04:58:34.281Z",
+      "position": [
+        35,
+        -40,
+        -7
+      ]
+    },
+    {
+      "scenario": "trader-progression",
+      "pass": true,
+      "at": "2026-11-02T05:01:42.871Z",
+      "position": [
+        48,
+        -44,
+        -7
+      ]
+    },
+    {
+      "scenario": "trader-progression",
+      "pass": true,
+      "at": "2026-11-02T05:16:46.421Z",
+      "position": [
+        44,
+        -34,
+        -2
+      ]
+    },
+    {
+      "scenario": "trader-progression",
+      "pass": true,
+      "at": "2026-11-02T05:20:21.838Z",
+      "position": [
+        37,
+        -44,
+        -9
+      ]
+    },
+    {
+      "scenario": "trader-progression",
+      "pass": true,
+      "at": "2026-11-02T05:34:10.926Z",
+      "position": [
+        51,
+        -38,
+        -8
+      ]
+    },
+    {
+      "scenario": "trader-progression",
+      "pass": true,
+      "at": "2026-11-02T05:39:30.866Z",
+      "position": [
+        38,
+        -35,
+        -3
+      ]
+    },
+    {
+      "scenario": "trader-progression",
+      "pass": true,
+      "at": "2026-11-02T05:44:01.701Z",
+      "position": [
+        42,
+        -46,
+        -10
+      ]
+    },
+    {
+      "scenario": "trader-progression",
+      "pass": true,
+      "at": "2026-11-02T05:48:27.835Z",
+      "position": [
+        48,
+        -35,
+        -5
+      ]
+    },
+    {
+      "scenario": "server-shop-search",
+      "pass": true,
+      "at": "2026-11-02T06:15:37.161Z",
+      "position": [
+        -58,
+        1,
+        3
+      ]
+    },
+    {
+      "scenario": "server-shop-search",
+      "pass": true,
+      "at": "2026-11-02T06:17:57.745Z",
+      "position": [
+        -66,
+        3,
+        1
+      ]
+    },
+    {
+      "scenario": "server-shop-search",
+      "pass": true,
+      "at": "2026-11-02T06:22:35.174Z",
+      "position": [
+        -60,
+        -2,
+        5
+      ]
+    },
+    {
+      "scenario": "server-shop-search",
+      "pass": true,
+      "at": "2026-11-02T06:24:47.007Z",
+      "position": [
+        -59,
+        4,
+        3
+      ]
+    },
+    {
+      "scenario": "sign-shop-browse",
+      "pass": false,
+      "at": "2026-11-02T06:38:31.165Z",
+      "position": [
+        -44,
+        -13,
+        -12
+      ]
+    },
+    {
+      "scenario": "sign-shop-browse",
+      "pass": false,
+      "at": "2026-11-02T06:41:59.324Z",
+      "position": [
+        -52,
+        -14,
+        -16
+      ]
+    },
+    {
+      "scenario": "sign-shop-browse",
+      "pass": true,
+      "at": "2026-11-02T06:45:29.728Z",
+      "position": [
+        -44,
+        -18,
+        -13
+      ]
+    },
+    {
+      "scenario": "sign-shop-browse",
+      "pass": true,
+      "at": "2026-11-02T06:48:48.013Z",
+      "position": [
+        -44,
+        -11,
+        -14
+      ]
+    },
+    {
+      "scenario": "sign-shop-browse",
+      "pass": true,
+      "at": "2026-11-02T06:51:48.295Z",
+      "position": [
+        -53,
+        -16,
+        -16
+      ]
+    },
+    {
+      "scenario": "sign-shop-browse",
+      "pass": true,
+      "at": "2026-11-02T06:54:58.706Z",
+      "position": [
+        -41,
+        -15,
+        -12
+      ]
+    },
+    {
+      "scenario": "hunter-p1-fixes",
+      "pass": false,
+      "at": "2026-11-02T07:44:11.596Z",
+      "position": [
+        -30,
+        19,
+        14
+      ]
+    },
+    {
+      "scenario": "hunter-p1-fixes",
+      "pass": false,
+      "at": "2026-11-02T07:44:54.598Z",
+      "position": [
+        -38,
+        19,
+        11
+      ]
+    },
+    {
+      "scenario": "hunter-p1-fixes",
+      "pass": false,
+      "at": "2026-11-02T07:46:30.396Z",
+      "position": [
+        -33,
+        14,
+        15
+      ]
+    },
+    {
+      "scenario": "hunter-p1-fixes",
+      "pass": false,
+      "at": "2026-11-02T07:47:35.787Z",
+      "position": [
+        -33,
+        22,
+        15
+      ]
+    },
+    {
+      "scenario": "hunter-p1-fixes",
+      "pass": false,
+      "at": "2026-11-02T07:48:25.118Z",
+      "position": [
+        -40,
+        16,
+        10
+      ]
+    },
+    {
+      "scenario": "hunter-p1-fixes",
+      "pass": true,
+      "at": "2026-11-02T07:49:35.418Z",
+      "position": [
+        -28,
+        17,
+        16
+      ]
+    },
+    {
+      "scenario": "hunter-p1-fixes",
+      "pass": false,
+      "at": "2026-11-02T07:50:35.328Z",
+      "position": [
+        -36,
+        22,
+        11
+      ]
+    },
+    {
+      "scenario": "hunter-p1-fixes",
+      "pass": false,
+      "at": "2026-11-02T07:51:48.166Z",
+      "position": [
+        -35,
+        13,
+        10
+      ]
+    },
+    {
+      "scenario": "hunter-p1-fixes",
+      "pass": true,
+      "at": "2026-11-02T07:52:49.898Z",
+      "position": [
+        -28,
+        21,
+        17
+      ]
+    },
+    {
+      "scenario": "hunter-p1-fixes",
+      "pass": true,
+      "at": "2026-11-02T07:53:43.386Z",
+      "position": [
+        -41,
+        17,
+        13
+      ]
+    },
+    {
+      "scenario": "hunter-p2-skills",
+      "pass": false,
+      "at": "2026-11-07T03:54:47.713Z",
+      "position": [
+        -33,
+        25,
+        9
+      ]
+    },
+    {
+      "scenario": "hunter-p2-skills",
+      "pass": true,
+      "at": "2026-11-07T03:55:47.970Z",
+      "position": [
+        -42,
+        25,
+        6
+      ]
+    },
+    {
+      "scenario": "hunter-p2-skills",
+      "pass": true,
+      "at": "2026-11-07T03:56:27.480Z",
+      "position": [
+        -35,
+        21,
+        10
+      ]
+    },
+    {
+      "scenario": "raidmap-p0-spike",
+      "pass": true,
+      "at": "2026-11-07T04:01:56.262Z",
+      "position": [
+        -8,
+        31,
+        -1
+      ]
+    },
+    {
+      "scenario": "raidmap-p0-spike",
+      "pass": true,
+      "at": "2026-11-07T04:03:05.098Z",
+      "position": [
+        -16,
+        31,
+        -4
+      ]
+    },
+    {
+      "scenario": "raidmap-p0-spike",
+      "pass": true,
+      "at": "2026-11-07T04:03:56.917Z",
+      "position": [
+        -10,
+        26,
+        0
+      ]
+    },
+    {
+      "scenario": "hunter-p2-forge",
+      "pass": true,
+      "at": "2026-11-07T04:13:47.723Z",
+      "position": [
+        0,
+        39,
+        1
+      ]
+    },
+    {
+      "scenario": "hunter-p2-forge",
+      "pass": false,
+      "at": "2026-11-07T04:14:32.237Z",
+      "position": [
+        -9,
+        39,
+        -2
+      ]
+    },
+    {
+      "scenario": "hunter-p2-forge",
+      "pass": false,
+      "at": "2026-11-07T04:15:29.130Z",
+      "position": [
+        -1,
+        35,
+        1
+      ]
+    },
+    {
+      "scenario": "hunter-p2-forge",
+      "pass": true,
+      "at": "2026-11-07T04:16:23.916Z",
+      "position": [
+        -3,
+        42,
+        1
+      ]
+    },
+    {
+      "scenario": "hunter-p2-forge",
+      "pass": true,
+      "at": "2026-11-07T04:17:03.641Z",
+      "position": [
+        -9,
+        36,
+        -3
+      ]
+    }
+  ],
+  "pastPlans": [
+    {
+      "id": "plan-1",
+      "date": "2026-08-01",
+      "position": [
+        -23,
+        3,
+        -149
+      ],
+      "size": 0.48,
+      "color": "#a78bfa"
+    },
+    {
+      "id": "plan-2",
+      "date": "2026-08-03",
+      "position": [
+        -32,
+        16,
+        -134
+      ],
+      "size": 0.442,
+      "color": "#a78bfa"
+    },
+    {
+      "id": "plan-3",
+      "date": "2026-08-06",
+      "position": [
+        -20,
+        7,
+        -144
+      ],
+      "size": 0.445,
+      "color": "#d6b36a"
+    },
+    {
+      "id": "plan-4",
+      "date": "2026-08-11",
+      "position": [
+        -25,
+        2,
+        -126
+      ],
+      "size": 0.442,
+      "color": "#a78bfa"
+    },
+    {
+      "id": "plan-5",
+      "date": "2026-08-21",
+      "position": [
+        -5,
+        11,
+        -106
+      ],
+      "size": 0.437,
+      "color": "#d6b36a"
+    },
+    {
+      "id": "plan-6",
+      "date": "2026-08-09",
+      "position": [
+        3,
+        1,
+        -135
+      ],
+      "size": 0.464,
+      "color": "#d6b36a"
+    },
+    {
+      "id": "plan-7",
+      "date": "2026-07-25",
+      "position": [
+        -49,
+        -20,
+        -151
+      ],
+      "size": 0.395,
+      "color": "#d6b36a"
+    },
+    {
+      "id": "plan-8",
+      "date": "2026-08-11",
+      "position": [
+        -21,
+        24,
+        -125
+      ],
+      "size": 0.46,
+      "color": "#d6b36a"
+    },
+    {
+      "id": "plan-9",
+      "date": "2026-08-01",
+      "position": [
+        -39,
+        10,
+        -136
+      ],
+      "size": 0.459,
+      "color": "#a78bfa"
+    },
+    {
+      "id": "plan-10",
+      "date": "2026-08-02",
+      "position": [
+        -45,
+        6,
+        -139
+      ],
+      "size": 0.428,
+      "color": "#d6b36a"
+    },
+    {
+      "id": "plan-11",
+      "date": "2026-08-06",
+      "position": [
+        -9,
+        15,
+        -141
+      ],
+      "size": 0.415,
+      "color": "#a78bfa"
+    },
+    {
+      "id": "plan-12",
+      "date": "2026-08-08",
+      "position": [
+        -34,
+        15,
+        -129
+      ],
+      "size": 0.459,
+      "color": "#a78bfa"
+    },
+    {
+      "id": "plan-13",
+      "date": "2026-08-08",
+      "position": [
+        -43,
+        8,
+        -135
+      ],
+      "size": 0.404,
+      "color": "#d6b36a"
+    },
+    {
+      "id": "plan-14",
+      "date": "2026-08-08",
+      "position": [
+        -28,
+        0,
+        -125
+      ],
+      "size": 0.464,
+      "color": "#d6b36a"
+    },
+    {
+      "id": "plan-15",
+      "date": "2026-08-09",
+      "position": [
+        9,
+        5,
+        -133
+      ],
+      "size": 0.429,
+      "color": "#d6b36a"
+    },
+    {
+      "id": "plan-16",
+      "date": "2026-08-08",
+      "position": [
+        -24,
+        3,
+        -142
+      ],
+      "size": 0.423,
+      "color": "#d6b36a"
+    },
+    {
+      "id": "plan-17",
+      "date": "2026-08-10",
+      "position": [
+        2,
+        0,
+        -136
+      ],
+      "size": 0.475,
+      "color": "#a78bfa"
+    },
+    {
+      "id": "plan-18",
+      "date": "2026-08-09",
+      "position": [
+        -1,
+        -2,
+        -137
+      ],
+      "size": 0.411,
+      "color": "#a78bfa"
+    },
+    {
+      "id": "plan-19",
+      "date": "2026-08-08",
+      "position": [
+        -12,
+        31,
+        -140
+      ],
+      "size": 0.448,
+      "color": "#a78bfa"
+    },
+    {
+      "id": "plan-20",
+      "date": "2026-10-18",
+      "position": [
+        -52,
+        0,
+        -28
+      ],
+      "size": 0.476,
+      "color": "#a78bfa"
+    }
+  ],
+  "now": {
+    "position": [
+      0,
+      0,
+      30
+    ],
+    "label": "いま",
+    "size": 1.1,
+    "color": "#e8ecff"
+  },
+  "gate": {
+    "id": "B-092",
+    "position": [
+      66,
+      0,
+      28
+    ],
+    "label": "公開への扉",
+    "size": 0.95,
+    "color": "#ff9a3c",
+    "status": "prod",
+    "statusLabel": "公開待ち"
+  },
+  "timeline": {
+    "min": "2026-07-25",
+    "max": "2026-11-07",
+    "handoff": "2026-10-21"
+  }
+}

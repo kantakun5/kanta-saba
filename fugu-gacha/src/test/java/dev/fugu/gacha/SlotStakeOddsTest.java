@@ -88,17 +88,59 @@ class SlotStakeOddsTest {
         GachaTicketItems.Rarity ultimate = GachaTicketItems.Rarity.ULTIMATE;
         double chestDirt = GachaChestListener.chance(dirt, false);
         double chestUlt = GachaChestListener.chance(ultimate, false);
-        double dirt1 = SlotStakeOdds.ticketChancePct(dirt, 100L);
         double dirt100 = SlotStakeOdds.ticketChancePct(dirt, 10_000L);
         double dirt10k = SlotStakeOdds.ticketChancePct(dirt, 1_000_000L);
-        double ult1 = SlotStakeOdds.ticketChancePct(ultimate, 100L);
+        double ult100 = SlotStakeOdds.ticketChancePct(ultimate, 10_000L);
         double ult10k = SlotStakeOdds.ticketChancePct(ultimate, 1_000_000L);
-        assertTrue(dirt1 < chestDirt);
+        assertTrue(dirt100 < chestDirt);
         assertTrue(dirt10k < dirt100);
-        assertTrue(dirt100 < dirt1);
-        assertTrue(ult1 > chestUlt);
-        assertTrue(ult10k > ult1);
+        assertTrue(ult100 > chestUlt);
+        assertTrue(ult10k > ult100);
         assertTrue(ult10k / chestUlt <= 1.40, "ultimate boost too large: " + ult10k);
+    }
+
+    @Test
+    void ticketChanceScalesDownProportionallyBelowReferenceStake() {
+        GachaTicketItems.Rarity dirt = GachaTicketItems.Rarity.DIRT;
+        GachaTicketItems.Rarity ultimate = GachaTicketItems.Rarity.ULTIMATE;
+        double dirt1 = SlotStakeOdds.ticketChancePct(dirt, 100L);
+        double dirt10 = SlotStakeOdds.ticketChancePct(dirt, 1_000L);
+        double dirt100 = SlotStakeOdds.ticketChancePct(dirt, 10_000L);
+        double ult1 = SlotStakeOdds.ticketChancePct(ultimate, 100L);
+        double ult100 = SlotStakeOdds.ticketChancePct(ultimate, 10_000L);
+        assertTrue(dirt1 > 0.0 && dirt1 < dirt10 && dirt10 < dirt100);
+        assertTrue(ult1 > 0.0 && ult1 < ult100);
+        double expectedDirt1 =
+                GachaChestListener.chance(dirt, false)
+                        * (1.0 + SlotStakeOdds.tilt(100L) * (SlotStakeOdds.ticketTilt(dirt) - 1.0))
+                        * (100.0 / SlotStakeOdds.REFERENCE_STAKE_MINOR);
+        assertEquals(expectedDirt1, dirt1, 1.0e-12);
+        assertEquals(0.0, SlotStakeOdds.ticketChancePct(dirt, 0L));
+        assertEquals(0.0, SlotStakeOdds.ticketChancePct(dirt, -100L));
+    }
+
+    @Test
+    void validateStakeEnforcesMinimumAndMaximum() {
+        assertEquals(
+                "金額が不正です", SlotService.validateStake(0L, 10_000L, 1_000_000L, 2));
+        assertEquals(
+                "最低賭け金は 100.00 コインです",
+                SlotService.validateStake(9_999L, 10_000L, 1_000_000L, 2));
+        assertEquals(
+                "最低賭け金は 100.00 コインです",
+                SlotService.validateStake(100L, 10_000L, 1_000_000L, 2));
+        assertEquals(null, SlotService.validateStake(10_000L, 10_000L, 1_000_000L, 2));
+        assertEquals(null, SlotService.validateStake(1_000_000L, 10_000L, 1_000_000L, 2));
+        assertEquals(
+                "上限超過 最大=10000.00",
+                SlotService.validateStake(1_000_001L, 10_000L, 1_000_000L, 2));
+    }
+
+    @Test
+    void clampDefaultStakeEnforcesMinimum() {
+        assertEquals(10_000L, SlotService.clampDefaultStake(1_000L, 10_000L));
+        assertEquals(10_000L, SlotService.clampDefaultStake(10_000L, 10_000L));
+        assertEquals(50_000L, SlotService.clampDefaultStake(50_000L, 10_000L));
     }
 
     @Test
@@ -109,7 +151,12 @@ class SlotStakeOddsTest {
         assertTrue(joined.contains("宝箱"));
         assertTrue(joined.contains("98.00"));
         assertTrue(joined.contains("賭け金込み"));
+        assertTrue(joined.contains("100コイン"));
+        assertTrue(joined.contains("(100 / 1000 / 10000)"));
         assertFalse(joined.contains("賭け金+"));
+        assertFalse(joined.contains("(1 / 100 / 10000)"));
+        assertFalse(joined.contains("§71コイン "));
+        assertFalse(joined.contains("§710コイン "));
     }
 
     private static int sum(int[] weights) {

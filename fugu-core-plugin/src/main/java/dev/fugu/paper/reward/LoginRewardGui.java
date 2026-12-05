@@ -37,6 +37,8 @@ public final class LoginRewardGui {
     }
 
     public void open(Player player) {
+        service.openCurrentPeriod(
+                new dev.fugu.contracts.ids.PlayerId(player.getUniqueId().toString()));
         Holder holder = new Holder();
         Inventory inv = Bukkit.createInventory(holder, 27, TITLE);
         holder.inventory = inv;

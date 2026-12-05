@@ -4,13 +4,18 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /**
  * Single long-lived SQLite writer with WAL/FULL/foreign_keys and a bounded queue.
@@ -26,6 +31,8 @@ public final class SingleWriterSqliteEngine implements AutoCloseable {
     private final BlockingQueue<WriteTask<?>> queue;
     private final Thread writerThread;
     private final AtomicBoolean running = new AtomicBoolean(true);
+    private final Object submitLock = new Object();
+    private final ThreadLocal<List<Runnable>> postCommitHooks = new ThreadLocal<>();
     private final Connection connection;
 
     public SingleWriterSqliteEngine(String jdbcUrl, int queueCapacity) {
@@ -52,15 +59,30 @@ public final class SingleWriterSqliteEngine implements AutoCloseable {
 
     public <T> CompletableFuture<T> submit(Callable<T> work) {
         Objects.requireNonNull(work, "work");
-        if (!running.get()) {
-            return CompletableFuture.failedFuture(new IllegalStateException("engine closed"));
+        synchronized (submitLock) {
+            if (!running.get()) {
+                return CompletableFuture.failedFuture(new IllegalStateException("engine closed"));
+            }
+            CompletableFuture<T> future = new CompletableFuture<>();
+            WriteTask<T> task = new WriteTask<>(work, future);
+            if (!queue.offer(task)) {
+                future.completeExceptionally(new QueueFullException());
+            }
+            return future;
         }
-        CompletableFuture<T> future = new CompletableFuture<>();
-        WriteTask<T> task = new WriteTask<>(work, future);
-        if (!queue.offer(task)) {
-            future.completeExceptionally(new QueueFullException());
+    }
+
+    /**
+     * Registers a hook to run on the writer thread immediately after the current transaction
+     * commits. Discarded if the transaction rolls back.
+     */
+    public void afterCommit(Runnable hook) {
+        Objects.requireNonNull(hook, "hook");
+        List<Runnable> hooks = postCommitHooks.get();
+        if (hooks == null) {
+            throw new IllegalStateException("afterCommit must be called inside a writer transaction");
         }
-        return future;
+        hooks.add(hook);
     }
 
     public <T> T submitAndJoin(Callable<T> work) {
@@ -81,7 +103,7 @@ public final class SingleWriterSqliteEngine implements AutoCloseable {
     private void runLoop() {
         while (running.get() || !queue.isEmpty()) {
             try {
-                WriteTask<?> task = queue.poll(100, TimeUnit.MILLISECONDS);
+                WriteTask<?> task = queue.poll(50, TimeUnit.MILLISECONDS);
                 if (task == null) {
                     continue;
                 }
@@ -94,6 +116,9 @@ public final class SingleWriterSqliteEngine implements AutoCloseable {
     }
 
     private <T> void executeTask(WriteTask<T> task) {
+        List<Runnable> hooks = new ArrayList<>();
+        postCommitHooks.set(hooks);
+        boolean committed = false;
         try {
             try (Statement begin = connection.createStatement()) {
                 begin.execute("BEGIN IMMEDIATE");
@@ -102,14 +127,33 @@ public final class SingleWriterSqliteEngine implements AutoCloseable {
             try (Statement commit = connection.createStatement()) {
                 commit.execute("COMMIT");
             }
+            committed = true;
+            postCommitHooks.remove();
+            runPostCommitHooks(hooks);
             task.future.complete(result);
         } catch (Throwable ex) {
-            try (Statement rollback = connection.createStatement()) {
-                rollback.execute("ROLLBACK");
-            } catch (SQLException ignored) {
-                // best effort
+            if (!committed) {
+                try (Statement rollback = connection.createStatement()) {
+                    rollback.execute("ROLLBACK");
+                } catch (SQLException ignored) {
+                    // best effort
+                }
             }
             task.future.completeExceptionally(ex);
+        } finally {
+            postCommitHooks.remove();
+        }
+    }
+
+    private static void runPostCommitHooks(List<Runnable> hooks) {
+        for (Runnable hook : hooks) {
+            try {
+                hook.run();
+            } catch (Throwable ex) {
+                // Post-commit observers must not fail an already-committed transaction.
+                Logger.getLogger(SingleWriterSqliteEngine.class.getName())
+                        .log(Level.WARNING, "post-commit hook failed", ex);
+            }
         }
     }
 
@@ -143,13 +187,28 @@ public final class SingleWriterSqliteEngine implements AutoCloseable {
     }
 
     @Override
-    public void close() {
-        running.set(false);
-        writerThread.interrupt();
-        try {
-            writerThread.join(5_000);
-        } catch (InterruptedException ex) {
-            Thread.currentThread().interrupt();
+    public synchronized void close() {
+        synchronized (submitLock) {
+            running.set(false);
+        }
+        if (Thread.currentThread() != writerThread) {
+            try {
+                writerThread.join(5_000);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+            }
+            if (writerThread.isAlive()) {
+                writerThread.interrupt();
+                try {
+                    writerThread.join(1_000);
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        }
+        WriteTask<?> leftover;
+        while ((leftover = queue.poll()) != null) {
+            leftover.future.completeExceptionally(new CancellationException("engine closed"));
         }
         try {
             connection.close();

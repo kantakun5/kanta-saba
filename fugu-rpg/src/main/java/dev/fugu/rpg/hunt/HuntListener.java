@@ -91,7 +91,7 @@ public final class HuntListener implements Listener {
         hunt.onDamage(attacker.getUniqueId(), victim.getUniqueId(), event.getFinalDamage());
     }
 
-    @EventHandler(priority = EventPriority.LOWEST)
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void onDeath(EntityDeathEvent event) {
         LivingEntity entity = event.getEntity();
         if (!hunt.isHuntEntity(entity)) {

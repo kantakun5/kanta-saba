@@ -1,5 +1,7 @@
 package dev.fugu.gacha;
 
+import java.util.function.IntPredicate;
+import java.util.function.IntUnaryOperator;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
@@ -37,5 +39,46 @@ final class InventoryFit {
             }
         }
         return remaining <= 0;
+    }
+
+    /** Maximum total count of {@code template} items that can still fit in {@code inventory}. */
+    static int availableOutputCapacity(Inventory inventory, ItemStack template) {
+        if (inventory == null) {
+            return 0;
+        }
+        return availableOutputCapacity(inventory.getStorageContents(), template);
+    }
+
+    static int availableOutputCapacity(ItemStack[] storageContents, ItemStack template) {
+        if (storageContents == null || template == null || template.getType().isAir()) {
+            return 0;
+        }
+        int maxStack = Math.max(1, template.getMaxStackSize());
+        return computeOutputCapacity(
+                storageContents.length,
+                i -> storageContents[i] == null ? 0 : storageContents[i].getAmount(),
+                i -> storageContents[i] == null || storageContents[i].getType().isAir(),
+                i -> storageContents[i] != null && storageContents[i].isSimilar(template),
+                maxStack);
+    }
+
+    static int computeOutputCapacity(
+            int slotCount,
+            IntUnaryOperator amountAt,
+            IntPredicate isEmpty,
+            IntPredicate isSimilar,
+            int maxStackSize) {
+        if (slotCount <= 0 || maxStackSize <= 0) {
+            return 0;
+        }
+        long total = 0L;
+        for (int i = 0; i < slotCount; i++) {
+            if (isEmpty.test(i)) {
+                total += maxStackSize;
+            } else if (isSimilar.test(i)) {
+                total += Math.max(0, maxStackSize - amountAt.applyAsInt(i));
+            }
+        }
+        return (int) Math.min(Integer.MAX_VALUE, total);
     }
 }

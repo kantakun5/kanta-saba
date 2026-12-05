@@ -1,5 +1,9 @@
 package dev.fugu.signshop;
 
+import java.util.Map;
+import java.util.OptionalInt;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Color;
@@ -29,7 +33,21 @@ public final class ShopVisuals {
     /** Minecraft display view_range is ×64 (× client entity distance scaling). 15 / 64 ≈ 15 blocks. */
     static final float VIEW_RANGE_15_BLOCKS = 15f / 64f;
 
+    private static final Map<UUID, Integer> STOCK_CACHE = new ConcurrentHashMap<>();
+
     private ShopVisuals() {}
+
+    static int chunkCoord(int blockCoord) {
+        return blockCoord >> 4;
+    }
+
+    static boolean isChunkLoaded(Location loc) {
+        if (loc == null || loc.getWorld() == null) {
+            return false;
+        }
+        return loc.getWorld()
+                .isChunkLoaded(chunkCoord(loc.getBlockX()), chunkCoord(loc.getBlockZ()));
+    }
 
     public static BlockFace preferredFace(Player player) {
         // Front of the chest from the player's view = opposite of look direction.
@@ -63,6 +81,9 @@ public final class ShopVisuals {
     }
 
     public static void paintSign(Block signBlock, ShopRecord shop, ShopPricing pricing) {
+        if (signBlock == null || !isChunkLoaded(signBlock.getLocation())) {
+            return;
+        }
         if (!(signBlock.getState() instanceof Sign sign)) {
             return;
         }
@@ -77,22 +98,45 @@ public final class ShopVisuals {
         sign.update(true);
     }
 
-    /** 販売=チェスト在庫 / 買取=あと何個受け取れるか */
-    public static int stockForSign(ShopRecord shop) {
-        var loc = shop.chestLocation();
-        if (loc == null) {
-            return 0;
+    /**
+     * Live stock when the chest chunk is loaded (updating the cache); empty when the chunk is
+     * unloaded so browse/search/timers never force synchronous chunk loads.
+     */
+    static OptionalInt stockIfLoaded(ShopRecord shop) {
+        if (shop == null) {
+            return OptionalInt.empty();
+        }
+        Location loc = shop.chestLocation();
+        if (!isChunkLoaded(loc)) {
+            return OptionalInt.empty();
         }
         Inventory inv = ChestStock.inventoryOf(loc.getBlock());
-        if (shop.mode() == ShopMode.BUY) {
-            return ChestStock.freeSpaceFor(inv, shop.template());
+        int qty =
+                shop.mode() == ShopMode.BUY
+                        ? ChestStock.freeSpaceFor(inv, shop.template())
+                        : ChestStock.countSimilar(inv, shop.template());
+        STOCK_CACHE.put(shop.shopId(), qty);
+        return OptionalInt.of(qty);
+    }
+
+    static void evictStockCache(UUID shopId) {
+        if (shopId != null) {
+            STOCK_CACHE.remove(shopId);
         }
-        return ChestStock.countSimilar(inv, shop.template());
+    }
+
+    /** 販売=チェスト在庫 / 買取=あと何個受け取れるか (unloaded chunks return cached count). */
+    public static int stockForSign(ShopRecord shop) {
+        OptionalInt live = stockIfLoaded(shop);
+        if (live.isPresent()) {
+            return live.getAsInt();
+        }
+        return shop == null ? 0 : STOCK_CACHE.getOrDefault(shop.shopId(), 0);
     }
 
     public static FloatingVisuals spawnFloating(ShopRecord shop, ShopPricing pricing) {
         Location chest = shop.chestLocation();
-        if (chest == null) {
+        if (!isChunkLoaded(chest)) {
             return null;
         }
         World world = chest.getWorld();
@@ -160,7 +204,7 @@ public final class ShopVisuals {
         removeEntity(shop.displayEntityId().orElse(null));
         removeEntity(shop.priceLabelEntityId().orElse(null));
         Location chest = shop.chestLocation();
-        if (chest == null) {
+        if (!isChunkLoaded(chest)) {
             return;
         }
         for (Entity entity :
@@ -168,7 +212,8 @@ public final class ShopVisuals {
                         .getNearbyEntities(chest.clone().add(0.5, 1.35, 0.5), 0.9, 1.0, 0.9)) {
             if (entity instanceof ItemDisplay || entity instanceof TextDisplay) {
                 String tagged =
-                        entity.getPersistentDataContainer().get(ShopKeys.SHOP_ID, PersistentDataType.STRING);
+                        entity.getPersistentDataContainer()
+                                .get(ShopKeys.SHOP_ID, PersistentDataType.STRING);
                 if (shop.shopId().toString().equals(tagged)) {
                     entity.remove();
                 }
@@ -181,7 +226,7 @@ public final class ShopVisuals {
             return;
         }
         Location loc = shop.signLocation();
-        if (loc == null) {
+        if (!isChunkLoaded(loc)) {
             return;
         }
         Block block = loc.getBlock();

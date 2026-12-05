@@ -1,0 +1,131 @@
+{
+  "schemaVersion": 1,
+  "id": "assassin_basic_1",
+  "name": "影刃・壱",
+  "job": "assassin",
+  "fps": 60,
+  "totalFrames": 22,
+  "weapon": "DAGGER",
+  "keyFrames": [0, 5, 11, 17],
+  "bones": {
+    "head": [
+      { "frame": 0, "pos": [0,0,0], "rot": [4,6,0], "ease": "easeOutCubic" },
+      { "frame": 5, "pos": [0,-0.1,0.06], "rot": [12,-16,-5], "ease": "easeOutCubic" },
+      { "frame": 11, "pos": [0,-0.04,0.18], "rot": [-4,18,6], "ease": "easeOutQuad" },
+      { "frame": 17, "pos": [0,-0.01,0.07], "rot": [0,6,2], "ease": "easeOutQuad" },
+      { "frame": 22, "pos": [0,0,0], "rot": [0,0,0], "ease": "linear" }
+    ],
+    "body": [
+      { "frame": 0, "pos": [0,0,0], "rot": [8,-12,0], "ease": "easeOutCubic" },
+      { "frame": 5, "pos": [0,-0.14,-0.04], "rot": [22,-36,-8], "ease": "easeOutCubic" },
+      { "frame": 11, "pos": [0,-0.06,0.28], "rot": [10,38,10], "ease": "easeOutQuad" },
+      { "frame": 17, "pos": [0,-0.02,0.1], "rot": [4,14,4], "ease": "easeOutQuad" },
+      { "frame": 22, "pos": [0,0,0], "rot": [0,0,0], "ease": "linear" }
+    ],
+    "rightArm": [
+      { "frame": 0, "pos": [0,0,0], "rot": [-14,-10,12], "ease": "easeOutCubic" },
+      { "frame": 5, "pos": [0.04,-0.06,-0.1], "rot": [46,-42,48], "ease": "easeOutCubic" },
+      { "frame": 11, "pos": [-0.06,0.04,0.18], "rot": [-112,44,-48], "ease": "easeOutQuad" },
+      { "frame": 17, "pos": [-0.02,0.02,0.06], "rot": [-62,18,-20], "ease": "easeOutQuad" },
+      { "frame": 22, "pos": [0,0,0], "rot": [-10,0,6], "ease": "linear" }
+    ],
+    "leftArm": [
+      { "frame": 0, "pos": [0,0,0], "rot": [-18,12,-14], "ease": "easeOutCubic" },
+      { "frame": 5, "pos": [-0.02,-0.04,0.08], "rot": [-44,28,-30], "ease": "easeOutCubic" },
+      { "frame": 11, "pos": [0.06,-0.02,-0.12], "rot": [40,-24,36], "ease": "easeOutQuad" },
+      { "frame": 17, "pos": [0.02,0,-0.04], "rot": [14,-10,14], "ease": "easeOutQuad" },
+      { "frame": 22, "pos": [0,0,0], "rot": [-6,0,-8], "ease": "linear" }
+    ],
+    "rightLeg": [
+      { "frame": 0, "pos": [0,0,0], "rot": [12,-8,4], "ease": "easeOutCubic" },
+      { "frame": 5, "pos": [0,0.02,-0.1], "rot": [30,-14,6], "ease": "easeOutCubic" },
+      { "frame": 11, "pos": [0,0.02,0.24], "rot": [-32,12,-6], "ease": "easeOutQuad" },
+      { "frame": 17, "pos": [0,0,0.09], "rot": [-12,4,-2], "ease": "easeOutQuad" },
+      { "frame": 22, "pos": [0,0,0], "rot": [0,0,0], "ease": "linear" }
+    ],
+    "leftLeg": [
+      { "frame": 0, "pos": [0,0,0], "rot": [-10,8,-4], "ease": "easeOutCubic" },
+      { "frame": 5, "pos": [0,0.02,0.1], "rot": [-28,16,-6], "ease": "easeOutCubic" },
+      { "frame": 11, "pos": [0,0,-0.12], "rot": [34,-14,6], "ease": "easeOutQuad" },
+      { "frame": 17, "pos": [0,0,-0.04], "rot": [12,-4,2], "ease": "easeOutQuad" },
+      { "frame": 22, "pos": [0,0,0], "rot": [0,0,0], "ease": "linear" }
+    ],
+    "weapon": [
+      { "frame": 0, "pos": [0,0,0], "rot": [12,0,4], "ease": "easeOutCubic" },
+      { "frame": 5, "pos": [0,-0.02,-0.04], "rot": [38,-10,24], "ease": "easeOutCubic" },
+      { "frame": 11, "pos": [0,0.02,0.06], "rot": [68,-18,-32], "ease": "easeOutQuad" },
+      { "frame": 17, "pos": [0,0,0.02], "rot": [30,-6,-12], "ease": "easeOutQuad" },
+      { "frame": 22, "pos": [0,0,0], "rot": [8,0,0], "ease": "linear" }
+    ]
+  },
+  "trails": [
+    {
+      "id": "shadow_slash_1",
+      "startFrame": 4,
+      "endFrame": 17,
+      "width": 0.46,
+      "color": "#C084FC",
+      "glow": "#F3E8FF",
+      "pixelDensity": 10,
+      "anchor": "weapon",
+      "arcDeg": 145
+    }
+  ],
+  "particles": [
+    {
+      "id": "basic1_violet_sparks",
+      "startFrame": 5,
+      "endFrame": 18,
+      "kind": "pixel_spark",
+      "anchor": "weapon",
+      "offset": [0,0.12,0.72],
+      "count": 20,
+      "speed": 2.4,
+      "size": 0.15,
+      "color": "#C084FC",
+      "gravity": 0.18
+    },
+    {
+      "id": "basic1_razor_cross",
+      "startFrame": 8,
+      "endFrame": 19,
+      "kind": "pixel_cross",
+      "anchor": "weapon",
+      "offset": [0,0.18,0.88],
+      "count": 16,
+      "speed": 2.2,
+      "size": 0.14,
+      "color": "#E9D5FF",
+      "gravity": 0
+    }
+  ],
+  "hitboxes": [
+    {
+      "id": "basic1_hit",
+      "startFrame": 9,
+      "endFrame": 13,
+      "shape": "box",
+      "offset": [0,0.95,1.55],
+      "size": [1.8,1.3,2.3],
+      "hitstopFrames": 2
+    }
+  ],
+  "camera": [
+    {
+      "id": "basic1_cam",
+      "startFrame": 7,
+      "endFrame": 15,
+      "offset": [0.1,-0.02,-0.22],
+      "yawDelta": -3,
+      "pitchDelta": 1.5,
+      "fovDelta": -4,
+      "shake": 0.08,
+      "ease": "easeOutQuad"
+    }
+  ],
+  "cutin": [],
+  "sounds": [
+    {"id": "se_b1_slash", "frame": 6, "sound": "entity.player.attack.sweep", "pitch": 1.45, "volume": 0.85},
+    {"id": "se_b1_crit", "frame": 10, "sound": "entity.player.attack.crit", "pitch": 1.5, "volume": 0.78}
+  ]
+}

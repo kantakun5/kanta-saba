@@ -11,6 +11,8 @@ public final class MarketMath {
     public static final int RATE_DIGITS = 4;
     public static final long MINOR_PER_COIN = 100L;
     public static final int DEFAULT_FEE_BPS = 50;
+    public static final long MIN_FX_SCALED = 10_000L;
+    public static final long MAX_FX_SCALED = 100_000_000L;
 
     private MarketMath() {}
 
@@ -25,7 +27,8 @@ public final class MarketMath {
         if (notionalMinor <= 0 || feeBps <= 0) {
             return 0L;
         }
-        return Math.multiplyExact(notionalMinor, feeBps) / 10_000L;
+        long fee = Math.multiplyExact(notionalMinor, feeBps) / 10_000L;
+        return Math.max(1L, fee);
     }
 
     /** One unit, in minor, at this index. Truncates. */
@@ -83,7 +86,19 @@ public final class MarketMath {
         if (value.signum() <= 0) {
             throw new IllegalArgumentException("rate");
         }
-        return value.movePointRight(RATE_DIGITS).setScale(0, RoundingMode.HALF_UP).longValueExact();
+        long scaled = value.movePointRight(RATE_DIGITS).setScale(0, RoundingMode.HALF_UP).longValueExact();
+        if (scaled <= 0L) {
+            throw new IllegalArgumentException("rate");
+        }
+        return scaled;
+    }
+
+    public static long scaleFxRate(String token) {
+        long scaled = scaleRate(token);
+        if (scaled < MIN_FX_SCALED || scaled > MAX_FX_SCALED) {
+            throw new IllegalArgumentException("fx rate out of bounds");
+        }
+        return scaled;
     }
 
     public static long applyStep(long index, int deltaBps) {
@@ -157,14 +172,15 @@ public final class MarketMath {
     }
 
     public static int clampSignal(long raw, int perUnit, int cap) {
-        if (raw <= 0 || perUnit == 0 || cap <= 0) {
+        if (raw == 0 || perUnit == 0 || cap <= 0) {
             return 0;
         }
         long bps;
         try {
             bps = Math.multiplyExact(raw, (long) perUnit);
         } catch (ArithmeticException ex) {
-            return cap;
+            boolean positive = (raw > 0) == (perUnit > 0);
+            return positive ? cap : -cap;
         }
         if (bps > cap) {
             return cap;
@@ -173,6 +189,38 @@ public final class MarketMath {
             return -cap;
         }
         return (int) bps;
+    }
+
+    public static int meanReversionBps(
+            long index, long baseIndex, int deadbandBps, int strengthBps, int capBps) {
+        if (index <= 0 || baseIndex <= 0 || strengthBps <= 0 || capBps <= 0) {
+            return 0;
+        }
+        long devBps;
+        try {
+            devBps = Math.multiplyExact(index - baseIndex, (long) INDEX_SCALE) / baseIndex;
+        } catch (ArithmeticException ex) {
+            return index > baseIndex ? -capBps : capBps;
+        }
+        long deadband = Math.max(0, deadbandBps);
+        long absDev = Math.abs(devBps);
+        if (absDev <= deadband) {
+            return 0;
+        }
+        long excess = devBps > 0 ? devBps - deadband : devBps + deadband;
+        long pull;
+        try {
+            pull = -Math.multiplyExact(excess, (long) strengthBps) / INDEX_SCALE;
+        } catch (ArithmeticException ex) {
+            return excess > 0 ? -capBps : capBps;
+        }
+        if (pull > capBps) {
+            return capBps;
+        }
+        if (pull < -capBps) {
+            return -capBps;
+        }
+        return (int) pull;
     }
 
     public static boolean jumpTooBig(long previousScaled, long nextScaled, int maxJumpBps) {

@@ -120,4 +120,65 @@ public final class GachaTicketUpgrade {
         }
         return Optional.ofNullable(found);
     }
+
+    /** Minimum stack count across all 9 upgrade inputs, or 0 if matrix is invalid. */
+    public static int maxUpgradeCrafts(ItemStack[] matrix) {
+        if (resultFromMatrix(matrix).isEmpty()) {
+            return 0;
+        }
+        int[] counts = new int[INPUT_COUNT];
+        for (int i = 0; i < INPUT_COUNT; i++) {
+            counts[i] = matrix[i].getAmount();
+        }
+        return maxUniformCrafts(counts);
+    }
+
+    /** Input stack count for the single downgrade input, or 0 if matrix is invalid. */
+    public static int maxDowngradeCrafts(ItemStack[] matrix) {
+        if (downgradeFromMatrix(matrix).isEmpty() || matrix == null) {
+            return 0;
+        }
+        for (ItemStack stack : matrix) {
+            if (stack != null && !stack.getType().isAir() && stack.getAmount() >= 1) {
+                return stack.getAmount();
+            }
+        }
+        return 0;
+    }
+
+    static int maxUniformCrafts(int[] slotAmounts) {
+        if (slotAmounts == null || slotAmounts.length < INPUT_COUNT) {
+            return 0;
+        }
+        int min = Integer.MAX_VALUE;
+        for (int i = 0; i < INPUT_COUNT; i++) {
+            if (slotAmounts[i] <= 0) {
+                return 0;
+            }
+            if (slotAmounts[i] < min) {
+                min = slotAmounts[i];
+            }
+        }
+        return min == Integer.MAX_VALUE ? 0 : min;
+    }
+
+    /**
+     * Computes actual craft operations completed by Bukkit for this click.
+     * Returns 0 when shift-click inventory space is insufficient or single-click target is blocked.
+     */
+    static int actualCraftCount(
+            int maxMatrixCrafts,
+            int outputPerCraft,
+            int availableInventoryCapacity,
+            boolean shiftClick,
+            boolean canSingleOutput) {
+        if (maxMatrixCrafts <= 0 || outputPerCraft <= 0) {
+            return 0;
+        }
+        if (shiftClick) {
+            int capacityCrafts = Math.max(0, availableInventoryCapacity) / outputPerCraft;
+            return Math.min(maxMatrixCrafts, capacityCrafts);
+        }
+        return canSingleOutput ? 1 : 0;
+    }
 }

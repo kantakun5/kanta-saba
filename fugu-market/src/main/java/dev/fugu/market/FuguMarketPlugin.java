@@ -8,6 +8,8 @@ import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.logging.Level;
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.RegisteredServiceProvider;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -18,10 +20,10 @@ public final class FuguMarketPlugin extends JavaPlugin {
     private MarketBroker broker;
     private MarketSettings settings;
     private final FxHttp http = new FxHttp();
-    private boolean ticking;
-    private boolean fetching;
+    private final AtomicBoolean ticking = new AtomicBoolean(false);
+    private final AtomicBoolean fetching = new AtomicBoolean(false);
     /** Exclusive end of the last sales read, epoch millis. Zero until the first successful read. */
-    private long salesWindowEndMs;
+    private volatile long salesWindowEndMs;
 
     @Override
     public void onEnable() {
@@ -67,51 +69,66 @@ public final class FuguMarketPlugin extends JavaPlugin {
     }
 
     private void requestTick() {
-        if (!isEnabled() || broker == null || ticking) {
+        if (!isEnabled() || broker == null || !ticking.compareAndSet(false, true)) {
             return;
         }
-        ticking = true;
         long mobs = broker.book().consumeMobs();
         var players = broker.book().knownPlayerIds();
         String day = MarketDay.dayKey(System.currentTimeMillis());
         MarketRules rules = broker.rules();
-        getServer()
-                .getScheduler()
-                .runTaskAsynchronously(
-                        this,
-                        () -> {
-                            Long sample = sampleJobs(players, day);
-                            Map<String, Long> salesCoins = readSales(rules);
-                            if (!isEnabled()) {
-                                ticking = false;
-                                broker.book().addMobs(mobs);
-                                return;
-                            }
-                            getServer()
-                                    .getScheduler()
-                                    .runTask(
-                                            this,
-                                            () -> {
-                                                ticking = false;
-                                                if (!isEnabled()) {
-                                                    broker.book().addMobs(mobs);
-                                                    return;
-                                                }
-                                                long coins =
-                                                        sample == null
-                                                                ? 0L
-                                                                : broker.book().consumeJobsCoins(day, sample);
-                                                broker.book()
-                                                        .tickFiction(
-                                                                System.currentTimeMillis(),
-                                                                day,
-                                                                mobs,
-                                                                coins,
-                                                                salesCoins,
-                                                                rules);
-                                                broker.save();
-                                            });
-                        });
+        try {
+            getServer()
+                    .getScheduler()
+                    .runTaskAsynchronously(
+                            this,
+                            () -> {
+                                boolean scheduledMain = false;
+                                try {
+                                    Long sample = sampleJobs(players, day);
+                                    Map<String, Long> salesCoins = readSales(rules);
+                                    if (!isEnabled()) {
+                                        return;
+                                    }
+                                    getServer()
+                                            .getScheduler()
+                                            .runTask(
+                                                    this,
+                                                    () -> {
+                                                        try {
+                                                            if (!isEnabled()) {
+                                                                broker.book().addMobs(mobs);
+                                                                return;
+                                                            }
+                                                            long coins =
+                                                                    sample == null
+                                                                            ? 0L
+                                                                            : broker.book().consumeJobsCoins(day, sample);
+                                                            broker.book()
+                                                                    .tickFiction(
+                                                                            System.currentTimeMillis(),
+                                                                            day,
+                                                                            mobs,
+                                                                            coins,
+                                                                            salesCoins,
+                                                                            rules);
+                                                            broker.save();
+                                                        } finally {
+                                                            ticking.set(false);
+                                                        }
+                                                    });
+                                    scheduledMain = true;
+                                } catch (Throwable ex) {
+                                    getLogger().log(Level.WARNING, "market tick task failed", ex);
+                                } finally {
+                                    if (!scheduledMain) {
+                                        ticking.set(false);
+                                    }
+                                }
+                            });
+        } catch (RuntimeException ex) {
+            broker.book().addMobs(mobs);
+            ticking.set(false);
+        }
     }
 
     private Map<String, Long> readSales(MarketRules rules) {
@@ -167,74 +184,90 @@ public final class FuguMarketPlugin extends JavaPlugin {
     }
 
     private void requestFetch() {
-        if (!isEnabled() || broker == null || fetching) {
+        if (!isEnabled() || broker == null || !fetching.compareAndSet(false, true)) {
             return;
         }
-        fetching = true;
         int timeout = settings.fxTimeoutSeconds();
         String boj = bojUrl();
         String ecb = settings.ecbUrl();
         String fallback = settings.ecbFallbackUrl();
-        getServer()
-                .getScheduler()
-                .runTaskAsynchronously(
-                        this,
-                        () -> {
-                            FxPrint usd = null;
-                            FxPrint eur = null;
-                            try {
-                                if (boj != null && !boj.isBlank()) {
-                                    usd = BojFx.parse(http.get(boj, timeout));
-                                }
-                            } catch (Exception ex) {
-                                getLogger().warning("usd/jpy fetch failed");
-                            }
-                            try {
-                                if (ecb != null && !ecb.isBlank()) {
-                                    eur = EcbFx.parseDailyXml(http.get(ecb, timeout));
-                                }
-                            } catch (Exception ex) {
-                                getLogger().warning("eur/jpy fetch failed");
-                            }
-                            if (eur == null && fallback != null && !fallback.isBlank()) {
+        try {
+            getServer()
+                    .getScheduler()
+                    .runTaskAsynchronously(
+                            this,
+                            () -> {
+                                boolean scheduledMain = false;
                                 try {
-                                    eur = EcbFx.parseFrankfurter(http.get(fallback, timeout));
-                                } catch (Exception ex) {
-                                    getLogger().warning("eur/jpy fallback failed");
+                                    FxPrint usd = null;
+                                    FxPrint eur = null;
+                                    try {
+                                        if (boj != null && !boj.isBlank()) {
+                                            usd = BojFx.parse(http.get(boj, timeout));
+                                        }
+                                    } catch (Exception ex) {
+                                        getLogger().warning("usd/jpy fetch failed");
+                                    }
+                                    try {
+                                        if (ecb != null && !ecb.isBlank()) {
+                                            eur = EcbFx.parseDailyXml(http.get(ecb, timeout));
+                                        }
+                                    } catch (Exception ex) {
+                                        getLogger().warning("eur/jpy fetch failed");
+                                    }
+                                    if (eur == null && fallback != null && !fallback.isBlank()) {
+                                        try {
+                                            eur = EcbFx.parseFrankfurter(http.get(fallback, timeout));
+                                        } catch (Exception ex) {
+                                            getLogger().warning("eur/jpy fallback failed");
+                                        }
+                                    }
+                                    FxPrint usdPrint = usd;
+                                    FxPrint eurPrint = eur;
+                                    if (!isEnabled()) {
+                                        return;
+                                    }
+                                    getServer()
+                                            .getScheduler()
+                                            .runTask(
+                                                    this,
+                                                    () -> {
+                                                        try {
+                                                            if (!isEnabled()) {
+                                                                return;
+                                                            }
+                                                            long now = System.currentTimeMillis();
+                                                            boolean changed =
+                                                                    broker.book().clearExpiredFxHalts(now, broker.rules());
+                                                            if (usdPrint != null
+                                                                    && broker.book().noteOfficial("USDJPY", usdPrint, broker.rules(), now)) {
+                                                                getLogger().info("fx USDJPY " + usdPrint.token() + " " + usdPrint.observationDate());
+                                                                changed = true;
+                                                            }
+                                                            if (eurPrint != null
+                                                                    && broker.book().noteOfficial("EURJPY", eurPrint, broker.rules(), now)) {
+                                                                getLogger().info("fx EURJPY " + eurPrint.token() + " " + eurPrint.observationDate());
+                                                                changed = true;
+                                                            }
+                                                            if (changed) {
+                                                                broker.save();
+                                                            }
+                                                        } finally {
+                                                            fetching.set(false);
+                                                        }
+                                                    });
+                                    scheduledMain = true;
+                                } catch (Throwable ex) {
+                                    getLogger().log(Level.WARNING, "market fx fetch task failed", ex);
+                                } finally {
+                                    if (!scheduledMain) {
+                                        fetching.set(false);
+                                    }
                                 }
-                            }
-                            FxPrint usdPrint = usd;
-                            FxPrint eurPrint = eur;
-                            if (!isEnabled()) {
-                                fetching = false;
-                                return;
-                            }
-                            getServer()
-                                    .getScheduler()
-                                    .runTask(
-                                            this,
-                                            () -> {
-                                                fetching = false;
-                                                if (!isEnabled()) {
-                                                    return;
-                                                }
-                                                long now = System.currentTimeMillis();
-                                                boolean changed = false;
-                                                if (usdPrint != null) {
-                                                    broker.book().noteOfficial("USDJPY", usdPrint, broker.rules(), now);
-                                                    getLogger().info("fx USDJPY " + usdPrint.token() + " " + usdPrint.observationDate());
-                                                    changed = true;
-                                                }
-                                                if (eurPrint != null) {
-                                                    broker.book().noteOfficial("EURJPY", eurPrint, broker.rules(), now);
-                                                    getLogger().info("fx EURJPY " + eurPrint.token() + " " + eurPrint.observationDate());
-                                                    changed = true;
-                                                }
-                                                if (changed) {
-                                                    broker.save();
-                                                }
-                                            });
-                        });
+                            });
+        } catch (RuntimeException ex) {
+            fetching.set(false);
+        }
     }
 
     private String bojUrl() {

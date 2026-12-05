@@ -32,6 +32,7 @@ const TRADE_OFFER = 100 * UNIT;
 const TOP_SLICE = 100 * UNIT;
 const TREASURY_ID = "00000000-0000-0000-0000-000000000001";
 const TREASURY = `player:${TREASURY_ID}:fugu_coin`;
+const SOURCE = "system:source";
 const SINK = "system:sink";
 const PLUS_100_SLOT = 39;
 const CONFIRM_SLOT = 45;
@@ -76,23 +77,37 @@ function floorBps(amount, rateBps) {
   return Math.floor((amount * rateBps) / 10_000);
 }
 
-function taxOnPayout(grossBefore, payoutMinor) {
-  if (grossBefore < 0 || payoutMinor < 0) throw new Error("negative jobs amount");
-  if (payoutMinor === 0) return 0;
-  const end = grossBefore + payoutMinor;
+function cumulativeTax(totalGrossMinor) {
+  if (totalGrossMinor < 0) throw new Error("negative jobs amount");
+  if (totalGrossMinor === 0) return 0;
   let tax = 0;
   let bandLo = 0;
   for (const bracket of BRACKETS) {
     const open = bracket.upTo == null;
-    const bandHi = open ? end : bracket.upTo;
-    const sliceStart = Math.max(grossBefore, bandLo);
-    const sliceEnd = open ? end : Math.min(end, bandHi);
-    if (sliceEnd > sliceStart) tax += floorBps(sliceEnd - sliceStart, bracket.rateBps);
-    if (open || bandHi >= end) break;
+    const bandHi = open ? totalGrossMinor : bracket.upTo;
+    const sliceEnd = open ? totalGrossMinor : Math.min(totalGrossMinor, bandHi);
+    if (sliceEnd > bandLo) tax += floorBps(sliceEnd - bandLo, bracket.rateBps);
+    if (open || bandHi >= totalGrossMinor) break;
     bandLo = bandHi;
   }
+  if (tax > totalGrossMinor) throw new Error(`tax ${tax} exceeds gross ${totalGrossMinor}`);
+  return tax;
+}
+
+function taxOnPayout(grossBefore, payoutMinor) {
+  if (grossBefore < 0 || payoutMinor < 0) throw new Error("negative jobs amount");
+  if (payoutMinor === 0) return 0;
+  const end = grossBefore + payoutMinor;
+  const tax = cumulativeTax(end) - cumulativeTax(grossBefore);
   if (tax > payoutMinor) throw new Error(`tax ${tax} exceeds payout ${payoutMinor}`);
   return tax;
+}
+
+function treasuryOnDelta(taxBefore, taxDelta) {
+  if (taxBefore < 0 || taxDelta < 0) throw new Error("negative jobs tax");
+  if (taxDelta === 0) return { treasury: 0, burn: 0 };
+  const treasury = floorBps(taxBefore + taxDelta, 5_000) - floorBps(taxBefore, 5_000);
+  return { treasury, burn: taxDelta - treasury };
 }
 
 function splitTax(taxMinor) {
@@ -107,13 +122,14 @@ function flatTax(priceMinor, percent = 2) {
 
 function assertSpecTable() {
   const first = taxOnPayout(0, GRANT_600);
-  const firstSplit = splitTax(first);
+  const firstSplit = treasuryOnDelta(0, first);
   if (first !== 0 || firstSplit.treasury !== 0 || firstSplit.burn !== 0) {
     throw new Error(`zero-day 600 table drifted tax=${first} treasury=${firstSplit.treasury} burn=${firstSplit.burn}`);
   }
   if (taxOnPayout(BAND_2000, 100 * UNIT) !== 500) throw new Error("100 coins above 2000 drifted");
   if (taxOnPayout(BAND_6000, 100 * UNIT) !== 1_000) throw new Error("100 coins above 6000 drifted");
   if (taxOnPayout(BAND_12000, 100 * UNIT) !== 2_000) throw new Error("100 coins above 12000 drifted");
+  if (treasuryOnDelta(1, 1).treasury !== 1) throw new Error("cumulative treasury delta drifted");
   const shop = flatTax(SHOP_PRICE);
   const shopSplit = splitTax(shop);
   if (shop !== 200 || shopSplit.treasury !== 100 || shopSplit.burn !== 100) {
@@ -343,11 +359,11 @@ export async function run(ctx) {
   }
 
   function playerBalance(uuid) {
-    return moneyMap([accountId(uuid), TREASURY, SINK]).get(accountId(uuid)) || 0;
+    return moneyMap([accountId(uuid), TREASURY, SOURCE, SINK]).get(accountId(uuid)) || 0;
   }
 
   function snapshot(uuidList) {
-    const ids = [...uuidList.map(accountId), TREASURY, SINK];
+    const ids = [...uuidList.map(accountId), TREASURY, SOURCE, SINK];
     const map = moneyMap(ids);
     return {
       at: map,
@@ -355,6 +371,7 @@ export async function run(ctx) {
         return map.get(accountId(uuid)) || 0;
       },
       treasury: map.get(TREASURY) || 0,
+      source: map.get(SOURCE) || 0,
       sink: map.get(SINK) || 0,
     };
   }
@@ -446,7 +463,9 @@ export async function run(ctx) {
     const beforeMoney = snapshot([uuid]);
     const beforeRow = readIncome(uuid);
     const tax = taxOnPayout(beforeRow.gross, payoutMinor);
-    const parts = splitTax(tax);
+    const wantNet = payoutMinor - tax;
+    const parts = treasuryOnDelta(beforeRow.tax, tax);
+    const wantSource = wantNet + parts.treasury;
     const afterGross = beforeRow.gross + payoutMinor;
     const afterTax = beforeRow.tax + tax;
     const wantFive = beforeRow.gross <= BAND_2000 && afterGross > BAND_2000;
@@ -467,15 +486,17 @@ export async function run(ctx) {
           const row = readIncome(uuid);
           const dp = now.player(uuid) - beforeMoney.player(uuid);
           const dt = now.treasury - beforeMoney.treasury;
+          const dSource = beforeMoney.source - now.source;
           const ds = now.sink - beforeMoney.sink;
           if (
-            dp === payoutMinor - tax
+            dp === wantNet
             && dt === parts.treasury
-            && ds === parts.burn
+            && dSource === wantSource
+            && ds === 0
             && row.gross === afterGross
             && row.tax === afterTax
           ) {
-            return { now, row, dp, dt, ds };
+            return { now, row, dp, dt, dSource, ds };
           }
           return null;
         },
@@ -485,8 +506,8 @@ export async function run(ctx) {
       const now = snapshot([uuid]);
       const row = readIncome(uuid);
       throw new Error(
-        `${err.message}; want player ${payoutMinor - tax} treasury ${parts.treasury} sink ${parts.burn} gross ${afterGross} tax ${afterTax}; `
-          + `got player ${now.player(uuid) - beforeMoney.player(uuid)} treasury ${now.treasury - beforeMoney.treasury} sink ${now.sink - beforeMoney.sink} `
+        `${err.message}; want player ${wantNet} treasury ${parts.treasury} source ${wantSource} sink 0 gross ${afterGross} tax ${afterTax}; `
+          + `got player ${now.player(uuid) - beforeMoney.player(uuid)} treasury ${now.treasury - beforeMoney.treasury} source ${beforeMoney.source - now.source} sink ${now.sink - beforeMoney.sink} `
           + `gross ${row.gross} tax ${row.tax} recent=${row.recent || "none"}`
       );
     }
@@ -534,7 +555,7 @@ export async function run(ctx) {
     const zeroDay = beforeRow.gross === 0 && payoutMinor === GRANT_600;
     const summary =
       `${zeroDay ? "zero-day " : `prior gross ${coins(beforeRow.gross)} `}`
-      + `player ${majorFixed(settled.dp)} treasury ${majorFixed(settled.dt)} sink ${majorFixed(settled.ds)} `
+      + `player ${majorFixed(settled.dp)} treasury ${majorFixed(settled.dt)} source ${majorFixed(settled.dSource)} sink ${majorFixed(settled.ds)} `
       + `jobs ${coins(beforeRow.gross)}->${coins(afterGross)} tax ${coins(beforeRow.tax)}->${coins(afterTax)} `
       + `notice5=${five} notice10=${ten} notice20=${twenty}`;
     return { summary, fresh, wantFive, wantTen, wantTwenty, beforeGross: beforeRow.gross, afterGross, afterTax, tax, parts };

@@ -61,6 +61,20 @@ class LoginRewardPeriodsTest {
     }
 
     @Test
+    void consecutiveWithCurrentPeriodResetsWhenGapExceedsTwoDays() {
+        List<LocalDate> claimed =
+                List.of(LocalDate.of(2026, 8, 9), LocalDate.of(2026, 8, 8));
+        assertEquals(2, LoginRewardPeriods.consecutiveWithGrace(claimed, LocalDate.of(2026, 8, 9)));
+        assertEquals(2, LoginRewardPeriods.consecutiveWithGrace(claimed, LocalDate.of(2026, 8, 10)));
+        assertEquals(2, LoginRewardPeriods.consecutiveWithGrace(claimed, LocalDate.of(2026, 8, 11)));
+        assertEquals(0, LoginRewardPeriods.consecutiveWithGrace(claimed, LocalDate.of(2026, 8, 12)));
+
+        List<String> claimedStrings = List.of("2026-08-09", "2026-08-08", "2026-08-06");
+        assertEquals(3, LoginRewardPeriods.consecutiveWithGrace(claimedStrings, "2026-08-11"));
+        assertEquals(0, LoginRewardPeriods.consecutiveWithGrace(claimedStrings, "2026-08-12"));
+    }
+
+    @Test
     void periodIdIsIsoDate() {
         assertEquals("2026-08-09", LoginRewardPeriods.periodId(LocalDate.of(2026, 8, 9)));
         assertFalse(LoginRewardPeriods.periodId(LocalDate.of(2026, 8, 9)).contains("T"));

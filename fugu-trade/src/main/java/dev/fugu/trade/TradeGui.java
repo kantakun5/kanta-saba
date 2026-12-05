@@ -148,9 +148,10 @@ final class TradeGui {
         NamedTextColor confirmColor = NamedTextColor.GREEN;
         List<String> confirmLore = new ArrayList<>();
         confirmLore.add("双方の確認後、3秒待って最終確認");
-        if (session.phase() == TradeSession.Phase.SETTLING) {
+        if (session.phase() == TradeSession.Phase.SETTLING
+                || session.phase() == TradeSession.Phase.PARTIAL_CAPTURED) {
             confirmMat = Material.CLOCK;
-            confirmTitle = "精算中…";
+            confirmTitle = session.phase() == TradeSession.Phase.PARTIAL_CAPTURED ? "一部精算済み…" : "精算中…";
             confirmColor = NamedTextColor.YELLOW;
             confirmLore = List.of("触らないでください");
         } else if (meFinal) {
@@ -192,7 +193,8 @@ final class TradeGui {
                         session.partnerName(viewer),
                         NamedTextColor.AQUA,
                         List.of(theyConfirmed ? "確認済み" : "未確認", theyFinal ? "最終確認済み" : "")));
-        if (session.phase() == TradeSession.Phase.SETTLING) {
+        if (session.phase() == TradeSession.Phase.SETTLING
+                || session.phase() == TradeSession.Phase.PARTIAL_CAPTURED) {
             inv.setItem(
                     TradeSlots.CANCEL,
                     button(

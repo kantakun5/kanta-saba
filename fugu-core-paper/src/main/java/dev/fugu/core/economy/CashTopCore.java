@@ -1,6 +1,7 @@
 package dev.fugu.core.economy;
 
 import dev.fugu.api.economy.CashTopService;
+import dev.fugu.core.currency.CurrencyCore;
 import dev.fugu.core.db.SingleWriterSqliteEngine;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -44,13 +45,14 @@ public final class CashTopCore implements CashTopService {
     }
 
     static Set<String> copyExclude(Set<String> excludePlayerIds) {
-        if (excludePlayerIds == null || excludePlayerIds.isEmpty()) {
-            return Set.of();
-        }
         Set<String> copy = new HashSet<>();
-        for (String id : excludePlayerIds) {
-            if (id != null && !id.isBlank()) {
-                copy.add(id);
+        copy.add(CurrencyCore.SYSTEM_TREASURY_PLAYER_ID);
+        copy.add(CurrencyCore.SYSTEM_MARKET_ESCROW_PLAYER_ID);
+        if (excludePlayerIds != null) {
+            for (String id : excludePlayerIds) {
+                if (id != null && !id.isBlank()) {
+                    copy.add(id);
+                }
             }
         }
         return Set.copyOf(copy);
@@ -76,8 +78,11 @@ public final class CashTopCore implements CashTopService {
                                   AND a.player_id IS NOT NULL
                                   AND a.player_id != ''
                                   AND a.account_id NOT LIKE 'system:%'
+                                  AND a.player_id NOT IN (?, ?)
                                 """)) {
             ps.setString(1, currencyId);
+            ps.setString(2, CurrencyCore.SYSTEM_TREASURY_PLAYER_ID);
+            ps.setString(3, CurrencyCore.SYSTEM_MARKET_ESCROW_PLAYER_ID);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     String playerId = rs.getString(1);

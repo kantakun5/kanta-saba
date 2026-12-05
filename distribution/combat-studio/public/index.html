@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fugu Combat Studio — 3Dモーション＆VFXタイムライン</title>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "/vendor/three/three.module.js"
+    }
+  }
+  </script>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div id="appShell" class="app-shell">
+    <!-- Top Header Bar -->
+    <header class="top-bar">
+      <div class="brand-group">
+        <span class="brand-badge">FUGU</span>
+        <span class="brand-title">COMBAT STUDIO</span>
+        <select id="jobFilterSelect" class="clip-select job-filter-select" aria-label="職フィルター">
+          <option value="all">全職 (96)</option>
+          <option value="hunter">ハンター</option>
+          <option value="warrior">ウォーリアー</option>
+          <option value="mage">メイジ</option>
+          <option value="assassin">アサシン</option>
+          <option value="priest">プリースト</option>
+          <option value="necromancer">ネクロマンサー</option>
+        </select>
+        <select id="clipSelect" class="clip-select" aria-label="モーション選択"></select>
+        <span id="weaponBadge" class="weapon-badge">SWORD</span>
+      </div>
+
+      <div class="header-toggles">
+        <label class="btn btn-ghost file-btn" title="64x64または64x32のMinecraftスキンPNGを読み込み">
+          スキン変更
+          <input id="skinUpload" type="file" accept="image/png" hidden>
+        </label>
+        <button id="toggleOnion" type="button" class="btn btn-toggle" aria-pressed="false">オニオンスキン</button>
+        <button id="toggleHitbox" type="button" class="btn btn-toggle active" aria-pressed="true">判定枠</button>
+        <button id="toggleCameraFx" type="button" class="btn btn-toggle active" aria-pressed="true">カメラ演出適用</button>
+      </div>
+
+      <div class="header-actions">
+        <span id="statusMsg" class="status-msg" role="status">準備完了</span>
+        <button id="btnSaveJson" type="button" class="btn btn-secondary">JSON保存</button>
+        <button id="btnSyncMc" type="button" class="btn btn-primary">ゲームへ即反映</button>
+      </div>
+    </header>
+
+    <!-- Center Stage -->
+    <main class="center-stage">
+      <!-- Left 3D WebGL Viewport -->
+      <section id="viewportWrap" class="viewport-wrap">
+        <canvas id="viewportCanvas" class="viewport-canvas"></canvas>
+
+        <!-- Top-left 7 Camera Presets -->
+        <div id="cameraPresets" class="camera-presets" role="toolbar" aria-label="視点プリセット">
+          <button type="button" class="preset-btn" data-preset="first_person">一人称</button>
+          <button type="button" class="preset-btn active" data-preset="right_shoulder">右肩三人称</button>
+          <button type="button" class="preset-btn" data-preset="left_shoulder">左肩三人称</button>
+          <button type="button" class="preset-btn" data-preset="front">正面</button>
+          <button type="button" class="preset-btn" data-preset="side">真横</button>
+          <button type="button" class="preset-btn" data-preset="top">真上</button>
+          <button type="button" class="preset-btn" data-preset="free">自由オービット</button>
+        </div>
+
+        <!-- Top-right Viewport HUD -->
+        <div id="viewportHud" class="viewport-hud">
+          <div id="hudFrameText" class="hud-frame">F 0 / 72 (0.00s)</div>
+          <div class="hud-badges">
+            <span id="hudCameraMode" class="hud-chip">右肩三人称</span>
+            <span id="hudTimeScale" class="hud-chip hidden">1.00x</span>
+            <span id="hudHitstop" class="hud-chip chip-warn hidden">HITSTOP</span>
+          </div>
+        </div>
+
+        <!-- Cut-in Cinema Overlay -->
+        <div id="cutinOverlay" class="cutin-overlay hidden" aria-hidden="true">
+          <div id="cutinBarTop" class="cutin-bar cutin-bar-top"></div>
+          <div id="cutinBanner" class="cutin-banner">
+            <div id="cutinAccent" class="cutin-accent"></div>
+            <div class="cutin-text-wrap">
+              <div id="cutinSubtitle" class="cutin-subtitle">HUNTER ULTIMATE</div>
+              <div id="cutinTitle" class="cutin-title">百獣の斉射</div>
+            </div>
+          </div>
+          <div id="cutinBarBottom" class="cutin-bar cutin-bar-bottom"></div>
+        </div>
+      </section>
+
+      <!-- Right Side Panel: Inspector / Review Feedback -->
+      <aside id="sidePanel" class="side-panel">
+        <div class="panel-tabs" role="tablist">
+          <button id="tabInspectorBtn" type="button" class="panel-tab active" data-tab="inspector" role="tab" aria-selected="true">インスペクタ</button>
+          <button id="tabFeedbackBtn" type="button" class="panel-tab" data-tab="feedback" role="tab" aria-selected="false">レビュー指摘 <span id="feedbackCountBadge" class="count-badge">0</span></button>
+        </div>
+
+        <div id="tabInspector" class="panel-body" role="tabpanel">
+          <div id="inspectorEmpty" class="inspector-empty">
+            タイムライン上のバー・キーフレームを選択すると詳細パラメータを編集できます。
+          </div>
+          <div id="inspectorContent" class="inspector-content hidden"></div>
+        </div>
+
+        <div id="tabFeedback" class="panel-body hidden" role="tabpanel">
+          <div class="feedback-composer">
+            <div class="feedback-target-row">
+              <span class="label-muted">対象</span>
+              <code id="feedbackTargetBadge" class="target-code">[0F][frame]</code>
+            </div>
+            <div class="feedback-input-row">
+              <input id="feedbackNoteInput" type="text" class="text-input" placeholder="指摘内容を入力（例: 電撃粒子をもう少し大きく）">
+              <button id="btnAddFeedback" type="button" class="btn btn-primary btn-sm">指摘を追加</button>
+            </div>
+          </div>
+          <ul id="feedbackList" class="feedback-list"></ul>
+          <div class="feedback-export">
+            <div class="feedback-export-header">
+              <span class="label-muted">コピー用出力</span>
+              <button id="btnCopyFeedback" type="button" class="btn btn-accent btn-sm">指摘を1クリックコピー</button>
+            </div>
+            <textarea id="feedbackPreview" class="feedback-preview" readonly rows="4" placeholder="追加された指摘がここに整形されます"></textarea>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <!-- Bottom Multi-Track Video-Editor Timeline -->
+    <section id="timelineSection" class="timeline-section">
+      <!-- Transport Bar -->
+      <div class="transport-bar">
+        <div class="transport-group">
+          <button id="btnPlayPause" type="button" class="btn btn-primary btn-sm" title="再生/一時停止 (Space)">▶ 再生</button>
+          <button id="btnPrevFrame" type="button" class="btn btn-ghost btn-sm" title="1フレーム戻る (←)">-1F</button>
+          <button id="btnNextFrame" type="button" class="btn btn-ghost btn-sm" title="1フレーム進む (→)">+1F</button>
+        </div>
+
+        <div class="transport-group speed-group" role="group" aria-label="再生速度">
+          <span class="label-muted">速度</span>
+          <button type="button" class="speed-btn" data-speed="0.1">0.1x</button>
+          <button type="button" class="speed-btn" data-speed="0.25">0.25x</button>
+          <button type="button" class="speed-btn" data-speed="0.5">0.5x</button>
+          <button type="button" class="speed-btn active" data-speed="1">1.0x</button>
+        </div>
+
+        <div class="transport-group ab-group">
+          <button id="btnSetA" type="button" class="btn btn-ghost btn-sm">A点設定</button>
+          <button id="btnSetB" type="button" class="btn btn-ghost btn-sm">B点設定</button>
+          <button id="btnToggleAbLoop" type="button" class="btn btn-toggle btn-sm" aria-pressed="false">A-Bループ OFF</button>
+          <span id="abRangeText" class="ab-range-text">A:0F / B:--F</span>
+        </div>
+
+        <div class="transport-right">
+          <span id="transportFrameInfo" class="frame-counter">0F / 72F (0.00s)</span>
+        </div>
+      </div>
+
+      <!-- 7-Track Grid -->
+      <div class="timeline-grid">
+        <div id="trackHeaders" class="track-headers"></div>
+        <div id="timelineViewport" class="timeline-viewport">
+          <div id="frameRuler" class="frame-ruler">
+            <div class="ruler-stage">
+              <div id="abBracket" class="ab-bracket hidden">
+                <span id="abTagA" class="ab-tag ab-tag-a">A</span>
+                <span id="abTagB" class="ab-tag ab-tag-b">B</span>
+              </div>
+              <div id="rulerTicks" class="ruler-ticks"></div>
+            </div>
+          </div>
+          <div id="trackLanes" class="track-lanes"></div>
+          <div class="playhead-track">
+            <div id="playhead" class="playhead">
+              <div class="playhead-head"></div>
+              <div class="playhead-line"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

@@ -1,6 +1,7 @@
 package dev.fugu.signshop;
 
 import java.util.List;
+import java.util.OptionalInt;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -20,7 +21,11 @@ public final class ShopNotifier implements Listener {
     /** Called after a completed trade so stock 0 can notify immediately. */
     public void checkAfterTrade(ShopRecord shop) {
         ShopRecord current = store.byId(shop.shopId()).orElse(shop);
-        int stock = ShopVisuals.stockForSign(current);
+        OptionalInt stockOpt = ShopVisuals.stockIfLoaded(current);
+        if (stockOpt.isEmpty()) {
+            return;
+        }
+        int stock = stockOpt.getAsInt();
         if (stock > 0) {
             if (current.soldOutNotified()) {
                 persist(current.withSoldOutNotified(false));
@@ -44,12 +49,15 @@ public final class ShopNotifier implements Listener {
     /**
      * Clears a stale notification flag after restock. Stock 0 is not armed here; only a completed
      * trade (or login notification) may set it, so the 30-second poll cannot re-notify a sold-out
-     * shop.
+     * shop. Skips unloaded chunks to avoid synchronous chunk loads.
      */
     public void refresh(ShopRecord shop) {
         ShopRecord current = store.byId(shop.shopId()).orElse(shop);
-        int stock = ShopVisuals.stockForSign(current);
-        if (stock > 0 && current.soldOutNotified()) {
+        OptionalInt stockOpt = ShopVisuals.stockIfLoaded(current);
+        if (stockOpt.isEmpty()) {
+            return;
+        }
+        if (stockOpt.getAsInt() > 0 && current.soldOutNotified()) {
             persist(current.withSoldOutNotified(false));
         }
     }
@@ -62,8 +70,8 @@ public final class ShopNotifier implements Listener {
             if (!shop.soldOutNotified()) {
                 continue;
             }
-            int stock = ShopVisuals.stockForSign(shop);
-            if (stock == 0) {
+            OptionalInt stockOpt = ShopVisuals.stockIfLoaded(shop);
+            if (stockOpt.isEmpty() || stockOpt.getAsInt() == 0) {
                 player.sendMessage(message(shop));
             }
             persist(shop.withSoldOutNotified(false));

@@ -12,6 +12,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Function;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.bukkit.Bukkit;
@@ -24,7 +27,7 @@ import org.bukkit.inventory.MerchantRecipe;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.potion.PotionType;
 
-/** Loads the fixed trader line-ups, reputation rules, and daily deliveries. */
+/** Loads the fixed trader line-ups, reputation rules, global stock, and daily deliveries. */
 public final class TraderCatalog {
     private final JavaPlugin plugin;
     private final VillagerPricing pricing;
@@ -33,6 +36,8 @@ public final class TraderCatalog {
     private final Map<String, TraderDefinition> byId = new LinkedHashMap<>();
     private TraderProgression progression = TraderProgression.defaults();
     private TraderStateService stateService;
+    private TraderHaggleService haggleService;
+    private TraderHaggleRules.HaggleConfig haggleConfig = TraderHaggleRules.HaggleConfig.defaults();
 
     public TraderCatalog(JavaPlugin plugin, VillagerPricing pricing, TraderKeys keys) {
         this.plugin = plugin;
@@ -66,6 +71,22 @@ public final class TraderCatalog {
         for (TraderDefinition def : parse(root, progression, pricing, plugin.getLogger())) {
             byId.put(def.id(), def);
         }
+        if (pricing != null) {
+            validateNoArbitrage(
+                    byId.values(),
+                    progression,
+                    mat -> {
+                        VillagerPricing.ValueRecv v = pricing.valueOfUnit(mat);
+                        return "fallback".equals(v.source()) ? null : v.unitMinor();
+                    },
+                    enchantBaseMajor(),
+                    enchantCapMajor(),
+                    scale(),
+                    haggleConfig.maxDiscountBps(),
+                    haggleConfig.minOracleBuyBps(),
+                    haggleConfig.minFixedBuyBps(),
+                    plugin.getLogger());
+        }
         plugin.getLogger().info("Loaded " + byId.size() + " fixed traders");
     }
 
@@ -97,11 +118,75 @@ public final class TraderCatalog {
     }
 
     public Optional<TraderDefinition> get(String id) {
+        if (id == null) {
+            return Optional.empty();
+        }
         return Optional.ofNullable(byId.get(id.toLowerCase(Locale.ROOT)));
+    }
+
+    public void setHaggleService(TraderHaggleService haggleService) {
+        this.haggleService = haggleService;
+        if (haggleService != null && haggleService.config() != null) {
+            this.haggleConfig = haggleService.config();
+        }
+    }
+
+    public void setHaggleConfig(TraderHaggleRules.HaggleConfig haggleConfig) {
+        this.haggleConfig =
+                haggleConfig == null ? TraderHaggleRules.HaggleConfig.defaults() : haggleConfig;
+    }
+
+    public TraderHaggleRules.HaggleConfig haggleConfig() {
+        return haggleConfig;
+    }
+
+    public int haggleDiscountBps(Player player, String traderId) {
+        if (haggleService == null || player == null || traderId == null) {
+            return 0;
+        }
+        int tier = tier(player, traderId);
+        return haggleService.haggleDiscountBps(player.getUniqueId(), traderId, tier);
     }
 
     public TraderProgression progression() {
         return progression;
+    }
+
+    public int scale() {
+        return Math.max(0, plugin.getConfig().getInt("currency-scale", 2));
+    }
+
+    public int enchantBaseMajor() {
+        return Math.max(0, plugin.getConfig().getInt("enchant-bonus-base", 45));
+    }
+
+    public int enchantCapMajor() {
+        return Math.max(0, plugin.getConfig().getInt("enchant-bonus-cap-major", 2000));
+    }
+
+    public long bagPriceMinor(String rarity) {
+        if (rarity == null || rarity.isBlank()) {
+            return 0L;
+        }
+        String norm = rarity.trim().toUpperCase(Locale.ROOT);
+        for (TraderDefinition def : byId.values()) {
+            for (TraderItem item : def.items()) {
+                if (item.isBag()
+                        && norm.equals(item.normalizedBagRarity())
+                        && item.priceMinor() != null
+                        && item.priceMinor() > 0L) {
+                    return item.priceMinor();
+                }
+            }
+        }
+        ConfigurationSection prices = plugin.getConfig().getConfigurationSection("bags.prices");
+        if (prices != null) {
+            long major = prices.getLong(norm, -1L);
+            if (major > 0L) {
+                return Math.multiplyExact(major, TraderBuybackMath.pow10(scale()));
+            }
+        }
+        return 0L;
     }
 
     public Optional<TraderItem> itemFor(AbstractVillager villager, MerchantRecipe recipe) {
@@ -121,9 +206,13 @@ public final class TraderCatalog {
         return id == null ? Optional.empty() : Optional.ofNullable(byId.get(id));
     }
 
+    public boolean hasStateService() {
+        return state() != null;
+    }
+
     public int reputation(Player player, String traderId) {
         TraderStateService state = state();
-        if (state == null) {
+        if (state == null || player == null || traderId == null) {
             return 0;
         }
         return state.get(new PlayerId(player.getUniqueId().toString()), traderId).reputation();
@@ -134,7 +223,11 @@ public final class TraderCatalog {
     }
 
     public int purchaseLimit(int tier) {
-        return progression.purchaseLimit(tier);
+        return progression.purchaseLimit(tier, false);
+    }
+
+    public int purchaseLimit(int tier, boolean basic) {
+        return progression.purchaseLimit(tier, basic);
     }
 
     public int purchased(Player player, String traderId, String itemKey, String periodId) {
@@ -159,6 +252,82 @@ public final class TraderCatalog {
                 periodId,
                 limit,
                 Instant.now());
+    }
+
+    public void releasePurchase(Player player, String traderId, String itemKey, String periodId) {
+        TraderStateService state = state();
+        if (state == null || player == null) {
+            return;
+        }
+        state.releasePurchase(
+                new PlayerId(player.getUniqueId().toString()),
+                traderId,
+                itemKey,
+                periodId,
+                Instant.now());
+    }
+
+    public int globalUsed(String traderId, String itemKey, String periodId) {
+        TraderStateService state = state();
+        if (state == null) {
+            return 0;
+        }
+        return state.globalUsed(traderId, itemKey, periodId);
+    }
+
+    public boolean tryReserveGlobalStock(
+            String traderId, String itemKey, String periodId, int maxStock) {
+        TraderStateService state = state();
+        if (state == null) {
+            return false;
+        }
+        return state.tryReserveGlobalStock(
+                traderId, itemKey, periodId, maxStock, Instant.now());
+    }
+
+    public void releaseGlobalStock(String traderId, String itemKey, String periodId) {
+        TraderStateService state = state();
+        if (state == null) {
+            return;
+        }
+        state.releaseGlobalStock(traderId, itemKey, periodId, Instant.now());
+    }
+
+    public void resetGlobalStock(String traderId, String periodId) {
+        TraderStateService state = state();
+        if (state == null) {
+            return;
+        }
+        state.resetGlobalStock(traderId, periodId);
+    }
+
+    public boolean isUnlocked(Player player, String traderId) {
+        TraderStateService state = state();
+        if (state == null || player == null || traderId == null) {
+            return false;
+        }
+        return state.isUnlocked(new PlayerId(player.getUniqueId().toString()), traderId);
+    }
+
+    public Set<String> unlockedTraders(Player player) {
+        TraderStateService state = state();
+        if (state == null || player == null) {
+            return Set.of();
+        }
+        return state.unlockedTraders(new PlayerId(player.getUniqueId().toString()));
+    }
+
+    public boolean unlockTrader(Player player, String traderId) {
+        return player != null && unlockTrader(player.getUniqueId(), traderId);
+    }
+
+    public boolean unlockTrader(UUID playerId, String traderId) {
+        TraderStateService state = state();
+        if (state == null || playerId == null || traderId == null) {
+            return false;
+        }
+        return state.unlockTrader(
+                new PlayerId(playerId.toString()), traderId, Instant.now());
     }
 
     public int addReputation(Player player, String traderId, int delta) {
@@ -193,8 +362,7 @@ public final class TraderCatalog {
                 Instant.now());
     }
 
-    /** Unit sell quote for one buyback material. Empty when no usable price exists. */
-    public Optional<SellQuote> sellQuote(
+    /** Unit sell quote for one buyback material. Empty when no usable price exists. */    public Optional<SellQuote> sellQuote(
             Player player, TraderDefinition def, TraderBuyback entry) {
         if (entry == null) {
             return Optional.empty();
@@ -333,9 +501,192 @@ public final class TraderCatalog {
             boolean completed,
             int tier) {}
 
+    public record TraderQuote(
+            long amountMinor,
+            long baseMinor,
+            long oracleVersion,
+            String source,
+            double factor,
+            int tier,
+            int discountBps,
+            int haggleDiscountBps,
+            boolean fixedPrice) {
+        public TraderQuote(
+                long amountMinor,
+                long baseMinor,
+                long oracleVersion,
+                String source,
+                double factor,
+                int tier,
+                int discountBps,
+                boolean fixedPrice) {
+            this(
+                    amountMinor,
+                    baseMinor,
+                    oracleVersion,
+                    source,
+                    factor,
+                    tier,
+                    discountBps,
+                    0,
+                    fixedPrice);
+        }
+    }
+
     /**
-     * Fixed-trader price. Explicit {@code price-minor} wins; otherwise Oracle total × multiplier.
-     * Applies the reputation discount and hides items above the player's tier.
+     * Fixed-trader quote independent of a world entity. Fail-closed: returns empty when the item
+     * requires Oracle pricing and Oracle has no quote, or when {@code minTier} exceeds the
+     * player's tier.
+     */
+    public Optional<TraderQuote> quoteFixed(
+            Player player, TraderDefinition def, TraderItem item) {
+        return quoteFixedInternal(player, def, item, true);
+    }
+
+    /** Display-only quote that still computes prices for tier-locked items. */
+    public Optional<TraderQuote> quoteFixedPreview(
+            Player player, TraderDefinition def, TraderItem item) {
+        return quoteFixedInternal(player, def, item, false);
+    }
+
+    private Optional<TraderQuote> quoteFixedInternal(
+            Player player, TraderDefinition def, TraderItem item, boolean enforceTier) {
+        if (player == null || def == null || item == null) {
+            return Optional.empty();
+        }
+        int tier = tier(player, def.id());
+        if (enforceTier && item.minTier() > tier) {
+            return Optional.empty();
+        }
+        int discountBps = progression.discountBps(tier);
+        int haggleBps = haggleDiscountBps(player, def.id());
+        String haggleTag = haggleBps == 0 ? "" : "+h" + haggleBps;
+        if (item.priceMinor() != null) {
+            long base = Math.max(1L, item.priceMinor());
+            long oracleTotal = 0L;
+            if (!item.isBag() && pricing != null) {
+                VillagerPricing.ValueRecv unit = pricing.valueOfUnit(item.material());
+                if (!"fallback".equals(unit.source())) {
+                    try {
+                        oracleTotal = Math.multiplyExact(unit.unitMinor(), (long) Math.max(1, item.amount()));
+                    } catch (ArithmeticException ignored) {
+                        oracleTotal = 0L;
+                    }
+                }
+            }
+            long amount =
+                    TraderHaggleRules.applyFinalBuyPrice(
+                            base,
+                            oracleTotal,
+                            base,
+                            discountBps,
+                            haggleBps,
+                            haggleConfig.minOracleBuyBps(),
+                            haggleConfig.minFixedBuyBps());
+            return Optional.of(
+                    new TraderQuote(
+                            amount,
+                            base,
+                            0L,
+                            "trader+t" + tier + haggleTag,
+                            1.0,
+                            tier,
+                            discountBps,
+                            haggleBps,
+                            true));
+        }
+        if (item.isBag() || pricing == null) {
+            return Optional.empty();
+        }
+        VillagerPricing.ValueRecv unit = pricing.valueOfUnit(item.material());
+        if ("fallback".equals(unit.source())) {
+            return Optional.empty();
+        }
+        long oracleTotal;
+        try {
+            oracleTotal = Math.multiplyExact(unit.unitMinor(), (long) Math.max(1, item.amount()));
+        } catch (ArithmeticException ex) {
+            return Optional.empty();
+        }
+        long baseBuy = Math.max(1L, (long) Math.ceil(oracleTotal * def.priceMultiplier()));
+        long amount =
+                TraderHaggleRules.applyFinalBuyPrice(
+                        baseBuy,
+                        oracleTotal,
+                        0L,
+                        discountBps,
+                        haggleBps,
+                        haggleConfig.minOracleBuyBps(),
+                        haggleConfig.minFixedBuyBps());
+        return Optional.of(
+                new TraderQuote(
+                        amount,
+                        oracleTotal,
+                        unit.oracleVersion(),
+                        "trader:" + unit.source() + "+t" + tier + haggleTag,
+                        def.priceMultiplier(),
+                        tier,
+                        discountBps,
+                        haggleBps,
+                        false));
+    }
+
+    /** Quotes a FuguPotions extreme potion with tier + haggle discount and hard floor. */
+    public long quoteFuguPotionMinor(Player player, TraderDefinition def, String kindId) {
+        if (player == null || def == null || !def.includeFuguPotions() || !PotionSoftDep.available()) {
+            return 0L;
+        }
+        long baseMinor = TraderPotionRules.baseBuyMinor(PotionSoftDep.priceCoins(kindId), scale());
+        if (baseMinor < 1L) {
+            return 0L;
+        }
+        int tier = tier(player, def.id());
+        int discountBps = progression.discountBps(tier);
+        int haggleBps = haggleDiscountBps(player, def.id());
+        return TraderHaggleRules.applyFinalBuyPrice(
+                baseMinor,
+                0L,
+                baseMinor,
+                discountBps,
+                haggleBps,
+                haggleConfig.minOracleBuyBps(),
+                haggleConfig.minFixedBuyBps());
+    }
+
+    /** Pure quote helper for unit tests (fail-closed when Oracle price is missing). */
+    static Optional<Long> quoteFixedPure(
+            TraderProgression progression,
+            TraderDefinition def,
+            TraderItem item,
+            int playerTier,
+            Long oracleUnitMinor) {
+        if (progression == null || def == null || item == null || item.minTier() > playerTier) {
+            return Optional.empty();
+        }
+        int discountBps = progression.discountBps(playerTier);
+        if (item.priceMinor() != null) {
+            return Optional.of(priceMinor(0L, 1.0, item.priceMinor(), discountBps));
+        }
+        if (item.isBag() || oracleUnitMinor == null || oracleUnitMinor <= 0L) {
+            return Optional.empty();
+        }
+        long oracleTotal = Math.multiplyExact(oracleUnitMinor, (long) Math.max(1, item.amount()));
+        return Optional.of(priceMinor(oracleTotal, def.priceMultiplier(), null, discountBps));
+    }
+
+    public boolean matchesFixed(
+            TraderQuote quote, long expectedMinor, long expectedVersion, String source) {
+        if (quote == null || source == null || !quote.source().equals(source)) {
+            return false;
+        }
+        if (quote.amountMinor() != expectedMinor) {
+            return false;
+        }
+        return !source.startsWith("trader:oracle") || quote.oracleVersion() == expectedVersion;
+    }
+
+    /**
+     * Fixed-trader price for world villager recipes. Fail-closed on missing Oracle quote.
      */
     public Optional<VillagerPricing.Quote> quote(
             AbstractVillager villager, Player player, MerchantRecipe recipe) {
@@ -351,41 +702,22 @@ public final class TraderCatalog {
         if (item == null) {
             return Optional.empty();
         }
-        int tier = tier(player, id);
-        if (item.minTier() > tier) {
+        Optional<TraderQuote> quoted = quoteFixed(player, def, item);
+        if (quoted.isEmpty()) {
             return Optional.empty();
         }
-        int discountBps = progression.discountBps(tier);
+        TraderQuote q = quoted.get();
         VillagerVanillaAdjust.Snapshot snap =
                 VillagerVanillaAdjust.snapshot(villager, player, recipe);
-        long amount;
-        long version;
-        String source;
-        double factor;
-        if (item.priceMinor() != null) {
-            amount = priceMinor(0L, 1.0, item.priceMinor(), discountBps);
-            version = 0L;
-            source = "trader+t" + tier;
-            factor = 1.0;
-        } else {
-            VillagerPricing.ValueRecv base = pricing.valueOf(recipe.getResult());
-            if ("fallback".equals(base.source())) {
-                return Optional.empty();
-            }
-            amount = priceMinor(base.totalMinor(), def.priceMultiplier(), null, discountBps);
-            version = base.oracleVersion();
-            source = "trader:" + base.source() + "+t" + tier;
-            factor = def.priceMultiplier();
-        }
         return Optional.of(
                 new VillagerPricing.Quote(
-                        amount,
-                        version,
-                        source,
+                        q.amountMinor(),
+                        q.oracleVersion(),
+                        q.source(),
                         item.targetId(),
                         1,
                         1,
-                        factor,
+                        q.factor(),
                         snap.uses(),
                         snap.maxUses(),
                         snap.soldOut(),
@@ -402,6 +734,121 @@ public final class TraderCatalog {
             return false;
         }
         return !source.startsWith("trader:oracle") || quote.oracleVersion() == expectedVersion;
+    }
+
+    /** D-047 round-trip arbitrage guard across all fixed traders and items. */
+    public record ArbitrageViolation(
+            String traderId,
+            String itemKey,
+            long minBuyBatchMinor,
+            long sellBatchMinor,
+            int amount) {}
+
+    public static List<ArbitrageViolation> validateNoArbitrage(
+            Collection<TraderDefinition> definitions,
+            TraderProgression progression,
+            Function<Material, Long> oracleUnitMinorLookup,
+            int enchantBaseMajor,
+            int enchantCapMajor,
+            int currencyScale,
+            Logger logger) {
+        return validateNoArbitrage(
+                definitions,
+                progression,
+                oracleUnitMinorLookup,
+                enchantBaseMajor,
+                enchantCapMajor,
+                currencyScale,
+                TraderHaggleRules.HARD_MAX_DISCOUNT_BPS,
+                TraderHaggleRules.HARD_MIN_ORACLE_BUY_BPS,
+                TraderHaggleRules.HARD_MIN_FIXED_BUY_BPS,
+                logger);
+    }
+
+    public static List<ArbitrageViolation> validateNoArbitrage(
+            Collection<TraderDefinition> definitions,
+            TraderProgression progression,
+            Function<Material, Long> oracleUnitMinorLookup,
+            int enchantBaseMajor,
+            int enchantCapMajor,
+            int currencyScale,
+            int maxHaggleDiscountBps,
+            int minOracleBuyBps,
+            int minFixedBuyBps,
+            Logger logger) {
+        List<ArbitrageViolation> violations = new ArrayList<>();
+        if (definitions == null || progression == null) {
+            return violations;
+        }
+        int maxTierDiscountBps = progression.discountBps(progression.discountBps().size() - 1);
+        int safeHaggleMax = Math.max(0, Math.min(TraderHaggleRules.HARD_MAX_DISCOUNT_BPS, maxHaggleDiscountBps));
+        int combinedMaxDiscountBps = Math.min(10_000, maxTierDiscountBps + safeHaggleMax);
+        for (TraderDefinition def : definitions) {
+            for (TraderItem item : def.items()) {
+                if (item.isBag()) {
+                    if (item.priceMinor() != null) {
+                        long minBuy = priceMinor(0L, 1.0, item.priceMinor(), combinedMaxDiscountBps);
+                        long sell = TraderBuybackMath.listedSellMinor(
+                                item.priceMinor(), progression.sellRateBps());
+                        if (minBuy <= sell) {
+                            ArbitrageViolation v =
+                                    new ArbitrageViolation(def.id(), item.key(), minBuy, sell, 1);
+                            violations.add(v);
+                            if (logger != null) {
+                                logger.warning(formatArbitrageWarning(v));
+                            }
+                        }
+                    }
+                    continue;
+                }
+                Long oracleUnit =
+                        oracleUnitMinorLookup == null
+                                ? null
+                                : oracleUnitMinorLookup.apply(item.material());
+                if (oracleUnit == null || oracleUnit <= 0L) {
+                    continue;
+                }
+                int amt = Math.max(1, item.amount());
+                long oracleTotal = Math.multiplyExact(oracleUnit, (long) amt);
+                long minBuyBatch =
+                        priceMinor(
+                                oracleTotal,
+                                def.priceMultiplier(),
+                                item.priceMinor(),
+                                combinedMaxDiscountBps);
+                long unitSell = sellMinor(oracleUnit, progression.sellRateBps());
+                long enchantBonus =
+                        item.enchantment() != null
+                                ? TraderBuybackMath.enchantBonusMinor(
+                                        new int[] {item.enchantmentLevel()},
+                                        enchantBaseMajor,
+                                        enchantCapMajor,
+                                        currencyScale)
+                                : 0L;
+                long sellBatch = TraderBuybackMath.totalSellMinor(unitSell, amt, enchantBonus);
+                if (minBuyBatch <= sellBatch) {
+                    ArbitrageViolation v =
+                            new ArbitrageViolation(
+                                    def.id(), item.key(), minBuyBatch, sellBatch, amt);
+                    violations.add(v);
+                    if (logger != null) {
+                        logger.warning(formatArbitrageWarning(v));
+                    }
+                }
+            }
+        }
+        return List.copyOf(violations);
+    }
+
+    private static String formatArbitrageWarning(ArbitrageViolation v) {
+        return "D-047 arbitrage risk trader="
+                + v.traderId()
+                + " item="
+                + v.itemKey()
+                + " minBuyBatch="
+                + v.minBuyBatchMinor()
+                + " <= sellBatch="
+                + v.sellBatchMinor();
     }
 
     /** Explicit price wins, otherwise ceil(Oracle total × multiplier), then tier discount. */
@@ -441,6 +888,7 @@ public final class TraderCatalog {
             throw new IllegalArgumentException("price-multiplier must be positive");
         }
         boolean buybackAll = sec.getBoolean("buyback-all", false);
+        boolean includeFuguPotions = sec.getBoolean("include-fugu-potions", false);
         List<Map<?, ?>> rawItems = sec.getMapList("items");
         if (rawItems.isEmpty()) {
             throw new IllegalArgumentException("items is empty");
@@ -451,7 +899,8 @@ public final class TraderCatalog {
             if (item == null) {
                 continue;
             }
-            if (pricing != null
+            if (!item.isBag()
+                    && pricing != null
                     && item.priceMinor() == null
                     && "fallback".equals(pricing.valueOfUnit(item.material()).source())) {
                 logger.warning(
@@ -502,6 +951,7 @@ public final class TraderCatalog {
                 model,
                 multiplier,
                 buybackAll,
+                includeFuguPotions,
                 List.copyOf(items),
                 List.copyOf(buyback),
                 List.copyOf(deliveries));
@@ -522,6 +972,16 @@ public final class TraderCatalog {
         int amount = Math.max(1, number(raw.get("amount"), 1));
         int stock = Math.max(1, number(raw.get("stock"), 8));
         Long priceMinor = longOrNull(raw.get("price-minor"));
+        if (priceMinor != null && priceMinor <= 0L) {
+            logger.warning(
+                    "trader "
+                            + traderId
+                            + " item "
+                            + material.name()
+                            + " has non-positive price-minor "
+                            + priceMinor);
+            return null;
+        }
         String potionType = string(raw.get("potion-type"));
         if (potionType != null) {
             try {
@@ -535,8 +995,21 @@ public final class TraderCatalog {
         String enchantment = string(raw.get("enchantment"));
         int level = Math.max(1, number(raw.get("level"), 1));
         int minTier = Math.max(0, number(raw.get("min-tier"), 0));
+        boolean basic = bool(raw.get("basic"), false);
+        String special = string(raw.get("special"));
+        String bagRarity = string(raw.get("bag-rarity"));
         return new TraderItem(
-                material, amount, stock, priceMinor, potionType, enchantment, level, minTier);
+                material,
+                amount,
+                stock,
+                priceMinor,
+                potionType,
+                enchantment,
+                level,
+                minTier,
+                basic,
+                special,
+                bagRarity);
     }
 
     private static TraderBuyback parseBuyback(
@@ -577,9 +1050,8 @@ public final class TraderCatalog {
         if (require.isEmpty()) {
             return null;
         }
-        long coins = Math.max(0L, longOrNull(raw.get("coins-minor")) == null
-                ? 0L
-                : longOrNull(raw.get("coins-minor")));
+        Long parsedCoins = longOrNull(raw.get("coins-minor"));
+        long coins = parsedCoins == null ? 0L : Math.max(0L, parsedCoins);
         int rep = Math.max(0, number(raw.get("rep"), 0));
         List<TraderDeliveryBonus> bonuses = new ArrayList<>();
         for (Map<?, ?> bonusRaw : mapList(raw.get("tier-bonus"))) {
@@ -615,6 +1087,16 @@ public final class TraderCatalog {
         }
         String text = String.valueOf(value).trim();
         return text.isEmpty() ? null : text;
+    }
+
+    private static boolean bool(Object value, boolean fallback) {
+        if (value instanceof Boolean b) {
+            return b;
+        }
+        if (value != null) {
+            return Boolean.parseBoolean(String.valueOf(value).trim());
+        }
+        return fallback;
     }
 
     private static int number(Object value, int fallback) {

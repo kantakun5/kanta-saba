@@ -10,6 +10,8 @@ dependencies {
     compileOnly(project(":fugu-core-api"))
     compileOnly(libs.paper.api)
 
+    testImplementation(project(":fugu-core-api"))
+    testImplementation(libs.paper.api)
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
 }

@@ -18,8 +18,17 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import org.bukkit.Material;
+import org.bukkit.block.Block;
+import org.bukkit.block.BlockState;
+import org.bukkit.block.Chest;
+import org.bukkit.block.Container;
+import org.bukkit.block.DoubleChest;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.inventory.DoubleChestInventory;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.io.BukkitObjectInputStream;
 import org.bukkit.util.io.BukkitObjectOutputStream;
@@ -57,9 +66,16 @@ public final class ShopStore {
         if (!file.isFile()) {
             if (backupFile.isFile()) {
                 if (loadFrom(backupFile)) {
+                    readOnly = false;
                     logger.warning("shops.yml missing; loaded backup " + backupFile.getName());
                     return;
                 }
+                readOnly = true;
+                logger.severe(
+                        "shops.yml is missing and "
+                                + backupFile.getName()
+                                + " is unreadable; sign-shop edits are disabled");
+                return;
             }
             clear();
             readOnly = false;
@@ -202,6 +218,76 @@ public final class ShopStore {
         return id == null ? Optional.empty() : Optional.ofNullable(byId.get(id));
     }
 
+    public synchronized Optional<ShopRecord> byChestBlock(Block block) {
+        if (block == null) {
+            return Optional.empty();
+        }
+        Optional<ShopRecord> direct =
+                byChest(block.getWorld().getName(), block.getX(), block.getY(), block.getZ());
+        if (direct.isPresent()) {
+            return direct;
+        }
+        Material type = block.getType();
+        if (type != Material.CHEST && type != Material.TRAPPED_CHEST) {
+            return Optional.empty();
+        }
+        BlockState state = block.getState();
+        if (state instanceof Chest chest) {
+            return byInventory(chest.getInventory());
+        }
+        return Optional.empty();
+    }
+
+    public synchronized Optional<ShopRecord> byBlock(Block block) {
+        if (block == null) {
+            return Optional.empty();
+        }
+        return byChestBlock(block)
+                .or(
+                        () ->
+                                bySign(
+                                        block.getWorld().getName(),
+                                        block.getX(),
+                                        block.getY(),
+                                        block.getZ()));
+    }
+
+    public synchronized Optional<ShopRecord> byInventory(Inventory inventory) {
+        if (inventory == null) {
+            return Optional.empty();
+        }
+        if (inventory instanceof DoubleChestInventory dci) {
+            Inventory left = dci.getLeftSide();
+            if (left != null) {
+                Optional<ShopRecord> found = byInventoryHolder(left.getHolder());
+                if (found.isPresent()) {
+                    return found;
+                }
+            }
+            Inventory right = dci.getRightSide();
+            if (right != null) {
+                return byInventoryHolder(right.getHolder());
+            }
+            return Optional.empty();
+        }
+        return byInventoryHolder(inventory.getHolder());
+    }
+
+    public synchronized Optional<ShopRecord> byInventoryHolder(InventoryHolder holder) {
+        if (holder instanceof DoubleChest dc) {
+            Optional<ShopRecord> left = byInventoryHolder(dc.getLeftSide());
+            if (left.isPresent()) {
+                return left;
+            }
+            return byInventoryHolder(dc.getRightSide());
+        }
+        if (holder instanceof Container container) {
+            Block block = container.getBlock();
+            return byChest(block.getWorld().getName(), block.getX(), block.getY(), block.getZ());
+        }
+        return Optional.empty();
+    }
+
     /** @return true when the record was stored and persisted. */
     public synchronized boolean put(ShopRecord record) {
         Snapshot before = snapshot();
@@ -273,6 +359,10 @@ public final class ShopStore {
             Map<UUID, ShopRecord> byId,
             Map<String, UUID> bySignKey,
             Map<String, UUID> byChestKey) {}
+
+    synchronized void indexForTest(ShopRecord record) {
+        index(record);
+    }
 
     private void index(ShopRecord record) {
         byId.put(record.shopId(), record);

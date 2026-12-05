@@ -47,9 +47,9 @@ public final class AnonymousAggregateCore implements AnonymousAggregateService {
         long periodStart = now - 86_400L;
         long flowStart = now - 7L * 86_400L;
         long holdingsStart = now - 30L * 86_400L;
-        String periodStartIso = Instant.ofEpochSecond(periodStart).toString();
-        String flowStartIso = Instant.ofEpochSecond(flowStart).toString();
-        String holdingsStartIso = Instant.ofEpochSecond(holdingsStart).toString();
+        String periodStartIso = ItemTradeLogCore.formatUtcMillis(Instant.ofEpochSecond(periodStart));
+        String flowStartIso = ItemTradeLogCore.formatUtcMillis(Instant.ofEpochSecond(flowStart));
+        String holdingsStartIso = ItemTradeLogCore.formatUtcMillis(Instant.ofEpochSecond(holdingsStart));
         List<Long> balances = new ArrayList<>();
         try (PreparedStatement ps =
                         c.prepareStatement(
@@ -58,11 +58,16 @@ public final class AnonymousAggregateCore implements AnonymousAggregateService {
                                 FROM balance_projections bp
                                 JOIN accounts a ON a.account_id = bp.account_id
                                 WHERE a.account_kind = 'PLAYER'
+                                  AND bp.currency_id = 'fugu_coin'
+                                  AND (a.player_id IS NULL OR a.player_id NOT IN (?, ?))
                                 ORDER BY bp.balance_minor ASC
-                                """);
-                ResultSet rs = ps.executeQuery()) {
-            while (rs.next()) {
-                balances.add(rs.getLong(1));
+                                """)) {
+            ps.setString(1, CurrencyCore.SYSTEM_TREASURY_PLAYER_ID);
+            ps.setString(2, CurrencyCore.SYSTEM_MARKET_ESCROW_PLAYER_ID);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    balances.add(rs.getLong(1));
+                }
             }
         }
         int playerCount = balances.size();
@@ -235,6 +240,7 @@ public final class AnonymousAggregateCore implements AnonymousAggregateService {
                         FROM postings p
                         JOIN operations o ON o.operation_id = p.operation_id
                         WHERE p.account_id = ?
+                          AND p.currency_id = 'fugu_coin'
                           AND o.created_at_utc >= ?
                         """)) {
             ps.setString(1, accountId);
@@ -256,6 +262,9 @@ public final class AnonymousAggregateCore implements AnonymousAggregateService {
                         JOIN operations o ON o.operation_id = p.operation_id
                         WHERE p.leg_kind = 'TRANSFER'
                           AND p.amount_minor > 0
+                          AND p.currency_id = 'fugu_coin'
+                          AND p.account_id NOT LIKE 'escrow:%'
+                          AND o.status = 'COMMITTED'
                           AND o.created_at_utc >= ?
                         """)) {
             ps.setString(1, periodStartIso);

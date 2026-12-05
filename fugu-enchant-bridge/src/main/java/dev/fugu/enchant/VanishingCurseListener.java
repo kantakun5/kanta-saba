@@ -26,7 +26,7 @@ public final class VanishingCurseListener implements Listener {
         return EnchantLevels.level(stack, Enchantment.VANISHING_CURSE) > 0;
     }
 
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onDeath(PlayerDeathEvent event) {
         if (!config.enabled()) {
             return;

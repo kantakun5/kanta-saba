@@ -1,0 +1,225 @@
+package dev.fugu.companion.client.combat;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.fugu.companion.client.combat.CombatHudLayout.DragResult;
+import dev.fugu.companion.client.combat.CombatHudLayout.HudPart;
+import dev.fugu.companion.client.combat.CombatHudLayout.HudPartConfig;
+import dev.fugu.companion.client.combat.CombatHudLayout.ScreenRect;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class CombatHudLayoutTest {
+    @TempDir
+    Path tempDir;
+
+    @Test
+    void defaultConfigsAndMetadataMatchSpec() {
+        HudPartConfig skill = HudPart.SKILL_BAR.defaultConfig();
+        assertEquals("skillBar", HudPart.SKILL_BAR.key());
+        assertEquals("スキルバー", HudPart.SKILL_BAR.displayName());
+        assertEquals(0.85f, skill.scale(), 1e-6f);
+        assertEquals(0.92f, skill.opacity(), 1e-6f);
+        assertEquals(0.50f, skill.xRatio(), 1e-6f);
+        assertEquals(0.80f, skill.yRatio(), 1e-6f);
+        assertEquals(85, skill.scalePercent());
+        assertEquals(92, skill.opacityPercent());
+
+        HudPartConfig hint = HudPart.HINT_PANEL.defaultConfig();
+        assertEquals("hintPanel", HudPart.HINT_PANEL.key());
+        assertEquals("操作ガイド", HudPart.HINT_PANEL.displayName());
+        assertEquals(0.85f, hint.scale(), 1e-6f);
+        assertEquals(0.92f, hint.opacity(), 1e-6f);
+        assertEquals(0.01f, hint.xRatio(), 1e-6f);
+        assertEquals(0.99f, hint.yRatio(), 1e-6f);
+
+        HudPartConfig dummy = HudPart.DUMMY_PANEL.defaultConfig();
+        assertEquals("dummyPanel", HudPart.DUMMY_PANEL.key());
+        assertEquals("かかしDPS", HudPart.DUMMY_PANEL.displayName());
+        assertEquals(0.90f, dummy.scale(), 1e-6f);
+        assertEquals(0.92f, dummy.opacity(), 1e-6f);
+        assertEquals(0.99f, dummy.xRatio(), 1e-6f);
+        assertEquals(0.18f, dummy.yRatio(), 1e-6f);
+    }
+
+    @Test
+    void clampsBoundsAndHandlesNonFiniteValues() {
+        HudPartConfig low = new HudPartConfig(0.10f, 0.0f, -0.5f, -1.0f);
+        assertEquals(CombatHudLayout.MIN_SCALE, low.scale(), 1e-6f);
+        assertEquals(CombatHudLayout.MIN_OPACITY, low.opacity(), 1e-6f);
+        assertEquals(0.0f, low.xRatio(), 1e-6f);
+        assertEquals(0.0f, low.yRatio(), 1e-6f);
+
+        HudPartConfig high = new HudPartConfig(2.50f, 1.50f, 2.0f, 1.5f);
+        assertEquals(CombatHudLayout.MAX_SCALE, high.scale(), 1e-6f);
+        assertEquals(CombatHudLayout.MAX_OPACITY, high.opacity(), 1e-6f);
+        assertEquals(1.0f, high.xRatio(), 1e-6f);
+        assertEquals(1.0f, high.yRatio(), 1e-6f);
+
+        HudPartConfig nonFinite = new HudPartConfig(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, Float.NaN);
+        assertEquals(0.85f, nonFinite.scale(), 1e-6f);
+        assertEquals(0.92f, nonFinite.opacity(), 1e-6f);
+        assertEquals(0.50f, nonFinite.xRatio(), 1e-6f);
+        assertEquals(0.50f, nonFinite.yRatio(), 1e-6f);
+
+        assertEquals(0.90f, CombatHudLayout.stepScale(0.85f, 0.05f), 1e-6f);
+        assertEquals(0.50f, CombatHudLayout.stepScale(0.52f, -0.05f), 1e-6f);
+        assertEquals(1.30f, CombatHudLayout.stepScale(1.28f, 0.05f), 1e-6f);
+        assertEquals(0.82f, CombatHudLayout.stepOpacity(0.92f, -0.10f), 1e-6f);
+        assertEquals(0.20f, CombatHudLayout.stepOpacity(0.25f, -0.10f), 1e-6f);
+        assertEquals(1.00f, CombatHudLayout.stepOpacity(0.95f, 0.10f), 1e-6f);
+    }
+
+    @Test
+    void computeRectPlacesAtEdgesCenterAndRespectsSmallWindowBounds() {
+        HudPartConfig leftTop = new HudPartConfig(1.00f, 1.00f, 0.0f, 0.0f);
+        ScreenRect r0 = CombatHudLayout.computeRect(800, 600, 100, 40, leftTop);
+        assertEquals(new ScreenRect(4, 4, 100, 40), r0);
+        assertTrue(r0.contains(4, 4));
+        assertTrue(r0.contains(104, 44));
+        assertFalse(r0.contains(3, 4));
+        assertFalse(r0.contains(105, 44));
+
+        HudPartConfig centered = new HudPartConfig(1.00f, 1.00f, 0.5f, 0.5f);
+        ScreenRect rHalf = CombatHudLayout.computeRect(800, 600, 100, 40, centered);
+        assertEquals(new ScreenRect(350, 280, 100, 40), rHalf);
+
+        HudPartConfig rightBottom = new HudPartConfig(1.00f, 1.00f, 1.0f, 1.0f);
+        ScreenRect r1 = CombatHudLayout.computeRect(800, 600, 100, 40, rightBottom);
+        assertEquals(new ScreenRect(696, 556, 100, 40), r1);
+
+        // Window smaller than scaled element + margins stays safely clamped
+        ScreenRect tiny = CombatHudLayout.computeRect(80, 30, 100, 40, rightBottom);
+        assertEquals(new ScreenRect(0, 0, 100, 40), tiny);
+
+        ScreenRect tight = CombatHudLayout.computeRect(104, 44, 100, 40, rightBottom);
+        assertEquals(new ScreenRect(4, 4, 100, 40), tight);
+    }
+
+    @Test
+    void positionFromTopLeftInvertsComputeRectAndAppliesCenterSnap() {
+        HudPartConfig cfg = new HudPartConfig(1.00f, 1.00f, 0.25f, 0.75f);
+        ScreenRect rect = CombatHudLayout.computeRect(800, 600, 100, 40, cfg);
+        DragResult inverse = CombatHudLayout.positionFromTopLeft(800, 600, rect.width(), rect.height(), rect.x(), rect.y(), true);
+        assertEquals(0.25f, inverse.xRatio(), 1e-4f);
+        assertEquals(0.75f, inverse.yRatio(), 1e-4f);
+        assertFalse(inverse.snappedX());
+        assertFalse(inverse.snappedY());
+
+        // Near center (availW = 692, 0.51 -> 4 + 352.92) snaps when enabled
+        double nearCenterX = 4 + 692 * 0.515;
+        double nearCenterY = 4 + 552 * 0.485;
+        DragResult snapped = CombatHudLayout.positionFromTopLeft(800, 600, 100, 40, nearCenterX, nearCenterY, true);
+        assertEquals(0.50f, snapped.xRatio(), 1e-6f);
+        assertEquals(0.50f, snapped.yRatio(), 1e-6f);
+        assertTrue(snapped.snappedX());
+        assertTrue(snapped.snappedY());
+
+        // Disabled snap preserves exact ratio
+        DragResult unsnapped = CombatHudLayout.positionFromTopLeft(800, 600, 100, 40, nearCenterX, nearCenterY, false);
+        assertEquals(0.515f, unsnapped.xRatio(), 1e-3f);
+        assertEquals(0.485f, unsnapped.yRatio(), 1e-3f);
+        assertFalse(unsnapped.snappedX());
+        assertFalse(unsnapped.snappedY());
+    }
+
+    @Test
+    void nudgePositionMovesByPixelsWithoutSnapping() {
+        HudPartConfig start = new HudPartConfig(1.00f, 1.00f, 0.50f, 0.50f);
+        ScreenRect before = CombatHudLayout.computeRect(800, 600, 100, 40, start);
+        HudPartConfig nudged = CombatHudLayout.nudgePosition(800, 600, 100, 40, start, 3, -5);
+        ScreenRect after = CombatHudLayout.computeRect(800, 600, 100, 40, nudged);
+        assertEquals(before.x() + 3, after.x());
+        assertEquals(before.y() - 5, after.y());
+
+        // Nudging past left edge clamps cleanly to 0.0f
+        HudPartConfig clamped = CombatHudLayout.nudgePosition(800, 600, 100, 40, new HudPartConfig(1.0f, 1.0f, 0.0f, 0.0f), -10, -10);
+        assertEquals(0.0f, clamped.xRatio(), 1e-6f);
+        assertEquals(0.0f, clamped.yRatio(), 1e-6f);
+    }
+
+    @Test
+    void applyOpacityPreservesZeroAlphaAndEnforcesMcFontFloor() {
+        assertEquals(0x00123456, CombatHudLayout.applyOpacity(0x00123456, 0.50f));
+        assertEquals(0xFFFFFFFF, CombatHudLayout.applyOpacity(0xFFFFFFFF, 1.00f));
+        assertEquals(0x33FFFFFF, CombatHudLayout.applyOpacity(0xFFFFFFFF, 0.20f));
+
+        // Alpha=5 * 0.20 = 1, must clamp to >= 8 so Minecraft Font renders with transparency instead of opaque 255
+        int lowAlpha = CombatHudLayout.applyOpacity(0x05ABCDEF, 0.20f);
+        assertEquals(8, (lowAlpha >>> 24) & 0xFF);
+        assertEquals(0xABCDEF, lowAlpha & 0x00FFFFFF);
+    }
+
+    @Test
+    void settingsRoundTripAndLegacyFallback() throws Exception {
+        CombatClientSettings settings = new CombatClientSettings();
+        settings.ensureLoaded(tempDir);
+
+        assertEquals(HudPart.SKILL_BAR.defaultConfig(), settings.hudLayout(HudPart.SKILL_BAR));
+        assertEquals(HudPart.HINT_PANEL.defaultConfig(), settings.hudLayout(HudPart.HINT_PANEL));
+        assertEquals(HudPart.DUMMY_PANEL.defaultConfig(), settings.hudLayout(HudPart.DUMMY_PANEL));
+
+        settings.stepHudScale(HudPart.SKILL_BAR, CombatHudLayout.SCALE_STEP);
+        settings.stepHudOpacity(HudPart.SKILL_BAR, -CombatHudLayout.OPACITY_STEP);
+        settings.setHudPosition(HudPart.HINT_PANEL, 0.25f, 0.75f);
+        settings.alignHudX(HudPart.DUMMY_PANEL, 0.50f);
+
+        CombatClientSettings reloaded = new CombatClientSettings();
+        reloaded.ensureLoaded(tempDir);
+        assertEquals(0.90f, reloaded.hudLayout(HudPart.SKILL_BAR).scale(), 1e-6f);
+        assertEquals(0.82f, reloaded.hudLayout(HudPart.SKILL_BAR).opacity(), 1e-6f);
+        assertEquals(0.25f, reloaded.hudLayout(HudPart.HINT_PANEL).xRatio(), 1e-6f);
+        assertEquals(0.75f, reloaded.hudLayout(HudPart.HINT_PANEL).yRatio(), 1e-6f);
+        assertEquals(0.50f, reloaded.hudLayout(HudPart.DUMMY_PANEL).xRatio(), 1e-6f);
+        assertEquals(0.18f, reloaded.hudLayout(HudPart.DUMMY_PANEL).yRatio(), 1e-6f);
+
+        reloaded.resetHudPart(HudPart.SKILL_BAR);
+        assertEquals(HudPart.SKILL_BAR.defaultConfig(), reloaded.hudLayout(HudPart.SKILL_BAR));
+        reloaded.resetAllHudLayouts();
+        assertEquals(HudPart.HINT_PANEL.defaultConfig(), reloaded.hudLayout(HudPart.HINT_PANEL));
+        assertEquals(HudPart.DUMMY_PANEL.defaultConfig(), reloaded.hudLayout(HudPart.DUMMY_PANEL));
+
+        // Legacy combat.properties without any hud* keys
+        Path legacyFile = tempDir.resolve("legacy-combat.properties");
+        Files.writeString(
+                legacyFile,
+                "lifeFov=75\ncombatFov=105\nhintMode=COMPACT\n",
+                StandardCharsets.UTF_8);
+        CombatClientSettings legacy = new CombatClientSettings();
+        legacy.loadFromFile(legacyFile);
+        assertEquals(75, legacy.lifeFov());
+        assertEquals(105, legacy.combatFov());
+        assertEquals(CombatClientSettings.HintMode.COMPACT, legacy.hintMode());
+        assertEquals(HudPart.SKILL_BAR.defaultConfig(), legacy.hudLayout(HudPart.SKILL_BAR));
+        assertEquals(HudPart.HINT_PANEL.defaultConfig(), legacy.hudLayout(HudPart.HINT_PANEL));
+        assertEquals(HudPart.DUMMY_PANEL.defaultConfig(), legacy.hudLayout(HudPart.DUMMY_PANEL));
+    }
+
+    @Test
+    void transientPositionUpdatesInMemoryOnlyUntilFlushed() {
+        Path propsFile = tempDir.resolve("transient-combat.properties");
+        CombatClientSettings settings = new CombatClientSettings();
+        settings.loadFromFile(propsFile);
+
+        HudPartConfig transientCfg = settings.setHudPositionTransient(HudPart.SKILL_BAR, 0.15f, 0.35f);
+        assertEquals(0.15f, transientCfg.xRatio(), 1e-6f); 
+        assertEquals(0.35f, transientCfg.yRatio(), 1e-6f);
+        assertEquals(0.15f, settings.hudLayout(HudPart.SKILL_BAR).xRatio(), 1e-6f);
+        assertEquals(0.35f, settings.hudLayout(HudPart.SKILL_BAR).yRatio(), 1e-6f);
+
+        CombatClientSettings beforeFlush = new CombatClientSettings();
+        beforeFlush.loadFromFile(propsFile);
+        assertEquals(HudPart.SKILL_BAR.defaultConfig(), beforeFlush.hudLayout(HudPart.SKILL_BAR));
+
+        settings.flush();
+        CombatClientSettings afterFlush = new CombatClientSettings();
+        afterFlush.loadFromFile(propsFile);
+        assertEquals(0.15f, afterFlush.hudLayout(HudPart.SKILL_BAR).xRatio(), 1e-6f);
+        assertEquals(0.35f, afterFlush.hudLayout(HudPart.SKILL_BAR).yRatio(), 1e-6f);
+    }
+}

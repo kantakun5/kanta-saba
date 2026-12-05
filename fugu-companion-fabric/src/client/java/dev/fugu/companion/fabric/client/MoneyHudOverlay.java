@@ -37,6 +37,9 @@ public final class MoneyHudOverlay {
     }
 
     private static void extractRenderState(GuiGraphicsExtractor context, DeltaTracker tickCounter) {
+        if (CombatStudioOverlay.isCutinHidingOtherHud()) {
+            return;
+        }
         CompanionHudState hud = CompanionHudState.get();
         hud.tick();
         Minecraft client = Minecraft.getInstance();

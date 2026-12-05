@@ -17,10 +17,17 @@ public final class HealthNametag {
     static final TextColor ORANGE = TextColor.color(0xFF8800);
     static final TextColor RED = TextColor.color(0xFF5555);
 
+    private static final String COMBAT_MINION_TAG = "fugu_combat_minion";
+
     private HealthNametag() {}
 
     public static boolean isEnemy(LivingEntity entity) {
-        return entity instanceof Enemy && !(entity instanceof Player);
+        if (entity == null
+                || entity instanceof Player
+                || entity.getScoreboardTags().contains(COMBAT_MINION_TAG)) {
+            return false;
+        }
+        return entity instanceof Enemy;
     }
 
     /** Green ≥75%, yellow ≥50%, orange ≥25%, red below. */

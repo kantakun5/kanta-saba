@@ -5,8 +5,10 @@ import dev.fugu.api.economy.PriceOracleService.BasePrice;
 import dev.fugu.api.economy.PriceOracleService.TableReset;
 import dev.fugu.core.db.SingleWriterSqliteEngine;
 import java.io.BufferedReader;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -15,6 +17,8 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -22,7 +26,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
 /** SQLite-backed Price Oracle catalog. */
 public final class PriceOracleCore implements PriceOracleService {
@@ -115,14 +118,14 @@ public final class PriceOracleCore implements PriceOracleService {
                     new BasePrice("minecraft:honeycomb", 10.0),
                     new BasePrice("minecraft:amethyst_shard", 10.0));
 
+    private static final List<BasePrice> FULL_CATALOG = buildFullCatalog();
+
     private final SingleWriterSqliteEngine engine;
     /**
-     * Full catalog cache. Gameplay threads (shop GUI, death keep, villager pricing) read this
-     * instead of waiting on the single writer for every quote.
+     * Full catalog cache ({@code null} when unwarmed, immutable map when warm).
+     * Gameplay threads read this single volatile reference instead of hitting the writer.
      */
-    private volatile Map<String, Quote> catalogCache = Map.of();
-
-    private volatile boolean catalogWarm;
+    private volatile Map<String, Quote> catalogCache;
 
     /** Active apply ±% cap (∞ during bootstrap, else 3%). */
     public static double effectiveMaxDelta() {
@@ -131,7 +134,14 @@ public final class PriceOracleCore implements PriceOracleService {
 
     /** Active apply cooldown (15m during bootstrap, else 24h). */
     public static long effectiveCooldownSec() {
-        return Instant.now().isBefore(BOOTSTRAP_UNTIL) ? BOOTSTRAP_COOLDOWN_SEC : COOLDOWN_SEC;
+        return effectiveCooldownSec(Instant.now());
+    }
+
+    /** Active apply cooldown evaluated at {@code at} (15m during bootstrap, else 24h). */
+    public static long effectiveCooldownSec(Instant at) {
+        return Objects.requireNonNull(at, "at").isBefore(BOOTSTRAP_UNTIL)
+                ? BOOTSTRAP_COOLDOWN_SEC
+                : COOLDOWN_SEC;
     }
 
     /** Next 02:00 Asia/Tokyo strictly after {@code now}. */
@@ -150,9 +160,7 @@ public final class PriceOracleCore implements PriceOracleService {
 
     /** Idempotent basket seed (DEF-050 / D-047). version=0 so cooldown does not block first apply. */
     public int ensureSeedCatalog() {
-        int inserted = engine.submitAndJoin(this::ensureSeedCatalogLocked);
-        refreshCatalogQuietly();
-        return inserted;
+        return engine.submitAndJoin(this::ensureSeedCatalogLocked);
     }
 
     private int ensureSeedCatalogLocked() throws Exception {
@@ -163,6 +171,7 @@ public final class PriceOracleCore implements PriceOracleService {
             inserted += seedOne(c, row.targetId(), row.price(), now);
         }
         inserted += seedCsvCatalogLocked(c, now);
+        scheduleCatalogRefreshAfterCommitLocked();
         return inserted;
     }
 
@@ -178,8 +187,12 @@ public final class PriceOracleCore implements PriceOracleService {
         return inserted;
     }
 
-    /** Returns the full reviewed catalog, with the 72 approved bases taking precedence. */
-    private static List<BasePrice> fullCatalog() throws Exception {
+    /** Returns the cached full reviewed catalog, with the 72 approved bases taking precedence. */
+    private static List<BasePrice> fullCatalog() {
+        return FULL_CATALOG;
+    }
+
+    private static List<BasePrice> buildFullCatalog() {
         LinkedHashMap<String, BasePrice> rows = new LinkedHashMap<>();
         for (BasePrice row : BASE_TABLE) {
             rows.put(row.targetId(), row);
@@ -190,7 +203,7 @@ public final class PriceOracleCore implements PriceOracleService {
         return List.copyOf(rows.values());
     }
 
-    private static List<BasePrice> readCsvCatalog() throws Exception {
+    private static List<BasePrice> readCsvCatalog() {
         InputStream in = PriceOracleCore.class.getResourceAsStream("/prices/oracle-base.csv");
         if (in == null) {
             return List.of();
@@ -227,6 +240,8 @@ public final class PriceOracleCore implements PriceOracleService {
                 }
                 rows.add(new BasePrice(targetId, price));
             }
+        } catch (IOException ex) {
+            throw new UncheckedIOException("failed to read oracle-base.csv", ex);
         }
         return List.copyOf(rows);
     }
@@ -261,18 +276,15 @@ public final class PriceOracleCore implements PriceOracleService {
         if (targetId == null || targetId.isBlank()) {
             return Optional.empty();
         }
-        Quote cached = catalogCache.get(targetId);
-        if (cached != null) {
-            return Optional.of(cached);
+        Map<String, Quote> snap = catalogCache;
+        if (snap != null) {
+            return Optional.ofNullable(snap.get(targetId));
         }
-        if (catalogWarm) {
-            return Optional.empty();
-        }
-        // First lookup after startup: one read builds the whole cache.
+        // First lookup after startup (or after cache clear): one read builds the whole cache.
         listQuotes();
-        Quote loaded = catalogCache.get(targetId);
-        if (loaded != null) {
-            return Optional.of(loaded);
+        snap = catalogCache;
+        if (snap != null) {
+            return Optional.ofNullable(snap.get(targetId));
         }
         return engine.submitAndJoin(() -> getQuoteLocked(targetId));
     }
@@ -286,11 +298,7 @@ public final class PriceOracleCore implements PriceOracleService {
         if (request.changes() == null || request.changes().isEmpty()) {
             return ApplyResult.fail("EMPTY", "no price changes");
         }
-        ApplyResult result = engine.submitAndJoin(() -> applyLocked(request));
-        if (result.ok()) {
-            refreshCatalogQuietly();
-        }
-        return result;
+        return engine.submitAndJoin(() -> applyLocked(request));
     }
 
     private List<Quote> listQuotesLocked() throws Exception {
@@ -318,24 +326,27 @@ public final class PriceOracleCore implements PriceOracleService {
     }
 
     private void rememberCatalog(List<Quote> quotes) {
-        Map<String, Quote> next = new ConcurrentHashMap<>();
+        Map<String, Quote> next = new HashMap<>(Math.max(16, quotes.size() * 2));
         for (Quote quote : quotes) {
             next.put(quote.targetId(), quote);
         }
-        catalogCache = next;
-        catalogWarm = true;
+        catalogCache = Collections.unmodifiableMap(next);
+    }
+
+    private void clearCatalogCache() {
+        catalogCache = null;
     }
 
     /**
-     * Rebuilds the cache after a committed write. A cache failure must not turn a successful
-     * price apply/reset into a rollback, so this swallows the error and lets the next read retry.
+     * Schedules cache update on the writer thread immediately after COMMIT so cache snapshots
+     * always follow SQLite commit order.
      */
-    private void refreshCatalogQuietly() {
+    private void scheduleCatalogRefreshAfterCommitLocked() {
         try {
-            List<Quote> quotes = engine.submitAndJoin(this::listQuotesLocked);
-            rememberCatalog(quotes);
-        } catch (RuntimeException ex) {
-            catalogWarm = false;
+            List<Quote> quotes = listQuotesLocked();
+            engine.afterCommit(() -> rememberCatalog(quotes));
+        } catch (Exception ex) {
+            engine.afterCommit(this::clearCatalogCache);
         }
     }
 
@@ -365,6 +376,18 @@ public final class PriceOracleCore implements PriceOracleService {
 
     private ApplyResult applyLocked(ApplyRequest request) throws Exception {
         Connection c = engine.connection();
+        if (request.proposalId() != null && !"admin-reset".equals(request.proposalId())) {
+            try (PreparedStatement dup =
+                    c.prepareStatement(
+                            "SELECT 1 FROM price_oracle_apply_log WHERE proposal_id = ? LIMIT 1")) {
+                dup.setString(1, request.proposalId());
+                try (ResultSet rs = dup.executeQuery()) {
+                    if (rs.next()) {
+                        return ApplyResult.fail("DUPLICATE_PROPOSAL", request.proposalId());
+                    }
+                }
+            }
+        }
         long now = System.currentTimeMillis() / 1000L;
         long pausedUntil = pausedUntilLocked();
         if (now < pausedUntil) {
@@ -397,7 +420,7 @@ public final class PriceOracleCore implements PriceOracleService {
                 Optional<Quote> existing = getQuoteLocked(ch.targetId());
                 if (existing.isPresent()) {
                     Quote liveQ = existing.get();
-                    long cooldownSec = effectiveCooldownSec();
+                    long cooldownSec = effectiveCooldownSec(Instant.ofEpochSecond(now));
                     if (liveQ.version() >= 1 && now - liveQ.updatedEpochSec() < cooldownSec) {
                         throw new ApplyFailure(
                                 ApplyResult.fail(
@@ -466,6 +489,7 @@ public final class PriceOracleCore implements PriceOracleService {
             try (java.sql.Statement release = c.createStatement()) {
                 release.execute("RELEASE SAVEPOINT price_apply");
             }
+            scheduleCatalogRefreshAfterCommitLocked();
             return ApplyResult.ok(maxVersion, detail.toString());
         } catch (ApplyFailure failure) {
             try (java.sql.Statement rollback = c.createStatement()) {
@@ -487,16 +511,12 @@ public final class PriceOracleCore implements PriceOracleService {
 
     @Override
     public List<BasePrice> baseTable() {
-        return BASE_TABLE;
+        return fullCatalog();
     }
 
     @Override
     public TableReset resetToTable(String targetId) {
-        TableReset reset = engine.submitAndJoin(() -> resetToTableLocked(targetId));
-        if (reset.written() > 0) {
-            refreshCatalogQuietly();
-        }
-        return reset;
+        return engine.submitAndJoin(() -> resetToTableLocked(targetId));
     }
 
     @Override
@@ -590,6 +610,7 @@ public final class PriceOracleCore implements PriceOracleService {
             log.setString(3, "{\"reset\":\"" + detail.toString().replace("\"", "'") + "\"}");
             log.executeUpdate();
         }
+        scheduleCatalogRefreshAfterCommitLocked();
         return new TableReset(written, until);
     }
 
@@ -644,7 +665,7 @@ public final class PriceOracleCore implements PriceOracleService {
         if (nowEpochSec < pausedUntilLocked()) {
             return List.of();
         }
-        long cooldown = effectiveCooldownSec();
+        long cooldown = effectiveCooldownSec(Instant.ofEpochSecond(nowEpochSec));
         List<String> out = new ArrayList<>();
         try (PreparedStatement ps =
                         engine.connection()

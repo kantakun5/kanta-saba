@@ -1,6 +1,9 @@
 package dev.fugu.trade;
 
+import io.papermc.paper.persistence.PersistentDataContainerView;
 import org.bukkit.Bukkit;
+import org.bukkit.NamespacedKey;
+import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.BlockStateMeta;
 import org.bukkit.inventory.meta.BundleMeta;
@@ -9,6 +12,8 @@ import org.bukkit.plugin.Plugin;
 
 /** Softdepend on FuguBags. Class refs to bag types are only reached when that plugin is enabled. */
 final class BagSoftDep {
+    private static final NamespacedKey BAG_INSTANCE_KEY = NamespacedKey.fromString("fugu:bag_instance");
+
     private BagSoftDep() {}
 
     static boolean available() {
@@ -16,14 +21,32 @@ final class BagSoftDep {
         return plugin != null && plugin.isEnabled();
     }
 
+    static boolean hasBagPdc(PersistentDataContainerView pdc) {
+        return pdc != null && BAG_INSTANCE_KEY != null && pdc.has(BAG_INSTANCE_KEY);
+    }
+
+    static boolean hasBagPdc(ItemStack stack) {
+        if (stack == null || stack.getType().isAir() || !stack.hasItemMeta()) {
+            return false;
+        }
+        ItemMeta meta = stack.getItemMeta();
+        return meta != null && hasBagPdc(meta.getPersistentDataContainer());
+    }
+
     static boolean isBag(ItemStack stack) {
         var svc = service();
-        return svc != null && svc.isBag(stack);
+        if (svc != null) {
+            return svc.isBag(stack);
+        }
+        return hasBagPdc(stack);
     }
 
     static boolean isFilledBag(ItemStack stack) {
         var svc = service();
-        return svc != null && svc.isFilledBag(stack);
+        if (svc != null) {
+            return svc.isFilledBag(stack);
+        }
+        return hasBagPdc(stack);
     }
 
     static boolean isEmptyBag(ItemStack stack) {
@@ -46,6 +69,12 @@ final class BagSoftDep {
                         return true;
                     }
                 }
+            } else if (blockMeta.getBlockState() instanceof InventoryHolder holder) {
+                for (ItemStack inner : holder.getInventory().getContents()) {
+                    if (inner != null && !inner.getType().isAir() && inner.getAmount() > 0) {
+                        return true;
+                    }
+                }
             }
         }
         return false;
@@ -57,8 +86,8 @@ final class BagSoftDep {
         }
         boolean bag = isBag(stack);
         boolean filledBag = bag && isFilledBag(stack);
-        boolean nestedName = TradeItemRules.isShulkerOrBundleName(stack.getType().name());
         boolean nestedContents = containerHasContents(stack);
+        boolean nestedName = TradeItemRules.isShulkerOrBundleName(stack.getType().name()) || nestedContents;
         return TradeItemRules.rejectReason(bag, filledBag, nestedName, nestedContents);
     }
 

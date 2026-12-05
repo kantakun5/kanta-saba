@@ -17,7 +17,11 @@ public final class MarketCatalog {
         JOBS
     }
 
-    public record Def(String id, String name, Kind kind, Signal signal, int signalSign) {}
+    public record Def(String id, String name, Kind kind, Signal signal, int signalSign, long baseIndex) {
+        public Def(String id, String name, Kind kind, Signal signal, int signalSign) {
+            this(id, name, kind, signal, signalSign, MarketMath.INDEX_SCALE);
+        }
+    }
 
     public static final List<Def> ALL =
             List.of(

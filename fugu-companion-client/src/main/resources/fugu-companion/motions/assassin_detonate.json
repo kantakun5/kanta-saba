@@ -1,0 +1,144 @@
+{
+  "schemaVersion": 1,
+  "id": "assassin_detonate",
+  "name": "毒刃起爆",
+  "job": "assassin",
+  "fps": 60,
+  "totalFrames": 38,
+  "weapon": "DAGGER",
+  "keyFrames": [0, 9, 18, 28],
+  "bones": {
+    "head": [
+      { "frame": 0, "pos": [0,0,0], "rot": [0,0,0], "ease": "easeInOutCubic" },
+      { "frame": 9, "pos": [0,-0.06,-0.06], "rot": [10,-14,-4], "ease": "easeInQuad" },
+      { "frame": 18, "pos": [0,0.06,0.04], "rot": [-10,12,4], "ease": "easeOutCubic" },
+      { "frame": 28, "pos": [0,0.02,0.02], "rot": [-4,4,0], "ease": "easeOutQuad" },
+      { "frame": 38, "pos": [0,0,0], "rot": [0,0,0], "ease": "linear" }
+    ],
+    "body": [
+      { "frame": 0, "pos": [0,0,0], "rot": [0,0,0], "ease": "easeInOutCubic" },
+      { "frame": 9, "pos": [0,-0.1,-0.08], "rot": [12,-26,-6], "ease": "easeInQuad" },
+      { "frame": 18, "pos": [0,0.04,0.06], "rot": [-10,22,6], "ease": "easeOutCubic" },
+      { "frame": 28, "pos": [0,0,0.02], "rot": [-4,8,2], "ease": "easeOutQuad" },
+      { "frame": 38, "pos": [0,0,0], "rot": [0,0,0], "ease": "linear" }
+    ],
+    "rightArm": [
+      { "frame": 0, "pos": [0,0,0], "rot": [-14,0,8], "ease": "easeInOutCubic" },
+      { "frame": 9, "pos": [-0.04,0.02,0.1], "rot": [-78,-22,24], "ease": "easeInQuad" },
+      { "frame": 18, "pos": [0.06,0.12,0.14], "rot": [-126,18,28], "ease": "easeOutCubic" },
+      { "frame": 28, "pos": [0.02,0.04,0.06], "rot": [-72,8,12], "ease": "easeOutQuad" },
+      { "frame": 38, "pos": [0,0,0], "rot": [-10,0,6], "ease": "linear" }
+    ],
+    "leftArm": [
+      { "frame": 0, "pos": [0,0,0], "rot": [-14,6,-8], "ease": "easeInOutCubic" },
+      { "frame": 9, "pos": [0.04,-0.04,0.08], "rot": [-44,34,-26], "ease": "easeInQuad" },
+      { "frame": 18, "pos": [0.06,-0.06,-0.12], "rot": [36,-32,34], "ease": "easeOutCubic" },
+      { "frame": 28, "pos": [0.02,-0.02,-0.04], "rot": [12,-12,12], "ease": "easeOutQuad" },
+      { "frame": 38, "pos": [0,0,0], "rot": [-6,0,-8], "ease": "linear" }
+    ],
+    "rightLeg": [
+      { "frame": 0, "pos": [0,0,0], "rot": [0,0,0], "ease": "easeInOutCubic" },
+      { "frame": 9, "pos": [0,0,-0.08], "rot": [20,-10,4], "ease": "easeInQuad" },
+      { "frame": 18, "pos": [0,0.02,0.12], "rot": [-18,8,-4], "ease": "easeOutCubic" },
+      { "frame": 28, "pos": [0,0,0.04], "rot": [-8,4,-2], "ease": "easeOutQuad" },
+      { "frame": 38, "pos": [0,0,0], "rot": [0,0,0], "ease": "linear" }
+    ],
+    "leftLeg": [
+      { "frame": 0, "pos": [0,0,0], "rot": [0,0,0], "ease": "easeInOutCubic" },
+      { "frame": 9, "pos": [0,0,0.08], "rot": [-18,10,-4], "ease": "easeInQuad" },
+      { "frame": 18, "pos": [0,0,-0.08], "rot": [22,-8,4], "ease": "easeOutCubic" },
+      { "frame": 28, "pos": [0,0,-0.04], "rot": [8,-4,2], "ease": "easeOutQuad" },
+      { "frame": 38, "pos": [0,0,0], "rot": [0,0,0], "ease": "linear" }
+    ],
+    "weapon": [
+      { "frame": 0, "pos": [0,0,0], "rot": [8,0,0], "ease": "easeInOutCubic" },
+      { "frame": 9, "pos": [0,0.02,-0.04], "rot": [32,-14,18], "ease": "easeInQuad" },
+      { "frame": 18, "pos": [0,0.04,0.04], "rot": [-22,12,-22], "ease": "easeOutCubic" },
+      { "frame": 28, "pos": [0,0.01,0], "rot": [10,4,-6], "ease": "easeOutQuad" },
+      { "frame": 38, "pos": [0,0,0], "rot": [8,0,0], "ease": "linear" }
+    ]
+  },
+  "trails": [
+    {
+      "id": "detonate_snap_arc",
+      "startFrame": 8,
+      "endFrame": 24,
+      "width": 0.5,
+      "color": "#A855F7",
+      "glow": "#10B981",
+      "pixelDensity": 11,
+      "anchor": "weapon",
+      "arcDeg": 150
+    }
+  ],
+  "particles": [
+    {
+      "id": "detonate_venom_ring",
+      "startFrame": 16,
+      "endFrame": 34,
+      "kind": "pixel_ring",
+      "anchor": "weapon",
+      "offset": [0,0.25,1.3],
+      "count": 28,
+      "speed": 3.2,
+      "size": 0.19,
+      "color": "#10B981",
+      "gravity": 0
+    },
+    {
+      "id": "detonate_violet_burst",
+      "startFrame": 17,
+      "endFrame": 34,
+      "kind": "pixel_burst",
+      "anchor": "weapon",
+      "offset": [0,0.3,1.4],
+      "count": 30,
+      "speed": 3.4,
+      "size": 0.2,
+      "color": "#A855F7",
+      "gravity": 0.15
+    },
+    {
+      "id": "detonate_emerald_cross",
+      "startFrame": 18,
+      "endFrame": 35,
+      "kind": "pixel_cross",
+      "anchor": "weapon",
+      "offset": [0,0.3,1.45],
+      "count": 24,
+      "speed": 3,
+      "size": 0.17,
+      "color": "#10B981",
+      "gravity": 0
+    }
+  ],
+  "hitboxes": [
+    {
+      "id": "detonate_blast_box",
+      "startFrame": 17,
+      "endFrame": 24,
+      "shape": "box",
+      "offset": [0,1.1,2],
+      "size": [3.2,2.2,3.6],
+      "hitstopFrames": 4
+    }
+  ],
+  "camera": [
+    {
+      "id": "detonate_cam",
+      "startFrame": 14,
+      "endFrame": 30,
+      "offset": [-0.18,0.1,-0.38],
+      "yawDelta": -6,
+      "pitchDelta": -2,
+      "fovDelta": 7,
+      "shake": 0.28,
+      "ease": "easeOutCubic"
+    }
+  ],
+  "cutin": [],
+  "sounds": [
+    {"id": "se_detonate_snap", "frame": 15, "sound": "block.amethyst_block.chime", "pitch": 1.65, "volume": 0.9},
+    {"id": "se_detonate_boom", "frame": 18, "sound": "entity.firework_rocket.large_blast", "pitch": 1.15, "volume": 1}
+  ]
+}

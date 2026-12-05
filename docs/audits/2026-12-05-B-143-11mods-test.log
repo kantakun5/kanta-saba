@@ -1,0 +1,269 @@
+﻿To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.5.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+> Configure project :fugu-companion-fabric
+Fabric Loom: 1.17.19
+
+> Task :fugu-contracts:compileJava UP-TO-DATE
+> Task :fugu-contracts:processResources NO-SOURCE
+> Task :fugu-contracts:classes UP-TO-DATE
+> Task :fugu-contracts:jar UP-TO-DATE
+> Task :fugu-core-api:compileJava UP-TO-DATE
+> Task :fugu-core-api:processResources NO-SOURCE
+> Task :fugu-core-api:classes UP-TO-DATE
+> Task :fugu-core-api:jar UP-TO-DATE
+
+> Task :fugu-bags:compileJava
+gradlew.bat : 繝弱・繝・ C:\Users\12100f\Desktop\縺倥＆縺十fugu-bags\src\main\java\dev\fugu\bags\BagItems.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ
+逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+発生場所 行:1 文字:424
++ ... $null 2>&1; & .\gradlew.bat @testTasks --continue --no-daemon 2>&1 |  ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (繝弱・繝・ C:\Users\...ｩ繧､繝峨＠縺ｦ縺・∪縺吶・:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-trade:compileJava FAILED
+C:\Users\12100f\Desktop\縺倥＆縺十fugu-trade\src\main\java\dev\fugu\trade\TradeSettlementEngine.java:727: 繧ｨ繝ｩ繝ｼ: 繝ｬ繧ｳ繝ｼ繝唄te
+pOutcome縺ｫ辟｡蜉ｹ縺ｪ繧｢繧ｯ繧ｻ繧ｵ繝ｻ繝｡繧ｽ繝・ラ縺後≠繧翫∪縺・        static StepOutcome ok() {
+                           ^
+  (繧｢繧ｯ繧ｻ繧ｵ繝ｻ繝｡繧ｽ繝・ラ縺ｯpublic縺ｧ縺ゅｋ蠢・ｦ√′縺ゅｊ縺ｾ縺・
+繧ｨ繝ｩ繝ｼ1蛟・
+
+> Task :fugu-trade:processResources
+> Task :fugu-trade:processTestResources NO-SOURCE
+
+> Task :fugu-sign-shop:compileJava
+C:\Users\12100f\Desktop\縺倥＆縺十fugu-sign-shop\src\main\java\dev\fugu\signshop\ItemNames.java:45: 隴ｦ蜻・ [removal] Material縺
+ｮgetTranslationKey()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        String legacy = stack.getType().getTranslationKey()
+;
+                                       ^
+繝弱・繝・ C:\Users\12100f\Desktop\縺倥＆縺十fugu-sign-shop\src\main\java\dev\fugu\signshop\ShopStore.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ
+縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+隴ｦ蜻・蛟・
+
+> Task :fugu-sign-shop:processResources
+> Task :fugu-sign-shop:classes
+
+> Task :fugu-sign-shop:compileTestJava
+C:\Users\12100f\Desktop\縺倥＆縺十fugu-sign-shop\src\test\java\dev\fugu\signshop\ShopProtectionTest.java:220: 隴ｦ蜻・ [removal]
+ BlockBurnEvent縺ｮBlockBurnEvent(@org.jetbrains.annotations.NotNull Block)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・      
+  BlockBurnEvent burnSign = new BlockBurnEvent(sign);
+                                  ^
+C:\Users\12100f\Desktop\縺倥＆縺十fugu-sign-shop\src\test\java\dev\fugu\signshop\ShopProtectionTest.java:224: 隴ｦ蜻・ [removal]
+ BlockBurnEvent縺ｮBlockBurnEvent(@org.jetbrains.annotations.NotNull Block)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・      
+  BlockBurnEvent burnDirt = new BlockBurnEvent(dirt);
+                                  ^
+繝弱・繝・ C:\Users\12100f\Desktop\縺倥＆縺十fugu-sign-shop\src\test\java\dev\fugu\signshop\ShopProtectionTest.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БP
+I繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+隴ｦ蜻・蛟・
+
+> Task :fugu-sign-shop:processTestResources NO-SOURCE
+> Task :fugu-sign-shop:testClasses
+> Task :fugu-sign-shop:test
+> Task :fugu-auction:compileJava
+> Task :fugu-auction:processResources
+> Task :fugu-auction:classes
+> Task :fugu-auction:compileTestJava
+> Task :fugu-auction:processTestResources NO-SOURCE
+> Task :fugu-auction:testClasses
+
+> Task :fugu-auction:test FAILED
+
+AuctionWave3HardeningTest > settleMoneyPersistsTaxReleasedAndRetrySkipsDoubleReleaseAndCapture() FAILED
+
+25 tests completed, 1 failed
+    org.opentest4j.AssertionFailedError at AuctionWave3HardeningTest.java:185
+
+> Task :fugu-market:compileJava
+> Task :fugu-market:processResources
+> Task :fugu-market:classes
+> Task :fugu-market:compileTestJava
+> Task :fugu-market:processTestResources NO-SOURCE
+> Task :fugu-market:testClasses
+> Task :fugu-market:test
+> Task :fugu-companion-bridge:compileJava UP-TO-DATE
+> Task :fugu-companion-bridge:processResources NO-SOURCE
+> Task :fugu-companion-bridge:classes UP-TO-DATE
+> Task :fugu-companion-bridge:jar UP-TO-DATE
+
+> Task :fugu-gacha:compileJava FAILED
+C:\Users\12100f\Desktop\縺倥＆縺十fugu-gacha\src\main\java\dev\fugu\gacha\SlotService.java:286: 繧ｨ繝ｩ繝ｼ: 'try'縺ｸ縺ｮ'catch'縲・fi
+nally'縺ｾ縺溘・繝ｪ繧ｽ繝ｼ繧ｹ螳｣險縺後≠繧翫∪縺帙ｓ
+        try {
+        ^
+C:\Users\12100f\Desktop\縺倥＆縺十fugu-gacha\src\main\java\dev\fugu\gacha\SlotService.java:355: 繧ｨ繝ｩ繝ｼ: 蠑上・髢句ｧ九′荳肴ｭ｣縺ｧ縺・    
+public void settle(UUID playerId) {
+    ^
+繧ｨ繝ｩ繝ｼ2蛟・
+
+> Task :fugu-gacha:processResources
+> Task :fugu-gacha:processTestResources NO-SOURCE
+> Task :fugu-bags:processResources
+> Task :fugu-bags:classes
+> Task :fugu-bags:compileTestJava
+> Task :fugu-bags:processTestResources NO-SOURCE
+> Task :fugu-bags:testClasses
+> Task :fugu-bags:test
+> Task :fugu-holdings:compileJava
+> Task :fugu-holdings:processResources
+> Task :fugu-holdings:classes
+> Task :fugu-holdings:compileTestJava
+> Task :fugu-holdings:processTestResources NO-SOURCE
+> Task :fugu-holdings:testClasses
+> Task :fugu-holdings:test
+> Task :fugu-crafting:compileJava
+> Task :fugu-crafting:processResources
+> Task :fugu-crafting:classes
+> Task :fugu-crafting:compileTestJava
+> Task :fugu-crafting:processTestResources NO-SOURCE
+> Task :fugu-crafting:testClasses
+> Task :fugu-crafting:test
+> Task :fugu-rewards-bridge:compileJava UP-TO-DATE
+
+> Task :fugu-rpg:compileJava
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-combat:compileJava
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-combat:processResources
+> Task :fugu-combat:classes
+
+> Task :fugu-combat:compileTestJava FAILED
+C:\Users\12100f\Desktop\縺倥＆縺十fugu-combat\src\test\java\dev\fugu\combat\CombatParticipationTest.java:71: 繧ｨ繝ｩ繝ｼ: 繧ｷ繝ｳ繝懊Ν
+繧定ｦ九▽縺代ｉ繧後∪縺帙ｓ
+        assertEquals("ﾂｧc繧ｳ繧､繝ｳ莉倅ｸ主､ｱ謨・ TIMEOUT", CombatRewards.failureMessage(FuguErrorCode.TIMEOUT, null));
+                                                                                     ^
+  繧ｷ繝ｳ繝懊Ν:   螟画焚 TIMEOUT
+  蝣ｴ謇: 繧ｯ繝ｩ繧ｹ FuguErrorCode
+繧ｨ繝ｩ繝ｼ1蛟・
+
+> Task :fugu-combat:processTestResources NO-SOURCE
+> Task :fugu-rpg:processResources
+> Task :fugu-rpg:classes
+> Task :fugu-rpg:jar
+> Task :fugu-rewards-bridge:processResources NO-SOURCE
+> Task :fugu-rewards-bridge:classes UP-TO-DATE
+> Task :fugu-rewards-bridge:jar UP-TO-DATE
+
+> Task :fugu-rpg:compileTestJava FAILED
+C:\Users\12100f\Desktop\縺倥＆縺十fugu-rpg\src\test\java\dev\fugu\rpg\hunt\HuntRewardsTest.java:24: 繧ｨ繝ｩ繝ｼ: 繧ｷ繝ｳ繝懊Ν繧定ｦ九▽縺代ｉ繧
+後∪縺帙ｓ
+                HuntRewards.formatCoinOutcome(12_000L, 100L, FuguErrorCode.TIMEOUT, null));
+                                                                          ^
+  繧ｷ繝ｳ繝懊Ν:   螟画焚 TIMEOUT
+  蝣ｴ謇: 繧ｯ繝ｩ繧ｹ FuguErrorCode
+繧ｨ繝ｩ繝ｼ1蛟・
+
+> Task :fugu-rpg:processTestResources NO-SOURCE
+
+> Task :fugu-command-hub:compileJava
+繝弱・繝・ C:\Users\12100f\Desktop\縺倥＆縺十fugu-command-hub\src\main\java\dev\fugu\hub\MailboxIcons.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ
+縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-command-hub:processResources
+> Task :fugu-command-hub:classes
+> Task :fugu-command-hub:compileTestJava
+> Task :fugu-command-hub:processTestResources NO-SOURCE
+> Task :fugu-command-hub:testClasses
+> Task :fugu-command-hub:test
+
+
+[Incubating] Problems report is available at: file:///C:/Users/12100f/Desktop/%E3%81%98%E3%81%95%E3%81%8F/build/reports/problems/problems-report.html
+FAILURE: Build completed with 5 failures.
+
+1: Task failed with an exception.
+-----------
+* What went wrong:
+Execution failed for task ':fugu-trade:compileJava' (registered by plugin class 'org.gradle.api.plugins.JavaBasePlugin'
+).
+> Compilation failed; see the compiler output below.
+  C:\Users\12100f\Desktop\縺倥＆縺十fugu-trade\src\main\java\dev\fugu\trade\TradeSettlementEngine.java:727: 繧ｨ繝ｩ繝ｼ: 繝ｬ繧ｳ繝ｼ繝唄
+tepOutcome縺ｫ辟｡蜉ｹ縺ｪ繧｢繧ｯ繧ｻ繧ｵ繝ｻ繝｡繧ｽ繝・ラ縺後≠繧翫∪縺・          static StepOutcome ok() {
+                             ^
+    (繧｢繧ｯ繧ｻ繧ｵ繝ｻ繝｡繧ｽ繝・ラ縺ｯpublic縺ｧ縺ゅｋ蠢・ｦ√′縺ゅｊ縺ｾ縺・
+  繧ｨ繝ｩ繝ｼ1蛟・
+
+* Try:
+> Check your code and dependencies to fix the compilation error(s)
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+==============================================================================
+
+2: Task failed with an exception.
+-----------
+* What went wrong:
+Execution failed for task ':fugu-auction:test'.
+> There were failing tests. See the report at: file:///C:/Users/12100f/AppData/Local/Temp/fugu-build/fugu-auction/repor
+ts/tests/test/index.html
+
+* Try:
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+==============================================================================
+
+3: Task failed with an exception.
+-----------
+* What went wrong:
+Execution failed for task ':fugu-gacha:compileJava' (registered by plugin class 'org.gradle.api.plugins.JavaBasePlugin'
+).
+> Compilation failed; see the compiler output below.
+  C:\Users\12100f\Desktop\縺倥＆縺十fugu-gacha\src\main\java\dev\fugu\gacha\SlotService.java:355: 繧ｨ繝ｩ繝ｼ: 蠑上・髢句ｧ九′荳肴ｭ｣縺ｧ縺・  
+    public void settle(UUID playerId) {
+      ^
+  C:\Users\12100f\Desktop\縺倥＆縺十fugu-gacha\src\main\java\dev\fugu\gacha\SlotService.java:286: 繧ｨ繝ｩ繝ｼ: 'try'縺ｸ縺ｮ'catch'縲・
+finally'縺ｾ縺溘・繝ｪ繧ｽ繝ｼ繧ｹ螳｣險縺後≠繧翫∪縺帙ｓ
+          try {
+          ^
+  繧ｨ繝ｩ繝ｼ2蛟・
+
+* Try:
+> Check your code and dependencies to fix the compilation error(s)
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+==============================================================================
+
+4: Task failed with an exception.
+-----------
+* What went wrong:
+Execution failed for task ':fugu-combat:compileTestJava' (registered by plugin class 'org.gradle.api.plugins.JavaBasePl
+ugin').
+> Compilation failed; see the compiler output below.
+  C:\Users\12100f\Desktop\縺倥＆縺十fugu-combat\src\test\java\dev\fugu\combat\CombatParticipationTest.java:71: 繧ｨ繝ｩ繝ｼ: 繧ｷ繝ｳ繝
+懊Ν繧定ｦ九▽縺代ｉ繧後∪縺帙ｓ
+          assertEquals("ﾂｧc繧ｳ繧､繝ｳ莉倅ｸ主､ｱ謨・ TIMEOUT", CombatRewards.failureMessage(FuguErrorCode.TIMEOUT, null));
+                                                                                       ^
+    繧ｷ繝ｳ繝懊Ν:   螟画焚 TIMEOUT
+    蝣ｴ謇: 繧ｯ繝ｩ繧ｹ FuguErrorCode
+  繧ｨ繝ｩ繝ｼ1蛟・
+
+* Try:
+> Check your code and dependencies to fix the compilation error(s)
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+==============================================================================
+
+5: Task failed with an exception.
+-----------
+* What went wrong:
+Execution failed for task ':fugu-rpg:compileTestJava' (registered by plugin class 'org.gradle.api.plugins.JavaBasePlugi
+n').
+> Compilation failed; see the compiler output below.
+  C:\Users\12100f\Desktop\縺倥＆縺十fugu-rpg\src\test\java\dev\fugu\rpg\hunt\HuntRewardsTest.java:24: 繧ｨ繝ｩ繝ｼ: 繧ｷ繝ｳ繝懊Ν繧定ｦ九▽縺代
+ｉ繧後∪縺帙ｓ
+                  HuntRewards.formatCoinOutcome(12_000L, 100L, FuguErrorCode.TIMEOUT, null));
+                                                                            ^
+    繧ｷ繝ｳ繝懊Ν:   螟画焚 TIMEOUT
+    蝣ｴ謇: 繧ｯ繝ｩ繧ｹ FuguErrorCode
+  繧ｨ繝ｩ繝ｼ1蛟・
+
+* Try:
+> Check your code and dependencies to fix the compilation error(s)
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+==============================================================================
+
+BUILD FAILED in 23s
+47 actionable tasks: 39 executed, 8 up-to-date

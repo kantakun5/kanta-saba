@@ -1,0 +1,199 @@
+{
+  "schemaVersion": 1,
+  "id": "assassin_flurry",
+  "name": "千刃乱舞",
+  "job": "assassin",
+  "fps": 60,
+  "totalFrames": 46,
+  "weapon": "DAGGER",
+  "keyFrames": [0, 6, 12, 18, 24, 31, 38],
+  "bones": {
+    "head": [
+      { "frame": 0, "pos": [0,0,0], "rot": [2,0,0], "ease": "easeOutCubic" },
+      { "frame": 6, "pos": [0,-0.14,0.04], "rot": [14,-18,-6], "ease": "easeOutQuad" },
+      { "frame": 12, "pos": [0,-0.06,0.18], "rot": [-4,14,5], "ease": "easeOutQuad" },
+      { "frame": 18, "pos": [0,-0.08,0.24], "rot": [6,-16,-6], "ease": "easeOutQuad" },
+      { "frame": 24, "pos": [0,-0.04,0.28], "rot": [-6,16,6], "ease": "easeOutQuad" },
+      { "frame": 31, "pos": [0,0.04,0.36], "rot": [-8,-10,-4], "ease": "easeOutCubic" },
+      { "frame": 38, "pos": [0,0,0.14], "rot": [2,4,0], "ease": "easeOutQuad" },
+      { "frame": 46, "pos": [0,0,0], "rot": [0,0,0], "ease": "linear" }
+    ],
+    "body": [
+      { "frame": 0, "pos": [0,0,0], "rot": [6,0,0], "ease": "easeOutCubic" },
+      { "frame": 6, "pos": [0,-0.16,-0.06], "rot": [22,-36,-8], "ease": "easeOutQuad" },
+      { "frame": 12, "pos": [0,-0.06,0.16], "rot": [12,34,8], "ease": "easeOutQuad" },
+      { "frame": 18, "pos": [0,-0.08,0.24], "rot": [14,-38,-8], "ease": "easeOutQuad" },
+      { "frame": 24, "pos": [0,-0.04,0.32], "rot": [10,40,10], "ease": "easeOutQuad" },
+      { "frame": 31, "pos": [0,0.02,0.44], "rot": [12,-28,-8], "ease": "easeOutCubic" },
+      { "frame": 38, "pos": [0,-0.02,0.16], "rot": [4,8,2], "ease": "easeOutQuad" },
+      { "frame": 46, "pos": [0,0,0], "rot": [0,0,0], "ease": "linear" }
+    ],
+    "rightArm": [
+      { "frame": 0, "pos": [0,0,0], "rot": [-16,-8,12], "ease": "easeOutCubic" },
+      { "frame": 6, "pos": [0.04,-0.06,-0.1], "rot": [48,-42,48], "ease": "easeOutQuad" },
+      { "frame": 10, "pos": [-0.06,0.06,0.16], "rot": [-112,46,-48], "ease": "easeOutQuad" },
+      { "frame": 15, "pos": [0.06,-0.02,0.1], "rot": [38,-44,50], "ease": "easeOutQuad" },
+      { "frame": 20, "pos": [-0.06,0.08,0.18], "rot": [-118,42,-52], "ease": "easeOutQuad" },
+      { "frame": 25, "pos": [0.06,0.02,0.14], "rot": [44,-46,54], "ease": "easeOutQuad" },
+      { "frame": 31, "pos": [-0.06,0.06,0.2], "rot": [-108,52,-56], "ease": "easeOutCubic" },
+      { "frame": 38, "pos": [-0.02,0.02,0.06], "rot": [-48,14,-18], "ease": "easeOutQuad" },
+      { "frame": 46, "pos": [0,0,0], "rot": [-10,0,6], "ease": "linear" }
+    ],
+    "leftArm": [
+      { "frame": 0, "pos": [0,0,0], "rot": [-16,8,-12], "ease": "easeOutCubic" },
+      { "frame": 6, "pos": [-0.04,-0.04,0.1], "rot": [-48,30,-32], "ease": "easeOutQuad" },
+      { "frame": 10, "pos": [0.06,0.02,-0.1], "rot": [38,-26,36], "ease": "easeOutQuad" },
+      { "frame": 15, "pos": [-0.06,0.06,0.16], "rot": [-108,-42,-48], "ease": "easeOutQuad" },
+      { "frame": 20, "pos": [0.06,0.02,-0.1], "rot": [42,-32,42], "ease": "easeOutQuad" },
+      { "frame": 25, "pos": [-0.06,0.06,0.18], "rot": [-116,44,-52], "ease": "easeOutQuad" },
+      { "frame": 31, "pos": [0.06,0.06,0.2], "rot": [-104,-50,56], "ease": "easeOutCubic" },
+      { "frame": 38, "pos": [0.02,0.02,0.06], "rot": [-44,-14,18], "ease": "easeOutQuad" },
+      { "frame": 46, "pos": [0,0,0], "rot": [-6,0,-8], "ease": "linear" }
+    ],
+    "rightLeg": [
+      { "frame": 0, "pos": [0,0,0], "rot": [8,-6,4], "ease": "easeOutCubic" },
+      { "frame": 6, "pos": [0,0.02,-0.1], "rot": [28,-14,6], "ease": "easeOutQuad" },
+      { "frame": 12, "pos": [0,0.02,0.22], "rot": [-28,10,-4], "ease": "easeOutQuad" },
+      { "frame": 18, "pos": [0,0.02,-0.08], "rot": [24,-10,4], "ease": "easeOutQuad" },
+      { "frame": 24, "pos": [0,0.02,0.28], "rot": [-32,12,-4], "ease": "easeOutQuad" },
+      { "frame": 31, "pos": [0,0.04,0.36], "rot": [-36,14,-6], "ease": "easeOutCubic" },
+      { "frame": 38, "pos": [0,0,0.14], "rot": [-12,4,-2], "ease": "easeOutQuad" },
+      { "frame": 46, "pos": [0,0,0], "rot": [0,0,0], "ease": "linear" }
+    ],
+    "leftLeg": [
+      { "frame": 0, "pos": [0,0,0], "rot": [-8,6,-4], "ease": "easeOutCubic" },
+      { "frame": 6, "pos": [0,0.02,0.1], "rot": [-26,14,-6], "ease": "easeOutQuad" },
+      { "frame": 12, "pos": [0,0,-0.1], "rot": [30,-12,6], "ease": "easeOutQuad" },
+      { "frame": 18, "pos": [0,0.02,0.18], "rot": [-26,12,-4], "ease": "easeOutQuad" },
+      { "frame": 24, "pos": [0,0,-0.12], "rot": [34,-14,6], "ease": "easeOutQuad" },
+      { "frame": 31, "pos": [0,0,-0.16], "rot": [38,-14,6], "ease": "easeOutCubic" },
+      { "frame": 38, "pos": [0,0,-0.06], "rot": [14,-4,2], "ease": "easeOutQuad" },
+      { "frame": 46, "pos": [0,0,0], "rot": [0,0,0], "ease": "linear" }
+    ],
+    "weapon": [
+      { "frame": 0, "pos": [0,0,0], "rot": [10,0,0], "ease": "easeOutCubic" },
+      { "frame": 6, "pos": [0,-0.02,-0.04], "rot": [42,-10,22], "ease": "easeOutQuad" },
+      { "frame": 12, "pos": [0,0.02,0.08], "rot": [72,-16,-32], "ease": "easeOutQuad" },
+      { "frame": 18, "pos": [0,0.02,0.08], "rot": [78,16,34], "ease": "easeOutQuad" },
+      { "frame": 24, "pos": [0,0.02,0.1], "rot": [80,-18,-36], "ease": "easeOutQuad" },
+      { "frame": 31, "pos": [0,0.04,0.14], "rot": [86,18,38], "ease": "easeOutCubic" },
+      { "frame": 38, "pos": [0,0.01,0.04], "rot": [34,4,10], "ease": "easeOutQuad" },
+      { "frame": 46, "pos": [0,0,0], "rot": [8,0,0], "ease": "linear" }
+    ]
+  },
+  "trails": [
+    {
+      "id": "flurry_gold_arc",
+      "startFrame": 6,
+      "endFrame": 26,
+      "width": 0.52,
+      "color": "#FACC15",
+      "glow": "#FEF08A",
+      "pixelDensity": 13,
+      "anchor": "weapon",
+      "arcDeg": 165
+    },
+    {
+      "id": "flurry_violet_arc",
+      "startFrame": 16,
+      "endFrame": 36,
+      "width": 0.58,
+      "color": "#C084FC",
+      "glow": "#F3E8FF",
+      "pixelDensity": 14,
+      "anchor": "weapon",
+      "arcDeg": 175
+    }
+  ],
+  "particles": [
+    {
+      "id": "flurry_gold_sparks",
+      "startFrame": 8,
+      "endFrame": 34,
+      "kind": "pixel_spark",
+      "anchor": "weapon",
+      "offset": [0,0.18,0.95],
+      "count": 28,
+      "speed": 3.1,
+      "size": 0.14,
+      "color": "#FACC15",
+      "gravity": 0.1
+    },
+    {
+      "id": "flurry_violet_cross",
+      "startFrame": 12,
+      "endFrame": 36,
+      "kind": "pixel_cross",
+      "anchor": "weapon",
+      "offset": [0,0.22,1.1],
+      "count": 28,
+      "speed": 3.3,
+      "size": 0.16,
+      "color": "#C084FC",
+      "gravity": 0
+    },
+    {
+      "id": "flurry_finale_burst",
+      "startFrame": 28,
+      "endFrame": 39,
+      "kind": "pixel_burst",
+      "anchor": "weapon",
+      "offset": [0,0.24,1.2],
+      "count": 24,
+      "speed": 3.4,
+      "size": 0.17,
+      "color": "#FACC15",
+      "gravity": 0.15
+    }
+  ],
+  "hitboxes": [
+    {
+      "id": "flurry_beat_1_2",
+      "startFrame": 9,
+      "endFrame": 16,
+      "shape": "box",
+      "offset": [0,1,1.75],
+      "size": [2.2,1.5,2.7],
+      "hitstopFrames": 1
+    },
+    {
+      "id": "flurry_beat_3_4",
+      "startFrame": 19,
+      "endFrame": 26,
+      "shape": "box",
+      "offset": [0,1,1.85],
+      "size": [2.4,1.6,2.9],
+      "hitstopFrames": 1
+    },
+    {
+      "id": "flurry_beat_5_finisher",
+      "startFrame": 29,
+      "endFrame": 34,
+      "shape": "box",
+      "offset": [0,1.05,2],
+      "size": [2.8,1.8,3.2],
+      "hitstopFrames": 3
+    }
+  ],
+  "camera": [
+    {
+      "id": "flurry_cam",
+      "startFrame": 8,
+      "endFrame": 35,
+      "offset": [0.16,0.04,-0.34],
+      "yawDelta": 6,
+      "pitchDelta": -1.5,
+      "fovDelta": -6,
+      "shake": 0.22,
+      "ease": "easeOutCubic"
+    }
+  ],
+  "cutin": [],
+  "sounds": [
+    {"id": "se_flurry_1", "frame": 9, "sound": "entity.player.attack.sweep", "pitch": 1.5, "volume": 0.85},
+    {"id": "se_flurry_2", "frame": 14, "sound": "entity.player.attack.sweep", "pitch": 1.6, "volume": 0.85},
+    {"id": "se_flurry_3", "frame": 19, "sound": "entity.player.attack.sweep", "pitch": 1.7, "volume": 0.88},
+    {"id": "se_flurry_4", "frame": 24, "sound": "entity.player.attack.sweep", "pitch": 1.8, "volume": 0.9},
+    {"id": "se_flurry_5", "frame": 30, "sound": "entity.player.attack.crit", "pitch": 1.4, "volume": 1}
+  ]
+}

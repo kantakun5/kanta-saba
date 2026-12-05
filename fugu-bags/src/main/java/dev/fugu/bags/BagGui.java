@@ -13,7 +13,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 
 public final class BagGui {
-    public void open(Player player, BagInstance instance, ItemStack shell) {
+    public Inventory createInventory(BagInstance instance, ItemStack shell) {
         Holder holder = new Holder(instance.id(), shell);
         Inventory inv = Bukkit.createInventory(
                 holder,
@@ -23,7 +23,17 @@ public final class BagGui {
                         .append(Component.text("]", instance.rarity().color())));
         holder.inventory = inv;
         fill(instance, inv);
+        return inv;
+    }
+
+    public boolean openInventory(Player player, Inventory inv) {
         player.openInventory(inv);
+        return player.isOnline() && inv.equals(player.getOpenInventory().getTopInventory());
+    }
+
+    public void open(Player player, BagInstance instance, ItemStack shell) {
+        Inventory inv = createInventory(instance, shell);
+        openInventory(player, inv);
     }
 
     public void refresh(BagInstance instance, Inventory inv) {

@@ -51,6 +51,10 @@ public final class JobSkillPlaceListener implements Listener {
         if (type.isAir() || !type.isBlock()) {
             return;
         }
+        ItemStack inHand = event.getItemInHand();
+        if (!canFastPlace(inHand, type)) {
+            return;
+        }
         Vector dir = player.getLocation().getDirection();
         if (dir.lengthSquared() < 1.0e-6) {
             return;
@@ -68,18 +72,25 @@ public final class JobSkillPlaceListener implements Listener {
                 if (!next.getType().isAir()) {
                     break;
                 }
-                if (!consumeOne(player, type, event.getHand())) {
+                ItemStack consumed = consumeOne(player, inHand, event.getHand());
+                if (consumed == null) {
                     break;
                 }
                 BlockState replaced = next.getState();
                 next.setType(type, true);
                 BlockPlaceEvent extra =
                         new BlockPlaceEvent(
-                                next, replaced, against, event.getItemInHand(), player, true, event.getHand());
+                                next,
+                                replaced,
+                                against,
+                                consumed.clone(),
+                                player,
+                                true,
+                                event.getHand());
                 player.getServer().getPluginManager().callEvent(extra);
                 if (extra.isCancelled()) {
                     next.setType(replaced.getType(), false);
-                    giveBack(player, type);
+                    giveBack(player, consumed);
                     break;
                 }
                 against = next;
@@ -94,30 +105,94 @@ public final class JobSkillPlaceListener implements Listener {
         placing.remove(event.getPlayer().getUniqueId());
     }
 
-    private static boolean consumeOne(Player player, Material type, EquipmentSlot hand) {
+    static boolean canFastPlace(ItemStack inHand, Material placedType) {
+        if (inHand == null || inHand.getType().isAir() || !inHand.getType().isBlock()) {
+            return false;
+        }
+        return canFastPlaceAttributes(inHand.getType(), placedType, inHand.hasItemMeta());
+    }
+
+    /** Pure eligibility check for fast-place (ECO-C07): rejects items with any ItemMeta. */
+    static boolean canFastPlaceAttributes(
+            Material handType, Material placedType, boolean hasItemMeta) {
+        if (handType == null || placedType == null || hasItemMeta) {
+            return false;
+        }
+        String name = handType.name();
+        if ("AIR".equals(name) || "CAVE_AIR".equals(name) || "VOID_AIR".equals(name)) {
+            return false;
+        }
+        return handType == placedType;
+    }
+
+    static boolean isConsumableMatch(ItemStack candidate, ItemStack template) {
+        if (candidate == null || template == null) {
+            return false;
+        }
+        if (candidate.getType().isAir() || template.getType().isAir()) {
+            return false;
+        }
+        if (candidate.getAmount() <= 0) {
+            return false;
+        }
+        if (candidate.hasItemMeta() || template.hasItemMeta()) {
+            return false;
+        }
+        return candidate.isSimilar(template);
+    }
+
+    static boolean canConsumeAttributes(
+            Material candidateType,
+            Material templateType,
+            int amount,
+            boolean candidateHasMeta,
+            boolean templateHasMeta) {
+        if (candidateType == null || templateType == null || amount <= 0) {
+            return false;
+        }
+        if (candidateHasMeta || templateHasMeta) {
+            return false;
+        }
+        String name = candidateType.name();
+        if ("AIR".equals(name) || "CAVE_AIR".equals(name) || "VOID_AIR".equals(name)) {
+            return false;
+        }
+        return candidateType == templateType;
+    }
+
+    private static ItemStack consumeOne(Player player, ItemStack template, EquipmentSlot hand) {
         if (player.getGameMode() == GameMode.CREATIVE) {
-            return true;
+            ItemStack one = template.clone();
+            one.setAmount(1);
+            return one;
         }
         PlayerInventory inv = player.getInventory();
-        ItemStack inHand = hand == EquipmentSlot.OFF_HAND ? inv.getItemInOffHand() : inv.getItemInMainHand();
-        if (inHand.getType() == type && inHand.getAmount() > 0) {
+        ItemStack inHand =
+                hand == EquipmentSlot.OFF_HAND ? inv.getItemInOffHand() : inv.getItemInMainHand();
+        if (isConsumableMatch(inHand, template)) {
+            ItemStack consumed = inHand.clone();
+            consumed.setAmount(1);
             inHand.setAmount(inHand.getAmount() - 1);
-            return true;
+            return consumed;
         }
         for (int i = 0; i < inv.getSize(); i++) {
             ItemStack stack = inv.getItem(i);
-            if (stack != null && stack.getType() == type && stack.getAmount() > 0) {
+            if (isConsumableMatch(stack, template)) {
+                ItemStack consumed = stack.clone();
+                consumed.setAmount(1);
                 stack.setAmount(stack.getAmount() - 1);
-                return true;
+                return consumed;
             }
         }
-        return false;
+        return null;
     }
 
-    private static void giveBack(Player player, Material type) {
-        if (player.getGameMode() == GameMode.CREATIVE) {
+    private static void giveBack(Player player, ItemStack consumed) {
+        if (player.getGameMode() == GameMode.CREATIVE || consumed == null) {
             return;
         }
-        player.getInventory().addItem(new ItemStack(type, 1));
+        ItemStack back = consumed.clone();
+        back.setAmount(1);
+        player.getInventory().addItem(back);
     }
 }

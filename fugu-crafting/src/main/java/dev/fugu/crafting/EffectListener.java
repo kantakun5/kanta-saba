@@ -3,6 +3,8 @@ package dev.fugu.crafting;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
+import org.bukkit.block.data.Ageable;
+import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.AbstractArrow;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
@@ -66,6 +68,11 @@ final class EffectListener implements Listener {
         ItemStack tool = event.getPlayer().getInventory().getItemInMainHand();
         int percent = AffixEffects.percent(items.read(tool), AffixKind.LUCK);
         if (percent <= 0 || event.getItems().isEmpty()) {
+            return;
+        }
+        BlockData blockData = event.getBlockState().getBlockData();
+        if (blockData instanceof Ageable ageable
+                && !OreCrops.isMatureAge(ageable.getAge(), ageable.getMaximumAge())) {
             return;
         }
         String block = event.getBlockState().getType().name();

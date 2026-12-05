@@ -1,0 +1,36 @@
+{
+  "scenario": "combat-p1",
+  "pass": true,
+  "status": "PASS",
+  "user": "fugubot1",
+  "target": "127.0.0.1:1123",
+  "error": null,
+  "startedAtMs": 1796308738835,
+  "finishedAtMs": 1796308753558,
+  "elapsedMs": 14723,
+  "metrics": {
+    "lifeFov": 70.000,
+    "combatFov": 100.000,
+    "buttonBounds": { "x": 334, "y": 75, "width": 74, "height": 20 },
+    "dummyDps": 4.660,
+    "dummyTotal": 23.300,
+    "dummyMaxHit": 11.200,
+    "dummyHits": 3
+  },
+  "steps": [
+    { "name": "join_and_sync", "status": "PASS", "detail": "pos=(10000.50,150.00,10000.50)", "durationMs": 4421 },
+    { "name": "select_hunter_and_setup", "status": "PASS", "detail": "job=hunter equippedSlots=4", "durationMs": 124 },
+    { "name": "inventory_and_combat_menu", "status": "PASS", "detail": "btn=(334,75,74x20) topEdge=true dummyItems=1", "durationMs": 1007 },
+    { "name": "mode_perspective_fov_memory", "status": "PASS", "detail": "lifeFov=70.00 combatFov=100.00 shoulder=LEFT", "durationMs": 3198 },
+    { "name": "direct_menu_keeps_combat_mode", "status": "PASS", "detail": "menu=CombatMenuScreen mode=COMBAT", "durationMs": 199 },
+    { "name": "vanilla_suppression_in_combat", "status": "PASS", "detail": "Q/E/F suppressed vanilla & triggered skills", "durationMs": 902 },
+    { "name": "dummy_place_combat_dps_hud", "status": "PASS", "detail": "dps=4.66 total=23.30 maxHit=11.20 hits=3", "durationMs": 4872 }
+  ],
+  "screenshots": [
+    { "name": "01-inventory-combat-tab.png", "path": "C:\\Users\\12100f\\Desktop\\じさく\\distribution\\spikes\\evidence\\real-client\\20261203-233832-combat-p1\\01-inventory-combat-tab.png", "bytes": 234341 },
+    { "name": "02-combat-menu-3d-pose.png", "path": "C:\\Users\\12100f\\Desktop\\じさく\\distribution\\spikes\\evidence\\real-client\\20261203-233832-combat-p1\\02-combat-menu-3d-pose.png", "bytes": 175576 },
+    { "name": "03-life-mode-hud.png", "path": "C:\\Users\\12100f\\Desktop\\じさく\\distribution\\spikes\\evidence\\real-client\\20261203-233832-combat-p1\\03-life-mode-hud.png", "bytes": 454678 },
+    { "name": "04-combat-mode-3rdperson-hud.png", "path": "C:\\Users\\12100f\\Desktop\\じさく\\distribution\\spikes\\evidence\\real-client\\20261203-233832-combat-p1\\04-combat-mode-3rdperson-hud.png", "bytes": 463017 },
+    { "name": "05-combat-dummy-dps-hud.png", "path": "C:\\Users\\12100f\\Desktop\\じさく\\distribution\\spikes\\evidence\\real-client\\20261203-233832-combat-p1\\05-combat-dummy-dps-hud.png", "bytes": 501721 }
+  ]
+}

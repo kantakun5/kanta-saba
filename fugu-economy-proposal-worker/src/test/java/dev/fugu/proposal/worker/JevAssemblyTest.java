@@ -636,6 +636,13 @@ class JevAssemblyTest {
                 common.proposals().stream().map(ProposalDocument.PriceProposal::targetId).toList());
     }
 
+    @Test
+    void priceAfterRejectsExceedingMaxPrice() {
+        assertNull(JevAssembly.priceAfter(ProposalSchemaValidator.MAX_PRICE, 1.0));
+        assertNull(JevAssembly.priceAfter(Double.MAX_VALUE, 1.0));
+        assertNull(JevAssembly.priceAfter(Double.POSITIVE_INFINITY, 1.0));
+    }
+
     private static String hold(List<JevAssembly.Diagnosis> rows, String id) {
         return row(rows, id).hold();
     }

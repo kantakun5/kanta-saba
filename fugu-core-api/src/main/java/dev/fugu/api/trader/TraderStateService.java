@@ -2,6 +2,7 @@ package dev.fugu.api.trader;
 
 import dev.fugu.contracts.ids.PlayerId;
 import java.time.Instant;
+import java.util.Set;
 
 /**
  * Per-player, per-trader reputation and daily limits.
@@ -64,6 +65,49 @@ public interface TraderStateService {
             Instant nowUtc) {
         return tryRecordPurchase(playerId, traderId, SALE_REP_KEY, periodId, limit, nowUtc);
     }
+
+    /** Whether this player has visited and unlocked remote access to {@code traderId}. */
+    default boolean isUnlocked(PlayerId playerId, String traderId) {
+        return false;
+    }
+
+    /** All trader ids unlocked by this player. */
+    default Set<String> unlockedTraders(PlayerId playerId) {
+        return Set.of();
+    }
+
+    /** Unlocks this trader for the player. Returns true on first unlock, false if already unlocked. */
+    default boolean unlockTrader(PlayerId playerId, String traderId, Instant nowUtc) {
+        return false;
+    }
+
+    /** Total units of {@code itemKey} reserved/bought globally from {@code traderId} in {@code periodId}. */
+    default int globalUsed(String traderId, String itemKey, String periodId) {
+        return 0;
+    }
+
+    /**
+     * Atomically reserves 1 unit of global stock when {@code used < maxStock}. Returns false when
+     * {@code maxStock <= 0} or global stock is exhausted.
+     */
+    default boolean tryReserveGlobalStock(
+            String traderId, String itemKey, String periodId, int maxStock, Instant nowUtc) {
+        return maxStock > 0;
+    }
+
+    /** Rolls back 1 unit of global stock (decrements only when {@code used > 0}). */
+    default void releaseGlobalStock(
+            String traderId, String itemKey, String periodId, Instant nowUtc) {}
+
+    /**
+     * Clears global stock counters for {@code periodId}. If {@code traderId} is null or blank,
+     * clears all traders for that period.
+     */
+    default void resetGlobalStock(String traderId, String periodId) {}
+
+    /** Rolls back 1 unit of per-player purchase count (decrements only when {@code count > 0}). */
+    default void releasePurchase(
+            PlayerId playerId, String traderId, String itemKey, String periodId, Instant nowUtc) {}
 
     record State(
             int reputation,

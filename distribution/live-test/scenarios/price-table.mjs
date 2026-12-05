@@ -365,6 +365,7 @@ export async function run(ctx) {
         bot.physicsEnabled = false;
         await ctx.sleep(800);
         await rcon(`op ${BOT}`);
+        await rcon(`fuguvillager unlock ${BOT} blackmarket`);
         await rcon(`gamemode survival ${BOT}`);
         await rcon(`effect give ${BOT} minecraft:resistance 1000000 4 true`);
         return String(bot.uuid);
@@ -383,7 +384,7 @@ export async function run(ctx) {
       const beforeId = maxTradeId();
       const window = await openShop();
       await ctx.sleep(600);
-      const start = Number.isFinite(window.inventoryStart) ? window.inventoryStart : 54;
+      const start = Number.isFinite(window.inventoryStart) ? window.inventoryStart : Math.max(0, (window.slots || []).length - 36);
       const slot = findSlot(window, name, start);
       if (slot < 0) throw new Error(`${name} not in sell window [${slotNames(window, start, start + 36)}]`);
       const heard = ctx.bots.waitMessage(bot, (line) => /売却|値段が決まっていない|買い取れ/.test(strip(line)), 20_000);
@@ -399,7 +400,7 @@ export async function run(ctx) {
       );
       if (!rows.length) throw new Error(`no trade log for ${tradeId}`);
       const row = rows[0];
-      if (row.channel !== "server_shop" || row.direction !== "sell" || Number(row.quantity) !== 1) {
+      if (row.channel !== "villager" || row.direction !== "sell" || Number(row.quantity) !== 1) {
         throw new Error(`trade log ${JSON.stringify(row)}`);
       }
       if (Number(row.amount_minor) !== deltaMinor) {
@@ -424,7 +425,7 @@ export async function run(ctx) {
         const beforeId = maxTradeId();
         const window = await openShop();
         await ctx.sleep(600);
-        const start = Number.isFinite(window.inventoryStart) ? window.inventoryStart : 54;
+        const start = Number.isFinite(window.inventoryStart) ? window.inventoryStart : Math.max(0, (window.slots || []).length - 36);
         const slot = findSlot(window, "barrier", start);
         if (slot < 0) throw new Error(`barrier not in sell window [${slotNames(window, start, start + 36)}]`);
         const heard = ctx.bots.waitMessage(bot, (line) => strip(line).includes("値段が決まっていない") || strip(line).includes("売却:"), 20_000);

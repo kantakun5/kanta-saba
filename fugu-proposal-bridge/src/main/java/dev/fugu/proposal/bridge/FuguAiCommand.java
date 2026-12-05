@@ -4,14 +4,18 @@ import dev.fugu.api.economy.AnonymousAggregateService;
 import dev.fugu.api.economy.AnonymousAggregateSnapshot;
 import dev.fugu.api.economy.PriceOracleService;
 import dev.fugu.proposal.ProposalDocument;
+import dev.fugu.proposal.ProposalSchemaValidator;
 import dev.fugu.proposal.ProposalVerifier;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.logging.Logger;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.event.HoverEvent;
@@ -267,6 +271,7 @@ public final class FuguAiCommand implements CommandExecutor, TabCompleter {
         if (gate.decision() != PullGate.Decision.STARTED) {
             return;
         }
+        boolean handedToMain = false;
         try {
             boolean up = worker.healthAsync().orTimeout(3, TimeUnit.SECONDS).join().isPresent();
             if (!up) {
@@ -274,9 +279,14 @@ public final class FuguAiCommand implements CommandExecutor, TabCompleter {
                 return;
             }
             AnonymousAggregateSnapshot snap = svc.get().snapshot(deploymentId());
-            String aggJson = snap.toJson();
-            if (only != null) {
-                aggJson = CatalogSlice.retain(aggJson, Set.copyOf(only));
+            int maxEvalTargets = plugin.getConfig().getInt("max-eval-targets", 120);
+            Set<String> allowed = only == null ? null : Set.copyOf(only);
+            CatalogSlice.SliceResult sliced =
+                    CatalogSlice.sliceForEval(snap.toJson(), allowed, maxEvalTargets);
+            String aggJson = sliced.json();
+            List<String> evaluatedTargets = sliced.evaluatedIds();
+            if (evaluatedTargets.isEmpty()) {
+                return;
             }
             Optional<String> json =
                     worker.proposeAsync(aggJson)
@@ -287,66 +297,124 @@ public final class FuguAiCommand implements CommandExecutor, TabCompleter {
                 plugin.getLogger().warning("schedule pull: empty worker response");
                 return;
             }
+            final List<String> targetsFinal = evaluatedTargets;
             Bukkit.getScheduler()
                     .runTask(
                             plugin,
                             () -> {
-                                boolean applied = ingestScheduled(json.get());
-                                if (!applied || oracle == null) {
-                                    return;
-                                }
-                                if (full) {
-                                    oracle.clearAllDirty();
-                                } else {
-                                    oracle.clearDirtyTargets(only);
+                                try {
+                                    ScheduledIngestOutcome outcome =
+                                            ingestScheduled(
+                                                    json.get(),
+                                                    verifier(),
+                                                    inbox,
+                                                    oracle,
+                                                    plugin.requireDualApprove(),
+                                                    autoApplyEnabled(),
+                                                    plugin.getLogger());
+                                    if (oracle == null || !outcome.clearDirty()) {
+                                        return;
+                                    }
+                                    List<String> toClear =
+                                            dirtyTargetsToClear(targetsFinal, outcome.doc());
+                                    if (!toClear.isEmpty()) {
+                                        oracle.clearDirtyTargets(toClear);
+                                    }
+                                } finally {
+                                    plugin.pullGate().end();
                                 }
                             });
+            handedToMain = true;
         } catch (Exception ex) {
             plugin.getLogger().warning("schedule pull failed: " + ex.getMessage());
         } finally {
-            plugin.pullGate().end();
+            if (!handedToMain) {
+                plugin.pullGate().end();
+            }
         }
     }
 
-    /** @return true when the proposal was accepted and applied */
-    private boolean ingestScheduled(String proposalJson) {
+    record ScheduledIngestOutcome(boolean clearDirty, ProposalDocument doc) {}
+
+    static ScheduledIngestOutcome ingestScheduled(
+            String proposalJson,
+            ProposalVerifier verifier,
+            ProposalInbox inbox,
+            PriceOracleService oracle,
+            boolean requireDualApprove,
+            boolean autoApplyEnabled,
+            Logger logger) {
         ProposalDocument doc = ProposalDocument.parseJson(proposalJson);
-        ProposalVerifier.Result v = verifier().verify(doc);
+        ProposalVerifier.Result v = verifier.verify(doc);
         if (!v.ok()) {
-            plugin.getLogger().warning("schedule REJECT " + v.code() + " " + v.detail());
-            return false;
+            if (logger != null) {
+                logger.warning("schedule REJECT " + v.code() + " " + v.detail());
+            }
+            return new ScheduledIngestOutcome(false, doc);
         }
         if (!inbox.putPending(doc.proposalId(), proposalJson)) {
-            plugin.getLogger()
-                    .info("schedule duplicate proposalId=" + doc.proposalId() + " skipped");
+            if (logger != null) {
+                logger.info("schedule duplicate proposalId=" + doc.proposalId() + " skipped");
+            }
             // Keep the dirty target so a later pass can replace/retry it.
-            return false;
+            return new ScheduledIngestOutcome(false, doc);
         }
-        if (plugin.requireDualApprove() || !autoApplyEnabled()) {
-            plugin.getLogger()
-                    .info("schedule PENDING proposalId=" + doc.proposalId() + " await approval");
-            return true;
+        if (requireDualApprove || !autoApplyEnabled) {
+            if (logger != null) {
+                logger.info("schedule PENDING proposalId=" + doc.proposalId() + " await approval");
+            }
+            // Never clear dirty marks while proposal is only PENDING human approval.
+            return new ScheduledIngestOutcome(false, doc);
         }
-        PriceOracleService.ApplyResult applied = OracleApplier.apply(doc, "auto:scheduler");
+        PriceOracleService.ApplyResult applied = OracleApplier.apply(doc, "auto:scheduler", oracle);
         if (applied.ok()) {
             inbox.markApplied(doc.proposalId(), applied.detail());
-            plugin.getLogger()
-                    .info(
-                            "schedule AUTO-APPLY proposalId="
-                                    + doc.proposalId()
-                                    + " "
-                                    + OracleApplier.humanizeDetail(applied.detail()));
-            return true;
+            if (logger != null) {
+                logger.info(
+                        "schedule AUTO-APPLY proposalId="
+                                + doc.proposalId()
+                                + " "
+                                + OracleApplier.humanizeDetail(applied.detail()));
+            }
+            return new ScheduledIngestOutcome(true, doc);
         } else {
             inbox.markApplyFailed(doc.proposalId(), applied.code() + " " + applied.detail());
-            plugin.getLogger()
-                    .warning(
-                            "schedule AUTO-APPLY failed "
-                                    + applied.code()
-                                    + " "
-                                    + applied.detail());
-            return false;
+            if (logger != null) {
+                logger.warning(
+                        "schedule AUTO-APPLY failed "
+                                + applied.code()
+                                + " "
+                                + applied.detail());
+            }
+            return new ScheduledIngestOutcome(false, doc);
         }
+    }
+
+    static List<String> dirtyTargetsToClear(List<String> evaluatedTargets, ProposalDocument doc) {
+        if (evaluatedTargets == null || evaluatedTargets.isEmpty() || doc == null) {
+            return List.of();
+        }
+        boolean heuristicFallback =
+                doc.warnings().contains("jev-fallback-heuristic")
+                        || doc.warnings().contains("deterministic-heuristic");
+        // When top-12 cap is not hit and Jev ran normally, all evaluated items were applied or confirmed NO_CHANGE.
+        if (!heuristicFallback && doc.proposals().size() < ProposalSchemaValidator.MAX_PROPS) {
+            return List.copyOf(evaluatedTargets);
+        }
+        // Top-12 cap hit: keep non-proposed items dirty so cut_by_top12 items are not dropped.
+        Set<String> proposedIds = new LinkedHashSet<>();
+        for (ProposalDocument.PriceProposal p : doc.proposals()) {
+            if (p != null && p.targetId() != null) {
+                proposedIds.add(p.targetId());
+            }
+        }
+        List<String> out = new ArrayList<>();
+        for (String id : evaluatedTargets) {
+            if (proposedIds.contains(id)) {
+                out.add(id);
+            }
+        }
+        return List.copyOf(out);
     }
 
     private void runPullAsync(CommandSender sender) {
@@ -357,7 +425,11 @@ public final class FuguAiCommand implements CommandExecutor, TabCompleter {
                         () -> {
                             try {
                                 AnonymousAggregateSnapshot snap = svc.get().snapshot(deploymentId());
-                                String aggJson = snap.toJson();
+                                int maxEvalTargets =
+                                        plugin.getConfig().getInt("max-eval-targets", 120);
+                                String aggJson =
+                                        CatalogSlice.sliceForEval(snap.toJson(), null, maxEvalTargets)
+                                                .json();
                                 Bukkit.getScheduler()
                                         .runTask(
                                                 plugin,
@@ -369,7 +441,8 @@ public final class FuguAiCommand implements CommandExecutor, TabCompleter {
                                                 Math.max(20, worker.proposeTimeoutMs() / 1000 + 5),
                                                 TimeUnit.SECONDS)
                                         .whenComplete(
-                                                (json, err) ->
+                                                (json, err) -> {
+                                                    try {
                                                         Bukkit.getScheduler()
                                                                 .runTask(
                                                                         plugin,
@@ -398,7 +471,11 @@ public final class FuguAiCommand implements CommandExecutor, TabCompleter {
                                                                             } finally {
                                                                                 plugin.pullGate().end();
                                                                             }
-                                                                        }));
+                                                                        });
+                                                    } catch (RuntimeException ex) {
+                                                        plugin.pullGate().end();
+                                                    }
+                                                });
                             } catch (Exception ex) {
                                 plugin.pullGate().end();
                                 Bukkit.getScheduler()
@@ -490,15 +567,19 @@ public final class FuguAiCommand implements CommandExecutor, TabCompleter {
     private void promptApprove(CommandSender sender, String proposalId) {
         String cmd = "/fuguai approve " + proposalId;
         if (sender instanceof Player player) {
-            player.sendMessage(
-                    Component.text("[クリックで approve] " + cmd, NamedTextColor.AQUA)
-                            .clickEvent(ClickEvent.runCommand(cmd.substring(1)))
-                            .hoverEvent(HoverEvent.showText(Component.text("UUID 打ち間違い防止"))));
+            player.sendMessage(buildApprovePromptComponent(proposalId));
             player.sendMessage(
                     Component.text("（または /fuguai approve だけで最新 PENDING）", NamedTextColor.GRAY));
         } else {
             sender.sendMessage("approve: " + cmd + " または /fuguai approve（最新）");
         }
+    }
+
+    static Component buildApprovePromptComponent(String proposalId) {
+        String cmd = "/fuguai approve " + proposalId;
+        return Component.text("[クリックで approve] " + cmd, NamedTextColor.AQUA)
+                .clickEvent(ClickEvent.runCommand(cmd))
+                .hoverEvent(HoverEvent.showText(Component.text("UUID 打ち間違い防止")));
     }
 
     private void list(CommandSender sender) {
@@ -684,8 +765,27 @@ public final class FuguAiCommand implements CommandExecutor, TabCompleter {
     }
 
     private void applyToOracle(CommandSender sender, ProposalInbox.Entry e, String actor) {
+        PriceOracleService oracle = Bukkit.getServicesManager().load(PriceOracleService.class);
+        applyToOracle(
+                sender,
+                e,
+                actor,
+                verifier(),
+                inbox,
+                oracle,
+                plugin.requiredApprovers());
+    }
+
+    static void applyToOracle(
+            CommandSender sender,
+            ProposalInbox.Entry e,
+            String actor,
+            ProposalVerifier verifier,
+            ProposalInbox inbox,
+            PriceOracleService oracle,
+            int requiredApprovers) {
         ProposalDocument doc = ProposalDocument.parseJson(e.json());
-        ProposalVerifier.Result verify = verifier().verify(doc);
+        ProposalVerifier.Result verify = verifier.verify(doc);
         if (!verify.ok()) {
             inbox.reject(e.proposalId());
             sender.sendMessage(
@@ -697,28 +797,43 @@ public final class FuguAiCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage("REJECT PROPOSAL_ID（inbox と本文が一致しません）");
             return;
         }
-        int need = plugin.requiredApprovers();
-        if (e.approvers().size() < need) {
+        if (e.approvers().size() < requiredApprovers) {
             inbox.reopen(e.proposalId());
             sender.sendMessage(
-                    "承認が足りません（" + e.approvers().size() + "/" + need + "）");
+                    "承認が足りません（" + e.approvers().size() + "/" + requiredApprovers + "）");
             return;
         }
-        PriceOracleService oracle = Bukkit.getServicesManager().load(PriceOracleService.class);
         if (oracle != null
                 && JevCadence.paused(
                         Instant.now().getEpochSecond(), oracle.jevPausedUntilEpochSec())) {
+            inbox.reopen(e.proposalId());
             sender.sendMessage("価格表リセット後の停止中です（次の 02:00 JST まで）");
             return;
         }
-        PriceOracleService.ApplyResult result = OracleApplier.apply(doc, "dual:" + actor);
+        PriceOracleService.ApplyResult result = OracleApplier.apply(doc, "dual:" + actor, oracle);
         if (!result.ok()) {
+            if ("PAUSED".equals(result.code())) {
+                inbox.reopen(e.proposalId());
+                sender.sendMessage("価格表リセット後の停止中です（次の 02:00 JST まで）");
+                return;
+            }
             inbox.markApplyFailed(e.proposalId(), result.code() + " " + result.detail());
             sender.sendMessage(
                     "APPLY_FAILED " + result.code() + " " + result.detail() + "（残高は不変）");
             return;
         }
         inbox.markApplied(e.proposalId(), result.detail());
+        if (oracle != null && !doc.proposals().isEmpty()) {
+            List<String> appliedIds = new ArrayList<>();
+            for (ProposalDocument.PriceProposal p : doc.proposals()) {
+                if (p != null && p.targetId() != null) {
+                    appliedIds.add(p.targetId());
+                }
+            }
+            if (!appliedIds.isEmpty()) {
+                oracle.clearDirtyTargets(appliedIds);
+            }
+        }
         if (result.detail() != null && result.detail().startsWith("NO_CHANGE:")) {
             sender.sendMessage(
                     "APPLIED (価格変更なし) "

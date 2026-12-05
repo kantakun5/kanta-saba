@@ -2,7 +2,6 @@ package dev.fugu.paper.vault;
 
 import dev.fugu.contracts.control.ControlContext;
 import dev.fugu.contracts.ids.PlayerId;
-import dev.fugu.vault.VaultAmountConverter;
 import dev.fugu.vault.VaultBridgeEconomy;
 import java.util.Collections;
 import java.util.List;
@@ -137,7 +136,10 @@ public final class FuguVaultEconomy extends AbstractEconomy {
 
     @Override
     public boolean has(String playerName, double amount) {
-        return getBalance(playerName) >= amount;
+        if (!FuguVaultPolicy.isValidNonNegativeAmount(amount)) {
+            return false;
+        }
+        return FuguVaultPolicy.hasSufficientBalance(getBalance(playerName), amount);
     }
 
     @Override
@@ -147,7 +149,10 @@ public final class FuguVaultEconomy extends AbstractEconomy {
 
     @Override
     public boolean has(OfflinePlayer player, double amount) {
-        return getBalance(player) >= amount;
+        if (!FuguVaultPolicy.isValidNonNegativeAmount(amount)) {
+            return false;
+        }
+        return FuguVaultPolicy.hasSufficientBalance(getBalance(player), amount);
     }
 
     @Override
@@ -157,42 +162,42 @@ public final class FuguVaultEconomy extends AbstractEconomy {
 
     @Override
     public EconomyResponse withdrawPlayer(String playerName, double amount) {
-        return refuseWrite("withdrawPlayer", playerName, amount);
+        return refuseWrite("withdrawPlayer", playerName == null ? 0.0d : getBalance(playerName), amount);
     }
 
     @Override
     public EconomyResponse withdrawPlayer(String playerName, String worldName, double amount) {
-        return refuseWrite("withdrawPlayer", playerName, amount);
+        return withdrawPlayer(playerName, amount);
     }
 
     @Override
     public EconomyResponse withdrawPlayer(OfflinePlayer player, double amount) {
-        return refuseWrite("withdrawPlayer", nameOf(player), amount);
+        return refuseWrite("withdrawPlayer", player == null ? 0.0d : getBalance(player), amount);
     }
 
     @Override
     public EconomyResponse withdrawPlayer(OfflinePlayer player, String worldName, double amount) {
-        return refuseWrite("withdrawPlayer", nameOf(player), amount);
+        return withdrawPlayer(player, amount);
     }
 
     @Override
     public EconomyResponse depositPlayer(String playerName, double amount) {
-        return refuseWrite("depositPlayer", playerName, amount);
+        return refuseWrite("depositPlayer", playerName == null ? 0.0d : getBalance(playerName), amount);
     }
 
     @Override
     public EconomyResponse depositPlayer(String playerName, String worldName, double amount) {
-        return refuseWrite("depositPlayer", playerName, amount);
+        return depositPlayer(playerName, amount);
     }
 
     @Override
     public EconomyResponse depositPlayer(OfflinePlayer player, double amount) {
-        return refuseWrite("depositPlayer", nameOf(player), amount);
+        return refuseWrite("depositPlayer", player == null ? 0.0d : getBalance(player), amount);
     }
 
     @Override
     public EconomyResponse depositPlayer(OfflinePlayer player, String worldName, double amount) {
-        return refuseWrite("depositPlayer", nameOf(player), amount);
+        return depositPlayer(player, amount);
     }
 
     @Override
@@ -288,20 +293,9 @@ public final class FuguVaultEconomy extends AbstractEconomy {
         }
     }
 
-    private EconomyResponse refuseWrite(String api, String playerName, double amount) {
-        double balance = playerName == null ? 0.0d : getBalance(playerName);
-        try {
-            VaultAmountConverter.fromDoubleExact(Math.max(0.0d, amount), fractionalDigits);
-        } catch (IllegalArgumentException ex) {
-            return new EconomyResponse(
-                    0.0d, balance, EconomyResponse.ResponseType.FAILURE, "inexact amount: " + amount);
-        }
-        // Validate-only then fail closed (D-017). Do not throw — Vault callers expect EconomyResponse.
-        return new EconomyResponse(
-                0.0d,
-                balance,
-                EconomyResponse.ResponseType.FAILURE,
-                "Fugu refuses sync " + api + " (D-017); use Core async reward/ops");
+    private EconomyResponse refuseWrite(String api, double balance, double amount) {
+        String message = FuguVaultPolicy.syncWriteFailureMessage(api, amount, fractionalDigits);
+        return new EconomyResponse(0.0d, balance, EconomyResponse.ResponseType.FAILURE, message);
     }
 
     private static EconomyResponse bankUnsupported() {
@@ -310,26 +304,10 @@ public final class FuguVaultEconomy extends AbstractEconomy {
     }
 
     private static UUID resolveUuid(String playerName) {
-        if (playerName == null || playerName.isBlank()) {
+        if (Bukkit.getServer() == null) {
             return null;
         }
-        OfflinePlayer online = Bukkit.getPlayerExact(playerName);
-        if (online != null) {
-            return online.getUniqueId();
-        }
-        OfflinePlayer offline = Bukkit.getOfflinePlayerIfCached(playerName);
-        if (offline != null && offline.getUniqueId() != null) {
-            return offline.getUniqueId();
-        }
-        // Offline-mode servers: Bukkit.getOfflinePlayer(name) still yields a stable UUID.
-        return Bukkit.getOfflinePlayer(playerName).getUniqueId();
-    }
-
-    private static String nameOf(OfflinePlayer player) {
-        if (player == null) {
-            return null;
-        }
-        String name = player.getName();
-        return name != null ? name : player.getUniqueId().toString();
+        return FuguVaultPolicy.resolveCachedUuid(
+                playerName, Bukkit::getPlayerExact, Bukkit::getOfflinePlayerIfCached);
     }
 }

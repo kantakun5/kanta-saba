@@ -12,6 +12,9 @@ connect-timeout-ms: 1500
 read-timeout-ms: 5000
 # propose timeout; Jev is usually a few seconds, the cap stays for a slow call
 propose-timeout-ms: 120000
+# Max catalog items sent to worker per pull/auto pass (0 or negative = unlimited).
+# Active items (trades > 0 in itemFlows) are prioritized first.
+max-eval-targets: 120
 # D-047: auto-apply is OFF by default. Human approval (dual OP after bootstrap) is the
 # production path. Set true only when you explicitly accept automatic ±3% changes and
 # dual approval is not required.

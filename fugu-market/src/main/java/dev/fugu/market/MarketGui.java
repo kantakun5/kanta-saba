@@ -34,6 +34,7 @@ public final class MarketGui {
     }
 
     public void openList(Player player) {
+        broker.refreshExpiredFxHalts();
         Holder holder = new Holder(View.LIST);
         Inventory inventory = Bukkit.createInventory(holder, 54, title(MarketTexts.listTitle()));
         holder.inventory = inventory;
@@ -52,6 +53,7 @@ public final class MarketGui {
     }
 
     public void openDetail(Player player, String instrumentId) {
+        broker.refreshExpiredFxHalts();
         MarketCatalog.Def def = MarketCatalog.find(instrumentId);
         MarketBook.Inst inst = broker.book().instrument(instrumentId);
         if (def == null || inst == null) {

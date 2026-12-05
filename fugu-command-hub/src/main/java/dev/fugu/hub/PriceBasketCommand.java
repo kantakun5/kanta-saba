@@ -1,9 +1,6 @@
 package dev.fugu.hub;
 
 import dev.fugu.api.economy.PriceOracleService;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -11,7 +8,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicBoolean;
 import org.bukkit.Bukkit;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
@@ -22,12 +18,16 @@ import org.bukkit.plugin.java.JavaPlugin;
 public final class PriceBasketCommand implements CommandExecutor {
     static final String PERMISSION = "fugu.bukka.use";
 
-    private static final AtomicBoolean historyWarned = new AtomicBoolean();
-
     private final JavaPlugin plugin;
+    private final PriceBasketHistoryStore historyStore;
 
     public PriceBasketCommand(JavaPlugin plugin) {
+        this(plugin, PriceBasketHistoryStore.open(plugin, loadSettings(plugin).settings().scale()));
+    }
+
+    public PriceBasketCommand(JavaPlugin plugin, PriceBasketHistoryStore historyStore) {
         this.plugin = plugin;
+        this.historyStore = historyStore;
     }
 
     @Override
@@ -37,7 +37,7 @@ public final class PriceBasketCommand implements CommandExecutor {
             return true;
         }
         try {
-            for (String line : capture(plugin).lines()) {
+            for (String line : capture(plugin, historyStore).lines()) {
                 sender.sendMessage(line);
             }
         } catch (RuntimeException ex) {
@@ -49,8 +49,20 @@ public final class PriceBasketCommand implements CommandExecutor {
 
     /** Writes today's Oracle units when the service is up. Safe to call from the repeating task. */
     public static void snapshot(JavaPlugin plugin) {
+        PriceBasketSettings settings = loadSettings(plugin).settings();
+        PriceBasketHistoryStore store = PriceBasketHistoryStore.open(plugin, settings.scale());
         try {
-            capture(plugin);
+            capture(plugin, store);
+        } catch (RuntimeException ex) {
+            plugin.getLogger().warning("bukka snapshot: " + ex.getMessage());
+        } finally {
+            store.flushAndClose();
+        }
+    }
+
+    public static void snapshot(JavaPlugin plugin, PriceBasketHistoryStore historyStore) {
+        try {
+            capture(plugin, historyStore);
         } catch (RuntimeException ex) {
             plugin.getLogger().warning("bukka snapshot: " + ex.getMessage());
         }
@@ -80,23 +92,16 @@ public final class PriceBasketCommand implements CommandExecutor {
         return rows;
     }
 
-    private static PriceBasketReport.Outcome capture(JavaPlugin plugin) {
+    private static PriceBasketReport.Outcome capture(
+            JavaPlugin plugin, PriceBasketHistoryStore historyStore) {
         PriceBasketSettings settings = loadSettings(plugin).settings();
         LocalDate today = PriceBasketDay.businessDay(Instant.now(), settings.zone());
         PriceBasketOracle.Read read = PriceBasketOracle.read(quotes(), settings.items());
-        Path path = plugin.getDataFolder().toPath().resolve(PriceBasketHistory.FILE_NAME);
-        PriceBasketHistory.LoadedFile loaded = PriceBasketHistory.load(path, settings.scale());
-        if (!loaded.writable() && Files.exists(path) && historyWarned.compareAndSet(false, true)) {
-            plugin.getLogger().warning("bukka history: leave " + PriceBasketHistory.FILE_NAME + " as-is");
-        }
+        PriceBasketHistory.LoadedFile loaded = historyStore.current(settings.scale());
         PriceBasketReport.Outcome outcome =
                 PriceBasketReport.compose(settings, read, loaded.history(), loaded.writable(), today);
         if (outcome.save()) {
-            try {
-                PriceBasketHistory.write(path, outcome.history(), settings.scale());
-            } catch (IOException ex) {
-                plugin.getLogger().warning("bukka history: " + ex.getMessage());
-            }
+            historyStore.saveAsync(outcome.history(), settings.scale());
         }
         return outcome;
     }

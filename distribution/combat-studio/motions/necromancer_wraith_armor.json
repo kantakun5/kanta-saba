@@ -1,0 +1,629 @@
+{
+  "schemaVersion": 1,
+  "id": "necromancer_wraith_armor",
+  "name": "冥府の霊衣（スキル：霊衣）",
+  "job": "necromancer",
+  "fps": 60,
+  "totalFrames": 42,
+  "weapon": "SCYTHE",
+  "keyFrames": [
+    0,
+    12,
+    24,
+    34
+  ],
+  "bones": {
+    "head": [
+      {
+        "frame": 0,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "ease": "easeInOutCubic"
+      },
+      {
+        "frame": 12,
+        "pos": [
+          0,
+          -0.08,
+          0.02
+        ],
+        "rot": [
+          14,
+          0,
+          0
+        ],
+        "ease": "easeInQuad"
+      },
+      {
+        "frame": 24,
+        "pos": [
+          0,
+          0.14,
+          -0.04
+        ],
+        "rot": [
+          -14,
+          0,
+          0
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 34,
+        "pos": [
+          0,
+          0.04,
+          0
+        ],
+        "rot": [
+          -4,
+          0,
+          0
+        ],
+        "ease": "easeOutQuad"
+      },
+      {
+        "frame": 42,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "ease": "linear"
+      }
+    ],
+    "body": [
+      {
+        "frame": 0,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "ease": "easeInOutCubic"
+      },
+      {
+        "frame": 12,
+        "pos": [
+          0,
+          -0.1,
+          0.04
+        ],
+        "rot": [
+          12,
+          0,
+          0
+        ],
+        "ease": "easeInQuad"
+      },
+      {
+        "frame": 24,
+        "pos": [
+          0,
+          0.16,
+          -0.06
+        ],
+        "rot": [
+          -10,
+          12,
+          0
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 34,
+        "pos": [
+          0,
+          0.04,
+          -0.02
+        ],
+        "rot": [
+          -2,
+          4,
+          0
+        ],
+        "ease": "easeOutQuad"
+      },
+      {
+        "frame": 42,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "ease": "linear"
+      }
+    ],
+    "rightArm": [
+      {
+        "frame": 0,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          -14,
+          0,
+          8
+        ],
+        "ease": "easeInOutCubic"
+      },
+      {
+        "frame": 12,
+        "pos": [
+          -0.08,
+          0,
+          0.12
+        ],
+        "rot": [
+          -58,
+          42,
+          -32
+        ],
+        "ease": "easeInQuad"
+      },
+      {
+        "frame": 24,
+        "pos": [
+          0.1,
+          0.06,
+          -0.08
+        ],
+        "rot": [
+          -48,
+          -46,
+          58
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 34,
+        "pos": [
+          0.04,
+          0.02,
+          -0.02
+        ],
+        "rot": [
+          -24,
+          -18,
+          22
+        ],
+        "ease": "easeOutQuad"
+      },
+      {
+        "frame": 42,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          -12,
+          0,
+          8
+        ],
+        "ease": "linear"
+      }
+    ],
+    "leftArm": [
+      {
+        "frame": 0,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          -14,
+          8,
+          -10
+        ],
+        "ease": "easeInOutCubic"
+      },
+      {
+        "frame": 12,
+        "pos": [
+          0.08,
+          0,
+          0.12
+        ],
+        "rot": [
+          -58,
+          -42,
+          32
+        ],
+        "ease": "easeInQuad"
+      },
+      {
+        "frame": 24,
+        "pos": [
+          -0.1,
+          0.06,
+          -0.08
+        ],
+        "rot": [
+          -48,
+          46,
+          -58
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 34,
+        "pos": [
+          -0.04,
+          0.02,
+          -0.02
+        ],
+        "rot": [
+          -22,
+          18,
+          -22
+        ],
+        "ease": "easeOutQuad"
+      },
+      {
+        "frame": 42,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          -10,
+          6,
+          -10
+        ],
+        "ease": "linear"
+      }
+    ],
+    "rightLeg": [
+      {
+        "frame": 0,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "ease": "easeInOutCubic"
+      },
+      {
+        "frame": 12,
+        "pos": [
+          0,
+          0,
+          0.04
+        ],
+        "rot": [
+          -14,
+          -4,
+          4
+        ],
+        "ease": "easeInQuad"
+      },
+      {
+        "frame": 24,
+        "pos": [
+          0,
+          0.08,
+          -0.04
+        ],
+        "rot": [
+          10,
+          4,
+          -4
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 34,
+        "pos": [
+          0,
+          0.02,
+          0
+        ],
+        "rot": [
+          4,
+          0,
+          0
+        ],
+        "ease": "easeOutQuad"
+      },
+      {
+        "frame": 42,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "ease": "linear"
+      }
+    ],
+    "leftLeg": [
+      {
+        "frame": 0,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "ease": "easeInOutCubic"
+      },
+      {
+        "frame": 12,
+        "pos": [
+          0,
+          0,
+          -0.04
+        ],
+        "rot": [
+          14,
+          4,
+          -4
+        ],
+        "ease": "easeInQuad"
+      },
+      {
+        "frame": 24,
+        "pos": [
+          0,
+          0.08,
+          0.04
+        ],
+        "rot": [
+          -10,
+          -4,
+          4
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 34,
+        "pos": [
+          0,
+          0.02,
+          0
+        ],
+        "rot": [
+          -4,
+          0,
+          0
+        ],
+        "ease": "easeOutQuad"
+      },
+      {
+        "frame": 42,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          0
+        ],
+        "ease": "linear"
+      }
+    ],
+    "weapon": [
+      {
+        "frame": 0,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          12,
+          0,
+          0
+        ],
+        "ease": "easeInOutCubic"
+      },
+      {
+        "frame": 12,
+        "pos": [
+          0,
+          0,
+          0.02
+        ],
+        "rot": [
+          24,
+          24,
+          -18
+        ],
+        "ease": "easeInQuad"
+      },
+      {
+        "frame": 24,
+        "pos": [
+          0,
+          0.04,
+          -0.04
+        ],
+        "rot": [
+          38,
+          -28,
+          32
+        ],
+        "ease": "easeOutCubic"
+      },
+      {
+        "frame": 34,
+        "pos": [
+          0,
+          0.01,
+          0
+        ],
+        "rot": [
+          20,
+          -8,
+          10
+        ],
+        "ease": "easeOutQuad"
+      },
+      {
+        "frame": 42,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "rot": [
+          12,
+          0,
+          0
+        ],
+        "ease": "linear"
+      }
+    ]
+  },
+  "trails": [
+    {
+      "id": "wraith_cloak_shroud",
+      "startFrame": 10,
+      "endFrame": 32,
+      "width": 0.56,
+      "color": "#7C3AED",
+      "glow": "#34D399",
+      "pixelDensity": 12,
+      "anchor": "body",
+      "arcDeg": 170
+    }
+  ],
+  "particles": [
+    {
+      "id": "wraith_aura_orbit_1",
+      "startFrame": 14,
+      "endFrame": 38,
+      "kind": "pixel_ring",
+      "anchor": "body",
+      "offset": [
+        0,
+        0.9,
+        0
+      ],
+      "count": 26,
+      "speed": 2.2,
+      "size": 0.19,
+      "color": "#7C3AED",
+      "gravity": 0
+    },
+    {
+      "id": "wraith_soul_charge",
+      "startFrame": 4,
+      "endFrame": 20,
+      "kind": "pixel_charge",
+      "anchor": "body",
+      "offset": [
+        0,
+        0.95,
+        0
+      ],
+      "count": 24,
+      "speed": 1.6,
+      "size": 0.16,
+      "color": "#34D399",
+      "gravity": 0
+    },
+    {
+      "id": "wraith_cloak_sparks",
+      "startFrame": 18,
+      "endFrame": 39,
+      "kind": "pixel_spark",
+      "anchor": "body",
+      "offset": [
+        0,
+        1,
+        0
+      ],
+      "count": 20,
+      "speed": 2,
+      "size": 0.14,
+      "color": "#C084FC",
+      "gravity": -0.1
+    }
+  ],
+  "hitboxes": [],
+  "camera": [
+    {
+      "id": "wraith_shroud_cam",
+      "startFrame": 6,
+      "endFrame": 32,
+      "offset": [
+        0.16,
+        0.08,
+        -0.36
+      ],
+      "yawDelta": -5,
+      "pitchDelta": -2,
+      "fovDelta": -5,
+      "shake": 0.1,
+      "ease": "easeInOutCubic"
+    }
+  ],
+  "cutin": [],
+  "sounds": [
+    {
+      "id": "se_wraith_gather",
+      "frame": 5,
+      "sound": "particle.soul_escape",
+      "pitch": 0.9,
+      "volume": 0.9
+    },
+    {
+      "id": "se_wraith_shroud",
+      "frame": 16,
+      "sound": "entity.illusioner.cast_spell",
+      "pitch": 0.85,
+      "volume": 0.95
+    },
+    {
+      "id": "se_wraith_aura",
+      "frame": 24,
+      "sound": "block.beacon.power_select",
+      "pitch": 1.35,
+      "volume": 0.85
+    }
+  ]
+}

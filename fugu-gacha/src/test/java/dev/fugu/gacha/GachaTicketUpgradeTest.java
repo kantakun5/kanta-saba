@@ -44,4 +44,37 @@ class GachaTicketUpgradeTest {
                 GachaTicketItems.Rarity.RARE,
                 GachaTicketUpgrade.previous(GachaTicketItems.Rarity.EPIC).orElseThrow());
     }
+
+    @Test
+    void shiftCraftCountsAreBoundedByMatrixAndInventoryCapacity() {
+        assertEquals(5, GachaTicketUpgrade.maxUniformCrafts(new int[] {5, 8, 9, 64, 5, 6, 7, 10, 12}));
+        assertEquals(0, GachaTicketUpgrade.maxUniformCrafts(new int[] {5, 0, 5, 5, 5, 5, 5, 5, 5}));
+
+        // Upgrade (output 1 per craft): 16 matrix crafts, 10 free space -> 10 crafted
+        assertEquals(10, GachaTicketUpgrade.actualCraftCount(16, 1, 10, true, false));
+        // Zero space on shift-click -> 0 crafted (prevents fake chat/fanfare)
+        assertEquals(0, GachaTicketUpgrade.actualCraftCount(16, 1, 0, true, true));
+
+        // Downgrade (output 9 per craft): 8 input, 15 capacity -> only 1 craft (9 items)
+        assertEquals(1, GachaTicketUpgrade.actualCraftCount(8, 9, 15, true, false));
+        assertEquals(2, GachaTicketUpgrade.actualCraftCount(8, 9, 18, true, false));
+        assertEquals(0, GachaTicketUpgrade.actualCraftCount(8, 9, 8, true, true));
+
+        // Single click respects canSingleOutput
+        assertEquals(1, GachaTicketUpgrade.actualCraftCount(8, 9, 0, false, true));
+        assertEquals(0, GachaTicketUpgrade.actualCraftCount(8, 9, 64, false, false));
+    }
+
+    @Test
+    void inventoryCapacityCountsEmptyAndMatchingPartialSlotsOnly() {
+        int[] amounts = {0, 55, 64, 10}; // empty(64) + matching partial(9) + unrelated full(0) + unrelated partial(0)
+        int capacity =
+                InventoryFit.computeOutputCapacity(
+                        amounts.length,
+                        i -> amounts[i],
+                        i -> amounts[i] == 0,
+                        i -> i == 1,
+                        64);
+        assertEquals(73, capacity);
+    }
 }
