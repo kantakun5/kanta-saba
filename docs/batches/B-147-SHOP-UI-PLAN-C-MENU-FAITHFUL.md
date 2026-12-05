@@ -2,7 +2,7 @@
 
 - **作成日**: 2026-12-05
 - **作業ブランチ / worktree**: `feat/b147-mc-ui-redesign`（`C:\Users\12100f\.local\share\opencode\worktree\779a04\b147-ui-mockups`）
-- **状態**: 検証全 PASS（`main` 統合準備完了）
+- **状態**: **CLOSED PASS（2026-12-05、`main` 統合＆クライアント Mod 配置完了）**
 - **ユーザー確定判断（2026-12-05）**:
   - 3 案モック（[00-compare-4way.png](../design/mockups/b147/00-compare-4way.png)）のうち **案C（[03-plan-c-menu-chest-dense.png](../design/mockups/b147/03-plan-c-menu-chest-dense.png)）** を採用。
   - 案C を基準に `TraderShopScreen`・共通 UI 基盤（`McUiPalette` / `McGuiChrome` / `ShopLayoutMath`）を改修し、[docs/design/MINECRAFT-UI-DESIGN-SYSTEM.md](../design/MINECRAFT-UI-DESIGN-SYSTEM.md) も案C 基準 v2 へ更新する。
@@ -50,4 +50,4 @@
 - [x] 独立パトロール（Gemini 4 Neon）Round 2 が **PASS（P0: 0 / P1: 0 / P2: 2）**（[2026-12-05-B-147-patrol.md](../audits/2026-12-05-B-147-patrol.md)）。
 - [x] 実 Minecraft 26.2 クライアント自動テスト `real-client-test.ps1 -Scenario shop-ui-v2`（予約キュー経由 `slot-2`）が **2 回連続 PASS（`fuguErrors=0`・`旧GUI` 不在検証 PASS・SHA-256 復元一致）**（[2026-12-05-B-147-verification.md](../audits/2026-12-05-B-147-verification.md)）。
 - [x] 実クライアント OpenGL スクショ 6 枚の独立目視 Visual QA（Gemini 4 Neon `read_only`）Round 2 が **PASS（P0: 0 / P1: 0 / P2: 3）** かつ案C モックと高忠実一致している（[2026-12-05-B-147-visual-qa.md](../audits/2026-12-05-B-147-visual-qa.md)）。
-- [ ] `merge` リース経由で `main` へ統合・`STATUS.md` / `NEXT-CONTEXT.md` 更新・検証用 `%APPDATA%\.minecraft\mods\FuguCompanion-0.1.6-S9.jar` 更新（バックアップ付き）・worktree 片付け完了。本番 `26.2 - コピー` 完全未変更。
+- [x] `merge` リース経由で `main` へ統合・`STATUS.md` / `NEXT-CONTEXT.md` 更新・検証用 `%APPDATA%\.minecraft\mods\FuguCompanion-0.1.6-S9.jar` 更新（バックアップ付き）・worktree 片付け完了。本番 `26.2 - コピー` 完全未変更。

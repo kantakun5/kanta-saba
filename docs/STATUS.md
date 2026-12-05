@@ -25,7 +25,7 @@
 | **S9 Media Gateway** | 外部 MediaGateway＋Companion 画像投稿/サムネ/プレビュー＋公開 URL フォールバック | **S9-0〜3 / B-095〜099 CLOSED** → [S9 手順](ops/S9-MEDIA-SMOKE.md) |
 | **S10 AI Workers** | proposal-only 経済価格提案（2026-10-10 から TypeSafe `jev-1.13.0`） | **S10-0〜3 / B-058〜061 / B-141 CLOSED** → [S10 手順](ops/S10-AI-SMOKE.md) |
 | **Combat Reborn（P1〜P6）** | 6 職・48 スキル＆進化・96 モーション・Web 3D Studio・肩越しカメラ・458 ノード 3 ツリー | **B-131〜B-136 全 CLOSED PASS（2026-12-03〜04）** |
-| **経済全体改修（Wave 0〜4 + UI V2/純正風標準化）** | 経済緊急止血・国庫分離・`/shop` 統合（旧 `FuguServerShop` 廃止）・13 モジュール堅牢化・配備安全化・3D 交渉 UI・`/menu` 準拠マイクラ純正風 UI 標準化 | **B-140〜B-146 全 CLOSED PASS（2026-12-05）** |
+| **経済全体改修（Wave 0〜4 + UI V2/案C 標準化）** | 経済緊急止血・国庫分離・`/shop` 統合（旧 `FuguServerShop` 廃止）・13 モジュール堅牢化・配備安全化・3D 交渉 UI・`/menu` 超忠実 案C ショップ UI＆デザイン正本 v2 | **B-140〜B-147 全 CLOSED PASS（2026-12-05）** |
 | **レイド（P0/P1）** | `fugu-raid` ボイド空間・階層移動・1 フロア 12 モジュール自動連結 | **B-130 P0/P1 CLOSED（2026-11-07）**（P2 未着手） |
 | **並列開発＆予約キュー基盤** | worktree 別ビルド分離・3 スロット検証サーバー・`fugu-coord.ps1` 予約キュー | **T-PARALLEL-COORD CLOSED PASS（2026-12-05）** |
 | **入口文書・OpenCode 運用刷新** | 入口 3 本（`AGENTS.md`/`NEXT-CONTEXT.md`/`STATUS.md`）統合、旧ルール整理・19 項目確定 | **T-DOCS-REFRESH / T-OPENCODE-RULES-RESET CLOSED PASS（2026-12-05）** |
@@ -36,12 +36,13 @@
 
 ## いまここ（2026-12-05）
 
-戦闘（`B-131`〜`B-136`）、経済（`B-140`〜`B-145`）、並列開発基盤（`T-PARALLEL-COORD`）のすべてが検証環境で **CLOSED PASS**。本番 `26.2 - コピー` は完全に未変更（ユーザー帰宅後の実機手触り確認＆明示 OK 待ち）。
+戦闘（`B-131`〜`B-136`）、経済＆ショップ UI（`B-140`〜`B-147`）、並列開発基盤（`T-PARALLEL-COORD`）のすべてが検証環境で **CLOSED PASS**。本番 `26.2 - コピー` は完全に未変更（ユーザー帰宅後の実機手触り確認＆明示 OK 待ち）。
 
 ### 最新完了ライン（2026-11-07〜2026-12-05）
 
 | 日付 | ID | 内容サマリー | 主な検証結果 | 資料 |
 |---|---|---|---|---|
+| 12-05 | **B-147** | **案C（`/menu` 超忠実チェストスロット棚＋スリム 3D 商人ドック）本実装＆デザイン正本 v2 更新**: `442×256` 浮遊 2 コンテナ・石目＆トウヒ/ダークオーク/オーク木造露店＋ランタン光・純正村人 XP 機嫌バー・上付け Creative タブ 4 枚（`旧GUI` なし）・5×4 高密度 20 スロット棚（ページ整列・端数 bps 対応・`WithInactiveMessage` 無効色対策）＋ `MINECRAFT-UI-DESIGN-SYSTEM.md` v2 全面更新 | 単体 196/196（`BOT_HITS=0`）、Patrol R2 PASS（P0:0/P1:0/P2:2）、実クライアント `slot-2` 2 連続＆Visual QA R2 PASS（P0:0/P1:0/P2:3） | [計画](batches/B-147-SHOP-UI-PLAN-C-MENU-FAITHFUL.md) / [デザイン v2](design/MINECRAFT-UI-DESIGN-SYSTEM.md) / [検証](audits/2026-12-05-B-147-verification.md) |
 | 12-05 | **B-146** | **マイクラ純正風（`/menu` 準拠）UI デザインシステム標準化・ショップ UI 刷新・旧 GUI 撤去**: `MINECRAFT-UI-DESIGN-SYSTEM.md` 正本化、`McUiPalette`/`McGuiChrome` 共通基盤、ショップ非ネオン化・`旧GUI` 撤去・実効ページネーション・`+¥` 補完 | 単体 192/192（WCAG AA ≥4.5:1・`BOT_HITS=0`）、Patrol R2 PASS（P0/1/2 0）、実クライアント `slot-2` 初回 2 連続＆Visual QA R2 PASS（P0/1/2 0） | [計画](batches/B-146-MINECRAFT-UI-DESIGN-SYSTEM-AND-SHOP-REFINE.md) / [デザイン](design/MINECRAFT-UI-DESIGN-SYSTEM.md) / [検証](audits/2026-12-05-B-146-verification.md) |
 | 12-05 | **T-OPENCODE-RULES-RESET** | **OpenCode 専用ルール刷新・3 本構成統合・旧 IDE 遺物撤廃**: 入口 3 本統合・案内 3 本更新・全 19 項目確定反映（`OPENCODE-HANDOFF.md`・不要設定廃止） | 45 ファイル 298 リンク切れ 0・テスト 18/18＆15/15・Patrol PASS | [計画](batches/T-OPENCODE-RULES-RESET.md) / [検証](audits/2026-12-05-T-OPENCODE-RULES-RESET-verification.md) |
 | 12-05 | **T-DOCS-REFRESH** | **AI 入口文書の一括整理・スリム化・無損失退避**: `9681668` で 12 ファイル整理・`-100.5 KB` 圧縮、`STATUS-ARCHIVE` へ欠落 0 行退避 | 14 ファイル 281 リンク切れ 0・40 モジュール一致・Patrol PASS | [計画](batches/T-DOCS-REFRESH.md) / [検証](audits/2026-12-05-T-DOCS-REFRESH-verification.md) |
@@ -165,5 +166,5 @@
 
 ## 証拠・監査レポートの置き場
 
-- **`docs/audits/`**: `B-131`〜`B-136`、`B-140`〜`B-145`、`T-PARALLEL-COORD` の検証総括レポート（`*-verification.md`）、単体テストログ（`*-gradle-test.log` 等）、独立パトロール監査（`*-patrol-*.md`）、Visual QA（`*-visual-qa.md`）、実クライアント＆2-Bot 証拠スクリーンショット一式。
+- **`docs/audits/`**: `B-131`〜`B-136`、`B-140`〜`B-147`、`T-PARALLEL-COORD` の検証総括レポート（`*-verification.md`）、単体テストログ（`*-gradle-test.log` 等）、独立パトロール監査（`*-patrol-*.md`）、Visual QA（`*-visual-qa.md`）、実クライアント＆2-Bot 証拠スクリーンショット一式。
 - **`distribution/spikes/evidence/`**: S0〜S10 縦スライス証跡、`live-test/`（2-Bot 検証 JSON・スクショ）、`real-client/`（実クライアント自動テスト結果）、`s-auction/`（AuctionHousePlugin spike）等の自動生成証拠ディレクトリ（`.gitignore` 管理・ローカル保持）。
