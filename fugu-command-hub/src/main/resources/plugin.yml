@@ -21,6 +21,7 @@ softdepend:
   - FuguJobsBridge
   - FuguMarket
   - FuguCombat
+  - FuguRaid
   - Jobs
 commands:
   menu:

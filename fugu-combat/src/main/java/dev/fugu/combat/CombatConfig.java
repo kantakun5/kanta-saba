@@ -6,13 +6,23 @@ import org.bukkit.plugin.java.JavaPlugin;
 /** Typed view of config.yml. */
 public final class CombatConfig {
     private final JavaPlugin plugin;
+    private final FileConfiguration overrideConfig;
 
     public CombatConfig(JavaPlugin plugin) {
+        this(plugin, null);
+    }
+
+    CombatConfig(FileConfiguration overrideConfig) {
+        this(null, overrideConfig);
+    }
+
+    private CombatConfig(JavaPlugin plugin, FileConfiguration overrideConfig) {
         this.plugin = plugin;
+        this.overrideConfig = overrideConfig;
     }
 
     private FileConfiguration config() {
-        return plugin.getConfig();
+        return overrideConfig != null ? overrideConfig : plugin.getConfig();
     }
 
     public boolean enabled() {

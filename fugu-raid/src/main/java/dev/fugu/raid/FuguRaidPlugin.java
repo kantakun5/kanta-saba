@@ -1,13 +1,32 @@
 package dev.fugu.raid;
 
+import java.util.UUID;
+import org.bukkit.World;
 import org.bukkit.command.PluginCommand;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
-/** B-130 P0: modular raid map prototype. */
-public final class FuguRaidPlugin extends JavaPlugin {
+/** B-149: Fugu Raid Reborn (modular multi-floor extraction raid). */
+public final class FuguRaidPlugin extends JavaPlugin implements Listener {
     private boolean enabled;
     private RaidWorldService world;
-    private RaidElevatorService elevator;
+    private RaidLiftService liftService;
+    private RaidMobService mobService;
+    private RaidBossService bossService;
+    private RaidGimmickService gimmickService;
+    private RaidDownedService downedService;
+    private RaidHudBridge hudBridge;
+    private RaidStatsStore statsStore;
+    private RaidEntryBillingService entryBillingService;
+    private RaidCombatSoftDep combatSoftDep;
+    private RaidArtifactExchangeService exchangeService;
+    private RaidRunService runService;
+    private RaidLobbyService lobbyService;
+    private RaidLobbyGui lobbyGui;
+    private RaidStatsGui statsGui;
+    private RaidTacticalListener tacticalListener;
 
     @Override
     public void onEnable() {
@@ -18,16 +37,67 @@ public final class FuguRaidPlugin extends JavaPlugin {
             getLogger().info("FuguRaid disabled by config.");
             return;
         }
-        elevator =
-                new RaidElevatorService(
-                        config.worldName(), config.elevatorCooldownMillis());
-        world = new RaidWorldService(this, config, elevator);
-        getServer().getPluginManager().registerEvents(elevator, this);
+        liftService = new RaidLiftService(config.worldName(), config.elevatorCooldownMillis());
+        mobService = new RaidMobService(this, config);
+        bossService = new RaidBossService(this, config);
+        world = new RaidWorldService(this, config, liftService, mobService);
+        world.bindBossService(bossService);
+        RaidMailboxFallback mailboxFallback = new RaidMailboxFallback(this);
+        runService = new RaidRunService(this, config, world, mailboxFallback, mobService);
+        runService.bindBossService(bossService);
+        gimmickService = new RaidGimmickService(this, config, world, mobService);
+        downedService = new RaidDownedService(this, world);
+        mobService.bindDownedService(downedService);
+        bossService.bindDownedService(downedService);
+        gimmickService.bindDownedService(downedService);
+        runService.bindGimmickService(gimmickService);
+        runService.bindDownedService(downedService);
+        hudBridge = new RaidHudBridge(this, world, runService, mobService, bossService);
+        hudBridge.bindWave3Services(gimmickService, downedService);
+        hudBridge.registerChannel();
+        runService.bindHudBridge(hudBridge);
+        statsStore = new RaidStatsStore(getDataFolder().toPath().resolve("raid-stats.yml"), getLogger());
+        statsStore.load();
+        entryBillingService = new RaidEntryBillingService(this, config, statsStore);
+        combatSoftDep = new RaidCombatSoftDep(this);
+        runService.bindStatsStore(statsStore);
+        runService.bindEntryBillingService(entryBillingService);
+        runService.bindCombatSoftDep(combatSoftDep);
+        bossService.bindBossDefeatRewardHook(runService::onBossDefeated);
+        exchangeService = new RaidArtifactExchangeService(this, config, world, runService, mailboxFallback);
+        statsGui = new RaidStatsGui(statsStore);
+        lobbyService = new RaidLobbyService();
+        lobbyGui = new RaidLobbyGui(lobbyService, runService);
+        lobbyGui.bindWave4Services(statsStore, exchangeService);
+        lobbyService.bindGuiRefreshHook(lobbyGui::refreshIfViewing);
+        RaidLobbyGuiListener lobbyGuiListener = new RaidLobbyGuiListener(lobbyService, lobbyGui, runService);
+        lobbyGuiListener.bindWave4Services(statsGui, exchangeService);
+
+        liftService.startTickTask(this);
+        getServer().getPluginManager().registerEvents(liftService, this);
+        getServer().getPluginManager().registerEvents(mobService, this);
+        getServer().getPluginManager().registerEvents(bossService, this);
+        getServer().getPluginManager().registerEvents(gimmickService, this);
+        getServer().getPluginManager().registerEvents(downedService, this);
+        getServer().getPluginManager().registerEvents(new RaidProtectionListener(config.worldName()), this);
+        getServer().getPluginManager().registerEvents(new RaidBuildGuardListener(world), this);
         getServer()
                 .getPluginManager()
-                .registerEvents(new RaidProtectionListener(config.worldName()), this);
+                .registerEvents(new RaidSessionGuardListener(config, world, runService), this);
+        getServer()
+                .getPluginManager()
+                .registerEvents(new RaidDeathListener(world, runService, downedService), this);
+        getServer().getPluginManager().registerEvents(lobbyGuiListener, this);
+        getServer()
+                .getPluginManager()
+                .registerEvents(new RaidTomeListener(world, combatSoftDep), this);
+        tacticalListener = new RaidTacticalListener(world, runService, gimmickService, downedService);
+        runService.bindTacticalCooldownClearHook(tacticalListener::clearCooldowns);
+        getServer().getPluginManager().registerEvents(tacticalListener, this);
+        getServer().getPluginManager().registerEvents(this, this);
 
-        RaidCommand command = new RaidCommand(world);
+        RaidCommand command = new RaidCommand(world, runService, mobService, lobbyService, lobbyGui);
+        command.bindStatsStore(statsStore);
         PluginCommand raid = getCommand("raid");
         if (raid == null) {
             getLogger().warning("command missing: raid");
@@ -35,30 +105,122 @@ public final class FuguRaidPlugin extends JavaPlugin {
             raid.setExecutor(command);
             raid.setTabCompleter(command);
         }
+        int swept = sweepResidualOnEnable();
+        if (bossService != null && world != null && world.raidWorldOrNull() != null) {
+            swept += bossService.purgeOwnedEntities(world.raidWorldOrNull());
+        }
+        if (swept > 0) {
+            getLogger().info("FuguRaid startup sweep removed " + swept + " residual owned entities.");
+        }
         getLogger()
                 .info(
-                        "FuguRaid enabled (P1 layout, world="
+                        "FuguRaid enabled (B-149 Wave 1, world="
                                 + config.worldName()
                                 + ", grid="
                                 + config.layoutWidth()
                                 + "x"
                                 + config.layoutDepth()
-                                + ", module="
-                                + config.moduleSize()
-                                + "x"
-                                + config.moduleSize()
-                                + "x"
+                                + ", floors="
+                                + config.layoutFloors()
+                                + ", floorSepX="
+                                + config.floorSeparationX()
+                                + ", sizeRange="
+                                + config.minRoomSize()
+                                + "-"
+                                + config.maxRoomSize()
+                                + ", maxHeight="
                                 + config.interiorHeight()
+                                + ", workers="
+                                + config.workerThreads()
+                                + ", budgetMs="
+                                + config.batchBudgetMillis()
+                                + ", maxBlocksPerTick="
+                                + config.maxBlocksPerTick()
+                                + ", customTreasure="
+                                + config.customTreasureEnabled()
+                                + ", rollsMultiplier="
+                                + config.lootRollsMultiplier()
+                                + ", mobsEnabled="
+                                + config.mobsEnabled()
+                                + ", maxMobsPerFloor="
+                                + config.maxMobsPerFloor()
                                 + ")");
+    }
+
+    /** Returns true if {@code playerId} is currently an active participant in a raid run. */
+    public boolean isActiveRaidParticipant(UUID playerId) {
+        if (playerId == null || !enabled) {
+            return false;
+        }
+        RaidRunService run = this.runService;
+        return run != null && run.isActiveParticipant(playerId);
+    }
+
+    int sweepResidualOnEnable() {
+        return sweepResidualOnEnable(world, mobService);
+    }
+
+    static int sweepResidualOnEnable(RaidWorldService worldService, RaidMobService mobService) {
+        if (worldService == null || mobService == null) {
+            return 0;
+        }
+        World existingWorld = worldService.raidWorldOrNull();
+        if (existingWorld == null) {
+            return 0;
+        }
+        mobService.stopNewDrops();
+        return mobService.purgeOwnedEntities(existingWorld, false);
+    }
+
+    @EventHandler
+    public void onPlayerQuit(PlayerQuitEvent event) {
+        UUID uuid = event.getPlayer().getUniqueId();
+        if (lobbyService != null) {
+            lobbyService.onPlayerQuit(uuid);
+        }
+        if (runService != null) {
+            runService.onPlayerQuit(event.getPlayer());
+        }
+        if (world != null) {
+            world.onPlayerQuit(uuid);
+        }
     }
 
     @Override
     public void onDisable() {
-        if (elevator != null) {
-            elevator.clear();
+        World raidWorld = world != null ? world.raidWorldOrNull() : null;
+        if (runService != null) {
+            runService.shutdown();
+        }
+        if (downedService != null) {
+            downedService.shutdown();
+        }
+        if (gimmickService != null) {
+            gimmickService.resetAndClearWorldBlocks();
+        }
+        if (hudBridge != null) {
+            hudBridge.shutdown();
+        }
+        if (bossService != null) {
+            bossService.shutdown(raidWorld);
+        }
+        if (mobService != null) {
+            mobService.shutdown(raidWorld);
+        }
+        if (liftService != null) {
+            liftService.shutdown();
+        }
+        if (lobbyService != null) {
+            lobbyService.clear();
+        }
+        if (tacticalListener != null) {
+            tacticalListener.clearCooldowns();
         }
         if (world != null) {
             world.shutdown();
+        }
+        if (statsStore != null) {
+            statsStore.save();
         }
     }
 }

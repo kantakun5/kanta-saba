@@ -16,9 +16,11 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
 
 /**
- * Enchant level totals for blackmarket buyback. Supports vanilla enchants, stored book enchants,
- * per-enchant {@code fugu:enchant_true_<name>} keys, and legacy {@code fugu:enchant_true_level}/
- * {@code fugu:enchant_true_key}. Gacha prizes ({@code fugu:gacha_prize}) receive zero bonus.
+ * Enchant level totals and custom PDC appraisal/guards for blackmarket buyback. Supports vanilla
+ * enchants, stored book enchants, per-enchant {@code fugu:enchant_true_<name>} keys, legacy {@code
+ * fugu:enchant_true_level}/{@code fugu:enchant_true_key}, and extracted {@code fugu_raid}
+ * appraised artifacts while rejecting unextracted raid loot, sealed skill scrolls, and raid keys.
+ * Gacha prizes ({@code fugu:gacha_prize}) receive zero bonus.
  */
 final class TraderEnchantments {
     static final NamespacedKey TRUE_LEVEL = NamespacedKey.fromString("fugu:enchant_true_level");
@@ -33,6 +35,21 @@ final class TraderEnchantments {
     private static final NamespacedKey GACHA_TICKET_RARITY =
             NamespacedKey.fromString("fugu:gacha_ticket_rarity");
     private static final NamespacedKey FUGU_BAG_INSTANCE = NamespacedKey.fromString("fugu:bag_instance");
+
+    static final NamespacedKey RAID_LOOT = NamespacedKey.fromString("fugu_raid:raid_loot");
+    static final NamespacedKey RAID_RUN_ID = NamespacedKey.fromString("fugu_raid:raid_run_id");
+    static final NamespacedKey RAID_SEALED_SKILL_TIER =
+            NamespacedKey.fromString("fugu_raid:sealed_skill_tier");
+    static final NamespacedKey RAID_KEY_TIER = NamespacedKey.fromString("fugu_raid:raid_key_tier");
+    static final NamespacedKey RAID_ARTIFACT_ID =
+            NamespacedKey.fromString("fugu_raid:artifact_id");
+    static final NamespacedKey RAID_ARTIFACT_VALUE_MINOR =
+            NamespacedKey.fromString("fugu_raid:artifact_value_minor");
+    static final NamespacedKey RAID_ARTIFACT_TIER =
+            NamespacedKey.fromString("fugu_raid:artifact_tier");
+    static final int RAID_ARTIFACT_MIN_TIER = 1;
+    static final int RAID_ARTIFACT_MAX_TIER = 4;
+    static final long MAX_RAID_ARTIFACT_UNIT_MINOR = 1_000_000_000_000L;
 
     private TraderEnchantments() {}
 
@@ -74,7 +91,84 @@ final class TraderEnchantments {
         if (GACHA_TICKET_RARITY != null && pdc.has(GACHA_TICKET_RARITY)) {
             return true;
         }
+        if (RAID_LOOT != null && pdc.has(RAID_LOOT)) {
+            return true;
+        }
+        if (RAID_RUN_ID != null && pdc.has(RAID_RUN_ID)) {
+            return true;
+        }
+        if (RAID_SEALED_SKILL_TIER != null && pdc.has(RAID_SEALED_SKILL_TIER)) {
+            return true;
+        }
+        if (RAID_KEY_TIER != null && pdc.has(RAID_KEY_TIER)) {
+            return true;
+        }
         return !bagServiceAvailable && FUGU_BAG_INSTANCE != null && pdc.has(FUGU_BAG_INSTANCE);
+    }
+
+    static boolean hasAnyRaidArtifactPdc(ItemStack stack) {
+        if (stack == null || stack.getType().isAir() || !stack.hasItemMeta()) {
+            return false;
+        }
+        ItemMeta meta = stack.getItemMeta();
+        return meta != null && hasAnyRaidArtifactPdc(meta.getPersistentDataContainer());
+    }
+
+    static boolean hasAnyRaidArtifactPdc(PersistentDataContainerView pdc) {
+        if (pdc == null) {
+            return false;
+        }
+        return (RAID_ARTIFACT_ID != null && pdc.has(RAID_ARTIFACT_ID))
+                || (RAID_ARTIFACT_VALUE_MINOR != null && pdc.has(RAID_ARTIFACT_VALUE_MINOR))
+                || (RAID_ARTIFACT_TIER != null && pdc.has(RAID_ARTIFACT_TIER));
+    }
+
+    static long raidArtifactValueMinor(ItemStack stack) {
+        if (stack == null || stack.getType().isAir() || !stack.hasItemMeta()) {
+            return 0L;
+        }
+        ItemMeta meta = stack.getItemMeta();
+        return meta == null ? 0L : raidArtifactValueMinor(meta.getPersistentDataContainer());
+    }
+
+    /**
+     * Extracts the appraised unit value (minor units) of an extracted {@code fugu_raid} artifact,
+     * or {@code 0L} if unextracted ({@code fugu_raid:raid_loot}), blocked, malformed, or out of
+     * bounds.
+     */
+    static long raidArtifactValueMinor(PersistentDataContainerView pdc) {
+        if (pdc == null || hasBlockedCustomPdc(pdc, false)) {
+            return 0L;
+        }
+        if (RAID_ARTIFACT_ID == null
+                || RAID_ARTIFACT_VALUE_MINOR == null
+                || RAID_ARTIFACT_TIER == null) {
+            return 0L;
+        }
+        try {
+            if (!pdc.has(RAID_ARTIFACT_ID, PersistentDataType.STRING)
+                    || !pdc.has(RAID_ARTIFACT_VALUE_MINOR, PersistentDataType.LONG)
+                    || !pdc.has(RAID_ARTIFACT_TIER, PersistentDataType.INTEGER)) {
+                return 0L;
+            }
+            String artifactId = pdc.get(RAID_ARTIFACT_ID, PersistentDataType.STRING);
+            Integer tier = pdc.get(RAID_ARTIFACT_TIER, PersistentDataType.INTEGER);
+            Long valueMinor = pdc.get(RAID_ARTIFACT_VALUE_MINOR, PersistentDataType.LONG);
+            if (artifactId == null || artifactId.isBlank()) {
+                return 0L;
+            }
+            if (tier == null || tier < RAID_ARTIFACT_MIN_TIER || tier > RAID_ARTIFACT_MAX_TIER) {
+                return 0L;
+            }
+            if (valueMinor == null
+                    || valueMinor <= 0L
+                    || valueMinor > MAX_RAID_ARTIFACT_UNIT_MINOR) {
+                return 0L;
+            }
+            return valueMinor;
+        } catch (IllegalArgumentException ex) {
+            return 0L;
+        }
     }
 
     static boolean hasBagInstancePdc(ItemStack stack) {

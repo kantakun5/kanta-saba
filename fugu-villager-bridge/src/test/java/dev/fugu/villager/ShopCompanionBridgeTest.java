@@ -290,4 +290,45 @@ class ShopCompanionBridgeTest {
         String markupText = ShopCompanionBridge.formatDiscountBreakdown(true, "10.00", 1.0, 0, -300);
         assertTrue(markupText.contains("(割増 +3.0%)"));
     }
+
+    @Test
+    void companionSellEntryMapsAppraisedRaidArtifactAndBlockedLoot() {
+        TraderSellService.SlotAppraisal artifactAppraisal =
+                new TraderSellService.SlotAppraisal(
+                        true, 4_250_000L, 4_250_000L, 0L, 0, false, false, "");
+        SellEntry artifactEntry =
+                ShopCompanionBridge.toSellEntry(
+                        7, "古代の炉心", "AMETHYST_SHARD", 1, artifactAppraisal);
+        assertTrue(artifactEntry.sellable());
+        assertEquals(4_250_000L, artifactEntry.unitSellMinor());
+        assertEquals(4_250_000L, artifactEntry.baseMinor());
+        assertEquals(0L, artifactEntry.enchantBonusMinor());
+        assertEquals("", artifactEntry.rejectReason());
+
+        TraderSellService.SlotAppraisal blockedAppraisal =
+                new TraderSellService.SlotAppraisal(
+                        false, 0L, 0L, 0L, 0, false, false, "特殊品のため買取不可");
+        SellEntry blockedEntry =
+                ShopCompanionBridge.toSellEntry(
+                        8, "未脱出戦利品", "DIAMOND", 1, blockedAppraisal);
+        assertFalse(blockedEntry.sellable());
+        assertEquals(0L, blockedEntry.unitSellMinor());
+        assertEquals("特殊品のため買取不可", blockedEntry.rejectReason());
+
+        ShopSnapshot snap =
+                new ShopSnapshot(
+                        true, "SELL", "blackmarket", "ザン", "闇市", "blackmarket",
+                        0, "顔見知り", 0, 20, 0, 0, 50, 0, 4, false, false, "NEUTRAL", "何を持ってきた？",
+                        0L, 2, "", 0, 1, "", List.of(), List.of(),
+                        List.of(artifactEntry, blockedEntry), DeliveryCard.EMPTY, List.of());
+        byte[] encoded = ShopWireCodec.encodeSnapshotS2C(snap);
+        String json =
+                new String(
+                        encoded,
+                        ShopWireCodec.HEADER_BYTES,
+                        encoded.length - ShopWireCodec.HEADER_BYTES,
+                        StandardCharsets.UTF_8);
+        assertTrue(json.contains("\"unitSellMinor\":4250000"));
+        assertTrue(json.contains("\"rejectReason\":\"特殊品のため買取不可\""));
+    }
 }

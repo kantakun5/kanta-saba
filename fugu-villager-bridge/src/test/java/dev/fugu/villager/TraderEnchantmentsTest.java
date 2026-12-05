@@ -77,6 +77,101 @@ class TraderEnchantmentsTest {
                 TraderEnchantments.hasBlockedCustomPdc(pdcWith("fugu:gacha_ticket_rarity"), true));
         assertFalse(TraderEnchantments.hasBlockedCustomPdc(pdcWith("fugu:bag_instance"), true));
         assertTrue(TraderEnchantments.hasBlockedCustomPdc(pdcWith("fugu:bag_instance"), false));
+        assertTrue(TraderEnchantments.hasBlockedCustomPdc(pdcWith("fugu_raid:raid_loot"), true));
+        assertTrue(TraderEnchantments.hasBlockedCustomPdc(pdcWith("fugu_raid:raid_run_id"), true));
+        assertTrue(
+                TraderEnchantments.hasBlockedCustomPdc(
+                        pdcWith("fugu_raid:sealed_skill_tier"), true));
+        assertTrue(
+                TraderEnchantments.hasBlockedCustomPdc(pdcWith("fugu_raid:raid_key_tier"), true));
+    }
+
+    @Test
+    void raidArtifactAppraisalExtractsValidAndRejectsInvalidOrUnextracted() {
+        assertFalse(TraderEnchantments.hasAnyRaidArtifactPdc((ItemStack) null));
+        assertFalse(TraderEnchantments.hasAnyRaidArtifactPdc((PersistentDataContainerView) null));
+        assertEquals(0L, TraderEnchantments.raidArtifactValueMinor((ItemStack) null));
+        assertEquals(0L, TraderEnchantments.raidArtifactValueMinor((PersistentDataContainerView) null));
+
+        // Extracted artifacts across tiers 1..4
+        assertEquals(
+                1_250_000L,
+                TraderEnchantments.raidArtifactValueMinor(
+                        artifactPdc("ancient_core", 1, 1_250_000L)));
+        assertEquals(
+                TraderEnchantments.MAX_RAID_ARTIFACT_UNIT_MINOR,
+                TraderEnchantments.raidArtifactValueMinor(
+                        artifactPdc(
+                                "mythic_crown",
+                                4,
+                                TraderEnchantments.MAX_RAID_ARTIFACT_UNIT_MINOR)));
+
+        // Reject 0, negative, and overflow-unsafe values
+        assertEquals(0L, TraderEnchantments.raidArtifactValueMinor(artifactPdc("bad_zero", 1, 0L)));
+        assertEquals(
+                0L, TraderEnchantments.raidArtifactValueMinor(artifactPdc("bad_neg", 2, -500L)));
+        assertEquals(
+                0L,
+                TraderEnchantments.raidArtifactValueMinor(
+                        artifactPdc("bad_min", 2, Long.MIN_VALUE)));
+        assertEquals(
+                0L,
+                TraderEnchantments.raidArtifactValueMinor(
+                        artifactPdc(
+                                "bad_over_cap",
+                                4,
+                                TraderEnchantments.MAX_RAID_ARTIFACT_UNIT_MINOR + 1L)));
+        assertEquals(
+                0L,
+                TraderEnchantments.raidArtifactValueMinor(
+                        artifactPdc("bad_max", 4, Long.MAX_VALUE)));
+
+        // Reject invalid tier, blank/missing id, or type mismatch
+        assertEquals(0L, TraderEnchantments.raidArtifactValueMinor(artifactPdc("bad_t0", 0, 1000L)));
+        assertEquals(0L, TraderEnchantments.raidArtifactValueMinor(artifactPdc("bad_t5", 5, 1000L)));
+        assertEquals(0L, TraderEnchantments.raidArtifactValueMinor(artifactPdc("   ", 2, 1000L)));
+        Map<NamespacedKey, Object> wrongType = new LinkedHashMap<>();
+        wrongType.put(TraderEnchantments.RAID_ARTIFACT_ID, "bad_type");
+        wrongType.put(TraderEnchantments.RAID_ARTIFACT_TIER, 2);
+        wrongType.put(TraderEnchantments.RAID_ARTIFACT_VALUE_MINOR, "10000");
+        assertTrue(TraderEnchantments.hasAnyRaidArtifactPdc(pdcFromMap(wrongType)));
+        assertEquals(0L, TraderEnchantments.raidArtifactValueMinor(pdcFromMap(wrongType)));
+
+        // Unextracted raid_loot or raid_run_id must fail-closed even when all artifact keys are present
+        Map<NamespacedKey, Object> unextracted = artifactMap("stolen_relic", 3, 5_000_000L);
+        unextracted.put(TraderEnchantments.RAID_LOOT, (byte) 1);
+        PersistentDataContainerView unextractedView = pdcFromMap(unextracted);
+        assertTrue(TraderEnchantments.hasBlockedCustomPdc(unextractedView, true));
+        assertEquals(0L, TraderEnchantments.raidArtifactValueMinor(unextractedView));
+
+        Map<NamespacedKey, Object> runTagged = artifactMap("run_tagged_relic", 3, 5_000_000L);
+        runTagged.put(TraderEnchantments.RAID_RUN_ID, "run-123");
+        PersistentDataContainerView runTaggedView = pdcFromMap(runTagged);
+        assertTrue(TraderEnchantments.hasBlockedCustomPdc(runTaggedView, true));
+        assertEquals(0L, TraderEnchantments.raidArtifactValueMinor(runTaggedView));
+
+        // Sealed skill & raid key must also fail-closed
+        Map<NamespacedKey, Object> sealed = artifactMap("mixed_sealed", 2, 100_000L);
+        sealed.put(TraderEnchantments.RAID_SEALED_SKILL_TIER, 3);
+        assertTrue(TraderEnchantments.hasBlockedCustomPdc(pdcFromMap(sealed), true));
+        assertEquals(0L, TraderEnchantments.raidArtifactValueMinor(pdcFromMap(sealed)));
+
+        Map<NamespacedKey, Object> key = artifactMap("mixed_key", 2, 100_000L);
+        key.put(TraderEnchantments.RAID_KEY_TIER, 1);
+        assertTrue(TraderEnchantments.hasBlockedCustomPdc(pdcFromMap(key), true));
+        assertEquals(0L, TraderEnchantments.raidArtifactValueMinor(pdcFromMap(key)));
+    }
+
+    private static PersistentDataContainerView artifactPdc(String id, int tier, long valueMinor) {
+        return pdcFromMap(artifactMap(id, tier, valueMinor));
+    }
+
+    private static Map<NamespacedKey, Object> artifactMap(String id, int tier, long valueMinor) {
+        Map<NamespacedKey, Object> map = new LinkedHashMap<>();
+        map.put(TraderEnchantments.RAID_ARTIFACT_ID, id);
+        map.put(TraderEnchantments.RAID_ARTIFACT_TIER, tier);
+        map.put(TraderEnchantments.RAID_ARTIFACT_VALUE_MINOR, valueMinor);
+        return map;
     }
 
     @Test

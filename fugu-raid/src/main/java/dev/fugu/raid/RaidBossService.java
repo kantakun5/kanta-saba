@@ -1,0 +1,1295 @@
+package dev.fugu.raid;
+
+import dev.fugu.raid.RaidMobService.SafeZoneBox;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.logging.Level;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.entity.AnimalTamer;
+import org.bukkit.Particle;
+import org.bukkit.Sound;
+import org.bukkit.World;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeInstance;
+import org.bukkit.entity.AbstractSkeleton;
+import org.bukkit.entity.AreaEffectCloud;
+import org.bukkit.entity.ArmorStand;
+import org.bukkit.entity.Blaze;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Mob;
+import org.bukkit.entity.PiglinAbstract;
+import org.bukkit.entity.Player;
+import org.bukkit.entity.Projectile;
+import org.bukkit.entity.Tameable;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.entity.CreatureSpawnEvent;
+import org.bukkit.event.entity.EntityCombustByBlockEvent;
+import org.bukkit.event.entity.EntityCombustByEntityEvent;
+import org.bukkit.event.entity.EntityCombustEvent;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.EntityDeathEvent;
+import org.bukkit.event.entity.EntityTargetLivingEntityEvent;
+import org.bukkit.event.world.EntitiesLoadEvent;
+import org.bukkit.inventory.EntityEquipment;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.persistence.PersistentDataContainer;
+import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.plugin.IllegalPluginAccessException;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
+import org.bukkit.projectiles.ProjectileSource;
+import org.bukkit.scheduler.BukkitTask;
+import org.bukkit.util.Vector;
+
+/**
+ * Manages Tier 1-3 raid bosses, arena leashing, special combat mechanics, and contributor damage
+ * ledgers for Fugu Raid Reborn (Wave 2A).
+ */
+public final class RaidBossService implements Listener {
+    public static final String RAID_BOSS_TAG = "fugu_raid_boss";
+    public static final String BOSS_PILLAR_TAG = "fugu_raid_boss_pillar";
+    public static final String RAID_MOB_TAG = RaidMobService.RAID_MOB_TAG;
+    public static final NamespacedKey MOB_RUN_ID_KEY = RaidMobService.MOB_RUN_ID_KEY;
+    public static final NamespacedKey BOSS_ARCHETYPE_KEY =
+            Objects.requireNonNull(NamespacedKey.fromString("fugu_raid:raid_boss_archetype"));
+    public static final NamespacedKey NECRO_MINION_OWNER_KEY =
+            Objects.requireNonNull(NamespacedKey.fromString("fugucombat:necro_minion_owner"));
+    public static final NamespacedKey NECRO_MINION_OWNER_LEGACY_KEY =
+            Objects.requireNonNull(NamespacedKey.fromString("fugu-combat:necro_minion_owner"));
+
+    public static final double MIN_CONTRIBUTION_RATIO = 0.01;
+    public static final long BREAK_WINDOW_NANOS = 4_000_000_000L;
+    public static final long OVERHEAT_WINDOW_NANOS = 4_000_000_000L;
+    private static final long TICK_PERIOD_TICKS = 5L;
+    private static final long WARDEN_SLAM_COOLDOWN_NANOS = 6_000_000_000L;
+    private static final long LICH_CURSE_COOLDOWN_NANOS = 5_000_000_000L;
+    private static final long TITAN_OVERHEAT_COOLDOWN_NANOS = 10_000_000_000L;
+
+    private final JavaPlugin plugin;
+    private final RaidConfig config;
+    private final Map<UUID, Double> bossDamageByPlayer = new ConcurrentHashMap<>();
+    private final Set<UUID> activePillarUuids = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> summonedMinionUuids = ConcurrentHashMap.newKeySet();
+    private final Set<Long> bossTicketedChunks = ConcurrentHashMap.newKeySet();
+    private final AtomicBoolean rewardPaid = new AtomicBoolean(false);
+
+    private volatile RaidRunService runService;
+    private volatile RaidDownedService downedService;
+    private volatile java.util.function.BiConsumer<RaidTier, List<UUID>> bossDefeatRewardHook;
+    private volatile World activeWorld;
+    private volatile String activeRunId;
+    private volatile RaidTier activeTier;
+    private volatile int activePartySize = 1;
+    private volatile RaidBossArchetype activeArchetype;
+    private volatile UUID activeBossUuid;
+    private volatile Location bossSpawnLocation;
+    private volatile double arenaHalfExtent = 10.0;
+    private volatile List<SafeZoneBox> safeZones = List.of();
+    private volatile double bossMaxHp;
+    private volatile double activeBossVirtualMaxHp;
+    private volatile double activeBossPhysicalMaxHp;
+    private volatile double hpScale = 1.0;
+    private volatile double bossCurrentHp;
+    private volatile int bossPhase = 1;
+    private volatile boolean bossActive;
+    private volatile boolean bossDefeated;
+    private volatile boolean pillar66Triggered;
+    private volatile boolean pillar33Triggered;
+    private volatile boolean phase2Triggered;
+    private volatile long breakWindowUntilNanos;
+    private volatile long overheatUntilNanos;
+    private volatile long lastAbilityNanos;
+    private volatile BukkitTask aiTask;
+
+    public RaidBossService(JavaPlugin plugin, RaidConfig config) {
+        this.plugin = Objects.requireNonNull(plugin, "plugin");
+        this.config = Objects.requireNonNull(config, "config");
+    }
+
+    public void bindRunService(RaidRunService runService) {
+        this.runService = runService;
+    }
+
+    public void bindDownedService(RaidDownedService downedService) {
+        this.downedService = downedService;
+    }
+
+    public void bindBossDefeatRewardHook(
+            java.util.function.BiConsumer<RaidTier, List<UUID>> hook) {
+        this.bossDefeatRewardHook = hook;
+    }
+
+    public static boolean isOwnedBoss(Entity entity) {
+        return hasOwnership(entity, RAID_BOSS_TAG);
+    }
+
+    public static boolean isOwnedPillar(Entity entity) {
+        return hasOwnership(entity, BOSS_PILLAR_TAG);
+    }
+
+    public static boolean isOwnedBossEntity(Entity entity) {
+        return isOwnedBoss(entity) || isOwnedPillar(entity);
+    }
+
+    private static boolean hasOwnership(Entity entity, String requiredTag) {
+        if (entity == null || entity instanceof Player || entity instanceof ArmorStand) {
+            return false;
+        }
+        Set<String> tags = entity.getScoreboardTags();
+        if (tags == null || !tags.contains(requiredTag) || !tags.contains(RAID_MOB_TAG)) {
+            return false;
+        }
+        PersistentDataContainer pdc = entity.getPersistentDataContainer();
+        if (pdc == null) {
+            return false;
+        }
+        String runId = pdc.get(MOB_RUN_ID_KEY, PersistentDataType.STRING);
+        String archetypeId = pdc.get(BOSS_ARCHETYPE_KEY, PersistentDataType.STRING);
+        return runId != null
+                && !runId.isBlank()
+                && archetypeId != null
+                && !archetypeId.isBlank();
+    }
+
+    public static String bossRunId(Entity entity) {
+        if (entity == null) {
+            return null;
+        }
+        PersistentDataContainer pdc = entity.getPersistentDataContainer();
+        return pdc == null ? null : pdc.get(MOB_RUN_ID_KEY, PersistentDataType.STRING);
+    }
+
+    public static RaidBossArchetype bossArchetype(Entity entity) {
+        if (entity == null) {
+            return null;
+        }
+        PersistentDataContainer pdc = entity.getPersistentDataContainer();
+        if (pdc == null) {
+            return null;
+        }
+        return RaidBossArchetype.fromId(pdc.get(BOSS_ARCHETYPE_KEY, PersistentDataType.STRING));
+    }
+
+    /**
+     * Spawns the tier boss at {@link RaidBuildPlan#bossSpawn()} using {@link
+     * CreatureSpawnEvent.SpawnReason#CUSTOM}.
+     */
+    public boolean spawnBossForRun(
+            World world, RaidBuildPlan plan, String runId, RaidTier tier, int partySize) {
+        if (world == null
+                || plan == null
+                || plan.bossSpawn() == null
+                || runId == null
+                || runId.isBlank()) {
+            return false;
+        }
+        purgeOwnedEntities(world);
+
+        RaidTier effectiveTier = tier != null ? tier : RaidTier.TIER_1;
+        RaidBossArchetype archetype = RaidBossArchetype.forTier(effectiveTier);
+        int effectivePartySize = Math.max(1, partySize);
+        double maxHp = RaidDifficultyMath.bossMaxHp(effectiveTier, effectivePartySize);
+        double attackDamage = RaidDifficultyMath.bossAttackDamage(effectiveTier, effectivePartySize);
+
+        RaidBossSpawn spawn = plan.bossSpawn();
+        Location spawnLoc =
+                new Location(world, spawn.centerX(), spawn.centerY(), spawn.centerZ());
+
+        Class<? extends Entity> rawClass = archetype.entityType().getEntityClass();
+        if (rawClass == null || !LivingEntity.class.isAssignableFrom(rawClass)) {
+            return false;
+        }
+        @SuppressWarnings("unchecked")
+        Class<? extends LivingEntity> entityClass = (Class<? extends LivingEntity>) rawClass;
+
+        this.activeWorld = world;
+        this.activeRunId = runId;
+        this.activeTier = effectiveTier;
+        this.activePartySize = effectivePartySize;
+        this.activeArchetype = archetype;
+        this.bossSpawnLocation = spawnLoc.clone();
+        this.arenaHalfExtent = Math.max(8.0, plan.layout().cellStride() * 0.5 + 1.5);
+        this.safeZones = RaidMobService.computeSafeZones(plan.layout(), plan);
+        this.activeBossVirtualMaxHp = maxHp;
+        this.activeBossPhysicalMaxHp = Math.min(maxHp, RaidMobService.DEFAULT_SPIGOT_MAX_HEALTH);
+        this.hpScale = maxHp > this.activeBossPhysicalMaxHp ? (this.activeBossPhysicalMaxHp / maxHp) : 1.0;
+        this.bossMaxHp = maxHp;
+        this.bossCurrentHp = maxHp;
+        this.bossPhase = 1;
+        this.bossActive = true;
+        this.bossDefeated = false;
+        this.pillar66Triggered = false;
+        this.pillar33Triggered = false;
+        this.phase2Triggered = false;
+        this.breakWindowUntilNanos = 0L;
+        this.overheatUntilNanos = 0L;
+        this.lastAbilityNanos = System.nanoTime();
+        this.rewardPaid.set(false);
+        this.bossDamageByPlayer.clear();
+        this.activePillarUuids.clear();
+        this.summonedMinionUuids.clear();
+
+        acquireArenaChunkTickets(world, plan, spawn, this.arenaHalfExtent);
+        try {
+            double[] physicalMaxBox = new double[] {maxHp};
+            LivingEntity spawned =
+                    world.spawn(
+                            spawnLoc,
+                            entityClass,
+                            CreatureSpawnEvent.SpawnReason.CUSTOM,
+                            entity -> physicalMaxBox[0] = configureBoss(entity, archetype, runId, maxHp, attackDamage));
+            if (spawned == null || !spawned.isValid() || spawned.isDead()) {
+                releaseBossChunkTickets(world);
+                clearState();
+                return false;
+            }
+            AttributeInstance attr = spawned.getAttribute(Attribute.MAX_HEALTH);
+            double physicalMaxHp =
+                    (attr != null && Double.isFinite(attr.getValue()) && attr.getValue() > 0.0)
+                            ? Math.min(physicalMaxBox[0], attr.getValue())
+                            : physicalMaxBox[0];
+            this.activeBossVirtualMaxHp = maxHp;
+            this.activeBossPhysicalMaxHp = physicalMaxHp;
+            this.hpScale = (maxHp > physicalMaxHp && physicalMaxHp > 0.0) ? (physicalMaxHp / maxHp) : 1.0;
+            this.bossMaxHp = maxHp;
+            this.bossCurrentHp = physicalToVirtualHp(spawned.getHealth());
+            this.activeBossUuid = spawned.getUniqueId();
+            startAiTask();
+            return true;
+        } catch (RuntimeException ex) {
+            plugin.getLogger()
+                    .log(Level.WARNING, "Failed spawning raid boss " + archetype.id(), ex);
+            releaseBossChunkTickets(world);
+            clearState();
+            return false;
+        }
+    }
+
+    static double configureBoss(
+            LivingEntity entity,
+            RaidBossArchetype archetype,
+            String runId,
+            double maxHp,
+            double attackDamage) {
+        Objects.requireNonNull(entity, "entity");
+        Objects.requireNonNull(archetype, "archetype");
+        Objects.requireNonNull(runId, "runId");
+
+        entity.addScoreboardTag(RAID_MOB_TAG);
+        entity.addScoreboardTag(RAID_BOSS_TAG);
+        PersistentDataContainer pdc = entity.getPersistentDataContainer();
+        if (pdc != null) {
+            pdc.set(MOB_RUN_ID_KEY, PersistentDataType.STRING, runId);
+            pdc.set(BOSS_ARCHETYPE_KEY, PersistentDataType.STRING, archetype.id());
+        }
+
+        entity.customName(Component.text(archetype.displayName(), NamedTextColor.GOLD));
+        entity.setCustomNameVisible(true);
+        entity.setCanPickupItems(false);
+        entity.setPersistent(false);
+        entity.setRemoveWhenFarAway(false);
+
+        if (archetype.immuneToZombification() && entity instanceof PiglinAbstract piglin) {
+            piglin.setImmuneToZombification(true);
+        }
+        if (archetype.preventSunburn() && entity instanceof AbstractSkeleton skeleton) {
+            skeleton.setShouldBurnInDay(false);
+        }
+        if (entity instanceof Mob mob) {
+            mob.setLootTable(null);
+            mob.clearActivePotionEffects();
+        }
+
+        double physicalMaxHp = RaidMobService.applyClampedMaxHealth(entity, maxHp);
+
+        AttributeInstance atkAttr = entity.getAttribute(Attribute.ATTACK_DAMAGE);
+        if (atkAttr != null) {
+            atkAttr.setBaseValue(attackDamage);
+        }
+        AttributeInstance kbAttr = entity.getAttribute(Attribute.KNOCKBACK_RESISTANCE);
+        if (kbAttr != null) {
+            kbAttr.setBaseValue(0.85);
+        }
+
+        EntityEquipment eq = entity.getEquipment();
+        if (eq != null) {
+            eq.clear();
+            eq.setHelmet(archetype.helmet() != null ? new ItemStack(archetype.helmet()) : null);
+            eq.setChestplate(
+                    archetype.chestplate() != null ? new ItemStack(archetype.chestplate()) : null);
+            eq.setLeggings(
+                    archetype.leggings() != null ? new ItemStack(archetype.leggings()) : null);
+            eq.setBoots(archetype.boots() != null ? new ItemStack(archetype.boots()) : null);
+            eq.setItemInMainHand(RaidMobService.buildMainHandWeapon(archetype.mainHand()));
+            eq.setItemInOffHand(null);
+            eq.setHelmetDropChance(0.0f);
+            eq.setChestplateDropChance(0.0f);
+            eq.setLeggingsDropChance(0.0f);
+            eq.setBootsDropChance(0.0f);
+            eq.setItemInMainHandDropChance(0.0f);
+            eq.setItemInOffHandDropChance(0.0f);
+        }
+        return physicalMaxHp;
+    }
+
+    /** Idempotently purges owned boss, pillar, and boss-summoned entities in {@code world}. */
+    public int purgeOwnedEntities(World world) {
+        stopAiTask();
+        World targetWorld = resolveWorld(world);
+        Set<UUID> trackedMinions = Set.copyOf(summonedMinionUuids);
+        int removed = despawnTrackedMinions(targetWorld);
+        if (targetWorld != null) {
+            List<Entity> entities = targetWorld.getEntities();
+            if (entities != null && !entities.isEmpty()) {
+                for (Entity entity : List.copyOf(entities)) {
+                    if (entity == null) {
+                        continue;
+                    }
+                    if (isOwnedBossEntity(entity) || trackedMinions.contains(entity.getUniqueId())) {
+                        entity.remove();
+                        removed++;
+                    }
+                }
+            }
+            releaseBossChunkTickets(targetWorld);
+        } else {
+            bossTicketedChunks.clear();
+        }
+        clearState();
+        return removed;
+    }
+
+    public int ticketedChunkCount() {
+        return bossTicketedChunks.size();
+    }
+
+    public void shutdown(World world) {
+        purgeOwnedEntities(world);
+    }
+
+    // ------------------------------------------------------------------ Pure-Java Helpers & Queries
+
+    public boolean isBossActive() {
+        return bossActive && !bossDefeated;
+    }
+
+    public boolean isBossDefeated() {
+        return bossDefeated;
+    }
+
+    public String bossDisplayName() {
+        RaidBossArchetype arch = activeArchetype;
+        return arch == null ? "" : arch.displayName();
+    }
+
+    public double bossHp() {
+        return activeBossHp();
+    }
+
+    public double bossMaxHp() {
+        return activeBossMaxHp();
+    }
+
+    public double activeBossHp() {
+        if (bossActive && !bossDefeated) {
+            UUID id = activeBossUuid;
+            if (id != null && Bukkit.getServer() != null) {
+                try {
+                    Entity e = Bukkit.getEntity(id);
+                    if (e instanceof LivingEntity living) {
+                        if (!living.isValid() || living.isDead()) {
+                            return 0.0;
+                        }
+                        return physicalToVirtualHp(living.getHealth());
+                    }
+                } catch (Throwable ignored) {
+                    // Fallback to cached virtual HP if server mock lacks getEntity
+                }
+            }
+        }
+        return bossCurrentHp;
+    }
+
+    public double activeBossMaxHp() {
+        return activeBossVirtualMaxHp > 0.0 ? activeBossVirtualMaxHp : bossMaxHp;
+    }
+
+    double activeBossPhysicalMaxHp() {
+        return activeBossPhysicalMaxHp;
+    }
+
+    double hpScale() {
+        return hpScale;
+    }
+
+    public int bossPhase() {
+        return bossPhase;
+    }
+
+    public int activePillarCount() {
+        return activePillarUuids.size();
+    }
+
+    public double currentDamageMultiplier() {
+        return currentDamageMultiplier(System.nanoTime());
+    }
+
+    double currentDamageMultiplier(long nowNanos) {
+        if (activeArchetype == RaidBossArchetype.ARCH_LICH) {
+            if (!activePillarUuids.isEmpty()) {
+                return 0.50;
+            }
+            if (nowNanos < breakWindowUntilNanos) {
+                return 1.35;
+            }
+        }
+        if (activeArchetype == RaidBossArchetype.FORGE_TITAN && nowNanos < overheatUntilNanos) {
+            return 1.40;
+        }
+        return 1.0;
+    }
+
+    /** Records damage dealt by a player for contributor accounting. */
+    public void recordPlayerDamage(UUID playerId, double damage) {
+        if (playerId == null || !Double.isFinite(damage) || damage <= 0.0) {
+            return;
+        }
+        bossDamageByPlayer.merge(playerId, damage, Double::sum);
+    }
+
+    public double playerDamage(UUID playerId) {
+        return playerId == null ? 0.0 : bossDamageByPlayer.getOrDefault(playerId, 0.0);
+    }
+
+    /**
+     * Returns player UUIDs whose cumulative boss damage is at least 1.0% of {@link #bossMaxHp()},
+     * sorted by descending damage.
+     */
+    public List<UUID> eligibleContributors() {
+        double threshold = Math.max(1.0, bossMaxHp * MIN_CONTRIBUTION_RATIO);
+        List<Map.Entry<UUID, Double>> eligible = new ArrayList<>();
+        for (Map.Entry<UUID, Double> entry : bossDamageByPlayer.entrySet()) {
+            if (entry.getValue() != null && entry.getValue() >= threshold) {
+                eligible.add(entry);
+            }
+        }
+        eligible.sort(
+                Comparator.<Map.Entry<UUID, Double>>comparingDouble(Map.Entry::getValue)
+                        .reversed()
+                        .thenComparing(entry -> entry.getKey().toString()));
+        List<UUID> out = new ArrayList<>(eligible.size());
+        for (Map.Entry<UUID, Double> entry : eligible) {
+            out.add(entry.getKey());
+        }
+        return List.copyOf(out);
+    }
+
+    boolean isInsideArena(Location loc) {
+        Location center = bossSpawnLocation;
+        if (loc == null || center == null) {
+            return false;
+        }
+        if (loc.getWorld() != null
+                && center.getWorld() != null
+                && !loc.getWorld().equals(center.getWorld())) {
+            return false;
+        }
+        double dx = Math.abs(loc.getX() - center.getX());
+        double dz = Math.abs(loc.getZ() - center.getZ());
+        double dy = Math.abs(loc.getY() - center.getY());
+        if (dx > arenaHalfExtent || dz > arenaHalfExtent || dy > 7.0) {
+            return false;
+        }
+        for (int i = 0; i < safeZones.size(); i++) {
+            if (safeZones.get(i).contains(loc)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Evaluates state transitions and returns whether a new mechanic action should execute. */
+    void tickBossStep(LivingEntity boss, long nowNanos) {
+        if (boss == null || !boss.isValid() || boss.isDead() || !bossActive) {
+            return;
+        }
+        this.bossCurrentHp = physicalToVirtualHp(boss.getHealth());
+
+        Location bossLoc = boss.getLocation();
+        Location home = bossSpawnLocation;
+        if (home != null && !isInsideArena(bossLoc)) {
+            if (boss instanceof Mob mob) {
+                mob.setTarget(null);
+            }
+            boss.teleport(home);
+            return;
+        }
+        if (boss instanceof Mob mob) {
+            LivingEntity target = mob.getTarget();
+            if (target != null && !isInsideArena(target.getLocation())) {
+                mob.setTarget(null);
+            }
+        }
+
+        double hpRatio = bossMaxHp > 0.0 ? (bossCurrentHp / bossMaxHp) : 1.0;
+        RaidBossArchetype arch = activeArchetype;
+        World world = boss.getWorld();
+        if (arch == null || world == null) {
+            return;
+        }
+
+        switch (arch) {
+            case IRON_WARDEN -> tickWarden(world, boss, bossLoc, nowNanos);
+            case ARCH_LICH -> tickArchLich(world, boss, bossLoc, hpRatio, nowNanos);
+            case FORGE_TITAN -> tickForgeTitan(world, boss, bossLoc, hpRatio, nowNanos);
+        }
+    }
+
+    void onPillarDestroyed(UUID pillarUuid, long nowNanos) {
+        if (pillarUuid == null) {
+            return;
+        }
+        boolean removed = activePillarUuids.remove(pillarUuid);
+        if (removed && activePillarUuids.isEmpty() && isBossActive()) {
+            breakWindowUntilNanos = nowNanos + BREAK_WINDOW_NANOS;
+            World w = activeWorld;
+            if (w != null) {
+                notifyArenaPlayers(
+                        w,
+                        "封印柱を破壊！4秒間ボスへのダメージ +35%！",
+                        NamedTextColor.GREEN);
+            }
+        }
+    }
+
+    private void tickWarden(World world, LivingEntity boss, Location bossLoc, long nowNanos) {
+        if (nowNanos - lastAbilityNanos < WARDEN_SLAM_COOLDOWN_NANOS) {
+            return;
+        }
+        List<Player> targets = arenaPlayersNear(world, bossLoc, 7.5);
+        if (targets.isEmpty()) {
+            return;
+        }
+        lastAbilityNanos = nowNanos;
+        double slamDamage = Math.max(4.0, RaidDifficultyMath.bossAttackDamage(activeTier, activePartySize) * 0.7);
+        if (world != null && bossLoc != null) {
+            world.spawnParticle(Particle.CLOUD, bossLoc.clone().add(0, 0.5, 0), 20, 1.8, 0.25, 1.8, 0.05);
+            safePlaySound(world, bossLoc, Sound.ENTITY_IRON_GOLEM_ATTACK, 1.0f, 0.7f);
+        }
+        for (Player target : targets) {
+            target.damage(slamDamage, boss);
+            Vector push =
+                    target.getLocation()
+                            .toVector()
+                            .subtract(bossLoc.toVector())
+                            .setY(0)
+                            .normalize();
+            if (Double.isFinite(push.getX()) && Double.isFinite(push.getZ())) {
+                target.setVelocity(push.multiply(0.65).setY(0.32));
+            }
+            target.sendActionBar(Component.text("アイアン・ウォーデンの衝撃波！", NamedTextColor.RED));
+        }
+    }
+
+    private void tickArchLich(
+            World world, LivingEntity boss, Location bossLoc, double hpRatio, long nowNanos) {
+        if (!pillar66Triggered && hpRatio <= 0.66 && activePillarUuids.isEmpty()) {
+            pillar66Triggered = true;
+            spawnPillars(world, bossLoc);
+        } else if (!pillar33Triggered && hpRatio <= 0.33 && activePillarUuids.isEmpty()) {
+            pillar33Triggered = true;
+            spawnPillars(world, bossLoc);
+        }
+        if (nowNanos - lastAbilityNanos < LICH_CURSE_COOLDOWN_NANOS) {
+            return;
+        }
+        List<Player> targets = arenaPlayersNear(world, bossLoc, 10.0);
+        if (targets.isEmpty()) {
+            return;
+        }
+        lastAbilityNanos = nowNanos;
+        for (Player target : targets) {
+            try {
+                target.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 50, 0, true, true));
+                target.addPotionEffect(new PotionEffect(PotionEffectType.WEAKNESS, 50, 0, true, true));
+            } catch (Throwable ignored) {
+                // Safe in test doubles
+            }
+        }
+        if (bossLoc != null) {
+            world.spawnParticle(Particle.WITCH, bossLoc.clone().add(0, 1.2, 0), 18, 1.5, 0.8, 1.5, 0.03);
+        }
+    }
+
+    private void tickForgeTitan(
+            World world, LivingEntity boss, Location bossLoc, double hpRatio, long nowNanos) {
+        if (!phase2Triggered && hpRatio <= 0.50) {
+            phase2Triggered = true;
+            bossPhase = 2;
+            overheatUntilNanos = nowNanos + OVERHEAT_WINDOW_NANOS;
+            lastAbilityNanos = nowNanos;
+            AttributeInstance atkAttr = boss.getAttribute(Attribute.ATTACK_DAMAGE);
+            if (atkAttr != null) {
+                atkAttr.setBaseValue(atkAttr.getBaseValue() * 1.15);
+            }
+            spawnPhase2Minions(world, bossLoc);
+            notifyArenaPlayers(
+                    world,
+                    "フォージ・タイタン Phase 2！炉心過熱（4秒間被ダメ1.4倍）！",
+                    NamedTextColor.GOLD);
+            return;
+        }
+        if (bossPhase >= 2 && nowNanos - lastAbilityNanos >= TITAN_OVERHEAT_COOLDOWN_NANOS) {
+            List<Player> targets = arenaPlayersNear(world, bossLoc, 9.0);
+            if (targets.isEmpty()) {
+                return;
+            }
+            lastAbilityNanos = nowNanos;
+            overheatUntilNanos = nowNanos + OVERHEAT_WINDOW_NANOS;
+            if (bossLoc != null) {
+                world.spawnParticle(Particle.FLAME, bossLoc.clone().add(0, 1.0, 0), 24, 1.6, 0.8, 1.6, 0.04);
+                safePlaySound(world, bossLoc, Sound.ENTITY_BLAZE_AMBIENT, 1.0f, 0.6f);
+            }
+            notifyArenaPlayers(
+                    world,
+                    "フォージ・タイタンが炉心開放（4秒間 1.4x ダメージ好機）！",
+                    NamedTextColor.YELLOW);
+        }
+    }
+
+    private void spawnPillars(World world, Location center) {
+        String runId = activeRunId;
+        RaidBossArchetype arch = activeArchetype;
+        if (world == null || center == null || runId == null || arch == null) {
+            return;
+        }
+        double pillarHp = Math.round(60.0 * RaidDifficultyMath.partyScale(activePartySize));
+        double[][] offsets = {{3.0, 0.0}, {-3.0, 0.0}};
+        for (double[] offset : offsets) {
+            Location loc = center.clone().add(offset[0], 0.0, offset[1]);
+            if (!isInsideArena(loc)) {
+                loc = center.clone();
+            }
+            try {
+                Blaze pillar =
+                        world.spawn(
+                                loc,
+                                Blaze.class,
+                                CreatureSpawnEvent.SpawnReason.CUSTOM,
+                                b -> {
+                                    b.addScoreboardTag(RAID_MOB_TAG);
+                                    b.addScoreboardTag(BOSS_PILLAR_TAG);
+                                    PersistentDataContainer pdc = b.getPersistentDataContainer();
+                                    if (pdc != null) {
+                                        pdc.set(MOB_RUN_ID_KEY, PersistentDataType.STRING, runId);
+                                        pdc.set(
+                                                BOSS_ARCHETYPE_KEY,
+                                                PersistentDataType.STRING,
+                                                arch.id());
+                                    }
+                                    b.customName(Component.text("アーク封印柱", NamedTextColor.LIGHT_PURPLE));
+                                    b.setCustomNameVisible(true);
+                                    b.setAI(false);
+                                    b.setGravity(false);
+                                    b.setCanPickupItems(false);
+                                    b.setPersistent(false);
+                                    b.setRemoveWhenFarAway(false);
+                                    b.setLootTable(null);
+                                    RaidMobService.applyClampedMaxHealth(b, pillarHp);
+                                });
+                if (pillar != null && pillar.isValid() && !pillar.isDead()) {
+                    activePillarUuids.add(pillar.getUniqueId());
+                }
+            } catch (RuntimeException ex) {
+                plugin.getLogger().log(Level.WARNING, "Failed spawning Arch Lich pillar", ex);
+            }
+        }
+        if (!activePillarUuids.isEmpty()) {
+            notifyArenaPlayers(
+                    world,
+                    "アーク封印柱が出現！破壊するまでボスの被ダメージ 50%軽減！",
+                    NamedTextColor.LIGHT_PURPLE);
+        }
+    }
+
+    private void spawnPhase2Minions(World world, Location center) {
+        String runId = activeRunId;
+        if (world == null || center == null || runId == null) {
+            return;
+        }
+        Class<? extends Entity> rawClass =
+                RaidMobArchetype.VAULT_WITHER_SKELETON.entityType().getEntityClass();
+        if (rawClass == null || !LivingEntity.class.isAssignableFrom(rawClass)) {
+            return;
+        }
+        @SuppressWarnings("unchecked")
+        Class<? extends LivingEntity> entityClass = (Class<? extends LivingEntity>) rawClass;
+        RaidTier tier = this.activeTier;
+        int partySize = this.activePartySize;
+        double[][] offsets = {{2.5, 2.0}, {-2.5, -2.0}};
+        for (double[] offset : offsets) {
+            Location loc = center.clone().add(offset[0], 0.0, offset[1]);
+            if (!isInsideArena(loc)) {
+                loc = center.clone();
+            }
+            try {
+                LivingEntity minion =
+                        world.spawn(
+                                loc,
+                                entityClass,
+                                CreatureSpawnEvent.SpawnReason.CUSTOM,
+                                entity -> {
+                                    RaidMobService.configureMob(
+                                            entity,
+                                            RaidMobArchetype.VAULT_WITHER_SKELETON,
+                                            runId,
+                                            tier,
+                                            partySize);
+                                });
+                if (minion != null && minion.isValid() && !minion.isDead()) {
+                    summonedMinionUuids.add(minion.getUniqueId());
+                }
+            } catch (RuntimeException ex) {
+                plugin.getLogger().log(Level.WARNING, "Failed spawning Forge Titan minion", ex);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ Event Handlers
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onEntityCombust(EntityCombustEvent event) {
+        if (event instanceof EntityCombustByBlockEvent
+                || event instanceof EntityCombustByEntityEvent) {
+            return;
+        }
+        if (isOwnedBossEntity(event.getEntity())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onEntityTarget(EntityTargetLivingEntityEvent event) {
+        if (!isOwnedBossEntity(event.getEntity())) {
+            return;
+        }
+        if (isOwnedPillar(event.getEntity())) {
+            event.setCancelled(true);
+            event.setTarget(null);
+            return;
+        }
+        LivingEntity target = event.getTarget();
+        if (target == null) {
+            return;
+        }
+        if (!(target instanceof Player targetPlayer)
+                || RaidMobService.isAnyOwnedHostile(target)
+                || !isInsideArena(target.getLocation())
+                || (downedService != null && downedService.isDowned(targetPlayer.getUniqueId()))) {
+            event.setCancelled(true);
+            event.setTarget(null);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onEntityDamageByEntityLowest(EntityDamageByEntityEvent event) {
+        Entity victim = event.getEntity();
+        Entity damager = event.getDamager();
+        Entity attacker = resolveDirectAttackerEntity(damager);
+        boolean bossSideAttacker =
+                isOwnedBossEntity(attacker)
+                        || summonedMinionUuids.contains(attacker != null ? attacker.getUniqueId() : null);
+        boolean bossSideVictim =
+                isOwnedBossEntity(victim)
+                        || summonedMinionUuids.contains(victim != null ? victim.getUniqueId() : null);
+        if (bossSideAttacker && RaidMobService.isAnyOwnedHostile(victim)) {
+            event.setCancelled(true);
+            return;
+        }
+        if (bossSideVictim && RaidMobService.isAnyOwnedHostile(attacker)) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onEntityDamage(EntityDamageEvent event) {
+        UUID uuid = event.getEntity().getUniqueId();
+        if (!Objects.equals(uuid, activeBossUuid)) {
+            return;
+        }
+        double multiplier = currentDamageMultiplier(System.nanoTime());
+        double scale = this.hpScale;
+        double baseDamage = event.getDamage();
+        double virtualPostMult = baseDamage * multiplier;
+        double scaledDamage = (scale > 0.0 && scale < 1.0) ? (virtualPostMult * scale) : virtualPostMult;
+        if (scale > 0.0 && scale < 1.0 && event.getEntity() instanceof LivingEntity living) {
+            double remPhys = remainingPhysicalHealth(living);
+            double remVirtual = remPhys / scale;
+            if (virtualPostMult >= remVirtual - 1e-4) {
+                scaledDamage = Math.max(scaledDamage, remPhys + 1.0);
+            }
+        }
+        if (multiplier != 1.0 || (scale > 0.0 && scale < 1.0)) {
+            event.setDamage(scaledDamage);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onEntityDamageByEntityMonitor(EntityDamageByEntityEvent event) {
+        if (event.getFinalDamage() <= 0.0) {
+            return;
+        }
+        Entity victim = event.getEntity();
+        if (!Objects.equals(victim.getUniqueId(), activeBossUuid)) {
+            return;
+        }
+        UUID attackerUuid = resolvePlayerAttackerUuid(event.getDamager());
+        if (attackerUuid == null) {
+            return;
+        }
+        double rawPhysicalFinal = event.getFinalDamage();
+        double scale = this.hpScale;
+        double rawVirtual =
+                (scale > 0.0 && scale < 1.0)
+                        ? (rawPhysicalFinal / scale)
+                        : rawPhysicalFinal;
+        double effectiveDamage = clampDamageToRemainingVirtualHealth(victim, rawVirtual);
+        if (effectiveDamage > 0.0) {
+            recordPlayerDamage(attackerUuid, effectiveDamage);
+        }
+        if (victim instanceof LivingEntity living) {
+            double physRem = Double.isFinite(living.getHealth()) ? Math.max(0.0, living.getHealth()) : 0.0;
+            double afterPhys = Math.max(0.0, physRem - Math.min(physRem, rawPhysicalFinal));
+            this.bossCurrentHp = physicalToVirtualHp(afterPhys);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onEntityDeath(EntityDeathEvent event) {
+        LivingEntity entity = event.getEntity();
+        if (isOwnedPillar(entity)) {
+            event.getDrops().clear();
+            event.setDroppedExp(0);
+            onPillarDestroyed(entity.getUniqueId(), System.nanoTime());
+            return;
+        }
+        if (!isOwnedBoss(entity)) {
+            return;
+        }
+        event.getDrops().clear();
+        event.setDroppedExp(0);
+
+        if (!Objects.equals(entity.getUniqueId(), activeBossUuid)) {
+            return;
+        }
+        if (!rewardPaid.compareAndSet(false, true)) {
+            return;
+        }
+        bossActive = false;
+        bossDefeated = true;
+        bossCurrentHp = 0.0;
+        stopAiTask();
+        despawnActivePillars(entity.getWorld());
+
+        String runId = activeRunId;
+        RaidBossArchetype arch = activeArchetype;
+        if (runId != null && !runId.isBlank() && arch != null) {
+            long seed =
+                    RaidTreasureGenerator.mix64(
+                            entity.getUniqueId().getMostSignificantBits()
+                                    ^ ((long) runId.hashCode() << 32));
+            double lootMult = runService != null ? runService.lootBonusMultiplier() : 1.0;
+            RaidWave4LootPopulator.populateBossDrops(
+                    event.getDrops(), arch.tier(), runId, seed, lootMult);
+            List<UUID> contributors = eligibleContributors();
+            var hook = this.bossDefeatRewardHook;
+            if (hook != null) {
+                try {
+                    hook.accept(arch.tier(), contributors);
+                } catch (RuntimeException ex) {
+                    plugin.getLogger().log(Level.WARNING, "Boss defeat reward hook failed", ex);
+                }
+            }
+            World w = entity.getWorld();
+            if (w != null) {
+                notifyRaidWorldPlayers(
+                        w,
+                        arch.displayName()
+                                + " を討伐しました！（報酬対象者: "
+                                + contributors.size()
+                                + "人）",
+                        NamedTextColor.GOLD);
+            }
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onEntitiesLoad(EntitiesLoadEvent event) {
+        World world = event.getWorld();
+        if (world == null || !config.worldName().equals(world.getName())) {
+            return;
+        }
+        String expectedRunId = activeRunId;
+        for (Entity entity : List.copyOf(event.getEntities())) {
+            if (isOwnedBossEntity(entity)) {
+                if (expectedRunId == null || !expectedRunId.equals(bossRunId(entity))) {
+                    entity.remove();
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ Internal Helpers
+
+    private void startAiTask() {
+        stopAiTask();
+        World w = activeWorld;
+        if (w == null || !plugin.isEnabled() || Bukkit.getServer() == null) {
+            return;
+        }
+        var scheduler = Bukkit.getScheduler();
+        if (scheduler == null) {
+            return;
+        }
+        try {
+            aiTask =
+                    scheduler
+                            .runTaskTimer(
+                                    plugin,
+                                    () -> {
+                                        World targetWorld = this.activeWorld;
+                                        UUID bossId = this.activeBossUuid;
+                                        if (targetWorld == null || bossId == null || !isBossActive()) {
+                                            stopAiTask();
+                                            return;
+                                        }
+                                        Entity found = Bukkit.getEntity(bossId);
+                                        if (!(found instanceof LivingEntity living)
+                                                || !living.isValid()
+                                                || living.isDead()) {
+                                            bossActive = false;
+                                            stopAiTask();
+                                            return;
+                                        }
+                                        tickBossStep(living, System.nanoTime());
+                                    },
+                                    TICK_PERIOD_TICKS,
+                                    TICK_PERIOD_TICKS);
+        } catch (IllegalPluginAccessException ignored) {
+            // Plugin disabled during shutdown race
+        }
+    }
+
+    private void stopAiTask() {
+        BukkitTask existing = aiTask;
+        aiTask = null;
+        if (existing != null) {
+            existing.cancel();
+        }
+    }
+
+    private void despawnActivePillars(World world) {
+        if (world == null) {
+            activePillarUuids.clear();
+            return;
+        }
+        for (UUID pillarId : List.copyOf(activePillarUuids)) {
+            Entity e = Bukkit.getEntity(pillarId);
+            if (e != null) {
+                e.remove();
+            }
+        }
+        activePillarUuids.clear();
+    }
+
+    private void clearState() {
+        activeBossUuid = null;
+        activeWorld = null;
+        activeRunId = null;
+        activeTier = null;
+        activePartySize = 1;
+        activeArchetype = null;
+        bossSpawnLocation = null;
+        safeZones = List.of();
+        bossMaxHp = 0.0;
+        activeBossVirtualMaxHp = 0.0;
+        activeBossPhysicalMaxHp = 0.0;
+        hpScale = 1.0;
+        bossCurrentHp = 0.0;
+        bossPhase = 1;
+        bossActive = false;
+        bossDefeated = false;
+        pillar66Triggered = false;
+        pillar33Triggered = false;
+        phase2Triggered = false;
+        breakWindowUntilNanos = 0L;
+        overheatUntilNanos = 0L;
+        rewardPaid.set(false);
+        bossDamageByPlayer.clear();
+        activePillarUuids.clear();
+        summonedMinionUuids.clear();
+    }
+
+    private World resolveWorld(World candidate) {
+        if (candidate != null) {
+            return candidate;
+        }
+        if (activeWorld != null) {
+            return activeWorld;
+        }
+        return Bukkit.getServer() != null ? Bukkit.getWorld(config.worldName()) : null;
+    }
+
+    private List<Player> arenaPlayersNear(World world, Location center, double radius) {
+        if (world == null || center == null) {
+            return List.of();
+        }
+        double r2 = radius * radius;
+        List<Player> out = new ArrayList<>();
+        for (Player p : world.getPlayers()) {
+            if (p != null
+                    && p.isOnline()
+                    && !p.isDead()
+                    && (downedService == null || !downedService.isDowned(p.getUniqueId()))
+                    && isInsideArena(p.getLocation())
+                    && p.getLocation().distanceSquared(center) <= r2) {
+                out.add(p);
+            }
+        }
+        return out;
+    }
+
+    private static void safePlaySound(
+            World world, Location loc, Sound sound, float volume, float pitch) {
+        if (world == null || loc == null || Bukkit.getServer() == null || Bukkit.getVersion() == null) {
+            return;
+        }
+        try {
+            world.playSound(loc, sound, volume, pitch);
+        } catch (Throwable ignored) {
+            // Mock/test double safety
+        }
+    }
+
+    private void acquireArenaChunkTickets(
+            World world, RaidBuildPlan plan, RaidBossSpawn spawn, double halfExtent) {
+        if (world == null || !plugin.isEnabled() || Bukkit.getServer() == null) {
+            return;
+        }
+        int minCx;
+        int maxCx;
+        int minCz;
+        int maxCz;
+        if (plan != null && plan.bossArenaCell() != null) {
+            RaidLayout layout = plan.layout();
+            RaidCell cell = plan.bossArenaCell();
+            int stride = Math.max(1, layout.cellStride());
+            int ox = RaidCoordinates.slotOriginX(cell.floor(), cell.x(), stride, layout.floorSeparationX());
+            int oz = RaidCoordinates.slotOriginZ(cell.z(), stride);
+            minCx = Math.floorDiv(ox, 16);
+            maxCx = Math.floorDiv(ox + stride - 1, 16);
+            minCz = Math.floorDiv(oz, 16);
+            maxCz = Math.floorDiv(oz + stride - 1, 16);
+        } else {
+            minCx = Math.floorDiv((int) Math.floor(spawn.centerX() - halfExtent), 16);
+            maxCx = Math.floorDiv((int) Math.floor(spawn.centerX() + halfExtent), 16);
+            minCz = Math.floorDiv((int) Math.floor(spawn.centerZ() - halfExtent), 16);
+            maxCz = Math.floorDiv((int) Math.floor(spawn.centerZ() + halfExtent), 16);
+        }
+        for (int cx = minCx; cx <= maxCx; cx++) {
+            for (int cz = minCz; cz <= maxCz; cz++) {
+                long key = (((long) cx) << 32) | (cz & 0xFFFFFFFFL);
+                if (bossTicketedChunks.add(key)) {
+                    try {
+                        world.addPluginChunkTicket(cx, cz, plugin);
+                    } catch (RuntimeException ignored) {
+                        bossTicketedChunks.remove(key);
+                    }
+                }
+            }
+        }
+    }
+
+    private void releaseBossChunkTickets(World world) {
+        if (bossTicketedChunks.isEmpty()) {
+            return;
+        }
+        List<Long> keys = new ArrayList<>(bossTicketedChunks);
+        bossTicketedChunks.clear();
+        if (world == null || Bukkit.getServer() == null) {
+            return;
+        }
+        for (long key : keys) {
+            int cx = (int) (key >> 32);
+            int cz = (int) key;
+            try {
+                world.removePluginChunkTicket(cx, cz, plugin);
+            } catch (RuntimeException ignored) {
+                // Best effort release in tests/shutdown
+            }
+        }
+    }
+
+    private int despawnTrackedMinions(World world) {
+        if (summonedMinionUuids.isEmpty()) {
+            return 0;
+        }
+        List<UUID> ids = new ArrayList<>(summonedMinionUuids);
+        int removed = 0;
+        if (world != null && Bukkit.getServer() != null) {
+            for (UUID id : ids) {
+                Entity e = Bukkit.getEntity(id);
+                if (e != null) {
+                    e.remove();
+                    removed++;
+                }
+            }
+        }
+        summonedMinionUuids.clear();
+        return removed;
+    }
+
+    private void notifyArenaPlayers(World world, String message, NamedTextColor color) {
+        if (world == null) {
+            return;
+        }
+        for (Player p : world.getPlayers()) {
+            if (p != null && p.isOnline() && isInsideArena(p.getLocation())) {
+                p.sendActionBar(Component.text(message, color));
+            }
+        }
+    }
+
+    private static void notifyRaidWorldPlayers(World world, String message, NamedTextColor color) {
+        if (world == null) {
+            return;
+        }
+        for (Player p : world.getPlayers()) {
+            if (p != null && p.isOnline()) {
+                p.sendActionBar(Component.text(message, color));
+            }
+        }
+    }
+
+    private double physicalToVirtualHp(double physicalHp) {
+        if (!Double.isFinite(physicalHp) || physicalHp <= 0.0) {
+            return 0.0;
+        }
+        double vMax = this.activeBossVirtualMaxHp > 0.0 ? this.activeBossVirtualMaxHp : this.bossMaxHp;
+        double pMax = this.activeBossPhysicalMaxHp;
+        if (vMax <= 0.0) {
+            return Math.max(0.0, physicalHp);
+        }
+        if (pMax <= 0.0 || pMax >= vMax) {
+            return Math.min(vMax, Math.max(0.0, physicalHp));
+        }
+        return Math.min(vMax, Math.max(0.0, (physicalHp / pMax) * vMax));
+    }
+
+    private static double remainingPhysicalHealth(LivingEntity living) {
+        double hp = Double.isFinite(living.getHealth()) ? Math.max(0.0, living.getHealth()) : 0.0;
+        double absorption =
+                Double.isFinite(living.getAbsorptionAmount())
+                        ? Math.max(0.0, living.getAbsorptionAmount())
+                        : 0.0;
+        return hp + absorption;
+    }
+
+    private double clampDamageToRemainingVirtualHealth(Entity victim, double rawVirtualDamage) {
+        if (!Double.isFinite(rawVirtualDamage) || rawVirtualDamage <= 0.0) {
+            return 0.0;
+        }
+        if (!(victim instanceof LivingEntity living)) {
+            return rawVirtualDamage;
+        }
+        double scale = this.hpScale;
+        double remPhys = remainingPhysicalHealth(living);
+        double remVirtual = (scale > 0.0 && scale < 1.0) ? (remPhys / scale) : remPhys;
+        return Math.min(rawVirtualDamage, remVirtual);
+    }
+
+    static double clampDamageToRemainingHealth(Entity victim, double rawDamage) {
+        if (!Double.isFinite(rawDamage) || rawDamage <= 0.0) {
+            return 0.0;
+        }
+        if (!(victim instanceof LivingEntity living)) {
+            return rawDamage;
+        }
+        double hp = Double.isFinite(living.getHealth()) ? Math.max(0.0, living.getHealth()) : 0.0;
+        double absorption =
+                Double.isFinite(living.getAbsorptionAmount())
+                        ? Math.max(0.0, living.getAbsorptionAmount())
+                        : 0.0;
+        return Math.min(rawDamage, hp + absorption);
+    }
+
+    static UUID resolvePlayerAttackerUuid(Entity damager) {
+        if (damager == null) {
+            return null;
+        }
+        Entity sourceEntity = resolveDirectAttackerEntity(damager);
+        if (sourceEntity == null) {
+            return null;
+        }
+        if (sourceEntity instanceof Player player) {
+            return player.getUniqueId();
+        }
+        if (sourceEntity instanceof Tameable tameable && tameable.isTamed()) {
+            UUID ownerUuid = tameable.getOwnerUniqueId();
+            if (ownerUuid != null) {
+                return ownerUuid;
+            }
+            AnimalTamer owner = tameable.getOwner();
+            if (owner != null) {
+                return owner.getUniqueId();
+            }
+        }
+        PersistentDataContainer pdc = sourceEntity.getPersistentDataContainer();
+        if (pdc != null) {
+            String raw = pdc.get(NECRO_MINION_OWNER_KEY, PersistentDataType.STRING);
+            if (raw == null || raw.isBlank()) {
+                raw = pdc.get(NECRO_MINION_OWNER_LEGACY_KEY, PersistentDataType.STRING);
+            }
+            if (raw != null && !raw.isBlank()) {
+                try {
+                    return UUID.fromString(raw.trim());
+                } catch (IllegalArgumentException ignored) {
+                    return null;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static Entity resolveDirectAttackerEntity(Entity damager) {
+        if (damager instanceof Projectile projectile) {
+            ProjectileSource shooter = projectile.getShooter();
+            if (shooter instanceof Entity shooterEntity) {
+                return shooterEntity;
+            }
+        } else if (damager instanceof AreaEffectCloud cloud) {
+            ProjectileSource source = cloud.getSource();
+            if (source instanceof Entity sourceEntity) {
+                return sourceEntity;
+            }
+        }
+        return damager;
+    }
+}

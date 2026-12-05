@@ -49,11 +49,12 @@ class HubCatalogTest {
                     "bukka",
                     "craftlevel",
                     "soundboard",
-                    "combat"
+                    "combat",
+                    "raid"
                 }) {
             assertTrue(commands.contains(need), "missing " + need);
         }
-        assertEquals(40, HubCatalog.entries().size());
+        assertEquals(41, HubCatalog.entries().size());
         HubCatalog.Entry shop =
                 HubCatalog.entries().stream()
                         .filter(e -> "shop".equals(e.command()))
@@ -109,6 +110,17 @@ class HubCatalogTest {
         assertEquals(46, soundboard.slot());
         assertEquals("FuguSoundboard", soundboard.plugin());
         assertEquals("GOAT_HORN", soundboard.material());
+
+        HubCatalog.Entry raid =
+                HubCatalog.entries().stream()
+                        .filter(e -> "raid".equals(e.command()))
+                        .findFirst()
+                        .orElseThrow();
+        assertEquals(50, raid.slot());
+        assertEquals("LODESTONE", raid.material());
+        assertEquals("レイド", raid.title());
+        assertEquals("FuguRaid", raid.plugin());
+        assertEquals("fugu.raid.use", raid.permission());
     }
 
     @Test
@@ -158,6 +170,7 @@ class HubCatalogTest {
         assertTrue(yml.contains("FuguJobsBridge"));
         assertTrue(yml.contains("FuguMarket"));
         assertTrue(yml.contains("FuguVillagerBridge"));
+        assertTrue(yml.contains("FuguRaid"));
         assertTrue(!yml.contains("FuguServerShop"));
     }
 }

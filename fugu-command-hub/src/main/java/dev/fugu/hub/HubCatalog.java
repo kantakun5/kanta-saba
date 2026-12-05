@@ -136,6 +136,14 @@ public final class HubCatalog {
                         "遊ぶときは設置した筐体に座る",
                         "slot odds",
                         "FuguGacha",
-                        "fugu.casino.use"));
+                        "fugu.casino.use"),
+                new Entry(
+                        50,
+                        "LODESTONE",
+                        "レイド",
+                        "多階層ハクスラ脱出ダンジョン /raid",
+                        "raid",
+                        "FuguRaid",
+                        "fugu.raid.use"));
     }
 }

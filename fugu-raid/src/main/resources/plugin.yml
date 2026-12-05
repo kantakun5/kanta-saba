@@ -3,16 +3,19 @@ version: "${version}"
 main: dev.fugu.raid.FuguRaidPlugin
 api-version: "1.21"
 authors: [Fugu]
-description: Modular raid map prototype (B-130 P0).
+description: Fugu Raid Reborn — multi-floor modular extraction raid.
+softdepend: [FuguCore, FuguBags, FuguAuction, FuguPlayerUx, FuguCombat, FuguPotions, FuguGacha, FuguCrafting, FuguVillagerBridge]
 
 commands:
   raid:
-    description: レイドマップのテスト
-    usage: /raid <test|leave|status|map|rebuild> [seed]
+    description: レイドロビー・パーティ・出撃操作
+    usage: /raid [party|start|join|leave|status|end|rebuild|map|metrics|test|resetcd] [args...]
     permission: fugu.raid.use
 
 permissions:
   fugu.raid.use:
-    default: op
+    description: レイドロビー・パーティ編成・参加・離脱・状態確認
+    default: true
   fugu.raid.admin:
+    description: レイド強制終了・シード指定・テストマップ再生成・マップ/メトリクス確認
     default: op
