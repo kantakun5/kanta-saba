@@ -4,7 +4,7 @@ import java.util.Objects;
 import java.util.Random;
 import java.util.concurrent.ThreadLocalRandom;
 
-/** D-052 hunt ticket weights: none 35 / U 35 / R 22 / E 7 / L 1. */
+/** B-162 hunt ticket weights (no miss): U 45 / R 35 / E 15 / L 5. */
 public final class HuntTicketTable {
     public enum Ticket {
         NONE,
@@ -51,16 +51,13 @@ public final class HuntTicketTable {
         if (unit0to99 < 0 || unit0to99 > 99) {
             throw new IllegalArgumentException("unit0to99 must be 0..99");
         }
-        if (unit0to99 < 35) {
-            return Ticket.NONE;
-        }
-        if (unit0to99 < 70) {
+        if (unit0to99 < 45) {
             return Ticket.UNCOMMON;
         }
-        if (unit0to99 < 92) {
+        if (unit0to99 < 80) {
             return Ticket.RARE;
         }
-        if (unit0to99 < 99) {
+        if (unit0to99 < 95) {
             return Ticket.EPIC;
         }
         return Ticket.LEGENDARY;

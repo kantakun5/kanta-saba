@@ -57,6 +57,16 @@ limit-max-per-player: 10
 limit-order-ttl-hours: 168
 news-move-threshold-bps: 250
 history-points: 24
+# Real-time wall-mounted market boards (B-166). Purchases are 100% currency SINK.
+board-enabled: true
+board-max-per-player: 6
+board-cycle-seconds: 20
+board-view-distance: 48
+board-price-1x1-coins: 1000
+board-price-2x2-coins: 3000
+board-price-4x4-coins: 10000
+board-price-6x2-coins: 8000
+board-price-2x6-coins: 8000
 # Verification servers set this true. Production stays false.
 allow-admin-price: false
 boj-url: "https://www.stat-search.boj.or.jp/api/v1/getDataCode?format=json&lang=en&db=FM08&code=FXERD04&startDate=%s&endDate=%s"

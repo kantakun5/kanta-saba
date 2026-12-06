@@ -11,6 +11,7 @@ import dev.fugu.companion.client.pet.PetClientState;
 import dev.fugu.companion.client.raid.RaidHudState;
 import dev.fugu.companion.client.shop.ShopClientState;
 import dev.fugu.companion.fabric.client.casino.CasinoNetworking;
+import dev.fugu.companion.fabric.client.hub.HubClientMod;
 import dev.fugu.companion.fabric.client.raid.RaidHudNetworking;
 import dev.fugu.companion.fabric.client.raid.RaidHudOverlay;
 import dev.fugu.companion.client.media.ClipboardImageReader;
@@ -116,6 +117,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                             MediaGatewayState.localServer(),
                                             MediaGatewayState.localGateway());
                                     CompanionNetworking.onPlayJoin();
+                                    HubClientMod.onPlayJoin(client);
                                     ClientUpdateProbe.onJoin(client);
                                     InlineThumbs.reload(client);
                                     InlineThumbs.rescan(client);
@@ -141,6 +143,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                     CombatNetworking.clearBuffer();
                                     FovEffect.clear();
                                     InlineThumbs.clear(client);
+                                    HubClientMod.onDisconnect(client);
                                 }));
         ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register(
                 (client, level) -> {
@@ -149,6 +152,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                     RaidHudState.get().reset();
                     PetClientState.get().clear();
                     CompanionHudState.get().clearEquipPanel();
+                    HubClientMod.onLevelChange(client);
                 });
 
         uploadKey =
@@ -194,6 +198,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                 InputConstants.UNKNOWN.getValue(),
                                 KeyMapping.Category.MISC));
         CombatKeyBindings.register();
+        HubClientMod.init();
 
         ClientTickEvents.END_CLIENT_TICK.register(
                 client -> {
@@ -258,6 +263,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                 FovClientSettings.reduceMotion() ? "動きを減らす: オン" : "動きを減らす: オフ");
                     }
                     handleCombatKeybinds(client);
+                    HubClientMod.onClientTick(client);
                 });
         LOG.info(
                 "Fugu Companion keys: upload=U, file=J, jobskill1=R (/js1), jobskill2=H (/js2), combat=G/Q/E/R/Z/X/F/V/C/I/K/L; FOV effect on; money HUD enabled");

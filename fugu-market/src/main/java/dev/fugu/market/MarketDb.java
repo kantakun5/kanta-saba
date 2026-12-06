@@ -17,7 +17,7 @@ import java.util.Properties;
  * Enforces WAL, synchronous=FULL, foreign_keys=ON, busy_timeout=5000, and schema versioning.
  */
 public final class MarketDb implements AutoCloseable {
-    public static final int SCHEMA_VERSION = 2;
+    public static final int SCHEMA_VERSION = 3;
 
     private static final String[] SCHEMA_V1_DDL = {
         "CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)",
@@ -107,6 +107,29 @@ public final class MarketDb implements AutoCloseable {
         "CREATE INDEX IF NOT EXISTS market_news_recent ON market_news(created_at_ms DESC, id DESC)"
     };
 
+    private static final String[] SCHEMA_V3_DDL = {
+        """
+        CREATE TABLE IF NOT EXISTS market_boards(
+          id TEXT PRIMARY KEY,
+          owner TEXT NOT NULL,
+          world TEXT NOT NULL,
+          origin_x INTEGER NOT NULL,
+          origin_y INTEGER NOT NULL,
+          origin_z INTEGER NOT NULL,
+          facing TEXT NOT NULL,
+          size TEXT NOT NULL,
+          instrument TEXT NOT NULL DEFAULT '',
+          timeframe TEXT NOT NULL DEFAULT '10m',
+          chart_style TEXT NOT NULL DEFAULT 'candle',
+          auto_cycle INTEGER NOT NULL DEFAULT 1,
+          map_ids TEXT NOT NULL DEFAULT '',
+          created_at_ms INTEGER NOT NULL,
+          updated_at_ms INTEGER NOT NULL)
+        """,
+        "CREATE INDEX IF NOT EXISTS market_boards_owner ON market_boards(owner)",
+        "CREATE INDEX IF NOT EXISTS market_boards_world ON market_boards(world)"
+    };
+
     @FunctionalInterface
     interface SqlWork<T> {
         T run(Connection conn) throws SQLException;
@@ -163,11 +186,12 @@ public final class MarketDb implements AutoCloseable {
                     throw new IOException("existing market db has uninitialized schema (user_version=0)");
                 }
                 createSchemaLatest(conn);
-            } else if (version == 1) {
+            } else if (version == 1 || version == 2) {
                 if (!integrityCheckConn(conn)) {
-                    throw new IOException("market db integrity check failed before v1->v2 migration: " + this.dbFile);
+                    throw new IOException(
+                            "market db integrity check failed before v" + version + "->v" + SCHEMA_VERSION + " migration: " + this.dbFile);
                 }
-                migrateV1ToV2(conn);
+                migrateToLatest(conn, version);
             } else if (version != SCHEMA_VERSION) {
                 throw new IOException("unsupported market db schema version: " + version);
             }
@@ -317,6 +341,9 @@ public final class MarketDb implements AutoCloseable {
                 for (String ddl : SCHEMA_V2_DDL) {
                     st.execute(ddl);
                 }
+                for (String ddl : SCHEMA_V3_DDL) {
+                    st.execute(ddl);
+                }
                 st.execute("PRAGMA user_version = " + SCHEMA_VERSION);
                 st.execute("COMMIT");
             }
@@ -332,13 +359,20 @@ public final class MarketDb implements AutoCloseable {
         }
     }
 
-    private static void migrateV1ToV2(Connection conn) throws SQLException {
+    private static void migrateToLatest(Connection conn, int fromVersion) throws SQLException {
         boolean committed = false;
         try {
             try (Statement st = conn.createStatement()) {
                 st.execute("BEGIN IMMEDIATE");
-                for (String ddl : SCHEMA_V2_DDL) {
-                    st.execute(ddl);
+                if (fromVersion < 2) {
+                    for (String ddl : SCHEMA_V2_DDL) {
+                        st.execute(ddl);
+                    }
+                }
+                if (fromVersion < 3) {
+                    for (String ddl : SCHEMA_V3_DDL) {
+                        st.execute(ddl);
+                    }
                 }
                 st.execute("PRAGMA user_version = " + SCHEMA_VERSION);
                 st.execute("COMMIT");

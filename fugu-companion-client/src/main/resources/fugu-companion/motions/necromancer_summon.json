@@ -916,26 +916,12 @@
   },
   "trails": [
     {
-      "id": "summon_scepter_arc",
-      "startFrame": 12,
-      "endFrame": 27,
+      "id": "summon_underworld_ring",
+      "startFrame": 15,
+      "endFrame": 40,
       "width": 0.56,
-      "color": "#34D399",
-      "glow": "#7C3AED",
-      "pixelDensity": 12,
-      "anchor": "weapon",
-      "arcDeg": 145,
-      "tiltDeg": 72,
-      "style": "crescent",
-      "radiusScale": 1.35
-    },
-    {
-      "id": "summon_ground_circle_trail",
-      "startFrame": 19,
-      "endFrame": 38,
-      "width": 0.54,
       "color": "#10B981",
-      "glow": "#A855F7",
+      "glow": "#7C3AED",
       "pixelDensity": 14,
       "anchor": "body",
       "arcDeg": 360,
@@ -946,44 +932,27 @@
   ],
   "particles": [
     {
-      "id": "summon_seal_charge",
-      "startFrame": 2,
-      "endFrame": 16,
-      "kind": "pixel_charge",
-      "anchor": "weapon",
-      "offset": [
-        0,
-        0.3,
-        0.25
-      ],
-      "count": 22,
-      "speed": 1.6,
-      "size": 0.16,
-      "color": "#7C3AED",
-      "gravity": 0
-    },
-    {
-      "id": "summon_feet_shockwave",
-      "startFrame": 19,
-      "endFrame": 38,
-      "kind": "pixel_shockwave",
+      "id": "summon_circle_runes",
+      "startFrame": 6,
+      "endFrame": 40,
+      "kind": "pixel_runes",
       "anchor": "feet",
       "offset": [
         0,
         0.05,
-        0.8
+        0.4
       ],
-      "count": 34,
-      "speed": 3.4,
-      "size": 0.2,
-      "color": "#34D399",
+      "count": 30,
+      "speed": 2.6,
+      "size": 0.19,
+      "color": "#7C3AED",
       "gravity": 0
     },
     {
-      "id": "summon_emerald_vortex",
-      "startFrame": 20,
-      "endFrame": 42,
-      "kind": "pixel_vortex",
+      "id": "summon_rising_skulls",
+      "startFrame": 18,
+      "endFrame": 44,
+      "kind": "pixel_skulls",
       "anchor": "target",
       "offset": [
         0,
@@ -991,26 +960,9 @@
         0
       ],
       "count": 28,
-      "speed": 2.6,
-      "size": 0.17,
-      "color": "#10B981",
-      "gravity": 0
-    },
-    {
-      "id": "summon_spectral_pillar",
-      "startFrame": 22,
-      "endFrame": 44,
-      "kind": "pixel_pillar",
-      "anchor": "target",
-      "offset": [
-        0,
-        -1,
-        0
-      ],
-      "count": 30,
-      "speed": 2.8,
-      "size": 0.17,
-      "color": "#A855F7",
+      "speed": 2.5,
+      "size": 0.19,
+      "color": "#34D399",
       "gravity": 0
     }
   ],

@@ -1015,146 +1015,68 @@
   },
   "trails": [
     {
-      "id": "michael_halo_ring",
-      "startFrame": 6,
-      "endFrame": 42,
+      "id": "michael_sanctuary_dome",
+      "startFrame": 8,
+      "endFrame": 68,
       "width": 0.58,
       "color": "#FEF08A",
       "glow": "#FFFFFF",
       "pixelDensity": 14,
       "anchor": "body",
       "arcDeg": 360,
-      "style": "ring",
-      "tiltDeg": -16,
-      "radiusScale": 1.65
+      "tiltDeg": 0,
+      "style": "dome",
+      "radiusScale": 1.45
     },
     {
-      "id": "michael_ascend_ribbon",
-      "startFrame": 4,
-      "endFrame": 32,
-      "width": 0.56,
-      "color": "#FDE047",
-      "glow": "#FFFFFF",
-      "pixelDensity": 13,
-      "anchor": "weapon",
-      "arcDeg": 155,
-      "style": "ribbon",
-      "radiusScale": 1.3
-    },
-    {
-      "id": "michael_judgment_wave_1",
+      "id": "michael_spear_rain_bars",
       "startFrame": 28,
-      "endFrame": 52,
-      "width": 0.66,
+      "endFrame": 74,
+      "width": 0.6,
       "color": "#FDE047",
       "glow": "#FFFFFF",
-      "pixelDensity": 14,
-      "anchor": "weapon",
-      "arcDeg": 175,
-      "style": "crescent",
-      "tiltDeg": -28,
-      "radiusScale": 1.6
-    },
-    {
-      "id": "michael_judgment_wave_2",
-      "startFrame": 44,
-      "endFrame": 72,
-      "width": 0.68,
-      "color": "#FFFFFF",
-      "glow": "#FACC15",
-      "pixelDensity": 14,
-      "anchor": "weapon",
-      "arcDeg": 185,
-      "style": "crescent",
-      "tiltDeg": 84,
-      "radiusScale": 1.8
+      "pixelDensity": 15,
+      "anchor": "target",
+      "arcDeg": 90,
+      "tiltDeg": 10,
+      "style": "rain_bars",
+      "radiusScale": 1.45
     }
   ],
   "particles": [
     {
-      "id": "michael_halo_charge",
-      "startFrame": 2,
-      "endFrame": 26,
-      "kind": "pixel_charge",
+      "id": "michael_holy_spear_arrows",
+      "startFrame": 29,
+      "endFrame": 76,
+      "kind": "pixel_arrows",
+      "anchor": "target",
+      "offset": [
+        0,
+        -0.8,
+        0
+      ],
+      "count": 36,
+      "speed": 3.8,
+      "size": 0.21,
+      "color": "#FDE047",
+      "gravity": -1
+    },
+    {
+      "id": "michael_angel_petals",
+      "startFrame": 10,
+      "endFrame": 76,
+      "kind": "pixel_petals",
       "anchor": "body",
       "offset": [
         0,
-        1.45,
+        0.55,
         0.15
       ],
-      "count": 30,
-      "speed": 1.8,
-      "size": 0.18,
-      "color": "#FEF08A",
-      "gravity": -0.05
-    },
-    {
-      "id": "michael_halo_vortex",
-      "startFrame": 8,
-      "endFrame": 44,
-      "kind": "pixel_vortex",
-      "anchor": "feet",
-      "offset": [
-        0,
-        0.35,
-        0
-      ],
-      "count": 32,
-      "speed": 3.0,
-      "size": 0.2,
+      "count": 34,
+      "speed": 2.3,
+      "size": 0.19,
       "color": "#FFFFFF",
-      "gravity": -0.15
-    },
-    {
-      "id": "michael_celestial_pillar_1",
-      "startFrame": 29,
-      "endFrame": 58,
-      "kind": "pixel_pillar",
-      "anchor": "target",
-      "offset": [
-        0,
-        -1.1,
-        -0.8
-      ],
-      "count": 32,
-      "speed": 4.0,
-      "size": 0.25,
-      "color": "#FDE047",
-      "gravity": -0.45
-    },
-    {
-      "id": "michael_celestial_pillar_2",
-      "startFrame": 46,
-      "endFrame": 76,
-      "kind": "pixel_pillar",
-      "anchor": "target",
-      "offset": [
-        0,
-        -1.1,
-        0.0
-      ],
-      "count": 32,
-      "speed": 4.2,
-      "size": 0.26,
-      "color": "#FFFFFF",
-      "gravity": -0.5
-    },
-    {
-      "id": "michael_ground_shockwave",
-      "startFrame": 46,
-      "endFrame": 74,
-      "kind": "pixel_shockwave",
-      "anchor": "feet",
-      "offset": [
-        0,
-        0.08,
-        1.8
-      ],
-      "count": 32,
-      "speed": 3.9,
-      "size": 0.23,
-      "color": "#FDE047",
-      "gravity": 0.0
+      "gravity": -0.4
     }
   ],
   "hitboxes": [

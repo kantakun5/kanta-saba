@@ -817,88 +817,54 @@
   },
   "trails": [
     {
-      "id": "siphon_claw_trail",
+      "id": "drain_soul_helix",
       "startFrame": 8,
-      "endFrame": 28,
-      "width": 0.52,
+      "endFrame": 31,
+      "width": 0.5,
       "color": "#34D399",
       "glow": "#7C3AED",
-      "pixelDensity": 11,
+      "pixelDensity": 13,
       "anchor": "leftArm",
-      "arcDeg": 130,
-      "tiltDeg": 20,
-      "style": "thrust",
-      "radiusScale": 1.35
+      "arcDeg": 65,
+      "tiltDeg": 0,
+      "style": "helix",
+      "radiusScale": 1.25
     }
   ],
   "particles": [
     {
-      "id": "siphon_soul_charge",
-      "startFrame": 5,
-      "endFrame": 22,
-      "kind": "pixel_charge",
+      "id": "drain_soul_chains",
+      "startFrame": 9,
+      "endFrame": 32,
+      "kind": "pixel_chains",
       "anchor": "leftArm",
       "offset": [
         0,
-        -0.4,
-        0.3
+        -0.15,
+        0.35
       ],
       "count": 26,
-      "speed": 2.1,
+      "speed": 2.9,
       "size": 0.17,
-      "color": "#34D399",
-      "gravity": 0
-    },
-    {
-      "id": "siphon_violet_charge",
-      "startFrame": 8,
-      "endFrame": 26,
-      "kind": "pixel_charge",
-      "anchor": "leftArm",
-      "offset": [
-        0,
-        -0.4,
-        0.3
-      ],
-      "count": 20,
-      "speed": 1.9,
-      "size": 0.16,
-      "color": "#7C3AED",
-      "gravity": 0
-    },
-    {
-      "id": "siphon_soul_vortex",
-      "startFrame": 11,
-      "endFrame": 33,
-      "kind": "pixel_vortex",
-      "anchor": "body",
-      "offset": [
-        0,
-        0.45,
-        1.3
-      ],
-      "count": 28,
-      "speed": 2.6,
-      "size": 0.17,
-      "color": "#34D399",
-      "gravity": 0
-    },
-    {
-      "id": "siphon_essence_sparks",
-      "startFrame": 16,
-      "endFrame": 34,
-      "kind": "pixel_spark",
-      "anchor": "body",
-      "offset": [
-        0,
-        1,
-        0.8
-      ],
-      "count": 18,
-      "speed": 1.6,
-      "size": 0.14,
       "color": "#6EE7B7",
-      "gravity": -0.1
+      "gravity": 0
+    },
+    {
+      "id": "drain_absorbed_skulls",
+      "startFrame": 12,
+      "endFrame": 35,
+      "kind": "pixel_skulls",
+      "anchor": "body",
+      "offset": [
+        0,
+        0.25,
+        0.6
+      ],
+      "count": 24,
+      "speed": 2.2,
+      "size": 0.17,
+      "color": "#34D399",
+      "gravity": 0
     }
   ],
   "hitboxes": [

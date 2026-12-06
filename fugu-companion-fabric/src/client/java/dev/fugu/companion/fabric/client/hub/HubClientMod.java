@@ -1,0 +1,193 @@
+package dev.fugu.companion.fabric.client.hub;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import dev.fugu.companion.fabric.hub.HubMenuModel;
+import dev.fugu.companion.fabric.hub.HubMenuState;
+import dev.fugu.companion.fabric.hub.HubPinStore;
+import dev.fugu.companion.fabric.hub.HubProtocolClient;
+import java.nio.file.Path;
+import java.util.Optional;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/** Client lifecycle, keybinding, handshake retry, and screen coordinator for {@code /menu}. */
+public final class HubClientMod {
+    private static final Logger LOG = LoggerFactory.getLogger("fugu-hub");
+    public static final int DEFAULT_HUB_MENU_KEY = GLFW.GLFW_KEY_M;
+    private static final int HELLO_MAX_RETRIES = 12;
+    private static final int HELLO_RETRY_INTERVAL_TICKS = 10;
+    private static final long OPEN_DEBOUNCE_MS = 250L;
+
+    private static final HubMenuState STATE = new HubMenuState();
+    private static volatile boolean initialized;
+    private static KeyMapping hubMenuKey;
+    private static Path pinFile;
+    private static int helloRetriesRemaining;
+    private static int helloRetryTicks;
+    private static long lastOpenRequestMs;
+
+    private HubClientMod() {}
+
+    public static void init() {
+        if (initialized) {
+            return;
+        }
+        initialized = true;
+
+        Minecraft client = Minecraft.getInstance();
+        Path gameDir = (client != null && client.gameDirectory != null) ? client.gameDirectory.toPath() : Path.of(".");
+        pinFile = HubPinStore.configFile(gameDir);
+        STATE.loadPinConfig(HubPinStore.load(pinFile));
+
+        HubNetworking.register();
+        hubMenuKey =
+                KeyMappingHelper.registerKeyMapping(
+                        new KeyMapping(
+                                "key.fugu-companion.hub_menu",
+                                InputConstants.Type.KEYSYM,
+                                DEFAULT_HUB_MENU_KEY,
+                                KeyMapping.Category.MISC));
+
+        LOG.info("Fugu Hub client module initialized (key=M, pins={})", pinFile);
+    }
+
+    public static HubMenuState state() {
+        return STATE;
+    }
+
+    public static void onPlayJoin(Minecraft client) {
+        if (!initialized) {
+            return;
+        }
+        STATE.resetOnDisconnect();
+        helloRetriesRemaining = HELLO_MAX_RETRIES;
+        helloRetryTicks = 0;
+        if (client != null && client.getConnection() != null) {
+            HubNetworking.sendHello();
+            helloRetriesRemaining--;
+            helloRetryTicks = HELLO_RETRY_INTERVAL_TICKS;
+        }
+    }
+
+    public static void onDisconnect(Minecraft client) {
+        if (!initialized) {
+            return;
+        }
+        helloRetriesRemaining = 0;
+        helloRetryTicks = 0;
+        STATE.resetOnDisconnect();
+        if (client != null && client.gui != null && client.gui.screen() instanceof HubMenuScreen) {
+            client.gui.setScreen(null);
+        }
+    }
+
+    public static void onLevelChange(Minecraft client) {
+        if (!initialized || client == null) {
+            return;
+        }
+        if (client.gui != null && client.gui.screen() instanceof HubMenuScreen) {
+            client.gui.setScreen(null);
+        }
+        if (client.getConnection() != null && !STATE.isServerSupported()) {
+            helloRetriesRemaining = HELLO_MAX_RETRIES;
+            helloRetryTicks = 0;
+            HubNetworking.sendHello();
+            helloRetriesRemaining--;
+            helloRetryTicks = HELLO_RETRY_INTERVAL_TICKS;
+        }
+    }
+
+    public static void onClientTick(Minecraft client) {
+        if (!initialized || client == null) {
+            return;
+        }
+        if (helloRetriesRemaining > 0 && !STATE.isServerSupported() && client.getConnection() != null) {
+            if (helloRetryTicks <= 0) {
+                HubNetworking.sendHello();
+                helloRetriesRemaining--;
+                helloRetryTicks = HELLO_RETRY_INTERVAL_TICKS;
+            } else {
+                helloRetryTicks--;
+            }
+        }
+
+        if (hubMenuKey == null) {
+            return;
+        }
+        while (hubMenuKey.consumeClick()) {
+            long now = System.currentTimeMillis();
+            if (now - lastOpenRequestMs < OPEN_DEBOUNCE_MS) {
+                continue;
+            }
+            lastOpenRequestMs = now;
+            if (client.player == null || client.player.connection == null) {
+                continue;
+            }
+            if (STATE.isServerSupported()) {
+                HubNetworking.sendOpenRequest();
+            } else {
+                client.player.connection.sendCommand("menu");
+            }
+        }
+    }
+
+    public static void onS2cBytes(Minecraft client, byte[] bytes) {
+        if (!initialized || bytes == null || bytes.length == 0) {
+            return;
+        }
+        Optional<HubMenuModel.S2cMessage> decoded = HubProtocolClient.decodeS2c(bytes);
+        if (decoded.isEmpty()) {
+            LOG.debug("hub s2c rejected (len={})", bytes.length);
+            return;
+        }
+        switch (decoded.get()) {
+            case HubMenuModel.HelloAck ack -> {
+                STATE.markServerSupported();
+                helloRetriesRemaining = 0;
+                LOG.debug("hub HELLO_ACK serverVersion={}", ack.serverVersion());
+            }
+            case HubMenuModel.OpenMenu open -> {
+                STATE.applyOpenMenu(open.snapshot());
+                helloRetriesRemaining = 0;
+                if (client != null && client.gui != null) {
+                    if (client.gui.screen() instanceof HubMenuScreen screen) {
+                        screen.onSnapshotUpdated();
+                    } else {
+                        client.mouseHandler.releaseMouse();
+                        client.gui.setScreen(new HubMenuScreen());
+                    }
+                }
+            }
+            case HubMenuModel.StateUpdate update -> {
+                STATE.applyStateUpdate(update.dashboard());
+                if (client != null && client.gui != null && client.gui.screen() instanceof HubMenuScreen screen) {
+                    screen.onDashboardUpdated();
+                }
+            }
+            case HubMenuModel.PanelViewMessage panel -> {
+                if (STATE.applyPanelView(panel.view())
+                        && client != null
+                        && client.gui != null
+                        && client.gui.screen() instanceof HubMenuScreen screen) {
+                    screen.onPanelViewUpdated();
+                }
+            }
+        }
+    }
+
+    public static boolean togglePinAndSave(String entryId) {
+        boolean pinned = STATE.togglePin(entryId);
+        if (pinFile != null) {
+            try {
+                HubPinStore.save(pinFile, STATE.pinnedIds(), STATE.isPinsCustomized());
+            } catch (Exception ex) {
+                LOG.warn("failed to save hub pins: {}", ex.toString());
+            }
+        }
+        return pinned;
+    }
+}

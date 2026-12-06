@@ -1015,168 +1015,85 @@
   },
   "trails": [
     {
-      "id": "abyss_sovereign_crown",
-      "startFrame": 4,
-      "endFrame": 29,
+      "id": "abyss_end_dome",
+      "startFrame": 8,
+      "endFrame": 70,
       "width": 0.6,
-      "color": "#7C3AED",
+      "color": "#581C87",
       "glow": "#34D399",
-      "pixelDensity": 13,
+      "pixelDensity": 15,
       "anchor": "body",
       "arcDeg": 360,
-      "tiltDeg": 18,
-      "rollDeg": -14,
-      "style": "ring",
-      "radiusScale": 1.55
+      "tiltDeg": 0,
+      "style": "dome",
+      "radiusScale": 1.5
     },
     {
-      "id": "abyss_frost_crescent",
-      "startFrame": 29,
-      "endFrame": 56,
-      "width": 0.72,
-      "color": "#34D399",
-      "glow": "#22D3EE",
-      "pixelDensity": 14,
-      "anchor": "weapon",
-      "arcDeg": 190,
-      "tiltDeg": -26,
-      "style": "crescent",
-      "radiusScale": 1.65
-    },
-    {
-      "id": "abyss_apocalypse_storm",
-      "startFrame": 46,
-      "endFrame": 74,
-      "width": 0.76,
+      "id": "abyss_void_rain_bars",
+      "startFrame": 30,
+      "endFrame": 78,
+      "width": 0.62,
       "color": "#7C3AED",
       "glow": "#34D399",
       "pixelDensity": 15,
-      "anchor": "weapon",
-      "arcDeg": 195,
-      "tiltDeg": 38,
-      "style": "crescent",
-      "radiusScale": 1.65
+      "anchor": "target",
+      "arcDeg": 90,
+      "tiltDeg": -12,
+      "style": "rain_bars",
+      "radiusScale": 1.5
     }
   ],
   "particles": [
     {
-      "id": "abyss_singularity_charge",
-      "startFrame": 2,
-      "endFrame": 28,
-      "kind": "pixel_charge",
-      "anchor": "weapon",
-      "offset": [
-        0,
-        0.24,
-        0.5
-      ],
-      "count": 30,
-      "speed": 1.8,
-      "size": 0.19,
-      "color": "#7C3AED",
-      "gravity": 0
-    },
-    {
-      "id": "abyss_underworld_vortex",
-      "startFrame": 8,
-      "endFrame": 46,
-      "kind": "pixel_vortex",
+      "id": "abyss_body_skulls",
+      "startFrame": 10,
+      "endFrame": 74,
+      "kind": "pixel_skulls",
       "anchor": "body",
       "offset": [
         0,
-        0.55,
-        0
+        0.3,
+        0.2
       ],
-      "count": 34,
-      "speed": 3.2,
+      "count": 32,
+      "speed": 2.7,
       "size": 0.2,
       "color": "#34D399",
       "gravity": 0
     },
     {
-      "id": "abyss_pillar_emerald",
-      "startFrame": 34,
+      "id": "abyss_void_chains",
+      "startFrame": 24,
       "endFrame": 68,
-      "kind": "pixel_pillar",
+      "kind": "pixel_chains",
+      "anchor": "weapon",
+      "offset": [
+        0,
+        0.15,
+        0.5
+      ],
+      "count": 30,
+      "speed": 3.4,
+      "size": 0.18,
+      "color": "#7C3AED",
+      "gravity": 0
+    },
+    {
+      "id": "abyss_cataclysm_shards",
+      "startFrame": 46,
+      "endFrame": 80,
+      "kind": "pixel_shards",
       "anchor": "target",
       "offset": [
         0,
-        -1,
+        -0.25,
         0
       ],
       "count": 36,
-      "speed": 3.5,
+      "speed": 3.9,
       "size": 0.21,
       "color": "#34D399",
-      "gravity": 0
-    },
-    {
-      "id": "abyss_pillar_violet",
-      "startFrame": 38,
-      "endFrame": 72,
-      "kind": "pixel_pillar",
-      "anchor": "target",
-      "offset": [
-        -0.3,
-        -1,
-        0.2
-      ],
-      "count": 36,
-      "speed": 3.4,
-      "size": 0.21,
-      "color": "#7C3AED",
-      "gravity": 0
-    },
-    {
-      "id": "abyss_colossal_shockwave",
-      "startFrame": 50,
-      "endFrame": 76,
-      "kind": "pixel_shockwave",
-      "anchor": "feet",
-      "offset": [
-        0,
-        0.06,
-        1.5
-      ],
-      "count": 46,
-      "speed": 4.6,
-      "size": 0.23,
-      "color": "#7C3AED",
-      "gravity": 0
-    },
-    {
-      "id": "abyss_emerald_burst",
-      "startFrame": 42,
-      "endFrame": 70,
-      "kind": "pixel_burst",
-      "anchor": "weapon",
-      "offset": [
-        0,
-        0.25,
-        2
-      ],
-      "count": 32,
-      "speed": 3.6,
-      "size": 0.22,
-      "color": "#34D399",
-      "gravity": 0.15
-    },
-    {
-      "id": "abyss_apocalypse_cross",
-      "startFrame": 54,
-      "endFrame": 78,
-      "kind": "pixel_cross",
-      "anchor": "weapon",
-      "offset": [
-        0,
-        0.3,
-        2.2
-      ],
-      "count": 30,
-      "speed": 3.5,
-      "size": 0.19,
-      "color": "#38BDF8",
-      "gravity": 0.1
+      "gravity": 0.4
     }
   ],
   "hitboxes": [

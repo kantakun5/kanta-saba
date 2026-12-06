@@ -1,12 +1,17 @@
 package dev.fugu.discord.hub;
 
+import dev.fugu.api.summary.LifeKind;
+import dev.fugu.api.summary.PlayerLifeLog;
+import dev.fugu.companion.protocol.NoticeS2C;
 import dev.fugu.discord.hub.catchup.CatchUpStub;
 import dev.fugu.discord.hub.chat.BidirectionalChatBridge;
 import dev.fugu.discord.hub.chat.ChatSoundService;
+import dev.fugu.discord.hub.chat.DiscordEmojiWireCodec;
 import dev.fugu.discord.hub.chat.DiscordSrvChatHook;
 import dev.fugu.discord.hub.chat.DiscordSrvEmojiBridge;
 import dev.fugu.discord.hub.chat.DiscordUsernameResolver;
 import dev.fugu.discord.hub.chat.EmojiCatalog;
+import dev.fugu.discord.hub.chat.EmojiCommand;
 import dev.fugu.discord.hub.chat.EmojiText;
 import dev.fugu.discord.hub.chat.JdaEmojiCatalogLoader;
 import dev.fugu.discord.hub.chat.LinkedChatFormatter;
@@ -25,8 +30,6 @@ import dev.fugu.discord.hub.link.RequiredLinkJoinListener;
 import dev.fugu.discord.hub.presence.DiscordSrvPresenceLookup;
 import dev.fugu.discord.hub.presence.FuguDiscordExpansion;
 import dev.fugu.discord.hub.presence.PresenceBridge;
-import dev.fugu.api.summary.LifeKind;
-import dev.fugu.api.summary.PlayerLifeLog;
 import dev.fugu.discord.hub.summary.AbsenceTracker;
 import dev.fugu.discord.hub.summary.AdvancementLifeListener;
 import dev.fugu.discord.hub.summary.ChatLog;
@@ -43,16 +46,30 @@ import dev.fugu.discord.hub.summary.SummarySent;
 import dev.fugu.discord.hub.summary.SummaryVoiceFeed;
 import dev.fugu.identity.IdentityRegistry;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
 import java.util.logging.Level;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.TextComponent;
+import net.kyori.adventure.text.event.HoverEvent;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
+import org.bukkit.Sound;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerRegisterChannelEvent;
+import org.bukkit.plugin.IllegalPluginAccessException;
 import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -62,6 +79,10 @@ import org.bukkit.plugin.java.JavaPlugin;
  * <p>DiscordSRV owns bidirectional chat delivery.
  */
 public final class FuguDiscordHubPlugin extends JavaPlugin {
+    private static final String NOTICE_CHANNEL = "fugu:notice_s2c";
+
+    private record PlayerDiscordLink(UUID playerId, String discordId) {}
+
     private BidirectionalChatBridge chatBridge;
     private ChatSoundService chatSound;
     private DiscordUsernameResolver usernameResolver;
@@ -70,6 +91,7 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
     private IdentityRegistry identityRegistry;
     private LinkIdentityAdopter identityAdopter;
     private IdentityAdoptJoinListener identityAdoptListener;
+    private LinkGraceKickListener graceKickListener;
     private PresenceBridge presenceBridge;
     private DiscordSrvPresenceLookup presenceLookup;
     private CatchUpStub catchUpStub;
@@ -77,12 +99,14 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
     private int graceSeconds;
     private boolean linkEnforcementRegistered;
     private EmojiCatalog emojiCatalog;
+    private final Object emojiCatalogLock = new Object();
     private DiscordSrvEmojiBridge emojiBridge;
     private boolean emojiHooked;
     private boolean emojiGaveUp;
-    private int emojiCatalogCount = -1;
     private ChatLog chatLog;
     private LifeLog lifeLog;
+    private AbsenceTracker absenceTracker;
+    private SummarySent summarySent;
     private SummaryLimits summaryLimits;
     private SummaryCoordinator summaryCoordinator;
     private KimiSummaryClient kimiClient;
@@ -99,7 +123,12 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
         linkRequired = getConfig().getBoolean("link-required", true);
         graceSeconds = getConfig().getInt("link-grace-seconds", 120);
         chatBridge = new BidirectionalChatBridge(getConfig().getInt("chat-recent-limit", 64));
-        chatSound = new ChatSoundService(getConfig().getLong("chat-sound-debounce-ms", 500L));
+        chatSound =
+                new ChatSoundService(
+                        getConfig().getLong("chat-sound-debounce-ms", 500L),
+                        getDataFolder().toPath().resolve("chatsound-prefs.tsv"),
+                        getLogger());
+        chatSound.load();
         usernameResolver = new DiscordUsernameResolver(getLogger());
         usernameResolver.setLookup(this::lookupDiscordUsername);
         presenceBridge =
@@ -110,6 +139,7 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
                         chatBridge,
                         getConfig().getBoolean("catchup-enabled", true),
                         getConfig().getInt("catchup-max-lines", 20));
+        emojiCatalog = new EmojiCatalog();
 
         try {
             java.nio.file.Path db =
@@ -125,6 +155,9 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
         }
         startChatSummary();
 
+        getServer().getMessenger().registerOutgoingPluginChannel(this, DiscordEmojiWireCodec.CHANNEL);
+        getServer().getMessenger().registerOutgoingPluginChannel(this, NOTICE_CHANNEL);
+
         AllowlistDiscordLinkSource fallback = buildAllowlist();
         linkSource.set(fallback);
         linkGate = new DiscordLinkGate(linkRequired, new DelegatingLinkSource(linkSource));
@@ -139,7 +172,16 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
         getServer()
                 .getPluginManager()
                 .registerEvents(
-                        new MinecraftChatListener(chatBridge, usernameResolver, chatSound, publicChat()),
+                        new MinecraftChatListener(
+                                chatBridge,
+                                usernameResolver,
+                                chatSound,
+                                publicChat(),
+                                emojiCatalog,
+                                this,
+                                this::sendCompanionChatSound,
+                                this::lookupMemberRoleIds,
+                                this::isPlayerLinked),
                         this);
 
         try {
@@ -154,46 +196,100 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
                             != BidirectionalChatBridge.Direction.DISCORD_TO_MINECRAFT) {
                         return;
                     }
-                    Bukkit.getScheduler()
-                            .runTask(
-                                    this,
-                                    () -> {
-                                        String shown = EmojiText.toMinecraft(event.message());
-                                        String sender =
-                                                LinkedChatFormatter.safeDiscordSender(
-                                                        event.sender());
-                                        String line =
-                                                LinkedChatFormatter.plainUnlinked(sender, shown);
-                                        Bukkit.broadcastMessage(line);
-                                        chatSound.notifyOthers(null);
-                                        if (PublicChat.keep(shown)) {
-                                            publicChat()
-                                                    .accept(
-                                                            "dc",
-                                                            sender,
-                                                            shown,
-                                                            System.currentTimeMillis());
-                                        }
-                                    });
+                    runSync(
+                            () -> {
+                                String sender =
+                                        LinkedChatFormatter.safeDiscordSender(
+                                                event.sender());
+                                Component component =
+                                        formatInjectedDiscordComponent(
+                                                sender, event.message(), emojiCatalog);
+                                Bukkit.broadcast(component);
+                                chatSound.notifyOthers(
+                                        null, this, this::sendCompanionChatSound);
+                                String shown = EmojiText.toMinecraft(event.message());
+                                if (PublicChat.keep(shown)) {
+                                    publicChat()
+                                            .accept(
+                                                    "dc",
+                                                    sender,
+                                                    shown,
+                                                    System.currentTimeMillis());
+                                }
+                            });
                 });
 
-        emojiCatalog = new EmojiCatalog();
         emojiBridge =
                 new DiscordSrvEmojiBridge(
-                        getLogger(), emojiCatalog, chatBridge, publicChat(), voiceChannelIds);
+                        getLogger(),
+                        emojiCatalog,
+                        chatBridge,
+                        publicChat(),
+                        voiceChannelIds,
+                        () -> getConfig().getBoolean("emoji-enabled", true),
+                        usernameResolver,
+                        this::lookupLinkedMcUuid,
+                        this::lookupMemberRoleIds,
+                        this::isPlayerLinked,
+                        linkedMcUuid ->
+                                chatSound.notifyOthers(
+                                        linkedMcUuid, this, this::sendCompanionChatSound));
+
+        EmojiCommand emojiCommand =
+                new EmojiCommand(emojiCatalog, this::lookupMemberRoleIds, this::isPlayerLinked);
+        var emojiPluginCommand = getCommand("emoji");
+        if (emojiPluginCommand != null) {
+            emojiPluginCommand.setExecutor(emojiCommand);
+            emojiPluginCommand.setTabCompleter(emojiCommand);
+        }
+
+        getServer()
+                .getPluginManager()
+                .registerEvents(
+                        new Listener() {
+                            @EventHandler
+                            public void onRegisterChannel(PlayerRegisterChannelEvent event) {
+                                if (DiscordEmojiWireCodec.CHANNEL.equals(event.getChannel())) {
+                                    pushEmojiCatalogAsync(event.getPlayer());
+                                }
+                            }
+
+                            @EventHandler
+                            public void onJoin(PlayerJoinEvent event) {
+                                Player player = event.getPlayer();
+                                runLater(
+                                        () -> {
+                                            if (player.isOnline()
+                                                    && player.getListeningPluginChannels()
+                                                            .contains(
+                                                                    DiscordEmojiWireCodec
+                                                                            .CHANNEL)) {
+                                                pushEmojiCatalogAsync(player);
+                                            }
+                                        },
+                                        40L);
+                            }
+
+                            @EventHandler
+                            public void onQuit(PlayerQuitEvent event) {
+                                if (chatSound != null && event.getPlayer() != null) {
+                                    chatSound.forget(event.getPlayer().getUniqueId());
+                                }
+                            }
+                        },
+                        this);
+
         Bukkit.getScheduler().runTaskTimer(this, this::tryHookVoice, 40L, 40L);
-        if (getConfig().getBoolean("emoji-enabled", true)) {
-            Bukkit.getScheduler().runTaskTimer(this, this::tryHookEmoji, 40L, 40L);
-            Bukkit.getScheduler()
-                    .runTaskTimerAsynchronously(this, this::refreshEmojiCatalog, 100L, 20L * 300L);
-        } else {
-            getLogger().info("emoji hook off");
+        Bukkit.getScheduler().runTaskTimer(this, this::tryHookEmoji, 40L, 40L);
+        Bukkit.getScheduler()
+                .runTaskTimerAsynchronously(this, this::refreshEmojiCatalog, 100L, 20L * 300L);
+        if (!getConfig().getBoolean("emoji-enabled", true)) {
+            getLogger().info("emoji render off (chat bridge remains active)");
         }
 
         Bukkit.getScheduler().runTaskTimer(this, this::tryAttachDiscordSrvLinkSource, 20L, 40L);
 
         long pollTicks = Math.max(20L, getConfig().getLong("presence-poll-seconds", 30L) * 20L);
-        // Must touch online players on the main thread; lookup is cheap reflection.
         Bukkit.getScheduler().runTaskTimer(this, this::pollPresence, pollTicks, pollTicks);
 
         registerPlaceholderExpansion();
@@ -227,24 +323,163 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
                                 + getConfig().getBoolean("catchup-enabled", true));
     }
 
+    private void sendCompanionChatSound(Player player) {
+        if (player == null || !player.isOnline()) {
+            return;
+        }
+        try {
+            byte[] payload = encodeCompanionChatSoundNotice();
+            player.sendPluginMessage(this, NOTICE_CHANNEL, payload);
+        } catch (NoClassDefFoundError | RuntimeException ex) {
+            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.4f, 1.6f);
+        }
+    }
+
+    static byte[] encodeCompanionChatSoundNotice() {
+        return NoticeS2C.plain("chat_sound", "chat").encode();
+    }
+
+    static Component formatInjectedDiscordComponent(
+            String author, String rawMessage, EmojiCatalog catalog) {
+        String sender = LinkedChatFormatter.safeDiscordSender(author);
+        List<EmojiText.Segment> segments =
+                EmojiText.parseCustomEmojis(rawMessage == null ? "" : rawMessage, catalog);
+        TextComponent.Builder body = Component.text();
+        for (EmojiText.Segment segment : segments) {
+            if (segment instanceof EmojiText.TextSegment textSeg) {
+                String converted = EmojiText.toMinecraft(textSeg.text());
+                body.append(Component.text(converted, NamedTextColor.WHITE));
+            } else if (segment instanceof EmojiText.CustomEmojiSegment emojiSeg) {
+                String colonAlias = ":" + emojiSeg.alias() + ":";
+                body.append(
+                        Component.text(colonAlias, NamedTextColor.WHITE)
+                                .insertion(
+                                        LinkedChatFormatter.EMOJI_INSERTION_PREFIX
+                                                + emojiSeg.id()
+                                                + ":"
+                                                + emojiSeg.alias())
+                                .hoverEvent(HoverEvent.showText(Component.text(colonAlias))));
+            }
+        }
+        return Component.text()
+                .append(Component.text(sender, NamedTextColor.WHITE))
+                .append(Component.text(": ", NamedTextColor.WHITE))
+                .append(body.build())
+                .build();
+    }
+
+    static int injectEmojiIntoCatalog(
+            EmojiCatalog catalog, String name, String id, boolean animated) {
+        if (catalog == null
+                || name == null
+                || id == null
+                || !EmojiCatalog.NAME.matcher(name).matches()
+                || !EmojiCatalog.ID.matcher(id).matches()) {
+            return -1;
+        }
+        List<EmojiCatalog.Entry> updated = new ArrayList<>();
+        for (EmojiCatalog.Entry existing : catalog.all()) {
+            if (!existing.id().equals(id)) {
+                updated.add(existing);
+            }
+        }
+        updated.add(new EmojiCatalog.Entry(name, id, animated));
+        catalog.replace(updated);
+        return catalog.all().size();
+    }
+
+    static Optional<String> resolveDiscordUsername(
+            UUID minecraftUuid,
+            DiscordLinkSource source,
+            Function<String, String> configStringLookup,
+            Function<String, Optional<String>> jdaUsernameLookup) {
+        if (minecraftUuid == null || source == null) {
+            return Optional.empty();
+        }
+        Optional<String> snowflake = source.discordId(minecraftUuid);
+        if (snowflake.isEmpty()) {
+            return Optional.empty();
+        }
+        // Prefer config override map mc-uuid=username or snowflake=username. Never expose the
+        // numeric snowflake in Minecraft chat.
+        if (configStringLookup != null) {
+            String byUuid = configStringLookup.apply("discord-usernames." + minecraftUuid);
+            if (byUuid != null && !byUuid.isBlank() && !LinkedChatFormatter.isSnowflake(byUuid)) {
+                return Optional.of(byUuid.trim());
+            }
+            String bySnowflake = configStringLookup.apply("discord-usernames." + snowflake.get());
+            if (bySnowflake != null
+                    && !bySnowflake.isBlank()
+                    && !LinkedChatFormatter.isSnowflake(bySnowflake)) {
+                return Optional.of(bySnowflake.trim());
+            }
+        }
+        if (jdaUsernameLookup != null) {
+            return jdaUsernameLookup
+                    .apply(snowflake.get())
+                    .map(String::strip)
+                    .filter(s -> !s.isBlank() && !LinkedChatFormatter.isSnowflake(s));
+        }
+        return Optional.empty();
+    }
+
+    private Optional<UUID> lookupLinkedMcUuid(String discordUserId) {
+        if (presenceLookup == null || discordUserId == null || discordUserId.isBlank()) {
+            return Optional.empty();
+        }
+        return presenceLookup.lookupMinecraftUuid(discordUserId);
+    }
+
+    private Set<String> lookupMemberRoleIds(UUID minecraftUuid) {
+        if (minecraftUuid == null || presenceLookup == null) {
+            return Set.of();
+        }
+        DiscordLinkSource src = linkSource.get();
+        if (src == null) {
+            return Set.of();
+        }
+        return src.discordId(minecraftUuid)
+                .map(presenceLookup::lookupMemberRoleIds)
+                .orElse(Set.of());
+    }
+
+    private boolean isPlayerLinked(UUID minecraftUuid) {
+        if (minecraftUuid == null) {
+            return false;
+        }
+        DiscordLinkSource src = linkSource.get();
+        return src != null && src.isLinked(minecraftUuid);
+    }
+
     private void pollPresence() {
         DiscordLinkSource src = linkSource.get();
         if (src == null || presenceLookup == null || presenceBridge == null) {
             return;
         }
+        List<PlayerDiscordLink> snapshot = new ArrayList<>();
         for (Player player : Bukkit.getOnlinePlayers()) {
             src.discordId(player.getUniqueId())
                     .ifPresent(
-                            discordId -> {
-                                PresenceBridge.DiscordPresence presence =
-                                        presenceLookup
-                                                .lookup(discordId)
-                                                .map(PresenceBridge::normalize)
-                                                .orElse(PresenceBridge.DiscordPresence.UNKNOWN);
-                                presenceBridge.putObserved(
-                                        player.getUniqueId(), discordId, presence);
-                            });
+                            discordId ->
+                                    snapshot.add(
+                                            new PlayerDiscordLink(
+                                                    player.getUniqueId(), discordId)));
         }
+        if (snapshot.isEmpty()) {
+            return;
+        }
+        runAsync(
+                () -> {
+                    for (PlayerDiscordLink link : snapshot) {
+                        PresenceBridge.DiscordPresence presence =
+                                presenceLookup
+                                        .lookup(link.discordId())
+                                        .map(PresenceBridge::normalize)
+                                        .orElse(PresenceBridge.DiscordPresence.UNKNOWN);
+                        presenceBridge.putObserved(
+                                link.playerId(), link.discordId(), presence);
+                    }
+                });
     }
 
     private void registerPlaceholderExpansion() {
@@ -269,9 +504,31 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
                         src -> {
                             linkSource.set(src);
                             getLogger().info("Attached DiscordSRV AccountLinkManager");
+                            for (Player player : Bukkit.getOnlinePlayers()) {
+                                if (usernameResolver != null) {
+                                    usernameResolver.invalidate(player.getUniqueId());
+                                }
+                            }
                             if (linkRequired) {
                                 registerLinkEnforcement();
+                                for (Player player : Bukkit.getOnlinePlayers()) {
+                                    if (graceKickListener != null) {
+                                        graceKickListener.evaluateOnline(player);
+                                    } else if (graceSeconds <= 0
+                                            && linkGate != null
+                                            && linkGate.evaluate(player.getUniqueId())
+                                                    != DiscordLinkGate.Decision.ALLOW) {
+                                        getLogger()
+                                                .warning(
+                                                        "Kicking unlinked player after late DiscordSRV attach: "
+                                                                + player.getUniqueId());
+                                        player.kick(
+                                                Component.text(
+                                                        HubTexts.LINK_KICK, NamedTextColor.RED));
+                                    }
+                                }
                             }
+                            broadcastEmojiCatalogAsync();
                         });
     }
 
@@ -281,16 +538,14 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
         }
         linkEnforcementRegistered = true;
         if (graceSeconds > 0) {
-            getServer()
-                    .getPluginManager()
-                    .registerEvents(
-                            new LinkGraceKickListener(
-                                    this,
-                                    getLogger(),
-                                    linkGate,
-                                    graceSeconds,
-                                    identityAdoptListener),
-                            this);
+            graceKickListener =
+                    new LinkGraceKickListener(
+                            this,
+                            getLogger(),
+                            linkGate,
+                            graceSeconds,
+                            identityAdoptListener);
+            getServer().getPluginManager().registerEvents(graceKickListener, this);
             getLogger().info("Link enforcement=graceKick seconds=" + graceSeconds);
         } else {
             getServer()
@@ -301,25 +556,11 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
     }
 
     private Optional<String> lookupDiscordUsername(UUID minecraftUuid) {
-        DiscordLinkSource src = linkSource.get();
-        if (src == null) {
-            return Optional.empty();
-        }
-        Optional<String> snowflake = src.discordId(minecraftUuid);
-        if (snowflake.isEmpty()) {
-            return Optional.empty();
-        }
-        // Prefer config override map mc-uuid=username or snowflake=username. Never expose the
-        // numeric snowflake in Minecraft chat.
-        String mapped = getConfig().getString("discord-usernames." + minecraftUuid);
-        if (mapped != null && !mapped.isBlank() && !LinkedChatFormatter.isSnowflake(mapped)) {
-            return Optional.of(mapped.trim());
-        }
-        mapped = getConfig().getString("discord-usernames." + snowflake.get());
-        if (mapped != null && !mapped.isBlank() && !LinkedChatFormatter.isSnowflake(mapped)) {
-            return Optional.of(mapped.trim());
-        }
-        return Optional.empty();
+        return resolveDiscordUsername(
+                minecraftUuid,
+                linkSource.get(),
+                getConfig()::getString,
+                presenceLookup == null ? null : presenceLookup::lookupUsername);
     }
 
     private AllowlistDiscordLinkSource buildAllowlist() {
@@ -350,9 +591,38 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
             voiceFeed.unsubscribe();
             voiceFeed = null;
         }
+        try {
+            getServer()
+                    .getMessenger()
+                    .unregisterOutgoingPluginChannel(this, DiscordEmojiWireCodec.CHANNEL);
+            getServer().getMessenger().unregisterOutgoingPluginChannel(this, NOTICE_CHANNEL);
+        } catch (RuntimeException ex) {
+            getLogger().log(Level.FINE, "Plugin channel unregister failed", ex);
+        }
+        if (chatSound != null) {
+            chatSound.close();
+            chatSound = null;
+        }
+        if (summarySent != null) {
+            summarySent.flushSync();
+            summarySent.close();
+            summarySent = null;
+        }
+        if (absenceTracker != null) {
+            absenceTracker.flushSync();
+            absenceTracker.close();
+            absenceTracker = null;
+        }
         if (lifeLog != null) {
             getServer().getServicesManager().unregister(PlayerLifeLog.class, lifeLog);
+            lifeLog.flushSync();
+            lifeLog.close();
             lifeLog = null;
+        }
+        if (chatLog != null) {
+            chatLog.flushSync();
+            chatLog.close();
+            chatLog = null;
         }
         if (kimiClient != null) {
             kimiClient.close();
@@ -388,15 +658,15 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
         }
         if (command.getName().equalsIgnoreCase("chatsound")) {
             if (!(sender instanceof Player player)) {
-                sender.sendMessage("players only");
+                sender.sendMessage(HubTexts.PLAYERS_ONLY);
                 return true;
             }
             if (chatSound == null) {
-                sender.sendMessage("chat sound unavailable");
+                sender.sendMessage(HubTexts.CHAT_SOUND_UNAVAILABLE);
                 return true;
             }
             boolean on = chatSound.toggle(player.getUniqueId());
-            sender.sendMessage("chat sound " + (on ? "ON" : "OFF"));
+            sender.sendMessage(on ? HubTexts.CHAT_SOUND_ON : HubTexts.CHAT_SOUND_OFF);
             return true;
         }
         if (args.length == 0 || args[0].equalsIgnoreCase("status")) {
@@ -491,7 +761,8 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
                 n++;
             }
             if (n == 0) {
-                sender.sendMessage("presence cache empty (wait for poll or /fugudiscord presence set)");
+                sender.sendMessage(
+                        "presence cache empty (wait for poll or /fugudiscord presence set)");
             }
             return true;
         }
@@ -508,12 +779,14 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
         if (args[0].equalsIgnoreCase("inject-event") && args.length >= 3) {
             return injectEvent(sender, args);
         }
+        if (args[0].equalsIgnoreCase("inject-emoji")) {
+            return handleInjectEmoji(sender, args);
+        }
         if (args[0].equalsIgnoreCase("inject") && args.length >= 3) {
             String user = args[1];
             String msg = String.join(" ", java.util.Arrays.copyOfRange(args, 2, args.length));
-            String shown = EmojiText.toMinecraft(msg);
             chatBridge.publish(
-                    BidirectionalChatBridge.Direction.DISCORD_TO_MINECRAFT, user, shown);
+                    BidirectionalChatBridge.Direction.DISCORD_TO_MINECRAFT, user, msg);
             sender.sendMessage("injected Discord→MC from " + user);
             return true;
         }
@@ -521,7 +794,32 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
             return handleSummary(sender, args);
         }
         sender.sendMessage(
-                "/fugudiscord <status|adopt|presence [set <online|idle|dnd|offline>]|catchup|inject|inject-event|summary>");
+                "/fugudiscord <status|adopt|presence [set <online|idle|dnd|offline>]|catchup|inject|inject-emoji|inject-event|summary>");
+        return true;
+    }
+
+    private boolean handleInjectEmoji(org.bukkit.command.CommandSender sender, String[] args) {
+        if (!sender.hasPermission("fugu.discord.admin")) {
+            sender.sendMessage("permission denied");
+            return true;
+        }
+        if (args.length < 3) {
+            sender.sendMessage("/fugudiscord inject-emoji <name> <id> [animated]");
+            return true;
+        }
+        String name = args[1].strip();
+        String id = args[2].strip();
+        boolean animated = args.length >= 4 && Boolean.parseBoolean(args[3]);
+        int count;
+        synchronized (emojiCatalogLock) {
+            count = injectEmojiIntoCatalog(emojiCatalog, name, id, animated);
+        }
+        if (count < 0) {
+            sender.sendMessage("invalid emoji name or id");
+            return true;
+        }
+        broadcastEmojiCatalogAsync();
+        sender.sendMessage("injected emoji :" + name + ": count=" + count);
         return true;
     }
 
@@ -588,30 +886,38 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
         java.nio.file.Path data = getDataFolder().toPath();
         int logHours = Math.max(1, getConfig().getInt("chat-log-hours", 24));
         int logBytes = Math.max(256, getConfig().getInt("chat-log-max-bytes", 524288));
-        chatLog = new ChatLog(data.resolve("chat-log.tsv"), logHours, logBytes);
+        chatLog = new ChatLog(data.resolve("chat-log.tsv"), logHours, logBytes, getLogger(), true);
         chatLog.compact(System.currentTimeMillis());
-        lifeLog = new LifeLog(data.resolve("life-log.tsv"), logHours, logBytes, enabledLifeKinds());
+        lifeLog =
+                new LifeLog(
+                        data.resolve("life-log.tsv"),
+                        logHours,
+                        logBytes,
+                        enabledLifeKinds(),
+                        getLogger(),
+                        true);
+        lifeLog.compact(System.currentTimeMillis());
         getServer()
                 .getServicesManager()
                 .register(PlayerLifeLog.class, lifeLog, this, ServicePriority.Normal);
         getServer().getPluginManager().registerEvents(new AdvancementLifeListener(lifeLog), this);
         voiceFeed = new SummaryVoiceFeed(getLogger(), voiceChannelIds, publicChat());
-        AbsenceTracker absence = new AbsenceTracker(data.resolve("last-quit.tsv"));
-        absence.load();
-        SummarySent sent = new SummarySent(data.resolve("summary-sent.tsv"));
-        sent.load();
+        absenceTracker = new AbsenceTracker(data.resolve("last-quit.tsv"), getLogger(), true);
+        absenceTracker.load();
+        summarySent = new SummarySent(data.resolve("summary-sent.tsv"), getLogger(), true);
+        summarySent.load();
         ChatSummaryService service =
                 new ChatSummaryService(
                         chatLog,
                         lifeLog,
-                        sent,
+                        summarySent,
                         new SummaryCache(),
                         new SummaryRateLimit(),
                         summaryLimits,
                         this::summaryModel,
                         System::currentTimeMillis,
-                        task -> Bukkit.getScheduler().runTaskAsynchronously(this, task));
-        summaryCoordinator = new SummaryCoordinator(this, absence, service, summaryLimits);
+                        this::runAsync);
+        summaryCoordinator = new SummaryCoordinator(this, absenceTracker, service, summaryLimits);
         getServer().getPluginManager().registerEvents(summaryCoordinator, this);
         summaryModel();
     }
@@ -672,7 +978,9 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
         if (Bukkit.getPluginManager().getPlugin("DiscordSRV") == null) {
             if (!voiceWaitLogged) {
                 voiceWaitLogged = true;
-                getLogger().info("summary vc waiting: DiscordSRV is not loaded. mc and linked Discord stay on.");
+                getLogger()
+                        .info(
+                                "summary vc waiting: DiscordSRV is not loaded. mc and linked Discord stay on.");
             }
             return;
         }
@@ -681,7 +989,11 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
         } catch (Throwable ex) {
             voiceHooked = true;
             Throwable shown = ex.getCause() == null ? ex : ex.getCause();
-            getLogger().info("summary vc skipped: " + shown.getClass().getSimpleName() + ". mc and dc stay on.");
+            getLogger()
+                    .info(
+                            "summary vc skipped: "
+                                    + shown.getClass().getSimpleName()
+                                    + ". mc and dc stay on.");
         }
     }
 
@@ -749,7 +1061,7 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
             emojiHooked = emojiBridge.trySubscribe();
             if (emojiHooked) {
                 getLogger().info("emoji hook subscribed");
-                refreshEmojiCatalog();
+                runAsync(this::refreshEmojiCatalog);
             }
         } catch (Throwable ex) {
             emojiGaveUp = true;
@@ -762,16 +1074,131 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
         if (emojiCatalog == null) {
             return;
         }
-        JdaEmojiCatalogLoader.tryLoad()
+        JdaEmojiCatalogLoader.tryLoadEntries()
                 .ifPresent(
-                        map -> {
-                            int next = map.size();
-                            emojiCatalog.replace(map);
-                            if (next != emojiCatalogCount) {
-                                emojiCatalogCount = next;
-                                getLogger().info("emoji catalog count=" + next);
+                        entries -> {
+                            boolean changed;
+                            int count;
+                            synchronized (emojiCatalogLock) {
+                                String prevVersion = emojiCatalog.catalogVersion();
+                                emojiCatalog.replace(entries);
+                                changed = !emojiCatalog.catalogVersion().equals(prevVersion);
+                                count = emojiCatalog.all().size();
+                            }
+                            if (changed) {
+                                getLogger().info("emoji catalog count=" + count);
+                                broadcastEmojiCatalogAsync();
                             }
                         });
+    }
+
+    private void broadcastEmojiCatalogAsync() {
+        Runnable collectAndPush =
+                () -> {
+                    for (Player player : Bukkit.getOnlinePlayers()) {
+                        if (player.getListeningPluginChannels()
+                                .contains(DiscordEmojiWireCodec.CHANNEL)) {
+                            pushEmojiCatalogAsync(player);
+                        }
+                    }
+                };
+        if (Bukkit.isPrimaryThread()) {
+            if (isEnabled()) {
+                collectAndPush.run();
+            }
+        } else {
+            runSync(collectAndPush);
+        }
+    }
+
+    private void pushEmojiCatalogAsync(Player player) {
+        if (player == null || !player.isOnline() || emojiCatalog == null) {
+            return;
+        }
+        UUID playerId = player.getUniqueId();
+        boolean animatedDefault = getConfig().getBoolean("emoji-animated-default", true);
+        int maxFps =
+                clampEmojiMaxFps(
+                        getConfig().getInt("emoji-max-fps", DiscordEmojiWireCodec.DEFAULT_MAX_FPS));
+        int maxFrames =
+                clampEmojiMaxFrames(
+                        getConfig()
+                                .getInt(
+                                        "emoji-max-frames",
+                                        DiscordEmojiWireCodec.DEFAULT_MAX_FRAMES));
+        runAsync(
+                () -> {
+                    Set<String> roles = lookupMemberRoleIds(playerId);
+                    boolean linked = isPlayerLinked(playerId);
+                    byte[] packet;
+                    try {
+                        DiscordEmojiWireCodec.CatalogPayload payload =
+                                DiscordEmojiWireCodec.buildPayload(
+                                        emojiCatalog,
+                                        roles,
+                                        linked,
+                                        animatedDefault,
+                                        maxFps,
+                                        maxFrames);
+                        packet = DiscordEmojiWireCodec.encode(payload);
+                    } catch (RuntimeException ex) {
+                        getLogger()
+                                .log(
+                                        Level.WARNING,
+                                        "Failed to encode emoji catalog payload",
+                                        ex);
+                        return;
+                    }
+                    runSync(
+                            () -> {
+                                Player target = Bukkit.getPlayer(playerId);
+                                if (target != null
+                                        && target.isOnline()
+                                        && target.getListeningPluginChannels()
+                                                .contains(DiscordEmojiWireCodec.CHANNEL)) {
+                                    target.sendPluginMessage(
+                                            this, DiscordEmojiWireCodec.CHANNEL, packet);
+                                }
+                            });
+                });
+    }
+
+    static int clampEmojiMaxFps(int configured) {
+        return Math.max(1, Math.min(DiscordEmojiWireCodec.DEFAULT_MAX_FPS, configured));
+    }
+
+    static int clampEmojiMaxFrames(int configured) {
+        return Math.max(1, Math.min(DiscordEmojiWireCodec.DEFAULT_MAX_FRAMES, configured));
+    }
+
+    private void runSync(Runnable task) {
+        if (!isEnabled() || task == null) {
+            return;
+        }
+        try {
+            Bukkit.getScheduler().runTask(this, task);
+        } catch (IllegalPluginAccessException ignored) {
+        }
+    }
+
+    private void runLater(Runnable task, long delayTicks) {
+        if (!isEnabled() || task == null) {
+            return;
+        }
+        try {
+            Bukkit.getScheduler().runTaskLater(this, task, delayTicks);
+        } catch (IllegalPluginAccessException ignored) {
+        }
+    }
+
+    private void runAsync(Runnable task) {
+        if (!isEnabled() || task == null) {
+            return;
+        }
+        try {
+            Bukkit.getScheduler().runTaskAsynchronously(this, task);
+        } catch (IllegalPluginAccessException ignored) {
+        }
     }
 
     public BidirectionalChatBridge chatBridge() {

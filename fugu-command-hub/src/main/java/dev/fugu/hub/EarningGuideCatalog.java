@@ -200,20 +200,20 @@ public final class EarningGuideCatalog {
                             "自分の看板店を出店する",
                             "プレイヤー間商売",
                             List.of(
-                                    "/fugushop でチェスト店を作って他の人へ販売",
-                                    "店で買えないレア資材・エンチャ本・建築材が人気",
-                                    "販売モードだけでなく買取店も出せる！"),
-                            "fugushop list",
+                                    "/fugushop create でチェスト店を出店（販売/買取）",
+                                    "不在中の売上はログイン時に自動まとめ通知！",
+                                    "/fugushop sales で売上履歴、/fugushop gui で一覧検索"),
+                            "fugushop gui",
                             "FuguSignShop"),
                     new Card(
                             25,
                             "NAME_TAG",
-                            "オークションで高値売却",
-                            "レア装備向け",
+                            "常設オークションハウスで売買",
+                            "複数出品＆即決対応",
                             List.of(
-                                    "/auction sell <開始額> で手持ちの品を出品",
-                                    "高レベル装備やレア素材をみんなで競り合える",
-                                    "入札前に /auction で出品詳細をしっかり確認"),
+                                    "/auction でフリマ型オークション画面を開く（検索・絞込対応）",
+                                    "/auction post <開始額> [即決額] [時間h] で複数同時出品！",
+                                    "高Lv装備や付加効果装備の競り合い・即決取引に最適"),
                             "auction",
                             "FuguAuction"),
                     new Card(
@@ -276,23 +276,23 @@ public final class EarningGuideCatalog {
                             "FuguRpg"),
                     new Card(
                             25,
-                            "GOLD_INGOT",
-                            "カジノでハイリスク勝負",
-                            "仕事と連動する賭け枠",
+                            "FIREWORK_ROCKET",
+                            "新カジノラウンジで一攫千金",
+                            "5大ゲーム＆共有JACKPOT",
                             List.of(
-                                    "BJ・コイントス・3リールスロット（理論還元98%）",
-                                    "1日の賭け上限は仕事（Jobs）で稼ぐほど増える連動式",
-                                    "大きく勝負したい日は先に Jobs で稼いで枠を広げよう"),
-                            "blackjack",
+                                    "/casino でクラッシュ・ルーレット・BJ・スロット・コイントス",
+                                    "無インフレ共有JACKPOT（最大50万）＆連勝FEVER対応！",
+                                    "1日の賭け枠は仕事（Jobs）で稼ぐほど増える連動式"),
+                            "casino",
                             "FuguGacha"),
                     new Card(
                             29,
                             "OBSIDIAN",
                             "闇市ザンへ直行売却",
-                            "エンチャ＆戦利品査定",
+                            "エンチャ・付加効果・戦利品査定",
                             List.of(
                                     "/shop sell で闇市ザンの買取タブを一発オープン",
-                                    "エンチャント付き装備やレイド戦利品を上乗せ査定",
+                                    "エンチャ装備・クラフト付加効果装備・レイド戦利品を上乗せ査定",
                                     "手持ちの不要品をまとめてコインへ換金できる"),
                             "shop sell",
                             "FuguVillagerBridge"),
@@ -394,13 +394,25 @@ public final class EarningGuideCatalog {
                     new Card(
                             25,
                             "ENDER_CHEST",
-                            "高Lvガチャ＆再抽選",
+                            "高Lvガチャ＆10連一括開封",
                             "最大Lv2048のロマン",
                             List.of(
                                     "/gacha buy で1枚100コイン（1日5枚まで）・天井90連",
-                                    "同じレア9枚を工作台で1ランク上へ合成できる！"),
+                                    "/gacha open10 で所持チケットを最大10連まとめて開封！",
+                                    "同じレア9枚を工作台で1ランク上へ合成できる"),
                             "gacha",
                             "FuguGacha"),
+                    new Card(
+                            28,
+                            "ANVIL",
+                            "クラフト付加効果リロール",
+                            "全12種の装備厳選",
+                            List.of(
+                                    "/craftlevel で全12種の付加効果をコインで付け直し",
+                                    "全体リロール（500〜5,000）とレア維持リロールの2方式",
+                                    "高レア装備は闇市ザン査定や /auction でも人気！"),
+                            "craftlevel",
+                            "FuguCrafting"),
                     new Card(
                             30,
                             "RECOVERY_COMPASS",
@@ -420,5 +432,16 @@ public final class EarningGuideCatalog {
                                     "入場料と防具・ポーションを整えて高ティアの /raid へ",
                                     "持ち帰った戦利品が次の資金源になる好循環！"),
                             "raid",
-                            "FuguRaid"));
+                            "FuguRaid"),
+                    new Card(
+                            34,
+                            "FILLED_MAP",
+                            "リアルタイム壁掛け株価ボード",
+                            "拠点や広場を取引所に",
+                            List.of(
+                                    "/kabu board buy で 1×1〜4×4・6×2・2×6 の全5サイズ購入",
+                                    "バニラでもチャート＆最新NEWSが常時更新（最大6台/人）",
+                                    "右クリックでその銘柄の /kabu 取引画面をすぐ開ける！"),
+                            "kabu",
+                            "FuguMarket"));
 }

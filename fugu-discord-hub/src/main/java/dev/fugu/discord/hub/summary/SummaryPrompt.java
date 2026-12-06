@@ -28,6 +28,9 @@ public final class SummaryPrompt {
     private static final Pattern UUID =
             Pattern.compile(
                     "\\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\\b");
+    private static final Pattern SECTION_COLOR = Pattern.compile("§[0-9a-fA-Fk-oK-OrRxX]");
+    private static final Pattern CONTROL_CHARS =
+            Pattern.compile("[\\u0000-\\u0009\\u000B-\\u001F\\u007F]");
     private static final int BODY_LINES = 4;
     private static final int LINE_CHARS = 80;
 
@@ -73,11 +76,10 @@ public final class SummaryPrompt {
     }
 
     public static List<String> chatLines(String modelText) {
-        List<String> clipped = clampBody(modelText, BODY_LINES, LINE_CHARS);
-        if (clipped.isEmpty()) {
+        List<String> body = clampBody(modelText, BODY_LINES, LINE_CHARS);
+        if (body.isEmpty()) {
             return List.of();
         }
-        List<String> body = clipped.stream().map(SummaryPrompt::redact).toList();
         List<String> lines = new ArrayList<>();
         lines.add(HubTexts.SUMMARY_HEADER);
         lines.addAll(body);
@@ -85,7 +87,8 @@ public final class SummaryPrompt {
     }
 
     static List<String> clampBody(String raw, int maxLines, int maxChars) {
-        String text = stripFences(raw);
+        String text = stripFences(raw).replace("\r\n", "\n").replace('\r', '\n');
+        text = redact(text);
         if (text.isEmpty()) {
             return List.of();
         }
@@ -107,7 +110,10 @@ public final class SummaryPrompt {
     }
 
     static String redact(String raw) {
-        String hidden = SECRET.matcher(raw == null ? "" : raw).replaceAll("[secret]");
+        String cleaned = SECTION_COLOR.matcher(raw == null ? "" : raw).replaceAll("");
+        cleaned = cleaned.replace("§", "");
+        cleaned = CONTROL_CHARS.matcher(cleaned).replaceAll("");
+        String hidden = SECRET.matcher(cleaned).replaceAll("[secret]");
         hidden = SNOWFLAKE.matcher(hidden).replaceAll("[id]");
         return UUID.matcher(hidden).replaceAll("[uuid]");
     }

@@ -20,12 +20,29 @@ public final class MailboxIcons {
     public static final NamespacedKey MODEL_EMPTY = new NamespacedKey("fugu", "mailbox");
     public static final NamespacedKey MODEL_PENDING = new NamespacedKey("fugu", "mailbox_pending");
 
+    private static volatile HubDashboardService dashboard;
+
     private MailboxIcons() {}
 
+    static void bind(HubDashboardService service) {
+        dashboard = service;
+    }
+
+    /**
+     * Reads the async dashboard cache. Falls back to the synchronous service query only when the
+     * dashboard has not been bound yet (for example in isolated tooling).
+     */
     public static int pendingCount(Player player) {
+        if (player == null) {
+            return UNKNOWN;
+        }
+        HubDashboardService service = dashboard;
+        if (service != null) {
+            return service.cachedMailboxPending(player.getUniqueId());
+        }
         RegisteredServiceProvider<MailboxPendingQuery> rsp =
                 Bukkit.getServicesManager().getRegistration(MailboxPendingQuery.class);
-        if (rsp == null) {
+        if (rsp == null || rsp.getProvider() == null) {
             return UNKNOWN;
         }
         try {
@@ -36,13 +53,18 @@ public final class MailboxIcons {
     }
 
     public static ItemStack claimButton(NamespacedKey actionKey, int pendingCount) {
+        return claimButton(actionKey, pendingCount, "cmd:fugu_claim");
+    }
+
+    public static ItemStack claimButton(
+            NamespacedKey actionKey, int pendingCount, String action) {
         boolean pending = pendingCount > 0;
         boolean unknown = pendingCount == UNKNOWN;
         ItemStack stack =
                 GuiUtil.button(
                         actionKey,
                         Material.PAPER,
-                        "fugu claim",
+                        action,
                         unknown ? "郵便（確認中）" : pending ? "郵便（未受取あり）" : "郵便",
                         pending ? NamedTextColor.GOLD : NamedTextColor.AQUA,
                         unknown
@@ -58,13 +80,18 @@ public final class MailboxIcons {
     }
 
     public static ItemStack listButton(NamespacedKey actionKey, int pendingCount) {
+        return listButton(actionKey, pendingCount, "cmd:fugu_mailbox");
+    }
+
+    public static ItemStack listButton(
+            NamespacedKey actionKey, int pendingCount, String action) {
         boolean pending = pendingCount > 0;
         boolean unknown = pendingCount == UNKNOWN;
         ItemStack stack =
                 GuiUtil.button(
                         actionKey,
                         Material.PAPER,
-                        "fugu mailbox",
+                        action,
                         unknown ? "郵便一覧（確認中）" : pending ? "郵便一覧（未受取あり）" : "郵便一覧",
                         pending ? NamedTextColor.GOLD : NamedTextColor.AQUA,
                         unknown

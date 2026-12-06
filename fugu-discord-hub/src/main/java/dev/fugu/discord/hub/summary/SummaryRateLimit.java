@@ -24,4 +24,11 @@ public final class SummaryRateLimit {
                 });
         return accepted.get();
     }
+
+    public void release(UUID playerId, long acceptedAtMs) {
+        if (playerId == null) {
+            return;
+        }
+        lastAccepted.remove(playerId, Long.valueOf(acceptedAtMs));
+    }
 }

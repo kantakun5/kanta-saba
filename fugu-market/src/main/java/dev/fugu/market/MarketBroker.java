@@ -51,6 +51,7 @@ public final class MarketBroker {
     private final Set<UUID> activeLimits = new LinkedHashSet<>();
     private final Set<String> activeDividends = new LinkedHashSet<>();
     private final List<MarketNews.Listener> newsListeners = new CopyOnWriteArrayList<>();
+    private final List<Runnable> changeListeners = new CopyOnWriteArrayList<>();
     private volatile BiPredicate<UUID, MarketNews.Entry> newsToastDeliverer;
     private volatile BiConsumer<UUID, String> noticeListener;
 
@@ -1168,6 +1169,7 @@ public final class MarketBroker {
                             now);
             if (inserted) {
                 store.recordTradeVolumeCandles(order.instrument, order.index, order.amountMinor, now, order.dayKey);
+                notifyChanged();
             }
         } catch (IOException ex) {
             warnLog.accept("market trade history write failed order=" + order.id);
@@ -1868,6 +1870,26 @@ public final class MarketBroker {
 
     public void removeNewsListener(MarketNews.Listener listener) {
         newsListeners.remove(listener);
+    }
+
+    public void addChangeListener(Runnable listener) {
+        if (listener != null) {
+            changeListeners.add(listener);
+        }
+    }
+
+    public void removeChangeListener(Runnable listener) {
+        changeListeners.remove(listener);
+    }
+
+    public void notifyChanged() {
+        for (Runnable listener : changeListeners) {
+            try {
+                listener.run();
+            } catch (Throwable ex) {
+                warnLog.accept("market change listener failed");
+            }
+        }
     }
 
     public void setNewsToastDeliverer(BiPredicate<UUID, MarketNews.Entry> deliverer) {

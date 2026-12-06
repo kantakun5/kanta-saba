@@ -817,66 +817,25 @@
   },
   "trails": [
     {
-      "id": "purify_radial_trail",
+      "id": "purify_white_ring",
       "startFrame": 10,
-      "endFrame": 30,
-      "width": 0.58,
+      "endFrame": 33,
+      "width": 0.6,
       "color": "#FFFFFF",
-      "glow": "#FDE047",
-      "pixelDensity": 12,
+      "glow": "#E0F2FE",
+      "pixelDensity": 15,
       "anchor": "body",
       "arcDeg": 360,
+      "tiltDeg": -6,
       "style": "ring",
-      "tiltDeg": -8,
-      "radiusScale": 1.45
-    },
-    {
-      "id": "purify_ribbon_r",
-      "startFrame": 8,
-      "endFrame": 26,
-      "width": 0.45,
-      "color": "#FDE047",
-      "glow": "#FFFFFF",
-      "pixelDensity": 10,
-      "anchor": "weapon",
-      "arcDeg": 130,
-      "style": "ribbon"
-    },
-    {
-      "id": "purify_ribbon_l",
-      "startFrame": 8,
-      "endFrame": 26,
-      "width": 0.45,
-      "color": "#34D399",
-      "glow": "#FFFFFF",
-      "pixelDensity": 10,
-      "anchor": "leftArm",
-      "arcDeg": 130,
-      "style": "ribbon"
+      "radiusScale": 1.65
     }
   ],
   "particles": [
     {
-      "id": "purify_inward_core",
-      "startFrame": 2,
-      "endFrame": 12,
-      "kind": "pixel_charge",
-      "anchor": "body",
-      "offset": [
-        0,
-        0.95,
-        0.1
-      ],
-      "count": 20,
-      "speed": 1.7,
-      "size": 0.15,
-      "color": "#FDE047",
-      "gravity": 0.0
-    },
-    {
-      "id": "purify_ground_shockwave",
+      "id": "purify_white_shockwave",
       "startFrame": 14,
-      "endFrame": 32,
+      "endFrame": 35,
       "kind": "pixel_shockwave",
       "anchor": "feet",
       "offset": [
@@ -884,45 +843,28 @@
         0.06,
         0
       ],
-      "count": 30,
-      "speed": 3.4,
+      "count": 32,
+      "speed": 3.6,
       "size": 0.21,
-      "color": "#FDE047",
-      "gravity": 0.0
+      "color": "#FFFFFF",
+      "gravity": 0
     },
     {
-      "id": "purify_gold_vortex",
-      "startFrame": 15,
-      "endFrame": 34,
-      "kind": "pixel_vortex",
-      "anchor": "feet",
-      "offset": [
-        0,
-        0.15,
-        0
-      ],
-      "count": 26,
-      "speed": 2.7,
-      "size": 0.18,
-      "color": "#34D399",
-      "gravity": -0.15
-    },
-    {
-      "id": "purify_radiant_burst",
-      "startFrame": 15,
-      "endFrame": 33,
-      "kind": "pixel_burst",
+      "id": "purify_light_petals",
+      "startFrame": 14,
+      "endFrame": 36,
+      "kind": "pixel_petals",
       "anchor": "body",
       "offset": [
         0,
-        1.0,
+        0.35,
         0.1
       ],
-      "count": 24,
-      "speed": 3.0,
+      "count": 28,
+      "speed": 2.8,
       "size": 0.18,
-      "color": "#FFFFFF",
-      "gravity": 0.1
+      "color": "#BAE6FD",
+      "gravity": 0
     }
   ],
   "hitboxes": [

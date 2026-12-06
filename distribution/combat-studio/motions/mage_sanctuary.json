@@ -6,17 +6,7 @@
   "fps": 60,
   "totalFrames": 46,
   "weapon": "STAFF",
-  "keyFrames": [
-    0,
-    5,
-    10,
-    15,
-    21,
-    27,
-    33,
-    40,
-    46
-  ],
+  "keyFrames": [0, 5, 10, 15, 21, 27, 33, 40, 46],
   "bones": {
     "head": [
       { "frame": 0, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "easeInOutCubic" },
@@ -98,73 +88,47 @@
   },
   "trails": [
     {
-      "id": "sanctuary_halo_trail",
+      "id": "sanctuary_emerald_dome",
       "startFrame": 8,
-      "endFrame": 36,
+      "endFrame": 42,
       "width": 0.52,
       "color": "#34D399",
       "glow": "#FEF08A",
-      "pixelDensity": 12,
-      "anchor": "weapon",
+      "pixelDensity": 13,
+      "anchor": "body",
       "arcDeg": 360,
-      "tiltDeg": 10,
-      "rollDeg": 6,
-      "style": "ring",
-      "radiusScale": 1.45
+      "tiltDeg": 0,
+      "rollDeg": 0,
+      "style": "dome",
+      "radiusScale": 1.35
     }
   ],
   "particles": [
     {
-      "id": "sanctuary_ground_shockwave",
+      "id": "sanctuary_holy_runes",
       "startFrame": 8,
-      "endFrame": 38,
-      "kind": "pixel_shockwave",
+      "endFrame": 44,
+      "kind": "pixel_runes",
       "anchor": "feet",
-      "offset": [0, 0.04, 0.15],
-      "count": 28,
-      "speed": 2.4,
+      "offset": [0, 0.05, 0.1],
+      "count": 30,
+      "speed": 2.5,
       "size": 0.17,
       "color": "#FEF08A",
       "gravity": 0
     },
     {
-      "id": "sanctuary_emerald_vortex",
+      "id": "sanctuary_healing_petals",
       "startFrame": 10,
-      "endFrame": 44,
-      "kind": "pixel_vortex",
-      "anchor": "feet",
-      "offset": [0, 0.05, 0.15],
-      "count": 28,
-      "speed": 2.3,
-      "size": 0.16,
-      "color": "#34D399",
-      "gravity": -0.05
-    },
-    {
-      "id": "sanctuary_holy_pillar",
-      "startFrame": 12,
-      "endFrame": 46,
-      "kind": "pixel_pillar",
-      "anchor": "feet",
-      "offset": [0, 0.05, 0.15],
-      "count": 26,
-      "speed": 2.2,
-      "size": 0.16,
-      "color": "#FEF08A",
-      "gravity": 0.15
-    },
-    {
-      "id": "sanctuary_bless_cross",
-      "startFrame": 16,
       "endFrame": 45,
-      "kind": "pixel_cross",
-      "anchor": "weapon",
-      "offset": [0, 0.1, 0.95],
-      "count": 20,
-      "speed": 1.9,
+      "kind": "pixel_petals",
+      "anchor": "body",
+      "offset": [0, -0.5, 0.1],
+      "count": 30,
+      "speed": 2,
       "size": 0.15,
       "color": "#A7F3D0",
-      "gravity": -0.1
+      "gravity": 0.1
     }
   ],
   "hitboxes": [],

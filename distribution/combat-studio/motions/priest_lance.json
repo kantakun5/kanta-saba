@@ -819,100 +819,50 @@
     {
       "id": "judgment_lance_thrust",
       "startFrame": 12,
-      "endFrame": 31,
+      "endFrame": 33,
       "width": 0.62,
       "color": "#FDE047",
       "glow": "#FFFFFF",
-      "pixelDensity": 13,
+      "pixelDensity": 15,
       "anchor": "weapon",
-      "arcDeg": 125,
-      "style": "thrust",
+      "arcDeg": 28,
       "tiltDeg": 0,
       "rollDeg": 0,
-      "radiusScale": 1.55
+      "style": "thrust",
+      "radiusScale": 1.85
     },
     {
-      "id": "judgment_lance_ribbon",
-      "startFrame": 10,
-      "endFrame": 29,
-      "width": 0.48,
+      "id": "judgment_lance_helix",
+      "startFrame": 13,
+      "endFrame": 34,
+      "width": 0.44,
       "color": "#FEF08A",
       "glow": "#FFFFFF",
-      "pixelDensity": 11,
+      "pixelDensity": 12,
       "anchor": "weapon",
-      "arcDeg": 125,
-      "style": "ribbon",
-      "radiusScale": 1.3
+      "arcDeg": 55,
+      "tiltDeg": 0,
+      "style": "helix",
+      "radiusScale": 1.35
     }
   ],
   "particles": [
     {
-      "id": "lance_charge_core",
-      "startFrame": 2,
-      "endFrame": 13,
-      "kind": "pixel_charge",
-      "anchor": "weapon",
-      "offset": [
-        0,
-        0.1,
-        0.35
-      ],
-      "count": 22,
-      "speed": 1.6,
-      "size": 0.15,
-      "color": "#FDE047",
-      "gravity": 0.0
-    },
-    {
-      "id": "lance_pierce_sparks",
-      "startFrame": 15,
-      "endFrame": 34,
-      "kind": "pixel_spark",
+      "id": "lance_holy_arrows",
+      "startFrame": 14,
+      "endFrame": 35,
+      "kind": "pixel_arrows",
       "anchor": "weapon",
       "offset": [
         0,
         0.12,
-        1.45
+        0.65
       ],
-      "count": 26,
-      "speed": 3.3,
-      "size": 0.16,
+      "count": 28,
+      "speed": 3.8,
+      "size": 0.18,
       "color": "#FFFFFF",
-      "gravity": 0.05
-    },
-    {
-      "id": "lance_shock_ring",
-      "startFrame": 17,
-      "endFrame": 33,
-      "kind": "pixel_ring",
-      "anchor": "weapon",
-      "offset": [
-        0,
-        0.12,
-        1.25
-      ],
-      "count": 22,
-      "speed": 2.6,
-      "size": 0.18,
-      "color": "#FDE047",
-      "gravity": 0.0
-    },
-    {
-      "id": "lance_ground_shockwave",
-      "startFrame": 18,
-      "endFrame": 34,
-      "kind": "pixel_shockwave",
-      "anchor": "feet",
-      "offset": [
-        0,
-        0.08,
-        1.4
-      ],
-      "count": 24,
-      "speed": 2.9,
-      "size": 0.18,
-      "color": "#FEF08A",
-      "gravity": 0.0
+      "gravity": 0
     }
   ],
   "hitboxes": [

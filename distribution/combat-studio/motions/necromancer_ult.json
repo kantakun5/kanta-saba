@@ -1015,167 +1015,99 @@
   },
   "trails": [
     {
-      "id": "ult_sovereign_aura",
-      "startFrame": 4,
-      "endFrame": 28,
-      "width": 0.56,
+      "id": "ult_prison_grid",
+      "startFrame": 14,
+      "endFrame": 50,
+      "width": 0.58,
       "color": "#34D399",
-      "glow": "#7C3AED",
-      "pixelDensity": 12,
+      "glow": "#6EE7B7",
+      "pixelDensity": 14,
       "anchor": "body",
-      "arcDeg": 360,
-      "tiltDeg": 14,
-      "style": "ring",
+      "arcDeg": 180,
+      "tiltDeg": 10,
+      "style": "grid",
       "radiusScale": 1.5
     },
     {
-      "id": "ult_tempest_emerald",
+      "id": "ult_reaper_crescent_1",
       "startFrame": 28,
-      "endFrame": 52,
-      "width": 0.72,
+      "endFrame": 56,
+      "width": 0.7,
       "color": "#10B981",
       "glow": "#34D399",
-      "pixelDensity": 14,
+      "pixelDensity": 15,
       "anchor": "weapon",
       "arcDeg": 185,
-      "tiltDeg": -26,
+      "tiltDeg": -28,
       "style": "crescent",
-      "radiusScale": 1.65
+      "radiusScale": 1.6
     },
     {
-      "id": "ult_tempest_violet",
-      "startFrame": 44,
-      "endFrame": 68,
-      "width": 0.74,
+      "id": "ult_reaper_crescent_2",
+      "startFrame": 42,
+      "endFrame": 70,
+      "width": 0.68,
       "color": "#7C3AED",
       "glow": "#A855F7",
       "pixelDensity": 15,
-      "anchor": "weapon",
+      "anchor": "leftArm",
       "arcDeg": 190,
       "tiltDeg": 38,
       "style": "crescent",
-      "radiusScale": 1.65
+      "radiusScale": 1.6
     }
   ],
   "particles": [
     {
-      "id": "ult_sovereign_charge",
-      "startFrame": 2,
-      "endFrame": 27,
-      "kind": "pixel_charge",
-      "anchor": "weapon",
-      "offset": [
-        0,
-        0.22,
-        0.45
-      ],
-      "count": 28,
-      "speed": 1.8,
-      "size": 0.18,
-      "color": "#34D399",
-      "gravity": 0
-    },
-    {
-      "id": "ult_underworld_vortex",
-      "startFrame": 8,
-      "endFrame": 42,
-      "kind": "pixel_vortex",
-      "anchor": "body",
-      "offset": [
-        0,
-        0.5,
-        0
-      ],
-      "count": 32,
-      "speed": 3,
-      "size": 0.19,
-      "color": "#7C3AED",
-      "gravity": 0
-    },
-    {
-      "id": "ult_pillar_emerald",
-      "startFrame": 32,
-      "endFrame": 62,
-      "kind": "pixel_pillar",
+      "id": "ult_legion_skulls",
+      "startFrame": 16,
+      "endFrame": 68,
+      "kind": "pixel_skulls",
       "anchor": "target",
       "offset": [
         0,
-        -1,
+        -0.75,
         0
       ],
-      "count": 32,
-      "speed": 3.2,
+      "count": 34,
+      "speed": 2.8,
       "size": 0.2,
       "color": "#34D399",
       "gravity": 0
     },
     {
-      "id": "ult_pillar_violet",
-      "startFrame": 36,
-      "endFrame": 66,
-      "kind": "pixel_pillar",
-      "anchor": "target",
-      "offset": [
-        0.3,
-        -1,
-        0.2
-      ],
-      "count": 32,
-      "speed": 3,
-      "size": 0.2,
-      "color": "#7C3AED",
-      "gravity": 0
-    },
-    {
-      "id": "ult_colossal_shockwave",
-      "startFrame": 46,
-      "endFrame": 70,
-      "kind": "pixel_shockwave",
+      "id": "ult_sovereign_runes",
+      "startFrame": 6,
+      "endFrame": 64,
+      "kind": "pixel_runes",
       "anchor": "feet",
       "offset": [
         0,
-        0.06,
-        1.4
+        0.05,
+        0
       ],
-      "count": 42,
-      "speed": 4.4,
-      "size": 0.22,
-      "color": "#10B981",
+      "count": 32,
+      "speed": 2.9,
+      "size": 0.2,
+      "color": "#7C3AED",
       "gravity": 0
     },
     {
-      "id": "ult_tempest_burst",
-      "startFrame": 38,
-      "endFrame": 62,
-      "kind": "pixel_burst",
-      "anchor": "weapon",
+      "id": "ult_sovereign_pillar",
+      "startFrame": 32,
+      "endFrame": 68,
+      "kind": "pixel_pillar",
+      "anchor": "target",
       "offset": [
         0,
-        0.25,
-        1.8
+        -1,
+        0
       ],
-      "count": 32,
-      "speed": 3.4,
-      "size": 0.22,
+      "count": 34,
+      "speed": 3.5,
+      "size": 0.21,
       "color": "#34D399",
-      "gravity": 0.15
-    },
-    {
-      "id": "ult_finale_cross",
-      "startFrame": 50,
-      "endFrame": 69,
-      "kind": "pixel_cross",
-      "anchor": "weapon",
-      "offset": [
-        0,
-        0.3,
-        2
-      ],
-      "count": 26,
-      "speed": 3.1,
-      "size": 0.18,
-      "color": "#A855F7",
-      "gravity": 0.1
+      "gravity": 0
     }
   ],
   "hitboxes": [

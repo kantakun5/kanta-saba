@@ -1,14 +1,23 @@
 package dev.fugu.mob;
 
+import dev.fugu.mob.koma.KomaBattleGuiListener;
+import dev.fugu.mob.koma.KomaBattleManager;
+import dev.fugu.mob.koma.KomaBattleService;
+import dev.fugu.mob.koma.KomaPendingStore;
+import dev.fugu.mob.koma.KomaRewardDeliverer;
 import org.bukkit.Location;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.event.entity.CreatureSpawnEvent;
+import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class FuguMobBridgePlugin extends JavaPlugin {
     private MobBridgeConfig bridgeConfig;
+    private KomaPendingStore komaPendingStore;
+    private KomaBattleManager komaBattleManager;
+    private CrazyPackTracker crazyPackTracker;
     private RainbowMobListener rainbowMobListener;
     private CrazyPackSpawner crazyPackSpawner;
     private CrazyMobSpawnListener crazyMobListener;
@@ -18,8 +27,26 @@ public final class FuguMobBridgePlugin extends JavaPlugin {
     public void onEnable() {
         saveDefaultConfig();
         bridgeConfig = new MobBridgeConfig(getConfig());
+
+        komaPendingStore = new KomaPendingStore(this, getDataFolder(), getLogger());
+        KomaRewardDeliverer deliverer = new KomaRewardDeliverer(komaPendingStore, getLogger());
+        komaBattleManager = new KomaBattleManager(this, komaPendingStore, deliverer);
+        getServer()
+                .getServicesManager()
+                .register(KomaBattleService.class, komaBattleManager, this, ServicePriority.Normal);
+        getServer()
+                .getPluginManager()
+                .registerEvents(new KomaBattleGuiListener(this, komaBattleManager, komaPendingStore), this);
+
         RainbowMobHandler rainbowHandler = new RainbowMobHandler(bridgeConfig, this);
-        rainbowMobListener = new RainbowMobListener(bridgeConfig, rainbowHandler, this);
+        rainbowMobListener =
+                new RainbowMobListener(
+                        bridgeConfig,
+                        rainbowHandler,
+                        this,
+                        komaBattleManager,
+                        deliverer,
+                        komaPendingStore);
         getServer().getPluginManager().registerEvents(rainbowMobListener, this);
         var rgbCmd = new RainbowMobCommand(rainbowHandler);
         var rgbRegistered = getCommand("rgbmob");
@@ -29,11 +56,36 @@ public final class FuguMobBridgePlugin extends JavaPlugin {
         } else {
             getLogger().warning("Command /rgbmob missing from plugin.yml");
         }
+
         CrazyMobSpawnListener crazy = new CrazyMobSpawnListener(bridgeConfig, this);
         crazyMobListener = crazy;
         getServer().getPluginManager().registerEvents(crazy, this);
-        crazyPackSpawner = new CrazyPackSpawner(this, bridgeConfig, crazy);
+
+        crazyPackTracker = new CrazyPackTracker(this);
+        crazyPackSpawner = new CrazyPackSpawner(this, bridgeConfig, crazy, crazyPackTracker);
         crazyPackSpawner.start();
+        getServer()
+                .getPluginManager()
+                .registerEvents(
+                        new CrazyMobDropListener(
+                                this, bridgeConfig, crazyPackTracker, komaBattleManager, deliverer),
+                        this);
+
+        var lootCmd =
+                new LootCommand(
+                        bridgeConfig,
+                        komaBattleManager,
+                        komaPendingStore,
+                        deliverer,
+                        crazyPackSpawner);
+        var lootRegistered = getCommand("loot");
+        if (lootRegistered != null) {
+            lootRegistered.setExecutor(lootCmd);
+            lootRegistered.setTabCompleter(lootCmd);
+        } else {
+            getLogger().warning("Command /loot missing from plugin.yml");
+        }
+
         if (bridgeConfig.healthNametag()) {
             healthNametags = new HealthNametagService(this, bridgeConfig);
             getServer()
@@ -53,11 +105,26 @@ public final class FuguMobBridgePlugin extends JavaPlugin {
                                 + bridgeConfig.enchantLevelMax()
                                 + ", pack="
                                 + bridgeConfig.packSpawn().enabled()
-                                + ")");
+                                + ", koma=enabled)");
     }
 
     @Override
     public void onDisable() {
+        if (komaBattleManager != null) {
+            komaBattleManager.shutdown();
+            getServer()
+                    .getServicesManager()
+                    .unregister(KomaBattleService.class, komaBattleManager);
+            komaBattleManager = null;
+        }
+        if (komaPendingStore != null) {
+            komaPendingStore.flushNow();
+            komaPendingStore = null;
+        }
+        if (crazyPackTracker != null) {
+            crazyPackTracker.clear();
+            crazyPackTracker = null;
+        }
         if (healthNametags != null) {
             healthNametags.shutdown();
             healthNametags = null;

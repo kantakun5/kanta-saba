@@ -213,7 +213,7 @@ class MarketPhase2Test {
                 Statement st = conn.createStatement();
                 ResultSet rs = st.executeQuery("PRAGMA user_version")) {
             assertTrue(rs.next());
-            assertEquals(2, rs.getInt(1));
+            assertEquals(MarketDb.SCHEMA_VERSION, rs.getInt(1));
         }
     }
 

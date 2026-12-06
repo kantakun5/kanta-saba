@@ -1,5 +1,6 @@
 package dev.fugu.discord.hub.link;
 
+import dev.fugu.discord.hub.HubTexts;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.logging.Logger;
@@ -30,8 +31,6 @@ public final class RequiredLinkJoinListener implements Listener {
         logger.warning("Discord link required — denying " + id);
         event.disallow(
                 AsyncPlayerPreLoginEvent.Result.KICK_OTHER,
-                Component.text(
-                        "Discord account link required. Link via DiscordSRV then reconnect.",
-                        NamedTextColor.RED));
+                Component.text(HubTexts.LINK_KICK, NamedTextColor.RED));
     }
 }

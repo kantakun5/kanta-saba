@@ -916,106 +916,55 @@
   },
   "trails": [
     {
-      "id": "wraith_cloak_shroud",
+      "id": "wraith_shroud_helix",
       "startFrame": 10,
-      "endFrame": 34,
-      "width": 0.58,
+      "endFrame": 38,
+      "width": 0.18,
       "color": "#7C3AED",
-      "glow": "#34D399",
-      "pixelDensity": 13,
+      "glow": "#C084FC",
+      "pixelDensity": 12,
       "anchor": "body",
-      "arcDeg": 360,
-      "tiltDeg": 16,
-      "rollDeg": -18,
-      "style": "ring",
-      "radiusScale": 1.38
+      "arcDeg": 270,
+      "tiltDeg": 4,
+      "rollDeg": 0,
+      "style": "helix",
+      "radiusScale": 0.64
     }
   ],
   "particles": [
     {
-      "id": "wraith_aura_vortex",
+      "id": "wraith_orbit_skulls",
       "startFrame": 8,
-      "endFrame": 38,
-      "kind": "pixel_vortex",
-      "anchor": "body",
-      "offset": [
-        0,
-        0.55,
-        0
-      ],
-      "count": 30,
-      "speed": 2.6,
-      "size": 0.18,
-      "color": "#7C3AED",
-      "gravity": 0
-    },
-    {
-      "id": "wraith_feet_dust_emerald",
-      "startFrame": 6,
-      "endFrame": 34,
-      "kind": "pixel_trail_dust",
-      "anchor": "feet",
-      "offset": [
-        0,
-        0.08,
-        -0.1
-      ],
-      "count": 22,
-      "speed": 2.1,
-      "size": 0.16,
-      "color": "#34D399",
-      "gravity": -0.08
-    },
-    {
-      "id": "wraith_feet_dust_violet",
-      "startFrame": 10,
-      "endFrame": 36,
-      "kind": "pixel_trail_dust",
-      "anchor": "feet",
-      "offset": [
-        0,
-        0.12,
-        -0.15
-      ],
-      "count": 20,
-      "speed": 2,
-      "size": 0.15,
-      "color": "#A855F7",
-      "gravity": -0.08
-    },
-    {
-      "id": "wraith_soul_charge",
-      "startFrame": 3,
-      "endFrame": 18,
-      "kind": "pixel_charge",
-      "anchor": "body",
-      "offset": [
-        0,
-        0.95,
-        0
-      ],
-      "count": 24,
-      "speed": 1.7,
-      "size": 0.16,
-      "color": "#34D399",
-      "gravity": 0
-    },
-    {
-      "id": "wraith_cloak_sparks",
-      "startFrame": 18,
       "endFrame": 39,
-      "kind": "pixel_spark",
-      "anchor": "body",
+      "kind": "pixel_skulls",
+      "anchor": "feet",
       "offset": [
         0,
-        1,
+        0.10,
         0
       ],
-      "count": 20,
-      "speed": 2.1,
-      "size": 0.14,
-      "color": "#C084FC",
-      "gravity": -0.1
+      "count": 14,
+      "speed": 0.85,
+      "size": 0.042,
+      "color": "#34D399",
+      "gravity": 0
+    },
+    {
+      "id": "wraith_feet_dust",
+      "startFrame": 8,
+      "endFrame": 37,
+      "kind": "pixel_trail_dust",
+      "anchor": "feet",
+      "offset": [
+        0,
+        0.05,
+        -0.05
+      ],
+      "count": 14,
+      "speed": 1.0,
+      "size": 0.045,
+      "color": "#A855F7",
+      "gravity": -0.04
     }
   ],
   "hitboxes": [],
@@ -1025,13 +974,13 @@
       "startFrame": 6,
       "endFrame": 34,
       "offset": [
-        0.18,
-        0.08,
-        -0.38
+        0.10,
+        0.04,
+        -0.08
       ],
       "yawDelta": -6,
       "pitchDelta": -2,
-      "fovDelta": -6,
+      "fovDelta": 4,
       "shake": 0.12,
       "ease": "easeOutExpo"
     }

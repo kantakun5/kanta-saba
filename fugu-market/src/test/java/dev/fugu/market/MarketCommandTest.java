@@ -11,8 +11,12 @@ class MarketCommandTest {
     @Test
     void tabCompletionHidesAdminSubcommandsAndFxTargetsFromNonAdmins() {
         assertEquals(
-                List.of("help", "buy", "sell", "limit", "stop", "portfolio", "pending", "cancel", "history", "news", "notify", "dividend", "classic"),
+                List.of("help", "buy", "sell", "limit", "stop", "portfolio", "pending", "cancel", "history", "news", "notify", "dividend", "classic", "board"),
                 MarketCommand.complete(false, new String[] {""}) );
+        assertEquals(List.of("buy", "list", "set", "remove", "help"), MarketCommand.complete(false, new String[] {"board", ""}));
+        assertEquals(List.of("1x1", "2x2", "4x4", "6x2", "2x6"), MarketCommand.complete(false, new String[] {"board", "buy", ""}));
+        assertTrue(MarketCommand.complete(false, new String[] {"board", "set", "near", ""}).containsAll(List.of("auto", "10m", "1h", "1d", "candle", "line", "FUGU", "USDJPY")));
+        assertEquals(List.of(), MarketCommand.complete(false, new String[] {"admin", "board", ""}));
         assertEquals(List.of(), MarketCommand.complete(false, new String[] {"fx-resume", ""}));
         assertEquals(List.of(), MarketCommand.complete(false, new String[] {"admin", ""}));
         assertEquals(List.of(), MarketCommand.complete(false, new String[] {"admin", "fx", ""}));
@@ -43,5 +47,7 @@ class MarketCommandTest {
         assertTrue(fictionResume.contains("FUGU"));
         assertFalse(fictionResume.contains("USDJPY"));
         assertFalse(fictionResume.contains("EURUSD"));
+        assertEquals(List.of("give", "list", "remove", "refresh"), MarketCommand.complete(true, new String[] {"admin", "board", ""}));
+        assertEquals(List.of("1x1", "2x2", "4x4", "6x2", "2x6"), MarketCommand.complete(true, new String[] {"admin", "board", "give", "fugubot1", ""}));
     }
 }

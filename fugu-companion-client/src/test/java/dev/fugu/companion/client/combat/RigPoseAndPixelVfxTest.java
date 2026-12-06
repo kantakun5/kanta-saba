@@ -367,7 +367,7 @@ final class RigPoseAndPixelVfxTest {
 
         // 5. MAX_TRAIL_QUADS_PER_ACTOR cap
         List<TrailEvent> manyTrails = new java.util.ArrayList<>();
-        for (int i = 0; i < 15; i++) {
+        for (int i = 0; i < 20; i++) {
             manyTrails.add(new TrailEvent("m_" + i, 0, 20, 0.5f, "#38BDF8", "#E0F7FF", 8, "body", 140f, 0f, 0f, "crescent", 1.0f));
         }
         MotionTimeline cappedClip = new MotionTimeline(
@@ -738,6 +738,375 @@ final class RigPoseAndPixelVfxTest {
         double largeSpan = distance(lLast.v1(), lLast.v2());
         // Weapon tip-base length is 0.78 * radiusScale -> 1.8 / 0.6 = 3.0x wider span
         assertEquals(3.0, largeSpan / smallSpan, 1e-4);
+    }
+
+    @Test
+    void buildsV3TrailStylesHelixDomeGridAndRainBarsWithReduceMotionAndDeterminism() {
+        assertEquals(
+                "helix",
+                new TrailEvent("n1", 0, 10, 0.4f, "#38BDF8", "#E0F7FF", 8, "body", 60f, 0f, 0f, "  HELIX ", 1.0f)
+                        .style());
+        assertEquals(
+                "dome",
+                new TrailEvent("n2", 0, 10, 0.4f, "#38BDF8", "#E0F7FF", 8, "body", 90f, 0f, 0f, "Dome", 1.0f)
+                        .style());
+        assertEquals(
+                "grid",
+                new TrailEvent("n3", 0, 10, 0.4f, "#38BDF8", "#E0F7FF", 8, "body", 90f, 0f, 0f, "GRID", 1.0f)
+                        .style());
+        assertEquals(
+                "rain_bars",
+                new TrailEvent("n4", 0, 10, 0.4f, "#38BDF8", "#E0F7FF", 8, "target", 90f, 0f, 0f, "rain_bars", 1.0f)
+                        .style());
+
+        Map<String, List<BoneKeyframe>> flatBody =
+                Map.of("body", List.of(new BoneKeyframe(0, Vec3f.ZERO, Vec3f.ZERO, Easing.LINEAR)));
+
+        // 1. Helix (forward arcDeg <= 90 vs vertical tornado arcDeg > 90)
+        MotionTimeline helixFwd =
+                new MotionTimeline(
+                        1, "vfx_helix_fwd", "Helix Fwd", "hunter", 60, 20, "CROSSBOW", List.of(0),
+                        flatBody,
+                        List.of(new TrailEvent("hf", 0, 20, 0.4f, "#38BDF8", "#E0F7FF", 8, "body", 60f, 0f, 0f, "helix", 1.1f)),
+                        List.of(), List.of(), List.of(), List.of(), List.of());
+        List<TrailQuad> hfA = PixelVfxMath.buildTrailQuads(helixFwd, 16.0, 0f, 64f, 0f, 0f, false);
+        List<TrailQuad> hfB = PixelVfxMath.buildTrailQuads(helixFwd, 16.0, 0f, 64f, 0f, 0f, false);
+        List<TrailQuad> hfRed = PixelVfxMath.buildTrailQuads(helixFwd, 16.0, 0f, 64f, 0f, 0f, true);
+        assertEquals(hfA, hfB);
+        assertEquals(144, hfA.size());
+        assertEquals(72, hfRed.size());
+        assertTrue(hfA.stream().anyMatch(q -> !q.additive()));
+        assertTrue(hfA.stream().anyMatch(TrailQuad::additive));
+        for (TrailQuad q : hfA) {
+            assertFiniteVec(q.v0());
+            assertFiniteVec(q.v1());
+            assertFiniteVec(q.v2());
+            assertFiniteVec(q.v3());
+        }
+        double hfMaxZ = hfA.stream().mapToDouble(q -> Math.max(q.v0().z(), q.v1().z())).max().orElseThrow();
+        assertTrue(hfMaxZ > 2.5, "Forward helix must extend along +Z, got " + hfMaxZ);
+
+        MotionTimeline helixVert =
+                new MotionTimeline(
+                        1, "vfx_helix_vert", "Helix Vert", "mage", 60, 20, "STAFF", List.of(0),
+                        flatBody,
+                        List.of(new TrailEvent("hv", 0, 20, 0.45f, "#A855F7", "#F3E8FF", 8, "body", 180f, 0f, 0f, "helix", 1.1f)),
+                        List.of(), List.of(), List.of(), List.of(), List.of());
+        List<TrailQuad> hvA = PixelVfxMath.buildTrailQuads(helixVert, 16.0, 0f, 64f, 0f, 0f, false);
+        List<TrailQuad> hvRed = PixelVfxMath.buildTrailQuads(helixVert, 16.0, 0f, 64f, 0f, 0f, true);
+        assertEquals(144, hvA.size());
+        assertEquals(72, hvRed.size());
+        double hvMinY = hvA.stream().mapToDouble(q -> q.v0().y()).min().orElseThrow();
+        double hvMaxY = hvA.stream().mapToDouble(q -> q.v0().y()).max().orElseThrow();
+        assertTrue(hvMaxY - hvMinY > 2.2, "Vertical helix should climb along +Y, span=" + (hvMaxY - hvMinY));
+
+        // 2. Dome (body-centered vs target-offset +2.4)
+        MotionTimeline domeBody =
+                new MotionTimeline(
+                        1, "vfx_dome_body", "Dome Body", "priest", 60, 20, "MACE", List.of(0),
+                        flatBody,
+                        List.of(new TrailEvent("db", 0, 20, 0.5f, "#FACC15", "#FEF9C3", 8, "body", 90f, 0f, 0f, "dome", 1.1f)),
+                        List.of(), List.of(), List.of(), List.of(), List.of());
+        MotionTimeline domeTarget =
+                new MotionTimeline(
+                        1, "vfx_dome_target", "Dome Target", "priest", 60, 20, "MACE", List.of(0),
+                        flatBody,
+                        List.of(new TrailEvent("dt", 0, 20, 0.5f, "#FACC15", "#FEF9C3", 8, "target", 90f, 0f, 0f, "dome", 1.1f)),
+                        List.of(), List.of(), List.of(), List.of(), List.of());
+        List<TrailQuad> dbA = PixelVfxMath.buildTrailQuads(domeBody, 16.0, 0f, 64f, 0f, 0f, false);
+        List<TrailQuad> dbB = PixelVfxMath.buildTrailQuads(domeBody, 16.0, 0f, 64f, 0f, 0f, false);
+        List<TrailQuad> dbRed = PixelVfxMath.buildTrailQuads(domeBody, 16.0, 0f, 64f, 0f, 0f, true);
+        List<TrailQuad> dtA = PixelVfxMath.buildTrailQuads(domeTarget, 16.0, 0f, 64f, 0f, 0f, false);
+        assertEquals(dbA, dbB);
+        assertEquals(248, dbA.size());
+        assertEquals(124, dbRed.size());
+        assertEquals(248, dtA.size());
+        assertTrue(dbA.stream().anyMatch(q -> !q.additive()));
+        assertTrue(dbA.stream().anyMatch(TrailQuad::additive));
+        for (TrailQuad q : dtA) {
+            assertFiniteVec(q.v0());
+            assertFiniteVec(q.v1());
+            assertFiniteVec(q.v2());
+            assertFiniteVec(q.v3());
+        }
+        double avgZBody = dbA.stream().mapToDouble(q -> q.v0().z()).average().orElseThrow();
+        double avgZTarget = dtA.stream().mapToDouble(q -> q.v0().z()).average().orElseThrow();
+        assertEquals(2.4, avgZTarget - avgZBody, 0.05);
+
+        // 3. Grid (cylindrical cage vs forward net)
+        MotionTimeline gridCage =
+                new MotionTimeline(
+                        1, "vfx_grid_cage", "Grid Cage", "necromancer", 60, 20, "SCYTHE", List.of(0),
+                        flatBody,
+                        List.of(new TrailEvent("gc", 0, 20, 0.45f, "#34D399", "#A7F3D0", 8, "feet", 90f, 0f, 0f, "grid", 1.0f)),
+                        List.of(), List.of(), List.of(), List.of(), List.of());
+        MotionTimeline gridTiltCage =
+                new MotionTimeline(
+                        1, "vfx_grid_tilt_cage", "Grid Tilt Cage", "necromancer", 60, 20, "SCYTHE", List.of(0),
+                        flatBody,
+                        List.of(new TrailEvent("gtc", 0, 20, 0.45f, "#34D399", "#A7F3D0", 8, "target", 90f, 75f, 0f, "grid", 1.0f)),
+                        List.of(), List.of(), List.of(), List.of(), List.of());
+        MotionTimeline gridNet =
+                new MotionTimeline(
+                        1, "vfx_grid_net", "Grid Net", "hunter", 60, 20, "CROSSBOW", List.of(0),
+                        flatBody,
+                        List.of(new TrailEvent("gn", 0, 20, 0.45f, "#38BDF8", "#E0F7FF", 8, "body", 90f, 15f, 0f, "grid", 1.0f)),
+                        List.of(), List.of(), List.of(), List.of(), List.of());
+        List<TrailQuad> gcA = PixelVfxMath.buildTrailQuads(gridCage, 16.0, 0f, 64f, 0f, 0f, false);
+        List<TrailQuad> gcRed = PixelVfxMath.buildTrailQuads(gridCage, 16.0, 0f, 64f, 0f, 0f, true);
+        List<TrailQuad> gtcA = PixelVfxMath.buildTrailQuads(gridTiltCage, 16.0, 0f, 64f, 0f, 0f, false);
+        List<TrailQuad> gnA = PixelVfxMath.buildTrailQuads(gridNet, 16.0, 0f, 64f, 0f, 0f, false);
+        List<TrailQuad> gnB = PixelVfxMath.buildTrailQuads(gridNet, 16.0, 0f, 64f, 0f, 0f, false);
+        List<TrailQuad> gnRed = PixelVfxMath.buildTrailQuads(gridNet, 16.0, 0f, 64f, 0f, 0f, true);
+        assertEquals(gnA, gnB);
+        assertEquals(192, gcA.size());
+        assertEquals(96, gcRed.size());
+        assertEquals(192, gtcA.size());
+        assertEquals(192, gnA.size());
+        assertEquals(96, gnRed.size());
+        double cageMinY = gcA.stream().mapToDouble(q -> q.v0().y()).min().orElseThrow();
+        double cageMaxY = gcA.stream().mapToDouble(q -> q.v0().y()).max().orElseThrow();
+        assertTrue(cageMaxY - cageMinY > 1.8, "Cage should stand tall vertically, span=" + (cageMaxY - cageMinY));
+        double netAvgZ = gnA.stream().mapToDouble(q -> q.v0().z()).average().orElseThrow();
+        assertTrue(netAvgZ > 1.5, "Forward net should project along +Z, avgZ=" + netAvgZ);
+
+        // 4. Rain bars (target forward descent vs feet surround)
+        MotionTimeline rainFwd =
+                new MotionTimeline(
+                        1, "vfx_rain_fwd", "Rain Fwd", "hunter", 60, 20, "CROSSBOW", List.of(0),
+                        flatBody,
+                        List.of(new TrailEvent("rf", 0, 20, 0.45f, "#38BDF8", "#E0F7FF", 8, "target", 90f, 20f, 0f, "rain_bars", 1.0f)),
+                        List.of(), List.of(), List.of(), List.of(), List.of());
+        MotionTimeline rainFeet =
+                new MotionTimeline(
+                        1, "vfx_rain_feet", "Rain Feet", "priest", 60, 20, "MACE", List.of(0),
+                        flatBody,
+                        List.of(new TrailEvent("rft", 0, 20, 0.45f, "#FACC15", "#FEF9C3", 8, "feet", 90f, 0f, 0f, "rain_bars", 1.2f)),
+                        List.of(), List.of(), List.of(), List.of(), List.of());
+        List<TrailQuad> rfStart = PixelVfxMath.buildTrailQuads(rainFwd, 0.0, 0f, 64f, 0f, 0f, false);
+        List<TrailQuad> rfEndA = PixelVfxMath.buildTrailQuads(rainFwd, 20.0, 0f, 64f, 0f, 0f, false);
+        List<TrailQuad> rfEndB = PixelVfxMath.buildTrailQuads(rainFwd, 20.0, 0f, 64f, 0f, 0f, false);
+        List<TrailQuad> rfRed = PixelVfxMath.buildTrailQuads(rainFwd, 10.0, 0f, 64f, 0f, 0f, true);
+        List<TrailQuad> rftMid = PixelVfxMath.buildTrailQuads(rainFeet, 10.0, 0f, 64f, 0f, 0f, false);
+        assertEquals(rfEndA, rfEndB);
+        assertEquals(120, rfStart.size());
+        assertEquals(120, rfEndA.size());
+        assertEquals(36, rfRed.size());
+        assertEquals(120, rftMid.size());
+        assertTrue(rfEndA.stream().anyMatch(q -> !q.additive()));
+        assertTrue(rfEndA.stream().anyMatch(TrailQuad::additive));
+        for (TrailQuad q : rfEndA) {
+            assertFiniteVec(q.v0());
+            assertFiniteVec(q.v1());
+            assertFiniteVec(q.v2());
+            assertFiniteVec(q.v3());
+        }
+        double avgYStart = rfStart.stream().mapToDouble(q -> q.v0().y()).average().orElseThrow();
+        double avgYEnd = rfEndA.stream().mapToDouble(q -> q.v0().y()).average().orElseThrow();
+        assertTrue(avgYStart - avgYEnd > 2.5, "Rain bars must fall rapidly from sky to ground");
+    }
+
+    @Test
+    void buildsV3SixNewParticleKindsDeterministicallyWithReduceMotion() {
+        MotionTimeline v3Particles =
+                new MotionTimeline(
+                        1,
+                        "vfx_particles_v3",
+                        "V3 Particles",
+                        "hunter",
+                        60,
+                        30,
+                        "CROSSBOW",
+                        List.of(0, 15),
+                        Map.of("body", List.of(new BoneKeyframe(0, Vec3f.ZERO, Vec3f.ZERO, Easing.LINEAR))),
+                        List.of(),
+                        List.of(
+                                new ParticleEvent("p_arr_fwd", 0, 30, "pixel_arrows", "weapon", Vec3f.ZERO, 12, 3.0f, 0.14f, "#38BDF8", 0.0f),
+                                new ParticleEvent("p_arr_rain", 0, 30, "pixel_arrows", "target", Vec3f.ZERO, 12, 2.5f, 0.14f, "#67E8F9", -0.5f),
+                                new ParticleEvent("p_chains", 0, 30, "pixel_chains", "weapon", Vec3f.ZERO, 16, 2.4f, 0.13f, "#FACC15", 0.0f),
+                                new ParticleEvent("p_petals_up", 0, 30, "pixel_petals", "body", Vec3f.ZERO, 14, 1.8f, 0.12f, "#FBCFE8", 0.2f),
+                                new ParticleEvent("p_petals_dn", 0, 30, "pixel_petals", "body", Vec3f.ZERO, 14, 1.8f, 0.12f, "#FDE68A", -0.2f),
+                                new ParticleEvent("p_skulls", 0, 30, "pixel_skulls", "body", Vec3f.ZERO, 12, 2.0f, 0.16f, "#34D399", 0.0f),
+                                new ParticleEvent("p_runes_h", 0, 30, "pixel_runes", "feet", Vec3f.ZERO, 16, 2.0f, 0.13f, "#A855F7", 0.0f),
+                                new ParticleEvent("p_runes_v", 0, 30, "pixel_runes", "target", Vec3f.ZERO, 16, 2.0f, 0.13f, "#FB7185", -0.5f),
+                                new ParticleEvent("p_shards", 0, 30, "pixel_shards", "body", Vec3f.ZERO, 60, 3.2f, 0.15f, "#7DD3FC", 0.4f)),
+                        List.of(),
+                        List.of(),
+                        List.of(),
+                        List.of());
+
+        List<ParticleSprite> atStart = PixelVfxMath.buildParticles(v3Particles, 0.0, 10f, 64f, -5f, 0f, false);
+        List<ParticleSprite> atMidA = PixelVfxMath.buildParticles(v3Particles, 15.0, 10f, 64f, -5f, 0f, false);
+        List<ParticleSprite> atMidB = PixelVfxMath.buildParticles(v3Particles, 15.0, 10f, 64f, -5f, 0f, false);
+        assertEquals(atMidA, atMidB);
+        int expectedTotal = 12 + 12 + 16 + 14 + 14 + 12 + 16 + 16 + 60;
+        assertEquals(expectedTotal, atMidA.size());
+        for (ParticleSprite s : atMidA) {
+            assertFiniteVec(s.worldPos());
+            assertTrue(Float.isFinite(s.size()) && s.size() >= 0.09f);
+            assertTrue(Float.isFinite(s.rotRad()));
+        }
+
+        // pixel_arrows forward (+Z flight) vs rain (falls from sky)
+        double arrFwdZ0 = atStart.subList(0, 12).stream().mapToDouble(p -> p.worldPos().z()).average().orElseThrow();
+        double arrFwdZ15 = atMidA.subList(0, 12).stream().mapToDouble(p -> p.worldPos().z()).average().orElseThrow();
+        assertTrue(arrFwdZ15 > arrFwdZ0 + 1.2, "Forward pixel_arrows must fly along +Z");
+        double arrRainY0 = atStart.subList(12, 24).stream().mapToDouble(p -> p.worldPos().y()).average().orElseThrow();
+        double arrRainY15 = atMidA.subList(12, 24).stream().mapToDouble(p -> p.worldPos().y()).average().orElseThrow();
+        assertTrue(arrRainY0 - arrRainY15 > 1.5, "Negative-gravity pixel_arrows must descend from sky");
+
+        // pixel_chains extends along +Z from i=0 to i=count-1
+        List<ParticleSprite> chains = atMidA.subList(24, 40);
+        assertTrue(chains.get(chains.size() - 1).worldPos().z() > chains.get(0).worldPos().z() + 1.0);
+
+        // pixel_petals rises (gravity >= 0) vs drifts down (gravity < 0)
+        double petUpY0 = atStart.subList(40, 54).stream().mapToDouble(p -> p.worldPos().y()).average().orElseThrow();
+        double petUpY15 = atMidA.subList(40, 54).stream().mapToDouble(p -> p.worldPos().y()).average().orElseThrow();
+        assertTrue(petUpY15 > petUpY0 + 0.5);
+        double petDnY0 = atStart.subList(54, 68).stream().mapToDouble(p -> p.worldPos().y()).average().orElseThrow();
+        double petDnY15 = atMidA.subList(54, 68).stream().mapToDouble(p -> p.worldPos().y()).average().orElseThrow();
+        assertTrue(petDnY0 > petDnY15 + 0.8);
+
+        // pixel_skulls rises around body
+        double skullY0 = atStart.subList(68, 80).stream().mapToDouble(p -> p.worldPos().y()).average().orElseThrow();
+        double skullY15 = atMidA.subList(68, 80).stream().mapToDouble(p -> p.worldPos().y()).average().orElseThrow();
+        assertTrue(skullY15 > skullY0 + 0.5);
+
+        // pixel_runes horizontal circle (gravity >= 0) vs vertical reticle (gravity < 0)
+        List<ParticleSprite> runesH = atMidA.subList(80, 96);
+        double runesHYRange =
+                runesH.stream().mapToDouble(p -> p.worldPos().y()).max().orElseThrow()
+                        - runesH.stream().mapToDouble(p -> p.worldPos().y()).min().orElseThrow();
+        assertTrue(runesHYRange < 0.08, "Horizontal pixel_runes should stay flat on ground");
+        List<ParticleSprite> runesV = atMidA.subList(96, 112);
+        double runesVYRange =
+                runesV.stream().mapToDouble(p -> p.worldPos().y()).max().orElseThrow()
+                        - runesV.stream().mapToDouble(p -> p.worldPos().y()).min().orElseThrow();
+        double runesVZRange =
+                runesV.stream().mapToDouble(p -> p.worldPos().z()).max().orElseThrow()
+                        - runesV.stream().mapToDouble(p -> p.worldPos().z()).min().orElseThrow();
+        assertTrue(runesVYRange > 1.2, "Vertical pixel_runes should span vertically");
+        assertTrue(runesVZRange < 0.10, "Vertical pixel_runes should lie in XY plane");
+
+        // pixel_shards disperses radially
+        List<ParticleSprite> shards = atMidA.subList(112, 172);
+        double avgShardRadius =
+                shards.stream()
+                        .mapToDouble(p -> Math.hypot(p.worldPos().x() - 10f, p.worldPos().z() + 5f))
+                        .average()
+                        .orElseThrow();
+        assertTrue(avgShardRadius > 0.4, "pixel_shards must disperse radially");
+
+        // ReduceMotion halves each emitter and caps 60 -> REDUCE_MOTION_PARTICLE_CAP (24)
+        List<ParticleSprite> reduced = PixelVfxMath.buildParticles(v3Particles, 15.0, 10f, 64f, -5f, 0f, true);
+        assertEquals(6 + 6 + 8 + 7 + 7 + 6 + 8 + 8 + PixelVfxMath.REDUCE_MOTION_PARTICLE_CAP, reduced.size());
+    }
+
+    @Test
+    void matchesMotionEvalJsCoordinatesOneToOneForAllSixV3ParticleKinds() {
+        // Reference values computed by distribution/combat-studio/public/motion-eval.js
+        // at frame=15, fps=60, anchor=body ([0, 1.1, 0]), count=6, speed=2.4, size=0.14, index=2
+        Object[][] cases = {
+            {"pixel_arrows", 0.4f, 0.197124, 1.038996, 1.843784, 5.838361},
+            {"pixel_arrows", -0.5f, 0.788498, 2.839561, 0.241760, 5.838361},
+            {"pixel_chains", 0.4f, 0.462351, 1.003465, 1.172000, 5.454533},
+            {"pixel_petals", 0.4f, -0.506644, 2.622481, -0.370004, 4.667371},
+            {"pixel_petals", -0.5f, -0.506644, 2.468734, -0.370004, 4.667371},
+            {"pixel_skulls", 0.4f, -0.838911, 2.212542, 0.493142, 4.836250},
+            {"pixel_runes", 0.4f, -0.986889, 1.157715, 1.062333, 3.603000},
+            {"pixel_runes", -0.5f, -0.986889, 2.162333, -0.003428, 3.603000},
+            {"pixel_shards", 0.4f, -0.335533, 1.545243, 0.427793, 5.982638},
+        };
+        Map<String, List<BoneKeyframe>> flatBody =
+                Map.of("body", List.of(new BoneKeyframe(0, Vec3f.ZERO, Vec3f.ZERO, Easing.LINEAR)));
+        for (Object[] c : cases) {
+            String kind = (String) c[0];
+            float gravity = (Float) c[1];
+            MotionTimeline clip =
+                    new MotionTimeline(
+                            1, "vfx_parity_js", "Parity", "hunter", 60, 30, "CROSSBOW", List.of(0),
+                            flatBody,
+                            List.of(),
+                            List.of(new ParticleEvent("parity_" + kind, 0, 30, kind, "body", Vec3f.ZERO, 6, 2.4f, 0.14f, "#38BDF8", gravity)),
+                            List.of(), List.of(), List.of(), List.of());
+            List<ParticleSprite> sprites =
+                    PixelVfxMath.buildParticles(clip, 15.0, 0f, 0f, 0f, 0f, false);
+            assertEquals(6, sprites.size(), kind);
+            ParticleSprite p2 = sprites.get(2);
+            assertEquals((Double) c[2], p2.worldPos().x(), 1e-4, kind + " g=" + gravity + " x");
+            assertEquals((Double) c[3], p2.worldPos().y(), 1e-4, kind + " g=" + gravity + " y");
+            assertEquals((Double) c[4], p2.worldPos().z(), 1e-4, kind + " g=" + gravity + " z");
+            assertEquals((Double) c[5], p2.rotRad(), 1e-4, kind + " g=" + gravity + " rot");
+        }
+    }
+
+    @Test
+    void buildsZigzagLightningThrustWhenArcDegAtLeast180() {
+        Map<String, List<BoneKeyframe>> flatBody =
+                Map.of("body", List.of(new BoneKeyframe(0, Vec3f.ZERO, Vec3f.ZERO, Easing.LINEAR)));
+        MotionTimeline lightningClip =
+                new MotionTimeline(
+                        1,
+                        "vfx_thrust_zigzag",
+                        "Zigzag Lightning",
+                        "mage",
+                        60,
+                        36,
+                        "STAFF",
+                        List.of(0),
+                        flatBody,
+                        List.of(
+                                new TrailEvent(
+                                        "bolt_main",
+                                        12,
+                                        29,
+                                        0.28f,
+                                        "#38E8FF",
+                                        "#FFFFFF",
+                                        10,
+                                        "weapon",
+                                        240f,
+                                        0f,
+                                        0f,
+                                        "thrust",
+                                        1.30f)),
+                        List.of(),
+                        List.of(),
+                        List.of(),
+                        List.of(),
+                        List.of());
+
+        List<TrailQuad> normalA =
+                PixelVfxMath.buildTrailQuads(lightningClip, 18.0, 0f, 64f, 0f, 0f, false);
+        List<TrailQuad> normalB =
+                PixelVfxMath.buildTrailQuads(lightningClip, 18.0, 0f, 64f, 0f, 0f, false);
+        List<TrailQuad> reduced =
+                PixelVfxMath.buildTrailQuads(lightningClip, 18.0, 0f, 64f, 0f, 0f, true);
+
+        assertEquals(normalA, normalB);
+        assertEquals(56, normalA.size());
+        assertEquals(32, reduced.size());
+        assertTrue(normalA.stream().anyMatch(q -> !q.additive()));
+        assertTrue(normalA.stream().anyMatch(TrailQuad::additive));
+
+        double maxAbsX = 0.0;
+        for (TrailQuad q : normalA) {
+            assertFiniteVec(q.v0());
+            assertFiniteVec(q.v1());
+            assertFiniteVec(q.v2());
+            assertFiniteVec(q.v3());
+            maxAbsX = Math.max(maxAbsX, Math.abs(q.v0().x()));
+            maxAbsX = Math.max(maxAbsX, Math.abs(q.v1().x()));
+            maxAbsX = Math.max(maxAbsX, Math.abs(q.v2().x()));
+            maxAbsX = Math.max(maxAbsX, Math.abs(q.v3().x()));
+        }
+        assertTrue(maxAbsX > 0.15, "Zigzag lightning must deviate laterally, max |x|=" + maxAbsX);
+        for (TrailQuad q : reduced) {
+            assertFiniteVec(q.v0());
+            assertFiniteVec(q.v1());
+            assertFiniteVec(q.v2());
+            assertFiniteVec(q.v3());
+        }
     }
 
     private static void assertFiniteVec(Vec3f v) {

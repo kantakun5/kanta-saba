@@ -25,6 +25,7 @@ public final class FuguMarketPlugin extends JavaPlugin {
     private MarketStore store;
     private MarketSettings settings;
     private MarketCompanionBridge companionBridge;
+    private MarketBoardManager boardManager;
     private final FxHttp http = new FxHttp();
     private final AtomicBoolean ticking = new AtomicBoolean(false);
     private final AtomicBoolean fetching = new AtomicBoolean(false);
@@ -76,9 +77,12 @@ public final class FuguMarketPlugin extends JavaPlugin {
         MarketGui gui = new MarketGui(broker);
         companionBridge = new MarketCompanionBridge(this, broker, gui, economy);
         companionBridge.start();
+        boardManager = new MarketBoardManager(this, broker, gui, settings, economy, companionBridge);
+        boardManager.start();
         MarketAmountPrompt prompts = new MarketAmountPrompt(this, broker, gui);
         getServer().getPluginManager().registerEvents(new MarketListener(gui, broker, prompts), this);
         getServer().getPluginManager().registerEvents(companionBridge, this);
+        getServer().getPluginManager().registerEvents(boardManager, this);
         MarketCommand command =
                 new MarketCommand(
                         broker,
@@ -88,7 +92,8 @@ public final class FuguMarketPlugin extends JavaPlugin {
                         this::requestFetch,
                         this::publishAdminFx,
                         this::adminSetFictionPrice,
-                        companionBridge);
+                        companionBridge,
+                        boardManager);
         if (getCommand("kabu") != null) {
             getCommand("kabu").setExecutor(command);
             getCommand("kabu").setTabCompleter(command);
@@ -109,6 +114,10 @@ public final class FuguMarketPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (boardManager != null) {
+            boardManager.stop();
+            boardManager = null;
+        }
         if (companionBridge != null) {
             companionBridge.stop();
             companionBridge = null;
@@ -151,6 +160,9 @@ public final class FuguMarketPlugin extends JavaPlugin {
         if (companionBridge != null) {
             companionBridge.refreshOpenTerminals();
         }
+        if (boardManager != null) {
+            boardManager.markAllDirty();
+        }
         return true;
     }
 
@@ -173,6 +185,9 @@ public final class FuguMarketPlugin extends JavaPlugin {
         broker.processLimitOrders();
         if (companionBridge != null) {
             companionBridge.refreshOpenTerminals();
+        }
+        if (boardManager != null) {
+            boardManager.markAllDirty();
         }
         return alert;
     }
@@ -269,6 +284,9 @@ public final class FuguMarketPlugin extends JavaPlugin {
                                                             }
                                                             if (companionBridge != null) {
                                                                 companionBridge.refreshOpenTerminals();
+                                                            }
+                                                            if (boardManager != null) {
+                                                                boardManager.markAllDirty();
                                                             }
                                                         } finally {
                                                             ticking.set(false);
@@ -492,6 +510,9 @@ public final class FuguMarketPlugin extends JavaPlugin {
         }
         if (changed && companionBridge != null) {
             companionBridge.refreshOpenTerminals();
+        }
+        if (changed && boardManager != null) {
+            boardManager.markAllDirty();
         }
     }
 

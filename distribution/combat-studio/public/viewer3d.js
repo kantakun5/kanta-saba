@@ -939,7 +939,9 @@ export class CombatViewer3D {
 
   _renderTrail(motion, trail, frame) {
     const rawStyle = String(trail.style || "crescent").trim().toLowerCase();
-    const style = ["crescent", "ribbon", "ring", "thrust"].includes(rawStyle) ? rawStyle : "crescent";
+    const style = ["crescent", "ribbon", "ring", "thrust", "helix", "dome", "grid", "rain_bars"].includes(rawStyle)
+      ? rawStyle
+      : "crescent";
     const rawScale = Number(trail.radiusScale);
     const radiusScale = (trail.radiusScale !== undefined && trail.radiusScale !== null && trail.radiusScale !== "" && Number.isFinite(rawScale))
       ? Math.min(2.2, Math.max(0.5, rawScale))
@@ -1097,26 +1099,108 @@ export class CombatViewer3D {
     const poseNow = evaluatePose(motion, frame);
     const baseYaw = deg2rad(poseNow.body?.rot?.[1] || 0) * 0.25;
 
-    const cosT = Math.cos(tiltRad);
-    const sinT = Math.sin(tiltRad);
-    const cosR = Math.cos(rollRad);
-    const sinR = Math.sin(rollRad);
-    const cosY = Math.cos(baseYaw);
-    const sinY = Math.sin(baseYaw);
+    const rotateZxy = (lx, ly, lz, tRad, rRad, yRad) => {
+      const cz = Math.cos(tRad);
+      const sz = Math.sin(tRad);
+      const x1 = lx * cz - ly * sz;
+      const y1 = lx * sz + ly * cz;
+      const cx = Math.cos(rRad);
+      const sx = Math.sin(rRad);
+      const y2 = y1 * cx - lz * sx;
+      const z2 = y1 * sx + lz * cx;
+      const cy = Math.cos(yRad);
+      const sy = Math.sin(yRad);
+      return [x1 * cy + z2 * sy, y2, -x1 * sy + z2 * cy];
+    };
+    const toWorldWithRot = (lx, ly, lz, tRad, rRad, yRad) => {
+      if (!Number.isFinite(lx) || !Number.isFinite(ly) || !Number.isFinite(lz)) return null;
+      const r = rotateZxy(lx, ly, lz, tRad, rRad, yRad);
+      const wx = arcCenter.x + r[0];
+      const wy = arcCenter.y + r[1];
+      const wz = arcCenter.z + r[2];
+      if (!Number.isFinite(wx) || !Number.isFinite(wy) || !Number.isFinite(wz)) return null;
+      return new THREE.Vector3(wx, wy, wz);
+    };
     const toWorldSlash = (lx, ly, lz) => {
-      const x1 = lx * cosT - ly * sinT;
-      const y1 = lx * sinT + ly * cosT;
-      const z1 = lz;
-      const x2 = x1;
-      const y2 = y1 * cosR - z1 * sinR;
-      const z2 = y1 * sinR + z1 * cosR;
-      const x3 = x2 * cosY + z2 * sinY;
-      const y3 = y2;
-      const z3 = -x2 * sinY + z2 * cosY;
-      return new THREE.Vector3(arcCenter.x + x3, arcCenter.y + y3, arcCenter.z + z3);
+      const r = rotateZxy(lx, ly, lz, tiltRad, rollRad, baseYaw);
+      return new THREE.Vector3(arcCenter.x + r[0], arcCenter.y + r[1], arcCenter.z + r[2]);
+    };
+    const addRibbonStrip = (posPts, negPts, tint, opacity, useTexture = true) => {
+      const segs = Math.min(posPts.length, negPts.length) - 1;
+      if (segs <= 0) return;
+      const positions = [];
+      const uvs = [];
+      for (let i = 0; i < segs; i += 1) {
+        const p0 = posPts[i];
+        const p1 = posPts[i + 1];
+        const n0 = negPts[i];
+        const n1 = negPts[i + 1];
+        if (!p0 || !p1 || !n0 || !n1) continue;
+        const u0 = i / segs;
+        const u1 = (i + 1) / segs;
+        positions.push(
+          p0.x, p0.y, p0.z,
+          p1.x, p1.y, p1.z,
+          n0.x, n0.y, n0.z,
+          p1.x, p1.y, p1.z,
+          n1.x, n1.y, n1.z,
+          n0.x, n0.y, n0.z
+        );
+        uvs.push(u0, 1, u1, 1, u0, 0, u1, 1, u1, 0, u0, 0);
+      }
+      if (positions.length === 0) return;
+      const geom = new THREE.BufferGeometry();
+      geom.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+      geom.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+      const mat = new THREE.MeshBasicMaterial({
+        color: tint,
+        map: useTexture ? this.trailTexture : null,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      this.trailGroup.add(new THREE.Mesh(geom, mat));
     };
 
+    const rawArc = (trail.arcDeg === undefined || trail.arcDeg === null || trail.arcDeg === "" || !Number.isFinite(Number(trail.arcDeg)))
+      ? 90
+      : Number(trail.arcDeg);
+    const commonSweepFrac = Math.min(1, 0.45 + prog * 0.95);
+
     if (style === "thrust") {
+      if (rawArc >= 180) {
+        const segs = 14;
+        const boltLen = 2.55 * radiusScale * Math.min(1.0, 0.55 + prog * 0.65);
+        const halfW = Math.max(0.045, width * 0.16) * radiusScale;
+        const coreHalfW = halfW * 0.45;
+        for (let layer = 0; layer < 2; layer += 1) {
+          const isCore = layer === 1;
+          const hw = isCore ? coreHalfW : halfW;
+          for (let plane = 0; plane < 2; plane += 1) {
+            const dx = plane === 0 ? hw : 0;
+            const dy = plane === 1 ? hw : 0;
+            const posPts = [];
+            const negPts = [];
+            for (let i = 0; i <= segs; i += 1) {
+              const u = i / segs;
+              const z = 0.25 + u * boltLen;
+              const env = Math.sin(u * Math.PI);
+              const kinkX = (i === 0 || i === segs)
+                ? 0.0
+                : ((i % 2 === 0 ? 1.0 : -1.0) * (0.28 + 0.12 * Math.sin(i * 2.3 + prog * 14.0)) * env);
+              const kinkY = (i === 0 || i === segs)
+                ? 0.0
+                : ((i % 3 === 0 ? 1.0 : -0.65) * 0.18 * env);
+              posPts.push(toWorldWithRot(kinkX + dx, kinkY + dy, z, tiltRad, rollRad, baseYaw));
+              negPts.push(toWorldWithRot(kinkX - dx, kinkY - dy, z, tiltRad, rollRad, baseYaw));
+            }
+            addRibbonStrip(posPts, negPts, isCore ? glow : color, isCore ? 0.98 : 0.92, false);
+          }
+        }
+        return;
+      }
       const sweepFrac = Math.min(1, 0.35 + prog * 0.85);
       const thrustLen = 2.35 * radiusScale * sweepFrac;
       const baseHalfW = Math.max(0.20, width * 0.60) * radiusScale;
@@ -1195,10 +1279,303 @@ export class CombatViewer3D {
       return;
     }
 
+    if (style === "helix") {
+      const segs = 36;
+      const verticalMode = rawArc > 90;
+      const outerHalfW = Math.max(0.14, width * 0.48) * 0.5;
+      const coreHalfW = outerHalfW * 0.42;
+      const helixSpan = verticalMode ? 2.4 * radiusScale * commonSweepFrac : 2.6 * radiusScale * commonSweepFrac;
+      const rad = verticalMode
+        ? (0.85 + width * 0.55) * radiusScale
+        : (0.38 + width * 0.45) * radiusScale;
+      const turns = verticalMode ? 2.5 : 2.2;
+      for (let strand = 0; strand < 2; strand += 1) {
+        const phase = strand * Math.PI + prog * Math.PI * 1.5;
+        for (let layer = 0; layer < 2; layer += 1) {
+          const isCore = layer === 1;
+          const layerHalfW = isCore ? coreHalfW : outerHalfW;
+          const posPts = [];
+          const negPts = [];
+          for (let i = 0; i <= segs; i += 1) {
+            const u = i / segs;
+            const theta = phase + u * turns * Math.PI * 2;
+            const ct = Math.cos(theta);
+            const st = Math.sin(theta);
+            const taper = 0.30 + 0.70 * Math.sin(u * Math.PI);
+            const hw = layerHalfW * taper;
+            let cx, cy, cz, wx, wy, wz;
+            if (verticalMode) {
+              cx = ct * rad;
+              cy = -0.7 + u * helixSpan;
+              cz = st * rad;
+              wx = ct * 0.6 * hw;
+              wy = 0.8 * hw;
+              wz = st * 0.6 * hw;
+            } else {
+              cx = ct * rad;
+              cy = st * rad;
+              cz = 0.20 + u * helixSpan;
+              wx = ct * 0.8 * hw;
+              wy = st * 0.8 * hw;
+              wz = 0.6 * hw;
+            }
+            posPts.push(toWorldWithRot(cx + wx, cy + wy, cz + wz, tiltRad, rollRad, baseYaw));
+            negPts.push(toWorldWithRot(cx - wx, cy - wy, cz - wz, tiltRad, rollRad, baseYaw));
+          }
+          addRibbonStrip(posPts, negPts, isCore ? glow : color, isCore ? 0.98 : 0.92, true);
+        }
+      }
+      return;
+    }
+
+    if (style === "dome") {
+      const r = Math.max(0.9, Math.min(2.8, (1.15 + width * 0.75) * radiusScale));
+      const centerZ = anchor === "target" ? 2.4 : 0.0;
+      const yBase = -Math.min(0.95, r * 0.55);
+      const outerHalfW = Math.max(0.10, width * 0.34) * 0.5;
+      const coreHalfW = outerHalfW * 0.42;
+      const latSegs = 20;
+      const archSegs = 8;
+      const activeAz = Math.PI * 2 * commonSweepFrac;
+
+      for (const latDeg of [18, 48, 74]) {
+        const latRad = deg2rad(latDeg);
+        const cosL = Math.cos(latRad);
+        const sinL = Math.sin(latRad);
+        for (let layer = 0; layer < 2; layer += 1) {
+          const isCore = layer === 1;
+          const rLayer = isCore ? Math.max(0.4, r - 0.02) : r;
+          const hw = isCore ? coreHalfW : outerHalfW;
+          const posPts = [];
+          const negPts = [];
+          for (let i = 0; i <= latSegs; i += 1) {
+            const u = i / latSegs;
+            const az = u * activeAz;
+            const sa = Math.sin(az);
+            const ca = Math.cos(az);
+            const cx = rLayer * cosL * sa;
+            const cy = yBase + rLayer * sinL;
+            const cz = centerZ + rLayer * cosL * ca;
+            const wx = -sinL * sa * hw;
+            const wy = cosL * hw;
+            const wz = -sinL * ca * hw;
+            posPts.push(toWorldWithRot(cx + wx, cy + wy, cz + wz, tiltRad, rollRad, baseYaw));
+            negPts.push(toWorldWithRot(cx - wx, cy - wy, cz - wz, tiltRad, rollRad, baseYaw));
+          }
+          addRibbonStrip(posPts, negPts, isCore ? glow : color, isCore ? 0.98 : 0.90, true);
+        }
+      }
+
+      const maxElevRad = deg2rad(88 * commonSweepFrac);
+      for (const lonDeg of [0, 45, 90, 135]) {
+        for (let side = 0; side < 2; side += 1) {
+          const azRad = deg2rad(lonDeg + side * 180);
+          const sa = Math.sin(azRad);
+          const ca = Math.cos(azRad);
+          const tx = ca;
+          const tz = -sa;
+          for (let layer = 0; layer < 2; layer += 1) {
+            const isCore = layer === 1;
+            const rLayer = isCore ? Math.max(0.4, r - 0.02) : r;
+            const hw = isCore ? coreHalfW : outerHalfW;
+            const posPts = [];
+            const negPts = [];
+            for (let i = 0; i <= archSegs; i += 1) {
+              const u = i / archSegs;
+              const elev = u * maxElevRad;
+              const ce = Math.cos(elev);
+              const se = Math.sin(elev);
+              const cx = rLayer * ce * sa;
+              const cy = yBase + rLayer * se;
+              const cz = centerZ + rLayer * ce * ca;
+              const wx = tx * hw;
+              const wz = tz * hw;
+              posPts.push(toWorldWithRot(cx + wx, cy, cz + wz, tiltRad, rollRad, baseYaw));
+              negPts.push(toWorldWithRot(cx - wx, cy, cz - wz, tiltRad, rollRad, baseYaw));
+            }
+            addRibbonStrip(posPts, negPts, isCore ? glow : color, isCore ? 0.98 : 0.90, true);
+          }
+        }
+      }
+      return;
+    }
+
+    if (style === "grid") {
+      const absTiltDeg = hasExplicitTilt ? Math.abs(rawTilt) : 0;
+      const cageMode = anchor === "feet" || absTiltDeg >= 60;
+      if (cageMode) {
+        const r = 1.1 * radiusScale;
+        const h = 2.1 * radiusScale * commonSweepFrac;
+        const centerZ = anchor === "target" ? 2.4 : 0.0;
+        const yBase = -0.95;
+        const outerHalfW = Math.max(0.08, width * 0.24) * 0.5;
+        const coreHalfW = outerHalfW * 0.42;
+        const pillarSegs = 4;
+        const ringSegs = 24;
+
+        for (let k = 0; k < 6; k += 1) {
+          const az = (k / 6) * Math.PI * 2;
+          const sa = Math.sin(az);
+          const ca = Math.cos(az);
+          const px = r * sa;
+          const pz = centerZ + r * ca;
+          for (let plane = 0; plane < 2; plane += 1) {
+            const dirX = plane === 0 ? ca : sa;
+            const dirZ = plane === 0 ? -sa : ca;
+            for (let layer = 0; layer < 2; layer += 1) {
+              const isCore = layer === 1;
+              const hw = isCore ? coreHalfW : outerHalfW;
+              const dx = dirX * hw;
+              const dz = dirZ * hw;
+              const posPts = [];
+              const negPts = [];
+              for (let i = 0; i <= pillarSegs; i += 1) {
+                const u = i / pillarSegs;
+                const ly = yBase + u * h;
+                posPts.push(toWorldWithRot(px + dx, ly, pz + dz, 0, rollRad, baseYaw));
+                negPts.push(toWorldWithRot(px - dx, ly, pz - dz, 0, rollRad, baseYaw));
+              }
+              addRibbonStrip(posPts, negPts, isCore ? glow : color, isCore ? 0.98 : 0.90, true);
+            }
+          }
+        }
+
+        for (const rf of [0.30, 0.85]) {
+          const ly = yBase + h * rf;
+          for (let layer = 0; layer < 2; layer += 1) {
+            const isCore = layer === 1;
+            const rLayer = isCore ? Math.max(0.4, r - 0.02) : r;
+            const hw = (isCore ? coreHalfW : outerHalfW) * 1.15;
+            const posPts = [];
+            const negPts = [];
+            for (let i = 0; i <= ringSegs; i += 1) {
+              const u = i / ringSegs;
+              const az = u * Math.PI * 2;
+              const lx = rLayer * Math.sin(az);
+              const lz = centerZ + rLayer * Math.cos(az);
+              posPts.push(toWorldWithRot(lx, ly + hw, lz, 0, rollRad, baseYaw));
+              negPts.push(toWorldWithRot(lx, ly - hw, lz, 0, rollRad, baseYaw));
+            }
+            addRibbonStrip(posPts, negPts, isCore ? glow : color, isCore ? 0.98 : 0.90, true);
+          }
+        }
+        return;
+      }
+
+      const zFront = 0.7 + 1.4 * commonSweepFrac;
+      const netW = 2.2 * radiusScale;
+      const netH = 1.6 * radiusScale;
+      const outerHalfW = Math.max(0.08, width * 0.26) * 0.5;
+      const coreHalfW = outerHalfW * 0.42;
+      const barSegs = 6;
+
+      for (let k = 0; k < 4; k += 1) {
+        const nx = -1 + (2 * k) / 3;
+        const bx = nx * (netW * 0.5);
+        for (let plane = 0; plane < 2; plane += 1) {
+          for (let layer = 0; layer < 2; layer += 1) {
+            const isCore = layer === 1;
+            const hw = isCore ? coreHalfW : outerHalfW;
+            const dx = plane === 0 ? hw : 0;
+            const dz = plane === 1 ? hw : 0;
+            const posPts = [];
+            const negPts = [];
+            for (let i = 0; i <= barSegs; i += 1) {
+              const u = i / barSegs;
+              const ny = -1 + 2 * u;
+              const by = ny * (netH * 0.5);
+              const bz = zFront - 0.16 * radiusScale * (nx * nx + ny * ny);
+              posPts.push(toWorldWithRot(bx + dx, by, bz + dz, tiltRad, rollRad, baseYaw));
+              negPts.push(toWorldWithRot(bx - dx, by, bz - dz, tiltRad, rollRad, baseYaw));
+            }
+            addRibbonStrip(posPts, negPts, isCore ? glow : color, isCore ? 0.98 : 0.90, true);
+          }
+        }
+      }
+
+      for (let k = 0; k < 4; k += 1) {
+        const ny = -1 + (2 * k) / 3;
+        const by = ny * (netH * 0.5);
+        for (let plane = 0; plane < 2; plane += 1) {
+          for (let layer = 0; layer < 2; layer += 1) {
+            const isCore = layer === 1;
+            const hw = isCore ? coreHalfW : outerHalfW;
+            const dy = plane === 0 ? hw : 0;
+            const dz = plane === 1 ? hw : 0;
+            const posPts = [];
+            const negPts = [];
+            for (let i = 0; i <= barSegs; i += 1) {
+              const u = i / barSegs;
+              const nx = -1 + 2 * u;
+              const bx = nx * (netW * 0.5);
+              const bz = zFront - 0.16 * radiusScale * (nx * nx + ny * ny);
+              posPts.push(toWorldWithRot(bx, by + dy, bz + dz, tiltRad, rollRad, baseYaw));
+              negPts.push(toWorldWithRot(bx, by - dy, bz - dz, tiltRad, rollRad, baseYaw));
+            }
+            addRibbonStrip(posPts, negPts, isCore ? glow : color, isCore ? 0.98 : 0.90, true);
+          }
+        }
+      }
+      return;
+    }
+
+    if (style === "rain_bars") {
+      const barCount = 5;
+      const barSegs = 6;
+      const barLen = 2.05 * radiusScale;
+      const outerHalfW = Math.max(0.12, width * 0.38) * 0.5;
+      const coreHalfW = outerHalfW * 0.42;
+      const surroundMode = anchor === "feet" || anchor === "body";
+
+      for (let b = 0; b < barCount; b += 1) {
+        let baseX;
+        let baseZ;
+        if (surroundMode) {
+          const az = (b / barCount) * Math.PI * 2 + 0.35;
+          const ringR = (0.85 + 0.65 * (b % 2 === 0 ? 1.0 : 0.65)) * radiusScale;
+          baseX = Math.cos(az) * ringR;
+          baseZ = Math.sin(az) * ringR;
+        } else {
+          const frac = barCount <= 1 ? 0.5 : b / (barCount - 1);
+          baseX = (frac - 0.5) * 2.2 * radiusScale;
+          const zOrder = ((b * 2) % barCount) / Math.max(1, barCount - 1);
+          baseZ = 1.6 + zOrder * 1.6;
+        }
+
+        const stagger = ((b * 2) % barCount) * 0.05;
+        const barProg = Math.max(0, Math.min(1, (prog - stagger * 0.5) / (1 - stagger * 0.5)));
+        const yHead = 1.65 - barProg * 2.90;
+        const dropLeadX = -(1 - barProg) * 1.6 * Math.sin(tiltRad);
+        const dropLeadZ = (1 - barProg) * 1.0 * Math.sin(rollRad);
+        const originX = baseX + dropLeadX;
+        const originZ = baseZ + dropLeadZ;
+
+        for (let plane = 0; plane < 2; plane += 1) {
+          for (let layer = 0; layer < 2; layer += 1) {
+            const isCore = layer === 1;
+            const layerHalfW = isCore ? coreHalfW : outerHalfW;
+            const posPts = [];
+            const negPts = [];
+            for (let i = 0; i <= barSegs; i += 1) {
+              const s = i / barSegs;
+              const taper = Math.max(0.08, Math.sin(Math.pow(s, 0.65) * Math.PI));
+              const hw = layerHalfW * taper;
+              const localY = s * barLen;
+              const dx = plane === 0 ? hw : 0;
+              const dz = plane === 1 ? hw : 0;
+              const pRot = rotateZxy(dx, localY, dz, tiltRad, rollRad, 0);
+              const nRot = rotateZxy(-dx, localY, -dz, tiltRad, rollRad, 0);
+              posPts.push(toWorldWithRot(originX + pRot[0], yHead + pRot[1], originZ + pRot[2], 0, 0, baseYaw));
+              negPts.push(toWorldWithRot(originX + nRot[0], yHead + nRot[1], originZ + nRot[2], 0, 0, baseYaw));
+            }
+            addRibbonStrip(posPts, negPts, isCore ? glow : color, isCore ? 0.98 : 0.92, true);
+          }
+        }
+      }
+      return;
+    }
+
     // Crescent & Ring slash arc around hero
-    const rawArc = (trail.arcDeg === undefined || trail.arcDeg === null || trail.arcDeg === "" || !Number.isFinite(Number(trail.arcDeg)))
-      ? 90
-      : Number(trail.arcDeg);
     const arcDeg = style === "ring" ? 360 : rawArc;
     if (arcDeg > 0) {
       const arcRad = deg2rad(arcDeg);

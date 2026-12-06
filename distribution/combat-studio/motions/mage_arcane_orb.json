@@ -6,17 +6,7 @@
   "fps": 60,
   "totalFrames": 38,
   "weapon": "STAFF",
-  "keyFrames": [
-    0,
-    4,
-    9,
-    14,
-    18,
-    23,
-    28,
-    33,
-    38
-  ],
+  "keyFrames": [0, 4, 9, 14, 18, 23, 28, 33, 38],
   "bones": {
     "head": [
       { "frame": 0, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "easeInOutCubic" },
@@ -98,30 +88,34 @@
   },
   "trails": [
     {
-      "id": "arcane_orb_twirl_trail",
-      "startFrame": 6,
-      "endFrame": 27,
-      "width": 0.48,
+      "id": "arcane_orb_homing_helix",
+      "startFrame": 9,
+      "endFrame": 31,
+      "width": 0.46,
       "color": "#C084FC",
-      "glow": "#FEF08A",
-      "pixelDensity": 11,
+      "glow": "#38BDF8",
+      "pixelDensity": 12,
       "anchor": "weapon",
-      "arcDeg": 175,
-      "style": "ribbon",
-      "radiusScale": 1.1
+      "arcDeg": 65,
+      "tiltDeg": 0,
+      "rollDeg": 10,
+      "style": "helix",
+      "radiusScale": 1.15
     },
     {
       "id": "arcane_orb_left_ribbon",
       "startFrame": 7,
-      "endFrame": 24,
+      "endFrame": 25,
       "width": 0.36,
       "color": "#38BDF8",
       "glow": "#E0F2FE",
       "pixelDensity": 10,
       "anchor": "leftArm",
       "arcDeg": 150,
+      "tiltDeg": 0,
+      "rollDeg": 0,
       "style": "ribbon",
-      "radiusScale": 0.9
+      "radiusScale": 0.95
     }
   ],
   "particles": [
@@ -133,7 +127,7 @@
       "anchor": "weapon",
       "offset": [0, 0.05, 0.95],
       "count": 26,
-      "speed": 2.4,
+      "speed": 2.5,
       "size": 0.16,
       "color": "#C084FC",
       "gravity": 0
@@ -144,9 +138,9 @@
       "endFrame": 35,
       "kind": "pixel_cross",
       "anchor": "target",
-      "offset": [0, 0.15, -0.3],
+      "offset": [0, 0.15, -0.25],
       "count": 24,
-      "speed": 2.6,
+      "speed": 2.7,
       "size": 0.17,
       "color": "#FEF08A",
       "gravity": 0

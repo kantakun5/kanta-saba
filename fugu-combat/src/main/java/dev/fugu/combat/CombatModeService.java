@@ -27,6 +27,10 @@ public final class CombatModeService {
     public static final long IN_COMBAT_WINDOW_MS = 8_000L;
     public static final long DODGE_BASE_CD_MS = 2_000L;
     public static final long DODGE_INVULN_MS = 350L;
+    public static final double DEFAULT_DODGE_HORIZONTAL_SPEED = 1.05;
+    public static final double DEFAULT_DODGE_VERTICAL_SPEED = 0.22;
+    public static final double HUNTER_DODGE_HORIZONTAL_SPEED = 1.62;
+    public static final double HUNTER_DODGE_VERTICAL_SPEED = 0.24;
     public static final long HEAVY_BASE_CD_MS = 3_000L;
     public static final long JUST_DODGE_BONUS_MS = 4_000L;
     public static final double JUST_DODGE_BONUS_PERCENT = 25.0;
@@ -226,8 +230,15 @@ public final class CombatModeService {
         } else {
             move.normalize();
         }
-        player.setVelocity(move.multiply(1.05).setY(0.22));
+        Vector moveDir = move.clone();
+        player.setVelocity(
+                move.multiply(dodgeHorizontalSpeed(data.job()))
+                        .setY(dodgeVerticalSpeed(data.job())));
         player.getWorld().spawnParticle(Particle.CLOUD, player.getLocation(), 10, 0.25, 0.1, 0.25, 0.03);
+        if (data.job() == CombatJob.HUNTER) {
+            CombatSkillVfxEffects.playHunterDodgeWake(
+                    skillService == null ? null : skillService.plugin(), player, moveDir);
+        }
         player.playSound(player.getLocation(), Sound.ENTITY_ENDERMAN_TELEPORT, 0.5f, 1.5f);
         if (data.hasPassive(PassiveService.KS_PHANTOM)) {
             skillService.grantPhantomCharge(player, 5_000L);
@@ -410,6 +421,18 @@ public final class CombatModeService {
         justDodgeBonusUntilMs.remove(playerId);
         justDodgeBonusPercentMap.remove(playerId);
         heavyCdUntilMs.remove(playerId);
+    }
+
+    public static double dodgeHorizontalSpeed(CombatJob job) {
+        return job == CombatJob.HUNTER
+                ? HUNTER_DODGE_HORIZONTAL_SPEED
+                : DEFAULT_DODGE_HORIZONTAL_SPEED;
+    }
+
+    public static double dodgeVerticalSpeed(CombatJob job) {
+        return job == CombatJob.HUNTER
+                ? HUNTER_DODGE_VERTICAL_SPEED
+                : DEFAULT_DODGE_VERTICAL_SPEED;
     }
 
     private static int effectiveCastSpeed(CombatPlayer data, CombatStats stats, RuneModifiers mods) {

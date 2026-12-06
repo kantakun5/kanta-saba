@@ -1,0 +1,316 @@
+package dev.fugu.discord.hub.chat;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.logging.Logger;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.TextComponent;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.format.TextColor;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import org.junit.jupiter.api.Test;
+
+class DiscordSrvEmojiBridgeTest {
+    private static final String BLOB_ID = "123456789012345678";
+    private static final String HEART_ID = "123456789012345679";
+
+    @Test
+    void deduplicatesRepeatedMessageIdAcrossAttachmentsAndRecordsOnce() {
+        BidirectionalChatBridge chat = new BidirectionalChatBridge(16);
+        List<String> sinkLines = new ArrayList<>();
+        List<UUID> soundTargets = new ArrayList<>();
+        UUID linkedPlayer = UUID.randomUUID();
+
+        DiscordSrvEmojiBridge bridge =
+                new DiscordSrvEmojiBridge(
+                        Logger.getLogger("test"),
+                        new EmojiCatalog(),
+                        chat,
+                        (source, sender, msg, ts) -> sinkLines.add(source + ":" + sender + ":" + msg),
+                        Set.of("vc-1"),
+                        () -> true,
+                        new DiscordUsernameResolver(Logger.getLogger("test")),
+                        dcId -> "dc-user-1".equals(dcId) ? Optional.of(linkedPlayer) : Optional.empty(),
+                        uuid -> Set.of(),
+                        uuid -> true,
+                        soundTargets::add);
+
+        // Simulates body + 3 attachments firing with the same Discord message ID.
+        for (int i = 0; i < 4; i++) {
+            bridge.recordDiscordToGame("msg-100", "hello <:blob:" + BLOB_ID + ">", false, "alice", "dc-user-1", "chat-1");
+        }
+        assertEquals(1, chat.recent().size());
+        assertEquals(1, sinkLines.size());
+        assertEquals(1, soundTargets.size());
+        assertEquals(linkedPlayer, soundTargets.get(0));
+    }
+
+    @Test
+    void recordsAndPlaysSoundEvenWhenEmojiDisabled() {
+        BidirectionalChatBridge chat = new BidirectionalChatBridge(16);
+        List<String> sinkLines = new ArrayList<>();
+        AtomicInteger soundCount = new AtomicInteger();
+        AtomicBoolean emojiEnabled = new AtomicBoolean(false);
+
+        DiscordSrvEmojiBridge bridge =
+                new DiscordSrvEmojiBridge(
+                        Logger.getLogger("test"),
+                        new EmojiCatalog(),
+                        chat,
+                        (source, sender, msg, ts) -> sinkLines.add(msg),
+                        Set.of(),
+                        emojiEnabled::get,
+                        new DiscordUsernameResolver(Logger.getLogger("test")),
+                        dcId -> Optional.empty(),
+                        uuid -> Set.of(),
+                        uuid -> false,
+                        uuid -> {
+                            soundCount.incrementAndGet();
+                            assertNull(uuid);
+                        });
+
+        assertTrue(bridge.recordDiscordToGame("msg-200", "yo", false, "bob", "dc-2", "chat-1"));
+        assertEquals(1, chat.recent().size());
+        assertEquals(List.of("yo"), sinkLines);
+        assertEquals(1, soundCount.get());
+    }
+
+    @Test
+    void nonDestructiveComponentRewritePreservesClickEventsAndColors() {
+        EmojiCatalog catalog = new EmojiCatalog();
+        catalog.replace(
+                List.of(
+                        new EmojiCatalog.Entry("blob", BLOB_ID, false),
+                        new EmojiCatalog.Entry("heart", HEART_ID, false)));
+
+        TextColor roleColor = TextColor.color(0x55AAFF);
+        ClickEvent urlClick = ClickEvent.openUrl("https://example.com/path");
+        Component original =
+                Component.text()
+                        .append(Component.text("[Discord] ", roleColor))
+                        .append(Component.text("see https://example.com/path ").clickEvent(urlClick))
+                        .append(Component.text("hi <:blob:" + BLOB_ID + "> <:heart:" + HEART_ID + "> \uD83D\uDE00 \u2764\uFE0F"))
+                        .build();
+
+        Component rewritten = DiscordSrvEmojiBridge.rewritePaperComponent(original, catalog);
+        String plain = PlainTextComponentSerializer.plainText().serialize(rewritten);
+        assertEquals("[Discord] see https://example.com/path hi :blob: :heart: :grinning: \u2764", plain);
+
+        assertEquals(roleColor, rewritten.children().get(0).color());
+        assertEquals(urlClick, rewritten.children().get(1).clickEvent());
+
+        TextComponent blobNode = findByInsertion(rewritten, LinkedChatFormatter.EMOJI_INSERTION_PREFIX + BLOB_ID + ":blob");
+        assertNotNull(blobNode);
+        assertEquals(":blob:", blobNode.content());
+        assertNotNull(blobNode.hoverEvent());
+
+        TextComponent heartNode = findByInsertion(rewritten, LinkedChatFormatter.EMOJI_INSERTION_PREFIX + HEART_ID + ":heart");
+        assertNotNull(heartNode);
+        assertEquals(":heart:", heartNode.content());
+    }
+
+    @Test
+    void outboundAppliesRoleGuardAndNonWebhookPrefixWithoutDoublePrefix() {
+        EmojiCatalog catalog = new EmojiCatalog();
+        catalog.replace(
+                List.of(
+                        new EmojiCatalog.Entry(
+                                "vip", BLOB_ID, false, "vip", true, Set.of("role-vip"))));
+        UUID alice = UUID.randomUUID();
+        DiscordUsernameResolver usernames = new DiscordUsernameResolver(Logger.getLogger("test"));
+        usernames.put(alice, "alice_dc");
+        AtomicBoolean emojiEnabled = new AtomicBoolean(true);
+
+        DiscordSrvEmojiBridge bridge =
+                new DiscordSrvEmojiBridge(
+                        Logger.getLogger("test"),
+                        catalog,
+                        new BidirectionalChatBridge(8),
+                        PublicChatSink.NONE,
+                        Set.of(),
+                        emojiEnabled::get,
+                        usernames,
+                        dc -> Optional.empty(),
+                        uuid -> Set.of(),
+                        uuid -> false,
+                        uuid -> {});
+
+        assertEquals(
+                "Steve:\u200Balice_dc: hi :\u200Bvip:",
+                bridge.transformOutbound(alice, "Steve", "hi :vip:", false));
+        assertEquals(
+                "hi :\u200Bvip:",
+                bridge.transformOutbound(alice, "Steve", "hi :vip:", true));
+        assertEquals(
+                "Steve: hi :\u200Bvip:",
+                bridge.transformOutbound(alice, "Steve", "Steve: hi :\u200Bvip:", false));
+
+        emojiEnabled.set(false);
+        assertEquals(
+                "Steve:\u200Balice_dc: hi :vip:",
+                bridge.transformOutbound(alice, "Steve", "hi :vip:", false));
+    }
+
+    @Test
+    void restoresPreConvertedCustomEmojiFromRawTagsAndHandlesDuplicateCollision() {
+        EmojiCatalog catalog = new EmojiCatalog();
+        String blobcatId = "123456789012345680";
+        catalog.replace(
+                List.of(
+                        new EmojiCatalog.Entry("blobcat", blobcatId, false),
+                        new EmojiCatalog.Entry("blob", BLOB_ID, false),
+                        new EmojiCatalog.Entry("blob", HEART_ID, false)));
+
+        Map<String, ArrayDeque<DiscordSrvEmojiBridge.RawCustomTag>> rawA =
+                DiscordSrvEmojiBridge.extractRawCustomTags("hi <:blobcat:" + blobcatId + ">");
+        Component rewrittenA =
+                DiscordSrvEmojiBridge.rewritePaperComponent(
+                        Component.text("hi :blobcat:"), catalog, rawA);
+        TextComponent blobcatNode =
+                findByInsertion(
+                        rewrittenA, LinkedChatFormatter.EMOJI_INSERTION_PREFIX + blobcatId + ":blobcat");
+        assertNotNull(blobcatNode);
+        assertEquals(":blobcat:", blobcatNode.content());
+        assertNotNull(blobcatNode.hoverEvent());
+
+        Map<String, ArrayDeque<DiscordSrvEmojiBridge.RawCustomTag>> rawCollision =
+                DiscordSrvEmojiBridge.extractRawCustomTags("look <:blob:" + HEART_ID + ">");
+        Component rewrittenCollision =
+                DiscordSrvEmojiBridge.rewritePaperComponent(
+                        Component.text("look :blob:"), catalog, rawCollision);
+        assertEquals(
+                "look :blob_2:",
+                PlainTextComponentSerializer.plainText().serialize(rewrittenCollision));
+        TextComponent collisionNode =
+                findByInsertion(
+                        rewrittenCollision,
+                        LinkedChatFormatter.EMOJI_INSERTION_PREFIX + HEART_ID + ":blob_2");
+        assertNotNull(collisionNode);
+        assertEquals(":blob_2:", collisionNode.content());
+        assertNotNull(collisionNode.hoverEvent());
+    }
+
+    @Test
+    void doesNotPromotePlainShortcodesWithoutRawCustomTag() {
+        EmojiCatalog catalog = new EmojiCatalog();
+        catalog.replace(List.of(new EmojiCatalog.Entry("blob", BLOB_ID, false)));
+
+        Component plainOnly =
+                DiscordSrvEmojiBridge.rewritePaperComponent(
+                        Component.text("plain :blob:"),
+                        catalog,
+                        DiscordSrvEmojiBridge.extractRawCustomTags("plain :blob:"));
+        assertNull(findByInsertionPrefix(plainOnly, LinkedChatFormatter.EMOJI_INSERTION_PREFIX));
+        assertEquals("plain :blob:", PlainTextComponentSerializer.plainText().serialize(plainOnly));
+
+        Component mixed =
+                DiscordSrvEmojiBridge.rewritePaperComponent(
+                        Component.text("real :blob: and plain :blob:"),
+                        catalog,
+                        DiscordSrvEmojiBridge.extractRawCustomTags(
+                                "real <:blob:" + BLOB_ID + "> and plain :blob:"));
+        assertEquals(1, countInsertionPrefix(mixed, LinkedChatFormatter.EMOJI_INSERTION_PREFIX));
+        assertNotNull(
+                findByInsertion(
+                        mixed, LinkedChatFormatter.EMOJI_INSERTION_PREFIX + BLOB_ID + ":blob"));
+    }
+
+    @Test
+    void japaneseSentenceIsNotFragmentedIntoSingleCharNodes() {
+        Component original =
+                Component.text("こんにちは、今日もよろしく！カタカナ・テスト「あいうえお」");
+        Component rewritten =
+                DiscordSrvEmojiBridge.rewritePaperComponent(original, new EmojiCatalog());
+        assertEquals(original, rewritten);
+        assertTrue(rewritten.children().isEmpty());
+    }
+
+    @Test
+    void snowflakeAuthorIsNormalizedToDiscordInBridgeAndChatLog() {
+        BidirectionalChatBridge chat = new BidirectionalChatBridge(16);
+        List<String> sinkSenders = new ArrayList<>();
+        DiscordSrvEmojiBridge bridge =
+                new DiscordSrvEmojiBridge(
+                        Logger.getLogger("test"),
+                        new EmojiCatalog(),
+                        chat,
+                        (source, sender, msg, ts) -> sinkSenders.add(sender),
+                        Set.of());
+
+        assertTrue(
+                bridge.recordDiscordToGame(
+                        "msg-sf", "hello", false, "123456789012345678", "123456789012345678", "chat"));
+        assertEquals("Discord", chat.recent().get(0).sender());
+        assertEquals(List.of("Discord"), sinkSenders);
+    }
+
+    @Test
+    void outboundRespectsRawMessageOnlyFormatAndMarkdownGroupPrefix() {
+        DiscordSrvEmojiBridge bridge =
+                new DiscordSrvEmojiBridge(
+                        Logger.getLogger("test"),
+                        new EmojiCatalog(),
+                        new BidirectionalChatBridge(8),
+                        PublicChatSink.NONE,
+                        Set.of());
+        assertEquals(
+                "Steve: Steve: テスト",
+                bridge.transformOutbound(null, "Steve", "Steve: テスト", false, true));
+        assertEquals(
+                "**Admin** Steve » hello",
+                bridge.transformOutbound(null, "Steve", "**Admin** Steve » hello", false, false));
+    }
+
+    private static TextComponent findByInsertion(Component root, String insertion) {
+        if (root instanceof TextComponent text && insertion.equals(text.insertion())) {
+            return text;
+        }
+        for (Component child : root.children()) {
+            TextComponent found = findByInsertion(child, insertion);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    private static TextComponent findByInsertionPrefix(Component root, String prefix) {
+        if (root instanceof TextComponent text
+                && text.insertion() != null
+                && text.insertion().startsWith(prefix)) {
+            return text;
+        }
+        for (Component child : root.children()) {
+            TextComponent found = findByInsertionPrefix(child, prefix);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    private static int countInsertionPrefix(Component root, String prefix) {
+        int count = 0;
+        if (root instanceof TextComponent text
+                && text.insertion() != null
+                && text.insertion().startsWith(prefix)) {
+            count++;
+        }
+        for (Component child : root.children()) {
+            count += countInsertionPrefix(child, prefix);
+        }
+        return count;
+    }
+}

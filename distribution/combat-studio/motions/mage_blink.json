@@ -6,17 +6,7 @@
   "fps": 60,
   "totalFrames": 26,
   "weapon": "STAFF",
-  "keyFrames": [
-    0,
-    3,
-    6,
-    10,
-    13,
-    14,
-    18,
-    22,
-    26
-  ],
+  "keyFrames": [0, 3, 6, 10, 13, 14, 18, 22, 26],
   "bones": {
     "head": [
       { "frame": 0, "pos": [0, 0, 0], "rot": [0, 0, 0], "ease": "easeOutCubic" },
@@ -98,42 +88,42 @@
   },
   "trails": [
     {
-      "id": "blink_warp_ring_trail",
+      "id": "blink_spatial_ring",
       "startFrame": 3,
-      "endFrame": 20,
+      "endFrame": 21,
       "width": 0.5,
       "color": "#A855F7",
       "glow": "#38BDF8",
       "pixelDensity": 12,
-      "anchor": "weapon",
+      "anchor": "body",
       "arcDeg": 360,
-      "tiltDeg": -18,
-      "rollDeg": 15,
+      "tiltDeg": -16,
+      "rollDeg": 14,
       "style": "ring",
-      "radiusScale": 1.1
+      "radiusScale": 1.15
     }
   ],
   "particles": [
     {
-      "id": "blink_step_dust",
+      "id": "blink_teleport_runes",
       "startFrame": 2,
-      "endFrame": 13,
-      "kind": "pixel_trail_dust",
+      "endFrame": 22,
+      "kind": "pixel_runes",
       "anchor": "feet",
       "offset": [0, 0.05, 0],
-      "count": 20,
-      "speed": 2.5,
-      "size": 0.14,
+      "count": 26,
+      "speed": 2.4,
+      "size": 0.15,
       "color": "#C084FC",
-      "gravity": 0.05
+      "gravity": 0
     },
     {
       "id": "blink_flash_vortex",
       "startFrame": 4,
-      "endFrame": 20,
+      "endFrame": 21,
       "kind": "pixel_vortex",
       "anchor": "body",
-      "offset": [0, -0.35, 0.1],
+      "offset": [0, -0.25, 0.1],
       "count": 24,
       "speed": 2.9,
       "size": 0.16,
@@ -141,17 +131,17 @@
       "gravity": 0
     },
     {
-      "id": "blink_arrival_ring",
-      "startFrame": 10,
-      "endFrame": 23,
-      "kind": "pixel_ring",
-      "anchor": "body",
-      "offset": [0, 0, 0.2],
-      "count": 22,
-      "speed": 2.6,
-      "size": 0.15,
-      "color": "#38BDF8",
-      "gravity": 0
+      "id": "blink_step_dust",
+      "startFrame": 2,
+      "endFrame": 16,
+      "kind": "pixel_trail_dust",
+      "anchor": "feet",
+      "offset": [0, 0.05, 0],
+      "count": 20,
+      "speed": 2.4,
+      "size": 0.14,
+      "color": "#C084FC",
+      "gravity": 0.05
     }
   ],
   "hitboxes": [],

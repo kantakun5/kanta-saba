@@ -181,8 +181,11 @@ async function main() {
     const allowedKinds = new Set([
       "pixel_spark", "pixel_slash", "pixel_ring", "pixel_cross", "pixel_charge", "pixel_burst",
       "pixel_shockwave", "pixel_pillar", "pixel_vortex", "pixel_trail_dust",
+      "pixel_arrows", "pixel_chains", "pixel_petals", "pixel_skulls", "pixel_runes", "pixel_shards",
     ]);
-    const allowedTrailStyles = new Set(["crescent", "ribbon", "ring", "thrust"]);
+    const allowedTrailStyles = new Set([
+      "crescent", "ribbon", "ring", "thrust", "helix", "dome", "grid", "rain_bars",
+    ]);
     const requiredBones = ["head", "body", "rightArm", "leftArm", "rightLeg", "leftLeg", "weapon"];
 
     const listRes = await fetch(`${baseUrl}/api/motions`);
@@ -502,27 +505,68 @@ async function main() {
     const hasBoneInspector = await page.evaluate(() => Boolean(document.getElementById("btnInsertBoneKey") || document.getElementById("btnResetBonePose")));
     assert(hasBoneInspector, "Bone inspector controls missing after selectBone");
 
-    // Verify all 10 easings and 10 particle kinds evaluate cleanly in browser
+    // Verify all 10 easings, 8 trail styles, and 16 particle kinds evaluate cleanly in browser (V3 parity)
     const mathParityOk = await page.evaluate(async () => {
       const mod = await import("/motion-eval.js");
       const easings = ["linear", "easeInQuad", "easeOutQuad", "easeInOutCubic", "easeOutCubic", "step", "easeInExpo", "easeOutExpo", "easeOutBack", "easeInOutBack"];
-      const kinds = ["pixel_spark", "pixel_slash", "pixel_ring", "pixel_cross", "pixel_charge", "pixel_burst", "pixel_shockwave", "pixel_pillar", "pixel_vortex", "pixel_trail_dust"];
+      const expectedStyles = ["crescent", "ribbon", "ring", "thrust", "helix", "dome", "grid", "rain_bars"];
+      const kinds = [
+        "pixel_spark", "pixel_slash", "pixel_ring", "pixel_cross", "pixel_charge", "pixel_burst",
+        "pixel_shockwave", "pixel_pillar", "pixel_vortex", "pixel_trail_dust",
+        "pixel_arrows", "pixel_chains", "pixel_petals", "pixel_skulls", "pixel_runes", "pixel_shards",
+      ];
+      if (mod.TRAIL_STYLES.length !== expectedStyles.length || !expectedStyles.every((s) => mod.TRAIL_STYLES.includes(s))) {
+        return `TRAIL_STYLES mismatch: ${JSON.stringify(mod.TRAIL_STYLES)}`;
+      }
+      if (mod.PARTICLE_KINDS.length !== kinds.length || !kinds.every((k) => mod.PARTICLE_KINDS.includes(k))) {
+        return `PARTICLE_KINDS mismatch: ${JSON.stringify(mod.PARTICLE_KINDS)}`;
+      }
       for (const e of easings) {
         const v0 = mod.applyEase(e, 0);
         const v1 = mod.applyEase(e, 1);
         const vm = mod.applyEase(e, 0.5);
-        if (!Number.isFinite(v0) || !Number.isFinite(v1) || !Number.isFinite(vm)) return false;
+        if (!Number.isFinite(v0) || !Number.isFinite(v1) || !Number.isFinite(vm)) return `easing ${e} non-finite`;
       }
       for (const k of kinds) {
-        const pts = mod.computeDeterministicParticles({ id: "test", startFrame: 0, endFrame: 20, kind: k, count: 8, speed: 2, size: 0.12, gravity: 0.5 }, 10, 60, [0, 1, 0]);
-        if (!Array.isArray(pts) || pts.length !== 8) return false;
-        if (pts.some((p) => !Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(p.z) || !Number.isFinite(p.size))) return false;
+        for (const g of [0.5, -0.5]) {
+          const ptsA = mod.computeDeterministicParticles({ id: "test_v3", startFrame: 0, endFrame: 20, kind: k, count: 10, speed: 2.2, size: 0.14, gravity: g }, 10, 60, [0, 1, 0]);
+          const ptsB = mod.computeDeterministicParticles({ id: "test_v3", startFrame: 0, endFrame: 20, kind: k, count: 10, speed: 2.2, size: 0.14, gravity: g }, 10, 60, [0, 1, 0]);
+          if (!Array.isArray(ptsA) || ptsA.length !== 10) return `kind ${k} g=${g} bad len`;
+          if (JSON.stringify(ptsA) !== JSON.stringify(ptsB)) return `kind ${k} g=${g} non-deterministic`;
+          if (ptsA.some((p) => !Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(p.z) || !Number.isFinite(p.size) || p.size <= 0)) {
+            return `kind ${k} g=${g} non-finite`;
+          }
+        }
       }
-      return true;
+      return "ok";
     });
-    assert(mathParityOk, "V2 easing/particle evaluation failed");
+    assert(mathParityOk === "ok", `V3 easing/trail/particle parity failed: ${mathParityOk}`);
 
-    console.log("[verify-studio] V2 interactive editor, undo/redo, bone sub-lanes, and math parity checks passed");
+    // Render all 4 V3 trail styles in WebGL via Inspector (in-memory only, then undo)
+    await page.evaluate(() => window.__COMBAT_STUDIO__.setFrame(10));
+    await page.click('.track-add-btn[data-track="trails"]');
+    const styleSelect = page.locator("#inspectorContent select.insp-input").first();
+    const styleOpts = await styleSelect.locator("option").evaluateAll((els) => els.map((o) => o.value));
+    assert(styleOpts.length === 8 && ["helix", "dome", "grid", "rain_bars"].every((s) => styleOpts.includes(s)), `Inspector trail style options missing V3 styles: ${JSON.stringify(styleOpts)}`);
+    for (const v3Style of ["helix", "dome", "grid", "rain_bars"]) {
+      await styleSelect.selectOption(v3Style);
+      await page.waitForTimeout(40);
+      const canvasOk = await checkCanvasNonUniform(page);
+      assert(canvasOk.ok, `V3 trail style ${v3Style} failed WebGL render: ${JSON.stringify(canvasOk)}`);
+    }
+    await page.click('.track-add-btn[data-track="particles"]');
+    const kindSelect = page.locator("#inspectorContent select.insp-input").first();
+    const kindOpts = await kindSelect.locator("option").evaluateAll((els) => els.map((o) => o.value));
+    assert(kindOpts.length === 16 && ["pixel_arrows", "pixel_chains", "pixel_petals", "pixel_skulls", "pixel_runes", "pixel_shards"].every((k) => kindOpts.includes(k)), `Inspector particle kind options missing V3 kinds: ${JSON.stringify(kindOpts)}`);
+    for (const v3Kind of ["pixel_arrows", "pixel_chains", "pixel_petals", "pixel_skulls", "pixel_runes", "pixel_shards"]) {
+      await kindSelect.selectOption(v3Kind);
+      await page.waitForTimeout(25);
+    }
+    while (await page.evaluate(() => window.__COMBAT_STUDIO__.canUndo())) {
+      await page.evaluate(() => window.__COMBAT_STUDIO__.undo());
+    }
+
+    console.log("[verify-studio] V2/V3 interactive editor, undo/redo, bone sub-lanes, and V3 trail/particle parity checks passed");
 
     // 12. Patrol Round 1 Regression Checks (in-memory only)
     // (b) motion-eval.js Java parity: count=0, NaN guards, snake_case easings, k0.ease precedence
