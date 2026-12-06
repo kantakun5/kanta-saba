@@ -5,7 +5,7 @@ import java.util.Optional;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 
-/** Remaining Infinity free-place/consume uses for stat lore. */
+/** Remaining Infinity free consume uses for stat lore. */
 public final class InfinityDisplay {
     public record State(int remaining, int budget) {
         public String formatted() {

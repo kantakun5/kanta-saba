@@ -316,7 +316,7 @@ public final class EnchantStatLore {
             }
             case "fire_aspect" -> {
                 int soft = softDefault;
-                int rawTicks = 80 * soft;
+                long rawTicks = 80L * soft;
                 int ticks = cfg.clampFireTicks(rawTicks);
                 yield new Summary(
                         String.format(Locale.ROOT, "燃焼%.1fs", ticks / 20.0),
@@ -488,7 +488,7 @@ public final class EnchantStatLore {
             }
             case "flame" -> {
                 int soft = softDefault;
-                int rawTicks = 80 * soft;
+                long rawTicks = 80L * soft;
                 int ticks = cfg.clampFireTicks(rawTicks);
                 yield new Summary(
                         String.format(Locale.ROOT, "炎矢%.1fs", ticks / 20.0),
@@ -623,8 +623,11 @@ public final class EnchantStatLore {
             }
             case "wind_burst" -> {
                 int soft = softDefault;
-                double up = 0.85 + 0.35 * soft;
-                double fwd = 0.15 * soft;
+                int wind =
+                        CombatEnchantListener.windBurstPower(
+                                soft, cfg.windBurstLevelCap());
+                double up = CombatEnchantListener.windBurstUpSpeed(wind);
+                double fwd = CombatEnchantListener.windBurstForwardSpeed(wind);
                 yield new Summary(
                         String.format(Locale.ROOT, "浮上%.0f/前%.0f", up, fwd),
                         NamedTextColor.AQUA,

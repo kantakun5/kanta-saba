@@ -26,6 +26,8 @@ dependencies {
     testImplementation(project(":fugu-enchant-bridge"))
     testRuntimeOnly(libs.junit.platform.launcher)
     testCompileOnly(files("${rootProject.projectDir}/distribution/artifacts/VaultUnlocked-2.20.2.jar"))
+    testCompileOnly(files("${rootProject.projectDir}/distribution/artifacts/PlaceholderAPI-2.12.3.jar"))
+    testRuntimeOnly(files("${rootProject.projectDir}/distribution/artifacts/PlaceholderAPI-2.12.3.jar"))
 }
 
 tasks.jar {

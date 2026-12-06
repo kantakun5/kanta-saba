@@ -1,10 +1,12 @@
 # Soft caps keep level-2048 tickets from freezing the server.
 enabled: true
 
-# Result caps (final numbers after level math). 0 = unlimited.
-bonus-damage-cap: 0
-fire-ticks-cap: 0
-knockback-cap: 0
+# Result caps (final numbers after level math). B-131: no more "0 = unlimited".
+# Missing / 0 / negative / invalid values fall back to these locked ceilings.
+# A positive value may lower a ceiling, but never raise it above the locked maximum.
+bonus-damage-cap: 10240
+fire-ticks-cap: 400
+knockback-cap: 4.0
 
 # Protection family: FLAT HP damage subtracted (not percent).
 # Protection: 0.5 × softLv → Lv2048 = 1024 HP blocked. flat-cap is a safety ceiling only.
@@ -28,17 +30,17 @@ thorns-chance-per-piece: 0.20
 # Tunnel: +1 at instant, then +1 every aqua-tunnel-level-step levels (50 → +1 more).
 aqua-mining-efficiency-cap: 250.0
 aqua-tunnel-level-step: 50
-# Frost Walker: radius = 2 + soft. 0 = no extra radius ceiling (only soft-cap limits size).
-frost-walker-radius-cap: 0
-# Soul Speed: ADD_SCALAR = soft×0.105+0.3. 0 = no scalar ceiling.
-soul-speed-scalar-cap: 0
-# Swift Sneak: SNEAKING_SPEED = 0.15×soft. 0 = no ceiling.
-swift-sneak-speed-cap: 0
-# Looting: extra rolls = bridge power. 0 = no rolls ceiling (was hard 20).
-looting-rolls-cap: 0
-# Fortune: extra rolls = soft. 0 = no rolls ceiling (was hard 24). Chance still caps at 0.95.
-fortune-rolls-cap: 0
-# Sweeping Edge: at soft-cap, radius/angle reach these (soft-cap 2048 → 8m / 360°).
+# Frost Walker: radius = 2 + soft, capped at 8 (B-131). 0 falls back to 8.
+frost-walker-radius-cap: 8
+# Soul Speed: ADD_SCALAR = soft×0.105+0.3, capped at 1.5 (B-131). 0 falls back to 1.5.
+soul-speed-scalar-cap: 1.5
+# Swift Sneak: SNEAKING_SPEED = 0.15×soft, capped at 0.6 (B-131). 0 falls back to 0.6.
+swift-sneak-speed-cap: 0.6
+# Looting: extra rolls = bridge power, capped at 128 (B-131). XP uses the same 128.
+looting-rolls-cap: 128
+# Fortune: extra rolls = soft, capped at 128 (B-131). Chance still caps at 0.95.
+fortune-rolls-cap: 128
+# Sweeping Edge: at soft-cap, radius/angle reach these; hard maximum 8m / 360° (B-131).
 sweeping-edge-radius-at-max: 8.0
 sweeping-edge-angle-at-max: 360.0
 
@@ -56,7 +58,8 @@ efficiency-bedrock-level: 2048
 # Vanilla Unbreaking RNG is replaced with full original wear against the expanded pool.
 # Mending: durability repaired per XP = mending-repair-per-soft × soft (default 6×soft).
 mending-repair-per-soft: 6
-# Infinity: bow arrows stay free; other stacks get soft × N free place/consume uses.
+# Infinity: bow arrows stay free; consumable stacks get soft × N free uses.
+# Blocks, containers and buckets are never refunded (B-131 L-2).
 infinity-uses-per-soft: 50
 # Piercing: meters of reach + pierce at soft-cap (2048 → 16). Swords, bows, crossbows.
 piercing-meters-at-max: 16.0
@@ -70,6 +73,10 @@ quick-charge-trident-base-ticks: 20
 loyalty-throw-speed-at-max: 12.0
 loyalty-return-speed-at-max: 64.0
 # Riptide: strength = 1.2 + 0.6×soft (old min(3,soft) ceiling removed). soft-cap 2048.
+# B-131 user choice: main hand only, strength ceiling 12.0 b/t, cooldown 5 ticks.
+# 0 / invalid -> 12.0 and 5. A lower strength or longer cooldown is honoured.
+riptide-strength-cap: 12.0
+riptide-cooldown-ticks: 5
 # Channeling: lightning bolts at soft-cap (2048 → 64), guaranteed damage on the hit mob.
 channeling-bolts-at-max: 64
 # Luck of the Sea: extra catch copies at soft-cap (2048 → 32). Gacha fishing gate ×10 is in FuguGacha.
@@ -81,6 +88,8 @@ lure-min-bite-base-ticks: 20
 lure-max-bite-base-ticks: 80
 # Breach: bonus = currentDamage × (breach-percent-at-max/100) × (soft/softCap). soft2048 → +300%.
 breach-percent-at-max: 300.0
+# Wind Burst: input level is capped at 16 (B-131) → up 6.45 / forward 2.4 at the ceiling.
+wind-burst-level-cap: 16
 # Binding: deaths to release = max(1, soft/2). soft2048 → 1024 deaths; cannot unequip until then.
 # Vanishing: on death, wipe whole inventory with chance (wipe%/100)×(soft/softCap). soft2048 → 100%.
 vanishing-wipe-percent-at-max: 100.0
@@ -116,10 +125,10 @@ soft-caps:
     soul_speed: 2048
     swift_sneak: 2048
     sharpness: 2048
-    # 0 = unlimited soft-cap
-    smite: 0
-    bane_of_arthropods: 0
-    impaling: 0
+    # B-131: these three were 0 = unlimited. 0 / missing now resolves to 2048.
+    smite: 2048
+    bane_of_arthropods: 2048
+    impaling: 2048
     fire_aspect: 2048
     knockback: 2048
     looting: 2048

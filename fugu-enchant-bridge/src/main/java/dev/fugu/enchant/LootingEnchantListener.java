@@ -59,6 +59,8 @@ public final class LootingEnchantListener implements Listener {
         }
 
         int rolls = config.lootingRolls(bridgePower);
+        // This increases the death's dropped XP. The server splits it into orbs and the player
+        // collects them over time, so an immediate "xp points" query is not a roll counter.
         event.setDroppedExp(event.getDroppedExp() + rolls);
 
         List<ItemStack> overflow = new ArrayList<>();

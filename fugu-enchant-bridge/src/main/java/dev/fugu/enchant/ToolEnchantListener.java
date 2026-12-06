@@ -1,10 +1,15 @@
 package dev.fugu.enchant;
 
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import org.bukkit.GameMode;
+import org.bukkit.GameRule;
+import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.attribute.Attribute;
@@ -14,12 +19,23 @@ import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.TileState;
 import org.bukkit.enchantments.Enchantment;
+import org.bukkit.entity.FallingBlock;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockBurnEvent;
 import org.bukkit.event.block.BlockDropItemEvent;
+import org.bukkit.event.block.BlockExplodeEvent;
+import org.bukkit.event.block.BlockFadeEvent;
+import org.bukkit.event.block.BlockFromToEvent;
+import org.bukkit.event.block.BlockPistonExtendEvent;
+import org.bukkit.event.block.BlockPistonRetractEvent;
+import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.entity.EntityChangeBlockEvent;
+import org.bukkit.event.entity.EntityExplodeEvent;
+import org.bukkit.event.entity.EntityRemoveEvent;
 import org.bukkit.event.player.PlayerExpChangeEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerItemHeldEvent;
@@ -39,10 +55,25 @@ import org.bukkit.plugin.java.JavaPlugin;
  * hand power.
  */
 public final class ToolEnchantListener implements Listener {
+    /**
+     * Upper bound for the in-memory placed-block set. Reaching it only weakens the ticket guard
+     * (placed blocks may roll once), never blocks play.
+     */
+    static final int MAX_TRACKED_PLACED_BLOCKS = 100_000;
+
     private final EnchantBridgeConfig config;
     private final JavaPlugin plugin;
     private final NamespacedKey keyEfficiency;
     private final Set<UUID> efficiencyAoe = new HashSet<>();
+    /**
+     * Player-placed block positions. Silk ticket rolls are skipped for these so place → break
+     * farming cannot roll chest tickets. Movement (falling/piston) transfers the marker; fluid,
+     * fire, fade and explosions remove it. Reset on restart/overflow (documented risk).
+     */
+    private final PlacedBlockTracker placedBlocks =
+            new PlacedBlockTracker(MAX_TRACKED_PLACED_BLOCKS);
+    /** Source -> landing marker transfer for falling blocks (S4/S5 order). */
+    private final FallingMarkerTracker fallingMarkers = new FallingMarkerTracker(placedBlocks);
     private PlacedEnchantSnapshotListener placedSnapshots;
     private EnchantLoreService loreService;
 
@@ -207,6 +238,10 @@ public final class ToolEnchantListener implements Listener {
             return;
         }
         int maxExtra = config.efficiencyAoeMaxExtraBreaks();
+        // B-131: half/depth are clamped to the 2048 soft-cap in the config, and every candidate
+        // (including air / excluded blocks) consumes this budget. The full clamped face plane is
+        // at most 15×15×11 = 2,475 positions, so an empty area can no longer run ~10^9 scans.
+        long scanBudget = EfficiencyMining.scanVolume(half, depth);
         BlockFace face = EfficiencyMining.digFace(player, origin);
         efficiencyAoe.add(player.getUniqueId());
         try {
@@ -216,6 +251,9 @@ public final class ToolEnchantListener implements Listener {
                 Block planeOrigin = d == 0 ? origin : origin.getRelative(face, d);
                 for (int a = -half; a <= half; a++) {
                     for (int b = -half; b <= half; b++) {
+                        if (scanBudget-- <= 0) {
+                            break outer;
+                        }
                         if (d == 0 && a == 0 && b == 0) {
                             continue;
                         }
@@ -278,6 +316,11 @@ public final class ToolEnchantListener implements Listener {
         block.breakNaturally(player.getInventory().getItemInMainHand(), true);
     }
 
+    /**
+     * Bridge Silk Touch returns only what vanilla Silk Touch would return (B-131 PC-06). The
+     * vanilla loot table is probed with a Silk Touch 1 tool; budding amethyst and other blocks that
+     * vanilla never returns are left alone.
+     */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onBreakSilk(BlockBreakEvent event) {
         if (!config.enabled()) {
@@ -303,22 +346,34 @@ public final class ToolEnchantListener implements Listener {
         if (type.isAir() || !type.isItem()) {
             return;
         }
-        if (type == Material.BEDROCK || type == Material.BARRIER) {
+        if (block.getState() instanceof TileState) {
+            // Containers, lecterns, pots, beehives, spawners: let vanilla / the snapshot path own
+            // this so contents are never cloned.
             return;
         }
-        if (block.getState() instanceof TileState) {
+        // Respect doTileDrops: a manual drop must not bypass the world rule.
+        if (Boolean.FALSE.equals(block.getWorld().getGameRuleValue(GameRule.DO_TILE_DROPS))) {
+            return;
+        }
+        ItemStack vanillaDrop = SilkMining.vanillaSilkDrop(block, player);
+        if (vanillaDrop == null) {
             return;
         }
         event.setDropItems(false);
         event.setExpToDrop(0);
-        block.getWorld()
-                .dropItemNaturally(block.getLocation().add(0.5, 0.5, 0.5), new ItemStack(type, 1));
+        block.getWorld().dropItemNaturally(block.getLocation().add(0.5, 0.5, 0.5), vanillaDrop);
     }
 
     /** Soft-scaled chance to run overworld gacha chest ticket rolls (FuguGacha softdepend). */
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onSilkChestProc(BlockBreakEvent event) {
         if (!config.enabled()) {
+            return;
+        }
+        Block block = event.getBlock();
+        // Always consume the placed marker so the set does not grow. Player-placed blocks never
+        // roll tickets, which closes the place → break farming loop.
+        if (placedBlocks.remove(blockKey(block))) {
             return;
         }
         Player player = event.getPlayer();
@@ -335,7 +390,188 @@ public final class ToolEnchantListener implements Listener {
         if (chance <= 0.0 || ThreadLocalRandom.current().nextDouble() >= chance) {
             return;
         }
-        trySilkChestRoll(player, event.getBlock().getLocation());
+        trySilkChestRoll(player, block.getLocation());
+    }
+
+    /** Remember player placements so their break cannot roll chest tickets. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onTrackPlace(BlockPlaceEvent event) {
+        if (!config.enabled()) {
+            return;
+        }
+        Block placed = event.getBlockPlaced();
+        if (placed == null) {
+            return;
+        }
+        placedBlocks.add(blockKey(placed));
+        // Doors / beds / tall plants place two blocks; remember the other half as well.
+        Block paired = PlacedEnchantSnapshotListener.pairedHalf(placed);
+        if (paired != null) {
+            placedBlocks.add(blockKey(paired));
+        }
+    }
+
+    /** Explosion cleanup: a destroyed placed block must not keep a stale marker. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onExplodePlaced(BlockExplodeEvent event) {
+        forgetPlaced(event.blockList());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onExplodePlaced(EntityExplodeEvent event) {
+        forgetPlaced(event.blockList());
+    }
+
+    private void forgetPlaced(List<Block> blocks) {
+        if (blocks == null || blocks.isEmpty()) {
+            return;
+        }
+        for (Block block : blocks) {
+            if (block != null) {
+                placedBlocks.remove(blockKey(block));
+            }
+        }
+    }
+
+    /**
+     * Falling sand/gravel/concrete powder: move the marker from the spawn origin to the landing
+     * block so a placed block cannot become "natural" by falling.
+     *
+     * <p>Paper fires this event twice: first for the source block turning to air (origin null,
+     * {@code to=AIR}), then for the landing block. The first event must NOT remove the marker;
+     * only record the source. Deleting it there is what let landed placed sand roll a ticket.
+     */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onFallingLand(EntityChangeBlockEvent event) {
+        if (!config.enabled() || !(event.getEntity() instanceof FallingBlock falling)) {
+            return;
+        }
+        if (event.getTo().isAir()) {
+            fallingMarkers.noteSource(falling.getUniqueId(), blockKey(event.getBlock()));
+            return;
+        }
+        Location origin = fallingOrigin(falling);
+        fallingMarkers.land(
+                falling.getUniqueId(),
+                origin == null ? null : blockKey(origin),
+                blockKey(event.getBlock()));
+    }
+
+    /** A falling block that dies without landing must not leave its old marker behind. */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onFallingRemove(EntityRemoveEvent event) {
+        if (!config.enabled() || !(event.getEntity() instanceof FallingBlock falling)) {
+            return;
+        }
+        if (event.getCause() == EntityRemoveEvent.Cause.UNLOAD) {
+            return; // keep the marker; the entity may land after the chunk reloads
+        }
+        Location origin = fallingOrigin(falling);
+        fallingMarkers.remove(
+                falling.getUniqueId(), origin == null ? null : blockKey(origin));
+    }
+
+    /** Only a real origin is safe here; the current location may already be the landing block. */
+    private static Location fallingOrigin(FallingBlock falling) {
+        return falling.getOrigin();
+    }
+
+    /** Sticky pistons and slime/honey chains: transfer every moved marker to its new position. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPistonExtend(BlockPistonExtendEvent event) {
+        transferPiston(event.getBlocks(), pistonFacing(event.getBlock(), event.getDirection()));
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPistonRetract(BlockPistonRetractEvent event) {
+        BlockFace facing = pistonFacing(event.getBlock(), event.getDirection());
+        transferPiston(event.getBlocks(), facing.getOppositeFace());
+    }
+
+    /** Prefer the actual piston block data; event.getDirection() is a fallback. */
+    private static BlockFace pistonFacing(Block piston, BlockFace fallback) {
+        if (piston != null
+                && piston.getBlockData() instanceof org.bukkit.block.data.Directional directional) {
+            return directional.getFacing();
+        }
+        return fallback;
+    }
+
+    private void transferPiston(List<Block> blocks, BlockFace move) {
+        if (!config.enabled() || blocks == null || blocks.isEmpty() || move == null) {
+            return;
+        }
+        Map<String, String> moves = new HashMap<>();
+        for (Block block : blocks) {
+            if (block == null) {
+                continue;
+            }
+            String from = blockKey(block);
+            if (!placedBlocks.contains(from)) {
+                continue;
+            }
+            moves.put(from, blockKey(block.getRelative(move)));
+        }
+        placedBlocks.transferAll(moves);
+    }
+
+    /** Water/lava flow replaces the destination block; do not leave a natural-looking marker. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onBlockFromTo(BlockFromToEvent event) {
+        if (!config.enabled()) {
+            return;
+        }
+        placedBlocks.remove(blockKey(event.getToBlock()));
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onBlockBurn(BlockBurnEvent event) {
+        if (!config.enabled()) {
+            return;
+        }
+        placedBlocks.remove(blockKey(event.getBlock()));
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onBlockFade(BlockFadeEvent event) {
+        if (!config.enabled()) {
+            return;
+        }
+        Material oldType = event.getBlock().getType();
+        Material newType = event.getNewState().getType();
+        if (PlacedEnchantSnapshotListener.isCoral(oldType)
+                && PlacedEnchantSnapshotListener.isCoral(newType)) {
+            return; // live -> dead coral stays at the same position; keep the marker
+        }
+        placedBlocks.remove(blockKey(event.getBlock()));
+    }
+
+    /** Enderman/other entity block changes remove the marker (falling blocks are handled above). */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onEntityChangePlaced(EntityChangeBlockEvent event) {
+        if (!config.enabled() || event.getEntity() instanceof FallingBlock) {
+            return;
+        }
+        placedBlocks.remove(blockKey(event.getBlock()));
+    }
+
+    static String blockKey(String worldId, int x, int y, int z) {
+        return (worldId == null ? "world" : worldId) + ":" + x + ":" + y + ":" + z;
+    }
+
+    private static String blockKey(Block block) {
+        return blockKey(block.getWorld().getUID().toString(), block.getX(), block.getY(), block.getZ());
+    }
+
+    private static String blockKey(Location location) {
+        if (location == null || location.getWorld() == null) {
+            return null;
+        }
+        return blockKey(
+                location.getWorld().getUID().toString(),
+                location.getBlockX(),
+                location.getBlockY(),
+                location.getBlockZ());
     }
 
     private void trySilkChestRoll(Player player, org.bukkit.Location at) {
@@ -372,6 +608,8 @@ public final class ToolEnchantListener implements Listener {
         }
         int extraRolls = config.fortuneRolls(fortune);
         double chance = config.fortuneChance(fortune);
+        // Extras are separate item entities and the server may merge them into stacks. Counting
+        // entities therefore under-reports the number of rolls; measure total ItemStack.amount.
         for (int i = 0; i < extraRolls; i++) {
             if (ThreadLocalRandom.current().nextDouble() < chance) {
                 var sample = drops.get(ThreadLocalRandom.current().nextInt(drops.size()));

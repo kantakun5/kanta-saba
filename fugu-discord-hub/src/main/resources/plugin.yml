@@ -7,9 +7,11 @@ authors:
   - Fugu
 softdepend:
   - DiscordSRV
-  - FuguCore
   - PlaceholderAPI
   - TAB
+depend:
+  # Shared dev.fugu.api.tab classes must come from FuguCore so ServicesManager keys match.
+  - FuguCore
 commands:
   fugudiscord:
     description: Fugu Discord Hub status / identity / presence / catch-up
@@ -19,6 +21,10 @@ commands:
     description: Toggle inbound chat notification sound (D-067)
     usage: /chatsound
     permission: fugu.chatsound.toggle
+  discordstatus:
+    description: Show or toggle whether your Discord presence is published to other players
+    usage: /discordstatus <status|toggle>
+    permission: fugu.discord.status.toggle
   matome:
     description: 不在中の公開チャットを短くまとめる
     usage: /matome
@@ -29,6 +35,9 @@ permissions:
     default: op
   fugu.chatsound.toggle:
     description: Toggle chat inbound sound
+    default: true
+  fugu.discord.status.toggle:
+    description: Show or toggle your own Discord presence publication
     default: true
   fugu.matome.use:
     description: Request a public chat summary

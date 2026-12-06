@@ -55,7 +55,7 @@ class MigrationV2UpgradeTest {
                     ResultSet rs =
                             st.executeQuery("SELECT MAX(version) FROM schema_history")) {
                 assertTrue(rs.next());
-                assertEquals(13, rs.getInt(1));
+                assertEquals(15, rs.getInt(1));
             }
             try (Statement st = core.engine().connection().createStatement();
                     ResultSet rs =
@@ -86,6 +86,21 @@ class MigrationV2UpgradeTest {
                             st.executeQuery(
                                     "SELECT name FROM sqlite_master WHERE type='table' AND name='item_holdings'")) {
                 assertTrue(rs.next());
+            }
+            // B-134 V14: the directory is added without touching existing tables and without
+            // backfilling anyone who was seen before the migration.
+            try (Statement st = core.engine().connection().createStatement();
+                    ResultSet rs =
+                            st.executeQuery(
+                                    "SELECT name FROM sqlite_master WHERE type='table' AND name='player_directory'")) {
+                assertTrue(rs.next());
+            }
+            assertEquals(0, core.playerDirectory().indexedCount());
+            try (Statement st = core.engine().connection().createStatement();
+                    ResultSet rs =
+                            st.executeQuery(
+                                    "SELECT name FROM sqlite_master WHERE type='table' AND name='holds'")) {
+                assertTrue(rs.next(), "V14 must not drop V2 tables");
             }
 
             ControlContext ctx = activate(core, 1L);

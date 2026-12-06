@@ -46,7 +46,7 @@ final class AquaMiningTest {
     }
 
     @Test
-    void frostWalkerRadiusGrowsPastEight() {
+    void frostWalkerRadiusIsCappedAtEight() {
         org.bukkit.configuration.file.YamlConfiguration yaml =
                 new org.bukkit.configuration.file.YamlConfiguration();
         yaml.set("soft-caps.enchants.frost_walker", 2048);
@@ -54,12 +54,13 @@ final class AquaMiningTest {
         EnchantBridgeConfig cfg = new EnchantBridgeConfig(yaml);
         assertEquals(2048, cfg.softCapKey("frost_walker"));
         assertEquals(4, cfg.frostWalkerRadius(2));
-        assertEquals(10, cfg.frostWalkerRadius(8));
-        assertEquals(2050, cfg.frostWalkerRadius(2048));
+        assertEquals(8, cfg.frostWalkerRadius(8));
+        assertEquals(8, cfg.frostWalkerRadius(2048));
+        assertEquals(8, cfg.frostWalkerRadius(14_336));
     }
 
     @Test
-    void soulSpeedGrowsPastTwo() {
+    void soulSpeedIsCappedAtOnePointFive() {
         org.bukkit.configuration.file.YamlConfiguration yaml =
                 new org.bukkit.configuration.file.YamlConfiguration();
         yaml.set("soft-caps.enchants.soul_speed", 2048);
@@ -67,11 +68,12 @@ final class AquaMiningTest {
         EnchantBridgeConfig cfg = new EnchantBridgeConfig(yaml);
         assertEquals(2048, cfg.softCapKey("soul_speed"));
         assertEquals(0.3 + 0.105, cfg.soulSpeedScalar(1), 1e-9);
-        assertEquals(0.3 + 0.105 * 2048, cfg.soulSpeedScalar(2048), 1e-9);
+        assertEquals(1.5, cfg.soulSpeedScalar(2048), 1e-9);
+        assertEquals(1.5, cfg.soulSpeedScalar(14_336), 1e-9);
     }
 
     @Test
-    void swiftSneakGrowsPastPointSeven() {
+    void swiftSneakIsCappedAtPointSix() {
         org.bukkit.configuration.file.YamlConfiguration yaml =
                 new org.bukkit.configuration.file.YamlConfiguration();
         yaml.set("soft-caps.enchants.swift_sneak", 2048);
@@ -79,17 +81,18 @@ final class AquaMiningTest {
         EnchantBridgeConfig cfg = new EnchantBridgeConfig(yaml);
         assertEquals(2048, cfg.softCapKey("swift_sneak"));
         assertEquals(0.15, cfg.swiftSneakSpeed(1), 1e-9);
-        assertEquals(0.15 * 2048, cfg.swiftSneakSpeed(2048), 1e-9);
+        assertEquals(0.6, cfg.swiftSneakSpeed(2048), 1e-9);
+        assertEquals(0.6, cfg.swiftSneakSpeed(14_336), 1e-9);
     }
 
     @Test
-    void smiteUnlimitedWithTrailingTimesTwo() {
+    void smiteZeroFallsBackTo2048() {
         org.bukkit.configuration.file.YamlConfiguration yaml =
                 new org.bukkit.configuration.file.YamlConfiguration();
         yaml.set("soft-caps.enchants.smite", 0);
         EnchantBridgeConfig cfg = new EnchantBridgeConfig(yaml);
-        assertEquals(Integer.MAX_VALUE, cfg.softCapKey("smite"));
-        // Combat formula: 2.5 × soft × 2
+        assertEquals(2048, cfg.softCapKey("smite"));
+        // Combat formula: 2.5 × soft × 2, then the 10240 bonus cap.
         assertEquals(2.5 * 10 * 2.0, 50.0, 1e-9);
     }
 
@@ -106,6 +109,9 @@ final class AquaMiningTest {
         assertEquals(360.0, cfg.sweepingAngleDegrees(2048, 2048), 1e-9);
         assertEquals(4.0, cfg.sweepingRadius(1024, 2048), 1e-9);
         assertEquals(180.0, cfg.sweepingAngleDegrees(1024, 2048), 1e-9);
+        // B-131: the un-clamped two-hand product (2048×2048) must not enlarge the cone.
+        assertEquals(8.0, cfg.sweepingRadius(4_194_304, 2048), 1e-9);
+        assertEquals(360.0, cfg.sweepingAngleDegrees(4_194_304, 2048), 1e-9);
     }
 
     @Test
@@ -164,14 +170,16 @@ final class AquaMiningTest {
     }
 
     @Test
-    void fortuneSoft2048UncapsRolls() {
+    void fortuneRollsStopAt128() {
         org.bukkit.configuration.file.YamlConfiguration yaml =
                 new org.bukkit.configuration.file.YamlConfiguration();
         yaml.set("soft-caps.enchants.fortune", 2048);
         yaml.set("fortune-rolls-cap", 0);
         EnchantBridgeConfig cfg = new EnchantBridgeConfig(yaml);
         assertEquals(2048, cfg.softCapKey("fortune"));
-        assertEquals(2048, cfg.fortuneRolls(2048));
+        assertEquals(128, cfg.fortuneRolls(2048));
+        assertEquals(128, cfg.fortuneRolls(4_194_304));
+        assertEquals(100, cfg.fortuneRolls(100));
         assertEquals(0.95, cfg.fortuneChance(10), 1e-9);
         assertEquals(0.95, cfg.fortuneChance(2048), 1e-9);
         assertEquals(0.28, cfg.fortuneChance(1), 1e-9);
@@ -250,7 +258,8 @@ final class AquaMiningTest {
         yaml.set("knockback-cap", 0);
         EnchantBridgeConfig cfg = new EnchantBridgeConfig(yaml);
         assertEquals(2048, cfg.softCapKey("punch"));
-        assertEquals(0.4 * 2048, cfg.clampKnockback(0.4 * 2048), 1e-9);
+        assertEquals(4.0, cfg.clampKnockback(0.4 * 2048), 1e-9);
+        assertEquals(4.0, cfg.clampKnockback(0.4 * 4_194_304), 1e-9);
         assertEquals(0.4, cfg.clampKnockback(0.4 * 1), 1e-9);
     }
 
@@ -263,7 +272,10 @@ final class AquaMiningTest {
         EnchantBridgeConfig cfg = new EnchantBridgeConfig(yaml);
         assertEquals(2048, cfg.softCapKey("flame"));
         assertEquals(80, cfg.clampFireTicks(80 * 1));
-        assertEquals(80 * 2048, cfg.clampFireTicks(80 * 2048));
+        assertEquals(400, cfg.clampFireTicks(80 * 2048));
+        assertEquals(400, cfg.clampFireTicks(80L * 4_194_304));
+        // Bane slowness uses the same cap via the long overload.
+        assertEquals(400, cfg.clampFireTicks(20L + 10L * 4_194_304));
     }
 
     @Test
@@ -281,9 +293,11 @@ final class AquaMiningTest {
     }
 
     @Test
-    void infinityFreePlaceRequiresRemainingBudget() {
-        assertFalse(InfinityUses.hasFreePlace(null, 100, 50, null));
-        assertFalse(InfinityUses.hasFreePlace(null, 0, 50, null));
+    void infinityBudgetRejectsNonPositiveInputs() {
+        assertEquals(0, InfinityUses.budget(0, 50));
+        assertEquals(0, InfinityUses.budget(-1, 50));
+        assertEquals(0, InfinityUses.budget(100, 0));
+        assertEquals(Integer.MAX_VALUE, InfinityUses.budget(Integer.MAX_VALUE, 2));
     }
 
     @Test
@@ -291,6 +305,9 @@ final class AquaMiningTest {
         assertEquals(0.0, PiercingBridge.meters(0, 2048, 16.0), 1e-9);
         assertEquals(8.0, PiercingBridge.meters(1024, 2048, 16.0), 1e-9);
         assertEquals(16.0, PiercingBridge.meters(2048, 2048, 16.0), 1e-9);
+        assertEquals(16.0, PiercingBridge.meters(4_194_304, 2048, 16.0), 1e-9);
+        assertEquals(16.0, PiercingBridge.meters(4_196_352, 2048, 16.0), 1e-9);
+        assertEquals(16.0, PiercingBridge.meters(2048, 2048, 99.0), 1e-9);
         assertEquals(16, PiercingBridge.entityPierceLevel(16.0));
         assertEquals(1, PiercingBridge.entityPierceLevel(0.6));
         org.bukkit.configuration.file.YamlConfiguration yaml =
@@ -349,14 +366,14 @@ final class AquaMiningTest {
     }
 
     @Test
-    void riptideKeepsFormulaWithoutLevelThreeCap() {
+    void riptideKeepsFormulaThenStopsAtTwelve() {
         org.bukkit.configuration.file.YamlConfiguration yaml =
                 new org.bukkit.configuration.file.YamlConfiguration();
         yaml.set("soft-caps.enchants.riptide", 2048);
         EnchantBridgeConfig cfg = new EnchantBridgeConfig(yaml);
         assertEquals(2048, cfg.softCapKey("riptide"));
         assertEquals(1.2 + 0.6 * 3, cfg.riptideStrength(3), 1e-9);
-        assertEquals(1.2 + 0.6 * 2048, cfg.riptideStrength(2048), 1e-9);
+        assertEquals(12.0, cfg.riptideStrength(2048), 1e-9);
     }
 
     @Test

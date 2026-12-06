@@ -11,7 +11,11 @@ import org.bukkit.inventory.ItemStack;
 public final class EnchantHands {
     private EnchantHands() {}
 
-    /** Soft-capped product of main × off when both have the enchant; otherwise the non-zero hand. */
+    /**
+     * Product of main × off when both have the enchant; otherwise the non-zero hand. B-131: the
+     * product is intentionally <b>not</b> clamped to {@code softCap} (2048×2048 = 4,194,304 stays).
+     * Each effect exit applies its own cap.
+     */
     public static int mainOffProduct(Player player, Enchantment enchantment, int softCap) {
         if (player == null || enchantment == null) {
             return 0;
@@ -24,12 +28,23 @@ public final class EnchantHands {
                 soft(
                         EnchantLevels.level(player.getInventory().getItemInOffHand(), enchantment),
                         softCap);
-        if (main > 0 && off > 0) {
-            long prod = (long) main * (long) off;
-            long max = (long) softCap * (long) softCap;
-            return addConsumed(player, enchantment, softCap, (int) Math.min(max, prod));
+        return addConsumed(player, enchantment, softCap, productOf(main, off, softCap));
+    }
+
+    /**
+     * Two-hand product without the B-131 "softCap clamp" (the user rejected it: 2048×2048 must
+     * stay 4,194,304). Only the long→int overflow is guarded so abnormal config cannot flip the
+     * sign; effect exits apply their own caps.
+     */
+    static int productOf(int mainSoft, int offSoft, int softCap) {
+        int main = Math.max(0, mainSoft);
+        int off = Math.max(0, offSoft);
+        if (main <= 0 || off <= 0) {
+            return Math.max(main, off);
         }
-        return addConsumed(player, enchantment, softCap, Math.max(main, off));
+        long prod = (long) main * (long) off;
+        long max = softCap <= 0 ? Long.MAX_VALUE : (long) softCap * (long) softCap;
+        return (int) Math.min(Integer.MAX_VALUE, Math.min(max, prod));
     }
 
     /** Higher of main/off soft levels, capped at {@code softCap} (no product). */
@@ -123,8 +138,8 @@ public final class EnchantHands {
         int hands = mainOffProduct(player, enchantment, softCap);
         if (armor > 0 && hands > 0) {
             long prod = (long) armor * (long) hands;
-            long max = (long) softCap * (long) softCap;
-            return (int) Math.min(max, prod);
+            long max = softCap <= 0 ? Long.MAX_VALUE : (long) softCap * (long) softCap;
+            return (int) Math.min(Integer.MAX_VALUE, Math.min(max, prod));
         }
         return Math.max(armor, hands);
     }

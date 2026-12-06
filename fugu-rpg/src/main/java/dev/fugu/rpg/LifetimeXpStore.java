@@ -14,6 +14,7 @@ public final class LifetimeXpStore {
     private final Path file;
     private final Logger logger;
     private final Map<UUID, Long> totals = new LinkedHashMap<>();
+    private boolean loaded;
 
     public LifetimeXpStore(Path file, Logger logger) {
         this.file = file;
@@ -22,6 +23,7 @@ public final class LifetimeXpStore {
 
     public synchronized void load() {
         totals.clear();
+        loaded = true;
         if (!Files.isRegularFile(file)) {
             return;
         }
@@ -33,6 +35,16 @@ public final class LifetimeXpStore {
                 // skip
             }
         }
+    }
+
+    /** True once the store has been read into memory. TAB uses this as the "value is available" gate. */
+    public synchronized boolean isLoaded() {
+        return loaded;
+    }
+
+    /** True when this player has a stored total. Zero without this is not reported as a real zero. */
+    public synchronized boolean known(UUID id) {
+        return totals.containsKey(id);
     }
 
     public synchronized void save() {

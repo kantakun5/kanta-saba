@@ -22,6 +22,22 @@ companion-hud-balance-cache-ms: 5000
 # Large vanilla sidebar. Off by default — Companion overlay is the money HUD.
 companion-sidebar-enabled: false
 coords-share-cooldown-ms: 3000
+# B-134 TAB data. Core is the authority for coordinate visibility and cash opt-out.
+tab-enabled: true
+# PlaceholderAPI identifier is `fugutab` (%fugutab_row%, %fugutab_row_<field>%).
+# Relational placeholders are not part of v1. Turn this off if another plugin registers the
+# same identifier, otherwise PlaceholderAPI will reject the duplicate.
+tab-expansion-enabled: true
+# Main-thread snapshot interval. Placeholders only read this memory snapshot.
+tab-snapshot-interval-ticks: 20
+# A visible coordinate older than this becomes "未定" instead of showing a stale position.
+tab-snapshot-ttl-ms: 5000
+# Cash is read at most once per this window per online player, off the server thread.
+# Values below 1000 ms are clamped to 1000 so the async cache can actually serve a value.
+tab-cash-cache-ms: 5000
+# B-134 T-7: coordinates are HIDDEN unless the world is NORMAL and listed here by name.
+# Custom worlds are hidden by default; NETHER / END are never shown even if listed.
+coords-visible-worlds: []
 login-reward-enabled: true
 # D-032: join does not auto-grant; players use /loginreward claim. Hint on join when pending.
 login-reward-backlog-days: 90

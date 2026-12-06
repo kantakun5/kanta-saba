@@ -26,7 +26,9 @@ public final class MigrationRunner {
                     new Migration(10, "V10__item_holdings", "/db/migration/V10__item_holdings.sql"),
                     new Migration(11, "V11__jobs_daily_income", "/db/migration/V11__jobs_daily_income.sql"),
                     new Migration(12, "V12__price_oracle_jev", "/db/migration/V12__price_oracle_jev.sql"),
-                    new Migration(13, "V13__trader_player_state", "/db/migration/V13__trader_player_state.sql"));
+                    new Migration(13, "V13__trader_player_state", "/db/migration/V13__trader_player_state.sql"),
+                    new Migration(14, "V14__player_directory", "/db/migration/V14__player_directory.sql"),
+                    new Migration(15, "V15__pay", "/db/migration/V15__pay.sql"));
 
     private MigrationRunner() {}
 

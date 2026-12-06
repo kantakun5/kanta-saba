@@ -32,6 +32,7 @@ public final class ShopPurchaseService {
     private final ShopPricing pricing;
     private final ShopGui gui;
     private final ShopBagCatalog bags;
+    private final BuybackPolicy buybackPolicy;
     private final CurrencyId currencyId;
     private final long debounceMs;
     private final int shiftQty;
@@ -39,11 +40,16 @@ public final class ShopPurchaseService {
     private final Map<UUID, Long> lastClickMs = new ConcurrentHashMap<>();
 
     public ShopPurchaseService(
-            JavaPlugin plugin, ShopPricing pricing, ShopGui gui, ShopBagCatalog bags) {
+            JavaPlugin plugin,
+            ShopPricing pricing,
+            ShopGui gui,
+            ShopBagCatalog bags,
+            BuybackPolicy buybackPolicy) {
         this.plugin = plugin;
         this.pricing = pricing;
         this.gui = gui;
         this.bags = bags;
+        this.buybackPolicy = buybackPolicy;
         this.currencyId = new CurrencyId(plugin.getConfig().getString("currency-id", "fugu_coin"));
         this.debounceMs = Math.max(50L, plugin.getConfig().getLong("debounce-ms", 400L));
         this.shiftQty = Math.max(1, plugin.getConfig().getInt("shift-click-qty", 16));
@@ -127,6 +133,12 @@ public final class ShopPurchaseService {
 
     public void trySell(Player player, ShopGui.Holder holder, Material material, int qty, ItemStack clicked) {
         if (!begin(player)) {
+            return;
+        }
+        if (!buybackPolicy.allows(material.name())) {
+            plugin.getLogger().info("buyback refused material=" + material.name() + " path=gui_list");
+            inFlight.remove(player.getUniqueId());
+            player.sendMessage(Component.text(ShopTexts.cannotSell(), NamedTextColor.RED));
             return;
         }
         ShopPricing.Quote quoted = readClickedQuote(material, clicked);
@@ -255,6 +267,12 @@ public final class ShopPurchaseService {
         if (!isItem(material) || qty < 1) {
             inFlight.remove(player.getUniqueId());
             player.sendMessage(Component.text("数量が不正です", NamedTextColor.RED));
+            return;
+        }
+        if (!buybackPolicy.allows(material.name())) {
+            plugin.getLogger().info("buyback refused material=" + material.name() + " path=command");
+            inFlight.remove(player.getUniqueId());
+            player.sendMessage(Component.text(ShopTexts.cannotSell(), NamedTextColor.RED));
             return;
         }
         ShopPricing.Quote quoted = pricing.quote(material);
@@ -485,6 +503,13 @@ public final class ShopPurchaseService {
         }
         if (BagSoftDep.isBag(current)) {
             sellEmptyBag(player, holder, slot, current);
+            return;
+        }
+        if (!buybackPolicy.allows(current.getType().name())) {
+            plugin.getLogger()
+                    .info("buyback refused material=" + current.getType().name() + " path=gui_slot");
+            inFlight.remove(player.getUniqueId());
+            player.sendMessage(Component.text(ShopTexts.cannotSell(), NamedTextColor.RED));
             return;
         }
         int take = Math.min(qty, current.getAmount());

@@ -11,8 +11,23 @@ public final class HubTexts {
     public static final String SUMMARY_FAIL = "まとめを作れませんでした";
     public static final String SUMMARY_WORKING = "まとめを作っています";
     public static final String PLAYERS_ONLY = "プレイヤーだけ使えます";
+    public static final String PRESENCE_UNAVAILABLE = "Discord状態の公開設定を読めません";
+    public static final String PRESENCE_SAVE_FAILED =
+            "保存できなかったため、Discord状態の公開設定は変えていません";
+    public static final String PRESENCE_USAGE = "/discordstatus <status|toggle>";
 
     private HubTexts() {}
+
+    public static String presenceVisibility(boolean publicPresence) {
+        return "Discord状態の公開: " + (publicPresence ? "オン" : "オフ");
+    }
+
+    public static String presenceStatus(boolean publicPresence, boolean corrupt) {
+        if (corrupt) {
+            return "Discord状態の公開: 設定ファイルが壊れているため非公開です";
+        }
+        return "Discord状態の公開: " + (publicPresence ? "オン" : "オフ");
+    }
 
     public static String summaryRateLimit(int minutes) {
         return "まとめは" + minutes + "分に1回です";

@@ -18,7 +18,6 @@ import org.bukkit.block.Block;
 import org.bukkit.block.BlockState;
 import org.bukkit.block.Chest;
 import org.bukkit.entity.Player;
-import org.bukkit.loot.LootTables;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /** Dedicated void world + P1 one-floor module layout. */
@@ -67,7 +66,21 @@ public final class RaidWorldService {
         return world;
     }
 
-    public void rebuild(Long requestedSeed) {
+    /**
+     * B-133: rebuild only when nobody is inside the raid world. Returns false
+     * without touching the world otherwise (this includes admins).
+     */
+    public boolean rebuild(Long requestedSeed) {
+        int players = raidPlayerCount();
+        if (!RaidRegenerationGuard.canRegenerate(players)) {
+            plugin.getLogger()
+                    .info(
+                            "Raid rebuild rejected: "
+                                    + players
+                                    + " player(s) inside "
+                                    + config.worldName());
+            return false;
+        }
         long seed =
                 requestedSeed == null
                         ? ThreadLocalRandom.current().nextLong()
@@ -98,15 +111,35 @@ public final class RaidWorldService {
                                 + next.cells().size()
                                 + " chests="
                                 + lootLocations.size());
+        return true;
     }
 
-    public void join(Player player) {
-        join(player, null);
+    public boolean join(Player player) {
+        return join(player, null);
     }
 
-    public void join(Player player, Long seed) {
-        if (!built || seed != null) {
-            rebuild(seed);
+    public boolean join(Player player, Long seed) {
+        if (seed != null) {
+            int players = raidPlayerCount();
+            if (!RaidRegenerationGuard.canRegenerate(players)) {
+                player.sendMessage(
+                        "§cレイドに参加者がいるため再生成できません。players=" + players + " seed=" + seed);
+                return false;
+            }
+            if (!rebuild(seed)) {
+                player.sendMessage("§cレイドの生成に失敗しました。");
+                return false;
+            }
+        } else if (!built) {
+            int players = raidPlayerCount();
+            if (!RaidRegenerationGuard.canRegenerate(players)) {
+                player.sendMessage("§cレイドに参加者がいるため再生成できません。players=" + players);
+                return false;
+            }
+            if (!rebuild(null)) {
+                player.sendMessage("§cレイドの生成に失敗しました。");
+                return false;
+            }
         }
         World world = ensureWorld();
         returnLocations.putIfAbsent(player.getUniqueId(), player.getLocation().clone());
@@ -117,6 +150,7 @@ public final class RaidWorldService {
                         + (layout == null ? "?" : layout.seed())
                         + " modules="
                         + (layout == null ? 0 : layout.cells().size()));
+        return true;
     }
 
     public void leave(Player player) {
@@ -355,12 +389,8 @@ public final class RaidWorldService {
         if (!(state instanceof Chest chest)) {
             return false;
         }
-        long lootSeed =
-                seed
-                        ^ (cell.x() * 341_873_128_712L)
-                        ^ (cell.z() * 132_897_987_541L)
-                        ^ (index * 2_654_435_761L);
-        chest.setLootTable(LootTables.SIMPLE_DUNGEON.getLootTable(), lootSeed);
+        long lootSeed = RaidLoot.seedFor(seed, cell.x(), cell.z(), index);
+        chest.setLootTable(RaidLoot.DUNGEON_TABLE.getLootTable(), lootSeed);
         chest.update(true, false);
         return true;
     }

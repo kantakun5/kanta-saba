@@ -2,6 +2,8 @@ package dev.fugu.enchant;
 
 import java.util.concurrent.ThreadLocalRandom;
 import org.bukkit.Bukkit;
+import org.bukkit.damage.DamageSource;
+import org.bukkit.damage.DamageType;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
@@ -21,6 +23,15 @@ import org.bukkit.util.Vector;
  * apply from hands).
  */
 public final class ArmorEnchantListener implements Listener {
+    /**
+     * Maximum number of Thorns reflection layers. 1 = the first hit may reflect, but a reflected
+     * THORNS hit never reflects again. The 500% rate stays as the user chose it.
+     */
+    static final int MAX_REFLECT_DEPTH = 1;
+
+    /** Per-thread reflection depth; damage() is synchronous, so this covers nested events. */
+    private static final ThreadLocal<Integer> REFLECT_DEPTH = ThreadLocal.withInitial(() -> 0);
+
     private final EnchantBridgeConfig config;
     private final JavaPlugin plugin;
 
@@ -117,6 +128,19 @@ public final class ArmorEnchantListener implements Listener {
         if (!(event.getDamager() instanceof LivingEntity attacker)) {
             return;
         }
+        // THORNS-tagged damage (ours or vanilla's), self hits and nested reflections never reflect
+        // again. Without this, two 5-piece Thorns players at high soft levels recurse forever.
+        int depthNow = REFLECT_DEPTH.get();
+        if (!canReflect(
+                event.getCause(),
+                attacker.getUniqueId().equals(victim.getUniqueId()),
+                depthNow)) {
+            if (event.getCause() != EntityDamageEvent.DamageCause.THORNS
+                    && depthNow >= MAX_REFLECT_DEPTH) {
+                plugin.getLogger().fine("Thorns reflection depth exceeded for " + victim.getName());
+            }
+            return;
+        }
         int softCap = config.softCap(Enchantment.THORNS);
         int soft = 0;
         int pieces = 0;
@@ -152,9 +176,49 @@ public final class ArmorEnchantListener implements Listener {
         }
         double incoming = Math.max(event.getFinalDamage(), event.getDamage());
         double reflect = config.thornsReflectDamage(soft, softCap, incoming);
-        if (reflect > 0) {
-            attacker.damage(reflect, victim);
+        if (reflect <= 0) {
+            return;
         }
+        DamageSource source;
+        try {
+            source = thornsDamageSource(victim);
+        } catch (RuntimeException | LinkageError ex) {
+            source = null; // very old API without DamageType.THORNS; depth guard is still enough
+        }
+        int depth = REFLECT_DEPTH.get();
+        REFLECT_DEPTH.set(depth + 1);
+        try {
+            if (source != null) {
+                attacker.damage(reflect, source);
+            } else {
+                attacker.damage(reflect, victim);
+            }
+        } finally {
+            REFLECT_DEPTH.set(depth);
+        }
+    }
+
+    /** True when a Thorns reflection may run at this depth/cause. */
+    static boolean canReflect(
+            EntityDamageEvent.DamageCause cause, boolean selfInflicted, int depth) {
+        if (cause == EntityDamageEvent.DamageCause.THORNS) {
+            return false;
+        }
+        if (selfInflicted) {
+            return false;
+        }
+        return depth < MAX_REFLECT_DEPTH;
+    }
+
+    /**
+     * THORNS-tagged damage source, matching vanilla. Vanilla and this Bridge both ignore THORNS
+     * damage, so a reflected hit cannot bounce back.
+     */
+    static DamageSource thornsDamageSource(Player victim) {
+        return DamageSource.builder(DamageType.THORNS)
+                .withCausingEntity(victim)
+                .withDirectEntity(victim)
+                .build();
     }
 
     private double handsProtectionFlat(Player player, EntityDamageEvent.DamageCause cause) {

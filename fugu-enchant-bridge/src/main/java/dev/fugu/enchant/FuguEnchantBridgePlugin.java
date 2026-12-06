@@ -17,7 +17,9 @@ public final class FuguEnchantBridgePlugin extends JavaPlugin {
         boolean statLore = getConfig().getBoolean("stat-lore", true);
         loreService = new EnchantLoreService(bridgeConfig, this, statLore);
         getServer().getPluginManager().registerEvents(new LastPlayerDamager(this), this);
-        getServer().getPluginManager().registerEvents(new CombatEnchantListener(bridgeConfig), this);
+        getServer()
+                .getPluginManager()
+                .registerEvents(new CombatEnchantListener(bridgeConfig, this), this);
         getServer()
                 .getPluginManager()
                 .registerEvents(new ArmorEnchantListener(bridgeConfig, this), this);
@@ -69,9 +71,7 @@ public final class FuguEnchantBridgePlugin extends JavaPlugin {
         getServer()
                 .getPluginManager()
                 .registerEvents(
-                        new InfinityItemListener(
-                                bridgeConfig, this, placedSnapshots, loreService),
-                        this);
+                        new InfinityItemListener(bridgeConfig, this, loreService), this);
         PiercingReachListener piercing = new PiercingReachListener(bridgeConfig, this);
         getServer().getPluginManager().registerEvents(piercing, this);
         piercing.start();

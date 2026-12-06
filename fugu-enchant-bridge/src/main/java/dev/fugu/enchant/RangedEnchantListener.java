@@ -113,8 +113,23 @@ public final class RangedEnchantListener implements Listener {
 
         // Flame: same as Fire Aspect — 80 × soft ticks (fire-ticks-cap shared).
         if (flameCombined > 0) {
-            int ticks = config.clampFireTicks(80 * flameCombined);
+            int ticks = config.clampFireTicks(80L * flameCombined);
             arrow.setFireTicks(Math.max(arrow.getFireTicks(), ticks));
+            // Vanilla may overwrite the arrow's fire after this event; cap the final total next
+            // tick. The arrow is new, so there is no pre-existing fire to preserve.
+            plugin.getServer()
+                    .getScheduler()
+                    .runTask(
+                            plugin,
+                            () -> {
+                                if (arrow.isValid()) {
+                                    arrow.setFireTicks(
+                                            CombatEnchantListener.capAttackFireTicks(
+                                                    arrow.getFireTicks(),
+                                                    0,
+                                                    config.fireTicksCap()));
+                                }
+                            });
         }
 
         // Piercing: scales to piercing-meters-at-max (16) at soft-cap — bows and crossbows.

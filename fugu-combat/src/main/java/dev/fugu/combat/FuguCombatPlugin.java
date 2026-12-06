@@ -1,5 +1,7 @@
 package dev.fugu.combat;
 
+import dev.fugu.combat.tab.CombatTabServiceRegistrar;
+import dev.fugu.combat.tab.CombatTabSource;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -18,6 +20,7 @@ public final class FuguCombatPlugin extends JavaPlugin {
     private CombatDamageListener damage;
     private CrazyEliteService crazy;
     private CombatParticipationService participation;
+    private CombatTabSource tabSource;
 
     @Override
     public void onEnable() {
@@ -47,6 +50,8 @@ public final class FuguCombatPlugin extends JavaPlugin {
                 new CombatParticipationService(
                         this, config, store, itemFactory, mailbox, rewards);
         ClassService classService = new ClassService(store, itemFactory, passives);
+        tabSource = new CombatTabSource(store::jobOf, config.tabClassVisible());
+        CombatTabServiceRegistrar.register(this, tabSource);
         CombatGui gui =
                 new CombatGui(store, itemFactory, stats, classService, passives, cooldowns, crazy);
         SkillForgeService forgeService = new SkillForgeService(this, store, itemFactory);
@@ -106,6 +111,7 @@ public final class FuguCombatPlugin extends JavaPlugin {
         if (hud != null) {
             hud.stop();
         }
+        CombatTabServiceRegistrar.unregister(this, tabSource);
         if (store != null) {
             store.saveAll();
         }

@@ -7,6 +7,7 @@ import org.bukkit.World;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Trident;
+import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -27,6 +28,13 @@ public final class TridentEnchantBridgeListener implements Listener {
     private final EnchantBridgeConfig config;
     private final JavaPlugin plugin;
     private final NamespacedKey keyLoyaltySoft;
+    /**
+     * Interact events that were already cancelled at LOWEST. Paper pre-cancels vanilla no-ops
+     * (e.g. {@code RIGHT_CLICK_AIR}), so this flag separates a vanilla-origin cancellation from a
+     * later protection/deny. Identity is correct: events are unique objects.
+     */
+    private final java.util.Set<PlayerInteractEvent> preCancelledInteracts =
+            java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
 
     public TridentEnchantBridgeListener(EnchantBridgeConfig config, JavaPlugin plugin) {
         this.config = config;
@@ -191,16 +199,39 @@ public final class TridentEnchantBridgeListener implements Listener {
         }
     }
 
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
-    public void onRiptide(PlayerInteractEvent event) {
-        if (!config.enabled()) {
+    /**
+     * Record whether Paper already cancelled this interact before any plugin ran. Vanilla fires
+     * {@code PlayerInteractEvent} cancelled when its own behaviour is "do nothing"; Riptide is
+     * triggered by a separate vanilla path, so the flag does not mean "denied by a plugin".
+     */
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = false)
+    public void onRiptidePreCancel(PlayerInteractEvent event) {
+        if (event.getHand() != EquipmentSlot.HAND) {
             return;
         }
+        if (event.isCancelled()) {
+            preCancelledInteracts.add(event);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = false)
+    public void onRiptide(PlayerInteractEvent event) {
         if (event.getHand() != EquipmentSlot.HAND) {
+            return;
+        }
+        // Always consumed: only LOWEST added main-hand events, and leaving entries behind would
+        // leak one object per interact.
+        boolean preCancelled = preCancelledInteracts.remove(event);
+        if (!config.enabled()) {
             return;
         }
         Action action = event.getAction();
         if (action != Action.RIGHT_CLICK_AIR && action != Action.RIGHT_CLICK_BLOCK) {
+            return;
+        }
+        // A cancellation that was NOT there at LOWEST belongs to another plugin/protection layer.
+        // Only the vanilla pre-cancellation may be handled anyway.
+        if (!shouldHandleInteract(preCancelled, event.isCancelled())) {
             return;
         }
         Player player = event.getPlayer();
@@ -209,23 +240,64 @@ public final class TridentEnchantBridgeListener implements Listener {
             return;
         }
         int softCap = config.softCap(Enchantment.RIPTIDE);
-        int soft = EnchantHands.mainOffProduct(player, Enchantment.RIPTIDE, softCap);
-        if (soft <= 0) {
+        int mainRaw = EnchantLevels.level(main, Enchantment.RIPTIDE);
+        int offRaw = EnchantLevels.level(player.getInventory().getItemInOffHand(), Enchantment.RIPTIDE);
+        int soft = riptideSoftLevel(mainRaw, offRaw, softCap);
+        boolean onCooldown = player.hasCooldown(Material.TRIDENT);
+        boolean environmentOk = canRiptide(player);
+        if (soft <= 0 || !environmentOk) {
+            // Not a Riptide situation: leave vanilla throwing alone.
             return;
         }
-        if (!canRiptide(player)) {
+        // Another plugin denying item use must not burn the cooldown either.
+        if (event.useItemInHand() == Event.Result.DENY) {
             return;
         }
-        // Own the launch so soft scales (vanilla Riptide caps ~Lv3).
-        event.setCancelled(true);
+        if (!canStartRiptide(onCooldown, environmentOk, soft)) {
+            // Suppress vanilla's Riptide (which would bypass the 12.0 cap) but do not reset or
+            // consume our cooldown.
+            event.setCancelled(true);
+            return;
+        }
         Vector dir = player.getLocation().getDirection();
         if (dir.lengthSquared() < 1.0e-6) {
+            event.setCancelled(true);
             return;
         }
         dir.normalize();
         double strength = config.riptideStrength(soft);
+        if (strength <= 0.0) {
+            event.setCancelled(true);
+            return;
+        }
+        // Own the launch so the main-hand soft level scales (vanilla caps at LvIII).
+        event.setCancelled(true);
         player.setVelocity(dir.multiply(strength));
         player.setFallDistance(0);
+        player.setCooldown(Material.TRIDENT, config.riptideCooldownTicks());
+    }
+
+    /**
+     * Two-stage cancellation gate. {@code preCancelled} is the state observed at LOWEST, before
+     * any plugin ran. If the event is not cancelled now, handle it. If it is cancelled now, handle
+     * it only when Paper had already cancelled it for vanilla reasons (no-op interact); a cancel
+     * introduced later by another plugin is respected.
+     */
+    static boolean shouldHandleInteract(boolean preCancelled, boolean cancelledNow) {
+        return !cancelledNow || preCancelled;
+    }
+
+    /**
+     * Vanilla Riptide uses the main hand only; the off-hand level is intentionally ignored. The
+     * parameter exists so the regression test can prove a high off-hand cannot contribute.
+     */
+    static int riptideSoftLevel(int mainRawLevel, int offRawLevel, int softCap) {
+        return EnchantHands.soft(mainRawLevel, softCap);
+    }
+
+    /** Gate all launch conditions before cancelling the event or applying a cooldown. */
+    static boolean canStartRiptide(boolean onCooldown, boolean environmentOk, int mainSoft) {
+        return !onCooldown && environmentOk && mainSoft > 0;
     }
 
     private static boolean canRiptide(Player player) {

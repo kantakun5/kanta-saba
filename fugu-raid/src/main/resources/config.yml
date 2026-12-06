@@ -1,6 +1,8 @@
-enabled: true
-
+# B-133: 既定は無効。有効化は管理者が明示的に raid.enabled: true にする。
+# 旧キー `enabled` は raid.enabled が無いときだけ読む（後方互換）。
+# 両方ある場合は raid.enabled を優先する。
 raid:
+  enabled: false
   world: fugu_raid
   layout:
     width: 3

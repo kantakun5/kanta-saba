@@ -1,5 +1,6 @@
 package dev.fugu.raid;
 
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -15,8 +16,41 @@ public final class RaidConfig {
         return plugin.getConfig();
     }
 
+    /**
+     * B-133: {@code raid.enabled} wins whenever the key is present. The legacy
+     * top-level {@code enabled} key is read only as a fallback, so old configs
+     * keep working. Missing or invalid values stay disabled (safe side).
+     */
     public boolean enabled() {
-        return config().getBoolean("enabled", true);
+        return readEnabled(config());
+    }
+
+    static boolean readEnabled(ConfigurationSection config) {
+        if (config == null) {
+            return false;
+        }
+        ConfigurationSection raid = config.getConfigurationSection("raid");
+        if (raid != null && hasKey(raid, "enabled")) {
+            return isTrue(raid.get("enabled"));
+        }
+        if (hasKey(config, "enabled")) {
+            return isTrue(config.get("enabled"));
+        }
+        return false;
+    }
+
+    private static boolean hasKey(ConfigurationSection section, String key) {
+        // Defensive: isSet() can be false for a present-but-null value, so the
+        // raw key set is checked as well. (Bukkit's YAML loader usually drops
+        // those keys entirely; then this behaves like "unset".)
+        return section.isSet(key) || section.getKeys(false).contains(key);
+    }
+
+    private static boolean isTrue(Object value) {
+        if (value instanceof Boolean bool) {
+            return bool;
+        }
+        return value instanceof String text && "true".equalsIgnoreCase(text);
     }
 
     public String worldName() {

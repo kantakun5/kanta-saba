@@ -15,10 +15,23 @@ public final class FuguVillagerBridgePlugin extends JavaPlugin {
     private TraderDeliveryService traderDelivery;
     private TraderSellService traderSell;
     private DailyChallengeProgressService dailyProgress;
+    private BuybackPolicy buybackPolicy;
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        buybackPolicy =
+                BuybackPolicy.load(
+                        getResource(BuybackPolicy.RESOURCE),
+                        message -> getLogger().warning("buyback policy: " + message));
+        if (buybackPolicy.isFailClosed()) {
+            getLogger()
+                    .warning(
+                            "buyback policy is fail-closed: the black market buyback refuses"
+                                    + " every item (the seven theme traders are unchanged)");
+        } else {
+            getLogger().info("buyback policy " + buybackPolicy.describe());
+        }
         traderKeys = new TraderKeys(this);
         traders = new TraderCatalog(this, new VillagerPricing(this), traderKeys);
         traders.reload();
@@ -28,7 +41,7 @@ public final class FuguVillagerBridgePlugin extends JavaPlugin {
         traderSpawn = new TraderSpawnService(traders, traderKeys, betterModel);
         traderRestock = new TraderRestockService(this, traderKeys, traderSpawn);
         traderDelivery = new TraderDeliveryService(this, traders);
-        traderSell = new TraderSellService(this, traders);
+        traderSell = new TraderSellService(this, traders, buybackPolicy);
         getServer()
                 .getScheduler()
                 .runTaskLater(
@@ -98,6 +111,11 @@ public final class FuguVillagerBridgePlugin extends JavaPlugin {
 
     public TraderSellService traderSell() {
         return traderSell;
+    }
+
+    /** B-132 buyback gate (single policy for the black market sell tab). */
+    public BuybackPolicy buybackPolicy() {
+        return buybackPolicy;
     }
 
     public DailyChallengeProgressService dailyProgress() {

@@ -64,6 +64,17 @@ public final class EnchantSoftCaps {
                     "feather_falling",
                     "thorns");
 
+    /**
+     * B-131 user-locked defaults. These enchants used to be {@code 0 = unlimited}; a missing, zero,
+     * negative or MAX_VALUE setting now resolves to the locked value. Explicit positive values are
+     * still honoured.
+     */
+    private static final Map<String, Integer> LOCKED_DEFAULTS =
+            Map.of(
+                    "smite", 2048,
+                    "bane_of_arthropods", 2048,
+                    "impaling", 2048);
+
     private final Mode mode;
     private final double vanillaMaxMultiplier;
     private final int defaultCap;
@@ -98,12 +109,15 @@ public final class EnchantSoftCaps {
             ConfigurationSection enchants = root.getConfigurationSection("enchants");
             if (enchants != null) {
                 for (String key : enchants.getKeys(false)) {
-                    // 0 or negative = unlimited (no soft-cap).
+                    // 0 or negative = unlimited (no soft-cap) for the remaining keys. The three
+                    // B-131 keys are sanitized back to their locked default in resolve().
                     int v = enchants.getInt(key);
                     byEnchant.put(normalize(key), v <= 0 ? Integer.MAX_VALUE : v);
                 }
             }
         }
+        // Missing entries for the B-131 keys must not fall back to the combat category (32).
+        LOCKED_DEFAULTS.forEach(byEnchant::putIfAbsent);
     }
 
     public int protectionCap() {
@@ -126,7 +140,7 @@ public final class EnchantSoftCaps {
         }
         Integer override = byEnchant.get(key);
         if (override != null) {
-            return override;
+            return sanitize(key, override);
         }
         return categoryBaseline(key);
     }
@@ -138,7 +152,7 @@ public final class EnchantSoftCaps {
         String key = normalize(enchantment.getKey().getKey());
         Integer override = byEnchant.get(key);
         if (override != null) {
-            return override;
+            return sanitize(key, override);
         }
         int baseline = categoryBaseline(key);
         return switch (mode) {
@@ -153,6 +167,18 @@ public final class EnchantSoftCaps {
 
     public int soft(Enchantment enchantment, int rawLevel) {
         return EnchantHands.soft(rawLevel, resolve(enchantment));
+    }
+
+    /** Turn legacy "unlimited" for the B-131 keys into their locked default. */
+    private static int sanitize(String key, int value) {
+        Integer locked = LOCKED_DEFAULTS.get(key);
+        if (locked == null) {
+            return value;
+        }
+        if (value <= 0 || value == Integer.MAX_VALUE) {
+            return locked;
+        }
+        return value;
     }
 
     private int categoryBaseline(String key) {

@@ -16,11 +16,12 @@ final class EnchantBridgeConfigTest {
     }
 
     @Test
-    void unlimitedBonusDamageWhenCapZero() {
+    void zeroBonusDamageFallsBackToLockedCeiling() {
         YamlConfiguration yaml = new YamlConfiguration();
         yaml.set("bonus-damage-cap", 0);
         EnchantBridgeConfig cfg = new EnchantBridgeConfig(yaml);
-        assertEquals(9999.0, cfg.clampBonusDamage(9999.0), 1e-9);
+        assertEquals(9_999.0, cfg.clampBonusDamage(9_999.0), 1e-9);
+        assertEquals(10_240.0, cfg.clampBonusDamage(99_999.0), 1e-9);
     }
 
     @Test

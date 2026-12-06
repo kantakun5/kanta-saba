@@ -5,6 +5,24 @@ import org.bukkit.enchantments.Enchantment;
 
 /** Runtime knobs for soft caps and flat protection. */
 public final class EnchantBridgeConfig {
+    /** B-131 user-locked safety ceilings. Config may lower them, never raise them. */
+    static final double MAX_BONUS_DAMAGE_CAP = 10_240.0;
+    static final int MAX_FORTUNE_ROLLS_CAP = 128;
+    static final int MAX_LOOTING_ROLLS_CAP = 128;
+    static final int MAX_FIRE_TICKS_CAP = 400;
+    static final double MAX_KNOCKBACK_CAP = 4.0;
+    static final int MAX_FROST_WALKER_RADIUS_CAP = 8;
+    static final double MAX_SOUL_SPEED_SCALAR_CAP = 1.5;
+    static final double MAX_SWIFT_SNEAK_SPEED_CAP = 0.6;
+    static final int MAX_WIND_BURST_LEVEL_CAP = 16;
+    static final double MAX_SWEEPING_RADIUS = 8.0;
+    static final double MAX_SWEEPING_ANGLE = 360.0;
+    /** B-131: Efficiency AoE input is clamped to the existing soft-cap (2048). */
+    static final int MAX_EFFICIENCY_AOE_SOFT = 2048;
+    /** B-131 Riptide: user chose the loose 12.0 b/t / 5 tick option. */
+    static final double MAX_RIPTIDE_STRENGTH = 12.0;
+    static final int MIN_RIPTIDE_COOLDOWN_TICKS = 5;
+
     private final boolean enabled;
     private final double bonusDamageCap;
     private final int fireTicksCap;
@@ -28,6 +46,7 @@ public final class EnchantBridgeConfig {
     private final int fortuneRollsCap;
     private final double sweepingEdgeRadiusAtMax;
     private final double sweepingEdgeAngleAtMax;
+    private final int windBurstLevelCap;
     private final double efficiencyAttributeCap;
     private final boolean efficiencyAoeEnabled;
     private final double efficiencyAoeRangeScale;
@@ -52,15 +71,25 @@ public final class EnchantBridgeConfig {
     private final int lureMaxBiteBaseTicks;
     private final double breachPercentAtMax;
     private final double vanishingWipePercentAtMax;
+    private final double riptideStrengthCap;
+    private final int riptideCooldownTicks;
     private final boolean statLore;
     private final boolean durabilityLore;
     private final EnchantSoftCaps softCaps;
 
     public EnchantBridgeConfig(FileConfiguration config) {
         this.enabled = config.getBoolean("enabled", true);
-        this.bonusDamageCap = Math.max(0.0, config.getDouble("bonus-damage-cap", 0.0));
-        this.fireTicksCap = Math.max(0, config.getInt("fire-ticks-cap", 0));
-        this.knockbackCap = Math.max(0.0, config.getDouble("knockback-cap", 0.0));
+        // B-131: 0 / negative / invalid no longer means "unlimited". Missing or invalid values
+        // fall back to the user-locked ceiling; explicit lower values are honoured.
+        this.bonusDamageCap =
+                lockedDouble(
+                        config.getDouble("bonus-damage-cap", MAX_BONUS_DAMAGE_CAP),
+                        MAX_BONUS_DAMAGE_CAP);
+        this.fireTicksCap =
+                lockedInt(config.getInt("fire-ticks-cap", MAX_FIRE_TICKS_CAP), MAX_FIRE_TICKS_CAP);
+        this.knockbackCap =
+                lockedDouble(
+                        config.getDouble("knockback-cap", MAX_KNOCKBACK_CAP), MAX_KNOCKBACK_CAP);
         this.protectionFlatCap = Math.max(0.5, config.getDouble("protection-flat-cap", 1_048_576.0));
         this.protectionPerLevel = Math.max(0.0, config.getDouble("protection-per-level", 0.5));
         this.featherFallingPerLevel =
@@ -82,15 +111,38 @@ public final class EnchantBridgeConfig {
         this.aquaMiningEfficiencyCap =
                 Math.max(1.0, config.getDouble("aqua-mining-efficiency-cap", 250.0));
         this.aquaTunnelLevelStep = Math.max(1, config.getInt("aqua-tunnel-level-step", 50));
-        this.frostWalkerRadiusCap = Math.max(0, config.getInt("frost-walker-radius-cap", 0));
-        this.soulSpeedScalarCap = Math.max(0.0, config.getDouble("soul-speed-scalar-cap", 0.0));
-        this.swiftSneakSpeedCap = Math.max(0.0, config.getDouble("swift-sneak-speed-cap", 0.0));
-        this.lootingRollsCap = Math.max(0, config.getInt("looting-rolls-cap", 0));
-        this.fortuneRollsCap = Math.max(0, config.getInt("fortune-rolls-cap", 0));
+        this.frostWalkerRadiusCap =
+                lockedInt(
+                        config.getInt("frost-walker-radius-cap", MAX_FROST_WALKER_RADIUS_CAP),
+                        MAX_FROST_WALKER_RADIUS_CAP);
+        this.soulSpeedScalarCap =
+                lockedDouble(
+                        config.getDouble("soul-speed-scalar-cap", MAX_SOUL_SPEED_SCALAR_CAP),
+                        MAX_SOUL_SPEED_SCALAR_CAP);
+        this.swiftSneakSpeedCap =
+                lockedDouble(
+                        config.getDouble("swift-sneak-speed-cap", MAX_SWIFT_SNEAK_SPEED_CAP),
+                        MAX_SWIFT_SNEAK_SPEED_CAP);
+        this.lootingRollsCap =
+                lockedInt(
+                        config.getInt("looting-rolls-cap", MAX_LOOTING_ROLLS_CAP),
+                        MAX_LOOTING_ROLLS_CAP);
+        this.fortuneRollsCap =
+                lockedInt(
+                        config.getInt("fortune-rolls-cap", MAX_FORTUNE_ROLLS_CAP),
+                        MAX_FORTUNE_ROLLS_CAP);
         this.sweepingEdgeRadiusAtMax =
-                Math.max(0.5, config.getDouble("sweeping-edge-radius-at-max", 8.0));
+                lockedDouble(
+                        config.getDouble("sweeping-edge-radius-at-max", MAX_SWEEPING_RADIUS),
+                        MAX_SWEEPING_RADIUS);
         this.sweepingEdgeAngleAtMax =
-                Math.max(1.0, Math.min(360.0, config.getDouble("sweeping-edge-angle-at-max", 360.0)));
+                lockedDouble(
+                        config.getDouble("sweeping-edge-angle-at-max", MAX_SWEEPING_ANGLE),
+                        MAX_SWEEPING_ANGLE);
+        this.windBurstLevelCap =
+                lockedInt(
+                        config.getInt("wind-burst-level-cap", MAX_WIND_BURST_LEVEL_CAP),
+                        MAX_WIND_BURST_LEVEL_CAP);
         this.efficiencyAttributeCap =
                 Math.max(1.0, config.getDouble("efficiency-attribute-cap", 250.0));
         this.efficiencyAoeEnabled = config.getBoolean("efficiency-aoe-enabled", true);
@@ -127,9 +179,33 @@ public final class EnchantBridgeConfig {
                 Math.max(0.0, config.getDouble("breach-percent-at-max", 300.0));
         this.vanishingWipePercentAtMax =
                 Math.max(0.0, config.getDouble("vanishing-wipe-percent-at-max", 100.0));
+        this.riptideStrengthCap =
+                lockedDouble(
+                        config.getDouble("riptide-strength-cap", MAX_RIPTIDE_STRENGTH),
+                        MAX_RIPTIDE_STRENGTH);
+        int riptideCooldown = config.getInt("riptide-cooldown-ticks", MIN_RIPTIDE_COOLDOWN_TICKS);
+        // A larger explicit cooldown is safer and honoured; shorter values cannot bypass the
+        // user-selected 5-tick floor.
+        this.riptideCooldownTicks =
+                riptideCooldown <= 0
+                        ? MIN_RIPTIDE_COOLDOWN_TICKS
+                        : Math.max(MIN_RIPTIDE_COOLDOWN_TICKS, riptideCooldown);
         this.statLore = config.getBoolean("stat-lore", true);
         this.durabilityLore = config.getBoolean("durability-lore", true);
         this.softCaps = new EnchantSoftCaps(config);
+    }
+
+    /** Positive finite values may lower a locked ceiling; 0/negative/NaN → the ceiling. */
+    static double lockedDouble(double raw, double max) {
+        if (!Double.isFinite(raw) || raw <= 0.0) {
+            return max;
+        }
+        return Math.min(max, raw);
+    }
+
+    /** Positive values may lower a locked ceiling; 0/negative → the ceiling. */
+    static int lockedInt(int raw, int max) {
+        return raw <= 0 ? max : Math.min(max, raw);
     }
 
     public boolean enabled() {
@@ -158,26 +234,30 @@ public final class EnchantBridgeConfig {
         return fireTicksCap;
     }
 
-    /** 0 = unlimited. */
+    /** B-131: always capped (default 400). 0 is no longer unlimited. */
     public int clampFireTicks(int raw) {
-        int v = Math.max(0, raw);
-        if (fireTicksCap <= 0) {
-            return v;
-        }
-        return Math.min(fireTicksCap, v);
+        return clampFireTicks((long) raw);
+    }
+
+    /** Long input avoids {@code 80 * power} overflowing before the cap. */
+    public int clampFireTicks(long raw) {
+        long v = Math.max(0L, raw);
+        int cap = fireTicksCap <= 0 ? MAX_FIRE_TICKS_CAP : fireTicksCap;
+        return (int) Math.min(cap, v);
     }
 
     public double knockbackCap() {
         return knockbackCap;
     }
 
-    /** 0 = unlimited. */
+    /** B-131: always capped (default 4.0). 0 is no longer unlimited. */
     public double clampKnockback(double raw) {
-        double v = Math.max(0.0, raw);
-        if (knockbackCap <= 0.0) {
-            return v;
+        if (!Double.isFinite(raw)) {
+            return 0.0;
         }
-        return Math.min(knockbackCap, v);
+        double v = Math.max(0.0, raw);
+        double cap = knockbackCap <= 0.0 ? MAX_KNOCKBACK_CAP : knockbackCap;
+        return Math.min(cap, v);
     }
 
     public int protectionLevelSoftCap() {
@@ -249,7 +329,7 @@ public final class EnchantBridgeConfig {
         return aquaTunnelLevelStep;
     }
 
-    /** 0 = no extra radius ceiling (radius grows with soft level). */
+    /** B-131: always capped (default 8). */
     public int frostWalkerRadiusCap() {
         return frostWalkerRadiusCap;
     }
@@ -258,14 +338,12 @@ public final class EnchantBridgeConfig {
         if (softLevel <= 0) {
             return 0;
         }
-        int radius = 2 + softLevel;
-        if (frostWalkerRadiusCap > 0) {
-            return Math.min(radius, frostWalkerRadiusCap);
-        }
-        return radius;
+        int cap = frostWalkerRadiusCap <= 0 ? MAX_FROST_WALKER_RADIUS_CAP : frostWalkerRadiusCap;
+        long radius = 2L + softLevel;
+        return (int) Math.min(cap, radius);
     }
 
-    /** 0 = no scalar ceiling. Formula: soft×0.105+0.3 */
+    /** B-131: always capped (default 1.5). Formula: soft×0.105+0.3 */
     public double soulSpeedScalarCap() {
         return soulSpeedScalarCap;
     }
@@ -274,41 +352,33 @@ public final class EnchantBridgeConfig {
         if (softLevel <= 0) {
             return 0.0;
         }
+        double cap = soulSpeedScalarCap <= 0.0 ? MAX_SOUL_SPEED_SCALAR_CAP : soulSpeedScalarCap;
         double amount = softLevel * 0.105 + 0.3;
-        if (soulSpeedScalarCap > 0.0) {
-            return Math.min(soulSpeedScalarCap, amount);
-        }
-        return amount;
+        return Double.isFinite(amount) ? Math.min(cap, amount) : cap;
     }
 
-    /** 0 = no sneaking-speed ceiling. Formula: 0.15×soft */
+    /** B-131: always capped (default 0.6). Formula: 0.15×soft */
     public double swiftSneakSpeed(int softLevel) {
         if (softLevel <= 0) {
             return 0.0;
         }
+        double cap = swiftSneakSpeedCap <= 0.0 ? MAX_SWIFT_SNEAK_SPEED_CAP : swiftSneakSpeedCap;
         double amount = 0.15 * softLevel;
-        if (swiftSneakSpeedCap > 0.0) {
-            return Math.min(swiftSneakSpeedCap, amount);
-        }
-        return amount;
+        return Double.isFinite(amount) ? Math.min(cap, amount) : cap;
     }
 
-    /** 0 = unlimited looting rolls. */
+    /** B-131: always capped (default 128). */
     public int lootingRolls(int bridgePower) {
         int power = Math.max(0, bridgePower);
-        if (lootingRollsCap <= 0) {
-            return power;
-        }
-        return Math.min(lootingRollsCap, power);
+        int cap = lootingRollsCap <= 0 ? MAX_LOOTING_ROLLS_CAP : lootingRollsCap;
+        return Math.min(cap, power);
     }
 
-    /** 0 = unlimited fortune extra rolls (was hard 24). */
+    /** B-131: always capped (default 128). */
     public int fortuneRolls(int softLevel) {
         int soft = Math.max(0, softLevel);
-        if (fortuneRollsCap <= 0) {
-            return soft;
-        }
-        return Math.min(fortuneRollsCap, soft);
+        int cap = fortuneRollsCap <= 0 ? MAX_FORTUNE_ROLLS_CAP : fortuneRollsCap;
+        return Math.min(cap, soft);
     }
 
     /** Fortune drop chance per extra roll. Soft saturates at ~0.95 quickly. */
@@ -328,7 +398,11 @@ public final class EnchantBridgeConfig {
             return 0.0;
         }
         int cap = softCap <= 0 || softCap == Integer.MAX_VALUE ? 2048 : softCap;
-        return sweepingEdgeRadiusAtMax * (softLevel / (double) cap);
+        // B-131: the two-hand product may exceed softCap; clamp only this effect's input so the
+        // radius never passes the locked 8m ceiling.
+        int soft = Math.min(Math.max(0, softLevel), cap);
+        double max = Math.min(MAX_SWEEPING_RADIUS, sweepingEdgeRadiusAtMax);
+        return max * (soft / (double) cap);
     }
 
     /** Full cone angle in degrees (max 360). Scales with soft/softCap. */
@@ -337,7 +411,14 @@ public final class EnchantBridgeConfig {
             return 0.0;
         }
         int cap = softCap <= 0 || softCap == Integer.MAX_VALUE ? 2048 : softCap;
-        return sweepingEdgeAngleAtMax * (softLevel / (double) cap);
+        int soft = Math.min(Math.max(0, softLevel), cap);
+        double max = Math.min(MAX_SWEEPING_ANGLE, sweepingEdgeAngleAtMax);
+        return max * (soft / (double) cap);
+    }
+
+    /** B-131: Wind Burst input level ceiling (default 16). */
+    public int windBurstLevelCap() {
+        return windBurstLevelCap <= 0 ? MAX_WIND_BURST_LEVEL_CAP : windBurstLevelCap;
     }
 
     public double efficiencyAttributeCap() {
@@ -376,8 +457,9 @@ public final class EnchantBridgeConfig {
         if (!efficiencyAoeEnabled) {
             return 0;
         }
+        int soft = Math.min(Math.max(0, softLevel), MAX_EFFICIENCY_AOE_SOFT);
         return EfficiencyMining.scaledAoeHalfExtent(
-                softLevel,
+                soft,
                 efficiencyAoeStartLevel,
                 efficiencyAoeLevelStep,
                 efficiencyAoeRangeScale);
@@ -388,7 +470,8 @@ public final class EnchantBridgeConfig {
         if (!efficiencyAoeEnabled || !instant) {
             return 0;
         }
-        int raw = AquaMining.tunnelDepth(softLevel, true, aquaTunnelLevelStep);
+        int soft = Math.min(Math.max(0, softLevel), MAX_EFFICIENCY_AOE_SOFT);
+        int raw = AquaMining.tunnelDepth(soft, true, aquaTunnelLevelStep);
         return EfficiencyMining.scaledTunnelDepth(raw, efficiencyAoeRangeScale);
     }
 
@@ -481,12 +564,27 @@ public final class EnchantBridgeConfig {
         return loyaltyReturnSpeedAtMax * (soft / (double) cap);
     }
 
-    /** Riptide launch strength: 1.2 + 0.6×soft (no Lv3 ceiling). */
+    /**
+     * Riptide launch strength in blocks/tick: 1.2 + 0.6×soft, capped at the user-selected 12.0.
+     * The caller passes the <b>main-hand</b> soft level (vanilla Riptide does not use the offhand).
+     */
     public double riptideStrength(int softLevel) {
         if (softLevel <= 0) {
             return 0.0;
         }
-        return 1.2 + 0.6 * softLevel;
+        double raw = 1.2 + 0.6 * softLevel;
+        double cap = riptideStrengthCap <= 0.0 ? MAX_RIPTIDE_STRENGTH : riptideStrengthCap;
+        return Math.min(cap, raw);
+    }
+
+    /** B-131: Riptide strength ceiling (default 12.0 b/t). */
+    public double riptideStrengthCap() {
+        return riptideStrengthCap <= 0.0 ? MAX_RIPTIDE_STRENGTH : riptideStrengthCap;
+    }
+
+    /** B-131: cooldown after a successful launch (default/floor 5 ticks). */
+    public int riptideCooldownTicks() {
+        return riptideCooldownTicks <= 0 ? MIN_RIPTIDE_COOLDOWN_TICKS : riptideCooldownTicks;
     }
 
     public int channelingBoltsAtMax() {
@@ -624,18 +722,21 @@ public final class EnchantBridgeConfig {
     }
 
     public double thornsReflectDamage(int softLevel, int softCap, double incomingDamage) {
-        if (incomingDamage <= 0) {
+        if (incomingDamage <= 0 || !Double.isFinite(incomingDamage)) {
             return 0.0;
         }
-        return incomingDamage * (thornsReflectPercent(softLevel, softCap) / 100.0);
+        double reflect = incomingDamage * (thornsReflectPercent(softLevel, softCap) / 100.0);
+        return Double.isFinite(reflect) ? reflect : 0.0;
     }
 
+    /** B-131: always capped (default 10240). 0 is no longer unlimited. */
     public double clampBonusDamage(double raw) {
-        double v = Math.max(0.0, raw);
-        if (bonusDamageCap <= 0.0) {
-            return v;
+        if (!Double.isFinite(raw)) {
+            return 0.0;
         }
-        return Math.min(bonusDamageCap, v);
+        double v = Math.max(0.0, raw);
+        double cap = bonusDamageCap <= 0.0 ? MAX_BONUS_DAMAGE_CAP : bonusDamageCap;
+        return Math.min(cap, v);
     }
 
     public int softProtectionLevel(int raw) {

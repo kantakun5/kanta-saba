@@ -78,7 +78,7 @@ final class ItemTradeLogCoreTest {
                                             return rs.getInt(1);
                                         }
                                     });
-            assertEquals(13, version);
+            assertEquals(15, version);
             int indexes =
                     core.engine()
                             .submitAndJoin(

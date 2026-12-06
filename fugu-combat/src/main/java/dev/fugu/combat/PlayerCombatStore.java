@@ -81,6 +81,20 @@ public final class PlayerCombatStore {
         return players.get(id);
     }
 
+    /**
+     * Saved job of one player, or {@code null} when there is no saved row.
+     *
+     * <p>Reads the in-memory cache only (no YAML reload, no {@code Player} lookup) so TAB can ask
+     * once per snapshot. Does not create a row.
+     */
+    public synchronized CombatJob jobOf(UUID id) {
+        if (id == null) {
+            return null;
+        }
+        CombatPlayer data = players.get(id);
+        return data == null ? null : data.job();
+    }
+
     public synchronized void save(Player player) {
         if (player == null) {
             return;

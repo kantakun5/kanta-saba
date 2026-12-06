@@ -1,0 +1,67 @@
+package dev.fugu.companion.client.tab;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.function.ToIntFunction;
+import org.junit.jupiter.api.Test;
+
+class TabStatusStyleTest {
+    private static final ToIntFunction<String> WIDTH = s -> s.length() * 6;
+
+    @Test
+    void everyStatusSharesTheSameInnerWidth() {
+        int inner = TabStatusStyle.innerWidth(WIDTH);
+        for (String label :
+                new String[] {
+                    TabFieldText.STATUS_ONLINE,
+                    TabFieldText.STATUS_IDLE,
+                    TabFieldText.STATUS_DND,
+                    TabFieldText.STATUS_OFFLINE,
+                    TabFieldText.STATUS_HIDDEN,
+                    TabFieldText.STATUS_UNKNOWN
+                }) {
+            assertTrue(WIDTH.applyAsInt(label) <= inner, label);
+        }
+        // 8-cell labels have different pixel widths; the bracket does not.
+        assertEquals(inner, TabStatusStyle.innerWidth(WIDTH));
+    }
+
+    @Test
+    void labelsAreCenteredByPixelWidthNotByCharacterCount() {
+        int inner = TabStatusStyle.innerWidth(WIDTH);
+        int left = 6;
+        int online = WIDTH.applyAsInt(TabFieldText.STATUS_ONLINE);
+        int idle = WIDTH.applyAsInt(TabFieldText.STATUS_IDLE);
+        int onlineX = TabStatusStyle.labelX(100, left, inner, online);
+        int idleX = TabStatusStyle.labelX(100, left, inner, idle);
+        assertEquals(100 + left + (inner - online) / 2, onlineX);
+        assertEquals(100 + left + (inner - idle) / 2, idleX);
+        assertTrue(idleX > onlineX, "the narrower label starts further right");
+        assertEquals(
+                100 + left + inner,
+                TabStatusStyle.bracketRightX(100, left, inner));
+    }
+
+    @Test
+    void statusLabelsAndColorsCoverEveryState() {
+        assertEquals(TabStatusStyle.Status.ONLINE, TabStatusStyle.fromLabel("ONLINE").status());
+        assertEquals(TabStatusStyle.Status.IDLE, TabStatusStyle.fromLabel("IDLE").status());
+        assertEquals(TabStatusStyle.Status.DND, TabStatusStyle.fromLabel("DND").status());
+        assertEquals(TabStatusStyle.Status.OFFLINE, TabStatusStyle.fromLabel("OFFLINE").status());
+        assertEquals(TabStatusStyle.Status.HIDDEN, TabStatusStyle.fromLabel("非表示").status());
+        assertEquals(TabStatusStyle.Status.UNKNOWN, TabStatusStyle.fromLabel("UNSUPPORTED").status());
+        assertEquals("不明", TabStatusStyle.fromLabel("UNKNOWN").label());
+        assertEquals("不明", TabStatusStyle.fromLabel("SOMETHING_NEW").label());
+        assertTrue(TabStatusStyle.fromLabel("online").color() != TabStatusStyle.fromLabel("offline").color());
+    }
+
+    @Test
+    void legacyServerWordsStillMap() {
+        assertEquals("online", TabFieldText.statusLabel("オンライン"));
+        assertEquals("離席", TabFieldText.statusLabel("待機"));
+        assertEquals("DND", TabFieldText.statusLabel("取込中"));
+        assertEquals("offline", TabFieldText.statusLabel("オフライン"));
+        assertEquals("非表示", TabFieldText.statusLabel("非公開"));
+    }
+}

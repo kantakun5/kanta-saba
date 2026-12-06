@@ -1,0 +1,3 @@
+# B-133 live test: enable the raid only for this run (restored by the harness).
+# `raid.enabled` wins over the legacy top-level `enabled` key.
+raid.enabled: true

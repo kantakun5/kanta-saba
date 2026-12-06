@@ -5,8 +5,10 @@ import io.papermc.paper.datacomponent.item.ItemContainerContents;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -14,6 +16,8 @@ import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.World;
 import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
+import org.bukkit.block.Chest;
 import org.bukkit.block.Container;
 import org.bukkit.block.DecoratedPot;
 import org.bukkit.block.Lectern;
@@ -21,7 +25,6 @@ import org.bukkit.block.data.Bisected;
 import org.bukkit.block.data.type.Bed;
 import org.bukkit.block.data.type.Door;
 import org.bukkit.configuration.file.YamlConfiguration;
-import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.FallingBlock;
 import org.bukkit.entity.Player;
@@ -38,6 +41,7 @@ import org.bukkit.event.entity.EntityDropItemEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.entity.EntityRemoveEvent;
 import org.bukkit.event.entity.EntitySpawnEvent;
+import org.bukkit.inventory.DoubleChestInventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -52,8 +56,15 @@ public final class PlacedEnchantSnapshotListener implements Listener {
     private final EnchantLoreService lore;
     private final EnchantBridgeConfig config;
     private final Map<String, byte[]> snapshots = new ConcurrentHashMap<>();
+    /** Restored items waiting for the explosion to finish (delivered once next tick). */
+    private final ExplosionDropQueue<PendingDrop> pendingDrops = new ExplosionDropQueue<>();
+
+    private boolean pendingDropScheduled;
     private final File storeFile;
     private final NamespacedKey fallingKey;
+
+    private record PendingDrop(
+            World world, Location location, List<ItemStack> items, String snapshotKey) {}
 
     public PlacedEnchantSnapshotListener(
             JavaPlugin plugin, EnchantLoreService lore, EnchantBridgeConfig config) {
@@ -87,10 +98,8 @@ public final class PlacedEnchantSnapshotListener implements Listener {
             snapshots.remove(key(event.getBlockPlaced().getLocation()));
             return;
         }
-        if (infinityFreePlace(event, hand)) {
-            snapshots.remove(key(event.getBlockPlaced().getLocation()));
-            return;
-        }
+        // Infinity no longer refunds block placement (B-131 L-2), so every enchanted placed block
+        // keeps its snapshot and breaking it returns the enchanted item.
         snapshots.put(key(event.getBlockPlaced().getLocation()), one(hand).serializeAsBytes());
         save();
     }
@@ -110,15 +119,6 @@ public final class PlacedEnchantSnapshotListener implements Listener {
         if (snapshots.remove(key(loc)) != null) {
             save();
         }
-    }
-
-    private boolean infinityFreePlace(BlockPlaceEvent event, ItemStack hand) {
-        if (event.getPlayer().getGameMode() == GameMode.CREATIVE) {
-            return false;
-        }
-        int raw = EnchantLevels.level(hand, Enchantment.INFINITY);
-        int soft = EnchantHands.soft(raw, config.softCap(Enchantment.INFINITY));
-        return InfinityUses.hasFreePlace(hand, soft, config.infinityUsesPerSoft(), plugin);
     }
 
     public boolean hasSnapshot(Location loc) {
@@ -152,7 +152,7 @@ public final class PlacedEnchantSnapshotListener implements Listener {
      * The other half of a two-block item. The snapshot is stored at the half that was placed;
      * breaking the opposite half must still restore the same enchanted item.
      */
-    private static Block pairedHalf(Block block) {
+    static Block pairedHalf(Block block) {
         if (block == null) {
             return null;
         }
@@ -175,6 +175,44 @@ public final class PlacedEnchantSnapshotListener implements Listener {
                             ? bed.getFacing().getOppositeFace()
                             : bed.getFacing();
             return block.getRelative(other);
+        }
+        return null;
+    }
+
+    /**
+     * The connected other half of a double chest, or null for a single chest / unconnected block.
+     * A chest only pairs with the same facing on its left/right; the combined inventory check
+     * rejects broken or half-invalid pairs so their data is left for vanilla.
+     */
+    static Block pairedChestHalf(Block block) {
+        if (block == null) {
+            return null;
+        }
+        try {
+            if (!(block.getBlockData() instanceof org.bukkit.block.data.type.Chest chestData)) {
+                return null;
+            }
+            if (chestData.getType() == org.bukkit.block.data.type.Chest.Type.SINGLE) {
+                return null;
+            }
+            if (!(block.getState(false) instanceof Chest chest)
+                    || !(chest.getInventory() instanceof DoubleChestInventory)) {
+                return null;
+            }
+            for (BlockFace face :
+                    new BlockFace[] {
+                        BlockFace.NORTH, BlockFace.SOUTH, BlockFace.EAST, BlockFace.WEST
+                    }) {
+                Block other = block.getRelative(face);
+                if (other.getBlockData() instanceof org.bukkit.block.data.type.Chest otherData
+                        && otherData.getType()
+                                != org.bukkit.block.data.type.Chest.Type.SINGLE
+                        && otherData.getFacing() == chestData.getFacing()) {
+                    return other;
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // Unreadable block/inventory: treat as not paired and leave it for vanilla.
         }
         return null;
     }
@@ -433,30 +471,181 @@ public final class PlacedEnchantSnapshotListener implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onExplode(BlockExplodeEvent event) {
-        if (!config.enabled()) {
+        clearRestored(event.blockList());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onExplode(EntityExplodeEvent event) {
+        clearRestored(event.blockList());
+    }
+
+    /**
+     * B-131 PC-02: after a snapshot was restored (and its item dropped), remove the block from the
+     * explosion's block list and clear it without vanilla drops. Removing from the list alone would
+     * leave the block standing (a second copy), and leaving it in the list would let vanilla drop a
+     * plain block on top of the restored enchanted item.
+     *
+     * <p>{@code setYield(0)} is deliberately not used: it would suppress drops for every block in
+     * the explosion. A failed restore stays in the list so vanilla can still drop something.
+     */
+    private void clearRestored(List<Block> blocks) {
+        if (!config.enabled() || blocks == null || blocks.isEmpty()) {
             return;
         }
+        // Positions actually removed by this explosion. Only these may be restored; a half that
+        // survived outside the blast is deliberately left in the world (no duplicate item).
+        Set<String> destroyed = new HashSet<>();
+        for (Block block : blocks) {
+            if (block != null) {
+                destroyed.add(key(block.getLocation()));
+            }
+        }
+        List<Block> toClear = new ArrayList<>();
+        for (Block block : blocks) {
+            if (block == null) {
+                continue;
+            }
+            // Capture the paired half and the live contents before any setType(AIR) loses them.
+            Block paired = pairedHalf(block);
+            String locKey = snapshotKey(block);
+            if (locKey == null) {
+                // B-131 user decision: the plain half of a one-sided Bridge double chest is part
+                // of the protected set. Without a snapshot it normally falls through to vanilla,
+                // which can spill (and lose) its 27 slots. Queue it only when the connected
+                // partner is a Bridge snapshot chest and this half itself is explosion-listed.
+                if (queuePlainChestHalf(block, destroyed)) {
+                    toClear.add(block);
+                }
+                continue;
+            }
+            if (!pendingDrops.contains(locKey)) {
+                List<ItemStack> items = buildRestoredItems(block, null);
+                boolean restored = items != null && !items.isEmpty();
+                if (ExplosionRestore.decide(restored)
+                        != ExplosionRestore.Action.CLEAR_BLOCK) {
+                    // Corrupt/absent snapshot: leave the block for vanilla (no asset loss).
+                    continue;
+                }
+                pendingDrops.offer(
+                        locKey,
+                        new PendingDrop(
+                                block.getWorld(),
+                                block.getLocation().add(0.5, 0.5, 0.5),
+                                items,
+                                locKey));
+                // The restored item already contains this half's contents. Empty the block
+                // inventory before setType(AIR) so the vanilla block removal cannot also drop a
+                // second set of contents.
+                clearRestoredContents(block);
+                // One-sided double chest: the connected plain half is destroyed in the same
+                // explosion, so queue its own 27 slots and body too (2 bodies / 54 contents).
+                Block plain = pairedChestHalf(block);
+                if (plain != null && !hasSnapshot(plain) && queuePlainChestHalf(plain, destroyed)) {
+                    toClear.add(plain);
+                }
+            }
+            toClear.add(block);
+            // Doors / beds / tall plants: vanilla pops the other half when one half breaks. Clear
+            // it too, otherwise a floating half can drop a plain block later (a second copy).
+            if (paired != null) {
+                toClear.add(paired);
+            }
+        }
+        if (toClear.isEmpty()) {
+            return;
+        }
+        blocks.removeAll(toClear);
+        for (Block block : toClear) {
+            if (!block.getType().isAir()) {
+                block.setType(Material.AIR, false);
+            }
+        }
+        schedulePendingDrops();
+    }
+
+    /** Queue one explosion batch for the next tick; the explosion can no longer kill the drops. */
+    private void schedulePendingDrops() {
+        if (pendingDrops.size() == 0 || pendingDropScheduled) {
+            return;
+        }
+        pendingDropScheduled = true;
+        plugin.getServer()
+                .getScheduler()
+                .runTask(
+                        plugin,
+                        () -> {
+                            pendingDropScheduled = false;
+                            deliverPendingDrops();
+                        });
+    }
+
+    /**
+     * Deliver each queued snapshot exactly once after the explosion. If the world/chunk is not
+     * available, keep the snapshot on disk for a later recovery/manual check instead of silently
+     * deleting it (the item is not delivered in that case).
+     */
+    private void deliverPendingDrops() {
+        List<PendingDrop> batch = pendingDrops.drain();
         boolean changed = false;
-        for (Block block : event.blockList()) {
-            changed |= restoreSnapshot(block, null);
+        for (PendingDrop drop : batch) {
+            World world = drop.world();
+            Location location = drop.location();
+            if (world == null
+                    || location == null
+                    || !world.isChunkLoaded(
+                            location.getBlockX() >> 4, location.getBlockZ() >> 4)) {
+                plugin.getLogger()
+                        .warning(
+                                "Deferred enchant restore skipped (world/chunk unavailable): "
+                                        + drop.snapshotKey());
+                continue;
+            }
+            Location safe = safeDropLocation(location);
+            boolean delivered = true;
+            for (ItemStack item : drop.items()) {
+                if (item == null || item.getType().isAir()) {
+                    continue;
+                }
+                try {
+                    world.dropItemNaturally(safe, item);
+                } catch (RuntimeException ex) {
+                    delivered = false;
+                    plugin.getLogger()
+                            .warning(
+                                    "Deferred enchant restore failed: "
+                                            + drop.snapshotKey()
+                                            + " "
+                                            + ex.getMessage());
+                    break;
+                }
+            }
+            if (delivered) {
+                snapshots.remove(drop.snapshotKey());
+                changed = true;
+            }
         }
         if (changed) {
             save();
         }
     }
 
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-    public void onExplode(EntityExplodeEvent event) {
-        if (!config.enabled()) {
-            return;
+    /** Prefer the exploded block's centre; if something occupies it, use the air above it. */
+    private static Location safeDropLocation(Location center) {
+        Block block = center.getBlock();
+        if (block.getType().isAir()) {
+            Material below = block.getRelative(0, -1, 0).getType();
+            if (below == Material.LAVA || below == Material.FIRE || below == Material.SOUL_FIRE) {
+                Block above = block.getRelative(0, 1, 0);
+                if (above.getType().isAir()) {
+                    return above.getLocation().add(0.5, 0.5, 0.5);
+                }
+            }
+            return center;
         }
-        boolean changed = false;
-        for (Block block : event.blockList()) {
-            changed |= restoreSnapshot(block, null);
-        }
-        if (changed) {
-            save();
-        }
+        Block above = block.getRelative(0, 1, 0);
+        return above.getType().isAir()
+                ? above.getLocation().add(0.5, 0.5, 0.5)
+                : center;
     }
 
     /**
@@ -470,60 +659,239 @@ public final class PlacedEnchantSnapshotListener implements Listener {
         if (locKey == null) {
             return false;
         }
-        byte[] bytes = snapshots.get(locKey);
-        if (bytes == null || bytes.length == 0) {
+        // An explosion already queued this snapshot for next-tick delivery. A physics/entity
+        // event caused by setting the block to air must not restore it a second time.
+        if (pendingDrops.contains(locKey)) {
             return false;
         }
-        ItemStack restored = ItemStack.deserializeBytes(bytes);
-        if (restored == null || restored.getType().isAir()) {
+        List<ItemStack> items = buildRestoredItems(block, containerOverride);
+        if (items == null || items.isEmpty()) {
             return false;
-        }
-        // Snapshots written before B-109b may carry the whole hand stack.
-        restored.setAmount(1);
-        var state = block.getState(false);
-        // Decorated pots and lecterns are TileStates but not Containers. They still need the
-        // enchanted item back; only containers get their live contents copied in.
-        lore.refresh(restored);
-        Container container = containerOverride;
-        if (container == null && state instanceof Container c) {
-            container = c;
-        }
-        if (container != null) {
-            restoreCurrentContents(restored, container);
-        }
-        if (state instanceof Lectern lectern) {
-            ItemStack book = lectern.getInventory().getItem(0);
-            if (book != null && !book.getType().isAir()) {
-                block.getWorld()
-                        .dropItemNaturally(
-                                block.getLocation().add(0.5, 0.5, 0.5), book.clone());
-            }
-        }
-        if (state instanceof DecoratedPot pot) {
-            for (ItemStack item : pot.getInventory().getContents()) {
-                if (item != null && !item.getType().isAir()) {
-                    block.getWorld()
-                            .dropItemNaturally(
-                                    block.getLocation().add(0.5, 0.5, 0.5), item.clone());
-                }
-            }
         }
         snapshots.remove(locKey);
         save();
-        block.getWorld()
-                .dropItemNaturally(
-                        block.getLocation().add(0.5, 0.5, 0.5), restored);
+        Location at = block.getLocation().add(0.5, 0.5, 0.5);
+        for (ItemStack item : items) {
+            block.getWorld().dropItemNaturally(at, item);
+        }
         return true;
     }
 
+    /**
+     * Build the restored item(s) from a snapshot without removing the snapshot or dropping
+     * anything. Explosion handling queues the result for the next tick; normal breaks drop it
+     * immediately.
+     */
+    private List<ItemStack> buildRestoredItems(Block block, Container containerOverride) {
+        if (block == null) {
+            return null;
+        }
+        String locKey = snapshotKey(block);
+        if (locKey == null) {
+            return null;
+        }
+        byte[] bytes = snapshots.get(locKey);
+        if (bytes == null || bytes.length == 0) {
+            return null;
+        }
+        try {
+            ItemStack restored = ItemStack.deserializeBytes(bytes);
+            if (restored == null || restored.getType().isAir()) {
+                return null;
+            }
+            // Snapshots written before B-109b may carry the whole hand stack.
+            restored.setAmount(1);
+            var state = block.getState(false);
+            // Decorated pots and lecterns are TileStates but not Containers. They still need the
+            // enchanted item back; only containers get their live contents copied in.
+            lore.refresh(restored);
+            Container container = containerOverride;
+            if (container == null && state instanceof Container c) {
+                container = c;
+            }
+            if (container != null) {
+                restoreCurrentContents(restored, container);
+            }
+            List<ItemStack> items = new ArrayList<>();
+            items.add(restored);
+            if (state instanceof Lectern lectern) {
+                ItemStack book = lectern.getInventory().getItem(0);
+                if (book != null && !book.getType().isAir()) {
+                    items.add(book.clone());
+                }
+            }
+            if (state instanceof DecoratedPot pot) {
+                for (ItemStack item : pot.getInventory().getContents()) {
+                    if (item != null && !item.getType().isAir()) {
+                        items.add(item.clone());
+                    }
+                }
+            }
+            return items;
+        } catch (RuntimeException ex) {
+            // Corrupt snapshot / unreadable state: leave the block for vanilla, but keep the
+            // snapshot so the cause is diagnosable instead of silently deleting it.
+            plugin.getLogger()
+                    .warning(
+                            "Failed to build restored item at "
+                                    + locKey
+                                    + ": "
+                                    + ex.getClass().getSimpleName()
+                                    + ": "
+                                    + ex.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * The restored item owns only this block's inventory. For a double chest,
+     * {@link Chest#getInventory()} is the combined {@code DoubleChestInventory}; copying that would
+     * put both halves' items into each restored chest (duplication). {@link
+     * Chest#getBlockInventory()} is the single half's 27 slots. The other half remains in the world
+     * (or is handled by its own snapshot) and keeps its own contents.
+     */
+    static org.bukkit.inventory.Inventory inventoryForSnapshot(Container container) {
+        if (container instanceof Chest chest) {
+            return chest.getBlockInventory();
+        }
+        return container.getInventory();
+    }
+
+    /**
+     * Empty the block's own live inventory after its contents were captured into the restored
+     * item. Without this, removing the block for the explosion lets vanilla spill the same contents
+     * a second time (B-131 X2: 27 loose diamonds next to each restored 27-diamond chest).
+     *
+     * <p>Only the single half of a double chest is touched ({@link Chest#getBlockInventory()});
+     * the other half has its own snapshot/contents. A failed delivery keeps the snapshot, and the
+     * live contents are already part of the queued item.
+     */
+    static void clearRestoredContents(Block block) {
+        if (block == null) {
+            return;
+        }
+        // getState(false) is the live state; a snapshot state would clear a copy only.
+        var state = block.getState(false);
+        if (state instanceof Lectern lectern) {
+            lectern.getInventory().clear();
+            return;
+        }
+        if (state instanceof DecoratedPot pot) {
+            pot.getInventory().clear();
+            return;
+        }
+        if (state instanceof Container container) {
+            inventoryForSnapshot(container).clear();
+        }
+    }
+
     private static void restoreCurrentContents(ItemStack restored, Container container) {
-        List<ItemStack> contents = new ArrayList<>(container.getInventory().getSize());
-        for (ItemStack stack : container.getInventory().getContents()) {
+        var inventory = inventoryForSnapshot(container);
+        List<ItemStack> contents = new ArrayList<>(inventory.getSize());
+        for (ItemStack stack : inventory.getContents()) {
             contents.add(stack == null ? ItemStack.empty() : stack.clone());
         }
         restored.setData(
                 DataComponentTypes.CONTAINER,
                 ItemContainerContents.containerContents(contents));
+    }
+
+    /**
+     * Gate for the plain half of a one-sided Bridge double chest. Both halves must really be in
+     * this explosion ({@code blockInDestroyedList}), the block must not own a snapshot (those use
+     * the normal path), and only a connected partner with a snapshot makes this half Bridge-owned.
+     * Anything else keeps the old vanilla behaviour.
+     */
+    static boolean shouldQueuePlainChestHalf(
+            boolean blockHasOwnSnapshot,
+            boolean partnerConnected,
+            boolean partnerHasSnapshot,
+            boolean blockInDestroyedList,
+            boolean alreadyQueued) {
+        return !blockHasOwnSnapshot
+                && partnerConnected
+                && partnerHasSnapshot
+                && blockInDestroyedList
+                && !alreadyQueued;
+    }
+
+    /**
+     * Queue the destroyed plain half of a one-sided double chest: one chest body plus only this
+     * half's 27 live slots. Returns false without touching the block (no queue, no clear) when the
+     * pair is invalid, the block is not part of this explosion, or the body cannot be read; the
+     * caller then leaves it in the block list for vanilla.
+     */
+    private boolean queuePlainChestHalf(Block block, Set<String> destroyed) {
+        if (block == null) {
+            return false;
+        }
+        String plainKey = key(block.getLocation());
+        Block partner = pairedChestHalf(block);
+        boolean partnerConnected = partner != null;
+        boolean partnerHasSnapshot = partnerConnected && hasSnapshot(partner);
+        if (!shouldQueuePlainChestHalf(
+                hasSnapshot(block),
+                partnerConnected,
+                partnerHasSnapshot,
+                destroyed.contains(plainKey),
+                pendingDrops.contains(plainKey))) {
+            return false;
+        }
+        List<ItemStack> items = buildPlainChestItems(block);
+        if (items == null || items.isEmpty()) {
+            return false;
+        }
+        if (!pendingDrops.offer(
+                plainKey,
+                new PendingDrop(
+                        block.getWorld(),
+                        block.getLocation().add(0.5, 0.5, 0.5),
+                        items,
+                        plainKey))) {
+            return false;
+        }
+        // Queued item owns this half's contents; clear the live half so vanilla cannot spill a
+        // second copy while the explosion finalises.
+        clearRestoredContents(block);
+        return true;
+    }
+
+    /**
+     * The plain half's body uses the vanilla chest item (or trapped chest) for this material and
+     * carries exactly this half's 27 slots. A snapshot is not involved, so nothing is deleted
+     * here; failure returns null and leaves the block for vanilla.
+     */
+    private List<ItemStack> buildPlainChestItems(Block block) {
+        Material type = block.getType();
+        if (type != Material.CHEST && type != Material.TRAPPED_CHEST) {
+            return null;
+        }
+        try {
+            if (!(block.getState(false) instanceof Chest chest)) {
+                return null;
+            }
+            // A loot-table chest has no stable contents yet; vanilla must roll/drop it. Never
+            // clear it here, otherwise the loot would be lost.
+            if (chest instanceof org.bukkit.loot.Lootable lootable
+                    && lootable.getLootTable() != null) {
+                return null;
+            }
+            ItemStack body = new ItemStack(type, 1);
+            restoreCurrentContents(body, chest);
+            List<ItemStack> items = new ArrayList<>(1);
+            items.add(body);
+            return items;
+        } catch (RuntimeException ex) {
+            plugin.getLogger()
+                    .warning(
+                            "Failed to build plain chest half at "
+                                    + key(block.getLocation())
+                                    + ": "
+                                    + ex.getClass().getSimpleName()
+                                    + ": "
+                                    + ex.getMessage());
+            return null;
+        }
     }
 
     private void load() {

@@ -38,12 +38,15 @@ public final class TraderSellService {
 
     private final FuguVillagerBridgePlugin plugin;
     private final TraderCatalog catalog;
+    private final BuybackPolicy buybackPolicy;
     private final CurrencyId currencyId;
     private final Map<UUID, Boolean> inFlight = new ConcurrentHashMap<>();
 
-    public TraderSellService(FuguVillagerBridgePlugin plugin, TraderCatalog catalog) {
+    public TraderSellService(
+            FuguVillagerBridgePlugin plugin, TraderCatalog catalog, BuybackPolicy buybackPolicy) {
         this.plugin = plugin;
         this.catalog = catalog;
+        this.buybackPolicy = buybackPolicy;
         this.currencyId = new CurrencyId(plugin.getConfig().getString("currency-id", "fugu_coin"));
     }
 
@@ -73,6 +76,18 @@ public final class TraderSellService {
                     player.sendMessage("このアイテムは買取対象外です");
                     return;
                 }
+            }
+            // B-132: the black market's buyback-all still goes through the shared policy.
+            // The seven theme traders keep their explicit lists (no policy) by design.
+            if (def.buybackAll() && !buybackPolicy.allows(entry.material().name())) {
+                plugin.getLogger()
+                        .info(
+                                "buyback refused material="
+                                        + entry.material().name()
+                                        + " path=blackmarket");
+                player.sendMessage("このアイテムは買取対象外です");
+                plugin.tradeGui().refresh(player, villager);
+                return;
             }
             TraderCatalog.SellQuote live = catalog.sellQuote(player, def, entry).orElse(null);
             if (live == null || live.unitMinor() <= 0L) {

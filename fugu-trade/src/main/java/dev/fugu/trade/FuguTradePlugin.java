@@ -1,9 +1,12 @@
 package dev.fugu.trade;
 
+import dev.fugu.api.trade.TradeSessionView;
+import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class FuguTradePlugin extends JavaPlugin {
     private TradeService service;
+    private TradeSessionViewImpl sessionView;
 
     @Override
     public void onEnable() {
@@ -21,6 +24,10 @@ public final class FuguTradePlugin extends JavaPlugin {
             getCommand("trade").setExecutor(command);
             getCommand("trade").setTabCompleter(command);
         }
+        sessionView = new TradeSessionViewImpl(service);
+        getServer()
+                .getServicesManager()
+                .register(TradeSessionView.class, sessionView, this, ServicePriority.Normal);
         getServer().getScheduler().runTask(this, service::recoverOnEnable);
         getServer().getScheduler().runTaskTimer(this, service::refreshOpenCountdowns, 20L, 20L);
         getLogger()
@@ -35,6 +42,10 @@ public final class FuguTradePlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (sessionView != null) {
+            getServer().getServicesManager().unregister(TradeSessionView.class, sessionView);
+            sessionView = null;
+        }
         if (service != null) {
             service.saveAll();
         }

@@ -235,7 +235,8 @@ public final class VillagerTradeGui {
             if (stack == null || stack.getType() == Material.AIR) {
                 continue;
             }
-            if (TraderSellService.isPlain(stack, stack.getType())) {
+            if (TraderSellService.isPlain(stack, stack.getType())
+                    && plugin.buybackPolicy().allows(stack.getType().name())) {
                 materials.add(stack.getType());
             }
         }

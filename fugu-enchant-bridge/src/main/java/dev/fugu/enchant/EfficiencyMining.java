@@ -50,7 +50,25 @@ public final class EfficiencyMining {
         if (halfExtent <= 0) {
             return 1;
         }
+        if (halfExtent >= (Integer.MAX_VALUE - 1) / 2) {
+            return Integer.MAX_VALUE;
+        }
         return 1 + 2 * halfExtent;
+    }
+
+    /**
+     * Number of candidate blocks the AoE loop can visit for a clamped half/depth. B-131 uses this
+     * as the scan budget so air/excluded blocks are counted too (not only successful breaks).
+     */
+    public static long scanVolume(int halfExtent, int depth) {
+        int half = Math.max(0, halfExtent);
+        long side = 2L * half + 1L;
+        long planes = Math.max(0, depth) + 1L;
+        try {
+            return Math.multiplyExact(Math.multiplyExact(side, side), planes);
+        } catch (ArithmeticException overflow) {
+            return Long.MAX_VALUE;
+        }
     }
 
     public static boolean canBreakBedrock(int soft, int bedrockLevel) {

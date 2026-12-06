@@ -23,6 +23,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.EntityBlockFormEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
@@ -327,6 +328,60 @@ public final class MovementEnchantListener implements Listener {
                 b.setBlockData(data, true);
             }
         }
+    }
+
+    /**
+     * Total Frost Walker cap. Vanilla can form ice from saved Lv255 boots after the Bridge move
+     * handler. The entity-form event is fired per created block, so cancel only new FROSTED_ICE
+     * outside the same block-circle used by {@link #applyFrostWalker}. Existing ice is untouched.
+     */
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onFrostForm(EntityBlockFormEvent event) {
+        if (!config.enabled()) {
+            return;
+        }
+        if (event.getNewState().getType() != Material.FROSTED_ICE) {
+            return;
+        }
+        if (!(event.getEntity() instanceof Player player)) {
+            return; // armor stands/foxes keep vanilla behavior (not a Bridge target)
+        }
+        if (!hasFrostWalker(player)) {
+            return;
+        }
+        Block block = event.getBlock();
+        Block center = player.getLocation().getBlock().getRelative(0, -1, 0);
+        if (block.getY() != center.getY()) {
+            return;
+        }
+        if (isOutsideFrostRadius(
+                block.getX() - center.getX(),
+                block.getZ() - center.getZ(),
+                config.frostWalkerRadiusCap())) {
+            event.setCancelled(true);
+        }
+    }
+
+    private boolean hasFrostWalker(Player player) {
+        var boots = player.getInventory().getBoots();
+        if (EnchantLevels.level(boots, Enchantment.FROST_WALKER) > 0) {
+            return true;
+        }
+        return EnchantHands.gearPowerSum(
+                        player,
+                        Enchantment.FROST_WALKER,
+                        config.softCap(Enchantment.FROST_WALKER))
+                > 0;
+    }
+
+    /** Same block-coordinate circle as applyFrostWalker: dx² + dz² > radius². */
+    static boolean isOutsideFrostRadius(int dx, int dz, int radius) {
+        if (radius <= 0) {
+            return true;
+        }
+        long r = (long) radius * (long) radius;
+        long d = (long) dx * (long) dx + (long) dz * (long) dz;
+        return d > r;
     }
 
     private static boolean isFreezableWater(Block block) {

@@ -46,6 +46,7 @@ public final class ShopGui {
     private final ShopBagCatalog bags;
     private final ShopTicketCatalog tickets;
     private final ShopPricing pricing;
+    private final BuybackPolicy buybackPolicy;
     private final NamespacedKey actionKey;
     private final NamespacedKey categoryKey;
     private final NamespacedKey materialKey;
@@ -61,12 +62,14 @@ public final class ShopGui {
             ShopCatalog catalog,
             ShopBagCatalog bags,
             ShopTicketCatalog tickets,
-            ShopPricing pricing) {
+            ShopPricing pricing,
+            BuybackPolicy buybackPolicy) {
         this.plugin = plugin;
         this.catalog = catalog;
         this.bags = bags;
         this.tickets = tickets;
         this.pricing = pricing;
+        this.buybackPolicy = buybackPolicy;
         this.actionKey = new NamespacedKey(plugin, "shop_action");
         this.categoryKey = new NamespacedKey(plugin, "shop_cat");
         this.materialKey = new NamespacedKey(plugin, "shop_mat");
@@ -326,7 +329,7 @@ public final class ShopGui {
                                             + " ふぐコイン",
                                     NamedTextColor.GREEN)
                             .decoration(TextDecoration.ITALIC, false));
-            if (q.sellMinor() > 0) {
+            if (q.sellMinor() > 0 && buybackPolicy.allows(mat.name())) {
                 lore.add(
                         Component.text(
                                         "買取  "

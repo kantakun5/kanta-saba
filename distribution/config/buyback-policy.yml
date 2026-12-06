@@ -1,0 +1,66 @@
+# B-132 buyback gate — 正本（single source of truth）
+#
+# このファイルは build 時に fugu-server-shop と fugu-villager-bridge の両 jar へ
+# 同じ内容で同梱される。実行時に plugins/<name>/ へコピーしない（jar と設定がずれない）。
+# 編集はこのファイルだけを行う。
+#
+# mode:
+#   denylist  … ここに書いた品だけ買取を拒否する（他の品は今までどおり）
+#   allowlist … ここに書いた品だけ買取を許可する
+# 未設定・空・未知の mode・読めないファイルは「全拒否（fail-closed）」。
+#
+# 2026-11-14 ユーザー承認: 全候補 135 件ではなく「雪と本だけ」。
+#   G-1（雪・氷）+ エンチャント本 = 4 Material のみ。
+#   植物・バケツ・ポーション・シュルカー等の候補は非承認（未実装の残留リスク）。
+version: 1
+mode: denylist
+
+deny-exact:
+  - SNOWBALL        # 雪玉: 雪ブロック → 雪玉 4 個で約 13 倍
+  - SNOW            # 雪（雪層）
+  - ICE             # 氷（氷ファーム）
+  - ENCHANTED_BOOK  # エンチャント本: Oracle 500 + エンチャントボーナス
+
+# 末尾一致の規則（今回は未使用。将来 _LEAVES などを足すとき用）
+deny-suffix: []
+
+# mode: allowlist のときだけ使う（今回は未使用）
+allow-exact: []
+allow-suffix: []
+
+# 単体テスト専用の適合表。実行時は読まない。
+# 両プラグインの BuybackPolicyTest が同じこの表を読み、実装のずれを検出する。
+conformance:
+  deny:
+    - SNOWBALL
+    - SNOW
+    - ICE
+    - ENCHANTED_BOOK
+    - snowball          # 小文字・前後空白の正規化
+    - "  Ice  "
+  allow:
+    # 今回の承認に含まれない候補（勝手に禁止していないことの確認）
+    - OAK_LEAVES
+    - SHORT_GRASS
+    - DANDELION
+    - WATER_BUCKET
+    - MILK_BUCKET
+    - WHITE_BUNDLE
+    - SHULKER_BOX
+    - POTION
+    - SPLASH_POTION
+    - TIPPED_ARROW
+    - DIRT_PATH
+    - FARMLAND
+    - AMETHYST_CLUSTER
+    - COOKED_COD
+    # 循環しない境界例・許可のまま残す品
+    - SNOW_BLOCK
+    - BUCKET
+    - BUNDLE
+    - SHULKER_SHELL
+    - DIRT
+    - COBBLESTONE
+    - OAK_LOG
+    - WHEAT
+    - DIAMOND

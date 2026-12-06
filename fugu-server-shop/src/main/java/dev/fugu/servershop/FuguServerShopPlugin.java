@@ -7,16 +7,29 @@ public final class FuguServerShopPlugin extends JavaPlugin {
     private ShopPricing pricing;
     private ShopGui gui;
     private ShopPurchaseService purchases;
+    private BuybackPolicy buybackPolicy;
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        buybackPolicy =
+                BuybackPolicy.load(
+                        getResource(BuybackPolicy.RESOURCE),
+                        message -> getLogger().warning("buyback policy: " + message));
+        if (buybackPolicy.isFailClosed()) {
+            getLogger()
+                    .warning(
+                            "buyback policy is fail-closed: /shop sell and the shop buyback GUI"
+                                    + " refuse every item");
+        } else {
+            getLogger().info("buyback policy " + buybackPolicy.describe());
+        }
         catalog = new ShopCatalog(this);
         ShopBagCatalog bags = new ShopBagCatalog(this);
         ShopTicketCatalog tickets = new ShopTicketCatalog(this);
         pricing = new ShopPricing(this);
-        gui = new ShopGui(this, catalog, bags, tickets, pricing);
-        purchases = new ShopPurchaseService(this, pricing, gui, bags);
+        gui = new ShopGui(this, catalog, bags, tickets, pricing, buybackPolicy);
+        purchases = new ShopPurchaseService(this, pricing, gui, bags, buybackPolicy);
         getServer().getPluginManager().registerEvents(new ShopGuiListener(gui, purchases), this);
         if (getCommand("shop") != null) {
             ShopCommand cmd = new ShopCommand(gui, purchases, catalog);

@@ -44,6 +44,15 @@ import dev.fugu.paper.menu.DailyChallengeGui;
 import dev.fugu.paper.menu.DifficultyGui;
 import dev.fugu.paper.menu.EconomyMenuGui;
 import dev.fugu.paper.menu.HudGui;
+import dev.fugu.paper.pay.BukkitPayPresence;
+import dev.fugu.paper.pay.PayCommand;
+import dev.fugu.paper.pay.PayLoginListener;
+import dev.fugu.paper.pay.PayRuntime;
+import dev.fugu.paper.pay.PayService;
+import dev.fugu.paper.tab.TabAggregationService;
+import dev.fugu.paper.tab.TabCommand;
+import dev.fugu.paper.tab.TabCoreServices;
+import dev.fugu.paper.tab.TabDirectoryListener;
 import dev.fugu.paper.control.ControlPlaneServiceRegistrar;
 import dev.fugu.paper.control.ControllerBootGate;
 import dev.fugu.paper.currency.CurrencyServiceRegistrar;
@@ -105,6 +114,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.logging.Level;
 import net.milkbowl.vault.economy.Economy;
 import net.milkbowl.vault.economy.EconomyResponse;
@@ -161,6 +172,11 @@ public final class FuguCorePlugin extends JavaPlugin {
     private ClaimEvidenceWriter claimEvidence;
     private CompanionHudPublisher companionHudPublisher;
     private CoordinateShareBridge coordinateShareBridge;
+    private TabCoreServices tabServices;
+    private TabCommand tabCommand;
+    private PayService payService;
+    private PayRuntime payRuntime;
+    private ExecutorService payExecutor;
     private ServerDayService serverDayService;
     private ServerDayTicker serverDayTicker;
     private ServerDayQuery registeredServerDayQuery;
@@ -343,6 +359,60 @@ public final class FuguCorePlugin extends JavaPlugin {
             }
             registeredMailboxPendingQuery = mailboxCounts::count;
             MailboxPendingQueryRegistrar.register(this, registeredMailboxPendingQuery);
+
+            // B-136: player-to-player pay. Uses the V15 stores and the V14 directory directly, so
+            // it works even when tab-enabled=false. All work is off the main thread.
+            payExecutor =
+                    Executors.newSingleThreadExecutor(
+                            runnable -> {
+                                Thread thread = new Thread(runnable, "fugu-pay");
+                                thread.setDaemon(true);
+                                return thread;
+                            });
+            dev.fugu.paper.pay.PayOperationReader operationReader =
+                    registeredCurrencyService instanceof CurrencyCore currencyCore
+                            ? currencyCore::lookupOperation
+                            : dev.fugu.paper.pay.PayOperationReader.NONE;
+            payService =
+                    new PayService(
+                            core.payIntents(),
+                            core.payNotifications(),
+                            core.playerDirectory(),
+                            registeredCurrencyService,
+                            operationReader,
+                            () -> controlContext,
+                            currencyId,
+                            currencyScale,
+                            new BukkitPayPresence(),
+                            System::currentTimeMillis,
+                            payExecutor,
+                            recipient -> {
+                                PayRuntime current = payRuntime;
+                                if (current != null) {
+                                    current.poke(recipient);
+                                }
+                            },
+                            getLogger());
+            payRuntime =
+                    new PayRuntime(
+                            this,
+                            payService,
+                            core.payNotifications(),
+                            payExecutor,
+                            getLogger());
+            PayCommand payCmd = new PayCommand(this, payRuntime);
+            var payCommand = getCommand("pay");
+            if (payCommand != null) {
+                payCommand.setExecutor(payCmd);
+                payCommand.setTabCompleter(payCmd);
+            } else {
+                getLogger().severe("plugin.yml missing command pay");
+            }
+            getServer().getPluginManager().registerEvents(payRuntime, this);
+            getServer()
+                    .getPluginManager()
+                    .registerEvents(new PayLoginListener(payRuntime), this);
+            payRuntime.recoverOnStartup();
 
             RewardDefinition commonTicket =
                     new RewardDefinition(
@@ -671,6 +741,30 @@ public final class FuguCorePlugin extends JavaPlugin {
 
             coordinateShareBridge = new CoordinateShareBridge(this);
             coordinateShareBridge.start();
+            // B-136 §5.1: the offline directory is a payment dependency, not a TAB display feature.
+            // Register login/quit writers even when tab-enabled=false; TAB snapshot/PAPI stay gated.
+            getServer()
+                    .getPluginManager()
+                    .registerEvents(
+                            new TabDirectoryListener(core.playerDirectory(), getLogger()),
+                            this);
+            if (getConfig().getBoolean("tab-enabled", true)) {
+                try {
+                    tabServices =
+                            TabCoreServices.install(
+                                    this,
+                                    core,
+                                    coordinateShareBridge,
+                                    registeredCurrencyService,
+                                    controlContext,
+                                    currencyId,
+                                    currencyScale);
+                    tabCommand = new TabCommand(tabServices);
+                } catch (RuntimeException ex) {
+                    getLogger().log(Level.SEVERE, "TAB Core services failed to install", ex);
+                    tabCommand = null;
+                }
+            }
             coordsGui = new CoordsGui(this);
             CoordsCommand coordsCmd = new CoordsCommand(coordinateShareBridge, coordsGui);
             var coordsCommand = getCommand("coords");
@@ -722,6 +816,10 @@ public final class FuguCorePlugin extends JavaPlugin {
                 if (serverDayService != null) {
                     boolean dayOk = new FuguDifficultyExpansion(serverDayService).register();
                     getLogger().info("PlaceholderAPI expansion fugu (server_day) registered=" + dayOk);
+                }
+                if (tabServices != null && getConfig().getBoolean("tab-expansion-enabled", true)) {
+                    boolean tabOk = tabServices.registerExpansion();
+                    getLogger().info("PlaceholderAPI expansion fugutab registered=" + tabOk);
                 }
             }
 
@@ -792,6 +890,17 @@ public final class FuguCorePlugin extends JavaPlugin {
     @Override
     public void onDisable() {
         CompanionFovServices.uninstall(this);
+        payRuntime = null;
+        payService = null;
+        if (payExecutor != null) {
+            payExecutor.shutdownNow();
+            payExecutor = null;
+        }
+        if (tabServices != null) {
+            tabServices.stop();
+            tabServices = null;
+        }
+        tabCommand = null;
         if (companionHudPublisher != null) {
             companionHudPublisher.stop();
             companionHudPublisher = null;
@@ -876,21 +985,28 @@ public final class FuguCorePlugin extends JavaPlugin {
                 return true;
             }
             sender.sendMessage(
-                    "/fugu <balance|hold|capture|release|transfer|holds|reward|asyncreward|mailbox|claim|status|vault>");
+                    "/fugu <balance|hold|capture|release|transfer|holds|reward|asyncreward|mailbox|claim|status|vault|tab>");
             return true;
         }
         String sub = args[0].toLowerCase(Locale.ROOT);
         if (sub.equals("help")) {
             sender.sendMessage(
-                    "/fugu <balance|hold|capture|release|transfer|holds|reward|asyncreward|mailbox|claim|status|vault>");
+                    "/fugu <balance|hold|capture|release|transfer|holds|reward|asyncreward|mailbox|claim|status|vault|tab>");
             return true;
         }
-        if (!economyActive && !sub.equals("status") && !sub.equals("selftest")) {
+        if (!economyActive && !sub.equals("status") && !sub.equals("selftest") && !sub.equals("tab")) {
             sender.sendMessage("FuguCore is MAINTENANCE (controller not ACTIVE). Only /fugu status works.");
             return true;
         }
         boolean admin = sender.hasPermission("fugu.admin") || sender.isOp();
         return switch (sub) {
+            case "tab" -> {
+                if (tabCommand == null || tabServices == null) {
+                    sender.sendMessage("TAB は無効です（FuguCore の経済が停止中か、tab-enabled=false）");
+                    yield true;
+                }
+                yield tabCommand.handle(sender, args);
+            }
             case "status" -> {
                 ControlPlaneService.StatusResult status = core.controlPlane().status();
                 RegisteredServiceProvider<CurrencyService> currencyRsp =
@@ -996,7 +1112,7 @@ public final class FuguCorePlugin extends JavaPlugin {
             }
             default -> {
                 sender.sendMessage(
-                        "不明なサブコマンド。 /fugu <balance|hold|capture|release|transfer|holds|reward|asyncreward|mailbox|claim|status|vault>");
+                        "不明なサブコマンド。 /fugu <balance|hold|capture|release|transfer|holds|reward|asyncreward|mailbox|claim|status|vault|tab>");
                 yield true;
             }
         };

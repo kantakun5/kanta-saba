@@ -7,6 +7,7 @@ import dev.fugu.companion.client.media.MediaGatewaySetting;
 import dev.fugu.companion.client.media.MediaGatewayState;
 import dev.fugu.companion.client.media.MediaSessionParse;
 import dev.fugu.companion.client.media.MediaUploadClient;
+import dev.fugu.companion.fabric.client.tab.TabOverlayController;
 import dev.fugu.companion.fabric.media.ImageCompress;
 import dev.fugu.companion.fabric.media.ImageFileCheck;
 import dev.fugu.companion.fabric.media.ImageFolderList;
@@ -64,6 +65,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
         MoneyHudOverlay.register();
         InventoryEnchantOverlay.register();
         SlotOddsHudOverlay.register();
+        TabOverlayController.register();
         ClientPlayConnectionEvents.JOIN.register(
                 (handler, sender, client) ->
                         client.execute(
@@ -94,6 +96,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                     CompanionHudState.get().reset();
                                     FovEffect.clear();
                                     InlineThumbs.clear(client);
+                                    TabOverlayController.onDisconnect();
                                 }));
         ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register((client, level) -> FovEffect.clear());
 
@@ -147,6 +150,11 @@ public final class FuguCompanionClient implements ClientModInitializer {
                     InlineThumbs.ensure(client);
                     InlineThumbs.tick(client);
                     CompanionNetworking.clientTick();
+                    try {
+                        TabOverlayController.tick(client);
+                    } catch (Throwable t) {
+                        LOG.warn("TAB overlay tick failed", t);
+                    }
                     while (uploadKey.consumeClick()) {
                         try {
                             ensureConfig(client);

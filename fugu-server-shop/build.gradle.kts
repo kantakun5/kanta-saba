@@ -29,6 +29,14 @@ tasks.processResources {
     filesMatching("plugin.yml") {
         expand(props)
     }
+    // B-132: the buyback policy has one canonical file for both plugins. Copying it into each
+    // jar keeps the two lists identical without a new module. A missing file must fail the
+    // build instead of silently shipping a fail-closed jar.
+    val buybackPolicy = rootProject.file("distribution/config/buyback-policy.yml")
+    from(buybackPolicy)
+    doFirst {
+        check(buybackPolicy.isFile) { "B-132 buyback policy is missing: ${buybackPolicy.path}" }
+    }
 }
 
 tasks.test {
