@@ -640,7 +640,7 @@ public final class CraftingHubPanelProvider implements HubPanelProvider, Listene
         return new HubPanelView(
                 ENTRY_ID,
                 PANEL_TITLE,
-                "メニュー内で装備を選んでそのまま付け直し",
+                WorkbenchLevelDisplay.rerollPanelSubtitle(craftCount, effectiveTables),
                 badge,
                 badgeTone,
                 metrics,
