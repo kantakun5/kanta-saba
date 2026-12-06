@@ -15,9 +15,16 @@ public final class FuguCommandHubPlugin extends JavaPlugin {
         }
         historyStore = PriceBasketHistoryStore.open(this, loaded.settings().scale());
         HubGui gui = new HubGui(this);
+        EarningGuideGui guideGui = new EarningGuideGui(this);
         getServer().getPluginManager().registerEvents(new HubGuiListener(gui), this);
+        getServer().getPluginManager().registerEvents(new EarningGuideGuiListener(guideGui, gui), this);
         if (getCommand("menu") != null) {
             getCommand("menu").setExecutor(new MenuCommand(gui));
+        }
+        if (getCommand("kasegi") != null) {
+            EarningGuideCommand guideCmd = new EarningGuideCommand(guideGui);
+            getCommand("kasegi").setExecutor(guideCmd);
+            getCommand("kasegi").setTabCompleter(guideCmd);
         }
         if (getCommand("bukka") != null) {
             getCommand("bukka").setExecutor(new PriceBasketCommand(this, historyStore));
@@ -35,7 +42,7 @@ public final class FuguCommandHubPlugin extends JavaPlugin {
                                 400L,
                                 periodTicks)
                         .getTaskId();
-        getLogger().info("FuguCommandHub enabled — /menu /bukka");
+        getLogger().info("FuguCommandHub enabled — /menu /kasegi /bukka");
     }
 
     @Override

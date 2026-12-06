@@ -61,6 +61,7 @@ public final class HubCatalog {
                         "fugu.tax.use"),
                 new Entry(33, "BREAD", "物価", "5品の今の値段", "bukka", "", "fugu.bukka.use"),
                 new Entry(5, "GOLD_INGOT", "所持金トップ", "/baltop", "baltop", "FuguPlayerUx", "fugu.baltop.use"),
+                new Entry(6, "BOOK", "稼ぎ方ガイド", "序盤〜上級の稼ぎ方・ルーティン /kasegi", "kasegi", "", "fugu.guide.use"),
                 new Entry(34, "EMERALD", "株と為替", "/kabu", "kabu", "FuguMarket", "fugu.market.use"),
                 new Entry(
                         35,

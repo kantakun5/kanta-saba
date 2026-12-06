@@ -327,4 +327,16 @@ class TraderAiClientTest {
             server.stop(0);
         }
     }
+
+    @Test
+    void parseApiKeyTextHandlesTwoColumnConsoleCopyEnvFormatAndBearerPrefix() {
+        assertEquals("actual-secret-token", TraderAiClient.parseApiKeyText("key-id-prefix actual-secret-token").orElseThrow());
+        assertEquals("actual-secret-token", TraderAiClient.parseApiKeyText("Bearer actual-secret-token").orElseThrow());
+        assertEquals("actual-secret-token", TraderAiClient.parseApiKeyText("SARASHINA_API_KEY=\"actual-secret-token\"").orElseThrow());
+        assertEquals("actual-secret-token", TraderAiClient.parseApiKeyText("export SARASHINA_API_KEY='actual-secret-token' # memo").orElseThrow());
+        assertEquals("plain-key", TraderAiClient.parseApiKeyText("# header\n\nplain-key\n").orElseThrow());
+        assertEquals("abc123XYZ==", TraderAiClient.parseApiKeyText("abc123XYZ==").orElseThrow());
+        assertEquals("abc-123_XYZ=", TraderAiClient.parseApiKeyText("abc-123_XYZ=").orElseThrow());
+        assertEquals("tab-secret", TraderAiClient.parseApiKeyText("tab-secret\t# trailing comment").orElseThrow());
+    }
 }

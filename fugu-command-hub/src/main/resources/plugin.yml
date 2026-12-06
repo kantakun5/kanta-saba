@@ -22,6 +22,7 @@ softdepend:
   - FuguMarket
   - FuguCombat
   - FuguRaid
+  - FuguMinionBridge
   - Jobs
 commands:
   menu:
@@ -29,6 +30,12 @@ commands:
     usage: /menu
     aliases: [hub, fmenu, cmds, commandhub]
     permission: fugu.hub.use
+  kasegi:
+    description: コインの稼ぎ方ガイドを開く
+    usage: /kasegi [beginner|mid|endgame|daily|spend|text]
+    aliases: [guide, earn, moneyguide]
+    permission: fugu.guide.use
+    permission-message: "権限がありません (fugu.guide.use)"
   bukka:
     description: 5品の物価かご
     usage: /bukka
@@ -37,6 +44,9 @@ commands:
     permission-message: "権限がありません (fugu.bukka.use)"
 permissions:
   fugu.hub.use:
+    default: true
+  fugu.guide.use:
+    description: 稼ぎ方ガイドを見る
     default: true
   fugu.bukka.use:
     description: 物価かごを見る
