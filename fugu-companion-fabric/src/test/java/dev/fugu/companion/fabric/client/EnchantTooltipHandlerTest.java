@@ -15,26 +15,26 @@ import org.junit.jupiter.api.Test;
 class EnchantTooltipHandlerTest {
     @Test
     void rejectsSyntheticLevelTranslationKey() {
-        assertNull(EnchantTooltipHandler.extractKeyFromTranslationKey("enchantment.level.255"));
-        assertNull(EnchantTooltipHandler.extractKeyFromTranslationKey("enchantment.level.2048"));
-        assertNull(EnchantTooltipHandler.extractKeyFromTranslationKey("enchantment.level"));
-        assertNull(EnchantTooltipHandler.extractKeyFromTranslationKey("item.minecraft.diamond_sword"));
-        assertNull(EnchantTooltipHandler.extractKeyFromTranslationKey(null));
+        assertNull(EnchantTooltipFilter.extractKeyFromTranslationKey("enchantment.level.255"));
+        assertNull(EnchantTooltipFilter.extractKeyFromTranslationKey("enchantment.level.2048"));
+        assertNull(EnchantTooltipFilter.extractKeyFromTranslationKey("enchantment.level"));
+        assertNull(EnchantTooltipFilter.extractKeyFromTranslationKey("item.minecraft.diamond_sword"));
+        assertNull(EnchantTooltipFilter.extractKeyFromTranslationKey(null));
 
         assertEquals(
                 "sharpness",
-                EnchantTooltipHandler.extractKeyFromTranslationKey(
+                EnchantTooltipFilter.extractKeyFromTranslationKey(
                         "enchantment.minecraft.sharpness"));
         assertEquals(
                 "custom:frost_bite",
-                EnchantTooltipHandler.extractKeyFromTranslationKey(
+                EnchantTooltipFilter.extractKeyFromTranslationKey(
                         "enchantment.custom.frost_bite"));
     }
 
     @Test
     void filtersHiddenComponentKeysOutOfPdcAndLegacyBeforePlanning() {
         Plan storedHidden =
-                EnchantTooltipHandler.planForTooltip(
+                EnchantTooltipFilter.planForTooltip(
                         Map.of("sharpness", 255),
                         Map.of("unbreaking", 255, "fortune", 255),
                         true,
@@ -53,7 +53,7 @@ class EnchantTooltipHandlerTest {
         assertTrue(storedHidden.extras().isEmpty());
 
         Plan appliedHidden =
-                EnchantTooltipHandler.planForTooltip(
+                EnchantTooltipFilter.planForTooltip(
                         Map.of("sharpness", 255),
                         Map.of("unbreaking", 255),
                         false,
@@ -74,7 +74,7 @@ class EnchantTooltipHandlerTest {
     @Test
     void keepsKeysPresentInVisibleComponentEvenWhenAlsoInHiddenComponent() {
         Plan overlap =
-                EnchantTooltipHandler.planForTooltip(
+                EnchantTooltipFilter.planForTooltip(
                         Map.of("minecraft:sharpness", 5),
                         Map.of("minecraft:sharpness", 255, "minecraft:unbreaking", 255),
                         true,
