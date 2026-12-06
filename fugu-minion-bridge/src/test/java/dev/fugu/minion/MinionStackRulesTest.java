@@ -116,20 +116,22 @@ class MinionStackRulesTest {
     }
 
     @Test
-    void orphanedTrueEnchantPdcWithoutMatchingEnchantIsIgnored() {
+    void pdcOnlyTrueEnchantAndLegacyFallbackAreReadViaContract() {
         Map<NamespacedKey, Object> pdcMap = new LinkedHashMap<>();
         pdcMap.put(NamespacedKey.fromString("fugu:enchant_true_sharpness"), 2048);
         pdcMap.put(MinionStackRules.TRUE_LEVEL, 1500);
         pdcMap.put(MinionStackRules.TRUE_KEY, "minecraft:efficiency");
         PersistentDataContainerView pdc = pdcFromMap(pdcMap);
 
-        // No enchants on item at all -> 0 bonus
-        assertEquals(0, MinionStackRules.extractLevels(Map.of(), pdc).length);
-        assertEquals(0, MinionStackRules.enchantLevels(Map.of(), pdc));
+        int[] pdcOnly = MinionStackRules.extractLevels(Map.of(), pdc);
+        Arrays.sort(pdcOnly);
+        assertArrayEquals(new int[] {1500, 2048}, pdcOnly);
+        assertEquals(3548, MinionStackRules.enchantLevels(Map.of(), pdc));
 
-        // Different enchant on item -> orphaned sharpness & efficiency PDC ignored
         Map<String, Integer> otherBase = Map.of("unbreaking", 3);
-        assertArrayEquals(new int[] {3}, MinionStackRules.extractLevels(otherBase, pdc));
+        int[] combined = MinionStackRules.extractLevels(otherBase, pdc);
+        Arrays.sort(combined);
+        assertArrayEquals(new int[] {3, 1500, 2048}, combined);
     }
 
     @Test

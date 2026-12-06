@@ -30,13 +30,25 @@ public final class MinionPriceMath {
      * @return 0 when the shop would not pay
      */
     public static long unitSellMinor(ShopRates rates, Double oracleMajor, int[] enchantLevels) {
+        return unitSellMinor(rates, oracleMajor, enchantLevels, false);
+    }
+
+    public static long unitSellMinor(
+            ShopRates rates, Double oracleMajor, int[] enchantLevels, boolean zeroEnchantBonus) {
         if (oracleMajor == null || !Double.isFinite(oracleMajor) || oracleMajor <= 0.0d) {
             return 0L;
         }
         long oracleMinor = majorToMinor(oracleMajor, rates.scale());
         long buy = MinionSellSpread.buyMinor(oracleMinor, rates.buyBps());
         long sell = MinionSellSpread.sellMinor(oracleMinor, rates.sellBps(), buy);
-        long bonus = enchantBonusMinor(enchantLevels, rates.enchantBase(), rates.enchantCapMajor(), rates.scale());
+        long bonus =
+                zeroEnchantBonus
+                        ? 0L
+                        : enchantBonusMinor(
+                                enchantLevels,
+                                rates.enchantBase(),
+                                rates.enchantCapMajor(),
+                                rates.scale());
         try {
             long each = Math.addExact(Math.max(0L, sell), Math.max(0L, bonus));
             return each < 1L ? 0L : each;

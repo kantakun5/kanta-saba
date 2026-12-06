@@ -44,9 +44,53 @@ public final class EquipEnchantSummary {
         if (bodyLines == null || bodyLines.isEmpty()) {
             out.add("（エンチャ付き装備なし）");
         } else {
-            out.addAll(bodyLines);
+            out.addAll(prioritizeCurses(bodyLines));
         }
         return utf8Truncate(String.join("\n", out), MAX_BYTES);
+    }
+
+    public static List<String> prioritizeCurses(List<String> bodyLines) {
+        if (bodyLines == null || bodyLines.isEmpty()) {
+            return List.of();
+        }
+        List<String> curseLines = new ArrayList<>();
+        List<String> otherLines = new ArrayList<>();
+        boolean inCurseSection = false;
+        for (String line : bodyLines) {
+            if (line == null) {
+                continue;
+            }
+            if (isSectionHeader(line)) {
+                inCurseSection = "— 呪い —".equals(line.trim());
+                if (inCurseSection) {
+                    curseLines.add(line);
+                } else {
+                    otherLines.add(line);
+                }
+                continue;
+            }
+            if (inCurseSection || isCurseLine(line)) {
+                curseLines.add(line);
+            } else {
+                otherLines.add(line);
+            }
+        }
+        if (curseLines.isEmpty()) {
+            return List.copyOf(otherLines);
+        }
+        List<String> reordered = new ArrayList<>(curseLines.size() + otherLines.size());
+        reordered.addAll(curseLines);
+        reordered.addAll(otherLines);
+        return List.copyOf(reordered);
+    }
+
+    private static boolean isSectionHeader(String line) {
+        String trimmed = line.trim();
+        return trimmed.startsWith("— ") && trimmed.endsWith(" —");
+    }
+
+    private static boolean isCurseLine(String line) {
+        return line.contains("束縛の呪い") || line.contains("消滅の呪い");
     }
 
     static List<String> bodyLines(Player player) {

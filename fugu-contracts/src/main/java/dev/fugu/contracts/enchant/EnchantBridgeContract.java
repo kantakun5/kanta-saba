@@ -14,6 +14,7 @@ public final class EnchantBridgeContract {
     public static final String BRIDGE_NAMESPACE = "fuguenchantbridge";
     public static final String CRAFTING_NAMESPACE = "fugucrafting";
     public static final String BAGS_NAMESPACE = "fugubags";
+    public static final String COMBAT_NAMESPACE = "fugucombat";
 
     public static final String TRUE_ENCHANT_PREFIX = "enchant_true_";
     public static final String LEGACY_TRUE_LEVEL_KEY = "enchant_true_level";
@@ -29,6 +30,7 @@ public final class EnchantBridgeContract {
     public static final String INFINITY_USES_USED_KEY = "infinity_uses_used";
     public static final String UNBREAKING_BASE_MAX_KEY = "unbreaking_base_max";
     public static final String BRIDGE_DROP_SNAPSHOT_KEY = "bridge_drop_snapshot";
+    public static final String TRADER_BOUGHT_KEY = "trader_bought";
 
     public static final String BINDING_CURSE_KEY = "binding_curse";
     public static final String VANISHING_CURSE_KEY = "vanishing_curse";
@@ -38,6 +40,8 @@ public final class EnchantBridgeContract {
     public static final String LORE_INSERTION_BAG = "fugubags/bag_lore";
     public static final String LORE_INSERTION_PET_GEAR = "fuguplayerux/pet_gear";
     public static final String LORE_INSERTION_TRADE = "fugutrade/partner_view";
+    public static final String LORE_INSERTION_COMBAT_SKILL = "fugucombat/skill_item";
+    public static final String LORE_INSERTION_COMBAT_DUMMY = "fugucombat/training_dummy";
 
     public static final String LEGACY_BRIDGE_HEADER_FULL = "✦ 実効";
     public static final String LEGACY_BRIDGE_HEADER_COMPACT = "✦ エンチャント";
@@ -53,7 +57,8 @@ public final class EnchantBridgeContract {
                     BAG_INSTANCE_KEY,
                     BAG_RARITY_KEY,
                     BAG_GENERATION_KEY,
-                    BRIDGE_DROP_SNAPSHOT_KEY);
+                    BRIDGE_DROP_SNAPSHOT_KEY,
+                    TRADER_BOUGHT_KEY);
 
     private static final Set<String> PROTECTED_BRIDGE_KEYS =
             Set.of(
@@ -150,7 +155,8 @@ public final class EnchantBridgeContract {
             return false;
         }
         if (BAGS_NAMESPACE.equalsIgnoreCase(namespace)
-                || CRAFTING_NAMESPACE.equalsIgnoreCase(namespace)) {
+                || CRAFTING_NAMESPACE.equalsIgnoreCase(namespace)
+                || COMBAT_NAMESPACE.equalsIgnoreCase(namespace)) {
             return true;
         }
         String lowerKey = key.toLowerCase(Locale.ROOT);
@@ -243,6 +249,31 @@ public final class EnchantBridgeContract {
         return false;
     }
 
+    /** Returns true when {@code enchantKey} normalizes to binding or vanishing curse. */
+    public static boolean isCurseKey(String enchantKey) {
+        String norm = normalizeEnchantKey(enchantKey);
+        return BINDING_CURSE_KEY.equals(norm) || VANISHING_CURSE_KEY.equals(norm);
+    }
+
+    /**
+     * Returns a {@link LinkedHashMap} of all entries from {@code resolved} with a valid
+     * normalized non-curse key and positive level.
+     */
+    public static Map<String, Integer> nonCurseEnchants(Map<String, Integer> resolved) {
+        LinkedHashMap<String, Integer> filtered = new LinkedHashMap<>();
+        if (resolved == null || resolved.isEmpty()) {
+            return filtered;
+        }
+        for (Map.Entry<String, Integer> entry : resolved.entrySet()) {
+            String key = normalizeEnchantKey(entry.getKey());
+            Integer value = entry.getValue();
+            if (key != null && !isCurseKey(key) && value != null && value > 0) {
+                filtered.merge(key, value, Math::max);
+            }
+        }
+        return filtered;
+    }
+
     public static boolean isBridgeLoreInsertion(String insertion) {
         return LORE_INSERTION_BRIDGE.equals(insertion);
     }
@@ -253,6 +284,11 @@ public final class EnchantBridgeContract {
 
     public static boolean isBagLoreInsertion(String insertion) {
         return LORE_INSERTION_BAG.equals(insertion);
+    }
+
+    public static boolean isCombatLoreInsertion(String insertion) {
+        return LORE_INSERTION_COMBAT_SKILL.equals(insertion)
+                || LORE_INSERTION_COMBAT_DUMMY.equals(insertion);
     }
 
     public static boolean isLegacyBridgeHeader(String plainText) {

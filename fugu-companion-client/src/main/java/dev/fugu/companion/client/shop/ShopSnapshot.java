@@ -215,7 +215,35 @@ public record ShopSnapshot(
             long enchantBonusMinor,
             boolean gachaPrize,
             boolean sellable,
-            String rejectReason) {
+            String rejectReason,
+            List<String> enchantSummary,
+            boolean cursed) {
+
+        public SellEntry(
+                int playerSlot,
+                String displayName,
+                String material,
+                int count,
+                long unitSellMinor,
+                long baseMinor,
+                long enchantBonusMinor,
+                boolean gachaPrize,
+                boolean sellable,
+                String rejectReason) {
+            this(
+                    playerSlot,
+                    displayName,
+                    material,
+                    count,
+                    unitSellMinor,
+                    baseMinor,
+                    enchantBonusMinor,
+                    gachaPrize,
+                    sellable,
+                    rejectReason,
+                    List.of(),
+                    false);
+        }
 
         public SellEntry {
             playerSlot = Math.max(0, playerSlot);
@@ -226,6 +254,10 @@ public record ShopSnapshot(
             baseMinor = Math.max(0L, baseMinor);
             enchantBonusMinor = Math.max(0L, enchantBonusMinor);
             rejectReason = nonNull(rejectReason);
+            enchantSummary =
+                    enchantSummary == null
+                            ? List.of()
+                            : enchantSummary.stream().filter(Objects::nonNull).toList();
         }
     }
 

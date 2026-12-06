@@ -76,6 +76,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
         InlineThumbs.register();
         InlineThumbs.reload(Minecraft.getInstance());
         MoneyHudOverlay.register();
+        EnchantTooltipHandler.register();
         InventoryEnchantOverlay.register();
         InventoryRuneBuffOverlay.register();
         InventoryCombatTabOverlay.register();
@@ -137,6 +138,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                     FovEffect.clear();
                     CombatMotionRuntime.get().reset();
                     RaidHudState.get().reset();
+                    CompanionHudState.get().clearEquipPanel();
                 });
 
         uploadKey =

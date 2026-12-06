@@ -64,10 +64,17 @@ class EnchantBridgeContractTest {
         assertTrue(EnchantBridgeContract.isProtectedPdcKey("fuguenchantbridge", "infinity_uses_used"));
         assertTrue(EnchantBridgeContract.isProtectedPdcKey("FuguEnchantBridge", "unbreaking_base_max"));
 
+        assertTrue(EnchantBridgeContract.isProtectedPdcKey("fugu", "trader_bought"));
+        assertTrue(
+                EnchantBridgeContract.isProtectedPdcKey(
+                        "FUGU", EnchantBridgeContract.TRADER_BOUGHT_KEY));
+
         assertTrue(EnchantBridgeContract.isProtectedPdcKey("fugubags", "any_bag_key"));
         assertTrue(EnchantBridgeContract.isProtectedPdcKey("FuguBags", "items"));
         assertTrue(EnchantBridgeContract.isProtectedPdcKey("fugucrafting", "affix_roll"));
         assertTrue(EnchantBridgeContract.isProtectedPdcKey("FuguCrafting", "tier"));
+        assertTrue(EnchantBridgeContract.isProtectedPdcKey("fugucombat", "skill_id"));
+        assertTrue(EnchantBridgeContract.isProtectedPdcKey("FuguCombat", "dummy_state"));
 
         assertFalse(EnchantBridgeContract.isProtectedPdcKey("fugu", "binding_deaths_left"));
         assertFalse(EnchantBridgeContract.isProtectedPdcKey("fugu", "infinity_uses_used"));
@@ -81,6 +88,7 @@ class EnchantBridgeContractTest {
         assertFalse(EnchantBridgeContract.isProtectedPdcKey(null, "gacha_prize"));
         assertFalse(EnchantBridgeContract.isProtectedPdcKey("fugu", null));
         assertFalse(EnchantBridgeContract.isProtectedPdcKey("fugubags", "  "));
+        assertFalse(EnchantBridgeContract.isProtectedPdcKey("fugucombat", "  "));
     }
 
     @Test
@@ -159,6 +167,60 @@ class EnchantBridgeContractTest {
     }
 
     @Test
+    void isCurseKeyChecksNormalizedBindingAndVanishingCurses() {
+        assertTrue(EnchantBridgeContract.isCurseKey(EnchantBridgeContract.BINDING_CURSE_KEY));
+        assertTrue(EnchantBridgeContract.isCurseKey("minecraft:binding_curse"));
+        assertTrue(EnchantBridgeContract.isCurseKey("  MINECRAFT:BINDING_CURSE  "));
+        assertTrue(EnchantBridgeContract.isCurseKey(EnchantBridgeContract.VANISHING_CURSE_KEY));
+        assertTrue(EnchantBridgeContract.isCurseKey("minecraft:vanishing_curse"));
+        assertTrue(EnchantBridgeContract.isCurseKey("  VANISHING_CURSE "));
+
+        assertFalse(EnchantBridgeContract.isCurseKey("sharpness"));
+        assertFalse(EnchantBridgeContract.isCurseKey("minecraft:sharpness"));
+        assertFalse(EnchantBridgeContract.isCurseKey("custom:binding_curse"));
+        assertFalse(EnchantBridgeContract.isCurseKey(null));
+        assertFalse(EnchantBridgeContract.isCurseKey(""));
+        assertFalse(EnchantBridgeContract.isCurseKey("   "));
+        assertFalse(EnchantBridgeContract.isCurseKey("minecraft:"));
+    }
+
+    @Test
+    void nonCurseEnchantsFiltersCursesInvalidKeysAndNonPositiveValues() {
+        Map<String, Integer> resolved = new LinkedHashMap<>();
+        resolved.put("sharpness", 500);
+        resolved.put("minecraft:binding_curse", 1);
+        resolved.put("minecraft:unbreaking", 2048);
+        resolved.put("  VANISHING_CURSE ", 1);
+        resolved.put("vanishing_curse", 2);
+        resolved.put("lunge", 0);
+        resolved.put("efficiency", -2);
+        resolved.put("  ", 5);
+        resolved.put("minecraft:", 10);
+        resolved.put("null_val", null);
+        resolved.put("SHARPNESS", 1024);
+
+        Map<String, Integer> filtered = EnchantBridgeContract.nonCurseEnchants(resolved);
+        assertInstanceOf(LinkedHashMap.class, filtered);
+        assertEquals(2, filtered.size());
+        assertEquals(1024, filtered.get("sharpness"));
+        assertEquals(2048, filtered.get("unbreaking"));
+        assertEquals("[sharpness, unbreaking]", filtered.keySet().toString());
+        assertFalse(filtered.containsKey(EnchantBridgeContract.BINDING_CURSE_KEY));
+        assertFalse(filtered.containsKey(EnchantBridgeContract.VANISHING_CURSE_KEY));
+
+        Map<String, Integer> emptyFromNull = EnchantBridgeContract.nonCurseEnchants(null);
+        assertInstanceOf(LinkedHashMap.class, emptyFromNull);
+        assertTrue(emptyFromNull.isEmpty());
+
+        Map<String, Integer> onlyCurses =
+                EnchantBridgeContract.nonCurseEnchants(
+                        Map.of(
+                                EnchantBridgeContract.BINDING_CURSE_KEY, 1,
+                                "minecraft:vanishing_curse", 1));
+        assertTrue(onlyCurses.isEmpty());
+    }
+
+    @Test
     void loreInsertionAndLegacyHeaderFooterHelpersMatchContract() {
         assertTrue(
                 EnchantBridgeContract.isBridgeLoreInsertion(
@@ -176,6 +238,18 @@ class EnchantBridgeContractTest {
                 EnchantBridgeContract.isBagLoreInsertion(
                         EnchantBridgeContract.LORE_INSERTION_BAG));
         assertFalse(EnchantBridgeContract.isBagLoreInsertion("other"));
+
+        assertTrue(
+                EnchantBridgeContract.isCombatLoreInsertion(
+                        EnchantBridgeContract.LORE_INSERTION_COMBAT_SKILL));
+        assertTrue(
+                EnchantBridgeContract.isCombatLoreInsertion(
+                        EnchantBridgeContract.LORE_INSERTION_COMBAT_DUMMY));
+        assertFalse(
+                EnchantBridgeContract.isCombatLoreInsertion(
+                        EnchantBridgeContract.LORE_INSERTION_BRIDGE));
+        assertFalse(EnchantBridgeContract.isCombatLoreInsertion("other"));
+        assertFalse(EnchantBridgeContract.isCombatLoreInsertion(null));
 
         assertTrue(EnchantBridgeContract.isLegacyBridgeHeader("✦ 実効 ×3"));
         assertTrue(EnchantBridgeContract.isLegacyBridgeHeader("✦ エンチャント"));

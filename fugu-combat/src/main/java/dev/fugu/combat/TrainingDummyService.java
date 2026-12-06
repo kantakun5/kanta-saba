@@ -3,6 +3,7 @@ package dev.fugu.combat;
 import dev.fugu.combat.core.CombatProtocolCodec;
 import dev.fugu.combat.core.TrainingDummyMetrics;
 import dev.fugu.combat.core.TrainingDummyMetrics.DummyProfile;
+import dev.fugu.contracts.enchant.EnchantBridgeContract;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
@@ -58,6 +59,7 @@ public final class TrainingDummyService implements Listener {
     private final NamespacedKey itemKey;
     private final NamespacedKey ownerKey;
     private final NamespacedKey profileKey;
+    private final NamespacedKey snapshotKey;
     private final Map<UUID, DummyState> dummies = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> lastDummyByPlayer = new ConcurrentHashMap<>();
     private final Map<UUID, Long> giveCooldownUntilMs = new ConcurrentHashMap<>();
@@ -66,9 +68,17 @@ public final class TrainingDummyService implements Listener {
 
     public TrainingDummyService(JavaPlugin plugin) {
         this.plugin = plugin;
-        this.itemKey = new NamespacedKey(plugin, "training_dummy_item");
-        this.ownerKey = new NamespacedKey(plugin, "training_dummy_owner");
-        this.profileKey = new NamespacedKey(plugin, "training_dummy_profile");
+        this.itemKey = key(plugin, "training_dummy_item");
+        this.ownerKey = key(plugin, "training_dummy_owner");
+        this.profileKey = key(plugin, "training_dummy_profile");
+        this.snapshotKey = key(plugin, "dummy_item_snapshot");
+    }
+
+    private static NamespacedKey key(JavaPlugin plugin, String key) {
+        if (plugin != null) {
+            return new NamespacedKey(plugin, key);
+        }
+        return NamespacedKey.fromString(EnchantBridgeContract.COMBAT_NAMESPACE + ":" + key);
     }
 
     public void setBridge(CombatCompanionBridge bridge) {
@@ -109,16 +119,19 @@ public final class TrainingDummyService implements Listener {
             meta.displayName(
                     Component.text("訓練かかし", NamedTextColor.GOLD)
                             .decoration(TextDecoration.ITALIC, false));
-            meta.lore(
-                    List.of(
-                            line("地面を右クリックで設置（1人2体まで）", NamedTextColor.GRAY),
-                            line("シフト＋左クリック: 通常／精英／ボス切替", NamedTextColor.AQUA),
-                            line("シフト＋右クリック: 回収", NamedTextColor.YELLOW)));
+            meta.lore(dummyItemLore());
             meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES);
             meta.getPersistentDataContainer().set(itemKey, PersistentDataType.BYTE, (byte) 1);
             stack.setItemMeta(meta);
         }
         return stack;
+    }
+
+    static List<Component> dummyItemLore() {
+        return List.of(
+                line("地面を右クリックで設置（1人2体まで）", NamedTextColor.GRAY),
+                line("シフト＋左クリック: 通常／精英／ボス切替", NamedTextColor.AQUA),
+                line("シフト＋右クリック: 回収", NamedTextColor.YELLOW));
     }
 
     public boolean giveDummyItem(Player player) {
@@ -270,9 +283,19 @@ public final class TrainingDummyService implements Listener {
         }
         event.setCancelled(true);
         Player player = event.getPlayer();
+        if (CombatEnchantGuard.hasBindingOrVanishingCurse(stack)) {
+            player.sendMessage("§c呪い付きの訓練かかしは設置できません");
+            return;
+        }
         int activeCount = countOwnerDummies(player.getUniqueId());
         if (activeCount >= MAX_PER_PLAYER) {
             player.sendMessage("§c訓練かかしは1人" + MAX_PER_PLAYER + "体まで設置できます");
+            return;
+        }
+        boolean needsSnapshot = shouldSnapshotDummyItem(stack);
+        byte[] snapshotBytes = needsSnapshot ? serializeSnapshotIfNeeded(stack) : null;
+        if (needsSnapshot && (snapshotBytes == null || snapshotBytes.length == 0)) {
+            player.sendMessage("§cエンチャント付き訓練かかしの保存に失敗したため設置を中止しました");
             return;
         }
         Location spawnLoc =
@@ -312,6 +335,12 @@ public final class TrainingDummyService implements Listener {
                                             profileKey,
                                             PersistentDataType.STRING,
                                             DummyProfile.NORMAL.id());
+                                    if (snapshotBytes != null && snapshotBytes.length > 0 && snapshotKey != null) {
+                                        pdc.set(
+                                                snapshotKey,
+                                                PersistentDataType.BYTE_ARRAY,
+                                                snapshotBytes);
+                                    }
                                 });
         DummyState state =
                 new DummyState(player.getUniqueId(), DummyProfile.NORMAL, new TrainingDummyMetrics(), false);
@@ -350,8 +379,13 @@ public final class TrainingDummyService implements Listener {
         if (!stand.isValid() || dummies.remove(stand.getUniqueId()) == null) {
             return;
         }
+        byte[] snapshot =
+                snapshotKey == null
+                        ? null
+                        : stand.getPersistentDataContainer()
+                                .get(snapshotKey, PersistentDataType.BYTE_ARRAY);
         stand.remove();
-        ItemStack back = createDummyItem();
+        ItemStack back = restoreDummyItem(snapshot);
         if (!player.getInventory().addItem(back).isEmpty()) {
             player.getWorld().dropItemNaturally(player.getLocation(), back);
         }
@@ -619,8 +653,68 @@ public final class TrainingDummyService implements Listener {
         return null;
     }
 
+    static boolean shouldSnapshotDummyItem(ItemStack stack) {
+        if (stack == null || CombatEnchantGuard.isAir(stack.getType()) || !stack.hasItemMeta()) {
+            return false;
+        }
+        if (CombatEnchantGuard.hasProtectedExternalState(stack)) {
+            return true;
+        }
+        ItemMeta meta = stack.getItemMeta();
+        if (meta != null && meta.hasLore()) {
+            List<Component> lore = meta.lore();
+            if (lore != null) {
+                for (Component entry : lore) {
+                    if (entry != null
+                            && !EnchantBridgeContract.LORE_INSERTION_COMBAT_DUMMY.equals(
+                                    entry.insertion())) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    private byte[] serializeSnapshotIfNeeded(ItemStack stack) {
+        if (!shouldSnapshotDummyItem(stack)) {
+            return null;
+        }
+        try {
+            ItemStack one = stack.clone();
+            one.setAmount(1);
+            return one.serializeAsBytes();
+        } catch (RuntimeException ex) {
+            if (plugin != null) {
+                plugin.getLogger()
+                        .warning("Failed to serialize training dummy snapshot: " + ex.getMessage());
+            }
+            return null;
+        }
+    }
+
+    ItemStack restoreDummyItem(byte[] snapshot) {
+        if (snapshot != null && snapshot.length > 0) {
+            try {
+                ItemStack restored = ItemStack.deserializeBytes(snapshot);
+                if (restored != null && !CombatEnchantGuard.isAir(restored.getType())) {
+                    restored.setAmount(1);
+                    return restored;
+                }
+            } catch (RuntimeException ex) {
+                if (plugin != null) {
+                    plugin.getLogger()
+                            .warning("Failed to deserialize training dummy snapshot: " + ex.getMessage());
+                }
+            }
+        }
+        return createDummyItem();
+    }
+
     private static Component line(String text, NamedTextColor color) {
-        return Component.text(text, color).decoration(TextDecoration.ITALIC, false);
+        return Component.text(text, color)
+                .decoration(TextDecoration.ITALIC, false)
+                .insertion(EnchantBridgeContract.LORE_INSERTION_COMBAT_DUMMY);
     }
 
     private static final class DummyState {

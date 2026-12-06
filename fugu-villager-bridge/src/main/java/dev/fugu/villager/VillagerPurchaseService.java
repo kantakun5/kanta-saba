@@ -249,8 +249,11 @@ public final class VillagerPurchaseService {
                 player.sendMessage("商品を生成できなかったため返金しました");
                 return;
             }
+            if (!item.isBag() && item.enchantment() != null) {
+                give = TraderEnchantments.stampTraderBought(give);
+            }
             deliverItem(player, give);
-            if (!item.isBag()) {
+            if (shouldRecordBuyTradeLog(item)) {
                 VillagerTradeLogDecision.afterCapture(
                                 true,
                                 VillagerPricing.targetId(give),
@@ -612,13 +615,16 @@ public final class VillagerPurchaseService {
                 player.sendMessage("失敗: 取引枠が変更されたため返金しました");
                 return;
             }
-            VillagerTradeLogDecision.afterCapture(
-                            true,
-                            VillagerPricing.targetId(result),
-                            result.getAmount(),
-                            offer.priceMinor())
-                    .ifPresent(row -> ItemTradeLogHook.record(plugin, row));
-            deliverItem(player, result);
+            if (shouldRecordBuyTradeLog(pricing, result)) {
+                VillagerTradeLogDecision.afterCapture(
+                                true,
+                                VillagerPricing.targetId(result),
+                                result.getAmount(),
+                                offer.priceMinor())
+                        .ifPresent(row -> ItemTradeLogHook.record(plugin, row));
+            }
+            ItemStack delivered = TraderEnchantments.stampTraderBought(result);
+            deliverItem(player, delivered);
             MerchantRecipe r = villager.getRecipes().get(offer.recipeIndex());
             VillagerVanillaAdjust.afterSuccessfulTrade(villager, player, offer.recipeIndex(), r);
             player.sendMessage(
@@ -768,7 +774,8 @@ public final class VillagerPurchaseService {
             player.sendMessage("交換失敗: 材料不足");
             return;
         }
-        deliverItem(player, result);
+        ItemStack delivered = TraderEnchantments.stampTraderBought(result);
+        deliverItem(player, delivered);
         VillagerTradeLogDecision.afterItemOnly(
                         true, VillagerPricing.targetId(result), result.getAmount())
                 .ifPresent(row -> ItemTradeLogHook.record(plugin, row));
@@ -830,10 +837,13 @@ public final class VillagerPurchaseService {
                 player.sendMessage("失敗: 取引枠が変更されたため返金・返却しました");
                 return;
             }
-            VillagerTradeLogDecision.afterCapture(
-                            true, VillagerPricing.targetId(result), result.getAmount(), coinMinor)
-                    .ifPresent(row -> ItemTradeLogHook.record(plugin, row));
-            deliverItem(player, result);
+            if (shouldRecordBuyTradeLog(pricing, result)) {
+                VillagerTradeLogDecision.afterCapture(
+                                true, VillagerPricing.targetId(result), result.getAmount(), coinMinor)
+                        .ifPresent(row -> ItemTradeLogHook.record(plugin, row));
+            }
+            ItemStack delivered = TraderEnchantments.stampTraderBought(result);
+            deliverItem(player, delivered);
             MerchantRecipe r = villager.getRecipes().get(offer.recipeIndex());
             VillagerVanillaAdjust.afterSuccessfulTrade(villager, player, offer.recipeIndex(), r);
             player.sendMessage(
@@ -1204,8 +1214,13 @@ public final class VillagerPurchaseService {
                                                                     finishBuy(onDone, false, "商品を生成できなかったため返金しました", itemName, totalPrice);
                                                                     return;
                                                                 }
+                                                                if (!isPotion
+                                                                        && !fixedItem.isBag()
+                                                                        && fixedItem.enchantment() != null) {
+                                                                    give = TraderEnchantments.stampTraderBought(give);
+                                                                }
                                                                 deliverItem(player, give);
-                                                                if (!isPotion && !fixedItem.isBag()) {
+                                                                if (!isPotion && shouldRecordBuyTradeLog(fixedItem)) {
                                                                     VillagerTradeLogDecision.afterCapture(
                                                                                     true,
                                                                                     VillagerPricing.targetId(give),
@@ -1249,6 +1264,18 @@ public final class VillagerPurchaseService {
         for (int i = 0; i < globalCount; i++) {
             plugin.traders().releaseGlobalStock(traderId, itemKey, period);
         }
+    }
+
+    static boolean shouldRecordBuyTradeLog(TraderItem item) {
+        return item != null && !item.isBag() && item.enchantment() == null;
+    }
+
+    static boolean shouldRecordBuyTradeLog(VillagerPricing pricing, ItemStack result) {
+        if (result == null || InventoryFit.isAir(result.getType())) {
+            return false;
+        }
+        long bonus = pricing == null ? 0L : pricing.enchantBonusMinor(result, result.getAmount());
+        return bonus <= 0L && TraderEnchantments.effectiveEnchants(result).isEmpty();
     }
 
     private static void finishBuy(

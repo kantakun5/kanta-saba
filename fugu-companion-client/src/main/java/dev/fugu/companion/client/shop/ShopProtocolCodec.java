@@ -252,6 +252,8 @@ public final class ShopProtocolCodec {
         appendField(sb, "gachaPrize", e.gachaPrize(), false);
         appendField(sb, "sellable", e.sellable(), false);
         appendField(sb, "rejectReason", e.rejectReason(), false);
+        appendStringArray(sb, "enchantSummary", e.enchantSummary());
+        appendField(sb, "cursed", e.cursed(), false);
         sb.append('}');
     }
 
@@ -404,7 +406,9 @@ public final class ShopProtocolCodec {
                 asLong(m.get("enchantBonusMinor"), 0L),
                 asBoolean(m.get("gachaPrize"), false),
                 asBoolean(m.get("sellable"), false),
-                asString(m.get("rejectReason")));
+                asString(m.get("rejectReason")),
+                parseStringList(m.get("enchantSummary")),
+                asBoolean(m.get("cursed"), false));
     }
 
     private static DeliveryCard toDelivery(Map<?, ?> m) {

@@ -18,6 +18,7 @@ import java.util.Set;
 import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.regex.Pattern;
 
 /**
  * Executes /fugu claim orchestration cleanly with pre-claim validation and inventory-full protection
@@ -30,14 +31,48 @@ public final class MailboxClaimRunner<T> {
         STOP
     }
 
+    private static final Pattern ITEM_B64_FIELD_PATTERN =
+            Pattern.compile("\"item_b64\"\\s*:\\s*\"[^\"]*\"");
+
     public interface ItemAdapter<T> {
         Optional<T> resolveGift(String payloadJson, Consumer<String> errorSink);
 
         boolean canFit(T gift);
 
+        default Optional<List<T>> resolveGifts(String payloadJson, Consumer<String> errorSink) {
+            return resolveGift(payloadJson, errorSink).map(List::of);
+        }
+
+        default boolean canFitAll(List<T> gifts) {
+            if (gifts == null || gifts.isEmpty()) {
+                return false;
+            }
+            if (gifts.size() == 1) {
+                return canFit(gifts.get(0));
+            }
+            for (T gift : gifts) {
+                if (!canFit(gift)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
         T[] snapshotStorage();
 
         boolean addItem(T gift);
+
+        default boolean addItems(List<T> gifts) {
+            if (gifts == null || gifts.isEmpty()) {
+                return false;
+            }
+            for (T gift : gifts) {
+                if (!addItem(gift)) {
+                    return false;
+                }
+            }
+            return true;
+        }
 
         boolean observeSave();
 
@@ -160,8 +195,9 @@ public final class MailboxClaimRunner<T> {
             }
 
             StringBuilder payloadError = new StringBuilder();
-            Optional<T> giftOpt = adapter.resolveGift(entry.payloadJson(), payloadError::append);
-            if (giftOpt.isEmpty()) {
+            Optional<List<T>> giftsOpt =
+                    adapter.resolveGifts(entry.payloadJson(), payloadError::append);
+            if (giftsOpt.isEmpty() || giftsOpt.get().isEmpty()) {
                 // Corrupted payload: quarantine and skip so subsequent entries are not blocked.
                 DeliveryService.ClaimResult started =
                         delivery.startClaim(
@@ -181,9 +217,9 @@ public final class MailboxClaimRunner<T> {
                 continue;
             }
 
-            T gift = giftOpt.get();
+            List<T> gifts = giftsOpt.get();
             // Pre-check capacity BEFORE startClaim so full inventory never creates a QUARANTINED attempt.
-            if (!adapter.canFit(gift)) {
+            if (!adapter.canFitAll(gifts)) {
                 messageSink.accept("claim aborted: inventory full");
                 return ClaimStep.STOP;
             }
@@ -209,9 +245,9 @@ public final class MailboxClaimRunner<T> {
                         "claim delivering type="
                                 + entry.entitlementType()
                                 + " payload="
-                                + entry.payloadJson());
+                                + summarizePayloadForChat(entry.payloadJson()));
                 beforeStorage = adapter.snapshotStorage();
-                if (!adapter.addItem(gift)) {
+                if (!adapter.addItems(gifts)) {
                     adapter.restoreAndSave(beforeStorage);
                     messageSink.accept("claim aborted: inventory full");
                     quarantineClaim(playerId, entitlementId, attemptId);
@@ -283,6 +319,24 @@ public final class MailboxClaimRunner<T> {
         return delivery.completeClaim(
                 new DeliveryService.CompleteClaimRequest(
                         playerId, entitlementId, attemptId, controlContext, false, false));
+    }
+
+    public static String summarizePayloadForChat(String payloadJson) {
+        if (payloadJson == null || payloadJson.isBlank()) {
+            return "";
+        }
+        String trimmed = payloadJson.trim();
+        Optional<EntitlementItemPayload.Parsed> parsed = EntitlementItemPayload.parse(trimmed);
+        if (parsed.isPresent() && parsed.get().itemB64() != null) {
+            EntitlementItemPayload.Parsed p = parsed.get();
+            return "id=" + p.materialKey() + " count=" + p.count() + " [item_b64 omitted]";
+        }
+        String sanitized =
+                ITEM_B64_FIELD_PATTERN.matcher(trimmed).replaceAll("\"item_b64\":\"[omitted]\"");
+        if (sanitized.length() > 240) {
+            return sanitized.substring(0, 239) + "…";
+        }
+        return sanitized;
     }
 
     private void writeEvidence(

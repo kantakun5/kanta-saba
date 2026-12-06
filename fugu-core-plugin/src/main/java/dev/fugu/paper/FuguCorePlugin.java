@@ -1562,7 +1562,7 @@ public final class FuguCorePlugin extends JavaPlugin {
                             + " type="
                             + entry.entitlementType()
                             + " payload="
-                            + entry.payloadJson());
+                            + MailboxClaimRunner.summarizePayloadForChat(entry.payloadJson()));
         }
     }
 
@@ -1589,7 +1589,9 @@ public final class FuguCorePlugin extends JavaPlugin {
                             String payloadJson, Consumer<String> errorSink) {
                         var parsed = EntitlementItemPayload.parse(payloadJson);
                         if (parsed.isEmpty()) {
-                            errorSink.accept("unparseable payload " + payloadJson);
+                            errorSink.accept(
+                                    "unparseable payload "
+                                            + MailboxClaimRunner.summarizePayloadForChat(payloadJson));
                             return Optional.empty();
                         }
                         var giftOpt = EntitlementItemPayload.toItemStack(parsed.get());
@@ -1601,8 +1603,31 @@ public final class FuguCorePlugin extends JavaPlugin {
                     }
 
                     @Override
+                    public Optional<List<ItemStack>> resolveGifts(
+                            String payloadJson, Consumer<String> errorSink) {
+                        var parsed = EntitlementItemPayload.parse(payloadJson);
+                        if (parsed.isEmpty()) {
+                            errorSink.accept(
+                                    "unparseable payload "
+                                            + MailboxClaimRunner.summarizePayloadForChat(payloadJson));
+                            return Optional.empty();
+                        }
+                        List<ItemStack> gifts = EntitlementItemPayload.toItemStacks(parsed.get());
+                        if (gifts.isEmpty()) {
+                            errorSink.accept("unknown material " + parsed.get().materialKey());
+                            return Optional.empty();
+                        }
+                        return Optional.of(gifts);
+                    }
+
+                    @Override
                     public boolean canFit(ItemStack gift) {
                         return canFitInStorage(player.getInventory().getStorageContents(), gift);
+                    }
+
+                    @Override
+                    public boolean canFitAll(List<ItemStack> gifts) {
+                        return canFitAllInStorage(player.getInventory().getStorageContents(), gifts);
                     }
 
                     @Override
@@ -1613,6 +1638,14 @@ public final class FuguCorePlugin extends JavaPlugin {
                     @Override
                     public boolean addItem(ItemStack gift) {
                         return player.getInventory().addItem(gift).isEmpty();
+                    }
+
+                    @Override
+                    public boolean addItems(List<ItemStack> gifts) {
+                        if (gifts == null || gifts.isEmpty()) {
+                            return false;
+                        }
+                        return player.getInventory().addItem(gifts.toArray(ItemStack[]::new)).isEmpty();
                     }
 
                     @Override
@@ -1634,6 +1667,16 @@ public final class FuguCorePlugin extends JavaPlugin {
         return ClaimStorageFit.canFit(
                 storage,
                 gift,
+                stack -> stack.getType().isAir(),
+                ItemStack::isSimilar,
+                ItemStack::getAmount,
+                ItemStack::getMaxStackSize);
+    }
+
+    public static boolean canFitAllInStorage(ItemStack[] storage, List<ItemStack> gifts) {
+        return ClaimStorageFit.canFitAll(
+                storage,
+                gifts,
                 stack -> stack.getType().isAir(),
                 ItemStack::isSimilar,
                 ItemStack::getAmount,
