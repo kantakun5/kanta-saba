@@ -1,51 +1,51 @@
 {
   "scenario": "b169-pet-reborn",
-  "startedAt": "2026-12-06T03:17:30.581Z",
-  "finishedAt": "2026-12-06T03:19:11.890Z",
-  "durationMs": 101309,
+  "startedAt": "2026-12-06T04:02:29.122Z",
+  "finishedAt": "2026-12-06T04:04:07.993Z",
+  "durationMs": 98871,
   "pass": true,
   "keepServer": false,
   "steps": [
     {
       "name": "plugin up",
       "pass": true,
-      "durationMs": 120,
+      "durationMs": 117,
       "detail": "FuguPlayerUx enabled | FuguCombat"
     },
     {
       "name": "setup platform & owned wolf",
       "pass": true,
-      "durationMs": 9147,
-      "detail": "spot=25500.50 220.00 25500.50 wolf=5a115b50-06b5-4643-ad0d-a114024e9f07 nonOwner=refused"
+      "durationMs": 8887,
+      "detail": "spot=25500.50 220.00 25500.50 wolf=c066435e-711d-4be8-ac37-2de3f9d44b4e nonOwner=refused"
     },
     {
       "name": "27-slot gear GUI + mace + B-160 affix",
       "pass": true,
-      "durationMs": 25710,
+      "durationMs": 25565,
       "detail": "in: 10->7.92 (expected 7.92) | out: 4->10 (+6)"
     },
     {
       "name": "Allay & Axolotl contract + /pet classic 54-slot hub",
       "pass": true,
-      "durationMs": 5222,
-      "detail": "allay=f4217cfd-0180-49da-bf83-1590b2f233bd axolotl=7cf99e7f-faed-4d4b-8b6a-158d022cb2b0 hubCards=3"
+      "durationMs": 5184,
+      "detail": "allay=a583cfcc-2e7f-4224-8318-6fab5d801332 axolotl=849ee507-1eba-46e0-b86b-4711cd550bc6 hubCards=3"
     },
     {
       "name": "Carry / Backpack / Shift+F",
       "pass": true,
-      "durationMs": 11454,
+      "durationMs": 10310,
       "detail": "carry=(B169オオカミ を抱っこしました（Shift+F で下ろす） / B169オオカミ を下ろしました) backpack=(B169オオカミ を背中リュックに装着しました（Shift+F で下ろす）) shiftF=ペットを下ろしました"
     },
     {
       "name": "Bond XP growth & Friendly-Fire protection",
       "pass": true,
-      "durationMs": 7769,
+      "durationMs": 7484,
       "detail": "B169オオカミ の絆レベルが Lv.2 に上がった！ | friendlyFire=0_loss (12.08->12.08)"
     },
     {
       "name": "Death -> Soul Sanctuary -> Shard Revive & Free Reclaim",
       "pass": true,
-      "durationMs": 26203,
+      "durationMs": 26145,
       "detail": "soul=B169オオカミ が倒れた。魂の控えに保護されました（/pet の「魂の控え」から蘇生・装備回収可能） | revive=B169オオカミ が「魂の結晶」で完全蘇生しました！ | reclaim=B169オオカミ の保管装備 3 個を無料で回収しました"
     }
   ],
@@ -55,8 +55,8 @@
     "weapon fuguplayerux:pet_gear_weapon ok=true B169オオカミ has the following entity data: [B; 31b, -117b, 8b, 0b, 0b, 0b, 0b,...",
     "hit amount=10 by=@e[type=minecraft:zombie,tag=fugu_b169,limit=1] loss=10 samples=10,10,10,10,10 reply=Applied 10.0 damage to B169オオカミ",
     "hit amount=10 by=@e[type=minecraft:zombie,tag=fugu_b169,limit=1] loss=7.92 samples=12.08,12.08,12.08,12.08,12.08 reply=Applied 10.0 damage to B169オオカミ",
-    "hit amount=4 by=@e[type=minecraft:wolf,tag=fugu_b169,limit=1] loss=4 samples=76,76,76,76,71 reply=Applied 4.0 damage to ❤ 80/80",
-    "hit amount=4 by=@e[type=minecraft:wolf,tag=fugu_b169,limit=1] loss=10 samples=65,60,60,60,60 reply=Applied 4.0 damage to ❤ 75/80",
+    "hit amount=4 by=@e[type=minecraft:wolf,tag=fugu_b169,limit=1] loss=4 samples=76,76,76,71,71 reply=Applied 4.0 damage to ❤ 80/80",
+    "hit amount=4 by=@e[type=minecraft:wolf,tag=fugu_b169,limit=1] loss=10 samples=70,65,65,60,60 reply=Applied 4.0 damage to ❤ 80/80",
     "hit amount=10 by=@e[type=minecraft:wolf,tag=fugu_b169,limit=1] loss=16 samples=64,64,64,64,64 reply=Applied 10.0 damage to ❤ 80/80",
     "head fuguplayerux:pet_gear_head ok=true B169オオカミ has the following entity data: [B; 31b, -117b, 8b, 0b, 0b, 0b, 0b,...",
     "chest fuguplayerux:pet_gear_chest ok=true B169オオカミ has the following entity data: [B; 31b, -117b, 8b, 0b, 0b, 0b, 0b,...",
@@ -78,7 +78,7 @@
     {
       "fuguOrVia": false,
       "notable": false,
-      "text": "[12:17:28] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+      "text": "[13:02:27] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
     }
   ],
   "harness": {

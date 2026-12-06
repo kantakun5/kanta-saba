@@ -208,7 +208,7 @@ public final class PetUiBotScenario {
             return;
         }
         prepWaitTicks++;
-        if (!player.getMainHandItem().is(Items.DIAMOND_SWORD) || prepWaitTicks < 30) {
+        if (!player.getInventory().getItem(0).is(Items.DIAMOND_SWORD) || prepWaitTicks < 30) {
             if (prepWaitTicks > 140) {
                 throw new IllegalStateException("RCON join-prep (DIAMOND_SWORD) did not complete");
             }

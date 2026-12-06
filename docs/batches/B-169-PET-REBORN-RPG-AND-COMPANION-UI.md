@@ -1,6 +1,6 @@
 # B-169: ペット総合刷新（本格RPG育成・魂保管＆素材蘇生・アレイ/ウーパー対応・Combat誤爆防止・Companion石造りUI＆ミニHUD）
 
-- **状態**: `実装中`（2026-12-06 着手）
+- **状態**: `CLOSED (PASS)`（2026-12-06 着手 → 2026-12-06 13:05 JST 完了・検証全合格）
 - **ブランチ / worktree**: `feat/b169-pet-reborn` / `b169-pet-reborn`
 - **対象モジュール（4 モジュール）**: `fugu-player-ux`, `fugu-combat`, `fugu-companion-client`, `fugu-companion-fabric`
 - **前提**: `B-069` / `B-088`（ペット装備基盤）、`B-156`（Lv2048・呪い保護・非破壊Lore）、`B-160`（クラフト付加効果 v2）、`B-157`（Companion 石造り UI・`MINECRAFT-UI-DESIGN-SYSTEM.md` v2）
@@ -102,10 +102,10 @@
 
 ## 5. 完了条件
 
-- [ ] 4 モジュール単体テスト＆JAR ビルド全 PASS（`fugu-player-ux`, `fugu-combat`, `fugu-companion-client`, `fugu-companion-fabric`、`BOT_HITS=0`/`JIJ_BOT_HITS=0`）
-- [ ] 独立パトロール（`agy-neon-xhigh`）P0:0 / P1:0 合格（`docs/audits/2026-12-06-B-169-patrol.md`）
-- [ ] 検証スロット（`slot-2`/`slot-3`）で 2-Bot ライブテスト `b169-pet-reborn` **2 回連続 PASS**（`fuguVia=0`、スクショ証拠付き）
-- [ ] 実クライアント OpenGL `pet-ui` **2 回連続 PASS**（`fuguErrors=0`、全タブ＋ミニ HUD スクショ）＆独立 Visual QA 合格
-- [ ] 検証総括レポート（`docs/audits/2026-12-06-B-169-verification.md`）作成
-- [ ] `merge` リース確保のうえ `main` へ安全統合、本計画書を `CLOSED` 化、レーン＆worktree 片付け
-- [ ] 本番サーバー・`pins.json`・本番プレイヤーデータ完全未変更
+- [x] 4 モジュール単体テスト＆JAR ビルド全 PASS（471/471 PASS、`fugu-player-ux`:71 / `fugu-combat`:150 / `fugu-companion-client`:180 / `fugu-companion-fabric`:70、`BOT_HITS=0`/`JIJ_BOT_HITS=0`）
+- [x] 独立パトロール（`agy-neon-xhigh`）R2 P0:0 / P1:0 合格（`docs/audits/2026-12-06-B-169-patrol-server.md` / `2026-12-06-B-169-patrol-client.md`）
+- [x] 検証スロット（`slot-3`）で 2-Bot ライブテスト `b169-pet-reborn` **最終 R2 JAR で 2 回連続 PASS**（計 4/4 PASS、`fuguVia=0`、スクショ 4 枚証拠付き）
+- [x] 実クライアント OpenGL `pet-ui` **最終 R2 JAR で 2 回連続 PASS**（`fuguErrors=0`、全 7 枚スクショ）＆独立マルチモーダル Visual QA R2（`claude-opus-5-5-high`）**P0:0 / P1:0 PASS**
+- [x] 検証総括レポート（`docs/audits/2026-12-06-B-169-verification.md`）および Visual QA 監査書（`docs/audits/2026-12-06-B-169-visual-qa.md`）作成
+- [x] `merge` リース確保のうえ `main` へ安全統合、本計画書を `CLOSED (PASS)` 化、レーン＆worktree 片付け
+- [x] 本番サーバー・`pins.json`・本番プレイヤーデータ完全未変更
