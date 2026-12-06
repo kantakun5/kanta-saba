@@ -689,6 +689,7 @@ public final class CombatWorldVfxRenderer {
         Matrix4f rootMat = new Matrix4f();
         Matrix4f bodyMat = new Matrix4f();
         Matrix4f partMat = new Matrix4f();
+        Matrix4f lowerMat = new Matrix4f();
         Vector3f[] corners = new Vector3f[8];
         for (int i = 0; i < 8; i++) {
             corners[i] = new Vector3f();
@@ -717,10 +718,50 @@ public final class CombatWorldVfxRenderer {
             rootMat.identity().translate(gx, gy, gz).rotateY(yawRad);
 
             EvaluatedFrame ef = ghost.pose();
+            BonePose rootBone = ef.bone("root");
             BonePose body = ef.bone("body");
-            float bx = clampRoot(body.pos().x());
-            float by = clampRoot(body.pos().y());
-            float bz = clampRoot(body.pos().z());
+            boolean hasRootPos =
+                    Math.abs(finiteOrZero(rootBone.pos().x()))
+                                    + Math.abs(finiteOrZero(rootBone.pos().y()))
+                                    + Math.abs(finiteOrZero(rootBone.pos().z()))
+                            > 1.0e-5f;
+            float rxPos = clampRoot(hasRootPos ? rootBone.pos().x() : body.pos().x());
+            float ryPos = clampRoot(hasRootPos ? rootBone.pos().y() : body.pos().y());
+            float rzPos = clampRoot(hasRootPos ? rootBone.pos().z() : body.pos().z());
+            rootMat.translate(rxPos, ryPos, rzPos);
+            float pivotY = RigPoseMapper.ROOT_ROTATION_PIVOT_Y * s;
+            Vec3f rRot = rootBone.rot();
+            Vec3f rScale = rootBone.scale();
+            float rsx = clampAfterimageScale(rScale.x());
+            float rsy = clampAfterimageScale(rScale.y());
+            float rsz = clampAfterimageScale(rScale.z());
+            boolean hasRootRot =
+                    Math.abs(finiteOrZero(rRot.x())) > 1.0e-4f
+                            || Math.abs(finiteOrZero(rRot.y())) > 1.0e-4f
+                            || Math.abs(finiteOrZero(rRot.z())) > 1.0e-4f;
+            boolean hasRootScale =
+                    Math.abs(rsx - 1.0f) > 1.0e-4f
+                            || Math.abs(rsy - 1.0f) > 1.0e-4f
+                            || Math.abs(rsz - 1.0f) > 1.0e-4f;
+            if (hasRootRot || hasRootScale) {
+                rootMat.translate(0f, pivotY, 0f);
+                if (hasRootRot) {
+                    float rry = (float) Math.toRadians(finiteOrZero(rRot.y()));
+                    float rrx = (float) Math.toRadians(finiteOrZero(rRot.x()));
+                    float rrz = (float) Math.toRadians(finiteOrZero(rRot.z()));
+                    if (rry != 0f) rootMat.rotateY(rry);
+                    if (rrx != 0f) rootMat.rotateX(rrx);
+                    if (rrz != 0f) rootMat.rotateZ(rrz);
+                }
+                if (hasRootScale) {
+                    rootMat.scale(rsx, rsy, rsz);
+                }
+                rootMat.translate(0f, -pivotY, 0f);
+            }
+
+            float bx = hasRootPos ? finiteOrZero(body.pos().x()) : 0f;
+            float by = hasRootPos ? finiteOrZero(body.pos().y()) : 0f;
+            float bz = hasRootPos ? finiteOrZero(body.pos().z()) : 0f;
 
             // Torso
             applyBoneTransform(bodyMat, rootMat, bx, 0.75f * s + by, bz, body.rot());
@@ -741,57 +782,101 @@ public final class CombatWorldVfxRenderer {
                     pose, vc, partMat, corners, normal, 0f, 0.25f * s, 0f, 0.25f * s, 0.25f * s,
                     0.25f * s, r, g, b, alpha);
 
-            // Right Arm (child of body)
+            // Right Arm + Split Forearm (child of body)
             BonePose rightArm = ef.bone("rightArm");
             applyBoneTransform(
                     partMat,
                     bodyMat,
                     -0.375f * s + finiteOrZero(rightArm.pos().x()),
-                    0.68f * s + finiteOrZero(rightArm.pos().y()),
+                    0.625f * s + finiteOrZero(rightArm.pos().y()),
                     finiteOrZero(rightArm.pos().z()),
                     rightArm.rot());
             emitSilhouetteBox(
-                    pose, vc, partMat, corners, normal, 0f, -0.31f * s, 0f, 0.125f * s, 0.375f * s,
-                    0.125f * s, r, g, b, alpha);
+                    pose, vc, partMat, corners, normal, 0f, -0.0625f * s, 0f, 0.125f * s,
+                    0.1875f * s, 0.125f * s, r, g, b, alpha);
+            BonePose rightForearm = ef.bone("rightForearm");
+            applyBoneTransform(
+                    lowerMat,
+                    partMat,
+                    finiteOrZero(rightForearm.pos().x()),
+                    -0.25f * s + finiteOrZero(rightForearm.pos().y()),
+                    finiteOrZero(rightForearm.pos().z()),
+                    rightForearm.rot());
+            emitSilhouetteBox(
+                    pose, vc, lowerMat, corners, normal, 0f, -0.1875f * s, 0f, 0.125f * s,
+                    0.1875f * s, 0.125f * s, r, g, b, alpha);
 
-            // Left Arm (child of body)
+            // Left Arm + Split Forearm (child of body)
             BonePose leftArm = ef.bone("leftArm");
             applyBoneTransform(
                     partMat,
                     bodyMat,
                     0.375f * s + finiteOrZero(leftArm.pos().x()),
-                    0.68f * s + finiteOrZero(leftArm.pos().y()),
+                    0.625f * s + finiteOrZero(leftArm.pos().y()),
                     finiteOrZero(leftArm.pos().z()),
                     leftArm.rot());
             emitSilhouetteBox(
-                    pose, vc, partMat, corners, normal, 0f, -0.31f * s, 0f, 0.125f * s, 0.375f * s,
-                    0.125f * s, r, g, b, alpha);
+                    pose, vc, partMat, corners, normal, 0f, -0.0625f * s, 0f, 0.125f * s,
+                    0.1875f * s, 0.125f * s, r, g, b, alpha);
+            BonePose leftForearm = ef.bone("leftForearm");
+            applyBoneTransform(
+                    lowerMat,
+                    partMat,
+                    finiteOrZero(leftForearm.pos().x()),
+                    -0.25f * s + finiteOrZero(leftForearm.pos().y()),
+                    finiteOrZero(leftForearm.pos().z()),
+                    leftForearm.rot());
+            emitSilhouetteBox(
+                    pose, vc, lowerMat, corners, normal, 0f, -0.1875f * s, 0f, 0.125f * s,
+                    0.1875f * s, 0.125f * s, r, g, b, alpha);
 
-            // Right Leg (follows body root offset)
+            // Right Leg + Split Shin
             BonePose rightLeg = ef.bone("rightLeg");
             applyBoneTransform(
                     partMat,
                     rootMat,
-                    -0.125f * s + bx + finiteOrZero(rightLeg.pos().x()),
-                    0.75f * s + by + finiteOrZero(rightLeg.pos().y()),
-                    bz + finiteOrZero(rightLeg.pos().z()),
+                    -0.125f * s + finiteOrZero(rightLeg.pos().x()),
+                    0.75f * s + finiteOrZero(rightLeg.pos().y()),
+                    finiteOrZero(rightLeg.pos().z()),
                     rightLeg.rot());
             emitSilhouetteBox(
-                    pose, vc, partMat, corners, normal, 0f, -0.375f * s, 0f, 0.125f * s, 0.375f * s,
-                    0.125f * s, r, g, b, alpha);
+                    pose, vc, partMat, corners, normal, 0f, -0.1875f * s, 0f, 0.125f * s,
+                    0.1875f * s, 0.125f * s, r, g, b, alpha);
+            BonePose rightShin = ef.bone("rightShin");
+            applyBoneTransform(
+                    lowerMat,
+                    partMat,
+                    finiteOrZero(rightShin.pos().x()),
+                    -0.375f * s + finiteOrZero(rightShin.pos().y()),
+                    finiteOrZero(rightShin.pos().z()),
+                    rightShin.rot());
+            emitSilhouetteBox(
+                    pose, vc, lowerMat, corners, normal, 0f, -0.1875f * s, 0f, 0.125f * s,
+                    0.1875f * s, 0.125f * s, r, g, b, alpha);
 
-            // Left Leg (follows body root offset)
+            // Left Leg + Split Shin
             BonePose leftLeg = ef.bone("leftLeg");
             applyBoneTransform(
                     partMat,
                     rootMat,
-                    0.125f * s + bx + finiteOrZero(leftLeg.pos().x()),
-                    0.75f * s + by + finiteOrZero(leftLeg.pos().y()),
-                    bz + finiteOrZero(leftLeg.pos().z()),
+                    0.125f * s + finiteOrZero(leftLeg.pos().x()),
+                    0.75f * s + finiteOrZero(leftLeg.pos().y()),
+                    finiteOrZero(leftLeg.pos().z()),
                     leftLeg.rot());
             emitSilhouetteBox(
-                    pose, vc, partMat, corners, normal, 0f, -0.375f * s, 0f, 0.125f * s, 0.375f * s,
-                    0.125f * s, r, g, b, alpha);
+                    pose, vc, partMat, corners, normal, 0f, -0.1875f * s, 0f, 0.125f * s,
+                    0.1875f * s, 0.125f * s, r, g, b, alpha);
+            BonePose leftShin = ef.bone("leftShin");
+            applyBoneTransform(
+                    lowerMat,
+                    partMat,
+                    finiteOrZero(leftShin.pos().x()),
+                    -0.375f * s + finiteOrZero(leftShin.pos().y()),
+                    finiteOrZero(leftShin.pos().z()),
+                    leftShin.rot());
+            emitSilhouetteBox(
+                    pose, vc, lowerMat, corners, normal, 0f, -0.1875f * s, 0f, 0.125f * s,
+                    0.1875f * s, 0.125f * s, r, g, b, alpha);
         }
     }
 
@@ -956,6 +1041,13 @@ public final class CombatWorldVfxRenderer {
         }
         float limit = RigPoseMapper.MAX_ROOT_WORLD_OFFSET;
         return Math.max(-limit, Math.min(limit, v));
+    }
+
+    private static float clampAfterimageScale(float v) {
+        if (!Float.isFinite(v)) {
+            return 1.0f;
+        }
+        return Math.max(RigPoseMapper.MIN_ROOT_SCALE, Math.min(RigPoseMapper.MAX_ROOT_SCALE, v));
     }
 
     private static float finiteOrZero(float v) {

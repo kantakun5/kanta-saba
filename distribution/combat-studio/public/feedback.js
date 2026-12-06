@@ -1,5 +1,7 @@
 import {
   BONE_NAMES,
+  BONE_SPACES,
+  CAMERA_MODES,
   EASINGS,
   PARTICLE_KINDS,
   ANCHORS,
@@ -321,12 +323,15 @@ export class SidePanelController {
     const scaleMotion = (factor, label) => {
       this._beforeMutate(null);
       for (const bone of BONE_NAMES) {
+        const maxRot = bone === "root" ? 720 : 360;
+        const maxPos = bone === "root" ? 3.2 : 1.5;
         for (const kf of m.bones?.[bone] || []) {
           if (Array.isArray(kf.rot)) {
-            kf.rot = kf.rot.map((v) => clamp(roundTo((Number(v) || 0) * factor, 1), -180, 180));
+            kf.rot = kf.rot.map((v) => clamp(roundTo((Number(v) || 0) * factor, 1), -maxRot, maxRot));
           }
           if (Array.isArray(kf.pos)) {
-            kf.pos = kf.pos.map((v) => clamp(roundTo((Number(v) || 0) * factor, 3), -1.2, 1.2));
+            const posCap = (kf.space === "root") ? 3.2 : maxPos;
+            kf.pos = kf.pos.map((v) => clamp(roundTo((Number(v) || 0) * factor, 3), -posCap, posCap));
           }
         }
       }
@@ -340,12 +345,18 @@ export class SidePanelController {
     makeQuickBtn("btnMirrorMotion", "左右ミラー", () => {
       this._beforeMutate(null);
       const bones = m.bones || {};
-      const tmpArm = bones.leftArm;
-      bones.leftArm = bones.rightArm || [];
-      bones.rightArm = tmpArm || [];
-      const tmpLeg = bones.leftLeg;
-      bones.leftLeg = bones.rightLeg || [];
-      bones.rightLeg = tmpLeg || [];
+      const swapBones = (a, b) => {
+        const tmp = bones[a];
+        bones[a] = bones[b] || [];
+        bones[b] = tmp || [];
+      };
+      swapBones("leftArm", "rightArm");
+      swapBones("leftForearm", "rightForearm");
+      swapBones("leftLeg", "rightLeg");
+      swapBones("leftShin", "rightShin");
+      if ((bones.leftWeapon && bones.leftWeapon.length > 0)) {
+        swapBones("leftWeapon", "weapon");
+      }
       for (const bone of BONE_NAMES) {
         for (const kf of bones[bone] || []) {
           if (Array.isArray(kf.pos)) {
@@ -360,8 +371,13 @@ export class SidePanelController {
       for (const listKey of ["particles", "hitboxes", "camera"]) {
         for (const ev of m[listKey] || []) {
           if (Array.isArray(ev.offset)) ev.offset[0] = roundTo(-(Number(ev.offset[0]) || 0), 3);
-          if (listKey === "camera" && Number.isFinite(Number(ev.yawDelta))) {
-            ev.yawDelta = roundTo(-Number(ev.yawDelta), 1);
+          if (listKey === "camera") {
+            if (Number.isFinite(Number(ev.yawDelta))) {
+              ev.yawDelta = roundTo(-Number(ev.yawDelta), 1);
+            }
+            if (Number.isFinite(Number(ev.rollDelta))) {
+              ev.rollDelta = roundTo(-Number(ev.rollDelta), 1);
+            }
           }
         }
       }
@@ -381,20 +397,27 @@ export class SidePanelController {
       if (!m.bones) m.bones = {};
       for (const bone of BONE_NAMES) {
         if (!Array.isArray(m.bones[bone])) m.bones[bone] = [];
-        const p = pose[bone] || { pos: [0, 0, 0], rot: [0, 0, 0] };
+        const p = pose[bone] || { pos: [0, 0, 0], rot: [0, 0, 0], scale: [1, 1, 1], space: "hand" };
         const nextPos = p.pos.map((v) => roundTo(v, 3));
         const nextRot = p.rot.map((v) => roundTo(v, 1));
+        const hasCustomScale = Array.isArray(p.scale) && p.scale.some((v) => Math.abs((Number(v) || 1) - 1) > 1e-3);
+        const isRootSpace = p.space === "root";
         const existing = m.bones[bone].find((k) => Number(k.frame) === f);
         if (existing) {
           existing.pos = nextPos;
           existing.rot = nextRot;
+          if (hasCustomScale) existing.scale = p.scale.map((v) => roundTo(v, 2));
+          if (isRootSpace) existing.space = "root";
         } else {
-          m.bones[bone].push({ frame: f, pos: nextPos, rot: nextRot, ease: "easeInOutCubic" });
+          const newKf = { frame: f, pos: nextPos, rot: nextRot, ease: "easeInOutCubic" };
+          if (hasCustomScale) newKf.scale = p.scale.map((v) => roundTo(v, 2));
+          if (isRootSpace) newKf.space = "root";
+          m.bones[bone].push(newKf);
           m.bones[bone].sort((a, b) => Number(a.frame) - Number(b.frame));
         }
       }
       this.cb.onMotionEdited();
-      this.cb.onStatus(`${f}F に全7ボーンのキーを追加しました`, "ok");
+      this.cb.onStatus(`${f}F に全${BONE_NAMES.length}ボーンのキーを追加しました`, "ok");
     });
 
     card.appendChild(qaGrid);
@@ -427,6 +450,8 @@ export class SidePanelController {
         rot: [...(kf.rot || [0, 0, 0])],
         ease: kf.ease || "linear",
       };
+      if (Array.isArray(kf.scale)) clone.scale = [...kf.scale];
+      if (kf.space) clone.space = kf.space;
       list.push(clone);
       list.sort((a, b) => Number(a.frame) - Number(b.frame));
       const idx = list.indexOf(clone);
@@ -742,10 +767,11 @@ export class SidePanelController {
       addField(label, wrap);
     };
 
-    const addVec3Sliders = (label, obj, key, axes, min, max, step) => {
+    const addVec3Sliders = (label, obj, key, axes, min, max, step, defaultVec = [0, 0, 0], lazyInit = false) => {
       const box = document.createElement("div");
       box.className = "vec-sliders";
-      if (!Array.isArray(obj[key])) obj[key] = [0, 0, 0];
+      if (!lazyInit && !Array.isArray(obj[key])) obj[key] = [...defaultVec];
+      const curVec = Array.isArray(obj[key]) ? obj[key] : defaultVec;
       const inputs = [];
       for (let i = 0; i < 3; i += 1) {
         const row = document.createElement("div");
@@ -754,26 +780,30 @@ export class SidePanelController {
         tag.className = "vec-axis-tag";
         tag.textContent = axes[i];
 
+        const initVal = Number.isFinite(Number(curVec[i])) ? Number(curVec[i]) : defaultVec[i];
         const range = document.createElement("input");
         range.type = "range";
         range.className = "insp-range";
+        range.dataset.field = `${key}_${i}`;
         range.min = String(min);
         range.max = String(max);
         range.step = String(step);
-        range.value = String(clamp(Number(obj[key][i]) || 0, min, max));
+        range.value = String(clamp(initVal, min, max));
 
         const num = document.createElement("input");
         num.type = "number";
         num.className = "insp-input";
+        num.dataset.field = `${key}_${i}`;
         num.min = String(min);
         num.max = String(max);
         num.step = String(step);
-        num.value = String(obj[key][i] ?? 0);
+        num.value = String(initVal);
 
         const syncVal = (raw) => {
           const v = Number(raw);
           if (!Number.isFinite(v)) return;
           this._beforeMutate(`bone:${key}:${i}`);
+          if (!Array.isArray(obj[key])) obj[key] = [...defaultVec];
           const val = clamp(step >= 1 ? Math.round(v) : roundTo(v, 3), min, max);
           obj[key][i] = val;
           range.value = String(val);
@@ -829,7 +859,7 @@ export class SidePanelController {
         insertBtn.addEventListener("click", () => {
           this._beforeMutate(null);
           const targetF = clamp(Math.round(this.selected.frame ?? this.currentFrame), 0, this.motion.totalFrames);
-          const pose = evaluatePose(this.motion, targetF)[this.selected.bone] || { pos: [0, 0, 0], rot: [0, 0, 0] };
+          const pose = evaluatePose(this.motion, targetF)[this.selected.bone] || { pos: [0, 0, 0], rot: [0, 0, 0], scale: [1, 1, 1], space: "hand" };
           if (!this.motion.bones) this.motion.bones = {};
           if (!Array.isArray(this.motion.bones[this.selected.bone])) this.motion.bones[this.selected.bone] = [];
           const arr = this.motion.bones[this.selected.bone];
@@ -839,6 +869,10 @@ export class SidePanelController {
             rot: pose.rot.map((v) => roundTo(v, 1)),
             ease: "easeInOutCubic",
           };
+          if (Array.isArray(pose.scale) && pose.scale.some((v) => Math.abs((Number(v) || 1) - 1) > 1e-3)) {
+            newKf.scale = pose.scale.map((v) => roundTo(v, 2));
+          }
+          if (pose.space === "root") newKf.space = "root";
           arr.push(newKf);
           arr.sort((a, b) => Number(a.frame) - Number(b.frame));
           this.selected.index = arr.indexOf(newKf);
@@ -855,8 +889,31 @@ export class SidePanelController {
         boneList.sort((a, b) => Number(a.frame) - Number(b.frame));
         this.selected.index = boneList.indexOf(kf);
       });
-      const posCtrls = addVec3Sliders("pos [x,y,z]", kf, "pos", ["X", "Y", "Z"], -1.2, 1.2, 0.02);
-      const rotCtrls = addVec3Sliders("rot [rx,ry,rz]", kf, "rot", ["RX", "RY", "RZ"], -180, 180, 1);
+      const isRootOrDetached = this.selected.bone === "root" || kf.space === "root";
+      const posRange = isRootOrDetached ? 3.2 : 1.5;
+      const rotRange = this.selected.bone === "root" ? 720 : 360;
+      const posCtrls = addVec3Sliders("pos [x,y,z]", kf, "pos", ["X", "Y", "Z"], -posRange, posRange, 0.02, [0, 0, 0], false);
+      const rotCtrls = addVec3Sliders("rot [rx,ry,rz]", kf, "rot", ["RX", "RY", "RZ"], -rotRange, rotRange, 1, [0, 0, 0], false);
+      const scaleCtrls = addVec3Sliders("scale [sx,sy,sz]", kf, "scale", ["SX", "SY", "SZ"], 0.1, 4.0, 0.05, [1, 1, 1], true);
+      const spaceSel = document.createElement("select");
+      spaceSel.className = "insp-input";
+      spaceSel.dataset.field = "space";
+      const curSpace = kf.space === "root" ? "root" : "hand";
+      for (const sp of BONE_SPACES) {
+        const o = document.createElement("option");
+        o.value = sp;
+        o.textContent = sp;
+        if (curSpace === sp) o.selected = true;
+        spaceSel.appendChild(o);
+      }
+      spaceSel.addEventListener("change", () => {
+        this._beforeMutate("select:bones:space");
+        if (spaceSel.value === "root") kf.space = "root";
+        else delete kf.space;
+        this.cb.onMotionEdited();
+        this.renderInspector();
+      });
+      addField("space", spaceSel);
       addSelect("ease", kf, "ease", EASINGS, "linear");
 
       const resetBtn = document.createElement("button");
@@ -868,10 +925,17 @@ export class SidePanelController {
         this._beforeMutate(null);
         kf.pos = [0, 0, 0];
         kf.rot = [0, 0, 0];
+        delete kf.scale;
+        delete kf.space;
         for (const c of [...posCtrls, ...rotCtrls]) {
           c.range.value = "0";
           c.num.value = "0";
         }
+        for (const c of scaleCtrls) {
+          c.range.value = "1";
+          c.num.value = "1";
+        }
+        spaceSel.value = "hand";
         this.cb.onMotionEdited();
       });
       addField("リセット", resetBtn);
@@ -940,6 +1004,7 @@ export class SidePanelController {
       addVec3("offset", item, "offset", 0.05);
       addNum("yawDelta", item, "yawDelta", 1, -180, 180);
       addNum("pitchDelta", item, "pitchDelta", 1, -90, 90);
+      addNum("rollDelta", item, "rollDelta", 1, -45, 45, null, 0);
       addNum("fovDelta", item, "fovDelta", 1, -45, 45);
       addNum("shake", item, "shake", 0.02, 0, 2);
       addSelect("ease", item, "ease", EASINGS, "easeInOutCubic");
@@ -949,7 +1014,7 @@ export class SidePanelController {
       addNum("barRatio", item, "barRatio", 0.01, 0.02, 0.35);
       addColor("accentColor", item, "accentColor");
       addNum("timeScale", item, "timeScale", 0.05, 0.1, 2);
-      addSelect("cameraMode", item, "cameraMode", ["hero_closeup", "shoulder", "normal"]);
+      addSelect("cameraMode", item, "cameraMode", CAMERA_MODES, "hero_closeup");
     }
   }
 }

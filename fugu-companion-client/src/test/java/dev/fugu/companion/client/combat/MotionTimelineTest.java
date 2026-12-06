@@ -189,7 +189,7 @@ final class MotionTimelineTest {
 
     @Test
     void evaluatesNewV2EasingsAndSnakeCaseParsing() {
-        assertEquals(10, Easing.values().length);
+        assertEquals(17, Easing.values().length);
 
         for (Easing e : List.of(
                 Easing.EASE_IN_EXPO,

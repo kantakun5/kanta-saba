@@ -22,21 +22,43 @@ import java.util.Optional;
 public final class MotionTimelineEvaluator {
     private MotionTimelineEvaluator() {}
 
-    public record BonePose(Vec3f pos, Vec3f rot) {
-        public static final BonePose ZERO = new BonePose(Vec3f.ZERO, Vec3f.ZERO);
+    public record BonePose(Vec3f pos, Vec3f rot, Vec3f scale, String space) {
+        public static final BonePose ZERO =
+                new BonePose(Vec3f.ZERO, Vec3f.ZERO, Vec3f.ONE, MotionTimeline.SPACE_HAND);
 
         public BonePose {
             pos = pos == null ? Vec3f.ZERO : pos;
             rot = rot == null ? Vec3f.ZERO : rot;
+            scale = MotionTimeline.sanitizeScale(scale);
+            space = MotionTimeline.normalizeSpace(space);
+        }
+
+        public BonePose(Vec3f pos, Vec3f rot) {
+            this(pos, rot, Vec3f.ONE, MotionTimeline.SPACE_HAND);
         }
     }
 
     public record CameraSample(
-            Vec3f offset, float yawDelta, float pitchDelta, float fovDelta, float shake) {
-        public static final CameraSample ZERO = new CameraSample(Vec3f.ZERO, 0f, 0f, 0f, 0f);
+            Vec3f offset,
+            float yawDelta,
+            float pitchDelta,
+            float fovDelta,
+            float shake,
+            float rollDelta) {
+        public static final CameraSample ZERO = new CameraSample(Vec3f.ZERO, 0f, 0f, 0f, 0f, 0f);
 
         public CameraSample {
             offset = offset == null ? Vec3f.ZERO : offset;
+            yawDelta = Float.isFinite(yawDelta) ? yawDelta : 0f;
+            pitchDelta = Float.isFinite(pitchDelta) ? pitchDelta : 0f;
+            fovDelta = Float.isFinite(fovDelta) ? fovDelta : 0f;
+            shake = Math.max(0f, Float.isFinite(shake) ? shake : 0f);
+            rollDelta = Math.max(-45f, Math.min(45f, Float.isFinite(rollDelta) ? rollDelta : 0f));
+        }
+
+        public CameraSample(
+                Vec3f offset, float yawDelta, float pitchDelta, float fovDelta, float shake) {
+            this(offset, yawDelta, pitchDelta, fovDelta, shake, 0f);
         }
     }
 
@@ -119,11 +141,11 @@ public final class MotionTimelineEvaluator {
         }
         BoneKeyframe first = keyframes.get(0);
         if (frame <= first.frame()) {
-            return new BonePose(first.pos(), first.rot());
+            return new BonePose(first.pos(), first.rot(), first.scale(), first.space());
         }
         BoneKeyframe last = keyframes.get(keyframes.size() - 1);
         if (frame >= last.frame()) {
-            return new BonePose(last.pos(), last.rot());
+            return new BonePose(last.pos(), last.rot(), last.scale(), last.space());
         }
         for (int i = 0; i < keyframes.size() - 1; i++) {
             BoneKeyframe k0 = keyframes.get(i);
@@ -131,14 +153,17 @@ public final class MotionTimelineEvaluator {
             if (frame >= k0.frame() && frame <= k1.frame()) {
                 double span = k1.frame() - k0.frame();
                 if (span <= 0.0) {
-                    return new BonePose(k1.pos(), k1.rot());
+                    return new BonePose(k1.pos(), k1.rot(), k1.scale(), k1.space());
                 }
                 double u = (frame - k0.frame()) / span;
                 Easing ease = k0.ease() != null ? k0.ease() : Easing.LINEAR;
                 double e = ease.apply(u);
+                String space = u >= 1.0 ? k1.space() : k0.space();
                 return new BonePose(
                         Vec3f.lerp(k0.pos(), k1.pos(), e),
-                        Vec3f.lerp(k0.rot(), k1.rot(), e));
+                        Vec3f.lerp(k0.rot(), k1.rot(), e),
+                        Vec3f.lerp(k0.scale(), k1.scale(), e),
+                        space);
             }
         }
         return BonePose.ZERO;
@@ -177,6 +202,7 @@ public final class MotionTimelineEvaluator {
         double pitch = 0.0;
         double fov = 0.0;
         double shake = 0.0;
+        double roll = 0.0;
         for (CameraEvent cam : active) {
             double span = Math.max(1.0, cam.endFrame() - cam.startFrame());
             double u = clamp((frame - cam.startFrame()) / span, 0.0, 1.0);
@@ -189,13 +215,15 @@ public final class MotionTimelineEvaluator {
             pitch += cam.pitchDelta() * env;
             fov += cam.fovDelta() * env;
             shake = Math.max(shake, cam.shake() * (1.0 - u * 0.4));
+            roll += cam.rollDelta() * env;
         }
         return new CameraSample(
                 new Vec3f((float) ox, (float) oy, (float) oz),
                 (float) yaw,
                 (float) pitch,
                 (float) fov,
-                (float) shake);
+                (float) shake,
+                (float) clamp(roll, -45.0, 45.0));
     }
 
     private static List<TrailEvent> filterActiveTrails(List<TrailEvent> list, double frame) {

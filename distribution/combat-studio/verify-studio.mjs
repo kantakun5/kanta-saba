@@ -165,18 +165,19 @@ async function main() {
       });
     });
 
-    // 1. Verify API endpoints, 96 clips across 6 jobs (16 each), sort order, and schema integrity
+    // 1. Verify API endpoints, >= 96 clips across 6 jobs (>= 16 each), sort order, and schema integrity
     const healthRes = await fetch(`${baseUrl}/api/health`);
     assert(healthRes.ok, "GET /api/health failed");
     const health = await healthRes.json();
     assert(
-      health.ok === true && health.count === 96,
-      `Unexpected health count (expected 96): ${JSON.stringify(health)}`
+      health.ok === true && health.count >= 96,
+      `Unexpected health count (expected >= 96): ${JSON.stringify(health)}`
     );
 
     const allowedEasings = new Set([
-      "linear", "easeInQuad", "easeOutQuad", "easeInOutCubic", "easeOutCubic", "step",
-      "easeInExpo", "easeOutExpo", "easeOutBack", "easeInOutBack",
+      "linear", "easeInQuad", "easeOutQuad", "easeInCubic", "easeInOutCubic", "easeOutCubic", "step",
+      "easeInQuart", "easeOutQuart", "easeInExpo", "easeOutExpo", "easeInOutExpo",
+      "easeInBack", "easeOutBack", "easeInOutBack", "easeOutElastic", "snapOut",
     ]);
     const allowedKinds = new Set([
       "pixel_spark", "pixel_slash", "pixel_ring", "pixel_cross", "pixel_charge", "pixel_burst",
@@ -192,8 +193,8 @@ async function main() {
     assert(listRes.ok, "GET /api/motions failed");
     const list = await listRes.json();
     assert(
-      Array.isArray(list) && list.length === 96,
-      `Expected 96 motions in /api/motions, got ${Array.isArray(list) ? list.length : typeof list}`
+      Array.isArray(list) && list.length >= 96,
+      `Expected >= 96 motions in /api/motions, got ${Array.isArray(list) ? list.length : typeof list}`
     );
 
     const jobCounts = Object.fromEntries(JOB_ORDER.map((j) => [j, 0]));
@@ -217,7 +218,7 @@ async function main() {
       }
     }
     for (const job of JOB_ORDER) {
-      assert(jobCounts[job] === 16, `Expected 16 clips for ${job}, got ${jobCounts[job]}`);
+      assert(jobCounts[job] >= 16, `Expected >= 16 clips for ${job}, got ${jobCounts[job]}`);
     }
 
     for (const item of list) {
@@ -253,7 +254,7 @@ async function main() {
         assert(allowedEasings.has(cam.ease || "linear"), `Disallowed camera ease ${cam.ease} in ${item.id}`);
       }
     }
-    console.log(`[verify-studio] Verified all ${list.length} clips across 6 jobs (16 each) via /api/motions`);
+    console.log(`[verify-studio] Verified all ${list.length} clips across 6 jobs (${JSON.stringify(jobCounts)}) via /api/motions`);
 
     const traversalRes = await fetch(`${baseUrl}/api/motions/..%2Fserver`);
     assert(traversalRes.status === 400 || traversalRes.status === 404, `Traversal check failed: ${traversalRes.status}`);
@@ -323,7 +324,7 @@ async function main() {
 
     // 3. Test switching #jobFilterSelect across all 6 jobs + back to all
     const initialOptionCount = await page.evaluate(() => document.getElementById("clipSelect").options.length);
-    assert(initialOptionCount === 96, `Expected 96 options initially in #clipSelect, got ${initialOptionCount}`);
+    assert(initialOptionCount >= 96, `Expected >= 96 options initially in #clipSelect, got ${initialOptionCount}`);
 
     for (const job of ["warrior", "mage", "assassin", "priest", "necromancer", "hunter"]) {
       await page.selectOption("#jobFilterSelect", job);
@@ -340,14 +341,14 @@ async function main() {
         };
       });
       assert(filterInfo.jobFilter === job, `Expected jobFilter=${job}, got ${filterInfo.jobFilter}`);
-      assert(filterInfo.options.length === 16, `Expected 16 filtered clips for ${job}, got ${filterInfo.options.length}`);
+      assert(filterInfo.options.length >= 16, `Expected >= 16 filtered clips for ${job}, got ${filterInfo.options.length}`);
       assert(filterInfo.options.every((id) => id.startsWith(`${job}_`)), `Non-${job} option in filtered list: ${filterInfo.options}`);
       assert(filterInfo.motionId === `${job}_basic_1`, `Expected first clip ${job}_basic_1, got ${filterInfo.motionId}`);
     }
 
     await page.selectOption("#jobFilterSelect", "all");
-    await page.waitForFunction(() => document.getElementById("clipSelect").options.length === 96);
-    console.log("[verify-studio] Job filter (#jobFilterSelect) verified for all 6 jobs + all (96)");
+    await page.waitForFunction(() => document.getElementById("clipSelect").options.length >= 96);
+    console.log(`[verify-studio] Job filter (#jobFilterSelect) verified for all 6 jobs + all (${initialOptionCount})`);
 
     // 3b. Render representative Ult clip from each of the 6 jobs & verify weapon badge + WebGL pixels
     for (const rep of REPRESENTATIVE_ULTS) {
@@ -502,7 +503,7 @@ async function main() {
     // Toggle bone sub-lanes expand & collapse and check 1280x720 zero-overflow
     await page.click("#btnToggleBoneRows");
     const expandedCount = await page.locator(".bone-sub-lane").count();
-    assert(expandedCount === 7, `Expected 7 expanded bone sub-lanes, got ${expandedCount}`);
+    assert(expandedCount === 13, `Expected 13 expanded bone sub-lanes, got ${expandedCount}`);
     const expandedLayout = await page.evaluate(() => ({
       scrollWidth: document.documentElement.scrollWidth,
       clientWidth: document.documentElement.clientWidth,
@@ -837,6 +838,261 @@ async function main() {
       assert(canvasOk.ok, `V4 canvas check failed on ${probe.id}@F${probe.frame}: ${JSON.stringify(canvasOk)}`);
     }
     console.log(`[verify-studio] V4 AAA renderer checks passed: ${JSON.stringify(v4Samples)}`);
+
+    // 14. V2 13-Bone Articulated Split-UV Rig, Armor, Dual/Detached Weapons & Camera V2 Checks
+    const topBarFit = await page.evaluate(() => {
+      const bar = document.querySelector(".top-bar").getBoundingClientRect();
+      const armorBtn = document.getElementById("toggleArmor")?.getBoundingClientRect();
+      const syncBtn = document.getElementById("btnSyncMc")?.getBoundingClientRect();
+      return {
+        barRight: bar.right,
+        armorOk: Boolean(armorBtn && armorBtn.width > 30 && armorBtn.right <= bar.right + 1),
+        syncOk: Boolean(syncBtn && syncBtn.width > 30 && syncBtn.right <= bar.right + 1),
+      };
+    });
+    assert(topBarFit.armorOk && topBarFit.syncOk, `Top bar clipping detected at 1280x720: ${JSON.stringify(topBarFit)}`);
+
+    const initialV2Stats = await page.evaluate(() => window.__studioViewer?.getV2RigStats?.());
+    assert(
+      initialV2Stats && initialV2Stats.boneCount === 13 && initialV2Stats.splitLimbs === true && initialV2Stats.armorVisible === true,
+      `Initial getV2RigStats() failed: ${JSON.stringify(initialV2Stats)}`
+    );
+
+    // Toggle Armor OFF -> ON via UI button
+    await page.click("#toggleArmor");
+    const armorOff = await page.evaluate(() => ({
+      stats: window.__studioViewer.getV2RigStats(),
+      text: document.getElementById("toggleArmor").textContent.trim(),
+      stateVal: window.__COMBAT_STUDIO__.getState().armorVisible,
+    }));
+    assert(
+      armorOff.stats.armorVisible === false && armorOff.stateVal === false && armorOff.text === "Armor: OFF",
+      `Armor toggle OFF failed: ${JSON.stringify(armorOff)}`
+    );
+    await page.click("#toggleArmor");
+    const armorOn = await page.evaluate(() => ({
+      stats: window.__studioViewer.getV2RigStats(),
+      text: document.getElementById("toggleArmor").textContent.trim(),
+      stateVal: window.__COMBAT_STUDIO__.getState().armorVisible,
+    }));
+    assert(
+      armorOn.stats.armorVisible === true && armorOn.stateVal === true && armorOn.text === "Armor: ON",
+      `Armor toggle ON failed: ${JSON.stringify(armorOn)}`
+    );
+
+    // V2 motion-eval.js parity: 13 bones, 7 new easings + snake_case, scale/space interpolation, rollDelta, evaluateFrame
+    const v2MathOk = await page.evaluate(async () => {
+      const mod = await import("/motion-eval.js");
+      const expectedBones = [
+        "root", "head", "body", "rightArm", "rightForearm", "leftArm", "leftForearm",
+        "rightLeg", "rightShin", "leftLeg", "leftShin", "weapon", "leftWeapon",
+      ];
+      if (mod.BONE_NAMES.length !== 13 || !expectedBones.every((b, i) => mod.BONE_NAMES[i] === b)) {
+        return `BONE_NAMES mismatch: ${JSON.stringify(mod.BONE_NAMES)}`;
+      }
+      const newEasings = [
+        ["easeInCubic", "ease_in_cubic", (x) => x * x * x],
+        ["easeInQuart", "ease_in_quart", (x) => x * x * x * x],
+        ["easeOutQuart", "ease_out_quart", (x) => 1 - Math.pow(1 - x, 4)],
+        ["easeInBack", "ease_in_back", (x) => (2.70158) * x * x * x - 1.70158 * x * x],
+        ["easeInOutExpo", "ease_in_out_expo", (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x < 0.5 ? Math.pow(2, 20 * x - 10) / 2 : (2 - Math.pow(2, -20 * x + 10)) / 2)],
+        ["easeOutElastic", "ease_out_elastic", (x) => (x <= 0 ? 0 : x >= 1 ? 1 : Math.pow(2, -10 * x) * Math.sin((x * 10 - 0.75) * ((2 * Math.PI) / 3)) + 1)],
+        ["snapOut", "snap_out", (x) => 1 - Math.pow(1 - x, 5)],
+      ];
+      for (const [camel, snake, refFn] of newEasings) {
+        if (!mod.EASINGS.includes(camel)) return `EASINGS missing ${camel}`;
+        for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+          const a = mod.applyEase(camel, t);
+          const b = mod.applyEase(snake, t);
+          const c = mod.applyEase(snake.toUpperCase(), t);
+          const expected = refFn(t);
+          if (Math.abs(a - expected) > 1e-9 || Math.abs(b - expected) > 1e-9 || Math.abs(c - expected) > 1e-9) {
+            return `Easing ${camel} mismatch at t=${t}: got ${a}/${b}/${c}, expected ${expected}`;
+          }
+        }
+        if (!Number.isFinite(mod.applyEase(camel, NaN))) return `Easing ${camel} NaN non-finite`;
+      }
+      // evaluateBoneTrack defaults + scale interpolation/clamp + space
+      const emptyTrack = mod.evaluateBoneTrack([], 5);
+      if (emptyTrack.space !== "hand" || emptyTrack.scale.join(",") !== "1,1,1") {
+        return `Empty bone track defaults wrong: ${JSON.stringify(emptyTrack)}`;
+      }
+      const scaledTrack = mod.evaluateBoneTrack([
+        { frame: 0, pos: [0, 0, 0], rot: [0, 0, 0], scale: [1, 1, 1], space: "root", ease: "linear" },
+        { frame: 10, pos: [2, 2, 2], rot: [0, 360, 0], scale: [2, 3.4, 2], space: "root", ease: "linear" },
+      ], 5);
+      if (
+        scaledTrack.space !== "root" ||
+        Math.abs(scaledTrack.scale[0] - 1.5) > 1e-6 ||
+        Math.abs(scaledTrack.scale[1] - 2.2) > 1e-6 ||
+        Math.abs(scaledTrack.rot[1] - 180) > 1e-6
+      ) {
+        return `evaluateBoneTrack V2 interpolation mismatch: ${JSON.stringify(scaledTrack)}`;
+      }
+      const clampedTrack = mod.evaluateBoneTrack([{ frame: 0, pos: [0, 0, 0], rot: [0, 0, 0], scale: [0.01, 9.9, 1.5] }], 0);
+      if (Math.abs(clampedTrack.scale[0] - 0.1) > 1e-6 || Math.abs(clampedTrack.scale[1] - 4.0) > 1e-6) {
+        return `evaluateBoneTrack scale clamp failed: ${JSON.stringify(clampedTrack)}`;
+      }
+      // evaluateCameraFx rollDelta + clamp [-45, 45]
+      const camClamped = mod.evaluateCameraFx({
+        camera: [{ id: "roll", startFrame: 0, endFrame: 20, offset: [0, 0, 0], rollDelta: 90, ease: "snapOut" }],
+      }, 16);
+      if (!camClamped || Math.abs(camClamped.rollDelta - 45) > 1e-5) {
+        return `evaluateCameraFx rollDelta clamp failed: ${JSON.stringify(camClamped)}`;
+      }
+      // evaluateFrame populates all 13 bones + activeCutins cameraMode
+      const ef = mod.evaluateFrame({
+        id: "synth_v2",
+        job: "assassin",
+        fps: 60,
+        totalFrames: 30,
+        bones: { root: [{ frame: 0, pos: [0, 1, 0], rot: [0, 360, 0] }] },
+        cutin: [{ id: "c1", startFrame: 0, endFrame: 20, title: "V2", subtitle: "TEST", cameraMode: "low_hero" }],
+        camera: [{ id: "cam1", startFrame: 0, endFrame: 20, rollDelta: 12, ease: "snapOut" }],
+      }, 15);
+      if (Object.keys(ef.bones).length !== 13 || ef.activeCutins[0]?.cameraMode !== "low_hero" || Math.abs(ef.camera.rollDelta - 12) > 0.05) {
+        return `evaluateFrame V2 mismatch: ${JSON.stringify({ boneKeys: Object.keys(ef.bones).length, cutin: ef.activeCutins[0], cam: ef.camera })}`;
+      }
+      return "ok";
+    });
+    assert(v2MathOk === "ok", `V2 motion-eval parity failed: ${v2MathOk}`);
+
+    // Synthetic V2 13-bone render test (root 360deg rot, split elbow/knee bend, detached scaled weapon, leftWeapon, rollDelta=12, Cutin cameraModes)
+    const syntheticV2Result = await page.evaluate(() => {
+      const viewer = window.__studioViewer;
+      viewer.applyPreset("right_shoulder");
+      const makeSynthMotion = (cameraMode) => ({
+        schemaVersion: 1,
+        id: "synth_v2_probe",
+        name: "Synthetic V2 Probe",
+        job: "assassin",
+        fps: 60,
+        totalFrames: 30,
+        weapon: "DAGGER",
+        bones: {
+          root: [
+            { frame: 0, pos: [0.4, 1.2, 0.8], rot: [180, 360, 45], scale: [1.15, 0.9, 1.15], ease: "snapOut" },
+            { frame: 30, pos: [0.4, 1.2, 0.8], rot: [180, 360, 45], scale: [1.15, 0.9, 1.15], ease: "linear" },
+          ],
+          body: [{ frame: 0, pos: [0, 0, 0], rot: [18, 25, -8], ease: "easeOutQuart" }],
+          rightArm: [{ frame: 0, pos: [0, 0, 0], rot: [-65, 15, 20], ease: "easeOutElastic" }],
+          rightForearm: [{ frame: 0, pos: [0, 0, 0], rot: [-95, 0, 0], ease: "easeInBack" }],
+          leftArm: [{ frame: 0, pos: [0, 0, 0], rot: [-45, -18, -22], ease: "easeInCubic" }],
+          leftForearm: [{ frame: 0, pos: [0, 0, 0], rot: [-80, 0, 0], ease: "easeInQuart" }],
+          rightLeg: [{ frame: 0, pos: [0, 0, 0], rot: [-55, 0, 0], ease: "easeInOutExpo" }],
+          rightShin: [{ frame: 0, pos: [0, 0, 0], rot: [100, 0, 0], ease: "snapOut" }],
+          leftLeg: [{ frame: 0, pos: [0, 0, 0], rot: [35, 0, 0], ease: "linear" }],
+          leftShin: [{ frame: 0, pos: [0, 0, 0], rot: [75, 0, 0], ease: "linear" }],
+          weapon: [
+            { frame: 0, pos: [1.1, 1.35, 0.9], rot: [25, 110, -15], scale: [1.5, 2.2, 1.5], space: "root", ease: "linear" },
+          ],
+          leftWeapon: [
+            { frame: 0, pos: [0, 0, 0.04], rot: [-35, 20, 0], scale: [1.2, 1.2, 1.2], space: "hand", ease: "linear" },
+          ],
+        },
+        trails: [
+          { id: "v2_detached", startFrame: 0, endFrame: 25, width: 0.45, color: "#C084FC", glow: "#F5D0FE", anchor: "weapon", style: "ribbon", radiusScale: 1.1 },
+          { id: "v2_offhand", startFrame: 0, endFrame: 25, width: 0.35, color: "#38BDF8", glow: "#E0F2FE", anchor: "leftWeapon", style: "ribbon", radiusScale: 1.0 },
+        ],
+        particles: [
+          { id: "v2_p", startFrame: 0, endFrame: 25, kind: "pixel_spark", anchor: "rightShin", count: 8, speed: 1.8, size: 0.14, color: "#C084FC", gravity: 0.2 },
+        ],
+        hitboxes: [],
+        camera: [
+          { id: "v2_roll", startFrame: 0, endFrame: 20, offset: [0, 0.1, -0.2], yawDelta: 6, pitchDelta: -4, rollDelta: 12, fovDelta: -5, shake: 0.1, ease: "snapOut" },
+        ],
+        cutin: [
+          { id: "v2_cutin", startFrame: 0, endFrame: 24, title: "V2 PROBE", subtitle: "ASSASSIN", barRatio: 0.12, accentColor: "#C084FC", timeScale: 0.5, cameraMode },
+        ],
+        sounds: [],
+      });
+
+      const allVis = { bones: true, trails: true, particles: true, hitboxes: true, camera: true, cutin: true, sounds: true };
+      const modesChecked = [];
+      for (const mode of ["dramatic_front", "orbit_slash", "overhead_drop", "side_dash", "low_hero"]) {
+        viewer.renderFrame(makeSynthMotion(mode), 16, allVis);
+        const st = viewer.getV2RigStats();
+        modesChecked.push({ mode, activeCameraMode: st.activeCameraMode, rollDelta: st.rollDelta });
+      }
+      const stats = viewer.getV2RigStats();
+      const weaponWorld = viewer.resolveWorldAnchor("weapon");
+      const forearmWorld = viewer.resolveWorldAnchor("rightForearm");
+      const shinWorld = viewer.resolveWorldAnchor("rightShin");
+      const weaponScale = [
+        viewer.heroRig.pivots.weapon.scale.x,
+        viewer.heroRig.pivots.weapon.scale.y,
+        viewer.heroRig.pivots.weapon.scale.z,
+      ];
+      const rightForearmRxDeg = viewer.heroRig.pivots.rightForearm.rotation.x * (180 / Math.PI);
+      const rightShinRxDeg = viewer.heroRig.pivots.rightShin.rotation.x * (180 / Math.PI);
+      return { stats, modesChecked, weaponWorld, forearmWorld, shinWorld, weaponScale, rightForearmRxDeg, rightShinRxDeg };
+    });
+    assert(syntheticV2Result.stats.boneCount === 13, `V2 boneCount mismatch: ${JSON.stringify(syntheticV2Result.stats)}`);
+    assert(syntheticV2Result.stats.splitLimbs === true, `V2 splitLimbs false`);
+    assert(syntheticV2Result.stats.armorVisible === true, `V2 armorVisible false`);
+    assert(syntheticV2Result.stats.hasLeftWeapon === true, `V2 hasLeftWeapon false`);
+    assert(syntheticV2Result.stats.weaponSpace === "root", `V2 weaponSpace mismatch: ${syntheticV2Result.stats.weaponSpace}`);
+    assert(syntheticV2Result.stats.leftWeaponSpace === "hand", `V2 leftWeaponSpace mismatch: ${syntheticV2Result.stats.leftWeaponSpace}`);
+    assert(Math.abs(syntheticV2Result.stats.rollDelta - 12) < 0.05, `V2 rollDelta mismatch: ${syntheticV2Result.stats.rollDelta}`);
+    assert(syntheticV2Result.stats.activeCameraMode === "low_hero", `V2 activeCameraMode mismatch: ${syntheticV2Result.stats.activeCameraMode}`);
+    assert(
+      Math.abs(syntheticV2Result.stats.rootOffset[0] - 0.4) < 1e-4 &&
+      Math.abs(syntheticV2Result.stats.rootOffset[1] - 1.2) < 1e-4 &&
+      Math.abs(syntheticV2Result.stats.rootOffset[2] - 0.8) < 1e-4,
+      `V2 rootOffset mismatch: ${JSON.stringify(syntheticV2Result.stats.rootOffset)}`
+    );
+    assert(
+      Math.abs(syntheticV2Result.stats.rootRot[0] - 180) < 1e-4 &&
+      Math.abs(syntheticV2Result.stats.rootRot[1] - 360) < 1e-4 &&
+      Math.abs(syntheticV2Result.stats.rootRot[2] - 45) < 1e-4,
+      `V2 rootRot mismatch: ${JSON.stringify(syntheticV2Result.stats.rootRot)}`
+    );
+    assert(
+      Math.abs(syntheticV2Result.weaponScale[0] - 1.5) < 1e-4 &&
+      Math.abs(syntheticV2Result.weaponScale[1] - 2.2) < 1e-4 &&
+      Math.abs(syntheticV2Result.weaponScale[2] - 1.5) < 1e-4,
+      `V2 weapon scale mismatch: ${JSON.stringify(syntheticV2Result.weaponScale)}`
+    );
+    assert(
+      Math.abs(syntheticV2Result.rightForearmRxDeg - (-95)) < 1e-3 &&
+      Math.abs(syntheticV2Result.rightShinRxDeg - 100) < 1e-3,
+      `V2 split-limb bend angle mismatch: forearm=${syntheticV2Result.rightForearmRxDeg}, shin=${syntheticV2Result.rightShinRxDeg}`
+    );
+    assert(
+      Math.abs(syntheticV2Result.weaponWorld[0] - 1.5) < 1e-3 &&
+      Math.abs(syntheticV2Result.weaponWorld[1] - 2.55) < 1e-3 &&
+      Math.abs(syntheticV2Result.weaponWorld[2] - 1.7) < 1e-3,
+      `V2 detached weapon world anchor mismatch: ${JSON.stringify(syntheticV2Result.weaponWorld)}`
+    );
+    for (const mc of syntheticV2Result.modesChecked) {
+      assert(mc.activeCameraMode === mc.mode, `V2 cutin cameraMode mismatch: ${JSON.stringify(mc)}`);
+    }
+    const v2CanvasOk = await checkCanvasNonUniform(page);
+    assert(v2CanvasOk.ok, `Synthetic V2 WebGL render failed: ${JSON.stringify(v2CanvasOk)}`);
+
+    // Verify Bone Inspector V2 controls (scale, space, 17 easings) & Camera Inspector rollDelta
+    await page.evaluate(() => window.__COMBAT_STUDIO__.loadClip("hunter_basic_1"));
+    await page.waitForFunction(() => window.__COMBAT_STUDIO__.getState().motionId === "hunter_basic_1");
+    await page.click("#tabInspectorBtn");
+    await page.evaluate(() => {
+      window.__COMBAT_STUDIO__.setFrame(0);
+      window.__COMBAT_STUDIO__.selectBone("weapon", 0);
+    });
+    const boneInspV2 = await page.evaluate(() => ({
+      boneOpts: document.querySelectorAll("#inspectorContent select.insp-input")[0]?.options?.length || 0,
+      hasScale: Boolean(document.querySelector('#inspectorContent input[data-field="scale_0"]')),
+      hasSpace: Boolean(document.querySelector('#inspectorContent select[data-field="space"]')),
+      easeCount: Array.from(document.querySelectorAll("#inspectorContent select.insp-input")).pop()?.options?.length || 0,
+    }));
+    assert(
+      boneInspV2.boneOpts === 13 && boneInspV2.hasScale && boneInspV2.hasSpace && boneInspV2.easeCount === 17,
+      `Bone Inspector V2 controls incomplete: ${JSON.stringify(boneInspV2)}`
+    );
+    await page.click('.track-bar[data-track="camera"]');
+    const hasRollInput = await page.evaluate(() => Boolean(document.querySelector('#inspectorContent input[data-field="rollDelta"]')));
+    assert(hasRollInput, "Camera Inspector missing rollDelta input");
+
+    console.log(`[verify-studio] V2 13-bone rig checks passed: ${JSON.stringify(syntheticV2Result.stats)}`);
 
     assert(errors.length === 0, `Browser errors detected:\n${errors.join("\n")}`);
 

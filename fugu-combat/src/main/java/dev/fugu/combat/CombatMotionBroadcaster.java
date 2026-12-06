@@ -9,7 +9,9 @@ import dev.fugu.combat.core.HunterSkills;
 import dev.fugu.combat.core.SkillDefinition;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.bukkit.Location;
@@ -28,6 +30,58 @@ public final class CombatMotionBroadcaster {
     public static final double MAX_TARGET_DISTANCE = 40.0;
     public static final double MAX_TARGET_DISTANCE_SQUARED =
             MAX_TARGET_DISTANCE * MAX_TARGET_DISTANCE;
+
+    private static final Set<String> UTILITY_SKILL_SUFFIXES =
+            Set.of(
+                    "dodge",
+                    "just_dodge",
+                    "blink",
+                    "shadow_step",
+                    "backstep",
+                    "smoke",
+                    "guard",
+                    "warcry",
+                    "heal",
+                    "purify",
+                    "blessing",
+                    "aegis",
+                    "bloom",
+                    "sanctuary",
+                    "wraith_armor",
+                    "summon",
+                    "curse",
+                    "mark",
+                    "trap",
+                    "net");
+
+    private static final Set<String> HEAVY_SKILL_SUFFIXES =
+            Set.of(
+                    "slam",
+                    "cleave",
+                    "whirlwind",
+                    "counter",
+                    "cull",
+                    "detonate",
+                    "flurry",
+                    "blast",
+                    "rain",
+                    "smite",
+                    "lance",
+                    "arcane_orb",
+                    "gravity",
+                    "frost_nova",
+                    "frost_scythe",
+                    "corpse_burst",
+                    "heavy",
+                    "heavy_combo");
+
+    public enum BasicAttackVariant {
+        BASIC_1,
+        BASIC_2,
+        BASIC_3,
+        PLUNGE,
+        DASH_ATTACK
+    }
 
     private final Plugin plugin;
 
@@ -182,6 +236,108 @@ public final class CombatMotionBroadcaster {
     public static String motionIdForDodge(CombatJob job, boolean justDodge) {
         String prefix = job == null ? CombatJob.HUNTER.id() : job.id();
         return prefix + (justDodge ? "_just_dodge" : "_dodge");
+    }
+
+    public static String motionIdForPlunge(CombatJob job) {
+        if (job == null || !job.implemented()) {
+            return "";
+        }
+        return job.id() + "_plunge";
+    }
+
+    public static String motionIdForDashAttack(CombatJob job) {
+        if (job == null || !job.implemented()) {
+            return "";
+        }
+        return job.id() + "_dash_attack";
+    }
+
+    public static String motionIdForMeleeVariant(CombatJob job, BasicAttackVariant variant) {
+        if (job == null || !job.implemented() || variant == null) {
+            return "";
+        }
+        return switch (variant) {
+            case PLUNGE -> motionIdForPlunge(job);
+            case DASH_ATTACK -> motionIdForDashAttack(job);
+            case BASIC_1 -> motionIdForBasicCombo(job, 0);
+            case BASIC_2 -> motionIdForBasicCombo(job, 1);
+            case BASIC_3 -> motionIdForBasicCombo(job, 2);
+        };
+    }
+
+    public static BasicAttackVariant classifyMeleeAttack(
+            boolean onGround,
+            float fallDistance,
+            double velocityY,
+            boolean inWater,
+            boolean gliding,
+            boolean flying,
+            boolean sprinting,
+            int comboIndex,
+            boolean plungeOnCooldown,
+            boolean dashOnCooldown) {
+        boolean plungingDescent =
+                (Float.isFinite(fallDistance) && fallDistance >= 1.15f)
+                        || (Double.isFinite(velocityY) && velocityY <= -0.18);
+        if (!onGround && !inWater && !gliding && !flying && !plungeOnCooldown && plungingDescent) {
+            return BasicAttackVariant.PLUNGE;
+        }
+        if (onGround && sprinting && !dashOnCooldown) {
+            return BasicAttackVariant.DASH_ATTACK;
+        }
+        if (comboIndex >= 2) {
+            return BasicAttackVariant.BASIC_3;
+        }
+        if (comboIndex == 1) {
+            return BasicAttackVariant.BASIC_2;
+        }
+        return BasicAttackVariant.BASIC_1;
+    }
+
+    public static int hitstopFramesForMelee(
+            BasicAttackVariant variant, boolean hitTarget, boolean critical) {
+        if (!hitTarget || variant == null) {
+            return 0;
+        }
+        return switch (variant) {
+            case PLUNGE -> critical ? 10 : 9;
+            case DASH_ATTACK, BASIC_3 -> critical ? 8 : 6;
+            case BASIC_1, BASIC_2 -> critical ? 5 : 2;
+        };
+    }
+
+    public static int hitstopFramesForSkill(String skillId, boolean evolved) {
+        if (skillId == null || skillId.isBlank()) {
+            return 0;
+        }
+        String normalized = skillId.trim().toLowerCase(Locale.ROOT);
+        if (matchesAnySuffix(normalized, UTILITY_SKILL_SUFFIXES)) {
+            return 0;
+        }
+        boolean isUlt =
+                normalized.equals("ult")
+                        || normalized.equals("ult_evolved")
+                        || normalized.endsWith("_ult")
+                        || normalized.endsWith("_ult_evolved")
+                        || CombatSkills.byId(normalized)
+                                .map(SkillDefinition::ultimate)
+                                .orElse(false);
+        if (isUlt || evolved) {
+            return 10;
+        }
+        if (matchesAnySuffix(normalized, HEAVY_SKILL_SUFFIXES)) {
+            return 8;
+        }
+        return 4;
+    }
+
+    private static boolean matchesAnySuffix(String normalized, Set<String> suffixes) {
+        for (String suffix : suffixes) {
+            if (normalized.equals(suffix) || normalized.endsWith("_" + suffix)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static String motionIdForSkill(String skillId, boolean evolved) {

@@ -47,6 +47,8 @@ function pushColorRgbScaled(arr, rgb, scale) {
   arr.push(_tmpColor.r * k, _tmpColor.g * k, _tmpColor.b * k);
 }
 
+const ROOT_ROTATION_PIVOT_Y = 0.90;
+
 const STUDIO_CHAIN_TARGETS = [
   new THREE.Vector3(0.0, 1.18, 2.22),
   new THREE.Vector3(-1.25, 1.18, 1.97),
@@ -100,6 +102,179 @@ function applyMcBoxUv(geometry, texW, texH, u, v, w, h, d) {
     }
   }
   uvAttr.needsUpdate = true;
+}
+
+/**
+ * Apply split-UV mapping for a 2-joint Minecraft limb (upper 6px / lower 6px).
+ * Top and bottom joint seam caps sample adjacent seam pixels so bending up to 120deg
+ * never stretches UVs or exposes mismatched texture edges.
+ */
+function applyMcSplitBoxUv(geometry, texW, texH, u, v, w, hTotal, d, isLower) {
+  const halfH = Math.max(1, Math.round(hTotal / 2));
+  const sideV = isLower ? v + d + halfH : v + d;
+  const rect = (px, py, pw, ph) => {
+    const u0 = px / texW;
+    const u1 = (px + pw) / texW;
+    const v1 = 1 - py / texH;
+    const v0 = 1 - (py + ph) / texH;
+    return [
+      [u0, v1],
+      [u1, v1],
+      [u0, v0],
+      [u1, v0],
+    ];
+  };
+
+  const seamRow = isLower ? v + d + halfH : v + d + Math.max(0, halfH - 2);
+  const seamBandH = Math.min(2, halfH);
+  const topCap = isLower ? rect(u + d, seamRow, w, seamBandH) : rect(u + d, v, w, d);
+  const botCap = isLower ? rect(u + d + w, v, w, d) : rect(u + d, seamRow, w, seamBandH);
+
+  const faces = [
+    rect(u, sideV, d, halfH),               // +X (character left)
+    rect(u + d + w, sideV, d, halfH),       // -X (character right)
+    topCap,                                 // +Y (top)
+    botCap,                                 // -Y (bottom)
+    rect(u + d, sideV, w, halfH),           // +Z (front)
+    rect(u + d + w + d, sideV, w, halfH),   // -Z (back)
+  ];
+
+  const uvAttr = geometry.attributes.uv;
+  let idx = 0;
+  for (const face of faces) {
+    for (const [uu, vv] of face) {
+      uvAttr.setXY(idx, uu, vv);
+      idx += 1;
+    }
+  }
+  uvAttr.needsUpdate = true;
+}
+
+function applyMcJointCapUv(geometry, texW, texH, u, v, w, d, seamRowOffset = 5) {
+  const u0 = (u + d) / texW;
+  const u1 = (u + d + w) / texW;
+  const v1 = 1 - (v + d + seamRowOffset) / texH;
+  const v0 = 1 - (v + d + seamRowOffset + 2) / texH;
+  const face = [
+    [u0, v1],
+    [u1, v1],
+    [u0, v0],
+    [u1, v0],
+  ];
+  const uvAttr = geometry.attributes.uv;
+  let idx = 0;
+  for (let f = 0; f < 6; f += 1) {
+    for (const [uu, vv] of face) {
+      uvAttr.setXY(idx, uu, vv);
+      idx += 1;
+    }
+  }
+  uvAttr.needsUpdate = true;
+}
+
+/**
+ * Procedural 64x64 pixel-art Minecraft armor overlay atlas (Netherite-Cobalt + Gold Trim)
+ * laid out on standard 64x64 UV coordinates so split-UV elbows & knees bend cleanly.
+ */
+function createProceduralArmorCanvas() {
+  const c = document.createElement("canvas");
+  c.width = 64;
+  c.height = 64;
+  const ctx = c.getContext("2d");
+  ctx.clearRect(0, 0, 64, 64);
+
+  const fill = (x, y, w, h, color) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, w, h);
+  };
+  const clear = (x, y, w, h) => ctx.clearRect(x, y, w, h);
+
+  // Helmet (0,0,8,8,8)
+  fill(8, 0, 8, 8, "#24344d");       // top crown
+  fill(11, 0, 2, 8, "#fbbf24");      // gold crest ridge
+  fill(9, 1, 6, 6, "#2f4261");
+  fill(11, 1, 2, 6, "#f59e0b");
+  fill(11, 6, 2, 2, "#38bdf8");      // cyan forehead jewel
+  fill(0, 8, 32, 8, "#1e2b40");      // helmet sides + back
+  fill(0, 8, 32, 2, "#334766");      // upper bevel
+  fill(0, 10, 32, 1, "#f59e0b");     // gold crown trim band
+  fill(8, 8, 8, 3, "#283a56");       // brow plate
+  fill(8, 10, 8, 1, "#fbbf24");      // gold visor brow
+  fill(11, 9, 2, 1, "#38bdf8");      // cyan crest gem
+  clear(9, 11, 6, 3);                // open face visor cutout so eyes stay visible
+  clear(10, 14, 4, 2);               // open mouth/chin gap
+  fill(8, 11, 1, 5, "#334766");      // right cheek guard
+  fill(15, 11, 1, 5, "#334766");     // left cheek guard
+  fill(27, 9, 2, 6, "#f59e0b");      // back crest stripe
+
+  // Chestplate cuirass (16,16,8,12,4)
+  fill(16, 16, 24, 16, "#1d293d");
+  fill(20, 16, 8, 4, "#334766");     // shoulder yoke
+  fill(20, 20, 8, 12, "#273852");    // front cuirass
+  fill(20, 20, 8, 2, "#f59e0b");     // gold collar trim
+  fill(21, 22, 6, 5, "#334766");     // raised breastplate
+  fill(23, 22, 2, 5, "#38bdf8");     // glowing cyan chest emblem
+  fill(22, 23, 4, 1, "#fbbf24");     // gold cross accent
+  fill(20, 28, 8, 2, "#b45309");     // heavy waist belt
+  fill(22, 28, 4, 2, "#fbbf24");     // gold belt buckle
+  fill(20, 30, 8, 2, "#1e293b");     // lower fauld guard
+  fill(32, 20, 8, 12, "#223149");    // backplate
+  fill(35, 20, 2, 10, "#f59e0b");    // spine gold ridge
+  fill(33, 22, 6, 4, "#334766");     // shoulder blades
+  fill(16, 21, 4, 9, "#172233");     // left side maille
+  fill(28, 21, 4, 9, "#172233");     // right side maille
+  fill(16, 28, 4, 1, "#f59e0b");
+  fill(28, 28, 4, 1, "#f59e0b");
+
+  // Helper for split-UV arm armor (upper 6px pauldron / lower 6px elbow couter + bracer)
+  const paintArmArmor = (u, v) => {
+    // Top cap (shoulder pauldron dome)
+    fill(u + 4, v, 4, 4, "#334766");
+    fill(u + 5, v + 1, 2, 2, "#fbbf24");
+    // Bottom cap (gauntlet cuff)
+    fill(u + 8, v, 4, 4, "#1e293b");
+    // Upper 6px (rows v+4 .. v+9): Pauldron + upper vambrace
+    fill(u, v + 4, 16, 6, "#273852");
+    fill(u, v + 4, 16, 1, "#fbbf24");       // gold shoulder rim
+    fill(u, v + 5, 16, 2, "#3a5073");       // pauldron bevel
+    fill(u, v + 8, 16, 1, "#f59e0b");       // lower pauldron trim
+    fill(u, v + 9, 16, 1, "#162030");       // dark chainmail elbow seam
+    // Lower 6px (rows v+10 .. v+15): Elbow couter + forearm bracer + gauntlet
+    fill(u, v + 10, 16, 6, "#223149");
+    fill(u, v + 10, 16, 1, "#fbbf24");      // gold elbow guard rim (clear bend line!)
+    fill(u, v + 11, 16, 2, "#334766");      // armored forearm bracer
+    fill(u, v + 13, 16, 1, "#38bdf8");      // glowing cyan cuff rune
+    fill(u, v + 14, 16, 2, "#1a2436");      // armored gauntlet
+    fill(u + 5, v + 14, 2, 1, "#fbbf24");   // gold knuckle stud
+  };
+  paintArmArmor(40, 16); // Right arm armor
+  paintArmArmor(32, 48); // Left arm armor
+
+  // Helper for split-UV leg armor (upper 6px tassets/cuisses / lower 6px knee poleyn + greaves/boots)
+  const paintLegArmor = (u, v) => {
+    // Top & bottom caps
+    fill(u + 4, v, 4, 4, "#1e293b");
+    fill(u + 8, v, 4, 4, "#111827");
+    // Upper 6px (rows v+4 .. v+9): Armored tassets & thigh cuisses
+    fill(u, v + 4, 16, 6, "#223149");
+    fill(u, v + 4, 16, 1, "#f59e0b");       // gold waist tasset trim
+    fill(u, v + 5, 16, 3, "#2e415e");       // thigh armor plate
+    fill(u + 5, v + 6, 2, 2, "#38bdf8");    // front thigh accent
+    fill(u, v + 9, 16, 1, "#162030");       // dark knee seam
+    // Lower 6px (rows v+10 .. v+15): Knee poleyn + shin greaves + boots
+    fill(u, v + 10, 16, 6, "#1e293b");
+    fill(u, v + 10, 16, 1, "#fbbf24");      // gold knee guard top rim (clear bend line!)
+    fill(u + 4, v + 10, 4, 2, "#475d80");   // sculpted front knee poleyn
+    fill(u + 5, v + 10, 2, 1, "#fde047");   // knee highlight
+    fill(u, v + 12, 16, 1, "#334766");      // shin greave plate
+    fill(u, v + 13, 16, 1, "#38bdf8");      // cyan ankle cuff band
+    fill(u, v + 14, 16, 2, "#172030");      // armored sabaton boot
+    fill(u + 4, v + 15, 4, 1, "#f59e0b");   // gold toe cap
+  };
+  paintLegArmor(0, 16);  // Right leg armor
+  paintLegArmor(16, 48); // Left leg armor
+
+  return c;
 }
 
 function createProceduralHunterSkinCanvas() {
@@ -290,6 +465,83 @@ function buildVoxelReaperScythe() {
   return group;
 }
 
+function buildOffhandTwinDagger() {
+  const group = new THREE.Group();
+  addVoxelBox(group, 0, 0, -0.05, 0.048, 0.048, 0.17, 0x1e1b4b);
+  addVoxelBox(group, 0, 0, -0.15, 0.072, 0.072, 0.05, 0xc084fc, 0x9333ea, 0.45);
+  addVoxelBox(group, 0, 0, 0.05, 0.068, 0.18, 0.052, 0x4c1d95, 0x7c3aed, 0.35);
+  addVoxelBox(group, 0, -0.01, 0.21, 0.032, 0.085, 0.27, 0x0f172a);
+  addVoxelBox(group, 0, -0.045, 0.21, 0.028, 0.028, 0.27, 0xd8b4fe, 0xa855f7, 0.72);
+  addVoxelBox(group, 0, -0.04, 0.40, 0.030, 0.075, 0.19, 0x1e1b4b);
+  addVoxelBox(group, 0, -0.072, 0.41, 0.026, 0.028, 0.19, 0xf0abfc, 0xc026d3, 0.80);
+  addVoxelBox(group, 0, -0.075, 0.53, 0.024, 0.05, 0.13, 0xf5d0fe, 0xc084fc, 0.85);
+  return group;
+}
+
+function buildOffhandKiteShield() {
+  const group = new THREE.Group();
+  // Heavy dark-iron kite shield with magma-gold trim & beveled core
+  addVoxelBox(group, 0.04, 0, 0.06, 0.07, 0.64, 0.44, 0x263244);
+  addVoxelBox(group, 0.04, -0.34, 0.06, 0.065, 0.16, 0.30, 0x1e293b);
+  addVoxelBox(group, 0.04, -0.45, 0.06, 0.06, 0.10, 0.16, 0x334155);
+  // Gold rim plates
+  addVoxelBox(group, 0.055, 0.31, 0.06, 0.06, 0.05, 0.46, 0xf59e0b, 0xb45309, 0.35);
+  addVoxelBox(group, 0.055, 0, 0.28, 0.06, 0.62, 0.05, 0xf59e0b, 0xb45309, 0.35);
+  addVoxelBox(group, 0.055, 0, -0.16, 0.06, 0.62, 0.05, 0xf59e0b, 0xb45309, 0.35);
+  // Glowing ember boss
+  addVoxelBox(group, 0.085, 0.04, 0.06, 0.05, 0.22, 0.18, 0xf97316, 0xea580c, 0.65);
+  addVoxelBox(group, 0.10, 0.04, 0.06, 0.03, 0.10, 0.08, 0xfef08a, 0xfacc15, 0.80);
+  return group;
+}
+
+function buildOffhandHuntingBlade() {
+  const group = new THREE.Group();
+  // Sleek cyan-edged offhand ranger dirk
+  addVoxelBox(group, 0, 0, -0.05, 0.05, 0.05, 0.18, 0x5c3a21);
+  addVoxelBox(group, 0, 0, -0.15, 0.075, 0.075, 0.05, 0xfbbf24);
+  addVoxelBox(group, 0, 0, 0.05, 0.065, 0.20, 0.055, 0x0284c7, 0x0ea5e9, 0.3);
+  addVoxelBox(group, 0, 0, 0.30, 0.032, 0.095, 0.46, 0x38bdf8, 0x0ea5e9, 0.45);
+  addVoxelBox(group, 0, 0, 0.32, 0.04, 0.04, 0.42, 0xe0f2fe, 0x7dd3fc, 0.6);
+  addVoxelBox(group, 0, 0, 0.56, 0.026, 0.06, 0.10, 0xbae6fd, 0x38bdf8, 0.55);
+  return group;
+}
+
+function buildOffhandArcaneGrimoire() {
+  const group = new THREE.Group();
+  // Open arcane spellbook + floating glowing rune crystal
+  addVoxelBox(group, 0, 0, 0.10, 0.34, 0.05, 0.26, 0x312e81, 0x1e1b4b, 0.3);
+  addVoxelBox(group, -0.09, 0.03, 0.10, 0.15, 0.035, 0.22, 0xfef3c7, 0xfde68a, 0.25);
+  addVoxelBox(group, 0.09, 0.03, 0.10, 0.15, 0.035, 0.22, 0xfef3c7, 0xfde68a, 0.25);
+  addVoxelBox(group, 0, 0.02, 0.10, 0.04, 0.05, 0.26, 0xfbbf24, 0xd97706, 0.45);
+  addVoxelBox(group, 0, 0.17, 0.10, 0.11, 0.16, 0.11, 0xc084fc, 0x9333ea, 0.85);
+  addVoxelBox(group, 0, 0.17, 0.10, 0.15, 0.07, 0.15, 0x38bdf8, 0x0ea5e9, 0.75);
+  return group;
+}
+
+function buildOffhandSanctumShield() {
+  const group = new THREE.Group();
+  // Radiant golden-white holy sanctum buckler
+  addVoxelBox(group, 0.04, 0, 0.06, 0.06, 0.52, 0.40, 0xfef9c3, 0xfde047, 0.35);
+  addVoxelBox(group, 0.055, 0, 0.06, 0.05, 0.56, 0.10, 0xfbbf24, 0xf59e0b, 0.55);
+  addVoxelBox(group, 0.055, 0.06, 0.06, 0.05, 0.10, 0.44, 0xfbbf24, 0xf59e0b, 0.55);
+  addVoxelBox(group, 0.085, 0.06, 0.06, 0.045, 0.16, 0.16, 0xffffff, 0xfef08a, 0.85);
+  return group;
+}
+
+function buildOffhandSoulLantern() {
+  const group = new THREE.Group();
+  // Wrought-iron soul lantern + jade sickle spur
+  addVoxelBox(group, 0, 0.04, 0.08, 0.05, 0.18, 0.05, 0x1e293b);
+  addVoxelBox(group, 0, -0.06, 0.10, 0.19, 0.045, 0.19, 0x334155);
+  addVoxelBox(group, 0, -0.26, 0.10, 0.19, 0.045, 0.19, 0x334155);
+  addVoxelBox(group, 0, -0.16, 0.10, 0.13, 0.17, 0.13, 0x34d399, 0x10b981, 0.88);
+  addVoxelBox(group, 0, -0.16, 0.10, 0.07, 0.11, 0.07, 0xa7f3d0, 0x6ee7b7, 0.95);
+  // Curved jade sickle blade spur
+  addVoxelBox(group, 0, 0.02, 0.24, 0.03, 0.08, 0.24, 0x065f46);
+  addVoxelBox(group, 0, 0.05, 0.34, 0.028, 0.05, 0.18, 0x6ee7b7, 0x10b981, 0.78);
+  return group;
+}
+
 function resolveWeaponType(rawWeapon) {
   const key = String(rawWeapon || "SWORD").toUpperCase();
   switch (key) {
@@ -315,7 +567,71 @@ function resolveWeaponType(rawWeapon) {
   }
 }
 
-function createRigHierarchy(skinMaterial, isGhost = false, ghostColor = 0x38bdf8, ghostOpacity = 0.25) {
+function resolveLeftWeaponKey(job, weaponType) {
+  const j = String(job || "").trim().toLowerCase();
+  if (j === "assassin" || j === "warrior" || j === "hunter" || j === "mage" || j === "priest" || j === "necromancer") {
+    return j;
+  }
+  switch (weaponType) {
+    case "DAGGER": return "assassin";
+    case "AXE": return "warrior";
+    case "STAFF": return "mage";
+    case "MACE": return "priest";
+    case "SCYTHE": return "necromancer";
+    default: return "hunter";
+  }
+}
+
+function hasNonZeroBonePose(bonePose) {
+  if (!bonePose) return false;
+  if (bonePose.space === "root") return true;
+  const p = bonePose.pos || [0, 0, 0];
+  const r = bonePose.rot || [0, 0, 0];
+  const s = bonePose.scale || [1, 1, 1];
+  return (
+    Math.abs(Number(p[0]) || 0) > 1e-4 ||
+    Math.abs(Number(p[1]) || 0) > 1e-4 ||
+    Math.abs(Number(p[2]) || 0) > 1e-4 ||
+    Math.abs(Number(r[0]) || 0) > 1e-4 ||
+    Math.abs(Number(r[1]) || 0) > 1e-4 ||
+    Math.abs(Number(r[2]) || 0) > 1e-4 ||
+    Math.abs((Number(s[0]) || 1) - 1) > 1e-4 ||
+    Math.abs((Number(s[1]) || 1) - 1) > 1e-4 ||
+    Math.abs((Number(s[2]) || 1) - 1) > 1e-4
+  );
+}
+
+function shouldShowLeftWeapon(motion, leftWeaponPose) {
+  if (hasNonZeroBonePose(leftWeaponPose)) return true;
+  const job = String(motion?.job || "").trim().toLowerCase();
+  const clipId = String(motion?.id || "").trim().toLowerCase();
+  return job === "assassin" || clipId === "warrior_guard" || clipId === "priest_aegis";
+}
+
+function motionHasAnyRootPos(motion) {
+  const rootTrack = motion?.bones?.root;
+  if (!Array.isArray(rootTrack) || rootTrack.length === 0) return false;
+  for (const kf of rootTrack) {
+    const p = kf?.pos;
+    if (
+      Array.isArray(p) &&
+      (Math.abs(Number(p[0]) || 0) > 1e-5 ||
+        Math.abs(Number(p[1]) || 0) > 1e-5 ||
+        Math.abs(Number(p[2]) || 0) > 1e-5)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function createRigHierarchy(
+  skinMaterial,
+  isGhost = false,
+  ghostColor = 0x38bdf8,
+  ghostOpacity = 0.25,
+  armorMaterial = null
+) {
   const mat = isGhost
     ? new THREE.MeshBasicMaterial({
         color: ghostColor,
@@ -325,65 +641,183 @@ function createRigHierarchy(skinMaterial, isGhost = false, ghostColor = 0x38bdf8
       })
     : skinMaterial;
 
-  const makePart = (w, h, d, offsetY, u, v, tw = 64, th = 64) => {
+  const armorMeshes = [];
+
+  const makeFullPart = (w, h, d, offsetY, u, v, boneName, useMat = mat, isArmor = false) => {
     const geom = new THREE.BoxGeometry(w, h, d);
     if (!isGhost) {
-      applyMcBoxUv(geom, tw, th, u, v, Math.round(w * 16), Math.round(h * 16), Math.round(d * 16));
+      const pw = isArmor ? Math.round((w - 0.06) * 16) : Math.round(w * 16);
+      const ph = isArmor ? Math.round((h - (boneName === "body" ? 0.03 : 0.06)) * 16) : Math.round(h * 16);
+      const pd = isArmor ? Math.round((d - 0.06) * 16) : Math.round(d * 16);
+      applyMcBoxUv(geom, 64, 64, u, v, Math.max(1, pw), Math.max(1, ph), Math.max(1, pd));
     }
-    const mesh = new THREE.Mesh(geom, mat);
+    const mesh = new THREE.Mesh(geom, useMat);
     mesh.position.set(0, offsetY, 0);
+    if (!isGhost && boneName) mesh.userData.boneName = boneName;
+    if (isArmor) {
+      mesh.userData.isArmor = true;
+      armorMeshes.push(mesh);
+    }
     return mesh;
   };
 
-  const root = new THREE.Group();
+  const makeSplitPart = (w, h, d, offsetY, u, v, isLower, boneName, useMat = mat, isArmor = false) => {
+    const geom = new THREE.BoxGeometry(w, h, d);
+    if (!isGhost) {
+      applyMcSplitBoxUv(geom, 64, 64, u, v, 4, 12, 4, isLower);
+    }
+    const mesh = new THREE.Mesh(geom, useMat);
+    mesh.position.set(0, offsetY, 0);
+    if (!isGhost && boneName) mesh.userData.boneName = boneName;
+    if (isArmor) {
+      mesh.userData.isArmor = true;
+      armorMeshes.push(mesh);
+    }
+    return mesh;
+  };
 
+  const makeJointCap = (w, h, d, u, v, boneName, useMat = mat, isArmor = false) => {
+    const geom = new THREE.BoxGeometry(w, h, d);
+    if (!isGhost) {
+      applyMcJointCapUv(geom, 64, 64, u, v, 4, 4, 5);
+    }
+    const mesh = new THREE.Mesh(geom, useMat);
+    mesh.position.set(0, 0, 0);
+    if (!isGhost && boneName) mesh.userData.boneName = boneName;
+    if (isArmor) {
+      mesh.userData.isArmor = true;
+      armorMeshes.push(mesh);
+    }
+    return mesh;
+  };
+
+  // Actor root hierarchy: actorRoot (ground pos) -> rootPivot (y=0.90 rot/scale) -> rigOrigin (y=-0.90)
+  const actorRoot = new THREE.Group();
+  const rootPivot = new THREE.Group();
+  rootPivot.position.set(0, ROOT_ROTATION_PIVOT_Y, 0);
+  actorRoot.add(rootPivot);
+
+  const rigOrigin = new THREE.Group();
+  rigOrigin.position.set(0, -ROOT_ROTATION_PIVOT_Y, 0);
+  rootPivot.add(rigOrigin);
+
+  // Torso FK pivot at hips (y = 0.75): head, rightArm, leftArm are children so body rotation bends upper body cleanly
   const bodyPivot = new THREE.Group();
   bodyPivot.position.set(0, 0.75, 0);
-  const bodyMesh = makePart(0.5, 0.75, 0.25, 0.375, 16, 16);
-  if (!isGhost) bodyMesh.userData.boneName = "body";
+  const bodyMesh = makeFullPart(0.5, 0.75, 0.25, 0.375, 16, 16, "body");
   bodyPivot.add(bodyMesh);
-  root.add(bodyPivot);
+  if (!isGhost && armorMaterial) {
+    bodyPivot.add(makeFullPart(0.56, 0.78, 0.31, 0.375, 16, 16, "body", armorMaterial, true));
+  }
+  rigOrigin.add(bodyPivot);
 
+  // Head pivot at neck (y = +0.75 above hips)
   const headPivot = new THREE.Group();
   headPivot.position.set(0, 0.75, 0);
-  const headMesh = makePart(0.5, 0.5, 0.5, 0.25, 0, 0);
-  if (!isGhost) headMesh.userData.boneName = "head";
+  const headMesh = makeFullPart(0.5, 0.5, 0.5, 0.25, 0, 0, "head");
   headPivot.add(headMesh);
+  if (!isGhost && armorMaterial) {
+    headPivot.add(makeFullPart(0.56, 0.56, 0.56, 0.25, 0, 0, "head", armorMaterial, true));
+  }
   bodyPivot.add(headPivot);
 
+  // Right Arm (Split-UV Upper Arm 6px + Child Forearm 6px at Elbow)
   const rightArmPivot = new THREE.Group();
-  rightArmPivot.position.set(-0.375, 0.68, 0);
-  const rightArmMesh = makePart(0.25, 0.75, 0.25, -0.31, 40, 16);
-  if (!isGhost) rightArmMesh.userData.boneName = "rightArm";
-  rightArmPivot.add(rightArmMesh);
+  rightArmPivot.position.set(-0.375, 0.625, 0);
+  const rightUpperArmMesh = makeSplitPart(0.25, 0.375, 0.25, -0.0625, 40, 16, false, "rightArm");
+  rightArmPivot.add(rightUpperArmMesh);
+  if (!isGhost && armorMaterial) {
+    rightArmPivot.add(makeSplitPart(0.31, 0.375, 0.31, -0.0625, 40, 16, false, "rightArm", armorMaterial, true));
+  }
   bodyPivot.add(rightArmPivot);
 
+  const rightForearmPivot = new THREE.Group();
+  rightForearmPivot.position.set(0, -0.25, 0);
+  const rightForearmMesh = makeSplitPart(0.25, 0.375, 0.25, -0.1875, 40, 16, true, "rightForearm");
+  rightForearmPivot.add(rightForearmMesh);
+  rightForearmPivot.add(makeJointCap(0.244, 0.16, 0.244, 40, 16, "rightForearm"));
+  if (!isGhost && armorMaterial) {
+    rightForearmPivot.add(makeSplitPart(0.31, 0.375, 0.31, -0.1875, 40, 16, true, "rightForearm", armorMaterial, true));
+    rightForearmPivot.add(makeJointCap(0.302, 0.14, 0.302, 40, 16, "rightForearm", armorMaterial, true));
+  }
+  rightArmPivot.add(rightForearmPivot);
+
+  // Left Arm (Split-UV Upper Arm 6px + Child Forearm 6px at Elbow)
   const leftArmPivot = new THREE.Group();
-  leftArmPivot.position.set(0.375, 0.68, 0);
-  const leftArmMesh = makePart(0.25, 0.75, 0.25, -0.31, 32, 48);
-  if (!isGhost) leftArmMesh.userData.boneName = "leftArm";
-  leftArmPivot.add(leftArmMesh);
+  leftArmPivot.position.set(0.375, 0.625, 0);
+  const leftUpperArmMesh = makeSplitPart(0.25, 0.375, 0.25, -0.0625, 32, 48, false, "leftArm");
+  leftArmPivot.add(leftUpperArmMesh);
+  if (!isGhost && armorMaterial) {
+    leftArmPivot.add(makeSplitPart(0.31, 0.375, 0.31, -0.0625, 32, 48, false, "leftArm", armorMaterial, true));
+  }
   bodyPivot.add(leftArmPivot);
 
+  const leftForearmPivot = new THREE.Group();
+  leftForearmPivot.position.set(0, -0.25, 0);
+  const leftForearmMesh = makeSplitPart(0.25, 0.375, 0.25, -0.1875, 32, 48, true, "leftForearm");
+  leftForearmPivot.add(leftForearmMesh);
+  leftForearmPivot.add(makeJointCap(0.244, 0.16, 0.244, 32, 48, "leftForearm"));
+  if (!isGhost && armorMaterial) {
+    leftForearmPivot.add(makeSplitPart(0.31, 0.375, 0.31, -0.1875, 32, 48, true, "leftForearm", armorMaterial, true));
+    leftForearmPivot.add(makeJointCap(0.302, 0.14, 0.302, 32, 48, "leftForearm", armorMaterial, true));
+  }
+  leftArmPivot.add(leftForearmPivot);
+
+  // Right Leg (Split-UV Thigh 6px + Child Shin 6px at Knee)
   const rightLegPivot = new THREE.Group();
   rightLegPivot.position.set(-0.125, 0.75, 0);
-  const rightLegMesh = makePart(0.25, 0.75, 0.25, -0.375, 0, 16);
-  if (!isGhost) rightLegMesh.userData.boneName = "rightLeg";
-  rightLegPivot.add(rightLegMesh);
-  root.add(rightLegPivot);
+  const rightThighMesh = makeSplitPart(0.25, 0.375, 0.25, -0.1875, 0, 16, false, "rightLeg");
+  rightLegPivot.add(rightThighMesh);
+  if (!isGhost && armorMaterial) {
+    rightLegPivot.add(makeSplitPart(0.31, 0.375, 0.31, -0.1875, 0, 16, false, "rightLeg", armorMaterial, true));
+  }
+  rigOrigin.add(rightLegPivot);
 
+  const rightShinPivot = new THREE.Group();
+  rightShinPivot.position.set(0, -0.375, 0);
+  const rightShinMesh = makeSplitPart(0.25, 0.375, 0.25, -0.1875, 0, 16, true, "rightShin");
+  rightShinPivot.add(rightShinMesh);
+  rightShinPivot.add(makeJointCap(0.244, 0.16, 0.244, 0, 16, "rightShin"));
+  if (!isGhost && armorMaterial) {
+    rightShinPivot.add(makeSplitPart(0.31, 0.375, 0.31, -0.1875, 0, 16, true, "rightShin", armorMaterial, true));
+    rightShinPivot.add(makeJointCap(0.302, 0.14, 0.302, 0, 16, "rightShin", armorMaterial, true));
+  }
+  rightLegPivot.add(rightShinPivot);
+
+  // Left Leg (Split-UV Thigh 6px + Child Shin 6px at Knee)
   const leftLegPivot = new THREE.Group();
   leftLegPivot.position.set(0.125, 0.75, 0);
-  const leftLegMesh = makePart(0.25, 0.75, 0.25, -0.375, 16, 48);
-  if (!isGhost) leftLegMesh.userData.boneName = "leftLeg";
-  leftLegPivot.add(leftLegMesh);
-  root.add(leftLegPivot);
+  const leftThighMesh = makeSplitPart(0.25, 0.375, 0.25, -0.1875, 16, 48, false, "leftLeg");
+  leftLegPivot.add(leftThighMesh);
+  if (!isGhost && armorMaterial) {
+    leftLegPivot.add(makeSplitPart(0.31, 0.375, 0.31, -0.1875, 16, 48, false, "leftLeg", armorMaterial, true));
+  }
+  rigOrigin.add(leftLegPivot);
 
+  const leftShinPivot = new THREE.Group();
+  leftShinPivot.position.set(0, -0.375, 0);
+  const leftShinMesh = makeSplitPart(0.25, 0.375, 0.25, -0.1875, 16, 48, true, "leftShin");
+  leftShinPivot.add(leftShinMesh);
+  leftShinPivot.add(makeJointCap(0.244, 0.16, 0.244, 16, 48, "leftShin"));
+  if (!isGhost && armorMaterial) {
+    leftShinPivot.add(makeSplitPart(0.31, 0.375, 0.31, -0.1875, 16, 48, true, "leftShin", armorMaterial, true));
+    leftShinPivot.add(makeJointCap(0.302, 0.14, 0.302, 16, 48, "leftShin", armorMaterial, true));
+  }
+  leftLegPivot.add(leftShinPivot);
+
+  // Main Weapon Pivot (attached to rightForearm wrist by default; reparents to actorRoot when space === "root")
   const weaponPivot = new THREE.Group();
-  weaponPivot.position.set(0, -0.58, 0.08);
-  rightArmPivot.add(weaponPivot);
+  weaponPivot.position.set(0, -0.3125, 0.08);
+  rightForearmPivot.add(weaponPivot);
+
+  // Offhand Left Weapon Pivot (attached to leftForearm wrist by default; reparents to actorRoot when space === "root")
+  const leftWeaponPivot = new THREE.Group();
+  leftWeaponPivot.position.set(0, -0.3125, 0.08);
+  leftWeaponPivot.visible = false;
+  leftForearmPivot.add(leftWeaponPivot);
 
   let weaponMeshes = null;
+  let leftWeaponMeshes = null;
   if (!isGhost) {
     weaponMeshes = {
       SWORD: buildVoxelDiamondSword(),
@@ -401,6 +835,22 @@ function createRigHierarchy(skinMaterial, isGhost = false, ghostColor = 0x38bdf8
       });
       weaponPivot.add(mesh);
     }
+
+    leftWeaponMeshes = {
+      assassin: buildOffhandTwinDagger(),
+      warrior: buildOffhandKiteShield(),
+      hunter: buildOffhandHuntingBlade(),
+      mage: buildOffhandArcaneGrimoire(),
+      priest: buildOffhandSanctumShield(),
+      necromancer: buildOffhandSoulLantern(),
+    };
+    for (const [key, mesh] of Object.entries(leftWeaponMeshes)) {
+      mesh.visible = key === "hunter";
+      mesh.traverse((child) => {
+        if (child.isMesh) child.userData.boneName = "leftWeapon";
+      });
+      leftWeaponPivot.add(mesh);
+    }
   } else {
     const ghostWeapon = new THREE.Mesh(
       new THREE.BoxGeometry(0.06, 0.08, 0.65),
@@ -408,77 +858,202 @@ function createRigHierarchy(skinMaterial, isGhost = false, ghostColor = 0x38bdf8
     );
     ghostWeapon.position.set(0, 0, 0.32);
     weaponPivot.add(ghostWeapon);
+
+    const ghostLeftWeapon = new THREE.Mesh(
+      new THREE.BoxGeometry(0.05, 0.07, 0.45),
+      mat
+    );
+    ghostLeftWeapon.position.set(0, 0, 0.22);
+    leftWeaponPivot.add(ghostLeftWeapon);
   }
 
   return {
-    root,
+    root: actorRoot,
+    rootPivot,
+    rigOrigin,
+    armorMeshes,
     pivots: {
+      root: rootPivot,
       head: headPivot,
       body: bodyPivot,
       rightArm: rightArmPivot,
+      rightForearm: rightForearmPivot,
       leftArm: leftArmPivot,
+      leftForearm: leftForearmPivot,
       rightLeg: rightLegPivot,
+      rightShin: rightShinPivot,
       leftLeg: leftLegPivot,
+      leftShin: leftShinPivot,
       weapon: weaponPivot,
+      leftWeapon: leftWeaponPivot,
     },
     boneVisuals: {
+      root: rootPivot,
       head: headMesh,
       body: bodyMesh,
-      rightArm: rightArmMesh,
-      leftArm: leftArmMesh,
-      rightLeg: rightLegMesh,
-      leftLeg: leftLegMesh,
+      rightArm: rightUpperArmMesh,
+      rightForearm: rightForearmMesh,
+      leftArm: leftUpperArmMesh,
+      leftForearm: leftForearmMesh,
+      rightLeg: rightThighMesh,
+      rightShin: rightShinMesh,
+      leftLeg: leftThighMesh,
+      leftShin: leftShinMesh,
       weapon: weaponPivot,
+      leftWeapon: leftWeaponPivot,
     },
     basePositions: {
+      root: new THREE.Vector3(0, 0, 0),
       head: new THREE.Vector3(0, 0.75, 0),
       body: new THREE.Vector3(0, 0.75, 0),
-      rightArm: new THREE.Vector3(-0.375, 0.68, 0),
-      leftArm: new THREE.Vector3(0.375, 0.68, 0),
+      rightArm: new THREE.Vector3(-0.375, 0.625, 0),
+      rightForearm: new THREE.Vector3(0, -0.25, 0),
+      leftArm: new THREE.Vector3(0.375, 0.625, 0),
+      leftForearm: new THREE.Vector3(0, -0.25, 0),
       rightLeg: new THREE.Vector3(-0.125, 0.75, 0),
+      rightShin: new THREE.Vector3(0, -0.375, 0),
       leftLeg: new THREE.Vector3(0.125, 0.75, 0),
-      weapon: new THREE.Vector3(0, -0.58, 0.08),
+      leftShin: new THREE.Vector3(0, -0.375, 0),
+      weapon: new THREE.Vector3(0, -0.3125, 0.08),
+      leftWeapon: new THREE.Vector3(0, -0.3125, 0.08),
     },
     weaponMeshes,
+    leftWeaponMeshes,
   };
 }
 
-function applyPoseToRig(rig, pose) {
-  const bodyOffset = pose.body?.pos || [0, 0, 0];
+function applyPoseToRig(rig, pose, opts = {}) {
+  const rootBone = pose?.root || { pos: [0, 0, 0], rot: [0, 0, 0], scale: [1, 1, 1] };
+  const bodyBone = pose?.body || { pos: [0, 0, 0], rot: [0, 0, 0], scale: [1, 1, 1] };
+  const rawRootPos = rootBone.pos || [0, 0, 0];
+  const rawBodyPos = bodyBone.pos || [0, 0, 0];
+  const rootPosNonZero =
+    Math.abs(Number(rawRootPos[0]) || 0) > 1e-5 ||
+    Math.abs(Number(rawRootPos[1]) || 0) > 1e-5 ||
+    Math.abs(Number(rawRootPos[2]) || 0) > 1e-5;
+  const useBodyAsRootFallback = !rootPosNonZero && !opts.hasAnyRootPos;
+  const srcRootPos = useBodyAsRootFallback ? rawBodyPos : rawRootPos;
+  const effectiveRootPos = [
+    clamp(Number(srcRootPos[0]) || 0, -3.2, 3.2),
+    clamp(Number(srcRootPos[1]) || 0, -3.2, 3.2),
+    clamp(Number(srcRootPos[2]) || 0, -3.2, 3.2),
+  ];
+  const worldOff = opts.worldOffset || [0, 0, 0];
+  rig.root.position.set(
+    (Number(worldOff[0]) || 0) + effectiveRootPos[0],
+    (Number(worldOff[1]) || 0) + effectiveRootPos[1],
+    (Number(worldOff[2]) || 0) + effectiveRootPos[2]
+  );
+
+  const rootRot = rootBone.rot || [0, 0, 0];
+  const rootRotVec = [
+    Number(rootRot[0]) || 0,
+    Number(rootRot[1]) || 0,
+    Number(rootRot[2]) || 0,
+  ];
+  rig.rootPivot.rotation.set(deg2rad(rootRotVec[0]), deg2rad(rootRotVec[1]), deg2rad(rootRotVec[2]), "YXZ");
+  const rs = rootBone.scale || [1, 1, 1];
+  rig.rootPivot.scale.set(
+    clamp(Number(rs[0]) || 1, 0.55, 1.85),
+    clamp(Number(rs[1]) || 1, 0.55, 1.85),
+    clamp(Number(rs[2]) || 1, 0.55, 1.85)
+  );
+
+  let weaponSpace = "hand";
+  let leftWeaponSpace = "hand";
+
   for (const name of BONE_NAMES) {
+    if (name === "root") continue;
     const pivot = rig.pivots[name];
     const base = rig.basePositions[name];
-    const bone = pose[name] || { pos: [0, 0, 0], rot: [0, 0, 0] };
+    if (!pivot || !base) continue;
+    const bone = pose?.[name] || { pos: [0, 0, 0], rot: [0, 0, 0], scale: [1, 1, 1], space: "hand" };
     const p = bone.pos || [0, 0, 0];
     const r = bone.rot || [0, 0, 0];
-    if (name === "rightLeg" || name === "leftLeg") {
-      // Follow horizontal/vertical root displacement from body, plus leg offset
-      pivot.position.set(base.x + p[0] + bodyOffset[0], base.y + p[1] + bodyOffset[1], base.z + p[2] + bodyOffset[2]);
+    const s = bone.scale || [1, 1, 1];
+
+    if (name === "weapon" || name === "leftWeapon") {
+      const sp = String(bone.space || "hand").trim().toLowerCase() === "root" ? "root" : "hand";
+      if (name === "weapon") weaponSpace = sp;
+      else leftWeaponSpace = sp;
+      const targetParent = sp === "root"
+        ? rig.root
+        : (name === "weapon" ? rig.pivots.rightForearm : rig.pivots.leftForearm);
+      if (pivot.parent !== targetParent) {
+        targetParent.add(pivot);
+      }
+      if (sp === "root") {
+        pivot.position.set(Number(p[0]) || 0, Number(p[1]) || 0, Number(p[2]) || 0);
+      } else {
+        pivot.position.set(
+          base.x + (Number(p[0]) || 0),
+          base.y + (Number(p[1]) || 0),
+          base.z + (Number(p[2]) || 0)
+        );
+      }
+      pivot.rotation.set(deg2rad(r[0]), deg2rad(r[1]), deg2rad(r[2]), "YXZ");
+      pivot.scale.set(
+        clamp(Number(s[0]) || 1, 0.25, 3.0),
+        clamp(Number(s[1]) || 1, 0.25, 3.0),
+        clamp(Number(s[2]) || 1, 0.25, 3.0)
+      );
+      continue;
+    }
+
+    if (name === "body" && useBodyAsRootFallback) {
+      pivot.position.set(base.x, base.y, base.z);
     } else {
-      pivot.position.set(base.x + p[0], base.y + p[1], base.z + p[2]);
+      pivot.position.set(
+        base.x + (Number(p[0]) || 0),
+        base.y + (Number(p[1]) || 0),
+        base.z + (Number(p[2]) || 0)
+      );
     }
     pivot.rotation.set(deg2rad(r[0]), deg2rad(r[1]), deg2rad(r[2]), "YXZ");
+    pivot.scale.set(
+      clamp(Number(s[0]) || 1, 0.25, 3.0),
+      clamp(Number(s[1]) || 1, 0.25, 3.0),
+      clamp(Number(s[2]) || 1, 0.25, 3.0)
+    );
   }
+
   rig.root.updateMatrixWorld(true);
+  return {
+    rootOffset: effectiveRootPos,
+    rootRot: rootRotVec,
+    weaponSpace,
+    leftWeaponSpace,
+  };
 }
 
-function dampenAfterimageBone(bone, rotScale) {
+function dampenAfterimageBone(bone, rotScale, posScale = 0) {
+  const p = bone?.pos || [0, 0, 0];
   const r = bone?.rot || [0, 0, 0];
+  const s = bone?.scale || [1, 1, 1];
   return {
-    pos: [0, 0, 0],
+    pos: [p[0] * posScale, p[1] * posScale, p[2] * posScale],
     rot: [r[0] * rotScale, r[1] * rotScale, r[2] * rotScale],
+    scale: [...s],
+    space: bone?.space || "hand",
   };
 }
 
 function stabilizeAfterimagePose(pose) {
   return {
     ...pose,
-    body: dampenAfterimageBone(pose?.body, 0.25),
-    head: dampenAfterimageBone(pose?.head, 0.50),
-    rightArm: dampenAfterimageBone(pose?.rightArm, 0.40),
-    leftArm: dampenAfterimageBone(pose?.leftArm, 0.40),
-    rightLeg: dampenAfterimageBone(pose?.rightLeg, 0.40),
-    leftLeg: dampenAfterimageBone(pose?.leftLeg, 0.40),
+    root: dampenAfterimageBone(pose?.root, 0.85, 0.55),
+    body: dampenAfterimageBone(pose?.body, 0.45, 0.15),
+    head: dampenAfterimageBone(pose?.head, 0.55, 0),
+    rightArm: dampenAfterimageBone(pose?.rightArm, 0.60, 0),
+    rightForearm: dampenAfterimageBone(pose?.rightForearm, 0.75, 0),
+    leftArm: dampenAfterimageBone(pose?.leftArm, 0.60, 0),
+    leftForearm: dampenAfterimageBone(pose?.leftForearm, 0.75, 0),
+    rightLeg: dampenAfterimageBone(pose?.rightLeg, 0.60, 0),
+    rightShin: dampenAfterimageBone(pose?.rightShin, 0.75, 0),
+    leftLeg: dampenAfterimageBone(pose?.leftLeg, 0.60, 0),
+    leftShin: dampenAfterimageBone(pose?.leftShin, 0.75, 0),
+    weapon: dampenAfterimageBone(pose?.weapon, 0.85, 0.85),
+    leftWeapon: dampenAfterimageBone(pose?.leftWeapon, 0.85, 0.85),
   };
 }
 
@@ -533,6 +1108,15 @@ export class CombatViewer3D {
     this.selectedBone = null;
     this.lastPose = null;
     this.lastWeaponType = "SWORD";
+    this.lastLeftWeaponType = "hunter";
+    this.armorVisible = true;
+    this._leftWeaponVisible = false;
+    this._weaponSpace = "hand";
+    this._leftWeaponSpace = "hand";
+    this._activeRollDelta = 0;
+    this._activeCameraMode = "";
+    this._lastRootOffset = [0, 0, 0];
+    this._lastRootRot = [0, 0, 0];
 
     this.preset = "right_shoulder";
     this._customFreeCamera = false;
@@ -604,7 +1188,26 @@ export class CombatViewer3D {
       transparent: false,
     });
 
-    this.heroRig = createRigHierarchy(this.skinMaterial, false);
+    // Procedural Split-UV MC armor overlay texture (+0.03 inflation, no Z-fighting)
+    const armorCanvas = createProceduralArmorCanvas();
+    this.armorTexture = new THREE.CanvasTexture(armorCanvas);
+    this.armorTexture.magFilter = THREE.NearestFilter;
+    this.armorTexture.minFilter = THREE.NearestFilter;
+    this.armorTexture.generateMipmaps = false;
+
+    this.armorMaterial = new THREE.MeshLambertMaterial({
+      map: this.armorTexture,
+      transparent: true,
+      alphaTest: 0.1,
+      depthWrite: true,
+      side: THREE.FrontSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    });
+
+    this.heroRig = createRigHierarchy(this.skinMaterial, false, 0x38bdf8, 0.25, this.armorMaterial);
+    this.setArmorVisible(true);
     this.scene.add(this.heroRig.root);
 
     // Onion skin ghosts (-4, -2 cyan, +2, +4 amber)
@@ -752,9 +1355,16 @@ export class CombatViewer3D {
       filter: THREE.LinearFilter,
     });
 
+    if (typeof window !== "undefined") {
+      window.__studioViewer = this;
+    }
     queueMicrotask(() => {
-      if (typeof window !== "undefined" && window.__COMBAT_STUDIO__) {
-        window.__COMBAT_STUDIO__.getV4Stats = () => this.getV4Stats();
+      if (typeof window !== "undefined") {
+        window.__studioViewer = this;
+        if (window.__COMBAT_STUDIO__) {
+          window.__COMBAT_STUDIO__.getV4Stats = () => this.getV4Stats();
+          window.__COMBAT_STUDIO__.getV2RigStats = () => this.getV2RigStats();
+        }
       }
     });
 
@@ -809,15 +1419,45 @@ export class CombatViewer3D {
     this._updateBoneHighlight();
   }
 
+  setArmorVisible(visible) {
+    this.armorVisible = Boolean(visible);
+    if (this.heroRig?.armorMeshes) {
+      for (const mesh of this.heroRig.armorMeshes) {
+        mesh.visible = this.armorVisible;
+      }
+    }
+    return this.armorVisible;
+  }
+
+  getV2RigStats() {
+    return {
+      boneCount: BONE_NAMES.length,
+      splitLimbs: true,
+      armorVisible: Boolean(this.armorVisible),
+      hasLeftWeapon: Boolean(this._leftWeaponVisible),
+      weaponSpace: this._weaponSpace || "hand",
+      leftWeaponSpace: this._leftWeaponSpace || "hand",
+      rollDelta: Number(this._activeRollDelta) || 0,
+      activeCameraMode: this._activeCameraMode || "",
+      rootOffset: [...this._lastRootOffset],
+      rootRot: [...this._lastRootRot],
+    };
+  }
+
   _updateBoneHighlight() {
     if (!this.boneHighlight) return;
     if (!this.selectedBone) {
       this.boneHighlight.visible = false;
       return;
     }
-    const target = this.selectedBone === "weapon"
-      ? (this.heroRig.weaponMeshes?.[this.lastWeaponType] || this.heroRig.pivots.weapon)
-      : this.heroRig.boneVisuals?.[this.selectedBone];
+    let target;
+    if (this.selectedBone === "weapon") {
+      target = this.heroRig.weaponMeshes?.[this.lastWeaponType] || this.heroRig.pivots.weapon;
+    } else if (this.selectedBone === "leftWeapon") {
+      target = this.heroRig.leftWeaponMeshes?.[this.lastLeftWeaponType] || this.heroRig.pivots.leftWeapon;
+    } else {
+      target = this.heroRig.boneVisuals?.[this.selectedBone];
+    }
     if (!target) {
       this.boneHighlight.visible = false;
       return;
@@ -860,6 +1500,7 @@ export class CombatViewer3D {
     }
     this.preset = preset;
     this._customFreeCamera = false;
+    this.camera.up.set(0, 1, 0);
     this.camera.fov = 62;
     switch (preset) {
       case "first_person":
@@ -910,6 +1551,7 @@ export class CombatViewer3D {
     }
     this.preset = "free";
     this._customFreeCamera = true;
+    this.camera.up.set(0, 1, 0);
     this.camera.fov = 62;
     this.camera.position.set(Number(p[0]), Number(p[1]), Number(p[2]));
     this.controls.target.set(Number(t[0]), Number(t[1]), Number(t[2]));
@@ -919,35 +1561,76 @@ export class CombatViewer3D {
     return true;
   }
 
-  _getAnchorWorldPos(anchor) {
+  resolveWorldAnchor(anchor) {
     const v = new THREE.Vector3();
-    if (anchor === "weapon") {
+    const key = String(anchor || "weapon").trim().toLowerCase();
+    if (key === "weapon") {
       this.heroRig.pivots.weapon.getWorldPosition(v);
       return [v.x, v.y, v.z];
     }
-    if (anchor === "leftArm") {
-      v.set(0, -0.58, 0.08).applyMatrix4(this.heroRig.pivots.leftArm.matrixWorld);
+    if (key === "leftweapon" || key === "left_weapon") {
+      this.heroRig.pivots.leftWeapon.getWorldPosition(v);
       return [v.x, v.y, v.z];
     }
-    if (anchor === "head") {
-      this.heroRig.pivots.head.getWorldPosition(v);
-      return [v.x, v.y + 0.2, v.z];
+    if (key === "rightforearm" || key === "right_forearm" || key === "righthand" || key === "right_hand" || key === "hand") {
+      v.set(0, -0.3125, 0.08).applyMatrix4(this.heroRig.pivots.rightForearm.matrixWorld);
+      return [v.x, v.y, v.z];
     }
-    if (anchor === "body") {
-      this.heroRig.pivots.body.getWorldPosition(v);
-      return [v.x, v.y + 0.35, v.z];
+    if (key === "rightarm" || key === "right_arm") {
+      v.set(0, -0.3125, 0.08).applyMatrix4(this.heroRig.pivots.rightForearm.matrixWorld);
+      return [v.x, v.y, v.z];
     }
-    if (anchor === "feet") {
-      this.heroRig.pivots.body.getWorldPosition(v);
-      const bodyY = this.heroRig.pivots.body.position.y - this.heroRig.basePositions.body.y;
-      return [v.x, Math.max(0.05, 0.08 + bodyY * 0.2), v.z];
+    if (key === "leftarm" || key === "left_arm" || key === "leftforearm" || key === "left_forearm" || key === "lefthand" || key === "left_hand") {
+      v.set(0, -0.3125, 0.08).applyMatrix4(this.heroRig.pivots.leftForearm.matrixWorld);
+      return [v.x, v.y, v.z];
     }
-    if (anchor === "target") {
+    if (key === "rightshin" || key === "right_shin" || key === "rightfoot" || key === "right_foot") {
+      v.set(0, -0.375, 0).applyMatrix4(this.heroRig.pivots.rightShin.matrixWorld);
+      return [v.x, v.y, v.z];
+    }
+    if (key === "leftshin" || key === "left_shin" || key === "leftfoot" || key === "left_foot") {
+      v.set(0, -0.375, 0).applyMatrix4(this.heroRig.pivots.leftShin.matrixWorld);
+      return [v.x, v.y, v.z];
+    }
+    if (key === "rightleg" || key === "right_leg") {
+      this.heroRig.pivots.rightShin.getWorldPosition(v);
+      return [v.x, v.y, v.z];
+    }
+    if (key === "leftleg" || key === "left_leg") {
+      this.heroRig.pivots.leftShin.getWorldPosition(v);
+      return [v.x, v.y, v.z];
+    }
+    if (key === "head") {
+      v.set(0, 0.25, 0).applyMatrix4(this.heroRig.pivots.head.matrixWorld);
+      return [v.x, v.y, v.z];
+    }
+    if (key === "body" || key === "torso") {
+      v.set(0, 0.375, 0).applyMatrix4(this.heroRig.pivots.body.matrixWorld);
+      return [v.x, v.y, v.z];
+    }
+    if (key === "feet") {
+      const rFoot = new THREE.Vector3(0, -0.375, 0).applyMatrix4(this.heroRig.pivots.rightShin.matrixWorld);
+      const lFoot = new THREE.Vector3(0, -0.375, 0).applyMatrix4(this.heroRig.pivots.leftShin.matrixWorld);
+      return [
+        0.5 * (rFoot.x + lFoot.x),
+        Math.max(0.05, 0.5 * (rFoot.y + lFoot.y)),
+        0.5 * (rFoot.z + lFoot.z),
+      ];
+    }
+    if (key === "root" || key === "actorroot" || key === "actor_root") {
+      this.heroRig.rootPivot.getWorldPosition(v);
+      return [v.x, v.y, v.z];
+    }
+    if (key === "target") {
       return this.dummy
         ? [this.dummy.position.x, 1.15, this.dummy.position.z]
         : [0, 1.15, 3.0];
     }
     return [0, 1.0, 0];
+  }
+
+  _getAnchorWorldPos(anchor) {
+    return this.resolveWorldAnchor(anchor);
   }
 
   _clearGroup(group) {
@@ -984,6 +1667,7 @@ export class CombatViewer3D {
     this._clearGroup(this.bloomGroup);
     this._clearGroup(this.hitboxGroup);
     if (this.skinTexture) this.skinTexture.dispose();
+    if (this.armorTexture) this.armorTexture.dispose();
     if (this.particleAtlasTexture) this.particleAtlasTexture.dispose();
     if (this.trailAtlasTexture) this.trailAtlasTexture.dispose();
     if (this.decalAtlasTexture) this.decalAtlasTexture.dispose();
@@ -1015,11 +1699,24 @@ export class CombatViewer3D {
     };
   }
 
-  renderFrame(motion, frame, trackVisibility) {
+  renderFrame(motion, frame, trackVisibility = {}) {
     if (!motion) return;
-    this._lastRenderArgs = [motion, frame, trackVisibility];
-    if (typeof window !== "undefined" && window.__COMBAT_STUDIO__) {
-      window.__COMBAT_STUDIO__.getV4Stats = () => this.getV4Stats();
+    const vis = {
+      bones: trackVisibility.bones !== false,
+      trails: trackVisibility.trails !== false,
+      particles: trackVisibility.particles !== false,
+      hitboxes: trackVisibility.hitboxes !== false,
+      camera: trackVisibility.camera !== false,
+      cutin: trackVisibility.cutin !== false,
+      sounds: trackVisibility.sounds !== false,
+    };
+    this._lastRenderArgs = [motion, frame, vis];
+    if (typeof window !== "undefined") {
+      window.__studioViewer = this;
+      if (window.__COMBAT_STUDIO__) {
+        window.__COMBAT_STUDIO__.getV4Stats = () => this.getV4Stats();
+        window.__COMBAT_STUDIO__.getV2RigStats = () => this.getV2RigStats();
+      }
     }
 
     const weaponType = resolveWeaponType(motion.weapon);
@@ -1029,59 +1726,80 @@ export class CombatViewer3D {
         mesh.visible = key === weaponType;
       }
     }
+    const leftWeaponKey = resolveLeftWeaponKey(motion.job, weaponType);
+    this.lastLeftWeaponType = leftWeaponKey;
+    if (this.heroRig.leftWeaponMeshes) {
+      for (const [key, mesh] of Object.entries(this.heroRig.leftWeaponMeshes)) {
+        mesh.visible = key === leftWeaponKey;
+      }
+    }
     const isChainLightning = String(motion.id || "").toLowerCase() === "mage_chain_lightning";
     if (this.dummy) this.dummy.position.set(0, 0, isChainLightning ? 2.40 : 3.0);
     if (this.chainDummy2) this.chainDummy2.visible = isChainLightning;
     if (this.chainDummy3) this.chainDummy3.visible = isChainLightning;
 
     // 0. Cut-in & Camera FIRST so camera-facing billboards use THIS frame's camera basis
-    const activeCutins = trackVisibility.cutin ? getActiveSpans(motion.cutin, frame) : [];
+    const activeCutins = vis.cutin ? getActiveSpans(motion.cutin, frame) : [];
     const activeCutin = activeCutins.length > 0 ? activeCutins[0] : null;
     this._updateCutinOverlay(activeCutin);
-    this._applyFrameCamera(motion, frame, activeCutin, trackVisibility.camera);
+    this._applyFrameCamera(motion, frame, activeCutin, vis.camera);
     this.camera.updateMatrixWorld(true);
 
-    // 1. Bones
-    const pose = trackVisibility.bones
+    // 1. Bones (13-bone V2 FK + Split-UV limbs + Dual/Detached/Scaled Weapons)
+    const pose = vis.bones
       ? evaluatePose(motion, frame)
       : evaluatePose({ bones: {} }, 0);
     this.lastPose = pose;
-    applyPoseToRig(this.heroRig, pose);
+    const hasAnyRootPos = vis.bones && motionHasAnyRootPos(motion);
+    const showLeft = vis.bones && shouldShowLeftWeapon(motion, pose.leftWeapon);
+    this._leftWeaponVisible = showLeft;
+    if (this.heroRig.pivots.leftWeapon) {
+      this.heroRig.pivots.leftWeapon.visible = showLeft;
+    }
+    const rigState = applyPoseToRig(this.heroRig, pose, { hasAnyRootPos });
+    this._weaponSpace = rigState.weaponSpace;
+    this._leftWeaponSpace = rigState.leftWeaponSpace;
+    this._lastRootOffset = rigState.rootOffset;
+    this._lastRootRot = rigState.rootRot;
 
     // 2. Onion skin
     for (const spec of this.onionSpecs) {
       const gf = frame + spec.offset;
-      if (this.showOnion && trackVisibility.bones && gf >= 0 && gf <= motion.totalFrames) {
+      if (this.showOnion && vis.bones && gf >= 0 && gf <= motion.totalFrames) {
+        const gPose = evaluatePose(motion, gf);
         spec.rig.root.visible = true;
-        applyPoseToRig(spec.rig, evaluatePose(motion, gf));
+        if (spec.rig.pivots.leftWeapon) {
+          spec.rig.pivots.leftWeapon.visible = shouldShowLeftWeapon(motion, gPose.leftWeapon);
+        }
+        applyPoseToRig(spec.rig, gPose, { hasAnyRootPos });
       } else {
         spec.rig.root.visible = false;
       }
     }
 
-    // 2b. V4 Lv3 Afterimage Ghost Clones (mobility clips)
-    const afterimageCount = this._renderAfterimages(motion, frame, trackVisibility);
+    // 2b. V4 Lv3 Afterimage Ghost Clones (mobility clips, V2 13-bone articulated)
+    const afterimageCount = this._renderAfterimages(motion, frame, vis, hasAnyRootPos);
 
     // 3. V4 Layer 1 Trails (+ Lv3 multi-target chain lightning preview)
     this._clearGroup(this.trailGroup);
     let trailCount = 0;
-    if (trackVisibility.trails) {
+    if (vis.trails) {
       const activeTrails = getActiveSpans(motion.trails, frame);
       for (const tr of activeTrails) {
-        trailCount += this._renderTrail(motion, tr, frame);
+        trailCount += this._renderTrail(motion, tr, frame, hasAnyRootPos);
       }
-      applyPoseToRig(this.heroRig, pose);
+      applyPoseToRig(this.heroRig, pose, { hasAnyRootPos });
     }
 
     // 4. V4 Layer 2 Atlas & Velocity-Stretched Particle Billboards (particle_atlas.png)
     this._clearGroup(this.particleGroup);
-    const particleCount = trackVisibility.particles
+    const particleCount = vis.particles
       ? this._renderParticles(motion, frame)
       : 0;
 
     // 5. V4 Layer 3 Ground Decals (decal_atlas.png 2x2)
     this._clearGroup(this.decalGroup);
-    const vfxEnabled = Boolean(trackVisibility.trails || trackVisibility.particles);
+    const vfxEnabled = Boolean(vis.trails || vis.particles);
     const decalCount = vfxEnabled ? this._renderGroundDecals(motion, frame) : 0;
 
     // 6. V4 Layer 4 3D Volumetric Primitive Meshes
@@ -1090,7 +1808,7 @@ export class CombatViewer3D {
 
     // 7. Hitboxes
     this._clearGroup(this.hitboxGroup);
-    const activeHitboxes = trackVisibility.hitboxes ? getActiveSpans(motion.hitboxes, frame) : [];
+    const activeHitboxes = vis.hitboxes ? getActiveSpans(motion.hitboxes, frame) : [];
     if (this.showHitbox && activeHitboxes.length > 0) {
       for (const hb of activeHitboxes) {
         const sz = hb.size || [1.5, 1.5, 2.0];
@@ -1138,7 +1856,7 @@ export class CombatViewer3D {
     this.renderer.render(this.scene, this.camera);
   }
 
-  _renderAfterimages(motion, frame, trackVisibility) {
+  _renderAfterimages(motion, frame, trackVisibility, hasAnyRootPos = false) {
     for (const rig of this.afterimageRigs) {
       rig.root.visible = false;
     }
@@ -1162,16 +1880,46 @@ export class CombatViewer3D {
         rig.ghostMaterial.color.setHex(tintRgb);
         rig.ghostMaterial.emissive.setHex(rawRgb);
         rig.ghostMaterial.opacity = flankAlphas[i];
-        rig.root.position.set(flankX[i], 0, -0.15);
-        applyPoseToRig(rig, stabilizeAfterimagePose(evaluatePose(motion, ghostFrame)));
+        const gPose = evaluatePose(motion, ghostFrame);
+        if (rig.pivots.leftWeapon) {
+          rig.pivots.leftWeapon.visible = shouldShowLeftWeapon(motion, gPose.leftWeapon);
+        }
+        applyPoseToRig(rig, stabilizeAfterimagePose(gPose), {
+          hasAnyRootPos,
+          worldOffset: [flankX[i], 0, -0.15],
+        });
+        rig.root.visible = true;
+        count += 1;
+      }
+      return count;
+    }
+    const lags = [3, 6, 9];
+    const alphas = [0.52, 0.36, 0.20];
+    if (clipId.endsWith("_plunge")) {
+      const riseY = [0.75, 1.50, 2.25];
+      const backZ = [-0.25, -0.50, -0.75];
+      let count = 0;
+      for (let i = 0; i < lags.length; i += 1) {
+        const ghostFrame = frame - lags[i];
+        if (ghostFrame < 0) continue;
+        const rig = this.afterimageRigs[i];
+        rig.ghostMaterial.color.setHex(tintRgb);
+        rig.ghostMaterial.emissive.setHex(rawRgb);
+        rig.ghostMaterial.opacity = alphas[i];
+        const gPose = evaluatePose(motion, ghostFrame);
+        if (rig.pivots.leftWeapon) {
+          rig.pivots.leftWeapon.visible = shouldShowLeftWeapon(motion, gPose.leftWeapon);
+        }
+        applyPoseToRig(rig, stabilizeAfterimagePose(gPose), {
+          hasAnyRootPos,
+          worldOffset: [0, riseY[i], backZ[i]],
+        });
         rig.root.visible = true;
         count += 1;
       }
       return count;
     }
     const axisSign = clipId === "hunter_backstep" ? 1 : -1;
-    const lags = [3, 6, 9];
-    const alphas = [0.52, 0.36, 0.20];
     const dists = [0.85, 1.70, 2.55];
     let count = 0;
     for (let i = 0; i < lags.length; i += 1) {
@@ -1181,8 +1929,14 @@ export class CombatViewer3D {
       rig.ghostMaterial.color.setHex(tintRgb);
       rig.ghostMaterial.emissive.setHex(rawRgb);
       rig.ghostMaterial.opacity = alphas[i];
-      rig.root.position.set(0, 0, axisSign * dists[i]);
-      applyPoseToRig(rig, stabilizeAfterimagePose(evaluatePose(motion, ghostFrame)));
+      const gPose = evaluatePose(motion, ghostFrame);
+      if (rig.pivots.leftWeapon) {
+        rig.pivots.leftWeapon.visible = shouldShowLeftWeapon(motion, gPose.leftWeapon);
+      }
+      applyPoseToRig(rig, stabilizeAfterimagePose(gPose), {
+        hasAnyRootPos,
+        worldOffset: [0, 0, axisSign * dists[i]],
+      });
       rig.root.visible = true;
       count += 1;
     }
@@ -1417,8 +2171,8 @@ export class CombatViewer3D {
       const prog = clamp((frame - spec.startFrame) / span, 0, 1);
       const grow = 0.35 + 0.65 * smoothstep01(prog / 0.22);
       const env = Math.max(0.12, smoothstep01(prog / 0.16) * smoothstep01((1.0 - prog) / 0.24));
-      const cx = 0;
-      const cz = spec.anchor === "target" ? 2.6 : 0.0;
+      const cx = spec.anchor === "target" ? 0 : (this.heroRig?.root?.position?.x || 0);
+      const cz = spec.anchor === "target" ? 2.6 : (this.heroRig?.root?.position?.z || 0);
 
       const tile = spec.tile & 3;
       const col = tile & 1;
@@ -1833,7 +2587,7 @@ export class CombatViewer3D {
 
     const bodyWorld = new THREE.Vector3();
     this.heroRig.pivots.body.getWorldPosition(bodyWorld);
-    const centerY = Math.max(1.20, Math.min(1.52, bodyWorld.y + 0.59));
+    const centerY = Math.max(1.20, bodyWorld.y + 0.59);
     let emittedChainNodes = false;
 
     for (const tr of activeTrails) {
@@ -1882,11 +2636,27 @@ export class CombatViewer3D {
         }
       }
 
+      const trAnchorNorm = String(tr.anchor || "weapon").trim().toLowerCase();
       let trailPos;
-      if (tr.anchor === "target") {
+      if (trAnchorNorm === "target") {
         trailPos = [0, 1.15, 2.6];
-      } else if (tr.anchor === "weapon" || tr.anchor === "leftArm") {
-        trailPos = this._getAnchorWorldPos(tr.anchor);
+      } else if (
+        trAnchorNorm === "weapon" ||
+        trAnchorNorm === "leftweapon" ||
+        trAnchorNorm === "left_weapon" ||
+        trAnchorNorm === "leftarm" ||
+        trAnchorNorm === "left_arm" ||
+        trAnchorNorm === "leftforearm" ||
+        trAnchorNorm === "left_forearm" ||
+        trAnchorNorm === "lefthand" ||
+        trAnchorNorm === "left_hand" ||
+        trAnchorNorm === "rightforearm" ||
+        trAnchorNorm === "right_forearm" ||
+        trAnchorNorm === "righthand" ||
+        trAnchorNorm === "right_hand" ||
+        trAnchorNorm === "hand"
+      ) {
+        trailPos = this.resolveWorldAnchor(tr.anchor);
       } else {
         const fwd = style === "thrust" ? 1.4 : 0.75;
         trailPos = [bodyWorld.x, centerY, bodyWorld.z + 0.30 + fwd];
@@ -2000,7 +2770,7 @@ export class CombatViewer3D {
     }
   }
 
-  _renderTrail(motion, trail, frame) {
+  _renderTrail(motion, trail, frame, hasAnyRootPos = false) {
     const rawStyle = String(trail.style || "crescent").trim().toLowerCase();
     const style = ["crescent", "ribbon", "ring", "thrust", "helix", "dome", "grid", "rain_bars"].includes(rawStyle)
       ? rawStyle
@@ -2099,33 +2869,73 @@ export class CombatViewer3D {
       return validQuads;
     };
 
-    const anchor = trail.anchor || "weapon";
-    const isLimbAnchor = anchor === "weapon" || anchor === "leftArm";
-    const useLeftArm = anchor === "leftArm";
+    const anchor = String(trail.anchor || "weapon").trim();
+    const anchorNorm = anchor.toLowerCase();
+    const isLimbAnchor =
+      anchorNorm === "weapon" ||
+      anchorNorm === "leftweapon" ||
+      anchorNorm === "left_weapon" ||
+      anchorNorm === "leftarm" ||
+      anchorNorm === "left_arm" ||
+      anchorNorm === "leftforearm" ||
+      anchorNorm === "left_forearm" ||
+      anchorNorm === "lefthand" ||
+      anchorNorm === "left_hand" ||
+      anchorNorm === "rightforearm" ||
+      anchorNorm === "right_forearm" ||
+      anchorNorm === "righthand" ||
+      anchorNorm === "right_hand" ||
+      anchorNorm === "hand";
     const sampleStart = Math.max(Number(trail.startFrame), frame - 8);
     const sampleEnd = frame;
     const points = [];
     const anchorPoints = [];
-    const tipDist = 0.10 + 0.78 * radiusScale;
-    const tipLocal = useLeftArm
-      ? new THREE.Vector3(0, -0.58, 0.08 + 0.74 * radiusScale)
-      : new THREE.Vector3(0, 0, tipDist);
-    const baseLocal = useLeftArm
-      ? new THREE.Vector3(0, -0.58, 0.08)
-      : new THREE.Vector3(0, 0, 0.10);
-    const ribbonPivot = useLeftArm ? this.heroRig.pivots.leftArm : this.heroRig.pivots.weapon;
+    let tipLocal;
+    let baseLocal;
+    let ribbonPivot;
+    if (anchorNorm === "leftweapon" || anchorNorm === "left_weapon") {
+      tipLocal = new THREE.Vector3(0, 0, 0.08 + 0.68 * radiusScale);
+      baseLocal = new THREE.Vector3(0, 0, 0.08);
+      ribbonPivot = this.heroRig.pivots.leftWeapon;
+    } else if (
+      anchorNorm === "leftarm" ||
+      anchorNorm === "left_arm" ||
+      anchorNorm === "leftforearm" ||
+      anchorNorm === "left_forearm" ||
+      anchorNorm === "lefthand" ||
+      anchorNorm === "left_hand"
+    ) {
+      tipLocal = new THREE.Vector3(0, -0.3125, 0.08 + 0.74 * radiusScale);
+      baseLocal = new THREE.Vector3(0, -0.3125, 0.08);
+      ribbonPivot = this.heroRig.pivots.leftForearm;
+    } else if (
+      anchorNorm === "rightforearm" ||
+      anchorNorm === "right_forearm" ||
+      anchorNorm === "righthand" ||
+      anchorNorm === "right_hand" ||
+      anchorNorm === "hand"
+    ) {
+      tipLocal = new THREE.Vector3(0, -0.3125, 0.08 + 0.74 * radiusScale);
+      baseLocal = new THREE.Vector3(0, -0.3125, 0.08);
+      ribbonPivot = this.heroRig.pivots.rightForearm;
+    } else {
+      const tipDist = 0.10 + 0.78 * radiusScale;
+      tipLocal = new THREE.Vector3(0, 0, tipDist);
+      baseLocal = new THREE.Vector3(0, 0, 0.10);
+      ribbonPivot = this.heroRig.pivots.weapon;
+    }
 
     if ((style === "crescent" || style === "ribbon") && sampleEnd >= sampleStart) {
       const step = 0.25;
       const sampleAt = (f) => {
-        applyPoseToRig(this.heroRig, evaluatePose(motion, f));
+        applyPoseToRig(this.heroRig, evaluatePose(motion, f), { hasAnyRootPos });
         if (isLimbAnchor) {
           points.push({
             tip: tipLocal.clone().applyMatrix4(ribbonPivot.matrixWorld),
             base: baseLocal.clone().applyMatrix4(ribbonPivot.matrixWorld),
           });
         } else if (style === "ribbon") {
-          const p = this._getAnchorWorldPos(anchor);
+          const p = this.resolveWorldAnchor(anchor);
           anchorPoints.push(new THREE.Vector3(p[0], p[1], p[2]));
         }
       };
@@ -2183,7 +2993,7 @@ export class CombatViewer3D {
 
     const bodyWorld = new THREE.Vector3();
     this.heroRig.pivots.body.getWorldPosition(bodyWorld);
-    const centerY = Math.max(1.12, Math.min(1.44, bodyWorld.y + 0.50));
+    const centerY = Math.max(1.12, bodyWorld.y + 0.50);
     const arcCenter = new THREE.Vector3(bodyWorld.x, centerY, bodyWorld.z);
     const poseNow = evaluatePose(motion, frame);
     const baseYaw = deg2rad(poseNow.body?.rot?.[1] || 0) * 0.25;
@@ -2279,7 +3089,7 @@ export class CombatViewer3D {
     if (style === "thrust") {
       if (rawArc >= 180) {
         if (String(motion.id || "").toLowerCase() === "mage_chain_lightning") {
-          applyPoseToRig(this.heroRig, this.lastPose || poseNow);
+          applyPoseToRig(this.heroRig, this.lastPose || poseNow, { hasAnyRootPos });
           const startW = anchor === "weapon"
             ? new THREE.Vector3(0, 0, 0.98).applyMatrix4(this.heroRig.pivots.weapon.matrixWorld)
             : arcCenter.clone();
@@ -2723,6 +3533,14 @@ export class CombatViewer3D {
   }
 
   _applyFrameCamera(motion, frame, activeCutin, cameraTrackEnabled) {
+    const fx = (this.applyCameraFx && cameraTrackEnabled) ? evaluateCameraFx(motion, frame) : null;
+    const rollDelta = fx ? clamp(Number(fx.rollDelta) || 0, -45, 45) : 0;
+    const cutinMode = (this.applyCameraFx && activeCutin && activeCutin.cameraMode)
+      ? String(activeCutin.cameraMode).trim().toLowerCase()
+      : "";
+    this._activeRollDelta = rollDelta;
+    this._activeCameraMode = cutinMode;
+
     if (this.preset === "free") {
       this.controls.update();
       return;
@@ -2733,35 +3551,80 @@ export class CombatViewer3D {
 
     if (!this.applyCameraFx) return;
 
-    if (activeCutin && activeCutin.cameraMode === "hero_closeup") {
-      this.camera.position.set(-2.25, 1.55, 3.55);
-      this.controls.target.set(0.0, 1.28, 0.10);
-      this.camera.fov = 50;
+    if (cutinMode) {
+      const cStart = Number(activeCutin.startFrame) || 0;
+      const cEnd = Number(activeCutin.endFrame) || cStart + 1;
+      const cSpan = Math.max(1, cEnd - cStart);
+      const cProg = clamp((frame - cStart) / cSpan, 0, 1);
+      switch (cutinMode) {
+        case "hero_closeup":
+          this.camera.position.set(-2.25, 1.55, 3.55);
+          this.controls.target.set(0.0, 1.28, 0.10);
+          this.camera.fov = 50;
+          break;
+        case "dramatic_front":
+          this.camera.position.set(0.85, 1.28, 2.75);
+          this.controls.target.set(0.0, 1.22, 0.05);
+          this.camera.fov = 46;
+          break;
+        case "low_hero":
+          this.camera.position.set(-1.45, 0.42, 2.35);
+          this.controls.target.set(0.0, 1.38, 0.0);
+          this.camera.fov = 52;
+          break;
+        case "orbit_slash": {
+          const orbitAz = deg2rad(-55 + cProg * 125);
+          const orbitR = 3.15;
+          this.camera.position.set(
+            Math.sin(orbitAz) * orbitR,
+            1.35 + Math.sin(cProg * Math.PI) * 0.35,
+            Math.cos(orbitAz) * orbitR
+          );
+          this.controls.target.set(0.0, 1.15, 0.35);
+          this.camera.fov = 54;
+          break;
+        }
+        case "overhead_drop":
+          this.camera.position.set(-1.15, 4.35, -1.65);
+          this.controls.target.set(0.0, 0.85, 1.15);
+          this.camera.fov = 56;
+          break;
+        case "side_dash":
+          this.camera.position.set(-3.35, 1.22, 0.45 + cProg * 1.15);
+          this.controls.target.set(0.0, 1.10, 0.85 + cProg * 0.95);
+          this.camera.fov = 52;
+          break;
+        default:
+          break;
+      }
     }
 
-    if (cameraTrackEnabled) {
-      const fx = evaluateCameraFx(motion, frame);
-      if (fx) {
-        this.camera.position.x += fx.offset[0];
-        this.camera.position.y += fx.offset[1];
-        this.camera.position.z += fx.offset[2];
-        if (fx.shake > 0) {
-          const sx = Math.sin(frame * 17.3) * fx.shake * 0.18;
-          const sy = Math.cos(frame * 23.1) * fx.shake * 0.18;
-          this.camera.position.x += sx;
-          this.camera.position.y += sy;
-        }
-        // Apply yaw/pitch delta around target
-        const rel = this.camera.position.clone().sub(this.controls.target);
-        rel.applyAxisAngle(new THREE.Vector3(0, 1, 0), deg2rad(fx.yawDelta));
-        rel.applyAxisAngle(new THREE.Vector3(1, 0, 0), deg2rad(fx.pitchDelta));
-        this.camera.position.copy(this.controls.target).add(rel);
-        this.camera.fov = Math.max(30, Math.min(100, this.camera.fov + fx.fovDelta));
+    if (fx) {
+      this.camera.position.x += fx.offset[0];
+      this.camera.position.y += fx.offset[1];
+      this.camera.position.z += fx.offset[2];
+      if (fx.shake > 0) {
+        const sx = Math.sin(frame * 17.3) * fx.shake * 0.18;
+        const sy = Math.cos(frame * 23.1) * fx.shake * 0.18;
+        this.camera.position.x += sx;
+        this.camera.position.y += sy;
       }
+      // Apply yaw/pitch delta around target
+      const rel = this.camera.position.clone().sub(this.controls.target);
+      rel.applyAxisAngle(new THREE.Vector3(0, 1, 0), deg2rad(fx.yawDelta));
+      rel.applyAxisAngle(new THREE.Vector3(1, 0, 0), deg2rad(fx.pitchDelta));
+      this.camera.position.copy(this.controls.target).add(rel);
+      this.camera.fov = Math.max(30, Math.min(100, this.camera.fov + fx.fovDelta));
     }
 
     this.camera.updateProjectionMatrix();
     this.controls.update();
+
+    // Apply Dutch camera roll (Z tilt around view axis) AFTER controls.update() so lookAt does not overwrite it
+    if (Math.abs(rollDelta) > 1e-4) {
+      this.camera.rotateZ(deg2rad(rollDelta));
+      this.camera.updateMatrixWorld(true);
+    }
   }
 
   _updateHud(motion, frame, activeHitboxes, activeCutin) {

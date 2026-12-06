@@ -7,12 +7,15 @@ import dev.fugu.combat.core.CombatPlayer;
 import dev.fugu.combat.core.CombatStats;
 import dev.fugu.combat.core.DamageMath;
 import dev.fugu.combat.core.RuneEffectAggregator.RuneModifiers;
+import dev.fugu.combat.CombatMotionBroadcaster.BasicAttackVariant;
 import dev.fugu.combat.core.WeaponPowerMath;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
+import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
@@ -32,6 +35,7 @@ import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.EntityPotionEffectEvent;
 import org.bukkit.event.entity.EntityRegainHealthEvent;
+import org.bukkit.event.entity.EntityShootBowEvent;
 import org.bukkit.event.player.PlayerAnimationEvent;
 import org.bukkit.event.player.PlayerAnimationType;
 import org.bukkit.event.player.PlayerInteractEvent;
@@ -44,6 +48,10 @@ import org.bukkit.potion.PotionEffectType;
 /** Applies Hunter passives, artifact stats (damage, healing, CC resist), combo window, and dodge interception. */
 public final class CombatDamageListener implements Listener {
     public static final long COMBO_WINDOW_MS = 1800L;
+    public static final long PLUNGE_COOLDOWN_MS = 650L;
+    public static final long DASH_ATTACK_COOLDOWN_MS = 850L;
+    public static final long AIR_SWING_COOLDOWN_MS = 260L;
+    public static final long BOW_SHOOT_COOLDOWN_MS = 180L;
 
     private static final class CcDebuffsHolder {
         private static final Set<PotionEffectType> VALUES =
@@ -63,9 +71,14 @@ public final class CombatDamageListener implements Listener {
     private final PassiveService passives;
     private final SkillService skills;
     private final Map<UUID, Combo> combos = new ConcurrentHashMap<>();
+    private final Map<UUID, Combo> rangedCombos = new ConcurrentHashMap<>();
     private final Map<UUID, Long> lastMeleeHitMs = new ConcurrentHashMap<>();
     private final Map<UUID, Long> lastMageBoltMs = new ConcurrentHashMap<>();
     private final Map<UUID, Long> lastSoulHitMs = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> lastPlungeMs = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> lastDashAttackMs = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> lastAirSwingMs = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> lastBowShootMs = new ConcurrentHashMap<>();
     private final ThreadLocal<Boolean> applyingCcReduced = ThreadLocal.withInitial(() -> false);
     private CombatModeService modeService;
     private ElementalReactionService elementalReactions;
@@ -331,12 +344,20 @@ public final class CombatDamageListener implements Listener {
             player.playSound(victim.getLocation(), Sound.ENTITY_PLAYER_ATTACK_SWEEP, 0.7f, 1.2f);
         }
         if (hasJob && meleeWeapon && motionBroadcaster != null) {
-            int hitstopFrames = (comboIndex == 2 || event.isCritical() || predatorCrit) ? 3 : 1;
-            motionBroadcaster.broadcastPlay(
-                    player,
-                    CombatMotionBroadcaster.motionIdForBasicCombo(data.job(), comboIndex),
-                    1.0f,
-                    hitstopFrames);
+            UUID playerId = player.getUniqueId();
+            long now = System.currentTimeMillis();
+            BasicAttackVariant variant =
+                    classifyAndStampMeleeVariant(player, playerId, comboIndex, now);
+            String motionId = CombatMotionBroadcaster.motionIdForMeleeVariant(data.job(), variant);
+            boolean critical = event.isCritical() || predatorCrit || rolledRuneCrit;
+            int hitstopFrames =
+                    CombatMotionBroadcaster.hitstopFramesForMelee(variant, true, critical);
+            if (!motionId.isEmpty()) {
+                Location victimLoc = victim.getLocation();
+                List<Location> targets = victimLoc == null ? List.of() : List.of(victimLoc);
+                motionBroadcaster.broadcastPlayTargeted(
+                        player, motionId, 1.0f, hitstopFrames, targets);
+            }
         }
     }
 
@@ -418,7 +439,11 @@ public final class CombatDamageListener implements Listener {
         if (action != Action.LEFT_CLICK_AIR && action != Action.LEFT_CLICK_BLOCK) {
             return;
         }
-        scheduleMageBoltIfAir(event.getPlayer());
+        Player player = event.getPlayer();
+        scheduleMageBoltIfAir(player);
+        if (action == Action.LEFT_CLICK_AIR) {
+            handleMeleeAirSwing(player);
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -427,6 +452,37 @@ public final class CombatDamageListener implements Listener {
             return;
         }
         scheduleMageBoltIfAir(event.getPlayer());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onBowShoot(EntityShootBowEvent event) {
+        if (event == null || motionBroadcaster == null || !(event.getEntity() instanceof Player player)) {
+            return;
+        }
+        if (!player.isOnline() || player.isDead()) {
+            return;
+        }
+        CombatPlayer data = store.getOrCreate(player);
+        if (data.job() == null || !data.job().implemented()) {
+            return;
+        }
+        UUID playerId = player.getUniqueId();
+        long now = System.currentTimeMillis();
+        Long prevShot = lastBowShootMs.get(playerId);
+        if (prevShot != null && now - prevShot < BOW_SHOOT_COOLDOWN_MS) {
+            return;
+        }
+        lastBowShootMs.put(playerId, now);
+        String motionId;
+        if (data.job() == CombatJob.HUNTER && player.isSneaking() && event.getForce() >= 0.95f) {
+            motionId = CombatMotionBroadcaster.motionIdForHeavy(CombatJob.HUNTER, false);
+        } else {
+            int rangedComboIndex = advanceRangedCombo(playerId, data, now);
+            motionId = CombatMotionBroadcaster.motionIdForBasicCombo(data.job(), rangedComboIndex);
+        }
+        if (!motionId.isEmpty()) {
+            motionBroadcaster.broadcastPlay(player, motionId, 1.0f, 0);
+        }
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -544,10 +600,18 @@ public final class CombatDamageListener implements Listener {
     }
 
     public void clear(UUID playerId) {
+        if (playerId == null) {
+            return;
+        }
         combos.remove(playerId);
+        rangedCombos.remove(playerId);
         lastMeleeHitMs.remove(playerId);
         lastMageBoltMs.remove(playerId);
         lastSoulHitMs.remove(playerId);
+        lastPlungeMs.remove(playerId);
+        lastDashAttackMs.remove(playerId);
+        lastAirSwingMs.remove(playerId);
+        lastBowShootMs.remove(playerId);
     }
 
     private int advanceCombo(UUID playerId, CombatPlayer data) {
@@ -560,6 +624,89 @@ public final class CombatDamageListener implements Listener {
         }
         combos.put(playerId, new Combo(now, comboIndex));
         return comboIndex;
+    }
+
+    private int advanceRangedCombo(UUID playerId, CombatPlayer data, long now) {
+        long comboWindow = comboWindowMs(data);
+        int comboIndex = 0;
+        Combo old = rangedCombos.get(playerId);
+        if (old != null && now - old.lastMs() <= comboWindow) {
+            comboIndex = old.index() >= 2 ? 0 : old.index() + 1;
+        }
+        rangedCombos.put(playerId, new Combo(now, comboIndex));
+        return comboIndex;
+    }
+
+    private BasicAttackVariant classifyAndStampMeleeVariant(
+            Player player, UUID playerId, int comboIndex, long now) {
+        Long prevPlunge = lastPlungeMs.get(playerId);
+        boolean plungeOnCooldown = prevPlunge != null && (now - prevPlunge) < PLUNGE_COOLDOWN_MS;
+        Long prevDash = lastDashAttackMs.get(playerId);
+        boolean dashOnCooldown = prevDash != null && (now - prevDash) < DASH_ATTACK_COOLDOWN_MS;
+        Vector velocity = player.getVelocity();
+        double velocityY = velocity == null ? 0.0 : velocity.getY();
+        @SuppressWarnings("deprecation")
+        boolean onGround = player.isOnGround();
+        BasicAttackVariant variant =
+                CombatMotionBroadcaster.classifyMeleeAttack(
+                        onGround,
+                        player.getFallDistance(),
+                        velocityY,
+                        player.isInWater(),
+                        player.isGliding(),
+                        player.isFlying(),
+                        player.isSprinting(),
+                        comboIndex,
+                        plungeOnCooldown,
+                        dashOnCooldown);
+        if (variant == BasicAttackVariant.PLUNGE) {
+            lastPlungeMs.put(playerId, now);
+        } else if (variant == BasicAttackVariant.DASH_ATTACK) {
+            lastDashAttackMs.put(playerId, now);
+        }
+        return variant;
+    }
+
+    private void handleMeleeAirSwing(Player player) {
+        if (player == null || !player.isOnline() || player.isDead() || motionBroadcaster == null) {
+            return;
+        }
+        CombatPlayer data = store.getOrCreate(player);
+        if (data.job() == null || !data.job().implemented()) {
+            return;
+        }
+        var inventory = player.getInventory();
+        ItemStack hand = inventory == null ? null : inventory.getItemInMainHand();
+        if (!isMeleeWeapon(hand)) {
+            return;
+        }
+        if (data.job() == CombatJob.MAGE
+                && isMageWeapon(hand)
+                && modeService != null
+                && modeService.mode(player) == CombatMode.COMBAT) {
+            return;
+        }
+        UUID playerId = player.getUniqueId();
+        long now = System.currentTimeMillis();
+        Long prevMeleeHit = lastMeleeHitMs.get(playerId);
+        if (prevMeleeHit != null && now - prevMeleeHit <= 120L) {
+            return;
+        }
+        Long prevAirSwing = lastAirSwingMs.get(playerId);
+        if (prevAirSwing != null && now - prevAirSwing < AIR_SWING_COOLDOWN_MS) {
+            return;
+        }
+        lastAirSwingMs.put(playerId, now);
+        int comboIndex = advanceCombo(playerId, data);
+        BasicAttackVariant variant = classifyAndStampMeleeVariant(player, playerId, comboIndex, now);
+        String motionId = CombatMotionBroadcaster.motionIdForMeleeVariant(data.job(), variant);
+        if (!motionId.isEmpty()) {
+            motionBroadcaster.broadcastPlay(
+                    player,
+                    motionId,
+                    1.0f,
+                    CombatMotionBroadcaster.hitstopFramesForMelee(variant, false, false));
+        }
     }
 
     private void scheduleMageBoltIfAir(Player player) {
