@@ -340,6 +340,21 @@ public final class PetLayoutMath {
         return List.copyOf(rects);
     }
 
+    /**
+     * Computes unscaled {@code [width, height]} of the stacked companion pet mini HUD for
+     * HUD layout editors (such as {@code /menu} HUD customization and {@code CombatHudLayoutScreen}).
+     */
+    public static int[] computeHudBaseSize(int sw, int sh, int count) {
+        int safeCount = Math.max(0, Math.min(PetHudSnapshot.MAX_ENTRIES, count));
+        if (safeCount == 0 || sw <= 0 || sh <= 0) {
+            return new int[] {0, 0};
+        }
+        int maxHalfLeft = Math.max(60, sw / 2 - HUD_ORIGIN_X - 4);
+        int cardW = Math.min(HUD_WIDTH, Math.min(maxHalfLeft, Math.max(60, sw - HUD_ORIGIN_X * 2)));
+        int totalH = safeCount * HUD_CARD_HEIGHT + (safeCount - 1) * HUD_CARD_GAP;
+        return new int[] {cardW, totalH};
+    }
+
     public static String tabId(int index) {
         int safeIdx = Math.max(0, Math.min(TAB_COUNT - 1, index));
         return TAB_IDS[safeIdx];

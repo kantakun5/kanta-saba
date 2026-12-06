@@ -45,6 +45,20 @@ class CombatHudLayoutTest {
         assertEquals(0.92f, dummy.opacity(), 1e-6f);
         assertEquals(0.99f, dummy.xRatio(), 1e-6f);
         assertEquals(0.18f, dummy.yRatio(), 1e-6f);
+
+        HudPartConfig pet = HudPart.PET_HUD.defaultConfig();
+        assertEquals("petHud", HudPart.PET_HUD.key());
+        assertEquals("ペットHUD", HudPart.PET_HUD.displayName());
+        assertEquals(1.00f, pet.scale(), 1e-6f);
+        assertEquals(1.00f, pet.opacity(), 1e-6f);
+        assertEquals(0.004f, pet.xRatio(), 1e-6f);
+        assertEquals(0.014f, pet.yRatio(), 1e-6f);
+        int[] petBase = dev.fugu.companion.client.pet.PetLayoutMath.computeHudBaseSize(640, 360, 3);
+        assertEquals(136, petBase[0]);
+        assertEquals(96, petBase[1]);
+        ScreenRect defaultPetRect = CombatHudLayout.computeRect(640, 360, petBase[0], petBase[1], pet);
+        assertEquals(6, defaultPetRect.x());
+        assertEquals(8, defaultPetRect.y());
     }
 
     @Test
@@ -168,6 +182,7 @@ class CombatHudLayoutTest {
         settings.stepHudOpacity(HudPart.SKILL_BAR, -CombatHudLayout.OPACITY_STEP);
         settings.setHudPosition(HudPart.HINT_PANEL, 0.25f, 0.75f);
         settings.alignHudX(HudPart.DUMMY_PANEL, 0.50f);
+        settings.setHudLayout(HudPart.PET_HUD, new HudPartConfig(0.80f, 0.70f, 0.90f, 0.30f));
 
         CombatClientSettings reloaded = new CombatClientSettings();
         reloaded.ensureLoaded(tempDir);
@@ -177,12 +192,17 @@ class CombatHudLayoutTest {
         assertEquals(0.75f, reloaded.hudLayout(HudPart.HINT_PANEL).yRatio(), 1e-6f);
         assertEquals(0.50f, reloaded.hudLayout(HudPart.DUMMY_PANEL).xRatio(), 1e-6f);
         assertEquals(0.18f, reloaded.hudLayout(HudPart.DUMMY_PANEL).yRatio(), 1e-6f);
+        assertEquals(0.80f, reloaded.hudLayout(HudPart.PET_HUD).scale(), 1e-6f);
+        assertEquals(0.70f, reloaded.hudLayout(HudPart.PET_HUD).opacity(), 1e-6f);
+        assertEquals(0.90f, reloaded.hudLayout(HudPart.PET_HUD).xRatio(), 1e-6f);
+        assertEquals(0.30f, reloaded.hudLayout(HudPart.PET_HUD).yRatio(), 1e-6f);
 
         reloaded.resetHudPart(HudPart.SKILL_BAR);
         assertEquals(HudPart.SKILL_BAR.defaultConfig(), reloaded.hudLayout(HudPart.SKILL_BAR));
         reloaded.resetAllHudLayouts();
         assertEquals(HudPart.HINT_PANEL.defaultConfig(), reloaded.hudLayout(HudPart.HINT_PANEL));
         assertEquals(HudPart.DUMMY_PANEL.defaultConfig(), reloaded.hudLayout(HudPart.DUMMY_PANEL));
+        assertEquals(HudPart.PET_HUD.defaultConfig(), reloaded.hudLayout(HudPart.PET_HUD));
 
         // Legacy combat.properties without any hud* keys
         Path legacyFile = tempDir.resolve("legacy-combat.properties");
@@ -198,6 +218,7 @@ class CombatHudLayoutTest {
         assertEquals(HudPart.SKILL_BAR.defaultConfig(), legacy.hudLayout(HudPart.SKILL_BAR));
         assertEquals(HudPart.HINT_PANEL.defaultConfig(), legacy.hudLayout(HudPart.HINT_PANEL));
         assertEquals(HudPart.DUMMY_PANEL.defaultConfig(), legacy.hudLayout(HudPart.DUMMY_PANEL));
+        assertEquals(HudPart.PET_HUD.defaultConfig(), legacy.hudLayout(HudPart.PET_HUD));
     }
 
     @Test

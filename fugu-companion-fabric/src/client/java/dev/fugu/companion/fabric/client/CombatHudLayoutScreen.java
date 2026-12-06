@@ -26,16 +26,17 @@ public final class CombatHudLayoutScreen extends Screen {
     private static final int TOOLBAR_Y = 6;
     private static final int TOOLBAR_BOTTOM = TOOLBAR_Y + TOOLBAR_HEIGHT;
     private static final HudPart[] DRAW_ORDER = {
-        HudPart.SKILL_BAR, HudPart.HINT_PANEL, HudPart.DUMMY_PANEL
+        HudPart.SKILL_BAR, HudPart.HINT_PANEL, HudPart.DUMMY_PANEL, HudPart.PET_HUD
     };
     private static final HudPart[] HIT_ORDER = {
-        HudPart.DUMMY_PANEL, HudPart.HINT_PANEL, HudPart.SKILL_BAR
+        HudPart.PET_HUD, HudPart.DUMMY_PANEL, HudPart.HINT_PANEL, HudPart.SKILL_BAR
     };
 
     private final Screen returnScreen;
     private final EnumMap<HudPart, ScreenRect> partRects = new EnumMap<>(HudPart.class);
+    private final EnumMap<HudPart, Button> partButtons = new EnumMap<>(HudPart.class);
 
-    private HudPart selectedPart = HudPart.SKILL_BAR;
+    private HudPart selectedPart;
     private HudPart draggingPart;
     private double dragOffsetX;
     private double dragOffsetY;
@@ -44,9 +45,6 @@ public final class CombatHudLayoutScreen extends Screen {
 
     private int toolbarX;
     private int toolbarW;
-    private Button partSkillBtn;
-    private Button partHintBtn;
-    private Button partDummyBtn;
     private int scaleLabelX;
     private int scaleLabelW;
     private int opacityLabelX;
@@ -54,51 +52,57 @@ public final class CombatHudLayoutScreen extends Screen {
     private int row2Y;
 
     public CombatHudLayoutScreen(Screen returnScreen) {
+        this(returnScreen, HudPart.SKILL_BAR);
+    }
+
+    public CombatHudLayoutScreen(Screen returnScreen, HudPart initialPart) {
         super(Component.literal("HUD配置・サイズ編集"));
         this.returnScreen = returnScreen;
+        this.selectedPart = initialPart != null ? initialPart : HudPart.SKILL_BAR;
     }
 
     @Override
     protected void init() {
+        partButtons.clear();
         CombatClientSettings settings = CombatClientSettings.get();
         if (minecraft != null && minecraft.gameDirectory != null) {
             settings.ensureLoaded(minecraft.gameDirectory.toPath());
         }
 
-        toolbarW = Math.min(Math.max(300, width - 12), 412);
+        int maxToolbarW = DRAW_ORDER.length <= 4 ? 350 : 436;
+        int maxFitW = Math.max(8, width - 8);
+        toolbarW = Math.min(maxFitW, Math.min(Math.max(300, width - 12), maxToolbarW));
         toolbarX = Math.max(4, (width - toolbarW) / 2);
         int innerX = toolbarX + 4;
         int innerW = toolbarW - 8;
         int gap = 2;
 
-        // Row 1: Part selectors + Reset All + Save & Return
+        // Row 1: Dynamic part selectors + Reset All + Save (scales cleanly when new HudParts are added)
         int row1Y = TOOLBAR_Y + 2;
-        int avail1 = innerW - gap * 4;
-        int wSkill = avail1 * 21 / 100;
-        int wHint = avail1 * 21 / 100;
-        int wDummy = avail1 * 20 / 100;
-        int wResetAll = avail1 * 18 / 100;
-        int wSave = avail1 - wSkill - wHint - wDummy - wResetAll;
+        int partCount = DRAW_ORDER.length;
+        int totalButtons = partCount + 2;
+        int avail1 = innerW - gap * (totalButtons - 1);
+        int wSave = Math.max(32, avail1 * 11 / 100);
+        int wResetAll = Math.max(46, avail1 * 16 / 100);
+        int partsBudget = Math.max(partCount * 20, avail1 - wResetAll - wSave);
+        if (partsBudget + wResetAll + wSave > avail1) {
+            partsBudget = Math.max(partCount, avail1 - wResetAll - wSave);
+        }
+        int basePartW = partsBudget / partCount;
+        int extraPartPx = partsBudget - basePartW * partCount;
 
         int rx = innerX;
-        partSkillBtn =
-                addRenderableWidget(
-                        Button.builder(partLabel(HudPart.SKILL_BAR), btn -> selectPart(HudPart.SKILL_BAR))
-                                .bounds(rx, row1Y, wSkill, 18)
-                                .build());
-        rx += wSkill + gap;
-        partHintBtn =
-                addRenderableWidget(
-                        Button.builder(partLabel(HudPart.HINT_PANEL), btn -> selectPart(HudPart.HINT_PANEL))
-                                .bounds(rx, row1Y, wHint, 18)
-                                .build());
-        rx += wHint + gap;
-        partDummyBtn =
-                addRenderableWidget(
-                        Button.builder(partLabel(HudPart.DUMMY_PANEL), btn -> selectPart(HudPart.DUMMY_PANEL))
-                                .bounds(rx, row1Y, wDummy, 18)
-                                .build());
-        rx += wDummy + gap;
+        for (int i = 0; i < partCount; i++) {
+            HudPart part = DRAW_ORDER[i];
+            int btnW = basePartW + (i < extraPartPx ? 1 : 0);
+            Button btn =
+                    addRenderableWidget(
+                            Button.builder(partLabel(part), b -> selectPart(part))
+                                    .bounds(rx, row1Y, btnW, 18)
+                                    .build());
+            partButtons.put(part, btn);
+            rx += btnW + gap;
+        }
         addRenderableWidget(
                 Button.builder(Component.literal("全リセット"), btn -> {
                             settings.resetAllHudLayouts();
@@ -107,9 +111,10 @@ public final class CombatHudLayoutScreen extends Screen {
                         .bounds(rx, row1Y, wResetAll, 18)
                         .build());
         rx += wResetAll + gap;
+        int finalSaveW = Math.max(24, (innerX + innerW) - rx);
         addRenderableWidget(
-                Button.builder(Component.literal("保存して戻る"), btn -> onClose())
-                        .bounds(rx, row1Y, wSave, 18)
+                Button.builder(Component.literal("保存"), btn -> onClose())
+                        .bounds(rx, row1Y, finalSaveW, 18)
                         .build());
 
         // Row 2: Scale -/+ , Opacity -/+ , Align L/C/R , Reset Part
@@ -271,6 +276,14 @@ public final class CombatHudLayoutScreen extends Screen {
                         height,
                         dummySnap,
                         settings.hudLayout(HudPart.DUMMY_PANEL)));
+        partRects.put(
+                HudPart.PET_HUD,
+                PetStatusHudOverlay.renderPreviewAt(
+                        graphics,
+                        font,
+                        width,
+                        height,
+                        settings.hudLayout(HudPart.PET_HUD)));
 
         HudPart hovered = draggingPart != null ? draggingPart : partAt(mouseX, mouseY);
         for (HudPart part : DRAW_ORDER) {
@@ -488,14 +501,11 @@ public final class CombatHudLayoutScreen extends Screen {
     }
 
     private void refreshToolbarLabels() {
-        if (partSkillBtn != null) {
-            partSkillBtn.setMessage(partLabel(HudPart.SKILL_BAR));
-        }
-        if (partHintBtn != null) {
-            partHintBtn.setMessage(partLabel(HudPart.HINT_PANEL));
-        }
-        if (partDummyBtn != null) {
-            partDummyBtn.setMessage(partLabel(HudPart.DUMMY_PANEL));
+        for (var entry : partButtons.entrySet()) {
+            Button btn = entry.getValue();
+            if (btn != null) {
+                btn.setMessage(partLabel(entry.getKey()));
+            }
         }
     }
 
