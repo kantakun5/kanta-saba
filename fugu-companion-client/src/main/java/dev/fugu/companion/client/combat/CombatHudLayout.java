@@ -23,7 +23,8 @@ public final class CombatHudLayout {
         DUMMY_PANEL("dummyPanel", "かかしDPS", 0.90f, 0.92f, 0.99f, 0.18f),
         JUKEBOX_HUD("jukeboxHud", "再生バー", 1.00f, 1.00f, 0.01f, 0.50f),
         RAID_HUD("raidHud", "レイドHUD", 1.00f, 1.00f, 1.00f, 0.00f),
-        RAID_BANNER("raidBanner", "レイドボス", 1.00f, 1.00f, 0.50f, 0.09f);
+        RAID_BANNER("raidBanner", "レイドボス", 1.00f, 1.00f, 0.50f, 0.09f),
+        PET_HUD("petHud", "ペットHUD", 1.00f, 1.00f, 0.004f, 0.014f);
 
         private final String key;
         private final String displayName;
