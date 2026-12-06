@@ -6,7 +6,7 @@ import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 
-final class PotionCatalog implements PotionItemService {
+public final class PotionCatalog implements PotionItemService {
     private final PotionItems items;
     private final List<PotionOffers.Offer> offers;
 
@@ -15,7 +15,7 @@ final class PotionCatalog implements PotionItemService {
         this.offers = offers;
     }
 
-    static PotionCatalog load(JavaPlugin plugin, PotionItems items) {
+    public static PotionCatalog load(JavaPlugin plugin, PotionItems items) {
         FileConfiguration config = plugin.getConfig();
         List<PotionOffers.Offer> loaded = new ArrayList<>();
         for (PotionOffers.Offer def : PotionOffers.defaults()) {
@@ -38,7 +38,7 @@ final class PotionCatalog implements PotionItemService {
         return new PotionCatalog(items, List.copyOf(loaded));
     }
 
-    List<PotionOffers.Offer> offers() {
+    public List<PotionOffers.Offer> offers() {
         return offers;
     }
 

@@ -6,6 +6,7 @@ import dev.fugu.companion.client.emoji.DiscordEmojiClientState;
 import dev.fugu.companion.client.combat.CombatClientSettings;
 import dev.fugu.companion.client.combat.CombatHudState;
 import dev.fugu.companion.client.combat.CombatRuneTreeState;
+import dev.fugu.companion.client.alchemy.AlchemyClientState;
 import dev.fugu.companion.client.auction.AuctionClientState;
 import dev.fugu.companion.client.casino.CasinoClientState;
 import dev.fugu.companion.client.gacha.GachaClientState;
@@ -15,6 +16,7 @@ import dev.fugu.companion.client.pet.PetBackAccessoryState;
 import dev.fugu.companion.client.pet.PetClientState;
 import dev.fugu.companion.client.raid.RaidHudState;
 import dev.fugu.companion.client.shop.ShopClientState;
+import dev.fugu.companion.fabric.client.alchemy.AlchemyNetworking;
 import dev.fugu.companion.fabric.client.auction.AuctionNetworking;
 import dev.fugu.companion.fabric.client.casino.CasinoNetworking;
 import dev.fugu.companion.fabric.client.gacha.GachaNetworking;
@@ -87,6 +89,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
         MarketNetworking.register();
         PetNetworking.register();
         CasinoNetworking.register();
+        AlchemyNetworking.register();
         AuctionNetworking.register();
         GachaNetworking.register();
         KomaNetworking.register();
@@ -159,6 +162,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                     PetBackAccessoryState.get().clear();
                                     PetBackAccessoryTextures.closeIfLoaded();
                                     CasinoClientState.get().reset();
+                                    AlchemyClientState.get().reset();
                                     AuctionClientState.get().reset();
                                     GachaClientState.get().reset();
                                     KomaClientState.get().reset();
@@ -180,6 +184,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                 (client, level) -> {
                     FovEffect.clear();
                     CombatMotionRuntime.get().reset();
+                    AlchemyClientState.get().reset();
                     KomaClientState.get().reset();
                     RaidHudState.get().reset();
                     PetClientState.get().clear();
