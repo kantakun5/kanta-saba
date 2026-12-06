@@ -16,6 +16,8 @@ class MailboxIconsTest {
         assertEquals("mailbox", MailboxIcons.MODEL_EMPTY.getKey());
         assertEquals("mailbox_pending", MailboxIcons.MODEL_PENDING.getKey());
         assertEquals("fugu", MailboxIcons.MODEL_EMPTY.getNamespace());
+        assertEquals(-1, MailboxIcons.UNKNOWN);
+        assertEquals(MailboxIcons.UNKNOWN, MailboxIcons.pendingCount(null));
     }
 
     @Test

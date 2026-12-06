@@ -4,6 +4,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 public final class FuguCraftingPlugin extends JavaPlugin {
     private RerollService rerollService;
+    private Runnable hubPanelCleanup;
 
     @Override
     public void onEnable() {
@@ -23,6 +24,7 @@ public final class FuguCraftingPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new EffectListener(items, tables, keys), this);
         getServer().getPluginManager().registerEvents(new LoreGuardListener(this, items), this);
         getServer().getPluginManager().registerEvents(new CraftGuiListener(items, rerollService, craftGui), this);
+        hubPanelCleanup = registerHubPanel(tables, progress, craftGui);
 
         CraftLevelCommand command = new CraftLevelCommand(tables, progress, craftGui);
         if (getCommand("craftlevel") != null) {
@@ -34,8 +36,43 @@ public final class FuguCraftingPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (hubPanelCleanup != null) {
+            try {
+                hubPanelCleanup.run();
+            } catch (LinkageError ignored) {
+                // FuguCore API unavailable.
+            }
+            hubPanelCleanup = null;
+        }
         if (rerollService != null) {
             rerollService.shutdown();
+        }
+    }
+
+    private Runnable registerHubPanel(
+            CraftTables tables, PlayerCraftProgress progress, CraftGui craftGui) {
+        if (getServer().getPluginManager().getPlugin("FuguCore") == null
+                || !isHubPanelApiPresent()) {
+            getLogger().info("FuguCore HubPanelProvider not available; skipping craftlevel companion panel");
+            return null;
+        }
+        try {
+            return CraftingHubPanelBridge.register(this, tables, progress, craftGui);
+        } catch (LinkageError ex) {
+            getLogger().info("FuguCore HubPanelProvider linkage unavailable; skipping craftlevel companion panel");
+            return null;
+        }
+    }
+
+    private static boolean isHubPanelApiPresent() {
+        ClassLoader loader = FuguCraftingPlugin.class.getClassLoader();
+        try {
+            Class.forName("dev.fugu.api.hub.HubPanelProvider", false, loader);
+            Class.forName("dev.fugu.api.hub.HubPanelRequest", false, loader);
+            Class.forName("dev.fugu.api.hub.HubPanelView", false, loader);
+            return true;
+        } catch (ClassNotFoundException | LinkageError ex) {
+            return false;
         }
     }
 
