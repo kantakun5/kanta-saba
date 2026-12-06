@@ -206,6 +206,91 @@ public final class RaidHudLayoutMath {
                 downedBar);
     }
 
+    /**
+     * Computes the right tactical panel layout rebased to local {@code (0, 0)} origin for
+     * scaled/positioned rendering through {@code CombatHudLayout.computeRect}.
+     */
+    public static Layout computeRightPanelLocal(int screenW, int screenH, RaidHudSnapshot snap) {
+        return rebaseRightPanel(compute(screenW, screenH, snap), 0, 0);
+    }
+
+    /**
+     * Computes the top status banner layout rebased to local {@code (0, 0)} origin for
+     * scaled/positioned rendering through {@code CombatHudLayout.computeRect}.
+     */
+    public static Layout computeTopBannerLocal(int screenW, int screenH, RaidHudSnapshot snap) {
+        return rebaseTopBanner(compute(screenW, screenH, snap), 0, 0);
+    }
+
+    /**
+     * Shifts {@code rightPanel} and all of its child regions ({@code header}, {@code floorRoom},
+     * {@code minimapWell}, {@code lootPill}, {@code threatBar}, {@code partyBox}) so that
+     * {@code rightPanel} begins at {@code (targetX, targetY)}.
+     */
+    public static Layout rebaseRightPanel(Layout base, int targetX, int targetY) {
+        if (base == null) {
+            return emptyLayout();
+        }
+        if (base.rightPanel().isEmpty()) {
+            return base;
+        }
+        int dx = targetX - base.rightPanel().x();
+        int dy = targetY - base.rightPanel().y();
+        return new Layout(
+                shiftRect(base.rightPanel(), dx, dy),
+                shiftRect(base.header(), dx, dy),
+                shiftRect(base.floorRoom(), dx, dy),
+                shiftRect(base.minimapWell(), dx, dy),
+                shiftRect(base.lootPill(), dx, dy),
+                shiftRect(base.threatBar(), dx, dy),
+                shiftRect(base.partyBox(), dx, dy),
+                base.partyRows(),
+                base.topBanner(),
+                base.bossBar(),
+                base.extractBar(),
+                base.downedBar());
+    }
+
+    /**
+     * Shifts {@code topBanner} and all of its child regions ({@code bossBar}, {@code extractBar},
+     * {@code downedBar}) so that {@code topBanner} begins at {@code (targetX, targetY)}.
+     */
+    public static Layout rebaseTopBanner(Layout base, int targetX, int targetY) {
+        if (base == null) {
+            return emptyLayout();
+        }
+        if (base.topBanner().isEmpty()) {
+            return base;
+        }
+        int dx = targetX - base.topBanner().x();
+        int dy = targetY - base.topBanner().y();
+        return new Layout(
+                base.rightPanel(),
+                base.header(),
+                base.floorRoom(),
+                base.minimapWell(),
+                base.lootPill(),
+                base.threatBar(),
+                base.partyBox(),
+                base.partyRows(),
+                shiftRect(base.topBanner(), dx, dy),
+                shiftRect(base.bossBar(), dx, dy),
+                shiftRect(base.extractBar(), dx, dy),
+                shiftRect(base.downedBar(), dx, dy));
+    }
+
+    private static Rect shiftRect(Rect rect, int dx, int dy) {
+        if (rect == null || rect.isEmpty()) {
+            return new Rect(0, 0, 0, 0);
+        }
+        return new Rect(rect.x() + dx, rect.y() + dy, rect.width(), rect.height());
+    }
+
+    private static Layout emptyLayout() {
+        Rect zero = new Rect(0, 0, 0, 0);
+        return new Layout(zero, zero, zero, zero, zero, zero, zero, 0, zero, zero, zero, zero);
+    }
+
     public static String formatClock(int remainingSec) {
         int safe = Math.max(0, remainingSec);
         int mins = safe / 60;

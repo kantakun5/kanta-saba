@@ -45,6 +45,24 @@ class CombatHudLayoutTest {
         assertEquals(0.92f, dummy.opacity(), 1e-6f);
         assertEquals(0.99f, dummy.xRatio(), 1e-6f);
         assertEquals(0.18f, dummy.yRatio(), 1e-6f);
+
+        HudPartConfig raidHud = HudPart.RAID_HUD.defaultConfig();
+        assertEquals("raidHud", HudPart.RAID_HUD.key());
+        assertEquals("レイドHUD", HudPart.RAID_HUD.displayName());
+        assertEquals(1.00f, raidHud.scale(), 1e-6f);
+        assertEquals(1.00f, raidHud.opacity(), 1e-6f);
+        assertEquals(1.00f, raidHud.xRatio(), 1e-6f);
+        assertEquals(0.00f, raidHud.yRatio(), 1e-6f);
+        assertEquals(100, raidHud.scalePercent());
+        assertEquals(100, raidHud.opacityPercent());
+
+        HudPartConfig raidBanner = HudPart.RAID_BANNER.defaultConfig();
+        assertEquals("raidBanner", HudPart.RAID_BANNER.key());
+        assertEquals("レイドボス", HudPart.RAID_BANNER.displayName());
+        assertEquals(1.00f, raidBanner.scale(), 1e-6f);
+        assertEquals(1.00f, raidBanner.opacity(), 1e-6f);
+        assertEquals(0.50f, raidBanner.xRatio(), 1e-6f);
+        assertEquals(0.09f, raidBanner.yRatio(), 1e-6f);
     }
 
     @Test
@@ -163,11 +181,15 @@ class CombatHudLayoutTest {
         assertEquals(HudPart.SKILL_BAR.defaultConfig(), settings.hudLayout(HudPart.SKILL_BAR));
         assertEquals(HudPart.HINT_PANEL.defaultConfig(), settings.hudLayout(HudPart.HINT_PANEL));
         assertEquals(HudPart.DUMMY_PANEL.defaultConfig(), settings.hudLayout(HudPart.DUMMY_PANEL));
+        assertEquals(HudPart.RAID_HUD.defaultConfig(), settings.hudLayout(HudPart.RAID_HUD));
+        assertEquals(HudPart.RAID_BANNER.defaultConfig(), settings.hudLayout(HudPart.RAID_BANNER));
 
         settings.stepHudScale(HudPart.SKILL_BAR, CombatHudLayout.SCALE_STEP);
         settings.stepHudOpacity(HudPart.SKILL_BAR, -CombatHudLayout.OPACITY_STEP);
         settings.setHudPosition(HudPart.HINT_PANEL, 0.25f, 0.75f);
         settings.alignHudX(HudPart.DUMMY_PANEL, 0.50f);
+        settings.setHudLayout(HudPart.RAID_HUD, new HudPartConfig(0.85f, 0.70f, 0.90f, 0.12f));
+        settings.setHudLayout(HudPart.RAID_BANNER, new HudPartConfig(1.10f, 0.80f, 0.45f, 0.15f));
 
         CombatClientSettings reloaded = new CombatClientSettings();
         reloaded.ensureLoaded(tempDir);
@@ -177,12 +199,17 @@ class CombatHudLayoutTest {
         assertEquals(0.75f, reloaded.hudLayout(HudPart.HINT_PANEL).yRatio(), 1e-6f);
         assertEquals(0.50f, reloaded.hudLayout(HudPart.DUMMY_PANEL).xRatio(), 1e-6f);
         assertEquals(0.18f, reloaded.hudLayout(HudPart.DUMMY_PANEL).yRatio(), 1e-6f);
+        assertEquals(new HudPartConfig(0.85f, 0.70f, 0.90f, 0.12f), reloaded.hudLayout(HudPart.RAID_HUD));
+        assertEquals(new HudPartConfig(1.10f, 0.80f, 0.45f, 0.15f), reloaded.hudLayout(HudPart.RAID_BANNER));
 
         reloaded.resetHudPart(HudPart.SKILL_BAR);
+        reloaded.resetHudPart(HudPart.RAID_HUD);
         assertEquals(HudPart.SKILL_BAR.defaultConfig(), reloaded.hudLayout(HudPart.SKILL_BAR));
+        assertEquals(HudPart.RAID_HUD.defaultConfig(), reloaded.hudLayout(HudPart.RAID_HUD));
         reloaded.resetAllHudLayouts();
         assertEquals(HudPart.HINT_PANEL.defaultConfig(), reloaded.hudLayout(HudPart.HINT_PANEL));
         assertEquals(HudPart.DUMMY_PANEL.defaultConfig(), reloaded.hudLayout(HudPart.DUMMY_PANEL));
+        assertEquals(HudPart.RAID_BANNER.defaultConfig(), reloaded.hudLayout(HudPart.RAID_BANNER));
 
         // Legacy combat.properties without any hud* keys
         Path legacyFile = tempDir.resolve("legacy-combat.properties");
@@ -198,6 +225,24 @@ class CombatHudLayoutTest {
         assertEquals(HudPart.SKILL_BAR.defaultConfig(), legacy.hudLayout(HudPart.SKILL_BAR));
         assertEquals(HudPart.HINT_PANEL.defaultConfig(), legacy.hudLayout(HudPart.HINT_PANEL));
         assertEquals(HudPart.DUMMY_PANEL.defaultConfig(), legacy.hudLayout(HudPart.DUMMY_PANEL));
+        assertEquals(HudPart.RAID_HUD.defaultConfig(), legacy.hudLayout(HudPart.RAID_HUD));
+        assertEquals(HudPart.RAID_BANNER.defaultConfig(), legacy.hudLayout(HudPart.RAID_BANNER));
+    }
+
+    @Test
+    void computeRectPlacesRaidHudTopRightAndRaidBannerTopCenter() {
+        ScreenRect raidHudRect =
+                CombatHudLayout.computeRect(1280, 720, 136, 178, HudPart.RAID_HUD.defaultConfig());
+        assertEquals(1280 - CombatHudLayout.SAFE_MARGIN_PX - 136, raidHudRect.x());
+        assertEquals(CombatHudLayout.SAFE_MARGIN_PX, raidHudRect.y());
+        assertEquals(136, raidHudRect.width());
+        assertEquals(178, raidHudRect.height());
+
+        ScreenRect raidBannerRect =
+                CombatHudLayout.computeRect(1280, 720, 216, 33, HudPart.RAID_BANNER.defaultConfig());
+        assertEquals((1280 - 216) / 2, raidBannerRect.x());
+        assertTrue(raidBannerRect.y() >= 24);
+        assertTrue(raidBannerRect.x() + raidBannerRect.width() < raidHudRect.x());
     }
 
     @Test

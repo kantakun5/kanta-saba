@@ -20,15 +20,16 @@ public final class HuntBetterModel {
         return Bukkit.getPluginManager().isPluginEnabled("BetterModel");
     }
 
-    public static void attach(Plugin plugin, LivingEntity boss) {
-        attach(plugin, boss, modelId(plugin));
+    public static boolean attach(Plugin plugin, LivingEntity boss) {
+        return attach(plugin, boss, modelId(plugin));
     }
 
-    public static void attach(Plugin plugin, LivingEntity boss, String modelId) {
+    public static boolean attach(Plugin plugin, LivingEntity boss, String modelId) {
         if (plugin == null || boss == null || !available()) {
-            return;
+            return false;
         }
         boss.setSilent(true);
+        boss.setInvisible(false);
         if (modelId == null || modelId.isBlank()) {
             modelId = modelId(plugin);
         }
@@ -38,27 +39,74 @@ public final class HuntBetterModel {
             Class<?> betterModel = Class.forName("kr.toxicity.model.api.BetterModel", true, cl);
             Object renderer = betterModel.getMethod("modelOrNull", String.class).invoke(null, modelId);
             if (renderer == null) {
-                plugin.getLogger().warning("BetterModel has no model '" + modelId + "'");
-                return;
+                plugin.getLogger()
+                        .warning("BetterModel has no model '" + modelId + "' for boss=" + boss.getUniqueId());
+                return false;
             }
             Class<?> adapter = Class.forName("kr.toxicity.model.api.bukkit.platform.BukkitAdapter", true, cl);
             Object adapted = adapter.getMethod("adapt", Entity.class).invoke(null, boss);
             Object modifier = huntModifier(cl);
             Object tracker = invokeGetOrCreate(renderer, adapted, modifier);
             if (tracker == null) {
-                plugin.getLogger().warning("BetterModel failed to attach " + modelId);
-                return;
+                plugin.getLogger()
+                        .warning("BetterModel failed to attach '" + modelId + "' for boss=" + boss.getUniqueId());
+                return false;
             }
             Class<?> scalerType = Class.forName("kr.toxicity.model.api.tracker.ModelScaler", true, cl);
             Object scaler = scalerType.getMethod("entity").invoke(null);
             scaler = scalerType.getMethod("multiply", float.class).invoke(scaler, extra);
             tracker.getClass().getMethod("scaler", scalerType).invoke(tracker, scaler);
-            Class<?> hideType = Class.forName("kr.toxicity.model.api.tracker.EntityHideOption", true, cl);
-            Object hide = hideType.getField("DEFAULT").get(null);
-            tracker.getClass().getMethod("hideOption", hideType).invoke(tracker, hide);
+            applyHideOption(cl, tracker);
             snapTracker(tracker);
+            forceUpdateTracker(tracker);
+            return true;
         } catch (ReflectiveOperationException e) {
-            plugin.getLogger().warning("BetterModel attach failed: " + e);
+            Throwable cause = e.getCause() != null ? e.getCause() : e;
+            plugin.getLogger()
+                    .warning(
+                            "BetterModel attach failed for model='"
+                                    + modelId
+                                    + "' boss="
+                                    + boss.getUniqueId()
+                                    + ": "
+                                    + cause);
+            return false;
+        }
+    }
+
+    /** Re-applies EntityHideOption.DEFAULT on an attached tracker so the base mob remains hidden. */
+    public static void reapplyHide(Plugin plugin, LivingEntity boss) {
+        if (boss == null || !available()) {
+            return;
+        }
+        try {
+            ClassLoader cl = loader();
+            Object tracker = firstTracker(boss.getUniqueId());
+            if (tracker == null) {
+                return;
+            }
+            applyHideOption(cl, tracker);
+            forceUpdateTracker(tracker);
+        } catch (ReflectiveOperationException e) {
+            if (plugin != null) {
+                Throwable cause = e.getCause() != null ? e.getCause() : e;
+                plugin.getLogger()
+                        .warning("BetterModel reapplyHide failed for boss=" + boss.getUniqueId() + ": " + cause);
+            }
+        }
+    }
+
+    private static void applyHideOption(ClassLoader cl, Object tracker) throws ReflectiveOperationException {
+        Class<?> hideType = Class.forName("kr.toxicity.model.api.tracker.EntityHideOption", true, cl);
+        Object hide = hideType.getField("DEFAULT").get(null);
+        tracker.getClass().getMethod("hideOption", hideType).invoke(tracker, hide);
+    }
+
+    private static void forceUpdateTracker(Object tracker) {
+        try {
+            tracker.getClass().getMethod("forceUpdate", boolean.class).invoke(tracker, true);
+        } catch (ReflectiveOperationException ignored) {
+            // older BetterModel builds may not expose forceUpdate(boolean)
         }
     }
 

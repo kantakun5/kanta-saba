@@ -23,6 +23,9 @@ $ErrorActionPreference = "Stop"
 if (($Scenario -eq "jukebox-v2" -or $Scenario -eq "jukebox-menu") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
   $TimeoutSec = 300
 }
+if ($Scenario -eq "boss-models" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
+  $TimeoutSec = 240
+}
 
 $EnvScript = Join-Path $PSScriptRoot "fugu-env.ps1"
 if (Test-Path -LiteralPath $EnvScript) {
@@ -757,7 +760,7 @@ function Write-BotOptions([string]$RunDir, [switch]$HostLowSpec) {
       "maxFps:60"
     )
   }
-  if ($Scenario -in @("economy-shop", "shop-ui-v2")) {
+  if ($Scenario -in @("economy-shop", "shop-ui-v2", "boss-models", "raid-reborn")) {
     $bmBuildZip = Join-Path $script:TargetFull "plugins\BetterModel\build.zip"
     $latestLog = Join-Path $script:TargetFull "logs\latest.log"
     $bmDeadline = (Get-Date).AddSeconds(20)

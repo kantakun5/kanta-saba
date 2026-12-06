@@ -493,6 +493,8 @@ public final class CombatClientSettings {
             case SKILL_BAR -> "hudSkillBar";
             case HINT_PANEL -> "hudHint";
             case DUMMY_PANEL -> "hudDummy";
+            case RAID_HUD -> "hudRaidHud";
+            case RAID_BANNER -> "hudRaidBanner";
         };
     }
 
