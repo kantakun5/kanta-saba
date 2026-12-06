@@ -23,6 +23,7 @@ public final class FuguGachaPlugin extends JavaPlugin {
     private GachaCompanionBridge gachaBridge;
     private NamespacedKey ticketUpgradeRecipeKey;
     private NamespacedKey ticketDowngradeRecipeKey;
+    private Runnable hubPanelCleanup;
 
     @Override
     public void onEnable() {
@@ -178,6 +179,7 @@ public final class FuguGachaPlugin extends JavaPlugin {
             getCommand("blackjack").setExecutor(bj);
             getCommand("blackjack").setTabCompleter(bj);
         }
+        hubPanelCleanup = registerHubPanels();
         if (getCommand("slot") != null) {
             var slot = new SlotCommand(slotService, slotMachineManager);
             getCommand("slot").setExecutor(slot);
@@ -196,6 +198,14 @@ public final class FuguGachaPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (hubPanelCleanup != null) {
+            try {
+                hubPanelCleanup.run();
+            } catch (LinkageError ignored) {
+                // FuguCore hub panel API unavailable.
+            }
+            hubPanelCleanup = null;
+        }
         if (gachaBridge != null) {
             gachaBridge.stop();
         }
@@ -290,5 +300,36 @@ public final class FuguGachaPlugin extends JavaPlugin {
 
     public GachaCompanionBridge gachaBridge() {
         return gachaBridge;
+    }
+
+    private Runnable registerHubPanels() {
+        if (getServer().getPluginManager().getPlugin("FuguCore") == null
+                || !isHubPanelApiPresent()) {
+            getLogger()
+                    .info(
+                            "FuguCore HubPanelProvider not available; skipping gacha/casino companion panels");
+            return null;
+        }
+        try {
+            return GachaHubPanelBridge.register(
+                    this, pullService, slotMachineManager, resourcePackService);
+        } catch (LinkageError ex) {
+            getLogger()
+                    .info(
+                            "FuguCore HubPanelProvider linkage unavailable; skipping gacha/casino companion panels");
+            return null;
+        }
+    }
+
+    private static boolean isHubPanelApiPresent() {
+        ClassLoader loader = FuguGachaPlugin.class.getClassLoader();
+        try {
+            Class.forName("dev.fugu.api.hub.HubPanelProvider", false, loader);
+            Class.forName("dev.fugu.api.hub.HubPanelRequest", false, loader);
+            Class.forName("dev.fugu.api.hub.HubPanelView", false, loader);
+            return true;
+        } catch (ClassNotFoundException | LinkageError ex) {
+            return false;
+        }
     }
 }

@@ -285,12 +285,20 @@ class HubCatalogTest {
         assertEquals("gear", craft.categoryId());
         assertEquals("SMITHING_TABLE", craft.material());
         assertEquals("作業台レベル・付け直し", craft.title());
-        assertEquals("Lv確認・リロール・12種図鑑", craft.summary());
+        assertEquals("メニュー内で付け直し・12種図鑑", craft.summary());
+        assertTrue(craft.detail().contains("付け直し"));
+        assertTrue(craft.detail().contains("12種"));
         assertEquals("craftlevel", craft.command());
         assertEquals("FuguCrafting", craft.plugin());
         assertEquals("", craft.permission());
         assertTrue(craft.keepOpen());
-        assertFalse(craft.defaultPinned());
+        assertTrue(craft.defaultPinned());
+
+        // B-169 Pet Reborn opens its own Companion UI, so /menu closes instead of staying open.
+        HubCatalog.Entry pet = HubCatalog.byId("pet").orElseThrow();
+        assertEquals("pet", pet.command());
+        assertFalse(pet.keepOpen());
+        assertFalse(pet.defaultPinned());
     }
 
     @Test
@@ -311,7 +319,8 @@ class HubCatalogTest {
                         .map(HubCatalog.Entry::id)
                         .collect(Collectors.toSet());
         assertEquals(
-                Set.of("loginreward", "fugu_claim", "shop", "bag", "kasegi", "casino"), pinned);
+                Set.of("loginreward", "fugu_claim", "shop", "bag", "kasegi", "casino", "craftlevel"),
+                pinned);
 
         assertEquals(
                 List.of(
@@ -344,7 +353,6 @@ class HubCatalogTest {
                         "difficulty",
                         "craftlevel",
                         "deathcoords",
-                        "pet",
                         "bottle_exp",
                         "slot_odds",
                         "matome",

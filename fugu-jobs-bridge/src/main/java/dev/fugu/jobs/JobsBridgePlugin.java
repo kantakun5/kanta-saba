@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.bukkit.Bukkit;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
@@ -20,6 +21,7 @@ public final class JobsBridgePlugin extends JavaPlugin {
     private TreasuryService treasuryService;
     private TreasuryCommand treasuryCommand;
     private int currencyScale = 2;
+    private Runnable hubPanelCleanup;
 
     @Override
     public void onEnable() {
@@ -115,6 +117,7 @@ public final class JobsBridgePlugin extends JavaPlugin {
                         treasuryService);
         getServer().getPluginManager().registerEvents(listener, this);
         listener.start(flushTicks);
+        hubPanelCleanup = registerHubPanels();
         if (getServer().getPluginManager().getPlugin("AxMinions") != null) {
             getServer().getPluginManager().registerEvents(new AxSellerDenyListener(getLogger()), this);
             getLogger().info("AxMinions seller give/place denied (S5-4 MVP)");
@@ -142,6 +145,14 @@ public final class JobsBridgePlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (hubPanelCleanup != null) {
+            try {
+                hubPanelCleanup.run();
+            } catch (LinkageError ignored) {
+                // FuguCore hub panel API unavailable.
+            }
+            hubPanelCleanup = null;
+        }
         if (listener != null) {
             listener.stop();
             listener = null;
@@ -155,6 +166,62 @@ public final class JobsBridgePlugin extends JavaPlugin {
 
     public TreasuryService treasuryService() {
         return treasuryService;
+    }
+
+    public JobsTaxSettings taxSettings() {
+        return taxSettings;
+    }
+
+    int currencyScale() {
+        return currencyScale;
+    }
+
+    List<String> recentPaymentsSnapshot() {
+        if (listener == null) {
+            return List.of();
+        }
+        var recent = listener.recent();
+        synchronized (recent) {
+            return List.copyOf(recent);
+        }
+    }
+
+    boolean grantFromPanel(UUID playerId, String playerName, long minor) {
+        if (listener == null) {
+            return false;
+        }
+        listener.grant(playerId, playerName, minor);
+        return true;
+    }
+
+    private Runnable registerHubPanels() {
+        if (getServer().getPluginManager().getPlugin("FuguCore") == null
+                || !isHubPanelApiPresent()) {
+            getLogger()
+                    .info(
+                            "FuguCore HubPanelProvider not available; skipping jobs companion panels");
+            return null;
+        }
+        try {
+            return JobsHubPanelBridge.register(this, taxSettings);
+        } catch (LinkageError ex) {
+            getLogger()
+                    .info(
+                            "FuguCore HubPanelProvider linkage unavailable; skipping jobs companion panels");
+            return null;
+        }
+    }
+
+    private static boolean isHubPanelApiPresent() {
+        ClassLoader loader = JobsBridgePlugin.class.getClassLoader();
+        try {
+            Class.forName("dev.fugu.api.hub.HubPanelProvider", false, loader);
+            Class.forName("dev.fugu.api.hub.HubPanelRequest", false, loader);
+            Class.forName("dev.fugu.api.hub.HubPanelView", false, loader);
+            return true;
+        } catch (ClassNotFoundException | LinkageError ex) {
+            return false;
+        }
     }
 
     @Override

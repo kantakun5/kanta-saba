@@ -24,7 +24,7 @@ public final class FuguCraftingPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new EffectListener(items, tables, keys), this);
         getServer().getPluginManager().registerEvents(new LoreGuardListener(this, items), this);
         getServer().getPluginManager().registerEvents(new CraftGuiListener(items, rerollService, craftGui), this);
-        hubPanelCleanup = registerHubPanel(tables, progress, craftGui);
+        hubPanelCleanup = registerHubPanel(tables, rerollConfig, items, progress, economy, rerollService, craftGui);
 
         CraftLevelCommand command = new CraftLevelCommand(tables, progress, craftGui);
         if (getCommand("craftlevel") != null) {
@@ -50,14 +50,21 @@ public final class FuguCraftingPlugin extends JavaPlugin {
     }
 
     private Runnable registerHubPanel(
-            CraftTables tables, PlayerCraftProgress progress, CraftGui craftGui) {
+            CraftTables tables,
+            RerollConfig rerollConfig,
+            AffixItems items,
+            PlayerCraftProgress progress,
+            CraftEconomy economy,
+            RerollService rerollService,
+            CraftGui craftGui) {
         if (getServer().getPluginManager().getPlugin("FuguCore") == null
                 || !isHubPanelApiPresent()) {
             getLogger().info("FuguCore HubPanelProvider not available; skipping craftlevel companion panel");
             return null;
         }
         try {
-            return CraftingHubPanelBridge.register(this, tables, progress, craftGui);
+            return CraftingHubPanelBridge.register(
+                    this, tables, rerollConfig, items, progress, economy, rerollService, craftGui);
         } catch (LinkageError ex) {
             getLogger().info("FuguCore HubPanelProvider linkage unavailable; skipping craftlevel companion panel");
             return null;
