@@ -1,0 +1,54 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.5.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+> Configure project :fugu-companion-fabric
+Fabric Loom: 1.17.19
+
+> Task :fugu-jukebox-core:compileJava
+> Task :fugu-jukebox-core:processResources NO-SOURCE
+> Task :fugu-jukebox-core:classes
+> Task :fugu-jukebox-core:jar
+> Task :fugu-jukebox-core:compileTestJava
+> Task :fugu-jukebox-core:processTestResources NO-SOURCE
+> Task :fugu-jukebox-core:testClasses
+> Task :fugu-jukebox-core:test
+
+> Task :fugu-jukebox:compileJava
+繝弱・繝・ C:\Users\12100f\.local\share\opencode\worktree\779a04\b164-jukebox-main-sync\fugu-jukebox\src\main\java\dev\fugu\jukebox\service\BackpackProtectionListener.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-jukebox:processResources
+> Task :fugu-jukebox:classes
+> Task :fugu-jukebox:compileTestJava
+> Task :fugu-jukebox:processTestResources
+> Task :fugu-jukebox:testClasses
+> Task :fugu-jukebox:test
+> Task :fugu-contracts:compileJava
+> Task :fugu-contracts:processResources NO-SOURCE
+> Task :fugu-contracts:classes
+> Task :fugu-contracts:jar
+> Task :fugu-media-gateway:compileJava
+> Task :fugu-media-gateway:processResources NO-SOURCE
+> Task :fugu-media-gateway:classes
+> Task :fugu-media-gateway:compileTestJava
+> Task :fugu-media-gateway:processTestResources
+> Task :fugu-media-gateway:testClasses
+> Task :fugu-media-gateway:test
+> Task :fugu-media-bridge:compileJava
+> Task :fugu-media-bridge:processResources
+> Task :fugu-media-bridge:classes
+> Task :fugu-media-bridge:compileTestJava
+> Task :fugu-media-bridge:processTestResources NO-SOURCE
+> Task :fugu-media-bridge:testClasses
+> Task :fugu-media-bridge:test
+
+[Incubating] Problems report is available at: file:///C:/Users/12100f/.local/share/opencode/worktree/779a04/b164-jukebox-main-sync/build/reports/problems/problems-report.html
+
+BUILD SUCCESSFUL in 28s
+19 actionable tasks: 19 executed
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.5.1/userguide/configuration_cache_enabling.html
+
+SUMMARY fugu-jukebox-core tests=43 failures=0 errors=0 skipped=0
+SUMMARY fugu-jukebox tests=50 failures=0 errors=0 skipped=0
+SUMMARY fugu-media-gateway tests=67 failures=0 errors=0 skipped=0
+SUMMARY fugu-media-bridge tests=41 failures=0 errors=0 skipped=0

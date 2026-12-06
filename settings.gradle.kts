@@ -59,4 +59,6 @@ include(
     "fugu-market",
     "fugu-combat",
     "fugu-raid",
+    "fugu-jukebox-core",
+    "fugu-jukebox",
 )

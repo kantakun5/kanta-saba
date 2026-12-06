@@ -30,6 +30,9 @@ public final class FuguMediaBridgePlugin extends JavaPlugin {
         showGate = new RateGate(3, 10_000);
         discordGate = new RateGate(8, 10_000);
         completeGate = new RateGate(5, 10_000);
+        PublicGatewayUrlValidator.startupWarning(
+                        getConfig().getString("public-gateway-url", ""), client.baseUrl())
+                .ifPresent(msg -> getLogger().warning(msg));
         mediaConfigUrl = GatewayOrigin.accept(client.baseUrl()).orElse("");
         if (mediaConfigUrl.isEmpty()) {
             getLogger()

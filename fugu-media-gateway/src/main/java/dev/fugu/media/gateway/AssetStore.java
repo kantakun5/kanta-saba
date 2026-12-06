@@ -1,9 +1,14 @@
 package dev.fugu.media.gateway;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -24,9 +29,14 @@ public final class AssetStore {
     private final long assetTtlSeconds;
     private final long maxTotalBytes;
     private final long maxSubjectBytes;
+    static final int DEFAULT_MAX_CONSUMED_JTI = 100_000;
+
     private final LongSupplier nowEpochSec;
+    private final int maxConsumedJti;
+    private final Path jtiFile;
+    private final Object jtiLock = new Object();
     private final Map<String, AssetMeta> metas = new ConcurrentHashMap<>();
-    private final Map<String, Boolean> consumedJti = new ConcurrentHashMap<>();
+    private final Map<String, Long> consumedJti = new ConcurrentHashMap<>();
     private final Map<String, GoneReason> tombstones = new ConcurrentHashMap<>();
 
     public static final class QuotaExceededException extends IOException {
@@ -62,11 +72,24 @@ public final class AssetStore {
             long maxTotalBytes,
             long maxSubjectBytes)
             throws IOException {
+        this(root, assetTtlSeconds, nowEpochSec, maxTotalBytes, maxSubjectBytes, DEFAULT_MAX_CONSUMED_JTI);
+    }
+
+    AssetStore(
+            Path root,
+            long assetTtlSeconds,
+            LongSupplier nowEpochSec,
+            long maxTotalBytes,
+            long maxSubjectBytes,
+            int maxConsumedJti)
+            throws IOException {
         this.root = root;
         this.assetTtlSeconds = Math.max(1L, assetTtlSeconds);
         this.nowEpochSec = nowEpochSec;
         this.maxTotalBytes = maxTotalBytes <= 0 ? Long.MAX_VALUE : maxTotalBytes;
         this.maxSubjectBytes = maxSubjectBytes <= 0 ? Long.MAX_VALUE : maxSubjectBytes;
+        this.maxConsumedJti = Math.max(1, maxConsumedJti);
+        this.jtiFile = root.resolve("consumed-jti.tsv");
         Files.createDirectories(root);
         reloadFromDisk();
     }
@@ -144,19 +167,103 @@ public final class AssetStore {
                                 created + assetTtlSeconds));
             }
         }
+        loadConsumedJtis();
         purgeExpired();
     }
 
     public boolean consumeJti(String jti) {
-        if (jti == null || jti.isBlank()) {
+        return consumeJti(jti, nowEpochSec.getAsLong() + 600L);
+    }
+
+    /**
+     * Persists and consumes a one-time JTI until its expiry (BUG-125, BUG-126). Never clears live
+     * entries on cap; fails closed when full after pruning expired entries.
+     */
+    public boolean consumeJti(String jti, long expiresEpochSec) {
+        if (jti == null || jti.isBlank() || jti.indexOf('\t') >= 0 || jti.indexOf('\n') >= 0 || jti.indexOf('\r') >= 0) {
             return false;
         }
-        if (consumedJti.size() > 100_000) {
-            // Tokens live at most a few minutes; clearing old jtis cannot make a live token
-            // replayable in practice.
-            consumedJti.clear();
+        synchronized (jtiLock) {
+            long now = nowEpochSec.getAsLong();
+            if (pruneExpiredJtisLocked(now) > 0) {
+                compactJtiFileQuietly();
+            }
+            if (consumedJti.containsKey(jti)) {
+                return false;
+            }
+            if (consumedJti.size() >= maxConsumedJti) {
+                return false;
+            }
+            long effectiveExp = Math.max(now + 1L, expiresEpochSec);
+            try {
+                Files.writeString(
+                        jtiFile,
+                        jti + "\t" + effectiveExp + "\n",
+                        StandardCharsets.UTF_8,
+                        StandardOpenOption.CREATE,
+                        StandardOpenOption.APPEND,
+                        StandardOpenOption.WRITE);
+            } catch (IOException ex) {
+                return false;
+            }
+            consumedJti.put(jti, effectiveExp);
+            return true;
         }
-        return consumedJti.putIfAbsent(jti, Boolean.TRUE) == null;
+    }
+
+    private void loadConsumedJtis() throws IOException {
+        synchronized (jtiLock) {
+            if (!Files.isRegularFile(jtiFile)) {
+                return;
+            }
+            long now = nowEpochSec.getAsLong();
+            boolean sawExpired = false;
+            List<String> lines = Files.readAllLines(jtiFile, StandardCharsets.UTF_8);
+            for (String line : lines) {
+                int tab = line.indexOf('\t');
+                if (tab <= 0 || tab == line.length() - 1) {
+                    sawExpired = true;
+                    continue;
+                }
+                String jti = line.substring(0, tab);
+                try {
+                    long exp = Long.parseLong(line.substring(tab + 1).trim());
+                    if (exp > now) {
+                        consumedJti.merge(jti, exp, Math::max);
+                    } else {
+                        sawExpired = true;
+                    }
+                } catch (NumberFormatException ignored) {
+                    sawExpired = true;
+                }
+            }
+            if (sawExpired) {
+                compactJtiFileQuietly();
+            }
+        }
+    }
+
+    private int pruneExpiredJtisLocked(long now) {
+        int before = consumedJti.size();
+        consumedJti.entrySet().removeIf(e -> e.getValue() == null || e.getValue() <= now);
+        return before - consumedJti.size();
+    }
+
+    private void compactJtiFileQuietly() {
+        try {
+            StringBuilder sb = new StringBuilder();
+            for (Map.Entry<String, Long> e : consumedJti.entrySet()) {
+                sb.append(e.getKey()).append('\t').append(e.getValue()).append('\n');
+            }
+            Path tmp = jtiFile.resolveSibling(jtiFile.getFileName().toString() + ".tmp");
+            Files.writeString(tmp, sb.toString(), StandardCharsets.UTF_8);
+            try {
+                Files.move(tmp, jtiFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException ignored) {
+                Files.move(tmp, jtiFile, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } catch (IOException ignored) {
+        }
     }
 
     public synchronized AssetMeta put(byte[] body, String mime, String subject) throws IOException {
@@ -257,6 +364,11 @@ public final class AssetStore {
             if (now >= meta.expiresEpochSec()) {
                 deleteInternal(meta.assetId(), GoneReason.EXPIRED);
                 n++;
+            }
+        }
+        synchronized (jtiLock) {
+            if (pruneExpiredJtisLocked(now) > 0) {
+                compactJtiFileQuietly();
             }
         }
         return n;

@@ -8,6 +8,7 @@ import dev.fugu.companion.client.combat.CombatRuneTreeState;
 import dev.fugu.companion.client.market.MarketClientState;
 import dev.fugu.companion.client.raid.RaidHudState;
 import dev.fugu.companion.client.shop.ShopClientState;
+import dev.fugu.companion.fabric.client.jukebox.JukeboxClientMod;
 import dev.fugu.companion.fabric.client.raid.RaidHudNetworking;
 import dev.fugu.companion.fabric.client.raid.RaidHudOverlay;
 import dev.fugu.companion.client.media.ClipboardImageReader;
@@ -85,6 +86,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
         MarketNewsToastOverlay.register();
         CombatStudioOverlay.register();
         CombatWorldVfxRenderer.register();
+        JukeboxClientMod.init();
         ClientPlayConnectionEvents.JOIN.register(
                 (handler, sender, client) ->
                         client.execute(
@@ -108,6 +110,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                             MediaGatewayState.localServer(),
                                             MediaGatewayState.localGateway());
                                     CompanionNetworking.onPlayJoin();
+                                    JukeboxClientMod.onPlayJoin(client);
                                     ClientUpdateProbe.onJoin(client);
                                     InlineThumbs.reload(client);
                                     InlineThumbs.rescan(client);
@@ -131,12 +134,14 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                     CombatNetworking.clearBuffer();
                                     FovEffect.clear();
                                     InlineThumbs.clear(client);
+                                    JukeboxClientMod.onDisconnect(client);
                                 }));
         ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register(
                 (client, level) -> {
                     FovEffect.clear();
                     CombatMotionRuntime.get().reset();
                     RaidHudState.get().reset();
+                    JukeboxClientMod.onLevelChange(client);
                 });
 
         uploadKey =
@@ -195,6 +200,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                     InlineThumbs.ensure(client);
                     InlineThumbs.tick(client);
                     CompanionNetworking.clientTick();
+                    JukeboxClientMod.onClientTick(client);
                     while (uploadKey.consumeClick()) {
                         try {
                             ensureConfig(client);

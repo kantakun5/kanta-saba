@@ -15,6 +15,7 @@ dependencies {
     testImplementation(project(":fugu-contracts"))
 
     testImplementation(libs.junit.jupiter)
+    testImplementation(libs.paper.api)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 

@@ -1,0 +1,600 @@
+﻿Initialized native services in: C:\gradle-home-fugu\native
+Initialized jansi services in: C:\gradle-home-fugu\native
+The current JVM process isn't compatible with build requirement. The maximum heap size is insufficient.
+
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.5.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Starting process 'Gradle build daemon'. Working directory: C:\gradle-home-fugu\daemon\9.5.1 Command: C:\Users\12100f\Desktop\じさく\tools\jdk-25\bin\java.exe --add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.lang.invoke=ALL-UNNAMED --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.prefs/java.util.prefs=ALL-UNNAMED --add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED --add-exports=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED --add-opens=java.base/java.nio.charset=ALL-UNNAMED --add-opens=java.base/java.net=ALL-UNNAMED --add-opens=java.base/java.util.concurrent=ALL-UNNAMED --add-opens=java.base/java.util.concurrent.atomic=ALL-UNNAMED --add-opens=java.xml/javax.xml.namespace=ALL-UNNAMED --add-opens=java.base/java.time=ALL-UNNAMED --enable-native-access=ALL-UNNAMED -Dfile.encoding=UTF-8 -Duser.country=JP -Duser.language=ja -Duser.variant -cp C:\gradle-home-fugu\wrapper\dists\gradle-9.5.1-bin\iq79hdu3mqx29lgffhp8bfmx\gradle-9.5.1\lib\gradle-daemon-main-9.5.1.jar -javaagent:C:\gradle-home-fugu\wrapper\dists\gradle-9.5.1-bin\iq79hdu3mqx29lgffhp8bfmx\gradle-9.5.1\lib\agents\gradle-instrumentation-agent-9.5.1.jar org.gradle.launcher.daemon.bootstrap.GradleDaemon 9.5.1
+Successfully started process 'Gradle build daemon'
+An attempt to start the daemon took 1.277 secs.
+The client will now receive all logging from the daemon (pid: 4016). The daemon log file: C:\gradle-home-fugu\daemon\9.5.1\daemon-4016.out.log
+Daemon will be stopped at the end of the build 
+Using 16 worker leases.
+Operational build model parameters: {cachingModelBuilding=false, configurationCache=false, configurationCacheDisabledReason=null, configurationCacheParallelLoad=false, configurationCacheParallelStore=false, configureOnDemand=false, invalidateCoupledProjects=false, isolatedProjects=false, modelAsProjectDependency=false, modelBuilding=false, parallelModelBuilding=false, parallelProjectConfiguration=false, parallelProjectExecution=false, resilientModelBuilding=false}
+Received JVM installation metadata from 'C:\Users\12100f\Desktop\じさく\tools\jdk-25': {JAVA_HOME=C:\Users\12100f\Desktop\じさく\tools\jdk-25, JAVA_VERSION=25.0.4, JAVA_VENDOR=Eclipse Adoptium, RUNTIME_NAME=OpenJDK Runtime Environment, RUNTIME_VERSION=25.0.4+7-LTS, VM_NAME=OpenJDK 64-Bit Server VM, VM_VERSION=25.0.4+7-LTS, VM_VENDOR=Eclipse Adoptium, OS_ARCH=amd64}
+Watching the file system is configured to be enabled if available
+Now considering [C:\Users\12100f\.local\share\opencode\worktree\779a04\b164-jukebox-main-sync] as hierarchies to watch
+File system watching is active
+Starting Build
+Settings evaluated using settings file 'C:\Users\12100f\.local\share\opencode\worktree\779a04\b164-jukebox-main-sync\settings.gradle.kts'.
+Projects loaded. Root project using build file 'C:\Users\12100f\.local\share\opencode\worktree\779a04\b164-jukebox-main-sync\build.gradle.kts'.
+Included projects: [root project 'fugu', project ':fugu-auction', project ':fugu-audit-sink', project ':fugu-bags', project ':fugu-combat', project ':fugu-command-hub', project ':fugu-companion-bridge', project ':fugu-companion-client', project ':fugu-companion-fabric', project ':fugu-contracts', project ':fugu-controller', project ':fugu-core-api', project ':fugu-core-paper', project ':fugu-core-plugin', project ':fugu-crafting', project ':fugu-discord-hub', project ':fugu-economy-proposal-worker', project ':fugu-enchant-bridge', project ':fugu-gacha', project ':fugu-holdings', project ':fugu-identity-registry', project ':fugu-jobs-bridge', project ':fugu-jukebox', project ':fugu-jukebox-core', project ':fugu-market', project ':fugu-media-bridge', project ':fugu-media-gateway', project ':fugu-minion-bridge', project ':fugu-mob-bridge', project ':fugu-player-ux', project ':fugu-potions', project ':fugu-preflight', project ':fugu-proposal-bridge', project ':fugu-proposal-contract', project ':fugu-raid', project ':fugu-rewards-bridge', project ':fugu-rpg', project ':fugu-sign-shop', project ':fugu-soundboard', project ':fugu-test-harness', project ':fugu-trade', project ':fugu-vault-bridge', project ':fugu-villager-bridge']
+
+> Configure project :
+Evaluating root project 'fugu' using build file 'C:\Users\12100f\.local\share\opencode\worktree\779a04\b164-jukebox-main-sync\build.gradle.kts'.
+Resolved plugin [id: 'org.gradle.base']
+
+> Configure project :fugu-auction
+Evaluating project ':fugu-auction' using build file 'C:\Users\12100f\.local\share\opencode\worktree\779a04\b164-jukebox-main-sync\fugu-auction\build.gradle.kts'.
+Resolved plugin [id: 'org.gradle.java-library']
+
+> Configure project :fugu-audit-sink
+Evaluating project ':fugu-audit-sink' using build file 'C:\Users\12100f\.local\share\opencode\worktree\779a04\b164-jukebox-main-sync\fugu-audit-sink\build.gradle.kts'.
+Resolved plugin [id: 'org.gradle.java-library']
+
+> Configure project :fugu-bags
+Evaluating project ':fugu-bags' using build file 'C:\Users\12100f\.local\share\opencode\worktree\779a04\b164-jukebox-main-sync\fugu-bags\build.gradle.kts'.
+Resolved plugin [id: 'org.gradle.java-library']
+
+> Configure project :fugu-combat
+Evaluating project ':fugu-combat' using build file 'C:\Users\12100f\.local\share\opencode\worktree\779a04\b164-jukebox-main-sync\fugu-combat\build.gradle.kts'.
+Resolved plugin [id: 'org.gradle.java-library']
+
+> Configure project :fugu-command-hub
+Evaluating project ':fugu-command-hub' using build file 'C:\Users\12100f\.local\share\opencode\worktree\779a04\b164-jukebox-main-sync\fugu-command-hub\build.gradle.kts'.
+Resolved plugin [id: 'org.gradle.java-library']
+
+> Configure project :fugu-companion-bridge
+Evaluating project ':fugu-companion-bridge' using build file 'C:\Users\12100f\.local\share\opencode\worktree\779a04\b164-jukebox-main-sync\fugu-companion-bridge\build.gradle.kts'.
+Resolved plugin [id: 'org.gradle.java-library']
+
+> Configure project :fugu-companion-client
+Evaluating project ':fugu-companion-client' using build file 'C:\Users\12100f\.local\share\opencode\worktree\779a04\b164-jukebox-main-sync\fugu-companion-client\build.gradle.kts'.
+Resolved plugin [id: 'org.gradle.java-library']
+Resolved plugin [id: 'org.gradle.application']
+
+> Configure project :fugu-jukebox-core
+Evaluating project ':fugu-jukebox-core' using build file 'C:\Users\12100f\.local\share\opencode\worktree\779a04\b164-jukebox-main-sync\fugu-jukebox-core\build.gradle.kts'.
+Resolved plugin [id: 'org.gradle.java-library']
+
+> Configure project :fugu-contracts
+Evaluating project ':fugu-contracts' using build file 'C:\Users\12100f\.local\share\opencode\worktree\779a04\b164-jukebox-main-sync\fugu-contracts\build.gradle.kts'.
+Resolved plugin [id: 'org.gradle.java-library']
+
+> Configure project :fugu-core-api
+Evaluating project ':fugu-core-api' using build file 'C:\Users\12100f\.local\share\opencode\worktree\779a04\b164-jukebox-main-sync\fugu-core-api\build.gradle.kts'.
+Resolved plugin [id: 'org.gradle.java-library']
+Found installer in mod fabricloader version 0.19.3
+
+> Configure project :fugu-companion-fabric
+Evaluating project ':fugu-companion-fabric' using build file 'C:\Users\12100f\.local\share\opencode\worktree\779a04\b164-jukebox-main-sync\fugu-companion-fabric\build.gradle.kts'.
+Resolved plugin [id: 'net.fabricmc.fabric-loom', version: '1.17.19']
+Fabric Loom: 1.17.19
+(kotlin.metadata.jvm.KotlinClassMetadata) with version (2.3.20-release-208) was loaded from (/C:/gradle-home-fugu/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-metadata-jvm/2.3.20/4b6dc7915d060ec8c619f4be820e85fa69d738d1/kotlin-metadata-jvm-2.3.20.jar)
+(org.objectweb.asm.ClassVisitor) with version (9.10.1) was loaded from (/C:/gradle-home-fugu/caches/modules-2/files-2.1/org.ow2.asm/asm/9.10.1/ada2141c0cc52ee8f5c48cd5fa4ce0e794f22236/asm-9.10.1.jar)
+(org.objectweb.asm.tree.analysis.Analyzer) with version (9.10.1) was loaded from (/C:/gradle-home-fugu/caches/modules-2/files-2.1/org.ow2.asm/asm-analysis/9.10.1/8d49f14d51f632cb1d87c88d1ceaf50db0d8af1b/asm-analysis-9.10.1.jar)
+(org.objectweb.asm.commons.ClassRemapper) with version (9.10.1) was loaded from (/C:/gradle-home-fugu/caches/modules-2/files-2.1/org.ow2.asm/asm-commons/9.10.1/4229e4c55fd8e01c23f9fe9884075cc628aacc50/asm-commons-9.10.1.jar)
+(org.objectweb.asm.tree.ClassNode) with version (9.10.1) was loaded from (/C:/gradle-home-fugu/caches/modules-2/files-2.1/org.ow2.asm/asm-tree/9.10.1/e244332a17564c1d1572449399a842de35881be2/asm-tree-9.10.1.jar)
+(org.objectweb.asm.util.ASMifier) with version (9.10.1) was loaded from (/C:/gradle-home-fugu/caches/modules-2/files-2.1/org.ow2.asm/asm-util/9.10.1/7bb9d450e8d4cbf9f9e04096c44bbfe7fba80b15/asm-util-9.10.1.jar)
+(com.google.gson.Gson) with version (null) was loaded from (/C:/gradle-home-fugu/caches/modules-2/files-2.1/com.google.code.gson/gson/2.14.0/efc0e34ede4e3204eaefb84a00e55e8c86634382/gson-2.14.0.jar)
+Using cached Minecraft jars
+:Extracting server jar from bootstrap
+Applying installer data from configuration 'mainCompileDependencyResolve'
+
+> Configure project :fugu-controller
+Evaluating project ':fugu-controller' using build file 'C:\Users\12100f\.local\share\opencode\worktree\779a04\b164-jukebox-main-sync\fugu-controller\build.gradle.kts'.
+Resolved plugin [id: 'org.gradle.java-library']
+
+> Configure project :fugu-core-paper
+Evaluating project ':fugu-core-paper' using build file 'C:\Users\12100f\.local\share\opencode\worktree\779a04\b164-jukebox-main-sync\fugu-core-paper\build.gradle.kts'.
+Resolved plugin [id: 'org.gradle.java-library']
+
+> Configure project :fugu-core-plugin
+Evaluating project ':fugu-core-plugin' using build file 'C:\Users\12100f\.local\share\opencode\worktree\779a04\b164-jukebox-main-sync\fugu-core-plugin\build.gradle.kts'.
+Resolved plugin [id: 'org.gradle.java-library']
+
+> Configure project :fugu-crafting
+Evaluating project ':fugu-crafting' using build file 'C:\Users\12100f\.local\share\opencode\worktree\779a04\b164-jukebox-main-sync\fugu-crafting\build.gradle.kts'.
+Resolved plugin [id: 'org.gradle.java-library']
+
+> Configure project :fugu-discord-hub
+Evaluating project ':fugu-discord-hub' using build file 'C:\Users\12100f\.local\share\opencode\worktree\779a04\b164-jukebox-main-sync\fugu-discord-hub\build.gradle.kts'.
+Resolved plugin [id: 'org.gradle.java-library']
+
+> Configure project :fugu-economy-proposal-worker
+Evaluating project ':fugu-economy-proposal-worker' using build file 'C:\Users\12100f\.local\share\opencode\worktree\779a04\b164-jukebox-main-sync\fugu-economy-proposal-worker\build.gradle.kts'.
+Resolved plugin [id: 'org.gradle.java-library']
+Resolved plugin [id: 'org.gradle.application']
+
+> Configure project :fugu-enchant-bridge
+Evaluating project ':fugu-enchant-bridge' using build file 'C:\Users\12100f\.local\share\opencode\worktree\779a04\b164-jukebox-main-sync\fugu-enchant-bridge\build.gradle.kts'.
+Resolved plugin [id: 'org.gradle.java-library']
+
+> Configure project :fugu-gacha
+Evaluating project ':fugu-gacha' using build file 'C:\Users\12100f\.local\share\opencode\worktree\779a04\b164-jukebox-main-sync\fugu-gacha\build.gradle.kts'.
+Resolved plugin [id: 'org.gradle.java-library']
+
+> Configure project :fugu-holdings
+Evaluating project ':fugu-holdings' using build file 'C:\Users\12100f\.local\share\opencode\worktree\779a04\b164-jukebox-main-sync\fugu-holdings\build.gradle.kts'.
+Resolved plugin [id: 'org.gradle.java-library']
+
+> Configure project :fugu-identity-registry
+Evaluating project ':fugu-identity-registry' using build file 'C:\Users\12100f\.local\share\opencode\worktree\779a04\b164-jukebox-main-sync\fugu-identity-registry\build.gradle.kts'.
+Resolved plugin [id: 'org.gradle.java-library']
+
+> Configure project :fugu-jobs-bridge
+Evaluating project ':fugu-jobs-bridge' using build file 'C:\Users\12100f\.local\share\opencode\worktree\779a04\b164-jukebox-main-sync\fugu-jobs-bridge\build.gradle.kts'.
+Resolved plugin [id: 'org.gradle.java-library']
+
+> Configure project :fugu-jukebox
+Evaluating project ':fugu-jukebox' using build file 'C:\Users\12100f\.local\share\opencode\worktree\779a04\b164-jukebox-main-sync\fugu-jukebox\build.gradle.kts'.
+Resolved plugin [id: 'org.gradle.java-library']
+
+> Configure project :fugu-market
+Evaluating project ':fugu-market' using build file 'C:\Users\12100f\.local\share\opencode\worktree\779a04\b164-jukebox-main-sync\fugu-market\build.gradle.kts'.
+Resolved plugin [id: 'org.gradle.java-library']
+
+> Configure project :fugu-media-bridge
+Evaluating project ':fugu-media-bridge' using build file 'C:\Users\12100f\.local\share\opencode\worktree\779a04\b164-jukebox-main-sync\fugu-media-bridge\build.gradle.kts'.
+Resolved plugin [id: 'org.gradle.java-library']
+
+> Configure project :fugu-media-gateway
+Evaluating project ':fugu-media-gateway' using build file 'C:\Users\12100f\.local\share\opencode\worktree\779a04\b164-jukebox-main-sync\fugu-media-gateway\build.gradle.kts'.
+Resolved plugin [id: 'org.gradle.java-library']
+Resolved plugin [id: 'org.gradle.application']
+
+> Configure project :fugu-minion-bridge
+Evaluating project ':fugu-minion-bridge' using build file 'C:\Users\12100f\.local\share\opencode\worktree\779a04\b164-jukebox-main-sync\fugu-minion-bridge\build.gradle.kts'.
+Resolved plugin [id: 'org.gradle.java-library']
+
+> Configure project :fugu-mob-bridge
+Evaluating project ':fugu-mob-bridge' using build file 'C:\Users\12100f\.local\share\opencode\worktree\779a04\b164-jukebox-main-sync\fugu-mob-bridge\build.gradle.kts'.
+Resolved plugin [id: 'org.gradle.java-library']
+
+> Configure project :fugu-player-ux
+Evaluating project ':fugu-player-ux' using build file 'C:\Users\12100f\.local\share\opencode\worktree\779a04\b164-jukebox-main-sync\fugu-player-ux\build.gradle.kts'.
+Resolved plugin [id: 'org.gradle.java-library']
+
+> Configure project :fugu-potions
+Evaluating project ':fugu-potions' using build file 'C:\Users\12100f\.local\share\opencode\worktree\779a04\b164-jukebox-main-sync\fugu-potions\build.gradle.kts'.
+Resolved plugin [id: 'org.gradle.java-library']
+
+> Configure project :fugu-preflight
+Evaluating project ':fugu-preflight' using build file 'C:\Users\12100f\.local\share\opencode\worktree\779a04\b164-jukebox-main-sync\fugu-preflight\build.gradle.kts'.
+Resolved plugin [id: 'org.gradle.java-library']
+Resolved plugin [id: 'org.gradle.application']
+
+> Configure project :fugu-proposal-bridge
+Evaluating project ':fugu-proposal-bridge' using build file 'C:\Users\12100f\.local\share\opencode\worktree\779a04\b164-jukebox-main-sync\fugu-proposal-bridge\build.gradle.kts'.
+Resolved plugin [id: 'org.gradle.java-library']
+
+> Configure project :fugu-proposal-contract
+Evaluating project ':fugu-proposal-contract' using build file 'C:\Users\12100f\.local\share\opencode\worktree\779a04\b164-jukebox-main-sync\fugu-proposal-contract\build.gradle.kts'.
+Resolved plugin [id: 'org.gradle.java-library']
+
+> Configure project :fugu-raid
+Evaluating project ':fugu-raid' using build file 'C:\Users\12100f\.local\share\opencode\worktree\779a04\b164-jukebox-main-sync\fugu-raid\build.gradle.kts'.
+Resolved plugin [id: 'org.gradle.java-library']
+
+> Configure project :fugu-rewards-bridge
+Evaluating project ':fugu-rewards-bridge' using build file 'C:\Users\12100f\.local\share\opencode\worktree\779a04\b164-jukebox-main-sync\fugu-rewards-bridge\build.gradle.kts'.
+Resolved plugin [id: 'org.gradle.java-library']
+
+> Configure project :fugu-rpg
+Evaluating project ':fugu-rpg' using build file 'C:\Users\12100f\.local\share\opencode\worktree\779a04\b164-jukebox-main-sync\fugu-rpg\build.gradle.kts'.
+Resolved plugin [id: 'org.gradle.java-library']
+
+> Configure project :fugu-sign-shop
+Evaluating project ':fugu-sign-shop' using build file 'C:\Users\12100f\.local\share\opencode\worktree\779a04\b164-jukebox-main-sync\fugu-sign-shop\build.gradle.kts'.
+Resolved plugin [id: 'org.gradle.java-library']
+
+> Configure project :fugu-soundboard
+Evaluating project ':fugu-soundboard' using build file 'C:\Users\12100f\.local\share\opencode\worktree\779a04\b164-jukebox-main-sync\fugu-soundboard\build.gradle.kts'.
+Resolved plugin [id: 'org.gradle.java-library']
+
+> Configure project :fugu-test-harness
+Evaluating project ':fugu-test-harness' using build file 'C:\Users\12100f\.local\share\opencode\worktree\779a04\b164-jukebox-main-sync\fugu-test-harness\build.gradle.kts'.
+Resolved plugin [id: 'org.gradle.java-library']
+
+> Configure project :fugu-trade
+Evaluating project ':fugu-trade' using build file 'C:\Users\12100f\.local\share\opencode\worktree\779a04\b164-jukebox-main-sync\fugu-trade\build.gradle.kts'.
+Resolved plugin [id: 'org.gradle.java-library']
+
+> Configure project :fugu-vault-bridge
+Evaluating project ':fugu-vault-bridge' using build file 'C:\Users\12100f\.local\share\opencode\worktree\779a04\b164-jukebox-main-sync\fugu-vault-bridge\build.gradle.kts'.
+Resolved plugin [id: 'org.gradle.java-library']
+
+> Configure project :fugu-villager-bridge
+Evaluating project ':fugu-villager-bridge' using build file 'C:\Users\12100f\.local\share\opencode\worktree\779a04\b164-jukebox-main-sync\fugu-villager-bridge\build.gradle.kts'.
+Resolved plugin [id: 'org.gradle.java-library']
+All projects evaluated.
+Task path ':fugu-companion-client:test' matched project ':fugu-companion-client'
+Task name matched 'test'
+Task path ':fugu-companion-fabric:test' matched project ':fugu-companion-fabric'
+Task name matched 'test'
+Task path ':fugu-companion-fabric:jar' matched project ':fugu-companion-fabric'
+Task name matched 'jar'
+Selected primary task 'test' from project :fugu-companion-client
+Starting process 'command 'C:\Program Files\Java\jdk-26.0.2\bin\java.exe''. Working directory: C:\gradle-home-fugu\.tmp\tmp-jvm7530964930465437647probe Command: C:\Program Files\Java\jdk-26.0.2\bin\java.exe -Xmx32m -Xms32m -cp . JavaProbe
+Successfully started process 'command 'C:\Program Files\Java\jdk-26.0.2\bin\java.exe''
+Received JVM installation metadata from 'C:\Program Files\Java\jdk-26.0.2': {JAVA_HOME=C:\Program Files\Java\jdk-26.0.2, JAVA_VERSION=26.0.2, JAVA_VENDOR=Oracle Corporation, RUNTIME_NAME=Java(TM) SE Runtime Environment, RUNTIME_VERSION=26.0.2+10-55, VM_NAME=Java HotSpot(TM) 64-Bit Server VM, VM_VERSION=26.0.2+10-55, VM_VENDOR=Oracle Corporation, OS_ARCH=amd64}
+Starting process 'command 'C:\Program Files\Java\jdk-21\bin\java.exe''. Working directory: C:\gradle-home-fugu\.tmp\tmp-jvm16380622108894470705probe Command: C:\Program Files\Java\jdk-21\bin\java.exe -Xmx32m -Xms32m -cp . JavaProbe
+Successfully started process 'command 'C:\Program Files\Java\jdk-21\bin\java.exe''
+Received JVM installation metadata from 'C:\Program Files\Java\jdk-21': {JAVA_HOME=C:\Program Files\Java\jdk-21, JAVA_VERSION=21.0.7, JAVA_VENDOR=Oracle Corporation, RUNTIME_NAME=Java(TM) SE Runtime Environment, RUNTIME_VERSION=21.0.7+8-LTS-245, VM_NAME=Java HotSpot(TM) 64-Bit Server VM, VM_VERSION=21.0.7+8-LTS-245, VM_VENDOR=Oracle Corporation, OS_ARCH=amd64}
+Starting process 'command 'C:\Program Files\Eclipse Adoptium\jdk-21.0.13.9-hotspot\bin\java.exe''. Working directory: C:\gradle-home-fugu\.tmp\tmp-jvm11524123517469512188probe Command: C:\Program Files\Eclipse Adoptium\jdk-21.0.13.9-hotspot\bin\java.exe -Xmx32m -Xms32m -cp . JavaProbe
+Successfully started process 'command 'C:\Program Files\Eclipse Adoptium\jdk-21.0.13.9-hotspot\bin\java.exe''
+Received JVM installation metadata from 'C:\Program Files\Eclipse Adoptium\jdk-21.0.13.9-hotspot': {JAVA_HOME=C:\Program Files\Eclipse Adoptium\jdk-21.0.13.9-hotspot, JAVA_VERSION=21.0.13, JAVA_VENDOR=Eclipse Adoptium, RUNTIME_NAME=OpenJDK Runtime Environment, RUNTIME_VERSION=21.0.13+9-LTS, VM_NAME=OpenJDK 64-Bit Server VM, VM_VERSION=21.0.13+9-LTS, VM_VENDOR=Eclipse Adoptium, OS_ARCH=amd64}
+Starting process 'command 'C:\Program Files\Java\jdk-22\bin\java.exe''. Working directory: C:\gradle-home-fugu\.tmp\tmp-jvm17544074772544537545probe Command: C:\Program Files\Java\jdk-22\bin\java.exe -Xmx32m -Xms32m -cp . JavaProbe
+Successfully started process 'command 'C:\Program Files\Java\jdk-22\bin\java.exe''
+Received JVM installation metadata from 'C:\Program Files\Java\jdk-22': {JAVA_HOME=C:\Program Files\Java\jdk-22, JAVA_VERSION=22.0.2, JAVA_VENDOR=Oracle Corporation, RUNTIME_NAME=Java(TM) SE Runtime Environment, RUNTIME_VERSION=22.0.2+9-70, VM_NAME=Java HotSpot(TM) 64-Bit Server VM, VM_VERSION=22.0.2+9-70, VM_VENDOR=Oracle Corporation, OS_ARCH=amd64}
+Selected primary task 'test' from project :fugu-companion-fabric
+Selected primary task 'jar' from project :fugu-companion-fabric
+Tasks to be executed: [task ':fugu-contracts:compileJava', task ':fugu-core-api:compileJava', task ':fugu-companion-bridge:compileJava', task ':fugu-companion-client:compileJava', task ':fugu-companion-client:processResources', task ':fugu-companion-client:classes', task ':fugu-companion-client:jar', task ':fugu-companion-bridge:processResources', task ':fugu-companion-bridge:classes', task ':fugu-companion-bridge:jar', task ':fugu-companion-client:compileTestJava', task ':fugu-companion-client:processTestResources', task ':fugu-companion-client:testClasses', task ':fugu-contracts:processResources', task ':fugu-contracts:classes', task ':fugu-contracts:jar', task ':fugu-core-api:processResources', task ':fugu-core-api:classes', task ':fugu-core-api:jar', task ':fugu-companion-client:test', task ':fugu-jukebox-core:compileJava', task ':fugu-companion-fabric:compileJava', task ':fugu-companion-fabric:processResources', task ':fugu-companion-fabric:classes', task ':fugu-companion-fabric:compileClientJava', task ':fugu-companion-fabric:processClientResources', task ':fugu-jukebox-core:processResources', task ':fugu-jukebox-core:classes', task ':fugu-jukebox-core:jar', task ':fugu-companion-fabric:processIncludeJars', task ':fugu-companion-fabric:jar', task ':fugu-companion-fabric:clientClasses', task ':fugu-companion-fabric:compileTestJava', task ':fugu-companion-fabric:processTestResources', task ':fugu-companion-fabric:testClasses', task ':fugu-companion-fabric:test']
+Tasks that were excluded: []
+Resolve mutations for :fugu-contracts:compileJava (Thread[#188,Execution worker Thread 2,5,main]) started.
+destroyer locations for task group 0 (Thread[#190,Execution worker Thread 4,5,main]) started.
+destroyer locations for task group 1 (Thread[#190,Execution worker Thread 4,5,main]) started.
+:fugu-contracts:compileJava (Thread[#188,Execution worker Thread 2,5,main]) started.
+
+> Task :fugu-contracts:compileJava
+Caching disabled for task ':fugu-contracts:compileJava' because:
+  Build cache is disabled
+Task ':fugu-contracts:compileJava' is not up-to-date because:
+  Executed with '--rerun-tasks'.
+The input changes require a full rebuild for incremental task ':fugu-contracts:compileJava'.
+Compilation mode: in-process compilation
+Full recompilation is required because no incremental change information is available. This is usually caused by clean builds or changing compiler arguments.
+Compiling with toolchain 'C:\Users\12100f\Desktop\じさく\tools\jdk-25'.
+Compiling with JDK Java compiler API.
+Class dependency analysis for incremental compilation took 0.136 secs.
+Created classpath snapshot for incremental compilation in 0.001 secs.
+work action resolve main (project :fugu-contracts) (Thread[#188,Execution worker Thread 2,5,main]) started.
+Resolve mutations for :fugu-core-api:compileJava (Thread[#188,Execution worker Thread 2,5,main]) started.
+:fugu-core-api:compileJava (Thread[#188,Execution worker Thread 2,5,main]) started.
+
+> Task :fugu-core-api:compileJava
+Caching disabled for task ':fugu-core-api:compileJava' because:
+  Build cache is disabled
+Task ':fugu-core-api:compileJava' is not up-to-date because:
+  Executed with '--rerun-tasks'.
+The input changes require a full rebuild for incremental task ':fugu-core-api:compileJava'.
+Compilation mode: in-process compilation
+Full recompilation is required because no incremental change information is available. This is usually caused by clean builds or changing compiler arguments.
+Compiling with toolchain 'C:\Users\12100f\Desktop\じさく\tools\jdk-25'.
+Compiling with JDK Java compiler API.
+Class dependency analysis for incremental compilation took 0.135 secs.
+Created classpath snapshot for incremental compilation in 0.004 secs.
+work action resolve main (project :fugu-core-api) (Thread[#188,Execution worker Thread 2,5,main]) started.
+Resolve mutations for :fugu-companion-bridge:compileJava (Thread[#188,Execution worker Thread 2,5,main]) started.
+:fugu-companion-bridge:compileJava (Thread[#188,Execution worker Thread 2,5,main]) started.
+
+> Task :fugu-companion-bridge:compileJava
+Caching disabled for task ':fugu-companion-bridge:compileJava' because:
+  Build cache is disabled
+Task ':fugu-companion-bridge:compileJava' is not up-to-date because:
+  Executed with '--rerun-tasks'.
+The input changes require a full rebuild for incremental task ':fugu-companion-bridge:compileJava'.
+Compilation mode: in-process compilation
+Full recompilation is required because no incremental change information is available. This is usually caused by clean builds or changing compiler arguments.
+Compiling with toolchain 'C:\Users\12100f\Desktop\じさく\tools\jdk-25'.
+Compiling with JDK Java compiler API.
+Class dependency analysis for incremental compilation took 0.136 secs.
+Created classpath snapshot for incremental compilation in 0.081 secs.
+work action resolve main (project :fugu-companion-bridge) (Thread[#188,Execution worker Thread 2,5,main]) started.
+Resolve mutations for :fugu-companion-client:compileJava (Thread[#186,included builds,5,main]) started.
+:fugu-companion-client:compileJava (Thread[#186,included builds,5,main]) started.
+
+> Task :fugu-companion-client:compileJava
+Caching disabled for task ':fugu-companion-client:compileJava' because:
+  Build cache is disabled
+Task ':fugu-companion-client:compileJava' is not up-to-date because:
+  Executed with '--rerun-tasks'.
+The input changes require a full rebuild for incremental task ':fugu-companion-client:compileJava'.
+Compilation mode: in-process compilation
+Full recompilation is required because no incremental change information is available. This is usually caused by clean builds or changing compiler arguments.
+Compiling with toolchain 'C:\Users\12100f\Desktop\じさく\tools\jdk-25'.
+Compiling with JDK Java compiler API.
+Class dependency analysis for incremental compilation took 0.9 secs.
+Created classpath snapshot for incremental compilation in 0.001 secs.
+work action resolve main (project :fugu-companion-client) (Thread[#186,included builds,5,main]) started.
+Resolve mutations for :fugu-companion-client:processResources (Thread[#186,included builds,5,main]) started.
+:fugu-companion-client:processResources (Thread[#186,included builds,5,main]) started.
+
+> Task :fugu-companion-client:processResources
+Caching disabled for task ':fugu-companion-client:processResources' because:
+  Build cache is disabled
+  Not worth caching
+Task ':fugu-companion-client:processResources' is not up-to-date because:
+  Executed with '--rerun-tasks'.
+Resolve mutations for :fugu-companion-client:classes (Thread[#186,included builds,5,main]) started.
+:fugu-companion-client:classes (Thread[#186,included builds,5,main]) started.
+
+> Task :fugu-companion-client:classes
+Skipping task ':fugu-companion-client:classes' as it has no actions.
+Resolve mutations for :fugu-companion-client:jar (Thread[#186,included builds,5,main]) started.
+:fugu-companion-client:jar (Thread[#186,included builds,5,main]) started.
+
+> Task :fugu-companion-client:jar
+Caching disabled for task ':fugu-companion-client:jar' because:
+  Build cache is disabled
+  Not worth caching
+Task ':fugu-companion-client:jar' is not up-to-date because:
+  Executed with '--rerun-tasks'.
+Resolve mutations for :fugu-companion-bridge:processResources (Thread[#186,included builds,5,main]) started.
+work action resolve FuguCompanionClient-0.1.0-S0.jar (project :fugu-companion-client) (Thread[#191,Execution worker Thread 5,5,main]) started.
+:fugu-companion-bridge:processResources (Thread[#186,included builds,5,main]) started.
+
+> Task :fugu-companion-bridge:processResources NO-SOURCE
+Skipping task ':fugu-companion-bridge:processResources' as it has no source files and no previous output files.
+Resolve mutations for :fugu-companion-bridge:classes (Thread[#186,included builds,5,main]) started.
+:fugu-companion-bridge:classes (Thread[#186,included builds,5,main]) started.
+
+> Task :fugu-companion-bridge:classes
+Skipping task ':fugu-companion-bridge:classes' as it has no actions.
+Resolve mutations for :fugu-companion-bridge:jar (Thread[#186,included builds,5,main]) started.
+:fugu-companion-bridge:jar (Thread[#186,included builds,5,main]) started.
+
+> Task :fugu-companion-bridge:jar
+Caching disabled for task ':fugu-companion-bridge:jar' because:
+  Build cache is disabled
+  Not worth caching
+Task ':fugu-companion-bridge:jar' is not up-to-date because:
+  Executed with '--rerun-tasks'.
+file or directory 'C:\Users\12100f\AppData\Local\Temp\fugu-build\b164-jukebox-main-sync-5b91c8f9\fugu-companion-bridge\resources\main', not found
+Resolve mutations for :fugu-companion-client:compileTestJava (Thread[#186,included builds,5,main]) started.
+work action resolve fugu-companion-bridge-0.1.0-S0.jar (project :fugu-companion-bridge) (Thread[#194,Execution worker Thread 8,5,main]) started.
+:fugu-companion-client:compileTestJava (Thread[#186,included builds,5,main]) started.
+
+> Task :fugu-companion-client:compileTestJava
+Caching disabled for task ':fugu-companion-client:compileTestJava' because:
+  Build cache is disabled
+Task ':fugu-companion-client:compileTestJava' is not up-to-date because:
+  Executed with '--rerun-tasks'.
+The input changes require a full rebuild for incremental task ':fugu-companion-client:compileTestJava'.
+Compilation mode: in-process compilation
+Full recompilation is required because no incremental change information is available. This is usually caused by clean builds or changing compiler arguments.
+Compiling with toolchain 'C:\Users\12100f\Desktop\じさく\tools\jdk-25'.
+Compiling with JDK Java compiler API.
+Class dependency analysis for incremental compilation took 0.262 secs.
+Created classpath snapshot for incremental compilation in 0.001 secs.
+Resolve mutations for :fugu-companion-client:processTestResources (Thread[#196,Execution worker Thread 10,5,main]) started.
+:fugu-companion-client:processTestResources (Thread[#196,Execution worker Thread 10,5,main]) started.
+
+> Task :fugu-companion-client:processTestResources NO-SOURCE
+Skipping task ':fugu-companion-client:processTestResources' as it has no source files and no previous output files.
+Resolve mutations for :fugu-companion-client:testClasses (Thread[#196,Execution worker Thread 10,5,main]) started.
+:fugu-companion-client:testClasses (Thread[#196,Execution worker Thread 10,5,main]) started.
+
+> Task :fugu-companion-client:testClasses
+Skipping task ':fugu-companion-client:testClasses' as it has no actions.
+Resolve mutations for :fugu-contracts:processResources (Thread[#196,Execution worker Thread 10,5,main]) started.
+:fugu-contracts:processResources (Thread[#196,Execution worker Thread 10,5,main]) started.
+
+> Task :fugu-contracts:processResources NO-SOURCE
+Skipping task ':fugu-contracts:processResources' as it has no source files and no previous output files.
+Resolve mutations for :fugu-contracts:classes (Thread[#196,Execution worker Thread 10,5,main]) started.
+:fugu-contracts:classes (Thread[#196,Execution worker Thread 10,5,main]) started.
+
+> Task :fugu-contracts:classes
+Skipping task ':fugu-contracts:classes' as it has no actions.
+Resolve mutations for :fugu-contracts:jar (Thread[#196,Execution worker Thread 10,5,main]) started.
+:fugu-contracts:jar (Thread[#196,Execution worker Thread 10,5,main]) started.
+
+> Task :fugu-contracts:jar
+Caching disabled for task ':fugu-contracts:jar' because:
+  Build cache is disabled
+  Not worth caching
+Task ':fugu-contracts:jar' is not up-to-date because:
+  Executed with '--rerun-tasks'.
+file or directory 'C:\Users\12100f\AppData\Local\Temp\fugu-build\b164-jukebox-main-sync-5b91c8f9\fugu-contracts\resources\main', not found
+Resolve mutations for :fugu-core-api:processResources (Thread[#196,Execution worker Thread 10,5,main]) started.
+work action resolve fugu-contracts-0.1.0-S0.jar (project :fugu-contracts) (Thread[#186,included builds,5,main]) started.
+:fugu-core-api:processResources (Thread[#196,Execution worker Thread 10,5,main]) started.
+
+> Task :fugu-core-api:processResources NO-SOURCE
+Skipping task ':fugu-core-api:processResources' as it has no source files and no previous output files.
+Resolve mutations for :fugu-core-api:classes (Thread[#196,Execution worker Thread 10,5,main]) started.
+:fugu-core-api:classes (Thread[#196,Execution worker Thread 10,5,main]) started.
+
+> Task :fugu-core-api:classes
+Skipping task ':fugu-core-api:classes' as it has no actions.
+Resolve mutations for :fugu-core-api:jar (Thread[#196,Execution worker Thread 10,5,main]) started.
+:fugu-core-api:jar (Thread[#196,Execution worker Thread 10,5,main]) started.
+
+> Task :fugu-core-api:jar
+Caching disabled for task ':fugu-core-api:jar' because:
+  Build cache is disabled
+  Not worth caching
+Task ':fugu-core-api:jar' is not up-to-date because:
+  Executed with '--rerun-tasks'.
+file or directory 'C:\Users\12100f\AppData\Local\Temp\fugu-build\b164-jukebox-main-sync-5b91c8f9\fugu-core-api\resources\main', not found
+Resolve mutations for :fugu-jukebox-core:compileJava (Thread[#188,Execution worker Thread 2,5,main]) started.
+work action resolve fugu-core-api-0.1.0-S0.jar (project :fugu-core-api) (Thread[#196,Execution worker Thread 10,5,main]) started.
+Resolve mutations for :fugu-companion-client:test (Thread[#188,Execution worker Thread 2,5,main]) started.
+:fugu-companion-client:test (Thread[#188,Execution worker Thread 2,5,main]) started.
+Gradle Test Executor 1 started executing tests.
+
+> Task :fugu-companion-client:test
+Caching disabled for task ':fugu-companion-client:test' because:
+  Build cache is disabled
+Task ':fugu-companion-client:test' is not up-to-date because:
+  Executed with '--rerun-tasks'.
+Starting process 'Gradle Test Executor 1'. Working directory: C:\Users\12100f\.local\share\opencode\worktree\779a04\b164-jukebox-main-sync\fugu-companion-client Command: C:\Users\12100f\Desktop\じさく\tools\jdk-25\bin\java.exe -Dorg.gradle.internal.worker.tmpdir=C:\Users\12100f\AppData\Local\Temp\fugu-build\b164-jukebox-main-sync-5b91c8f9\fugu-companion-client\tmp\test\work @C:\gradle-home-fugu\.tmp\gradle-worker-classpath7065400055850607292txt -Xmx512m -Dfile.encoding=UTF-8 -Duser.country=JP -Duser.language=ja -Duser.variant -ea worker.org.gradle.process.internal.worker.GradleWorkerMain 'Gradle Test Executor 1'
+Successfully started process 'Gradle Test Executor 1'
+
+Gradle Test Executor 1 finished executing tests.
+
+> Task :fugu-companion-client:test
+Generating HTML test report...
+Finished generating test html results (0.079 secs) into: C:\Users\12100f\AppData\Local\Temp\fugu-build\b164-jukebox-main-sync-5b91c8f9\fugu-companion-client\reports\tests\test
+Finished generating test XML results (0.056 secs) into: C:\Users\12100f\AppData\Local\Temp\fugu-build\b164-jukebox-main-sync-5b91c8f9\fugu-companion-client\test-results\test
+:fugu-jukebox-core:compileJava (Thread[#188,Execution worker Thread 2,5,main]) started.
+
+> Task :fugu-jukebox-core:compileJava
+Caching disabled for task ':fugu-jukebox-core:compileJava' because:
+  Build cache is disabled
+Task ':fugu-jukebox-core:compileJava' is not up-to-date because:
+  Executed with '--rerun-tasks'.
+The input changes require a full rebuild for incremental task ':fugu-jukebox-core:compileJava'.
+Compilation mode: in-process compilation
+Full recompilation is required because no incremental change information is available. This is usually caused by clean builds or changing compiler arguments.
+Compiling with toolchain 'C:\Users\12100f\Desktop\じさく\tools\jdk-25'.
+Compiling with JDK Java compiler API.
+Class dependency analysis for incremental compilation took 0.409 secs.
+Created classpath snapshot for incremental compilation in 0.001 secs.
+work action resolve main (project :fugu-jukebox-core) (Thread[#188,Execution worker Thread 2,5,main]) started.
+Resolve mutations for :fugu-companion-fabric:compileJava (Thread[#188,Execution worker Thread 2,5,main]) started.
+:fugu-companion-fabric:compileJava (Thread[#188,Execution worker Thread 2,5,main]) started.
+
+> Task :fugu-companion-fabric:compileJava
+Caching disabled for task ':fugu-companion-fabric:compileJava' because:
+  Build cache is disabled
+Task ':fugu-companion-fabric:compileJava' is not up-to-date because:
+  Executed with '--rerun-tasks'.
+The input changes require a full rebuild for incremental task ':fugu-companion-fabric:compileJava'.
+Compilation mode: in-process compilation
+Full recompilation is required because no incremental change information is available. This is usually caused by clean builds or changing compiler arguments.
+Compiling with toolchain 'C:\Users\12100f\Desktop\じさく\tools\jdk-25'.
+Compiling with JDK Java compiler API.
+Class dependency analysis for incremental compilation took 0.217 secs.
+Created classpath snapshot for incremental compilation in 0.136 secs.
+Resolve mutations for :fugu-companion-fabric:processResources (Thread[#188,Execution worker Thread 2,5,main]) started.
+:fugu-companion-fabric:processResources (Thread[#188,Execution worker Thread 2,5,main]) started.
+
+> Task :fugu-companion-fabric:processResources
+Caching disabled for task ':fugu-companion-fabric:processResources' because:
+  Build cache is disabled
+  Not worth caching
+Task ':fugu-companion-fabric:processResources' is not up-to-date because:
+  Executed with '--rerun-tasks'.
+Resolve mutations for :fugu-companion-fabric:classes (Thread[#188,Execution worker Thread 2,5,main]) started.
+:fugu-companion-fabric:classes (Thread[#188,Execution worker Thread 2,5,main]) started.
+
+> Task :fugu-companion-fabric:classes
+Skipping task ':fugu-companion-fabric:classes' as it has no actions.
+Resolve mutations for :fugu-companion-fabric:compileClientJava (Thread[#188,Execution worker Thread 2,5,main]) started.
+:fugu-companion-fabric:compileClientJava (Thread[#188,Execution worker Thread 2,5,main]) started.
+
+> Task :fugu-companion-fabric:compileClientJava
+Caching disabled for task ':fugu-companion-fabric:compileClientJava' because:
+  Build cache is disabled
+Task ':fugu-companion-fabric:compileClientJava' is not up-to-date because:
+  Executed with '--rerun-tasks'.
+The input changes require a full rebuild for incremental task ':fugu-companion-fabric:compileClientJava'.
+Compilation mode: in-process compilation
+Full recompilation is required because no incremental change information is available. This is usually caused by clean builds or changing compiler arguments.
+Compiling with toolchain 'C:\Users\12100f\Desktop\じさく\tools\jdk-25'.
+Compiling with JDK Java compiler API.
+Class dependency analysis for incremental compilation took 0.824 secs.
+Created classpath snapshot for incremental compilation in 0.043 secs.
+Resolve mutations for :fugu-companion-fabric:processClientResources (Thread[#188,Execution worker Thread 2,5,main]) started.
+:fugu-companion-fabric:processClientResources (Thread[#188,Execution worker Thread 2,5,main]) started.
+
+> Task :fugu-companion-fabric:processClientResources
+Caching disabled for task ':fugu-companion-fabric:processClientResources' because:
+  Build cache is disabled
+  Not worth caching
+Task ':fugu-companion-fabric:processClientResources' is not up-to-date because:
+  Executed with '--rerun-tasks'.
+Resolve mutations for :fugu-jukebox-core:processResources (Thread[#188,Execution worker Thread 2,5,main]) started.
+:fugu-jukebox-core:processResources (Thread[#188,Execution worker Thread 2,5,main]) started.
+
+> Task :fugu-jukebox-core:processResources NO-SOURCE
+Skipping task ':fugu-jukebox-core:processResources' as it has no source files and no previous output files.
+Resolve mutations for :fugu-jukebox-core:classes (Thread[#188,Execution worker Thread 2,5,main]) started.
+:fugu-jukebox-core:classes (Thread[#188,Execution worker Thread 2,5,main]) started.
+
+> Task :fugu-jukebox-core:classes
+Skipping task ':fugu-jukebox-core:classes' as it has no actions.
+Resolve mutations for :fugu-jukebox-core:jar (Thread[#188,Execution worker Thread 2,5,main]) started.
+:fugu-jukebox-core:jar (Thread[#188,Execution worker Thread 2,5,main]) started.
+
+> Task :fugu-jukebox-core:jar
+Caching disabled for task ':fugu-jukebox-core:jar' because:
+  Build cache is disabled
+  Not worth caching
+Task ':fugu-jukebox-core:jar' is not up-to-date because:
+  Executed with '--rerun-tasks'.
+file or directory 'C:\Users\12100f\AppData\Local\Temp\fugu-build\b164-jukebox-main-sync-5b91c8f9\fugu-jukebox-core\resources\main', not found
+work action resolve fugu-jukebox-core-0.1.0-JUKEBOX.jar (project :fugu-jukebox-core) (Thread[#188,Execution worker Thread 2,5,main]) started.
+Resolve mutations for :fugu-companion-fabric:clientClasses (Thread[#192,Execution worker Thread 6,5,main]) started.
+:fugu-companion-fabric:clientClasses (Thread[#192,Execution worker Thread 6,5,main]) started.
+
+> Task :fugu-companion-fabric:clientClasses
+Skipping task ':fugu-companion-fabric:clientClasses' as it has no actions.
+Resolve mutations for :fugu-companion-fabric:processIncludeJars (Thread[#192,Execution worker Thread 6,5,main]) started.
+:fugu-companion-fabric:processIncludeJars (Thread[#192,Execution worker Thread 6,5,main]) started.
+
+> Task :fugu-companion-fabric:processIncludeJars
+Caching disabled for task ':fugu-companion-fabric:processIncludeJars' because:
+  Build cache is disabled
+  Caching has been disabled for the task
+Task ':fugu-companion-fabric:processIncludeJars' is not up-to-date because:
+  Executed with '--rerun-tasks'.
+Resolve mutations for :fugu-companion-fabric:jar (Thread[#188,Execution worker Thread 2,5,main]) started.
+:fugu-companion-fabric:jar (Thread[#188,Execution worker Thread 2,5,main]) started.
+Resolve mutations for :fugu-companion-fabric:compileTestJava (Thread[#192,Execution worker Thread 6,5,main]) started.
+:fugu-companion-fabric:compileTestJava (Thread[#197,Execution worker Thread 11,5,main]) started.
+
+> Task :fugu-companion-fabric:jar
+Custom actions are attached to task ':fugu-companion-fabric:jar'.
+Caching disabled for task ':fugu-companion-fabric:jar' because:
+  Build cache is disabled
+  Not worth caching
+Task ':fugu-companion-fabric:jar' is not up-to-date because:
+  Executed with '--rerun-tasks'.
+Nested 5 jar(s) into FuguCompanion-0.1.6-S9.jar
+
+> Task :fugu-companion-fabric:compileTestJava
+Caching disabled for task ':fugu-companion-fabric:compileTestJava' because:
+  Build cache is disabled
+Task ':fugu-companion-fabric:compileTestJava' is not up-to-date because:
+  Executed with '--rerun-tasks'.
+The input changes require a full rebuild for incremental task ':fugu-companion-fabric:compileTestJava'.
+Compilation mode: in-process compilation
+Full recompilation is required because no incremental change information is available. This is usually caused by clean builds or changing compiler arguments.
+Compiling with toolchain 'C:\Users\12100f\Desktop\じさく\tools\jdk-25'.
+Compiling with JDK Java compiler API.
+Class dependency analysis for incremental compilation took 0.146 secs.
+Created classpath snapshot for incremental compilation in 0.034 secs.
+Resolve mutations for :fugu-companion-fabric:processTestResources (Thread[#197,Execution worker Thread 11,5,main]) started.
+:fugu-companion-fabric:processTestResources (Thread[#197,Execution worker Thread 11,5,main]) started.
+
+> Task :fugu-companion-fabric:processTestResources NO-SOURCE
+Skipping task ':fugu-companion-fabric:processTestResources' as it has no source files and no previous output files.
+Resolve mutations for :fugu-companion-fabric:testClasses (Thread[#197,Execution worker Thread 11,5,main]) started.
+:fugu-companion-fabric:testClasses (Thread[#197,Execution worker Thread 11,5,main]) started.
+
+> Task :fugu-companion-fabric:testClasses
+Skipping task ':fugu-companion-fabric:testClasses' as it has no actions.
+Resolve mutations for :fugu-companion-fabric:test (Thread[#197,Execution worker Thread 11,5,main]) started.
+:fugu-companion-fabric:test (Thread[#197,Execution worker Thread 11,5,main]) started.
+Gradle Test Executor 2 started executing tests.
+
+> Task :fugu-companion-fabric:test
+Custom actions are attached to task ':fugu-companion-fabric:test'.
+Caching disabled for task ':fugu-companion-fabric:test' because:
+  Build cache is disabled
+Task ':fugu-companion-fabric:test' is not up-to-date because:
+  Executed with '--rerun-tasks'.
+Starting process 'Gradle Test Executor 2'. Working directory: C:\Users\12100f\.local\share\opencode\worktree\779a04\b164-jukebox-main-sync\fugu-companion-fabric Command: C:\Users\12100f\Desktop\じさく\tools\jdk-25\bin\java.exe -Dfabric.classPathGroups=C:\Users\12100f\AppData\Local\Temp\fugu-build\b164-jukebox-main-sync-5b91c8f9\fugu-companion-fabric\classes\java\clientBot;C:\Users\12100f\AppData\Local\Temp\fugu-build\b164-jukebox-main-sync-5b91c8f9\fugu-companion-fabric\resources\clientBot;;C:\Users\12100f\AppData\Local\Temp\fugu-build\b164-jukebox-main-sync-5b91c8f9\fugu-companion-fabric\classes\java\main;C:\Users\12100f\AppData\Local\Temp\fugu-build\b164-jukebox-main-sync-5b91c8f9\fugu-companion-fabric\resources\main;C:\Users\12100f\AppData\Local\Temp\fugu-build\b164-jukebox-main-sync-5b91c8f9\fugu-companion-fabric\classes\java\client;C:\Users\12100f\AppData\Local\Temp\fugu-build\b164-jukebox-main-sync-5b91c8f9\fugu-companion-fabric\resources\client -Dorg.gradle.internal.worker.tmpdir=C:\Users\12100f\AppData\Local\Temp\fugu-build\b164-jukebox-main-sync-5b91c8f9\fugu-companion-fabric\tmp\test\work @C:\gradle-home-fugu\.tmp\gradle-worker-classpath12654740211914922151txt -Xmx512m -Dfile.encoding=UTF-8 -Duser.country=JP -Duser.language=ja -Duser.variant -ea worker.org.gradle.process.internal.worker.GradleWorkerMain 'Gradle Test Executor 2'
+Successfully started process 'Gradle Test Executor 2'
+
+Gradle Test Executor 2 finished executing tests.
+
+> Task :fugu-companion-fabric:test
+Generating HTML test report...
+Finished generating test html results (0.032 secs) into: C:\Users\12100f\AppData\Local\Temp\fugu-build\b164-jukebox-main-sync-5b91c8f9\fugu-companion-fabric\reports\tests\test
+Finished generating test XML results (0.021 secs) into: C:\Users\12100f\AppData\Local\Temp\fugu-build\b164-jukebox-main-sync-5b91c8f9\fugu-companion-fabric\test-results\test
+
+BUILD SUCCESSFUL in 37s
+21 actionable tasks: 21 executed
+Watched directory hierarchies: [C:\Users\12100f\.local\share\opencode\worktree\779a04\b164-jukebox-main-sync]
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.5.1/userguide/configuration_cache_enabling.html
+
+=== VERIFICATION SUMMARY ===
+fugu-companion-client: tests=174 failures=0 errors=0 skipped=0
+fugu-companion-fabric: tests=96 failures=0 errors=0 skipped=0
+JAR=C:\Users\12100f\AppData\Local\Temp\fugu-build\b164-jukebox-main-sync-5b91c8f9\fugu-companion-fabric\libs\FuguCompanion-0.1.6-S9.jar
+JIJ_JARS=META-INF/jars/FuguCompanionClient-0.1.0-S0.jar, META-INF/jars/concentus-1.0.2.jar, META-INF/jars/fugu-companion-bridge-0.1.0-S0.jar, META-INF/jars/fugu-contracts-0.1.0-S0.jar, META-INF/jars/fugu-jukebox-core-0.1.0-JUKEBOX.jar
+BOT_HITS=0
+JIJ_BOT_HITS=0
