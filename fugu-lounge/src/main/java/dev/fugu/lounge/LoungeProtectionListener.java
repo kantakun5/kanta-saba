@@ -1,0 +1,318 @@
+package dev.fugu.lounge;
+
+import dev.fugu.lounge.billiards.BilliardManager;
+import dev.fugu.lounge.core.LoungeType;
+import dev.fugu.lounge.darts.DartManager;
+import dev.fugu.lounge.db.LoungeDatabase.InstallationRecord;
+import dev.fugu.lounge.pack.LoungeResourcePackService;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
+import org.bukkit.block.BlockState;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.block.Action;
+import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockBurnEvent;
+import org.bukkit.event.block.BlockExplodeEvent;
+import org.bukkit.event.block.BlockFadeEvent;
+import org.bukkit.event.block.BlockFromToEvent;
+import org.bukkit.event.block.BlockMultiPlaceEvent;
+import org.bukkit.event.block.BlockPistonExtendEvent;
+import org.bukkit.event.block.BlockPistonRetractEvent;
+import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.entity.EntityChangeBlockEvent;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.EntityExplodeEvent;
+import org.bukkit.event.player.PlayerBucketEmptyEvent;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.world.EntitiesLoadEvent;
+import org.bukkit.event.world.WorldLoadEvent;
+import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.plugin.java.JavaPlugin;
+
+/**
+ * Fail-closed block and entity protection, placement, pickup, and active-game input routing.
+ */
+public final class LoungeProtectionListener implements Listener {
+    private final JavaPlugin plugin;
+    private final LoungeInstallationManager installationManager;
+    private final BilliardManager billiardManager;
+    private final DartManager dartManager;
+    private final LoungeMenuGui menuGui;
+    private final LoungeResourcePackService resourcePackService;
+
+    public LoungeProtectionListener(
+            JavaPlugin plugin,
+            LoungeInstallationManager installationManager,
+            BilliardManager billiardManager,
+            DartManager dartManager,
+            LoungeMenuGui menuGui,
+            LoungeResourcePackService resourcePackService) {
+        this.plugin = Objects.requireNonNull(plugin, "plugin");
+        this.installationManager = Objects.requireNonNull(installationManager, "installationManager");
+        this.billiardManager = Objects.requireNonNull(billiardManager, "billiardManager");
+        this.dartManager = Objects.requireNonNull(dartManager, "dartManager");
+        this.menuGui = Objects.requireNonNull(menuGui, "menuGui");
+        this.resourcePackService = Objects.requireNonNull(resourcePackService, "resourcePackService");
+    }
+
+    // ---- Fail-Closed Block Protection ----
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onBlockBreak(BlockBreakEvent event) {
+        if (installationManager.isProtectedBlock(event.getBlock())) {
+            event.setCancelled(true);
+            LoungeTexts.sendWarn(event.getPlayer(), "ラウンジ家具が設置されたブロックは破壊できません (先に家具を Shift+左クリック で回収してください)。");
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onBlockPlace(BlockPlaceEvent event) {
+        if (LoungeItems.parsePlaceableType(event.getItemInHand()).isPresent()) {
+            event.setCancelled(true);
+            return;
+        }
+        if (installationManager.isProtectedBlock(event.getBlockPlaced())) {
+            event.setCancelled(true);
+            LoungeTexts.sendWarn(event.getPlayer(), "ラウンジ家具の空間にはブロックを設置できません。");
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onBlockMultiPlace(BlockMultiPlaceEvent event) {
+        for (BlockState state : event.getReplacedBlockStates()) {
+            if (installationManager.isProtectedBlock(state.getBlock())) {
+                event.setCancelled(true);
+                LoungeTexts.sendWarn(event.getPlayer(), "ラウンジ家具の空間にはブロックを設置できません。");
+                return;
+            }
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onBlockBurn(BlockBurnEvent event) {
+        if (installationManager.isProtectedBlock(event.getBlock())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onBlockFade(BlockFadeEvent event) {
+        if (installationManager.isProtectedBlock(event.getBlock())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onBlockFromTo(BlockFromToEvent event) {
+        if (installationManager.isProtectedBlock(event.getToBlock())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onPistonExtend(BlockPistonExtendEvent event) {
+        BlockFace dir = event.getDirection();
+        if (installationManager.isProtectedBlock(event.getBlock().getRelative(dir))
+                || touchesProtected(event.getBlocks(), dir)) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onPistonRetract(BlockPistonRetractEvent event) {
+        if (touchesProtected(event.getBlocks(), event.getDirection())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onBlockExplode(BlockExplodeEvent event) {
+        event.blockList().removeIf(installationManager::isProtectedBlock);
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onEntityExplode(EntityExplodeEvent event) {
+        event.blockList().removeIf(installationManager::isProtectedBlock);
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onEntityChangeBlock(EntityChangeBlockEvent event) {
+        if (installationManager.isProtectedBlock(event.getBlock())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onBucketEmpty(PlayerBucketEmptyEvent event) {
+        Block target = event.getBlock();
+        Block adjacent = event.getBlockClicked().getRelative(event.getBlockFace());
+        if (installationManager.isProtectedBlock(target) || installationManager.isProtectedBlock(adjacent)) {
+            event.setCancelled(true);
+            LoungeTexts.sendWarn(event.getPlayer(), "ラウンジ家具の空間には液体を流せません。");
+        }
+    }
+
+    private boolean touchesProtected(List<Block> blocks, BlockFace dir) {
+        for (Block b : blocks) {
+            if (installationManager.isProtectedBlock(b)
+                    || installationManager.isProtectedBlock(b.getRelative(dir))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // ---- Entity Protection & Interaction ----
+
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onEntityDamage(EntityDamageEvent event) {
+        if (LoungeInstallationManager.isLoungeTaggedEntity(event.getEntity())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onEntityDamageByEntity(EntityDamageByEntityEvent event) {
+        Entity target = event.getEntity();
+        if (!LoungeInstallationManager.isLoungeTaggedEntity(target)) {
+            return;
+        }
+        event.setCancelled(true);
+        if (!(event.getDamager() instanceof Player player)) {
+            return;
+        }
+        String installId = LoungeInstallationManager.entityInstallId(target);
+        InstallationRecord rec = resolveOrPurgeOrphan(target, installId);
+        if (rec == null) {
+            return;
+        }
+        if (player.isSneaking()) {
+            boolean admin = player.hasPermission("fugu.lounge.admin");
+            installationManager.pickup(player, installId, admin);
+            return;
+        }
+        if (rec.type() == LoungeType.BILLIARDS) {
+            billiardManager.handleInteractEntity(player, installId, true);
+        } else {
+            dartManager.handleInteractEntity(player, installId, true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onPlayerInteractEntity(PlayerInteractEntityEvent event) {
+        Entity target = event.getRightClicked();
+        if (!LoungeInstallationManager.isLoungeTaggedEntity(target)) {
+            return;
+        }
+        event.setCancelled(true);
+        if (event.getHand() != EquipmentSlot.HAND) {
+            return;
+        }
+        String installId = LoungeInstallationManager.entityInstallId(target);
+        InstallationRecord rec = resolveOrPurgeOrphan(target, installId);
+        if (rec == null) {
+            return;
+        }
+        Player player = event.getPlayer();
+        boolean handled = rec.type() == LoungeType.BILLIARDS
+                ? billiardManager.handleInteractEntity(player, installId, false)
+                : dartManager.handleInteractEntity(player, installId, false);
+        if (!handled) {
+            menuGui.openForInstallation(player, rec);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onPlayerInteract(PlayerInteractEvent event) {
+        if (event.getHand() != EquipmentSlot.HAND) {
+            return;
+        }
+        Player player = event.getPlayer();
+        Action action = event.getAction();
+
+        Optional<LoungeType> placeType = LoungeItems.parsePlaceableType(event.getItem());
+        if (placeType.isPresent()) {
+            if (action == Action.RIGHT_CLICK_BLOCK && event.getClickedBlock() != null) {
+                event.setCancelled(true);
+                installationManager.place(
+                        player, placeType.get(), event.getClickedBlock(), event.getBlockFace(), event.getHand());
+                return;
+            }
+            if (action == Action.RIGHT_CLICK_AIR) {
+                event.setCancelled(true);
+            }
+        }
+
+        boolean isLeft = action == Action.LEFT_CLICK_AIR || action == Action.LEFT_CLICK_BLOCK;
+        boolean isRight = action == Action.RIGHT_CLICK_AIR || action == Action.RIGHT_CLICK_BLOCK;
+        if (!isLeft && !isRight) {
+            return;
+        }
+        UUID playerId = player.getUniqueId();
+        if (billiardManager.isPlayerInMatch(playerId)) {
+            if (billiardManager.handlePlayerClick(player, isLeft)) {
+                event.setCancelled(true);
+            }
+            return;
+        }
+        if (dartManager.isPlayerInMatch(playerId)) {
+            if (dartManager.handlePlayerClick(player, isLeft)) {
+                event.setCancelled(true);
+            }
+        }
+    }
+
+    // ---- Player & Chunk / World Lifecycle ----
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onPlayerJoin(PlayerJoinEvent event) {
+        Player player = event.getPlayer();
+        billiardManager.handlePlayerJoin(player);
+        dartManager.handlePlayerJoin(player);
+        resourcePackService.sendTo(player);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onPlayerQuit(PlayerQuitEvent event) {
+        UUID playerId = event.getPlayer().getUniqueId();
+        billiardManager.handlePlayerQuit(playerId);
+        dartManager.handlePlayerQuit(playerId);
+        installationManager.handlePlayerQuit(playerId);
+        menuGui.handlePlayerQuit(playerId);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onEntitiesLoad(EntitiesLoadEvent event) {
+        installationManager.onEntitiesLoad(event);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onWorldLoad(WorldLoadEvent event) {
+        installationManager.onWorldLoad(event);
+    }
+
+    private InstallationRecord resolveOrPurgeOrphan(Entity target, String installId) {
+        if (installId != null) {
+            Optional<InstallationRecord> found = installationManager.get(installId);
+            if (found.isPresent()) {
+                return found.get();
+            }
+        }
+        if (installationManager.isDbLoadedSuccessfully()) {
+            target.remove();
+        }
+        return null;
+    }
+}
