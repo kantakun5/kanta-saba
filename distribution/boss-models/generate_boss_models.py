@@ -19,7 +19,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from boss_bbmodel_lib import TEX_SIZE, export_bbmodel, render_preview_sheet
+from boss_bbmodel_lib import TEX_SIZE, export_bbmodel, render_preview_sheet, validate_animations
 from hunt_bosses import build_all_hunt_bosses
 from raid_bosses import build_all_raid_bosses
 
@@ -121,6 +121,7 @@ def validate_boss_files(boss_id: str, expected_cubes: int, bb_path: Path, png_pa
                 assert len(kf["data_points"]) == 1
         clip_names.append(anim["name"])
 
+    validate_animations(bb)
     req = REQUIRED_CLIPS[boss_id]
     assert clip_names == req, f"Clip mismatch for {boss_id}: got {clip_names}, expected {req}"
     return clip_names

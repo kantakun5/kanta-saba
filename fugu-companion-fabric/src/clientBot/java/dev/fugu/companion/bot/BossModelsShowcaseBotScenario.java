@@ -48,6 +48,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.player.Player;
@@ -55,6 +56,7 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -62,15 +64,24 @@ import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** Automated B-190 real-client OpenGL verification scenario for Hunt & Raid BetterModel bosses. */
+/** Automated B-190/B-197 real-client OpenGL verification scenario for Hunt & Raid BetterModel bosses + Red Ground AoE telegraphs. */
 public final class BossModelsShowcaseBotScenario {
     private static final Logger LOG = LoggerFactory.getLogger("fugu-client-bot");
-    private static final long HARD_TIMEOUT_MS = 230_000L;
+    private static final long HARD_TIMEOUT_MS = 290_000L;
     private static final double ARENA_X = 10000.5;
     private static final double ARENA_Z = 10000.5;
-    private static final int EXPECTED_SCREENSHOTS = 7;
+    private static final int EXPECTED_SCREENSHOTS = 11;
     private static final int PRE_SHOT_CLEAN_TICKS = 3;
     private static final int COLOSSEUM_CHUNK_SETTLE_TICKS = 30;
+    private static final int RED_AOE_MIN_DISPLAYS = 4;
+    private static final double RED_AOE_SCAN_RADIUS = 24.0;
+    private static final int HUNT_AOE_HOLD_TICKS = 4;
+    private static final int HUNT_AOE_SOFT_FALLBACK_TICKS = 210;
+    private static final int HUNT_AOE_HARD_TIMEOUT_TICKS = 240;
+    private static final int RAID_TIER1_AOE_HOLD_TICKS = 10;
+    private static final int RAID_TIER4_AOE_HOLD_TICKS = 4;
+    private static final int RAID_AOE_SOFT_FALLBACK_TICKS = 250;
+    private static final int RAID_AOE_HARD_TIMEOUT_TICKS = 280;
     private static final Vec3 COLOSSEUM_VANTAGE = new Vec3(0.5, 85.0, -23.5);
     private static final Vec3 COLOSSEUM_TARGET = new Vec3(0.5, 64.5, -0.5);
 
@@ -84,8 +95,12 @@ public final class BossModelsShowcaseBotScenario {
         HUNT_LOBBY_TOOLTIP_SHOT,
         HUNT_IGNIS_WAIT,
         HUNT_IGNIS_SHOT,
+        HUNT_IGNIS_AOE_WAIT,
+        HUNT_IGNIS_AOE_SHOT,
         HUNT_GLACIES_WAIT,
         HUNT_GLACIES_SHOT,
+        HUNT_GLACIES_AOE_WAIT,
+        HUNT_GLACIES_AOE_SHOT,
         HUNT_LEAVE_WAIT,
         RAID_PREP_AND_START,
         RAID_ENTER_WAIT,
@@ -96,6 +111,8 @@ public final class BossModelsShowcaseBotScenario {
         RAID_WALK_TO_BOSS,
         RAID_BOSS_AIM_WAIT,
         RAID_BOSS_SHOT,
+        RAID_BOSS_AOE_WAIT,
+        RAID_BOSS_AOE_SHOT,
         RAID_LEAVE_WAIT,
         FINISH,
         DONE
@@ -154,6 +171,8 @@ public final class BossModelsShowcaseBotScenario {
     private String raidBossTypeNeedle = "piglin_brute";
     private String raidShotFile = "05-raid-boss-tier1-iron-warden.png";
     private String raidStepName = "raid_boss_tier1_iron_warden";
+    private String raidAoeShotFile = "05b-raid-warden-red-aoe.png";
+    private String raidAoeStepName = "raid_warden_red_aoe";
     private int raidCurrentFloor;
     private ParsedFloorMap floorMap;
     private ElevatorInfo currentLift;
@@ -166,6 +185,10 @@ public final class BossModelsShowcaseBotScenario {
     private int bossAimTicks;
     private int bossGoodAimTicks;
     private int raidBackupStallTicks;
+    private int aoeWaitTicks;
+    private boolean aoeDetected;
+    private int aoeHoldTicks;
+    private int aoeMaxRedCount;
 
     public BossModelsShowcaseBotScenario(
             String scenario, String outDirRaw, String host, String port, String user) {
@@ -231,8 +254,12 @@ public final class BossModelsShowcaseBotScenario {
             case HUNT_LOBBY_TOOLTIP_SHOT -> tickHuntLobbyTooltipShot(client, now);
             case HUNT_IGNIS_WAIT -> tickHuntBossWait(client, "イグニス", Phase.HUNT_IGNIS_SHOT);
             case HUNT_IGNIS_SHOT -> tickHuntIgnisShot(client, now);
+            case HUNT_IGNIS_AOE_WAIT -> tickHuntBossAoeWait(client, "イグニス", Phase.HUNT_IGNIS_AOE_SHOT);
+            case HUNT_IGNIS_AOE_SHOT -> tickHuntIgnisAoeShot(client, now);
             case HUNT_GLACIES_WAIT -> tickHuntBossWait(client, "グラキエス", Phase.HUNT_GLACIES_SHOT);
             case HUNT_GLACIES_SHOT -> tickHuntGlaciesShot(client, now);
+            case HUNT_GLACIES_AOE_WAIT -> tickHuntBossAoeWait(client, "グラキエス", Phase.HUNT_GLACIES_AOE_SHOT);
+            case HUNT_GLACIES_AOE_SHOT -> tickHuntGlaciesAoeShot(client, now);
             case HUNT_LEAVE_WAIT -> tickHuntLeaveWait(client);
             case RAID_PREP_AND_START -> tickRaidPrepAndStart(client);
             case RAID_ENTER_WAIT -> tickRaidEnterWait(client);
@@ -243,6 +270,8 @@ public final class BossModelsShowcaseBotScenario {
             case RAID_WALK_TO_BOSS -> tickRaidWalkToBoss(client);
             case RAID_BOSS_AIM_WAIT -> tickRaidBossAimWait(client);
             case RAID_BOSS_SHOT -> tickRaidBossShot(client, now);
+            case RAID_BOSS_AOE_WAIT -> tickRaidBossAoeWait(client);
+            case RAID_BOSS_AOE_SHOT -> tickRaidBossAoeShot(client, now);
             case RAID_LEAVE_WAIT -> tickRaidLeaveWait(client, now);
             case FINISH -> tickFinish(client, now);
             case DONE -> {}
@@ -539,6 +568,112 @@ public final class BossModelsShowcaseBotScenario {
                 "hunt_boss_ignis_rex",
                 String.format(Locale.ROOT, "dist=%.1f", player.distanceTo(boss)),
                 now);
+        resetAoeWaitState();
+        subTicks = 0;
+        tickWait = 0;
+        phase = Phase.HUNT_IGNIS_AOE_WAIT;
+    }
+
+    private void tickHuntBossAoeWait(Minecraft client, String bossNeedle, Phase shotPhase) {
+        LocalPlayer player = client.player;
+        LivingEntity boss = findHuntBoss(client, player, bossNeedle);
+        if (player == null || boss == null) {
+            if (++subTicks > 60) {
+                throw new IllegalStateException("Hunt boss missing while waiting for red AoE: " + bossNeedle);
+            }
+            return;
+        }
+        subTicks = 0;
+        player.getInventory().setSelectedSlot(0);
+        if (player.getHealth() < player.getMaxHealth() && aoeWaitTicks % 20 == 0) {
+            sendCommand(client, "effect give " + user + " minecraft:instant_health 1 4 true");
+        }
+        int redCount = countRedAoeDisplays(client, boss, RED_AOE_SCAN_RADIUS);
+        aoeMaxRedCount = Math.max(aoeMaxRedCount, redCount);
+        int minRed = aoeWaitTicks >= HUNT_AOE_SOFT_FALLBACK_TICKS ? 1 : RED_AOE_MIN_DISPLAYS;
+        Vec3 aim = huntBossAoeTargetPoint(boss);
+        aimAt(player, aim);
+        if (!aoeDetected) {
+            if (redCount >= minRed) {
+                aoeDetected = true;
+                aoeHoldTicks = 0;
+                positionAroundHuntBoss(client, player, boss, 12.5, 34.0, 9.0, aim);
+                clearHudForShot(client, false, true);
+                return;
+            }
+            double horizDist = Math.hypot(player.getX() - boss.getX(), player.getZ() - boss.getZ());
+            if (aoeWaitTicks == 0 || ((horizDist > 10.5 || horizDist < 7.0) && aoeWaitTicks % 15 == 0)) {
+                // Stay within non-blink aggro range (~9m) so the boss fires its Phase 1 telegraph promptly
+                positionAroundHuntBoss(client, player, boss, 9.0, 28.0, 6.5, aim);
+            }
+            aoeWaitTicks++;
+            if (aoeWaitTicks >= HUNT_AOE_HARD_TIMEOUT_TICKS) {
+                throw new IllegalStateException(
+                        "No active red ground AoE BlockDisplay entities appeared near Hunt boss "
+                                + bossNeedle
+                                + " within "
+                                + aoeWaitTicks
+                                + " ticks (maxRedDisplays="
+                                + aoeMaxRedCount
+                                + ")");
+            }
+            return;
+        }
+        aoeWaitTicks++;
+        if (redCount == 0 || redCount < minRed) {
+            aoeDetected = false;
+            aoeHoldTicks = 0;
+            if (aoeWaitTicks >= HUNT_AOE_HARD_TIMEOUT_TICKS) {
+                throw new IllegalStateException(
+                        "Red AoE displays disappeared before screenshot (redCount=" + redCount + ")");
+            }
+            return;
+        }
+        aoeHoldTicks++;
+        if (aoeHoldTicks >= HUNT_AOE_HOLD_TICKS - PRE_SHOT_CLEAN_TICKS) {
+            clearHudForShot(client, false, true);
+        }
+        if (aoeHoldTicks >= HUNT_AOE_HOLD_TICKS - 1) {
+            subTicks = 0;
+            phase = shotPhase;
+        }
+    }
+
+    private void tickHuntIgnisAoeShot(Minecraft client, long now) {
+        LocalPlayer player = client.player;
+        LivingEntity boss = findHuntBoss(client, player, "イグニス");
+        if (player == null || boss == null) {
+            throw new IllegalStateException("Ignis Rex entity missing at red AoE screenshot time");
+        }
+        aimAt(player, huntBossAoeTargetPoint(boss));
+        player.getInventory().setSelectedSlot(0);
+        int redCount = countRedAoeDisplays(client, boss, RED_AOE_SCAN_RADIUS);
+        aoeMaxRedCount = Math.max(aoeMaxRedCount, redCount);
+        int minRed = aoeWaitTicks >= HUNT_AOE_SOFT_FALLBACK_TICKS ? 1 : RED_AOE_MIN_DISPLAYS;
+        if (redCount == 0 || redCount < minRed) {
+            aoeWaitTicks++;
+            if (aoeWaitTicks < HUNT_AOE_HARD_TIMEOUT_TICKS) {
+                aoeDetected = false;
+                aoeHoldTicks = 0;
+                subTicks = 0;
+                phase = Phase.HUNT_IGNIS_AOE_WAIT;
+                return;
+            }
+            throw new IllegalStateException(
+                    "Red AoE displays disappeared before screenshot (redCount=" + redCount + ")");
+        }
+        clearHudForShot(client, false, true);
+        captureScreenshot(client, "03b-hunt-ignis-red-aoe.png");
+        recordPass(
+                "hunt_ignis_red_aoe",
+                String.format(
+                        Locale.ROOT,
+                        "redDisplays=%d maxRedDisplays=%d dist=%.1f waitTicks=%d",
+                        redCount,
+                        aoeMaxRedCount,
+                        player.distanceTo(boss),
+                        aoeWaitTicks),
+                now);
         sendCommand(client, "hunt stop");
         huntBossPositioned = false;
         huntBossRepositionAttempts = 0;
@@ -564,6 +699,47 @@ public final class BossModelsShowcaseBotScenario {
         recordPass(
                 "hunt_boss_glacies_mech",
                 String.format(Locale.ROOT, "dist=%.1f", player.distanceTo(boss)),
+                now);
+        resetAoeWaitState();
+        subTicks = 0;
+        tickWait = 0;
+        phase = Phase.HUNT_GLACIES_AOE_WAIT;
+    }
+
+    private void tickHuntGlaciesAoeShot(Minecraft client, long now) {
+        LocalPlayer player = client.player;
+        LivingEntity boss = findHuntBoss(client, player, "グラキエス");
+        if (player == null || boss == null) {
+            throw new IllegalStateException("Glacies Mech entity missing at red AoE screenshot time");
+        }
+        aimAt(player, huntBossAoeTargetPoint(boss));
+        player.getInventory().setSelectedSlot(0);
+        int redCount = countRedAoeDisplays(client, boss, RED_AOE_SCAN_RADIUS);
+        aoeMaxRedCount = Math.max(aoeMaxRedCount, redCount);
+        int minRed = aoeWaitTicks >= HUNT_AOE_SOFT_FALLBACK_TICKS ? 1 : RED_AOE_MIN_DISPLAYS;
+        if (redCount == 0 || redCount < minRed) {
+            aoeWaitTicks++;
+            if (aoeWaitTicks < HUNT_AOE_HARD_TIMEOUT_TICKS) {
+                aoeDetected = false;
+                aoeHoldTicks = 0;
+                subTicks = 0;
+                phase = Phase.HUNT_GLACIES_AOE_WAIT;
+                return;
+            }
+            throw new IllegalStateException(
+                    "Red AoE displays disappeared before screenshot (redCount=" + redCount + ")");
+        }
+        clearHudForShot(client, false, true);
+        captureScreenshot(client, "04b-hunt-glacies-red-aoe.png");
+        recordPass(
+                "hunt_glacies_red_aoe",
+                String.format(
+                        Locale.ROOT,
+                        "redDisplays=%d maxRedDisplays=%d dist=%.1f waitTicks=%d",
+                        redCount,
+                        aoeMaxRedCount,
+                        player.distanceTo(boss),
+                        aoeWaitTicks),
                 now);
         sendCommand(client, "hunt stop");
         sendCommand(client, "hunt leave");
@@ -891,7 +1067,12 @@ public final class BossModelsShowcaseBotScenario {
         bossAimTicks++;
         boolean inIdealRange = dist >= minIdeal && dist <= maxIdeal;
         boolean inFallbackRange = dist >= (minBackUp - 0.8) && dist <= maxAdvance + 1.0;
-        if (los.allClear() && (inIdealRange || (bossAimTicks >= 55 && inFallbackRange))) {
+        boolean mobPhotobomb = bossAimTicks < 105 && hasMobBlockingBossView(client, player, boss);
+        if (mobPhotobomb && !client.options.keyLeft.isDown() && !client.options.keyRight.isDown()) {
+            client.options.keyRight.setDown((bossAimTicks / 12) % 2 == 0);
+            client.options.keyLeft.setDown((bossAimTicks / 12) % 2 != 0);
+        }
+        if (los.allClear() && !mobPhotobomb && (inIdealRange || (bossAimTicks >= 55 && inFallbackRange))) {
             bossGoodAimTicks++;
         } else {
             bossGoodAimTicks = 0;
@@ -945,6 +1126,203 @@ public final class BossModelsShowcaseBotScenario {
                 raidStepName,
                 String.format(Locale.ROOT, "tier=%d dist=%.1f", raidTargetTier, player.distanceTo(boss)),
                 now);
+        resetAoeWaitState();
+        raidBackupStallTicks = 0;
+        lastProgressX = player.getX();
+        lastProgressZ = player.getZ();
+        if (raidTargetTier >= 4) {
+            sendCommand(client, "effect clear " + user + " minecraft:darkness");
+        }
+        subTicks = 0;
+        tickWait = 0;
+        phase = Phase.RAID_BOSS_AOE_WAIT;
+    }
+
+    private void tickRaidBossAoeWait(Minecraft client) {
+        LocalPlayer player = client.player;
+        RaidHudSnapshot snap = RaidHudState.get().snapshot();
+        LivingEntity boss = findRaidBoss(client, player, raidBossNameNeedle, raidBossTypeNeedle);
+        if (player == null || !snap.active() || boss == null) {
+            if (++subTicks > 70) {
+                throw new IllegalStateException(
+                        "Raid tier" + raidTargetTier + " boss missing while waiting for red AoE");
+            }
+            return;
+        }
+        subTicks = 0;
+        player.getInventory().setSelectedSlot(0);
+        if (player.getHealth() < player.getMaxHealth() && aoeWaitTicks % 20 == 0) {
+            sendCommand(client, "effect give " + user + " minecraft:instant_health 1 4 true");
+        }
+        if (raidTargetTier >= 4 && aoeWaitTicks % 20 == 0) {
+            sendCommand(client, "effect clear " + user + " minecraft:darkness");
+        }
+        int redCount = countRedAoeDisplays(client, boss, RED_AOE_SCAN_RADIUS);
+        aoeMaxRedCount = Math.max(aoeMaxRedCount, redCount);
+        int minRed = aoeWaitTicks >= RAID_AOE_SOFT_FALLBACK_TICKS ? 1 : RED_AOE_MIN_DISPLAYS;
+        int holdTarget = raidTargetTier >= 4 ? RAID_TIER4_AOE_HOLD_TICKS : RAID_TIER1_AOE_HOLD_TICKS;
+
+        boolean justDetected = false;
+        if (!aoeDetected) {
+            if (redCount >= RED_AOE_MIN_DISPLAYS) {
+                aoeDetected = true;
+                aoeHoldTicks = 0;
+                justDetected = true;
+                if (raidTargetTier >= 4) {
+                    sendCommand(client, "effect clear " + user + " minecraft:darkness");
+                }
+            } else if (aoeWaitTicks >= RAID_AOE_SOFT_FALLBACK_TICKS && redCount > 0) {
+                aoeDetected = true;
+                aoeHoldTicks = Math.max(0, holdTarget - PRE_SHOT_CLEAN_TICKS - 1);
+                justDetected = true;
+                if (raidTargetTier >= 4) {
+                    sendCommand(client, "effect clear " + user + " minecraft:darkness");
+                }
+            }
+        }
+
+        releaseMovement(client);
+        double dist = Math.hypot(player.getX() - boss.getX(), player.getZ() - boss.getZ());
+        double minBackUp;
+        double maxAdvance;
+        if (aoeDetected) {
+            // Frame both glowing red ground AoE + boss attack windup cleanly
+            minBackUp = raidTargetTier >= 4 ? 9.5 : 9.0;
+            maxAdvance = raidTargetTier >= 4 ? 12.5 : 11.5;
+        } else {
+            // Stay inside boss ability trigger range (Iron Warden <= 7.5m, Void Sovereign <= 11-14m)
+            minBackUp = raidTargetTier >= 4 ? 8.5 : 5.5;
+            maxAdvance = raidTargetTier >= 4 ? 10.5 : 6.6;
+        }
+        WideLosResult los = checkWideBossLos(client, player, boss);
+        if (!los.centerClear()) {
+            if (los.leftBlocked() && !los.rightBlocked()) {
+                client.options.keyRight.setDown(true);
+            } else if (los.rightBlocked() && !los.leftBlocked()) {
+                client.options.keyLeft.setDown(true);
+            } else {
+                strafeTowardBossCenter(client, player, boss);
+            }
+        } else if (los.leftBlocked() && !los.rightBlocked()) {
+            client.options.keyRight.setDown(true);
+        } else if (los.rightBlocked() && !los.leftBlocked()) {
+            client.options.keyLeft.setDown(true);
+        } else if (los.leftBlocked() && los.rightBlocked()) {
+            strafeTowardBossCenter(client, player, boss);
+        }
+        if (dist < minBackUp) {
+            client.options.keyDown.setDown(true);
+            client.options.keySprint.setDown(true);
+            if (Math.hypot(player.getX() - lastProgressX, player.getZ() - lastProgressZ) < 0.05) {
+                if (++raidBackupStallTicks >= 5
+                        && !client.options.keyLeft.isDown()
+                        && !client.options.keyRight.isDown()) {
+                    boolean right = (aoeWaitTicks / 16) % 2 == 0;
+                    client.options.keyRight.setDown(right);
+                    client.options.keyLeft.setDown(!right);
+                }
+            } else {
+                raidBackupStallTicks = 0;
+                lastProgressX = player.getX();
+                lastProgressZ = player.getZ();
+            }
+        } else {
+            raidBackupStallTicks = 0;
+            lastProgressX = player.getX();
+            lastProgressZ = player.getZ();
+            if (dist > maxAdvance) {
+                client.options.keyUp.setDown(true);
+            }
+        }
+        boolean mobInCamera = hasMobTooCloseOrBlocking(client, player, boss);
+        if (mobInCamera) {
+            strafeAwayFromNearestNonBossMob(client, player, boss);
+            if (!aoeDetected) {
+                clearBlockingMob(client, player);
+            }
+        }
+        aimAt(player, raidBossAoeTargetPoint(boss));
+        aoeWaitTicks++;
+
+        if (!aoeDetected) {
+            if (aoeWaitTicks >= RAID_AOE_HARD_TIMEOUT_TICKS) {
+                releaseMovement(client);
+                throw new IllegalStateException(
+                        "No active red ground AoE BlockDisplay entities detected near Raid tier"
+                                + raidTargetTier
+                                + " boss ("
+                                + raidBossNameNeedle
+                                + ") within "
+                                + aoeWaitTicks
+                                + " ticks (maxRedDisplays="
+                                + aoeMaxRedCount
+                                + ")");
+            }
+            return;
+        }
+        if (justDetected) {
+            return;
+        }
+        if (redCount == 0 || redCount < minRed) {
+            aoeDetected = false;
+            aoeHoldTicks = 0;
+            if (aoeWaitTicks >= RAID_AOE_HARD_TIMEOUT_TICKS) {
+                releaseMovement(client);
+                throw new IllegalStateException(
+                        "Red AoE displays disappeared before screenshot (redCount=" + redCount + ")");
+            }
+            return;
+        }
+        aoeHoldTicks++;
+        int maxExtraHold = raidTargetTier >= 4 ? (holdTarget + 2) : 20;
+        boolean waitClear = mobInCamera && aoeHoldTicks < maxExtraHold;
+        if (aoeHoldTicks >= holdTarget - PRE_SHOT_CLEAN_TICKS) {
+            clearHudForShot(client, false, false);
+        }
+        if (aoeHoldTicks >= holdTarget - 1 && !waitClear) {
+            releaseMovement(client);
+            subTicks = 0;
+            phase = Phase.RAID_BOSS_AOE_SHOT;
+        }
+    }
+
+    private void tickRaidBossAoeShot(Minecraft client, long now) {
+        LocalPlayer player = client.player;
+        LivingEntity boss = findRaidBoss(client, player, raidBossNameNeedle, raidBossTypeNeedle);
+        if (player == null || boss == null) {
+            throw new IllegalStateException("Raid tier" + raidTargetTier + " boss missing at red AoE screenshot");
+        }
+        releaseMovement(client);
+        aimAt(player, raidBossAoeTargetPoint(boss));
+        player.getInventory().setSelectedSlot(0);
+        int redCount = countRedAoeDisplays(client, boss, RED_AOE_SCAN_RADIUS);
+        aoeMaxRedCount = Math.max(aoeMaxRedCount, redCount);
+        int minRed = aoeWaitTicks >= RAID_AOE_SOFT_FALLBACK_TICKS ? 1 : RED_AOE_MIN_DISPLAYS;
+        if (redCount == 0 || redCount < minRed) {
+            aoeWaitTicks++;
+            if (aoeWaitTicks < RAID_AOE_HARD_TIMEOUT_TICKS) {
+                aoeDetected = false;
+                aoeHoldTicks = 0;
+                subTicks = 0;
+                phase = Phase.RAID_BOSS_AOE_WAIT;
+                return;
+            }
+            throw new IllegalStateException(
+                    "Red AoE displays disappeared before screenshot (redCount=" + redCount + ")");
+        }
+        clearHudForShot(client, false, false);
+        captureScreenshot(client, raidAoeShotFile);
+        recordPass(
+                raidAoeStepName,
+                String.format(
+                        Locale.ROOT,
+                        "tier=%d redDisplays=%d maxRedDisplays=%d dist=%.1f waitTicks=%d",
+                        raidTargetTier,
+                        redCount,
+                        aoeMaxRedCount,
+                        player.distanceTo(boss),
+                        aoeWaitTicks),
+                now);
         sendCommand(client, "raid leave");
         subTicks = 0;
         tickWait = 6;
@@ -971,6 +1349,8 @@ public final class BossModelsShowcaseBotScenario {
             raidBossTypeNeedle = "wither_skeleton";
             raidShotFile = "06-raid-boss-tier4-void-sovereign.png";
             raidStepName = "raid_boss_tier4_void_sovereign";
+            raidAoeShotFile = "06b-raid-void-red-aoe.png";
+            raidAoeStepName = "raid_void_red_aoe";
             raidStartCmdSent = false;
             subTicks = 0;
             tickWait = 6;
@@ -1039,13 +1419,51 @@ public final class BossModelsShowcaseBotScenario {
         }
     }
 
+    private void resetAoeWaitState() {
+        aoeWaitTicks = 0;
+        aoeDetected = false;
+        aoeHoldTicks = 0;
+        aoeMaxRedCount = 0;
+    }
+
     private static Vec3 bossTargetPoint(LivingEntity boss) {
         return new Vec3(boss.getX(), boss.getY() + 2.35, boss.getZ());
+    }
+
+    private static Vec3 huntBossAoeTargetPoint(LivingEntity boss) {
+        return new Vec3(boss.getX(), boss.getY() + 1.55, boss.getZ());
     }
 
     private Vec3 raidBossTargetPoint(LivingEntity boss) {
         double yOffset = raidTargetTier >= 4 ? 2.85 : 1.85;
         return new Vec3(boss.getX(), boss.getY() + yOffset, boss.getZ());
+    }
+
+    private Vec3 raidBossAoeTargetPoint(LivingEntity boss) {
+        double yOffset = raidTargetTier >= 4 ? 1.55 : 1.15;
+        return new Vec3(boss.getX(), boss.getY() + yOffset, boss.getZ());
+    }
+
+    private static int countRedAoeDisplays(Minecraft client, LivingEntity boss, double radius) {
+        if (client == null || client.level == null || boss == null) {
+            return 0;
+        }
+        List<Display.BlockDisplay> displays = client.level.getEntitiesOfClass(
+                Display.BlockDisplay.class,
+                boss.getBoundingBox().inflate(radius),
+                d -> {
+                    if (d.isRemoved()) {
+                        return false;
+                    }
+                    Display.BlockDisplay.BlockRenderState renderState = d.blockRenderState();
+                    if (renderState == null) {
+                        return false;
+                    }
+                    BlockState state = renderState.blockState();
+                    return state != null
+                            && (state.is(Blocks.STAINED_GLASS.red()) || state.is(Blocks.CONCRETE.red()));
+                });
+        return displays.size();
     }
 
     private static LivingEntity findHuntBoss(Minecraft client, LocalPlayer player, String nameNeedle) {
@@ -1073,10 +1491,21 @@ public final class BossModelsShowcaseBotScenario {
     }
 
     private void positionForHuntBossShot(Minecraft client, LocalPlayer player, LivingEntity boss) {
+        // Classic 3/4 hero angle (+28 deg off boss facing) so depth/wings/back-reactor show cleanly and breath/lances don't blind the camera
+        positionAroundHuntBoss(client, player, boss, 11.0, 28.0, 7.5, bossTargetPoint(boss));
+    }
+
+    private void positionAroundHuntBoss(
+            Minecraft client,
+            LocalPlayer player,
+            LivingEntity boss,
+            double desiredDist,
+            double angleOffsetDeg,
+            double minFallbackDist,
+            Vec3 aim) {
         double bx = boss.getX();
         double bz = boss.getZ();
-        // Classic 3/4 hero angle (+28 deg off boss facing) so depth/wings/back-reactor show cleanly and breath/lances don't blind the camera
-        double yawRad = Math.toRadians(boss.getYHeadRot() + 28.0);
+        double yawRad = Math.toRadians(boss.getYHeadRot() + angleOffsetDeg);
         double fx = -Math.sin(yawRad);
         double fz = Math.cos(yawRad);
         double fLen = Math.hypot(fx, fz);
@@ -1090,28 +1519,27 @@ public final class BossModelsShowcaseBotScenario {
             fx /= fLen;
             fz /= fLen;
         }
-        double tx = bx + fx * 11.0;
-        double tz = bz + fz * 11.0;
+        double tx = bx + fx * desiredDist;
+        double tz = bz + fz * desiredDist;
         double r = Math.hypot(tx - 0.5, tz - 0.5);
         if (r > 18.5) {
             tx = 0.5 + (tx - 0.5) * (18.5 / r);
             tz = 0.5 + (tz - 0.5) * (18.5 / r);
         }
-        if (Math.hypot(tx - bx, tz - bz) < 7.5) {
+        if (Math.hypot(tx - bx, tz - bz) < minFallbackDist) {
             double toCenterX = 0.5 - bx;
             double toCenterZ = 0.5 - bz;
             double centerDist = Math.hypot(toCenterX, toCenterZ);
             double ux = centerDist > 1.0 ? (toCenterX / centerDist) : 0.0;
             double uz = centerDist > 1.0 ? (toCenterZ / centerDist) : 1.0;
-            tx = bx + ux * 11.0;
-            tz = bz + uz * 11.0;
+            tx = bx + ux * desiredDist;
+            tz = bz + uz * desiredDist;
             double rFallback = Math.hypot(tx - 0.5, tz - 0.5);
             if (rFallback > 18.5) {
                 tx = 0.5 + (tx - 0.5) * (18.5 / rFallback);
                 tz = 0.5 + (tz - 0.5) * (18.5 / rFallback);
             }
         }
-        Vec3 aim = bossTargetPoint(boss);
         sendCommand(
                 client,
                 String.format(
@@ -1161,6 +1589,88 @@ public final class BossModelsShowcaseBotScenario {
                 || !isRayClear(client, player, eye, rightForeground);
 
         return new WideLosResult(centerClear, leftBlocked, rightBlocked);
+    }
+
+    private static boolean hasMobTooCloseOrBlocking(Minecraft client, LocalPlayer player, LivingEntity boss) {
+        if (client == null || client.level == null || player == null || boss == null) {
+            return false;
+        }
+        List<LivingEntity> nearMobs = client.level.getEntitiesOfClass(
+                LivingEntity.class,
+                player.getBoundingBox().inflate(2.8),
+                e -> !e.isRemoved() && e != player && e != boss && !(e instanceof Player) && !(e instanceof ArmorStand));
+        if (!nearMobs.isEmpty()) {
+            return true;
+        }
+        return hasMobBlockingBossView(client, player, boss);
+    }
+
+    private static void strafeAwayFromNearestNonBossMob(Minecraft client, LocalPlayer player, LivingEntity boss) {
+        if (client == null || client.level == null || player == null || boss == null) {
+            return;
+        }
+        List<LivingEntity> mobs = client.level.getEntitiesOfClass(
+                LivingEntity.class,
+                player.getBoundingBox().inflate(6.0),
+                e -> !e.isRemoved() && e != player && e != boss && !(e instanceof Player) && !(e instanceof ArmorStand));
+        LivingEntity nearest = mobs.stream().min(Comparator.comparingDouble(player::distanceToSqr)).orElse(null);
+        if (nearest == null) {
+            return;
+        }
+        double dx = boss.getX() - player.getX();
+        double dz = boss.getZ() - player.getZ();
+        double horiz = Math.hypot(dx, dz);
+        if (horiz < 1.0e-3) {
+            client.options.keyRight.setDown(true);
+            return;
+        }
+        double rx = -(dz / horiz);
+        double rz = dx / horiz;
+        double mx = nearest.getX() - player.getX();
+        double mz = nearest.getZ() - player.getZ();
+        double dotRight = mx * rx + mz * rz;
+        // Move opposite side from the blocking mob
+        if (dotRight >= 0.0) {
+            client.options.keyLeft.setDown(true);
+            client.options.keyRight.setDown(false);
+        } else {
+            client.options.keyRight.setDown(true);
+            client.options.keyLeft.setDown(false);
+        }
+    }
+
+    private static boolean hasMobBlockingBossView(Minecraft client, LocalPlayer player, LivingEntity boss) {
+        if (client == null || client.level == null || player == null || boss == null) {
+            return false;
+        }
+        double ax = player.getX();
+        double az = player.getZ();
+        double bx = boss.getX();
+        double bz = boss.getZ();
+        double dx = bx - ax;
+        double dz = bz - az;
+        double lenSq = dx * dx + dz * dz;
+        if (lenSq < 4.0) {
+            return false;
+        }
+        double len = Math.sqrt(lenSq);
+        List<LivingEntity> others = client.level.getEntitiesOfClass(
+                LivingEntity.class,
+                player.getBoundingBox().inflate(Math.min(14.0, len + 2.0)),
+                e -> !e.isRemoved() && e != player && e != boss && !(e instanceof Player) && !(e instanceof ArmorStand));
+        for (LivingEntity mob : others) {
+            double mx = mob.getX() - ax;
+            double mz = mob.getZ() - az;
+            double proj = (mx * dx + mz * dz) / lenSq;
+            if (proj <= 0.08 || proj >= 0.92) {
+                continue;
+            }
+            double perp = Math.abs(mx * dz - mz * dx) / len;
+            if (perp < 1.75) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean isRayClear(Minecraft client, LocalPlayer player, Vec3 from, Vec3 to) {
