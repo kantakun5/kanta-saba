@@ -10,7 +10,7 @@ depend:
 commands:
   fugushop:
     description: Create/remove Fugu chest shops
-    usage: /fugushop <create|mode|change|remove|info|list|browse|search|refresh>
+    usage: /fugushop <create|mode|change|remove|info|list|browse|search|sales|gui|refresh>
     permission: fugu.signshop.use
 permissions:
   fugu.signshop.use:

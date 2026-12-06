@@ -1,7 +1,7 @@
 name: FuguAuction
 version: "${version}"
 main: dev.fugu.auction.FuguAuctionPlugin
-description: Timed chat-bid auction on Core hold/capture (I-050)
+description: Permanent auction house and timed chat-bid auction on Core hold/capture
 api-version: "1.21"
 authors:
   - Fugu
@@ -11,9 +11,11 @@ softdepend:
   - FuguBags
 commands:
   auction:
-    description: Timed chat auction
-    usage: /auction sell <min> | join | cancel | info
+    description: Auction house and timed live chat auction
+    usage: /auction [post <start> [buyout] [hours] | sell <start> [buyout] [hours] | bid <id> <amount> | buy <id> | search <query> | mine | history | claim | live <start> | join | cancel [id] | info [id] | classic]
     permission: fugu.auction.use
 permissions:
   fugu.auction.use:
     default: true
+  fugu.auction.admin:
+    default: op

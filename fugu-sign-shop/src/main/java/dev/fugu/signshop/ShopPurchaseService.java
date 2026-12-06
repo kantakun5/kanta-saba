@@ -76,6 +76,7 @@ public final class ShopPurchaseService {
     private final Executor mainExecutor;
     private final Executor asyncExecutor;
     private final Supplier<Optional<OperationService>> operationSupplier;
+    private final ShopSalesLedger salesLedger;
     private final Map<String, Long> lastClickMs = new ConcurrentHashMap<>();
     private final Map<UUID, Boolean> inFlight = new ConcurrentHashMap<>();
     private final Set<UUID> shopInFlight = ConcurrentHashMap.newKeySet();
@@ -86,6 +87,16 @@ public final class ShopPurchaseService {
             CurrencyId currencyId,
             long debounceMs,
             ShopPricing pricing) {
+        this(plugin, store, currencyId, debounceMs, pricing, null);
+    }
+
+    public ShopPurchaseService(
+            SignShopPlugin plugin,
+            ShopStore store,
+            CurrencyId currencyId,
+            long debounceMs,
+            ShopPricing pricing,
+            ShopSalesLedger salesLedger) {
         this(
                 plugin,
                 store,
@@ -104,7 +115,8 @@ public final class ShopPurchaseService {
                 task -> Bukkit.getScheduler().runTask(plugin, task),
                 new ShopPendingStore(plugin.getDataFolder(), plugin.getLogger()),
                 task -> Bukkit.getScheduler().runTaskAsynchronously(plugin, task),
-                ShopPurchaseService::defaultOperationService);
+                ShopPurchaseService::defaultOperationService,
+                salesLedger);
     }
 
     ShopPurchaseService(
@@ -131,7 +143,8 @@ public final class ShopPurchaseService {
                 mainExecutor,
                 null,
                 ForkJoinPool.commonPool(),
-                ShopPurchaseService::defaultOperationService);
+                ShopPurchaseService::defaultOperationService,
+                null);
     }
 
     ShopPurchaseService(
@@ -148,6 +161,38 @@ public final class ShopPurchaseService {
             ShopPendingStore pendingStore,
             Executor asyncExecutor,
             Supplier<Optional<OperationService>> operationSupplier) {
+        this(
+                plugin,
+                store,
+                currencyId,
+                debounceMs,
+                pricing,
+                taxPercent,
+                treasurySharePercent,
+                treasuryId,
+                logger,
+                mainExecutor,
+                pendingStore,
+                asyncExecutor,
+                operationSupplier,
+                null);
+    }
+
+    ShopPurchaseService(
+            SignShopPlugin plugin,
+            ShopStore store,
+            CurrencyId currencyId,
+            long debounceMs,
+            ShopPricing pricing,
+            int taxPercent,
+            int treasurySharePercent,
+            UUID treasuryId,
+            Logger logger,
+            Executor mainExecutor,
+            ShopPendingStore pendingStore,
+            Executor asyncExecutor,
+            Supplier<Optional<OperationService>> operationSupplier,
+            ShopSalesLedger salesLedger) {
         this.plugin = plugin;
         this.store = store;
         this.currencyId = currencyId;
@@ -164,6 +209,7 @@ public final class ShopPurchaseService {
                 operationSupplier != null
                         ? operationSupplier
                         : ShopPurchaseService::defaultOperationService;
+        this.salesLedger = salesLedger;
     }
 
     private static Optional<OperationService> defaultOperationService() {
@@ -1743,6 +1789,50 @@ public final class ShopPurchaseService {
                         oracleUnitMinor);
         if (plugin != null) {
             logged.ifPresent(row -> ItemTradeLogHook.record(plugin, row));
+        }
+        recordSaleLedger(actor, shop, shopSellsItem, item, price, tax);
+    }
+
+    private void recordSaleLedger(
+            Player actor,
+            ShopRecord shop,
+            boolean shopSellsItem,
+            String itemNameJa,
+            long price,
+            long tax) {
+        if (salesLedger == null || actor == null || shop == null) {
+            return;
+        }
+        try {
+            Player owner = Bukkit.getServer() == null ? null : Bukkit.getPlayer(shop.ownerId());
+            boolean online = owner != null && owner.isOnline();
+            String actorName =
+                    actor.getName() != null ? actor.getName() : actor.getUniqueId().toString();
+            String material = shop.template() != null ? shop.template().getType().name() : "AIR";
+            ShopMode mode = shopSellsItem ? ShopMode.SELL : ShopMode.BUY;
+            long netMinor = Math.max(0L, price - tax);
+            salesLedger.record(
+                    new ShopSalesLedger.SaleRecord(
+                            UUID.randomUUID().toString(),
+                            shop.shopId(),
+                            shop.ownerId(),
+                            shop.ownerName(),
+                            actor.getUniqueId(),
+                            actorName,
+                            mode,
+                            material,
+                            itemNameJa,
+                            1,
+                            price,
+                            tax,
+                            netMinor,
+                            System.currentTimeMillis(),
+                            !online));
+        } catch (RuntimeException ex) {
+            logger().log(
+                    Level.WARNING,
+                    "sign-shop sales ledger record failed shop=" + shop.shopId(),
+                    ex);
         }
     }
 

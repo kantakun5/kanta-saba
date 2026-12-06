@@ -26,6 +26,8 @@ final class AuctionEconomy {
     static final AccountId UNUSED_SINK = new AccountId("unused:sink");
     static final String REASON = "auction";
     static final String TAX_REASON = "auction_tax";
+    static final String HOUSE_REASON = "auction_house";
+    static final String HOUSE_TAX_REASON = "auction_house_tax";
 
     private final Logger logger;
     private final CurrencyId currencyId;
@@ -243,17 +245,21 @@ final class AuctionEconomy {
                                 ctx,
                                 TAX_REASON,
                                 Optional.empty()))
-                .handle((hold, err) -> err == null && okHold(hold) ? hold.operationId().orElse(null) : null)
+                .handle((hold, err) -> err == null ? hold : null)
                 .thenCompose(
-                        op -> {
-                            if (op == null) {
+                        hold -> {
+                            if (isCommitted(hold)) {
+                                return CompletableFuture.completedFuture(TaxSplit.TreasuryAttempt.PAID);
+                            }
+                            if (!okHold(hold)) {
                                 return CompletableFuture.completedFuture(TaxSplit.TreasuryAttempt.FAILED_SAFE);
                             }
+                            OperationId op = hold.operationId().orElseThrow();
                             return currency
                                     .captureHoldAsync(
                                             new CurrencyService.CaptureRequest(
                                                     new IdempotencyKey(capKey), op, ctx))
-                                    .handle((cap, err) -> err == null && ok(cap))
+                                    .handle((cap, err) -> err == null && okCapture(cap))
                                     .thenCompose(
                                             captured -> {
                                                 if (Boolean.TRUE.equals(captured)) {
@@ -266,7 +272,7 @@ final class AuctionEconomy {
                                                                         new IdempotencyKey(relKey), op, ctx))
                                                         .handle(
                                                                 (rel, err) ->
-                                                                        err == null && ok(rel)
+                                                                        err == null && okRelease(rel)
                                                                                 ? TaxSplit.TreasuryAttempt.FAILED_SAFE
                                                                                 : TaxSplit.TreasuryAttempt
                                                                                         .FAILED_HELD);
@@ -319,12 +325,180 @@ final class AuctionEconomy {
         }
     }
 
+    CompletableFuture<CurrencyService.PostingResult> holdWithKey(
+            String idempotencyKey, UUID buyer, UUID seller, long minor, String reason, ControlContext ctx) {
+        Optional<CurrencyService> service = currency();
+        if (service.isEmpty() || ctx == null || buyer == null || seller == null || minor <= 0L) {
+            return failed();
+        }
+        String useReason = reason == null || reason.isBlank() ? HOUSE_REASON : reason;
+        return service
+                .get()
+                .holdFundsAsync(
+                        new CurrencyService.HoldRequest(
+                                new IdempotencyKey(idempotencyKey),
+                                new PlayerId(buyer.toString()),
+                                new PlayerId(seller.toString()),
+                                Money.ofMinor(currencyId, minor),
+                                ctx,
+                                useReason,
+                                Optional.empty()));
+    }
+
+    CompletableFuture<CurrencyService.PostingResult> captureWithKey(
+            String idempotencyKey, String holdOp, ControlContext ctx) {
+        Optional<CurrencyService> service = currency();
+        if (service.isEmpty() || ctx == null || holdOp == null || holdOp.isBlank()) {
+            return failed();
+        }
+        return service
+                .get()
+                .captureHoldAsync(
+                        new CurrencyService.CaptureRequest(
+                                new IdempotencyKey(idempotencyKey),
+                                new OperationId(holdOp),
+                                ctx));
+    }
+
+    CompletableFuture<CurrencyService.PostingResult> releaseWithKey(
+            String idempotencyKey, String holdOp, ControlContext ctx) {
+        Optional<CurrencyService> service = currency();
+        if (service.isEmpty() || ctx == null || holdOp == null || holdOp.isBlank()) {
+            return failed();
+        }
+        return service
+                .get()
+                .releaseHoldAsync(
+                        new CurrencyService.ReleaseRequest(
+                                new IdempotencyKey(idempotencyKey),
+                                new OperationId(holdOp),
+                                ctx));
+    }
+
+    CompletableFuture<CurrencyService.PostingResult> sinkWithKey(
+            String idempotencyKey, UUID playerId, long minor, String reason, ControlContext ctx) {
+        Optional<CurrencyService> service = currency();
+        if (service.isEmpty() || ctx == null || playerId == null || minor <= 0L) {
+            return failed();
+        }
+        String useReason = reason == null || reason.isBlank() ? HOUSE_REASON : reason;
+        return service
+                .get()
+                .postSinkChargeAsync(
+                        new CurrencyService.PostingRequest(
+                                new IdempotencyKey(idempotencyKey),
+                                new PlayerId(playerId.toString()),
+                                UNUSED_SINK,
+                                Money.ofMinor(currencyId, minor),
+                                ctx,
+                                useReason));
+    }
+
+    CompletableFuture<TaxSplit.RouteResult> collectTaxWithPrefix(
+            String keyPrefix, UUID payer, long tax, ControlContext ctx, TaxSplit.FallbackMark mark) {
+        Optional<CurrencyService> currency = currency();
+        if (currency.isEmpty() || ctx == null || payer == null || keyPrefix == null || keyPrefix.isBlank()) {
+            return CompletableFuture.completedFuture(TaxSplit.RouteResult.failed());
+        }
+        long treasuryShare = AuctionLogic.treasuryMinor(tax, treasurySharePercent);
+        return TaxSplit.route(
+                        tax,
+                        treasurySharePercent,
+                        minor -> payTreasuryWithPrefix(currency.get(), keyPrefix + "-treasury", payer, minor, ctx),
+                        (step, minor) ->
+                                sinkWithKey(keyPrefix + "-sink-" + step, payer, minor, HOUSE_REASON, ctx)
+                                        .handle((res, err) -> err == null && ok(res)),
+                        mark)
+                .thenApply(
+                        result -> {
+                            if (result.treasuryFellBack()) {
+                                logger.warning(
+                                        "auction-house treasury fallback prefix="
+                                                + keyPrefix
+                                                + " shareMinor="
+                                                + treasuryShare
+                                                + " stuck="
+                                                + result.treasuryStuck());
+                            }
+                            return result;
+                        });
+    }
+
+    CompletableFuture<TaxSplit.TreasuryAttempt> payTreasuryWithPrefix(
+            CurrencyService currency, String prefix, UUID payer, long minor, ControlContext ctx) {
+        if (minor <= 0L || payer.equals(treasuryId)) {
+            return CompletableFuture.completedFuture(TaxSplit.TreasuryAttempt.FAILED_SAFE);
+        }
+        return currency
+                .holdFundsAsync(
+                        new CurrencyService.HoldRequest(
+                                new IdempotencyKey(prefix + "-hold"),
+                                new PlayerId(payer.toString()),
+                                new PlayerId(treasuryId.toString()),
+                                Money.ofMinor(currencyId, minor),
+                                ctx,
+                                HOUSE_TAX_REASON,
+                                Optional.empty()))
+                .handle((hold, err) -> err == null ? hold : null)
+                .thenCompose(
+                        hold -> {
+                            if (isCommitted(hold)) {
+                                return CompletableFuture.completedFuture(TaxSplit.TreasuryAttempt.PAID);
+                            }
+                            if (!okHold(hold)) {
+                                return CompletableFuture.completedFuture(TaxSplit.TreasuryAttempt.FAILED_SAFE);
+                            }
+                            OperationId op = hold.operationId().orElseThrow();
+                            return currency
+                                    .captureHoldAsync(
+                                            new CurrencyService.CaptureRequest(
+                                                    new IdempotencyKey(prefix + "-cap"), op, ctx))
+                                    .handle((cap, err) -> err == null && okCapture(cap))
+                                    .thenCompose(
+                                            captured -> {
+                                                if (Boolean.TRUE.equals(captured)) {
+                                                    return CompletableFuture.completedFuture(
+                                                            TaxSplit.TreasuryAttempt.PAID);
+                                                }
+                                                return currency
+                                                        .releaseHoldAsync(
+                                                                new CurrencyService.ReleaseRequest(
+                                                                        new IdempotencyKey(prefix + "-rel"), op, ctx))
+                                                        .handle(
+                                                                (rel, err) ->
+                                                                        err == null && okRelease(rel)
+                                                                                ? TaxSplit.TreasuryAttempt.FAILED_SAFE
+                                                                                : TaxSplit.TreasuryAttempt.FAILED_HELD);
+                                            });
+                        });
+    }
+
     static boolean ok(CurrencyService.PostingResult result) {
         return result != null && result.errorCode() == FuguErrorCode.OK && result.operationId().isPresent();
     }
 
     static boolean okHold(CurrencyService.PostingResult result) {
         return ok(result) && result.status().orElse(null) == OperationStatus.HELD;
+    }
+
+    static boolean isCommitted(CurrencyService.PostingResult result) {
+        return result != null
+                && result.errorCode() == FuguErrorCode.OK
+                && result.status().orElse(null) == OperationStatus.COMMITTED;
+    }
+
+    static boolean isReleased(CurrencyService.PostingResult result) {
+        return result != null
+                && result.errorCode() == FuguErrorCode.OK
+                && result.status().orElse(null) == OperationStatus.RELEASED;
+    }
+
+    static boolean okCapture(CurrencyService.PostingResult result) {
+        return isCommitted(result) || (ok(result) && result.status().isEmpty());
+    }
+
+    static boolean okRelease(CurrencyService.PostingResult result) {
+        return isReleased(result) || (ok(result) && result.status().isEmpty());
     }
 
     static CompletableFuture<CurrencyService.PostingResult> failed() {
