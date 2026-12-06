@@ -1,11 +1,13 @@
 package dev.fugu.companion.fabric.client;
 
 import dev.fugu.companion.client.CompanionHudState;
+import dev.fugu.companion.fabric.FuguCompanionMod;
 import dev.fugu.companion.protocol.FovS2C;
 import dev.fugu.companion.protocol.HelloC2S;
 import java.util.List;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -90,12 +92,30 @@ public final class CompanionNetworking {
         sendHello();
     }
 
+    public static final String FALLBACK_MOD_VERSION = "0.1.7-S9";
+
+    public static String resolveModVersion() {
+        try {
+            return FabricLoader.getInstance()
+                    .getModContainer(FuguCompanionMod.MOD_ID)
+                    .map(c -> c.getMetadata().getVersion().getFriendlyString())
+                    .filter(v -> v != null && !v.isBlank())
+                    .orElse(FALLBACK_MOD_VERSION);
+        } catch (Throwable ignored) {
+            return FALLBACK_MOD_VERSION;
+        }
+    }
+
     public static void sendHello() {
         try {
             HelloC2S hello =
                     new HelloC2S(
-                            // Handshake mod version stays 0.1.0. Changing it refuses join. The jar version is separate.
-                            1, 1, "0.1.0", List.of("hud", FovS2C.FEATURE, "media"), "cc-s0-s3-v1", 0L);
+                            1,
+                            1,
+                            resolveModVersion(),
+                            List.of("hud", FovS2C.FEATURE, "media"),
+                            "cc-s0-s3-v1",
+                            0L);
             ClientPlayNetworking.send(new HelloPayload(hello.encode()));
         } catch (Exception ex) {
             LOG.debug("companion hello send failed", ex);

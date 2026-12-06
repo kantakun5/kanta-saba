@@ -1,11 +1,13 @@
 package dev.fugu.bags;
 
+import dev.fugu.api.hub.HubPanelProvider;
 import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class FuguBagsPlugin extends JavaPlugin {
     private BagStore store;
     private BagService service;
+    private BagOpHubPanelProvider hubPanelProvider;
 
     @Override
     public void onEnable() {
@@ -20,6 +22,11 @@ public final class FuguBagsPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new BagInteractListener(service), this);
         getServer().getPluginManager().registerEvents(new BagProtectListener(service), this);
         getServer().getPluginManager().registerEvents(new BagPickupListener(service), this);
+        hubPanelProvider = new BagOpHubPanelProvider(this, service);
+        getServer().getPluginManager().registerEvents(hubPanelProvider, this);
+        getServer()
+                .getServicesManager()
+                .register(HubPanelProvider.class, hubPanelProvider, this, ServicePriority.Normal);
         if (getCommand("bag") != null) {
             BagCommand cmd = new BagCommand(service);
             getCommand("bag").setExecutor(cmd);
@@ -39,6 +46,11 @@ public final class FuguBagsPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (hubPanelProvider != null) {
+            getServer().getServicesManager().unregister(HubPanelProvider.class, hubPanelProvider);
+            hubPanelProvider.clearState();
+            hubPanelProvider = null;
+        }
         getServer().getScheduler().cancelTasks(this);
         if (service != null) {
             getServer().getServicesManager().unregister(BagQueryService.class, service);

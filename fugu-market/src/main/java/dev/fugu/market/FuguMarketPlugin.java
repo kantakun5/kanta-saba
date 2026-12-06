@@ -8,8 +8,10 @@ import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 import java.util.Map;
+import dev.fugu.api.hub.HubPanelProvider;
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.RegisteredServiceProvider;
+import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class FuguMarketPlugin extends JavaPlugin {
@@ -17,6 +19,7 @@ public final class FuguMarketPlugin extends JavaPlugin {
 
     private MarketBroker broker;
     private MarketSettings settings;
+    private MarketOpHubPanelProvider hubPanelProvider;
     private final FxHttp http = new FxHttp();
     private boolean ticking;
     private boolean fetching;
@@ -39,7 +42,16 @@ public final class FuguMarketPlugin extends JavaPlugin {
         broker = new MarketBroker(this, book, store, settings, new MarketEconomy(settings));
         MarketGui gui = new MarketGui(broker);
         MarketAmountPrompt prompts = new MarketAmountPrompt(this, broker, gui);
-        getServer().getPluginManager().registerEvents(new MarketListener(gui, broker, prompts), this);
+        getServer()
+                .getPluginManager()
+                .registerEvents(new MarketListener(this, gui, broker, prompts), this);
+        hubPanelProvider =
+                new MarketOpHubPanelProvider(
+                        this, broker, settings, this::requestTick, this::requestFetch);
+        getServer().getPluginManager().registerEvents(hubPanelProvider, this);
+        getServer()
+                .getServicesManager()
+                .register(HubPanelProvider.class, hubPanelProvider, this, ServicePriority.Normal);
         MarketCommand command = new MarketCommand(broker, gui, settings, this::requestTick, this::requestFetch);
         if (getCommand("kabu") != null) {
             getCommand("kabu").setExecutor(command);
@@ -61,6 +73,11 @@ public final class FuguMarketPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (hubPanelProvider != null) {
+            getServer().getServicesManager().unregister(HubPanelProvider.class, hubPanelProvider);
+            hubPanelProvider.clearState();
+            hubPanelProvider = null;
+        }
         if (broker != null) {
             broker.save();
         }

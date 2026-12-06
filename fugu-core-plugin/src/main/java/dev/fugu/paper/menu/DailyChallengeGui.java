@@ -1,7 +1,11 @@
 package dev.fugu.paper.menu;
 
 import dev.fugu.paper.reward.DailyChallengeService;
+import dev.fugu.vault.VaultAmountConverter;
+import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.function.ToIntFunction;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -23,15 +27,28 @@ public final class DailyChallengeGui {
     static final String CLAIM_P2 = "claim:personal2";
     static final String CLAIM_BONUS = "claim:bonus";
     static final String CLAIM_ALL = "claim:all";
+    static final String MAILBOX = "mailbox";
     static final String CLOSE = "close";
 
     private final JavaPlugin plugin;
     private final DailyChallengeService service;
+    private final int currencyScale;
+    private final ToIntFunction<Player> mailboxPending;
     private final NamespacedKey actionKey;
 
     public DailyChallengeGui(JavaPlugin plugin, DailyChallengeService service) {
+        this(plugin, service, 2, null);
+    }
+
+    public DailyChallengeGui(
+            JavaPlugin plugin,
+            DailyChallengeService service,
+            int currencyScale,
+            ToIntFunction<Player> mailboxPending) {
         this.plugin = plugin;
         this.service = service;
+        this.currencyScale = Math.max(0, Math.min(6, currencyScale));
+        this.mailboxPending = mailboxPending;
         this.actionKey = new NamespacedKey(plugin, "daily_menu");
     }
 
@@ -63,9 +80,33 @@ public final class DailyChallengeGui {
                         "今日のお題",
                         NamedTextColor.YELLOW,
                         List.of("period " + snap.periodId(), "Tokyo 02:00 区切り")));
-        inv.setItem(10, slotItem("共同", snap.shared(), CLAIM_SHARED, Material.PLAYER_HEAD));
-        inv.setItem(12, slotItem("個人1", snap.personal0(), CLAIM_P1, Material.IRON_SWORD));
-        inv.setItem(14, slotItem("個人2", snap.personal1(), CLAIM_P2, Material.IRON_PICKAXE));
+        inv.setItem(
+                10,
+                slotItem(
+                        "共同",
+                        snap.shared(),
+                        CLAIM_SHARED,
+                        Material.PLAYER_HEAD,
+                        service.sharedCoinMinor(),
+                        "コモンガチャ券 ×1 (郵便受け)"));
+        inv.setItem(
+                12,
+                slotItem(
+                        "個人1",
+                        snap.personal0(),
+                        CLAIM_P1,
+                        Material.IRON_SWORD,
+                        service.personalCoinMinor(),
+                        null));
+        inv.setItem(
+                14,
+                slotItem(
+                        "個人2",
+                        snap.personal1(),
+                        CLAIM_P2,
+                        Material.IRON_PICKAXE,
+                        service.personalCoinMinor(),
+                        null));
         String bonus =
                 snap.claimedBonus() ? "受取済" : snap.allCompleted() ? "クリックで受取" : "3件クリア後";
         inv.setItem(
@@ -76,18 +117,38 @@ public final class DailyChallengeGui {
                         CLAIM_BONUS,
                         "ボーナス Uncommon",
                         snap.allCompleted() && !snap.claimedBonus() ? NamedTextColor.GOLD : NamedTextColor.GRAY,
-                        List.of(bonus)));
+                        List.of(bonus, "報酬: アンコモンガチャ券 ×1 (郵便受け)"),
+                        snap.allCompleted() && !snap.claimedBonus()));
         inv.setItem(
                 22,
                 MenuItems.button(
                         actionKey, Material.CHEST, CLAIM_ALL, "まとめて受け取る", NamedTextColor.GREEN, List.of("/daily claim")));
+        int pending = mailboxPending == null ? 0 : mailboxPending.applyAsInt(player);
+        boolean hasMail = pending > 0;
+        inv.setItem(
+                24,
+                MailboxIcons.button(
+                        actionKey,
+                        MAILBOX,
+                        "郵便受けを開く",
+                        hasMail,
+                        List.of(
+                                pending < 0
+                                        ? "未受取を確認中…"
+                                        : hasMail ? "未受取 " + pending + " 件" : "チケット受取箱",
+                                "ガチャ券は郵便受けへ届きます")));
         inv.setItem(
                 26,
                 MenuItems.button(actionKey, Material.BARRIER, CLOSE, "閉じる", NamedTextColor.RED, List.of()));
     }
 
     private ItemStack slotItem(
-            String label, DailyChallengeService.SlotView slot, String action, Material material) {
+            String label,
+            DailyChallengeService.SlotView slot,
+            String action,
+            Material material,
+            long coinMinor,
+            String ticketText) {
         String state =
                 slot.claimed()
                         ? "受取済"
@@ -96,8 +157,19 @@ public final class DailyChallengeGui {
                 slot.claimed()
                         ? NamedTextColor.DARK_GRAY
                         : slot.completed() ? NamedTextColor.GOLD : NamedTextColor.AQUA;
-        return MenuItems.button(
-                actionKey, material, action, label + " " + slot.displayJa(), color, List.of(state));
+        List<String> lore = new ArrayList<>();
+        lore.add(state);
+        lore.add("報酬: " + formatCoin(coinMinor) + " ふぐコイン");
+        if (ticketText != null && !ticketText.isBlank()) {
+            lore.add("+ " + ticketText);
+        }
+        boolean ready = slot.completed() && !slot.claimed();
+        return MenuItems.button(actionKey, material, action, label + " " + slot.displayJa(), color, lore, ready);
+    }
+
+    private String formatCoin(long minor) {
+        BigDecimal major = VaultAmountConverter.toMajorExact(minor, currencyScale);
+        return major.stripTrailingZeros().toPlainString();
     }
 
     public DailyChallengeService service() {

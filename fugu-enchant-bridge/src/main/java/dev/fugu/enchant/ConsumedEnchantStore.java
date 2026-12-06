@@ -72,25 +72,49 @@ public final class ConsumedEnchantStore {
         return level == null ? 0 : Math.max(0, level);
     }
 
-    /** Drops every consumed enchant (death). */
-    public static void clear(Player player) {
+    /** Drops every consumed enchant (death) and reports how many enchant types were removed. */
+    public static int clearReturningCount(Player player) {
         if (player == null) {
-            return;
+            return 0;
         }
         PersistentDataContainer pdc = player.getPersistentDataContainer();
         NamespacedKey listKey = listKey();
         String raw = pdc.get(listKey, PersistentDataType.STRING);
+        int cleared = 0;
         if (raw != null && !raw.isBlank()) {
+            Set<String> seen = new LinkedHashSet<>();
             for (String key : raw.split(",")) {
-                Enchantment enchantment = enchantment(key);
+                String trimmed = key == null ? "" : key.trim();
+                if (trimmed.isEmpty() || !seen.add(trimmed)) {
+                    continue;
+                }
+                Enchantment enchantment = enchantment(trimmed);
                 NamespacedKey levelKey = levelKey(enchantment);
                 if (levelKey != null) {
+                    Integer level = pdc.get(levelKey, PersistentDataType.INTEGER);
+                    if (level != null && level > 0) {
+                        cleared++;
+                    }
                     pdc.remove(levelKey);
                 }
             }
         }
         pdc.remove(listKey);
-        CACHE.remove(player.getUniqueId());
+        Map<Enchantment, Integer> cached = CACHE.remove(player.getUniqueId());
+        int cachedPositive = 0;
+        if (cached != null) {
+            for (Integer level : cached.values()) {
+                if (level != null && level > 0) {
+                    cachedPositive++;
+                }
+            }
+        }
+        return Math.max(cleared, cachedPositive);
+    }
+
+    /** Drops every consumed enchant (death). */
+    public static void clear(Player player) {
+        clearReturningCount(player);
     }
 
     /** Loads the player into the cache (join / plugin enable). */

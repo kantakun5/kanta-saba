@@ -7,6 +7,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 
@@ -14,15 +15,38 @@ public final class DeathKeepGuiListener implements Listener {
     private final DeathEscrowStore store;
     private final DeathKeepGui gui;
     private final DeathKeepService service;
+    private final DeathKeepUpgradeGui upgradeGui;
 
     public DeathKeepGuiListener(
             FuguPlayerUxPlugin plugin,
             DeathEscrowStore store,
             DeathKeepGui gui,
             DeathKeepService service) {
+        this(plugin, store, gui, service, null);
+    }
+
+    public DeathKeepGuiListener(
+            FuguPlayerUxPlugin plugin,
+            DeathEscrowStore store,
+            DeathKeepGui gui,
+            DeathKeepService service,
+            DeathKeepUpgradeGui upgradeGui) {
         this.store = store;
         this.gui = gui;
         this.service = service;
+        this.upgradeGui = upgradeGui;
+    }
+
+    @EventHandler
+    public void onDrag(InventoryDragEvent event) {
+        Inventory top = event.getView().getTopInventory();
+        if (!(top.getHolder() instanceof DeathKeepGui.Holder)
+                && !(top.getHolder() instanceof DeathKeepGui.EmptyHolder)) {
+            return;
+        }
+        if (PetGearClicks.dragHitsTop(event.getRawSlots(), top.getSize())) {
+            event.setCancelled(true);
+        }
     }
 
     @EventHandler
@@ -31,6 +55,23 @@ public final class DeathKeepGuiListener implements Listener {
             return;
         }
         Inventory top = event.getView().getTopInventory();
+        if (top.getHolder() instanceof DeathKeepGui.EmptyHolder) {
+            event.setCancelled(true);
+            if (event.getClickedInventory() != top) {
+                return;
+            }
+            String action = gui.readAction(event.getCurrentItem());
+            if ("upgrade".equals(action)) {
+                if (upgradeGui != null) {
+                    upgradeGui.open(player, false);
+                }
+                return;
+            }
+            if ("close_empty".equals(action)) {
+                player.closeInventory();
+            }
+            return;
+        }
         if (!(top.getHolder() instanceof DeathKeepGui.Holder holder)) {
             return;
         }
@@ -65,6 +106,7 @@ public final class DeathKeepGuiListener implements Listener {
                     player.sendMessage(Component.text("決済中です", NamedTextColor.RED));
                     return;
                 }
+                holder.setConfirmAbandon(false);
                 escrow.selectAll();
                 gui.refresh(player, escrow, top);
                 return;
@@ -74,17 +116,41 @@ public final class DeathKeepGuiListener implements Listener {
                     player.sendMessage(Component.text("決済中です", NamedTextColor.RED));
                     return;
                 }
+                holder.setConfirmAbandon(false);
                 escrow.clearSelection();
                 gui.refresh(player, escrow, top);
                 return;
             }
+            if ("upgrade".equals(action)) {
+                if (service.isPaying(player.getUniqueId())) {
+                    player.sendMessage(Component.text("決済中です", NamedTextColor.RED));
+                    return;
+                }
+                holder.setConfirmAbandon(false);
+                if (upgradeGui != null) {
+                    upgradeGui.open(player, true);
+                }
+                return;
+            }
             if ("later".equals(action)) {
+                holder.setConfirmAbandon(false);
                 player.closeInventory();
                 player.sendMessage(Component.text(
                         "保管したまま閉じました — /deathkeep で再開できます", NamedTextColor.AQUA));
                 return;
             }
             if ("close".equals(action)) {
+                if (service.isPaying(player.getUniqueId())) {
+                    player.sendMessage(Component.text("決済中です", NamedTextColor.RED));
+                    return;
+                }
+                holder.setConfirmAbandon(true);
+                gui.refresh(player, escrow, top);
+                player.sendMessage(Component.text(
+                        "本当に全アイテムをドロップする場合は、赤い羊毛をもう一度クリックしてください", NamedTextColor.YELLOW));
+                return;
+            }
+            if ("close_confirm".equals(action)) {
                 if (service.isPaying(player.getUniqueId())) {
                     player.sendMessage(Component.text("決済中です", NamedTextColor.RED));
                     return;
@@ -112,6 +178,7 @@ public final class DeathKeepGuiListener implements Listener {
         if (!escrow.toggleSelected(slot)) {
             return;
         }
+        holder.setConfirmAbandon(false);
         gui.refresh(player, escrow, top);
     }
 

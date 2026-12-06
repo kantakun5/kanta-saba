@@ -7,10 +7,12 @@ import dev.fugu.companion.client.media.MediaGatewaySetting;
 import dev.fugu.companion.client.media.MediaGatewayState;
 import dev.fugu.companion.client.media.MediaSessionParse;
 import dev.fugu.companion.client.media.MediaUploadClient;
+import dev.fugu.companion.fabric.client.hub.HubClientMod;
 import dev.fugu.companion.fabric.client.jukebox.JukeboxClientMod;
 import dev.fugu.companion.fabric.media.ImageCompress;
 import dev.fugu.companion.fabric.media.ImageFileCheck;
 import dev.fugu.companion.fabric.media.ImageFolderList;
+import dev.fugu.companion.fabric.media.MediaClientConfig;
 import dev.fugu.companion.fabric.media.UploadMessages;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -28,6 +30,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -38,9 +41,12 @@ import org.slf4j.LoggerFactory;
  * Keys are rebindable in Controls.
  */
 public final class FuguCompanionClient implements ClientModInitializer {
+    public static final KeyMapping.Category FUGU_CATEGORY =
+            KeyMapping.Category.register(Identifier.fromNamespaceAndPath("fugu-companion", "companion"));
     private static final Logger LOG = LoggerFactory.getLogger("fugu-companion");
     private static final AtomicReference<MediaSessionParse.Session> SESSION = new AtomicReference<>();
     private static final AtomicBoolean BUSY = new AtomicBoolean(false);
+    private static volatile FuguCompanionClient instance;
 
     private KeyMapping uploadKey;
     private KeyMapping pickFileKey;
@@ -50,11 +56,13 @@ public final class FuguCompanionClient implements ClientModInitializer {
     private KeyMapping reduceMotionKey;
     private String fileGatewayUrl = MediaGatewaySetting.DEFAULT_GATEWAY;
     private boolean autoComplete = true;
-    private boolean autoDiscord = true;
+    private volatile boolean autoDiscord = false;
     private boolean configLoaded;
+    private volatile Path configFile;
 
     @Override
     public void onInitializeClient() {
+        instance = this;
         ClipboardImageReader.ensureAwtClipboardAllowed();
 
         CompanionNetworking.register();
@@ -66,6 +74,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
         InventoryEnchantOverlay.register();
         SlotOddsHudOverlay.register();
         JukeboxClientMod.init();
+        HubClientMod.init();
         ClientPlayConnectionEvents.JOIN.register(
                 (handler, sender, client) ->
                         client.execute(
@@ -84,6 +93,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                             MediaGatewayState.localGateway());
                                     CompanionNetworking.onPlayJoin();
                                     JukeboxClientMod.onPlayJoin(client);
+                                    HubClientMod.onPlayJoin(client);
                                     ClientUpdateProbe.onJoin(client);
                                     InlineThumbs.reload(client);
                                     InlineThumbs.rescan(client);
@@ -98,11 +108,13 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                     FovEffect.clear();
                                     InlineThumbs.clear(client);
                                     JukeboxClientMod.onDisconnect(client);
+                                    HubClientMod.onDisconnect(client);
                                 }));
         ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register(
                 (client, level) -> {
                     FovEffect.clear();
                     JukeboxClientMod.onLevelChange(client);
+                    HubClientMod.onLevelChange(client);
                 });
 
         uploadKey =
@@ -111,42 +123,42 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                 "key.fugu-companion.upload",
                                 InputConstants.Type.KEYSYM,
                                 GLFW.GLFW_KEY_U,
-                                KeyMapping.Category.MISC));
+                                FUGU_CATEGORY));
         pickFileKey =
                 KeyMappingHelper.registerKeyMapping(
                         new KeyMapping(
                                 "key.fugu-companion.pick_file",
                                 InputConstants.Type.KEYSYM,
                                 GLFW.GLFW_KEY_J,
-                                KeyMapping.Category.MISC));
+                                FUGU_CATEGORY));
         jobSkill1Key =
                 KeyMappingHelper.registerKeyMapping(
                         new KeyMapping(
                                 "key.fugu-companion.jobskill1",
                                 InputConstants.Type.KEYSYM,
                                 GLFW.GLFW_KEY_R,
-                                KeyMapping.Category.MISC));
+                                FUGU_CATEGORY));
         jobSkill2Key =
                 KeyMappingHelper.registerKeyMapping(
                         new KeyMapping(
                                 "key.fugu-companion.jobskill2",
                                 InputConstants.Type.KEYSYM,
                                 GLFW.GLFW_KEY_G,
-                                KeyMapping.Category.MISC));
+                                FUGU_CATEGORY));
         fovEffectKey =
                 KeyMappingHelper.registerKeyMapping(
                         new KeyMapping(
                                 "key.fugu-companion.fov_effect",
                                 InputConstants.Type.KEYSYM,
-                                InputConstants.UNKNOWN.getValue(),
-                                KeyMapping.Category.MISC));
+                                GLFW.GLFW_KEY_F8,
+                                FUGU_CATEGORY));
         reduceMotionKey =
                 KeyMappingHelper.registerKeyMapping(
                         new KeyMapping(
                                 "key.fugu-companion.reduce_motion",
                                 InputConstants.Type.KEYSYM,
-                                InputConstants.UNKNOWN.getValue(),
-                                KeyMapping.Category.MISC));
+                                GLFW.GLFW_KEY_F9,
+                                FUGU_CATEGORY));
 
         ClientTickEvents.END_CLIENT_TICK.register(
                 client -> {
@@ -156,6 +168,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                     InlineThumbs.tick(client);
                     CompanionNetworking.clientTick();
                     JukeboxClientMod.onClientTick(client);
+                    HubClientMod.onClientTick(client);
                     while (uploadKey.consumeClick()) {
                         try {
                             ensureConfig(client);
@@ -206,40 +219,64 @@ public final class FuguCompanionClient implements ClientModInitializer {
                 "Fugu Companion keys: upload=U, file=J, jobskill1=R (/js1), jobskill2=G (/js2); FOV effect on; money HUD enabled");
     }
 
+    public boolean isAutoDiscord() {
+        return autoDiscord;
+    }
+
+    public void setAutoDiscord(boolean enabled) {
+        this.autoDiscord = enabled;
+        Path cfg = this.configFile;
+        if (cfg == null) {
+            Minecraft client = Minecraft.getInstance();
+            if (client != null && client.gameDirectory != null) {
+                cfg = MediaClientConfig.configFile(client.gameDirectory.toPath());
+                this.configFile = cfg;
+            }
+        }
+        if (cfg != null) {
+            try {
+                MediaClientConfig.saveAutoDiscord(cfg, enabled);
+            } catch (Exception ex) {
+                LOG.warn("autoDiscord save failed: {}", ex.toString());
+            }
+        }
+    }
+
+    public static boolean autoDiscordSetting() {
+        FuguCompanionClient inst = instance;
+        return inst != null && inst.isAutoDiscord();
+    }
+
+    public static void saveAutoDiscordSetting(boolean enabled) {
+        FuguCompanionClient inst = instance;
+        if (inst != null) {
+            inst.setAutoDiscord(enabled);
+            return;
+        }
+        Minecraft client = Minecraft.getInstance();
+        if (client != null && client.gameDirectory != null) {
+            try {
+                MediaClientConfig.saveAutoDiscord(
+                        MediaClientConfig.configFile(client.gameDirectory.toPath()), enabled);
+            } catch (Exception ex) {
+                LOG.warn("autoDiscord save failed: {}", ex.toString());
+            }
+        }
+    }
+
     private void ensureConfig(Minecraft client) {
         if (configLoaded || client.gameDirectory == null) {
             return;
         }
         configLoaded = true;
         try {
-            Path cfgDir = client.gameDirectory.toPath().resolve("config").resolve("fugu-companion");
-            Files.createDirectories(cfgDir);
-            Path cfg = cfgDir.resolve("media.properties");
-            if (!Files.isRegularFile(cfg)) {
-                Files.writeString(
-                        cfg,
-                        """
-                        gateway=http://127.0.0.1:8787
-                        autoComplete=true
-                        autoDiscord=true
-                        # imageFolders は ; 区切り。空ならピクチャ、ダウンロード、デスクトップ、スクリーンショット
-                        imageFolders=
-                        # inlineThumbnails=false でチャットの小さい画像を出さない
-                        inlineThumbnails=true
-                        # サムネの最大枠（GUI 単位。GUI スケールを掛ける前の px）
-                        inlineThumbWidthPx=200
-                        inlineThumbHeightPx=72
-                        """,
-                        StandardCharsets.UTF_8);
-            }
-            Properties p = new Properties();
-            try (var in = Files.newInputStream(cfg)) {
-                p.load(in);
-            }
-            fileGatewayUrl = p.getProperty("gateway", fileGatewayUrl).trim();
+            Path cfg = MediaClientConfig.configFile(client.gameDirectory.toPath());
+            this.configFile = cfg;
+            MediaClientConfig.Settings settings = MediaClientConfig.loadOrCreate(cfg);
+            fileGatewayUrl = settings.gatewayUrl();
             MediaGatewayState.localGateway(fileGatewayUrl);
-            autoComplete = Boolean.parseBoolean(p.getProperty("autoComplete", "true"));
-            autoDiscord = Boolean.parseBoolean(p.getProperty("autoDiscord", "true"));
+            autoComplete = settings.autoComplete();
+            autoDiscord = settings.autoDiscord();
             LOG.info(
                     "media config gateway={} autoComplete={} autoDiscord={}",
                     fileGatewayUrl,

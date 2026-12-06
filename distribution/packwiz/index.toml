@@ -2,8 +2,8 @@ hash-format = "sha256"
 
 [[files]]
 file = "mods/fabric-api.pw.toml"
-hash = "bb9b99decad4732cb12f4a0505ce71a0f66969ce5fe512f7c7d4fd76bdf18e8d"
+hash = "1313e1d31ac19bcfd4b629cc670b0013bc732ba721252b245253c2da2b38d85b"
 
 [[files]]
 file = "mods/fugu-companion.pw.toml"
-hash = "32160170227fe602c7fec422ee161a93d217a057ce0c8dcbc85d8e2ce18bc311"
+hash = "0a44320597b6021ebdbac58802a13cf1e73dabd7958c75d73debe0aa4d8c53df"

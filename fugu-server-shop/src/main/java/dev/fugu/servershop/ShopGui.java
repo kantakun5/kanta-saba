@@ -28,6 +28,7 @@ public final class ShopGui {
     static final int SLOT_HOME = 48;
     static final int SLOT_BUY = 49;
     static final int SLOT_SELL = 50;
+    static final int SLOT_QTY = 51;
     static final int SLOT_CLOSE = 53;
 
     public enum Mode {
@@ -39,6 +40,36 @@ public final class ShopGui {
         HOME,
         LIST,
         SEARCH
+    }
+
+    public enum QtyMode {
+        X1(1, "×1（Shiftで×16）"),
+        X16(16, "×16"),
+        X64(64, "×64");
+
+        private final int amount;
+        private final String label;
+
+        QtyMode(int amount, String label) {
+            this.amount = amount;
+            this.label = label;
+        }
+
+        public int amount() {
+            return amount;
+        }
+
+        public String label() {
+            return label;
+        }
+
+        public QtyMode next() {
+            return switch (this) {
+                case X1 -> X16;
+                case X16 -> X64;
+                case X64 -> X1;
+            };
+        }
     }
 
     private final JavaPlugin plugin;
@@ -118,6 +149,20 @@ public final class ShopGui {
         holder.mode = mode;
         fill(player, holder, holder.inventory);
         player.updateInventory();
+    }
+
+    public void cycleQtyMode(Player player, Holder holder) {
+        holder.qtyMode = holder.qtyMode.next();
+        fill(player, holder, holder.inventory);
+        player.updateInventory();
+    }
+
+    static int resolveClickQty(QtyMode qtyMode, boolean shiftClick, int defaultShiftQty) {
+        QtyMode mode = qtyMode == null ? QtyMode.X1 : qtyMode;
+        if (mode == QtyMode.X1) {
+            return shiftClick ? Math.max(1, defaultShiftQty) : 1;
+        }
+        return mode.amount();
     }
 
     public void refresh(Player player, Holder holder) {
@@ -339,13 +384,18 @@ public final class ShopGui {
                         Component.text("買取  不可", NamedTextColor.DARK_GRAY)
                                 .decoration(TextDecoration.ITALIC, false));
             }
+            int clickQty = holder.qtyMode == QtyMode.X1 ? 1 : holder.qtyMode.amount();
             lore.add(
                     Component.text(
-                                    holder.mode == Mode.BUY ? "左クリックで購入 ×1" : "左クリックで売却 ×1",
+                                    (holder.mode == Mode.BUY ? "左クリックで購入 ×" : "左クリックで売却 ×") + clickQty,
                                     NamedTextColor.AQUA)
                             .decoration(TextDecoration.ITALIC, false));
             lore.add(
-                    Component.text("シフトクリック ×16", NamedTextColor.DARK_AQUA)
+                    Component.text(
+                                    holder.qtyMode == QtyMode.X1
+                                            ? "シフトクリック ×16 / 下欄で×64切替"
+                                            : "数量モード固定: " + holder.qtyMode.label(),
+                                    NamedTextColor.DARK_AQUA)
                             .decoration(TextDecoration.ITALIC, false));
             lore.add(
                     Component.text(
@@ -673,6 +723,18 @@ public final class ShopGui {
         inv.setItem(SLOT_BUY, buy);
         inv.setItem(SLOT_SELL, sell);
         inv.setItem(
+                SLOT_QTY,
+                chrome(
+                        Material.CHEST_MINECART,
+                        "qty_cycle",
+                        "売買数量: " + holder.qtyMode.label(),
+                        NamedTextColor.AQUA,
+                        List.of(
+                                Component.text("クリックで ×1 / ×16 / ×64 を切替", NamedTextColor.GRAY)
+                                        .decoration(TextDecoration.ITALIC, false),
+                                Component.text("×1 のときは従来どおり Shift で ×16", NamedTextColor.DARK_GRAY)
+                                        .decoration(TextDecoration.ITALIC, false))));
+        inv.setItem(
                 SLOT_CLOSE,
                 chrome(
                         Material.BARRIER,
@@ -781,6 +843,7 @@ public final class ShopGui {
         String searchQuery;
         int page;
         Mode mode;
+        QtyMode qtyMode = QtyMode.X1;
         Inventory inventory;
 
         Holder(UUID playerId, View view, String categoryId, int page, Mode mode) {

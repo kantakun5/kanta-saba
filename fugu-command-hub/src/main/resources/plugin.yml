@@ -21,6 +21,18 @@ softdepend:
   - FuguSoundboard
   - FuguJobsBridge
   - FuguMarket
+  - FuguRaid
+  - FuguJukebox
+  - FuguCombat
+  - FuguMinionBridge
+  - FuguMediaBridge
+  - FuguHoldings
+  - FuguProposalBridge
+  - FuguPotions
+  - FuguEnchantBridge
+  - FuguMobBridge
+  - BottledExp
+  - GSit
   - Jobs
 commands:
   menu:

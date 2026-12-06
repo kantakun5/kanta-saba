@@ -3,7 +3,7 @@ package dev.fugu.enchant;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.enchantments.Enchantment;
 
-/** Runtime knobs for soft caps and flat protection. */
+/** Runtime knobs for soft caps and percentage protection. */
 public final class EnchantBridgeConfig {
     private final boolean enabled;
     private final double bonusDamageCap;
@@ -11,6 +11,7 @@ public final class EnchantBridgeConfig {
     private final double knockbackCap;
     private final double protectionFlatCap;
     private final double protectionPerLevel;
+    private final int protectionInvincibleLevel;
     private final double featherFallingPerLevel;
     private final double fireProtectionPerLevel;
     private final double fireBurnReducePerLevel;
@@ -18,6 +19,8 @@ public final class EnchantBridgeConfig {
     private final double blastKnockbackReducePerLevel;
     private final double projectileProtectionPerLevel;
     private final double thornsReflectPercentAtMax;
+    private final double thornsReflectPercentBelowMax;
+    private final boolean thornsInstantKillAtCap;
     private final double thornsChancePerPiece;
     private final double aquaMiningEfficiencyCap;
     private final int aquaTunnelLevelStep;
@@ -63,6 +66,8 @@ public final class EnchantBridgeConfig {
         this.knockbackCap = Math.max(0.0, config.getDouble("knockback-cap", 0.0));
         this.protectionFlatCap = Math.max(0.5, config.getDouble("protection-flat-cap", 1_048_576.0));
         this.protectionPerLevel = Math.max(0.0, config.getDouble("protection-per-level", 0.5));
+        this.protectionInvincibleLevel =
+                Math.max(1, config.getInt("protection-invincible-level", 2048));
         this.featherFallingPerLevel =
                 Math.max(0.0, config.getDouble("feather-falling-per-level", 0.5));
         this.fireProtectionPerLevel =
@@ -77,6 +82,10 @@ public final class EnchantBridgeConfig {
                 Math.max(0.0, config.getDouble("projectile-protection-per-level", 0.5));
         this.thornsReflectPercentAtMax =
                 Math.max(0.0, config.getDouble("thorns-reflect-percent-at-max", 500.0));
+        this.thornsReflectPercentBelowMax =
+                Math.max(0.0, config.getDouble("thorns-reflect-percent-below-max", 80.0));
+        this.thornsInstantKillAtCap =
+                config.getBoolean("thorns-instant-kill-at-cap", true);
         this.thornsChancePerPiece =
                 Math.max(0.0, Math.min(1.0, config.getDouble("thorns-chance-per-piece", 0.20)));
         this.aquaMiningEfficiencyCap =
@@ -192,6 +201,34 @@ public final class EnchantBridgeConfig {
         return protectionPerLevel;
     }
 
+    /**
+     * Total true Protection-family level that reaches 100% reduction (invincible). Default 2048,
+     * matching the protection soft-cap.
+     */
+    public int protectionInvincibleLevel() {
+        return protectionInvincibleLevel;
+    }
+
+    /**
+     * Fraction of incoming damage removed by Protection-family levels: {@code 0.0} when there is
+     * no level, exactly {@code 1.0} at/above {@code invincibleLevel} (damage 0 = invincible), and
+     * {@code level / invincibleLevel} in between (Lv40 → ≈1.95%, Lv2048 → 100%).
+     */
+    public double protectionReductionRatio(int totalEffectiveLevel, int invincibleLevel) {
+        if (totalEffectiveLevel <= 0 || invincibleLevel <= 0) {
+            return 0.0;
+        }
+        if (totalEffectiveLevel >= invincibleLevel) {
+            return 1.0;
+        }
+        return totalEffectiveLevel / (double) invincibleLevel;
+    }
+
+    /** {@link #protectionReductionRatio(int, int)} using the configured invincible level. */
+    public double protectionReductionRatio(int totalEffectiveLevel) {
+        return protectionReductionRatio(totalEffectiveLevel, protectionInvincibleLevel);
+    }
+
     public double featherFallingPerLevel() {
         return featherFallingPerLevel;
     }
@@ -235,6 +272,21 @@ public final class EnchantBridgeConfig {
     /** Reflect % of incoming damage at this enchant's soft-cap (e.g. 500 at Lv2048). */
     public double thornsReflectPercentAtMax() {
         return thornsReflectPercentAtMax;
+    }
+
+    /** Max reflect % strictly below the soft-cap (default 80 → never one-shots below Lv2048). */
+    public double thornsReflectPercentBelowMax() {
+        return thornsReflectPercentBelowMax;
+    }
+
+    /** Whether reaching the Thorns soft-cap turns the reflect into a guaranteed kill. */
+    public boolean thornsInstantKillAtCap() {
+        return thornsInstantKillAtCap;
+    }
+
+    /** Instant-kill reflect only when the configured flag is on and soft level reached the cap. */
+    public boolean thornsIsInstantKill(int softLevel, int softCap) {
+        return thornsInstantKillAtCap && softCap > 0 && softLevel >= softCap;
     }
 
     public double thornsChancePerPiece() {
@@ -569,7 +621,7 @@ public final class EnchantBridgeConfig {
         return breachPercentAtMax;
     }
 
-    /** Binding deaths before release: {@code max(1, soft/2)} (= 0.5×soft). */
+    /** Binding deaths before release: {@code max(1, soft/4)} (= 0.25×soft, Lv2048 → 512). */
     public int bindingDeathsRequired(int softLevel) {
         return BindingDeaths.deathsRequired(softLevel);
     }
@@ -619,12 +671,23 @@ public final class EnchantBridgeConfig {
         return Math.min(1.0, thornsChancePerPiece * pieceCount);
     }
 
+    /**
+     * Reflect % of incoming damage. Below the soft-cap it ramps
+     * {@code belowMax × soft/softCap} (Lv1024 of 2048 → 40%); at/above the cap it uses
+     * {@link #thornsReflectPercentAtMax} (500%).
+     */
     public double thornsReflectPercent(int softLevel, int softCap) {
         if (softLevel <= 0 || softCap <= 0) {
             return 0.0;
         }
-        int soft = Math.min(softLevel, softCap);
-        return thornsReflectPercentAtMax * (soft / (double) softCap);
+        if (softCap == Integer.MAX_VALUE) {
+            // "Unlimited" soft-cap: keep full effect rather than scaling against a huge number.
+            return thornsReflectPercentAtMax;
+        }
+        if (softLevel >= softCap) {
+            return thornsReflectPercentAtMax;
+        }
+        return thornsReflectPercentBelowMax * (softLevel / (double) softCap);
     }
 
     public double thornsReflectDamage(int softLevel, int softCap, double incomingDamage) {

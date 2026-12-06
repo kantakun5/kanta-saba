@@ -204,9 +204,29 @@ public final class EconomyClient {
             String reason,
             String idemSuffix,
             Consumer<Boolean> onMainThread) {
-        if (minor <= 0L) {
-            if (onMainThread != null) {
-                PluginTasks.runSync(plugin, () -> onMainThread.accept(true));
+        refundWithOutcomeAsync(recipient, treasury, minor, reason, idemSuffix, onMainThread);
+    }
+
+    /**
+     * Executes an idempotent refund {@code treasury -> playerId} and delivers {@code true} to
+     * {@code callback} on the main thread ONLY when Core confirmed {@link FuguErrorCode#OK}.
+     */
+    public void refundWithOutcomeAsync(
+            UUID playerId,
+            UUID treasuryUuid,
+            long amountMinor,
+            String reason,
+            String idem,
+            Consumer<Boolean> callback) {
+        if (playerId == null || treasuryUuid == null || idem == null || idem.isBlank()) {
+            if (callback != null) {
+                PluginTasks.runSync(plugin, () -> callback.accept(false));
+            }
+            return;
+        }
+        if (amountMinor <= 0L) {
+            if (callback != null) {
+                PluginTasks.runSync(plugin, () -> callback.accept(true));
             }
             return;
         }
@@ -216,9 +236,9 @@ public final class EconomyClient {
                 Bukkit.getServicesManager().getRegistration(ControlPlaneService.class);
         if (currencyRsp == null || controlRsp == null) {
             plugin.getLogger()
-                    .warning("refund skipped (core unavailable): " + reason + " player=" + recipient);
-            if (onMainThread != null) {
-                PluginTasks.runSync(plugin, () -> onMainThread.accept(false));
+                    .warning("refund skipped (core unavailable): " + reason + " player=" + playerId);
+            if (callback != null) {
+                PluginTasks.runSync(plugin, () -> callback.accept(false));
             }
             return;
         }
@@ -227,45 +247,52 @@ public final class EconomyClient {
                 || status.localState() != CoreLocalState.ACTIVE
                 || status.adoptedContext().isEmpty()) {
             plugin.getLogger()
-                    .warning("refund skipped (core inactive): " + reason + " player=" + recipient);
-            if (onMainThread != null) {
-                PluginTasks.runSync(plugin, () -> onMainThread.accept(false));
+                    .warning("refund skipped (core inactive): " + reason + " player=" + playerId);
+            if (callback != null) {
+                PluginTasks.runSync(plugin, () -> callback.accept(false));
             }
             return;
         }
         ControlContext ctx = status.adoptedContext().get();
         CurrencyService currency = currencyRsp.getProvider();
-        String idem = "refund-" + reason + "-" + recipient + "-" + idemSuffix;
-        currency
-                .transferAsync(
-                        new CurrencyService.TransferRequest(
-                                new IdempotencyKey(idem),
-                                new PlayerId(treasury.toString()),
-                                new PlayerId(recipient.toString()),
-                                Money.ofMinor(currencyId, minor),
-                                ctx,
-                                reason + "_refund"))
-                .whenComplete(
-                        (res, err) -> {
-                            boolean ok =
-                                    err == null
-                                            && res != null
-                                            && res.errorCode() == FuguErrorCode.OK;
-                            if (!ok) {
-                                plugin.getLogger()
-                                        .warning(
-                                                "refund failed: "
-                                                        + idem
-                                                        + " err="
-                                                        + (err != null
-                                                                ? err.getMessage()
-                                                                : res == null
-                                                                        ? "null"
-                                                                        : res.errorCode()));
-                            }
-                            if (onMainThread != null) {
-                                PluginTasks.runSync(plugin, () -> onMainThread.accept(ok));
-                            }
-                        });
+        String fullIdem = "refund-" + reason + "-" + playerId + "-" + idem;
+        try {
+            currency
+                    .transferAsync(
+                            new CurrencyService.TransferRequest(
+                                    new IdempotencyKey(fullIdem),
+                                    new PlayerId(treasuryUuid.toString()),
+                                    new PlayerId(playerId.toString()),
+                                    Money.ofMinor(currencyId, amountMinor),
+                                    ctx,
+                                    reason + "_refund"))
+                    .whenComplete(
+                            (res, err) -> {
+                                boolean ok =
+                                        err == null
+                                                && res != null
+                                                && res.errorCode() == FuguErrorCode.OK;
+                                if (!ok) {
+                                    plugin.getLogger()
+                                            .warning(
+                                                    "refund failed: "
+                                                            + fullIdem
+                                                            + " err="
+                                                            + (err != null
+                                                                    ? err.getMessage()
+                                                                    : res == null
+                                                                            ? "null"
+                                                                            : res.errorCode()));
+                                }
+                                if (callback != null) {
+                                    PluginTasks.runSync(plugin, () -> callback.accept(ok));
+                                }
+                            });
+        } catch (RuntimeException ex) {
+            plugin.getLogger().warning("refund exception: " + fullIdem + " err=" + ex.getMessage());
+            if (callback != null) {
+                PluginTasks.runSync(plugin, () -> callback.accept(false));
+            }
+        }
     }
 }

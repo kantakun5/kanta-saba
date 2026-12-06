@@ -1,6 +1,11 @@
 package dev.fugu.paper.menu;
 
+import dev.fugu.companion.bridge.CoordinateShareService;
+import dev.fugu.paper.companion.CompanionHudPublisher;
+import dev.fugu.paper.companion.CoordinateShareBridge;
 import dev.fugu.paper.reward.DailyChallengeCommand;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -13,9 +18,11 @@ public final class CoreMenusListener implements Listener {
     private final DailyChallengeGui daily;
     private final DailyChallengeCommand dailyCommands;
     private final HudGui hud;
+    private final CompanionHudPublisher hudPublisher;
     private final DifficultyGui difficulty;
     private final AchievementGui achievements;
     private final CoordsGui coords;
+    private final CoordinateShareBridge coordsBridge;
 
     public CoreMenusListener(
             EconomyMenuGui economy,
@@ -25,13 +32,28 @@ public final class CoreMenusListener implements Listener {
             DifficultyGui difficulty,
             AchievementGui achievements,
             CoordsGui coords) {
+        this(economy, daily, dailyCommands, hud, null, difficulty, achievements, coords, null);
+    }
+
+    public CoreMenusListener(
+            EconomyMenuGui economy,
+            DailyChallengeGui daily,
+            DailyChallengeCommand dailyCommands,
+            HudGui hud,
+            CompanionHudPublisher hudPublisher,
+            DifficultyGui difficulty,
+            AchievementGui achievements,
+            CoordsGui coords,
+            CoordinateShareBridge coordsBridge) {
         this.economy = economy;
         this.daily = daily;
         this.dailyCommands = dailyCommands;
         this.hud = hud;
+        this.hudPublisher = hudPublisher;
         this.difficulty = difficulty;
         this.achievements = achievements;
         this.coords = coords;
+        this.coordsBridge = coordsBridge;
     }
 
     @EventHandler
@@ -53,13 +75,13 @@ public final class CoreMenusListener implements Listener {
         } else if (holder instanceof DailyChallengeGui.Holder && daily != null) {
             handleDaily(player, daily.readAction(event.getCurrentItem()));
         } else if (holder instanceof HudGui.Holder && hud != null) {
-            dispatch(player, hud.plugin(), hud.readAction(event.getCurrentItem()));
+            handleHud(player, hud.readAction(event.getCurrentItem()));
         } else if (holder instanceof DifficultyGui.Holder && difficulty != null) {
             dispatch(player, difficulty.plugin(), difficulty.readAction(event.getCurrentItem()));
-        } else if (holder instanceof AchievementGui.Holder && achievements != null) {
-            handleAchievements(player, achievements.readAction(event.getCurrentItem()));
+        } else if (holder instanceof AchievementGui.Holder achHolder && achievements != null) {
+            handleAchievements(player, achHolder, achievements.readAction(event.getCurrentItem()));
         } else if (holder instanceof CoordsGui.Holder && coords != null) {
-            dispatch(player, coords.plugin(), coords.readAction(event.getCurrentItem()));
+            handleCoords(player, coords.readAction(event.getCurrentItem()));
         }
     }
 
@@ -104,6 +126,78 @@ public final class CoreMenusListener implements Listener {
         MenuItems.run(plugin, player, action);
     }
 
+    private void handleHud(Player player, String action) {
+        if (action == null || action.isBlank() || "noop".equals(action)) {
+            return;
+        }
+        MenuItems.click(player);
+        if (HudGui.CLOSE.equals(action)) {
+            MenuItems.closeToHub(hud.plugin(), player);
+            return;
+        }
+        if (hudPublisher == null) {
+            MenuItems.run(hud.plugin(), player, action);
+            return;
+        }
+        if (!player.hasPermission("fugu.hud.use")) {
+            player.sendMessage(Component.text("権限がありません (fugu.hud.use)", NamedTextColor.RED));
+            return;
+        }
+        switch (action) {
+            case HudGui.MONEY -> {
+                hudPublisher.sendHudToggle(player, "hud_money_toggle");
+                hud.refresh(player);
+            }
+            case HudGui.STATS -> {
+                hudPublisher.sendHudToggle(player, "hud_stats_toggle");
+                hud.refresh(player);
+            }
+            case HudGui.PERF -> {
+                if (!player.isOp()) {
+                    player.sendMessage(Component.text("TPS/MSPT表示はOPのみ", NamedTextColor.RED));
+                    return;
+                }
+                hudPublisher.sendHudToggle(player, "hud_perf_toggle");
+                hud.refresh(player);
+            }
+            default -> {}
+        }
+    }
+
+    private void handleCoords(Player player, String action) {
+        if (action == null || action.isBlank() || "noop".equals(action)) {
+            return;
+        }
+        MenuItems.click(player);
+        if (CoordsGui.CLOSE.equals(action)) {
+            MenuItems.closeToHub(coords.plugin(), player);
+            return;
+        }
+        if (coordsBridge == null) {
+            MenuItems.run(coords.plugin(), player, action);
+            return;
+        }
+        switch (action) {
+            case CoordsGui.SHARE -> {
+                coordsBridge.shareFromCommand(player);
+                coords.refresh(player);
+            }
+            case CoordsGui.PUBLIC -> {
+                coordsBridge.setVisibility(player, CoordinateShareService.Visibility.PUBLIC);
+                coords.refresh(player);
+            }
+            case CoordsGui.APPROX -> {
+                coordsBridge.setVisibility(player, CoordinateShareService.Visibility.APPROXIMATE);
+                coords.refresh(player);
+            }
+            case CoordsGui.HIDDEN -> {
+                coordsBridge.setVisibility(player, CoordinateShareService.Visibility.HIDDEN);
+                coords.refresh(player);
+            }
+            default -> {}
+        }
+    }
+
     private void handleDaily(Player player, String action) {
         if (action == null || "noop".equals(action) || dailyCommands == null) {
             return;
@@ -113,13 +207,22 @@ public final class CoreMenusListener implements Listener {
             MenuItems.closeToHub(daily.plugin(), player);
             return;
         }
+        if (DailyChallengeGui.MAILBOX.equals(action)) {
+            if (economy != null) {
+                economy.open(player);
+            } else {
+                MenuItems.run(daily.plugin(), player, "fugu mailbox");
+            }
+            return;
+        }
         if (action.startsWith("claim:")) {
             dailyCommands.claimFromGui(player, action.substring("claim:".length()));
             daily.refresh(player);
         }
     }
 
-    private void handleAchievements(Player player, String action) {
+    private void handleAchievements(
+            Player player, AchievementGui.Holder holder, String action) {
         if (action == null || "noop".equals(action)) {
             return;
         }
@@ -128,9 +231,23 @@ public final class CoreMenusListener implements Listener {
             MenuItems.closeToHub(achievements.plugin(), player);
             return;
         }
+        if (AchievementGui.ACTION_CATEGORIES.equals(action)) {
+            achievements.open(player);
+            return;
+        }
         if (action.startsWith(AchievementGui.LIST_PREFIX)) {
             String category = action.substring(AchievementGui.LIST_PREFIX.length());
-            MenuItems.run(achievements.plugin(), player, "achievements list " + category);
+            achievements.openCategory(player, category, 0);
+            return;
+        }
+        if (action.startsWith(AchievementGui.PAGE_PREFIX)) {
+            int page;
+            try {
+                page = Integer.parseInt(action.substring(AchievementGui.PAGE_PREFIX.length()));
+            } catch (NumberFormatException ex) {
+                return;
+            }
+            achievements.openCategory(player, holder.category(), page);
         }
     }
 }

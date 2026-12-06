@@ -1,5 +1,6 @@
 package dev.fugu.rpg;
 
+import dev.fugu.api.hub.HubPanelProvider;
 import dev.fugu.rpg.catchup.CatchUpActivity;
 import dev.fugu.rpg.catchup.CatchUpBonus;
 import dev.fugu.rpg.catchup.CatchUpLedger;
@@ -26,6 +27,9 @@ import dev.fugu.rpg.jobskill.JobSkillService;
 import dev.fugu.rpg.jobskill.JobSkillVeinListener;
 import dev.fugu.rpg.jobskill.JobSkillWeakPointListener;
 import dev.fugu.rpg.jobskill.JobsMembership;
+import java.util.UUID;
+import org.bukkit.Location;
+import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class FuguRpgPlugin extends JavaPlugin {
@@ -40,6 +44,7 @@ public final class FuguRpgPlugin extends JavaPlugin {
     private HuntService hunt;
     private HuntModelPack huntPack;
     private CatchUpBonus catchUp;
+    private RpgHubPanelProvider hubPanelProvider;
 
     @Override
     public void onEnable() {
@@ -129,6 +134,12 @@ public final class FuguRpgPlugin extends JavaPlugin {
                 .registerEvents(new JobSkillAuraListener(this, jobSkillModes, encounter), this);
         JobSkillGui jobSkillGui = new JobSkillGui(this, jobSkills);
         HuntGui huntGui = new HuntGui(this, hunt);
+        hubPanelProvider =
+                new RpgHubPanelProvider(this, xpStore, skillPoints, attackTree, catchUp, runesGui, hunt);
+        getServer().getPluginManager().registerEvents(hubPanelProvider, this);
+        getServer()
+                .getServicesManager()
+                .register(HubPanelProvider.class, hubPanelProvider, this, ServicePriority.Normal);
         getServer().getPluginManager().registerEvents(new RpgMenusListener(runesGui, jobSkillGui, huntGui), this);
         JobSkillCommand jobCmd = new JobSkillCommand(jobSkills, jobSkillGui);
         if (getCommand("jobskill") != null) {
@@ -172,6 +183,11 @@ public final class FuguRpgPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (hubPanelProvider != null) {
+            getServer().getServicesManager().unregister(HubPanelProvider.class, hubPanelProvider);
+            hubPanelProvider.clearAll();
+            hubPanelProvider = null;
+        }
         if (huntPack != null) {
             huntPack.stop();
         }
@@ -208,5 +224,25 @@ public final class FuguRpgPlugin extends JavaPlugin {
 
     public JobSkillService jobSkills() {
         return jobSkills;
+    }
+
+    /**
+     * B-133 soft link: is the player currently part of the running co-op hunt?
+     *
+     * <p>Public and reflection-friendly so fugu-combat (action-bar HUD) and fugu-mob-bridge (crazy
+     * pack spawner) can stay out of the hunt without a hard dependency.
+     */
+    public boolean isActiveHuntParticipant(UUID playerId) {
+        HuntService service = hunt;
+        return service != null
+                && playerId != null
+                && service.active()
+                && service.isParticipant(playerId);
+    }
+
+    /** B-133 soft link: is the location inside the arena of the running co-op hunt? */
+    public boolean isInActiveHuntArena(Location location) {
+        HuntService service = hunt;
+        return service != null && location != null && service.active() && service.inArena(location);
     }
 }

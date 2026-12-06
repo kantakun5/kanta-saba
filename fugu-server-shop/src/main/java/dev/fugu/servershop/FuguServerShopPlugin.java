@@ -1,5 +1,7 @@
 package dev.fugu.servershop;
 
+import dev.fugu.api.hub.HubPanelProvider;
+import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class FuguServerShopPlugin extends JavaPlugin {
@@ -7,6 +9,7 @@ public final class FuguServerShopPlugin extends JavaPlugin {
     private ShopPricing pricing;
     private ShopGui gui;
     private ShopPurchaseService purchases;
+    private ServerShopHubPanelProvider hubPanelProvider;
 
     @Override
     public void onEnable() {
@@ -18,6 +21,11 @@ public final class FuguServerShopPlugin extends JavaPlugin {
         gui = new ShopGui(this, catalog, bags, tickets, pricing);
         purchases = new ShopPurchaseService(this, pricing, gui, bags);
         getServer().getPluginManager().registerEvents(new ShopGuiListener(gui, purchases), this);
+        hubPanelProvider = new ServerShopHubPanelProvider(this, catalog, pricing, gui);
+        getServer().getPluginManager().registerEvents(hubPanelProvider, this);
+        getServer()
+                .getServicesManager()
+                .register(HubPanelProvider.class, hubPanelProvider, this, ServicePriority.Normal);
         if (getCommand("shop") != null) {
             ShopCommand cmd = new ShopCommand(gui, purchases, catalog);
             getCommand("shop").setExecutor(cmd);
@@ -46,5 +54,14 @@ public final class FuguServerShopPlugin extends JavaPlugin {
                                 + tickets.enabled()
                                 + " potions="
                                 + PotionSoftDep.pricedKinds().size());
+    }
+
+    @Override
+    public void onDisable() {
+        if (hubPanelProvider != null) {
+            getServer().getServicesManager().unregister(HubPanelProvider.class, hubPanelProvider);
+            hubPanelProvider.clearState();
+            hubPanelProvider = null;
+        }
     }
 }

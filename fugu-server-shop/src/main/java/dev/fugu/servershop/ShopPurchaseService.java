@@ -331,6 +331,11 @@ public final class ShopPurchaseService {
             return;
         }
         ItemStack template = new ItemStack(material);
+        if (ownsGachaPrize(player, material)) {
+            inFlight.remove(player.getUniqueId());
+            player.sendMessage(Component.text(ShopGachaRules.REFUSED_MESSAGE, NamedTextColor.RED));
+            return;
+        }
         int have = InventoryFit.count(player.getInventory(), template);
         int take = Math.min(qty, have);
         if (take < 1) {
@@ -528,6 +533,11 @@ public final class ShopPurchaseService {
         ItemStack current = player.getInventory().getItem(slot);
         if (current == null || current.getType().isAir() || qty < 1) {
             inFlight.remove(player.getUniqueId());
+            return;
+        }
+        if (ShopGachaRules.isGachaPrize(current)) {
+            inFlight.remove(player.getUniqueId());
+            player.sendMessage(Component.text(ShopGachaRules.REFUSED_MESSAGE, NamedTextColor.RED));
             return;
         }
         if (ShopPotionRules.refusesSell(PotionSoftDep.isFuguPotion(current))) {
@@ -972,6 +982,21 @@ public final class ShopPurchaseService {
         } catch (RuntimeException ex) {
             return false;
         }
+    }
+
+    /** B-133: true when the player carries a tagged (or legacy) gacha prize of this material. */
+    private static boolean ownsGachaPrize(Player player, Material material) {
+        if (player == null || material == null) {
+            return false;
+        }
+        for (ItemStack slot : player.getInventory().getStorageContents()) {
+            if (slot != null
+                    && slot.getType() == material
+                    && ShopGachaRules.isGachaPrize(slot)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean begin(Player player) {

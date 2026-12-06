@@ -6,8 +6,12 @@ bonus-damage-cap: 0
 fire-ticks-cap: 0
 knockback-cap: 0
 
-# Protection family: FLAT HP damage subtracted (not percent).
-# Protection: 0.5 × softLv → Lv2048 = 1024 HP blocked. flat-cap is a safety ceiling only.
+# Protection family: PERCENT damage reduction.
+# ratio = total true level / protection-invincible-level (0.0 → 1.0).
+# Total = worn armor 4 + main/off hand + consumed enchants, each soft-capped.
+# Lv2048 total → 100% reduction (damage 0 = invincible). Lv40 → ≈1.95% (no longer invincible).
+protection-invincible-level: 2048
+# Legacy flat knobs (kept for config compatibility; damage math now uses the ratio above).
 protection-flat-cap: 1048576.0
 protection-per-level: 0.5
 feather-falling-per-level: 0.5
@@ -19,9 +23,13 @@ blast-protection-per-level: 0.5
 blast-knockback-reduce-per-level: 0.5
 projectile-protection-per-level: 0.5
 
-# Thorns: linear % of incoming damage. At soft-cap 2048 → 500% reflect.
-# Proc chance: +20% per piece that has Thorns (armor 4 + offhand = 5 → 100%). Main hand ignored.
+# Thorns: below soft-cap → thorns-reflect-percent-below-max × (soft/softCap) % of incoming.
+# At soft-cap (2048) → thorns-reflect-percent-at-max, and instant-kill reflect when
+# thorns-instant-kill-at-cap is true (guaranteed lethal). Below Lv2048 never one-shots.
+# Proc chance: +20% per piece that has Thorns (armor 4 + offhand + consumed → 100%). Main hand ignored.
+thorns-reflect-percent-below-max: 80.0
 thorns-reflect-percent-at-max: 500.0
+thorns-instant-kill-at-cap: true
 thorns-chance-per-piece: 0.20
 
 # Aqua Affinity: Efficiency-like (1+Lv²) while submerged; tunnel when instant.
@@ -81,7 +89,7 @@ lure-min-bite-base-ticks: 20
 lure-max-bite-base-ticks: 80
 # Breach: bonus = currentDamage × (breach-percent-at-max/100) × (soft/softCap). soft2048 → +300%.
 breach-percent-at-max: 300.0
-# Binding: deaths to release = max(1, soft/2). soft2048 → 1024 deaths; cannot unequip until then.
+# Binding: deaths to release = max(1, soft/4). soft2048 → 512 deaths; cannot unequip until then.
 # Vanishing: on death, wipe whole inventory with chance (wipe%/100)×(soft/softCap). soft2048 → 100%.
 vanishing-wipe-percent-at-max: 100.0
 

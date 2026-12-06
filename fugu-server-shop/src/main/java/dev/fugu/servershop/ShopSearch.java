@@ -154,6 +154,17 @@ public final class ShopSearch {
         return false;
     }
 
+    public static String displayName(Material material) {
+        if (material == null) {
+            return "";
+        }
+        List<String> names = ALIASES.get(material);
+        if (names != null && !names.isEmpty()) {
+            return names.get(0);
+        }
+        return material.name().toLowerCase(Locale.ROOT);
+    }
+
     private static void alias(Material material, String... names) {
         ALIASES.put(material, List.of(names));
     }

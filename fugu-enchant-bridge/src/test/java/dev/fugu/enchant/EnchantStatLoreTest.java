@@ -1,6 +1,7 @@
 package dev.fugu.enchant;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -13,14 +14,17 @@ final class EnchantStatLoreTest {
             PlainTextComponentSerializer.plainText();
 
     @Test
-    void protectionShowsFlatCut() {
+    void protectionShowsPercentAndInvincibleAtCap() {
         YamlConfiguration yaml = new YamlConfiguration();
         yaml.set("soft-caps.enchants.protection", 2048);
-        yaml.set("protection-per-level", 0.5);
         EnchantBridgeConfig cfg = new EnchantBridgeConfig(yaml);
-        List<String> lines = plain("protection", 2048, cfg);
-        assertTrue(lines.stream().anyMatch(s -> s.contains("実効")), lines.toString());
-        assertTrue(lines.stream().anyMatch(s -> s.contains("−1024.00カット")), lines.toString());
+        List<String> max = plain("protection", 2048, cfg);
+        assertTrue(max.stream().anyMatch(s -> s.contains("実効")), max.toString());
+        assertTrue(max.stream().anyMatch(s -> s.contains("無敵")), max.toString());
+
+        List<String> low = plain("protection", 40, cfg);
+        assertTrue(low.stream().anyMatch(s -> s.contains("−1.95%")), low.toString());
+        assertFalse(low.stream().anyMatch(s -> s.contains("無敵")), low.toString());
     }
 
     @Test

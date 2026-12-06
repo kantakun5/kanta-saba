@@ -42,6 +42,6 @@ public final class MinecraftChatListener implements Listener {
                     BidirectionalChatBridge.Direction.MINECRAFT_TO_DISCORD, player.getName(), raw);
             sink.accept("mc", player.getName(), raw, System.currentTimeMillis());
         }
-        chatSound.notifyOthers(player.getUniqueId());
+        chatSound.notifyOthers(player.getUniqueId(), ChatSoundService.Source.MINECRAFT);
     }
 }

@@ -1,6 +1,10 @@
 # S4: require Discord link; grace allows /discord link after join.
 link-required: true
-link-grace-seconds: 120
+# B-134: 120 → 300 秒 (onboarding を読んで /discord link を実行する余裕)
+link-grace-seconds: 300
+# B-134: 既定は fail-closed。DiscordSRV 未接続かつ allowlist 空のときだけ、
+# 緊急時 (ホスト判断) に true へ変えると未連携ログインを一時許可する。
+link-fail-open-when-discord-offline: false
 chat-recent-limit: 64
 # Fail-closed when mc:/discord: principals resolve to different person_id.
 identity-kick-on-conflict: true
@@ -10,8 +14,11 @@ presence-poll-seconds: 30
 # Non-AI catch-up stub over in-process chat buffer.
 catchup-enabled: true
 catchup-max-lines: 20
-# D-067 chat notify sound (other players only; /chatsound toggle)
+# D-067 chat notify sound (other players only; /chatsound on|off|mc|discord|status)
 chat-sound-debounce-ms: 500
+# B-134: 通常の MC プレイヤー間チャットでは既定で鳴らさない。Discord 受信は既定 ON。
+# true にすると Minecraft チャットでも鳴る（/chatsound で個人設定も可）。
+chat-sound-minecraft-chat: false
 # I-004 emoji text. DiscordSRV still delivers chat.
 emoji-enabled: true
 # I-002 public chat summary. Off when the key file is missing.

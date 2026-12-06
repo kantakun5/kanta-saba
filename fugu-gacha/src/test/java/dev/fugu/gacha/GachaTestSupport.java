@@ -29,6 +29,7 @@ import java.util.function.BiFunction;
 import java.util.function.Supplier;
 import java.util.logging.Logger;
 import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -399,6 +400,7 @@ final class GachaTestSupport {
         Location location;
         Entity vehicle;
         Pose pose = Pose.STANDING;
+        GameMode gameMode = GameMode.SURVIVAL;
 
         TestPlayer(UUID uuid, String name) {
             this.uuid = uuid;
@@ -453,6 +455,7 @@ final class GachaTestSupport {
                                             yield had;
                                         }
                                         case "getPose" -> this.pose;
+                                        case "getGameMode" -> this.gameMode;
                                         case "saveData" -> {
                                             saveDataCalls++;
                                             if (saveDataFail) {

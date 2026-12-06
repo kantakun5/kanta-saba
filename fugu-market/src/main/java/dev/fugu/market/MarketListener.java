@@ -13,13 +13,21 @@ import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.plugin.java.JavaPlugin;
 
 public final class MarketListener implements Listener {
+    private final JavaPlugin plugin;
     private final MarketGui gui;
     private final MarketBroker broker;
     private final MarketAmountPrompt prompts;
 
     public MarketListener(MarketGui gui, MarketBroker broker, MarketAmountPrompt prompts) {
+        this(null, gui, broker, prompts);
+    }
+
+    public MarketListener(
+            JavaPlugin plugin, MarketGui gui, MarketBroker broker, MarketAmountPrompt prompts) {
+        this.plugin = plugin;
         this.gui = gui;
         this.broker = broker;
         this.prompts = prompts;
@@ -82,18 +90,41 @@ public final class MarketListener implements Listener {
                 || event.getClickedInventory() != event.getView().getTopInventory()) {
             return;
         }
-        if (event.getClick() != ClickType.LEFT) {
+        ClickType click = event.getClick();
+        if (click != ClickType.LEFT && click != ClickType.SHIFT_LEFT) {
             return;
         }
         int slot = event.getSlot();
         switch (holder.view) {
             case LIST -> onList(player, slot);
-            case DETAIL -> onDetail(player, holder, slot);
+            case DETAIL -> onDetail(player, holder, slot, click.isShiftClick());
             case CONFIRM -> onConfirm(player, holder, slot);
         }
     }
 
     private void onList(Player player, int slot) {
+        if (slot == MarketGui.LIST_MENU) {
+            player.closeInventory();
+            if (plugin != null && plugin.isEnabled()) {
+                try {
+                    plugin.getServer()
+                            .getScheduler()
+                            .runTask(
+                                    plugin,
+                                    () -> {
+                                        if (player.isOnline()
+                                                && plugin.getServer()
+                                                        .getPluginManager()
+                                                        .isPluginEnabled("FuguCommandHub")) {
+                                            player.performCommand("menu");
+                                        }
+                                    });
+                } catch (RuntimeException ignored) {
+                    // Ignore during shutdown.
+                }
+            }
+            return;
+        }
         int index = -1;
         for (int i = 0; i < MarketGui.LIST_SLOTS.length; i++) {
             if (MarketGui.LIST_SLOTS[i] == slot) {
@@ -107,7 +138,7 @@ public final class MarketListener implements Listener {
         gui.openDetail(player, MarketCatalog.ALL.get(index).id());
     }
 
-    private void onDetail(Player player, MarketGui.Holder holder, int slot) {
+    private void onDetail(Player player, MarketGui.Holder holder, int slot, boolean shiftClick) {
         if (slot == MarketGui.BACK) {
             gui.openList(player);
             return;
@@ -123,25 +154,16 @@ public final class MarketListener implements Listener {
             prompts.begin(player, holder.instrumentId, MarketBook.Side.SELL);
             return;
         }
-        Long coins = null;
-        MarketBook.Side side = null;
-        if (slot == MarketGui.BUY_100) {
-            side = MarketBook.Side.BUY;
-            coins = 100L;
-        } else if (slot == MarketGui.BUY_1000) {
-            side = MarketBook.Side.BUY;
-            coins = 1_000L;
-        } else if (slot == MarketGui.SELL_100) {
-            side = MarketBook.Side.SELL;
-            coins = 100L;
-        } else if (slot == MarketGui.SELL_1000) {
-            side = MarketBook.Side.SELL;
-            coins = 1_000L;
-        }
-        if (side == null || holder.instrumentId == null) {
+        long costMinor = broker.book().positionCost(player.getUniqueId(), holder.instrumentId);
+        MarketGui.DetailOrder order =
+                MarketGui.resolveDetailOrder(slot, shiftClick, costMinor);
+        if (order == null) {
+            if (slot == MarketGui.SELL_ALL) {
+                player.sendMessage(MarketTexts.refuse(MarketBook.Refuse.POSITION));
+            }
             return;
         }
-        gui.openConfirm(player, holder.instrumentId, side, coins);
+        gui.openConfirm(player, holder.instrumentId, order.side(), order.coins());
     }
 
     private void onConfirm(Player player, MarketGui.Holder holder, int slot) {

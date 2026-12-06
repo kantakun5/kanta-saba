@@ -12,8 +12,11 @@ import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
+import java.util.UUID;
 import org.bukkit.inventory.PlayerInventory;
+import org.bukkit.persistence.PersistentDataType;
 
 public final class BagGuiListener implements Listener {
     private final BagService bags;
@@ -28,6 +31,14 @@ public final class BagGuiListener implements Listener {
             return;
         }
         Inventory top = event.getView().getTopInventory();
+        if (top.getHolder() instanceof BagPickerGui.Holder) {
+            event.setCancelled(true);
+            if (event.getClickedInventory() == null || !event.getClickedInventory().equals(top)) {
+                return;
+            }
+            handlePickerClick(player, event.getCurrentItem());
+            return;
+        }
         if (!(top.getHolder() instanceof BagGui.Holder holder)) {
             return;
         }
@@ -61,9 +72,46 @@ public final class BagGuiListener implements Listener {
         }
     }
 
+    private void handlePickerClick(Player player, ItemStack clicked) {
+        if (clicked == null || !clicked.hasItemMeta()) {
+            return;
+        }
+        var pdc = clicked.getItemMeta().getPersistentDataContainer();
+        String action = pdc.get(BagPickerGui.ACTION_KEY, PersistentDataType.STRING);
+        if (BagPickerGui.ACT_CLOSE.equals(action)) {
+            player.closeInventory();
+            return;
+        }
+        if (!BagPickerGui.ACT_OPEN.equals(action)) {
+            return;
+        }
+        Integer slot = pdc.get(BagPickerGui.SLOT_KEY, PersistentDataType.INTEGER);
+        String rawId = pdc.get(BagPickerGui.INSTANCE_KEY, PersistentDataType.STRING);
+        if (slot == null || rawId == null) {
+            player.closeInventory();
+            return;
+        }
+        UUID expectedId;
+        try {
+            expectedId = UUID.fromString(rawId);
+        } catch (IllegalArgumentException ex) {
+            player.closeInventory();
+            return;
+        }
+        ItemStack target = player.getInventory().getItem(slot);
+        UUID actualId = BagItems.instanceId(target).orElse(null);
+        player.closeInventory();
+        if (!expectedId.equals(actualId)) {
+            player.sendMessage("§cバッグの位置が変わりました。もう一度 /bag を実行してください");
+            return;
+        }
+        bags.open(player, target);
+    }
+
     @EventHandler
     public void onDrag(InventoryDragEvent event) {
-        if (event.getView().getTopInventory().getHolder() instanceof BagGui.Holder) {
+        InventoryHolder holder = event.getView().getTopInventory().getHolder();
+        if (holder instanceof BagGui.Holder || holder instanceof BagPickerGui.Holder) {
             event.setCancelled(true);
         }
     }

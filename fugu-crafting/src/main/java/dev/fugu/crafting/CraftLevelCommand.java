@@ -11,10 +11,12 @@ import org.bukkit.entity.Player;
 final class CraftLevelCommand implements CommandExecutor, TabCompleter {
     private final CraftTables tables;
     private final PlayerCraftProgress progress;
+    private final CraftLevelGui gui;
 
-    CraftLevelCommand(CraftTables tables, PlayerCraftProgress progress) {
+    CraftLevelCommand(CraftTables tables, PlayerCraftProgress progress, CraftLevelGui gui) {
         this.tables = tables;
         this.progress = progress;
+        this.gui = gui;
     }
 
     @Override
@@ -27,6 +29,10 @@ final class CraftLevelCommand implements CommandExecutor, TabCompleter {
         }
         if (!(sender instanceof Player player)) {
             sender.sendMessage(CraftTexts.playersOnly());
+            return true;
+        }
+        if (args.length == 0 && gui != null) {
+            gui.open(player);
             return true;
         }
         int count = progress.count(player);

@@ -2,13 +2,13 @@
 
 name = "fugu-client"
 author = "fugu"
-version = "0.1.0-S9"
+version = "0.1.7-S9"
 pack-format = "packwiz:1.1.0"
 
 [index]
 file = "index.toml"
 hash-format = "sha256"
-hash = "91ac732dad5fc36daf75ea5ab1ba6939a47492b422585ba536a1f9459c9f7ddf"
+hash = "1d350097d1787f4df078164a8045a7723ebc43fa9597c42176f730ffd4948c1c"
 
 [versions]
 minecraft = "26.2"

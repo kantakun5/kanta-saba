@@ -23,8 +23,10 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.logging.Logger;
 import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
 import org.bukkit.advancement.Advancement;
 import org.bukkit.entity.Player;
+import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /** Grants fugu coins + optional gacha tickets for vanilla advancements. */
@@ -32,7 +34,7 @@ public final class AchievementRewardService {
     private static final AccountId SOURCE = new AccountId("system:source");
     private static final int BACKFILL_BATCH = 8;
 
-    private final JavaPlugin plugin;
+    private final Plugin plugin;
     private final CurrencyService currency;
     private final RewardGrantService grants;
     private final ControlContext controlContext;
@@ -43,6 +45,27 @@ public final class AchievementRewardService {
 
     public AchievementRewardService(
             JavaPlugin plugin,
+            CurrencyService currency,
+            RewardGrantService grants,
+            ControlContext controlContext,
+            CurrencyId currencyId,
+            int currencyScale,
+            AchievementRewardConfig config,
+            Logger logger) {
+        this(
+                (Plugin) plugin,
+                currency,
+                grants,
+                controlContext,
+                currencyId,
+                currencyScale,
+                config,
+                logger);
+    }
+
+    /** Test seam: any {@link Plugin} is enough (only the scheduler is used). */
+    AchievementRewardService(
+            Plugin plugin,
             CurrencyService currency,
             RewardGrantService grants,
             ControlContext controlContext,
@@ -64,8 +87,21 @@ public final class AchievementRewardService {
         return config;
     }
 
+    /** B-133: achievement rewards are paid only in SURVIVAL / ADVENTURE. */
+    public static boolean isEligibleGameMode(GameMode mode) {
+        return mode == GameMode.SURVIVAL || mode == GameMode.ADVENTURE;
+    }
+
+    /** B-133: shared skip predicate for both the join backfill and the live advancement hook. */
+    static boolean shouldSkipPayout(Player player) {
+        return player == null || !isEligibleGameMode(player.getGameMode());
+    }
+
     /** Called when a player completes any advancement. */
     public GrantResult onAdvancementDone(Player player, String advancementKey) {
+        if (shouldSkipPayout(player)) {
+            return GrantResult.skipped(advancementKey);
+        }
         return config.rewardFor(advancementKey)
                 .map(spec -> grant(player, advancementKey, spec, true))
                 .orElseGet(() -> GrantResult.skipped(advancementKey));
@@ -73,6 +109,9 @@ public final class AchievementRewardService {
 
     /** Backfill already-completed vanilla advancements without stalling join. */
     public void syncCompletedRewards(Player player) {
+        if (shouldSkipPayout(player)) {
+            return;
+        }
         List<String> keys = listCompletedRewardKeys(player);
         if (keys.isEmpty()) {
             return;
@@ -127,6 +166,10 @@ public final class AchievementRewardService {
             AchievementRewardConfig.RewardSpec lastSpec) {
         Player player = Bukkit.getPlayer(uuid);
         if (player == null || !player.isOnline()) {
+            return;
+        }
+        // B-133 P2-01: re-check per batch; the player may have switched to CREATIVE/SPECTATOR.
+        if (shouldSkipPayout(player)) {
             return;
         }
         int next = index;
@@ -223,6 +266,10 @@ public final class AchievementRewardService {
             String advancementKey,
             AchievementRewardConfig.RewardSpec spec,
             boolean notify) {
+        // B-133 P2-01 final barrier: never pay while the player is outside SURVIVAL/ADVENTURE.
+        if (shouldSkipPayout(player)) {
+            return GrantResult.skipped(advancementKey);
+        }
         PlayerId playerId = new PlayerId(player.getUniqueId().toString());
         String idemBase =
                 AchievementRewardConfig.idempotencyKey(playerId.value(), advancementKey);
@@ -337,7 +384,7 @@ public final class AchievementRewardService {
         return major.stripTrailingZeros().toPlainString();
     }
 
-    static String displayName(String advancementKey) {
+    public static String displayName(String advancementKey) {
         int slash = advancementKey.lastIndexOf('/');
         String tail = slash >= 0 ? advancementKey.substring(slash + 1) : advancementKey;
         return tail.replace('_', ' ');

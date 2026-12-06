@@ -4,6 +4,7 @@ main: dev.fugu.enchant.FuguEnchantBridgePlugin
 description: Apply vanilla enchant effects on any item (D-031 chaos)
 api-version: "1.21"
 softdepend:
+  - FuguCore
   - FuguGacha
 commands:
   fuguenchant:

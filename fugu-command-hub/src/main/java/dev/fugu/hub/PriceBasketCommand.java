@@ -23,6 +23,7 @@ public final class PriceBasketCommand implements CommandExecutor {
     static final String PERMISSION = "fugu.bukka.use";
 
     private static final AtomicBoolean historyWarned = new AtomicBoolean();
+    private static final Object HISTORY_LOCK = new Object();
 
     private final JavaPlugin plugin;
 
@@ -81,27 +82,53 @@ public final class PriceBasketCommand implements CommandExecutor {
     }
 
     private static PriceBasketReport.Outcome capture(JavaPlugin plugin) {
-        PriceBasketSettings settings = loadSettings(plugin).settings();
-        LocalDate today = PriceBasketDay.businessDay(Instant.now(), settings.zone());
-        PriceBasketOracle.Read read = PriceBasketOracle.read(quotes(), settings.items());
-        Path path = plugin.getDataFolder().toPath().resolve(PriceBasketHistory.FILE_NAME);
-        PriceBasketHistory.LoadedFile loaded = PriceBasketHistory.load(path, settings.scale());
-        if (!loaded.writable() && Files.exists(path) && historyWarned.compareAndSet(false, true)) {
-            plugin.getLogger().warning("bukka history: leave " + PriceBasketHistory.FILE_NAME + " as-is");
-        }
-        PriceBasketReport.Outcome outcome =
-                PriceBasketReport.compose(settings, read, loaded.history(), loaded.writable(), today);
-        if (outcome.save()) {
-            try {
-                PriceBasketHistory.write(path, outcome.history(), settings.scale());
-            } catch (IOException ex) {
-                plugin.getLogger().warning("bukka history: " + ex.getMessage());
-            }
-        }
-        return outcome;
+        return captureStructured(plugin).outcome();
     }
 
-    private static PriceBasketOracle.Quotes quotes() {
+    static PriceBasketReport.StructuredReport captureStructured(JavaPlugin plugin) {
+        PriceBasketSettings settings = loadSettings(plugin).settings();
+        Path path = plugin.getDataFolder().toPath().resolve(PriceBasketHistory.FILE_NAME);
+        return captureStructured(settings, quotes(), path, Instant.now(), plugin.getLogger());
+    }
+
+    static PriceBasketReport.StructuredReport captureStructured(
+            PriceBasketSettings settings,
+            PriceBasketOracle.Quotes quotes,
+            Path historyPath,
+            Instant now,
+            java.util.logging.Logger logger) {
+        LocalDate today = PriceBasketDay.businessDay(now, settings.zone());
+        PriceBasketOracle.Read read = PriceBasketOracle.read(quotes, settings.items());
+        synchronized (HISTORY_LOCK) {
+            PriceBasketHistory.LoadedFile loaded =
+                    PriceBasketHistory.load(historyPath, settings.scale());
+            if (!loaded.writable()
+                    && historyPath != null
+                    && Files.exists(historyPath)
+                    && historyWarned.compareAndSet(false, true)
+                    && logger != null) {
+                logger.warning("bukka history: leave " + PriceBasketHistory.FILE_NAME + " as-is");
+            }
+            PriceBasketReport.StructuredReport report =
+                    PriceBasketReport.composeStructured(
+                            settings, read, loaded.history(), loaded.writable(), today);
+            if (report.outcome().save() && historyPath != null) {
+                try {
+                    PriceBasketHistory.write(historyPath, report.outcome().history(), settings.scale());
+                } catch (IOException ex) {
+                    if (logger != null) {
+                        logger.warning("bukka history: " + ex.getMessage());
+                    }
+                }
+            }
+            return report;
+        }
+    }
+
+    static PriceBasketOracle.Quotes quotes() {
+        if (Bukkit.getServer() == null) {
+            return PriceBasketOracle.absent();
+        }
         PriceOracleService oracle = Bukkit.getServicesManager().load(PriceOracleService.class);
         if (oracle == null) {
             return PriceBasketOracle.absent();

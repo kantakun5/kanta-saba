@@ -163,6 +163,21 @@ public final class HuntService {
         return HuntArena.inside(arena.get(), loc, arenaRadius() + extraRadius, arenaHeight());
     }
 
+    /**
+     * B-133 P2-03: true only for a guarded encounter participant standing inside the live arena.
+     *
+     * <p>Used as the ally filter for the enchanter cover ward, so nearby spectators or outsiders
+     * never receive it.
+     */
+    public boolean isActiveParticipantInArena(Player player) {
+        if (player == null || !active()) {
+            return false;
+        }
+        return guarded(player)
+                && encounterGate.isInEncounter(player.getUniqueId())
+                && inArena(player.getLocation());
+    }
+
     public static boolean guarded(Player player) {
         if (player == null) {
             return false;
@@ -477,7 +492,15 @@ public final class HuntService {
         String id = UUID.randomUUID().toString().substring(0, 8);
         List<UUID> adds = new ArrayList<>(spawned.addIds());
         HuntBossKit kit =
-                new HuntBossKit(plugin, spawner, id, spawned.bossId(), adds, this::isEncounter, kitKind);
+                new HuntBossKit(
+                        plugin,
+                        spawner,
+                        id,
+                        spawned.bossId(),
+                        adds,
+                        this::isEncounter,
+                        kitKind,
+                        this::isActiveParticipantInArena);
         active = new Active(id, spawned.bossId(), adds, System.currentTimeMillis(), kit, chunkTickets);
         stats.clear();
         long now = System.currentTimeMillis();

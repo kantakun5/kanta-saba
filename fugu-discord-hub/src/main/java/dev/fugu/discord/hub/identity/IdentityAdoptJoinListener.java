@@ -1,11 +1,13 @@
 package dev.fugu.discord.hub.identity;
 
 import dev.fugu.discord.hub.link.DiscordLinkSource;
+import dev.fugu.discord.hub.link.LinkMessages;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.logging.Logger;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -36,14 +38,20 @@ public final class IdentityAdoptJoinListener implements Listener {
     }
 
     public LinkIdentityAdopter.Result adoptFor(Player player) {
-        UUID id = player.getUniqueId();
-        LinkIdentityAdopter.Result result = adopter.adopt(id, linkSource.discordId(id));
+        return adoptFor(player.getUniqueId());
+    }
+
+    /** B-134: UUID overload so grace/recovery code can adopt without a {@link Player} instance. */
+    public LinkIdentityAdopter.Result adoptFor(UUID playerId) {
+        LinkIdentityAdopter.Result result =
+                adopter.adopt(playerId, linkSource.discordId(playerId));
         if (result.outcome() == LinkIdentityAdopter.Outcome.CONFLICT && kickOnConflict) {
-            logger.warning("Kicking identity conflict player=" + id);
-            player.kick(
-                    Component.text(
-                            "Fugu identity conflict: Minecraft and Discord map to different person_id. Contact staff.",
-                            NamedTextColor.RED));
+            logger.warning("Kicking identity conflict player=" + playerId);
+            Player online = Bukkit.getPlayer(playerId);
+            if (online != null) {
+                online.kick(
+                        Component.text(LinkMessages.CONFLICT, NamedTextColor.RED));
+            }
         }
         return result;
     }

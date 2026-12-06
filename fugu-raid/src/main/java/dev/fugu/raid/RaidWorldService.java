@@ -564,6 +564,44 @@ public final class RaidWorldService {
         return extractPoints;
     }
 
+    RaidBuildState buildState() {
+        return state;
+    }
+
+    boolean isBuilt() {
+        return built;
+    }
+
+    Long currentSeedOrNull() {
+        RaidLayout current = layout;
+        return current != null ? current.seed() : null;
+    }
+
+    int currentModuleCount() {
+        RaidLayout current = layout;
+        return current != null ? current.cells().size() : 0;
+    }
+
+    int elevatorCount() {
+        return elevator != null ? elevator.sensorCount() : 0;
+    }
+
+    int chestCount() {
+        return lootLocations.size();
+    }
+
+    List<RaidChestSpec> chestSpecs() {
+        return lastChestSpecs;
+    }
+
+    RaidBuildMetrics lastBuildMetrics() {
+        return lastMetrics;
+    }
+
+    boolean isWaitingOrInRaid(UUID uuid) {
+        return uuid != null && (lifecycle.isWaiting(uuid) || isInRaid(Bukkit.getPlayer(uuid)));
+    }
+
     public boolean teleportToEntranceForRun(Player player, World world) {
         return teleportToRaidEntrance(player, entranceLocation(world));
     }

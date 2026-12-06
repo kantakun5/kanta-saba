@@ -12,12 +12,11 @@ softdepend:
   - TAB
 commands:
   fugudiscord:
-    description: Fugu Discord Hub status / identity / presence / catch-up
-    usage: /fugudiscord <status|adopt|presence|catchup|inject|inject-event|summary>
-    permission: fugu.discord.admin
+    description: Fugu Discord Hub status / identity / presence / catch-up（管理者向け）
+    usage: /fugudiscord <status|adopt|identity|presence|catchup|inject|inject-event|summary>
   chatsound:
-    description: Toggle inbound chat notification sound (D-067)
-    usage: /chatsound
+    description: チャット着信音の設定（on|off|mc|discord|status）
+    usage: /chatsound <on|off|mc|discord|status>
     permission: fugu.chatsound.toggle
   matome:
     description: 不在中の公開チャットを短くまとめる

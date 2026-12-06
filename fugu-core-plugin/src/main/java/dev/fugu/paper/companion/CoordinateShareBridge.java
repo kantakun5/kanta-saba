@@ -129,6 +129,44 @@ public final class CoordinateShareBridge implements Listener, PluginMessageListe
         return true;
     }
 
+    public record PanelShareResult(boolean shared, String message) {}
+
+    public CoordinateShareService.Visibility visibilityOf(UUID playerId) {
+        return service.visibilityOf(playerId.toString());
+    }
+
+    public CoordinateShareService.ServerCoordinates currentCoordinates(Player player) {
+        return new CoordinateShareService.ServerCoordinates(
+                worldDisplayName(player.getWorld()),
+                player.getLocation().getX(),
+                player.getLocation().getY(),
+                player.getLocation().getZ());
+    }
+
+    public PanelShareResult shareFromPanel(Player player) {
+        if (!player.hasPermission("fugu.coords.share")) {
+            return new PanelShareResult(false, "権限がありません (fugu.coords.share)");
+        }
+        long now = System.currentTimeMillis();
+        Long last = lastShareMs.get(player.getUniqueId());
+        if (last != null && now - last < shareCooldownMs) {
+            long waitSec = (shareCooldownMs - (now - last) + 999L) / 1000L;
+            return new PanelShareResult(false, "座標共有はあと " + waitSec + " 秒お待ちください");
+        }
+        CoordinateShareService.ShareResult result =
+                service.handleAction(
+                        player.getUniqueId().toString(),
+                        ActionC2S.shareCoordinates(System.nanoTime(), player.getEntityId()));
+        if (result.coordinates().isEmpty() || !result.shared()) {
+            return new PanelShareResult(false, "現在地を取得できません");
+        }
+        lastShareMs.put(player.getUniqueId(), now);
+        Bukkit.broadcast(CoordinateMessages.shareBroadcast(player, result.coordinates().get()));
+        return new PanelShareResult(
+                true,
+                "現在座標をチャットに共有しました (" + CoordinateShareService.formatChatLine(result.coordinates().get()) + ")");
+    }
+
     public Optional<CoordinateShareService.ServerCoordinates> tabCoordinates(Player player) {
         return service.tabCoordinates(player.getUniqueId().toString());
     }

@@ -15,6 +15,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.logging.Level;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
@@ -23,6 +25,7 @@ import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerRegisterChannelEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.plugin.messaging.PluginMessageListener;
 
@@ -43,9 +46,11 @@ public final class CompanionHudPublisher implements Listener, PluginMessageListe
     private final Set<UUID> companionClients = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Long> lastBalanceMinor = new ConcurrentHashMap<>();
     private final Map<UUID, CachedBalance> balanceCache = new ConcurrentHashMap<>();
+    private final Set<UUID> moneyHidden = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Boolean> statsHidden = new ConcurrentHashMap<>();
+    private final Set<UUID> perfHidden = ConcurrentHashMap.newKeySet();
     private final Map<UUID, DamageNumbers.Hit> lastOutgoingHit = new ConcurrentHashMap<>();
-    private final Map<UUID, String> lastEquipPanel = new ConcurrentHashMap<>();
+    private final EquipPanelDeliveryCache lastEquipPanel = new EquipPanelDeliveryCache();
     private final MoneySidebarHud sidebar;
     private final boolean sidebarEnabled;
     private volatile long balanceCacheMs = 5_000L;
@@ -92,6 +97,7 @@ public final class CompanionHudPublisher implements Listener, PluginMessageListe
                 Bukkit.getScheduler()
                         .runTaskTimer(plugin, this::broadcast, interval, interval)
                         .getTaskId();
+        lastEquipPanel.clear();
         Bukkit.getScheduler()
                 .runTask(
                         plugin,
@@ -99,6 +105,7 @@ public final class CompanionHudPublisher implements Listener, PluginMessageListe
                             for (Player player : Bukkit.getOnlinePlayers()) {
                                 lastBalanceMinor.remove(player.getUniqueId());
                                 balanceCache.remove(player.getUniqueId());
+                                lastEquipPanel.invalidate(player.getUniqueId());
                                 if (!sidebarEnabled) {
                                     sidebar.removeDisplay(player.getUniqueId());
                                 }
@@ -118,6 +125,10 @@ public final class CompanionHudPublisher implements Listener, PluginMessageListe
         }
         lastBalanceMinor.clear();
         balanceCache.clear();
+        moneyHidden.clear();
+        statsHidden.clear();
+        perfHidden.clear();
+        lastEquipPanel.clear();
         companionClients.clear();
         plugin.getServer().getMessenger().unregisterOutgoingPluginChannel(plugin, stateChannel);
         plugin.getServer().getMessenger().unregisterOutgoingPluginChannel(plugin, noticeChannel);
@@ -132,29 +143,94 @@ public final class CompanionHudPublisher implements Listener, PluginMessageListe
         }
     }
 
+    public boolean isMoneyVisible(UUID playerId) {
+        return playerId != null && !moneyHidden.contains(playerId);
+    }
+
+    public boolean isStatsVisible(UUID playerId) {
+        return playerId != null && !Boolean.TRUE.equals(statsHidden.get(playerId));
+    }
+
+    public boolean isPerfVisible(UUID playerId) {
+        return playerId != null && !perfHidden.contains(playerId);
+    }
+
+    public double currentTps() {
+        double[] tps = Bukkit.getServer().getTPS();
+        return tps.length > 0 ? tps[0] : 20.0d;
+    }
+
+    public double currentMspt() {
+        return Bukkit.getServer().getAverageTickTime();
+    }
+
     public void sendHudToggle(Player player, String noticeType) {
+        UUID id = player.getUniqueId();
         if ("hud_money_toggle".equals(noticeType)) {
-            boolean nowHidden = sidebar.toggleHidden(player.getUniqueId());
+            if (moneyHidden.contains(id)) {
+                moneyHidden.remove(id);
+            } else {
+                moneyHidden.add(id);
+            }
+            boolean nowHidden = sidebar.toggleHidden(id);
             if (nowHidden) {
-                sidebar.removeDisplay(player.getUniqueId());
+                sidebar.removeDisplay(id);
             }
         }
         if ("hud_stats_toggle".equals(noticeType)) {
-            boolean hidden = Boolean.TRUE.equals(statsHidden.get(player.getUniqueId()));
-            statsHidden.put(player.getUniqueId(), !hidden);
+            boolean hidden = Boolean.TRUE.equals(statsHidden.get(id));
+            statsHidden.put(id, !hidden);
+        }
+        if ("hud_perf_toggle".equals(noticeType)) {
+            if (!player.isOp()) {
+                return;
+            }
+            if (perfHidden.contains(id)) {
+                perfHidden.remove(id);
+            } else {
+                perfHidden.add(id);
+            }
         }
         sendPluginBytes(player, noticeChannel, NoticeS2C.plain(noticeType, "").encode());
     }
 
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
-        lastBalanceMinor.remove(event.getPlayer().getUniqueId());
-        balanceCache.remove(event.getPlayer().getUniqueId());
+        UUID id = event.getPlayer().getUniqueId();
+        lastBalanceMinor.remove(id);
+        balanceCache.remove(id);
+        lastEquipPanel.invalidate(id);
         Player player = event.getPlayer();
-        Bukkit.getScheduler().runTask(plugin, () -> sendToAfterFetch(player));
+        Bukkit.getScheduler()
+                .runTask(
+                        plugin,
+                        () -> {
+                            if (player == null || !player.isOnline()) {
+                                return;
+                            }
+                            sendToAfterFetch(player);
+                        });
         // TAB assigns a per-player scoreboard shortly after join; re-apply once it exists.
-        Bukkit.getScheduler().runTaskLater(plugin, () -> sendToAfterFetch(player), 20L);
-        Bukkit.getScheduler().runTaskLater(plugin, () -> sendToAfterFetch(player), 40L);
+        Bukkit.getScheduler()
+                .runTaskLater(
+                        plugin,
+                        () -> {
+                            if (player == null || !player.isOnline()) {
+                                return;
+                            }
+                            sendToAfterFetch(player);
+                        },
+                        20L);
+        Bukkit.getScheduler()
+                .runTaskLater(
+                        plugin,
+                        () -> {
+                            if (player == null || !player.isOnline()) {
+                                return;
+                            }
+                            sendToAfterFetch(player);
+                        },
+                        40L);
     }
 
     @EventHandler
@@ -162,11 +238,30 @@ public final class CompanionHudPublisher implements Listener, PluginMessageListe
         UUID id = event.getPlayer().getUniqueId();
         lastBalanceMinor.remove(id);
         balanceCache.remove(id);
+        moneyHidden.remove(id);
         statsHidden.remove(id);
+        perfHidden.remove(id);
         lastOutgoingHit.remove(id);
-        lastEquipPanel.remove(id);
+        lastEquipPanel.invalidate(id);
         companionClients.remove(id);
         sidebar.clear(id);
+    }
+
+    @EventHandler
+    public void onRegisterChannel(PlayerRegisterChannelEvent event) {
+        if (!noticeChannel.equalsIgnoreCase(event.getChannel())) {
+            return;
+        }
+        Player player = event.getPlayer();
+        lastEquipPanel.invalidate(player.getUniqueId());
+        Bukkit.getScheduler()
+                .runTask(
+                        plugin,
+                        () -> {
+                            if (player.isOnline()) {
+                                sendEquipPanel(player, true);
+                            }
+                        });
     }
 
     @Override
@@ -174,10 +269,32 @@ public final class CompanionHudPublisher implements Listener, PluginMessageListe
         if (!helloChannel.equals(channel)) {
             return;
         }
-        companionClients.add(player.getUniqueId());
+        boolean firstHello = companionClients.add(player.getUniqueId());
         openHudChannels(player);
-        plugin.getLogger().info("Companion HUD hello from " + player.getName());
-        Bukkit.getScheduler().runTask(plugin, () -> sendToAfterFetch(player));
+        if (firstHello) {
+            lastEquipPanel.invalidate(player.getUniqueId());
+            plugin.getLogger().info("Companion HUD hello from " + player.getName());
+            Bukkit.getScheduler()
+                    .runTask(
+                            plugin,
+                            () -> {
+                                if (!player.isOnline()) {
+                                    return;
+                                }
+                                sendEquipPanel(player, true);
+                                sendToAfterFetch(player);
+                            });
+            return;
+        }
+        Bukkit.getScheduler()
+                .runTask(
+                        plugin,
+                        () -> {
+                            if (!player.isOnline()) {
+                                return;
+                            }
+                            sendEquipPanel(player, false);
+                        });
     }
 
     private void broadcast() {
@@ -199,6 +316,9 @@ public final class CompanionHudPublisher implements Listener, PluginMessageListe
     }
 
     private void sendTo(Player player) {
+        if (player == null || !player.isOnline()) {
+            return;
+        }
         UUID uuid = player.getUniqueId();
         CachedBalance cached = ensureBalance(player);
         long balanceMinor =
@@ -229,6 +349,9 @@ public final class CompanionHudPublisher implements Listener, PluginMessageListe
 
     /** Sends only when a cached value exists, otherwise waits for the async fetch. */
     private void sendToAfterFetch(Player player) {
+        if (player == null || !player.isOnline()) {
+            return;
+        }
         CachedBalance cached = ensureBalance(player);
         if (cached != null && !cached.loading()) {
             sendTo(player);
@@ -322,6 +445,13 @@ public final class CompanionHudPublisher implements Listener, PluginMessageListe
     }
 
     public void sendEquipPanel(Player player) {
+        sendEquipPanel(player, false);
+    }
+
+    public void sendEquipPanel(Player player, boolean force) {
+        if (player == null || !player.isOnline() || !canReceiveNotice(player)) {
+            return;
+        }
         try {
             DamageNumbers.Hit hit = lastOutgoingHit.get(player.getUniqueId());
             EquipEnchantSummary.LastHit last =
@@ -329,12 +459,16 @@ public final class CompanionHudPublisher implements Listener, PluginMessageListe
                             ? null
                             : new EquipEnchantSummary.LastHit(hit.amount(), hit.crit(), hit.fatal());
             String body = EquipEnchantSummary.format(player, last);
-            if (body.equals(lastEquipPanel.get(player.getUniqueId()))) {
-                return;
-            }
-            lastEquipPanel.put(player.getUniqueId(), body);
-            sendPluginBytes(
-                    player, noticeChannel, NoticeS2C.plain("equip_enchants", body).encode());
+            lastEquipPanel.deliver(
+                    player.getUniqueId(),
+                    true,
+                    body,
+                    force,
+                    b ->
+                            sendPluginBytes(
+                                    player,
+                                    noticeChannel,
+                                    NoticeS2C.plain("equip_enchants", b).encode()));
         } catch (RuntimeException ex) {
             plugin.getLogger().log(Level.FINE, "equip panel skipped for " + player.getName(), ex);
         }
@@ -357,6 +491,50 @@ public final class CompanionHudPublisher implements Listener, PluginMessageListe
         } catch (NoClassDefFoundError | RuntimeException ex) {
             plugin.getLogger().log(Level.FINE, "combat stats skipped for " + player.getName(), ex);
         }
+    }
+
+    boolean canReceiveNotice(Player player) {
+        return canReceiveNotice(
+                companionClients.contains(player.getUniqueId()),
+                player.getListeningPluginChannels(),
+                noticeChannel);
+    }
+
+    static boolean canReceiveNotice(
+            boolean announced, Iterable<String> listening, String noticeChannel) {
+        return announced || isChannelListening(listening, noticeChannel);
+    }
+
+    static boolean isChannelListening(Iterable<String> listening, String channel) {
+        if (listening == null || channel == null) {
+            return false;
+        }
+        for (String entry : listening) {
+            if (channel.equalsIgnoreCase(entry)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static boolean ensureChannelListening(
+            boolean announced,
+            String channel,
+            Supplier<Iterable<String>> listeningSupplier,
+            Runnable openChannels) {
+        if (listeningSupplier == null) {
+            return false;
+        }
+        if (isChannelListening(listeningSupplier.get(), channel)) {
+            return true;
+        }
+        if (!announced) {
+            return false;
+        }
+        if (openChannels != null) {
+            openChannels.run();
+        }
+        return isChannelListening(listeningSupplier.get(), channel);
     }
 
     boolean hasCompanionHud(Player player) {
@@ -399,21 +577,81 @@ public final class CompanionHudPublisher implements Listener, PluginMessageListe
         sendPluginBytes(player, noticeChannel, notice.encode());
     }
 
-    private void sendPluginBytes(Player player, String channel, byte[] payload) {
+    private boolean sendPluginBytes(Player player, String channel, byte[] payload) {
+        if (player == null || !player.isOnline()) {
+            return false;
+        }
+        boolean announced = companionClients.contains(player.getUniqueId());
+        if (!ensureChannelListening(
+                announced,
+                channel,
+                player::getListeningPluginChannels,
+                () -> openHudChannels(player))) {
+            plugin.getLogger()
+                    .log(Level.FINE, "HUD plugin message skipped (not listening) channel=" + channel);
+            return false;
+        }
         try {
             player.sendPluginMessage(plugin, channel, payload);
-            return;
+            return true;
         } catch (RuntimeException first) {
-            if (!companionClients.contains(player.getUniqueId())) {
+            if (!announced) {
                 plugin.getLogger().log(Level.FINE, "HUD plugin message skipped channel=" + channel, first);
-                return;
+                return false;
             }
             openHudChannels(player);
+            if (!isChannelListening(player.getListeningPluginChannels(), channel)) {
+                return false;
+            }
             try {
                 player.sendPluginMessage(plugin, channel, payload);
+                return true;
             } catch (RuntimeException retry) {
                 plugin.getLogger().log(Level.FINE, "HUD plugin message retry skipped channel=" + channel, retry);
+                return false;
             }
+        }
+    }
+
+    /** Tracks last successfully delivered equip-enchant panel text per player. */
+    static final class EquipPanelDeliveryCache {
+        private final Map<UUID, String> lastSent = new ConcurrentHashMap<>();
+
+        boolean shouldSend(UUID uuid, boolean canReceive, String body, boolean force) {
+            if (uuid == null || !canReceive || body == null) {
+                return false;
+            }
+            return force || !body.equals(lastSent.get(uuid));
+        }
+
+        boolean deliver(
+                UUID uuid,
+                boolean canReceive,
+                String body,
+                boolean force,
+                Predicate<String> sender) {
+            if (!shouldSend(uuid, canReceive, body, force)) {
+                return false;
+            }
+            if (sender != null && sender.test(body)) {
+                lastSent.put(uuid, body);
+                return true;
+            }
+            return false;
+        }
+
+        void invalidate(UUID uuid) {
+            if (uuid != null) {
+                lastSent.remove(uuid);
+            }
+        }
+
+        void clear() {
+            lastSent.clear();
+        }
+
+        String cached(UUID uuid) {
+            return uuid == null ? null : lastSent.get(uuid);
         }
     }
 

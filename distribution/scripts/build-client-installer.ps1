@@ -35,6 +35,15 @@ $PinsPath = Join-Path $InstallerDir "pins.json"
 $OutDir = Join-Path $InstallerDir "out"
 $StageDir = Join-Path $OutDir "FuguClientInstaller"
 
+# Windows PowerShell 5.1 decodes no-BOM scripts with the ANSI code page, so this
+# file stays ASCII-only. Build the Japanese "read me first" filename from UTF-8
+# bytes instead of embedding the literal here.
+$StartHereName = [System.Text.Encoding]::UTF8.GetString([byte[]]@(
+  0xE3, 0x81, 0xAF, 0xE3, 0x81, 0x98, 0xE3, 0x82, 0x81, 0xE3, 0x81, 0xAB,
+  0xE3, 0x81, 0x8A, 0xE8, 0xAA, 0xAD, 0xE3, 0x81, 0xBF, 0xE3, 0x81, 0x8F,
+  0xE3, 0x81, 0xA0, 0xE3, 0x81, 0x95, 0xE3, 0x81, 0x84
+)) + ".txt"
+
 $JavaHome = "C:\fugu-work\tools\jdk-25"
 if (-not (Test-Path (Join-Path $JavaHome "bin\java.exe"))) {
   $JavaHome = Join-Path $Root "tools\jdk-25"
@@ -80,23 +89,48 @@ function Assert-SafeLeafName([string]$Name, [string]$Label) {
   }
 }
 
-function Resolve-ModuleJar([string]$Module, [string]$Pattern, [string]$Label) {
-  $libsDir = Join-Path $BuildRoot (Join-Path $Module "libs")
+function Resolve-CompanionJar([string]$PinnedFileName, [string]$PackVersion) {
+  $libsDir = Join-Path $BuildRoot "fugu-companion-fabric\libs"
   if (-not (Test-Path -LiteralPath $libsDir)) {
-    throw "Missing build libs dir for $Label ($Module): $libsDir (run without -SkipBuild)"
+    throw "Missing build libs dir for FuguCompanion: $libsDir (run without -SkipBuild)"
+  }
+  $exactPath = Join-Path $libsDir $PinnedFileName
+  if (Test-Path -LiteralPath $exactPath) {
+    return (Get-Item -LiteralPath $exactPath)
   }
   $candidates = @(
-    Get-ChildItem -LiteralPath $libsDir -Filter $Pattern -File -ErrorAction SilentlyContinue |
-      Where-Object { $_.Name -notmatch '-(sources|javadoc|plain|dev)\.jar$' }
+    Get-ChildItem -LiteralPath $libsDir -Filter "FuguCompanion-*.jar" -File -ErrorAction SilentlyContinue |
+      Where-Object { $_.Name -notmatch '-(sources|javadoc|plain|dev)\.jar$' } |
+      Sort-Object Name -Descending
   )
   if ($candidates.Count -eq 0) {
-    throw "Missing JAR for $Label in $libsDir matching $Pattern (run without -SkipBuild)"
+    throw "Missing Companion JAR '$PinnedFileName' in $libsDir (run without -SkipBuild)"
   }
-  if ($candidates.Count -gt 1) {
-    $names = ($candidates | ForEach-Object { $_.Name }) -join ", "
-    throw "Ambiguous JAR for $Label in $libsDir (expected 1, found $($candidates.Count): $names)"
-  }
-  return $candidates[0]
+  $found = ($candidates | ForEach-Object { $_.Name }) -join ", "
+  throw ("Companion JAR does not match pins.json.`n  pins.companion.filename = $PinnedFileName`n  found in libs           = $found`n" +
+    "Rebuild :fugu-companion-fabric:jar at packVersion $PackVersion, or update pins.json together with the build.")
+}
+
+function Get-JarModVersion([string]$JarPath) {
+  try {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction SilentlyContinue
+    $zip = [IO.Compression.ZipFile]::OpenRead($JarPath)
+    try {
+      $entry = $zip.GetEntry("fabric.mod.json")
+      if ($null -eq $entry) { return $null }
+      $reader = New-Object IO.StreamReader ($entry.Open())
+      try { $raw = $reader.ReadToEnd() } finally { $reader.Close() }
+      if ($raw -match '"version"\s*:\s*"([^"]+)"') { return [string]$Matches[1] }
+      return $null
+    } finally { $zip.Dispose() }
+  } catch { return $null }
+}
+
+function Get-CompanionVersionFromFileName([string]$FileName) {
+  if (-not $FileName) { return $null }
+  $leaf = [IO.Path]::GetFileName($FileName)
+  if ($leaf -match '^(?i:FuguCompanion)-(.+)\.jar$') { return [string]$Matches[1] }
+  return $null
 }
 
 function Save-Url([string]$Url, [string]$Dest, [string]$ExpectedSha) {
@@ -228,6 +262,15 @@ Write-Host "Installer version: v$releaseVer"
 Assert-SafeLeafName ([string]$Pins.fabricApi.filename) "fabricApi"
 Assert-SafeLeafName ([string]$Pins.companion.filename) "companion"
 
+$expectedCompanionVersion = Get-CompanionVersionFromFileName ([string]$Pins.companion.filename)
+if (-not $expectedCompanionVersion) {
+  throw "pins.companion.filename must look like FuguCompanion-<version>.jar: '$($Pins.companion.filename)'"
+}
+if ([string]$Pins.packVersion -ne $expectedCompanionVersion) {
+  throw ("pins.json mismatch: packVersion='$($Pins.packVersion)' but companion.filename='$($Pins.companion.filename)' " +
+    "(expected packVersion $expectedCompanionVersion). Update pins.json fields together.")
+}
+
 $PayloadModsDir = Join-Path $Payload "mods"
 New-Item -ItemType Directory -Force -Path $Payload, $PayloadModsDir, (Join-Path $Payload "resourcepacks"), $OutDir | Out-Null
 
@@ -280,7 +323,17 @@ if (-not $SkipBuild) {
   if ($LASTEXITCODE -ne 0) { throw "build-gacha-resourcepack.ps1 failed (exit=$LASTEXITCODE)" }
 }
 
-$compSrc = Resolve-ModuleJar "fugu-companion-fabric" "FuguCompanion-*.jar" "FuguCompanion"
+$compSrc = Resolve-CompanionJar ([string]$Pins.companion.filename) ([string]$Pins.packVersion)
+Write-Host "Resolved Companion JAR: $($compSrc.FullName)"
+$jarModVersion = Get-JarModVersion $compSrc.FullName
+if (-not $jarModVersion) {
+  throw ("Cannot read fabric.mod.json version from $($compSrc.FullName)." +
+    " Rebuild :fugu-companion-fabric:jar (the artifact is not a valid Fugu Companion jar).")
+}
+if (-not ($jarModVersion -eq $expectedCompanionVersion -or $jarModVersion.StartsWith($expectedCompanionVersion + "+"))) {
+  throw ("Companion JAR version mismatch: file says $expectedCompanionVersion but fabric.mod.json says $jarModVersion." +
+    " Rebuild :fugu-companion-fabric:jar so the artifact matches pins.json.")
+}
 
 $compDest = Join-Path $PayloadModsDir ([string]$Pins.companion.filename)
 Copy-Item -LiteralPath $compSrc.FullName -Destination $compDest -Force
@@ -446,8 +499,12 @@ $copyRoot = @(
   "version.json",
   "LICENSES.txt",
   "README.txt",
-  "README-ja.txt"
+  "README-ja.txt",
+  $StartHereName
 )
+if (-not (Test-Path -LiteralPath (Join-Path $InstallerDir $StartHereName))) {
+  throw "Missing Japanese first-read text: $(Join-Path $InstallerDir $StartHereName)"
+}
 foreach ($name in $copyRoot) {
   $src = Join-Path $InstallerDir $name
   if (Test-Path -LiteralPath $src) { Copy-Item $src (Join-Path $StageDir $name) -Force }

@@ -12,6 +12,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
+import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
@@ -27,15 +28,27 @@ public final class PetGearGui {
     private final PetGearKeys keys;
     private final PetGearSettings settings;
     private final PetGearStore store;
+    private final PetUpgradeStore upgradeStore;
     private final Map<UUID, Holder> openByPet = new HashMap<>();
 
     public PetGearGui(
             JavaPlugin plugin, PetGearTexts texts, PetGearKeys keys, PetGearSettings settings, PetGearStore store) {
+        this(plugin, texts, keys, settings, store, null);
+    }
+
+    public PetGearGui(
+            JavaPlugin plugin,
+            PetGearTexts texts,
+            PetGearKeys keys,
+            PetGearSettings settings,
+            PetGearStore store,
+            PetUpgradeStore upgradeStore) {
         this.plugin = plugin;
         this.texts = texts;
         this.keys = keys;
         this.settings = settings;
         this.store = store;
+        this.upgradeStore = upgradeStore;
     }
 
     public void open(Player player, Entity pet) {
@@ -65,8 +78,13 @@ public final class PetGearGui {
                 inventory.setItem(PetGearMenu.raw(slot), display(stack, slot, pet.getType()));
             }
         }
-        refreshSummary(inventory, pet.getType(), stored);
+        if (upgradeStore != null && pet instanceof LivingEntity living) {
+            upgradeStore.applyAttributes(living);
+        }
+        refreshSummary(inventory, pet, stored);
         refreshCarry(inventory, player.getPassengers().contains(pet));
+        refreshUpgradeButton(inventory, pet);
+        refreshPickupToggle(inventory, pet);
         openByPet.put(pet.getUniqueId(), holder);
         player.openInventory(inventory);
         if (player.getOpenInventory().getTopInventory().getHolder() != holder) {
@@ -127,6 +145,14 @@ public final class PetGearGui {
     }
 
     public void refreshSummary(Inventory inventory, EntityType type, ItemStack[] clean) {
+        refreshSummary(inventory, null, type, clean);
+    }
+
+    public void refreshSummary(Inventory inventory, Entity pet, ItemStack[] clean) {
+        refreshSummary(inventory, pet, pet == null ? null : pet.getType(), clean);
+    }
+
+    private void refreshSummary(Inventory inventory, Entity pet, EntityType type, ItemStack[] clean) {
         ItemStack head = at(clean, PetGearSlot.HEAD);
         ItemStack chest = at(clean, PetGearSlot.CHEST);
         ItemStack legs = at(clean, PetGearSlot.LEGS);
@@ -144,15 +170,27 @@ public final class PetGearGui {
         boolean usable = PetSpecies.canHoldWeapon(type);
         double bonus = 0;
         if (hasWeapon && usable) {
-            bonus = PetGearItems.weaponBonus(weapon, null, settings.weaponDamageFraction());
+            bonus = PetGearItems.weaponBonus(
+                    weapon, null, settings.weaponDamageFraction(), settings.weaponEnchantLevelCap());
         }
-        inventory.setItem(
-                PetGearMenu.SUMMARY,
-                summary(texts.effectLines(hasArmor, armor.points(), armor.toughness(), hasWeapon, usable, bonus)));
+        List<String> lines = new ArrayList<>(
+                texts.effectLines(hasArmor, armor.points(), armor.toughness(), hasWeapon, usable, bonus));
+        if (pet != null && upgradeStore != null) {
+            lines.addAll(upgradeStore.summaryLines(pet));
+        }
+        inventory.setItem(PetGearMenu.SUMMARY, summary(lines));
     }
 
     public void refreshCarry(Inventory inventory, boolean carrying) {
         inventory.setItem(PetGearMenu.CARRY, carryButton(carrying));
+    }
+
+    public void refreshUpgradeButton(Inventory inventory, Entity pet) {
+        inventory.setItem(PetGearMenu.UPGRADE, upgradeButton(pet));
+    }
+
+    public void refreshPickupToggle(Inventory inventory, Entity pet) {
+        inventory.setItem(PetGearMenu.PICKUP_TOGGLE, pickupToggleButton(pet));
     }
 
     public ItemStack display(ItemStack raw, PetGearSlot slot, EntityType type) {
@@ -170,7 +208,8 @@ public final class PetGearGui {
             text = "このペットは武器を使えない";
         } else if (slot == PetGearSlot.WEAPON) {
             text = PetGearTexts.weaponPieceLine(
-                    PetGearItems.weaponBonus(clean, null, settings.weaponDamageFraction()),
+                    PetGearItems.weaponBonus(
+                            clean, null, settings.weaponDamageFraction(), settings.weaponEnchantLevelCap()),
                     PetGearItems.situationalWeapon(clean));
         } else {
             PetArmorMath.Stats stats = PetGearItems.armorStats(clean);
@@ -246,6 +285,52 @@ public final class PetGearGui {
             meta.lore(List.of(
                     PetGearTexts.plain("クリックで抱っこ", NamedTextColor.GRAY),
                     PetGearTexts.plain("下ろすは Shift+F", NamedTextColor.GRAY)));
+        }
+        meta.getPersistentDataContainer().set(keys.chrome, PersistentDataType.BYTE, (byte) 1);
+        stack.setItemMeta(meta);
+        return stack;
+    }
+
+    private ItemStack upgradeButton(Entity pet) {
+        ItemStack stack = new ItemStack(Material.ANVIL);
+        ItemMeta meta = stack.getItemMeta();
+        meta.displayName(PetGearTexts.plain("ペット強化", NamedTextColor.LIGHT_PURPLE));
+        List<Component> lore = new ArrayList<>();
+        if (upgradeStore != null && pet != null) {
+            for (String line : upgradeStore.summaryLines(pet)) {
+                lore.add(PetGearTexts.plain(line, NamedTextColor.GRAY));
+            }
+        }
+        lore.add(PetGearTexts.plain("クリックで強化画面を開く", NamedTextColor.GREEN));
+        meta.lore(lore);
+        meta.getPersistentDataContainer().set(keys.chrome, PersistentDataType.BYTE, (byte) 1);
+        stack.setItemMeta(meta);
+        return stack;
+    }
+
+    private ItemStack pickupToggleButton(Entity pet) {
+        int pickupLv = (upgradeStore != null && pet != null) ? upgradeStore.level(pet, PetUpgradeType.PICKUP) : 0;
+        if (pickupLv <= 0) {
+            ItemStack stack = new ItemStack(Material.GRAY_DYE);
+            ItemMeta meta = stack.getItemMeta();
+            meta.displayName(PetGearTexts.plain("アイテム拾得: 未解放", NamedTextColor.GRAY));
+            meta.lore(List.of(PetGearTexts.plain("ペット強化で解放できます", NamedTextColor.DARK_GRAY)));
+            meta.getPersistentDataContainer().set(keys.chrome, PersistentDataType.BYTE, (byte) 1);
+            stack.setItemMeta(meta);
+            return stack;
+        }
+        boolean enabled = upgradeStore.isPickupEnabled(pet);
+        double radius = upgradeStore.config().pickupRadius(pickupLv);
+        ItemStack stack = new ItemStack(enabled ? Material.HOPPER : Material.RED_DYE);
+        ItemMeta meta = stack.getItemMeta();
+        meta.displayName(PetGearTexts.plain(
+                "アイテム拾得: " + (enabled ? "ON" : "OFF"),
+                enabled ? NamedTextColor.GREEN : NamedTextColor.RED));
+        meta.lore(List.of(
+                PetGearTexts.plain("拾得範囲: 半径 " + PetNumbers.format(radius) + "m", NamedTextColor.AQUA),
+                PetGearTexts.plain("クリックで " + (enabled ? "OFF" : "ON") + " に切替", NamedTextColor.YELLOW)));
+        if (enabled) {
+            meta.setEnchantmentGlintOverride(true);
         }
         meta.getPersistentDataContainer().set(keys.chrome, PersistentDataType.BYTE, (byte) 1);
         stack.setItemMeta(meta);

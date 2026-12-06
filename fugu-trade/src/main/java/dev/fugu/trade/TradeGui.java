@@ -10,6 +10,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Player;
+import org.bukkit.event.inventory.ClickType;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
@@ -95,16 +96,36 @@ final class TradeGui {
 
         inv.setItem(
                 TradeSlots.COIN_MINUS,
-                button(Material.RED_DYE, ACT_MINUS, "コイン -1", NamedTextColor.RED, List.of("提示額を 1 減らす")));
+                button(
+                        Material.RED_DYE,
+                        ACT_MINUS,
+                        "コイン減額 (-1/-10/-100)",
+                        NamedTextColor.RED,
+                        List.of("左クリック: -1", "右クリック: -10", "Shiftクリック: -100")));
         inv.setItem(
                 TradeSlots.COIN_PLUS_1,
-                button(Material.GOLD_NUGGET, ACT_PLUS_1, "コイン +1", NamedTextColor.YELLOW, List.of("提示額を 1 増やす")));
+                button(
+                        Material.GOLD_NUGGET,
+                        ACT_PLUS_1,
+                        "コイン +1 (+10)",
+                        NamedTextColor.YELLOW,
+                        List.of("左クリック: +1", "Shiftクリック: +10")));
         inv.setItem(
                 TradeSlots.COIN_PLUS_10,
-                button(Material.GOLD_INGOT, ACT_PLUS_10, "コイン +10", NamedTextColor.GOLD, List.of("提示額を 10 増やす")));
+                button(
+                        Material.GOLD_INGOT,
+                        ACT_PLUS_10,
+                        "コイン +10 (+100)",
+                        NamedTextColor.GOLD,
+                        List.of("左クリック: +10", "Shiftクリック: +100")));
         inv.setItem(
                 TradeSlots.COIN_PLUS_100,
-                button(Material.GOLD_BLOCK, ACT_PLUS_100, "コイン +100", NamedTextColor.GOLD, List.of("提示額を 100 増やす")));
+                button(
+                        Material.GOLD_BLOCK,
+                        ACT_PLUS_100,
+                        "コイン +100 (+1,000)",
+                        NamedTextColor.GOLD,
+                        List.of("左クリック: +100", "Shiftクリック: +1,000")));
         inv.setItem(
                 TradeSlots.COIN_CHAT,
                 button(
@@ -211,6 +232,21 @@ final class TradeGui {
                             NamedTextColor.RED,
                             List.of("双方にアイテムを返す")));
         }
+    }
+
+    static long coinDeltaMajor(String action, ClickType click) {
+        if (action == null) {
+            return 0L;
+        }
+        boolean shift = click != null && click.isShiftClick();
+        boolean right = click == ClickType.RIGHT;
+        return switch (action) {
+            case ACT_MINUS -> shift ? -100L : (right ? -10L : -1L);
+            case ACT_PLUS_1 -> shift ? 10L : 1L;
+            case ACT_PLUS_10 -> shift ? 100L : 10L;
+            case ACT_PLUS_100 -> shift ? 1_000L : 100L;
+            default -> 0L;
+        };
     }
 
     String readAction(ItemStack stack) {

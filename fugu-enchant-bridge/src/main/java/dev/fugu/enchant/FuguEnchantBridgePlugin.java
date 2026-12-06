@@ -8,6 +8,7 @@ public final class FuguEnchantBridgePlugin extends JavaPlugin {
     private EnchantLoreService loreService;
     private DroppedEnchantItemListener dropRecovery;
     private PlacedEnchantSnapshotListener placedSnapshots;
+    private Object opPanelProvider;
 
     @Override
     public void onEnable() {
@@ -83,19 +84,21 @@ public final class FuguEnchantBridgePlugin extends JavaPlugin {
         } else {
             getLogger().warning("fuguenchant command missing from plugin.yml");
         }
+        registerOpPanelIfAvailable();
         getLogger()
                 .info(
-                        "FuguEnchantBridge enabled (flat-prot+stat-lore="
+                        "FuguEnchantBridge enabled (pct-prot+stat-lore="
                                 + statLore
                                 + "; dropRecovery="
                                 + dropRecoveryConfig.enabled()
-                                + "; ranged+trident+mace; flatCap="
-                                + bridgeConfig.protectionFlatCap()
+                                + "; ranged+trident+mace; invincibleLv="
+                                + bridgeConfig.protectionInvincibleLevel()
                                 + ")");
     }
 
     @Override
     public void onDisable() {
+        unregisterOpPanel();
         if (dropRecovery != null) {
             dropRecovery.stop();
         }
@@ -110,5 +113,39 @@ public final class FuguEnchantBridgePlugin extends JavaPlugin {
 
     public EnchantLoreService loreService() {
         return loreService;
+    }
+
+    private void registerOpPanelIfAvailable() {
+        try {
+            EnchantOpHubPanelProvider provider = new EnchantOpHubPanelProvider(this);
+            getServer().getPluginManager().registerEvents(provider, this);
+            getServer()
+                    .getServicesManager()
+                    .register(
+                            dev.fugu.api.hub.HubPanelProvider.class,
+                            provider,
+                            this,
+                            org.bukkit.plugin.ServicePriority.Normal);
+            opPanelProvider = provider;
+        } catch (LinkageError ignored) {
+            // FuguCore optional dependency absent.
+        }
+    }
+
+    private void unregisterOpPanel() {
+        if (opPanelProvider == null) {
+            return;
+        }
+        try {
+            EnchantOpHubPanelProvider provider = (EnchantOpHubPanelProvider) opPanelProvider;
+            getServer()
+                    .getServicesManager()
+                    .unregister(dev.fugu.api.hub.HubPanelProvider.class, provider);
+            provider.clearState();
+        } catch (LinkageError ignored) {
+            // FuguCore optional dependency absent.
+        } finally {
+            opPanelProvider = null;
+        }
     }
 }

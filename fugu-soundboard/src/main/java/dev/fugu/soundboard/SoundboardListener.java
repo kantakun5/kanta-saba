@@ -183,6 +183,10 @@ final class SoundboardListener implements Listener {
     }
 
     private void assign(Player player, SoundboardRuntime runtime, HeldHorn horn, String key) {
+        if (horn == null) {
+            player.sendMessage(SoundboardMessages.failure(SoundboardTexts.needHorn()));
+            return;
+        }
         ItemStack stack = handItem(player, horn);
         if (stack.getType() != Material.GOAT_HORN) {
             player.sendMessage(SoundboardMessages.failure(SoundboardTexts.needHorn()));
@@ -236,6 +240,9 @@ final class SoundboardListener implements Listener {
     }
 
     private static ItemStack handItem(Player player, HeldHorn horn) {
+        if (horn == null) {
+            return ItemStack.empty();
+        }
         if (horn.hand == EquipmentSlot.OFF_HAND) {
             return player.getInventory().getItemInOffHand();
         }

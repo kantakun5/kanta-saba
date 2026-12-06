@@ -1,7 +1,10 @@
 package dev.fugu.jukebox;
 
+import dev.fugu.api.hub.HubPanelProvider;
 import dev.fugu.jukebox.cmd.JukeboxCommand;
 import dev.fugu.jukebox.cmd.JukeboxFallbackGui;
+import dev.fugu.jukebox.cmd.JukeboxOpHubPanelProvider;
+import org.bukkit.plugin.ServicePriority;
 import dev.fugu.jukebox.config.JukeboxConfig;
 import dev.fugu.jukebox.cover.CoverArtService;
 import dev.fugu.jukebox.http.StandaloneMediaServer;
@@ -49,6 +52,7 @@ public final class FuguJukeboxPlugin extends JavaPlugin {
     private BackpackService backpackService;
     private BackpackProtectionListener protectionListener;
     private JukeboxFallbackGui fallbackGui;
+    private JukeboxOpHubPanelProvider opPanelProvider;
     private JukeboxChannelHandler channelHandler;
     private TabAndPlaceholderHook placeholderHook;
     private StandaloneMediaServer standaloneServer;
@@ -110,7 +114,7 @@ public final class FuguJukeboxPlugin extends JavaPlugin {
         this.backpackService = new BackpackService(
                 this, registry, playbackManager, discCoordinator, hologramService, getLogger()
         );
-        this.fallbackGui = new JukeboxFallbackGui(libraryStore, playbackManager);
+        this.fallbackGui = new JukeboxFallbackGui(libraryStore, playbackManager, registry, backpackService);
         this.protectionListener = new BackpackProtectionListener(
                 this, registry, backpackService, playbackManager, discCoordinator, hologramService
         );
@@ -181,11 +185,17 @@ public final class FuguJukeboxPlugin extends JavaPlugin {
 
         Bukkit.getPluginManager().registerEvents(protectionListener, this);
         Bukkit.getPluginManager().registerEvents(fallbackGui, this);
+        this.opPanelProvider = new JukeboxOpHubPanelProvider(this);
+        Bukkit.getPluginManager().registerEvents(opPanelProvider, this);
+        getServer().getServicesManager().register(HubPanelProvider.class, opPanelProvider, this, ServicePriority.Normal);
         Bukkit.getPluginManager().registerEvents(new Listener() {
             @EventHandler
             public void onQuit(PlayerQuitEvent e) {
                 if (channelHandler != null) {
                     channelHandler.onPlayerDisconnect(e.getPlayer().getUniqueId());
+                }
+                if (playbackManager != null) {
+                    playbackManager.onPlayerQuit(e.getPlayer().getUniqueId());
                 }
             }
         }, this);
@@ -223,6 +233,11 @@ public final class FuguJukeboxPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (opPanelProvider != null) {
+            getServer().getServicesManager().unregister(HubPanelProvider.class, opPanelProvider);
+            opPanelProvider.clearState();
+            opPanelProvider = null;
+        }
         if (mainTickTask != null) { mainTickTask.cancel(); mainTickTask = null; }
         if (flushTask != null) { flushTask.cancel(); flushTask = null; }
         if (placeholderHook != null) { placeholderHook.unregister(); placeholderHook = null; }

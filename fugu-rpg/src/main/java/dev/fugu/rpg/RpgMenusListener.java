@@ -4,7 +4,9 @@ import dev.fugu.rpg.hunt.HuntGui;
 import dev.fugu.rpg.jobskill.JobSkillGui;
 import dev.fugu.rpg.jobskill.JobSkillService;
 import dev.fugu.rpg.jobskill.JobSkillType;
+import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -41,8 +43,8 @@ public final class RpgMenusListener implements Listener {
         }
         if (holder instanceof RunesGui.Holder) {
             handleRunes(player, runes.readAction(event.getCurrentItem()));
-        } else if (holder instanceof HuntGui.Holder) {
-            handleHunt(player, hunt.readAction(event.getCurrentItem()));
+        } else if (holder instanceof HuntGui.Holder huntHolder) {
+            handleHunt(player, huntHolder, hunt.readAction(event.getCurrentItem()));
         } else {
             handleJob(player, (JobSkillGui.Holder) holder, jobSkills.readAction(event.getCurrentItem()));
         }
@@ -75,19 +77,24 @@ public final class RpgMenusListener implements Listener {
         }
     }
 
-    private void handleHunt(Player player, String action) {
+    private void handleHunt(Player player, HuntGui.Holder holder, String action) {
         if (action == null || "noop".equals(action)) {
             return;
         }
         RpgGuiItems.click(player);
         switch (action) {
             case HuntGui.CLOSE -> RpgGuiItems.closeToHub(hunt.plugin(), player);
+            case HuntGui.CYCLE_KIT -> {
+                holder.kitChoice = holder.kitChoice.next();
+                hunt.refresh(player);
+            }
+            case HuntGui.MAILBOX -> RpgGuiItems.run(hunt.plugin(), player, "fugu mailbox");
             case HuntGui.JOIN -> {
                 player.sendMessage(hunt.hunt().join(player));
                 hunt.refresh(player);
             }
             case HuntGui.START -> {
-                player.sendMessage(hunt.hunt().start(player.getName()));
+                player.sendMessage(hunt.hunt().start(player.getName(), holder.kitChoice.resolve()));
                 hunt.refresh(player);
             }
             case HuntGui.VOTE -> {
@@ -121,13 +128,20 @@ public final class RpgMenusListener implements Listener {
                 holder.bindSlot = 2;
                 jobSkills.refresh(player, holder);
             }
+            case JobSkillGui.TARGET_CYCLE -> {
+                List<Player> allies = JobSkillGui.nearbyAllies(player);
+                holder.targetPlayerId = nextAllyTarget(holder.targetPlayerId, allies);
+                jobSkills.refresh(player, holder);
+            }
             case JobSkillGui.USE1 -> {
-                JobSkillService.UseResult result = jobSkills.service().useSlot(player, 1, null);
+                Player target = JobSkillGui.resolveTarget(player, holder.targetPlayerId);
+                JobSkillService.UseResult result = jobSkills.service().useSlot(player, 1, target);
                 player.sendMessage((result.ok() ? "§a" : "§c") + "[JobSkill] " + result.message());
                 jobSkills.refresh(player, holder);
             }
             case JobSkillGui.USE2 -> {
-                JobSkillService.UseResult result = jobSkills.service().useSlot(player, 2, null);
+                Player target = JobSkillGui.resolveTarget(player, holder.targetPlayerId);
+                JobSkillService.UseResult result = jobSkills.service().useSlot(player, 2, target);
                 player.sendMessage((result.ok() ? "§a" : "§c") + "[JobSkill] " + result.message());
                 jobSkills.refresh(player, holder);
             }
@@ -149,11 +163,27 @@ public final class RpgMenusListener implements Listener {
                     result = jobSkills.service().bind(player, holder.bindSlot, skill.get());
                     holder.bindSlot = 0;
                 } else {
-                    result = jobSkills.service().use(player, null, skill.get());
+                    Player target = JobSkillGui.resolveTarget(player, holder.targetPlayerId);
+                    result = jobSkills.service().use(player, target, skill.get());
                 }
                 player.sendMessage((result.ok() ? "§a" : "§c") + "[JobSkill] " + result.message());
                 jobSkills.refresh(player, holder);
             }
         }
+    }
+
+    static UUID nextAllyTarget(UUID current, List<Player> allies) {
+        if (allies == null || allies.isEmpty()) {
+            return null;
+        }
+        if (current == null) {
+            return allies.get(0).getUniqueId();
+        }
+        for (int i = 0; i < allies.size(); i++) {
+            if (allies.get(i).getUniqueId().equals(current)) {
+                return (i + 1 < allies.size()) ? allies.get(i + 1).getUniqueId() : null;
+            }
+        }
+        return allies.get(0).getUniqueId();
     }
 }

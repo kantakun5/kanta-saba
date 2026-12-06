@@ -10,15 +10,14 @@ import org.junit.jupiter.api.Test;
 
 final class EnchantLoadoutCatalogTest {
     @Test
-    void protectionShowsSummedLevelAndClampedCut() {
+    void protectionShowsSummedLevelAndPercentReduction() {
         YamlConfiguration yaml = new YamlConfiguration();
-        yaml.set("protection-per-level", 0.5);
-        yaml.set("protection-flat-cap", 10.0);
+        yaml.set("protection-invincible-level", 2048);
         EnchantBridgeConfig cfg = new EnchantBridgeConfig(yaml);
         LinkedHashMap<String, Integer> levels = new LinkedHashMap<>();
         levels.put("protection", 120);
         List<String> lines = EnchantLoadoutCatalog.toLines(EnchantLoadoutCatalog.rowsFromLevels(levels, cfg));
-        assertTrue(lines.stream().anyMatch(s -> s.contains("防護  合計Lv120  −10.00カット*")), lines.toString());
+        assertTrue(lines.stream().anyMatch(s -> s.contains("防護  合計Lv120  −5.86%")), lines.toString());
     }
 
     @Test

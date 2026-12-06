@@ -18,6 +18,7 @@ import java.util.logging.Level;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.entity.AbstractVillager;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
@@ -30,11 +31,14 @@ import org.bukkit.inventory.meta.FireworkMeta;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.MapMeta;
 import org.bukkit.inventory.meta.PotionMeta;
+import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.RegisteredServiceProvider;
 
 /** Sells plain buyback items to a fixed trader for coins and tiny reputation. */
 public final class TraderSellService {
     private static final AccountId UNUSED_SINK = new AccountId("unused:source");
+    /** B-133: canonical gacha prize tag (BYTE 1). */
+    private static final NamespacedKey GACHA_PRIZE_KEY = NamespacedKey.fromString("fugu:gacha_prize");
 
     private final FuguVillagerBridgePlugin plugin;
     private final TraderCatalog catalog;
@@ -288,6 +292,14 @@ public final class TraderSellService {
         ItemMeta meta = stack.getItemMeta();
         if (meta == null) {
             return true;
+        }
+        // B-133: gacha prizes (tagged or legacy) are never plain sellable items.
+        if (GACHA_PRIZE_KEY != null) {
+            Byte tag =
+                    meta.getPersistentDataContainer().get(GACHA_PRIZE_KEY, PersistentDataType.BYTE);
+            if (tag != null && tag == (byte) 1) {
+                return false;
+            }
         }
         if (meta.hasDisplayName()
                 || meta.hasLore()

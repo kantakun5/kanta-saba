@@ -28,6 +28,7 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
 import org.bukkit.Material;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
@@ -43,6 +44,8 @@ public final class GachaPullService implements GachaTicketShopService {
     public static final ZoneId TOKYO = ZoneId.of("Asia/Tokyo");
     public static final long TICKET_SHOP_COST_MINOR = 10_000L;
     public static final int TICKET_SHOP_DAILY_CAP = 5;
+    public static final String GAME_MODE_REJECT_MESSAGE =
+            "§cガチャはサバイバル／アドベンチャーモードでのみ利用できます";
 
     @FunctionalInterface
     interface PrizeBuilder {
@@ -304,6 +307,13 @@ public final class GachaPullService implements GachaTicketShopService {
 
     public void buyCommonTicket(Player player, int amount, Runnable after) {
         if (player == null) {
+            if (after != null) {
+                after.run();
+            }
+            return;
+        }
+        if (!coinPullAllowed(player.getGameMode())) {
+            player.sendMessage(GAME_MODE_REJECT_MESSAGE);
             if (after != null) {
                 after.run();
             }
@@ -641,7 +651,19 @@ public final class GachaPullService implements GachaTicketShopService {
         return rerollCosts.formatCoin(minor);
     }
 
+    /** B-133: coin gacha is survival/adventure only (no pull count limit by design). */
+    static boolean coinPullAllowed(GameMode mode) {
+        return mode == GameMode.SURVIVAL || mode == GameMode.ADVENTURE;
+    }
+
     public void pullCommon(Player player) {
+        if (player == null) {
+            return;
+        }
+        if (!coinPullAllowed(player.getGameMode())) {
+            player.sendMessage(GAME_MODE_REJECT_MESSAGE);
+            return;
+        }
         long cost = plugin.getConfig().getLong("common-pull-cost-minor", 10_000L);
         RegisteredServiceProvider<CurrencyService> currencyRsp =
                 Bukkit.getServicesManager().getRegistration(CurrencyService.class);

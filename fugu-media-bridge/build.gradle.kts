@@ -8,9 +8,12 @@ dependencies {
     compileOnly(libs.paper.api)
     compileOnly(files(rootProject.file("distribution/artifacts/DiscordSRV-Build-1.30.5.jar")))
     compileOnly(project(":fugu-contracts"))
+    compileOnly(project(":fugu-core-api"))
     testImplementation(project(":fugu-contracts"))
+    testImplementation(project(":fugu-core-api"))
 
     testImplementation(libs.junit.jupiter)
+    testImplementation(libs.paper.api)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 

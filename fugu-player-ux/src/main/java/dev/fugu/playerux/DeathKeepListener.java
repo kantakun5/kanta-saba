@@ -22,6 +22,7 @@ public final class DeathKeepListener implements Listener {
     private final DeathEscrowStore escrowStore;
     private final DeathKeepGui gui;
     private final DeathKeepService keepService;
+    private final DeathKeepUpgradeStore upgradeStore;
     private final boolean enabled;
 
     public DeathKeepListener(
@@ -29,7 +30,7 @@ public final class DeathKeepListener implements Listener {
             DeathLocationStore deaths,
             DeathEscrowStore escrowStore,
             DeathKeepGui gui) {
-        this(plugin, deaths, escrowStore, gui, null);
+        this(plugin, deaths, escrowStore, gui, null, null);
     }
 
     public DeathKeepListener(
@@ -38,11 +39,22 @@ public final class DeathKeepListener implements Listener {
             DeathEscrowStore escrowStore,
             DeathKeepGui gui,
             DeathKeepService keepService) {
+        this(plugin, deaths, escrowStore, gui, keepService, null);
+    }
+
+    public DeathKeepListener(
+            JavaPlugin plugin,
+            DeathLocationStore deaths,
+            DeathEscrowStore escrowStore,
+            DeathKeepGui gui,
+            DeathKeepService keepService,
+            DeathKeepUpgradeStore upgradeStore) {
         this.plugin = plugin;
         this.deaths = deaths;
         this.escrowStore = escrowStore;
         this.gui = gui;
         this.keepService = keepService;
+        this.upgradeStore = upgradeStore;
         this.enabled = plugin.getConfig().getBoolean("deathkeep-enabled", true);
     }
 
@@ -67,8 +79,13 @@ public final class DeathKeepListener implements Listener {
         if (captured.isEmpty()) {
             return;
         }
+        long ttlMs = escrowStore.baseTtlMs();
+        if (upgradeStore != null) {
+            DeathKeepUpgradeProfile profile = upgradeStore.get(player.getUniqueId());
+            ttlMs = upgradeStore.config().effectiveTtlMs(ttlMs, profile.ttlLevel());
+        }
         // Persist escrow synchronously BEFORE removing drops; if save fails, keep vanilla drops.
-        DeathEscrow escrow = escrowStore.create(player, loc, captured);
+        DeathEscrow escrow = escrowStore.create(player, loc, captured, ttlMs);
         if (escrow == null) {
             plugin.getLogger()
                     .warning(

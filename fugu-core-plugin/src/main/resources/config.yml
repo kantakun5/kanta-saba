@@ -5,9 +5,14 @@ currency-id: fugu_coin
 currency-scale: 2
 reward-amount-minor: 100
 reward-item-payload: '{"id":"minecraft:diamond","count":1}'
-# WARNING: configuration-phase hello is not wired yet. Keep false.
-# true is currently ignored with a SEVERE log (fail-open); it will not enforce Companion.
+# Companion MOD (FuguCompanion) gate during the configuration phase.
+#   false (default): vanilla clients and Companion clients may both join. Packs and the HUD are
+#                    optional; vanilla players still get shops / gacha / raid / normal play.
+#   true:            the Companion handshake is required and enforced fail-closed (no MOD = kick).
+#                    Do not turn this on until the configuration-phase hello is wired for everyone.
 companion-required: false
+# One-time in-chat hint for players that joined without the Companion MOD (B-134).
+vanilla-companion-hint-enabled: true
 companion-timeout-millis: 8000
 client-contract-id: cc-s0-s3-v1
 required-mod-version: "0.1.0"
@@ -119,5 +124,8 @@ daily-challenge-personal-coin-minor: 3000
 # D-033: deterministic assignment seed (change in prod)
 daily-challenge-secret: "fugu-daily-dev-secret"
 vault-exclusive: true
+# Player-to-player /pay transfer bounds in minor units (scale=2 -> 100000000 = 1,000,000.00 coin).
+pay-min-minor: 1
+pay-max-minor: 100000000
 # One-shot join auto reward/claim/nosave for Phase A evidence (disable after PASS).
 phase-a-auto-verify: false

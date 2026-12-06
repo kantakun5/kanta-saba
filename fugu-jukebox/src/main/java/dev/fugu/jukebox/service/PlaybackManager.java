@@ -14,6 +14,8 @@ import dev.fugu.jukebox.net.JukeboxPacketSender;
 import dev.fugu.jukebox.store.JukeboxRegistry;
 import dev.fugu.jukebox.store.JukeboxRegistry.BlockKey;
 import dev.fugu.jukebox.store.LibraryStore;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
@@ -33,6 +35,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 import java.util.logging.Logger;
 
 /**
@@ -45,6 +49,8 @@ public final class PlaybackManager {
     private static final int NEARBY_BROADCAST_EVERY_TICKS = 10; // every 1s (at 10Hz)
     private static final int TAB_BROADCAST_EVERY_TICKS = 5;     // every 0.5s (at 10Hz)
     private static final int MAX_NEARBY_ENTRIES = 32;
+    public static final String NON_MOD_NEARBY_NOTICE =
+            "近くでジュークボックスが再生中です（Companion MOD を入れると音楽を聴けます）";
 
     private final JukeboxConfig config;
     private final LibraryStore libraryStore;
@@ -58,6 +64,11 @@ public final class PlaybackManager {
 
     private final Map<UUID, PlaybackSession> sessionsByInstance = new LinkedHashMap<>();
     private final Map<String, UUID> instanceBySessionId = new HashMap<>();
+    private final Set<UUID> companionHelloPlayers = ConcurrentHashMap.newKeySet();
+    private final ThreadLocal<Boolean> checkingSenderHello = ThreadLocal.withInitial(() -> false);
+    private final Map<String, Set<UUID>> nonModNotifiedBySession = new HashMap<>();
+    private Supplier<Collection<? extends Player>> onlinePlayersSupplier =
+            () -> Bukkit.getServer() == null ? List.of() : Bukkit.getOnlinePlayers();
     private long tickCount;
 
     public PlaybackManager(
@@ -82,6 +93,54 @@ public final class PlaybackManager {
 
     public void setPacketSender(JukeboxPacketSender sender) {
         this.packetSender = sender;
+    }
+
+    void setOnlinePlayersSupplierForTesting(Supplier<Collection<? extends Player>> supplier) {
+        this.onlinePlayersSupplier = supplier != null
+                ? supplier
+                : (() -> Bukkit.getServer() == null ? List.of() : Bukkit.getOnlinePlayers());
+    }
+
+    public boolean isCompanionHelloPlayer(UUID playerUuid) {
+        return playerUuid != null && companionHelloPlayers.contains(playerUuid);
+    }
+
+    private boolean hasCompletedHelloForPlayback(UUID playerUuid) {
+        if (isCompanionHelloPlayer(playerUuid)) {
+            return true;
+        }
+        if (playerUuid == null || Boolean.TRUE.equals(checkingSenderHello.get())) {
+            return false;
+        }
+        JukeboxPacketSender sender = packetSender;
+        if (sender == null) {
+            return false;
+        }
+        checkingSenderHello.set(true);
+        try {
+            return sender.hasCompletedHello(playerUuid);
+        } finally {
+            checkingSenderHello.remove();
+        }
+    }
+
+    public boolean isInstanceOwnerOrAdmin(Player actor, UUID instanceId) {
+        if (actor == null) {
+            return false;
+        }
+        if (instanceId == null) {
+            return true;
+        }
+        boolean isAdmin = actor.hasPermission("fugujukebox.admin");
+        Optional<JukeboxRegistry.JukeboxInstance> inst = registry.findById(instanceId);
+        if (inst.isPresent()) {
+            return registry.canModify(inst.get(), actor.getUniqueId(), isAdmin);
+        }
+        PlaybackSession session = sessionsByInstance.get(instanceId);
+        if (session != null) {
+            return isAdmin || session.ownerUuid().equals(actor.getUniqueId());
+        }
+        return false;
     }
 
     public Collection<PlaybackSession> activeSessions() {
@@ -190,6 +249,7 @@ public final class PlaybackManager {
         if (existing != null) {
             broadcastStop(existing);
             instanceBySessionId.remove(existing.sessionId());
+            nonModNotifiedBySession.remove(existing.sessionId());
         }
 
         PlaybackSession.Mode mode = inst.state() == JukeboxRegistry.State.CARRIED
@@ -332,6 +392,7 @@ public final class PlaybackManager {
         PlaybackSession session = sessionsByInstance.remove(instanceId);
         if (session == null) return;
         instanceBySessionId.remove(session.sessionId());
+        nonModNotifiedBySession.remove(session.sessionId());
         if (session.mode() == PlaybackSession.Mode.PLACED || session.mode() == PlaybackSession.Mode.VANILLA_DISC) {
             long nextEpoch = discCoordinator.onCustomPlayStop(session.blockKey());
             session.setInterruptEpoch(nextEpoch);
@@ -356,6 +417,7 @@ public final class PlaybackManager {
             PlaybackSession s = sessionsByInstance.remove(id);
             if (s != null) {
                 instanceBySessionId.remove(s.sessionId());
+                nonModNotifiedBySession.remove(s.sessionId());
                 persistSessionSnapshot(s, now);
                 broadcastStop(s);
                 hologramService.remove(id);
@@ -410,6 +472,7 @@ public final class PlaybackManager {
         if (existing != null) {
             broadcastStop(existing);
             instanceBySessionId.remove(existing.sessionId());
+            nonModNotifiedBySession.remove(existing.sessionId());
         }
         BlockKey key = action.key();
         World w = lookupWorld(key.worldUuid());
@@ -497,6 +560,7 @@ public final class PlaybackManager {
             PlaybackSession prev = sessionsByInstance.remove(action.instanceId());
             if (prev != null) {
                 instanceBySessionId.remove(prev.sessionId());
+                nonModNotifiedBySession.remove(prev.sessionId());
                 prev.setInterruptEpoch(action.interruptEpoch());
                 broadcastStop(prev);
                 hologramService.remove(action.instanceId());
@@ -596,6 +660,9 @@ public final class PlaybackManager {
     }
 
     public void onPlayerQuit(UUID playerUuid) {
+        if (playerUuid != null) {
+            companionHelloPlayers.remove(playerUuid);
+        }
         for (PlaybackSession s : sessionsByInstance.values()) {
             s.listenersMap().remove(playerUuid);
         }
@@ -603,6 +670,10 @@ public final class PlaybackManager {
     }
 
     public void onPlayerHello(Player player) {
+        if (player == null) {
+            return;
+        }
+        companionHelloPlayers.add(player.getUniqueId());
         long now = System.currentTimeMillis();
         for (PlaybackSession s : sessionsByInstance.values()) {
             if (isPlayerInRange(player, s)) {
@@ -622,6 +693,8 @@ public final class PlaybackManager {
         }
         sessionsByInstance.clear();
         instanceBySessionId.clear();
+        nonModNotifiedBySession.clear();
+        companionHelloPlayers.clear();
         rosterService.clear();
         hologramService.removeAll();
     }
@@ -686,7 +759,7 @@ public final class PlaybackManager {
             broadcastTabRoster();
         }
         if (tickCount % NEARBY_BROADCAST_EVERY_TICKS == 0L) {
-            for (Player p : Bukkit.getOnlinePlayers()) {
+            for (Player p : onlinePlayersSupplier.get()) {
                 sendNearbyPlaying(p);
             }
         }
@@ -716,16 +789,21 @@ public final class PlaybackManager {
     }
 
     private void syncListenersForSession(PlaybackSession session, long nowMs, boolean forceUpsertAll) {
-        if (Bukkit.getServer() == null) {
+        Collection<? extends Player> onlinePlayers = onlinePlayersSupplier.get();
+        if (onlinePlayers.isEmpty() && session.listenersMap().isEmpty()) {
             return;
         }
         long refreshIntervalMs = config.tokenRefreshSeconds() * 1000L;
         Set<UUID> inRangeNow = new HashSet<>();
-        for (Player player : Bukkit.getOnlinePlayers()) {
+        for (Player player : onlinePlayers) {
             if (!isPlayerInRange(player, session)) {
                 continue;
             }
             UUID pid = player.getUniqueId();
+            if (!hasCompletedHelloForPlayback(pid)) {
+                maybeNotifyNonModNearby(player, session);
+                continue;
+            }
             inRangeNow.add(pid);
             Long lastMint = session.listenersMap().get(pid);
             if (lastMint == null || forceUpsertAll) {
@@ -744,10 +822,23 @@ public final class PlaybackManager {
         }
         for (UUID left : departed) {
             session.listenersMap().remove(left);
-            Player p = Bukkit.getPlayer(left);
+            Player p = Bukkit.getServer() == null ? null : Bukkit.getPlayer(left);
             if (p != null && p.isOnline()) {
                 sendSessionStop(p, session);
             }
+        }
+    }
+
+    private void maybeNotifyNonModNearby(Player player, PlaybackSession session) {
+        if (player == null || session == null || session.paused()) {
+            return;
+        }
+        if (session.mode() == PlaybackSession.Mode.VANILLA_DISC) {
+            return;
+        }
+        Set<UUID> notified = nonModNotifiedBySession.computeIfAbsent(session.sessionId(), k -> new HashSet<>());
+        if (notified.add(player.getUniqueId())) {
+            player.sendMessage(Component.text(NON_MOD_NEARBY_NOTICE, NamedTextColor.GRAY));
         }
     }
 
@@ -762,8 +853,9 @@ public final class PlaybackManager {
     }
 
     private void broadcastStop(PlaybackSession session) {
+        nonModNotifiedBySession.remove(session.sessionId());
         for (UUID pid : new ArrayList<>(session.listenersMap().keySet())) {
-            Player p = Bukkit.getPlayer(pid);
+            Player p = Bukkit.getServer() == null ? null : Bukkit.getPlayer(pid);
             if (p != null && p.isOnline()) {
                 sendSessionStop(p, session);
             }
@@ -911,9 +1003,12 @@ public final class PlaybackManager {
         }
     }
 
-    private void rebuildRoster(long nowMs) {
+    void rebuildRoster(long nowMs) {
         Map<UUID, ListeningEntry> next = new HashMap<>();
-        for (Player player : Bukkit.getOnlinePlayers()) {
+        for (Player player : onlinePlayersSupplier.get()) {
+            if (!hasCompletedHelloForPlayback(player.getUniqueId())) {
+                continue;
+            }
             PlaybackSession nearest = findNearestSessionForPlayer(player).orElse(null);
             if (nearest == null || nearest.paused()) {
                 continue;
@@ -949,7 +1044,7 @@ public final class PlaybackManager {
         JukeboxPacketSender sender = packetSender;
         if (sender == null) return;
         Map<String, Object> payload = rosterService.buildTabRosterPayload();
-        for (Player p : Bukkit.getOnlinePlayers()) {
+        for (Player p : onlinePlayersSupplier.get()) {
             if (sender.hasCompletedHello(p.getUniqueId())) {
                 sender.sendEnvelope(p, "TAB_ROSTER", payload);
             }
@@ -1015,6 +1110,8 @@ public final class PlaybackManager {
                     && registry.canModify(opt.get(), actor.getUniqueId(), isAdmin)) {
                 return opt.get();
             }
+            // Explicit instanceId must NEVER silently fall back to actor's own carried/placed JB
+            return null;
         }
         Optional<JukeboxRegistry.JukeboxInstance> carried = registry.findCarriedByOwner(actor.getUniqueId());
         if (carried.isPresent()) {
@@ -1042,8 +1139,7 @@ public final class PlaybackManager {
 
     private PlaybackSession resolveControllableSession(Player actor, UUID instanceId) {
         if (instanceId != null) {
-            PlaybackSession s = sessionsByInstance.get(instanceId);
-            if (s != null) return s;
+            return sessionsByInstance.get(instanceId);
         }
         return findByOwner(actor.getUniqueId()).orElse(null);
     }

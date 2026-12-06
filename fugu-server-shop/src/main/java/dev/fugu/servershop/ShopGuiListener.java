@@ -92,6 +92,7 @@ public final class ShopGuiListener implements Listener {
             }
             case "mode_buy" -> gui.setMode(player, holder, ShopGui.Mode.BUY);
             case "mode_sell" -> gui.setMode(player, holder, ShopGui.Mode.SELL);
+            case "qty_cycle" -> gui.cycleQtyMode(player, holder);
             case "page_prev" -> gui.openPage(player, holder, holder.page - 1);
             case "page_next" -> gui.openPage(player, holder, holder.page + 1);
             case "cat" -> {
@@ -126,7 +127,7 @@ public final class ShopGuiListener implements Listener {
         } catch (IllegalArgumentException ex) {
             return;
         }
-        int qty = click.isShiftClick() ? purchases.shiftQty() : 1;
+        int qty = ShopGui.resolveClickQty(holder.qtyMode, click.isShiftClick(), purchases.shiftQty());
         if (holder.mode == ShopGui.Mode.BUY) {
             purchases.tryBuy(player, holder, material, qty, clicked);
         } else {
@@ -157,7 +158,7 @@ public final class ShopGuiListener implements Listener {
         if (kindId == null) {
             return;
         }
-        int qty = click.isShiftClick() ? purchases.shiftQty() : 1;
+        int qty = ShopGui.resolveClickQty(holder.qtyMode, click.isShiftClick(), purchases.shiftQty());
         purchases.tryBuyPotion(player, holder, kindId, qty, clicked);
     }
 

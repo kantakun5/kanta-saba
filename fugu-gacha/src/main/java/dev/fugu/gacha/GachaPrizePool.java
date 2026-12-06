@@ -7,6 +7,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Registry;
@@ -25,7 +26,18 @@ public final class GachaPrizePool {
             NamespacedKey.fromString("fugu:enchant_true_level");
     public static final NamespacedKey TRUE_ENCHANT_KEY =
             NamespacedKey.fromString("fugu:enchant_true_key");
+    /** Marks every prize built here so shop / minion / villager buyback can refuse it (B-133). */
+    public static final NamespacedKey GACHA_PRIZE_KEY =
+            NamespacedKey.fromString("fugu:gacha_prize");
+
     public static final int VANILLA_ENCHANT_STORE_CAP = 255;
+
+    /** Legacy (pre-B-133) prizes have no PDC tag: name prefix + this lore marker identify them. */
+    private static final String LEGACY_PRIZE_NAME_PREFIX = "ガチャ ";
+
+    private static final String LEGACY_PRIZE_LORE_MARKER = "（相性不問）";
+    private static final PlainTextComponentSerializer PLAIN =
+            PlainTextComponentSerializer.plainText();
 
     private final List<Material> items;
     private final List<Enchantment> enchants;
@@ -126,9 +138,72 @@ public final class GachaPrizePool {
                                                     " Lv" + safeLevel + "（相性不問）",
                                                     NamedTextColor.DARK_GRAY))
                                     .decoration(TextDecoration.ITALIC, false)));
+            markGachaPrize(meta);
             stack.setItemMeta(meta);
         }
         return new Prize(stack, material.name(), enchantKey, safeLevel, enchantKey);
+    }
+
+    /** Tags {@code meta} as a gacha prize ({@code fugu:gacha_prize = BYTE 1}). */
+    static void markGachaPrize(ItemMeta meta) {
+        if (meta == null || GACHA_PRIZE_KEY == null) {
+            return;
+        }
+        meta.getPersistentDataContainer().set(GACHA_PRIZE_KEY, PersistentDataType.BYTE, (byte) 1);
+    }
+
+    /** B-133: tags a live stack as a gacha prize (no-op when it cannot carry meta). */
+    public static void markGachaPrize(ItemStack stack) {
+        if (stack == null) {
+            return;
+        }
+        ItemMeta meta = stack.getItemMeta();
+        if (meta == null) {
+            return;
+        }
+        markGachaPrize(meta);
+        stack.setItemMeta(meta);
+    }
+
+    /**
+     * B-133: true when the stack is a gacha prize.
+     *
+     * <p>Canonical check is {@code fugu:gacha_prize = BYTE 1}; prizes handed out before B-133 are
+     * recognised by their legacy layout (display name starting with {@code "ガチャ "} and a lore
+     * line containing {@code "（相性不問）"}) so crafting/anvil/grindstone can continue the tag.
+     */
+    public static boolean isGachaPrize(ItemStack stack) {
+        if (stack == null || !stack.hasItemMeta()) {
+            return false;
+        }
+        ItemMeta meta = stack.getItemMeta();
+        if (meta == null) {
+            return false;
+        }
+        if (GACHA_PRIZE_KEY != null) {
+            Byte tag =
+                    meta.getPersistentDataContainer()
+                            .get(GACHA_PRIZE_KEY, PersistentDataType.BYTE);
+            if (tag != null && tag == (byte) 1) {
+                return true;
+            }
+        }
+        if (!meta.hasDisplayName() || meta.displayName() == null) {
+            return false;
+        }
+        if (!PLAIN.serialize(meta.displayName()).startsWith(LEGACY_PRIZE_NAME_PREFIX)) {
+            return false;
+        }
+        List<Component> lore = meta.hasLore() ? meta.lore() : null;
+        if (lore == null) {
+            return false;
+        }
+        for (Component line : lore) {
+            if (line != null && PLAIN.serialize(line).contains(LEGACY_PRIZE_LORE_MARKER)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     static boolean includeItem(Material material) {

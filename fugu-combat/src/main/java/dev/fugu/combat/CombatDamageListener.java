@@ -48,7 +48,7 @@ public final class CombatDamageListener implements Listener {
 
     static final String TAG_CROSSBOW_SHOT = "fugu_combat_crossbow_shot";
 
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onShoot(org.bukkit.event.entity.EntityShootBowEvent event) {
         if (!(event.getEntity() instanceof Player)) {
             return;
@@ -63,7 +63,8 @@ public final class CombatDamageListener implements Listener {
         return projectile && projectileFromCrossbow;
     }
 
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    // B-133: a damage-modifying handler must never sit on MONITOR (Bukkit contract).
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onDamage(EntityDamageByEntityEvent event) {
         if (skills.isSkillDamage()) {
             // BUG-034: Only confirm skill hit for Soul gain when uncancelled and finalDamage > 0.

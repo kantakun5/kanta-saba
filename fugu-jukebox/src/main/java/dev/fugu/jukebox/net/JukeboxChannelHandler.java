@@ -20,6 +20,8 @@ import dev.fugu.jukebox.store.JukeboxRegistry;
 import dev.fugu.jukebox.store.JukeboxRegistry.BlockKey;
 import dev.fugu.jukebox.store.JukeboxRegistry.JukeboxInstance;
 import dev.fugu.jukebox.store.LibraryStore;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -51,6 +53,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Function;
 import java.util.function.IntSupplier;
 import java.util.logging.Logger;
 import java.util.regex.Pattern;
@@ -66,6 +69,9 @@ public final class JukeboxChannelHandler implements PluginMessageListener, Jukeb
     private static final int COVER_REFETCH_THREADS = 4;
     private static final int COVER_REFETCH_QUEUE_CAP = 16;
     private static final long COVER_REFETCH_TIMEOUT_MS = 20_000L;
+    private static final long PERM_DENIAL_NOTICE_INTERVAL_MS = 2_000L;
+    public static final String NO_PERMISSION_MESSAGE =
+            "ジュークボックスの操作権限がありません（fugujukebox.use）";
     private static final Pattern SAFE_CUSTOM_PROFILE_ID = Pattern.compile("^[a-z0-9_-]{3,40}$");
 
     /**
@@ -177,6 +183,9 @@ public final class JukeboxChannelHandler implements PluginMessageListener, Jukeb
     private final InboundNettyGuard inboundGuard = new InboundNettyGuard();
     private final AtomicLong epochGenerator = new AtomicLong(1L);
     private final ConcurrentHashMap<UUID, Long> playerEpochs = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<UUID, Long> lastPermDenialNoticeMs = new ConcurrentHashMap<>();
+    private Function<UUID, Player> playerLookup =
+            id -> Bukkit.getServer() == null ? null : Bukkit.getPlayer(id);
     private final ConcurrentHashMap<UUID, Set<AtomicBoolean>> activeCoverRefetches = new ConcurrentHashMap<>();
     private final AtomicInteger coverThreadCounter = new AtomicInteger(1);
     // JB-26: Bounded cover refetch pool (4 threads, queue 16) rejecting overflow cleanly
@@ -228,6 +237,7 @@ public final class JukeboxChannelHandler implements PluginMessageListener, Jukeb
         plugin.getServer().getMessenger().unregisterOutgoingPluginChannel(plugin, JukeboxProtocol.CHANNEL_S2C);
         plugin.getServer().getMessenger().unregisterIncomingPluginChannel(plugin, JukeboxProtocol.CHANNEL_C2S, this);
         playerEpochs.clear();
+        lastPermDenialNoticeMs.clear();
         inboundGuard.clearAll();
         for (Set<AtomicBoolean> flags : activeCoverRefetches.values()) {
             for (AtomicBoolean flag : flags) {
@@ -239,10 +249,14 @@ public final class JukeboxChannelHandler implements PluginMessageListener, Jukeb
     }
 
     public void onPlayerDisconnect(UUID playerUuid) {
-        playerEpochs.remove(playerUuid);
+        if (playerUuid != null) {
+            playerEpochs.remove(playerUuid);
+            lastPermDenialNoticeMs.remove(playerUuid);
+        }
         cancelActiveCoverRefetches(playerUuid);
         inboundGuard.clearPlayer(playerUuid);
         router.clearPlayer(playerUuid);
+        playbackManager.onPlayerQuit(playerUuid);
     }
 
     private void cancelActiveCoverRefetches(UUID playerUuid) {
@@ -270,6 +284,7 @@ public final class JukeboxChannelHandler implements PluginMessageListener, Jukeb
             return;
         }
         if (!player.hasPermission("fugujukebox.use")) {
+            notifyNoPermission(player, System.currentTimeMillis());
             return;
         }
         UUID actorId = player.getUniqueId();
@@ -301,18 +316,82 @@ public final class JukeboxChannelHandler implements PluginMessageListener, Jukeb
         }
     }
 
-    private void handleInbound(UUID actorId, boolean isAdmin, byte[] raw, long nowMs) {
+    record ToastSpec(String level, String message) {}
+
+    static Optional<ToastSpec> rejectionToastFor(ProtocolAuthRouter.RouteResult res) {
+        if (res == null || res.accepted()) {
+            return Optional.empty();
+        }
+        return switch (res.rejectCode()) {
+            case RATE_LIMITED -> Optional.of(new ToastSpec("warning", "操作が速すぎます。少し待ってください"));
+            case UNAUTHORIZED -> {
+                String detail = res.detail() == null ? "" : res.detail();
+                if ("cover_not_visible".equals(detail)) {
+                    yield Optional.empty();
+                }
+                if ("grab_not_in_range".equals(detail)) {
+                    yield Optional.of(new ToastSpec("warning", "聴取範囲外の曲は取得できません"));
+                }
+                yield Optional.of(new ToastSpec("warning", "このジュークボックスは聴取専用です"));
+            }
+            case INVALID_ARGS -> Optional.of(new ToastSpec("warning", "操作を実行できませんでした（不正な状態または入力です）"));
+            default -> Optional.empty();
+        };
+    }
+
+    void setPlayerLookupForTesting(Function<UUID, Player> lookup) {
+        this.playerLookup = lookup != null
+                ? lookup
+                : (id -> Bukkit.getServer() == null ? null : Bukkit.getPlayer(id));
+    }
+
+    boolean notifyNoPermission(Player player, long nowMs) {
+        if (player == null) {
+            return false;
+        }
+        UUID uid = player.getUniqueId();
+        if (uid == null) {
+            return false;
+        }
+        boolean[] allowed = {false};
+        lastPermDenialNoticeMs.compute(uid, (k, prev) -> {
+            if (prev == null || (nowMs - prev) >= PERM_DENIAL_NOTICE_INTERVAL_MS) {
+                allowed[0] = true;
+                return nowMs;
+            }
+            return prev;
+        });
+        if (!allowed[0]) {
+            return false;
+        }
+        Runnable send = () -> {
+            if (player.isOnline()) {
+                player.sendMessage(Component.text(NO_PERMISSION_MESSAGE, NamedTextColor.RED));
+            }
+        };
+        if (Bukkit.getServer() == null || Bukkit.isPrimaryThread()) {
+            send.run();
+        } else {
+            Bukkit.getScheduler().runTask(plugin, send);
+        }
+        return true;
+    }
+
+    void handleInbound(UUID actorId, boolean isAdmin, byte[] raw, long nowMs) {
         ProtocolAuthRouter.RouteResult res = router.route(actorId, isAdmin, raw, nowMs);
-        if (!res.accepted() && res.rejectCode() == ProtocolAuthRouter.RejectCode.RATE_LIMITED) {
-            Player p = Bukkit.getPlayer(actorId);
-            if (p != null && p.isOnline()) {
-                sendToast(p, "warning", "操作が速すぎます。少し待ってください");
+        if (!res.accepted()) {
+            Optional<ToastSpec> toast = rejectionToastFor(res);
+            if (toast.isPresent()) {
+                Player p = playerLookup.apply(actorId);
+                if (p != null && p.isOnline()) {
+                    sendToast(p, toast.get().level(), toast.get().message());
+                }
             }
         }
     }
 
     private void dispatchAuthorized(UUID actorId, boolean isAdmin, JukeboxProtocol.Envelope env) {
-        Player player = Bukkit.getPlayer(actorId);
+        Player player = playerLookup.apply(actorId);
         if (player == null || !player.isOnline()) {
             return;
         }
@@ -955,7 +1034,7 @@ public final class JukeboxChannelHandler implements PluginMessageListener, Jukeb
 
         @Override
         public boolean canInteractBlock(UUID actorUuid, boolean isAdmin, String action, String worldName, int x, int y, int z) {
-            Player player = Bukkit.getPlayer(actorUuid);
+            Player player = playerLookup.apply(actorUuid);
             if (player == null || !player.isOnline()) {
                 return false;
             }

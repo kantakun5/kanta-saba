@@ -81,7 +81,7 @@ public final class PetInteractListener implements Listener {
         return item == null || item.isEmpty();
     }
 
-    private static boolean isOwner(Entity entity, UUID actor) {
+    static boolean isOwner(Entity entity, UUID actor) {
         if (entity instanceof Tameable tameable) {
             return PetOwnership.isTamedOwner(tameable.isTamed(), tameable.getOwnerUniqueId(), actor);
         }

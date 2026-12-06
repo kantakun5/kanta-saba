@@ -7,8 +7,11 @@ version = "0.1.0-HUB"
 dependencies {
     compileOnly(libs.paper.api)
     compileOnly(project(":fugu-core-api"))
+    compileOnly(project(":fugu-contracts"))
 
     testImplementation(libs.paper.api)
+    testImplementation(project(":fugu-contracts"))
+    testImplementation(project(":fugu-core-api"))
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
 }

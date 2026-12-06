@@ -32,6 +32,17 @@ public final class MenuItems {
             String title,
             NamedTextColor color,
             List<String> loreLines) {
+        return button(actionKey, material, action, title, color, loreLines, false);
+    }
+
+    public static ItemStack button(
+            NamespacedKey actionKey,
+            Material material,
+            String action,
+            String title,
+            NamedTextColor color,
+            List<String> loreLines,
+            boolean glint) {
         ItemStack stack = new ItemStack(material);
         ItemMeta meta = stack.getItemMeta();
         meta.displayName(Component.text(title, color).decoration(TextDecoration.ITALIC, false));
@@ -43,6 +54,9 @@ public final class MenuItems {
                             : Component.text(line, NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false));
         }
         meta.lore(lore);
+        if (glint) {
+            meta.setEnchantmentGlintOverride(true);
+        }
         meta.getPersistentDataContainer().set(actionKey, PersistentDataType.STRING, action);
         stack.setItemMeta(meta);
         return stack;

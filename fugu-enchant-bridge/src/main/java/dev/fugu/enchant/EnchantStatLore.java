@@ -40,7 +40,7 @@ public final class EnchantStatLore {
      * — 攻撃 —
      * ダメージ増加 Lv88  +44.5ダメ
      * — 防御 —
-     * ダメージ軽減 Lv50  −5.00カット*
+     * ダメージ軽減 Lv50  −2.44%
      * </pre>
      */
     public static List<Component> buildAlwaysOn(ItemStack stack, EnchantBridgeConfig config) {
@@ -224,43 +224,48 @@ public final class EnchantStatLore {
         return switch (key) {
             case "protection" -> {
                 int soft = softDefault;
-                double flat = cfg.protectionPerLevel() * soft;
+                double ratio =
+                        cfg.protectionReductionRatio(soft, cfg.protectionInvincibleLevel());
                 yield new Summary(
-                        String.format(Locale.ROOT, "−%.2fカット", flat),
+                        protectionReductionText(ratio),
                         NamedTextColor.GREEN,
                         raw > soft);
             }
             case "fire_protection" -> {
                 int soft = softDefault;
-                double flat = cfg.fireProtectionPerLevel() * soft;
+                double ratio =
+                        cfg.protectionReductionRatio(soft, cfg.protectionInvincibleLevel());
                 int burnCut = cfg.fireBurnReduceTicks(soft);
                 yield new Summary(
-                        String.format(Locale.ROOT, "炎−%.2f/燃焼−%dt", flat, burnCut),
+                        String.format(Locale.ROOT, "炎%s/燃焼−%dt", protectionPercent(ratio), burnCut),
                         NamedTextColor.GREEN,
                         raw > soft);
             }
             case "blast_protection" -> {
                 int soft = softDefault;
-                double flat = cfg.blastProtectionPerLevel() * soft;
+                double ratio =
+                        cfg.protectionReductionRatio(soft, cfg.protectionInvincibleLevel());
                 double kbCut = cfg.blastKnockbackReduce(soft);
                 yield new Summary(
-                        String.format(Locale.ROOT, "爆−%.2f/KB−%.2f", flat, kbCut),
+                        String.format(Locale.ROOT, "爆%s/KB−%.2f", protectionPercent(ratio), kbCut),
                         NamedTextColor.GREEN,
                         raw > soft);
             }
             case "projectile_protection" -> {
                 int soft = softDefault;
-                double flat = cfg.projectileProtectionPerLevel() * soft;
+                double ratio =
+                        cfg.protectionReductionRatio(soft, cfg.protectionInvincibleLevel());
                 yield new Summary(
-                        String.format(Locale.ROOT, "射−%.2f", flat),
+                        "射" + protectionPercent(ratio),
                         NamedTextColor.GREEN,
                         raw > soft);
             }
             case "feather_falling" -> {
                 int soft = softDefault;
-                double flat = cfg.featherFallingPerLevel() * soft;
+                double ratio =
+                        cfg.protectionReductionRatio(soft, cfg.protectionInvincibleLevel());
                 yield new Summary(
-                        String.format(Locale.ROOT, "落−%.2f", flat),
+                        "落" + protectionPercent(ratio),
                         NamedTextColor.GREEN,
                         raw > soft);
             }
@@ -270,12 +275,16 @@ public final class EnchantStatLore {
                 double pctReflect = cfg.thornsReflectPercent(soft, softCap);
                 // Lore assumes this one piece contributes; full set = 5 × per-piece chance.
                 double onePieceChance = cfg.thornsChancePerPiece();
+                String reflectText =
+                        cfg.thornsIsInstantKill(soft, softCap)
+                                ? "即死"
+                                : pct(pctReflect / 100.0);
                 yield new Summary(
                         String.format(
                                 Locale.ROOT,
                                 "発動%s/反射%s",
                                 pct(onePieceChance),
-                                pct(pctReflect / 100.0)),
+                                reflectText),
                         NamedTextColor.RED,
                         raw > soft);
             }
@@ -681,6 +690,20 @@ public final class EnchantStatLore {
 
     private static String pct(double fraction) {
         return String.format(Locale.ROOT, "%.0f%%", fraction * 100.0);
+    }
+
+    /** {@code −x.xx%} for partial protection, {@code 無敵} at 100% reduction. */
+    static String protectionReductionText(double ratio) {
+        if (ratio >= 1.0) {
+            return "無敵";
+        }
+        return protectionPercent(ratio);
+    }
+
+    /** {@code −x.xx%} (or {@code −100.00%}) for a protection-family reduction ratio. */
+    static String protectionPercent(double ratio) {
+        double clamped = Math.max(0.0, Math.min(1.0, ratio));
+        return String.format(Locale.ROOT, "−%.2f%%", clamped * 100.0);
     }
 
     private static String formatMultiplier(double value) {

@@ -12,6 +12,10 @@ import org.bukkit.entity.Player;
 
 /** Enemy-only HP nametag: ❤ current/max, color by remaining ratio. */
 public final class HealthNametag {
+    static final String RAID_MOB_TAG = "fugu_raid_mob";
+    static final String RAID_ELITE_TAG = "fugu_raid_elite";
+    static final String HUNT_BOSS_TAG = "fugu_hunt_boss";
+
     static final TextColor GREEN = TextColor.color(0x55FF55);
     static final TextColor YELLOW = TextColor.color(0xFFFF55);
     static final TextColor ORANGE = TextColor.color(0xFF8800);
@@ -48,19 +52,50 @@ public final class HealthNametag {
     }
 
     static Component labelFor(LivingEntity mob) {
-        Component hp = hpLabel(mob.getHealth(), maxHealth(mob));
+        double max = maxHealth(mob);
+        if (isExternallyManagedBoss(mob)) {
+            return bossLabel(mob.customName(), mob.getHealth(), max);
+        }
+        Component hp = hpLabel(mob.getHealth(), max);
         Component prefix = identityPrefix(mob);
         return prefix == null ? hp : prefix.append(Component.space()).append(hp);
     }
 
+    /**
+     * Pure composition for Raid/Hunt bosses: keep their own name and append the HP readout.
+     *
+     * @param originalName the boss {@code customName} (may be null)
+     */
+    static Component bossLabel(Component originalName, double health, double maxHealth) {
+        Component hp = hpLabel(health, maxHealth);
+        return originalName == null ? hp : originalName.append(Component.space()).append(hp);
+    }
+
+    /**
+     * B-133: entities owned by FuguRaid / FuguRpg keep their own name and visibility.
+     *
+     * <p>Overwriting {@code customName} here broke raid elite names and hunt boss names.
+     */
+    static boolean isExternallyManagedBoss(LivingEntity mob) {
+        if (mob == null) {
+            return false;
+        }
+        var tags = mob.getScoreboardTags();
+        return tags.contains(RAID_MOB_TAG) || tags.contains(RAID_ELITE_TAG) || tags.contains(HUNT_BOSS_TAG);
+    }
+
     static void refreshEntityName(LivingEntity mob) {
-        if (!isEnemy(mob) || mob.isDead()) {
+        if (!isEnemy(mob) || mob.isDead() || isExternallyManagedBoss(mob)) {
             return;
         }
         refreshEntityName(mob, labelFor(mob));
     }
 
     static void refreshEntityName(LivingEntity mob, Component label) {
+        if (isExternallyManagedBoss(mob)) {
+            // Never touch customName / customNameVisible for Raid and Hunt bosses.
+            return;
+        }
         mob.customName(label);
         mob.setCustomNameVisible(false);
     }

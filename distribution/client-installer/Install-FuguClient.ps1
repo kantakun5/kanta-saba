@@ -11,7 +11,8 @@ param(
   [switch]$CleanOnly,
   [switch]$CleanDefaultMods,
   [switch]$WipeExtras,
-  [switch]$ForceNewInstance
+  [switch]$ForceNewInstance,
+  [switch]$AllowDowngrade
 )
 
 $ErrorActionPreference = "Stop"
@@ -61,7 +62,7 @@ $Msg = @{
   done                = "Done. In Minecraft Launcher pick profile Fugu, then Play. The Fugu server is in Multiplayer."
   doneReuse           = "Done. Launch the Fabric profile you already use. Keybinds, controls, servers, and profiles were not changed."
   doneReuseFugu       = "Done. Launch profile Fugu. Keybinds and controls were not changed."
-  keys                = "Keys: R=job skill 1 / G=job skill 2 / U=clipboard upload"
+  keys                = "Keys: R/G = job skills / J = send image file / U = clipboard / K M [ ] - = = jukebox / F8 F9 = FOV / less motion"
   closeGame           = "If Minecraft is running, quit it completely and retry."
   gameRunning         = "Could not close Minecraft / the launcher. Quit them in Task Manager, then run Install.bat again."
   gameRunningList     = "Still running:"
@@ -72,6 +73,10 @@ $Msg = @{
   latestVersion       = "Latest"
   cleanTitle          = "Fugu mods cleanup"
   cleanNothing        = "Nothing to clean. Run Install.bat first if Companion is not installed yet."
+  companionDowngradeSkipped = "A newer FuguCompanion is already installed. Skipped copying the older bundled version (no downgrade)."
+  companionDowngradeTarget  = "Bundled version"
+  companionDowngradeHint    = "Your newer Companion stays. To force the bundled version anyway, run Install.bat with -AllowDowngrade."
+  companionDowngradeKeepGlobal = "Kept a newer FuguCompanion in the default .minecraft/mods:"
 }
 $msgFile = Join-Path $Here "messages.ja.json"
 if (Test-Path -LiteralPath $msgFile) {
@@ -561,6 +566,100 @@ function Get-ModJars([string]$ModsDir) {
     })
 }
 
+function Parse-CompanionVersion([string]$FileName) {
+  if (-not $FileName) { return $null }
+  $leaf = [IO.Path]::GetFileName($FileName.Trim())
+  $pattern = '^(?i:FuguCompanion)-(\d+)\.(\d+)\.(\d+)(?:-([A-Za-z0-9._]+))?\.jar(?:\.disabled)?$'
+  if ($leaf -notmatch $pattern) { return $null }
+  $major = [int]$Matches[1]
+  $minor = [int]$Matches[2]
+  $patch = [int]$Matches[3]
+  $suffix = ""
+  if ($Matches.Count -gt 4 -and $Matches[4]) { $suffix = [string]$Matches[4] }
+  $text = ("{0}.{1}.{2}" -f $major, $minor, $patch)
+  if ($suffix) { $text = $text + "-" + $suffix }
+  return [pscustomobject]@{
+    Major  = $major
+    Minor  = $minor
+    Patch  = $patch
+    Suffix = $suffix
+    Name   = $leaf
+    Text   = $text
+  }
+}
+
+function Compare-CompanionVersion($Left, $Right) {
+  if ($null -eq $Left -or $null -eq $Right) { return 0 }
+  foreach ($field in @("Major", "Minor", "Patch")) {
+    if ($Left.$field -gt $Right.$field) { return 1 }
+    if ($Left.$field -lt $Right.$field) { return -1 }
+  }
+  $a = [string]$Left.Suffix
+  $b = [string]$Right.Suffix
+  if ($a -eq $b) { return 0 }
+  if (-not $a) { return -1 }
+  if (-not $b) { return 1 }
+  $aTag = $null
+  $aNum = $null
+  $bTag = $null
+  $bNum = $null
+  if (($a -match '^([A-Za-z]*)(\d+)$')) { $aTag = $Matches[1]; $aNum = [int64]$Matches[2] }
+  if (($b -match '^([A-Za-z]*)(\d+)$')) { $bTag = $Matches[1]; $bNum = [int64]$Matches[2] }
+  if ($null -ne $aTag -and $null -ne $bTag) {
+    $tagCmp = [string]::Compare($aTag, $bTag, [System.StringComparison]::OrdinalIgnoreCase)
+    if ($tagCmp -ne 0) { return [Math]::Sign($tagCmp) }
+    if ($aNum -gt $bNum) { return 1 }
+    if ($aNum -lt $bNum) { return -1 }
+    return 0
+  }
+  return [Math]::Sign([string]::Compare($a, $b, [System.StringComparison]::OrdinalIgnoreCase))
+}
+
+function Get-NewerCompanionJars([string]$ModsDir, [string]$TargetFileName) {
+  $target = Parse-CompanionVersion $TargetFileName
+  if (-not $target) { return @() }
+  if (-not $ModsDir) { return @() }
+  if (-not (Test-Path -LiteralPath $ModsDir)) { return @() }
+  $items = New-Object System.Collections.ArrayList
+  foreach ($jar in @(Get-ModJars $ModsDir)) {
+    if ($jar.Name -notlike "FuguCompanion-*.jar") { continue }
+    $existing = Parse-CompanionVersion $jar.Name
+    if (-not $existing) { continue }
+    if ((Compare-CompanionVersion $existing $target) -gt 0) {
+      [void]$items.Add([pscustomobject]@{ Jar = $jar; Ver = $existing })
+    }
+  }
+  for ($i = 0; $i -lt $items.Count; $i++) {
+    $bestIdx = $i
+    for ($j = $i + 1; $j -lt $items.Count; $j++) {
+      $cmp = Compare-CompanionVersion $items[$j].Ver $items[$bestIdx].Ver
+      if ($cmp -gt 0 -or ($cmp -eq 0 -and [string]::Compare($items[$j].Jar.Name, $items[$bestIdx].Jar.Name, [System.StringComparison]::OrdinalIgnoreCase) -lt 0)) {
+        $bestIdx = $j
+      }
+    }
+    if ($bestIdx -ne $i) {
+      $tmp = $items[$i]
+      $items[$i] = $items[$bestIdx]
+      $items[$bestIdx] = $tmp
+    }
+  }
+  $newer = @()
+  foreach ($it in $items) { $newer += $it.Jar }
+  return @($newer)
+}
+
+function Get-LatestNewerCompanionJar([string]$ModsDir, [string]$TargetFileName) {
+  $newer = @(Get-NewerCompanionJars $ModsDir $TargetFileName)
+  if ($newer.Count -lt 1) { return $null }
+  return $newer[0]
+}
+
+function Test-ShouldSkipCompanionDowngrade([string]$ModsDir, [string]$TargetFileName, [bool]$AllowDowngrade) {
+  if ($AllowDowngrade) { return $false }
+  $newer = @(Get-NewerCompanionJars $ModsDir $TargetFileName)
+  return ($newer.Count -gt 0)
+}
+
 function Clear-FuguModsFolder([string]$ModsDir, [string[]]$KeepNames, [bool]$KeepExtra) {
   $keep = @{}
   foreach ($n in $KeepNames) {
@@ -587,11 +686,19 @@ function Clear-FuguModsFolder([string]$ModsDir, [string[]]$KeepNames, [bool]$Kee
   return $n
 }
 
-function Clear-ConflictingDefaultMods([string]$MinecraftDir) {
+function Clear-ConflictingDefaultMods([string]$MinecraftDir, [string]$TargetFileName, [bool]$AllowDowngrade) {
   $globalMods = Join-Path $MinecraftDir "mods"
   if (-not (Test-Path -LiteralPath $globalMods)) { return 0 }
+  $keepGlobalNewer = $null
+  if (-not $AllowDowngrade) {
+    $keepGlobalNewer = Get-LatestNewerCompanionJar $globalMods $TargetFileName
+  }
   $toMove = @()
   foreach ($jar in (Get-ModJars $globalMods)) {
+    if ($keepGlobalNewer -and ($jar.FullName -eq $keepGlobalNewer.FullName)) {
+      Write-Host ("      " + $Msg.companionDowngradeKeepGlobal + " " + $jar.Name) -ForegroundColor Yellow
+      continue
+    }
     $id = Get-JarModId $jar.FullName
     $idKey = ""
     if ($id) { $idKey = $id.ToLowerInvariant() }
@@ -732,6 +839,17 @@ if (-not $reuseFabric) {
   New-Item -ItemType Directory -Force -Path $RpDir, (Join-Path $GameDir "config") | Out-Null
 }
 
+$skipCompanionDowngrade = Test-ShouldSkipCompanionDowngrade $ModsDir $compName ([bool]$AllowDowngrade)
+if ($skipCompanionDowngrade) {
+  # Keep only the single newest jar. Do NOT keep older newer jars or the
+  # bundle-named jar, or Fabric would load duplicate FuguCompanion jars.
+  $protectModNames = @($apiName)
+  $keptCompanion = Get-LatestNewerCompanionJar $ModsDir $compName
+  if ($keptCompanion) { $protectModNames += $keptCompanion.Name }
+} else {
+  $protectModNames = @($apiName, $compName)
+}
+
 Write-Host "[1/5] Minecraft dir: $MinecraftDir"
 Write-Host "      Instance:      $GameDir"
 
@@ -762,7 +880,17 @@ New-Item -ItemType Directory -Force -Path $ModsDir | Out-Null
 if (-not $reuseFabric) {
   Clear-InstanceFabricCache $GameDir
 }
-[void](Clear-FuguModsFolder $ModsDir @($apiName, $compName) $KeepExtraMods.IsPresent)
+if ($skipCompanionDowngrade) {
+  Write-Host ""
+  Write-Host ("[mods] " + $Msg.companionDowngradeSkipped) -ForegroundColor Yellow
+  foreach ($jar in @(Get-NewerCompanionJars $ModsDir $compName | Select-Object -First 1)) {
+    Write-Host ("      " + $jar.Name)
+  }
+  Write-Host ("      " + $Msg.companionDowngradeTarget + ": " + $compName)
+  Write-Host ("      " + $Msg.companionDowngradeHint) -ForegroundColor Yellow
+  Write-Host ""
+}
+[void](Clear-FuguModsFolder $ModsDir $protectModNames $KeepExtraMods.IsPresent)
 if ($CleanDefaultMods) {
   $defaultMods = Join-Path $MinecraftDir "mods"
   $allDefault = @(Get-ModJars $defaultMods)
@@ -771,13 +899,15 @@ if ($CleanDefaultMods) {
     [void](Move-JarsToRemoved $defaultMods $allDefault)
   }
 } elseif (-not $reuseFabric) {
-  [void](Clear-ConflictingDefaultMods $MinecraftDir)
+  [void](Clear-ConflictingDefaultMods $MinecraftDir $compName ([bool]$AllowDowngrade))
 }
 Copy-Item -LiteralPath $apiJar -Destination (Join-Path $ModsDir $apiName) -Force
-Copy-Item -LiteralPath $compJar -Destination (Join-Path $ModsDir $compName) -Force
-$left = @(Get-ModJars $ModsDir | Where-Object { $_.Name -ne $apiName -and $_.Name -ne $compName })
+if (-not $skipCompanionDowngrade) {
+  Copy-Item -LiteralPath $compJar -Destination (Join-Path $ModsDir $compName) -Force
+}
+$left = @(Get-ModJars $ModsDir | Where-Object { $protectModNames -notcontains $_.Name })
 if ($left.Count -gt 0 -and -not $KeepExtraMods) {
-  [void](Clear-FuguModsFolder $ModsDir @($apiName, $compName) $false)
+  [void](Clear-FuguModsFolder $ModsDir $protectModNames $false)
 }
 
 $cfgDir = Join-Path $GameDir "config\fugu-companion"

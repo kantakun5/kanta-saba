@@ -38,6 +38,7 @@ public final class LoginRewardGuiListener implements Listener {
         }
         switch (action) {
             case LoginRewardGui.ACTION_CLOSE -> MenuItems.closeToHub(gui.plugin(), player);
+            case LoginRewardGui.ACTION_MAILBOX -> gui.triggerMailbox(player);
             case LoginRewardGui.ACTION_CLAIM -> {
                 commands.claimOneFromGui(player, false);
                 gui.refresh(player);

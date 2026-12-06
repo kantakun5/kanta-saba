@@ -93,6 +93,14 @@ public final class DailyChallengeService implements DailyChallengeProgressServic
         this.logger = Objects.requireNonNull(logger);
     }
 
+    public long sharedCoinMinor() {
+        return sharedCoinMinor;
+    }
+
+    public long personalCoinMinor() {
+        return personalCoinMinor;
+    }
+
     public void ensureFor(PlayerId playerId) {
         dayFor(playerId);
     }

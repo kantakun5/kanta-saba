@@ -22,13 +22,13 @@ public final class EquipEnchantPanelListener implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onOpen(InventoryOpenEvent event) {
-        if (!(event.getPlayer() instanceof Player player)) {
+        if (!(event.getPlayer() instanceof Player player) || !player.isOnline()) {
             return;
         }
         if (!isPlayerInventory(event.getInventory().getType())) {
             return;
         }
-        hud.sendEquipPanel(player);
+        hud.sendEquipPanel(player, true);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -39,7 +39,15 @@ public final class EquipEnchantPanelListener implements Listener {
         if (!isPlayerInventory(event.getView().getTopInventory().getType())) {
             return;
         }
-        plugin.getServer().getScheduler().runTask(plugin, () -> hud.sendEquipPanel(player));
+        plugin.getServer()
+                .getScheduler()
+                .runTask(
+                        plugin,
+                        () -> {
+                            if (player.isOnline()) {
+                                hud.sendEquipPanel(player);
+                            }
+                        });
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -50,7 +58,15 @@ public final class EquipEnchantPanelListener implements Listener {
         if (!isPlayerInventory(event.getView().getTopInventory().getType())) {
             return;
         }
-        plugin.getServer().getScheduler().runTask(plugin, () -> hud.sendEquipPanel(player));
+        plugin.getServer()
+                .getScheduler()
+                .runTask(
+                        plugin,
+                        () -> {
+                            if (player.isOnline()) {
+                                hud.sendEquipPanel(player);
+                            }
+                        });
     }
 
     static boolean isPlayerInventory(InventoryType type) {

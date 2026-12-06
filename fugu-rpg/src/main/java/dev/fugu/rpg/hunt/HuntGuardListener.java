@@ -22,6 +22,9 @@ import org.bukkit.event.player.PlayerToggleFlightEvent;
 
 /** Keep the hunt inside the pit: fire, flight, blocks, pearls. */
 public final class HuntGuardListener implements Listener {
+    /** Same tag FuguMobBridge stamps on pack/crazy mobs. */
+    static final String CRAZY_MOB_TAG = "fugu_crazy_mob";
+
     private final HuntService hunt;
 
     public HuntGuardListener(HuntService hunt) {
@@ -161,21 +164,38 @@ public final class HuntGuardListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onSpawn(CreatureSpawnEvent event) {
-        if (!hunt.active()) {
+        boolean huntActive = hunt.active();
+        if (!huntActive) {
             return;
         }
-        if (!hunt.inArena(event.getLocation(), 2.0)) {
+        boolean inArena = hunt.inArena(event.getLocation(), 2.0);
+        if (!inArena) {
             return;
         }
-        if (hunt.isHuntEntity(event.getEntity())) {
-            return;
-        }
+        boolean crazyMob = event.getEntity().getScoreboardTags().contains(CRAZY_MOB_TAG);
         CreatureSpawnEvent.SpawnReason reason = event.getSpawnReason();
-        if (reason == CreatureSpawnEvent.SpawnReason.CUSTOM
-                || reason == CreatureSpawnEvent.SpawnReason.COMMAND) {
+        if (!shouldCancelSpawn(
+                huntActive, inArena, hunt.isHuntEntity(event.getEntity()), crazyMob, reason.name())) {
             return;
         }
         event.setCancelled(true);
+    }
+
+    /**
+     * B-133: a crazy mob (pack spawn / CUSTOM) must never leak into a live arena, so the CUSTOM and
+     * COMMAND exemptions only apply to non-crazy entities.
+     */
+    static boolean shouldCancelSpawn(
+            boolean huntActive,
+            boolean inArena,
+            boolean huntEntity,
+            boolean crazyMob,
+            String reasonName) {
+        if (!huntActive || !inArena || huntEntity) {
+            return false;
+        }
+        boolean custom = "CUSTOM".equals(reasonName) || "COMMAND".equals(reasonName);
+        return crazyMob || !custom;
     }
 
     // BUG-039: Protect active arena terrain regardless of whether the player is a participant.

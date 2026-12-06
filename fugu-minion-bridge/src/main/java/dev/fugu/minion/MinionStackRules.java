@@ -1,8 +1,12 @@
 package dev.fugu.minion;
 
 import com.artillexstudios.axminions.api.utils.Keys;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.NamespacedKey;
 import org.bukkit.block.Container;
 import org.bukkit.enchantments.Enchantment;
@@ -21,11 +25,18 @@ final class MinionStackRules {
     private static final NamespacedKey POTION = NamespacedKey.fromString("fugupotions:kind");
     private static final NamespacedKey TRUE_LEVEL = NamespacedKey.fromString("fugu:enchant_true_level");
     private static final NamespacedKey TRUE_KEY = NamespacedKey.fromString("fugu:enchant_true_key");
+    /** B-133: canonical gacha prize tag (BYTE 1). */
+    private static final NamespacedKey GACHA_PRIZE = NamespacedKey.fromString("fugu:gacha_prize");
+
+    private static final String LEGACY_GACHA_NAME_PREFIX = "ガチャ ";
+    private static final String LEGACY_GACHA_LORE_MARKER = "（相性不問）";
+    private static final PlainTextComponentSerializer PLAIN =
+            PlainTextComponentSerializer.plainText();
 
     private MinionStackRules() {}
 
     static boolean skip(ItemStack stack) {
-        if (stack == null || stack.getType().isAir() || stack.getAmount() < 1) {
+        if (stack == null || stack.isEmpty()) {
             return true;
         }
         if (!stack.hasItemMeta()) {
@@ -36,6 +47,9 @@ final class MinionStackRules {
             return false;
         }
         var pdc = meta.getPersistentDataContainer();
+        if (isGachaPrize(meta)) {
+            return true;
+        }
         if (BAG != null && pdc.has(BAG, PersistentDataType.STRING)) {
             return true;
         }
@@ -49,6 +63,51 @@ final class MinionStackRules {
             return true;
         }
         return filledContainer(meta);
+    }
+
+    /** B-133: gacha prizes (tagged or legacy layout) must stay out of minion auto-sell. */
+    static boolean isGachaPrize(ItemMeta meta) {
+        if (meta == null) {
+            return false;
+        }
+        boolean hasTag = false;
+        if (GACHA_PRIZE != null) {
+            Byte tag = meta.getPersistentDataContainer().get(GACHA_PRIZE, PersistentDataType.BYTE);
+            hasTag = tag != null && tag == (byte) 1;
+        }
+        String plainName =
+                meta.hasDisplayName() && meta.displayName() != null
+                        ? PLAIN.serialize(meta.displayName())
+                        : null;
+        List<String> plainLore = new ArrayList<>();
+        List<Component> lore = meta.hasLore() ? meta.lore() : null;
+        if (lore != null) {
+            for (Component line : lore) {
+                if (line != null) {
+                    plainLore.add(PLAIN.serialize(line));
+                }
+            }
+        }
+        return isGachaPrize(hasTag, plainName, plainLore);
+    }
+
+    /** Pure decision helper kept separate so the rules stay unit-testable without a server. */
+    static boolean isGachaPrize(boolean hasTag, String plainDisplayName, List<String> plainLore) {
+        if (hasTag) {
+            return true;
+        }
+        if (plainDisplayName == null || !plainDisplayName.startsWith(LEGACY_GACHA_NAME_PREFIX)) {
+            return false;
+        }
+        if (plainLore == null) {
+            return false;
+        }
+        for (String line : plainLore) {
+            if (line != null && line.contains(LEGACY_GACHA_LORE_MARKER)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     static int[] enchantLevelList(ItemStack stack) {

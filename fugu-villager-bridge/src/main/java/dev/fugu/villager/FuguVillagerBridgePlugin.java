@@ -1,7 +1,9 @@
 package dev.fugu.villager;
 
+import dev.fugu.api.hub.HubPanelProvider;
 import dev.fugu.api.reward.DailyChallengeProgressService;
 import org.bukkit.Bukkit;
+import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class FuguVillagerBridgePlugin extends JavaPlugin {
@@ -16,6 +18,7 @@ public final class FuguVillagerBridgePlugin extends JavaPlugin {
     private TraderSellService traderSell;
     private VillagerReturnStore returnStore;
     private DailyChallengeProgressService dailyProgress;
+    private VillagerHubPanelProvider hubPanelProvider;
 
     @Override
     public void onEnable() {
@@ -53,6 +56,12 @@ public final class FuguVillagerBridgePlugin extends JavaPlugin {
             getCommand("fuguvillager").setExecutor(cmd);
             getCommand("fuguvillager").setTabCompleter(cmd);
         }
+        hubPanelProvider = new VillagerHubPanelProvider(this);
+        getServer().getPluginManager().registerEvents(hubPanelProvider, this);
+        getServer()
+                .getServicesManager()
+                .register(
+                        HubPanelProvider.class, hubPanelProvider, this, ServicePriority.Normal);
         getLogger()
                 .info(
                         "FuguVillagerBridge enabled (Oracle-priced emerald buys + barter + "
@@ -62,6 +71,13 @@ public final class FuguVillagerBridgePlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (hubPanelProvider != null) {
+            getServer()
+                    .getServicesManager()
+                    .unregister(HubPanelProvider.class, hubPanelProvider);
+            hubPanelProvider.clearState();
+            hubPanelProvider = null;
+        }
         if (traderRestock != null) {
             traderRestock.stop();
         }

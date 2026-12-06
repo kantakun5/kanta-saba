@@ -24,4 +24,16 @@ public final class SummaryRateLimit {
                 });
         return accepted.get();
     }
+
+    public long remainingMs(UUID playerId, long now, long windowMs) {
+        if (playerId == null || windowMs <= 0) {
+            return 0L;
+        }
+        Long previous = lastAccepted.get(playerId);
+        if (previous == null) {
+            return 0L;
+        }
+        long elapsed = now - previous;
+        return elapsed < windowMs ? (windowMs - elapsed) : 0L;
+    }
 }

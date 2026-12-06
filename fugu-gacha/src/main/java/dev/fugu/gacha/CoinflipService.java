@@ -103,6 +103,50 @@ public final class CoinflipService {
 
     public record Incoming(UUID challengerId, String challengerName, String amountLabel) {}
 
+    public record Outgoing(UUID targetId, String targetName, String amountLabel) {}
+
+    public Optional<Outgoing> outgoing(UUID challengerId) {
+        if (challengerId == null) {
+            return Optional.empty();
+        }
+        purgeExpired();
+        for (Pending pending : pendingByTarget.values()) {
+            if (pending.challengerId.equals(challengerId) && !pending.expired()) {
+                Player target = Bukkit.getPlayer(pending.targetId);
+                String name = target != null ? target.getName() : "?";
+                return Optional.of(
+                        new Outgoing(
+                                pending.targetId,
+                                name,
+                                BlackjackMath.formatMinor(pending.amountMinor, scale)));
+            }
+        }
+        return Optional.empty();
+    }
+
+    public boolean cancelChallenge(Player challenger) {
+        if (challenger == null) {
+            return false;
+        }
+        purgeExpired();
+        UUID challengerId = challenger.getUniqueId();
+        for (var entry : pendingByTarget.entrySet()) {
+            Pending p = entry.getValue();
+            if (p.challengerId.equals(challengerId)) {
+                if (pendingByTarget.remove(entry.getKey(), p)) {
+                    challenger.sendMessage("送信中のコイントス挑戦をキャンセルしました");
+                    Player target = Bukkit.getPlayer(p.targetId);
+                    if (target != null && target.isOnline()) {
+                        target.sendMessage(challenger.getName() + " がコイントス挑戦をキャンセルしました");
+                    }
+                    return true;
+                }
+            }
+        }
+        challenger.sendMessage("キャンセルできる送信中の挑戦がありません");
+        return false;
+    }
+
     public void challenge(Player challenger, Player target, String amountText) {
         if (!enabled()) {
             challenger.sendMessage("コイントスは無効です");

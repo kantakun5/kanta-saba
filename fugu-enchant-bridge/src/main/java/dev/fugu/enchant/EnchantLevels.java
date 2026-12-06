@@ -9,7 +9,7 @@ public final class EnchantLevels {
     private EnchantLevels() {}
 
     public static int level(ItemStack stack, Enchantment enchantment) {
-        if (stack == null || stack.getType().isAir() || enchantment == null) {
+        if (stack == null || GachaPrizeTag.isAir(stack.getType()) || enchantment == null) {
             return 0;
         }
         int trueLevel = EnchantTrueLevels.level(stack, enchantment);
@@ -28,7 +28,7 @@ public final class EnchantLevels {
     }
 
     public static boolean hasAny(ItemStack stack) {
-        if (stack == null || stack.getType().isAir()) {
+        if (stack == null || GachaPrizeTag.isAir(stack.getType())) {
             return false;
         }
         ItemMeta meta = stack.getItemMeta();

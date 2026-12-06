@@ -324,6 +324,11 @@ public final class DeathEscrow {
         unselectedDropped = false;
     }
 
+    /** Clears {@code settled} ONLY when pre-delivery zero-coin persistence failed with zero charge. */
+    void resetSettledOnPrePersistFailure() {
+        settled.set(false);
+    }
+
     synchronized void revertClosedToPaid() {
         settled.set(true);
         status = Status.PAID;

@@ -21,6 +21,20 @@ public final class SummaryCache {
         return Optional.of(current.lines);
     }
 
+    public Optional<List<String>> peek(long now, long rangeStart, long windowMs) {
+        Entry current = entry;
+        if (current == null || windowMs <= 0) {
+            return Optional.empty();
+        }
+        if (now - current.createdAt > windowMs) {
+            return Optional.empty();
+        }
+        if (current.rangeStart != rangeStart) {
+            return Optional.empty();
+        }
+        return Optional.of(current.lines);
+    }
+
     public void put(long now, long rangeStart, long newestTs, int count, List<String> lines) {
         entry = new Entry(now, rangeStart, newestTs, count, List.copyOf(lines));
     }

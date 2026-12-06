@@ -1,8 +1,10 @@
 package dev.fugu.companion.fabric.client;
 
 import dev.fugu.companion.client.CompanionHudState;
+import dev.fugu.companion.client.HudLayoutCalculator;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
@@ -28,31 +30,53 @@ public final class SlotOddsHudOverlay {
         HudElementRegistry.addLast(HUD_ID, SlotOddsHudOverlay::extractRenderState);
     }
 
-    private static void extractRenderState(GuiGraphicsExtractor context, DeltaTracker tickCounter) {
-        Minecraft client = Minecraft.getInstance();
-        if (client.gui.screen() != null) {
-            return;
+    public record SlotPanel(int width, int height, List<String> wrappedLines) {}
+
+    public static Optional<SlotPanel> measureIfVisible(Minecraft client) {
+        if (client == null || client.gui == null || client.gui.screen() != null) {
+            return Optional.empty();
         }
         List<String> lines = CompanionHudState.get().slotOddsLines();
         if (lines.isEmpty()) {
-            return;
+            return Optional.empty();
         }
         Font font = client.font;
         int sw = client.getWindow().getGuiScaledWidth();
-        int sh = client.getWindow().getGuiScaledHeight();
         int maxWidth = Math.max(64, Math.min(sw / 3, 220));
         int maxCharsPx = (int) (maxWidth / TEXT_SCALE);
         List<String> wrapped = wrap(font, lines, maxCharsPx);
         int rowH = 10;
         int panelH = Math.round(wrapped.size() * rowH * TEXT_SCALE);
-        int y = Math.max(MARGIN, (sh - panelH) / 2);
+        int maxLineW = 0;
+        for (String line : wrapped) {
+            maxLineW = Math.max(maxLineW, font.width(line));
+        }
+        int panelW = Math.min(maxWidth, Math.max(24, Math.round(maxLineW * TEXT_SCALE)));
+        return Optional.of(new SlotPanel(panelW, panelH, wrapped));
+    }
+
+    private static void extractRenderState(GuiGraphicsExtractor context, DeltaTracker tickCounter) {
+        Minecraft client = Minecraft.getInstance();
+        Optional<SlotPanel> panelOpt = measureIfVisible(client);
+        if (panelOpt.isEmpty()) {
+            return;
+        }
+        SlotPanel panel = panelOpt.get();
+        Font font = client.font;
+        int sw = client.getWindow().getGuiScaledWidth();
+        int sh = client.getWindow().getGuiScaledHeight();
+        HudLayoutCalculator.Layout layout =
+                HudLayoutCalculator.compute(sw, sh, false, false, true, panel.width(), panel.height());
+        int x = layout.slotOdds().x();
+        int y = layout.slotOdds().y();
+        int rowH = 10;
 
         var pose = context.pose();
         pose.pushMatrix();
-        pose.translate(MARGIN + 2, y);
+        pose.translate(x, y);
         pose.scale(TEXT_SCALE, TEXT_SCALE);
         int row = 0;
-        for (String line : wrapped) {
+        for (String line : panel.wrappedLines()) {
             context.text(font, line, 0, row, colorFor(line), true);
             row += rowH;
         }

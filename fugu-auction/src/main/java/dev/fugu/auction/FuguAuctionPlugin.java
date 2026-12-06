@@ -1,9 +1,12 @@
 package dev.fugu.auction;
 
+import dev.fugu.api.hub.HubPanelProvider;
+import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class FuguAuctionPlugin extends JavaPlugin {
     private AuctionService service;
+    private AuctionHubPanelProvider hubPanelProvider;
 
     @Override
     public void onEnable() {
@@ -32,9 +35,16 @@ public final class FuguAuctionPlugin extends JavaPlugin {
                         extendByMs,
                         debounceMs,
                         maxMinor);
+        AuctionGui gui = new AuctionGui(this, service);
         getServer().getPluginManager().registerEvents(new AuctionListener(this, service), this);
+        getServer().getPluginManager().registerEvents(gui, this);
+        hubPanelProvider = new AuctionHubPanelProvider(this, service);
+        getServer().getPluginManager().registerEvents(hubPanelProvider, this);
+        getServer()
+                .getServicesManager()
+                .register(HubPanelProvider.class, hubPanelProvider, this, ServicePriority.Normal);
         if (getCommand("auction") != null) {
-            AuctionCommand command = new AuctionCommand(service);
+            AuctionCommand command = new AuctionCommand(service, gui);
             getCommand("auction").setExecutor(command);
             getCommand("auction").setTabCompleter(command);
         }
@@ -53,6 +63,11 @@ public final class FuguAuctionPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (hubPanelProvider != null) {
+            getServer().getServicesManager().unregister(HubPanelProvider.class, hubPanelProvider);
+            hubPanelProvider.clearState();
+            hubPanelProvider = null;
+        }
         if (service != null) {
             service.shutdown();
         }

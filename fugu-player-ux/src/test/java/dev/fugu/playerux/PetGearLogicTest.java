@@ -285,6 +285,26 @@ class PetGearLogicTest {
         assertEquals(
                 PetGearClicks.Decision.CARRY,
                 PetGearClicks.decide(ClickType.RIGHT, PetGearMenu.CARRY, PetGearMenu.SIZE));
+        assertEquals(6, PetGearMenu.UPGRADE);
+        assertEquals(7, PetGearMenu.PICKUP_TOGGLE);
+        assertEquals(
+                PetGearClicks.Decision.UPGRADE,
+                PetGearClicks.decide(ClickType.LEFT, PetGearMenu.UPGRADE, PetGearMenu.SIZE));
+        assertEquals(
+                PetGearClicks.Decision.UPGRADE,
+                PetGearClicks.decide(ClickType.RIGHT, PetGearMenu.UPGRADE, PetGearMenu.SIZE));
+        assertEquals(
+                PetGearClicks.Decision.CANCEL,
+                PetGearClicks.decide(ClickType.DROP, PetGearMenu.UPGRADE, PetGearMenu.SIZE));
+        assertEquals(
+                PetGearClicks.Decision.PICKUP_TOGGLE,
+                PetGearClicks.decide(ClickType.LEFT, PetGearMenu.PICKUP_TOGGLE, PetGearMenu.SIZE));
+        assertEquals(
+                PetGearClicks.Decision.PICKUP_TOGGLE,
+                PetGearClicks.decide(ClickType.RIGHT, PetGearMenu.PICKUP_TOGGLE, PetGearMenu.SIZE));
+        assertEquals(
+                PetGearClicks.Decision.CANCEL,
+                PetGearClicks.decide(ClickType.SHIFT_LEFT, PetGearMenu.PICKUP_TOGGLE, PetGearMenu.SIZE));
         assertEquals(
                 PetGearClicks.Decision.CANCEL,
                 PetGearClicks.decide(ClickType.DOUBLE_CLICK, PetGearMenu.SIZE + 4, PetGearMenu.SIZE));

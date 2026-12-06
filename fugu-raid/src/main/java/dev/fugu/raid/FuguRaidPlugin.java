@@ -1,11 +1,13 @@
 package dev.fugu.raid;
 
+import dev.fugu.api.hub.HubPanelProvider;
 import java.util.UUID;
 import org.bukkit.World;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /** B-130 P5: themed 36-room interiors, 4-tier treasure, floor-scaled mobs, and P4 raid loop. */
@@ -15,6 +17,7 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
     private RaidElevatorService elevator;
     private RaidMobService mobService;
     private RaidRunService runService;
+    private RaidHubPanelProvider hubPanelProvider;
 
     @Override
     public void onEnable() {
@@ -22,6 +25,11 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
         RaidConfig config = new RaidConfig(this);
         enabled = config.enabled();
         if (!enabled) {
+            hubPanelProvider = new RaidHubPanelProvider(this, false, null, null, null);
+            getServer().getPluginManager().registerEvents(hubPanelProvider, this);
+            getServer()
+                    .getServicesManager()
+                    .register(HubPanelProvider.class, hubPanelProvider, this, ServicePriority.Normal);
             getLogger().info("FuguRaid disabled by config.");
             return;
         }
@@ -51,6 +59,11 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
             raid.setExecutor(command);
             raid.setTabCompleter(command);
         }
+        hubPanelProvider = new RaidHubPanelProvider(this, true, world, runService, mobService);
+        getServer().getPluginManager().registerEvents(hubPanelProvider, this);
+        getServer()
+                .getServicesManager()
+                .register(HubPanelProvider.class, hubPanelProvider, this, ServicePriority.Normal);
         int swept = sweepResidualOnEnable();
         if (swept > 0) {
             getLogger().info("FuguRaid startup sweep removed " + swept + " residual owned entities.");
@@ -132,6 +145,11 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
 
     @Override
     public void onDisable() {
+        if (hubPanelProvider != null) {
+            getServer().getServicesManager().unregister(HubPanelProvider.class, hubPanelProvider);
+            hubPanelProvider.clearAll();
+            hubPanelProvider = null;
+        }
         World raidWorld = world != null ? world.raidWorldOrNull() : null;
         if (runService != null) {
             runService.shutdown();

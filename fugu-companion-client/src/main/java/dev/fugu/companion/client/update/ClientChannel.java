@@ -11,7 +11,18 @@ public final class ClientChannel {
     public static final String DEFAULT_PAGE_URL = "https://www.knt5.com/#install";
 
     public record Snapshot(
-            String installerVersion, String downloadUrl, String pageUrl, String notes) {}
+            String installerVersion,
+            String downloadUrl,
+            String pageUrl,
+            String notes,
+            String companionVersion) {
+        public Snapshot(String installerVersion, String downloadUrl, String pageUrl, String notes) {
+            this(installerVersion, downloadUrl, pageUrl, notes, "");
+        }
+    }
+
+    public record UpdateInfo(
+            String localVersion, String remoteVersion, String pageUrl, String notes) {}
 
     private ClientChannel() {}
 
@@ -35,7 +46,66 @@ public final class ClientChannel {
             }
         }
         String notes = extractString(json, "notes");
-        return Optional.of(new Snapshot(ver.trim(), dl, page, notes));
+        String companionVer = extractString(json, "companionVersion");
+        if (companionVer == null || companionVer.isBlank()) {
+            companionVer = extractCompanionVersionFromFilename(extractString(json, "companionFilename"));
+        }
+        return Optional.of(
+                new Snapshot(ver.trim(), dl, page, notes, companionVer == null ? "" : companionVer.trim()));
+    }
+
+    public static String extractCompanionVersionFromFilename(String filename) {
+        if (filename == null || filename.isBlank()) {
+            return "";
+        }
+        String name = filename.trim();
+        if (name.endsWith(".jar")) {
+            name = name.substring(0, name.length() - 4);
+        }
+        int dash = name.indexOf('-');
+        if (dash >= 0 && dash + 1 < name.length()) {
+            String candidate = name.substring(dash + 1).trim();
+            if (!candidate.isEmpty() && Character.isDigit(candidate.charAt(0))) {
+                return candidate;
+            }
+        }
+        return "";
+    }
+
+    /**
+     * Compares remote snapshot against installer version (if installed via installer) or
+     * real Companion mod version (for manual JAR users without {@code install.properties}).
+     */
+    public static Optional<UpdateInfo> evaluateUpdate(
+            Snapshot latest, String installerVersion, String modVersion) {
+        if (latest == null) {
+            return Optional.empty();
+        }
+        boolean hasInstallerVersion =
+                installerVersion != null
+                        && !installerVersion.isBlank()
+                        && !"0.0.0".equals(installerVersion.trim());
+        String local;
+        String remote;
+        if (hasInstallerVersion) {
+            local = installerVersion.trim();
+            remote = latest.installerVersion();
+        } else {
+            local = (modVersion == null || modVersion.isBlank()) ? "0.0.0" : modVersion.trim();
+            remote =
+                    (latest.companionVersion() != null && !latest.companionVersion().isBlank())
+                            ? latest.companionVersion()
+                            : latest.installerVersion();
+        }
+        if (!isNewer(remote, local)) {
+            return Optional.empty();
+        }
+        String page =
+                latest.pageUrl() == null || latest.pageUrl().isBlank()
+                        ? DEFAULT_PAGE_URL
+                        : latest.pageUrl();
+        String notes = latest.notes() == null ? "" : latest.notes();
+        return Optional.of(new UpdateInfo(local, remote, page, notes));
     }
 
     public static boolean isNewer(String remoteVersion, String localVersion) {
@@ -43,8 +113,8 @@ public final class ClientChannel {
     }
 
     /**
-     * Numeric semver compare ({@code major.minor.patch}). Missing local is {@code 0.0.0}.
-     * Extra suffix after {@code -} is ignored.
+     * Numeric semver compare ({@code major.minor.patch}) plus natural alphanumeric comparison of
+     * optional {@code -suffix} (e.g. {@code -S9 < -S10}). Missing local is {@code 0.0.0}.
      */
     public static int compareSemver(String left, String right) {
         int[] a = parseSemver(left);
@@ -54,7 +124,87 @@ public final class ClientChannel {
                 return Integer.compare(a[i], b[i]);
             }
         }
-        return 0;
+        return compareSuffix(extractSuffix(left), extractSuffix(right));
+    }
+
+    private static String extractSuffix(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "";
+        }
+        String core = raw.trim();
+        int plus = core.indexOf('+');
+        if (plus >= 0) {
+            core = core.substring(0, plus);
+        }
+        int dash = core.indexOf('-');
+        if (dash < 0 || dash + 1 >= core.length()) {
+            return "";
+        }
+        return core.substring(dash + 1).trim();
+    }
+
+    private static int compareSuffix(String left, String right) {
+        if (left.equalsIgnoreCase(right)) {
+            return 0;
+        }
+        if (left.isEmpty()) {
+            return 1;
+        }
+        if (right.isEmpty()) {
+            return -1;
+        }
+        int i = 0;
+        int j = 0;
+        while (i < left.length() && j < right.length()) {
+            char cl = left.charAt(i);
+            char cr = right.charAt(j);
+            boolean dl = Character.isDigit(cl);
+            boolean dr = Character.isDigit(cr);
+            if (dl && dr) {
+                int iEnd = i;
+                while (iEnd < left.length() && Character.isDigit(left.charAt(iEnd))) {
+                    iEnd++;
+                }
+                int jEnd = j;
+                while (jEnd < right.length() && Character.isDigit(right.charAt(jEnd))) {
+                    jEnd++;
+                }
+                int cmp = compareNumericTokens(left.substring(i, iEnd), right.substring(j, jEnd));
+                if (cmp != 0) {
+                    return cmp;
+                }
+                i = iEnd;
+                j = jEnd;
+            } else if (dl != dr) {
+                return dl ? -1 : 1;
+            } else {
+                char ul = Character.toLowerCase(cl);
+                char ur = Character.toLowerCase(cr);
+                if (ul != ur) {
+                    return Character.compare(ul, ur);
+                }
+                i++;
+                j++;
+            }
+        }
+        return Integer.compare(left.length() - i, right.length() - j);
+    }
+
+    private static int compareNumericTokens(String a, String b) {
+        String sa = stripLeadingZeros(a);
+        String sb = stripLeadingZeros(b);
+        if (sa.length() != sb.length()) {
+            return Integer.compare(sa.length(), sb.length());
+        }
+        return sa.compareTo(sb);
+    }
+
+    private static String stripLeadingZeros(String s) {
+        int idx = 0;
+        while (idx < s.length() - 1 && s.charAt(idx) == '0') {
+            idx++;
+        }
+        return s.substring(idx);
     }
 
     static int[] parseSemver(String raw) {

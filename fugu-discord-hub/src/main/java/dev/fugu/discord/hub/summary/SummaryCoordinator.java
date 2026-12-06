@@ -53,6 +53,18 @@ public final class SummaryCoordinator implements Listener {
                         delayTicks);
     }
 
+    public ChatSummaryService service() {
+        return service;
+    }
+
+    public Long lastQuit(UUID playerId) {
+        return absence.lastQuit(playerId);
+    }
+
+    public SummaryLimits limits() {
+        return limits;
+    }
+
     public void matome(CommandSender sender) {
         if (!(sender instanceof Player player)) {
             sender.sendMessage(HubTexts.PLAYERS_ONLY);

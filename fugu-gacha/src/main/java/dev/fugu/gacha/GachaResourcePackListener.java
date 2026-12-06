@@ -17,6 +17,6 @@ public final class GachaResourcePackListener implements Listener {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
-        resourcePackService.sendTo(player);
+        resourcePackService.sendOnJoin(player);
     }
 }

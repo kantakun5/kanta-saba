@@ -3,7 +3,9 @@ package dev.fugu.proposal.bridge;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import dev.fugu.api.hub.HubPanelProvider;
 import org.bukkit.Bukkit;
+import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 
@@ -11,6 +13,7 @@ public final class FuguProposalBridgePlugin extends JavaPlugin {
     private WorkerClient worker;
     private ProposalInbox inbox;
     private FuguAiCommand command;
+    private ProposalOpHubPanelProvider opPanelProvider;
     private String sharedSecret;
     private String deploymentId;
     private final PullGate pullGate = new PullGate();
@@ -51,6 +54,11 @@ public final class FuguProposalBridgePlugin extends JavaPlugin {
             getCommand("fuguai").setExecutor(command);
             getCommand("fuguai").setTabCompleter(command);
         }
+        opPanelProvider = new ProposalOpHubPanelProvider(this, worker, inbox);
+        getServer().getPluginManager().registerEvents(opPanelProvider, this);
+        getServer()
+                .getServicesManager()
+                .register(HubPanelProvider.class, opPanelProvider, this, ServicePriority.Normal);
         startScheduleIfEnabled();
         getLogger()
                 .info(
@@ -68,6 +76,11 @@ public final class FuguProposalBridgePlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (opPanelProvider != null) {
+            getServer().getServicesManager().unregister(HubPanelProvider.class, opPanelProvider);
+            opPanelProvider.clearState();
+            opPanelProvider = null;
+        }
         for (BukkitTask task : scheduleTasks) {
             task.cancel();
         }

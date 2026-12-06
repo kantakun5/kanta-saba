@@ -47,6 +47,7 @@ public final class DeathKeepService {
     private final FuguPlayerUxPlugin plugin;
     private final DeathEscrowStore store;
     private final DeathKeepPricing pricing;
+    private final DeathKeepUpgradeStore upgradeStore;
     private final UnselectedDropPort dropPort;
     private final ConcurrentHashMap<UUID, Boolean> paying = new ConcurrentHashMap<>();
     private final Set<String> inFlightRefunds = ConcurrentHashMap.newKeySet();
@@ -54,7 +55,15 @@ public final class DeathKeepService {
     private final ConcurrentHashMap<UUID, StagedDrop> stagedUnselectedDrops = new ConcurrentHashMap<>();
 
     public DeathKeepService(FuguPlayerUxPlugin plugin, DeathEscrowStore store, DeathKeepPricing pricing) {
-        this(plugin, store, pricing, null);
+        this(plugin, store, pricing, null, null);
+    }
+
+    public DeathKeepService(
+            FuguPlayerUxPlugin plugin,
+            DeathEscrowStore store,
+            DeathKeepPricing pricing,
+            DeathKeepUpgradeStore upgradeStore) {
+        this(plugin, store, pricing, upgradeStore, null);
     }
 
     DeathKeepService(
@@ -62,9 +71,19 @@ public final class DeathKeepService {
             DeathEscrowStore store,
             DeathKeepPricing pricing,
             UnselectedDropPort dropPort) {
+        this(plugin, store, pricing, null, dropPort);
+    }
+
+    DeathKeepService(
+            FuguPlayerUxPlugin plugin,
+            DeathEscrowStore store,
+            DeathKeepPricing pricing,
+            DeathKeepUpgradeStore upgradeStore,
+            UnselectedDropPort dropPort) {
         this.plugin = plugin;
         this.store = store;
         this.pricing = pricing;
+        this.upgradeStore = upgradeStore;
         this.dropPort = dropPort != null ? dropPort : new BukkitUnselectedDropPort();
     }
 
@@ -105,15 +124,16 @@ public final class DeathKeepService {
                     net.kyori.adventure.text.format.NamedTextColor.RED));
             return false;
         }
-        DeathKeepPricing.SelectionQuote quote = pricing.quoteSelection(selected);
-        if (quote.totalMinor() <= 0L) {
+        DeathKeepUpgradeProfile profile =
+                upgradeStore == null ? DeathKeepUpgradeProfile.EMPTY : upgradeStore.get(player.getUniqueId());
+        DeathKeepPricing.SelectionQuote quote = pricing.quoteSelection(selected, profile);
+        if (!quote.valuationValid()) {
             paying.remove(player.getUniqueId());
             player.sendMessage(net.kyori.adventure.text.Component.text(
                     "料金を計算できません（Oracle停止）",
                     net.kyori.adventure.text.format.NamedTextColor.RED));
             return false;
         }
-        final UUID attemptId;
         if (escrow.hasPendingAttempt()) {
             // Never generate a second random idem while an attempt is unresolved on disk.
             if (!paidIndices.equals(escrow.pendingAttemptIndicesSnapshot())
@@ -124,8 +144,70 @@ public final class DeathKeepService {
                         net.kyori.adventure.text.format.NamedTextColor.RED));
                 return false;
             }
-            attemptId = escrow.pendingAttemptId();
-        } else {
+            if (quote.totalMinor() <= 0L) {
+                paying.remove(player.getUniqueId());
+                player.sendMessage(net.kyori.adventure.text.Component.text(
+                        "料金を計算できません（Oracle停止）",
+                        net.kyori.adventure.text.format.NamedTextColor.RED));
+                return false;
+            }
+            final UUID attemptId = escrow.pendingAttemptId();
+            final String idem = escrow.pendingAttemptIdem();
+            if (idem == null) {
+                paying.remove(player.getUniqueId());
+                return false;
+            }
+            executeChargeAttempt(
+                    player,
+                    player.getUniqueId(),
+                    escrow,
+                    attemptId,
+                    quote.totalMinor(),
+                    paidIndices,
+                    idem,
+                    selected.size(),
+                    true);
+            return true;
+        }
+        if (quote.totalMinor() <= 0L) {
+            if (quote.allCoveredByFreeSlots() && quote.freeCoveredCount() > 0) {
+                if (!escrow.trySettle()) {
+                    paying.remove(player.getUniqueId());
+                    player.sendMessage(net.kyori.adventure.text.Component.text(
+                            "この escrow は既に処理済みです",
+                            net.kyori.adventure.text.format.NamedTextColor.RED));
+                    return false;
+                }
+                if (!store.markPaid(escrow, paidIndices)) {
+                    escrow.resetSettledOnPrePersistFailure();
+                    paying.remove(player.getUniqueId());
+                    player.sendMessage(net.kyori.adventure.text.Component.text(
+                            "デスキープの保存に失敗したため回収できませんでした。再度お試しください",
+                            net.kyori.adventure.text.format.NamedTextColor.RED));
+                    return false;
+                }
+                paying.remove(player.getUniqueId());
+                Location fallback = player.isOnline() ? player.getLocation() : null;
+                deliverPaid(escrow, player.isOnline() ? player : null, fallback);
+                if (player.isOnline()) {
+                    player.closeInventory();
+                }
+                if (escrow.isAllPaidDelivered()) {
+                    FuguPlayerUxPlugin.syncMessage(
+                            plugin,
+                            player.getUniqueId(),
+                            "§a選択した " + selected.size() + " 個を無料キープ枠で取り戻しました（0 coin）");
+                }
+                return true;
+            }
+            paying.remove(player.getUniqueId());
+            player.sendMessage(net.kyori.adventure.text.Component.text(
+                    "料金を計算できません（Oracle停止）",
+                    net.kyori.adventure.text.format.NamedTextColor.RED));
+            return false;
+        }
+        final UUID attemptId;
+        {
             attemptId = UUID.randomUUID();
             if (!store.recordPayAttempt(escrow, attemptId, quote.totalMinor(), paidIndices)) {
                 paying.remove(player.getUniqueId());

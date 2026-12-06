@@ -156,7 +156,13 @@ public final class RaidCommand implements CommandExecutor, TabCompleter {
                 }
                 switch (parseSeed(args)) {
                     case SeedParseResult.Absent() -> runService.startRun(player, null);
-                    case SeedParseResult.Valid(long seed) -> runService.startRun(player, seed);
+                    case SeedParseResult.Valid(long seed) -> {
+                        if (!canStartWithSeed(player)) {
+                            player.sendMessage("§cseed指定開始はOPのみ使用できます（/raid start で開始）");
+                            return true;
+                        }
+                        runService.startRun(player, seed);
+                    }
                     case SeedParseResult.Invalid() -> player.sendMessage("§eseedは数字で指定");
                 }
             }
@@ -239,6 +245,18 @@ public final class RaidCommand implements CommandExecutor, TabCompleter {
         return true;
     }
 
+    private static final List<String> PLAYER_SUBS =
+            List.of("start", "join", "leave", "status", "map", "metrics");
+    private static final List<String> ADMIN_SUBS = List.of("end", "test", "rebuild");
+
+    static boolean isAdmin(CommandSender sender) {
+        return sender != null && (sender.hasPermission("fugu.raid.admin") || sender.isOp());
+    }
+
+    static boolean canStartWithSeed(CommandSender sender) {
+        return isAdmin(sender);
+    }
+
     public static SeedParseResult parseSeed(String[] args) {
         if (args == null || args.length < 2) {
             return new SeedParseResult.Absent();
@@ -279,27 +297,24 @@ public final class RaidCommand implements CommandExecutor, TabCompleter {
     @Override
     public List<String> onTabComplete(
             CommandSender sender, Command command, String alias, String[] args) {
+        if (args == null || args.length == 0) {
+            return List.of();
+        }
         if (args.length == 1) {
             String prefix = args[0] == null ? "" : args[0].toLowerCase(Locale.ROOT);
+            List<String> candidates = new ArrayList<>(PLAYER_SUBS);
+            if (isAdmin(sender)) {
+                candidates.addAll(ADMIN_SUBS);
+            }
             List<String> out = new ArrayList<>();
-            for (String option :
-                    List.of(
-                            "start",
-                            "join",
-                            "end",
-                            "test",
-                            "leave",
-                            "status",
-                            "map",
-                            "rebuild",
-                            "metrics")) {
+            for (String option : candidates) {
                 if (option.startsWith(prefix)) {
                     out.add(option);
                 }
             }
             return out;
         }
-        if (args.length == 2 && "map".equalsIgnoreCase(args[0])) {
+        if (args.length == 2 && "map".equalsIgnoreCase(args[0]) && world != null) {
             String prefix = args[1] == null ? "" : args[1];
             int floors = world.floorCount();
             List<String> out = new ArrayList<>(floors);

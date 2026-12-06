@@ -19,6 +19,7 @@ import org.bukkit.entity.EntityType;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.entity.CreatureSpawnEvent;
+import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 
@@ -28,6 +29,10 @@ import org.bukkit.scheduler.BukkitTask;
  * <p>Default pace: 2+ players, check every 60s, ~10 min cooldown, 4–7 mobs.
  */
 final class CrazyPackSpawner {
+    /** Raid world never receives ambient crazy packs. */
+    static final String RAID_WORLD = "fugu_raid";
+    static final String RPG_PLUGIN = "FuguRpg";
+
     private static final EntityType[] PACK_TYPES =
             new EntityType[] {
                 EntityType.ZOMBIE,
@@ -83,6 +88,18 @@ final class CrazyPackSpawner {
         return before - cooldowns.size();
     }
 
+    /**
+     * B-133: never spawn packs in the raid world or while a co-op hunt is running.
+     *
+     * <p>Pure helper so the exclusion rules can be unit tested without Bukkit.
+     */
+    static boolean isExcludedLocation(String worldName, boolean inHuntArena, boolean inHunt) {
+        if (worldName != null && RAID_WORLD.equalsIgnoreCase(worldName.trim())) {
+            return true;
+        }
+        return inHuntArena || inHunt;
+    }
+
     private void tick() {
         long now = System.currentTimeMillis();
         pruneExpired(clusterCooldownUntilMs, now);
@@ -97,6 +114,9 @@ final class CrazyPackSpawner {
             }
             GameMode mode = player.getGameMode();
             if (mode == GameMode.CREATIVE || mode == GameMode.SPECTATOR) {
+                continue;
+            }
+            if (isExcludedPlayer(player)) {
                 continue;
             }
             candidates.add(player);
@@ -202,6 +222,9 @@ final class CrazyPackSpawner {
                 continue;
             }
             Location spot = new Location(world, x + 0.5, iy, z + 0.5);
+            if (isExcludedLocation(world.getName(), inActiveHuntArena(spot), false)) {
+                continue;
+            }
             boolean tooClose = false;
             for (Player p : Bukkit.getOnlinePlayers()) {
                 if (p.getWorld() != world) {
@@ -251,6 +274,66 @@ final class CrazyPackSpawner {
     private static String clusterKey(Cluster cluster) {
         Location c = cluster.center();
         return c.getWorld().getUID() + ":" + (c.getBlockX() >> 4) + ":" + (c.getBlockZ() >> 4);
+    }
+
+    private static boolean isExcludedPlayer(Player player) {
+        String worldName = null;
+        try {
+            World world = player.getWorld();
+            worldName = world == null ? null : world.getName();
+        } catch (RuntimeException ignored) {
+            // unloaded world: rely on the hunt checks below
+        }
+        boolean inArena = inActiveHuntArena(player.getLocation());
+        boolean inHunt = isActiveHuntParticipant(player);
+        return isExcludedLocation(worldName, inArena, inHunt);
+    }
+
+    /** Soft link to FuguRpg; missing plugin or reflection failure is simply "not hunting". */
+    private static boolean isActiveHuntParticipant(Player player) {
+        Plugin rpg = rpgPlugin();
+        if (rpg == null) {
+            return false;
+        }
+        UUID playerId;
+        try {
+            playerId = player.getUniqueId();
+        } catch (RuntimeException ex) {
+            return false;
+        }
+        return playerId != null && invokeBoolean(rpg, "isActiveHuntParticipant", UUID.class, playerId);
+    }
+
+    /** Soft link to FuguRpg; missing plugin or reflection failure is simply "not in the arena". */
+    private static boolean inActiveHuntArena(Location location) {
+        Plugin rpg = rpgPlugin();
+        if (rpg == null || location == null) {
+            return false;
+        }
+        return invokeBoolean(rpg, "isInActiveHuntArena", Location.class, location);
+    }
+
+    private static Plugin rpgPlugin() {
+        try {
+            var manager = Bukkit.getPluginManager();
+            if (manager == null) {
+                return null;
+            }
+            Plugin rpg = manager.getPlugin(RPG_PLUGIN);
+            return rpg != null && rpg.isEnabled() ? rpg : null;
+        } catch (Throwable ex) {
+            return null;
+        }
+    }
+
+    private static boolean invokeBoolean(Plugin plugin, String method, Class<?> param, Object arg) {
+        try {
+            java.lang.reflect.Method reflected = plugin.getClass().getMethod(method, param);
+            Object result = reflected.invoke(plugin, arg);
+            return result instanceof Boolean value && value;
+        } catch (Throwable ex) {
+            return false;
+        }
     }
 
     private record Cluster(List<Player> players) {

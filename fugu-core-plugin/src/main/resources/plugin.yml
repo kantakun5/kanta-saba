@@ -14,7 +14,7 @@ softdepend:
 commands:
   fugu:
     description: Fugu S3 economy / mailbox commands
-    usage: /fugu | /fugu <balance|hold|capture|release|transfer|holds|reward|asyncreward|mailbox|claim|status|vault>
+    usage: /fugu | /fugu <balance|mailbox|claim|packs|status|hold|capture|release|transfer|holds|reward|asyncreward|vault>
     permission: fugu.command
   loginreward:
     description: Login reward announcement GUI / claim (D-032)
@@ -49,6 +49,11 @@ commands:
     usage: /difficulty | /difficulty status|help|setday <n>
     permission: fugu.difficulty.view
     aliases: [fdifficulty, serverday]
+  pay:
+    description: Send fugu coins to another player
+    usage: /pay | /pay <player> <amount>
+    permission: fugu.pay.use
+    aliases: [remit, okuru]
 permissions:
   fugu.command:
     description: Use /fugu base command (subcommands may require more)
@@ -77,3 +82,6 @@ permissions:
   fugu.difficulty.admin:
     description: Force set operating day (smoke / ops)
     default: op
+  fugu.pay.use:
+    description: Send fugu coins to another player
+    default: true

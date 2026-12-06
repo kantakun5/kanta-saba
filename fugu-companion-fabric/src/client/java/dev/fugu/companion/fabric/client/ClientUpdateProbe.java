@@ -51,41 +51,43 @@ final class ClientUpdateProbe {
             if ("false".equalsIgnoreCase(install.getProperty("updateCheck", "true"))) {
                 return;
             }
-            String local = install.getProperty("installerVersion", "0.0.0").trim();
+            String installerVer = install.getProperty("installerVersion", "").trim();
+            String modVer = CompanionNetworking.resolveModVersion();
             String channel =
                     install.getProperty("channelUrl", ClientChannel.DEFAULT_CHANNEL_URL).trim();
+            if (channel.isEmpty()) {
+                channel = ClientChannel.DEFAULT_CHANNEL_URL;
+            }
             String json = httpGet(channel);
             Optional<ClientChannel.Snapshot> snap = ClientChannel.parse(json);
             if (snap.isEmpty()) {
                 return;
             }
-            ClientChannel.Snapshot latest = snap.get();
-            if (!ClientChannel.isNewer(latest.installerVersion(), local)) {
+            Optional<ClientChannel.UpdateInfo> updateOpt =
+                    ClientChannel.evaluateUpdate(snap.get(), installerVer, modVer);
+            if (updateOpt.isEmpty()) {
                 CompanionHudState.get().setClientUpdateNotice("");
                 return;
             }
-            String page =
-                    latest.pageUrl() == null || latest.pageUrl().isBlank()
-                            ? ClientChannel.DEFAULT_PAGE_URL
-                            : latest.pageUrl();
+            ClientChannel.UpdateInfo update = updateOpt.get();
+            String page = update.pageUrl();
             String hud =
                     "更新あり v"
-                            + display(local)
+                            + display(update.localVersion())
                             + " → v"
-                            + latest.installerVersion()
+                            + update.remoteVersion()
                             + "  knt5.com";
             CompanionHudState.get().setClientUpdateNotice(hud);
-            String notes =
-                    latest.notes() == null || latest.notes().isBlank() ? "" : "  " + latest.notes();
+            String notes = update.notes().isBlank() ? "" : "  " + update.notes();
             client.execute(
                     () -> {
                         tell(
                                 client,
                                 Component.literal(
                                                 "[fugu] クライアントが古いです（入ってる v"
-                                                        + display(local)
+                                                        + display(update.localVersion())
                                                         + " → 最新 v"
-                                                        + latest.installerVersion()
+                                                        + update.remoteVersion()
                                                         + "）"
                                                         + notes)
                                         .withStyle(ChatFormatting.YELLOW));

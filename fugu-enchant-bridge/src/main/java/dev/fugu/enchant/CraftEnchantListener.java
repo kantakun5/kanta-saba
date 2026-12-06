@@ -14,7 +14,8 @@ import org.bukkit.inventory.meta.ItemMeta;
 
 /**
  * Carries ingredient enchantments to the crafting result. Levels of the same enchantment add;
- * true levels above the vanilla 255 store are kept in PDC by {@link EnchantTrueLevels}.
+ * true levels above the vanilla 255 store are kept in PDC by {@link EnchantTrueLevels}. Gacha
+ * prizes keep {@code fugu:gacha_prize} on the result so crafting cannot launder the tag.
  */
 final class CraftEnchantListener implements Listener {
     private final EnchantLoreService lore;
@@ -34,8 +35,10 @@ final class CraftEnchantListener implements Listener {
         if (result == null || result.getType().isAir()) {
             return;
         }
+        ItemStack[] matrix = event.getInventory().getMatrix();
+        boolean gachaPrize = matrixHasGachaPrize(matrix);
         Map<String, Integer> merged = new LinkedHashMap<>();
-        for (ItemStack ingredient : event.getInventory().getMatrix()) {
+        for (ItemStack ingredient : matrix) {
             if (ingredient == null || ingredient.getType().isAir()) {
                 continue;
             }
@@ -44,7 +47,7 @@ final class CraftEnchantListener implements Listener {
                         merged, entry.getKey().getKey().toString(), entry.getValue());
             }
         }
-        if (merged.isEmpty()) {
+        if (merged.isEmpty() && !gachaPrize) {
             return;
         }
         ItemMeta meta = result.getItemMeta();
@@ -66,8 +69,39 @@ final class CraftEnchantListener implements Listener {
             meta.addEnchant(enchantment, CraftEnchantMath.vanillaStore(total), true);
             EnchantTrueLevels.write(meta, enchantment, total);
         }
+        if (gachaPrize) {
+            GachaPrizeTag.mark(meta);
+        }
         result.setItemMeta(meta);
-        lore.refresh(result);
+        // lore.refresh rewrites item meta; re-apply the tag if the refresh replaced it.
+        markAndRefresh(result, gachaPrize, () -> lore.refresh(result));
         event.getInventory().setResult(result);
+    }
+
+    /**
+     * Applies the gacha tag and runs the lore refresh while guaranteeing the tag survives.
+     * Package-private so the craft regression test drives the same sequence as {@link #onPrepare}.
+     */
+    static void markAndRefresh(ItemStack result, boolean gachaPrize, Runnable refresh) {
+        if (result == null) {
+            return;
+        }
+        if (gachaPrize) {
+            GachaPrizeTag.mark(result);
+        }
+        GachaPrizeTag.keepThroughRefresh(result, refresh);
+    }
+
+    /** True when any crafting ingredient carries the new or legacy gacha prize marker. */
+    static boolean matrixHasGachaPrize(ItemStack[] matrix) {
+        if (matrix == null) {
+            return false;
+        }
+        for (ItemStack ingredient : matrix) {
+            if (GachaPrizeTag.isGachaPrize(ingredient)) {
+                return true;
+            }
+        }
+        return false;
     }
 }

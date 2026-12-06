@@ -48,7 +48,10 @@ final class SoundboardGui {
             int selfVolume,
             int othersVolume) {
         Holder holder = new Holder(horn, player.getUniqueId());
-        Inventory inventory = Bukkit.createInventory(holder, guiSize, SoundboardMessages.guiTitle());
+        net.kyori.adventure.text.Component title = horn == null
+                ? SoundboardMessages.itemName("角笛サウンドボード (視聴・音量モード)")
+                : SoundboardMessages.guiTitle();
+        Inventory inventory = Bukkit.createInventory(holder, guiSize, title);
         holder.inventory = inventory;
         holder.page = lastPage.getOrDefault(player.getUniqueId(), 0);
         fill(holder, inventory, sounds, currentKey, selfVolume, othersVolume);
@@ -124,8 +127,9 @@ final class SoundboardGui {
         }
         int from = SoundboardPaging.from(page, perPage);
         int to = SoundboardPaging.to(page, perPage, sounds.size());
+        boolean hasHorn = holder.horn != null;
         for (int i = from; i < to; i++) {
-            inventory.setItem(i - from, icon(sounds.get(i), sounds.get(i).equals(currentKey)));
+            inventory.setItem(i - from, icon(sounds.get(i), sounds.get(i).equals(currentKey), hasHorn));
         }
         int pages = SoundboardPaging.pageCount(sounds.size(), perPage);
         if (pages > 1 && perPage + 2 < inventory.getSize() - 3) {
@@ -190,7 +194,7 @@ final class SoundboardGui {
         return stack;
     }
 
-    private ItemStack icon(String soundKey, boolean current) {
+    private ItemStack icon(String soundKey, boolean current, boolean hasHorn) {
         ItemStack stack = new ItemStack(Material.GOAT_HORN);
         List<net.kyori.adventure.text.Component> lore = new ArrayList<>();
         String customDescription = custom.description(soundKey);
@@ -201,7 +205,9 @@ final class SoundboardGui {
             lore.add(SoundboardMessages.gray(description));
         }
         lore.add(SoundboardMessages.blankLine());
-        lore.add(SoundboardMessages.aqua(SoundboardTexts.clickAssign()));
+        lore.add(hasHorn
+                ? SoundboardMessages.aqua(SoundboardTexts.clickAssign())
+                : SoundboardMessages.gray("※角笛を手に持つと左クリックで割り当てできます"));
         lore.add(SoundboardMessages.darkAqua(SoundboardTexts.clickPreview()));
         lore.add(SoundboardMessages.gray(SoundboardTexts.previewAlways()));
         if (current) {

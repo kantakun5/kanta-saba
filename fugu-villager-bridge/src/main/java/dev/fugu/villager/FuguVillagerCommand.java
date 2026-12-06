@@ -471,40 +471,46 @@ public final class FuguVillagerCommand implements CommandExecutor, TabCompleter 
         return e instanceof AbstractVillager v ? v : null;
     }
 
+    private static final List<String> PLAYER_SUBCOMMANDS =
+            List.of("status", "prices", "quote", "traders", "rep");
+    private static final List<String> ADMIN_SUBCOMMANDS =
+            List.of("spawn", "remove", "restock", "reload", "models", "repadd", "represet", "spawn-smoke");
+
+    static boolean isAdminSender(CommandSender sender) {
+        return sender != null && (sender.hasPermission("fugu.villager.admin") || sender.isOp());
+    }
+
+    static List<String> tabCompleteSubcommands(boolean isAdmin, String prefix) {
+        String lower = prefix == null ? "" : prefix.toLowerCase(Locale.ROOT);
+        List<String> allowed = new java.util.ArrayList<>(PLAYER_SUBCOMMANDS);
+        if (isAdmin) {
+            allowed.addAll(ADMIN_SUBCOMMANDS);
+        }
+        return allowed.stream().filter(s -> s.startsWith(lower)).toList();
+    }
+
     @Override
     public List<String> onTabComplete(
             CommandSender sender, Command command, String alias, String[] args) {
+        boolean isAdmin = isAdminSender(sender);
         if (args.length == 1) {
-            return List.of(
-                            "status",
-                            "prices",
-                            "quote",
-                            "traders",
-                            "spawn",
-                            "remove",
-                            "restock",
-                            "reload",
-                            "models",
-                            "rep",
-                            "repadd",
-                            "represet",
-                            "spawn-smoke")
-                    .stream()
-                    .filter(s -> s.startsWith(args[0].toLowerCase(Locale.ROOT)))
-                    .toList();
+            return tabCompleteSubcommands(isAdmin, args[0]);
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("quote")) {
             return List.of("minecraft:diamond", "minecraft:iron_ingot").stream()
                     .filter(s -> s.startsWith(args[1].toLowerCase(Locale.ROOT)))
                     .toList();
         }
-        if (args.length == 2 && args[0].equalsIgnoreCase("spawn")) {
+        if (args.length == 2 && args[0].equalsIgnoreCase("rep")) {
             return plugin.traders().all().stream()
                     .map(TraderDefinition::id)
                     .filter(s -> s.startsWith(args[1].toLowerCase(Locale.ROOT)))
                     .toList();
         }
-        if (args.length == 2 && args[0].equalsIgnoreCase("rep")) {
+        if (!isAdmin) {
+            return List.of();
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("spawn")) {
             return plugin.traders().all().stream()
                     .map(TraderDefinition::id)
                     .filter(s -> s.startsWith(args[1].toLowerCase(Locale.ROOT)))

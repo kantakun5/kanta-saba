@@ -13,7 +13,9 @@ import org.bukkit.Chunk;
 import org.bukkit.World;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
+import dev.fugu.api.hub.HubPanelProvider;
 import org.bukkit.inventory.PlayerInventory;
+import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class FuguHoldingsPlugin extends JavaPlugin {
@@ -25,6 +27,7 @@ public final class FuguHoldingsPlugin extends JavaPlugin {
     private final Set<String> reportedChunks = new HashSet<>();
     private long lastSweepMillis;
     private boolean drainQueued;
+    private HoldingsOpHubPanelProvider opPanelProvider;
 
     @Override
     public void onEnable() {
@@ -36,7 +39,19 @@ public final class FuguHoldingsPlugin extends JavaPlugin {
         }
         getServer().getScheduler().runTaskTimer(this, this::countOnlinePlayers, PLAYER_SWEEP_TICKS, PLAYER_SWEEP_TICKS);
         getServer().getScheduler().runTaskTimer(this, this::enqueueSweep, CHUNK_SWEEP_TICKS, CHUNK_SWEEP_TICKS);
+        opPanelProvider = new HoldingsOpHubPanelProvider(this);
+        getServer().getPluginManager().registerEvents(opPanelProvider, this);
+        getServer().getServicesManager().register(HubPanelProvider.class, opPanelProvider, this, ServicePriority.Normal);
         getLogger().info("FuguHoldings enabled");
+    }
+
+    @Override
+    public void onDisable() {
+        if (opPanelProvider != null) {
+            getServer().getServicesManager().unregister(HubPanelProvider.class, opPanelProvider);
+            opPanelProvider.clearState();
+            opPanelProvider = null;
+        }
     }
 
     void countPlayerNow(Player player) {
@@ -85,6 +100,24 @@ public final class FuguHoldingsPlugin extends JavaPlugin {
 
     void status(CommandSender sender) {
         sender.sendMessage(HoldingsTexts.status(lastSweepMillis, chunkQueue.size(), ZoneId.systemDefault()));
+    }
+
+    record StatusSnapshot(
+            long lastSweepMillis,
+            int queueSize,
+            int reportedChunks,
+            boolean serviceAvailable,
+            int trackedItems) {}
+
+    StatusSnapshot snapshotStatus() {
+        ItemHoldingsService service = service();
+        Set<String> ids = service == null ? null : service.trackedIds();
+        return new StatusSnapshot(
+                lastSweepMillis,
+                chunkQueue.size(),
+                reportedChunks.size(),
+                service != null,
+                ids == null ? 0 : ids.size());
     }
 
     private void countIfOnline(UUID playerId) {

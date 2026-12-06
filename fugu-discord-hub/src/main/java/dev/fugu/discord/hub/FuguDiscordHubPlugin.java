@@ -14,6 +14,7 @@ import dev.fugu.discord.hub.chat.MinecraftChatListener;
 import dev.fugu.discord.hub.chat.PublicChat;
 import dev.fugu.discord.hub.chat.PublicChatSink;
 import dev.fugu.discord.hub.identity.IdentityAdoptJoinListener;
+import dev.fugu.discord.hub.identity.IdentityCommand;
 import dev.fugu.discord.hub.identity.LinkIdentityAdopter;
 import dev.fugu.discord.hub.link.AllowlistDiscordLinkSource;
 import dev.fugu.discord.hub.link.DiscordLinkGate;
@@ -21,10 +22,12 @@ import dev.fugu.discord.hub.link.DiscordLinkSource;
 import dev.fugu.discord.hub.link.DiscordSrvLinkSource;
 import dev.fugu.discord.hub.link.LinkEnforcementPolicy;
 import dev.fugu.discord.hub.link.LinkGraceKickListener;
+import dev.fugu.discord.hub.link.LinkMessages;
 import dev.fugu.discord.hub.link.RequiredLinkJoinListener;
 import dev.fugu.discord.hub.presence.DiscordSrvPresenceLookup;
 import dev.fugu.discord.hub.presence.FuguDiscordExpansion;
 import dev.fugu.discord.hub.presence.PresenceBridge;
+import dev.fugu.api.hub.HubPanelProvider;
 import dev.fugu.api.summary.LifeKind;
 import dev.fugu.api.summary.PlayerLifeLog;
 import dev.fugu.discord.hub.summary.AbsenceTracker;
@@ -70,11 +73,13 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
     private IdentityRegistry identityRegistry;
     private LinkIdentityAdopter identityAdopter;
     private IdentityAdoptJoinListener identityAdoptListener;
+    private IdentityCommand identityCommand;
     private PresenceBridge presenceBridge;
     private DiscordSrvPresenceLookup presenceLookup;
     private CatchUpStub catchUpStub;
     private boolean linkRequired;
     private int graceSeconds;
+    private boolean linkFailOpenWhenDiscordOffline;
     private boolean linkEnforcementRegistered;
     private EmojiCatalog emojiCatalog;
     private DiscordSrvEmojiBridge emojiBridge;
@@ -89,6 +94,8 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
     private java.nio.file.Path kimiKeyPath;
     private boolean summaryAvailabilityLogged;
     private SummaryVoiceFeed voiceFeed;
+    private DiscordHubPanelProvider hubPanelProvider;
+    private DiscordOpHubPanelProvider opPanelProvider;
     private boolean voiceHooked;
     private boolean voiceWaitLogged;
     private Set<String> voiceChannelIds = Set.of();
@@ -97,9 +104,15 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
     public void onEnable() {
         saveDefaultConfig();
         linkRequired = getConfig().getBoolean("link-required", true);
-        graceSeconds = getConfig().getInt("link-grace-seconds", 120);
+        graceSeconds = getConfig().getInt("link-grace-seconds", 300);
+        linkFailOpenWhenDiscordOffline =
+                getConfig().getBoolean("link-fail-open-when-discord-offline", false);
         chatBridge = new BidirectionalChatBridge(getConfig().getInt("chat-recent-limit", 64));
-        chatSound = new ChatSoundService(getConfig().getLong("chat-sound-debounce-ms", 500L));
+        chatSound =
+                new ChatSoundService(
+                        getConfig().getLong("chat-sound-debounce-ms", 500L),
+                        getDataFolder().toPath().resolve("chatsound-prefs.yml"),
+                        getConfig().getBoolean("chat-sound-minecraft-chat", false));
         usernameResolver = new DiscordUsernameResolver(getLogger());
         usernameResolver.setLookup(this::lookupDiscordUsername);
         presenceBridge =
@@ -117,6 +130,7 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
             java.nio.file.Files.createDirectories(getDataFolder().toPath());
             identityRegistry = new IdentityRegistry(db);
             identityAdopter = new LinkIdentityAdopter(identityRegistry, getLogger());
+            identityCommand = new IdentityCommand(identityRegistry, this::resolvePlayerUuid);
             getLogger().info("Identity registry open revision=" + identityRegistry.revision());
         } catch (Exception ex) {
             getLogger().log(Level.SEVERE, "Identity registry failed to open", ex);
@@ -124,6 +138,15 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
             return;
         }
         startChatSummary();
+        hubPanelProvider = new DiscordHubPanelProvider(chatSound, summaryCoordinator);
+        getServer()
+                .getServicesManager()
+                .register(HubPanelProvider.class, hubPanelProvider, this, ServicePriority.Normal);
+        opPanelProvider = new DiscordOpHubPanelProvider(this);
+        getServer().getPluginManager().registerEvents(opPanelProvider, this);
+        getServer()
+                .getServicesManager()
+                .register(HubPanelProvider.class, opPanelProvider, this, ServicePriority.Normal);
 
         AllowlistDiscordLinkSource fallback = buildAllowlist();
         linkSource.set(fallback);
@@ -165,7 +188,8 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
                                         String line =
                                                 LinkedChatFormatter.plainUnlinked(sender, shown);
                                         Bukkit.broadcastMessage(line);
-                                        chatSound.notifyOthers(null);
+                                        chatSound.notifyOthers(
+                                                null, ChatSoundService.Source.DISCORD);
                                         if (PublicChat.keep(shown)) {
                                             publicChat()
                                                     .accept(
@@ -203,13 +227,20 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
             boolean attached = source instanceof DiscordSrvLinkSource;
             int allowlistSize =
                     source instanceof AllowlistDiscordLinkSource allow ? allow.size() : 0;
-            if (LinkEnforcementPolicy.shouldEnforce(true, attached, allowlistSize)) {
+            if (LinkEnforcementPolicy.shouldEnforce(
+                    true, attached, allowlistSize, linkFailOpenWhenDiscordOffline)) {
                 registerLinkEnforcement();
                 if (!attached && allowlistSize == 0) {
                     getLogger()
                             .warning(
-                                    "link-required=true FAIL-CLOSED: DiscordSRV not yet attached and allowlist empty; denying unlinked logins until attached.");
+                                    "link-required=true FAIL-CLOSED: DiscordSRV not yet attached and allowlist empty; denying unlinked logins until attached. Players see the Japanese service-unavailable notice."
+                                            + " link-fail-open-when-discord-offline="
+                                            + linkFailOpenWhenDiscordOffline);
                 }
+            } else {
+                getLogger()
+                        .warning(
+                                "link-required=true but FAIL-OPEN requested while DiscordSRV is offline with an empty allowlist; unlinked logins are allowed until DiscordSRV attaches.");
             }
         } else {
             getLogger().info("Link enforcement=off");
@@ -294,7 +325,7 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
                 getLogger().warning("Kicking unlinked player on DiscordSRV attach: " + player.getUniqueId());
                 player.kick(
                         net.kyori.adventure.text.Component.text(
-                                "Discord account link required. Link via /discord link then reconnect.",
+                                LinkMessages.KICK_REQUIRED,
                                 net.kyori.adventure.text.format.NamedTextColor.RED));
             }
         }
@@ -312,16 +343,32 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
                             getLogger(),
                             linkGate,
                             graceSeconds,
-                            identityAdoptListener);
+                            identityAdoptListener,
+                            this::discordLinkServiceOffline);
             linkGraceListener = listener;
             getServer().getPluginManager().registerEvents(listener, this);
             getLogger().info("Link enforcement=graceKick seconds=" + graceSeconds);
         } else {
             getServer()
                     .getPluginManager()
-                    .registerEvents(new RequiredLinkJoinListener(getLogger(), linkGate), this);
+                    .registerEvents(
+                            new RequiredLinkJoinListener(
+                                    getLogger(), linkGate, this::discordLinkServiceOffline),
+                            this);
             getLogger().info("Link enforcement=preLoginDeny");
         }
+    }
+
+    /**
+     * True when there is no working link path: DiscordSRV is not attached and the static allowlist is
+     * empty. Used for the dedicated Japanese "service offline" notice.
+     */
+    private boolean discordLinkServiceOffline() {
+        DiscordLinkSource source = linkSource.get();
+        if (source instanceof DiscordSrvLinkSource) {
+            return false;
+        }
+        return !(source instanceof AllowlistDiscordLinkSource allow) || allow.size() == 0;
     }
 
     private Optional<String> lookupDiscordUsername(UUID minecraftUuid) {
@@ -366,6 +413,15 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (hubPanelProvider != null) {
+            getServer().getServicesManager().unregister(HubPanelProvider.class, hubPanelProvider);
+            hubPanelProvider = null;
+        }
+        if (opPanelProvider != null) {
+            getServer().getServicesManager().unregister(HubPanelProvider.class, opPanelProvider);
+            opPanelProvider.clearState();
+            opPanelProvider = null;
+        }
         if (emojiBridge != null) {
             emojiBridge.unsubscribe();
             emojiBridge = null;
@@ -411,17 +467,14 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
             return false;
         }
         if (command.getName().equalsIgnoreCase("chatsound")) {
-            if (!(sender instanceof Player player)) {
-                sender.sendMessage("players only");
-                return true;
-            }
-            if (chatSound == null) {
-                sender.sendMessage("chat sound unavailable");
-                return true;
-            }
-            boolean on = chatSound.toggle(player.getUniqueId());
-            sender.sendMessage("chat sound " + (on ? "ON" : "OFF"));
+            return handleChatSound(sender, args);
+        }
+        if (!sender.hasPermission("fugu.discord.admin")) {
+            sender.sendMessage(LinkMessages.ADMIN_ONLY);
             return true;
+        }
+        if (args.length > 0 && args[0].equalsIgnoreCase("identity")) {
+            return handleIdentity(sender, args);
         }
         if (args.length == 0 || args[0].equalsIgnoreCase("status")) {
             var srvPlugin = Bukkit.getPluginManager().getPlugin("DiscordSRV");
@@ -545,8 +598,83 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
             return handleSummary(sender, args);
         }
         sender.sendMessage(
-                "/fugudiscord <status|adopt|presence [set <online|idle|dnd|offline>]|catchup|inject|inject-event|summary>");
+                "/fugudiscord <status|adopt|identity|presence [set <online|idle|dnd|offline>]|catchup|inject|inject-event|summary>");
         return true;
+    }
+
+    private boolean handleChatSound(
+            org.bukkit.command.CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage(HubTexts.PLAYERS_ONLY);
+            return true;
+        }
+        if (chatSound == null) {
+            sender.sendMessage("チャット着信音は使えません");
+            return true;
+        }
+        UUID id = player.getUniqueId();
+        String sub = args.length == 0 ? "toggle" : args[0].toLowerCase(Locale.ROOT);
+        switch (sub) {
+            case "on" -> chatSound.setMode(id, chatSound.defaultMode());
+            case "off" -> chatSound.setMode(id, ChatSoundService.Mode.OFF);
+            case "mc", "minecraft" -> chatSound.setMode(id, ChatSoundService.Mode.MINECRAFT);
+            case "discord", "dc" -> chatSound.setMode(id, ChatSoundService.Mode.DISCORD);
+            case "status" -> {
+                sender.sendMessage(chatSoundStatus(chatSound.mode(id)));
+                return true;
+            }
+            case "toggle" -> chatSound.toggle(id);
+            default -> {
+                sender.sendMessage("使い方: /chatsound on|off|mc|discord|status");
+                return true;
+            }
+        }
+        sender.sendMessage(chatSoundStatus(chatSound.mode(id)));
+        return true;
+    }
+
+    private static String chatSoundStatus(ChatSoundService.Mode mode) {
+        return switch (mode) {
+            case OFF -> "チャット着信音: オフ";
+            case BOTH -> "チャット着信音: Minecraft と Discord の両方";
+            case MINECRAFT -> "チャット着信音: Minecraft のみ";
+            case DISCORD -> "チャット着信音: Discord のみ";
+        };
+    }
+
+    private boolean handleIdentity(
+            org.bukkit.command.CommandSender sender, String[] args) {
+        if (identityCommand == null) {
+            sender.sendMessage("identity は使えません");
+            return true;
+        }
+        String[] rest = java.util.Arrays.copyOfRange(args, 1, args.length);
+        IdentityCommand.Outcome outcome = identityCommand.execute(rest, true);
+        for (String line : outcome.lines()) {
+            sender.sendMessage(line);
+        }
+        if (outcome.ok()
+                && rest.length > 0
+                && rest[0].equalsIgnoreCase("resolve")
+                && sender instanceof Player player
+                && identityAdoptListener != null) {
+            LinkIdentityAdopter.Result adopted = identityAdoptListener.adoptFor(player);
+            sender.sendMessage(
+                    "再連携: "
+                            + adopted.outcome()
+                            + " personId="
+                            + (adopted.personId() == null ? "-" : adopted.personId().value()));
+        }
+        return true;
+    }
+
+    private java.util.Optional<UUID> resolvePlayerUuid(String name) {
+        Player online = Bukkit.getPlayerExact(name);
+        if (online != null) {
+            return java.util.Optional.of(online.getUniqueId());
+        }
+        var offline = Bukkit.getOfflinePlayerIfCached(name);
+        return offline == null ? java.util.Optional.empty() : java.util.Optional.of(offline.getUniqueId());
     }
 
     private boolean handleSummary(org.bukkit.command.CommandSender sender, String[] args) {
@@ -812,6 +940,58 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
 
     public PresenceBridge presenceBridge() {
         return presenceBridge;
+    }
+
+    boolean isDiscordSrvActive() {
+        var srvPlugin = Bukkit.getPluginManager().getPlugin("DiscordSRV");
+        return srvPlugin != null && srvPlugin.isEnabled();
+    }
+
+    boolean isLinkRequired() {
+        return linkRequired;
+    }
+
+    String linkSourceName() {
+        DiscordLinkSource src = linkSource.get();
+        return src == null ? "-" : src.getClass().getSimpleName();
+    }
+
+    long identityRevision() {
+        return identityAdopter == null ? 0L : identityAdopter.revision();
+    }
+
+    java.util.List<PresenceBridge.Entry> presenceSnapshot() {
+        return presenceBridge == null ? java.util.List.of() : java.util.List.copyOf(presenceBridge.snapshot());
+    }
+
+    SummaryLimits summaryLimits() {
+        return summaryLimits;
+    }
+
+    boolean hasSummaryApiKey() {
+        return kimiClient != null || (kimiKeyPath != null && KimiKey.read(kimiKeyPath).isPresent());
+    }
+
+    int chatLogLineCount() {
+        return chatLog == null ? 0 : chatLog.lines(System.currentTimeMillis()).size();
+    }
+
+    IdentityCommand.Outcome inspectIdentity(String target) {
+        if (identityCommand == null) {
+            return new IdentityCommand.Outcome(false, java.util.List.of("identity は使えません"));
+        }
+        return identityCommand.execute(new String[] {"inspect", target}, true);
+    }
+
+    LinkIdentityAdopter.Result adoptPlayer(Player player) {
+        if (identityAdoptListener == null || player == null) {
+            return null;
+        }
+        return identityAdoptListener.adoptFor(player);
+    }
+
+    java.util.List<String> catchUpLines() {
+        return catchUpStub == null ? java.util.List.of("catch-up unavailable") : catchUpStub.render();
     }
 
     private static final class DelegatingLinkSource implements DiscordLinkSource {

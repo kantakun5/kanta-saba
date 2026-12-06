@@ -15,17 +15,25 @@ import org.bukkit.inventory.meta.ItemMeta;
 
 public final class MarketGui {
     static final int[] LIST_SLOTS = {10, 11, 12, 13, 14, 19, 20, 21, 22, 23};
+    static final int LIST_MENU = 53;
     static final int DETAIL_ICON = 4;
-    static final int BUY_CUSTOM = 10;
-    static final int BUY_100 = 11;
-    static final int BUY_1000 = 12;
-    static final int SELL_100 = 14;
-    static final int SELL_1000 = 15;
-    static final int SELL_CUSTOM = 16;
+    static final int BUY_10 = 9;
+    static final int BUY_100 = 10;
+    static final int BUY_1000 = 11;
+    static final int BUY_10000 = 12;
+    static final int SELL_10 = 14;
+    static final int SELL_100 = 15;
+    static final int SELL_1000 = 16;
+    static final int SELL_10000 = 17;
     static final int BACK = 18;
+    static final int BUY_CUSTOM = 19;
+    static final int SELL_ALL = 22;
+    static final int SELL_CUSTOM = 25;
     static final int CONFIRM_INFO = 11;
     static final int CONFIRM_YES = 13;
     static final int CONFIRM_NO = 15;
+
+    record DetailOrder(MarketBook.Side side, long coins) {}
 
     private final MarketBroker broker;
 
@@ -48,6 +56,9 @@ public final class MarketGui {
             inventory.setItem(LIST_SLOTS[i], instrumentIcon(player, def, cap));
             i++;
         }
+        inventory.setItem(
+                LIST_MENU,
+                item(Material.BARRIER, "/menu へ戻る", List.of("コマンドメニューを開きます")));
         player.openInventory(inventory);
     }
 
@@ -64,12 +75,26 @@ public final class MarketGui {
         holder.inventory = inventory;
         fillFrame(inventory, 27);
         long cap = profitCap(player);
+        long positionCostMinor = broker.book().positionCost(player.getUniqueId(), def.id());
+        long allCoins = Math.max(0L, positionCostMinor / MarketMath.MINOR_PER_COIN);
         inventory.setItem(DETAIL_ICON, instrumentIcon(player, def, cap));
+        inventory.setItem(BUY_10, item(Material.LIME_DYE, MarketTexts.buy(1_000L), List.of("左: 10 / Shift: 100")));
+        inventory.setItem(BUY_100, item(Material.LIME_DYE, MarketTexts.buy(10_000L), List.of("左: 100 / Shift: 1,000")));
+        inventory.setItem(BUY_1000, item(Material.LIME_CONCRETE, MarketTexts.buy(100_000L), List.of("左: 1,000 / Shift: 10,000")));
+        inventory.setItem(BUY_10000, item(Material.EMERALD_BLOCK, MarketTexts.buy(1_000_000L), List.of("10,000 コイン分を買う")));
+        inventory.setItem(SELL_10, item(Material.RED_DYE, MarketTexts.sell(1_000L), List.of("左: 10 / Shift: 100")));
+        inventory.setItem(SELL_100, item(Material.RED_DYE, MarketTexts.sell(10_000L), List.of("左: 100 / Shift: 1,000")));
+        inventory.setItem(SELL_1000, item(Material.RED_CONCRETE, MarketTexts.sell(100_000L), List.of("左: 1,000 / Shift: 10,000")));
+        inventory.setItem(SELL_10000, item(Material.REDSTONE_BLOCK, MarketTexts.sell(1_000_000L), List.of("10,000 コイン分を売る")));
         inventory.setItem(BUY_CUSTOM, item(Material.OAK_SIGN, MarketTexts.buyCustom(), List.of("チャットに整数", "cancel で戻る")));
-        inventory.setItem(BUY_100, item(Material.LIME_DYE, MarketTexts.buy(10_000L), List.of()));
-        inventory.setItem(BUY_1000, item(Material.LIME_DYE, MarketTexts.buy(100_000L), List.of()));
-        inventory.setItem(SELL_100, item(Material.RED_DYE, MarketTexts.sell(10_000L), List.of()));
-        inventory.setItem(SELL_1000, item(Material.RED_DYE, MarketTexts.sell(100_000L), List.of()));
+        inventory.setItem(
+                SELL_ALL,
+                item(
+                        Material.GOLD_INGOT,
+                        "全額売却",
+                        allCoins > 0L
+                                ? List.of("持ち分 " + MarketMath.formatMinor(positionCostMinor) + " を全額売却")
+                                : List.of("現在の持ち分はありません")));
         inventory.setItem(SELL_CUSTOM, item(Material.OAK_SIGN, MarketTexts.sellCustom(), List.of("チャットに整数", "cancel で戻る")));
         inventory.setItem(BACK, item(Material.ARROW, MarketTexts.back(), List.of()));
         player.openInventory(inventory);
@@ -128,6 +153,24 @@ public final class MarketGui {
         } catch (RuntimeException ex) {
             return 0L;
         }
+    }
+
+    static DetailOrder resolveDetailOrder(int slot, boolean shiftClick, long positionCostMinor) {
+        return switch (slot) {
+            case BUY_10 -> new DetailOrder(MarketBook.Side.BUY, shiftClick ? 100L : 10L);
+            case BUY_100 -> new DetailOrder(MarketBook.Side.BUY, shiftClick ? 1_000L : 100L);
+            case BUY_1000 -> new DetailOrder(MarketBook.Side.BUY, shiftClick ? 10_000L : 1_000L);
+            case BUY_10000 -> new DetailOrder(MarketBook.Side.BUY, 10_000L);
+            case SELL_10 -> new DetailOrder(MarketBook.Side.SELL, shiftClick ? 100L : 10L);
+            case SELL_100 -> new DetailOrder(MarketBook.Side.SELL, shiftClick ? 1_000L : 100L);
+            case SELL_1000 -> new DetailOrder(MarketBook.Side.SELL, shiftClick ? 10_000L : 1_000L);
+            case SELL_10000 -> new DetailOrder(MarketBook.Side.SELL, 10_000L);
+            case SELL_ALL -> {
+                long coins = Math.max(0L, positionCostMinor / MarketMath.MINOR_PER_COIN);
+                yield coins > 0L ? new DetailOrder(MarketBook.Side.SELL, coins) : null;
+            }
+            default -> null;
+        };
     }
 
     private long profitCap(Player player) {

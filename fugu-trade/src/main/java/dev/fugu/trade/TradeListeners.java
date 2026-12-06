@@ -30,13 +30,21 @@ final class TradeListeners implements Listener {
         if (!(event.getWhoClicked() instanceof Player player)) {
             return;
         }
-        if (event.getView().getTopInventory().getHolder() instanceof TradePickerGui.Holder) {
+        if (event.getView().getTopInventory().getHolder() instanceof TradePickerGui.Holder pickerHolder) {
             event.setCancelled(true);
             if (event.getClickedInventory() == null
                     || event.getClickedInventory() != event.getView().getTopInventory()) {
                 return;
             }
             String action = picker.readAction(event.getCurrentItem());
+            if (TradePickerGui.ACT_PREV.equals(action)) {
+                picker.openPage(player, pickerHolder, pickerHolder.page - 1);
+                return;
+            }
+            if (TradePickerGui.ACT_NEXT.equals(action)) {
+                picker.openPage(player, pickerHolder, pickerHolder.page + 1);
+                return;
+            }
             if ("close".equals(action)) {
                 player.closeInventory();
                 picker.plugin()
@@ -108,13 +116,14 @@ final class TradeListeners implements Listener {
         if (action == null || "noop".equals(action)) {
             return;
         }
+        long deltaMajor = TradeGui.coinDeltaMajor(action, event.getClick());
+        if (deltaMajor != 0L) {
+            service.addCoins(player, plusMinor(deltaMajor));
+            return;
+        }
         switch (action) {
             case TradeGui.ACT_CONFIRM -> service.confirmOrFinal(player);
             case TradeGui.ACT_CANCEL -> service.cancelByPlayer(player);
-            case TradeGui.ACT_PLUS_1 -> service.addCoins(player, plusMinor(1));
-            case TradeGui.ACT_PLUS_10 -> service.addCoins(player, plusMinor(10));
-            case TradeGui.ACT_PLUS_100 -> service.addCoins(player, plusMinor(100));
-            case TradeGui.ACT_MINUS -> service.addCoins(player, -plusMinor(1));
             case TradeGui.ACT_CLEAR -> service.clearCoins(player);
             case TradeGui.ACT_CHAT -> service.beginChatAmount(player);
             default -> {
@@ -209,7 +218,7 @@ final class TradeListeners implements Listener {
         service.onOfferMutated(session);
     }
 
-    private long plusMinor(int major) {
+    private long plusMinor(long major) {
         int scale = service.economy().scale();
         long mul = 1L;
         for (int i = 0; i < scale; i++) {

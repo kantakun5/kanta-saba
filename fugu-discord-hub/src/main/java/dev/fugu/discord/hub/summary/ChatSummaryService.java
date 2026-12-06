@@ -185,6 +185,26 @@ public final class ChatSummaryService {
         return rows;
     }
 
+    public boolean isServiceEnabled() {
+        return available();
+    }
+
+    public Optional<List<String>> peekCachedSummary(Long lastQuit) {
+        long now = clock.getAsLong();
+        long range = rangeStart(lastQuit);
+        synchronized (gate) {
+            return cache.peek(now, range, limits.cacheMs());
+        }
+    }
+
+    public long rateLimitRemainingMs(UUID playerId) {
+        return rate.remainingMs(playerId, clock.getAsLong(), limits.rateMs());
+    }
+
+    public SummaryLimits limits() {
+        return limits;
+    }
+
     private boolean available() {
         return limits.configEnabled() && models.get() != null;
     }

@@ -67,7 +67,7 @@ public final class PlacedVehicleSnapshotListener implements Listener {
                 event.getHand() == EquipmentSlot.OFF_HAND
                         ? player.getInventory().getItemInOffHand()
                         : player.getInventory().getItemInMainHand();
-        if (hand == null || hand.getType().isAir() || !EnchantLevels.hasAny(hand)) {
+        if (hand == null || GachaPrizeTag.isAir(hand.getType()) || !shouldSnapshot(hand)) {
             return;
         }
         ItemStack one = hand.clone();
@@ -83,10 +83,10 @@ public final class PlacedVehicleSnapshotListener implements Listener {
             return;
         }
         ItemStack item = event.getItem();
-        if (item == null || item.getType().isAir() || !isVehicleMaterial(item.getType())) {
+        if (item == null || GachaPrizeTag.isAir(item.getType()) || !isVehicleMaterial(item.getType())) {
             return;
         }
-        if (!EnchantLevels.hasAny(item)) {
+        if (!EnchantLevels.hasAny(item) && !GachaPrizeTag.isGachaPrize(item)) {
             return;
         }
         Block block = event.getBlock();
@@ -170,6 +170,14 @@ public final class PlacedVehicleSnapshotListener implements Listener {
                 || name.endsWith("MINECART");
     }
 
+    /** Enchanted vehicles and gacha prize vehicles (even without enchants) keep their PDC. */
+    static boolean shouldSnapshot(ItemStack hand) {
+        return hand != null
+                && !GachaPrizeTag.isAir(hand.getType())
+                && isVehicleMaterial(hand.getType())
+                && GachaPrizeTag.shouldPreserve(hand);
+    }
+
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onDestroy(VehicleDestroyEvent event) {
         if (!config.enabled()) {
@@ -197,7 +205,7 @@ public final class PlacedVehicleSnapshotListener implements Listener {
         // dropContents() after the cancelled destroy, so dropping here would duplicate every item.
         vehicle.eject();
         vehicle.remove();
-        lore.refresh(restored);
+        GachaPrizeTag.keepThroughRefresh(restored, () -> lore.refresh(restored));
         at.getWorld().dropItemNaturally(at, restored);
     }
 

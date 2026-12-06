@@ -1,5 +1,6 @@
 package dev.fugu.bags;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.ToLongFunction;
@@ -11,10 +12,16 @@ import org.bukkit.inventory.ItemStack;
 public final class BagService implements BagQueryService {
     private final BagStore store;
     private final BagGui gui;
+    private final BagPickerGui pickerGui;
 
     public BagService(BagStore store, BagGui gui) {
+        this(store, gui, new BagPickerGui());
+    }
+
+    public BagService(BagStore store, BagGui gui, BagPickerGui pickerGui) {
         this.store = store;
         this.gui = gui;
+        this.pickerGui = pickerGui;
     }
 
     public BagStore store() {
@@ -50,14 +57,31 @@ public final class BagService implements BagQueryService {
 
     public boolean openHeld(Player player) {
         ItemStack held = player.getInventory().getItemInMainHand();
-        if (!BagItems.isBag(held)) {
-            held = findFirstBag(player);
+        if (BagItems.isBag(held)) {
+            return open(player, held);
         }
-        if (!BagItems.isBag(held)) {
-            player.sendMessage("§cバッグを手に持ってください");
+        List<BagPickerGui.CarriedBag> carried = findCarriedBags(player);
+        if (carried.isEmpty()) {
+            player.sendMessage("§eバックパックを持っていません。§7手に持つか、インベントリに入れた状態で /bag を実行してください");
             return false;
         }
-        return open(player, held);
+        if (carried.size() == 1) {
+            return open(player, carried.get(0).stack());
+        }
+        pickerGui.open(player, this, carried);
+        return true;
+    }
+
+    public List<BagPickerGui.CarriedBag> findCarriedBags(Player player) {
+        if (player == null) {
+            return List.of();
+        }
+        ItemStack[] contents = player.getInventory().getContents();
+        List<BagPickerGui.CarriedBag> out = new ArrayList<>();
+        for (int slot : BagPickerGui.findBagSlots(contents)) {
+            out.add(new BagPickerGui.CarriedBag(slot, contents[slot]));
+        }
+        return out;
     }
 
     public boolean open(Player player, ItemStack bagItem) {
@@ -271,12 +295,5 @@ public final class BagService implements BagQueryService {
         }
     }
 
-    private static ItemStack findFirstBag(Player player) {
-        for (ItemStack stack : player.getInventory().getContents()) {
-            if (BagItems.isBag(stack)) {
-                return stack;
-            }
-        }
-        return null;
-    }
+
 }

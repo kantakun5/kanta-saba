@@ -450,22 +450,26 @@ final class AquaMiningTest {
     }
 
     @Test
-    void bindingDeathsAreHalfSoft() {
+    void bindingDeathsAreQuarterSoft() {
         org.bukkit.configuration.file.YamlConfiguration yaml =
                 new org.bukkit.configuration.file.YamlConfiguration();
         yaml.set("soft-caps.enchants.binding_curse", 2048);
         EnchantBridgeConfig cfg = new EnchantBridgeConfig(yaml);
         assertEquals(2048, cfg.softCapKey("binding_curse"));
         assertEquals(1, cfg.bindingDeathsRequired(1));
-        assertEquals(1, cfg.bindingDeathsRequired(2));
-        assertEquals(1024, cfg.bindingDeathsRequired(2048));
-        assertEquals(1024, BindingDeaths.deathsRequired(2048));
+        assertEquals(1, cfg.bindingDeathsRequired(4));
+        assertEquals(1, cfg.bindingDeathsRequired(7));
+        assertEquals(2, cfg.bindingDeathsRequired(8));
+        assertEquals(10, cfg.bindingDeathsRequired(40));
+        assertEquals(512, cfg.bindingDeathsRequired(2048));
+        assertEquals(512, BindingDeaths.deathsRequired(2048));
     }
 
     @Test
     void bindingZeroPdcIsTreatedAsUninitializedRequired() {
-        assertEquals(1024, BindingDeaths.deathsRequired(2048));
+        assertEquals(512, BindingDeaths.deathsRequired(2048));
         assertEquals(1, BindingDeaths.deathsRequired(2));
+        assertEquals(10, BindingDeaths.deathsRequired(40));
     }
 
     @Test

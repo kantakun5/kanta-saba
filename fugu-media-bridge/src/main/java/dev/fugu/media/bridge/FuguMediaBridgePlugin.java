@@ -1,7 +1,9 @@
 package dev.fugu.media.bridge;
 
+import dev.fugu.api.hub.HubPanelProvider;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
+import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class FuguMediaBridgePlugin extends JavaPlugin {
@@ -13,6 +15,7 @@ public final class FuguMediaBridgePlugin extends JavaPlugin {
     private RateGate discordGate;
     private RateGate completeGate;
     private String mediaConfigUrl = "";
+    private MediaHubPanelProvider hubPanelProvider;
 
     @Override
     public void onEnable() {
@@ -30,6 +33,9 @@ public final class FuguMediaBridgePlugin extends JavaPlugin {
         showGate = new RateGate(3, 10_000);
         discordGate = new RateGate(8, 10_000);
         completeGate = new RateGate(5, 10_000);
+        PublicGatewayUrlValidator.startupWarning(
+                        getConfig().getString("public-gateway-url", ""), client.baseUrl())
+                .ifPresent(msg -> getLogger().warning(msg));
         mediaConfigUrl = GatewayOrigin.accept(client.baseUrl()).orElse("");
         if (mediaConfigUrl.isEmpty()) {
             getLogger()
@@ -58,6 +64,11 @@ public final class FuguMediaBridgePlugin extends JavaPlugin {
                             20L * 120L,
                             20L * 120L);
         }
+        hubPanelProvider = new MediaHubPanelProvider(this, client, assets, offers, mediaConfigUrl);
+        getServer().getPluginManager().registerEvents(hubPanelProvider, this);
+        getServer()
+                .getServicesManager()
+                .register(HubPanelProvider.class, hubPanelProvider, this, ServicePriority.Normal);
         if (getCommand("media") != null) {
             getCommand("media").setExecutor(new MediaCommand(this, client, assets));
         }
@@ -77,6 +88,11 @@ public final class FuguMediaBridgePlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (hubPanelProvider != null) {
+            getServer().getServicesManager().unregister(HubPanelProvider.class, hubPanelProvider);
+            hubPanelProvider.clearState();
+            hubPanelProvider = null;
+        }
         DiscordImageOffers.detach();
         try {
             DiscordSrvImageHooks.unsubscribe();

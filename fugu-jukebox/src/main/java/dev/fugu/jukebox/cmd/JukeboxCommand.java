@@ -32,23 +32,48 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 /**
  * Full command interface for /jukebox (/jb) with Japanese messages and tab completion.
  */
 public final class JukeboxCommand implements CommandExecutor, TabCompleter {
-    private static final List<String> ROOT_SUBS = List.of(
+    private static final List<String> PLAYER_SUBS = List.of(
             "add", "play", "stop", "pause", "resume", "next", "prev",
             "album", "eq", "volume", "backpack", "headbang", "cover",
-            "grab", "ui", "status", "reload", "admin"
+            "grab", "ui", "status"
     );
+    private static final List<String> ADMIN_SUBS = List.of("reload", "admin");
 
     private final FuguJukeboxPlugin plugin;
+    private final Supplier<List<String>> activeJobIdsSupplier;
+    private final Supplier<List<String>> onlinePlayerNamesSupplier;
 
     public JukeboxCommand(FuguJukeboxPlugin plugin) {
+        this(
+                plugin,
+                () -> plugin != null && plugin.ingestService() != null
+                        ? plugin.ingestService().activeJobIds()
+                        : List.of(),
+                () -> Bukkit.getServer() == null
+                        ? List.of()
+                        : Bukkit.getOnlinePlayers().stream().map(Player::getName).toList());
+    }
+
+    JukeboxCommand(
+            FuguJukeboxPlugin plugin,
+            Supplier<List<String>> activeJobIdsSupplier,
+            Supplier<List<String>> onlinePlayerNamesSupplier) {
         this.plugin = plugin;
+        this.activeJobIdsSupplier = Objects.requireNonNull(activeJobIdsSupplier, "activeJobIdsSupplier");
+        this.onlinePlayerNamesSupplier = Objects.requireNonNull(onlinePlayerNamesSupplier, "onlinePlayerNamesSupplier");
+    }
+
+    static boolean isAdmin(CommandSender sender) {
+        return sender != null && (sender.hasPermission("fugujukebox.admin") || sender.isOp());
     }
 
     @Override
@@ -71,6 +96,10 @@ public final class JukeboxCommand implements CommandExecutor, TabCompleter {
             return handleAdmin(sender, args);
         }
         if ("status".equals(sub)) {
+            if (!sender.hasPermission("fugujukebox.use")) {
+                msg(sender, "権限がありません", NamedTextColor.RED);
+                return true;
+            }
             return handleStatus(sender);
         }
         if (!(sender instanceof Player player)) {
@@ -486,10 +515,21 @@ public final class JukeboxCommand implements CommandExecutor, TabCompleter {
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
-        if (args.length == 1) {
-            return filterPrefix(ROOT_SUBS, args[0]);
+        if (args == null || args.length == 0) {
+            return List.of();
         }
-        String sub = args[0].toLowerCase(Locale.ROOT);
+        boolean admin = isAdmin(sender);
+        if (args.length == 1) {
+            List<String> subs = new ArrayList<>(PLAYER_SUBS);
+            if (admin) {
+                subs.addAll(ADMIN_SUBS);
+            }
+            return filterPrefix(subs, args[0]);
+        }
+        String sub = args[0] == null ? "" : args[0].toLowerCase(Locale.ROOT);
+        if ("admin".equals(sub) && !admin) {
+            return List.of();
+        }
         if (args.length == 2) {
             return switch (sub) {
                 case "album" -> filterPrefix(List.of("create", "rename", "delete", "add", "remove", "reorder", "play", "list"), args[1]);
@@ -498,8 +538,8 @@ public final class JukeboxCommand implements CommandExecutor, TabCompleter {
                 case "headbang", "hb" -> filterPrefix(List.of("on", "off"), args[1]);
                 case "cover" -> filterPrefix(List.of("refetch"), args[1]);
                 case "admin" -> filterPrefix(List.of("cancel", "cleanup", "recover"), args[1]);
-                case "grab" -> filterPrefix(Bukkit.getOnlinePlayers().stream().map(Player::getName).toList(), args[1]);
-                case "play" -> sender instanceof Player p
+                case "grab" -> filterPrefix(onlinePlayerNamesSupplier.get(), args[1]);
+                case "play" -> sender instanceof Player p && plugin != null
                         ? filterPrefix(plugin.libraryStore().listTracks(p.getUniqueId()).stream().map(TrackMeta::trackId).toList(), args[1])
                         : List.of();
                 default -> List.of();
@@ -514,10 +554,10 @@ public final class JukeboxCommand implements CommandExecutor, TabCompleter {
                 return filterPrefix(ids, args[2]);
             }
             if ("admin".equals(sub) && "cancel".equalsIgnoreCase(args[1])) {
-                return filterPrefix(plugin.ingestService().activeJobIds(), args[2]);
+                return filterPrefix(activeJobIdsSupplier.get(), args[2]);
             }
             if ("admin".equals(sub) && "recover".equalsIgnoreCase(args[1])) {
-                return filterPrefix(Bukkit.getOnlinePlayers().stream().map(Player::getName).toList(), args[2]);
+                return filterPrefix(onlinePlayerNamesSupplier.get(), args[2]);
             }
         }
         return List.of();

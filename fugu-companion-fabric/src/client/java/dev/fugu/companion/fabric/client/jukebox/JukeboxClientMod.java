@@ -1,6 +1,7 @@
 package dev.fugu.companion.fabric.client.jukebox;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import dev.fugu.companion.fabric.client.FuguCompanionClient;
 import dev.fugu.companion.fabric.jukebox.ClientAudioCache;
 import dev.fugu.companion.fabric.jukebox.JukeboxClientState;
 import dev.fugu.companion.fabric.jukebox.ProgressiveRangeAudioSource;
@@ -18,6 +19,7 @@ import net.minecraft.client.sounds.SoundManager;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundSource;
+import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -29,6 +31,13 @@ public final class JukeboxClientMod {
     private static final Logger LOG = LoggerFactory.getLogger("fugu-jukebox");
     private static final double VOLUME_KEY_STEP = 0.05;
 
+    public static final int DEFAULT_OPEN_UI_KEY = GLFW.GLFW_KEY_K;
+    public static final int DEFAULT_PLAY_PAUSE_KEY = GLFW.GLFW_KEY_M;
+    public static final int DEFAULT_NEXT_KEY = GLFW.GLFW_KEY_RIGHT_BRACKET;
+    public static final int DEFAULT_PREV_KEY = GLFW.GLFW_KEY_LEFT_BRACKET;
+    public static final int DEFAULT_VOL_UP_KEY = GLFW.GLFW_KEY_EQUAL;
+    public static final int DEFAULT_VOL_DOWN_KEY = GLFW.GLFW_KEY_MINUS;
+
     private static volatile boolean initialized;
     private static JukeboxClientState state;
     private static ClientAudioCache diskCache;
@@ -36,6 +45,7 @@ public final class JukeboxClientMod {
     private static JukeboxAudioEngine audioEngine;
     private static CoverTextureCache coverCache;
 
+    private static KeyMapping openUiKey;
     private static KeyMapping playPauseKey;
     private static KeyMapping nextKey;
     private static KeyMapping prevKey;
@@ -78,42 +88,48 @@ public final class JukeboxClientMod {
     }
 
     private static void registerKeyMappings() {
-        KeyMapping.Category category =
-                KeyMapping.Category.register(Identifier.fromNamespaceAndPath("fugu-companion", "jukebox"));
+        KeyMapping.Category category = FuguCompanionClient.FUGU_CATEGORY;
+        openUiKey =
+                KeyMappingHelper.registerKeyMapping(
+                        new KeyMapping(
+                                "key.fugu-companion.jukebox_open_ui",
+                                InputConstants.Type.KEYSYM,
+                                DEFAULT_OPEN_UI_KEY,
+                                category));
         playPauseKey =
                 KeyMappingHelper.registerKeyMapping(
                         new KeyMapping(
                                 "key.fugu-companion.jukebox_play_pause",
                                 InputConstants.Type.KEYSYM,
-                                InputConstants.UNKNOWN.getValue(),
+                                DEFAULT_PLAY_PAUSE_KEY,
                                 category));
         nextKey =
                 KeyMappingHelper.registerKeyMapping(
                         new KeyMapping(
                                 "key.fugu-companion.jukebox_next",
                                 InputConstants.Type.KEYSYM,
-                                InputConstants.UNKNOWN.getValue(),
+                                DEFAULT_NEXT_KEY,
                                 category));
         prevKey =
                 KeyMappingHelper.registerKeyMapping(
                         new KeyMapping(
                                 "key.fugu-companion.jukebox_prev",
                                 InputConstants.Type.KEYSYM,
-                                InputConstants.UNKNOWN.getValue(),
+                                DEFAULT_PREV_KEY,
                                 category));
         volUpKey =
                 KeyMappingHelper.registerKeyMapping(
                         new KeyMapping(
                                 "key.fugu-companion.jukebox_vol_up",
                                 InputConstants.Type.KEYSYM,
-                                InputConstants.UNKNOWN.getValue(),
+                                DEFAULT_VOL_UP_KEY,
                                 category));
         volDownKey =
                 KeyMappingHelper.registerKeyMapping(
                         new KeyMapping(
                                 "key.fugu-companion.jukebox_vol_down",
                                 InputConstants.Type.KEYSYM,
-                                InputConstants.UNKNOWN.getValue(),
+                                DEFAULT_VOL_DOWN_KEY,
                                 category));
     }
 
@@ -283,6 +299,9 @@ public final class JukeboxClientMod {
     private static void handleKeyMappings(Minecraft client) {
         if (client.player == null || client.getConnection() == null) {
             return;
+        }
+        while (openUiKey != null && openUiKey.consumeClick()) {
+            client.getConnection().sendCommand("jb ui");
         }
         while (playPauseKey != null && playPauseKey.consumeClick()) {
             JukeboxNetworking.sendKeyAction("PLAY_PAUSE");

@@ -6,8 +6,10 @@ version = "0.1.0-S10"
 
 dependencies {
     compileOnly(libs.paper.api)
+    compileOnly(project(":fugu-core-api"))
     compileOnly(project(":fugu-gacha"))
 
+    testImplementation(project(":fugu-core-api"))
     testImplementation(libs.paper.api)
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)

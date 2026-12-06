@@ -1,0 +1,274 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.5.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+> Configure project :fugu-companion-fabric
+Fabric Loom: 1.17.19
+
+> Task :fugu-contracts:compileJava
+> Task :fugu-core-api:compileJava
+> Task :fugu-companion-bridge:compileJava
+
+> Task :fugu-gacha:compileJava
+gradlew.bat : 繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+発生場所 行:1 文字:458
++ ... " }; $out = & .\gradlew.bat @tasks --rerun-tasks --continue --no-daem ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉...ｩ繧､繝峨＠縺ｦ縺・∪縺吶・:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-gacha:processResources
+> Task :fugu-gacha:classes
+> Task :fugu-gacha:jar
+> Task :fugu-companion-bridge:processResources NO-SOURCE
+> Task :fugu-companion-bridge:classes
+> Task :fugu-companion-bridge:jar
+> Task :fugu-contracts:processResources NO-SOURCE
+> Task :fugu-contracts:classes
+> Task :fugu-contracts:jar
+> Task :fugu-core-api:processResources NO-SOURCE
+> Task :fugu-core-api:classes
+> Task :fugu-core-api:jar
+
+> Task :fugu-gacha:compileTestJava
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-gacha\src\test\java\dev\fugu\gacha\GachaSafetyReg
+ressionTest.java:220: 隴ｦ蜻・ [removal] PlayerDeathEvent縺ｮPlayerDeathEvent(@org.jetbrains.annotations.NotNull Player,@org.
+jetbrains.annotations.NotNull DamageSource,@org.jetbrains.annotations.NotNull List<ItemStack>,int,@org.jetbrains.annota
+tions.Nullable String)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                    new PlayerDeathEvent(player.player, n
+ull, new ArrayList<>(), 0, "died");
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-gacha\src\test\java\dev\fugu\gacha\TestRegistryAc
+cess.java:22: 隴ｦ蜻・ [removal] RegistryAccess縺ｮ<T>getRegistry(Class<T>)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・    public
+ <T extends Keyed> Registry<T> getRegistry(Class<T> type) {
+                                         ^
+  T縺悟梛螟画焚縺ｮ蝣ｴ蜷・
+    繝｡繧ｽ繝・ラ <T>getRegistry(Class<T>)縺ｧ螳｣險縺輔ｌ縺ｦ縺・ｋT extends Keyed
+隴ｦ蜻・蛟・
+
+> Task :fugu-gacha:processTestResources
+> Task :fugu-gacha:testClasses
+> Task :fugu-gacha:test
+
+> Task :fugu-bags:compileJava
+繝弱・繝・ C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-bags\src\main\java\dev\fugu\bags\BagItems.j
+ava縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-potions:compileJava
+
+> Task :fugu-server-shop:compileJava
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-server-shop:processResources
+> Task :fugu-server-shop:classes
+> Task :fugu-server-shop:jar
+> Task :fugu-server-shop:compileTestJava
+> Task :fugu-server-shop:processTestResources
+> Task :fugu-server-shop:testClasses
+> Task :fugu-server-shop:test
+
+> Task :fugu-minion-bridge:compileJava
+繝弱・繝・ C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-minion-bridge\src\main\java\dev\fugu\minion
+\MinionStackRules.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-minion-bridge:processResources
+> Task :fugu-minion-bridge:classes
+> Task :fugu-minion-bridge:jar
+> Task :fugu-minion-bridge:compileTestJava
+> Task :fugu-minion-bridge:processTestResources NO-SOURCE
+> Task :fugu-minion-bridge:testClasses
+> Task :fugu-minion-bridge:test
+
+> Task :fugu-villager-bridge:compileJava
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-villager-bridge:processResources
+> Task :fugu-villager-bridge:classes
+> Task :fugu-villager-bridge:jar
+> Task :fugu-villager-bridge:compileTestJava
+> Task :fugu-villager-bridge:processTestResources
+> Task :fugu-villager-bridge:testClasses
+> Task :fugu-villager-bridge:test
+> Task :fugu-controller:compileJava
+> Task :fugu-controller:processResources NO-SOURCE
+> Task :fugu-controller:classes
+> Task :fugu-controller:jar
+> Task :fugu-core-paper:compileJava
+> Task :fugu-core-paper:processResources
+> Task :fugu-core-paper:classes
+> Task :fugu-core-paper:jar
+
+> Task :fugu-enchant-bridge:compileJava
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-enchant-bridge\src\main\java\dev\fugu\enchant\Ran
+gedEnchantListener.java:51: 隴ｦ蜻・ [removal] LivingEntity縺ｮgetItemInUse()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        
+    ItemStack using = player.getItemInUse();
+                                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-enchant-bridge\src\main\java\dev\fugu\enchant\Ran
+gedEnchantListener.java:111: 隴ｦ蜻・ [removal] AbstractArrow縺ｮsetKnockbackStrength(int)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ
+縺・∪縺・            arrow.setKnockbackStrength(0);
+                 ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-enchant-bridge\src\main\java\dev\fugu\enchant\Ran
+gedEnchantListener.java:236: 隴ｦ蜻・ [removal] AbstractArrow縺ｮgetKnockbackStrength()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪
+縺・        clone.setKnockbackStrength(primary.getKnockbackStrength());
+                                          ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-enchant-bridge\src\main\java\dev\fugu\enchant\Ran
+gedEnchantListener.java:236: 隴ｦ蜻・ [removal] AbstractArrow縺ｮsetKnockbackStrength(int)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ
+縺・∪縺・        clone.setKnockbackStrength(primary.getKnockbackStrength());
+             ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-enchant-bridge\src\main\java\dev\fugu\enchant\Ran
+gedEnchantListener.java:240: 隴ｦ蜻・ [removal] AbstractArrow縺ｮsetShotFromCrossbow(boolean)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔
+ｌ縺ｦ縺・∪縺・        clone.setShotFromCrossbow(primary.isShotFromCrossbow());
+             ^
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+隴ｦ蜻・蛟・
+
+> Task :fugu-rewards-bridge:compileJava
+
+> Task :fugu-rpg:compileJava
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-vault-bridge:compileJava
+
+> Task :fugu-core-plugin:compileJava
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-core-plugin:processResources
+> Task :fugu-core-plugin:classes
+> Task :fugu-rewards-bridge:processResources NO-SOURCE
+> Task :fugu-rewards-bridge:classes
+> Task :fugu-rewards-bridge:jar
+> Task :fugu-vault-bridge:processResources NO-SOURCE
+> Task :fugu-vault-bridge:classes
+> Task :fugu-vault-bridge:jar
+> Task :fugu-core-plugin:jar
+> Task :fugu-core-plugin:compileTestJava
+> Task :fugu-core-plugin:processTestResources NO-SOURCE
+> Task :fugu-core-plugin:testClasses
+> Task :fugu-enchant-bridge:processResources
+> Task :fugu-enchant-bridge:classes
+> Task :fugu-enchant-bridge:jar
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by org.sqlite.SQLiteJDBCLoader in an unnamed module (file:/C:/gradle-ho
+me-fugu/caches/modules-2/files-2.1/org.xerial/sqlite-jdbc/3.50.3.0/220f0cdfe9c5b97926a417fa11848ce8817d2135/sqlite-jdbc
+-3.50.3.0.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+> Task :fugu-core-plugin:test
+> Task :fugu-enchant-bridge:compileTestJava
+> Task :fugu-enchant-bridge:processTestResources
+> Task :fugu-enchant-bridge:testClasses
+> Task :fugu-enchant-bridge:test
+
+> Task :fugu-combat:compileJava
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-combat:processResources
+> Task :fugu-combat:classes
+> Task :fugu-combat:jar
+> Task :fugu-combat:compileTestJava
+> Task :fugu-combat:processTestResources NO-SOURCE
+> Task :fugu-combat:testClasses
+> Task :fugu-combat:test
+> Task :fugu-rpg:processResources
+> Task :fugu-rpg:classes
+> Task :fugu-rpg:jar
+> Task :fugu-rpg:compileTestJava
+> Task :fugu-rpg:processTestResources NO-SOURCE
+> Task :fugu-rpg:testClasses
+> Task :fugu-rpg:test
+> Task :fugu-mob-bridge:compileJava
+> Task :fugu-mob-bridge:processResources
+> Task :fugu-mob-bridge:classes
+> Task :fugu-mob-bridge:jar
+> Task :fugu-mob-bridge:compileTestJava
+> Task :fugu-mob-bridge:processTestResources NO-SOURCE
+> Task :fugu-mob-bridge:testClasses
+> Task :fugu-mob-bridge:test
+
+> Task :fugu-player-ux:compileJava
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-player-ux:processResources
+> Task :fugu-player-ux:classes
+> Task :fugu-player-ux:jar
+
+> Task :fugu-player-ux:compileTestJava
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-player-ux\src\test\java\dev\fugu\playerux\TestReg
+istryAccess.java:42: 隴ｦ蜻・ [removal] RegistryAccess縺ｮ<T>getRegistry(Class<T>)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・   
+ public <T extends Keyed> Registry<T> getRegistry(Class<T> type) {
+                                         ^
+  T縺悟梛螟画焚縺ｮ蝣ｴ蜷・
+    繝｡繧ｽ繝・ラ <T>getRegistry(Class<T>)縺ｧ螳｣險縺輔ｌ縺ｦ縺・ｋT extends Keyed
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-player-ux\src\test\java\dev\fugu\playerux\TestReg
+istryAccess.java:303: 隴ｦ蜻・ [removal] Enchantment縺ｮtranslationKey()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        publi
+c String translationKey() {
+                      ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-player-ux\src\test\java\dev\fugu\playerux\TestReg
+istryAccess.java:262: 隴ｦ蜻・ [removal] Enchantment縺ｮgetDamageIncrease(int,@org.jetbrains.annotations.NotNull EntityType)縺
+ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        public float getDamageIncrease(int level, EntityType entityType) {
+                     ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-player-ux\src\test\java\dev\fugu\playerux\TestReg
+istryAccess.java:257: 隴ｦ蜻・ [removal] Enchantment縺ｮgetDamageIncrease(int,@org.jetbrains.annotations.NotNull EntityCatego
+ry)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        public float getDamageIncrease(int level, EntityCategory entityCateg
+ory) {
+                     ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-player-ux\src\test\java\dev\fugu\playerux\TestReg
+istryAccess.java:252: 隴ｦ蜻・ [removal] Enchantment縺ｮgetRarity()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        public Enc
+hantmentRarity getRarity() {
+                                 ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-player-ux\src\test\java\dev\fugu\playerux\TestReg
+istryAccess.java:197: 隴ｦ蜻・ [removal] Enchantment縺ｮgetItemTarget()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        public
+ EnchantmentTarget getItemTarget() {
+                                 ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-player-ux\src\test\java\dev\fugu\playerux\TestReg
+istryAccess.java:181: 隴ｦ蜻・ [removal] Enchantment縺ｮgetName()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        public Strin
+g getName() {
+                      ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-player-ux\src\test\java\dev\fugu\playerux\TestReg
+istryAccess.java:298: 隴ｦ蜻・ [removal] Translatable縺ｮgetTranslationKey()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        p
+ublic String getTranslationKey() {
+                      ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-player-ux\src\test\java\dev\fugu\playerux\TestReg
+istryAccess.java:197: 隴ｦ蜻・ [removal] org.bukkit.enchantments縺ｮEnchantmentTarget縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・
+        public EnchantmentTarget getItemTarget() {
+               ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-player-ux\src\test\java\dev\fugu\playerux\TestReg
+istryAccess.java:198: 隴ｦ蜻・ [removal] org.bukkit.enchantments縺ｮEnchantmentTarget縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・
+            return EnchantmentTarget.ALL;
+                   ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-player-ux\src\test\java\dev\fugu\playerux\TestReg
+istryAccess.java:198: 隴ｦ蜻・ [removal] EnchantmentTarget縺ｮALL縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            return E
+nchantmentTarget.ALL;
+                                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-player-ux\src\test\java\dev\fugu\playerux\TestReg
+istryAccess.java:252: 隴ｦ蜻・ [removal] io.papermc.paper.enchantments縺ｮEnchantmentRarity縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺
+ｦ縺・∪縺・        public EnchantmentRarity getRarity() {
+               ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-player-ux\src\test\java\dev\fugu\playerux\TestReg
+istryAccess.java:253: 隴ｦ蜻・ [removal] io.papermc.paper.enchantments縺ｮEnchantmentRarity縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺
+ｦ縺・∪縺・            return EnchantmentRarity.COMMON;
+                   ^
+繝弱・繝・ C:\Users\12100f\.local\share\opencode\worktree\779a04\quiet-wolf\fugu-player-ux\src\test\java\dev\fugu\playerux\T
+estRegistryAccess.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+隴ｦ蜻・3蛟・
+
+> Task :fugu-player-ux:processTestResources
+> Task :fugu-player-ux:testClasses
+> Task :fugu-player-ux:test
+
+[Incubating] Problems report is available at: file:///C:/Users/12100f/.local/share/opencode/worktree/779a04/quiet-wolf/build/reports/problems/problems-report.html
+
+BUILD SUCCESSFUL in 35s
+72 actionable tasks: 72 executed
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.5.1/userguide/configuration_cache_enabling.html

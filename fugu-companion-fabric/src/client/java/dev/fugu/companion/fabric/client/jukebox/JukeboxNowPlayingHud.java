@@ -1,6 +1,9 @@
 package dev.fugu.companion.fabric.client.jukebox;
 
+import dev.fugu.companion.client.HudLayoutCalculator;
+import dev.fugu.companion.fabric.client.SlotOddsHudOverlay;
 import dev.fugu.companion.fabric.jukebox.JukeboxClientState;
+import java.util.Optional;
 import dev.fugu.jukebox.core.dsp.ParametricEqProcessor;
 import dev.fugu.jukebox.core.model.NotionPalette;
 import dev.fugu.jukebox.core.model.TrackMeta;
@@ -47,8 +50,8 @@ public final class JukeboxNowPlayingHud {
             return;
         }
         Font font = client.font;
+        int sw = client.getWindow().getGuiScaledWidth();
         int sh = client.getWindow().getGuiScaledHeight();
-        int cardY = Math.max(8, sh / 2 - CARD_H / 2);
         long nowMs = System.currentTimeMillis();
         long nowNanos = System.nanoTime();
         double dtSec = lastFrameNanos == 0L ? (1.0 / 60.0) : (nowNanos - lastFrameNanos) / 1_000_000_000.0;
@@ -56,15 +59,65 @@ public final class JukeboxNowPlayingHud {
 
         JukeboxClientState state = JukeboxClientMod.state();
         JukeboxClientState.ClientJukeboxSession primary = selectPrimarySession(client, state);
+        JukeboxClientState.ToastMessage toast = state.lastToast();
+        boolean toastVisible =
+                toast != null && !toast.message().isBlank() && (nowMs - toast.receivedAtMs()) < TOAST_DURATION_MS;
+        Optional<SlotOddsHudOverlay.SlotPanel> slotPanel = SlotOddsHudOverlay.measureIfVisible(client);
+        HudLayoutCalculator.Layout layout =
+                HudLayoutCalculator.compute(
+                        sw,
+                        sh,
+                        primary != null,
+                        toastVisible,
+                        slotPanel.isPresent(),
+                        slotPanel.map(SlotOddsHudOverlay.SlotPanel::width).orElse(0),
+                        slotPanel.map(SlotOddsHudOverlay.SlotPanel::height).orElse(0));
+
         if (primary != null) {
-            renderNowPlayingCard(g, font, state, primary, CARD_X, cardY, nowMs, dtSec);
+            HudLayoutCalculator.Rect jb = layout.jukebox();
+            if (layout.jukeboxCompact()) {
+                renderCompactMiniBar(g, font, primary, jb.x(), jb.y(), jb.width(), jb.height());
+            } else {
+                renderNowPlayingCard(g, font, state, primary, jb.x(), jb.y(), nowMs, dtSec);
+            }
         }
 
-        JukeboxClientState.ToastMessage toast = state.lastToast();
-        if (toast != null && !toast.message().isBlank() && (nowMs - toast.receivedAtMs()) < TOAST_DURATION_MS) {
-            int toastY = primary != null ? cardY + CARD_H + 6 : cardY;
-            renderToast(g, font, toast, CARD_X, toastY);
+        if (toastVisible) {
+            HudLayoutCalculator.Rect tRect = layout.toast();
+            renderToast(g, font, toast, tRect.x(), tRect.y(), tRect.width(), tRect.height());
         }
+    }
+
+    private static void renderCompactMiniBar(
+            GuiGraphicsExtractor g,
+            Font font,
+            JukeboxClientState.ClientJukeboxSession session,
+            int x,
+            int y,
+            int w,
+            int h) {
+        NotionDraw.drawCard(g, x, y, w, h, 6, NotionPalette.HUD_BG, NotionPalette.HAIRLINE);
+        TrackMeta track = session.track();
+        String title;
+        String coverHash = "";
+        if (session.mode() == JukeboxClientState.SessionMode.VANILLA_DISC) {
+            title = session.discSoundId().isBlank() ? "バニラレコード" : prettyDiscName(session.discSoundId());
+        } else if (track != null) {
+            title = track.title().isBlank() ? "無題のトラック" : track.title();
+            coverHash = track.coverHash();
+        } else {
+            title = "再生中";
+        }
+        int coverSize = 16;
+        int coverX = x + 4;
+        int coverY = y + Math.max(1, (h - coverSize) / 2);
+        Identifier coverTex = JukeboxClientMod.coverCache().getOrLoad(coverHash);
+        NotionDraw.drawCover(g, font, coverTex, coverX, coverY, coverSize);
+        int textX = coverX + coverSize + 6;
+        int maxTextW = Math.max(20, w - (textX - x) - 6);
+        String statePrefix = session.paused() ? "⏸ " : "";
+        int textY = y + Math.max(1, (h - font.lineHeight) / 2);
+        g.text(font, NotionDraw.trim(font, statePrefix + title, maxTextW), textX, textY, NotionPalette.INK, false);
     }
 
     private static void renderNowPlayingCard(
@@ -200,7 +253,15 @@ public final class JukeboxNowPlayingHud {
     }
 
     private static void renderToast(
-            GuiGraphicsExtractor g, Font font, JukeboxClientState.ToastMessage toast, int x, int y) {
+            GuiGraphicsExtractor g,
+            Font font,
+            JukeboxClientState.ToastMessage toast,
+            int x,
+            int y,
+            int w,
+            int h) {
+        int cardW = Math.max(40, w);
+        int cardH = Math.max(16, h);
         int accent =
                 switch (toast.level().toUpperCase()) {
                     case "ERROR", "DANGER" -> NotionPalette.DANGER;
@@ -208,11 +269,10 @@ public final class JukeboxNowPlayingHud {
                     case "SUCCESS", "OK" -> NotionPalette.SUCCESS;
                     default -> NotionPalette.ACCENT_BLUE;
                 };
-        String msg = NotionDraw.trim(font, toast.message(), CARD_W - 18);
-        int h = 20;
-        NotionDraw.drawCard(g, x, y, CARD_W, h, 6, NotionPalette.HUD_BG, accent);
-        g.fill(x + 3, y + 4, x + 5, y + h - 4, accent);
-        g.text(font, msg, x + 10, y + (h - font.lineHeight) / 2, NotionPalette.INK, false);
+        String msg = NotionDraw.trim(font, toast.message(), Math.max(16, cardW - 18));
+        NotionDraw.drawCard(g, x, y, cardW, cardH, 6, NotionPalette.HUD_BG, accent);
+        g.fill(x + 3, y + 4, x + 5, y + cardH - 4, accent);
+        g.text(font, msg, x + 10, y + (cardH - font.lineHeight) / 2, NotionPalette.INK, false);
     }
 
     public static JukeboxClientState.ClientJukeboxSession selectPrimarySession(

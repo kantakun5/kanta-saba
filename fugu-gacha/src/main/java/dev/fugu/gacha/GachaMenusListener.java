@@ -1,5 +1,6 @@
 package dev.fugu.gacha;
 
+import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -34,8 +35,8 @@ public final class GachaMenusListener implements Listener {
                 || event.getClickedInventory() != event.getView().getTopInventory()) {
             return;
         }
-        if (holder instanceof GachaMenuGui.Holder) {
-            handleMenu(player, menu.readAction(event.getCurrentItem()));
+        if (holder instanceof GachaMenuGui.Holder menuHolder) {
+            handleMenu(player, menuHolder, menu.readAction(event.getCurrentItem()));
         } else if (holder instanceof BlackjackGui.Holder) {
             handleBlackjack(player, blackjack.readAction(event.getCurrentItem()));
         } else {
@@ -53,39 +54,55 @@ public final class GachaMenusListener implements Listener {
         }
     }
 
-    private void handleMenu(Player player, String action) {
+    private void handleMenu(Player player, GachaMenuGui.Holder holder, String action) {
         if (action == null || "noop".equals(action)) {
             return;
         }
         GachaGuiItems.click(player);
         switch (action) {
             case GachaMenuGui.CLOSE -> GachaGuiItems.closeToHub(menu.plugin(), player);
-            case GachaMenuGui.PULL -> GachaGuiItems.run(menu.plugin(), player, "gacha pull");
-            case GachaMenuGui.BUY1 -> menu.pullService().buyCommonTicket(player, 1, () -> refillMenu(player));
-            case GachaMenuGui.BUY5 -> menu.pullService().buyCommonTicket(player, 5, () -> refillMenu(player));
-            case GachaMenuGui.CLAIM -> GachaGuiItems.run(menu.plugin(), player, "gacha claim");
-            case GachaMenuGui.RESUME -> GachaGuiItems.run(menu.plugin(), player, "gacha resume");
+            case GachaMenuGui.BACK_MAIN -> {
+                holder.page = GachaMenuGui.Page.MAIN;
+                refillMenu(player, holder);
+            }
+            case GachaMenuGui.PULL -> {
+                player.closeInventory();
+                menu.pullService().pullCommon(player);
+            }
+            case GachaMenuGui.BUY1 -> menu.pullService().buyCommonTicket(player, 1, () -> refillMenu(player, holder));
+            case GachaMenuGui.BUY2 -> menu.pullService().buyCommonTicket(player, 2, () -> refillMenu(player, holder));
+            case GachaMenuGui.BUY5 -> menu.pullService().buyCommonTicket(player, 5, () -> refillMenu(player, holder));
+            case GachaMenuGui.BUY10 -> menu.pullService().buyCommonTicket(player, 10, () -> refillMenu(player, holder));
+            case GachaMenuGui.CLAIM -> {
+                player.closeInventory();
+                menu.pullService().claimPending(player);
+            }
+            case GachaMenuGui.RESUME -> {
+                player.closeInventory();
+                menu.pullService().resume(player);
+            }
             case GachaMenuGui.ODDS -> {
-                for (String line : menu.pullService().oddsLines()) {
-                    player.sendMessage(line);
-                }
+                holder.page = GachaMenuGui.Page.ODDS;
+                refillMenu(player, holder);
             }
-            case GachaMenuGui.PITY -> player.performCommand("gacha pity");
-            case GachaMenuGui.PACK -> player.performCommand("gacha resourcepack resend");
-            case GachaMenuGui.BJ -> GachaGuiItems.run(menu.plugin(), player, "blackjack");
-            case GachaMenuGui.CF -> GachaGuiItems.run(menu.plugin(), player, "coinflip");
+            case GachaMenuGui.PITY -> {
+                holder.page = GachaMenuGui.Page.PITY;
+                refillMenu(player, holder);
+            }
             case GachaMenuGui.SLOT -> {
-                for (String line : SlotMath.oddsLines()) {
-                    player.sendMessage(line);
-                }
+                holder.page = GachaMenuGui.Page.SLOT_ODDS;
+                refillMenu(player, holder);
             }
+            case GachaMenuGui.PACK -> player.performCommand("gacha resourcepack resend");
+            case GachaMenuGui.BJ -> blackjack.open(player);
+            case GachaMenuGui.CF -> coinflip.open(player);
             default -> {}
         }
     }
 
-    private void refillMenu(Player player) {
-        if (player.getOpenInventory().getTopInventory().getHolder() instanceof GachaMenuGui.Holder) {
-            menu.fill(player, player.getOpenInventory().getTopInventory());
+    private void refillMenu(Player player, GachaMenuGui.Holder holder) {
+        if (player.getOpenInventory().getTopInventory().getHolder() == holder) {
+            menu.fill(player, holder, player.getOpenInventory().getTopInventory());
         }
     }
 
@@ -136,26 +153,47 @@ public final class GachaMenusListener implements Listener {
             return;
         }
         GachaGuiItems.click(player);
+        if (CoinflipGui.CLOSE.equals(action)) {
+            GachaGuiItems.closeToHub(coinflip.plugin(), player);
+            return;
+        }
+        if (action.startsWith("stake:")) {
+            holder.stake = action.substring("stake:".length());
+            coinflip.refresh(player, holder);
+            return;
+        }
         switch (action) {
-            case CoinflipGui.CLOSE -> GachaGuiItems.closeToHub(coinflip.plugin(), player);
-            case CoinflipGui.STAKE_1 -> {
-                holder.stake = "1.00";
+            case CoinflipGui.PREV_PAGE -> {
+                holder.page = Math.max(0, holder.page - 1);
                 coinflip.refresh(player, holder);
             }
-            case CoinflipGui.STAKE_5 -> {
-                holder.stake = "5.00";
+            case CoinflipGui.NEXT_PAGE -> {
+                holder.page = holder.page + 1;
                 coinflip.refresh(player, holder);
             }
-            case CoinflipGui.STAKE_10 -> {
-                holder.stake = "10.00";
+            case CoinflipGui.ACCEPT -> {
+                player.closeInventory();
+                coinflip.service().accept(player);
+            }
+            case CoinflipGui.DENY -> {
+                coinflip.service().deny(player);
                 coinflip.refresh(player, holder);
             }
-            case CoinflipGui.ACCEPT -> GachaGuiItems.run(coinflip.plugin(), player, "coinflip accept");
-            case CoinflipGui.DENY -> GachaGuiItems.run(coinflip.plugin(), player, "coinflip deny");
+            case CoinflipGui.CANCEL_OUTGOING -> {
+                coinflip.service().cancelChallenge(player);
+                coinflip.refresh(player, holder);
+            }
             default -> {
                 if (action.startsWith(CoinflipGui.PLAYER_PREFIX)) {
                     String name = action.substring(CoinflipGui.PLAYER_PREFIX.length());
-                    GachaGuiItems.run(coinflip.plugin(), player, "coinflip " + name + " " + holder.stake);
+                    Player target = Bukkit.getPlayerExact(name);
+                    if (target == null || !target.isOnline()) {
+                        player.sendMessage("§c相手がオフラインです: " + name);
+                        coinflip.refresh(player, holder);
+                        return;
+                    }
+                    coinflip.service().challenge(player, target, holder.stake);
+                    coinflip.refresh(player, holder);
                 }
             }
         }

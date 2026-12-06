@@ -2,6 +2,7 @@ package dev.fugu.companion.fabric.client.jukebox;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import dev.fugu.companion.fabric.client.FovClientSettings;
 import dev.fugu.companion.fabric.jukebox.JukeboxClientState;
 import dev.fugu.jukebox.core.model.NotionPalette;
 import dev.fugu.jukebox.core.model.TrackMeta;
@@ -62,8 +63,13 @@ public final class JukeboxWorldCoverRenderer {
         String clientWorld = client.level.dimension().identifier().toString();
         Vec3 camPos = camera.pos;
         long nowMs = System.currentTimeMillis();
-        float spinAngle = (float) (((nowMs % 10_000L) / 10_000.0) * (Math.PI * 2.0));
-        float bob = (float) (Math.sin((nowMs % 3_000L) / 3_000.0 * Math.PI * 2.0) * 0.045);
+        boolean reduceMotion = FovClientSettings.reduceMotion();
+        float spinAngle =
+                reduceMotion ? 0f : (float) (((nowMs % 10_000L) / 10_000.0) * (Math.PI * 2.0));
+        float bob =
+                reduceMotion
+                        ? 0f
+                        : (float) (Math.sin((nowMs % 3_000L) / 3_000.0 * Math.PI * 2.0) * 0.045);
 
         for (JukeboxClientState.ClientJukeboxSession session : state.sessions()) {
             if (session.mode() == JukeboxClientState.SessionMode.VANILLA_DISC) {

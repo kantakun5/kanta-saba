@@ -1,20 +1,25 @@
 package dev.fugu.jobs;
 
+import dev.fugu.api.hub.HubPanelProvider;
 import dev.fugu.contracts.ids.CurrencyId;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.bukkit.Bukkit;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
+import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.NotNull;
 
 public final class JobsBridgePlugin extends JavaPlugin {
     private JobsPaymentBridgeListener listener;
     private JobsTaxSettings taxSettings = JobsTaxSettings.disabled(2);
+    private JobsTaxHubPanelProvider taxPanelProvider;
+    private JobsOpHubPanelProvider opPanelProvider;
     private int currencyScale = 2;
 
     @Override
@@ -43,6 +48,17 @@ public final class JobsBridgePlugin extends JavaPlugin {
                         this, currencyId, scale, reason, logSuccess, reconcileTicks, taxSettings);
         getServer().getPluginManager().registerEvents(listener, this);
         listener.start(flushTicks);
+        taxPanelProvider = new JobsTaxHubPanelProvider(this, taxSettings);
+        getServer()
+                .getServicesManager()
+                .register(
+                        HubPanelProvider.class, taxPanelProvider, this, ServicePriority.Normal);
+        opPanelProvider = new JobsOpHubPanelProvider(this);
+        getServer().getPluginManager().registerEvents(opPanelProvider, this);
+        getServer()
+                .getServicesManager()
+                .register(
+                        HubPanelProvider.class, opPanelProvider, this, ServicePriority.Normal);
         if (getServer().getPluginManager().getPlugin("AxMinions") != null) {
             getServer().getPluginManager().registerEvents(new AxSellerDenyListener(getLogger()), this);
             getLogger().info("AxMinions seller give/place denied (S5-4 MVP)");
@@ -70,10 +86,49 @@ public final class JobsBridgePlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (taxPanelProvider != null) {
+            getServer()
+                    .getServicesManager()
+                    .unregister(HubPanelProvider.class, taxPanelProvider);
+            taxPanelProvider = null;
+        }
+        if (opPanelProvider != null) {
+            getServer()
+                    .getServicesManager()
+                    .unregister(HubPanelProvider.class, opPanelProvider);
+            opPanelProvider.clearState();
+            opPanelProvider = null;
+        }
         if (listener != null) {
             listener.stop();
             listener = null;
         }
+    }
+
+    public JobsTaxSettings taxSettings() {
+        return taxSettings;
+    }
+
+    int currencyScale() {
+        return currencyScale;
+    }
+
+    List<String> recentPaymentsSnapshot() {
+        if (listener == null) {
+            return List.of();
+        }
+        var recent = listener.recent();
+        synchronized (recent) {
+            return List.copyOf(recent);
+        }
+    }
+
+    boolean grantFromPanel(UUID playerId, String playerName, long minor) {
+        if (listener == null) {
+            return false;
+        }
+        listener.grant(playerId, playerName, minor);
+        return true;
     }
 
     @Override

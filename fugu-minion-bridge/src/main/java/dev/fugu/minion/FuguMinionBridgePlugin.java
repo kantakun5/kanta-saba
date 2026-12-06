@@ -1,8 +1,10 @@
 package dev.fugu.minion;
 
+import dev.fugu.api.hub.HubPanelProvider;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.UUID;
+import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class FuguMinionBridgePlugin extends JavaPlugin {
@@ -12,6 +14,7 @@ public final class FuguMinionBridgePlugin extends JavaPlugin {
     private int taskId = -1;
     private int intervalMinutes = 10;
     private long capCoins;
+    private MinionHubPanelProvider hubPanelProvider;
 
     @Override
     public void onEnable() {
@@ -47,6 +50,12 @@ public final class FuguMinionBridgePlugin extends JavaPlugin {
         } else {
             getLogger().warning("AxMinions is absent; minion autosell will not run");
         }
+        hubPanelProvider = new MinionHubPanelProvider(this);
+        getServer().getPluginManager().registerEvents(hubPanelProvider, this);
+        getServer()
+                .getServicesManager()
+                .register(
+                        HubPanelProvider.class, hubPanelProvider, this, ServicePriority.Normal);
         getLogger()
                 .info(
                         "FuguMinionBridge enabled intervalMinutes="
@@ -57,6 +66,13 @@ public final class FuguMinionBridgePlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (hubPanelProvider != null) {
+            getServer()
+                    .getServicesManager()
+                    .unregister(HubPanelProvider.class, hubPanelProvider);
+            hubPanelProvider.clearState();
+            hubPanelProvider = null;
+        }
         if (taskId >= 0) {
             getServer().getScheduler().cancelTask(taskId);
             taskId = -1;
@@ -101,5 +117,17 @@ public final class FuguMinionBridgePlugin extends JavaPlugin {
             return MinionTexts.noMinions();
         }
         return runner.runNow();
+    }
+
+    OwnerBook book() {
+        return book;
+    }
+
+    long capCoins() {
+        return capCoins;
+    }
+
+    int intervalMinutes() {
+        return intervalMinutes;
     }
 }

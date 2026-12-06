@@ -47,6 +47,7 @@ public final class ImagePickScreen extends Screen {
     private List<ImageFolderList.Folder> folders = List.of();
     private List<ImageFolderList.Entry> entries = List.of();
     private Button osButton;
+    private Button autoDiscordButton;
     private int selected;
     private int scroll;
     private int listTop = 48;
@@ -98,24 +99,34 @@ public final class ImagePickScreen extends Screen {
             x += tabW;
         }
         listTop = folders.isEmpty() ? 40 : y + 26;
-        int closeW = 60;
+        int closeW = 54;
         int closeX = Math.max(8, width - closeW - 8);
         int barY = Math.max(0, height - 28);
         addRenderableWidget(
                 Button.builder(Component.literal("閉じる"), pressed -> onClose())
                         .bounds(closeX, barY, closeW, 20)
                         .build());
-        int osW = Math.min(188, closeX - 12);
-        if (OsImageDialog.available() && osW >= 96) {
+        int discordW = Math.min(138, Math.max(88, closeX - 16));
+        int osAvailW = closeX - 16 - discordW;
+        int discordX;
+        if (OsImageDialog.available() && osAvailW >= 96) {
+            int osW = Math.min(168, osAvailW);
             osButton =
                     addRenderableWidget(
                             Button.builder(Component.literal("OSのファイル選択を開く"), pressed -> openOs())
                                     .bounds(8, barY, osW, 20)
                                     .build());
             osButton.active = !osBusy;
+            discordX = 8 + osW + 4;
         } else {
             osButton = null;
+            discordX = 8;
         }
+        autoDiscordButton =
+                addRenderableWidget(
+                        Button.builder(autoDiscordLabel(), pressed -> toggleAutoDiscord())
+                                .bounds(discordX, barY, Math.max(64, Math.min(discordW, closeX - discordX - 4)), 20)
+                                .build());
         if (!opened) {
             opened = true;
             beginLoad();
@@ -562,6 +573,19 @@ public final class ImagePickScreen extends Screen {
             return ellipsis;
         }
         return font.plainSubstrByWidth(text, limit, false) + ellipsis;
+    }
+
+    private void toggleAutoDiscord() {
+        boolean next = !FuguCompanionClient.autoDiscordSetting();
+        FuguCompanionClient.saveAutoDiscordSetting(next);
+        if (autoDiscordButton != null) {
+            autoDiscordButton.setMessage(autoDiscordLabel());
+        }
+    }
+
+    private static Component autoDiscordLabel() {
+        return Component.literal(
+                "Discord 自動投稿: " + (FuguCompanionClient.autoDiscordSetting() ? "ON" : "OFF"));
     }
 
     private static String fileName(Path path) {

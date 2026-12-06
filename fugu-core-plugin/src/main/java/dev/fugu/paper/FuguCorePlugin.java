@@ -5,7 +5,10 @@ import dev.fugu.api.currency.CurrencyService;
 import dev.fugu.api.delivery.DeliveryService;
 import dev.fugu.api.entitlement.EntitlementService;
 import dev.fugu.api.entitlement.MailboxPendingQuery;
+import dev.fugu.api.hub.HubPanelProvider;
 import dev.fugu.api.operation.OperationService;
+import dev.fugu.api.pack.PackEntry;
+import dev.fugu.api.pack.ResourcePackCoordinator;
 import dev.fugu.companion.bridge.CompanionFovServices;
 import dev.fugu.contracts.control.ControlContext;
 import dev.fugu.contracts.error.FuguErrorCode;
@@ -23,6 +26,7 @@ import dev.fugu.core.FuguCore;
 import dev.fugu.core.currency.CurrencyCore;
 import dev.fugu.core.operation.OperationCoordinator;
 import dev.fugu.paper.claim.ClaimEvidenceWriter;
+import dev.fugu.paper.claim.ClaimNosaveGate;
 import dev.fugu.paper.claim.EntitlementItemPayload;
 import dev.fugu.paper.claim.MailboxCounts;
 import dev.fugu.paper.claim.MailboxPendingQueryRegistrar;
@@ -44,6 +48,16 @@ import dev.fugu.paper.menu.DailyChallengeGui;
 import dev.fugu.paper.menu.DifficultyGui;
 import dev.fugu.paper.menu.EconomyMenuGui;
 import dev.fugu.paper.menu.HudGui;
+import dev.fugu.paper.hub.CoreHubPanelProvider;
+import dev.fugu.paper.mailbox.MailboxFormatter;
+import dev.fugu.paper.notice.CoreJoinNoticeListener;
+import dev.fugu.paper.notice.JoinNotices;
+import dev.fugu.paper.pack.CorePackJoinListener;
+import dev.fugu.paper.pack.CoreResourcePackCoordinator;
+import dev.fugu.paper.pay.PayCommand;
+import dev.fugu.paper.pay.PayGui;
+import dev.fugu.paper.pay.PayGuiListener;
+import dev.fugu.paper.pay.PayService;
 import dev.fugu.paper.control.ControlPlaneServiceRegistrar;
 import dev.fugu.paper.control.ControllerBootGate;
 import dev.fugu.paper.currency.CurrencyServiceRegistrar;
@@ -100,6 +114,7 @@ import dev.fugu.vault.VaultAmountConverter;
 import dev.fugu.vault.VaultBridgeEconomy;
 import java.math.BigDecimal;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -114,6 +129,7 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.RegisteredServiceProvider;
+import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -144,6 +160,11 @@ public final class FuguCorePlugin extends JavaPlugin {
     private CoordsGui coordsGui;
     private MailboxClaimOrchestrator mailbox;
     private MailboxCounts mailboxCounts;
+    private MailboxFormatter mailboxFormatter;
+    private CoreResourcePackCoordinator packCoordinator;
+    private CoreHubPanelProvider hubPanelProvider;
+    private PayService payService;
+    private PayGui payGui;
     private FuguVaultEconomy registeredVaultEconomy;
     private CurrencyService registeredCurrencyService;
     private AnonymousAggregateService registeredAnonymousAggregates;
@@ -162,6 +183,7 @@ public final class FuguCorePlugin extends JavaPlugin {
     private CompanionHudPublisher companionHudPublisher;
     private CoordinateShareBridge coordinateShareBridge;
     private ServerDayService serverDayService;
+    private MobDayCap mobDayCap;
     private ServerDayTicker serverDayTicker;
     private ServerDayQuery registeredServerDayQuery;
     private boolean economyActive;
@@ -169,6 +191,10 @@ public final class FuguCorePlugin extends JavaPlugin {
     private final Map<UUID, PendingHold> pendingHolds = new ConcurrentHashMap<>();
 
     private record PendingHold(OperationId operationId, String sellerName, long amountMinor) {}
+
+    private static final String COMMAND_USAGE =
+            "/fugu <balance|mailbox|claim|packs|status|hold|capture|release|transfer|holds"
+                    + "|reward|asyncreward|vault>";
 
     @Override
     public void onEnable() {
@@ -240,6 +266,60 @@ public final class FuguCorePlugin extends JavaPlugin {
                                     deploymentId),
                             this);
             CompanionFovServices.install(this);
+
+            // B-134: one owner for every player-facing pack. Providers (gacha / soundboard / rpg)
+            // register here and stop calling Player#addResourcePack on join themselves.
+            mailboxFormatter = new MailboxFormatter(currencyScale);
+            packCoordinator = new CoreResourcePackCoordinator(this);
+            Bukkit.getServicesManager()
+                    .register(
+                            ResourcePackCoordinator.class,
+                            packCoordinator,
+                            this,
+                            ServicePriority.Normal);
+            getServer()
+                    .getPluginManager()
+                    .registerEvents(new CorePackJoinListener(this, packCoordinator), this);
+            long payMinMinor = Math.max(1L, getConfig().getLong("pay-min-minor", PayService.DEFAULT_MIN_MINOR));
+            long payMaxMinor = Math.max(payMinMinor, getConfig().getLong("pay-max-minor", PayService.DEFAULT_MAX_MINOR));
+            payService =
+                    PayService.createForPlugin(
+                            this,
+                            () -> registeredCurrencyService,
+                            () -> controlContext,
+                            () -> economyActive,
+                            currencyId,
+                            currencyScale,
+                            payMinMinor,
+                            payMaxMinor);
+            payGui = new PayGui(this, payService);
+            PayCommand payCmd = new PayCommand(this, payService, payGui);
+            var payCommand = getCommand("pay");
+            if (payCommand != null) {
+                payCommand.setExecutor(payCmd);
+                payCommand.setTabCompleter(payCmd);
+            } else {
+                getLogger().severe("plugin.yml missing command pay");
+            }
+            hubPanelProvider = new CoreHubPanelProvider(this);
+            getServer()
+                    .getPluginManager()
+                    .registerEvents(
+                            new PayGuiListener(
+                                    payGui,
+                                    uuid -> {
+                                        if (hubPanelProvider != null) {
+                                            hubPanelProvider.clearPlayerState(uuid);
+                                        }
+                                    }),
+                            this);
+            getServer()
+                    .getServicesManager()
+                    .register(
+                            HubPanelProvider.class,
+                            hubPanelProvider,
+                            this,
+                            ServicePriority.Normal);
 
             if (!economyActive) {
                 getLogger()
@@ -337,6 +417,37 @@ public final class FuguCorePlugin extends JavaPlugin {
             }
             registeredMailboxPendingQuery = mailboxCounts::count;
             MailboxPendingQueryRegistrar.register(this, registeredMailboxPendingQuery);
+            getServer()
+                    .getPluginManager()
+                    .registerEvents(
+                            new CoreJoinNoticeListener(
+                                    this,
+                                    getConfig().getBoolean("vanilla-companion-hint-enabled", true),
+                                    uuid -> {
+                                        if (mailbox == null || controlContext == null) {
+                                            return 0;
+                                        }
+                                        try {
+                                            return mailbox
+                                                    .listAvailable(
+                                                            new PlayerId(uuid.toString()),
+                                                            controlContext)
+                                                    .size();
+                                        } catch (RuntimeException ex) {
+                                            getLogger()
+                                                    .log(
+                                                            Level.FINE,
+                                                            "mailbox join count failed",
+                                                            ex);
+                                            return 0;
+                                        }
+                                    },
+                                    uuid -> {
+                                        if (mailboxCounts != null) {
+                                            mailboxCounts.invalidate(uuid);
+                                        }
+                                    }),
+                            this);
 
             RewardDefinition commonTicket =
                     new RewardDefinition(
@@ -385,7 +496,25 @@ public final class FuguCorePlugin extends JavaPlugin {
                             Clock.system(ZoneId.of("Asia/Tokyo")),
                             backlogDays,
                             uncommonChance);
-            LoginRewardGui loginGui = new LoginRewardGui(this, loginRewardService);
+            java.util.function.ToIntFunction<Player> mailboxPendingFn =
+                    player ->
+                            registeredMailboxPendingQuery == null
+                                    ? 0
+                                    : registeredMailboxPendingQuery.availableCount(
+                                            player.getUniqueId());
+            economyMenuGui = new EconomyMenuGui(this, mailboxPendingFn);
+            LoginRewardGui loginGui =
+                    new LoginRewardGui(
+                            this,
+                            loginRewardService,
+                            mailboxPendingFn,
+                            player -> {
+                                if (economyMenuGui != null) {
+                                    economyMenuGui.open(player);
+                                } else {
+                                    dev.fugu.paper.menu.MenuItems.run(this, player, "fugu");
+                                }
+                            });
             LoginRewardCommand loginCmd = new LoginRewardCommand(loginRewardService, loginGui);
             var loginRewardCommand = getCommand("loginreward");
             if (loginRewardCommand != null) {
@@ -512,7 +641,9 @@ public final class FuguCorePlugin extends JavaPlugin {
                                     dailySecret,
                                     Clock.system(ZoneId.of("Asia/Tokyo")),
                                     getLogger());
-                    dailyChallengeGui = new DailyChallengeGui(this, dailyChallengeService);
+                    dailyChallengeGui =
+                            new DailyChallengeGui(
+                                    this, dailyChallengeService, currencyScale, mailboxPendingFn);
                     dailyChallengeCommand =
                             new DailyChallengeCommand(
                                     dailyChallengeService, dailyChallengeGui, currencyScale);
@@ -595,21 +726,23 @@ public final class FuguCorePlugin extends JavaPlugin {
                                             if (p == null) {
                                                 return;
                                             }
-                                            grantReward(p, p, new String[] {"reward", "phase-a-" + System.currentTimeMillis()});
-                                            claimFirst(p, p, new String[] {"claim"});
+                                            CommandSender console = Bukkit.getConsoleSender();
+                                            grantReward(console, p, new String[] {"reward", "phase-a-" + System.currentTimeMillis()});
+                                            claimFirst(console, p, new String[] {"claim"});
                                         },
                                         () -> {
                                             Player p = Bukkit.getOnlinePlayers().stream().findFirst().orElse(null);
                                             if (p == null) {
                                                 return;
                                             }
+                                            CommandSender console = Bukkit.getConsoleSender();
                                             grantReward(
-                                                    p,
+                                                    console,
                                                     p,
                                                     new String[] {
                                                         "reward", "phase-a-nosave-" + System.currentTimeMillis()
                                                     });
-                                            claimFirst(p, p, new String[] {"claim", "nosave"});
+                                            claimFirst(console, p, new String[] {"claim", "nosave"});
                                         }),
                                 this);
                 getLogger().info("Phase A auto-verify armed (runs once on next join)");
@@ -640,7 +773,7 @@ public final class FuguCorePlugin extends JavaPlugin {
                 }
                 long hudInterval = getConfig().getLong("companion-hud-interval-ticks", 5L);
                 companionHudPublisher.start(hudInterval);
-                hudGui = new HudGui(this);
+                hudGui = new HudGui(this, companionHudPublisher);
                 HudCommand hudCmd = new HudCommand(companionHudPublisher, hudGui);
                 var hudCommand = getCommand("hud");
                 if (hudCommand != null) {
@@ -665,7 +798,7 @@ public final class FuguCorePlugin extends JavaPlugin {
 
             coordinateShareBridge = new CoordinateShareBridge(this);
             coordinateShareBridge.start();
-            coordsGui = new CoordsGui(this);
+            coordsGui = new CoordsGui(this, coordinateShareBridge);
             CoordsCommand coordsCmd = new CoordsCommand(coordinateShareBridge, coordsGui);
             var coordsCommand = getCommand("coords");
             if (coordsCommand != null) {
@@ -698,7 +831,7 @@ public final class FuguCorePlugin extends JavaPlugin {
                             }
                         };
                 ServerDayQueryRegistrar.register(this, registeredServerDayQuery);
-                MobDayCap mobDayCap = MobDayCap.fromConfig(getConfig());
+                mobDayCap = MobDayCap.fromConfig(getConfig());
                 difficultyGui = new DifficultyGui(this, serverDayService, mobDayCap);
                 DifficultyCommand difficultyCmd =
                         new DifficultyCommand(serverDayService, difficultyGui, mobDayCap);
@@ -719,14 +852,6 @@ public final class FuguCorePlugin extends JavaPlugin {
                 }
             }
 
-            economyMenuGui =
-                    new EconomyMenuGui(
-                            this,
-                            player ->
-                                    registeredMailboxPendingQuery == null
-                                            ? 0
-                                            : registeredMailboxPendingQuery.availableCount(
-                                                    player.getUniqueId()));
             getServer()
                     .getPluginManager()
                     .registerEvents(
@@ -735,9 +860,11 @@ public final class FuguCorePlugin extends JavaPlugin {
                                     dailyChallengeGui,
                                     dailyChallengeCommand,
                                     hudGui,
+                                    companionHudPublisher,
                                     difficultyGui,
                                     achievementGui,
-                                    coordsGui),
+                                    coordsGui,
+                                    coordinateShareBridge),
                             this);
 
             getLogger()
@@ -813,6 +940,18 @@ public final class FuguCorePlugin extends JavaPlugin {
             dailyChallengeService = null;
         }
         achievementRewardService = null;
+        payGui = null;
+        payService = null;
+        mobDayCap = null;
+        if (hubPanelProvider != null) {
+            getServer().getServicesManager().unregister(HubPanelProvider.class, hubPanelProvider);
+            hubPanelProvider = null;
+        }
+        if (packCoordinator != null) {
+            Bukkit.getServicesManager().unregister(ResourcePackCoordinator.class, packCoordinator);
+            packCoordinator = null;
+        }
+        mailboxFormatter = null;
         MailboxPendingQueryRegistrar.unregister(this, registeredMailboxPendingQuery);
         registeredMailboxPendingQuery = null;
         if (mailboxCounts != null) {
@@ -861,7 +1000,7 @@ public final class FuguCorePlugin extends JavaPlugin {
             return false;
         }
         if (core == null || controlContext == null) {
-            sender.sendMessage("FuguCore is not ready.");
+            sender.sendMessage("ただいま起動中です。少し待ってからもう一度お試しください。");
             return true;
         }
         if (args.length == 0) {
@@ -869,18 +1008,19 @@ public final class FuguCorePlugin extends JavaPlugin {
                 economyMenuGui.open(player);
                 return true;
             }
-            sender.sendMessage(
-                    "/fugu <balance|hold|capture|release|transfer|holds|reward|asyncreward|mailbox|claim|status|vault>");
+            sender.sendMessage(COMMAND_USAGE);
             return true;
         }
         String sub = args[0].toLowerCase(Locale.ROOT);
         if (sub.equals("help")) {
-            sender.sendMessage(
-                    "/fugu <balance|hold|capture|release|transfer|holds|reward|asyncreward|mailbox|claim|status|vault>");
+            sender.sendMessage(COMMAND_USAGE);
             return true;
         }
-        if (!economyActive && !sub.equals("status") && !sub.equals("selftest")) {
-            sender.sendMessage("FuguCore is MAINTENANCE (controller not ACTIVE). Only /fugu status works.");
+        if (!economyActive
+                && !sub.equals("status")
+                && !sub.equals("selftest")
+                && !sub.equals("packs")) {
+            sender.sendMessage(JoinNotices.MAINTENANCE);
             return true;
         }
         boolean admin = sender.hasPermission("fugu.admin") || sender.isOp();
@@ -979,8 +1119,9 @@ public final class FuguCorePlugin extends JavaPlugin {
                 }
                 yield requirePlayer(sender, player -> listHoldsProbe(sender, player));
             }
-            case "mailbox" -> requirePlayer(sender, this::listMailbox);
+            case "mailbox" -> requirePlayer(sender, player -> listMailbox(sender, player, args));
             case "claim" -> requirePlayer(sender, player -> claimFirst(sender, player, args));
+            case "packs" -> listPacks(sender, args);
             case "vault" -> {
                 if (!admin) {
                     sender.sendMessage("permission fugu.admin が必要");
@@ -989,8 +1130,7 @@ public final class FuguCorePlugin extends JavaPlugin {
                 yield requirePlayer(sender, player -> vaultProbe(sender, player));
             }
             default -> {
-                sender.sendMessage(
-                        "不明なサブコマンド。 /fugu <balance|hold|capture|release|transfer|holds|reward|asyncreward|mailbox|claim|status|vault>");
+                sender.sendMessage("不明なサブコマンド。 " + COMMAND_USAGE);
                 yield true;
             }
         };
@@ -1518,20 +1658,84 @@ public final class FuguCorePlugin extends JavaPlugin {
         }
     }
 
-    private void listMailbox(Player player) {
-        List<EntitlementService.MailboxEntry> entries =
-                mailbox.listAvailable(toPlayerId(player), controlContext);
-        if (entries.isEmpty()) {
-            player.sendMessage("mailbox empty (AVAILABLE)");
+    private boolean listPacks(CommandSender sender, String[] args) {
+        CoreResourcePackCoordinator coordinator = packCoordinator;
+        if (coordinator == null) {
+            sender.sendMessage("リソースパックの管理はまだ準備できていません。");
+            return true;
+        }
+        boolean reapply =
+                args.length >= 2
+                        && ("apply".equalsIgnoreCase(args[1])
+                                || "reload".equalsIgnoreCase(args[1]));
+        if (reapply) {
+            if (!(sender instanceof Player player)) {
+                sender.sendMessage("プレイヤーのみ実行できます。");
+                return true;
+            }
+            coordinator.applyTo(player);
+            for (String line : coordinator.describe(player)) {
+                player.sendMessage(line);
+            }
+            return true;
+        }
+        if (sender instanceof Player player) {
+            for (String line : coordinator.describe(player)) {
+                player.sendMessage(line);
+            }
+            return true;
+        }
+        List<PackEntry> registered = coordinator.registered();
+        if (registered.isEmpty()) {
+            sender.sendMessage("登録されたリソースパックはありません。");
+            return true;
+        }
+        sender.sendMessage("=== リソースパック（" + registered.size() + " 件）===");
+        for (PackEntry entry : registered) {
+            sender.sendMessage(
+                    entry.describe()
+                            + " publicUrl="
+                            + (entry.publicUrl().isBlank() ? "-" : entry.publicUrl())
+                            + " lanUrl="
+                            + (entry.lanUrl().isBlank() ? "-" : entry.lanUrl())
+                            + " sha1="
+                            + entry.sha1Hex());
+        }
+        return true;
+    }
+
+    public MailboxFormatter mailboxFormatter() {
+        if (mailboxFormatter == null) {
+            mailboxFormatter = new MailboxFormatter(currencyScale);
+        }
+        return mailboxFormatter;
+    }
+
+    private void listMailbox(CommandSender sender, Player player, String[] args) {
+        boolean raw = args.length >= 2 && "raw".equalsIgnoreCase(args[1]);
+        if (raw && !ClaimNosaveGate.isAdmin(sender)) {
+            sender.sendMessage(ClaimNosaveGate.OP_ONLY_MESSAGE);
             return;
         }
-        for (EntitlementService.MailboxEntry entry : entries) {
-            player.sendMessage(
-                    entry.entitlementId().value()
-                            + " type="
-                            + entry.entitlementType()
-                            + " payload="
-                            + entry.payloadJson());
+        List<EntitlementService.MailboxEntry> entries =
+                mailbox.listAvailable(toPlayerId(player), controlContext);
+        if (raw) {
+            if (entries.isEmpty()) {
+                sender.sendMessage("mailbox empty (AVAILABLE)");
+                return;
+            }
+            for (EntitlementService.MailboxEntry entry : entries) {
+                sender.sendMessage(
+                        entry.entitlementId().value()
+                                + " type="
+                                + entry.entitlementType()
+                                + " payload="
+                                + entry.payloadJson());
+            }
+            return;
+        }
+        for (String line : mailboxFormatter().mailboxLines(entries)) {
+            sender.sendMessage(line);
         }
     }
 
@@ -1541,10 +1745,38 @@ public final class FuguCorePlugin extends JavaPlugin {
         STOP
     }
 
+    private record ClaimOneOutcome(ClaimStep step, boolean inventoryFull, String failureMessage) {
+        static ClaimOneOutcome ok() {
+            return new ClaimOneOutcome(ClaimStep.OK, false, "");
+        }
+
+        static ClaimOneOutcome empty() {
+            return new ClaimOneOutcome(ClaimStep.EMPTY, false, "");
+        }
+
+        static ClaimOneOutcome stopped(boolean inventoryFull, String failureMessage) {
+            return new ClaimOneOutcome(
+                    ClaimStep.STOP,
+                    inventoryFull,
+                    failureMessage == null ? "" : failureMessage);
+        }
+    }
+
+    /**
+     * Executes the safe mailbox batch claim (up to 64 entries) for the Companion inline panel
+     * without emitting chat messages.
+     */
+    public CoreHubPanelProvider.ClaimBatchOutcome claimAllFromPanel(Player player) {
+        return runClaimBatch(null, player);
+    }
+
     private void claimFirst(CommandSender sender, Player player, String[] args) {
-        boolean forceNosave = args.length >= 2 && "nosave".equalsIgnoreCase(args[1]);
+        if (!ClaimNosaveGate.authorizeClaim(sender, args)) {
+            return;
+        }
+        boolean forceNosave = ClaimNosaveGate.isForceNosave(args);
         if (forceNosave) {
-            if (claimOne(sender, player, true) == ClaimStep.EMPTY) {
+            if (claimOne(sender, player, true, null).step() == ClaimStep.EMPTY) {
                 sender.sendMessage("mailbox empty");
             }
             if (mailboxCounts != null) {
@@ -1552,37 +1784,74 @@ public final class FuguCorePlugin extends JavaPlugin {
             }
             return;
         }
+        CoreHubPanelProvider.ClaimBatchOutcome outcome = runClaimBatch(sender, player);
+        if (outcome.claimed() == 0 && outcome.empty()) {
+            sender.sendMessage(MailboxFormatter.CLAIM_EMPTY);
+        }
+    }
+
+    private CoreHubPanelProvider.ClaimBatchOutcome runClaimBatch(
+            @Nullable CommandSender sender, Player player) {
+        if (core == null || controlContext == null || mailbox == null || saveBarrier == null) {
+            return new CoreHubPanelProvider.ClaimBatchOutcome(
+                    0, List.of(), false, false, JoinNotices.MAINTENANCE);
+        }
+        List<String> summaries = new ArrayList<>();
         int claimed = 0;
-        ClaimStep last = ClaimStep.EMPTY;
+        ClaimOneOutcome last = ClaimOneOutcome.empty();
         for (int i = 0; i < 64; i++) {
-            last = claimOne(sender, player, false);
-            if (last != ClaimStep.OK) {
+            last = claimOne(sender, player, false, summaries);
+            if (last.step() != ClaimStep.OK) {
                 break;
             }
             claimed++;
         }
-        if (claimed == 0 && last == ClaimStep.EMPTY) {
-            sender.sendMessage("mailbox empty");
-            return;
-        }
         if (claimed > 0) {
             int left = mailbox.listAvailable(toPlayerId(player), controlContext).size();
-            sender.sendMessage(
-                    "郵便を "
-                            + claimed
-                            + " 件受け取りました claimStatus=CLAIMED saveObserved=true"
-                            + (left > 0 ? " remaining=" + left : ""));
+            if (sender != null) {
+                for (String line : mailboxFormatter().claimLines(claimed, left, summaries)) {
+                    sender.sendMessage(line);
+                }
+            }
+            // Phase A gate (distribution/scripts/verify-phase-a-claim-path.ps1) greps the server log
+            // for "claimStatus=CLAIMED" plus "saveObserved=true": keep this exact wording.
+            getLogger()
+                    .info(
+                            "mailbox claim player="
+                                    + player.getName()
+                                    + " uuid="
+                                    + player.getUniqueId()
+                                    + " claimed="
+                                    + claimed
+                                    + " claimStatus=CLAIMED saveObserved=true remaining="
+                                    + left);
         }
         if (mailboxCounts != null) {
             mailboxCounts.invalidate(player.getUniqueId());
         }
+        return new CoreHubPanelProvider.ClaimBatchOutcome(
+                claimed,
+                List.copyOf(summaries),
+                last.step() == ClaimStep.EMPTY,
+                last.inventoryFull(),
+                last.failureMessage());
     }
 
-    private ClaimStep claimOne(CommandSender sender, Player player, boolean forceNosave) {
+    private static void notifySender(@Nullable CommandSender sender, String message) {
+        if (sender != null) {
+            sender.sendMessage(message);
+        }
+    }
+
+    private ClaimOneOutcome claimOne(
+            @Nullable CommandSender sender,
+            Player player,
+            boolean forceNosave,
+            List<String> summaries) {
         List<EntitlementService.MailboxEntry> entries =
                 mailbox.listAvailable(toPlayerId(player), controlContext);
         if (entries.isEmpty()) {
-            return ClaimStep.EMPTY;
+            return ClaimOneOutcome.empty();
         }
         EntitlementService.MailboxEntry entry = entries.getFirst();
         EntitlementId entitlementId = entry.entitlementId();
@@ -1592,8 +1861,9 @@ public final class FuguCorePlugin extends JavaPlugin {
                 core.delivery()
                         .startClaim(new DeliveryService.StartClaimRequest(playerId, entitlementId, controlContext));
         if (!started.errorCode().isOk()) {
-            sender.sendMessage("claim start failed: " + started.errorCode());
-            return ClaimStep.STOP;
+            notifySender(sender, "郵便の受け取りを開始できませんでした。少し待ってから /fugu claim を試してください。");
+            return ClaimOneOutcome.stopped(
+                    false, "郵便の受け取りを開始できませんでした。少し待ってから再試行してください。");
         }
 
         var attemptId = started.claimAttemptId().orElseThrow();
@@ -1614,7 +1884,12 @@ public final class FuguCorePlugin extends JavaPlugin {
                                             true));
             boolean delivered = reconciled.claimStatus().orElse(null) == ClaimStatus.CLAIMED;
             writeClaimEvidence(reconciled, true, delivered, false);
-            return delivered ? ClaimStep.OK : ClaimStep.STOP;
+            if (delivered && summaries != null) {
+                summaries.add(mailboxFormatter().describe(entry));
+            }
+            return delivered
+                    ? ClaimOneOutcome.ok()
+                    : ClaimOneOutcome.stopped(false, "受け取りの整合性確定に失敗しました。");
         }
 
         if (forceNosave) {
@@ -1629,20 +1904,30 @@ public final class FuguCorePlugin extends JavaPlugin {
                                             false,
                                             false));
             writeClaimEvidence(quarantined, false, false, true);
-            sender.sendMessage(
+            // Phase A nosave evidence: this line must never look like a successful claim.
+            getLogger()
+                    .info(
+                            "mailbox claim player="
+                                    + player.getName()
+                                    + " uuid="
+                                    + player.getUniqueId()
+                                    + " claimed=1 nosave=true saveObserved=false");
+            notifySender(
+                    sender,
                     "claim claimStatus="
                             + quarantined.claimStatus().orElse(null)
                             + " entitlementStatus="
                             + quarantined.entitlementStatus().orElse(null)
                             + " saveObserved=false physicalDelivered=false attempt="
                             + quarantined.claimAttemptId().map(id -> id.value()).orElse("?"));
-            return ClaimStep.STOP;
+            return ClaimOneOutcome.stopped(false, "");
         }
 
         try {
             var parsed = EntitlementItemPayload.parse(entry.payloadJson());
             if (parsed.isEmpty()) {
-                sender.sendMessage("claim aborted: unparseable payload " + entry.payloadJson());
+                String msg = "受け取れませんでした（内容を確認できません）。運営に連絡してください。";
+                notifySender(sender, msg);
                 core.delivery()
                         .completeClaim(
                                 new DeliveryService.CompleteClaimRequest(
@@ -1652,12 +1937,13 @@ public final class FuguCorePlugin extends JavaPlugin {
                                         controlContext,
                                         false,
                                         false));
-                return ClaimStep.STOP;
+                return ClaimOneOutcome.stopped(false, msg);
             }
 
             var giftOpt = EntitlementItemPayload.toItemStack(parsed.get());
             if (giftOpt.isEmpty()) {
-                sender.sendMessage("claim aborted: unknown material " + parsed.get().materialKey());
+                String msg = "受け取れませんでした（このアイテムは現在受け取れません）。運営に連絡してください。";
+                notifySender(sender, msg);
                 core.delivery()
                         .completeClaim(
                                 new DeliveryService.CompleteClaimRequest(
@@ -1667,14 +1953,10 @@ public final class FuguCorePlugin extends JavaPlugin {
                                         controlContext,
                                         false,
                                         false));
-                return ClaimStep.STOP;
+                return ClaimOneOutcome.stopped(false, msg);
             }
             ItemStack gift = giftOpt.get();
-            sender.sendMessage(
-                    "claim delivering type="
-                            + entry.entitlementType()
-                            + " payload="
-                            + entry.payloadJson());
+            notifySender(sender, "受け取り中: " + mailboxFormatter().describe(entry));
             ItemStack[] before = player.getInventory().getStorageContents();
             for (int i = 0; i < before.length; i++) {
                 if (before[i] != null) {
@@ -1686,7 +1968,7 @@ public final class FuguCorePlugin extends JavaPlugin {
                 // addItem may have added part of the stack. Roll the inventory back before
                 // quarantining, otherwise a later claim after making space grants it again.
                 player.getInventory().setStorageContents(before);
-                sender.sendMessage("claim aborted: inventory full");
+                notifySender(sender, "カバンがいっぱいです。空きを作ってから /fugu claim をやり直してください。");
                 core.delivery()
                         .completeClaim(
                                 new DeliveryService.CompleteClaimRequest(
@@ -1696,7 +1978,8 @@ public final class FuguCorePlugin extends JavaPlugin {
                                         controlContext,
                                         false,
                                         false));
-                return ClaimStep.STOP;
+                return ClaimOneOutcome.stopped(
+                        true, "カバンがいっぱいです。空きを作ってから再度受け取ってください。");
             }
 
             claimMarker.record(player, attemptId.value());
@@ -1720,14 +2003,20 @@ public final class FuguCorePlugin extends JavaPlugin {
                                                 false,
                                                 false));
                 writeClaimEvidence(quarantined, false, false, false);
-                sender.sendMessage(
-                        "claim claimStatus="
-                                + quarantined.claimStatus().orElse(null)
-                                + " entitlementStatus="
-                                + quarantined.entitlementStatus().orElse(null)
-                                + " saveObserved=false physicalDelivered=false attempt="
-                                + quarantined.claimAttemptId().map(id -> id.value()).orElse("?"));
-                return ClaimStep.STOP;
+                getLogger()
+                        .info(
+                                "mailbox claim player="
+                                        + player.getName()
+                                        + " uuid="
+                                        + player.getUniqueId()
+                                        + " claimed=0 claimStatus="
+                                        + quarantined.claimStatus().orElse(null)
+                                        + " saveObserved=false remaining=retry");
+                notifySender(
+                        sender,
+                        "受け取りを確定できませんでした。カバンと接続を確認して /fugu claim をやり直してください。");
+                return ClaimOneOutcome.stopped(
+                        false, "受け取りを確定できませんでした。カバンと接続を確認して再試行してください。");
             }
 
             DeliveryService.ClaimResult result =
@@ -1760,18 +2049,17 @@ public final class FuguCorePlugin extends JavaPlugin {
             }
             boolean delivered = result.claimStatus().orElse(null) == ClaimStatus.CLAIMED;
             writeClaimEvidence(result, true, delivered, false);
-            if (forceNosave || !delivered) {
-                sender.sendMessage(
-                        "claim claimStatus="
-                                + result.claimStatus().orElse(null)
-                                + " entitlementStatus="
-                                + result.entitlementStatus().orElse(null)
-                                + " saveObserved=true physicalDelivered="
-                                + delivered
-                                + " attempt="
-                                + result.claimAttemptId().map(id -> id.value()).orElse("?"));
+            if (delivered && summaries != null) {
+                summaries.add(mailboxFormatter().describe(entry));
             }
-            return delivered ? ClaimStep.OK : ClaimStep.STOP;
+            if (forceNosave || !delivered) {
+                notifySender(
+                        sender,
+                        "受け取りを確定できませんでした。少し待ってから /fugu claim をやり直してください。");
+                return ClaimOneOutcome.stopped(
+                        false, "受け取りを確定できませんでした。少し待ってから再試行してください。");
+            }
+            return ClaimOneOutcome.ok();
         } catch (RuntimeException ex) {
             getLogger().log(Level.SEVERE, "claim delivery failed entitlement=" + entitlementId.value(), ex);
             try {
@@ -1787,8 +2075,8 @@ public final class FuguCorePlugin extends JavaPlugin {
             } catch (RuntimeException nested) {
                 getLogger().log(Level.SEVERE, "claim quarantine after failure also failed", nested);
             }
-            sender.sendMessage("claim aborted: " + ex.getClass().getSimpleName() + " — retry /fugu claim");
-            return ClaimStep.STOP;
+            notifySender(sender, "受け取りに失敗しました。もう一度 /fugu claim を試してください。");
+            return ClaimOneOutcome.stopped(false, "受け取りに失敗しました。もう一度お試しください。");
         }
     }
 
@@ -1838,5 +2126,49 @@ public final class FuguCorePlugin extends JavaPlugin {
 
     public @Nullable ControlContext controlContext() {
         return controlContext;
+    }
+
+    public boolean isEconomyActive() {
+        return economyActive;
+    }
+
+    public @Nullable EntitlementService entitlementService() {
+        return core == null ? null : core.entitlements();
+    }
+
+    public @Nullable CoreResourcePackCoordinator packCoordinator() {
+        return packCoordinator;
+    }
+
+    public int currencyScale() {
+        return currencyScale;
+    }
+
+    public @Nullable CurrencyId currencyId() {
+        return currencyId;
+    }
+
+    public @Nullable PayService payService() {
+        return payService;
+    }
+
+    public @Nullable CompanionHudPublisher companionHudPublisher() {
+        return companionHudPublisher;
+    }
+
+    public @Nullable CoordinateShareBridge coordinateShareBridge() {
+        return coordinateShareBridge;
+    }
+
+    public @Nullable ServerDayService serverDayService() {
+        return serverDayService;
+    }
+
+    public @Nullable MobDayCap mobDayCap() {
+        return mobDayCap;
+    }
+
+    public @Nullable DailyChallengeService dailyChallengeService() {
+        return dailyChallengeService;
     }
 }

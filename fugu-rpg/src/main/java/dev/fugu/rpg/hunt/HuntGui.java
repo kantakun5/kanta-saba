@@ -3,6 +3,7 @@ package dev.fugu.rpg.hunt;
 import dev.fugu.rpg.RpgGuiItems;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ThreadLocalRandom;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -22,8 +23,41 @@ public final class HuntGui {
     public static final String JOIN = "join";
     public static final String START = "start";
     public static final String VOTE = "vote";
+    public static final String CYCLE_KIT = "cycle_kit";
+    public static final String MAILBOX = "mailbox";
     public static final String STOP = "stop";
     public static final String CLOSE = "close";
+
+    public enum KitChoice {
+        RANDOM("ランダム"),
+        CHOGATH("チョ＝ガス"),
+        NIKILLUM("ニキルム");
+
+        private final String label;
+
+        KitChoice(String label) {
+            this.label = label;
+        }
+
+        public String label() {
+            return label;
+        }
+
+        public KitChoice next() {
+            KitChoice[] vals = values();
+            return vals[(ordinal() + 1) % vals.length];
+        }
+
+        public HuntKitKind resolve() {
+            return switch (this) {
+                case CHOGATH -> HuntKitKind.CHOGATH;
+                case NIKILLUM -> HuntKitKind.NIKILLUM;
+                case RANDOM -> ThreadLocalRandom.current().nextBoolean()
+                        ? HuntKitKind.CHOGATH
+                        : HuntKitKind.NIKILLUM;
+            };
+        }
+    }
 
     private final JavaPlugin plugin;
     private final HuntService hunt;
@@ -39,30 +73,35 @@ public final class HuntGui {
         Holder holder = new Holder();
         Inventory inv = Bukkit.createInventory(holder, 27, TITLE);
         holder.inventory = inv;
-        fill(player, inv);
+        fill(player, holder, inv);
         player.openInventory(inv);
     }
 
     public void refresh(Player player) {
-        if (player.getOpenInventory().getTopInventory().getHolder() instanceof Holder) {
-            fill(player, player.getOpenInventory().getTopInventory());
+        if (player.getOpenInventory().getTopInventory().getHolder() instanceof Holder holder) {
+            fill(player, holder, player.getOpenInventory().getTopInventory());
             player.updateInventory();
         }
     }
 
-    private void fill(Player player, Inventory inv) {
+    private void fill(Player player, Holder holder, Inventory inv) {
         ItemStack filler = RpgGuiItems.filler();
         for (int i = 0; i < inv.getSize(); i++) {
             inv.setItem(i, filler);
         }
+        HuntKitKind previewKind =
+                holder.kitChoice == KitChoice.CHOGATH
+                        ? HuntKitKind.CHOGATH
+                        : (holder.kitChoice == KitChoice.NIKILLUM
+                                ? HuntKitKind.NIKILLUM
+                                : hunt.currentKit());
         List<String> status = new ArrayList<>(hunt.menuLore());
-        status.add(hunt.currentKit().hint());
+        status.add("選択キット: " + holder.kitChoice.label());
+        status.add(previewKind.hint());
         status.add("遠いと瞬移。着地の円から出て");
         status.add("中央下: 支援 / ダメ");
-        status.add("第1: のこぎり／回転はさみ");
-        status.add("70%: ビーム");
-        status.add("40%: ビームからのこ");
-        status.add("報酬は郵便へ（/menu の封筒）");
+        status.addAll(phaseLines(previewKind));
+        status.add("報酬は郵便へ（右下の郵便ボタンでも確認可）");
         inv.setItem(
                 4,
                 RpgGuiItems.button(
@@ -73,7 +112,18 @@ public final class HuntGui {
                         hunt.active() ? NamedTextColor.RED : NamedTextColor.AQUA,
                         status));
         inv.setItem(
-                11,
+                10,
+                RpgGuiItems.button(
+                        actionKey,
+                        Material.NETHER_STAR,
+                        CYCLE_KIT,
+                        "ボスキット: " + holder.kitChoice.label(),
+                        NamedTextColor.LIGHT_PURPLE,
+                        List.of(
+                                "クリックで切替 (ランダム / チョ＝ガス / ニキルム)",
+                                "『ハント開始』ボタンのボスに反映されます")));
+        inv.setItem(
+                12,
                 RpgGuiItems.button(
                         actionKey,
                         Material.NETHERITE_BOOTS,
@@ -82,16 +132,16 @@ public final class HuntGui {
                         NamedTextColor.GREEN,
                         List.of("クリックでテレポート")));
         inv.setItem(
-                13,
+                14,
                 RpgGuiItems.button(
                         actionKey,
                         Material.IRON_SWORD,
                         START,
-                        "ハント開始",
+                        "ハント開始 (" + holder.kitChoice.label() + ")",
                         NamedTextColor.GOLD,
-                        List.of("人数が足りればボス出現")));
+                        List.of("人数が足りれば選択キットでボス出現")));
         inv.setItem(
-                15,
+                16,
                 RpgGuiItems.button(
                         actionKey,
                         Material.PAPER,
@@ -101,7 +151,7 @@ public final class HuntGui {
                         List.of("過半数で開始")));
         if (player.hasPermission("fugu.hunt.admin")) {
             inv.setItem(
-                    17,
+                    18,
                     RpgGuiItems.button(
                             actionKey,
                             Material.BARRIER,
@@ -113,10 +163,32 @@ public final class HuntGui {
         inv.setItem(
                 22,
                 RpgGuiItems.button(actionKey, Material.ARROW, CLOSE, "戻る", NamedTextColor.RED, List.of("ふぐメニューへ")));
+        inv.setItem(
+                26,
+                RpgGuiItems.button(
+                        actionKey,
+                        Material.CHEST,
+                        MAILBOX,
+                        "郵便受けを開く",
+                        NamedTextColor.GOLD,
+                        List.of("ハント報酬の受取画面 (/fugu mailbox)")));
     }
 
     public String readAction(ItemStack stack) {
         return RpgGuiItems.read(actionKey, stack);
+    }
+
+    static List<String> phaseLines(HuntKitKind kind) {
+        if (kind == HuntKitKind.CHOGATH) {
+            return List.of(
+                    "第1: 地割れ／棘",
+                    "70%: 雄叫び（鈍足・弱体）",
+                    "40%: 捕食（近距離で大ダメージ）");
+        }
+        return List.of(
+                "第1: のこぎり／回転はさみ",
+                "70%: ビーム",
+                "40%: ビームからのこ");
     }
 
     public HuntService hunt() {
@@ -129,6 +201,7 @@ public final class HuntGui {
 
     public static final class Holder implements InventoryHolder {
         private Inventory inventory;
+        public KitChoice kitChoice = KitChoice.RANDOM;
 
         @Override
         public Inventory getInventory() {

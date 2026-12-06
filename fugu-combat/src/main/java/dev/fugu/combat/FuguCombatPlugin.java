@@ -1,6 +1,8 @@
 package dev.fugu.combat;
 
+import dev.fugu.api.hub.HubPanelProvider;
 import org.bukkit.command.PluginCommand;
+import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /** FuguCombat P1: job-linked Hunter skills, souls, passives and buffed crazy mobs. */
@@ -18,6 +20,7 @@ public final class FuguCombatPlugin extends JavaPlugin {
     private CombatDamageListener damage;
     private CrazyEliteService crazy;
     private CombatParticipationService participation;
+    private CombatOpHubPanelProvider opHubPanelProvider;
 
     @Override
     public void onEnable() {
@@ -48,7 +51,7 @@ public final class FuguCombatPlugin extends JavaPlugin {
                         this, config, store, itemFactory, mailbox, rewards);
         ClassService classService = new ClassService(store, itemFactory, passives);
         CombatGui gui =
-                new CombatGui(store, itemFactory, stats, classService, passives, cooldowns, crazy);
+                new CombatGui(this, store, itemFactory, stats, classService, passives, cooldowns, crazy);
         SkillForgeService forgeService = new SkillForgeService(this, store, itemFactory);
         SkillForgeGui forgeGui = new SkillForgeGui(forgeService, itemFactory);
         CombatCommand command =
@@ -62,6 +65,18 @@ public final class FuguCombatPlugin extends JavaPlugin {
                         souls,
                         forgeGui,
                         forgeService);
+
+        opHubPanelProvider =
+                new CombatOpHubPanelProvider(
+                        this, crazy, souls, forgeService, cooldowns, itemFactory);
+        getServer().getPluginManager().registerEvents(opHubPanelProvider, this);
+        getServer()
+                .getServicesManager()
+                .register(
+                        HubPanelProvider.class,
+                        opHubPanelProvider,
+                        this,
+                        ServicePriority.Normal);
 
         getServer().getPluginManager().registerEvents(damage, this);
         getServer()
@@ -99,6 +114,13 @@ public final class FuguCombatPlugin extends JavaPlugin {
     public void onDisable() {
         if (!enabled) {
             return;
+        }
+        if (opHubPanelProvider != null) {
+            getServer()
+                    .getServicesManager()
+                    .unregister(HubPanelProvider.class, opHubPanelProvider);
+            opHubPanelProvider.clearAll();
+            opHubPanelProvider = null;
         }
         if (skills != null) {
             skills.stop();

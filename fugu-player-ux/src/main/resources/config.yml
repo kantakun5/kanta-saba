@@ -18,12 +18,71 @@ money-top-hidden-players:
 combat-block-ms: 5000
 deathkeep-enabled: true
 deathkeep-rate: 0.8
-deathkeep-fallback-minor: 100
+deathkeep-fallback-minor: 10000
+deathkeep-enchant-bonus-base: 45
+deathkeep-enchant-bonus-cap-major: 2000
+deathkeep-affix-bonus-major:
+  common: 50
+  uncommon: 150
+  rare: 400
+  epic: 1200
+  legendary: 3000
 deathkeep-ttl-ms: 172800000
 deathkeep-expiry-sweep-ticks: 6000
+deathkeep-upgrades:
+  discount:
+    max-level: 10
+    step-percent: 5
+    min-rate-percent: 10
+    base-cost-minor: 50000
+    cost-multiplier: 1.5
+  ttl:
+    max-level: 10
+    step-hours: 24
+    base-cost-minor: 40000
+    cost-multiplier: 1.45
+  free-slots:
+    max-level: 10
+    step-slots: 1
+    base-cost-minor: 150000
+    cost-multiplier: 1.65
 pet-gear:
   # false にすると、被ダメージの軽減と武器の上乗せを止める。装備の出し入れは残る
   # 以前の max-reduction-percent と armor-reduction-percent は使わない
   enabled: true
   # 1 で武器の攻撃力をそのまま足す。0 で武器の上乗せだけ止める
   weapon-damage-fraction: 1.0
+  # 武器エンチャント（鋭さ/アンデッド特効/虫特効）の有効レベル上限（0 で無制限）
+  weapon-enchant-level-cap: 20
+pet-upgrades:
+  attack:
+    max-level: 15
+    step: 1.5
+    base-cost-minor: 30000
+    cost-multiplier: 1.35
+  health:
+    max-level: 15
+    step: 6.0
+    base-cost-minor: 30000
+    cost-multiplier: 1.35
+  defense:
+    max-level: 10
+    step: 4.0
+    base-cost-minor: 40000
+    cost-multiplier: 1.4
+  speed:
+    max-level: 10
+    step: 0.05
+    base-cost-minor: 35000
+    cost-multiplier: 1.35
+  regen:
+    max-level: 10
+    step: 0.5
+    base-cost-minor: 45000
+    cost-multiplier: 1.4
+  pickup:
+    max-level: 10
+    base-radius: 3.0
+    step: 1.5
+    base-cost-minor: 80000
+    cost-multiplier: 1.45

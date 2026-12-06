@@ -9,6 +9,8 @@ public final class PetGearMenu {
     public static final int WEAPON = 3;
     public static final int SUMMARY = 4;
     public static final int CARRY = 5;
+    public static final int UPGRADE = 6;
+    public static final int PICKUP_TOGGLE = 7;
 
     private PetGearMenu() {}
 

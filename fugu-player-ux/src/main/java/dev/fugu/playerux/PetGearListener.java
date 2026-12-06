@@ -6,8 +6,10 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.Sound;
 import org.bukkit.entity.AbstractHorse;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Fox;
@@ -42,6 +44,8 @@ public final class PetGearListener implements Listener {
     private final PetGearGui gui;
     private final PetGearTexts texts;
     private final PetGearKeys keys;
+    private final PetUpgradeStore upgradeStore;
+    private final PetUpgradeGui upgradeGui;
     private final Set<UUID> deathHandled = new HashSet<>();
 
     public PetGearListener(
@@ -51,18 +55,41 @@ public final class PetGearListener implements Listener {
             PetGearGui gui,
             PetGearTexts texts,
             PetGearKeys keys) {
+        this(plugin, settings, store, gui, texts, keys, null, null);
+    }
+
+    public PetGearListener(
+            JavaPlugin plugin,
+            PetGearSettings settings,
+            PetGearStore store,
+            PetGearGui gui,
+            PetGearTexts texts,
+            PetGearKeys keys,
+            PetUpgradeStore upgradeStore,
+            PetUpgradeGui upgradeGui) {
         this.plugin = plugin;
         this.settings = settings;
         this.store = store;
         this.gui = gui;
         this.texts = texts;
         this.keys = keys;
+        this.upgradeStore = upgradeStore;
+        this.upgradeGui = upgradeGui;
     }
 
     public void resyncLoadedFoxes() {
+        resyncLoadedPets();
+    }
+
+    public void resyncLoadedPets() {
         for (var world : Bukkit.getWorlds()) {
-            for (Fox fox : world.getEntitiesByClass(Fox.class)) {
-                syncFox(fox);
+            for (LivingEntity living : world.getEntitiesByClass(LivingEntity.class)) {
+                if (living instanceof Fox fox) {
+                    syncFox(fox);
+                }
+                if (upgradeStore != null && isGearPet(living)) {
+                    upgradeStore.applyAttributes(living);
+                }
             }
         }
     }
@@ -104,6 +131,8 @@ public final class PetGearListener implements Listener {
         }
         switch (decision) {
             case CARRY -> onCarry(player, holder, top);
+            case UPGRADE -> onUpgrade(player, holder, top);
+            case PICKUP_TOGGLE -> onPickupToggle(player, holder, top);
             case GEAR_CURSOR -> onGearCursor(player, holder, top, event.getRawSlot(), event.getCursor());
             case SHIFT_OUT -> onShiftOut(player, holder, top, event.getRawSlot());
             case SHIFT_INTO -> onShiftInto(player, holder, top, event);
@@ -155,23 +184,33 @@ public final class PetGearListener implements Listener {
 
     @EventHandler(ignoreCancelled = true, priority = EventPriority.HIGH)
     public void onDamaged(EntityDamageEvent event) {
-        if (!settings.enabled()) {
-            return;
-        }
         if (!(event.getEntity() instanceof LivingEntity living) || !isGearPet(living)) {
             return;
         }
-        if (!PetGearCombat.armorApplies(event.getCause()) || !store.hasAny(living)) {
+        if (!PetGearCombat.armorApplies(event.getCause())) {
             return;
         }
-        ItemStack[] gear;
-        try {
-            gear = store.read(living);
-        } catch (IllegalStateException ex) {
+        boolean useArmor = settings.enabled() && store.hasAny(living);
+        int defenseLv = upgradeStore != null ? upgradeStore.level(living, PetUpgradeType.DEFENSE) : 0;
+        if (!useArmor && defenseLv <= 0) {
             return;
         }
-        double next = PetGearCombat.incoming(
-                event, piece(gear, PetGearSlot.HEAD), piece(gear, PetGearSlot.CHEST), piece(gear, PetGearSlot.LEGS));
+        double next = event.getDamage();
+        if (useArmor) {
+            try {
+                ItemStack[] gear = store.read(living);
+                next = PetGearCombat.incoming(
+                        event,
+                        piece(gear, PetGearSlot.HEAD),
+                        piece(gear, PetGearSlot.CHEST),
+                        piece(gear, PetGearSlot.LEGS));
+            } catch (IllegalStateException ignored) {
+                next = event.getDamage();
+            }
+        }
+        if (defenseLv > 0) {
+            next = upgradeStore.config().applyDefenseReduction(next, defenseLv);
+        }
         if (Double.isFinite(next) && next < event.getDamage()) {
             event.setDamage(next);
         }
@@ -179,21 +218,32 @@ public final class PetGearListener implements Listener {
 
     @EventHandler(ignoreCancelled = true, priority = EventPriority.NORMAL)
     public void onAttack(EntityDamageByEntityEvent event) {
-        if (!settings.enabled() || !PetGearCombat.weaponApplies(event.getCause())) {
+        if (!PetGearCombat.weaponApplies(event.getCause())) {
             return;
         }
-        if (!(event.getDamager() instanceof LivingEntity pet)) {
+        if (!(event.getDamager() instanceof LivingEntity pet) || !isGearPet(pet)) {
             return;
         }
-        if (!PetSpecies.canHoldWeapon(pet.getType())) {
+        double weaponBonus = 0.0d;
+        if (settings.enabled() && PetSpecies.canHoldWeapon(pet.getType())) {
+            ItemStack weapon = store.readWeapon(pet);
+            if (weapon != null) {
+                weaponBonus = PetGearItems.weaponBonus(
+                        weapon,
+                        event.getEntity().getType(),
+                        settings.weaponDamageFraction(),
+                        settings.weaponEnchantLevelCap());
+            }
+        }
+        double upgradeBonus =
+                upgradeStore != null
+                        ? upgradeStore.config().attackBonus(upgradeStore.level(pet, PetUpgradeType.ATTACK))
+                        : 0.0d;
+        double totalBonus = weaponBonus + upgradeBonus;
+        if (totalBonus <= 0.0d) {
             return;
         }
-        ItemStack weapon = store.readWeapon(pet);
-        if (weapon == null) {
-            return;
-        }
-        double bonus = PetGearItems.weaponBonus(weapon, event.getEntity().getType(), settings.weaponDamageFraction());
-        double next = PetGearCombat.outgoing(event.getDamage(), bonus);
+        double next = PetGearCombat.outgoing(event.getDamage(), totalBonus);
         if (Double.isFinite(next) && next > event.getDamage()) {
             event.setDamage(next);
         }
@@ -253,8 +303,12 @@ public final class PetGearListener implements Listener {
 
     @EventHandler
     public void onFoxAdd(com.destroystokyo.paper.event.entity.EntityAddToWorldEvent event) {
-        if (event.getEntity() instanceof Fox fox) {
+        Entity entity = event.getEntity();
+        if (entity instanceof Fox fox) {
             syncFox(fox);
+        }
+        if (upgradeStore != null && entity instanceof LivingEntity living && isGearPet(living)) {
+            upgradeStore.applyAttributes(living);
         }
     }
 
@@ -285,6 +339,39 @@ public final class PetGearListener implements Listener {
             }
         }
         PetGearFox.sync(fox, weapon, keys.visual, false);
+    }
+
+    private void onUpgrade(Player player, PetGearGui.Holder holder, Inventory top) {
+        Entity pet = livePet(player, holder);
+        if (pet == null || upgradeGui == null) {
+            return;
+        }
+        persistTo(pet, holder, player);
+        player.closeInventory();
+        upgradeGui.open(player, pet, true);
+    }
+
+    private void onPickupToggle(Player player, PetGearGui.Holder holder, Inventory top) {
+        Entity pet = livePet(player, holder);
+        if (pet == null || upgradeStore == null) {
+            return;
+        }
+        int pickupLv = upgradeStore.level(pet, PetUpgradeType.PICKUP);
+        if (pickupLv <= 0) {
+            player.sendMessage(PetGearTexts.plain(
+                    "アイテム拾得はまだ解放されていません（隣の「ペット強化」から解放できます）", NamedTextColor.YELLOW));
+            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.6f, 0.8f);
+            return;
+        }
+        boolean next = !upgradeStore.isPickupEnabled(pet);
+        upgradeStore.setPickupEnabled(pet, next);
+        gui.refreshPickupToggle(top, pet);
+        gui.refreshSummary(top, pet, gui.export(top).gear());
+        gui.refreshUpgradeButton(top, pet);
+        player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.6f, next ? 1.3f : 0.8f);
+        player.sendMessage(PetGearTexts.plain(
+                "ペットのアイテム拾得を " + (next ? "ON" : "OFF") + " にしました",
+                next ? NamedTextColor.GREEN : NamedTextColor.GRAY));
     }
 
     private void onCarry(Player player, PetGearGui.Holder holder, Inventory top) {
@@ -506,10 +593,12 @@ public final class PetGearListener implements Listener {
         if (pet instanceof Fox fox) {
             PetGearFox.sync(fox, exported.get(PetGearSlot.WEAPON), keys.visual, true);
         }
-        gui.refreshSummary(holder.inventory(), pet.getType(), exported.gear());
+        gui.refreshSummary(holder.inventory(), pet, exported.gear());
         if (player != null) {
             gui.refreshCarry(holder.inventory(), player.getPassengers().contains(pet));
         }
+        gui.refreshUpgradeButton(holder.inventory(), pet);
+        gui.refreshPickupToggle(holder.inventory(), pet);
         dropStacks(player != null ? player.getLocation() : pet.getLocation(), exported.rejected());
         return true;
     }

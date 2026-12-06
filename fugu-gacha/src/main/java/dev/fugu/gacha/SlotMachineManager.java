@@ -317,6 +317,18 @@ public final class SlotMachineManager {
         return machineId == null ? null : byId.get(machineId);
     }
 
+    public int machineCount() {
+        return byId.size();
+    }
+
+    public boolean spinSeated(Player player, long stakeMinor) {
+        Live live = liveForSeated(player);
+        if (live == null) {
+            return false;
+        }
+        return launchSpin(player, live, stakeMinor);
+    }
+
     /** Occupant first; verifies strict seat entity & block binding via {@link SlotSitBridge}. */
     public Live liveForSeated(Player player) {
         if (player == null) {

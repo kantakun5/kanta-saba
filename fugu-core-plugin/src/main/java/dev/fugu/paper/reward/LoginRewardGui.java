@@ -1,8 +1,11 @@
 package dev.fugu.paper.reward;
 
+import dev.fugu.paper.menu.MailboxIcons;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.ToIntFunction;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -24,16 +27,36 @@ public final class LoginRewardGui {
 
     public static final String ACTION_CLAIM = "claim";
     public static final String ACTION_CLAIM_ALL = "claim_all";
+    public static final String ACTION_MAILBOX = "mailbox";
     public static final String ACTION_CLOSE = "close";
+    static final int FIRST_DAY_SLOT = 18;
+    static final int LAST_DAY_SLOT = 25;
+    static final int MAX_DAY_SLOTS = LAST_DAY_SLOT - FIRST_DAY_SLOT + 1;
+    static final int CLOSE_SLOT = 26;
+    static final int MAILBOX_SLOT = 8;
+
+    public record DaySlot(int slot, String title, String lore, boolean overflow) {}
 
     private final JavaPlugin plugin;
     private final LoginRewardService service;
     private final NamespacedKey actionKey;
+    private final ToIntFunction<Player> mailboxPending;
+    private final Consumer<Player> openMailbox;
 
     public LoginRewardGui(JavaPlugin plugin, LoginRewardService service) {
+        this(plugin, service, null, null);
+    }
+
+    public LoginRewardGui(
+            JavaPlugin plugin,
+            LoginRewardService service,
+            ToIntFunction<Player> mailboxPending,
+            Consumer<Player> openMailbox) {
         this.plugin = plugin;
         this.service = service;
         this.actionKey = new NamespacedKey(plugin, "loginreward_action");
+        this.mailboxPending = mailboxPending;
+        this.openMailbox = openMailbox;
     }
 
     public void open(Player player) {
@@ -51,6 +74,14 @@ public final class LoginRewardGui {
         fill(player, player.getOpenInventory().getTopInventory());
     }
 
+    public void triggerMailbox(Player player) {
+        if (openMailbox != null) {
+            openMailbox.accept(player);
+        } else {
+            dev.fugu.paper.menu.MenuItems.run(plugin, player, "fugu");
+        }
+    }
+
     private void fill(Player player, Inventory inv) {
         inv.clear();
         var playerId = new dev.fugu.contracts.ids.PlayerId(player.getUniqueId().toString());
@@ -58,10 +89,24 @@ public final class LoginRewardGui {
         List<LocalDate> unclaimed = status.unclaimed();
 
         inv.setItem(4, infoItem(status));
+        int pendingMail = mailboxPending == null ? 0 : mailboxPending.applyAsInt(player);
+        if (pendingMail > 0) {
+            inv.setItem(
+                    MAILBOX_SLOT,
+                    MailboxIcons.button(
+                            actionKey,
+                            ACTION_MAILBOX,
+                            "郵便受けを開く",
+                            true,
+                            List.of("未受取郵便 " + pendingMail + " 件", "クリックで受け取り画面へ")));
+        }
+
         if (unclaimed.isEmpty()) {
             inv.setItem(13, doneItem());
         } else {
-            inv.setItem(11, actionItem(Material.PAPER, ACTION_CLAIM, "きょうの報酬を受け取る", NamedTextColor.GREEN, unclaimed));
+            inv.setItem(
+                    11,
+                    actionItem(Material.PAPER, ACTION_CLAIM, "きょうの報酬を受け取る", NamedTextColor.GREEN, unclaimed));
             inv.setItem(
                     15,
                     actionItem(
@@ -71,15 +116,38 @@ public final class LoginRewardGui {
                             NamedTextColor.AQUA,
                             unclaimed));
         }
-        inv.setItem(26, actionItem(Material.BARRIER, ACTION_CLOSE, "閉じる", NamedTextColor.RED, List.of()));
 
-        int slot = 18;
-        for (LocalDate day : unclaimed) {
-            if (slot >= 27) {
-                break;
-            }
-            inv.setItem(slot++, dayItem(day));
+        for (DaySlot daySlot : layoutDaySlots(unclaimed)) {
+            inv.setItem(daySlot.slot(), dayItem(daySlot));
         }
+        // Keep CLOSE_SLOT (26) last and never overwrite it with unclaimed day slots.
+        inv.setItem(
+                CLOSE_SLOT, actionItem(Material.BARRIER, ACTION_CLOSE, "閉じる", NamedTextColor.RED, List.of()));
+    }
+
+    static List<DaySlot> layoutDaySlots(List<LocalDate> unclaimed) {
+        if (unclaimed == null || unclaimed.isEmpty()) {
+            return List.of();
+        }
+        List<DaySlot> out = new ArrayList<>();
+        if (unclaimed.size() <= MAX_DAY_SLOTS) {
+            for (int i = 0; i < unclaimed.size(); i++) {
+                out.add(new DaySlot(FIRST_DAY_SLOT + i, unclaimed.get(i).toString(), "未受取", false));
+            }
+            return List.copyOf(out);
+        }
+        int visibleDays = MAX_DAY_SLOTS - 1;
+        for (int i = 0; i < visibleDays; i++) {
+            out.add(new DaySlot(FIRST_DAY_SLOT + i, unclaimed.get(i).toString(), "未受取", false));
+        }
+        int extra = unclaimed.size() - visibleDays;
+        out.add(
+                new DaySlot(
+                        LAST_DAY_SLOT,
+                        "+" + extra + "日",
+                        "未受取合計 " + unclaimed.size() + "日",
+                        true));
+        return List.copyOf(out);
     }
 
     private ItemStack infoItem(LoginRewardService.Status status) {
@@ -123,12 +191,15 @@ public final class LoginRewardGui {
         return stack;
     }
 
-    private ItemStack dayItem(LocalDate day) {
-        ItemStack stack = new ItemStack(Material.SUNFLOWER);
+    private ItemStack dayItem(DaySlot daySlot) {
+        ItemStack stack = new ItemStack(daySlot.overflow() ? Material.CLOCK : Material.SUNFLOWER);
         ItemMeta meta = stack.getItemMeta();
         meta.displayName(
-                Component.text(day.toString(), NamedTextColor.YELLOW).decoration(TextDecoration.ITALIC, false));
-        meta.lore(List.of(Component.text("未受取", NamedTextColor.GOLD)));
+                Component.text(
+                                daySlot.title(),
+                                daySlot.overflow() ? NamedTextColor.AQUA : NamedTextColor.YELLOW)
+                        .decoration(TextDecoration.ITALIC, false));
+        meta.lore(List.of(Component.text(daySlot.lore(), NamedTextColor.GOLD)));
         stack.setItemMeta(meta);
         return stack;
     }

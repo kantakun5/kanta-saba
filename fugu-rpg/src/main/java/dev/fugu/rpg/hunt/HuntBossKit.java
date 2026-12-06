@@ -2,10 +2,12 @@ package dev.fugu.rpg.hunt;
 
 import dev.fugu.rpg.jobskill.JobSkillType;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
@@ -34,8 +36,19 @@ import org.bukkit.util.Vector;
 public final class HuntBossKit {
     public static final String HARDEN_TAG = "fugu_hunt_harden";
 
+    /** Enchanter cover ward: Resistance II for 4 seconds (80 ticks). */
+    static final int COVER_DURATION_TICKS = 80;
+
+    static final int COVER_AMPLIFIER = 1;
+
     private static final int WARN_RANGE = 48;
     private static final double SPIN_RADIUS = 10.0;
+
+    /** Physical ward application. Tests inject a recorder instead of a live potion. */
+    @FunctionalInterface
+    interface CoverApplier {
+        void apply(Player player);
+    }
 
     private final JavaPlugin plugin;
     private final HuntSpawner spawner;
@@ -44,6 +57,8 @@ public final class HuntBossKit {
     private final UUID bossId;
     private final List<UUID> addIds;
     private final HuntTelegraph telegraph;
+    private final Predicate<Player> coverAlly;
+    private final CoverApplier coverApplier;
 
     private final HuntKitKind kind;
     private HuntPhase phase = HuntPhase.ONE;
@@ -77,6 +92,46 @@ public final class HuntBossKit {
             List<UUID> addIds,
             Predicate<String> encounterLive,
             HuntKitKind kind) {
+        // Legacy constructors have no encounter gate: fail closed and ward only the caster.
+        this(plugin, spawner, encounterId, bossId, addIds, encounterLive, kind, player -> false);
+    }
+
+    /**
+     * @param coverAlly ally eligibility for the enchanter ward. FuguRpg passes
+     *     {@code HuntService#isActiveParticipantInArena(Player)} so only encounter participants
+     *     standing in the live arena are warded (B-133 P2-03).
+     */
+    public HuntBossKit(
+            JavaPlugin plugin,
+            HuntSpawner spawner,
+            String encounterId,
+            UUID bossId,
+            List<UUID> addIds,
+            Predicate<String> encounterLive,
+            HuntKitKind kind,
+            Predicate<Player> coverAlly) {
+        this(
+                plugin,
+                spawner,
+                encounterId,
+                bossId,
+                addIds,
+                encounterLive,
+                kind,
+                coverAlly,
+                HuntBossKit::grantCoverEffect);
+    }
+
+    HuntBossKit(
+            JavaPlugin plugin,
+            HuntSpawner spawner,
+            String encounterId,
+            UUID bossId,
+            List<UUID> addIds,
+            Predicate<String> encounterLive,
+            HuntKitKind kind,
+            Predicate<Player> coverAlly,
+            CoverApplier coverApplier) {
         this.plugin = plugin;
         this.spawner = spawner;
         this.encounterId = encounterId;
@@ -85,6 +140,8 @@ public final class HuntBossKit {
         this.encounterLive = encounterLive;
         this.kind = kind == null ? HuntKitKind.NIKILLUM : kind;
         this.telegraph = new HuntTelegraph(plugin, encounterId, encounterLive);
+        this.coverAlly = coverAlly == null ? player -> false : coverAlly;
+        this.coverApplier = coverApplier == null ? HuntBossKit::grantCoverEffect : coverApplier;
         long now = System.currentTimeMillis();
         this.nextSummonMs = now + 10_000L;
         this.recoverUntilMs = now + 4_000L;
@@ -851,16 +908,60 @@ public final class HuntBossKit {
         if (ok) {
             HuntHud.flash(caster, "支援+  応急 — 次の1発");
         }
-        return true;
+        // B-133: only a real SLAM/THRUST warning counts as effective support.
+        return ok;
     }
 
     private boolean enchanterCover(Player caster) {
         boolean ok =
                 telegraph.has(HuntTelegraph.Kind.SLAM) || telegraph.has(HuntTelegraph.Kind.THRUST);
         if (ok) {
+            // B-133 P2-03: only the caster and participants standing in the live arena.
+            for (Player target : coverTargets(caster)) {
+                coverApplier.apply(target);
+            }
             HuntHud.flash(caster, "支援+  膜で被弾に備えた");
         }
         return ok;
+    }
+
+    /**
+     * The caster plus living allies within 8m that pass {@link #coverAlly}.
+     *
+     * <p>{@code coverAlly} is {@code HuntService#isActiveParticipantInArena(Player)} in production,
+     * so nearby non-participants and players outside the arena never receive the ward.
+     */
+    List<Player> coverTargets(Player caster) {
+        List<Player> targets = new ArrayList<>();
+        if (caster == null) {
+            return targets;
+        }
+        UUID casterId = caster.getUniqueId();
+        targets.add(caster);
+        Set<UUID> seen = new HashSet<>();
+        seen.add(casterId);
+        for (Player ally : nearby(caster.getLocation(), 8.0)) {
+            UUID allyId = ally.getUniqueId();
+            if (allyId.equals(casterId) || ally.isDead() || !seen.add(allyId)) {
+                continue;
+            }
+            if (coverAlly.test(ally)) {
+                targets.add(ally);
+            }
+        }
+        return targets;
+    }
+
+    /** Resistance II for 4s (80 ticks) on a covered target. */
+    private static void grantCoverEffect(Player player) {
+        player.addPotionEffect(
+                new PotionEffect(
+                        PotionEffectType.RESISTANCE,
+                        COVER_DURATION_TICKS,
+                        COVER_AMPLIFIER,
+                        false,
+                        true,
+                        true));
     }
 
     private void enrage(LivingEntity boss) {

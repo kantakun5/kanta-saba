@@ -17,7 +17,16 @@ final class SoundboardPackListener implements Listener {
     public void onJoin(PlayerJoinEvent event) {
         SoundboardPackSettings settings = plugin.packSettings();
         ResourcePackHost host = plugin.packHost();
-        if (settings == null || !settings.sendOnJoin() || host == null || !host.running()) {
+        if (settings == null || host == null || !host.running()) {
+            return;
+        }
+        // FuguCore may have enabled after FuguSoundboard: try the coordinator once more.
+        host.retryCoordinator();
+        if (host.coordinatorManaged()) {
+            // B-134: the coordinator sends every registered pack 40 ticks after join.
+            return;
+        }
+        if (!settings.sendOnJoin()) {
             return;
         }
         Bukkit.getScheduler()

@@ -21,6 +21,10 @@ public final class BlackjackGui {
     static final String STAKE_1 = "stake:1.00";
     static final String STAKE_5 = "stake:5.00";
     static final String STAKE_10 = "stake:10.00";
+    static final String STAKE_50 = "stake:50.00";
+    static final String STAKE_100 = "stake:100.00";
+    static final String STAKE_500 = "stake:500.00";
+    static final String STAKE_1000 = "stake:1000.00";
     static final String HIT = "hit";
     static final String STAND = "stand";
     static final String DOUBLE = "double";
@@ -82,17 +86,33 @@ public final class BlackjackGui {
                             NamedTextColor.YELLOW,
                             List.of("ヒット / スタンド / ダブル", "ディーラーAなら保険")));
             inv.setItem(
+                    10,
+                    GachaGuiItems.button(
+                            actionKey, Material.GOLD_NUGGET, STAKE_1, "1 で開始", NamedTextColor.GREEN, List.of()));
+            inv.setItem(
                     11,
                     GachaGuiItems.button(
-                            actionKey, Material.GOLD_NUGGET, STAKE_1, "1.00 で開始", NamedTextColor.GREEN, List.of()));
+                            actionKey, Material.GOLD_NUGGET, STAKE_5, "5 で開始", NamedTextColor.GREEN, List.of()));
+            inv.setItem(
+                    12,
+                    GachaGuiItems.button(
+                            actionKey, Material.GOLD_INGOT, STAKE_10, "10 で開始", NamedTextColor.GREEN, List.of()));
             inv.setItem(
                     13,
                     GachaGuiItems.button(
-                            actionKey, Material.GOLD_INGOT, STAKE_5, "5.00 で開始", NamedTextColor.GREEN, List.of()));
+                            actionKey, Material.GOLD_INGOT, STAKE_50, "50 で開始", NamedTextColor.GREEN, List.of()));
+            inv.setItem(
+                    14,
+                    GachaGuiItems.button(
+                            actionKey, Material.GOLD_BLOCK, STAKE_100, "100 で開始", NamedTextColor.GREEN, List.of()));
             inv.setItem(
                     15,
                     GachaGuiItems.button(
-                            actionKey, Material.GOLD_BLOCK, STAKE_10, "10.00 で開始", NamedTextColor.GREEN, List.of()));
+                            actionKey, Material.DIAMOND, STAKE_500, "500 で開始", NamedTextColor.AQUA, List.of()));
+            inv.setItem(
+                    16,
+                    GachaGuiItems.button(
+                            actionKey, Material.NETHER_STAR, STAKE_1000, "1,000 で開始", NamedTextColor.GOLD, List.of()));
         } else {
             BlackjackService.TableView view = table.get();
             inv.setItem(

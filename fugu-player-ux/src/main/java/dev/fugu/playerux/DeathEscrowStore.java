@@ -159,7 +159,16 @@ public final class DeathEscrowStore {
      * remove death drops without risking item loss on crash. Returns {@code null} if persistence
      * failed or an active {@code PAYING} escrow exists (caller must leave vanilla drops intact).
      */
+    public long baseTtlMs() {
+        return ttlMs;
+    }
+
     public synchronized DeathEscrow create(Player player, Location location, List<ItemStack> items) {
+        return create(player, location, items, ttlMs);
+    }
+
+    public synchronized DeathEscrow create(
+            Player player, Location location, List<ItemStack> items, long overrideTtlMs) {
         UUID playerId = player.getUniqueId();
         if (hasPayingEscrow(playerId)
                 || hasPendingRefundForPlayer(playerId)
@@ -179,6 +188,7 @@ public final class DeathEscrowStore {
         long now = System.currentTimeMillis();
         UUID id = UUID.randomUUID();
         String worldName = location.getWorld() == null ? "world" : location.getWorld().getName();
+        long effectiveTtl = Math.max(60_000L, overrideTtlMs);
         DeathEscrow escrow =
                 new DeathEscrow(
                         id,
@@ -188,7 +198,7 @@ public final class DeathEscrowStore {
                         location.getY(),
                         location.getZ(),
                         now,
-                        now + ttlMs,
+                        now + effectiveTtl,
                         items,
                         DeathEscrow.Status.OPEN);
         byId.put(id, escrow);

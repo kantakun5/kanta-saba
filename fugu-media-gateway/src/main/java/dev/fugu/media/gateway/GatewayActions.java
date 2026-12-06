@@ -138,7 +138,40 @@ public final class GatewayActions {
         if (bearer == null || !bearer.regionMatches(true, 0, "Bearer ", 0, 7)) {
             return Reply.json(401, "{\"ok\":false,\"code\":\"NO_TOKEN\"}");
         }
-        String token = bearer.substring(7).trim();
+        return previewWithToken(
+                tokens, assets, deploymentId, assetId, bearer.substring(7).trim(), accept, maxEdge, true);
+    }
+
+    /**
+     * Browser-safe view endpoint ({@code GET /v1/view/<assetId>?t=<readToken>}).
+     * Enforces the exact same HMAC, deploymentId, expiry, subject assetId match, and one-time jti consumption
+     * as {@link #previewBytes}, while keeping {@code /v1/assets/<id>/bytes} strictly Bearer-header only.
+     */
+    public static Reply viewBytes(
+            TokenService tokens,
+            AssetStore assets,
+            String deploymentId,
+            String assetId,
+            String queryToken) {
+        if (queryToken == null || queryToken.isBlank()) {
+            return Reply.json(401, "{\"ok\":false,\"code\":\"NO_TOKEN\"}");
+        }
+        return previewWithToken(
+                tokens, assets, deploymentId, assetId, queryToken.trim(), null, 0, false);
+    }
+
+    private static Reply previewWithToken(
+            TokenService tokens,
+            AssetStore assets,
+            String deploymentId,
+            String assetId,
+            String token,
+            String accept,
+            int maxEdge,
+            boolean allowAnimationHeader) {
+        if (token == null || token.isBlank()) {
+            return Reply.json(401, "{\"ok\":false,\"code\":\"NO_TOKEN\"}");
+        }
         TokenService.ParsedToken parsed = tokens.parse(token, READ_AUDIENCE, deploymentId);
         if (parsed.error().isPresent()) {
             return Reply.json(401, "{\"ok\":false,\"code\":\"" + parsed.error().get() + "\"}");
@@ -171,7 +204,7 @@ public final class GatewayActions {
             return Reply.json(429, "{\"ok\":false,\"code\":\"BUSY\"}");
         }
         try {
-            boolean allowAnim = maxEdge <= 0 && PreviewEncoder.wantsAnimation(accept);
+            boolean allowAnim = allowAnimationHeader && maxEdge <= 0 && PreviewEncoder.wantsAnimation(accept);
             PreviewPng.Result preview = PreviewEncoder.encode(raw.get(), allowAnim);
             if (!preview.ok()) {
                 return Reply.json(415, "{\"ok\":false,\"code\":\"" + preview.code() + "\"}");

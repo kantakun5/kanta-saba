@@ -87,7 +87,7 @@ public final class PlacedEnchantSnapshotListener implements Listener {
         if (hand == null || hand.getType().isAir() || !hand.getType().isBlock()) {
             return;
         }
-        if (!EnchantLevels.hasAny(hand)) {
+        if (!shouldSnapshot(hand)) {
             snapshots.remove(key(event.getBlockPlaced().getLocation()));
             return;
         }
@@ -104,6 +104,17 @@ public final class PlacedEnchantSnapshotListener implements Listener {
         ItemStack copy = stack.clone();
         copy.setAmount(1);
         return copy;
+    }
+
+    /**
+     * Snapshot gate: enchanted blocks and gacha prize blocks (even without enchants) must keep
+     * their PDC so placing/breaking never strips {@code fugu:gacha_prize}. The caller has already
+     * verified that the item is a block.
+     */
+    static boolean shouldSnapshot(ItemStack hand) {
+        return hand != null
+                && !GachaPrizeTag.isAir(hand.getType())
+                && GachaPrizeTag.shouldPreserve(hand);
     }
 
     /** Drops any snapshot at this block (e.g. after Infinity refunded the place). */
@@ -456,7 +467,7 @@ public final class PlacedEnchantSnapshotListener implements Listener {
                 return;
             }
             restored.setAmount(1);
-            lore.refresh(restored);
+            GachaPrizeTag.keepThroughRefresh(restored, () -> lore.refresh(restored));
             location.getWorld().dropItemNaturally(location, restored);
         } catch (RuntimeException ignored) {
             // bad row
@@ -558,7 +569,7 @@ public final class PlacedEnchantSnapshotListener implements Listener {
         var state = block.getState(false);
         // Decorated pots and lecterns are TileStates but not Containers. They still need the
         // enchanted item back; only containers get their live contents copied in.
-        lore.refresh(restored);
+        GachaPrizeTag.keepThroughRefresh(restored, () -> lore.refresh(restored));
         Container container = containerOverride;
         if (container == null && state instanceof Container c) {
             container = c;

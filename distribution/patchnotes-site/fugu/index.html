@@ -31,7 +31,8 @@
         <h1>Minecraft の<span class="hero-pill">案内</span></h1>
         <p class="lead-plain">
           Minecraft Java 版 <strong>26.2</strong> のサバイバル鯖です。
-          バニラの世界に、コイン・ガチャ・高レベルエンチャント・職業スキルが乗っています。
+          バニラのままでも遊べる世界に、コイン・ガチャ・高レベルエンチャント・職業スキルが乗っています。
+          任意の Companion（インストーラー）を入れると、音楽ジュークボックス・チャット画像共有・HUD が増えます。
         </p>
         <p class="page-jumps">
           <a href="/fugu#install">導入</a>
@@ -46,23 +47,33 @@
           </div>
           <div>
             <strong>入る前に</strong>
-            <p>Java 版（有料）と下のインストーラー。ホワイトリスト制なので、ホストに Minecraft 名を伝えて追加してもらってください。定員 20。</p>
+            <p>Java 版（有料）。ホワイトリスト制なので、ホストに Minecraft 名を伝えて追加してもらってください。定員 20。インストーラーは推奨（任意）です。</p>
           </div>
         </div>
         <div class="badges">
-          <span class="badge new">インストーラー必須</span>
-          <span class="badge green">Companion HUD</span>
+          <span class="badge new">バニラ参加OK</span>
+          <span class="badge green">Companion で拡張</span>
           <span class="badge gold">ガチャ Lv2048</span>
           <span class="badge purple">高Lvエンチャント</span>
         </div>
       </header>
 
+      <section id="before-join" class="before-join">
+        <h2>参加前チェック（3つ）</h2>
+        <ol class="first-steps">
+          <li>ホストに <strong>Minecraft 名</strong> を伝えて、ホワイトリストへ追加してもらう</li>
+          <li>最新のインストーラーを入れる（<strong>推奨・任意</strong>）</li>
+          <li>Discord サーバーへ参加し、初入室から <strong>300 秒（5分）</strong> 以内にゲーム内で <code>/discord link</code> を実行する</li>
+        </ol>
+        <p class="hint">3つ目は必須です。時間を過ぎると参加できないので、先に Discord へ入っておくと安全です。</p>
+      </section>
+
       <section id="install" class="install-hero">
-        <span class="must-read">MUST READ · 必須</span>
+        <span class="must-read">推奨 · 任意（バニラでも参加できます）</span>
         <h2>クライアント導入</h2>
         <p class="lead">
           インストーラーの配布はここだけです。zip を展開して <code>Install.bat</code> をダブルクリックしてください。
-          残高・戦闘の HUD と、職スキルのキー（<kbd>R</kbd> / <kbd>G</kbd>）が入ります。
+          残高・戦闘の HUD、チャット画像共有、音楽ジュークボックス、職スキルのキー（<kbd>R</kbd> / <kbd>G</kbd>）が入ります。
         </p>
         <p>最新: <span class="version-pill" id="clientVerPill">読み込み中…</span></p>
         <p class="install-meta" id="clientVerMeta"></p>
@@ -75,17 +86,23 @@
           <li>上の zip を展開し、<code>Install.bat</code> をダブルクリックする</li>
           <li>ランチャーで、今まで使っていた Fabric（または <strong>Fugu</strong>）を選ぶ</li>
           <li>ホワイトリストに入っていることを確認し、マルチプレイで <code>atoms-buy.tun.ply.gg</code> に入る</li>
+          <li>Discord サーバーへ参加し、初入室から <strong>300 秒</strong> 以内に <code>/discord link</code> を実行する</li>
         </ol>
         <div class="install-warn">
           <strong>更新するとき:</strong> <code>Install.bat</code> は起動中の Minecraft / ランチャーを強制終了してから更新します。ワールドが保存されていないと消えることがあります。
           すでに 26.2 用 Fabric がある人は、Companion だけ更新します（キー配置・プロファイルはそのまま）。
           ない人だけ、専用プロファイル <strong>Fugu</strong> が作られます。
+          入っている Companion が同梱版より新しいときは、<code>Install.bat</code> も <code>Clean-Mods.bat</code> も古い版へ戻しません（戻すときだけ <code>Install-FuguClient.ps1 -AllowDowngrade</code>）。
         </div>
         <div class="key-row">
           <div><kbd>R</kbd> 職スキル 1</div>
           <div><kbd>G</kbd> 職スキル 2</div>
+          <div><kbd>J</kbd> 画像ファイル</div>
+          <div><kbd>U</kbd> クリップボード画像</div>
+          <div><kbd>K</kbd> <kbd>M</kbd> <kbd>[</kbd> <kbd>]</kbd> <kbd>-</kbd> <kbd>=</kbd> ジュークボックス</div>
+          <div><kbd>F8</kbd> 視野効果 / <kbd>F9</kbd> 低モーション</div>
         </div>
-        <p class="hint">キーはゲーム内「操作」から変えられます。ガチャチケットの見た目は入室時に鯖から配られるので、別途パックは不要です。</p>
+        <p class="hint">キーはゲーム内「操作」から変えられます。ガチャチケットの見た目は入室時に鯖から配られるので、別途パックは不要です。反映されないときは <code>/fugu packs</code>。</p>
         <details class="fold">
           <summary>インストーラー履歴（古い版の再ダウンロード）</summary>
           <ul class="install-history" id="clientHistory">
@@ -94,10 +111,30 @@
         </details>
       </section>
 
+      <section id="vanilla">
+        <h2>バニラで遊べるもの / Companion で増えるもの</h2>
+        <div class="summary-box">
+          <div class="summary-item">
+            <strong>バニラのままでも遊べる</strong>
+            通常プレイ・サーバーショップ・ガチャ・モジュール式レイド・デスキープ・ペット・固有トレーダー・郵便など。
+            コインや職業、高レベルエンチャントもそのまま動きます。
+          </div>
+          <div class="summary-item">
+            <strong>Companion（インストーラー）で増える</strong>
+            音楽ジュークボックス / チャット画像共有 / 残高・スロット HUD /
+            職スキルキー <kbd>R</kbd>・<kbd>G</kbd> / Jukebox キー <kbd>K</kbd>・<kbd>M</kbd>・<kbd>[</kbd>・<kbd>]</kbd>・<kbd>-</kbd>・<kbd>=</kbd> /
+            FOV・低モーション <kbd>F8</kbd>・<kbd>F9</kbd>。
+          </div>
+        </div>
+        <p class="hint">Companion は必須ではありませんが、入れると上の機能が使えます。バニラの人は <code>/menu</code> から同じ機能の多くを開けます。</p>
+      </section>
+
       <section id="start">
         <h2>はじめの一歩</h2>
         <p>入ったら、まずこれをやってください。コマンドを覚えなくても <code>/menu</code> からほとんど開けます。</p>
         <ol class="first-steps">
+          <li><code>/discord link</code> — Discord と連携する（初入室から 300 秒以内）</li>
+          <li><code>/fugu packs</code> — リソースパック（ガチャチケットの見た目）を確認・再適用</li>
           <li><code>/loginreward</code> — その日のログイン報酬を受け取る（自動では入りません）</li>
           <li><code>/fugu balance</code> — コイン残高を確認する</li>
           <li><code>/jobs browse</code> で職業を1つ取る → <code>/jobskill bind 1 木こり</code> のようにセット → <kbd>R</kbd> で使う</li>
@@ -109,6 +146,41 @@
           <div class="summary-item"><strong>ショップ</strong><code>/shop</code> で売買</div>
           <div class="summary-item"><strong>HUD</strong>画面に残高。消すなら <code>/hud</code></div>
           <div class="summary-item"><strong>難易度</strong>日がたつほどモブが強くなる。<code>/difficulty</code></div>
+        </div>
+      </section>
+
+      <section id="new-content">
+        <h2>最近の新コンテンツ</h2>
+        <p>レイド・音楽・ペット・郵便など、最近入った遊びです。詳しい使い方は <code>/menu</code> から開けます。</p>
+        <div class="cmd-grid">
+          <article class="cmd-card">
+            <h3>レイド・音楽</h3>
+            <p><code>/raid</code> モジュール式レイド（開始・参加・状況）</p>
+            <p><code>/jb</code> 音楽ジュークボックス（再生・曲送り・音量・EQ）</p>
+            <p><code>/jb volume</code> 音量 / <code>/jb eq</code> イコライザー</p>
+            <p><code>/jb backpack</code> 持ち歩き再生</p>
+          </article>
+          <article class="cmd-card">
+            <h3>デスキープ・ペット</h3>
+            <p><code>/deathkeep</code> 死亡ドロップの買い戻し</p>
+            <p><code>/deathkeep upgrade</code> 永久強化（無料枠・期限・割引）</p>
+            <p><code>/pet</code> ペットの装備と確認</p>
+            <p><code>/pet upgrade</code> 永久強化（攻撃・体力・防御・速度・回復・自動拾得）</p>
+          </article>
+          <article class="cmd-card">
+            <h3>職・スキル</h3>
+            <p><code>/class</code> 戦闘職（Hunter）</p>
+            <p><code>/skillforge</code> スキル鍛冶（強化・進化・分解）</p>
+            <p><code>/loadout</code> スキル枠とクールダウン</p>
+            <p><code>/passives</code> パッシブツリー</p>
+          </article>
+          <article class="cmd-card">
+            <h3>街・郵便</h3>
+            <p>固有トレーダー 8 人（それぞれ別の品揃え・買取）</p>
+            <p><code>/fugu mailbox</code> 郵便の一覧</p>
+            <p><code>/fugu claim</code> 郵便を受け取る</p>
+            <p><code>/fugu packs</code> リソースパックの確認・再適用</p>
+          </article>
         </div>
       </section>
 
@@ -138,21 +210,28 @@
             <h3>成長・戦闘</h3>
             <p><code>/runes</code> 攻撃スキル</p>
             <p><code>/progress</code> 累計経験とポイント</p>
+            <p><code>/class</code> 戦闘職（Hunter）</p>
+            <p><code>/skillforge</code> スキル鍛冶（強化・進化・分解）</p>
             <p><code>/jobskill</code> 職スキルの割り当て</p>
             <p><code>/jobs browse</code> 職業一覧</p>
             <p><code>/js1</code> <code>/js2</code> スロット使用（<kbd>R</kbd> / <kbd>G</kbd>）</p>
-            <p><code>/hunt</code> 協力ハント</p>
+            <p><code>/raid</code> モジュール式レイド</p>
+            <p><code>/hunt</code> 協力ハント（投票で開始）</p>
             <p><code>/difficulty</code> 今日のモブ強化</p>
           </article>
           <article class="cmd-card">
             <h3>移動・便利</h3>
-            <p><code>/rtp</code> ランダムテレポ（500 コイン / 3分）</p>
-            <p><code>/mirror</code> 鏡でホームへ（所持品が必要）</p>
+            <p><code>/rtp</code> ランダムテレポ（2,500 コイン / 3分）</p>
+            <p><code>/mirror</code> 鏡でホームへ（1,500 コイン）</p>
             <p><code>/shop</code> サーバーショップ（買う 120% / 売る 80%）</p>
             <p><code>/bag</code> 持っているバッグを開く</p>
             <p><code>/coords</code> 座標を共有</p>
             <p><code>/deathcoords</code> 死亡地点</p>
             <p><code>/deathkeep</code> 死亡アイテムの買い戻し</p>
+            <p><code>/deathkeep upgrade</code> デスキープの永久強化</p>
+            <p><code>/pet</code> ペット / <code>/pet upgrade</code> ペット強化</p>
+            <p><code>/jb</code> 音楽ジュークボックス</p>
+            <p><code>/fugu packs</code> リソースパックの確認・再適用</p>
             <p><code>/hud</code> 画面表示のオンオフ</p>
             <p><code>/chatsound</code> Discord チャット音</p>
           </article>
@@ -262,9 +341,10 @@
         <h3>戦闘で知っておくこと</h3>
         <ul>
           <li>近接・ツールは <strong>メインハンド × オフハンド</strong> で効きます。両手に高レベルを持つと跳ね上がります。</li>
-          <li>防護はパーセントではなく、ヒットあたりの <strong>実HPを削る</strong> 方式です。1部位 Lv2048 で <strong>1024 HP</strong> カット（4部位なら 4096 HP）。</li>
+          <li>防護系は有効 Lv 合計 ÷ 2048 の <strong>割合軽減</strong> 方式です。合計 <strong>Lv2048 到達で 100% 軽減（無敵）</strong> になります。</li>
           <li>Efficiency が極端に高いツルハシは、周囲も掘れ、最終的に <strong>ベッドロックも壊せます</strong>。</li>
-          <li>呪いのバインディングは高レベルだと外せません。解除には大量の死亡が必要です（Lv2048 で 1024 回）。</li>
+          <li>束縛の呪い（バインディング）は高レベルだと外せません。解除にはレベルの 1/4 回の死亡が必要です（Lv2048 で <strong>512 回</strong>）。</li>
+          <li>食べ物・ポーションに付いた消費エンチャントは、<strong>死亡</strong> または <strong>牛乳バケツ</strong> 飲用で解除されます。</li>
           <li>消滅の呪いが極端に高いと、死亡時に <strong>インベントリが全部消える</strong> ことがあります。拾う前に確認してください。</li>
         </ul>
         <details class="fold">
@@ -272,8 +352,8 @@
           <table>
             <thead><tr><th>系統</th><th>目安</th></tr></thead>
             <tbody>
-              <tr><td>防護 4部位</td><td>ヒットあたり約 4096 HP カット</td></tr>
-              <tr><td>棘の鎧</td><td>被ダメの最大 5 倍を反射。部位が多いほど発動しやすい</td></tr>
+              <tr><td>防護系（合計 Lv2048）</td><td>割合軽減 100%（Lv2048 到達で無敵）</td></tr>
+              <tr><td>棘の鎧</td><td>Lv2048 未満は非致死キャップの穏やかな反射、Lv2048 到達時のみ即死反射</td></tr>
               <tr><td>Sharpness 両手</td><td>追加ダメージが桁違いになる</td></tr>
               <tr><td>Sweeping</td><td>最大 8m・全方位</td></tr>
               <tr><td>Fortune</td><td>ほぼ毎回追加ロール</td></tr>
@@ -334,15 +414,15 @@
 
       <section id="hunt">
         <h2>協力ハント</h2>
-        <p>複数人でボスを倒すイベントです。参加中は職業スキルが戦闘向きに切り替わります。</p>
-        <p>東京時間 <strong>22時</strong> ごろに案内が出ます（人手はいま 1 人から開始可）。報酬はだいたい <strong>80〜150 コイン</strong> で、郵便に入ります。</p>
+        <p>複数人でボスを倒すイベントです。今は <code>/hunt</code> で参加者を集め、<strong>投票で開始</strong>する方式です。参加中は職業スキルが戦闘向きに切り替わります。</p>
         <ul>
-          <li><code>/hunt</code> — いまの状況</li>
-          <li><code>/hunt join</code> — 参加</li>
-          <li><code>/hunt start</code> — 開始</li>
-          <li><code>/hunt vote</code> — 投票</li>
+          <li><code>/hunt</code> — いまの状況と参加ボタン（GUI）</li>
+          <li><code>/hunt join</code> — 参加する（参加者ゲート: 参加した人だけが報酬対象）</li>
+          <li><code>/hunt vote</code> — 開始の投票</li>
+          <li><code>/hunt start</code> — 開始（必要な人数が揃ってから）</li>
           <li>報酬は郵便です。<code>/fugu claim</code> か <code>/menu</code> から受け取ってください</li>
         </ul>
+        <p class="hint">決まった時刻の自動開催はありません。ホストか参加者が <code>/hunt</code> から始めます。</p>
       </section>
 
       <section id="travel">
@@ -350,10 +430,11 @@
         <table>
           <thead><tr><th>機能</th><th>コスト</th><th>待ち時間</th><th>メモ</th></tr></thead>
           <tbody>
-            <tr><td><code>/rtp</code></td><td>500 コイン</td><td>3分</td><td>オーバーワールドの安全地点。戦闘中は使えない</td></tr>
+            <tr><td><code>/rtp</code></td><td>2,500 コイン</td><td>3分</td><td>オーバーワールドの安全地点。戦闘中は使えない</td></tr>
             <tr><td>魔法の鏡</td><td>使用 1,500 / 店 50,000</td><td>5分</td><td>約3秒詠唱。戦闘後5秒は不可。ホームへ戻る</td></tr>
             <tr><td><code>/deathcoords</code></td><td>—</td><td>—</td><td>直近の死亡地点（クリックでコピー）</td></tr>
             <tr><td><code>/deathkeep</code></td><td>相場の約 80%</td><td>48時間</td><td>死亡ドロップを期限付きで買い戻し</td></tr>
+            <tr><td><code>/deathkeep upgrade</code></td><td>コイン</td><td>—</td><td>無料枠・期限・割引を永久強化</td></tr>
             <tr><td><code>/coords</code></td><td>—</td><td>—</td><td>座標の共有と TAB 表示の切り替え</td></tr>
           </tbody>
         </table>
@@ -389,8 +470,12 @@
               <td>レア度つきのバッグがあります。手に持って <code>/bag</code>。中身入りはチェストに入りません。</td>
             </tr>
             <tr>
+              <td>ペット</td>
+              <td>ペットに装備を持たせられます。<code>/pet</code> で確認、<code>/pet upgrade</code> で永久強化（攻撃・体力・防御・速度・回復・自動アイテム拾得）。</td>
+            </tr>
+            <tr>
               <td>Discord</td>
-              <td>ゲーム内チャットと Discord がつながっています。音がうるさいときは <code>/chatsound</code>。</td>
+              <td>ゲーム内チャットと Discord がつながっています。初入室から <strong>300 秒以内</strong> に <code>/discord link</code> で連携してください。音がうるさいときは <code>/chatsound</code>。</td>
             </tr>
           </tbody>
         </table>
@@ -400,19 +485,25 @@
         <h2>よくある質問</h2>
         <details open>
           <summary>入れません / 接続を拒否されます</summary>
-          <p>ホワイトリスト制です。ホストに Minecraft の名前を伝えて追加してもらってください。Bedrock（統合版）では入れません。</p>
+          <p>ホワイトリスト制です。ホストに Minecraft の名前を伝えて追加してもらってください。Bedrock（統合版）では入れません。入ったあと 300 秒以内に <code>/discord link</code> が必要です。</p>
         </details>
         <details>
           <summary>バニラのままではダメですか？</summary>
-          <p>接続自体はできることがありますが、残高 HUD と職スキルのキーが動きません。このページのインストーラーを入れてください。</p>
+          <p>バニラでも遊べます。通常プレイ・ショップ・ガチャ・レイド・デスキープ・ペット・固有トレーダー・郵便などはそのままです。
+            音楽ジュークボックス、チャット画像共有、残高/スロット HUD、職スキルキー（<kbd>R</kbd>/<kbd>G</kbd>）、Jukebox キー、FOV/低モーションキーは Companion（インストーラー）で増えます。必須ではありません。</p>
+        </details>
+        <details>
+          <summary>Discord 連携を忘れて入れません</summary>
+          <p>初入室から 300 秒（5分）以内に、ゲーム内で <code>/discord link</code> を実行してください。Discord サーバーへ先に参加しておくとスムーズです。</p>
         </details>
         <details>
           <summary>Install.bat を実行しても更新されません</summary>
-          <p><code>Install.bat</code> が Minecraft とランチャーを強制終了してから更新します。止まらないときはタスクマネージャーで終了して再実行してください。</p>
+          <p><code>Install.bat</code> が Minecraft とランチャーを強制終了してから更新します。止まらないときはタスクマネージャーで終了して再実行してください。
+            入っている Companion が同梱版より新しい場合は、わざと古い版へ戻さないため「更新されない」ことがあります（正常です）。</p>
         </details>
         <details>
           <summary>Fabric が古い jar で起動に失敗します</summary>
-          <p>zip 内の <code>Clean-Mods.bat</code> を実行してください。余分な jar は削除せず <code>mods\_removed</code> へ退避します。</p>
+          <p>zip 内の <code>Clean-Mods.bat</code> を実行してください。余分な jar は削除せず <code>mods\_removed</code> へ退避します。入っている Companion が同梱版より新しいときは、古い版へ戻さずそのまま残します。</p>
         </details>
         <details>
           <summary>すでに Fabric を使っています。設定は消えますか？</summary>
@@ -437,6 +528,22 @@
         <p class="hint">プレイヤー向けの変更だけ載せています。細かい内部の話は省略しています。</p>
 
         <article class="patch-entry latest">
+          <h3>2026-12-01 — レイド・音楽・ペット・郵便まわり</h3>
+          <ul>
+            <li>モジュール式レイド <code>/raid</code>（参加者ゲート・戦利品チェスト）</li>
+            <li>音楽ジュークボックス <code>/jb</code>（イコライザー・持ち歩き再生、Companion でジャケット表示）</li>
+            <li>デスキープ強化 <code>/deathkeep upgrade</code>、ペット装備＆永久強化・自動アイテム拾得 <code>/pet upgrade</code></li>
+            <li>Hunter 職 <code>/class</code> とスキル鍛冶 <code>/skillforge</code></li>
+            <li>固有トレーダー 8 人、郵便 <code>/fugu mailbox</code>・<code>/fugu claim</code>、リソースパック <code>/fugu packs</code></li>
+            <li>Discord 連携 <code>/discord link</code>（初入室から 300 秒以内）、新キー <kbd>F8</kbd>/<kbd>F9</kbd> と Jukebox キー</li>
+            <li>協力ハントは <code>/hunt</code> の投票開始方式に（決まった時刻の自動開催は廃止）</li>
+            <li>案内の数字を修正: ランダムテレポは 2,500 コイン、魔法の鏡は 1,500 コイン</li>
+            <li>入っている Companion が新しいとき、インストーラーが古い版へ戻さないようにした</li>
+            <li>高レベルエンチャント調整: 防護系を割合軽減（合計 Lv2048 で無敵）、棘の鎧の即死反射を Lv2048 到達時限定、束縛の呪い解除を Lv の 1/4（512 回）、食べ物/ポーション消費エンチャントを死亡／牛乳バケツ飲用で解除</li>
+          </ul>
+        </article>
+
+        <article class="patch-entry">
           <h3>2026-10-18 — スロットの還元率</h3>
           <ul>
             <li>コイン本線の理論還元を 98% にした。当たりは賭け金×倍率（賭け金込み）</li>
@@ -475,7 +582,7 @@
           <h3>2026-08-12 — エンチャント強化</h3>
           <ul>
             <li>高レベルエンチャントが系統ごとに効く（最大 Lv2048）</li>
-            <li>防護の実ダメージカット、両手攻撃の乗算、ベッドロック破壊など</li>
+            <li>防護の独自軽減（2026-12-01 に割合軽減へ調整）、両手攻撃の乗算、ベッドロック破壊など</li>
             <li>村人・看板の値段が通常運転（急な跳ねは抑えめ）</li>
           </ul>
         </article>

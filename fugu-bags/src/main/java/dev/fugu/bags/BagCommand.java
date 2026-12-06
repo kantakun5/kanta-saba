@@ -42,7 +42,12 @@ public final class BagCommand implements CommandExecutor, TabCompleter {
             return audit(sender, args);
         }
         sender.sendMessage("§e/bag  §7持っているバッグを開く");
-        sender.sendMessage("§e/bag give <player> <rarity>  §7OP配布");
+        if (sender.hasPermission("fugu.bag.give")) {
+            sender.sendMessage("§e/bag give <player> <rarity>  §7OP配布");
+        }
+        if (sender.hasPermission("fugu.bag.audit")) {
+            sender.sendMessage("§e/bag audit <instance-uuid>  §7バッグ監査");
+        }
         return true;
     }
 
@@ -105,15 +110,26 @@ public final class BagCommand implements CommandExecutor, TabCompleter {
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (args.length == 1) {
-            return filter(List.of("give", "audit"), args[0]);
+            java.util.ArrayList<String> subs = new java.util.ArrayList<>();
+            if (sender.hasPermission("fugu.bag.give")) {
+                subs.add("give");
+            }
+            if (sender.hasPermission("fugu.bag.audit")) {
+                subs.add("audit");
+            }
+            return filter(subs, args[0]);
         }
-        if (args.length == 2 && "give".equalsIgnoreCase(args[0])) {
+        if (args.length == 2
+                && "give".equalsIgnoreCase(args[0])
+                && sender.hasPermission("fugu.bag.give")) {
             return Bukkit.getOnlinePlayers().stream()
                     .map(Player::getName)
                     .filter(name -> name.toLowerCase(Locale.ROOT).startsWith(args[1].toLowerCase(Locale.ROOT)))
                     .collect(Collectors.toList());
         }
-        if (args.length == 3 && "give".equalsIgnoreCase(args[0])) {
+        if (args.length == 3
+                && "give".equalsIgnoreCase(args[0])
+                && sender.hasPermission("fugu.bag.give")) {
             return filter(
                     Arrays.stream(BagRarity.values()).map(r -> r.name().toLowerCase(Locale.ROOT)).toList(),
                     args[2]);

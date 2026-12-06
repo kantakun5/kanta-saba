@@ -92,12 +92,23 @@ public final class PetGearItems {
         }
     }
 
+    public static int capEnchantLevel(int level, int cap) {
+        if (level <= 0) {
+            return 0;
+        }
+        return cap > 0 ? Math.min(level, cap) : level;
+    }
+
     public static double weaponBonus(ItemStack stack, EntityType victim, double fraction) {
+        return weaponBonus(stack, victim, fraction, 0);
+    }
+
+    public static double weaponBonus(ItemStack stack, EntityType victim, double fraction, int enchantLevelCap) {
         return PetWeaponMath.outgoing(
                 attackDamage(stack),
-                enchantLevel(stack, Enchantment.SHARPNESS),
-                enchantLevel(stack, Enchantment.SMITE),
-                enchantLevel(stack, Enchantment.BANE_OF_ARTHROPODS),
+                capEnchantLevel(enchantLevel(stack, Enchantment.SHARPNESS), enchantLevelCap),
+                capEnchantLevel(enchantLevel(stack, Enchantment.SMITE), enchantLevelCap),
+                capEnchantLevel(enchantLevel(stack, Enchantment.BANE_OF_ARTHROPODS), enchantLevelCap),
                 victim != null && PetGearCombat.undead(victim),
                 victim != null && PetGearCombat.arthropod(victim),
                 PetAffixBody.attackPercent(affixBody(stack)),

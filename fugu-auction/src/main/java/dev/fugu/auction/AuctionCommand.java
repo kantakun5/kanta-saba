@@ -11,9 +11,11 @@ import org.bukkit.entity.Player;
 
 final class AuctionCommand implements CommandExecutor, TabCompleter {
     private final AuctionService service;
+    private final AuctionGui gui;
 
-    AuctionCommand(AuctionService service) {
+    AuctionCommand(AuctionService service, AuctionGui gui) {
         this.service = service;
+        this.gui = gui;
     }
 
     @Override
@@ -27,10 +29,18 @@ final class AuctionCommand implements CommandExecutor, TabCompleter {
             return true;
         }
         if (args.length == 0) {
-            service.status(player);
+            if (gui != null) {
+                gui.open(player);
+            } else {
+                service.status(player);
+            }
             return true;
         }
         String sub = args[0].toLowerCase(Locale.ROOT);
+        if (sub.equals("status")) {
+            service.status(player);
+            return true;
+        }
         if (sub.equals("sell")) {
             if (args.length < 2) {
                 player.sendMessage(AuctionTexts.usageSell());

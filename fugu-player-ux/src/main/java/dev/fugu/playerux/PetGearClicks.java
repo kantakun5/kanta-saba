@@ -16,7 +16,9 @@ public final class PetGearClicks {
         SHIFT_OUT,
         HOTBAR,
         DROP_SLOT,
-        CARRY
+        CARRY,
+        UPGRADE,
+        PICKUP_TOGGLE
     }
 
     private PetGearClicks() {}
@@ -40,6 +42,12 @@ public final class PetGearClicks {
         if (rawSlot < topSize) {
             if (rawSlot == PetGearMenu.CARRY && (click == ClickType.LEFT || click == ClickType.RIGHT)) {
                 return Decision.CARRY;
+            }
+            if (rawSlot == PetGearMenu.UPGRADE && (click == ClickType.LEFT || click == ClickType.RIGHT)) {
+                return Decision.UPGRADE;
+            }
+            if (rawSlot == PetGearMenu.PICKUP_TOGGLE && (click == ClickType.LEFT || click == ClickType.RIGHT)) {
+                return Decision.PICKUP_TOGGLE;
             }
             if (PetGearMenu.isGearRaw(rawSlot)) {
                 if (click == ClickType.LEFT || click == ClickType.RIGHT || click == ClickType.CREATIVE) {

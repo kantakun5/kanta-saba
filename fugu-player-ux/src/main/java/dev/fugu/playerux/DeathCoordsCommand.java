@@ -9,12 +9,18 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 
-/** /deathcoords — show recent death locations (up to 5) with click-to-copy. */
+/** /deathcoords — open recent death locations GUI (or chat with 'chat' arg). */
 public final class DeathCoordsCommand implements CommandExecutor {
     private final DeathLocationStore deaths;
+    private final DeathCoordsGui gui;
 
     public DeathCoordsCommand(DeathLocationStore deaths) {
+        this(deaths, null);
+    }
+
+    public DeathCoordsCommand(DeathLocationStore deaths, DeathCoordsGui gui) {
         this.deaths = deaths;
+        this.gui = gui;
     }
 
     @Override
@@ -25,6 +31,10 @@ public final class DeathCoordsCommand implements CommandExecutor {
             @NotNull String[] args) {
         if (!(sender instanceof Player player)) {
             sender.sendMessage(Component.text("プレイヤー専用コマンドです", NamedTextColor.RED));
+            return true;
+        }
+        if (gui != null && (args.length == 0 || !"chat".equalsIgnoreCase(args[0]))) {
+            gui.open(player);
             return true;
         }
         List<DeathLocationStore.Entry> recent = deaths.recent(player.getUniqueId());

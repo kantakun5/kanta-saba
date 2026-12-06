@@ -190,6 +190,10 @@ public final class SlotService {
             player.sendMessage("金額が不正: " + amountText);
             return;
         }
+        spinMinor(player, stakeMinor);
+    }
+
+    public void spinMinor(Player player, long stakeMinor) {
         spinWithShow(
                 player,
                 stakeMinor,

@@ -13,6 +13,7 @@ import org.bukkit.entity.Entity;
 public final class PetGearTexts {
     public static final String HELP_1 = "ペット: 飼いならしたペットを Shift+右クリック（素手）で装備画面";
     public static final String HELP_2 = "抱っこと下ろしは装備画面のボタンから。下ろしは Shift+F。馬系は非対応。";
+    public static final String HELP_3 = "スニーク＋素手右クリックで装備・強化画面、/pet upgrade で周囲 12m のペットを直接強化できます。";
     public static final String NOT_OWNER = "それはあなたのペットではありません";
     public static final String HORSE_EXCLUDED = "馬系はペット装備・運搬の対象外です";
     public static final String CARRIED = "ペットを抱っこしました（Shift+F で下ろす）";
@@ -52,6 +53,10 @@ public final class PetGearTexts {
 
     public Component helpLine2() {
         return Component.text(HELP_2);
+    }
+
+    public Component helpLine3() {
+        return Component.text(HELP_3);
     }
 
     public Component notOwner() {

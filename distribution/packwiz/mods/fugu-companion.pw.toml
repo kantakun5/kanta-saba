@@ -1,7 +1,7 @@
 name = "Fugu Companion"
-filename = "FuguCompanion-0.1.0-S9.jar"
+filename = "FuguCompanion-0.1.7-S9.jar"
 side = "client"
 
 [download]
 hash-format = "sha256"
-hash = "c32c4f1453e6e682e8f2678d5a56a8626b7eb5071e7462c43186e222e885c1e5"
+hash = "615159263076a0eb8f76a3232abde2b55a5f8ba08b965fc3237960c78e7919fd"

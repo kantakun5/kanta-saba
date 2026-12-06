@@ -107,13 +107,8 @@ public final class EnchantLoadoutCatalog {
 
     static String effectFor(String key, int level, EnchantBridgeConfig cfg) {
         if ("protection".equals(key)) {
-            double raw = cfg.protectionPerLevel() * level;
-            double cut = cfg.clampFlatProtection(raw);
-            String body = String.format(Locale.ROOT, "−%.2fカット", cut);
-            if (cut + 1e-9 < raw) {
-                return body + "*";
-            }
-            return body;
+            double ratio = cfg.protectionReductionRatio(level, cfg.protectionInvincibleLevel());
+            return EnchantStatLore.protectionReductionText(ratio);
         }
         if ("luck_of_the_sea".equals(key)) {
             int extras = cfg.luckOfTheSeaExtraItems(level);

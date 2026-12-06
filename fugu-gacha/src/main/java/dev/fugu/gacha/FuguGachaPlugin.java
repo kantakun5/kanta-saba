@@ -1,5 +1,6 @@
 package dev.fugu.gacha;
 
+import dev.fugu.api.hub.HubPanelProvider;
 import java.io.File;
 import java.time.Instant;
 import org.bukkit.NamespacedKey;
@@ -19,6 +20,8 @@ public final class FuguGachaPlugin extends JavaPlugin {
     private CasinoHoldRecovery holdRecovery;
     private NamespacedKey ticketUpgradeRecipeKey;
     private NamespacedKey ticketDowngradeRecipeKey;
+    private SlotOddsHubPanelProvider slotOddsHubPanelProvider;
+    private GachaHubPanelProvider gachaHubPanelProvider;
 
     @Override
     public void onEnable() {
@@ -68,6 +71,7 @@ public final class FuguGachaPlugin extends JavaPlugin {
                 .registerEvents(
                         new GachaTicketCraftListener(this, ticketUpgradeRecipeKey, ticketDowngradeRecipeKey),
                         this);
+        getServer().getPluginManager().registerEvents(new GachaPrizePropagationListener(), this);
         getServer().getPluginManager().registerEvents(new GachaTicketListener(pullService), this);
         getServer().getPluginManager().registerEvents(new GachaReelGuiListener(pullService, reelGui), this);
         getServer().getPluginManager().registerEvents(new SlotReelGuiListener(slotService), this);
@@ -106,6 +110,26 @@ public final class FuguGachaPlugin extends JavaPlugin {
             getCommand("blackjack").setExecutor(bj);
             getCommand("blackjack").setTabCompleter(bj);
         }
+        slotOddsHubPanelProvider = new SlotOddsHubPanelProvider();
+        getServer().getPluginManager().registerEvents(slotOddsHubPanelProvider, this);
+        getServer()
+                .getServicesManager()
+                .register(
+                        HubPanelProvider.class,
+                        slotOddsHubPanelProvider,
+                        this,
+                        ServicePriority.Normal);
+        gachaHubPanelProvider =
+                new GachaHubPanelProvider(
+                        this, pullService, slotService, slotMachineManager, resourcePackService);
+        getServer().getPluginManager().registerEvents(gachaHubPanelProvider, this);
+        getServer()
+                .getServicesManager()
+                .register(
+                        HubPanelProvider.class,
+                        gachaHubPanelProvider,
+                        this,
+                        ServicePriority.Normal);
         if (getCommand("slot") != null) {
             var slot = new SlotCommand(slotService, slotMachineManager);
             getCommand("slot").setExecutor(slot);
@@ -124,6 +148,20 @@ public final class FuguGachaPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (gachaHubPanelProvider != null) {
+            getServer()
+                    .getServicesManager()
+                    .unregister(HubPanelProvider.class, gachaHubPanelProvider);
+            gachaHubPanelProvider.clearAll();
+            gachaHubPanelProvider = null;
+        }
+        if (slotOddsHubPanelProvider != null) {
+            getServer()
+                    .getServicesManager()
+                    .unregister(HubPanelProvider.class, slotOddsHubPanelProvider);
+            slotOddsHubPanelProvider.clearAll();
+            slotOddsHubPanelProvider = null;
+        }
         if (slotService != null) {
             slotService.shutdown();
         }

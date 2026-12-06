@@ -2,7 +2,7 @@ plugins {
     id("net.fabricmc.fabric-loom") version "1.17.19"
 }
 
-version = "0.1.6-S9"
+version = "0.1.7-S9"
 group = "dev.fugu"
 
 base {
@@ -17,6 +17,22 @@ loom {
             sourceSet("client")
         }
     }
+}
+
+fabricApi {
+    configureTests {
+        createSourceSet = true
+        modId = "fugu-companion-test"
+        enableGameTests = false
+        enableClientGameTests = true
+        eula = true
+        clearRunDirectory = true
+        username = "fugubot1"
+    }
+}
+
+loom.runs.named("clientGameTest") {
+    runDirectory.set(layout.buildDirectory.dir("run/clientGameTest"))
 }
 
 dependencies {
@@ -54,6 +70,19 @@ java {
     withSourcesJar()
     sourceCompatibility = JavaVersion.VERSION_25
     targetCompatibility = JavaVersion.VERSION_25
+}
+
+tasks.named<JavaExec>("runClientGameTest") {
+    val rawProp =
+        (findProperty("fuguClientTestShotsDir") as? String)?.trim()?.takeIf { it.isNotEmpty() }
+            ?: System.getProperty("fugu.clientTest.shotsDir")?.trim()?.takeIf { it.isNotEmpty() }
+    val shotsDir =
+        if (rawProp != null) {
+            rootProject.file(rawProp).absolutePath
+        } else {
+            layout.buildDirectory.dir("client-gametest-shots").get().asFile.absolutePath
+        }
+    systemProperty("fugu.clientTest.shotsDir", shotsDir)
 }
 
 tasks.named<Jar>("jar") {

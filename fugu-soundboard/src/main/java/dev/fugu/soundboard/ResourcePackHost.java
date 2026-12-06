@@ -29,6 +29,11 @@ import org.bukkit.plugin.java.JavaPlugin;
 /** Serves the generated custom-sound pack and pushes it to clients. */
 final class ResourcePackHost {
     static final String HTTP_PATH = "/FuguSoundboardPack.zip";
+    /** B-134: stable coordinator key and Japanese labels. */
+    static final String PACK_KEY = "soundboard";
+
+    static final String PACK_LABEL = "角笛カスタム音";
+    static final String PACK_PURPOSE = "角笛で鳴らす Discord 取り込み音";
 
     private final JavaPlugin plugin;
     private final Logger logger;
@@ -38,6 +43,9 @@ final class ResourcePackHost {
     private volatile byte[] sha1 = new byte[0];
     private volatile boolean ready;
     private String downloadUrl = "";
+    private String publicUrl = "";
+    private String lanUrl = "";
+    private boolean coordinatorManaged;
 
     ResourcePackHost(JavaPlugin plugin, SoundboardPackSettings settings) {
         this.plugin = plugin;
@@ -53,11 +61,16 @@ final class ResourcePackHost {
         packBytes = pack;
         sha1 = sha1(pack);
         mirror(pack);
+        lanUrl = "http://" + guessLanHost() + ":" + settings.httpPort() + HTTP_PATH;
         String base = settings.publicBaseUrl();
         if (base.isBlank()) {
-            base = "http://" + guessLanHost() + ":" + settings.httpPort();
+            // No public endpoint: LAN only. Outside players must never see this URL.
+            publicUrl = "";
+            downloadUrl = lanUrl;
+        } else {
+            publicUrl = base + HTTP_PATH;
+            downloadUrl = publicUrl;
         }
-        downloadUrl = base + HTTP_PATH;
         try {
             server = HttpServer.create(new InetSocketAddress(settings.httpPort()), 0);
             server.createContext(HTTP_PATH, this::serve);
@@ -71,6 +84,7 @@ final class ResourcePackHost {
                             + pack.length
                             + " sha1="
                             + toHex(sha1));
+            registerWithCoordinator();
             return true;
         } catch (IOException ex) {
             logger.log(
@@ -81,6 +95,7 @@ final class ResourcePackHost {
             if (!settings.publicBaseUrl().isBlank()) {
                 ready = true;
                 logger.info("using public custom sound pack URL: " + downloadUrl);
+                registerWithCoordinator();
                 return true;
             }
             return false;
@@ -94,6 +109,8 @@ final class ResourcePackHost {
         packBytes = pack;
         sha1 = sha1(pack);
         mirror(pack);
+        // Re-registering with the new SHA-1 makes FuguCore push only the changed pack.
+        registerWithCoordinator();
     }
 
     void stop() {
@@ -102,6 +119,7 @@ final class ResourcePackHost {
             server.stop(0);
             server = null;
         }
+        unregisterFromCoordinator();
     }
 
     boolean running() {
@@ -113,6 +131,10 @@ final class ResourcePackHost {
     }
 
     void sendToAll() {
+        if (coordinatorManaged) {
+            // FuguCore re-sends only the changed pack to the players that need it.
+            return;
+        }
         for (Player player : Bukkit.getOnlinePlayers()) {
             sendTo(player);
         }
@@ -120,12 +142,72 @@ final class ResourcePackHost {
 
     void sendTo(Player player) {
         byte[] hash = sha1;
-        String url = downloadUrl;
-        if (!ready || player == null || url.isBlank() || hash.length == 0) {
+        if (!ready || player == null || !player.isOnline() || hash.length == 0) {
             return;
         }
-        player.addResourcePack(
-                packId(hash), url, hash, settings.prompt(), settings.required());
+        boolean localPlayer = PackUrlGuard.isLocalAddress(addressOf(player));
+        String url = deliveryUrl(publicUrl, lanUrl, localPlayer);
+        if (url.isEmpty()) {
+            logger.warning(
+                    "custom sound pack skipped for "
+                            + player.getName()
+                            + " (no public URL reachable from outside)");
+            return;
+        }
+        player.addResourcePack(packId(hash), url, hash, settings.prompt(), settings.required());
+    }
+
+    /** Retries the coordinator lookup in case FuguCore enabled after this plugin (B-134). */
+    void retryCoordinator() {
+        if (!coordinatorManaged) {
+            registerWithCoordinator();
+        }
+    }
+
+    boolean coordinatorManaged() {
+        return coordinatorManaged;
+    }
+
+    /** Same LAN-safe rule as the coordinator; empty means "do not send". */
+    static String deliveryUrl(String publicUrl, String lanUrl, boolean localPlayer) {
+        return PackUrlGuard.deliveryUrl(publicUrl, lanUrl, localPlayer);
+    }
+
+    private void registerWithCoordinator() {
+        if (!ready || sha1.length == 0) {
+            return;
+        }
+        boolean registered =
+                PackCoordinatorLink.register(
+                        packId(sha1),
+                        PACK_KEY,
+                        PACK_LABEL,
+                        PACK_PURPOSE,
+                        publicUrl,
+                        lanUrl,
+                        sha1,
+                        settings.required());
+        coordinatorManaged = registered;
+        if (registered) {
+            logger.info("custom sound pack registered with FuguCore coordinator key=" + PACK_KEY);
+        }
+    }
+
+    private static InetAddress addressOf(Player player) {
+        try {
+            InetSocketAddress socket = player.getAddress();
+            return socket == null ? null : socket.getAddress();
+        } catch (RuntimeException ex) {
+            return null;
+        }
+    }
+
+    private void unregisterFromCoordinator() {
+        if (!coordinatorManaged) {
+            return;
+        }
+        coordinatorManaged = false;
+        PackCoordinatorLink.unregister(PACK_KEY);
     }
 
     /** A new id per content hash makes the client replace an older pack cleanly. */

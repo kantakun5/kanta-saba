@@ -10,6 +10,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.URLDecoder;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -1014,6 +1015,13 @@ public final class MediaGatewayMain {
                             assetHandler);
                 });
         server.createContext(
+                "/v1/view/",
+                routed(
+                        streamExecutor,
+                        deadlineScheduler,
+                        uploadDeadlineMs,
+                        createViewHandler(tokens, assets, dep)));
+        server.createContext(
                 "/v1/discord/import",
                 routed(
                         controlExecutor,
@@ -1498,9 +1506,73 @@ public final class MediaGatewayMain {
         }
     }
 
+    static HttpHandler createViewHandler(
+            TokenService tokens, AssetStore assets, String deploymentId) {
+        return ex -> {
+            Headers rsp = ex.getResponseHeaders();
+            applyViewSecurityHeaders(rsp);
+            if (!"GET".equalsIgnoreCase(ex.getRequestMethod())) {
+                writeJson(ex, 405, "{\"ok\":false,\"code\":\"METHOD\"}");
+                return;
+            }
+            String path = ex.getRequestURI().getPath();
+            String[] parts = path == null ? new String[0] : path.split("/", -1);
+            if (parts.length != 4 || !"v1".equals(parts[1]) || !"view".equals(parts[2]) || parts[3].isBlank()) {
+                writeJson(ex, 404, "{\"ok\":false,\"code\":\"NOT_FOUND\"}");
+                return;
+            }
+            String token = extractSingleQueryParam(ex.getRequestURI().getRawQuery(), "t");
+            GatewayActions.Reply reply =
+                    GatewayActions.viewBytes(tokens, assets, deploymentId, parts[3], token);
+            writeReply(ex, reply);
+        };
+    }
+
+    static void applyViewSecurityHeaders(Headers rsp) {
+        rsp.set("Referrer-Policy", "no-referrer");
+        rsp.set("Cache-Control", "private, no-store");
+        rsp.set("X-Content-Type-Options", "nosniff");
+        rsp.set("Content-Security-Policy", "default-src 'none'; sandbox");
+    }
+
+    static String extractSingleQueryParam(String rawQuery, String key) {
+        if (rawQuery == null || rawQuery.isBlank() || key == null || key.isEmpty()) {
+            return null;
+        }
+        String found = null;
+        for (String pair : rawQuery.split("&")) {
+            if (pair.isEmpty()) {
+                continue;
+            }
+            int eq = pair.indexOf('=');
+            String rawName = eq >= 0 ? pair.substring(0, eq) : pair;
+            String name;
+            try {
+                name = URLDecoder.decode(rawName, StandardCharsets.UTF_8);
+            } catch (IllegalArgumentException ex) {
+                return null;
+            }
+            if (!key.equals(name)) {
+                continue;
+            }
+            if (found != null || eq < 0) {
+                return null;
+            }
+            try {
+                found = URLDecoder.decode(pair.substring(eq + 1), StandardCharsets.UTF_8);
+            } catch (IllegalArgumentException ex) {
+                return null;
+            }
+        }
+        return found;
+    }
+
     private static void writeReply(HttpExchange ex, GatewayActions.Reply reply) throws IOException {
-        ex.getResponseHeaders().add("Content-Type", reply.contentType());
-        ex.getResponseHeaders().add("Cache-Control", "no-store");
+        Headers rsp = ex.getResponseHeaders();
+        rsp.set("Content-Type", reply.contentType());
+        if (!rsp.containsKey("Cache-Control")) {
+            rsp.set("Cache-Control", "no-store");
+        }
         ex.sendResponseHeaders(reply.status(), reply.body().length);
         try (OutputStream os = ex.getResponseBody()) {
             os.write(reply.body());
@@ -1509,8 +1581,11 @@ public final class MediaGatewayMain {
 
     private static void writeJson(HttpExchange ex, int status, String json) throws IOException {
         byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
-        ex.getResponseHeaders().add("Content-Type", "application/json; charset=utf-8");
-        ex.getResponseHeaders().add("Cache-Control", "no-store");
+        Headers rsp = ex.getResponseHeaders();
+        rsp.set("Content-Type", "application/json; charset=utf-8");
+        if (!rsp.containsKey("Cache-Control")) {
+            rsp.set("Cache-Control", "no-store");
+        }
         ex.sendResponseHeaders(status, bytes.length);
         try (OutputStream os = ex.getResponseBody()) {
             os.write(bytes);

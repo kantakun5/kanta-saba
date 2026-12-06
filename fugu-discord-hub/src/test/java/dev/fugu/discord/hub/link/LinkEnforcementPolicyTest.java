@@ -21,4 +21,20 @@ class LinkEnforcementPolicyTest {
     void configuredFalseNeverEnforces() {
         assertFalse(LinkEnforcementPolicy.shouldEnforce(false, true, 10));
     }
+
+    @Test
+    void fourArgOverloadStaysFailClosedByDefault() {
+        assertTrue(LinkEnforcementPolicy.shouldEnforce(true, false, 0, false));
+        assertTrue(LinkEnforcementPolicy.shouldEnforce(true, false, 1, false));
+        assertTrue(LinkEnforcementPolicy.shouldEnforce(true, true, 0, false));
+    }
+
+    @Test
+    void failOpenOnlyWhenExplicitlyAllowedAndNothingElseWorks() {
+        assertFalse(LinkEnforcementPolicy.shouldEnforce(true, false, 0, true));
+        // DiscordSRV attached or allowlist entries exist → enforce again.
+        assertTrue(LinkEnforcementPolicy.shouldEnforce(true, true, 0, true));
+        assertTrue(LinkEnforcementPolicy.shouldEnforce(true, false, 3, true));
+        assertFalse(LinkEnforcementPolicy.shouldEnforce(false, false, 0, true));
+    }
 }

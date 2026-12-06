@@ -85,7 +85,7 @@ public enum JobSkillType {
             case WOODCUTTER -> "予告円の中の眷属を払え。ブロックは出さない";
             case MINER -> "雄叫び／ビームの予告を消す。柱は出さない";
             case DIGGER -> "瞬移の着地予告を消す。地形は触らない";
-            case BUILDER -> "地割れ／回転の打ち上げを ind。足場は出さない";
+            case BUILDER -> "地割れ／回転の打ち上げを防ぐ。足場は出さない";
             case FARMER -> "円の中にゾーンを置いて踏みとどまれ";
             case FISHERMAN -> "眷属を一箇所へ寄せる。魚は出さない";
             case HUNTER -> "8秒、ボスの視線を自分へ";

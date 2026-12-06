@@ -11,6 +11,8 @@ import org.bukkit.inventory.ItemStack;
 
 final class SoundboardCommand implements io.papermc.paper.command.brigadier.BasicCommand {
     private static final String ADMIN_PERMISSION = "fugu.soundboard.admin";
+    private static final List<String> PLAYER_SUBS = List.of("help", "volume");
+    private static final List<String> ADMIN_SUBS = List.of("reload", "importdiscord");
     private final FuguSoundboardPlugin plugin;
 
     SoundboardCommand(FuguSoundboardPlugin plugin) {
@@ -57,12 +59,21 @@ final class SoundboardCommand implements io.papermc.paper.command.brigadier.Basi
         help(sender);
     }
 
+    static boolean isAdmin(CommandSender sender) {
+        return sender != null && (sender.hasPermission(ADMIN_PERMISSION) || sender.isOp());
+    }
+
     @Override
     public java.util.Collection<String> suggest(
             io.papermc.paper.command.brigadier.CommandSourceStack stack, String[] args) {
+        CommandSender sender = stack == null ? null : stack.getSender();
         if (args.length <= 1) {
             String prefix = args.length == 0 ? "" : args[0];
-            return starting(List.of("help", "volume", "reload", "importdiscord"), prefix);
+            List<String> options = new ArrayList<>(PLAYER_SUBS);
+            if (isAdmin(sender)) {
+                options.addAll(ADMIN_SUBS);
+            }
+            return starting(options, prefix);
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("volume")) {
             return starting(List.of("self", "others", "0", "100"), args[1]);
@@ -84,14 +95,8 @@ final class SoundboardCommand implements io.papermc.paper.command.brigadier.Basi
             return;
         }
         HeldHorn horn = findHorn(player);
-        if (horn == null) {
-            player.sendMessage(SoundboardMessages.failure(SoundboardTexts.needHorn()));
-            return;
-        }
-        ItemStack stack = horn.hand == EquipmentSlot.OFF_HAND
-                ? player.getInventory().getItemInOffHand()
-                : player.getInventory().getItem(horn.hotbarSlot);
-        String current = stack == null ? null : runtime.horns.readSound(stack);
+        ItemStack stack = handStack(player, horn);
+        String current = stack.getType() == Material.GOAT_HORN ? runtime.horns.readSound(stack) : null;
         runtime.gui.open(
                 player,
                 horn,
@@ -202,6 +207,9 @@ final class SoundboardCommand implements io.papermc.paper.command.brigadier.Basi
     }
 
     private static ItemStack handStack(Player player, HeldHorn horn) {
+        if (horn == null) {
+            return ItemStack.empty();
+        }
         if (horn.hand == EquipmentSlot.OFF_HAND) {
             return player.getInventory().getItemInOffHand();
         }

@@ -8,7 +8,7 @@ import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
- * Binding stickiness: need {@code max(1, soft/2)} deaths before the curse lifts (0.5×soft).
+ * Binding stickiness: need {@code max(1, soft/4)} deaths before the curse lifts (0.25×soft).
  * PDC tracks remaining deaths; missing PDC is treated as freshly bound.
  */
 public final class BindingDeaths {
@@ -16,12 +16,12 @@ public final class BindingDeaths {
 
     private BindingDeaths() {}
 
-    /** Deaths required before Binding releases: {@code max(1, soft/2)}. */
+    /** Deaths required before Binding releases: {@code max(1, soft/4)} (Lv2048 → 512). */
     public static int deathsRequired(int softLevel) {
         if (softLevel <= 0) {
             return 0;
         }
-        return Math.max(1, softLevel / 2);
+        return Math.max(1, softLevel / 4);
     }
 
     /**

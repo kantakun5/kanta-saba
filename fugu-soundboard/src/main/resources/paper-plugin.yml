@@ -6,3 +6,13 @@ description: Goat horn soundboard
 api-version: "1.21"
 authors:
   - Fugu
+dependencies:
+  server:
+    FuguCore:
+      load: BEFORE
+      required: false
+      join-classpath: true
+permissions:
+  fugu.soundboard.admin:
+    description: Soundboard admin reload and Discord import
+    default: op

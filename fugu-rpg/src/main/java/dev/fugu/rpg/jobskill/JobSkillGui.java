@@ -2,8 +2,11 @@ package dev.fugu.rpg.jobskill;
 
 import dev.fugu.rpg.RpgGuiItems;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.UUID;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -25,7 +28,9 @@ public final class JobSkillGui {
     public static final String USE2 = "use:2";
     public static final String BIND1 = "bindslot:1";
     public static final String BIND2 = "bindslot:2";
+    public static final String TARGET_CYCLE = "target:cycle";
     public static final String JOB_PREFIX = "job:";
+    public static final double ALLY_TARGET_RADIUS = 16.0d;
 
     private final JavaPlugin plugin;
     private final JobSkillService service;
@@ -50,12 +55,47 @@ public final class JobSkillGui {
         player.updateInventory();
     }
 
+    public static List<Player> nearbyAllies(Player caster) {
+        if (caster == null || caster.getWorld() == null) {
+            return List.of();
+        }
+        double maxDistSq = ALLY_TARGET_RADIUS * ALLY_TARGET_RADIUS;
+        List<Player> allies = new ArrayList<>();
+        for (Player other : caster.getWorld().getPlayers()) {
+            if (other == null || !other.isOnline() || other.getUniqueId().equals(caster.getUniqueId())) {
+                continue;
+            }
+            if (other.getLocation().distanceSquared(caster.getLocation()) <= maxDistSq) {
+                allies.add(other);
+            }
+        }
+        allies.sort(Comparator.comparingDouble(p -> p.getLocation().distanceSquared(caster.getLocation())));
+        return List.copyOf(allies);
+    }
+
+    public static Player resolveTarget(Player caster, UUID targetPlayerId) {
+        if (caster == null || targetPlayerId == null) {
+            return null;
+        }
+        for (Player ally : nearbyAllies(caster)) {
+            if (ally.getUniqueId().equals(targetPlayerId)) {
+                return ally;
+            }
+        }
+        return null;
+    }
+
     void fill(Player player, Holder holder, Inventory inv) {
         ItemStack filler = RpgGuiItems.filler();
         for (int i = 0; i < inv.getSize(); i++) {
             inv.setItem(i, filler);
         }
         List<JobSkillType> owned = service.listSkills(player);
+        Player resolvedTarget = resolveTarget(player, holder.targetPlayerId);
+        if (holder.targetPlayerId != null && resolvedTarget == null) {
+            holder.targetPlayerId = null;
+        }
+        List<Player> nearby = nearbyAllies(player);
         inv.setItem(
                 4,
                 RpgGuiItems.button(
@@ -74,6 +114,22 @@ public final class JobSkillGui {
                 20,
                 RpgGuiItems.button(
                         actionKey, Material.LIME_DYE, USE1, "スロット1 発動", NamedTextColor.GREEN, List.of("/js1")));
+        inv.setItem(
+                22,
+                RpgGuiItems.button(
+                        actionKey,
+                        resolvedTarget != null ? Material.PLAYER_HEAD : Material.ENDER_EYE,
+                        TARGET_CYCLE,
+                        resolvedTarget != null
+                                ? "味方ターゲット: " + resolvedTarget.getName()
+                                : "味方ターゲット: 自分（指定なし）",
+                        resolvedTarget != null ? NamedTextColor.AQUA : NamedTextColor.WHITE,
+                        List.of(
+                                resolvedTarget != null
+                                        ? String.format(Locale.ROOT, "距離 %.1fm — 支援系スキルをこの味方へ", resolvedTarget.getLocation().distance(player.getLocation()))
+                                        : "支援系スキルを自分中心で発動",
+                                "周囲" + (int) ALLY_TARGET_RADIUS + "m 内の味方: " + nearby.size() + "人",
+                                "クリックでターゲットを切替")));
         inv.setItem(
                 24,
                 RpgGuiItems.button(
@@ -164,6 +220,7 @@ public final class JobSkillGui {
     public static final class Holder implements InventoryHolder {
         private Inventory inventory;
         public int bindSlot;
+        public UUID targetPlayerId;
 
         @Override
         public Inventory getInventory() {

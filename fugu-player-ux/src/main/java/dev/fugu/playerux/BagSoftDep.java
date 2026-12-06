@@ -15,7 +15,11 @@ final class BagSoftDep {
     private BagSoftDep() {}
 
     static boolean available() {
-        Plugin plugin = Bukkit.getPluginManager().getPlugin("FuguBags");
+        var server = Bukkit.getServer();
+        if (server == null || server.getPluginManager() == null) {
+            return false;
+        }
+        Plugin plugin = server.getPluginManager().getPlugin("FuguBags");
         return plugin != null && plugin.isEnabled();
     }
 
@@ -105,6 +109,9 @@ final class BagSoftDep {
         if (!available()) {
             return null;
         }
-        return Bukkit.getServicesManager().load(dev.fugu.bags.BagQueryService.class);
+        var server = Bukkit.getServer();
+        return server == null || server.getServicesManager() == null
+                ? null
+                : server.getServicesManager().load(dev.fugu.bags.BagQueryService.class);
     }
 }

@@ -572,8 +572,8 @@ class JukeboxGatewayTest {
 
             // Tampered token -> 401
             StringBuilder tampered = new StringBuilder(audioToken);
-            int last = tampered.length() - 1;
-            tampered.setCharAt(last, tampered.charAt(last) == 'a' ? 'b' : 'a');
+            int sigIdx = audioToken.indexOf('.') + 1;
+            tampered.setCharAt(sigIdx, tampered.charAt(sigIdx) == 'a' ? 'b' : 'a');
             HttpResponse<String> tamperedRsp =
                     client.send(
                             HttpRequest.newBuilder(

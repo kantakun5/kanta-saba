@@ -4,7 +4,7 @@ main: dev.fugu.jukebox.FuguJukeboxPlugin
 api-version: "1.21"
 authors: [Fugu]
 description: B-131 Music Jukebox plugin with yt-dlp ingest, 10-band EQ, backpack mode, mob headbang, and synchronized visualizer.
-softdepend: [PlaceholderAPI, TAB, FuguMediaBridge]
+softdepend: [FuguCore, PlaceholderAPI, TAB, FuguMediaBridge]
 
 commands:
   jukebox:

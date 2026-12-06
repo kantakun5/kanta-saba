@@ -22,8 +22,8 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 /**
  * Binding Curse beyond vanilla: drop / store / swap / place-consume blocked until
- * {@code max(1, soft/2)} deaths release the curse (0.5×soft). Applies to any stack carrying Binding
- * (gacha blocks, held gear, armor). Vanishing on the same stack wins on death.
+ * {@code max(1, soft/4)} deaths release the curse (0.25×soft). Applies to any stack carrying
+ * Binding (gacha blocks, held gear, armor). Vanishing on the same stack wins on death.
  */
 public final class BindingCurseListener implements Listener {
     private final EnchantBridgeConfig config;

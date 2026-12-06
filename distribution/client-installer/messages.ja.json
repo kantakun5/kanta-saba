@@ -22,11 +22,11 @@
   "writeProfile": "ランチャーにプロファイル「Fugu」を追加しています…",
   "needProfileOpenOnce": "ランチャーの設定ファイルがまだありません。Minecraft Launcher を1回開いて閉じてから、再実行してください。",
   "shortcut": "デスクトップにショートカットを作りました。",
-  "done": "完了しました。Minecraft Launcher を開き、左下（またはインストール一覧）でプロファイル「Fugu」を選んでプレイしてください。マルチプレイに Fugu サーバーが入っています。",
-  "doneReuse": "完了しました。今まで使っていた Fabric プロファイルで起動してください。キー配置・操作設定・サーバー一覧・プロファイルはいじっていません。",
-  "doneReuseFugu": "完了しました。プロファイル「Fugu」で起動してください。キー配置・操作設定はいじっていません。",
+  "done": "完了しました。Minecraft Launcher を開き、左下（またはインストール一覧）でプロファイル「Fugu」を選んでプレイしてください。マルチプレイに Fugu サーバーが入っています。バニラのままでも通常プレイ・ショップ・ガチャ・レイド・デスキープ・ペットは遊べます。Companion を入れると、音楽ジュークボックス・チャット画像共有・残高/スロット HUD・キー操作が増えます。Discord サーバーへ参加し、初入室から 300 秒以内にゲーム内で /discord link を実行してください。",
+  "doneReuse": "完了しました。今まで使っていた Fabric プロファイルで起動してください。キー配置・操作設定・サーバー一覧・プロファイルはいじっていません。バニラのままでも通常プレイはできます。Companion を入れると音楽ジュークボックス・チャット画像共有・残高/スロット HUD・キー操作が増えます。Discord サーバーへ参加し、初入室から 300 秒以内にゲーム内で /discord link を実行してください。",
+  "doneReuseFugu": "完了しました。プロファイル「Fugu」で起動してください。キー配置・操作設定はいじっていません。バニラのままでも通常プレイはできます。Companion を入れると音楽ジュークボックス・チャット画像共有・残高/スロット HUD・キー操作が増えます。Discord サーバーへ参加し、初入室から 300 秒以内にゲーム内で /discord link を実行してください。",
   "cleanNothing": "掃除する対象がありません。まだ導入前なら先に Install.bat を実行してください。",
-  "keys": "キー: R=職スキル1 / G=職スキル2 / U=画像アップロード（設定で変更可）",
+  "keys": "キー（ゲーム内「操作」で変更可）: 職スキル R・G / 画像ファイル J / クリップボード画像 U / ジュークボックス K・M・[・]・-・= / 視野効果 F8 / 低モーション F9。全部は Companion を入れた人だけ使えます。",
   "closeGame": "Minecraft が起動中だと上書きできないことがあります。ゲームを終了してから再実行してください。",
   "gameRunning": "Minecraft かランチャーを止められませんでした。タスクマネージャーで両方終了してから、もう一度 Install.bat を実行してください。",
   "gameRunningList": "対象:",
@@ -34,5 +34,9 @@
   "gameClosed": "終了しました。更新を続けます。",
   "updateAvailable": "新しいインストーラーが knt5.com にあります。ブラウザを開くので、新しい zip を入れて Install.bat を実行してください。",
   "thisVersion": "この zip の版",
-  "latestVersion": "最新版"
+  "latestVersion": "最新版",
+  "companionDowngradeSkipped": "入っている Companion のほうが新しいため、古い同梱版への上書き（ダウングレード）をスキップしました。",
+  "companionDowngradeTarget": "同梱版",
+  "companionDowngradeHint": "いまの新しい Companion をそのまま使えます。どうしても同梱の古い版へ戻したいときだけ、zip を展開したフォルダで powershell -ExecutionPolicy Bypass -File .\\Install-FuguClient.ps1 -AllowDowngrade を実行してください。",
+  "companionDowngradeKeepGlobal": "バニラの .minecraft/mods に新しい FuguCompanion があるため残しました:"
 }

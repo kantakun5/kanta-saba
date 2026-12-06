@@ -19,6 +19,7 @@ public final class FuguSoundboardPlugin extends JavaPlugin {
     private final SoundboardCommand command = new SoundboardCommand(this);
     private final DiscordSoundImporter discordImporter = new DiscordSoundImporter(this);
     private final RepeatFilter repeats = new RepeatFilter();
+    private Object opPanelProvider;
 
     @Override
     public void onLoad() {
@@ -35,11 +36,13 @@ public final class FuguSoundboardPlugin extends JavaPlugin {
         getServer()
                 .getPluginManager()
                 .registerEvents(new SoundboardPackListener(this), this);
+        registerOpPanelIfAvailable();
         getLogger().info("FuguSoundboard enabled (" + runtime.sounds.size() + " sounds)");
     }
 
     @Override
     public void onDisable() {
+        unregisterOpPanel();
         runtime = null;
         ResourcePackHost host = packHost;
         packHost = null;
@@ -177,6 +180,40 @@ public final class FuguSoundboardPlugin extends JavaPlugin {
 
     DiscordSoundImporter discordImporter() {
         return discordImporter;
+    }
+
+    private void registerOpPanelIfAvailable() {
+        try {
+            SoundboardOpHubPanelProvider provider = new SoundboardOpHubPanelProvider(this);
+            getServer().getPluginManager().registerEvents(provider, this);
+            getServer()
+                    .getServicesManager()
+                    .register(
+                            dev.fugu.api.hub.HubPanelProvider.class,
+                            provider,
+                            this,
+                            org.bukkit.plugin.ServicePriority.Normal);
+            opPanelProvider = provider;
+        } catch (LinkageError ignored) {
+            // FuguCore optional dependency absent.
+        }
+    }
+
+    private void unregisterOpPanel() {
+        if (opPanelProvider == null) {
+            return;
+        }
+        try {
+            SoundboardOpHubPanelProvider provider = (SoundboardOpHubPanelProvider) opPanelProvider;
+            getServer()
+                    .getServicesManager()
+                    .unregister(dev.fugu.api.hub.HubPanelProvider.class, provider);
+            provider.clearState();
+        } catch (LinkageError ignored) {
+            // FuguCore optional dependency absent.
+        } finally {
+            opPanelProvider = null;
+        }
     }
 
     private boolean registeredVanilla(String canonical) {

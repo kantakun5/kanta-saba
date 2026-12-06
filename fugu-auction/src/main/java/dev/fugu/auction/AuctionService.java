@@ -267,38 +267,182 @@ final class AuctionService {
         }
     }
 
-    void sell(Player player, String amountText) {
-        if (brokenFile) {
-            tell(player, AuctionTexts.brokenStore());
-            return;
+    record ActionOutcome(boolean ok, String message) {}
+
+    enum PhaseView {
+        IDLE,
+        JOINING,
+        BIDDING,
+        SETTLING
+    }
+
+    record StatusSnapshot(
+            PhaseView phase,
+            UUID lotId,
+            UUID sellerId,
+            String sellerName,
+            String itemName,
+            ItemStack itemStack,
+            long minMinor,
+            long highMinor,
+            String highBidderName,
+            long remainMs,
+            int participantCount,
+            boolean callerJoined,
+            boolean callerIsSeller,
+            int scale,
+            long maxMinor) {}
+
+    int scale() {
+        return scale;
+    }
+
+    long maxMinor() {
+        return maxMinor;
+    }
+
+    boolean isBrokenStore() {
+        return brokenFile;
+    }
+
+    StatusSnapshot statusSnapshot(UUID callerId) {
+        if (lot == null) {
+            return new StatusSnapshot(
+                    PhaseView.IDLE,
+                    null,
+                    null,
+                    "",
+                    "",
+                    null,
+                    0L,
+                    0L,
+                    "",
+                    0L,
+                    0,
+                    false,
+                    false,
+                    scale,
+                    maxMinor);
         }
-        if (active()) {
-            tell(player, AuctionTexts.inProgress(itemView(lot.itemBytes), remainClock()));
-            return;
-        }
-        if (AuctionLogic.parseMajor(amountText) == null) {
-            tell(player, AuctionTexts.sellNotInteger());
-            return;
-        }
-        Long minor = AuctionLogic.parseBidMinor(amountText, scale, maxMinor);
-        if (minor == null) {
-            tell(player, AuctionTexts.overMax(AuctionLogic.formatBidCoins(maxMinor, scale)));
-            return;
+        PhaseView pv =
+                switch (lot.phase) {
+                    case ANNOUNCE -> PhaseView.JOINING;
+                    case BIDDING -> PhaseView.BIDDING;
+                    case SETTLING, SETTLED, CANCELLED -> PhaseView.SETTLING;
+                };
+        ItemStack decoded = decodeItemSafe(lot.itemBytes);
+        String itemName = describeItem(decoded, lot.itemLabel);
+        long now = System.currentTimeMillis();
+        long end =
+                switch (lot.phase) {
+                    case ANNOUNCE -> lot.announceEndsAtMs;
+                    case BIDDING -> lot.bidEndsAtMs;
+                    default -> now;
+                };
+        long remainMs = Math.max(0L, end - now);
+        boolean joined = callerId != null && lot.participant(callerId);
+        boolean isSeller = callerId != null && lot.seller(callerId);
+        return new StatusSnapshot(
+                pv,
+                lot.id,
+                lot.sellerId,
+                lot.sellerName,
+                itemName,
+                decoded,
+                lot.minMinor,
+                lot.currentHighMinor(),
+                highName(),
+                remainMs,
+                lot.participants.size(),
+                joined,
+                isSeller,
+                scale,
+                maxMinor);
+    }
+
+    String describeMainHand(Player player) {
+        if (player == null) {
+            return "なし";
         }
         ItemStack hand = player.getInventory().getItemInMainHand();
         if (hand == null || hand.getType().isAir() || hand.getAmount() <= 0) {
-            tell(player, AuctionTexts.noItem());
-            return;
+            return "なし";
+        }
+        return describeItem(hand, hand.getType().name().toLowerCase(java.util.Locale.ROOT) + " x" + hand.getAmount());
+    }
+
+    String mainHandRejectReason(Player player) {
+        if (player == null) {
+            return "プレイヤーが不明です";
+        }
+        ItemStack hand = player.getInventory().getItemInMainHand();
+        if (hand == null || hand.getType().isAir() || hand.getAmount() <= 0) {
+            return "手に出すアイテムがありません";
+        }
+        return BagSoftDep.rejectReason(hand);
+    }
+
+    private ItemStack decodeItemSafe(byte[] bytes) {
+        if (bytes == null || bytes.length == 0) {
+            return null;
+        }
+        try {
+            return itemDeserializer.apply(bytes);
+        } catch (RuntimeException ex) {
+            return null;
+        }
+    }
+
+    private static String describeItem(ItemStack stack, String fallback) {
+        if (stack != null) {
+            if (stack.hasItemMeta() && stack.getItemMeta() != null && stack.getItemMeta().hasDisplayName()) {
+                net.kyori.adventure.text.Component dn = stack.getItemMeta().displayName();
+                if (dn != null) {
+                    String plain = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(dn);
+                    if (!plain.isBlank()) {
+                        return plain + " ×" + Math.max(1, stack.getAmount());
+                    }
+                }
+            }
+            if (stack.getType() != null && !stack.getType().isAir()) {
+                return stack.getType().name().toLowerCase(java.util.Locale.ROOT) + " ×" + Math.max(1, stack.getAmount());
+            }
+        }
+        return fallback == null || fallback.isBlank() ? "アイテム" : fallback;
+    }
+
+    void sell(Player player, String amountText) {
+        ActionOutcome outcome = sellFromUi(player, amountText);
+        if (!outcome.ok()) {
+            tell(player, outcome.message());
+        }
+    }
+
+    ActionOutcome sellFromUi(Player player, String amountText) {
+        if (brokenFile) {
+            return new ActionOutcome(false, "出品データを読めないので止めました");
+        }
+        if (active()) {
+            return new ActionOutcome(false, "オークション進行中です（残り " + remainClock() + "）");
+        }
+        if (AuctionLogic.parseMajor(amountText) == null) {
+            return new ActionOutcome(false, "最低額は半角整数です（例: 100）");
+        }
+        Long minor = AuctionLogic.parseBidMinor(amountText, scale, maxMinor);
+        if (minor == null) {
+            return new ActionOutcome(false, "上限は " + AuctionLogic.formatBidCoins(maxMinor, scale) + " です");
+        }
+        ItemStack hand = player.getInventory().getItemInMainHand();
+        if (hand == null || hand.getType().isAir() || hand.getAmount() <= 0) {
+            return new ActionOutcome(false, "手に出すアイテムがありません");
         }
         String reject = BagSoftDep.rejectReason(hand);
         if (reject != null) {
-            tell(player, reject);
-            return;
+            return new ActionOutcome(false, reject);
         }
         Optional<ControlContext> ctx = economy.activeContext();
         if (ctx.isEmpty()) {
-            tell(player, AuctionTexts.coreDown());
-            return;
+            return new ActionOutcome(false, "いまは使えません。少し待ってからもう一度");
         }
         ItemStack taken = hand.clone();
         player.getInventory().setItemInMainHand(null);
@@ -314,63 +458,70 @@ final class AuctionService {
         created.controlEpoch = ctx.get().controlEpoch();
         if (!store.save(created)) {
             player.getInventory().addItem(taken);
-            tell(player, "出品に失敗しました（保存エラー）");
-            return;
+            return new ActionOutcome(false, "出品に失敗しました（保存エラー）");
         }
         lot = created;
         publish();
         Component shown = AuctionTexts.item(taken);
         broadcast(AuctionTexts.announced(created.sellerName, shown, AuctionLogic.formatBidCoins(minor, scale)));
         broadcast(AuctionTexts.announceStart(AuctionLogic.formatLead(announceMs)));
+        return new ActionOutcome(true, "最低 " + AuctionLogic.formatBidCoins(minor, scale) + " で出品しました");
     }
 
     void join(Player player) {
+        ActionOutcome outcome = joinFromUi(player);
+        if (outcome.ok()) {
+            tell(player, AuctionTexts.personalJoined());
+        } else {
+            tell(player, outcome.message());
+        }
+    }
+
+    ActionOutcome joinFromUi(Player player) {
         if (lot == null) {
-            tell(player, AuctionTexts.noListing());
-            return;
+            return new ActionOutcome(false, "参加できるオークションがありません");
         }
         if (lot.seller(player.getUniqueId())) {
-            tell(player, AuctionTexts.sellerCannotJoin());
-            return;
+            return new ActionOutcome(false, "出品者は参加できません");
         }
         if (lot.phase != AuctionLot.Phase.ANNOUNCE) {
             if (lot.phase == AuctionLot.Phase.BIDDING) {
-                tell(player, AuctionTexts.joinClosed(remainClock()));
-            } else {
-                tell(player, AuctionTexts.biddingOver());
+                return new ActionOutcome(false, "入札中（残り " + remainClock() + "）。参加は締め切りました");
             }
-            return;
+            return new ActionOutcome(false, "入札は終わっています");
         }
         if (!lot.participants.add(player.getUniqueId())) {
-            tell(player, AuctionTexts.alreadyJoined());
-            return;
+            return new ActionOutcome(false, "参加済みです");
         }
         store.save(lot);
         publish();
-        tell(player, AuctionTexts.personalJoined());
         broadcast(AuctionTexts.joined(player.getName(), lot.participants.size()));
+        return new ActionOutcome(true, "オークションに参加しました");
     }
 
     void cancel(Player player) {
+        ActionOutcome outcome = cancelFromUi(player);
+        if (!outcome.ok()) {
+            tell(player, outcome.message());
+        }
+    }
+
+    ActionOutcome cancelFromUi(Player player) {
         if (lot == null || !lot.seller(player.getUniqueId())) {
-            tell(player, AuctionTexts.cannotCancel());
-            return;
+            return new ActionOutcome(false, "キャンセルできません");
         }
         if (lot.phase != AuctionLot.Phase.ANNOUNCE) {
-            tell(player, AuctionTexts.cancelClosed());
-            return;
+            return new ActionOutcome(false, "入札開始後はキャンセルできません");
         }
         if (busy) {
-            tell(player, AuctionTexts.busy());
-            return;
+            return new ActionOutcome(false, "処理中です");
         }
         byte[] item = lot.itemBytes;
         UUID seller = lot.sellerId;
         UUID lotId = lot.id;
         String sellerName = lot.sellerName;
         if (!giveWithToken("ret-" + lotId, seller, item, false)) {
-            tell(player, AuctionTexts.itemNotReturned());
-            return;
+            return new ActionOutcome(false, "アイテムを戻せませんでした");
         }
         logger.info("auction return lot=" + lotId + " reason=cancel");
         resetHighAnnounce();
@@ -379,6 +530,54 @@ final class AuctionService {
         lot = null;
         publish();
         broadcast(AuctionTexts.cancelled(sellerName));
+        return new ActionOutcome(true, "出品を取り消しました");
+    }
+
+    ActionOutcome bidFromUi(Player player, long minor) {
+        if (brokenFile) {
+            return new ActionOutcome(false, "出品データを読めないので止めました");
+        }
+        if (lot == null || lot.phase != AuctionLot.Phase.BIDDING) {
+            return new ActionOutcome(false, "現在は入札できません");
+        }
+        if (minor <= 0L || minor > maxMinor) {
+            return new ActionOutcome(false, "上限は " + AuctionLogic.formatBidCoins(maxMinor, scale) + " です");
+        }
+        long now = System.currentTimeMillis();
+        String code =
+                AuctionLogic.rejectBid(
+                        lot.seller(player.getUniqueId()),
+                        lot.participant(player.getUniqueId()),
+                        now < lot.bidEndsAtMs,
+                        minor,
+                        lot.minMinor,
+                        lot.currentHighMinor(),
+                        lot.lastAccepted(player.getUniqueId()),
+                        now,
+                        debounceMs);
+        if (code != null) {
+            String msg =
+                    switch (code) {
+                        case "seller" -> "出品者は入札できません";
+                        case "outsider" -> "入札は参加者だけです（参加は締め切りました）";
+                        case "debounce" -> "連打は無視しました";
+                        case "min" -> AuctionLogic.formatBidCoins(lot.minMinor, scale) + "以上で入札してください";
+                        case "low" -> "最高 " + AuctionLogic.formatBidCoins(lot.currentHighMinor(), scale) + " より大きい額で入札してください";
+                        case "closed" -> "入札は終わっています";
+                        default -> "入札できません";
+                    };
+            return new ActionOutcome(false, msg);
+        }
+        if (economy.activeContext().isEmpty()) {
+            return new ActionOutcome(false, "いまは使えません。少し待ってからもう一度");
+        }
+        Optional<Long> bal = economy.balanceMinor(player.getUniqueId());
+        if (bal.isPresent() && bal.get() < minor) {
+            return new ActionOutcome(false, "残高不足です（残高 " + AuctionLogic.formatBidCoins(bal.get(), scale) + "）");
+        }
+        queue.add(new Attempt(player.getUniqueId(), player.getName(), minor, now));
+        pump();
+        return new ActionOutcome(true, AuctionLogic.formatBidCoins(minor, scale) + " で入札を送信しました");
     }
 
     void status(Player player) {

@@ -2,6 +2,9 @@ package dev.fugu.gacha;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import dev.fugu.api.pack.PackEntry;
+import dev.fugu.api.pack.PackUrls;
+import dev.fugu.api.pack.ResourcePackCoordinator;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.Inet4Address;
@@ -23,12 +26,18 @@ import java.util.logging.Logger;
 import org.bukkit.Bukkit;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.entity.Player;
+import org.bukkit.plugin.RegisteredServiceProvider;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /** Self-host gacha ticket resource pack and push it to joining players. */
 public final class GachaResourcePackService {
     static final String DEFAULT_ZIP_NAME = "FuguGachaTickets.zip";
     static final UUID PACK_ID = UUID.nameUUIDFromBytes("fugu-gacha-ticket-pack-v1".getBytes());
+    /** B-134: stable coordinator key and Japanese labels. */
+    static final String PACK_KEY = "gacha_tickets";
+
+    static final String PACK_LABEL = "ガチャ券";
+    static final String PACK_PURPOSE = "ガチャチケットの見た目";
 
     private final JavaPlugin plugin;
     private final Logger logger;
@@ -36,9 +45,12 @@ public final class GachaResourcePackService {
     private byte[] packBytes = new byte[0];
     private byte[] packSha1 = new byte[0];
     private String downloadUrl = "";
+    private String publicUrl = "";
+    private String lanUrl = "";
     private String prompt = "Fugu ガチャチケット";
     private boolean required;
     private boolean enabled;
+    private boolean coordinatorManaged;
     private String httpPath = "/" + DEFAULT_ZIP_NAME;
 
     public GachaResourcePackService(JavaPlugin plugin) {
@@ -79,12 +91,17 @@ public final class GachaResourcePackService {
         prompt = config.getString("ticket-resource-pack.prompt", "Fugu ガチャチケット");
         required = config.getBoolean("ticket-resource-pack.required", false);
 
-        String publicBase =
+        String configuredPublicBase =
                 config.getString("ticket-resource-pack.public-base-url", "").trim();
-        if (publicBase.isEmpty()) {
-            publicBase = "http://" + guessLanHost() + ":" + port;
+        lanUrl = joinUrl("http://" + guessLanHost() + ":" + port, httpPath);
+        if (configuredPublicBase.isEmpty()) {
+            // No public endpoint configured: LAN only. Outside players get nothing (never a LAN IP).
+            publicUrl = "";
+            downloadUrl = lanUrl;
+        } else {
+            publicUrl = joinUrl(configuredPublicBase, httpPath);
+            downloadUrl = publicUrl;
         }
-        downloadUrl = joinUrl(publicBase, httpPath);
 
         try {
             httpServer = HttpServer.create(new InetSocketAddress(port), 0);
@@ -104,7 +121,9 @@ public final class GachaResourcePackService {
             return;
         }
 
-        if (config.getBoolean("ticket-resource-pack.send-on-enable", true)) {
+        // B-134: FuguCore now owns the actual delivery (one prompt, LAN-safe, no duplicate sends).
+        registerWithCoordinator();
+        if (!coordinatorManaged && config.getBoolean("ticket-resource-pack.send-on-enable", true)) {
             Bukkit.getScheduler()
                     .runTaskLater(
                             plugin,
@@ -122,6 +141,7 @@ public final class GachaResourcePackService {
             httpServer.stop(0);
             httpServer = null;
         }
+        unregisterFromCoordinator();
     }
 
     public boolean enabled() {
@@ -137,10 +157,105 @@ public final class GachaResourcePackService {
     }
 
     public void sendTo(Player player) {
-        if (!enabled || player == null || downloadUrl.isBlank() || packSha1.length == 0) {
+        if (!enabled
+                || player == null
+                || !player.isOnline()
+                || downloadUrl.isBlank()
+                || packSha1.length == 0) {
             return;
         }
-        player.addResourcePack(PACK_ID, downloadUrl, packSha1, prompt, required);
+        boolean localPlayer = PackUrls.isLocalPlayerAddress(addressOf(player));
+        String url = deliveryUrl(publicUrl, lanUrl, localPlayer);
+        if (url.isEmpty()) {
+            logger.warning(
+                    "ticket resource pack skipped for "
+                            + player.getName()
+                            + " (no public URL reachable from outside)");
+            return;
+        }
+        player.addResourcePack(PACK_ID, url, packSha1, prompt, required);
+    }
+
+    /** Join path: the FuguCore coordinator handles delivery when it is present (B-134). */
+    public void sendOnJoin(Player player) {
+        if (coordinatorManaged) {
+            return;
+        }
+        sendTo(player);
+    }
+
+    /** True when FuguCore's coordinator owns delivery for this pack. */
+    boolean coordinatorManaged() {
+        return coordinatorManaged;
+    }
+
+    /** Same LAN-safe rule as the coordinator; empty means "do not send". */
+    static String deliveryUrl(String publicUrl, String lanUrl, boolean localPlayer) {
+        return PackUrls.resolveDeliveryUrl(publicUrl, lanUrl, localPlayer).orElse("");
+    }
+
+    private PackEntry packEntry() {
+        return new PackEntry(
+                PACK_ID,
+                PACK_KEY,
+                PACK_LABEL,
+                PACK_PURPOSE,
+                publicUrl,
+                lanUrl,
+                packSha1,
+                required);
+    }
+
+    private void registerWithCoordinator() {
+        if (!enabled || packSha1.length == 0) {
+            return;
+        }
+        try {
+            RegisteredServiceProvider<ResourcePackCoordinator> registration =
+                    Bukkit.getServicesManager().getRegistration(ResourcePackCoordinator.class);
+            ResourcePackCoordinator coordinator =
+                    registration == null ? null : registration.getProvider();
+            if (coordinator == null) {
+                coordinatorManaged = false;
+                return;
+            }
+            coordinator.register(packEntry());
+            coordinatorManaged = true;
+            logger.info("ticket resource pack registered with FuguCore coordinator key=" + PACK_KEY);
+        } catch (LinkageError | RuntimeException ex) {
+            coordinatorManaged = false;
+            logger.info(
+                    "ticket resource pack stays standalone (coordinator unavailable: "
+                            + ex.getClass().getSimpleName()
+                            + ")");
+        }
+    }
+
+    private void unregisterFromCoordinator() {
+        if (!coordinatorManaged) {
+            return;
+        }
+        coordinatorManaged = false;
+        try {
+            RegisteredServiceProvider<ResourcePackCoordinator> registration =
+                    Bukkit.getServicesManager().getRegistration(ResourcePackCoordinator.class);
+            ResourcePackCoordinator coordinator =
+                    registration == null ? null : registration.getProvider();
+            if (coordinator != null) {
+                coordinator.unregister(PACK_KEY);
+            }
+        } catch (LinkageError | RuntimeException ignored) {
+            // Shutdown must never fail because the coordinator is already gone.
+        }
+    }
+
+    private static InetAddress addressOf(Player player) {
+        try {
+            InetSocketAddress socket = player.getAddress();
+            return socket == null ? null : socket.getAddress();
+        } catch (RuntimeException ex) {
+            return null;
+        }
     }
 
     private void servePack(HttpExchange exchange) throws IOException {

@@ -13,12 +13,14 @@ public final class FuguMobBridgePlugin extends JavaPlugin {
     private CrazyPackSpawner crazyPackSpawner;
     private CrazyMobSpawnListener crazyMobListener;
     private HealthNametagService healthNametags;
+    private RainbowMobHandler rainbowHandler;
+    private Object opPanelProvider;
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
         bridgeConfig = new MobBridgeConfig(getConfig());
-        RainbowMobHandler rainbowHandler = new RainbowMobHandler(bridgeConfig, this);
+        rainbowHandler = new RainbowMobHandler(bridgeConfig, this);
         rainbowMobListener = new RainbowMobListener(bridgeConfig, rainbowHandler, this);
         getServer().getPluginManager().registerEvents(rainbowMobListener, this);
         if (bridgeConfig.enabled() && bridgeConfig.rainbowEnabled()) {
@@ -44,6 +46,7 @@ public final class FuguMobBridgePlugin extends JavaPlugin {
                     .registerEvents(new HealthNametagListener(this, bridgeConfig, healthNametags), this);
             healthNametags.start();
         }
+        registerOpPanelIfAvailable();
         getLogger()
                 .info(
                         "FuguMobBridge enabled (crazy chance="
@@ -61,6 +64,7 @@ public final class FuguMobBridgePlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        unregisterOpPanel();
         if (healthNametags != null) {
             healthNametags.shutdown();
             healthNametags = null;
@@ -95,5 +99,39 @@ public final class FuguMobBridgePlugin extends JavaPlugin {
             crazyMobListener.applyCrazy(living);
         }
         return living;
+    }
+
+    private void registerOpPanelIfAvailable() {
+        try {
+            MobOpHubPanelProvider provider = new MobOpHubPanelProvider(this, rainbowHandler);
+            getServer().getPluginManager().registerEvents(provider, this);
+            getServer()
+                    .getServicesManager()
+                    .register(
+                            dev.fugu.api.hub.HubPanelProvider.class,
+                            provider,
+                            this,
+                            org.bukkit.plugin.ServicePriority.Normal);
+            opPanelProvider = provider;
+        } catch (LinkageError ignored) {
+            // FuguCore optional dependency absent.
+        }
+    }
+
+    private void unregisterOpPanel() {
+        if (opPanelProvider == null) {
+            return;
+        }
+        try {
+            MobOpHubPanelProvider provider = (MobOpHubPanelProvider) opPanelProvider;
+            getServer()
+                    .getServicesManager()
+                    .unregister(dev.fugu.api.hub.HubPanelProvider.class, provider);
+            provider.clearState();
+        } catch (LinkageError ignored) {
+            // FuguCore optional dependency absent.
+        } finally {
+            opPanelProvider = null;
+        }
     }
 }

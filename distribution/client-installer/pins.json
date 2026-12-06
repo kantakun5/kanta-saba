@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "packName": "Fugu",
-  "packVersion": "0.1.0-S9",
+  "packVersion": "0.1.7-S9",
   "profileName": "Fugu",
   "profileId": "fugu",
   "instanceFolder": "fugu-client",
@@ -26,7 +26,7 @@
     "license": "Apache-2.0"
   },
   "companion": {
-    "filename": "FuguCompanion-0.1.0-S9.jar",
+    "filename": "FuguCompanion-0.1.7-S9.jar",
     "gradleTask": ":fugu-companion-fabric:jar",
     "license": "All-Rights-Reserved"
   },

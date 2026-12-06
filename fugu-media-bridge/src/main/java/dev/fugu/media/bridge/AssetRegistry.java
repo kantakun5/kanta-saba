@@ -1,5 +1,7 @@
 package dev.fugu.media.bridge;
 
+import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -47,5 +49,15 @@ public final class AssetRegistry {
 
     public int size() {
         return byId.size();
+    }
+
+    public List<Entry> recentEntries(int limit) {
+        if (limit <= 0) {
+            return List.of();
+        }
+        return byId.values().stream()
+                .sorted(Comparator.comparingLong(Entry::notedAtEpochMs).reversed())
+                .limit(limit)
+                .toList();
     }
 }

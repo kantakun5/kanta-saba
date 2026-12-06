@@ -263,13 +263,8 @@ public final class BackpackProtectionListener implements Listener {
             boolean holdingRecord = inHand != null && inHand.getType().isRecord();
             boolean hasRecordInside = (block.getState() instanceof Jukebox jb) && jb.hasRecord();
 
-            // Non-MOD fallback: Sneak + right-click with empty hand opens fallback GUI (or MOD UI)
+            // Non-MOD fallback: Sneak + right-click with empty hand opens fallback GUI (or MOD UI, read-only for guests)
             if (player.isSneaking() && (inHand == null || inHand.getType().isAir())) {
-                if (instOpt.isPresent() && !registry.canModify(instOpt.get(), player.getUniqueId(), isAdmin)) {
-                    event.setCancelled(true);
-                    player.sendMessage(Component.text("[Jukebox] 他人のジュークボックスは設定できません", NamedTextColor.RED));
-                    return;
-                }
                 event.setCancelled(true);
                 JukeboxInstance inst = instOpt.orElseGet(() -> {
                     try {
@@ -281,9 +276,10 @@ public final class BackpackProtectionListener implements Listener {
                     }
                 });
                 if (inst == null) return;
+                boolean owner = registry.canModify(inst, player.getUniqueId(), isAdmin);
                 JukeboxPacketSender sender = packetSender;
                 if (sender != null && sender.hasCompletedHello(player.getUniqueId())) {
-                    sender.sendOpenUi(player, inst.instanceId(), inst.ownerUuid(), true, "library");
+                    sender.sendOpenUi(player, inst.instanceId(), inst.ownerUuid(), owner, "library");
                 } else if (fallbackGui != null) {
                     fallbackGui.openMain(player, inst.instanceId());
                 }
