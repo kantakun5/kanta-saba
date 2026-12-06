@@ -3,7 +3,6 @@ package dev.fugu.playerux;
 import java.util.List;
 import java.util.UUID;
 import net.kyori.adventure.text.format.NamedTextColor;
-import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.entity.AbstractHorse;
 import org.bukkit.entity.Entity;
@@ -69,11 +68,11 @@ public final class PetInteractListener implements Listener {
         }
 
         ItemStack hand = player.getInventory().getItemInMainHand();
-        // Contract taming fallback for Allay (Amethyst Shard) & Axolotl (Tropical Fish / Bucket)
+        // Contract taming fallback for Allay, Axolotl, and Tropical Fish
         if (rpgService != null
                 && PetSpecies.isContractPet(clicked.getType())
                 && !PetOwnership.isOwnedByAnyone(clicked, ownerKey)
-                && isContractItem(clicked, hand)) {
+                && PetSpecies.isContractTameMaterial(clicked.getType(), hand.getType())) {
             if (rpgService.tryContractTame(player, clicked, hand)) {
                 event.setCancelled(true);
                 if (bridge != null) {
@@ -159,17 +158,6 @@ public final class PetInteractListener implements Listener {
             player.sendMessage(texts.dismounted());
         }
         gui.refreshOpenCarry(player);
-    }
-
-    private static boolean isContractItem(Entity clicked, ItemStack hand) {
-        if (hand == null || hand.isEmpty()) {
-            return false;
-        }
-        return switch (clicked.getType()) {
-            case ALLAY -> hand.getType() == Material.AMETHYST_SHARD;
-            case AXOLOTL -> hand.getType() == Material.TROPICAL_FISH || hand.getType() == Material.TROPICAL_FISH_BUCKET;
-            default -> false;
-        };
     }
 
     private static boolean emptyHand(ItemStack item) {

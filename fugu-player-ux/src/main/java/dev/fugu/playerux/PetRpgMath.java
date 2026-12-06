@@ -2,7 +2,7 @@ package dev.fugu.playerux;
 
 import org.bukkit.entity.EntityType;
 
-/** Pure-Java RPG progression, stat curves, 6-species passive numbers, and shard drop math. */
+/** Pure-Java RPG progression, stat curves, 7-species passive numbers, and shard drop math. */
 public final class PetRpgMath {
     public static final int DEFAULT_MAX_LEVEL = 20;
     private static final int[] XP_TO_NEXT_LV1_TO_19 = {
@@ -283,6 +283,29 @@ public final class PetRpgMath {
         return 12_000L;
     }
 
+    // --- Tropical Fish ---
+    public static double tropicalFishHealAmount(int rank) {
+        return switch (rank) {
+            case 1 -> 1.0d;
+            case 2 -> 1.5d;
+            case 3 -> 2.0d;
+            case 4 -> 3.0d;
+            default -> 0.0d;
+        };
+    }
+
+    public static double tropicalFishHealRadius() {
+        return 12.0d;
+    }
+
+    public static long tropicalFishHealIntervalMs() {
+        return 10_000L;
+    }
+
+    public static int tropicalFishWaterBreathingTicks() {
+        return 80;
+    }
+
     public static String passiveName(EntityType species) {
         if (species == null) {
             return "種族スキル";
@@ -294,6 +317,7 @@ public final class PetRpgMath {
             case PARROT -> "癒しのさえずり";
             case ALLAY -> "妖精の収集＆守護";
             case AXOLOTL -> "清流の加護";
+            case TROPICAL_FISH -> "アクアの癒し";
             default -> "種族スキル";
         };
     }
@@ -335,6 +359,11 @@ public final class PetRpgMath {
                     + "% 被ダメ-"
                     + Math.round(axolotlWaterDamageReduction(r) * 100)
                     + "% / 水中呼吸＆再生";
+            case TROPICAL_FISH -> "水中呼吸付与＆"
+                    + (tropicalFishHealIntervalMs() / 1000L)
+                    + "秒ごとに飼い主を "
+                    + PetNumbers.format(tropicalFishHealAmount(r))
+                    + " HP回復";
             default -> "効果なし";
         };
     }

@@ -19,7 +19,7 @@ public final class PetSpecies {
         };
     }
 
-    /** Tameable animals other than the horse family, plus foxes, allays, and axolotls. */
+    /** Tameable animals other than the horse family, plus foxes, allays, axolotls, and tropical fish. */
     public static boolean canHaveGear(EntityType type, boolean tameable) {
         if (type == null || isHorseFamily(type)) {
             return false;
@@ -50,15 +50,14 @@ public final class PetSpecies {
 
     /** Contract pets use custom PDC ownership rather than vanilla Tameable. */
     public static boolean isContractPet(EntityType type) {
-        return type == EntityType.ALLAY || type == EntityType.AXOLOTL;
+        return type == EntityType.ALLAY
+                || type == EntityType.AXOLOTL
+                || type == EntityType.TROPICAL_FISH;
     }
 
-    /** Sit-able companions may ride in backpack mode (mutually exclusive with Carry). */
+    /** All 7 supported pet species may ride in backpack/aquarium mode (mutually exclusive with Carry). */
     public static boolean isBackpackEligible(EntityType type) {
-        return type == EntityType.WOLF
-                || type == EntityType.CAT
-                || type == EntityType.PARROT
-                || type == EntityType.FOX;
+        return isSupportedPet(type);
     }
 
     public static boolean isSupportedPet(EntityType type) {
@@ -67,7 +66,8 @@ public final class PetSpecies {
                 || type == EntityType.FOX
                 || type == EntityType.PARROT
                 || type == EntityType.ALLAY
-                || type == EntityType.AXOLOTL;
+                || type == EntityType.AXOLOTL
+                || type == EntityType.TROPICAL_FISH;
     }
 
     public static String speciesDisplayName(EntityType type) {
@@ -81,6 +81,7 @@ public final class PetSpecies {
             case PARROT -> "オウム";
             case ALLAY -> "アレイ";
             case AXOLOTL -> "ウーパールーパー";
+            case TROPICAL_FISH -> "熱帯魚";
             default -> type.name();
         };
     }
@@ -96,6 +97,7 @@ public final class PetSpecies {
             case PARROT -> Material.PARROT_SPAWN_EGG;
             case ALLAY -> Material.ALLAY_SPAWN_EGG;
             case AXOLOTL -> Material.AXOLOTL_SPAWN_EGG;
+            case TROPICAL_FISH -> Material.TROPICAL_FISH_BUCKET;
             default -> Material.NAME_TAG;
         };
     }
@@ -111,6 +113,7 @@ public final class PetSpecies {
             case PARROT -> "種類（小麦・スイカ・カボチャ等）";
             case ALLAY -> "アメジストの欠片";
             case AXOLOTL -> "熱帯魚";
+            case TROPICAL_FISH -> "コンブ / シーピクルス";
             default -> "好物のおやつ";
         };
     }
@@ -139,6 +142,27 @@ public final class PetSpecies {
             case ALLAY -> material == Material.AMETHYST_SHARD;
             case AXOLOTL -> material == Material.TROPICAL_FISH
                     || material == Material.TROPICAL_FISH_BUCKET;
+            case TROPICAL_FISH -> material == Material.KELP
+                    || material == Material.DRIED_KELP
+                    || material == Material.SEA_PICKLE
+                    || material == Material.SEAGRASS;
+            default -> false;
+        };
+    }
+
+    public static boolean isContractTameMaterial(EntityType type, Material material) {
+        if (type == null || material == null || material.name().endsWith("AIR")) {
+            return false;
+        }
+        return switch (type) {
+            case ALLAY -> material == Material.AMETHYST_SHARD;
+            case AXOLOTL -> material == Material.TROPICAL_FISH
+                    || material == Material.TROPICAL_FISH_BUCKET;
+            case TROPICAL_FISH -> material == Material.SEA_PICKLE
+                    || material == Material.KELP
+                    || material == Material.DRIED_KELP
+                    || material == Material.SEAGRASS
+                    || material == Material.NAME_TAG;
             default -> false;
         };
     }

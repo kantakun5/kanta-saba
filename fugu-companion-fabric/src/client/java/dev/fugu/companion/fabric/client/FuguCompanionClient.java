@@ -8,6 +8,7 @@ import dev.fugu.companion.client.combat.CombatHudState;
 import dev.fugu.companion.client.combat.CombatRuneTreeState;
 import dev.fugu.companion.client.casino.CasinoClientState;
 import dev.fugu.companion.client.market.MarketClientState;
+import dev.fugu.companion.client.pet.PetBackAccessoryState;
 import dev.fugu.companion.client.pet.PetClientState;
 import dev.fugu.companion.client.raid.RaidHudState;
 import dev.fugu.companion.client.shop.ShopClientState;
@@ -98,6 +99,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
         RaidHudOverlay.register();
         MarketNewsToastOverlay.register();
         PetStatusHudOverlay.register();
+        PetBackAccessoryAmbientParticles.register();
         CombatStudioOverlay.register();
         CombatWorldVfxRenderer.register();
         JukeboxClientMod.init();
@@ -145,6 +147,8 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                     ShopClientState.get().clear();
                                     MarketClientState.get().clear();
                                     PetClientState.get().clear();
+                                    PetBackAccessoryState.get().clear();
+                                    PetBackAccessoryTextures.closeIfLoaded();
                                     CasinoClientState.get().reset();
                                     RaidHudState.get().reset();
                                     TraderBbModelLoader.clearCache();
@@ -166,6 +170,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                     CombatMotionRuntime.get().reset();
                     RaidHudState.get().reset();
                     PetClientState.get().clear();
+                    PetBackAccessoryState.get().clear();
                     CompanionHudState.get().clearEquipPanel();
                     HubClientMod.onLevelChange(client);
                     JukeboxClientMod.onLevelChange(client);
