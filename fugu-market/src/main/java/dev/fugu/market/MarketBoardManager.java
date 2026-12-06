@@ -156,7 +156,9 @@ public final class MarketBoardManager implements Listener, MarketNews.Listener {
             long baseUnitMinor,
             String timeframe,
             String chartStyle,
-            boolean autoCycle) {}
+            boolean autoCycle,
+            String featuredTopHolder,
+            String earningsBanner) {}
 
     private static final class TileMapRenderer extends MapRenderer {
         private final BoardRuntime runtime;
@@ -1548,6 +1550,21 @@ public final class MarketBoardManager implements Listener, MarketNews.Listener {
         List<Long> historyCopy = fInst == null ? List.of() : List.copyOf(fInst.history);
         boolean featuredFx = featuredDef != null && MarketCatalog.isFx(featuredDef);
         String effectiveTf = featuredFx ? "1d" : runtime.record.timeframe();
+        String topHolder = "";
+        if (!featuredFx && featuredDef != null) {
+            MarketRanking.TopHolderEntry crown = broker.rankingSnapshot().topHolderOf(featuredDef.id());
+            if (crown != null) {
+                topHolder = broker.playerDisplayName(crown.player());
+            }
+        }
+        String earningsBanner = "";
+        MarketEarnings.State es = book.earningsState();
+        if (rules.earningsEnabled() && es.hasActivePreview()) {
+            MarketCatalog.Def pDef = MarketCatalog.find(es.previewInstrument);
+            String pName = pDef == null ? es.previewInstrument : pDef.name();
+            String oLabel = es.previewOutlook == null ? "堅調観測" : es.previewOutlook.label();
+            earningsBanner = "決算予告: " + pName + " (" + oLabel + ")";
+        }
         return new MainThreadSnapshotInput(
                 now,
                 book.regime(),
@@ -1559,7 +1576,9 @@ public final class MarketBoardManager implements Listener, MarketNews.Listener {
                 base,
                 effectiveTf,
                 runtime.record.chartStyle(),
-                runtime.record.autoCycle());
+                runtime.record.autoCycle(),
+                topHolder,
+                earningsBanner);
     }
 
     private RenderSnapshot completeSnapshotOffThread(MainThreadSnapshotInput input) {
@@ -1574,7 +1593,9 @@ public final class MarketBoardManager implements Listener, MarketNews.Listener {
                 input.chartStyle(),
                 input.autoCycle(),
                 candles,
-                news);
+                news,
+                input.featuredTopHolder(),
+                input.earningsBanner());
     }
 
     private List<CandleView> loadCandles(MainThreadSnapshotInput input) {
@@ -1624,7 +1645,7 @@ public final class MarketBoardManager implements Listener, MarketNews.Listener {
         try {
             List<MarketStore.Candle> raw =
                     broker.store().listRecentCandles(input.featuredId(), input.timeframe(), MAX_CANDLES);
-            if (!raw.isEmpty()) {
+            if (raw.size() >= 2 || (!raw.isEmpty() && input.featuredHistoryIndices().size() <= 1)) {
                 List<CandleView> bars = new ArrayList<>(raw.size());
                 for (MarketStore.Candle c : raw) {
                     long o = MarketMath.unitMinor(base, c.open());

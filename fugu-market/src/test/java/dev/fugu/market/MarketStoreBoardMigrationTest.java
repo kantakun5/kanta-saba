@@ -30,7 +30,7 @@ class MarketStoreBoardMigrationTest {
             MarketBook book = store.load("2026-12-06");
             store.save(book);
             assertTrue(store.integrityCheck());
-            assertEquals(3, readUserVersion(dbPath));
+            assertEquals(MarketDb.SCHEMA_VERSION, readUserVersion(dbPath));
 
             UUID owner = UUID.randomUUID();
             BoardRecord b1 = new BoardRecord(
@@ -105,15 +105,17 @@ class MarketStoreBoardMigrationTest {
 
         try (Connection conn = openRaw(dbPath); Statement st = conn.createStatement()) {
             st.execute("DROP TABLE market_boards");
+            st.execute("DROP TABLE market_perk_claims");
+            st.execute("DROP TABLE market_earnings_history");
             st.execute("PRAGMA user_version = 2");
         }
         assertEquals(2, readUserVersion(dbPath));
 
-        // Re-open with v3 MarketStore -> automatic lossless migration.
+        // Re-open with latest MarketStore -> automatic lossless migration.
         try (MarketStore store = new MarketStore(dbPath, null)) {
             MarketBook migrated = store.load("2026-12-06");
             assertTrue(store.integrityCheck());
-            assertEquals(3, readUserVersion(dbPath));
+            assertEquals(MarketDb.SCHEMA_VERSION, readUserVersion(dbPath));
             assertEquals(123_456L, migrated.instrument("FUGU").index);
             assertEquals(50_000L, migrated.positionOf(player, "FUGU").costMinor);
             assertEquals(1, store.listRecentNews(5).size());

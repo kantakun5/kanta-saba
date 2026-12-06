@@ -33,6 +33,7 @@ public final class MarketStore implements AutoCloseable {
     public static final long RETENTION_1D_MS = 365L * 86_400_000L;
     public static final long RETENTION_NEWS_MS = 30L * 86_400_000L;
     public static final int NEWS_RETENTION_MAX = 200;
+    public static final int EARNINGS_HISTORY_RETENTION_MAX = 60;
     private static final Pattern BACKUP_FILE = Pattern.compile("market-(\\d+)\\.db");
 
     public record Candle(
@@ -891,6 +892,216 @@ public final class MarketStore implements AutoCloseable {
         });
     }
 
+    // ======================== Shareholder Perks & Earnings History (B-179) ========================
+
+    /**
+     * Atomically records a daily shareholder perk claim using {@code INSERT OR IGNORE}.
+     * Returns {@code true} iff the claim was newly recorded (false means already claimed today).
+     */
+    public synchronized boolean tryInsertPerkClaim(MarketPerks.ClaimRecord record) throws IOException {
+        Objects.requireNonNull(record, "record");
+        Objects.requireNonNull(record.player(), "player");
+        if (record.dayKey() == null || record.dayKey().isBlank() || record.instrument() == null || record.instrument().isBlank()) {
+            return false;
+        }
+        return ensureDb().inWriteTransaction(conn -> {
+            try (PreparedStatement ps = conn.prepareStatement("""
+                    INSERT OR IGNORE INTO market_perk_claims(
+                      day_key, player, instrument, tier, claimed_at_ms)
+                    VALUES (?, ?, ?, ?, ?)
+                    """)) {
+                ps.setString(1, record.dayKey());
+                ps.setString(2, record.player().toString());
+                ps.setString(3, record.instrument());
+                ps.setInt(4, record.tierLevel());
+                ps.setLong(5, record.claimedAtMs());
+                return ps.executeUpdate() > 0;
+            }
+        });
+    }
+
+    public synchronized Set<String> listPerkClaimsForPlayerOnDay(UUID player, String dayKey) throws IOException {
+        if (player == null || dayKey == null || dayKey.isBlank()) {
+            return Set.of();
+        }
+        return ensureDb().inRead(conn -> {
+            Set<String> out = new LinkedHashSet<>();
+            try (PreparedStatement ps = conn.prepareStatement("""
+                    SELECT instrument FROM market_perk_claims
+                    WHERE day_key = ? AND player = ?
+                    """)) {
+                ps.setString(1, dayKey);
+                ps.setString(2, player.toString());
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        String inst = rs.getString(1);
+                        if (inst != null && !inst.isBlank()) {
+                            out.add(inst);
+                        }
+                    }
+                }
+            }
+            return out;
+        });
+    }
+
+    public synchronized List<MarketPerks.ClaimRecord> listRecentPerkClaimsForPlayer(UUID player, long sinceMs)
+            throws IOException {
+        if (player == null) {
+            return List.of();
+        }
+        return ensureDb().inRead(conn -> {
+            List<MarketPerks.ClaimRecord> out = new ArrayList<>();
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "SELECT day_key, instrument, tier, claimed_at_ms FROM market_perk_claims WHERE player = ? AND claimed_at_ms >= ? ORDER BY claimed_at_ms DESC")) {
+                ps.setString(1, player.toString());
+                ps.setLong(2, sinceMs);
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        String inst = rs.getString(2);
+                        if (inst != null && !inst.isBlank()) {
+                            out.add(new MarketPerks.ClaimRecord(
+                                    nonNull(rs.getString(1)),
+                                    player,
+                                    inst,
+                                    rs.getInt(3),
+                                    rs.getLong(4)));
+                        }
+                    }
+                }
+            }
+            return out;
+        });
+    }
+
+    public synchronized int countPerkClaimsForPlayer(UUID player) throws IOException {
+        if (player == null) {
+            return 0;
+        }
+        return ensureDb().inRead(conn -> {
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "SELECT COUNT(*) FROM market_perk_claims WHERE player = ?")) {
+                ps.setString(1, player.toString());
+                try (ResultSet rs = ps.executeQuery()) {
+                    return rs.next() ? rs.getInt(1) : 0;
+                }
+            }
+        });
+    }
+
+    public synchronized int deletePerkClaimsForPlayerOnDay(UUID player, String dayKey) throws IOException {
+        if (player == null || dayKey == null || dayKey.isBlank()) {
+            return 0;
+        }
+        return ensureDb().inWriteTransaction(conn -> {
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "DELETE FROM market_perk_claims WHERE day_key = ? AND player = ?")) {
+                ps.setString(1, dayKey);
+                ps.setString(2, player.toString());
+                return ps.executeUpdate();
+            }
+        });
+    }
+
+    public synchronized MarketEarnings.HistoryRecord insertEarningsHistory(MarketEarnings.HistoryRecord rec)
+            throws IOException {
+        Objects.requireNonNull(rec, "rec");
+        String outlookName = rec.outlook() == null ? MarketEarnings.Outlook.STEADY.name() : rec.outlook().name();
+        String gradeName = rec.grade() == null ? MarketEarnings.Grade.INLINE.name() : rec.grade().name();
+        long id = ensureDb().inWriteTransaction(conn -> {
+            try (PreparedStatement ps = conn.prepareStatement(
+                    """
+                    INSERT INTO market_earnings_history(
+                      cycle_id, instrument, outlook, grade, delta_bps,
+                      special_dividend_bps, special_dividend_players, special_dividend_minor,
+                      headline, detail, announced_at_ms)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    Statement.RETURN_GENERATED_KEYS)) {
+                ps.setLong(1, rec.cycleId());
+                ps.setString(2, nonNull(rec.instrument()));
+                ps.setString(3, outlookName);
+                ps.setString(4, gradeName);
+                ps.setInt(5, rec.deltaBps());
+                ps.setInt(6, rec.specialDividendBps());
+                ps.setInt(7, rec.specialDividendPlayers());
+                ps.setLong(8, rec.specialDividendMinor());
+                ps.setString(9, nonNull(rec.headline()));
+                ps.setString(10, nonNull(rec.detail()));
+                ps.setLong(11, rec.announcedAtMs());
+                ps.executeUpdate();
+                try (ResultSet keys = ps.getGeneratedKeys()) {
+                    return keys.next() ? keys.getLong(1) : 0L;
+                }
+            }
+        });
+        return new MarketEarnings.HistoryRecord(
+                id,
+                rec.cycleId(),
+                rec.instrument(),
+                rec.outlook(),
+                rec.grade(),
+                rec.deltaBps(),
+                rec.specialDividendBps(),
+                rec.specialDividendPlayers(),
+                rec.specialDividendMinor(),
+                rec.headline(),
+                rec.detail(),
+                rec.announcedAtMs());
+    }
+
+    public synchronized List<MarketEarnings.HistoryRecord> listRecentEarnings(int limit) throws IOException {
+        if (limit <= 0) {
+            return List.of();
+        }
+        return ensureDb().inRead(conn -> {
+            List<MarketEarnings.HistoryRecord> out = new ArrayList<>();
+            try (PreparedStatement ps = conn.prepareStatement("""
+                    SELECT id, cycle_id, instrument, outlook, grade, delta_bps,
+                           special_dividend_bps, special_dividend_players, special_dividend_minor,
+                           headline, detail, announced_at_ms
+                    FROM market_earnings_history
+                    ORDER BY announced_at_ms DESC, id DESC
+                    LIMIT ?
+                    """)) {
+                ps.setInt(1, limit);
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        MarketEarnings.Outlook outlook = MarketEarnings.Outlook.parse(rs.getString(4));
+                        MarketEarnings.Grade grade = MarketEarnings.Grade.parse(rs.getString(5));
+                        out.add(new MarketEarnings.HistoryRecord(
+                                rs.getLong(1),
+                                rs.getLong(2),
+                                nonNull(rs.getString(3)),
+                                outlook == null ? MarketEarnings.Outlook.STEADY : outlook,
+                                grade == null ? MarketEarnings.Grade.INLINE : grade,
+                                rs.getInt(6),
+                                rs.getInt(7),
+                                rs.getInt(8),
+                                rs.getLong(9),
+                                nonNull(rs.getString(10)),
+                                nonNull(rs.getString(11)),
+                                rs.getLong(12)));
+                    }
+                }
+            }
+            return out;
+        });
+    }
+
+    public synchronized int pruneOldEarnings() throws IOException {
+        return ensureDb().inWriteTransaction(conn -> {
+            try (PreparedStatement ps = conn.prepareStatement("""
+                    DELETE FROM market_earnings_history WHERE id NOT IN (
+                      SELECT id FROM market_earnings_history ORDER BY announced_at_ms DESC, id DESC LIMIT ?
+                    )
+                    """)) {
+                ps.setInt(1, EARNINGS_HISTORY_RETENTION_MAX);
+                return ps.executeUpdate();
+            }
+        });
+    }
+
     private volatile boolean closed;
 
     @Override
@@ -1041,6 +1252,12 @@ public final class MarketStore implements AutoCloseable {
                         case "regime" -> book.regime = MarketRegime.parse(value);
                         case "regime_ticks_left" -> book.regimeTicksLeft = Integer.parseInt(value);
                         case "last_dividend_day" -> book.lastDividendDay = nonNull(value);
+                        case "earnings_cycle_id" -> book.earningsState.cycleId = Long.parseLong(value);
+                        case "earnings_ticks_left" -> book.earningsState.ticksUntilNextPreview = Integer.parseInt(value);
+                        case "earnings_next_cursor" -> book.earningsState.nextCompanyCursor = Integer.parseInt(value);
+                        case "earnings_preview_inst" -> book.earningsState.previewInstrument = nonNull(value);
+                        case "earnings_preview_outlook" -> book.earningsState.previewOutlook = MarketEarnings.Outlook.parse(value);
+                        case "earnings_preview_ticks_left" -> book.earningsState.previewTicksLeft = Integer.parseInt(value);
                         default -> {
                             if (key.startsWith("history.")) {
                                 String instId = key.substring("history.".length());
@@ -1236,6 +1453,15 @@ public final class MarketStore implements AutoCloseable {
                 upsertMeta(ps, "regime", book.regime().name());
                 upsertMeta(ps, "regime_ticks_left", Integer.toString(book.regimeTicksLeft));
                 upsertMeta(ps, "last_dividend_day", nonNull(book.lastDividendDay));
+                upsertMeta(ps, "earnings_cycle_id", Long.toString(book.earningsState.cycleId));
+                upsertMeta(ps, "earnings_ticks_left", Integer.toString(book.earningsState.ticksUntilNextPreview));
+                upsertMeta(ps, "earnings_next_cursor", Integer.toString(book.earningsState.nextCompanyCursor));
+                upsertMeta(ps, "earnings_preview_inst", nonNull(book.earningsState.previewInstrument));
+                upsertMeta(
+                        ps,
+                        "earnings_preview_outlook",
+                        book.earningsState.previewOutlook == null ? "" : book.earningsState.previewOutlook.name());
+                upsertMeta(ps, "earnings_preview_ticks_left", Integer.toString(book.earningsState.previewTicksLeft));
                 for (MarketBook.Inst inst : book.instruments.values()) {
                     upsertMeta(ps, "history." + inst.id, joinHistory(inst.history));
                 }

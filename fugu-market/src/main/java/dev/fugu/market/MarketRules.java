@@ -44,7 +44,15 @@ public record MarketRules(
         boolean limitOrdersEnabled,
         int limitMaxPerPlayer,
         int limitOrderTtlHours,
-        int newsMoveThresholdBps) {
+        int newsMoveThresholdBps,
+        boolean perksEnabled,
+        long perkTier1Minor,
+        long perkTier2Minor,
+        int perkMinHoldHours,
+        boolean earningsEnabled,
+        int earningsIntervalTicks,
+        int earningsPreviewLeadTicks,
+        long earningsBonusCapMinor) {
 
     public static final int DEFAULT_SIGNAL_CAP_BPS = 15;
     public static final long DEFAULT_MOB_BASELINE = 10L;
@@ -65,6 +73,14 @@ public record MarketRules(
     public static final int DEFAULT_LIMIT_MAX_PER_PLAYER = 10;
     public static final int DEFAULT_LIMIT_ORDER_TTL_HOURS = 168;
     public static final int DEFAULT_NEWS_MOVE_THRESHOLD_BPS = 250;
+    public static final boolean DEFAULT_PERKS_ENABLED = true;
+    public static final long DEFAULT_PERK_TIER1_MINOR = 300_000L;
+    public static final long DEFAULT_PERK_TIER2_MINOR = 1_500_000L;
+    public static final int DEFAULT_PERK_MIN_HOLD_HOURS = 12;
+    public static final boolean DEFAULT_EARNINGS_ENABLED = true;
+    public static final int DEFAULT_EARNINGS_INTERVAL_TICKS = 36;
+    public static final int DEFAULT_EARNINGS_PREVIEW_LEAD_TICKS = 3;
+    public static final long DEFAULT_EARNINGS_BONUS_CAP_MINOR = 30_000L;
 
     public MarketRules {
         if (fxSettlementMode == null) {
@@ -95,6 +111,122 @@ public record MarketRules(
         if (newsMoveThresholdBps < 0) {
             newsMoveThresholdBps = DEFAULT_NEWS_MOVE_THRESHOLD_BPS;
         }
+        if (perkTier1Minor < 1L) {
+            perkTier1Minor = DEFAULT_PERK_TIER1_MINOR;
+        }
+        if (perkTier2Minor < perkTier1Minor) {
+            perkTier2Minor = Math.max(perkTier1Minor, DEFAULT_PERK_TIER2_MINOR);
+        }
+        if (perkMinHoldHours < 0) {
+            perkMinHoldHours = 0;
+        }
+        if (earningsIntervalTicks < 4) {
+            earningsIntervalTicks = DEFAULT_EARNINGS_INTERVAL_TICKS;
+        }
+        if (earningsPreviewLeadTicks < 1 || earningsPreviewLeadTicks >= earningsIntervalTicks) {
+            earningsPreviewLeadTicks = Math.max(1, Math.min(DEFAULT_EARNINGS_PREVIEW_LEAD_TICKS, earningsIntervalTicks - 1));
+        }
+        if (earningsBonusCapMinor < 0L) {
+            earningsBonusCapMinor = 0L;
+        }
+    }
+
+    public MarketRules(
+            int feeBps,
+            int treasurySharePercent,
+            long baseUnitMinor,
+            long capInstrumentMinor,
+            long capPlayerMinor,
+            long capOrderMinor,
+            long capServerMinor,
+            long capProfitMinor,
+            long capIssueMinor,
+            long surplusCeilingMinor,
+            int noiseBps,
+            int dailyMoveBps,
+            long floorIndex,
+            int signalCapBps,
+            int mobBpsPerKill,
+            int jobsBpsPer100,
+            int blackoutSeconds,
+            int cooldownSeconds,
+            int fxMaxAgeDays,
+            int fxMaxJumpBps,
+            int historyLimit,
+            int capProfitJobsRatioScaled,
+            boolean salesSignalEnabled,
+            long salesCoinsPerBp,
+            long mobBaselinePerPeriod,
+            long jobsBaselineCoinsPerPeriod,
+            int meanReversionDeadbandBps,
+            int meanReversionStrengthBps,
+            int meanReversionCapBps,
+            int fxHaltCooldownMinutes,
+            FxSchedule.SettlementMode fxSettlementMode,
+            String fxBojCutoffJst,
+            String fxEcbCutoffJst,
+            int sectorCorrelationBps,
+            boolean regimeEnabled,
+            boolean dividendEnabled,
+            int dividendYieldBps,
+            int dividendMinHoldHours,
+            long dividendDailyCapMinor,
+            boolean limitOrdersEnabled,
+            int limitMaxPerPlayer,
+            int limitOrderTtlHours,
+            int newsMoveThresholdBps) {
+        this(
+                feeBps,
+                treasurySharePercent,
+                baseUnitMinor,
+                capInstrumentMinor,
+                capPlayerMinor,
+                capOrderMinor,
+                capServerMinor,
+                capProfitMinor,
+                capIssueMinor,
+                surplusCeilingMinor,
+                noiseBps,
+                dailyMoveBps,
+                floorIndex,
+                signalCapBps,
+                mobBpsPerKill,
+                jobsBpsPer100,
+                blackoutSeconds,
+                cooldownSeconds,
+                fxMaxAgeDays,
+                fxMaxJumpBps,
+                historyLimit,
+                capProfitJobsRatioScaled,
+                salesSignalEnabled,
+                salesCoinsPerBp,
+                mobBaselinePerPeriod,
+                jobsBaselineCoinsPerPeriod,
+                meanReversionDeadbandBps,
+                meanReversionStrengthBps,
+                meanReversionCapBps,
+                fxHaltCooldownMinutes,
+                fxSettlementMode,
+                fxBojCutoffJst,
+                fxEcbCutoffJst,
+                sectorCorrelationBps,
+                regimeEnabled,
+                dividendEnabled,
+                dividendYieldBps,
+                dividendMinHoldHours,
+                dividendDailyCapMinor,
+                limitOrdersEnabled,
+                limitMaxPerPlayer,
+                limitOrderTtlHours,
+                newsMoveThresholdBps,
+                DEFAULT_PERKS_ENABLED,
+                DEFAULT_PERK_TIER1_MINOR,
+                DEFAULT_PERK_TIER2_MINOR,
+                DEFAULT_PERK_MIN_HOLD_HOURS,
+                DEFAULT_EARNINGS_ENABLED,
+                DEFAULT_EARNINGS_INTERVAL_TICKS,
+                DEFAULT_EARNINGS_PREVIEW_LEAD_TICKS,
+                DEFAULT_EARNINGS_BONUS_CAP_MINOR);
     }
 
     public MarketRules(
