@@ -55,6 +55,12 @@
 4. **Step 4（`fugu-combat` `LUNGE Lv2048` 槍＆訓練かかし保護）**: `diamond_spear`（`fugu:enchant_true_lunge=2048`）の 26.2 `STAB` 攻撃でかかしホログラム更新（`[かかし:通常] DPS 1.0 | 計 5 | 最大 4.9 (1打)`）、エンチャント付きかかしの `fugucombat:dummy_item_snapshot` 保存→シフト右クリック回収で `fugu:enchant_true_unbreaking=5` 復元、呪い付きかかしの設置拒否（`"呪い付きの訓練かかしは設置できません"`）を確認。
 5. **Step 5**: 最終エラーログ `fuguOrViaCount=0`。
 
-## 4. 実クライアント目視確認（ユーザー担当）
+## 4. 実クライアント OpenGL 撮影＆ビジュアル QA（2026-12-06 実施・全 5 カット PASS）
 
-- Companion 26.2（`FuguCompanion-0.1.6-S9.jar`）でのツールチップ `Lv2048` 修復・インベントリ右側オーバーレイの呪い赤字化/幅クランプ・`/shop` V2 SELL カードのエンチャント/呪い表示の手触り確認は、次回実クライアント確認時にユーザー目視で実施してください（自動単体テスト 236 件＋`BOT_HITS=0` で自動検証済み）。
+- **撮影実行**: `slot-1`（Paper 26.2-87 + Fabric 26.2 + `FuguCompanion-0.1.6-S9.jar`）にて `real-client-test.ps1`（`b158-enchant-ui`, 5/5 PASS, `fuguErrors=0`, `properties`/`ops` SHA256 一致）。
+- **証跡格納先**: `docs/audits/2026-12-06-B-158-evidence-shots/`（KantaLab `feat-enchant-2048-overhaul` へ掲載済み）
+  1. `01-b158-inventory-overlay-curse.png`: インベントリ右側オーバーレイの呪い赤字ハイライト・幅クランプ確認 — **PASS**
+  2. `02-b158-tooltip-unstamped-lv2048.png`: 非スタンプ高Lv (`Lv2048`) ツールチップの日本語正規化・実数値表示確認 — **PASS**
+  3. `03-b158-shop-v2-sell-enchant.png`: `/shop` V2 売却カードの高Lvエンチャント表示確認 — **PASS**
+  4. `04-b158-shop-v2-sell-cursed.png`: `/shop` V2 売却カードの呪い装備・買取拒否バッジ確認 — **PASS**
+  5. `05-b158-combat-spear-dummy.png`: 槍 (`LUNGE Lv2048`) の突進攻撃＆訓練かかし DPS ホログラム確認（距離調整のうえ再撮影し文字欠け・HUD重なりなしを確認） — **PASS**
