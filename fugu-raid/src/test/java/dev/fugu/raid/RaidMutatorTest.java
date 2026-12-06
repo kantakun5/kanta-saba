@@ -27,7 +27,7 @@ final class RaidMutatorTest {
             assertTrue(picked.size() >= 1 && picked.size() <= 2);
             seen.addAll(picked);
         }
-        assertEquals(4, seen.size(), "all 4 mutators reachable across seeds");
+        assertEquals(8, seen.size(), "all 8 mutators reachable across seeds");
     }
 
     @Test

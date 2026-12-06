@@ -36,9 +36,11 @@ public final class RaidStatsStore {
         private int fastestClearSecT1;
         private int fastestClearSecT2;
         private int fastestClearSecT3;
+        private int fastestClearSecT4;
         private long cooldownUntilEpochMsT1;
         private long cooldownUntilEpochMsT2;
         private long cooldownUntilEpochMsT3;
+        private long cooldownUntilEpochMsT4;
 
         public PlayerStats(UUID playerId) {
             this.playerId = Objects.requireNonNull(playerId, "playerId");
@@ -59,6 +61,7 @@ public final class RaidStatsStore {
                 case TIER_1 -> fastestClearSecT1;
                 case TIER_2 -> fastestClearSecT2;
                 case TIER_3 -> fastestClearSecT3;
+                case TIER_4 -> fastestClearSecT4;
             };
         }
         public long cooldownUntilEpochMs(RaidTier tier) {
@@ -67,6 +70,7 @@ public final class RaidStatsStore {
                 case TIER_1 -> cooldownUntilEpochMsT1;
                 case TIER_2 -> cooldownUntilEpochMsT2;
                 case TIER_3 -> cooldownUntilEpochMsT3;
+                case TIER_4 -> cooldownUntilEpochMsT4;
             };
         }
         public RaidRank rank() {
@@ -86,9 +90,11 @@ public final class RaidStatsStore {
             c.fastestClearSecT1 = this.fastestClearSecT1;
             c.fastestClearSecT2 = this.fastestClearSecT2;
             c.fastestClearSecT3 = this.fastestClearSecT3;
+            c.fastestClearSecT4 = this.fastestClearSecT4;
             c.cooldownUntilEpochMsT1 = this.cooldownUntilEpochMsT1;
             c.cooldownUntilEpochMsT2 = this.cooldownUntilEpochMsT2;
             c.cooldownUntilEpochMsT3 = this.cooldownUntilEpochMsT3;
+            c.cooldownUntilEpochMsT4 = this.cooldownUntilEpochMsT4;
             return c;
         }
     }
@@ -161,9 +167,11 @@ public final class RaidStatsStore {
                 ps.fastestClearSecT1 = Math.max(0, s.getInt("fastestClearSecT1", 0));
                 ps.fastestClearSecT2 = Math.max(0, s.getInt("fastestClearSecT2", 0));
                 ps.fastestClearSecT3 = Math.max(0, s.getInt("fastestClearSecT3", 0));
+                ps.fastestClearSecT4 = Math.max(0, s.getInt("fastestClearSecT4", 0));
                 ps.cooldownUntilEpochMsT1 = Math.max(0L, s.getLong("cooldownUntilEpochMsT1", 0L));
                 ps.cooldownUntilEpochMsT2 = Math.max(0L, s.getLong("cooldownUntilEpochMsT2", 0L));
                 ps.cooldownUntilEpochMsT3 = Math.max(0L, s.getLong("cooldownUntilEpochMsT3", 0L));
+                ps.cooldownUntilEpochMsT4 = Math.max(0L, s.getLong("cooldownUntilEpochMsT4", 0L));
                 statsByPlayer.put(uuid, ps);
             }
             readOnlyDegraded = false;
@@ -201,9 +209,11 @@ public final class RaidStatsStore {
                 yaml.set(base + ".fastestClearSecT1", ps.fastestClearSecT1);
                 yaml.set(base + ".fastestClearSecT2", ps.fastestClearSecT2);
                 yaml.set(base + ".fastestClearSecT3", ps.fastestClearSecT3);
+                yaml.set(base + ".fastestClearSecT4", ps.fastestClearSecT4);
                 yaml.set(base + ".cooldownUntilEpochMsT1", ps.cooldownUntilEpochMsT1);
                 yaml.set(base + ".cooldownUntilEpochMsT2", ps.cooldownUntilEpochMsT2);
                 yaml.set(base + ".cooldownUntilEpochMsT3", ps.cooldownUntilEpochMsT3);
+                yaml.set(base + ".cooldownUntilEpochMsT4", ps.cooldownUntilEpochMsT4);
             }
             Files.writeString(tmpFile, yaml.saveToString(), StandardCharsets.UTF_8);
             moveAtomicOrReplace(tmpFile, storeFile);
@@ -244,6 +254,7 @@ public final class RaidStatsStore {
                 case TIER_1 -> ps.fastestClearSecT1 = minPositive(ps.fastestClearSecT1, clearSec);
                 case TIER_2 -> ps.fastestClearSecT2 = minPositive(ps.fastestClearSecT2, clearSec);
                 case TIER_3 -> ps.fastestClearSecT3 = minPositive(ps.fastestClearSecT3, clearSec);
+                case TIER_4 -> ps.fastestClearSecT4 = minPositive(ps.fastestClearSecT4, clearSec);
             }
         }
         save();
@@ -325,6 +336,7 @@ public final class RaidStatsStore {
             case TIER_1 -> ps.cooldownUntilEpochMsT1 = until;
             case TIER_2 -> ps.cooldownUntilEpochMsT2 = until;
             case TIER_3 -> ps.cooldownUntilEpochMsT3 = until;
+            case TIER_4 -> ps.cooldownUntilEpochMsT4 = until;
         }
     }
 
@@ -337,6 +349,7 @@ public final class RaidStatsStore {
         ps.cooldownUntilEpochMsT1 = 0L;
         ps.cooldownUntilEpochMsT2 = 0L;
         ps.cooldownUntilEpochMsT3 = 0L;
+        ps.cooldownUntilEpochMsT4 = 0L;
         save();
         return true;
     }

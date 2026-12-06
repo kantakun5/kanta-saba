@@ -38,12 +38,12 @@ final class RaidArtifactCatalogTest {
     @Test
     void catalogHasTwentyUniqueSpecsAcrossFourTiersAndPreservesPdcAcrossClearToVanilla() {
         List<RaidArtifactCatalog.ArtifactSpec> specs = RaidArtifactCatalog.allSpecs();
-        assertEquals(20, specs.size());
+        assertEquals(25, specs.size());
         Set<String> ids = new HashSet<>();
         for (RaidArtifactCatalog.ArtifactSpec s : specs) {
             assertTrue(ids.add(s.id()), "duplicate artifact id: " + s.id());
         }
-        for (int t = 1; t <= 4; t++) {
+        for (int t = 1; t <= 5; t++) {
             assertEquals(5, RaidArtifactCatalog.specsForTier(t).size());
         }
 

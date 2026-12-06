@@ -395,12 +395,24 @@ final class RaidDecorPlanAndServiceTest {
                                         RaidDecorPlan.TAG_VAULT_LOCK.equals(t.tag())
                                                 && t.text().contains("[施錠] 金庫")));
 
-        // All 3 floor themes covered by AmbientNodes and theme-specific displays.
+        // All 3 floor themes covered by AmbientNodes on 3F plan, and all 4 themes including ABYSS_SANCTUM on 4F Tier 4 plan.
         Set<RaidFloorTheme> themes = EnumSet.noneOf(RaidFloorTheme.class);
         for (RaidDecorPlan.AmbientNode node : decor.ambientNodes()) {
             themes.add(node.theme());
         }
-        assertEquals(EnumSet.allOf(RaidFloorTheme.class), themes, "all 3 themes must be covered");
+        assertEquals(
+                EnumSet.of(RaidFloorTheme.FACILITY, RaidFloorTheme.ARCHIVE, RaidFloorTheme.VAULT_FORGE),
+                themes,
+                "all 3 base themes must be covered on 3F");
+        RaidBuildPlan plan4f =
+                RaidModuleSynthesizer.synthesize(
+                        3, 4, 4, 8, 25, 256, FLOOR_Y, 4, 4242L, null, 12, 1);
+        RaidDecorPlan decor4f = RaidDecorPlan.build(plan4f, RaidTier.TIER_4, FLOOR_Y, null);
+        Set<RaidFloorTheme> themes4f = EnumSet.noneOf(RaidFloorTheme.class);
+        for (RaidDecorPlan.AmbientNode node : decor4f.ambientNodes()) {
+            themes4f.add(node.theme());
+        }
+        assertEquals(EnumSet.allOf(RaidFloorTheme.class), themes4f, "all 4 themes must be covered on 4F");
         assertTrue(decor.blockDisplays().stream().anyMatch(b -> b.tag().startsWith("facility_duct_")));
         assertTrue(
                 decor.itemDisplays().stream()
@@ -985,7 +997,8 @@ final class RaidDecorPlanAndServiceTest {
                                         b ->
                                                 b.tag().contains("_reactor_")
                                                         || b.tag().contains("_crystal_")
-                                                        || b.tag().contains("_furnace_"))
+                                                        || b.tag().contains("_furnace_")
+                                                        || b.tag().contains("_abyss_"))
                                 .toList();
                 assertEquals(2, bossCores.size(), "expected outer+inner boss core for " + tier);
                 double coreY = bossCores.get(0).y();

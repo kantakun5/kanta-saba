@@ -527,8 +527,8 @@ export async function run(ctx) {
         await bot1.clickWindow(50, 0, 0);
         const lobbyWin = await lobbyPromise;
         await ctx.sleep(300);
-        if (!lobbyWin.slots[11] || !lobbyWin.slots[42] || !lobbyWin.slots[44]) {
-          throw new Error("RaidLobbyGui expected slots (11,42,44) missing");
+        if (!lobbyWin.slots[10] || !lobbyWin.slots[42] || !lobbyWin.slots[44]) {
+          throw new Error("RaidLobbyGui expected slots (10,42,44) missing");
         }
         await closeIfOpen(bot1);
 
@@ -818,7 +818,7 @@ export async function run(ctx) {
 
         // ③ 戦績更新＆ロビー CD 表示確認
         const lobbyStats = await openByChat(bot1, "/raid", "ふぐレイド ロビー");
-        const tier1Lore = itemBlob(lobbyStats.slots[11]);
+        const tier1Lore = itemBlob(lobbyStats.slots[10] || lobbyStats.slots[11]);
         if (!tier1Lore.includes("CD残り")) {
           throw new Error(`expected Tier 1 cooldown in lobby lore: ${tier1Lore}`);
         }

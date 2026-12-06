@@ -206,11 +206,12 @@ public final class RaidHudBridge {
             Player viewer, List<UUID> participants, RaidLayout layout, long nowNanos) {
         UUID viewerId = viewer.getUniqueId();
         RaidTier tier = runService.activeTier() != null ? runService.activeTier() : RaidTier.TIER_1;
+        // FRH1 v1 wire protocol enforces tier in 1..3; TIER_4 encodes wire tier=3 with displayName "Tier 4 深淵" and floorCount=4.
         int tierNum =
                 switch (tier) {
                     case TIER_1 -> 1;
                     case TIER_2 -> 2;
-                    case TIER_3 -> 3;
+                    case TIER_3, TIER_4 -> 3;
                 };
         int remainingSec = (int) Math.max(0L, runService.remainingSeconds());
         int totalSec = Math.max(remainingSec, runService.activeDurationSeconds());
@@ -488,6 +489,7 @@ public final class RaidHudBridge {
             case FACILITY -> displayFloor + "F 施設区画";
             case ARCHIVE -> displayFloor + "F 古書庫";
             case VAULT_FORGE -> displayFloor + "F 深層金庫";
+            case ABYSS_SANCTUM -> displayFloor + "F 深淵聖域";
         };
     }
 

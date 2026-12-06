@@ -175,6 +175,81 @@ public enum RaidMobArchetype {
             false,
             false,
             true,
+            false),
+    ABYSS_VOID_STALKER(
+            "深淵ヴォイドストーカー",
+            EntityType.WITHER_SKELETON,
+            54.0,
+            11.0,
+            false,
+            Material.NETHERITE_HELMET,
+            Material.NETHERITE_CHESTPLATE,
+            null,
+            null,
+            Material.NETHERITE_SWORD,
+            false,
+            false,
+            false,
+            false),
+    ABYSS_SHARD_ARCHER(
+            "深淵水晶アーチャー",
+            EntityType.STRAY,
+            44.0,
+            9.0,
+            false,
+            Material.NETHERITE_HELMET,
+            Material.DIAMOND_CHESTPLATE,
+            null,
+            null,
+            Material.BOW,
+            false,
+            true,
+            false,
+            false),
+    ABYSS_RIFT_ZEALOT(
+            "虚空裂目狂信者",
+            EntityType.VINDICATOR,
+            52.0,
+            12.0,
+            false,
+            Material.NETHERITE_HELMET,
+            Material.NETHERITE_CHESTPLATE,
+            null,
+            null,
+            Material.NETHERITE_AXE,
+            false,
+            false,
+            false,
+            true),
+    ELITE_ABYSS_REAPER(
+            "深淵刈取騎士",
+            EntityType.WITHER_SKELETON,
+            115.0,
+            16.0,
+            true,
+            Material.NETHERITE_HELMET,
+            Material.NETHERITE_CHESTPLATE,
+            Material.NETHERITE_LEGGINGS,
+            Material.NETHERITE_BOOTS,
+            Material.NETHERITE_AXE,
+            false,
+            false,
+            false,
+            false),
+    ELITE_VOID_SENTINEL(
+            "虚空聖域の番人",
+            EntityType.PIGLIN_BRUTE,
+            120.0,
+            16.0,
+            true,
+            Material.NETHERITE_HELMET,
+            Material.NETHERITE_CHESTPLATE,
+            Material.NETHERITE_LEGGINGS,
+            Material.NETHERITE_BOOTS,
+            Material.NETHERITE_SWORD,
+            false,
+            false,
+            true,
             false);
 
     private static final Map<String, RaidMobArchetype> BY_ID;
@@ -237,10 +312,10 @@ public enum RaidMobArchetype {
     public RaidMobRole role() {
         return switch (this) {
             case FACILITY_GUARD_ZOMBIE, ARCHIVE_HUSK, VAULT_PIGLIN_BRUTE -> RaidMobRole.VANGUARD;
-            case FACILITY_MINER_SKELETON, ARCHIVE_PILLAGER -> RaidMobRole.SNIPER;
-            case ARCHIVE_STRAY, VAULT_WITHER_SKELETON -> RaidMobRole.CASTER;
-            case FACILITY_CAVE_SPIDER, VAULT_VINDICATOR -> RaidMobRole.ALARM_SCOUT;
-            case ELITE_VAULT_KNIGHT, ELITE_FORGE_CHAMPION -> RaidMobRole.ELITE;
+            case FACILITY_MINER_SKELETON, ARCHIVE_PILLAGER, ABYSS_SHARD_ARCHER -> RaidMobRole.SNIPER;
+            case ARCHIVE_STRAY, VAULT_WITHER_SKELETON, ABYSS_VOID_STALKER -> RaidMobRole.CASTER;
+            case FACILITY_CAVE_SPIDER, VAULT_VINDICATOR, ABYSS_RIFT_ZEALOT -> RaidMobRole.ALARM_SCOUT;
+            case ELITE_VAULT_KNIGHT, ELITE_FORGE_CHAMPION, ELITE_ABYSS_REAPER, ELITE_VOID_SENTINEL -> RaidMobRole.ELITE;
         };
     }
 

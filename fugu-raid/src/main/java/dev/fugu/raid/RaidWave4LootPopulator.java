@@ -56,6 +56,19 @@ public final class RaidWave4LootPopulator {
             long seed,
             double lootMultiplier,
             RaidGimmickService gimmicks) {
+        populateRunChests(world, plan, runId, runTier, seed, lootMultiplier, gimmicks, false);
+    }
+
+    /** Populates all active-run chests with Wave 4A + B-173 loot scaled by current multiplier. */
+    public static void populateRunChests(
+            World world,
+            RaidBuildPlan plan,
+            String runId,
+            RaidTier runTier,
+            long seed,
+            double lootMultiplier,
+            RaidGimmickService gimmicks,
+            boolean treasureFever) {
         if (world == null || plan == null || runId == null || runId.isBlank() || Bukkit.getServer() == null) {
             return;
         }
@@ -64,6 +77,7 @@ public final class RaidWave4LootPopulator {
         Map<RaidChestSpec, List<RaidArtifactCatalog.RolledArtifact>> artifactPlan =
                 RaidArtifactCatalog.planRunChestArtifacts(effectiveTier, plan.chests(), seed, mult);
         int runTierNum = tierNumber(effectiveTier);
+        int tomeTierNum = Math.min(3, runTierNum);
 
         for (RaidChestSpec chestSpec : plan.chests()) {
             if (chestSpec == null || chestSpec.lootTier() == null || !chestSpec.lootTier().hasLoot()) {
@@ -99,19 +113,19 @@ public final class RaidWave4LootPopulator {
                 items.add(RaidArtifactItems.createArtifact(art, runId));
             }
 
-            // 2. Unidentified Sealed Skill Tome (35-60% in Vault/T4 chests, scaled lower on T2/T3)
+            // 2. Unidentified Sealed Skill Tome (35-70% in Vault/T4 chests, scaled lower on T2/T3)
             int tomeChancePct;
             if (isVaultChest || chestSpec.lootTier() == RaidLootTier.TIER_4_ELITE_VAULT) {
-                tomeChancePct = effectiveTier == RaidTier.TIER_3 ? 60 : 45;
+                tomeChancePct = effectiveTier == RaidTier.TIER_4 ? 70 : (effectiveTier == RaidTier.TIER_3 ? 60 : 45);
             } else if (chestSpec.lootTier() == RaidLootTier.TIER_3_VAULT) {
-                tomeChancePct = 30;
+                tomeChancePct = effectiveTier == RaidTier.TIER_4 ? 35 : 30;
             } else if (chestSpec.lootTier() == RaidLootTier.TIER_2_ARCHIVE) {
                 tomeChancePct = 15;
             } else {
                 tomeChancePct = 5;
             }
             if (rng.nextInt(100) < tomeChancePct) {
-                items.add(RaidSealedTomeItems.createSealedTome(runId, runTierNum, false));
+                items.add(RaidSealedTomeItems.createSealedTome(runId, tomeTierNum, false));
             }
 
             // 3. FuguPotions extreme potion (low chance on vault/T3/T4 chests if FuguPotions enabled)
@@ -126,17 +140,30 @@ public final class RaidWave4LootPopulator {
                 }
             }
 
-            // 4. Tactical items (medkit 22%, extract_flare 12% in archive/vault)
-            if (rng.nextInt(100) < 22) {
+            // 4. Tactical items (medkit 20%, smoke_bomb 14%, sonar_compass 12%, revive_syringe 10%, extract_flare 10%)
+            if (rng.nextInt(100) < 20) {
                 items.add(RaidTacticalItems.createMedkit(runId));
             }
+            if (rng.nextInt(100) < 14) {
+                items.add(RaidTacticalItems.createSmokeBomb(runId));
+            }
+            if (rng.nextInt(100) < 12) {
+                items.add(RaidTacticalItems.createSonarCompass(runId));
+            }
             if (chestSpec.lootTier().ordinal() >= RaidLootTier.TIER_2_ARCHIVE.ordinal()
-                    && rng.nextInt(100) < 12) {
+                    && rng.nextInt(100) < 10) {
+                items.add(RaidTacticalItems.createReviveSyringe(runId));
+            }
+            if (chestSpec.lootTier().ordinal() >= RaidLootTier.TIER_2_ARCHIVE.ordinal()
+                    && rng.nextInt(100) < 10) {
                 items.add(RaidTacticalItems.createExtractFlare(runId));
             }
 
-            // 5. Curated rare supplements (1-2 slots, NO copper/redstone stacks)
+            // 5. Curated rare supplements (1-2 slots, +1 under TREASURE_FEVER; NO copper/redstone stacks)
             int rareCount = chestSpec.lootTier().ordinal() >= RaidLootTier.TIER_3_VAULT.ordinal() ? 2 : 1;
+            if (treasureFever) {
+                rareCount++;
+            }
             for (int i = 0; i < rareCount; i++) {
                 items.add(createCuratedRare(rng, runId));
             }
@@ -169,7 +196,8 @@ public final class RaidWave4LootPopulator {
         }
         SplittableRandom rng = new SplittableRandom(RaidTreasureGenerator.mix64(seed));
         int count = deltaMultiplier >= 0.30 ? 2 : 1;
-        int baseTier = Math.max(1, Math.min(4, tierNumber(runTier) + (rng.nextInt(100) < 35 ? 1 : 0)));
+        int maxArtTier = runTier == RaidTier.TIER_4 ? 5 : 4;
+        int baseTier = Math.max(1, Math.min(maxArtTier, tierNumber(runTier) + (rng.nextInt(100) < 35 ? 1 : 0)));
         for (int i = 0; i < count; i++) {
             ItemStack bonus = RaidArtifactItems.createArtifact(RaidArtifactCatalog.rollArtifact(baseTier, rng), runId);
             for (int slot = 0; slot < inv.getSize(); slot++) {
@@ -201,8 +229,26 @@ public final class RaidWave4LootPopulator {
         SplittableRandom rng = new SplittableRandom(RaidTreasureGenerator.mix64(seed ^ 0xB055D20DL));
         drops.add(createCuratedRare(rng, runId));
         if (rng.nextInt(100) < 50) {
-            drops.add(RaidTacticalItems.createMedkit(runId));
+            drops.add(rollRandomTactical(rng, runId));
         }
+    }
+
+    /** Rolls one of the 5 raid tactical utility items deterministically. */
+    public static ItemStack rollRandomTactical(SplittableRandom rng, String runId) {
+        int pick = rng.nextInt(100);
+        if (pick < 28) {
+            return RaidTacticalItems.createMedkit(runId);
+        }
+        if (pick < 52) {
+            return RaidTacticalItems.createSmokeBomb(runId);
+        }
+        if (pick < 72) {
+            return RaidTacticalItems.createSonarCompass(runId);
+        }
+        if (pick < 88) {
+            return RaidTacticalItems.createReviveSyringe(runId);
+        }
+        return RaidTacticalItems.createExtractFlare(runId);
     }
 
     /** Rolls curated Wave 4A mob drops for active tiered runs (elites roll sealed tome + artifact chance). */
@@ -214,24 +260,37 @@ public final class RaidWave4LootPopulator {
         List<ItemStack> drops = new ArrayList<>();
         SplittableRandom rng = new SplittableRandom(RaidTreasureGenerator.mix64(seed ^ 0x40BD20DL));
         int runTierNum = tierNumber(runTier);
+        int tomeTierNum = Math.min(3, runTierNum);
         if (archetype.elite()) {
-            // Guaranteed Tier 1-2 artifact + 30% chance elite Sealed Skill Tome
-            int aTier = runTier == RaidTier.TIER_3 ? 3 : (runTier == RaidTier.TIER_2 ? 2 : 1);
+            // Guaranteed Tier 1-4 artifact + 30% chance elite Sealed Skill Tome
+            int aTier = switch (runTier != null ? runTier : RaidTier.TIER_1) {
+                case TIER_4 -> 4;
+                case TIER_3 -> 3;
+                case TIER_2 -> 2;
+                case TIER_1 -> 1;
+            };
             drops.add(RaidArtifactItems.createArtifact(RaidArtifactCatalog.rollArtifact(aTier, rng), runId));
             if (rng.nextInt(100) < 30) {
-                drops.add(RaidSealedTomeItems.createSealedTome(runId, runTierNum, false));
+                drops.add(RaidSealedTomeItems.createSealedTome(runId, tomeTierNum, false));
             }
             if (rng.nextInt(100) < 25) {
-                drops.add(RaidTacticalItems.createMedkit(runId));
+                drops.add(rollRandomTactical(rng, runId));
             }
         } else {
-            // Normal mobs: curated rare or small chance (18%) of Tier 1 artifact / medkit
+            // Normal mobs: curated rare or small chance (18%) of artifact / tactical item
             if (rng.nextInt(100) < 18) {
-                int aTier = runTier == RaidTier.TIER_3 ? 2 : 1;
+                int aTier = switch (runTier != null ? runTier : RaidTier.TIER_1) {
+                    case TIER_4 -> 3;
+                    case TIER_3 -> 2;
+                    default -> 1;
+                };
                 drops.add(RaidArtifactItems.createArtifact(RaidArtifactCatalog.rollArtifact(aTier, rng), runId));
             }
-            if (rng.nextInt(100) < 8) {
-                drops.add(RaidTacticalItems.createMedkit(runId));
+            if (rng.nextInt(100) < 10) {
+                drops.add(
+                        rng.nextInt(100) < 60
+                                ? RaidTacticalItems.createMedkit(runId)
+                                : RaidTacticalItems.createSmokeBomb(runId));
             }
             if (drops.isEmpty() || rng.nextInt(100) < 40) {
                 drops.add(createCuratedRare(rng, runId));
@@ -302,6 +361,7 @@ public final class RaidWave4LootPopulator {
             case TIER_1 -> 1;
             case TIER_2 -> 2;
             case TIER_3 -> 3;
+            case TIER_4 -> 4;
         };
     }
 }
