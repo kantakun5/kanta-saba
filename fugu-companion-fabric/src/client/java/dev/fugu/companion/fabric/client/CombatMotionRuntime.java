@@ -1,6 +1,7 @@
 package dev.fugu.companion.fabric.client;
 
 import dev.fugu.companion.client.combat.CombatActorMotionCodec.ActorMotionPacket;
+import dev.fugu.companion.client.combat.CombatActorMotionCodec.TargetPoint;
 import dev.fugu.companion.client.combat.CombatClientSettings;
 import dev.fugu.companion.client.combat.motion.ActorMotionManager;
 import dev.fugu.companion.client.combat.motion.ActorMotionManager.ActorSample;
@@ -9,7 +10,12 @@ import dev.fugu.companion.client.combat.motion.MotionTimeline.CutinEvent;
 import dev.fugu.companion.client.combat.motion.MotionTimeline.Vec3f;
 import dev.fugu.companion.client.combat.motion.MotionTimelineEvaluator.CameraSample;
 import dev.fugu.companion.client.combat.motion.MotionTimelineEvaluator.EvaluatedFrame;
+import dev.fugu.companion.client.combat.motion.PixelVfxMath;
+import dev.fugu.companion.client.combat.motion.PixelVfxMath.ImpactFlash;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -45,7 +51,24 @@ public final class CombatMotionRuntime {
             MotionTimeline clip,
             double currentFrame,
             EvaluatedFrame frame,
-            float blendWeight) {}
+            float blendWeight,
+            List<Vec3f> targetPoints,
+            boolean inHitstop) {
+        public WorldVfxSample {
+            targetPoints =
+                    (targetPoints == null || targetPoints.isEmpty())
+                            ? List.of()
+                            : List.copyOf(targetPoints);
+        }
+
+        public WorldVfxSample(
+                MotionTimeline clip,
+                double currentFrame,
+                EvaluatedFrame frame,
+                float blendWeight) {
+            this(clip, currentFrame, frame, blendWeight, List.of(), false);
+        }
+    }
 
     private final ActorMotionManager actors;
     private final CombatStudioEngine studioEngine;
@@ -124,11 +147,13 @@ public final class CombatMotionRuntime {
                     clip = studioEngine.library().get(packet.motionId());
                 }
                 if (clip.isPresent()) {
+                    List<Vec3f> targetPoints = toTargetPoints(packet.targets());
                     actors.play(
                             packet.actorId(),
                             clip.get(),
                             packet.speed(),
-                            packet.hitstopFrames());
+                            packet.hitstopFrames(),
+                            targetPoints);
                     if (packet.hitstopFrames() > 0) {
                         hitstopTriggerCount.incrementAndGet();
                     }
@@ -183,7 +208,13 @@ public final class CombatMotionRuntime {
             return null;
         }
         ActorSample s = sample.get();
-        return new WorldVfxSample(s.clip(), s.currentFrame(), s.frame(), s.blendWeight());
+        return new WorldVfxSample(
+                s.clip(),
+                s.currentFrame(),
+                s.frame(),
+                s.blendWeight(),
+                s.targetPoints(),
+                s.inHitstop());
     }
 
     public CameraSample sampleLocalCamera(Minecraft client) {
@@ -256,6 +287,36 @@ public final class CombatMotionRuntime {
             return sample.get().frame().primaryCutin().orElse(null);
         }
         return null;
+    }
+
+    public ImpactFlash localImpactFlash(Minecraft client) {
+        if (client != null && client.gameDirectory != null) {
+            FovClientSettings.ensureLoaded(client.gameDirectory.toPath());
+        }
+        return localImpactFlash(localPlayerId(client));
+    }
+
+    public ImpactFlash localImpactFlash(UUID localPlayerId) {
+        boolean reduceMotion = reduceMotionSupplier.getAsBoolean();
+        if (reduceMotion) {
+            return ImpactFlash.NONE;
+        }
+        if (studioEngine.isActive()) {
+            MotionTimeline clip = studioEngine.activeClip();
+            if (clip != null && studioEngine.evaluatedFrame() != null) {
+                return PixelVfxMath.evaluateImpactFlash(
+                        clip, studioEngine.currentFrame(), false, false);
+            }
+        }
+        if (localPlayerId == null) {
+            return ImpactFlash.NONE;
+        }
+        WorldVfxSample sample = sampleWorldVfx(localPlayerId, localPlayerId);
+        if (sample == null || sample.clip() == null) {
+            return ImpactFlash.NONE;
+        }
+        return PixelVfxMath.evaluateImpactFlash(
+                sample.clip(), sample.currentFrame(), sample.inHitstop(), false);
     }
 
     public boolean isLocalMotionCameraActive(Minecraft client) {
@@ -342,6 +403,19 @@ public final class CombatMotionRuntime {
 
     public float lastFirstPersonWeaponRot() {
         return lastFirstPersonWeaponRot;
+    }
+
+    private static List<Vec3f> toTargetPoints(List<TargetPoint> rawTargets) {
+        if (rawTargets == null || rawTargets.isEmpty()) {
+            return List.of();
+        }
+        List<Vec3f> out = new ArrayList<>(rawTargets.size());
+        for (TargetPoint tp : rawTargets) {
+            if (tp != null) {
+                out.add(new Vec3f(tp.x(), tp.y(), tp.z()));
+            }
+        }
+        return out.isEmpty() ? List.of() : Collections.unmodifiableList(out);
     }
 
     private static UUID localPlayerId(Minecraft client) {

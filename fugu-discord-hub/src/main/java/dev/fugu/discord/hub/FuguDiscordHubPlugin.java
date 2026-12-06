@@ -55,13 +55,17 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.IntConsumer;
 import java.util.function.LongSupplier;
 import java.util.logging.Level;
 import net.kyori.adventure.text.Component;
@@ -107,9 +111,7 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
     private int graceSeconds;
     private boolean linkEnforcementRegistered;
     private EmojiCatalog emojiCatalog;
-    private final Object emojiCatalogLock = new Object();
-    private volatile String lastGatewaySyncedVersion = "";
-    private volatile long lastGatewaySyncSuccessMs = 0L;
+    private EmojiSyncController emojiSync;
     private org.bukkit.scheduler.BukkitTask gatewayEmojiSyncTask;
     private DiscordSrvEmojiBridge emojiBridge;
     private boolean emojiHooked;
@@ -133,6 +135,8 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
         saveDefaultConfig();
         linkRequired = getConfig().getBoolean("link-required", true);
         graceSeconds = getConfig().getInt("link-grace-seconds", 120);
+        String initialEmojiGuildId = readEmojiGuildId();
+        warnIfMalformedEmojiGuildId(initialEmojiGuildId);
         chatBridge = new BidirectionalChatBridge(getConfig().getInt("chat-recent-limit", 64));
         chatSound =
                 new ChatSoundService(
@@ -151,6 +155,7 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
                         getConfig().getBoolean("catchup-enabled", true),
                         getConfig().getInt("catchup-max-lines", 20));
         emojiCatalog = new EmojiCatalog();
+        emojiSync = new EmojiSyncController(emojiCatalog, initialEmojiGuildId);
 
         try {
             java.nio.file.Path db =
@@ -244,7 +249,8 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
                         this::isPlayerLinked,
                         linkedMcUuid ->
                                 chatSound.notifyOthers(
-                                        linkedMcUuid, this, this::sendCompanionChatSound));
+                                        linkedMcUuid, this, this::sendCompanionChatSound),
+                        () -> emojiSync != null && emojiSync.isEmojiGuildPinned());
 
         EmojiCommand emojiCommand =
                 new EmojiCommand(emojiCatalog, this::lookupMemberRoleIds, this::isPlayerLinked);
@@ -335,7 +341,9 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
                                 + " identityRevision="
                                 + identityRegistry.revision()
                                 + " catchup="
-                                + getConfig().getBoolean("catchup-enabled", true));
+                                + getConfig().getBoolean("catchup-enabled", true)
+                                + " emojiGuildPinned="
+                                + (emojiSync != null && emojiSync.isEmojiGuildPinned()));
     }
 
     private void sendCompanionChatSound(Player player) {
@@ -445,6 +453,25 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
         return presenceLookup.lookupMinecraftUuid(discordUserId);
     }
 
+    private String readEmojiGuildId() {
+        String raw = getConfig().getString("emoji-guild-id", "");
+        return raw == null ? "" : raw.strip();
+    }
+
+    private void warnIfMalformedEmojiGuildId(String guildId) {
+        validateEmojiGuildIdWarning(guildId).ifPresent(getLogger()::warning);
+    }
+
+    static Optional<String> validateEmojiGuildIdWarning(String guildId) {
+        if (guildId != null
+                && !guildId.isEmpty()
+                && !JdaEmojiCatalogLoader.isValidGuildSnowflake(guildId)) {
+            return Optional.of(
+                    "emoji-guild-id is malformed; emoji catalog disabled (fail-closed)");
+        }
+        return Optional.empty();
+    }
+
     private Set<String> lookupMemberRoleIds(UUID minecraftUuid) {
         if (minecraftUuid == null || presenceLookup == null) {
             return Set.of();
@@ -453,8 +480,9 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
         if (src == null) {
             return Set.of();
         }
+        String targetGuildId = emojiSync == null ? "" : emojiSync.emojiGuildId();
         return src.discordId(minecraftUuid)
-                .map(presenceLookup::lookupMemberRoleIds)
+                .map(discordId -> presenceLookup.lookupMemberRoleIds(discordId, targetGuildId))
                 .orElse(Set.of());
     }
 
@@ -696,6 +724,8 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
             var srvPlugin = Bukkit.getPluginManager().getPlugin("DiscordSRV");
             boolean srv = srvPlugin != null && srvPlugin.isEnabled();
             DiscordLinkSource src = linkSource.get();
+            int emojiCount = emojiSync != null ? emojiSync.catalogSize() : 0;
+            boolean emojiGuildPinned = emojiSync != null && emojiSync.isEmojiGuildPinned();
             sender.sendMessage(
                     "FuguDiscordHub chatRecent="
                             + (chatBridge == null ? 0 : chatBridge.recent().size())
@@ -706,7 +736,11 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
                             + " source="
                             + (src == null ? "?" : src.getClass().getSimpleName())
                             + " identityRevision="
-                            + (identityAdopter == null ? "-" : identityAdopter.revision()));
+                            + (identityAdopter == null ? "-" : identityAdopter.revision())
+                            + " emojiCount="
+                            + emojiCount
+                            + " emojiGuildPinned="
+                            + emojiGuildPinned);
             if (sender instanceof Player player && src != null) {
                 sender.sendMessage(
                         "youLinked="
@@ -805,6 +839,9 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
         if (args[0].equalsIgnoreCase("inject-emoji")) {
             return handleInjectEmoji(sender, args);
         }
+        if (args[0].equalsIgnoreCase("emoji")) {
+            return handleEmojiAdmin(sender, args);
+        }
         if (args[0].equalsIgnoreCase("inject") && args.length >= 3) {
             String user = args[1];
             String msg = String.join(" ", java.util.Arrays.copyOfRange(args, 2, args.length));
@@ -817,8 +854,47 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
             return handleSummary(sender, args);
         }
         sender.sendMessage(
-                "/fugudiscord <status|adopt|presence [set <online|idle|dnd|offline>]|catchup|inject|inject-emoji|inject-event|summary>");
+                "/fugudiscord <status|adopt|presence [set <online|idle|dnd|offline>]|catchup|inject|inject-emoji|inject-event|emoji reload|summary>");
         return true;
+    }
+
+    private boolean handleEmojiAdmin(org.bukkit.command.CommandSender sender, String[] args) {
+        if (!sender.hasPermission("fugu.discord.admin")) {
+            sender.sendMessage("permission denied");
+            return true;
+        }
+        if (args.length >= 2 && args[1].equalsIgnoreCase("reload")) {
+            reloadConfig();
+            String nextGuildId = readEmojiGuildId();
+            warnIfMalformedEmojiGuildId(nextGuildId);
+            EmojiSyncController.RefreshTicket ticket = emojiSync.beginReload(nextGuildId);
+            boolean pinned = !nextGuildId.isEmpty();
+            runAsync(
+                    () ->
+                            refreshEmojiCatalog(
+                                    true,
+                                    ticket,
+                                    result ->
+                                            runSync(
+                                                    () ->
+                                                            sender.sendMessage(
+                                                                    formatEmojiReloadReply(
+                                                                            result, pinned)))));
+            return true;
+        }
+        sender.sendMessage("/fugudiscord emoji reload");
+        return true;
+    }
+
+    static String formatEmojiReloadReply(
+            EmojiSyncController.EmojiRefreshResult result, boolean pinned) {
+        if (result.applied()) {
+            return "reloaded emoji catalog count=" + result.count() + " pinned=" + pinned;
+        }
+        if (!result.loadedPresent() && !result.superseded()) {
+            return "emoji reload pending (Discord JDA not ready yet; pinned=" + pinned + ")";
+        }
+        return "emoji reload superseded (pinned=" + pinned + ")";
     }
 
     private boolean handleInjectEmoji(org.bukkit.command.CommandSender sender, String[] args) {
@@ -833,10 +909,7 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
         String name = args[1].strip();
         String id = args[2].strip();
         boolean animated = args.length >= 4 && Boolean.parseBoolean(args[3]);
-        int count;
-        synchronized (emojiCatalogLock) {
-            count = injectEmojiIntoCatalog(emojiCatalog, name, id, animated);
-        }
+        int count = emojiSync.injectEmoji(name, id, animated);
         if (count < 0) {
             sender.sendMessage("invalid emoji name or id");
             return true;
@@ -1095,30 +1168,34 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
     }
 
     private void refreshEmojiCatalog() {
-        if (emojiCatalog == null) {
+        if (emojiSync == null) {
             return;
         }
-        JdaEmojiCatalogLoader.tryLoadEntries()
-                .ifPresent(
-                        entries -> {
-                            boolean changed;
-                            boolean nonEmpty;
-                            int count;
-                            synchronized (emojiCatalogLock) {
-                                String prevVersion = emojiCatalog.catalogVersion();
-                                emojiCatalog.replace(entries);
-                                changed = !emojiCatalog.catalogVersion().equals(prevVersion);
-                                count = emojiCatalog.all().size();
-                                nonEmpty = count > 0;
-                            }
-                            if (changed) {
-                                getLogger().info("emoji catalog count=" + count);
-                                broadcastEmojiCatalogAsync();
-                            }
-                            if (shouldSyncAfterRefresh(changed, nonEmpty)) {
-                                syncEmojiCatalogToMediaGatewayAsync();
-                            }
-                        });
+        refreshEmojiCatalog(false, emojiSync.beginScheduledRefresh(), null);
+    }
+
+    private void refreshEmojiCatalog(
+            boolean forceSync,
+            EmojiSyncController.RefreshTicket ticket,
+            Consumer<EmojiSyncController.EmojiRefreshResult> onComplete) {
+        if (emojiSync == null || emojiCatalog == null) {
+            if (onComplete != null) {
+                onComplete.accept(
+                        new EmojiSyncController.EmojiRefreshResult(
+                                false, false, false, false, false, 0));
+            }
+            return;
+        }
+        emojiSync.executeRefresh(
+                forceSync,
+                ticket,
+                JdaEmojiCatalogLoader::tryLoadEntries,
+                count -> {
+                    getLogger().info("emoji catalog count=" + count);
+                    broadcastEmojiCatalogAsync();
+                },
+                this::syncEmojiCatalogToMediaGatewayAsync,
+                onComplete);
     }
 
     private void broadcastEmojiCatalogAsync() {
@@ -1226,8 +1303,27 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
             String lastSyncedVersion,
             long lastSuccessMs,
             long nowMs) {
-        if (!nonEmpty || version == null || version.isEmpty()) {
+        return shouldSyncGatewayCatalog(
+                nonEmpty, version, lastSyncedVersion, lastSuccessMs, nowMs, false);
+    }
+
+    static boolean shouldSyncGatewayCatalog(
+            boolean nonEmpty,
+            String version,
+            String lastSyncedVersion,
+            long lastSuccessMs,
+            long nowMs,
+            boolean pending) {
+        if (version == null || version.isEmpty()) {
             return false;
+        }
+        if (pending) {
+            return true;
+        }
+        if (!nonEmpty) {
+            return lastSyncedVersion != null
+                    && !lastSyncedVersion.isEmpty()
+                    && !version.equals(lastSyncedVersion);
         }
         if (!version.equals(lastSyncedVersion)) {
             return true;
@@ -1236,43 +1332,248 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
     }
 
     private void checkGatewayEmojiCatalogSync() {
-        if (!isEnabled() || emojiCatalog == null) {
+        if (!isEnabled() || emojiSync == null) {
             return;
         }
-        final boolean nonEmpty;
-        final String version;
-        synchronized (emojiCatalogLock) {
-            nonEmpty = !emojiCatalog.all().isEmpty();
-            version = emojiCatalog.catalogVersion();
-        }
-        if (shouldSyncGatewayCatalog(
-                nonEmpty,
-                version,
-                lastGatewaySyncedVersion,
-                lastGatewaySyncSuccessMs,
-                System.currentTimeMillis())) {
+        if (emojiSync.shouldSyncGateway(System.currentTimeMillis())) {
             syncEmojiCatalogToMediaGatewayAsync();
         }
     }
 
     private void syncEmojiCatalogToMediaGatewayAsync() {
-        if (!isEnabled() || emojiCatalog == null) {
+        if (!isEnabled() || emojiSync == null) {
             return;
         }
-        final GatewayEmojiSnapshot snapshot;
-        synchronized (emojiCatalogLock) {
-            snapshot = snapshotEmojiCatalogForGateway(emojiCatalog);
-        }
+        EmojiSyncController.GatewaySyncTicket ticket = emojiSync.snapshotForGatewaySync();
         runAsync(
                 () ->
                         runGatewaySyncAttempt(
                                 resolveMediaBridgePlugin(),
-                                snapshot,
-                                (version, nowMs) -> {
-                                    lastGatewaySyncedVersion = version;
-                                    lastGatewaySyncSuccessMs = nowMs;
-                                },
+                                ticket.snapshot(),
+                                (version, nowMs) ->
+                                        emojiSync.recordGatewaySyncSuccess(ticket, nowMs),
                                 System::currentTimeMillis));
+    }
+
+    static final class EmojiSyncController {
+        record RefreshTicket(long epoch, String targetGuildId) {}
+
+        record EmojiRefreshResult(
+                boolean applied,
+                boolean loadedPresent,
+                boolean superseded,
+                boolean changed,
+                boolean nonEmpty,
+                int count) {}
+
+        record GatewaySyncTicket(long seq, GatewayEmojiSnapshot snapshot) {}
+
+        private final EmojiCatalog emojiCatalog;
+        private final Object emojiCatalogLock = new Object();
+        private final AtomicLong emojiRefreshEpoch = new AtomicLong();
+        private long appliedRefreshEpoch = 0L;
+        private volatile String emojiGuildId;
+
+        private final Object gatewaySyncLock = new Object();
+        private final AtomicLong gatewaySyncSeq = new AtomicLong();
+        private long appliedGatewaySyncSeq = 0L;
+        private volatile String lastGatewaySyncedVersion = "";
+        private volatile long lastGatewaySyncSuccessMs = 0L;
+        private volatile boolean gatewaySyncPending = false;
+
+        EmojiSyncController(EmojiCatalog emojiCatalog, String initialEmojiGuildId) {
+            this.emojiCatalog = Objects.requireNonNull(emojiCatalog, "emojiCatalog");
+            this.emojiGuildId = initialEmojiGuildId == null ? "" : initialEmojiGuildId;
+        }
+
+        Object emojiCatalogLock() {
+            return emojiCatalogLock;
+        }
+
+        String emojiGuildId() {
+            return emojiGuildId;
+        }
+
+        boolean isEmojiGuildPinned() {
+            return !emojiGuildId.isEmpty();
+        }
+
+        int catalogSize() {
+            synchronized (emojiCatalogLock) {
+                return emojiCatalog.all().size();
+            }
+        }
+
+        long appliedRefreshEpoch() {
+            synchronized (emojiCatalogLock) {
+                return appliedRefreshEpoch;
+            }
+        }
+
+        String lastGatewaySyncedVersion() {
+            synchronized (gatewaySyncLock) {
+                return lastGatewaySyncedVersion;
+            }
+        }
+
+        long lastGatewaySyncSuccessMs() {
+            synchronized (gatewaySyncLock) {
+                return lastGatewaySyncSuccessMs;
+            }
+        }
+
+        boolean isGatewaySyncPending() {
+            synchronized (gatewaySyncLock) {
+                return gatewaySyncPending;
+            }
+        }
+
+        RefreshTicket beginScheduledRefresh() {
+            synchronized (emojiCatalogLock) {
+                return new RefreshTicket(emojiRefreshEpoch.incrementAndGet(), emojiGuildId);
+            }
+        }
+
+        RefreshTicket beginReload(String nextGuildId) {
+            synchronized (emojiCatalogLock) {
+                this.emojiGuildId = nextGuildId == null ? "" : nextGuildId;
+                return new RefreshTicket(emojiRefreshEpoch.incrementAndGet(), this.emojiGuildId);
+            }
+        }
+
+        EmojiRefreshResult executeRefresh(
+                boolean forceSync,
+                RefreshTicket ticket,
+                Function<String, Optional<List<EmojiCatalog.Entry>>> loader,
+                IntConsumer onBroadcast,
+                Runnable onGatewaySync,
+                Consumer<EmojiRefreshResult> onComplete) {
+            Optional<List<EmojiCatalog.Entry>> loaded = loader.apply(ticket.targetGuildId());
+            EmojiRefreshResult result = applyRefresh(ticket, forceSync, loaded);
+            if (result.applied()) {
+                if (result.changed() || forceSync) {
+                    if (onBroadcast != null) {
+                        onBroadcast.accept(result.count());
+                    }
+                }
+                if (forceSync || shouldSyncAfterRefresh(result.changed(), result.nonEmpty())) {
+                    if (onGatewaySync != null) {
+                        onGatewaySync.run();
+                    }
+                }
+            }
+            if (onComplete != null) {
+                onComplete.accept(result);
+            }
+            return result;
+        }
+
+        EmojiRefreshResult applyRefresh(
+                RefreshTicket ticket,
+                boolean forceSync,
+                Optional<List<EmojiCatalog.Entry>> loaded) {
+            boolean changed = false;
+            boolean nonEmpty = false;
+            boolean applied = false;
+            boolean superseded = false;
+            boolean loadedPresent = loaded != null && loaded.isPresent();
+            int count;
+            synchronized (emojiCatalogLock) {
+                long latestEpoch = emojiRefreshEpoch.get();
+                if (ticket.epoch() < appliedRefreshEpoch
+                        || ticket.epoch() < latestEpoch
+                        || !Objects.equals(ticket.targetGuildId(), emojiGuildId)) {
+                    superseded = true;
+                    count = emojiCatalog.all().size();
+                    nonEmpty = count > 0;
+                } else if (loadedPresent) {
+                    appliedRefreshEpoch = ticket.epoch();
+                    String prevVersion = emojiCatalog.catalogVersion();
+                    emojiCatalog.replace(loaded.get());
+                    changed = !emojiCatalog.catalogVersion().equals(prevVersion);
+                    count = emojiCatalog.all().size();
+                    nonEmpty = count > 0;
+                    applied = true;
+                } else {
+                    count = emojiCatalog.all().size();
+                    nonEmpty = count > 0;
+                }
+            }
+            if (applied && (changed || forceSync)) {
+                markGatewaySyncPending();
+            }
+            return new EmojiRefreshResult(
+                    applied, loadedPresent, superseded, changed, nonEmpty, count);
+        }
+
+        int injectEmoji(String name, String id, boolean animated) {
+            int count;
+            synchronized (emojiCatalogLock) {
+                long injectEpoch = emojiRefreshEpoch.incrementAndGet();
+                count = injectEmojiIntoCatalog(emojiCatalog, name, id, animated);
+                if (count >= 0) {
+                    appliedRefreshEpoch = injectEpoch;
+                }
+            }
+            if (count >= 0) {
+                markGatewaySyncPending();
+            }
+            return count;
+        }
+
+        void markGatewaySyncPending() {
+            synchronized (gatewaySyncLock) {
+                gatewaySyncPending = true;
+                appliedGatewaySyncSeq =
+                        Math.max(appliedGatewaySyncSeq, gatewaySyncSeq.incrementAndGet());
+            }
+        }
+
+        boolean shouldSyncGateway(long nowMs) {
+            final boolean nonEmpty;
+            final String version;
+            synchronized (emojiCatalogLock) {
+                nonEmpty = !emojiCatalog.all().isEmpty();
+                version = emojiCatalog.catalogVersion();
+            }
+            synchronized (gatewaySyncLock) {
+                return shouldSyncGatewayCatalog(
+                        nonEmpty,
+                        version,
+                        lastGatewaySyncedVersion,
+                        lastGatewaySyncSuccessMs,
+                        nowMs,
+                        gatewaySyncPending);
+            }
+        }
+
+        GatewaySyncTicket snapshotForGatewaySync() {
+            synchronized (emojiCatalogLock) {
+                GatewayEmojiSnapshot snapshot = snapshotEmojiCatalogForGateway(emojiCatalog);
+                long seq = gatewaySyncSeq.incrementAndGet();
+                return new GatewaySyncTicket(seq, snapshot);
+            }
+        }
+
+        boolean recordGatewaySyncSuccess(GatewaySyncTicket ticket, long nowMs) {
+            if (ticket == null || ticket.snapshot() == null) {
+                return false;
+            }
+            synchronized (gatewaySyncLock) {
+                if (ticket.seq() < appliedGatewaySyncSeq) {
+                    return false;
+                }
+                String currentVersion = emojiCatalog.catalogVersion();
+                if (!Objects.equals(ticket.snapshot().version(), currentVersion)) {
+                    return false;
+                }
+                appliedGatewaySyncSeq = ticket.seq();
+                lastGatewaySyncedVersion = ticket.snapshot().version();
+                lastGatewaySyncSuccessMs = nowMs;
+                gatewaySyncPending = false;
+                return true;
+            }
+        }
     }
 
     static CompletableFuture<Boolean> runGatewaySyncAttempt(

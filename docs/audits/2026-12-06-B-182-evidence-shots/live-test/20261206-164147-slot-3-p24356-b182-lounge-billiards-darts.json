@@ -1,0 +1,89 @@
+{
+  "scenario": "b182-lounge-billiards-darts",
+  "startedAt": "2026-12-06T07:41:59.043Z",
+  "finishedAt": "2026-12-06T07:43:49.102Z",
+  "durationMs": 110059,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "1. プラグイン・SQLite WAL・リソースパックHTTP検証 & アリーナ構築",
+      "pass": true,
+      "durationMs": 6677,
+      "detail": "WAL+v1+integrity=ok, pack HTTP 200 (533101B PK ok, port=8368)"
+    },
+    {
+      "name": "2. 100% SINK 購入 (/lounge buy billiards & darts)",
+      "pass": true,
+      "durationMs": 33007,
+      "detail": "bought billiards (-15,000) & darts (-5,000); bal=385721.39"
+    },
+    {
+      "name": "3. 実設置・3Dエンティティ検証・テーマ/ランプ永続化・非所有者保護",
+      "pass": true,
+      "durationMs": 10066,
+      "detail": "placed 2 (B=23 ents, D=4 ents), theme/lamp DB ok, non-owner protected"
+    },
+    {
+      "name": "4. ビリヤード検証 (ソロ8ボールブレイク + 2P賭け9ボール P2P精算・戦績)",
+      "pass": true,
+      "durationMs": 22747,
+      "detail": "solo 8ball ok + 2P 9ball 500C P2P conserved (+500/-500, stats ok)"
+    },
+    {
+      "name": "5. ダーツ検証 (ソロ501 DO TON80+DBULLチェックアウト + 2P賭け301 P2P精算)",
+      "pass": true,
+      "durationMs": 34781,
+      "detail": "solo 501 DO (TON 80 x2 + DBULL CHECKOUT) + 2P 301 500C P2P conserved (+500/-500, stats ok)"
+    },
+    {
+      "name": "6. 回収 (/lounge remove near) & DB・エンティティ完全クリーン確認",
+      "pass": true,
+      "durationMs": 1706,
+      "detail": "both removed, items returned, DB=0, entities=0 (item=0 text=0 inter=0)"
+    }
+  ],
+  "notes": [
+    "shots disabled",
+    "[Lounge] FuguLounge 3D リソースパックを再送信しました。",
+    "[Lounge] ビリヤード台 を購入しました (15,000 コイン)",
+    "[Lounge] ダーツボード を購入しました (5,000 コイン)",
+    "[Lounge] ビリヤード台 [ID:2000ef00] を設置しました！",
+    "[Lounge] ダーツボード [ID:75b62151] を設置しました！",
+    "[Lounge] 所有家具一覧 (2 件):",
+    "bot2 remove -> [Lounge] この家具は所有者または管理者のみ回収できます。",
+    "solo 8ball settle: [ビリヤード] ブレイクファウル（キッチン内フリーボール） → fugubot1 がフリーボールを配置",
+    "2P 9ball break settle: [ビリヤード] ファウル（フリーボール） → fugubot2 がフリーボールを配置",
+    "solo 501 R1: [Darts] ������ fugubot1: トリプル 20 (60) — ������ TON 80!!",
+    "solo 501 DO finish: [Darts] ������ fugubot1: インナーブル (50) — ������ CHECKOUT!!",
+    "[Lounge] ビリヤード台 [ID:2000ef00] を撤去しました（アイテムを回収）",
+    "[Lounge] ダーツボード [ID:75b62151] を撤去しました（アイテムを回収）"
+  ],
+  "shots": [],
+  "shotErrors": [],
+  "newErrorCount": 1,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[16:41:57] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1125",
+    "opsSha256After": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "propertiesSha256Before": "222408311e20d9d9744b737a0b5e9aea69fc0f5a88d8577c10217e3b90e341cd",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 0,
+    "scenario": "b182-lounge-billiards-darts",
+    "opsSha256Before": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "222408311e20d9d9744b737a0b5e9aea69fc0f5a88d8577c10217e3b90e341cd"
+  }
+}

@@ -1,0 +1,196 @@
+package dev.fugu.lounge.core;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import org.bukkit.configuration.file.FileConfiguration;
+
+/**
+ * Parsed, clamped FuguLounge configuration.
+ * FuguCore currency uses scale=2 (1 coin = 100 minor units).
+ */
+public record LoungeConfig(
+        String currency,
+        long billiardsPriceMinor,
+        long dartsPriceMinor,
+        int billiardsLimit,
+        int dartsLimit,
+        List<Long> wagerStakesCoins,
+        long maxWagerMinor,
+        int reconnectGraceSeconds,
+        ResourcePackConfig resourcePack,
+        List<String> disallowedWorldPrefixes) {
+
+    public static final long MINOR_PER_COIN = 100L;
+    public static final String DEFAULT_CURRENCY = "fugu_coin";
+
+    public record ResourcePackConfig(
+            boolean enabled,
+            String file,
+            int httpPort,
+            String publicBaseUrl,
+            String httpPath,
+            String prompt,
+            boolean required,
+            boolean sendOnEnable) {
+        public ResourcePackConfig {
+            file = file == null || file.isBlank() ? "resourcepacks/FuguLounge3D.zip" : file.trim();
+            httpPort = Math.max(0, Math.min(65535, httpPort));
+            publicBaseUrl = publicBaseUrl == null ? "" : publicBaseUrl.trim();
+            httpPath = httpPath == null || httpPath.isBlank() ? "/FuguLounge3D.zip" : httpPath.trim();
+            prompt = prompt == null || prompt.isBlank() ? "Fugu Lounge 3D ビリヤード＆ダーツ" : prompt;
+        }
+    }
+
+    public LoungeConfig {
+        currency = currency == null || currency.isBlank() ? DEFAULT_CURRENCY : currency.trim();
+        billiardsPriceMinor = Math.max(0L, billiardsPriceMinor);
+        dartsPriceMinor = Math.max(0L, dartsPriceMinor);
+        billiardsLimit = clampInt(billiardsLimit, 1, 50);
+        dartsLimit = clampInt(dartsLimit, 1, 50);
+        wagerStakesCoins = wagerStakesCoins == null ? List.of(0L, 100L, 500L, 1000L, 5000L) : List.copyOf(wagerStakesCoins);
+        maxWagerMinor = Math.max(0L, maxWagerMinor);
+        reconnectGraceSeconds = clampInt(reconnectGraceSeconds, 5, 300);
+        resourcePack = Objects.requireNonNull(resourcePack, "resourcePack");
+        disallowedWorldPrefixes = disallowedWorldPrefixes == null ? List.of("fugu_raid") : List.copyOf(disallowedWorldPrefixes);
+    }
+
+    public static LoungeConfig defaults() {
+        return new LoungeConfig(
+                DEFAULT_CURRENCY,
+                15_000L * MINOR_PER_COIN,
+                5_000L * MINOR_PER_COIN,
+                2,
+                4,
+                List.of(0L, 100L, 500L, 1_000L, 5_000L),
+                50_000L * MINOR_PER_COIN,
+                30,
+                new ResourcePackConfig(
+                        true,
+                        "resourcepacks/FuguLounge3D.zip",
+                        0,
+                        "",
+                        "/FuguLounge3D.zip",
+                        "Fugu Lounge 3D ビリヤード＆ダーツ",
+                        false,
+                        true),
+                List.of("fugu_raid"));
+    }
+
+    public static LoungeConfig from(FileConfiguration cfg) {
+        LoungeConfig d = defaults();
+        if (cfg == null) {
+            return d;
+        }
+        String currency = cfg.getString("currency", d.currency());
+        long billiardsCoins = clampLong(cfg.getLong("prices.billiards-coins", 15_000L), 1L, 10_000_000L, 15_000L);
+        long dartsCoins = clampLong(cfg.getLong("prices.darts-coins", 5_000L), 1L, 10_000_000L, 5_000L);
+        int billiardsLimit = clampInt(cfg.getInt("placement-limits.billiards", d.billiardsLimit()), 1, 50);
+        int dartsLimit = clampInt(cfg.getInt("placement-limits.darts", d.dartsLimit()), 1, 50);
+        long maxWagerCoins = clampLong(cfg.getLong("wager.max-wager-coins", 50_000L), 0L, 100_000_000L, 50_000L);
+        int reconnectGrace = clampInt(cfg.getInt("wager.reconnect-grace-seconds", d.reconnectGraceSeconds()), 5, 300);
+
+        List<Long> stakes = parseStakes(cfg.getLongList("wager.stakes-coins"), maxWagerCoins, d.wagerStakesCoins());
+
+        ResourcePackConfig pack = new ResourcePackConfig(
+                cfg.getBoolean("resource-pack.enabled", true),
+                cfg.getString("resource-pack.file", d.resourcePack().file()),
+                cfg.getInt("resource-pack.http-port", d.resourcePack().httpPort()),
+                cfg.getString("resource-pack.public-base-url", d.resourcePack().publicBaseUrl()),
+                cfg.getString("resource-pack.http-path", d.resourcePack().httpPath()),
+                cfg.getString("resource-pack.prompt", d.resourcePack().prompt()),
+                cfg.getBoolean("resource-pack.required", d.resourcePack().required()),
+                cfg.getBoolean("resource-pack.send-on-enable", d.resourcePack().sendOnEnable()));
+
+        List<String> rawPrefixes = cfg.getStringList("disallowed-world-prefixes");
+        List<String> prefixes = new ArrayList<>();
+        for (String p : rawPrefixes) {
+            if (p != null && !p.isBlank()) {
+                prefixes.add(p.trim().toLowerCase(Locale.ROOT));
+            }
+        }
+        if (prefixes.isEmpty() && !cfg.contains("disallowed-world-prefixes")) {
+            prefixes = d.disallowedWorldPrefixes();
+        }
+
+        return new LoungeConfig(
+                currency,
+                Math.multiplyExact(billiardsCoins, MINOR_PER_COIN),
+                Math.multiplyExact(dartsCoins, MINOR_PER_COIN),
+                billiardsLimit,
+                dartsLimit,
+                stakes,
+                Math.multiplyExact(maxWagerCoins, MINOR_PER_COIN),
+                reconnectGrace,
+                pack,
+                prefixes);
+    }
+
+    public long priceMinor(LoungeType type) {
+        return switch (Objects.requireNonNull(type, "type")) {
+            case BILLIARDS -> billiardsPriceMinor;
+            case DARTS -> dartsPriceMinor;
+        };
+    }
+
+    public int placementLimit(LoungeType type) {
+        return switch (Objects.requireNonNull(type, "type")) {
+            case BILLIARDS -> billiardsLimit;
+            case DARTS -> dartsLimit;
+        };
+    }
+
+    public boolean isDisallowedWorld(String worldName) {
+        if (worldName == null || worldName.isBlank()) {
+            return true;
+        }
+        String lower = worldName.trim().toLowerCase(Locale.ROOT);
+        for (String prefix : disallowedWorldPrefixes) {
+            if (lower.startsWith(prefix)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static long coinsToMinor(long coins) {
+        if (coins < 0L) {
+            throw new IllegalArgumentException("coins must be >= 0");
+        }
+        return Math.multiplyExact(coins, MINOR_PER_COIN);
+    }
+
+    public static String formatCoins(long minor) {
+        long whole = minor / MINOR_PER_COIN;
+        long frac = Math.abs(minor % MINOR_PER_COIN);
+        if (frac == 0L) {
+            return Long.toString(whole);
+        }
+        return whole + "." + String.format(Locale.ROOT, "%02d", frac);
+    }
+
+    private static List<Long> parseStakes(List<Long> configured, long maxWagerCoins, List<Long> fallback) {
+        if (configured == null || configured.isEmpty()) {
+            return fallback;
+        }
+        List<Long> valid = new ArrayList<>();
+        for (Long stake : configured) {
+            if (stake != null && stake >= 0L && stake <= maxWagerCoins && !valid.contains(stake)) {
+                valid.add(stake);
+            }
+        }
+        return valid.isEmpty() ? fallback : valid;
+    }
+
+    private static int clampInt(int value, int min, int max) {
+        return Math.max(min, Math.min(max, value));
+    }
+
+    private static long clampLong(long value, long min, long max, long fallback) {
+        if (value < min || value > max) {
+            return fallback;
+        }
+        return value;
+    }
+}

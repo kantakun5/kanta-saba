@@ -23,6 +23,9 @@ $ErrorActionPreference = "Stop"
 if (($Scenario -eq "jukebox-v2" -or $Scenario -eq "jukebox-menu") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
   $TimeoutSec = 300
 }
+if ($Scenario -eq "fishing-ui" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
+  $TimeoutSec = 240
+}
 
 $EnvScript = Join-Path $PSScriptRoot "fugu-env.ps1"
 if (Test-Path -LiteralPath $EnvScript) {

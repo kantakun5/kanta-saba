@@ -106,6 +106,21 @@ class EmojiTextTest {
         assertEquals(
                 "<a:blob_2:" + ID_2 + ">",
                 EmojiText.prepareForDiscordSrv(":blob_2:", catalog, Set.of(), false));
+
+        // When forceExplicitTags=true (pinned guild), all usable custom emojis expand to explicit
+        // non-colliding <a?:e_<last6>:<id>> tags while role restrictions remain guarded.
+        assertEquals(
+                ":\u200Bvip:",
+                EmojiText.prepareForDiscordSrv(":vip:", catalog, Set.of(), false, true));
+        assertEquals(
+                "<:e_345680:123456789012345680>",
+                EmojiText.prepareForDiscordSrv(":vip:", catalog, Set.of("r1"), true, true));
+        assertEquals(
+                "<:e_345681:123456789012345681>",
+                EmojiText.prepareForDiscordSrv(":wave_custom:", catalog, Set.of(), false, true));
+        assertEquals(
+                "<:e_345678:" + ID + "> <a:e_345679:" + ID_2 + "> \uD83D\uDE04",
+                EmojiText.prepareForDiscordSrv(":blob: :blob_2: :smile:", catalog, Set.of(), false, true));
     }
 
     @Test

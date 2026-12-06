@@ -1,0 +1,26 @@
+name: FuguFishing
+version: "${version}"
+main: dev.fugu.fishing.FuguFishingPlugin
+description: Custom fishing, 35-species zukan, living aquariums, gyotaku, and tournaments
+api-version: "1.21"
+authors:
+  - Fugu
+depend:
+  - FuguCore
+commands:
+  fish:
+    description: 本格釣り・魚図鑑・魚市場・水槽・大会
+    aliases:
+      - fishing
+      - tsuri
+      - zukan
+    usage: /fish [help|dex|sell|shop|rank|tourney|tank|classic|toggle]
+    permission: fugu.fishing.use
+    permission-message: 権限がありません
+permissions:
+  fugu.fishing.use:
+    description: 本格釣り・図鑑・魚市場・水槽・大会を利用する
+    default: true
+  fugu.fishing.admin:
+    description: 釣りシステム管理コマンド（ナブラ生成・大会強制開始等）
+    default: op

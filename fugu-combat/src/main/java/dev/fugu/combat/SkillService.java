@@ -18,6 +18,7 @@ import dev.fugu.combat.core.WeaponPowerMath;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -26,6 +27,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ThreadLocalRandom;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.FluidCollisionMode;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -342,6 +344,10 @@ public final class SkillService {
                 modeService.markCombat(player);
             }
         }
+        List<Location> targetLocations =
+                motionBroadcaster != null
+                        ? resolveSkillTargetLocations(player, definition.id())
+                        : List.of();
         if (!execute(player, definition, item, stats)) {
             if (spendReceipt != null) {
                 souls.refundSpend(player, spendReceipt);
@@ -360,7 +366,12 @@ public final class SkillService {
                     definition.ultimate()
                             ? 5
                             : (isHeavyImpactSkill(definition.id()) ? 3 : 0);
-            motionBroadcaster.broadcastPlay(player, motionId, speed, hitstopFrames);
+            if (!targetLocations.isEmpty()) {
+                motionBroadcaster.broadcastPlayTargeted(
+                        player, motionId, speed, hitstopFrames, targetLocations);
+            } else {
+                motionBroadcaster.broadcastPlay(player, motionId, speed, hitstopFrames);
+            }
         }
         int barrageCd = passives.has(player, PassiveService.BARRAGE) ? 10 : 0;
         Set<String> activeJobRunes =
@@ -502,6 +513,328 @@ public final class SkillService {
             CombatSkillVfxEffects.playSkillSignature(plugin, player, definition.id(), item.evolved());
         }
         return ok;
+    }
+
+    private static final double VFX_TARGET_LOOKUP_RANGE = 24.0;
+    private static final double VFX_GROUND_AIM_RANGE = 16.0;
+    private static final double VFX_CHAIN_JUMP_RANGE = 8.0;
+    private static final int VFX_CHAIN_EXTRA_HOPS = 3;
+
+    static List<Location> resolveSkillTargetLocations(Player player, String skillId) {
+        if (player == null || skillId == null || skillId.isBlank() || isSelfOnlySkill(skillId)) {
+            return List.of();
+        }
+        try {
+            if (!player.isOnline() || player.isDead()) {
+                return List.of();
+            }
+            World world = player.getWorld();
+            Location eye = player.getEyeLocation();
+            if (world == null || eye == null) {
+                return List.of();
+            }
+            Vector rawDir = eye.getDirection();
+            if (rawDir == null) {
+                return List.of();
+            }
+            double dirLenSq = rawDir.lengthSquared();
+            if (!Double.isFinite(dirLenSq) || dirLenSq < 1.0e-6) {
+                return List.of();
+            }
+            Vector dir = rawDir.clone().normalize();
+            LivingEntity primary =
+                    findPrimaryVfxTarget(player, world, eye, dir, VFX_TARGET_LOOKUP_RANGE);
+            if (primary != null) {
+                Location primaryChest = targetChestLocation(primary);
+                if (primaryChest != null) {
+                    if (CombatSkills.MAGE_CHAIN_LIGHTNING.equals(skillId)) {
+                        return resolveChainTargetLocations(player, world, primary, primaryChest);
+                    }
+                    return List.of(primaryChest);
+                }
+            }
+            if (isGroundAimSkill(skillId)) {
+                Location groundAim = findGroundAimLocation(world, eye, dir, VFX_GROUND_AIM_RANGE);
+                if (groundAim != null) {
+                    return List.of(groundAim);
+                }
+            }
+            return List.of();
+        } catch (RuntimeException ignored) {
+            return List.of();
+        }
+    }
+
+    private static LivingEntity findPrimaryVfxTarget(
+            Player player, World world, Location eye, Vector dir, double maxRange) {
+        try {
+            RayTraceResult result =
+                    world.rayTraceEntities(
+                            eye, dir, maxRange, 0.75, entity -> isValidTargetForVfx(player, entity));
+            if (result != null && result.getHitEntity() instanceof LivingEntity living) {
+                if (isValidTargetForVfx(player, living)) {
+                    return living;
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // Fall back to cone lookup when rayTraceEntities is unavailable in unit stubs.
+        }
+        try {
+            var nearby = world.getNearbyEntities(eye, maxRange, maxRange, maxRange);
+            if (nearby == null) {
+                return null;
+            }
+            Vector eyeVec = eye.toVector();
+            LivingEntity best = null;
+            double bestPerpSq = Double.POSITIVE_INFINITY;
+            double bestDist = Double.POSITIVE_INFINITY;
+            for (Entity entity : nearby) {
+                if (!isValidTargetForVfx(player, entity)) {
+                    continue;
+                }
+                LivingEntity living = (LivingEntity) entity;
+                Location chest = targetChestLocation(living);
+                if (chest == null) {
+                    continue;
+                }
+                Vector to = chest.toVector().subtract(eyeVec);
+                double distSq = to.lengthSquared();
+                if (!Double.isFinite(distSq) || distSq < 1.0e-6 || distSq > maxRange * maxRange) {
+                    continue;
+                }
+                double dist = Math.sqrt(distSq);
+                double proj = to.dot(dir);
+                if (proj <= 0.0) {
+                    continue;
+                }
+                double cosAngle = proj / dist;
+                if (cosAngle < 0.965) {
+                    continue;
+                }
+                double perpSq = Math.max(0.0, distSq - proj * proj);
+                if (perpSq > 2.25) {
+                    continue;
+                }
+                if (perpSq < bestPerpSq - 1.0e-4
+                        || (Math.abs(perpSq - bestPerpSq) <= 1.0e-4 && dist < bestDist)) {
+                    bestPerpSq = perpSq;
+                    bestDist = dist;
+                    best = living;
+                }
+            }
+            return best;
+        } catch (RuntimeException ignored) {
+            return null;
+        }
+    }
+
+    private static List<Location> resolveChainTargetLocations(
+            Player player, World world, LivingEntity primary, Location primaryChest) {
+        List<Location> locations = new ArrayList<>(1 + VFX_CHAIN_EXTRA_HOPS);
+        List<LivingEntity> visited = new ArrayList<>(1 + VFX_CHAIN_EXTRA_HOPS);
+        locations.add(primaryChest);
+        visited.add(primary);
+        LivingEntity current = primary;
+        double maxJumpSq = VFX_CHAIN_JUMP_RANGE * VFX_CHAIN_JUMP_RANGE;
+        for (int hop = 0; hop < VFX_CHAIN_EXTRA_HOPS; hop++) {
+            Location anchor;
+            try {
+                anchor = current.getLocation();
+            } catch (RuntimeException ignored) {
+                break;
+            }
+            if (anchor == null) {
+                break;
+            }
+            java.util.Collection<Entity> nearby;
+            try {
+                nearby =
+                        world.getNearbyEntities(
+                                anchor,
+                                VFX_CHAIN_JUMP_RANGE,
+                                VFX_CHAIN_JUMP_RANGE,
+                                VFX_CHAIN_JUMP_RANGE);
+            } catch (RuntimeException ignored) {
+                break;
+            }
+            if (nearby == null || nearby.isEmpty()) {
+                break;
+            }
+            LivingEntity next = null;
+            Location nextChest = null;
+            double bestDistSq = maxJumpSq;
+            for (Entity entity : nearby) {
+                if (!isValidTargetForVfx(player, entity)) {
+                    continue;
+                }
+                LivingEntity candidate = (LivingEntity) entity;
+                if (containsEntity(visited, candidate)) {
+                    continue;
+                }
+                Location candLoc;
+                try {
+                    candLoc = candidate.getLocation();
+                } catch (RuntimeException ignored) {
+                    continue;
+                }
+                if (candLoc == null
+                        || candLoc.getWorld() == null
+                        || !world.equals(candLoc.getWorld())) {
+                    continue;
+                }
+                double dSq = candLoc.distanceSquared(anchor);
+                if (!Double.isFinite(dSq) || dSq > bestDistSq) {
+                    continue;
+                }
+                Location chest = targetChestLocation(candidate);
+                if (chest == null) {
+                    continue;
+                }
+                bestDistSq = dSq;
+                next = candidate;
+                nextChest = chest;
+            }
+            if (next == null || nextChest == null) {
+                break;
+            }
+            visited.add(next);
+            locations.add(nextChest);
+            current = next;
+        }
+        return List.copyOf(locations);
+    }
+
+    private static Location findGroundAimLocation(
+            World world, Location eye, Vector dir, double maxRange) {
+        try {
+            RayTraceResult blockHit =
+                    world.rayTraceBlocks(eye, dir, maxRange, FluidCollisionMode.NEVER, true);
+            if (blockHit == null) {
+                return null;
+            }
+            Vector hitPos = blockHit.getHitPosition();
+            if (hitPos != null
+                    && Double.isFinite(hitPos.getX())
+                    && Double.isFinite(hitPos.getY())
+                    && Double.isFinite(hitPos.getZ())) {
+                return hitPos.toLocation(world);
+            }
+            Block hitBlock = blockHit.getHitBlock();
+            if (hitBlock != null && hitBlock.getLocation() != null) {
+                Location loc = hitBlock.getLocation().add(0.5, 1.0, 0.5);
+                if (Double.isFinite(loc.getX())
+                        && Double.isFinite(loc.getY())
+                        && Double.isFinite(loc.getZ())) {
+                    return loc;
+                }
+            }
+            return null;
+        } catch (RuntimeException ignored) {
+            return null;
+        }
+    }
+
+    private static Location targetChestLocation(LivingEntity target) {
+        try {
+            Location base = target.getLocation();
+            if (base == null || base.getWorld() == null) {
+                return null;
+            }
+            if (!Double.isFinite(base.getX())
+                    || !Double.isFinite(base.getY())
+                    || !Double.isFinite(base.getZ())) {
+                return null;
+            }
+            double height = target.getHeight();
+            double yOffset = (Double.isFinite(height) && height > 0.0) ? height * 0.55 : 0.0;
+            return base.clone().add(0.0, yOffset, 0.0);
+        } catch (RuntimeException ignored) {
+            return null;
+        }
+    }
+
+    private static boolean isValidTargetForVfx(Player caster, Entity entity) {
+        if (!(entity instanceof LivingEntity living) || entity == caster || entity instanceof Player) {
+            return false;
+        }
+        try {
+            if (living.isDead() || !living.isValid() || living.isInvulnerable()) {
+                return false;
+            }
+            Set<String> tags = living.getScoreboardTags();
+            if (tags != null && tags.contains(NecroMinionManager.TAG_MINION)) {
+                return false;
+            }
+            if (PetTargetGuard.isProtectedPet(living)) {
+                return false;
+            }
+            if (living instanceof ArmorStand) {
+                return tags != null
+                        && (tags.contains(TrainingDummyService.TAG_DUMMY)
+                                || tags.contains(TrainingDummyService.TAG_STUDIO_DUMMY));
+            }
+            return true;
+        } catch (RuntimeException ignored) {
+            return false;
+        }
+    }
+
+    private static boolean containsEntity(List<LivingEntity> visited, LivingEntity candidate) {
+        UUID candId = null;
+        try {
+            candId = candidate.getUniqueId();
+        } catch (RuntimeException ignored) {
+            // Ignore stub errors; fall back to identity comparison.
+        }
+        for (LivingEntity existing : visited) {
+            if (existing == candidate) {
+                return true;
+            }
+            if (candId != null) {
+                try {
+                    if (Objects.equals(candId, existing.getUniqueId())) {
+                        return true;
+                    }
+                } catch (RuntimeException ignored) {
+                    // Ignore stub errors.
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean isSelfOnlySkill(String skillId) {
+        return switch (skillId) {
+            case HunterSkills.BACKSTEP,
+                    HunterSkills.TRAP,
+                    CombatSkills.WARRIOR_GUARD,
+                    CombatSkills.WARRIOR_WARCRY,
+                    CombatSkills.MAGE_SANCTUARY,
+                    CombatSkills.MAGE_BLINK,
+                    CombatSkills.ASSASSIN_SMOKE,
+                    CombatSkills.PRIEST_HEAL,
+                    CombatSkills.PRIEST_AEGIS,
+                    CombatSkills.PRIEST_BLESSING,
+                    CombatSkills.NECROMANCER_WRAITH_ARMOR -> true;
+            default -> false;
+        };
+    }
+
+    private static boolean isGroundAimSkill(String skillId) {
+        return switch (skillId) {
+            case HunterSkills.RAIN,
+                    HunterSkills.BLAST,
+                    CombatSkills.MAGE_FIREBALL,
+                    CombatSkills.MAGE_GRAVITY,
+                    CombatSkills.MAGE_ULT,
+                    CombatSkills.PRIEST_SMITE,
+                    CombatSkills.PRIEST_ULT,
+                    CombatSkills.NECROMANCER_BONE_PRISON,
+                    CombatSkills.NECROMANCER_CURSE,
+                    CombatSkills.NECROMANCER_CORPSE_BURST,
+                    CombatSkills.NECROMANCER_ULT -> true;
+            default -> false;
+        };
     }
 
     private static boolean isHeavyImpactSkill(String skillId) {

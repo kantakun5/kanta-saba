@@ -452,6 +452,8 @@ if (-not $SkipBuild) {
     $buildTasks += ":fugu-combat:jar"
     $buildTasks += ":fugu-raid:jar"
     $buildTasks += ":fugu-jukebox:jar"
+    $buildTasks += ":fugu-lounge:jar"
+    $buildTasks += ":fugu-fishing:jar"
     $buildTasks += ":fugu-cooking:jar"
   }
   if ($StageS9) {
@@ -832,6 +834,8 @@ if ($StageNext) {
     @{ Module = "fugu-combat"; Name = "FuguCombat.jar"; Pattern = "FuguCombat*.jar" },
     @{ Module = "fugu-raid"; Name = "FuguRaid.jar"; Pattern = "FuguRaid*.jar" },
     @{ Module = "fugu-jukebox"; Name = "FuguJukebox.jar"; Pattern = "FuguJukebox*.jar" },
+    @{ Module = "fugu-lounge"; Name = "FuguLounge.jar"; Pattern = "FuguLounge*.jar" },
+    @{ Module = "fugu-fishing"; Name = "FuguFishing.jar"; Pattern = "FuguFishing*.jar" },
     @{ Module = "fugu-cooking"; Name = "FuguCooking.jar"; Pattern = "FuguCooking*.jar" }
   )
   foreach ($entry in $nextJars) {
@@ -875,6 +879,14 @@ if ($StageNext) {
   } else {
     Write-Host "WARN: FuguGachaTickets.zip missing — run build-gacha-resourcepack.ps1"
   }
+  & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "build-lounge-resourcepack.ps1")
+  $LoungeRpZip = Join-Path $Root "distribution\resourcepack\FuguLounge3D.zip"
+  if (Test-Path $LoungeRpZip) {
+    Copy-Item $LoungeRpZip (Join-Path $RpDir "FuguLounge3D.zip") -Force
+    Write-Host "Staged resourcepacks/FuguLounge3D.zip (FuguLounge auto-hosts on resource-pack.http-port)"
+  } else {
+    Write-Host "WARN: FuguLounge3D.zip missing — run build-lounge-resourcepack.ps1"
+  }
   & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "build-cooking-resourcepack.ps1")
   $CookingRpZip = Join-Path $Root "distribution\resourcepack\FuguCooking3D.zip"
   if (Test-Path $CookingRpZip) {
@@ -909,7 +921,7 @@ if ($StageNext) {
     }
   }
 } else {
-  foreach ($name in @("FuguPlayerUx.jar", "FuguGacha.jar", "FuguEnchantBridge.jar", "FuguRpg.jar", "FuguVillagerBridge.jar", "FuguBags.jar", "FuguCommandHub.jar", "FuguTrade.jar", "FuguAuction.jar", "FuguHoldings.jar", "FuguPotions.jar", "FuguCrafting.jar", "FuguSoundboard.jar", "FuguMinionBridge.jar", "FuguMarket.jar", "FuguCombat.jar", "FuguRaid.jar", "FuguJukebox.jar", "FuguCooking.jar")) {
+  foreach ($name in @("FuguPlayerUx.jar", "FuguGacha.jar", "FuguEnchantBridge.jar", "FuguRpg.jar", "FuguVillagerBridge.jar", "FuguBags.jar", "FuguCommandHub.jar", "FuguTrade.jar", "FuguAuction.jar", "FuguHoldings.jar", "FuguPotions.jar", "FuguCrafting.jar", "FuguSoundboard.jar", "FuguMinionBridge.jar", "FuguMarket.jar", "FuguCombat.jar", "FuguRaid.jar", "FuguJukebox.jar", "FuguLounge.jar", "FuguFishing.jar", "FuguCooking.jar")) {
     $p = Join-Path $Plugins $name
     if (Test-Path $p) {
       Remove-Item $p -Force
@@ -939,6 +951,11 @@ if ($StageS9) {
   $GwDir = Join-Path $Target "media-gateway"
   New-Item -ItemType Directory -Force -Path $GwDir | Out-Null
   New-Item -ItemType Directory -Force -Path (Join-Path $GwDir "packs") | Out-Null
+  $LoungeRpForGw = Join-Path $Root "distribution\resourcepack\FuguLounge3D.zip"
+  if (Test-Path $LoungeRpForGw) {
+    Copy-Item $LoungeRpForGw (Join-Path (Join-Path $GwDir "packs") "FuguLounge3D.zip") -Force
+    Write-Host "Staged media-gateway/packs/FuguLounge3D.zip"
+  }
   if ($MediaGw) {
     Copy-Item $MediaGw.FullName (Join-Path $GwDir "FuguMediaGateway.jar") -Force
     $startGw = @"
