@@ -4,6 +4,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 public final class FuguCraftingPlugin extends JavaPlugin {
     private RerollService rerollService;
+    private WorkbenchLevelDisplay workbenchDisplay;
     private Runnable hubPanelCleanup;
 
     @Override
@@ -17,9 +18,13 @@ public final class FuguCraftingPlugin extends JavaPlugin {
         CraftEconomy economy = createEconomy(rerollConfig);
         AffixRoller roller = new AffixRoller();
         this.rerollService = new RerollService(this, tables, rerollConfig, items, progress, economy, roller);
+        this.workbenchDisplay = new WorkbenchLevelDisplay(this, tables, progress);
         CraftGui craftGui = new CraftGui(this, tables, rerollConfig, items, progress, economy, rerollService);
 
-        getServer().getPluginManager().registerEvents(new CraftListener(this, tables, items, progress), this);
+        getServer()
+                .getPluginManager()
+                .registerEvents(new CraftListener(this, tables, items, progress, workbenchDisplay), this);
+        getServer().getPluginManager().registerEvents(workbenchDisplay, this);
         getServer().getPluginManager().registerEvents(new PreserveListener(items), this);
         getServer().getPluginManager().registerEvents(new EffectListener(items, tables, keys), this);
         getServer().getPluginManager().registerEvents(new LoreGuardListener(this, items), this);
@@ -43,6 +48,10 @@ public final class FuguCraftingPlugin extends JavaPlugin {
                 // FuguCore API unavailable.
             }
             hubPanelCleanup = null;
+        }
+        if (workbenchDisplay != null) {
+            workbenchDisplay.shutdown();
+            workbenchDisplay = null;
         }
         if (rerollService != null) {
             rerollService.shutdown();

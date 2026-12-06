@@ -20,8 +20,11 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-if ($Scenario -eq "jukebox-v2" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
+if (($Scenario -eq "jukebox-v2" -or $Scenario -eq "jukebox-menu") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
   $TimeoutSec = 300
+}
+if ($Scenario -eq "fishing-ui" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
+  $TimeoutSec = 240
 }
 
 $EnvScript = Join-Path $PSScriptRoot "fugu-env.ps1"
@@ -994,12 +997,25 @@ function New-ClientBotArgFile {
   [void]$tokens.Add("--quickPlayMultiplayer")
   [void]$tokens.Add("${BotHost}:${BotPort}")
 
-  $lines = @($tokens | ForEach-Object { Format-JavaArgFileToken $_ })
+  $junctionTarget = $null
+  try {
+    $rootItem = Get-Item -LiteralPath $Root -ErrorAction SilentlyContinue
+    if ($rootItem -and $rootItem.Target) {
+      $junctionTarget = [string]@($rootItem.Target)[0]
+    }
+  } catch { }
+  $lines = @($tokens | ForEach-Object {
+    $tok = [string]$_
+    if ($junctionTarget -and $tok.Contains($junctionTarget)) {
+      $tok = $tok.Replace($junctionTarget, $Root)
+    }
+    Format-JavaArgFileToken $tok
+  })
   $parent = Split-Path -Parent $ArgFilePath
   if ($parent -and -not (Test-Path -LiteralPath $parent)) {
     New-Item -ItemType Directory -Force -Path $parent | Out-Null
   }
-  Write-Utf8 $ArgFilePath (($lines -join "`n") + "`n")
+  [System.IO.File]::WriteAllText($ArgFilePath, (($lines -join "`n") + "`n"), [System.Text.Encoding]::Default)
   return $ArgFilePath
 }
 
@@ -1029,7 +1045,7 @@ function Invoke-Cleanup {
   $propsMatch = $false
   $opsMatch = $false
   $botsToDeop = @($BotUser)
-  if ($Scenario -eq "jukebox-v2" -and ($botsToDeop -notcontains "fugubot2")) {
+  if (($Scenario -eq "jukebox-v2" -or $Scenario -eq "jukebox-menu") -and ($botsToDeop -notcontains "fugubot2")) {
     $botsToDeop += "fugubot2"
   }
   try {
@@ -1289,7 +1305,7 @@ try {
   if ((Get-Sha256 $script:OpsBackup) -ne $script:ExpectedOpsHash) {
     throw "backup hash does not match ops.json"
   }
-  if ($Scenario -eq "jukebox-v2") {
+  if ($Scenario -eq "jukebox-v2" -or $Scenario -eq "jukebox-menu") {
     if (-not (Test-Path -LiteralPath $JukeboxSeedScript)) {
       throw "missing jukebox seed script: $JukeboxSeedScript"
     }
@@ -1378,7 +1394,7 @@ try {
     "time set noon",
     "weather clear"
   )
-  if ($Scenario -eq "jukebox-v2") {
+  if ($Scenario -eq "jukebox-v2" -or $Scenario -eq "jukebox-menu") {
     $prepCmds += "op fugubot2"
   }
   foreach ($cmd in $prepCmds) {
@@ -1394,7 +1410,7 @@ try {
   Write-Host "LOG offset=$($script:LogOffset)"
 
   $env:FUGU_BOT_OUT = $script:EvidenceDir
-  if ($Scenario -eq "jukebox-v2") {
+  if ($Scenario -eq "jukebox-v2" -or $Scenario -eq "jukebox-menu") {
     $launchSpec = Invoke-BuildClientBotLaunchSpec
     Write-BotOptions $HostBotRunDir -HostLowSpec
     $hostCombatProps = Join-Path $HostBotRunDir "config\fugu-companion\combat.properties"
@@ -1461,7 +1477,7 @@ try {
         if ($cleanList -match ("(?:^|[\s,:])" + [regex]::Escape($BotUser) + "(?:$|[\s,])")) {
           $script:BotJoinedAt = (Get-Date).ToUniversalTime().ToString("o")
           Write-Host "BOT joined: $BotUser -> preparing survival kit and position"
-          $joinCmds = if ($Scenario -eq "jukebox-v2") {
+          $joinCmds = if ($Scenario -eq "jukebox-v2" -or $Scenario -eq "jukebox-menu") {
             @(
               "gamemode survival $BotUser",
               "clear $BotUser",

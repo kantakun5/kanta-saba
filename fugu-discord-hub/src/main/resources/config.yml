@@ -17,6 +17,9 @@ emoji-enabled: true
 emoji-animated-default: true
 emoji-max-fps: 15
 emoji-max-frames: 32
+# Optional Discord Guild ID (17-20 digits) to pin custom emojis to a single server.
+# Blank = DiscordSRV main guild only (never scans other guilds). Invalid/missing pinned guild = empty (fail-closed).
+emoji-guild-id: ""
 # I-002 public chat summary. Off when the key file is missing.
 summary-enabled: true
 summary-offline-hours: 1

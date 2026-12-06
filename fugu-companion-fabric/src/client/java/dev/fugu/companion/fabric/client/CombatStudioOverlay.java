@@ -2,6 +2,7 @@ package dev.fugu.companion.fabric.client;
 
 import dev.fugu.companion.client.combat.motion.MotionTimeline;
 import dev.fugu.companion.client.combat.motion.MotionTimeline.CutinEvent;
+import dev.fugu.companion.client.combat.motion.PixelVfxMath;
 import java.util.List;
 import java.util.Locale;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
@@ -78,13 +79,18 @@ public final class CombatStudioOverlay {
                 CombatMotionRuntime.get().localActiveCutin(client));
     }
 
+    private static final float[] IMPACT_VIGNETTE_STEP_WEIGHTS = {1.0f, 0.55f, 0.24f};
+
     private static void extractRenderState(GuiGraphicsExtractor graphics, DeltaTracker tickCounter) {
         try {
             Minecraft client = Minecraft.getInstance();
             CombatStudioController ctrl = CombatStudioController.get();
-            CutinEvent cutin = CombatMotionRuntime.get().localActiveCutin(client);
+            CombatMotionRuntime runtime = CombatMotionRuntime.get();
+            CutinEvent cutin = runtime.localActiveCutin(client);
+            PixelVfxMath.ImpactFlash flash = runtime.localImpactFlash(client);
+            boolean showFlash = flash != null && flash.alpha() > 0.005f;
             boolean showBadge = ctrl.isStudioMode() || ctrl.isPlaying();
-            if (cutin == null && !showBadge) {
+            if (cutin == null && !showBadge && !showFlash) {
                 return;
             }
             if (client == null || client.gui == null || client.gui.hud == null || client.gui.hud.isHidden()) {
@@ -94,10 +100,17 @@ public final class CombatStudioOverlay {
             int sw = client.getWindow().getGuiScaledWidth();
             int sh = client.getWindow().getGuiScaledHeight();
 
-            if (cutin != null) {
+            boolean reduceMotion = false;
+            if (cutin != null || showFlash) {
                 FovClientSettings.ensureLoaded(
                         client.gameDirectory == null ? null : client.gameDirectory.toPath());
-                renderCutin(graphics, font, cutin, sw, sh, FovClientSettings.reduceMotion());
+                reduceMotion = FovClientSettings.reduceMotion();
+            }
+            if (showFlash) {
+                renderImpactFlash(graphics, flash, sw, sh, reduceMotion);
+            }
+            if (cutin != null) {
+                renderCutin(graphics, font, cutin, sw, sh, reduceMotion);
             }
             if (showBadge) {
                 renderStudioBadge(graphics, font, ctrl, sw);
@@ -107,6 +120,51 @@ public final class CombatStudioOverlay {
                 renderErrorLogged = true;
                 LOG.warn("CombatStudioOverlay render failed", t);
             }
+        }
+    }
+
+    public static void renderImpactFlash(
+            GuiGraphicsExtractor graphics,
+            PixelVfxMath.ImpactFlash flash,
+            int sw,
+            int sh,
+            boolean reduceMotion) {
+        if (graphics == null
+                || reduceMotion
+                || flash == null
+                || !Float.isFinite(flash.alpha())
+                || flash.alpha() <= 0.005f
+                || sw <= 0
+                || sh <= 0) {
+            return;
+        }
+        float outerAlpha = Math.min(0.18f, Math.max(0f, flash.alpha()));
+        int rgb = flash.rgb() & 0xFFFFFF;
+        int stepX = Math.max(4, Math.min(Math.round(sw * 0.032f), Math.max(4, sw / 10)));
+        int stepY = Math.max(4, Math.min(Math.round(sh * 0.038f), Math.max(4, sh / 10)));
+
+        for (int i = 0; i < IMPACT_VIGNETTE_STEP_WEIGHTS.length; i++) {
+            int aByte = Math.max(0, Math.min(46, Math.round(outerAlpha * IMPACT_VIGNETTE_STEP_WEIGHTS[i] * 255f)));
+            if (aByte <= 0) {
+                continue;
+            }
+            int ox0 = i * stepX;
+            int oy0 = i * stepY;
+            int ox1 = sw - i * stepX;
+            int oy1 = sh - i * stepY;
+            int ix0 = (i + 1) * stepX;
+            int iy0 = (i + 1) * stepY;
+            int ix1 = sw - (i + 1) * stepX;
+            int iy1 = sh - (i + 1) * stepY;
+            if (ix0 >= ix1 || iy0 >= iy1) {
+                break;
+            }
+            int argb = (aByte << 24) | rgb;
+            // Non-overlapping 4-strip edge frame leaves the center viewport completely clear.
+            graphics.fill(ox0, oy0, ox1, iy0, argb);
+            graphics.fill(ox0, iy1, ox1, oy1, argb);
+            graphics.fill(ox0, iy0, ix0, iy1, argb);
+            graphics.fill(ix1, iy0, ox1, iy1, argb);
         }
     }
 

@@ -197,6 +197,22 @@ public final class EmojiText {
             EmojiCatalog catalog,
             Set<String> senderRoleIds,
             boolean senderLinked) {
+        return prepareForDiscordSrv(raw, catalog, senderRoleIds, senderLinked, false);
+    }
+
+    /**
+     * Role- and collision-aware DiscordSRV outbound formatter.
+     *
+     * @param forceExplicitTags when {@code true} (e.g. pinned {@code emoji-guild-id}), expands all
+     *     usable custom emojis directly to {@code <a?:e_<last6>:<id>>} so DiscordSRV {@code
+     *     translateEmotes} on the chat guild cannot miss or hijack them
+     */
+    public static String prepareForDiscordSrv(
+            String raw,
+            EmojiCatalog catalog,
+            Set<String> senderRoleIds,
+            boolean senderLinked,
+            boolean forceExplicitTags) {
         if (raw == null || raw.isEmpty()) {
             return "";
         }
@@ -213,12 +229,13 @@ public final class EmojiText {
                 EmojiCatalog.Entry entry = found.get();
                 if (!effective.canUse(entry, senderRoleIds, senderLinked)) {
                     replacement = ":\u200B" + token + ":";
-                } else if (entry.alias().equals(entry.name())
+                } else if (!forceExplicitTags
+                        && entry.alias().equals(entry.name())
                         && !duplicates.contains(entry.name())) {
                     replacement = ":" + entry.name() + ":";
                 } else {
                     String safeTag =
-                            !allGuildNames.contains(entry.alias())
+                            (!forceExplicitTags && !allGuildNames.contains(entry.alias()))
                                     ? entry.alias()
                                     : "e_" + entry.id().substring(Math.max(0, entry.id().length() - 6));
                     replacement = (entry.animated() ? "<a:" : "<:") + safeTag + ":" + entry.id() + ">";

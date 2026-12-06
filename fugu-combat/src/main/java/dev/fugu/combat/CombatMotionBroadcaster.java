@@ -2,29 +2,40 @@ package dev.fugu.combat;
 
 import dev.fugu.combat.core.CombatActorMotionCodec;
 import dev.fugu.combat.core.CombatActorMotionCodec.ActorMotionPacket;
+import dev.fugu.combat.core.CombatActorMotionCodec.TargetPoint;
 import dev.fugu.combat.core.CombatJob;
 import dev.fugu.combat.core.CombatSkills;
 import dev.fugu.combat.core.HunterSkills;
 import dev.fugu.combat.core.SkillDefinition;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
+import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
- * Broadcasts {@code fugu:combat_actor_motion_s2c} ({@code FCA1} v1) packets to the acting player
+ * Broadcasts {@code fugu:combat_actor_motion_s2c} ({@code FCA1} v1/v2) packets to the acting player
  * and nearby Companion-connected players within {@value #BROADCAST_RADIUS} blocks.
  */
 public final class CombatMotionBroadcaster {
     public static final double BROADCAST_RADIUS = 48.0;
     public static final double BROADCAST_RADIUS_SQUARED = BROADCAST_RADIUS * BROADCAST_RADIUS;
+    public static final double MAX_TARGET_DISTANCE = 40.0;
+    public static final double MAX_TARGET_DISTANCE_SQUARED =
+            MAX_TARGET_DISTANCE * MAX_TARGET_DISTANCE;
 
-    private final JavaPlugin plugin;
+    private final Plugin plugin;
 
     public CombatMotionBroadcaster(JavaPlugin plugin) {
+        this((Plugin) plugin);
+    }
+
+    CombatMotionBroadcaster(Plugin plugin) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
     }
 
@@ -51,6 +62,87 @@ public final class CombatMotionBroadcaster {
         broadcastPacket(
                 actor,
                 () -> CombatActorMotionCodec.play(actorId, motionId, speed, hitstopFrames));
+    }
+
+    public void broadcastPlayTargeted(
+            Player actor,
+            String motionId,
+            float speed,
+            int hitstopFrames,
+            List<Location> targets) {
+        if (actor == null || !actor.isOnline()) {
+            return;
+        }
+        List<TargetPoint> filtered = filterTargetPoints(actor, targets);
+        if (filtered.isEmpty()) {
+            broadcastPlay(actor, motionId, speed, hitstopFrames);
+            return;
+        }
+        UUID actorId = actor.getUniqueId();
+        broadcastPacket(
+                actor,
+                () ->
+                        CombatActorMotionCodec.playTargeted(
+                                actorId, motionId, speed, hitstopFrames, filtered));
+    }
+
+    public static List<TargetPoint> filterTargetPoints(Player actor, List<Location> targets) {
+        if (actor == null || targets == null || targets.isEmpty()) {
+            return List.of();
+        }
+        try {
+            Location origin = actor.getLocation();
+            World actorWorld = actor.getWorld();
+            if (actorWorld == null && origin != null) {
+                actorWorld = origin.getWorld();
+            }
+            if (origin == null || actorWorld == null) {
+                return List.of();
+            }
+            double ox = origin.getX();
+            double oy = origin.getY();
+            double oz = origin.getZ();
+            if (!Double.isFinite(ox) || !Double.isFinite(oy) || !Double.isFinite(oz)) {
+                return List.of();
+            }
+            List<TargetPoint> filtered =
+                    new ArrayList<>(Math.min(targets.size(), CombatActorMotionCodec.MAX_TARGETS));
+            for (Location loc : targets) {
+                if (filtered.size() >= CombatActorMotionCodec.MAX_TARGETS) {
+                    break;
+                }
+                if (loc == null) {
+                    continue;
+                }
+                World locWorld = loc.getWorld();
+                if (locWorld == null || !actorWorld.equals(locWorld)) {
+                    continue;
+                }
+                double x = loc.getX();
+                double y = loc.getY();
+                double z = loc.getZ();
+                if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)) {
+                    continue;
+                }
+                float fx = (float) x;
+                float fy = (float) y;
+                float fz = (float) z;
+                if (!Float.isFinite(fx) || !Float.isFinite(fy) || !Float.isFinite(fz)) {
+                    continue;
+                }
+                double dx = x - ox;
+                double dy = y - oy;
+                double dz = z - oz;
+                double distSq = dx * dx + dy * dy + dz * dz;
+                if (!Double.isFinite(distSq) || distSq > MAX_TARGET_DISTANCE_SQUARED) {
+                    continue;
+                }
+                filtered.add(new TargetPoint(fx, fy, fz));
+            }
+            return filtered.isEmpty() ? List.of() : List.copyOf(filtered);
+        } catch (RuntimeException ignored) {
+            return List.of();
+        }
     }
 
     public void broadcastHitstop(Player actor, int hitstopFrames) {
@@ -138,12 +230,16 @@ public final class CombatMotionBroadcaster {
             sendPayload(actor, payload);
         }
         World world = actor.getWorld();
-        if (world == null) {
+        Location origin = actor.getLocation();
+        if (world == null || origin == null) {
             return;
         }
-        Location origin = actor.getLocation();
+        List<Player> players = world.getPlayers();
+        if (players == null) {
+            return;
+        }
         UUID actorId = actor.getUniqueId();
-        for (Player recipient : world.getPlayers()) {
+        for (Player recipient : players) {
             if (recipient == null
                     || actorId.equals(recipient.getUniqueId())
                     || !isListening(recipient)) {

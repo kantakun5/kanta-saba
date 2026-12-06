@@ -61,9 +61,9 @@ class HubCatalogTest {
     }
 
     @Test
-    void seventyEightEntriesAreCompleteAndCorrectlyCategorised() {
+    void eightyEntriesAreCompleteAndCorrectlyCategorised() {
         List<HubCatalog.Entry> entries = HubCatalog.entries();
-        assertEquals(78, entries.size());
+        assertEquals(80, entries.size());
 
         Set<String> ids = new HashSet<>();
         for (HubCatalog.Entry entry : entries) {
@@ -94,10 +94,10 @@ class HubCatalogTest {
         assertEquals(6, HubCatalog.entriesIn("shop").size());
         assertEquals(8, HubCatalog.entriesIn("economy").size());
         assertEquals(9, HubCatalog.entriesIn("combat").size());
-        assertEquals(8, HubCatalog.entriesIn("adventure").size());
+        assertEquals(9, HubCatalog.entriesIn("adventure").size());
         assertEquals(6, HubCatalog.entriesIn("gear").size());
         assertEquals(6, HubCatalog.entriesIn("casino").size());
-        assertEquals(7, HubCatalog.entriesIn("social").size());
+        assertEquals(8, HubCatalog.entriesIn("social").size());
         assertEquals(2, HubCatalog.entriesIn("settings").size());
         assertEquals(20, HubCatalog.entriesIn("admin").size());
 
@@ -163,6 +163,7 @@ class HubCatalogTest {
                     "runes",
                     "progress",
                     "hunt",
+                    "fish",
                     "raid",
                     "raid start",
                     "raid join",
@@ -182,6 +183,7 @@ class HubCatalogTest {
                     "slot odds",
                     "casino slot",
                     "jukebox ui",
+                    "jukebox ui sync",
                     "soundboard",
                     "matome",
                     "coords gui",
@@ -299,6 +301,27 @@ class HubCatalogTest {
         assertEquals("pet", pet.command());
         assertFalse(pet.keepOpen());
         assertFalse(pet.defaultPinned());
+
+        HubCatalog.Entry jukeboxUi = HubCatalog.byId("jukebox_ui").orElseThrow();
+        assertEquals("social", jukeboxUi.categoryId());
+        assertEquals("JUKEBOX", jukeboxUi.material());
+        assertEquals("音楽ライブラリ・10バンドEQ・同期聴取", jukeboxUi.summary());
+        assertEquals("jukebox ui", jukeboxUi.command());
+        assertEquals("FuguJukebox", jukeboxUi.plugin());
+        assertEquals("fugujukebox.use", jukeboxUi.permission());
+        assertFalse(jukeboxUi.keepOpen());
+
+        HubCatalog.Entry jukeboxSync = HubCatalog.byId("jukebox_sync").orElseThrow();
+        assertEquals("social", jukeboxSync.categoryId());
+        assertEquals("MUSIC_DISC_OTHERSIDE", jukeboxSync.material());
+        assertEquals("同期聴取・周囲の音楽", jukeboxSync.title());
+        assertEquals("他プレイヤーの曲を3D/2D同期再生", jukeboxSync.summary());
+        assertEquals("jukebox ui sync", jukeboxSync.command());
+        assertEquals("FuguJukebox", jukeboxSync.plugin());
+        assertEquals("fugujukebox.use", jukeboxSync.permission());
+        assertTrue(jukeboxSync.keepOpen());
+        assertFalse(jukeboxSync.defaultPinned());
+        assertFalse(jukeboxSync.opOnly());
     }
 
     @Test
@@ -351,10 +374,12 @@ class HubCatalogTest {
                         "rtp",
                         "mirror",
                         "difficulty",
+                        "fishing",
                         "craftlevel",
                         "deathcoords",
                         "bottle_exp",
                         "slot_odds",
+                        "jukebox_sync",
                         "matome",
                         "coords_gui",
                         "media_status",
@@ -380,7 +405,7 @@ class HubCatalogTest {
                         "op_jukebox",
                         "op_soundboard",
                         "op_media");
-        assertEquals(44, expectedKeepOpen.size());
+        assertEquals(46, expectedKeepOpen.size());
         Set<String> actualKeepOpen =
                 HubCatalog.entries().stream()
                         .filter(HubCatalog.Entry::keepOpen)
@@ -470,7 +495,7 @@ class HubCatalogTest {
                         .filter(line -> line.startsWith("- "))
                         .map(line -> line.substring(2).trim())
                         .collect(Collectors.toSet());
-        assertEquals(27, softDepends.size(), "softdepend list changed: " + softDepends);
+        assertEquals(28, softDepends.size(), "softdepend list changed: " + softDepends);
         // B-142 regression guard: abolished legacy shop plugin/commands must never reappear.
         String legacyShopPlugin = "Fugu" + "Server" + "Shop";
         String legacyShopCmd = "server" + "shop";
@@ -509,6 +534,7 @@ class HubCatalogTest {
                     "FuguMarket",
                     "FuguRaid",
                     "FuguJukebox",
+                    "FuguFishing",
                     "FuguCombat",
                     "FuguMinionBridge",
                     "FuguMediaBridge",

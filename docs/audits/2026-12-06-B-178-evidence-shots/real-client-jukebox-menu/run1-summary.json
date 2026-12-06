@@ -1,0 +1,152 @@
+{
+    "scenario":  "jukebox-menu",
+    "slot":  "",
+    "target":  "C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-2",
+    "serverPort":  1124,
+    "rconPort":  25576,
+    "botUser":  "fugubot1",
+    "timeoutSec":  300,
+    "pass":  true,
+    "timedOut":  false,
+    "botPrepared":  true,
+    "botJoinedAt":  "2026-12-06T06:48:56.1466920Z",
+    "clientExitCode":  0,
+    "reportFound":  true,
+    "reportPass":  true,
+    "reportError":  null,
+    "report":  {
+                   "scenario":  "jukebox-menu",
+                   "pass":  true,
+                   "status":  "PASS",
+                   "user":  "fugubot1",
+                   "target":  "127.0.0.1:1124",
+                   "error":  null,
+                   "startedAtMs":  1796539731115,
+                   "finishedAtMs":  1796539740238,
+                   "elapsedMs":  9123,
+                   "metrics":  {
+                                   "hostDetected":  true,
+                                   "menuOpened":  true,
+                                   "syncPanelTriggered":  true,
+                                   "opPanelObserved":  true,
+                                   "backToMenuClicked":  true,
+                                   "screenshotCount":  5
+                               },
+                   "steps":  [
+                                 {
+                                     "name":  "01_menu_home_jukebox",
+                                     "status":  "PASS",
+                                     "detail":  "HubMenuScreen Home tab with jukebox_ui visible",
+                                     "durationMs":  5630
+                                 },
+                                 {
+                                     "name":  "02_menu_social_sync_panel",
+                                     "status":  "PASS",
+                                     "detail":  "Social tab jukebox_sync active sync with fugubot2",
+                                     "durationMs":  994
+                                 },
+                                 {
+                                     "name":  "03_menu_op_jukebox_panel",
+                                     "status":  "PASS",
+                                     "detail":  "Admin tab op_jukebox live metrics \u0026 sessions",
+                                     "durationMs":  846
+                                 },
+                                 {
+                                     "name":  "04_jukebox_ui_sync_tab_with_back",
+                                     "status":  "PASS",
+                                     "detail":  "JukeboxSettingsScreen Tab 4 with back-to-menu button",
+                                     "durationMs":  604
+                                 },
+                                 {
+                                     "name":  "05_menu_return_roundtrip",
+                                     "status":  "PASS",
+                                     "detail":  "Returned to HubMenuScreen via ← メニュー button",
+                                     "durationMs":  653
+                                 },
+                                 {
+                                     "name":  "cleanup_and_verify",
+                                     "status":  "PASS",
+                                     "detail":  "5 screenshots verified (\u003e10KB) and sync stopped",
+                                     "durationMs":  396
+                                 }
+                             ],
+                   "screenshots":  [
+                                       {
+                                           "name":  "01-menu-home-jukebox.png",
+                                           "path":  "C:\\fugu-work\\wt-b178-jukebox-menu-hub\\distribution\\spikes\\evidence\\real-client\\20261206-154756-custom-p20716-jukebox-menu\\01-menu-home-jukebox.png",
+                                           "bytes":  182299
+                                       },
+                                       {
+                                           "name":  "02-menu-social-sync-panel.png",
+                                           "path":  "C:\\fugu-work\\wt-b178-jukebox-menu-hub\\distribution\\spikes\\evidence\\real-client\\20261206-154756-custom-p20716-jukebox-menu\\02-menu-social-sync-panel.png",
+                                           "bytes":  197187
+                                       },
+                                       {
+                                           "name":  "03-menu-op-jukebox-panel.png",
+                                           "path":  "C:\\fugu-work\\wt-b178-jukebox-menu-hub\\distribution\\spikes\\evidence\\real-client\\20261206-154756-custom-p20716-jukebox-menu\\03-menu-op-jukebox-panel.png",
+                                           "bytes":  215350
+                                       },
+                                       {
+                                           "name":  "04-jukebox-ui-sync-tab-with-back.png",
+                                           "path":  "C:\\fugu-work\\wt-b178-jukebox-menu-hub\\distribution\\spikes\\evidence\\real-client\\20261206-154756-custom-p20716-jukebox-menu\\04-jukebox-ui-sync-tab-with-back.png",
+                                           "bytes":  230318
+                                       },
+                                       {
+                                           "name":  "05-menu-return-roundtrip.png",
+                                           "path":  "C:\\fugu-work\\wt-b178-jukebox-menu-hub\\distribution\\spikes\\evidence\\real-client\\20261206-154756-custom-p20716-jukebox-menu\\05-menu-return-roundtrip.png",
+                                           "bytes":  171826
+                                       }
+                                   ]
+               },
+    "screenshotCount":  5,
+    "screenshots":  [
+                        {
+                            "name":  "01-menu-home-jukebox.png",
+                            "bytes":  182299,
+                            "relativePath":  "01-menu-home-jukebox.png"
+                        },
+                        {
+                            "name":  "02-menu-social-sync-panel.png",
+                            "bytes":  197187,
+                            "relativePath":  "02-menu-social-sync-panel.png"
+                        },
+                        {
+                            "name":  "03-menu-op-jukebox-panel.png",
+                            "bytes":  215350,
+                            "relativePath":  "03-menu-op-jukebox-panel.png"
+                        },
+                        {
+                            "name":  "04-jukebox-ui-sync-tab-with-back.png",
+                            "bytes":  230318,
+                            "relativePath":  "04-jukebox-ui-sync-tab-with-back.png"
+                        },
+                        {
+                            "name":  "05-menu-return-roundtrip.png",
+                            "bytes":  171826,
+                            "relativePath":  "05-menu-return-roundtrip.png"
+                        }
+                    ],
+    "logOffset":  33205,
+    "serverErrorCount":  0,
+    "serverFuguErrorCount":  0,
+    "excludedKnownVerifyErrorCount":  0,
+    "serverErrorLines":  [
+
+                         ],
+    "restoredFromPrevious":  false,
+    "previousRestoreOk":  false,
+    "exposureNote":  "no tunnel config pointed at port 1124",
+    "restore":  {
+                    "opsSha256After":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "restoreOk":  true,
+                    "opsSha256Before":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "opsJsonMatch":  true,
+                    "propertiesSha256Before":  "d7b9c319ebd74ed1bcf7d8a7be0fc82ee5062ecf883a3baa58f51c991f2dba9c",
+                    "error":  null,
+                    "propertiesSha256After":  "d7b9c319ebd74ed1bcf7d8a7be0fc82ee5062ecf883a3baa58f51c991f2dba9c",
+                    "propertiesByteMatch":  true,
+                    "attempted":  true
+                },
+    "fatalError":  null,
+    "finishedAt":  "2026-12-06T06:49:05.4680978Z"
+}

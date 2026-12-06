@@ -836,6 +836,14 @@ window.__COMBAT_STUDIO__ = {
   addEvent,
   toggleBoneRows: (force) => timeline.toggleBoneRows(force),
   selectBone,
+  setCameraView: (pos, target) => {
+    const ok = viewer.setCameraView(pos, target);
+    if (ok) {
+      syncPresetButtons("free");
+      renderCurrentFrame();
+    }
+    return ok;
+  },
 };
 
 init().catch((err) => {

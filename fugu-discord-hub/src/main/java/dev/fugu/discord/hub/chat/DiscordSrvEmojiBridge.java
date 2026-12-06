@@ -60,6 +60,7 @@ public final class DiscordSrvEmojiBridge {
     private final Function<UUID, Set<String>> mcToRoles;
     private final Predicate<UUID> isLinked;
     private final Consumer<UUID> onDiscordSound;
+    private final BooleanSupplier forceExplicitOutboundTags;
     private final Map<String, Boolean> seenMessageIds =
             new LinkedHashMap<>(64, 0.75f, true) {
                 @Override
@@ -102,6 +103,34 @@ public final class DiscordSrvEmojiBridge {
             Function<UUID, Set<String>> mcToRoles,
             Predicate<UUID> isLinked,
             Consumer<UUID> onDiscordSound) {
+        this(
+                logger,
+                catalog,
+                chat,
+                sink,
+                voiceChannelIds,
+                emojiEnabled,
+                usernames,
+                discordToMc,
+                mcToRoles,
+                isLinked,
+                onDiscordSound,
+                () -> false);
+    }
+
+    public DiscordSrvEmojiBridge(
+            Logger logger,
+            EmojiCatalog catalog,
+            BidirectionalChatBridge chat,
+            PublicChatSink sink,
+            Set<String> voiceChannelIds,
+            BooleanSupplier emojiEnabled,
+            DiscordUsernameResolver usernames,
+            Function<String, Optional<UUID>> discordToMc,
+            Function<UUID, Set<String>> mcToRoles,
+            Predicate<UUID> isLinked,
+            Consumer<UUID> onDiscordSound,
+            BooleanSupplier forceExplicitOutboundTags) {
         this.logger = Objects.requireNonNull(logger, "logger");
         this.catalog = Objects.requireNonNull(catalog, "catalog");
         this.chat = Objects.requireNonNull(chat, "chat");
@@ -113,6 +142,8 @@ public final class DiscordSrvEmojiBridge {
         this.mcToRoles = mcToRoles == null ? uuid -> Set.of() : mcToRoles;
         this.isLinked = isLinked == null ? uuid -> false : isLinked;
         this.onDiscordSound = onDiscordSound == null ? uuid -> {} : onDiscordSound;
+        this.forceExplicitOutboundTags =
+                forceExplicitOutboundTags == null ? () -> false : forceExplicitOutboundTags;
     }
 
     /** @return false when DiscordSRV is not ready yet */ 
@@ -173,7 +204,13 @@ public final class DiscordSrvEmojiBridge {
             Set<String> roles =
                     playerUuid == null ? Set.of() : safeRoles(mcToRoles, playerUuid);
             boolean linked = playerUuid != null && isLinked.test(playerUuid);
-            body = EmojiText.prepareForDiscordSrv(processed, catalog, roles, linked);
+            body =
+                    EmojiText.prepareForDiscordSrv(
+                            processed,
+                            catalog,
+                            roles,
+                            linked,
+                            forceExplicitOutboundTags.getAsBoolean());
         }
         if (LinkedChatFormatter.shouldPrefixDiscordOutbound(
                 webhookMode, rawMessageOnlyFormat, body, playerName)) {

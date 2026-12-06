@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>B-178 FuguJukebox × /menu フル導線 実機 5 カット証跡ギャラリー</title>
+  <style>
+    :root {
+      --bg: #1c1b19;
+      --panel: #2b2926;
+      --card: #36332f;
+      --border: #55514a;
+      --gold: #e0a838;
+      --green: #4cc348;
+      --text: #f0ece4;
+      --muted: #b5afa5;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
+      line-height: 1.5;
+    }
+    header {
+      max-width: 1480px;
+      margin: 0 auto 24px;
+      padding: 18px 22px;
+      background: var(--panel);
+      border: 2px solid var(--border);
+      border-radius: 6px;
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 22px;
+      color: var(--gold);
+    }
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 10px;
+      border-radius: 999px;
+      background: #233322;
+      border: 1px solid var(--green);
+      color: #a6f2a4;
+      font-weight: 600;
+    }
+    .grid {
+      max-width: 1480px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(460px, 1fr));
+      gap: 18px;
+    }
+    figure {
+      margin: 0;
+      background: var(--card);
+      border: 2px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    figure img {
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      object-fit: cover;
+      display: block;
+      cursor: zoom-in;
+      background: #111;
+    }
+    figcaption {
+      padding: 12px 14px;
+      border-top: 1px solid var(--border);
+    }
+    .cut-title {
+      font-weight: 700;
+      font-size: 14px;
+      color: var(--gold);
+      margin-bottom: 4px;
+    }
+    .cut-desc {
+      font-size: 12.5px;
+      color: var(--text);
+    }
+    .cut-file {
+      margin-top: 6px;
+      font-size: 11px;
+      color: var(--muted);
+      font-family: Consolas, monospace;
+    }
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.88);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      padding: 24px;
+      z-index: 999;
+      cursor: zoom-out;
+    }
+    .lightbox.open { display: flex; }
+    .lightbox img {
+      max-width: 96vw;
+      max-height: 84vh;
+      border: 2px solid var(--gold);
+      border-radius: 4px;
+    }
+    .lightbox-cap {
+      margin-top: 12px;
+      color: var(--text);
+      font-size: 14px;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>B-178 FuguJukebox × /menu フル導線・インラインパネル2種・戻りボタン 実機 5 カット証跡</h1>
+    <div class="meta">
+      <span class="badge">Visual QA R2: UNCONDITIONAL GO (P0=0/P1=0)</span>
+      <span class="badge">Real Client: 6/6 × 2 連続 PASS</span>
+      <span class="badge">Patrol R1-R3: GO (P0=0/P1=0/P2=0)</span>
+      <span class="badge">BOT_HITS=0 · API_HITS=0</span>
+      <span>撮影解像度: 1280×720 / マゼンタ欠損: 0 / 画像クリックで原寸拡大</span>
+    </div>
+  </header>
+  <main class="grid" id="grid"></main>
+  <div class="lightbox" id="lightbox" onclick="closeBox()">
+    <img id="lb-img" alt="">
+    <div class="lightbox-cap" id="lb-cap"></div>
+  </div>
+  <script>
+    const shots = [
+      ["01-menu-home-jukebox.png", "Cut 01 — /menu ホームタブ「ジュークボックス」刷新カード", "ホームおすすめ＆音楽・ソーシャルに B-165 向け刷新文言（音楽ライブラリ・10バンドEQ・同期聴取 / /jukebox ui）を表示。"],
+      ["02-menu-social-sync-panel.png", "Cut 02 — /menu 音楽・ソーシャル「同期聴取・周囲の音楽」インラインパネル", "jukebox_sync インラインパネル上で fugubot2 への 1 クリック同期聴取（同期中 3D）が稼働。5 ボタンすべて省略なし。"],
+      ["03-menu-op-jukebox-panel.png", "Cut 03 — /menu OP専用「Jukebox管理・回収」インラインパネル", "op_jukebox OP 管理パネル。稼働セッション・登録台数・取込ジョブ・配信/容量の 4 指標とリロード／孤児ホログラム掃除操作を表示。"],
+      ["04-jukebox-ui-sync-tab-with-back.png", "Cut 04 — /menu → Tab 4 直通オープン ＋「← メニュー」戻りボタン", "同期タブを開くアクションから Stone UI v2 Tab 4（同期・設定）を直接表示。左ドック上端に中立石ボタン「← メニュー」（等倍 1.0f）を非重複配置。"],
+      ["05-menu-return-roundtrip.png", "Cut 05 —「← メニュー」クリックによる /menu 往復帰還", "JukeboxSettingsScreen の「← メニュー」ボタンから HubMenuScreen（/menu）へ残像・スタックなしでスムーズに帰還。"]
+    ];
+    const grid = document.getElementById('grid');
+    for (const [file, title, desc] of shots) {
+      const fig = document.createElement('figure');
+      fig.innerHTML = `<img src="${file}" alt="${title}" onclick="openBox('${file}', '${title.replace(/'/g, "\\'")}')"><figcaption><div class="cut-title">${title}</div><div class="cut-desc">${desc}</div><div class="cut-file">${file}</div></figcaption>`;
+      grid.appendChild(fig);
+    }
+    function openBox(src, cap) {
+      document.getElementById('lb-img').src = src;
+      document.getElementById('lb-cap').textContent = cap;
+      document.getElementById('lightbox').classList.add('open');
+    }
+    function closeBox() {
+      document.getElementById('lightbox').classList.remove('open');
+    }
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeBox(); });
+  </script>
+</body>
+</html>

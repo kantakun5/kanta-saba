@@ -273,6 +273,42 @@ class DiscordSrvEmojiBridgeTest {
                 bridge.transformOutbound(null, "Steve", "**Admin** Steve » hello", false, false));
     }
 
+    @Test
+    void outboundUsesExplicitNonCollidingTagsOnlyWhenPinned() {
+        EmojiCatalog catalog = new EmojiCatalog();
+        String animId = "234567890123456789";
+        String vipId = "345678901234567890";
+        catalog.replace(
+                List.of(
+                        new EmojiCatalog.Entry("blob", BLOB_ID, false),
+                        new EmojiCatalog.Entry("dance", animId, true),
+                        new EmojiCatalog.Entry("vip", vipId, false, "vip", true, Set.of("r1"))));
+        AtomicBoolean pinned = new AtomicBoolean(true);
+        DiscordSrvEmojiBridge bridge =
+                new DiscordSrvEmojiBridge(
+                        Logger.getLogger("test"),
+                        catalog,
+                        new BidirectionalChatBridge(8),
+                        PublicChatSink.NONE,
+                        Set.of(),
+                        () -> true,
+                        new DiscordUsernameResolver(Logger.getLogger("test")),
+                        dc -> Optional.empty(),
+                        uuid -> Set.of(),
+                        uuid -> false,
+                        uuid -> {},
+                        pinned::get);
+
+        assertEquals(
+                "<:e_345678:" + BLOB_ID + "> <a:e_456789:" + animId + "> :\u200Bvip:",
+                bridge.transformOutbound(UUID.randomUUID(), "Steve", ":blob: :dance: :vip:", true));
+
+        pinned.set(false);
+        assertEquals(
+                ":blob: :dance: :\u200Bvip:",
+                bridge.transformOutbound(UUID.randomUUID(), "Steve", ":blob: :dance: :vip:", true));
+    }
+
     private static TextComponent findByInsertion(Component root, String insertion) {
         if (root instanceof TextComponent text && insertion.equals(text.insertion())) {
             return text;

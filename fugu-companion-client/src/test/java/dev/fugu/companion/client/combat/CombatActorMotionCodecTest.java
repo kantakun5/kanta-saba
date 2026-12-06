@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.fugu.companion.client.combat.CombatActorMotionCodec.ActorMotionOp;
 import dev.fugu.companion.client.combat.CombatActorMotionCodec.ActorMotionPacket;
+import dev.fugu.companion.client.combat.CombatActorMotionCodec.TargetPoint;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
@@ -19,6 +20,8 @@ final class CombatActorMotionCodecTest {
         assertEquals("fugu:combat_actor_motion_s2c", CombatActorMotionCodec.CHANNEL_ACTOR_MOTION_S2C);
         assertEquals(0x46434131, CombatActorMotionCodec.MAGIC);
         assertEquals(1, CombatActorMotionCodec.VERSION);
+        assertEquals(2, CombatActorMotionCodec.VERSION_V2);
+        assertEquals(6, CombatActorMotionCodec.MAX_TARGETS);
         assertEquals(256, CombatActorMotionCodec.MAX_PACKET_BYTES);
         assertEquals(0.25f, CombatActorMotionCodec.MIN_SPEED);
         assertEquals(3.0f, CombatActorMotionCodec.MAX_SPEED);
@@ -132,5 +135,141 @@ final class CombatActorMotionCodecTest {
         assertThrows(
                 IllegalArgumentException.class,
                 () -> ActorMotionPacket.play(actor, "InvalidCaps", 1.0f, 0));
+
+        byte[] badVersionV3 = valid.clone();
+        badVersionV3[4] = 3;
+        assertThrows(IllegalArgumentException.class, () -> CombatActorMotionCodec.decode(badVersionV3));
+    }
+
+    @Test
+    void roundTripsFca1V2TargetedPlayAndValidatesTargets() {
+        UUID actor = UUID.fromString("abcdef01-2345-6789-abcd-ef0123456789");
+        List<TargetPoint> targets =
+                List.of(
+                        new TargetPoint(10.5f, 65.0f, -4.25f),
+                        new TargetPoint(13.0f, 65.5f, -2.0f),
+                        new TargetPoint(16.25f, 64.0f, 1.75f));
+        ActorMotionPacket targeted =
+                ActorMotionPacket.playTargeted(actor, "mage_chain_lightning", 1.25f, 3, targets);
+
+        byte[] wire = CombatActorMotionCodec.encode(targeted);
+        ByteBuffer buf = ByteBuffer.wrap(wire).order(ByteOrder.BIG_ENDIAN);
+        assertEquals(CombatActorMotionCodec.MAGIC, buf.getInt());
+        assertEquals(CombatActorMotionCodec.VERSION_V2, buf.get());
+        assertEquals((byte) ActorMotionOp.PLAY.ordinal(), buf.get());
+
+        ActorMotionPacket decoded = CombatActorMotionCodec.decode(wire);
+        assertEquals(targeted, decoded);
+        assertEquals(3, decoded.targets().size());
+        assertEquals(10.5f, decoded.targets().get(0).x(), 1e-6f);
+
+        // Empty targets on playTargeted emits compact FCA1 v1
+        byte[] emptyTargetsWire =
+                CombatActorMotionCodec.encode(
+                        ActorMotionPacket.playTargeted(actor, "hunter_rapid", 1.0f, 2, List.of()));
+        assertEquals(CombatActorMotionCodec.VERSION, emptyTargetsWire[4]);
+        assertEquals(List.of(), CombatActorMotionCodec.decode(emptyTargetsWire).targets());
+
+        // Explicit v2 frame with 0 targets decodes cleanly
+        byte[] v2ZeroTargets =
+                ByteBuffer.allocate(CombatActorMotionCodec.MIN_FRAME_BYTES + 12 + 1)
+                        .order(ByteOrder.BIG_ENDIAN)
+                        .putInt(CombatActorMotionCodec.MAGIC)
+                        .put(CombatActorMotionCodec.VERSION_V2)
+                        .put((byte) ActorMotionOp.PLAY.ordinal())
+                        .putLong(actor.getMostSignificantBits())
+                        .putLong(actor.getLeastSignificantBits())
+                        .putShort((short) 12)
+                        .put("hunter_rapid".getBytes(StandardCharsets.UTF_8))
+                        .putFloat(1.0f)
+                        .putShort((short) 2)
+                        .put((byte) 0)
+                        .array();
+        ActorMotionPacket decodedZero = CombatActorMotionCodec.decode(v2ZeroTargets);
+        assertEquals("hunter_rapid", decodedZero.motionId());
+        assertEquals(List.of(), decodedZero.targets());
+
+        // Non-finite target coordinates rejected
+        assertThrows(IllegalArgumentException.class, () -> new TargetPoint(Float.NaN, 0f, 0f));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new TargetPoint(0f, Float.POSITIVE_INFINITY, 0f));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new TargetPoint(0f, 0f, Float.NEGATIVE_INFINITY));
+
+        // More than MAX_TARGETS (6) rejected
+        List<TargetPoint> seven =
+                List.of(
+                        new TargetPoint(1, 2, 3),
+                        new TargetPoint(2, 2, 3),
+                        new TargetPoint(3, 2, 3),
+                        new TargetPoint(4, 2, 3),
+                        new TargetPoint(5, 2, 3),
+                        new TargetPoint(6, 2, 3),
+                        new TargetPoint(7, 2, 3));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> ActorMotionPacket.playTargeted(actor, "mage_chain_lightning", 1f, 0, seven));
+
+        // Truncated v2 & trailing bytes v2 & NaN float on wire rejected
+        byte[] truncatedV2 = java.util.Arrays.copyOf(wire, wire.length - 4);
+        assertThrows(IllegalArgumentException.class, () -> CombatActorMotionCodec.decode(truncatedV2));
+        byte[] trailingV2 = java.util.Arrays.copyOf(wire, wire.length + 1);
+        assertThrows(IllegalArgumentException.class, () -> CombatActorMotionCodec.decode(trailingV2));
+
+        byte[] nanWire = wire.clone();
+        ByteBuffer.wrap(nanWire)
+                .order(ByteOrder.BIG_ENDIAN)
+                .putFloat(nanWire.length - 12, Float.NaN);
+        assertThrows(IllegalArgumentException.class, () -> CombatActorMotionCodec.decode(nanWire));
+    }
+
+    @Test
+    void rejectsNonPlayV2FramesWithZeroOrNonZeroTargets() {
+        UUID actor = UUID.fromString("abcdef01-2345-6789-abcd-ef0123456789");
+        for (ActorMotionOp nonPlay : List.of(ActorMotionOp.STOP, ActorMotionOp.HITSTOP)) {
+            byte[] zeroTargetFrame =
+                    ByteBuffer.allocate(CombatActorMotionCodec.MIN_FRAME_BYTES + 1)
+                            .order(ByteOrder.BIG_ENDIAN)
+                            .putInt(CombatActorMotionCodec.MAGIC)
+                            .put(CombatActorMotionCodec.VERSION_V2)
+                            .put((byte) nonPlay.ordinal())
+                            .putLong(actor.getMostSignificantBits())
+                            .putLong(actor.getLeastSignificantBits())
+                            .putShort((short) 0)
+                            .putFloat(1.0f)
+                            .putShort((short) 0)
+                            .put((byte) 0)
+                            .array();
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> CombatActorMotionCodec.decode(zeroTargetFrame),
+                    nonPlay + " v2 with targetCount=0 must be rejected");
+
+            byte[] oneTargetFrame =
+                    ByteBuffer.allocate(
+                                    CombatActorMotionCodec.MIN_FRAME_BYTES
+                                            + 1
+                                            + CombatActorMotionCodec.TARGET_POINT_BYTES)
+                            .order(ByteOrder.BIG_ENDIAN)
+                            .putInt(CombatActorMotionCodec.MAGIC)
+                            .put(CombatActorMotionCodec.VERSION_V2)
+                            .put((byte) nonPlay.ordinal())
+                            .putLong(actor.getMostSignificantBits())
+                            .putLong(actor.getLeastSignificantBits())
+                            .putShort((short) 0)
+                            .putFloat(1.0f)
+                            .putShort((short) 0)
+                            .put((byte) 1)
+                            .putFloat(1.0f)
+                            .putFloat(64.0f)
+                            .putFloat(2.0f)
+                            .array();
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> CombatActorMotionCodec.decode(oneTargetFrame),
+                    nonPlay + " v2 with targetCount=1 must be rejected");
+        }
     }
 }

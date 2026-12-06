@@ -1,0 +1,195 @@
+package dev.fugu.lounge;
+
+import dev.fugu.lounge.billiards.BilliardManager;
+import dev.fugu.lounge.core.LoungeConfig;
+import dev.fugu.lounge.darts.DartManager;
+import dev.fugu.lounge.db.LoungeDatabase;
+import dev.fugu.lounge.economy.LoungeEconomy;
+import dev.fugu.lounge.economy.WagerEscrowCoordinator;
+import dev.fugu.lounge.pack.LoungeResourcePackService;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.concurrent.TimeUnit;
+import java.util.logging.Level;
+import org.bukkit.Bukkit;
+import org.bukkit.command.PluginCommand;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitTask;
+
+/**
+ * Paper entrypoint for FuguLounge (3D Billiards &amp; Darts).
+ */
+public final class FuguLoungePlugin extends JavaPlugin {
+    private LoungeConfig loungeConfig;
+    private LoungeDatabase database;
+    private LoungeEconomy economy;
+    private WagerEscrowCoordinator escrow;
+    private LoungeResourcePackService resourcePackService;
+    private BilliardManager billiardManager;
+    private DartManager dartManager;
+    private LoungeInstallationManager installationManager;
+    private LoungeMenuGui menuGui;
+    private LoungeCommand loungeCommand;
+    private LoungeProtectionListener protectionListener;
+
+    private BukkitTask gameTickTask;
+    private BukkitTask pendingOpsTask;
+
+    @Override
+    public void onEnable() {
+        try {
+            saveDefaultConfig();
+            reloadConfig();
+            loungeConfig = LoungeConfig.from(getConfig());
+
+            Path dbFile = getDataFolder().toPath().resolve("lounge.db");
+            database = new LoungeDatabase(dbFile);
+
+            economy = new LoungeEconomy(loungeConfig);
+            escrow = new WagerEscrowCoordinator(economy.asLedger(), database);
+
+            resourcePackService = new LoungeResourcePackService(this);
+            resourcePackService.start(loungeConfig);
+
+            billiardManager = new BilliardManager(this, loungeConfig, database, escrow);
+            dartManager = new DartManager(this, loungeConfig, database, escrow);
+            billiardManager.setExternalMatchCheck(dartManager::isPlayerInMatch);
+            dartManager.setExternalMatchCheck(billiardManager::isPlayerInMatch);
+            installationManager = new LoungeInstallationManager(
+                    this, loungeConfig, database, economy, billiardManager, dartManager);
+            menuGui = new LoungeMenuGui(
+                    this, loungeConfig, database, installationManager, billiardManager, dartManager, resourcePackService);
+            protectionListener = new LoungeProtectionListener(
+                    this, installationManager, billiardManager, dartManager, menuGui, resourcePackService);
+            loungeCommand = new LoungeCommand(
+                    this, loungeConfig, database, installationManager, billiardManager, dartManager, menuGui, resourcePackService);
+
+            Bukkit.getPluginManager().registerEvents(protectionListener, this);
+            Bukkit.getPluginManager().registerEvents(menuGui, this);
+
+            PluginCommand cmd = getCommand("lounge");
+            if (cmd != null) {
+                cmd.setExecutor(loungeCommand);
+                cmd.setTabCompleter(loungeCommand);
+            }
+
+            installationManager.loadAll();
+
+            gameTickTask = Bukkit.getScheduler().runTaskTimer(this, () -> {
+                billiardManager.tick();
+                dartManager.tick();
+            }, 1L, 1L);
+
+            pendingOpsTask = Bukkit.getScheduler().runTaskTimer(this, () -> {
+                long now = System.currentTimeMillis();
+                installationManager.processPendingPurchases(now);
+                if (installationManager.tryBeginRefundRetry()) {
+                    Bukkit.getScheduler().runTaskAsynchronously(this, () -> {
+                        try {
+                            escrow.retryPendingOps(System.currentTimeMillis());
+                        } catch (IOException ex) {
+                            getLogger().log(Level.WARNING, "Pending lounge op retry failed", ex);
+                        } finally {
+                            installationManager.endRefundRetry();
+                        }
+                    });
+                }
+            }, 40L, 40L);
+
+            getLogger().info("FuguLounge enabled.");
+        } catch (Throwable ex) {
+            getLogger().log(Level.SEVERE, "Failed to enable FuguLounge; disabling cleanly", ex);
+            safeShutdown();
+            Bukkit.getPluginManager().disablePlugin(this);
+        }
+    }
+
+    @Override
+    public void onDisable() {
+        safeShutdown();
+        getLogger().info("FuguLounge disabled.");
+    }
+
+    public LoungeConfig reloadLoungeConfig() {
+        reloadConfig();
+        LoungeConfig updated = LoungeConfig.from(getConfig());
+        this.loungeConfig = updated;
+        if (billiardManager != null) {
+            billiardManager.setConfig(updated);
+        }
+        if (dartManager != null) {
+            dartManager.setConfig(updated);
+        }
+        if (installationManager != null) {
+            installationManager.setConfig(updated);
+        }
+        if (menuGui != null) {
+            menuGui.setConfig(updated);
+        }
+        if (loungeCommand != null) {
+            loungeCommand.setConfig(updated);
+        }
+        if (resourcePackService != null) {
+            resourcePackService.start(updated);
+        }
+        return updated;
+    }
+
+    private void safeShutdown() {
+        if (gameTickTask != null) {
+            try {
+                gameTickTask.cancel();
+            } catch (Exception ignored) {
+            }
+            gameTickTask = null;
+        }
+        if (pendingOpsTask != null) {
+            try {
+                pendingOpsTask.cancel();
+            } catch (Exception ignored) {
+            }
+            pendingOpsTask = null;
+        }
+        if (installationManager != null) {
+            try {
+                installationManager.shutdown();
+            } catch (Exception ex) {
+                getLogger().log(Level.WARNING, "Error shutting down installationManager", ex);
+            }
+        }
+        if (billiardManager != null) {
+            try {
+                billiardManager.shutdown();
+            } catch (Exception ex) {
+                getLogger().log(Level.WARNING, "Error shutting down billiardManager", ex);
+            }
+        }
+        if (dartManager != null) {
+            try {
+                dartManager.shutdown();
+            } catch (Exception ex) {
+                getLogger().log(Level.WARNING, "Error shutting down dartManager", ex);
+            }
+        }
+        if (escrow != null) {
+            try {
+                escrow.cancelAllActive(System.currentTimeMillis()).get(3L, TimeUnit.SECONDS);
+            } catch (Exception ignored) {
+            }
+        }
+        if (resourcePackService != null) {
+            try {
+                resourcePackService.stop();
+            } catch (Exception ignored) {
+            }
+        }
+        if (database != null) {
+            try {
+                database.close();
+            } catch (IOException ex) {
+                getLogger().log(Level.WARNING, "Error closing lounge.db", ex);
+            }
+            database = null;
+        }
+    }
+}
