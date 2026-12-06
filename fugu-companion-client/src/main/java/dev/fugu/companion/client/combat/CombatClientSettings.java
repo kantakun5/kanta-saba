@@ -617,6 +617,8 @@ public final class CombatClientSettings {
             case HINT_PANEL -> "hudHint";
             case DUMMY_PANEL -> "hudDummy";
             case JUKEBOX_HUD -> "hudJukebox";
+            case RAID_HUD -> "hudRaidHud";
+            case RAID_BANNER -> "hudRaidBanner";
         };
     }
 

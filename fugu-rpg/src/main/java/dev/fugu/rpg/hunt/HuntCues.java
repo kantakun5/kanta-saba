@@ -5,7 +5,7 @@ import org.bukkit.entity.LivingEntity;
 import org.bukkit.plugin.Plugin;
 
 /**
- * nikillum 4 arts plus summon/enrage/blink. BetterModel plays {@link #clip()} when present.
+ * Hunt boss attack and status cues. BetterModel plays {@link #clip()} when present.
  * Optional {@code hunt.cue-command} remains for MEG.
  */
 public enum HuntCues {
@@ -17,6 +17,14 @@ public enum HuntCues {
     SPIKES("spikes"),
     SCREAM("scream"),
     FEAST("feast"),
+    FLAME_SWEEP("flame_sweep"),
+    METEOR_STOMP("meteor_stomp"),
+    TAIL_WHIP("tail_whip"),
+    INFERNO_NOVA("inferno_nova"),
+    FROST_LANCE("frost_lance"),
+    BLIZZARD_RING("blizzard_ring"),
+    CRYO_PRISON("cryo_prison"),
+    ABSOLUTE_ZERO("absolute_zero"),
     DEFEAT("defeat"),
     SUMMON("summon"),
     ENRAGE("enrage"),
@@ -36,7 +44,7 @@ public enum HuntCues {
         return "fugu_cue_" + id;
     }
 
-    /** BetterModel clip on the nikillum bbmodel. Null = no mesh animation. */
+    /** BetterModel clip on the boss bbmodel. Null = no mesh animation. */
     public String clip() {
         return switch (this) {
             case SLASH -> "のこぶんぶん";
@@ -47,13 +55,21 @@ public enum HuntCues {
             case SPIKES -> "vorpalSpikes";
             case SCREAM -> "feralScream";
             case FEAST -> "feast";
+            case FLAME_SWEEP -> "flame_sweep";
+            case METEOR_STOMP -> "meteor_stomp";
+            case TAIL_WHIP -> "tail_whip";
+            case INFERNO_NOVA -> "inferno_nova";
+            case FROST_LANCE -> "frost_lance";
+            case BLIZZARD_RING -> "blizzard_ring";
+            case CRYO_PRISON -> "cryo_prison";
+            case ABSOLUTE_ZERO -> "absolute_zero";
             case DEFEAT -> "death";
             case SUMMON, ENRAGE, BLINK -> null;
         };
     }
 
     public boolean holdLast() {
-        return false;
+        return this == DEFEAT;
     }
 
     public void play(Plugin plugin, LivingEntity boss) {

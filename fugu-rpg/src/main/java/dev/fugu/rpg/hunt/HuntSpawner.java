@@ -6,12 +6,17 @@ import java.util.UUID;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
+import org.bukkit.Color;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Zombie;
+import org.bukkit.inventory.EntityEquipment;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.LeatherArmorMeta;
 import org.bukkit.plugin.Plugin;
 
 /** Spawns the hunt boss. BetterModel appearance when present, else a scaled zombie. */
@@ -34,10 +39,14 @@ public final class HuntSpawner {
     }
 
     public Zombie spawnAdd(Location loc, double health) {
-        return spawnAdd(loc, health, false);
+        return spawnAdd(loc, health, false, null);
     }
 
     public Zombie spawnAdd(Location loc, double health, boolean stealth) {
+        return spawnAdd(loc, health, stealth, null);
+    }
+
+    public Zombie spawnAdd(Location loc, double health, boolean stealth, HuntKitKind kind) {
         Zombie add =
                 loc.getWorld()
                         .spawn(
@@ -51,15 +60,69 @@ public final class HuntSpawner {
                                             plugin,
                                             "add tags=" + ADD_TAG + "," + ENCOUNTER_TAG + " health=" + health);
                                 });
-        add.customName(Component.text(stealth ? "潜伏眷属" : "ゾンビ眷属", NamedTextColor.DARK_GRAY));
+        add.customName(addDisplayName(kind, stealth));
         add.setCustomNameVisible(!stealth);
         if (stealth) {
             add.addScoreboardTag(STEALTH_TAG);
             add.addPotionEffect(
                     new org.bukkit.potion.PotionEffect(
                             org.bukkit.potion.PotionEffectType.INVISIBILITY, 20 * 60 * 20, 0, false, false, true));
+        } else {
+            equipThemedAdd(add, kind);
         }
         return add;
+    }
+
+    static Component addDisplayName(HuntKitKind kind, boolean stealth) {
+        if (stealth) {
+            return Component.text("潜伏眷属", NamedTextColor.DARK_GRAY);
+        }
+        if (kind == HuntKitKind.IGNIS_REX) {
+            return Component.text("紅蓮眷属", NamedTextColor.RED);
+        }
+        if (kind == HuntKitKind.GLACIES_MECH) {
+            return Component.text("氷結眷属", NamedTextColor.AQUA);
+        }
+        return Component.text("ゾンビ眷属", NamedTextColor.DARK_GRAY);
+    }
+
+    static void equipThemedAdd(LivingEntity add, HuntKitKind kind) {
+        if (add == null || kind == null) {
+            return;
+        }
+        EntityEquipment eq = add.getEquipment();
+        if (eq == null) {
+            return;
+        }
+        if (kind == HuntKitKind.IGNIS_REX) {
+            eq.setHelmet(dyedLeather(Material.LEATHER_HELMET, Color.fromRGB(0xC8281E)));
+            eq.setChestplate(dyedLeather(Material.LEATHER_CHESTPLATE, Color.fromRGB(0xE86A17)));
+            eq.setItemInMainHand(new ItemStack(Material.BLAZE_ROD));
+            zeroDropChances(eq);
+        } else if (kind == HuntKitKind.GLACIES_MECH) {
+            eq.setHelmet(dyedLeather(Material.LEATHER_HELMET, Color.fromRGB(0x38D4F0)));
+            eq.setChestplate(dyedLeather(Material.LEATHER_CHESTPLATE, Color.fromRGB(0x1E5AA8)));
+            eq.setItemInMainHand(new ItemStack(Material.BLUE_ICE));
+            zeroDropChances(eq);
+        }
+    }
+
+    private static void zeroDropChances(EntityEquipment eq) {
+        eq.setHelmetDropChance(0.0f);
+        eq.setChestplateDropChance(0.0f);
+        eq.setLeggingsDropChance(0.0f);
+        eq.setBootsDropChance(0.0f);
+        eq.setItemInMainHandDropChance(0.0f);
+        eq.setItemInOffHandDropChance(0.0f);
+    }
+
+    private static ItemStack dyedLeather(Material material, Color color) {
+        ItemStack stack = new ItemStack(material);
+        if (stack.getItemMeta() instanceof LeatherArmorMeta meta) {
+            meta.setColor(color);
+            stack.setItemMeta(meta);
+        }
+        return stack;
     }
 
     public void despawn(UUID bossId, List<UUID> addIds) {
@@ -88,22 +151,32 @@ public final class HuntSpawner {
                                 });
         boss.customName(Component.text(kit.displayName(), NamedTextColor.DARK_RED));
         boss.setCustomNameVisible(true);
+        boss.setInvisible(false);
         plugin.getServer().getScheduler().runTask(plugin, () -> {
-            if (!boss.isValid()) {
+            if (!boss.isValid() || boss.isDead()) {
                 return;
             }
-            setAttr(boss, Attribute.MAX_HEALTH, bossHealth);
-            if (!boss.isDead()) {
-                boss.setHealth(bossHealth);
+            applyClampedMaxHealth(boss, bossHealth);
+            boolean attached = HuntBetterModel.attach(plugin, boss, kit.modelId());
+            if (HuntBetterModel.available()) {
+                plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+                    if (!boss.isValid() || boss.isDead()) {
+                        return;
+                    }
+                    if (attached) {
+                        HuntBetterModel.reapplyHide(plugin, boss);
+                    } else {
+                        HuntBetterModel.attach(plugin, boss, kit.modelId());
+                    }
+                }, 5L);
             }
-            HuntBetterModel.attach(plugin, boss, kit.modelId());
             HuntFx.presence(boss);
         });
         List<UUID> adds = new ArrayList<>();
         for (int i = 0; i < addCount; i++) {
             double ang = (Math.PI * 2 * i) / Math.max(1, addCount);
             Location at = loc.clone().add(Math.cos(ang) * 4.5, 0, Math.sin(ang) * 4.5);
-            adds.add(spawnAdd(at, Math.max(20.0, bossHealth / 12.0)).getUniqueId());
+            adds.add(spawnAdd(at, Math.max(20.0, bossHealth / 12.0), false, kit).getUniqueId());
         }
         return new Spawned(boss.getUniqueId(), List.copyOf(adds));
     }
@@ -128,12 +201,33 @@ public final class HuntSpawner {
         if (giant) {
             setAttr(z, Attribute.SCALE, scale);
         }
-        setAttr(z, Attribute.MAX_HEALTH, health);
-        z.setHealth(health);
+        applyClampedMaxHealth(z, health);
         setAttr(z, Attribute.ATTACK_DAMAGE, damage);
         setAttr(z, Attribute.KNOCKBACK_RESISTANCE, 1.0);
         setAttr(z, Attribute.FOLLOW_RANGE, 48.0);
         setAttr(z, Attribute.MOVEMENT_SPEED, giant ? 0.28 : 0.33);
+    }
+
+    static double clampHealth(double requested, double effectiveMax) {
+        double cap = Double.isFinite(effectiveMax) && effectiveMax > 0.0d ? effectiveMax : 20.0d;
+        if (!Double.isFinite(requested) || requested <= 0.0d) {
+            return Math.min(1.0d, cap);
+        }
+        return Math.max(Math.min(1.0d, cap), Math.min(requested, cap));
+    }
+
+    private static void applyClampedMaxHealth(LivingEntity entity, double requestedHealth) {
+        if (entity == null) {
+            return;
+        }
+        double safeReq = Double.isFinite(requestedHealth) && requestedHealth > 0.0d ? requestedHealth : 20.0d;
+        setAttr(entity, Attribute.MAX_HEALTH, safeReq);
+        AttributeInstance inst = entity.getAttribute(Attribute.MAX_HEALTH);
+        double effectiveMax = inst != null ? inst.getValue() : safeReq;
+        double clamped = clampHealth(safeReq, effectiveMax);
+        if (!entity.isDead()) {
+            entity.setHealth(clamped);
+        }
     }
 
     private static void setAttr(LivingEntity entity, Attribute attribute, double value) {

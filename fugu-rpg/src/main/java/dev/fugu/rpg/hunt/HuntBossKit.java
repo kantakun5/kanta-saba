@@ -46,8 +46,12 @@ public final class HuntBossKit {
     private final HuntTelegraph telegraph;
 
     private final HuntKitKind kind;
+    private final java.util.function.Supplier<java.util.Optional<Location>> arenaSupplier;
+    private final double arenaRadius;
+    private final double arenaHeight;
     private HuntPhase phase = HuntPhase.ONE;
     private boolean busy;
+    private volatile boolean closed;
     private int moveGen;
     private long recoverUntilMs;
     private long nextSummonMs;
@@ -77,6 +81,30 @@ public final class HuntBossKit {
             List<UUID> addIds,
             Predicate<String> encounterLive,
             HuntKitKind kind) {
+        this(
+                plugin,
+                spawner,
+                encounterId,
+                bossId,
+                addIds,
+                encounterLive,
+                kind,
+                java.util.Optional::empty,
+                HuntArena.DEFAULT_RADIUS,
+                HuntArena.DEFAULT_HEIGHT);
+    }
+
+    public HuntBossKit(
+            JavaPlugin plugin,
+            HuntSpawner spawner,
+            String encounterId,
+            UUID bossId,
+            List<UUID> addIds,
+            Predicate<String> encounterLive,
+            HuntKitKind kind,
+            java.util.function.Supplier<java.util.Optional<Location>> arenaSupplier,
+            double arenaRadius,
+            double arenaHeight) {
         this.plugin = plugin;
         this.spawner = spawner;
         this.encounterId = encounterId;
@@ -84,6 +112,9 @@ public final class HuntBossKit {
         this.addIds = addIds;
         this.encounterLive = encounterLive;
         this.kind = kind == null ? HuntKitKind.NIKILLUM : kind;
+        this.arenaSupplier = arenaSupplier == null ? java.util.Optional::empty : arenaSupplier;
+        this.arenaRadius = arenaRadius > 4.0d ? arenaRadius : HuntArena.DEFAULT_RADIUS;
+        this.arenaHeight = arenaHeight > 4.0d ? arenaHeight : HuntArena.DEFAULT_HEIGHT;
         this.telegraph = new HuntTelegraph(plugin, encounterId, encounterLive);
         long now = System.currentTimeMillis();
         this.nextSummonMs = now + 10_000L;
@@ -99,12 +130,13 @@ public final class HuntBossKit {
     }
 
     public void shutdown() {
+        closed = true;
+        moveGen++;
         telegraph.cancelAll();
         busy = false;
         LivingEntity boss = bossOrNull();
         if (boss != null) {
             boss.removeScoreboardTag(HARDEN_TAG);
-            freezeCast(boss, false);
         }
     }
 
@@ -120,6 +152,12 @@ public final class HuntBossKit {
         if (telegraph.has(HuntTelegraph.Kind.LANDING)) {
             return "着地の外へ";
         }
+        if ("inferno_nova".equals(casting) && telegraph.has(HuntTelegraph.Kind.SLAM)) {
+            return "緑の安全リング(7〜12m)へ";
+        }
+        if ("blizzard_ring".equals(casting) && telegraph.has(HuntTelegraph.Kind.SWEEP)) {
+            return "ボスの内側(6m以内)へ";
+        }
         if (telegraph.has(HuntTelegraph.Kind.SLAM)) {
             return "円の外へ";
         }
@@ -130,6 +168,36 @@ public final class HuntBossKit {
             return "横歩き";
         }
         return "職スキルが正解";
+    }
+
+    static boolean shouldUnlock(
+            boolean closed, boolean busy, int currentGen, int expectedGen, boolean live) {
+        return !closed && busy && currentGen == expectedGen && live;
+    }
+
+    static Location clampBlinkLanding(
+            Location arenaCenter, Location candidate, double arenaRadius, double arenaHeight) {
+        if (arenaCenter == null || candidate == null) {
+            return candidate;
+        }
+        Location clamped = HuntArena.clampBoss(arenaCenter, candidate, arenaRadius, arenaHeight);
+        clamped.setY(arenaCenter.getY());
+        return clamped;
+    }
+
+    static Location clampAddSpawn(
+            Location arenaCenter, Location candidate, double arenaRadius, double arenaHeight) {
+        if (arenaCenter == null || candidate == null) {
+            return candidate;
+        }
+        double safeRadius = Math.max(4.0d, arenaRadius - 2.0d);
+        Location clamped = HuntArena.clamp(arenaCenter, candidate, safeRadius, arenaHeight);
+        clamped.setY(arenaCenter.getY());
+        return clamped;
+    }
+
+    private Location arenaCenterOrNull() {
+        return arenaSupplier.get().orElse(null);
     }
 
     public void tick(LivingEntity boss, long nowMs) {
@@ -153,10 +221,11 @@ public final class HuntBossKit {
             nextSummonMs = nowMs + phase.summonCdSeconds() * 1000L;
         }
         if (!busy && nowMs >= recoverUntilMs) {
-            if (kind == HuntKitKind.CHOGATH) {
-                startChogath(boss, HuntChogathMove.pick(phase));
-            } else {
-                startMove(boss, HuntMove.pick(phase));
+            switch (kind) {
+                case CHOGATH -> startChogath(boss, HuntChogathMove.pick(phase));
+                case IGNIS_REX -> startIgnis(boss, HuntIgnisMove.pick(phase));
+                case GLACIES_MECH -> startGlacies(boss, HuntGlaciesMove.pick(phase));
+                case NIKILLUM -> startMove(boss, HuntMove.pick(phase));
             }
         }
     }
@@ -245,7 +314,12 @@ public final class HuntBossKit {
     }
 
     private void blinkThen(LivingEntity boss, Player focus, HuntMove move, int gen) {
-        Location land = HuntAim.landing(boss.getLocation(), focus.getLocation());
+        Location land =
+                clampBlinkLanding(
+                        arenaCenterOrNull(),
+                        HuntAim.landing(boss.getLocation(), focus.getLocation()),
+                        arenaRadius,
+                        arenaHeight);
         warnNear(boss, "瞬移", "着地の円から出て");
         HuntCues.BLINK.play(plugin, boss, HuntAim.TELEGRAPH_TICKS);
         HuntFx.blinkWindup(boss.getLocation(), land);
@@ -289,7 +363,12 @@ public final class HuntBossKit {
     }
 
     private void blinkThenChogath(LivingEntity boss, Player focus, HuntChogathMove move, int gen) {
-        Location land = HuntAim.landing(boss.getLocation(), focus.getLocation());
+        Location land =
+                clampBlinkLanding(
+                        arenaCenterOrNull(),
+                        HuntAim.landing(boss.getLocation(), focus.getLocation()),
+                        arenaRadius,
+                        arenaHeight);
         warnNear(boss, "瞬移", "着地の円から出て");
         HuntCues.BLINK.play(plugin, boss, HuntAim.TELEGRAPH_TICKS);
         HuntFx.blinkWindup(boss.getLocation(), land);
@@ -409,12 +488,445 @@ public final class HuntBossKit {
         unlockAfter(HuntChogathMove.FEAST.clipTicks());
     }
 
+    private void startIgnis(LivingEntity boss, HuntIgnisMove move) {
+        busy = true;
+        freezeCast(boss, true);
+        casting = move.name().toLowerCase(Locale.ROOT);
+        int gen = ++moveGen;
+        Player focus = nearestPlayer(boss);
+        boolean blink =
+                focus != null
+                        && HuntAim.shouldBlink(
+                                HuntAim.horizontalDist(boss.getLocation(), focus.getLocation()));
+        long failsafe = (blink ? HuntAim.TELEGRAPH_TICKS : 0L) + move.clipTicks() + 20L;
+        plugin.getServer()
+                .getScheduler()
+                .runTaskLater(
+                        plugin,
+                        () -> {
+                            if (busy && moveGen == gen) {
+                                releaseLock();
+                            }
+                        },
+                        failsafe);
+        if (blink) {
+            logStart(boss, casting, focus, true);
+            blinkThenAction(boss, focus, gen, living -> beginIgnis(living, move));
+            return;
+        }
+        if (focus != null) {
+            HuntAim.face(boss, focus.getLocation());
+        }
+        logStart(boss, casting, focus, false);
+        beginIgnis(boss, move);
+    }
+
+    private void blinkThenAction(
+            LivingEntity boss, Player focus, int gen, java.util.function.Consumer<LivingEntity> next) {
+        Location land =
+                clampBlinkLanding(
+                        arenaCenterOrNull(),
+                        HuntAim.landing(boss.getLocation(), focus.getLocation()),
+                        arenaRadius,
+                        arenaHeight);
+        warnNear(boss, "瞬移", "着地の円から出て");
+        HuntCues.BLINK.play(plugin, boss, HuntAim.TELEGRAPH_TICKS);
+        HuntFx.blinkWindup(boss.getLocation(), land);
+        telegraph.start(
+                land,
+                HuntAim.LANDING_RADIUS,
+                HuntAim.TELEGRAPH_TICKS,
+                Particle.PORTAL,
+                HuntTelegraph.Kind.LANDING,
+                true,
+                () -> {
+                    if (!busy || moveGen != gen || !encounterLive.test(encounterId)) {
+                        return;
+                    }
+                    LivingEntity living = bossOrNull();
+                    if (living == null) {
+                        releaseLock();
+                        return;
+                    }
+                    HuntBetterModel.snap(living);
+                    living.teleport(land);
+                    HuntBetterModel.resync(living);
+                    Player still = focus.isOnline() ? focus : nearestPlayer(living);
+                    if (still != null) {
+                        HuntAim.face(living, still.getLocation());
+                    }
+                    HuntFx.blinkArrive(land);
+                    freezeCast(living, true);
+                    next.accept(living);
+                });
+    }
+
+    private void beginIgnis(LivingEntity boss, HuntIgnisMove move) {
+        move.cue().play(plugin, boss, move.clipTicks());
+        switch (move) {
+            case FLAME_SWEEP -> flameSweep(boss);
+            case TAIL_WHIP -> tailWhip(boss);
+            case METEOR_STOMP -> meteorStomp(boss);
+            case INFERNO_NOVA -> infernoNova(boss);
+        }
+    }
+
+    /** 炎竜ブレス掃射 — wide cone flame breath. */
+    private void flameSweep(LivingEntity boss) {
+        Location origin = boss.getLocation();
+        Vector dir = flatDir(origin);
+        warnNear(boss, "炎竜ブレス掃射", "側面へ退避");
+        HuntFx.flameSweepWindup(plugin, origin, dir);
+        for (int i = -2; i <= 2; i++) {
+            Vector v = rotateY(dir, Math.toRadians(i * 18));
+            Location near = origin.clone().add(v.clone().multiply(5.5));
+            Location far = origin.clone().add(v.clone().multiply(10.0));
+            telegraph.start(
+                    near,
+                    2.8,
+                    18,
+                    Particle.FLAME,
+                    HuntTelegraph.Kind.SWEEP,
+                    true,
+                    () -> {
+                        slamImpact(near.clone(), 2.8, 6.5, false);
+                        for (Player p : nearby(near, 2.8)) {
+                            p.setFireTicks(Math.max(p.getFireTicks(), 60));
+                        }
+                    });
+            telegraph.start(
+                    far,
+                    3.0,
+                    22,
+                    Particle.FLAME,
+                    HuntTelegraph.Kind.SWEEP,
+                    true,
+                    () -> {
+                        slamImpact(far.clone(), 3.0, 6.5, false);
+                        for (Player p : nearby(far, 3.0)) {
+                            p.setFireTicks(Math.max(p.getFireTicks(), 60));
+                        }
+                    });
+        }
+        unlockAfter(HuntIgnisMove.FLAME_SWEEP.clipTicks());
+    }
+
+    /** 紅蓮尾撃 — 360° knockback tail sweep. */
+    private void tailWhip(LivingEntity boss) {
+        Location origin = boss.getLocation();
+        warnNear(boss, "紅蓮尾撃", "360°吹き飛ばし！離れて");
+        HuntFx.tailWhipWindup(plugin, origin, 8.5);
+        telegraph.start(
+                origin,
+                8.5,
+                18,
+                Particle.LAVA,
+                HuntTelegraph.Kind.SLAM,
+                true,
+                () -> slamImpact(origin.clone(), 8.5, 7.5, true));
+        unlockAfter(HuntIgnisMove.TAIL_WHIP.clipTicks());
+    }
+
+    /** メテオストンプ〔70%〕 — staggered multi-circle meteor drops. */
+    private void meteorStomp(LivingEntity boss) {
+        Location center = boss.getLocation();
+        warnNear(boss, "メテオストンプ", "連続隕石！着弾円から出て");
+        List<Location> targets = new ArrayList<>();
+        Player focus = nearestPlayer(boss);
+        if (focus != null) {
+            targets.add(focus.getLocation().clone());
+        }
+        for (int i = 0; i < 4; i++) {
+            double angle = (Math.PI * 0.5 * i) + Math.toRadians(25);
+            double dist = 6.5 + (i % 2) * 5.0;
+            targets.add(center.clone().add(Math.cos(angle) * dist, 0, Math.sin(angle) * dist));
+        }
+        int idx = 0;
+        for (Location drop : targets) {
+            int delay = 22 + idx * 4;
+            HuntFx.meteorStompWindup(plugin, drop, 3.6);
+            telegraph.start(
+                    drop,
+                    3.6,
+                    delay,
+                    Particle.FLAME,
+                    HuntTelegraph.Kind.SLAM,
+                    true,
+                    () -> {
+                        slamImpact(drop.clone(), 3.6, 8.0, false);
+                        for (Player p : nearby(drop, 3.6)) {
+                            p.setFireTicks(Math.max(p.getFireTicks(), 50));
+                        }
+                    });
+            idx++;
+        }
+        unlockAfter(HuntIgnisMove.METEOR_STOMP.clipTicks());
+    }
+
+    /** インフェルノノヴァ〔40%〕 — safe middle ring (7..12m), inner & outer blast. */
+    private void infernoNova(LivingEntity boss) {
+        Location origin = boss.getLocation();
+        double safeInner = 7.0;
+        double safeOuter = 12.0;
+        int warnTicks = 34;
+        warnNear(boss, "インフェルノノヴァ", "緑の安全リング(7〜12m)へ退避！");
+        HuntFx.infernoNovaWindup(plugin, origin, safeInner, safeOuter, warnTicks);
+        telegraph.start(
+                origin,
+                safeInner,
+                warnTicks,
+                Particle.LAVA,
+                HuntTelegraph.Kind.SLAM,
+                true,
+                () -> {
+                    if (!encounterLive.test(encounterId)) {
+                        return;
+                    }
+                    HuntFx.infernoNovaImpact(origin, safeInner, safeOuter);
+                    for (Player p : nearby(origin, 24.0)) {
+                        double dist = HuntAim.horizontalDist(origin, p.getLocation());
+                        if (dist >= safeInner && dist <= safeOuter) {
+                            HuntHud.flash(p, "安全リングでノヴァを回避！");
+                            continue;
+                        }
+                        applyMitigatedDamage(p, origin, 11.0, false);
+                        p.setFireTicks(Math.max(p.getFireTicks(), 80));
+                    }
+                    detonateAddsIn(origin, safeInner);
+                });
+        unlockAfter(HuntIgnisMove.INFERNO_NOVA.clipTicks());
+    }
+
+    private void startGlacies(LivingEntity boss, HuntGlaciesMove move) {
+        busy = true;
+        freezeCast(boss, true);
+        casting = move.name().toLowerCase(Locale.ROOT);
+        int gen = ++moveGen;
+        Player focus = nearestPlayer(boss);
+        boolean blink =
+                focus != null
+                        && HuntAim.shouldBlink(
+                                HuntAim.horizontalDist(boss.getLocation(), focus.getLocation()));
+        long failsafe = (blink ? HuntAim.TELEGRAPH_TICKS : 0L) + move.clipTicks() + 20L;
+        plugin.getServer()
+                .getScheduler()
+                .runTaskLater(
+                        plugin,
+                        () -> {
+                            if (busy && moveGen == gen) {
+                                releaseLock();
+                            }
+                        },
+                        failsafe);
+        if (blink) {
+            logStart(boss, casting, focus, true);
+            blinkThenAction(boss, focus, gen, living -> beginGlacies(living, move));
+            return;
+        }
+        if (focus != null) {
+            HuntAim.face(boss, focus.getLocation());
+        }
+        logStart(boss, casting, focus, false);
+        beginGlacies(boss, move);
+    }
+
+    private void beginGlacies(LivingEntity boss, HuntGlaciesMove move) {
+        move.cue().play(plugin, boss, move.clipTicks());
+        switch (move) {
+            case FROST_LANCE -> frostLance(boss);
+            case CRYO_PRISON -> cryoPrison(boss);
+            case BLIZZARD_RING -> blizzardRing(boss);
+            case ABSOLUTE_ZERO -> absoluteZero(boss);
+        }
+    }
+
+    /** 氷槍三連射 — 3-shot line barrage (interruptible by Miner THRUST). */
+    private void frostLance(LivingEntity boss) {
+        int gen = moveGen;
+        warnNear(boss, "氷槍三連射", "直線3連射！横に避けて");
+        for (int volley = 0; volley < 3; volley++) {
+            long delay = volley * 10L;
+            plugin.getServer()
+                    .getScheduler()
+                    .runTaskLater(
+                            plugin,
+                            () -> {
+                                if (!busy || moveGen != gen || !encounterLive.test(encounterId)) {
+                                    return;
+                                }
+                                LivingEntity living = bossOrNull();
+                                if (living == null) {
+                                    return;
+                                }
+                                Player target = nearestPlayer(living);
+                                if (target != null) {
+                                    HuntAim.face(living, target.getLocation());
+                                }
+                                Location origin = living.getLocation();
+                                Vector dir = flatDir(origin);
+                                HuntFx.frostLanceWindup(plugin, origin, dir, 14);
+                                for (int i = 1; i <= 7; i++) {
+                                    Location at = origin.clone().add(dir.clone().multiply(i * 2.1)).add(0, 1.0, 0);
+                                    telegraph.start(
+                                            at,
+                                            1.8,
+                                            14,
+                                            Particle.SNOWFLAKE,
+                                            HuntTelegraph.Kind.THRUST,
+                                            true,
+                                            () -> {
+                                                HuntFx.cryoImpact(at, 1.8);
+                                                for (Player p : nearby(at, 2.0)) {
+                                                    applyMitigatedDamage(p, at, 6.5, false);
+                                                    p.setFreezeTicks(Math.max(p.getFreezeTicks(), 100));
+                                                    p.addPotionEffect(
+                                                            new PotionEffect(
+                                                                    PotionEffectType.SLOWNESS, 60, 1, false, true, true));
+                                                }
+                                            });
+                                }
+                            },
+                            delay);
+        }
+        unlockAfter(HuntGlaciesMove.FROST_LANCE.clipTicks());
+    }
+
+    /** 氷牢拘束 — target cryo cage with freeze + slow. */
+    private void cryoPrison(LivingEntity boss) {
+        Player focus = nearestPlayer(boss);
+        Location origin = focus != null ? focus.getLocation() : boss.getLocation();
+        warnNear(boss, "氷牢拘束", "円の外へ（凍結は醸造で解除）");
+        HuntFx.cryoPrisonWindup(plugin, origin, 3.6);
+        telegraph.start(
+                origin,
+                3.6,
+                20,
+                Particle.SNOWFLAKE,
+                HuntTelegraph.Kind.SLAM,
+                true,
+                () -> {
+                    HuntFx.cryoImpact(origin, 3.6);
+                    for (Player p : nearby(origin, 3.6)) {
+                        applyMitigatedDamage(p, origin, 6.0, false);
+                        p.setFreezeTicks(Math.max(p.getFreezeTicks(), 140));
+                        p.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 100, 2, false, true, true));
+                        p.addPotionEffect(new PotionEffect(PotionEffectType.MINING_FATIGUE, 80, 0, false, true, true));
+                        HuntHud.flash(p, "氷牢に拘束された！");
+                    }
+                });
+        unlockAfter(HuntGlaciesMove.CRYO_PRISON.clipTicks());
+    }
+
+    /** ブリザードリング〔70%〕 — donut blizzard; safe INSIDE near the boss (<= 6.5m). */
+    private void blizzardRing(LivingEntity boss) {
+        Location origin = boss.getLocation();
+        double safeInner = 6.5;
+        double outerRadius = 18.0;
+        int warnTicks = 28;
+        warnNear(boss, "ブリザードリング", "ボスの内側(6m以内)へ飛び込め！");
+        HuntFx.blizzardRingWindup(plugin, origin, safeInner, outerRadius, warnTicks);
+        telegraph.start(
+                origin,
+                outerRadius,
+                warnTicks,
+                Particle.SNOWFLAKE,
+                HuntTelegraph.Kind.SWEEP,
+                true,
+                () -> {
+                    if (!encounterLive.test(encounterId)) {
+                        return;
+                    }
+                    HuntFx.cryoImpact(origin, outerRadius * 0.75);
+                    for (Player p : nearby(origin, outerRadius + 1.5)) {
+                        double dist = HuntAim.horizontalDist(origin, p.getLocation());
+                        if (dist <= safeInner) {
+                            HuntHud.flash(p, "内側でブリザードを回避！");
+                            continue;
+                        }
+                        applyMitigatedDamage(p, origin, 9.5, false);
+                        p.setFreezeTicks(Math.max(p.getFreezeTicks(), 120));
+                        p.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 80, 1, false, true, true));
+                    }
+                });
+        unlockAfter(HuntGlaciesMove.BLIZZARD_RING.clipTicks());
+    }
+
+    /** アブソリュートゼロ〔40%〕 — massive cryo blast; flee outer edge or brace/heal. */
+    private void absoluteZero(LivingEntity boss) {
+        Location origin = boss.getLocation();
+        double radius = 15.0;
+        int warnTicks = 38;
+        warnNear(boss, "アブソリュートゼロ", "15m外へ退避／支え・回復で耐えろ！");
+        HuntFx.absoluteZeroWindup(plugin, origin, radius, warnTicks);
+        telegraph.start(
+                origin,
+                radius,
+                warnTicks,
+                Particle.SNOWFLAKE,
+                HuntTelegraph.Kind.SLAM,
+                true,
+                () -> {
+                    if (!encounterLive.test(encounterId)) {
+                        return;
+                    }
+                    HuntFx.cryoImpact(origin, radius);
+                    for (Player p : nearby(origin, radius)) {
+                        applyMitigatedDamage(p, origin, 12.5, true);
+                        p.setFreezeTicks(Math.max(p.getFreezeTicks(), 160));
+                        p.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 100, 2, false, true, true));
+                        p.addPotionEffect(new PotionEffect(PotionEffectType.WEAKNESS, 100, 0, false, true, true));
+                    }
+                    detonateAddsIn(origin, radius);
+                });
+        unlockAfter(HuntGlaciesMove.ABSOLUTE_ZERO.clipTicks());
+    }
+
+    private void applyMitigatedDamage(Player p, Location origin, double damage, boolean launch) {
+        LivingEntity source = bossOrNull();
+        double dealt = damage;
+        Integer clutchLeft = clutch.get(p.getUniqueId());
+        if (clutchLeft != null && clutchLeft > 0) {
+            dealt *= 0.35;
+            clutch.remove(p.getUniqueId());
+            HuntHud.flash(p, "応急で耐えた");
+        } else if (inHealZone(p.getLocation()) || braced(p)) {
+            dealt *= 0.55;
+        }
+        final double hit = dealt;
+        logImpact(p, origin, damage, dealt);
+        HuntKitDamage.run(() -> p.damage(hit, source));
+        if (launch && !braced(p)) {
+            Vector push = p.getLocation().toVector().subtract(origin.toVector()).setY(0);
+            if (push.lengthSquared() > 1.0e-6) {
+                p.setVelocity(push.normalize().multiply(0.95).setY(0.85));
+            } else {
+                p.setVelocity(new Vector(0, 0.85, 0));
+            }
+        }
+    }
+
     private void unlockAfter(long delayTicks) {
-        plugin.getServer().getScheduler().runTaskLater(plugin, this::releaseLock, delayTicks);
+        unlockAfter(delayTicks, moveGen);
+    }
+
+    private void unlockAfter(long delayTicks, int gen) {
+        plugin.getServer()
+                .getScheduler()
+                .runTaskLater(
+                        plugin,
+                        () -> {
+                            if (shouldUnlock(closed, busy, moveGen, gen, encounterLive.test(encounterId))) {
+                                releaseLock();
+                            }
+                        },
+                        delayTicks);
     }
 
     private void releaseLock() {
         busy = false;
+        if (closed || !encounterLive.test(encounterId)) {
+            return;
+        }
         recoverUntilMs = System.currentTimeMillis() + phase.recoverMs();
         LivingEntity boss = bossOrNull();
         if (boss != null) {
@@ -668,15 +1180,17 @@ public final class HuntBossKit {
         Location base = boss.getLocation();
         boolean stealth = phase != HuntPhase.ONE;
         int stealthLeft = stealth ? Math.min(2, n) : 0;
+        Location arenaCenter = arenaCenterOrNull();
         for (int i = 0; i < n; i++) {
             double ang = (Math.PI * 2 * i) / Math.max(1, n);
             double dist = 6.0 + (i % 3) * 2.5;
-            Location at = base.clone().add(Math.cos(ang) * dist, 0, Math.sin(ang) * dist);
+            Location raw = base.clone().add(Math.cos(ang) * dist, 0, Math.sin(ang) * dist);
+            Location at = clampAddSpawn(arenaCenter, raw, arenaRadius, arenaHeight);
             boolean hide = stealthLeft > 0;
             if (hide) {
                 stealthLeft--;
             }
-            addIds.add(spawner.spawnAdd(at, 28.0, hide).getUniqueId());
+            addIds.add(spawner.spawnAdd(at, 28.0, hide, kind).getUniqueId());
         }
         HuntFx.summon(base, n);
         warnNear(boss, "眷属ウェーブ", n + "体（薙ぎ／投網）");
@@ -793,7 +1307,9 @@ public final class HuntBossKit {
                 living.removePotionEffect(PotionEffectType.INVISIBILITY);
                 living.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, 12 * 20, 0, false, true, true));
                 living.removeScoreboardTag(HuntSpawner.STEALTH_TAG);
-                living.customName(Component.text("ゾンビ眷属", NamedTextColor.DARK_GRAY));
+                living.customName(HuntSpawner.addDisplayName(kind, false));
+                living.setCustomNameVisible(true);
+                HuntSpawner.equipThemedAdd(living, kind);
                 hit = true;
             }
         }
@@ -823,15 +1339,21 @@ public final class HuntBossKit {
         for (Player p : nearby(caster.getLocation(), 10)) {
             boolean had =
                     p.hasPotionEffect(PotionEffectType.SLOWNESS)
-                            || p.hasPotionEffect(PotionEffectType.WEAKNESS);
+                            || p.hasPotionEffect(PotionEffectType.WEAKNESS)
+                            || p.hasPotionEffect(PotionEffectType.MINING_FATIGUE)
+                            || p.getFreezeTicks() > 0
+                            || p.getFireTicks() > 0;
             p.removePotionEffect(PotionEffectType.SLOWNESS);
             p.removePotionEffect(PotionEffectType.WEAKNESS);
+            p.removePotionEffect(PotionEffectType.MINING_FATIGUE);
+            p.setFreezeTicks(0);
+            p.setFireTicks(0);
             if (had) {
                 hit = true;
             }
         }
         if (hit) {
-            HuntHud.flash(caster, "支援+  解毒 — 雄叫びを消した");
+            HuntHud.flash(caster, "支援+  解毒 — 状態異常を消した");
         }
         return hit || telegraph.has(HuntTelegraph.Kind.THRUST);
     }
@@ -938,7 +1460,7 @@ public final class HuntBossKit {
         }
         double r2 = radius * radius;
         for (Player p : origin.getWorld().getPlayers()) {
-            if (p.getLocation().distanceSquared(origin) <= r2) {
+            if (!p.isDead() && HuntService.guarded(p) && p.getLocation().distanceSquared(origin) <= r2) {
                 out.add(p);
             }
         }
@@ -1047,7 +1569,9 @@ public final class HuntBossKit {
     }
 
     private LivingEntity bossOrNull() {
-        if (Bukkit.getEntity(bossId) instanceof LivingEntity living) {
+        if (Bukkit.getEntity(bossId) instanceof LivingEntity living
+                && living.isValid()
+                && !living.isDead()) {
             return living;
         }
         return null;

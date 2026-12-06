@@ -21,7 +21,9 @@ public final class CombatHudLayout {
         SKILL_BAR("skillBar", "スキルバー", 0.85f, 0.92f, 0.50f, 0.80f),
         HINT_PANEL("hintPanel", "操作ガイド", 0.85f, 0.92f, 0.01f, 0.99f),
         DUMMY_PANEL("dummyPanel", "かかしDPS", 0.90f, 0.92f, 0.99f, 0.18f),
-        JUKEBOX_HUD("jukeboxHud", "再生バー", 1.00f, 1.00f, 0.01f, 0.50f);
+        JUKEBOX_HUD("jukeboxHud", "再生バー", 1.00f, 1.00f, 0.01f, 0.50f),
+        RAID_HUD("raidHud", "レイドHUD", 1.00f, 1.00f, 1.00f, 0.00f),
+        RAID_BANNER("raidBanner", "レイドボス", 1.00f, 1.00f, 0.50f, 0.09f);
 
         private final String key;
         private final String displayName;

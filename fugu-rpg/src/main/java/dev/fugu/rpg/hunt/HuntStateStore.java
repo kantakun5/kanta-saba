@@ -23,12 +23,24 @@ public final class HuntStateStore {
         this.yaml = YamlConfiguration.loadConfiguration(file);
     }
 
-    public Optional<Location> arena() {
+    public Optional<String> storedArenaWorld() {
         String worldName = yaml.getString("arena.world", "");
         if (worldName == null || worldName.isBlank()) {
             return Optional.empty();
         }
-        World world = Bukkit.getWorld(worldName);
+        return Optional.of(worldName.trim());
+    }
+
+    public boolean hasStoredArena() {
+        return storedArenaWorld().isPresent();
+    }
+
+    public Optional<Location> arena() {
+        Optional<String> worldOpt = storedArenaWorld();
+        if (worldOpt.isEmpty()) {
+            return Optional.empty();
+        }
+        World world = Bukkit.getServer() == null ? null : Bukkit.getWorld(worldOpt.get());
         if (world == null) {
             return Optional.empty();
         }

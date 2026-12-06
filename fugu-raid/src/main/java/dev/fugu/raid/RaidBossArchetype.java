@@ -1,10 +1,11 @@
 package dev.fugu.raid;
 
+import java.util.List;
 import java.util.Objects;
 import org.bukkit.Material;
 import org.bukkit.entity.EntityType;
 
-/** Tier boss definitions for Fugu Raid Reborn (Wave 2A). */
+/** Tier boss definitions for Fugu Raid Reborn (Wave 2A + B-190 BetterModel contract). */
 public enum RaidBossArchetype {
     IRON_WARDEN(
             RaidTier.TIER_1,
@@ -16,7 +17,10 @@ public enum RaidBossArchetype {
             Material.DIAMOND_BOOTS,
             Material.NETHERITE_AXE,
             true,
-            false),
+            false,
+            "raid_iron_warden",
+            1.35f,
+            "attack"),
     ARCH_LICH(
             RaidTier.TIER_2,
             EntityType.STRAY,
@@ -27,7 +31,10 @@ public enum RaidBossArchetype {
             Material.DIAMOND_BOOTS,
             Material.BLAZE_ROD,
             false,
-            true),
+            true,
+            "raid_arch_lich",
+            1.25f,
+            "cast"),
     FORGE_TITAN(
             RaidTier.TIER_3,
             EntityType.WITHER_SKELETON,
@@ -38,7 +45,10 @@ public enum RaidBossArchetype {
             Material.NETHERITE_BOOTS,
             Material.NETHERITE_AXE,
             false,
-            false),
+            false,
+            "raid_forge_titan",
+            1.50f,
+            "slam"),
     VOID_SOVEREIGN(
             RaidTier.TIER_4,
             EntityType.WITHER_SKELETON,
@@ -49,7 +59,34 @@ public enum RaidBossArchetype {
             Material.NETHERITE_BOOTS,
             Material.NETHERITE_SWORD,
             false,
-            false);
+            false,
+            "raid_void_sovereign",
+            1.45f,
+            "blink_slash");
+
+    public static final String CLIP_ATTACK = "attack";
+    public static final String CLIP_SLAM = "slam";
+    public static final String CLIP_CAST = "cast";
+    public static final String CLIP_SUMMON = "summon";
+    public static final String CLIP_OVERHEAT = "overheat";
+    public static final String CLIP_BLINK_SLASH = "blink_slash";
+    public static final String CLIP_VOID_PULL = "void_pull";
+    public static final String CLIP_PHASE2 = "phase2";
+    public static final String CLIP_STUN = "stun";
+    public static final String CLIP_DEATH = "death";
+
+    private static final List<String> ALL_ABILITY_CLIPS =
+            List.of(
+                    CLIP_ATTACK,
+                    CLIP_SLAM,
+                    CLIP_CAST,
+                    CLIP_SUMMON,
+                    CLIP_OVERHEAT,
+                    CLIP_BLINK_SLASH,
+                    CLIP_VOID_PULL,
+                    CLIP_PHASE2,
+                    CLIP_STUN,
+                    CLIP_DEATH);
 
     private final RaidTier tier;
     private final EntityType entityType;
@@ -61,6 +98,9 @@ public enum RaidBossArchetype {
     private final Material mainHand;
     private final boolean immuneToZombification;
     private final boolean preventSunburn;
+    private final String modelId;
+    private final float modelScale;
+    private final String meleeAttackClip;
 
     RaidBossArchetype(
             RaidTier tier,
@@ -72,7 +112,10 @@ public enum RaidBossArchetype {
             Material boots,
             Material mainHand,
             boolean immuneToZombification,
-            boolean preventSunburn) {
+            boolean preventSunburn,
+            String modelId,
+            float modelScale,
+            String meleeAttackClip) {
         this.tier = Objects.requireNonNull(tier, "tier");
         this.entityType = Objects.requireNonNull(entityType, "entityType");
         this.displayName = Objects.requireNonNull(displayName, "displayName");
@@ -83,6 +126,9 @@ public enum RaidBossArchetype {
         this.mainHand = mainHand;
         this.immuneToZombification = immuneToZombification;
         this.preventSunburn = preventSunburn;
+        this.modelId = Objects.requireNonNull(modelId, "modelId");
+        this.modelScale = modelScale;
+        this.meleeAttackClip = Objects.requireNonNull(meleeAttackClip, "meleeAttackClip");
     }
 
     public String id() {
@@ -127,6 +173,22 @@ public enum RaidBossArchetype {
 
     public boolean preventSunburn() {
         return preventSunburn;
+    }
+
+    public String modelId() {
+        return modelId;
+    }
+
+    public float modelScale() {
+        return modelScale;
+    }
+
+    public String meleeAttackClip() {
+        return meleeAttackClip;
+    }
+
+    public static List<String> allAbilityClips() {
+        return ALL_ABILITY_CLIPS;
     }
 
     public static RaidBossArchetype forTier(RaidTier tier) {

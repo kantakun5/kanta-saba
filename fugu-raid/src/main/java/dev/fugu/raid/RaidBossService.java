@@ -1,6 +1,7 @@
 package dev.fugu.raid;
 
 import dev.fugu.raid.RaidMobService.SafeZoneBox;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -85,6 +86,8 @@ public final class RaidBossService implements Listener {
     private static final long TITAN_OVERHEAT_COOLDOWN_NANOS = 10_000_000_000L;
     private static final long VOID_BLINK_COOLDOWN_NANOS = 7_000_000_000L;
     private static final long VOID_PULL_COOLDOWN_NANOS = 11_000_000_000L;
+    static final long MELEE_CLIP_COOLDOWN_NANOS = 900_000_000L;
+    private static final long DEATH_DETACH_DELAY_TICKS = 40L;
 
     private final JavaPlugin plugin;
     private final RaidConfig config;
@@ -133,10 +136,18 @@ public final class RaidBossService implements Listener {
     private volatile boolean bloodMoonMutatorActive;
     private volatile boolean glassCannonMutatorActive;
     private volatile BukkitTask aiTask;
+    private volatile RaidBetterModel.Bridge modelBridge;
+    private volatile WeakReference<LivingEntity> activeBossRef;
+    private volatile long meleeSuppressedUntilWallNanos;
+    private volatile boolean suppressingAbilityDamageClip;
 
     public RaidBossService(JavaPlugin plugin, RaidConfig config) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.config = Objects.requireNonNull(config, "config");
+    }
+
+    void bindModelBridge(RaidBetterModel.Bridge bridge) {
+        this.modelBridge = bridge;
     }
 
     public void bindRunService(RaidRunService runService) {
@@ -382,6 +393,9 @@ public final class RaidBossService implements Listener {
             this.bossMaxHp = maxHp;
             this.bossCurrentHp = physicalToVirtualHp(spawned.getHealth());
             this.activeBossUuid = spawned.getUniqueId();
+            this.activeBossRef = new WeakReference<>(spawned);
+            this.meleeSuppressedUntilWallNanos = 0L;
+            scheduleBossModelAttach(spawned, archetype);
             startAiTask();
             return true;
         } catch (RuntimeException ex) {
@@ -463,6 +477,10 @@ public final class RaidBossService implements Listener {
     /** Idempotently purges owned boss, pillar, and boss-summoned entities in {@code world}. */
     public int purgeOwnedEntities(World world) {
         stopAiTask();
+        UUID trackedBossId = this.activeBossUuid;
+        if (trackedBossId != null) {
+            modelBridge().detach(trackedBossId);
+        }
         World targetWorld = resolveWorld(world);
         Set<UUID> trackedMinions = Set.copyOf(summonedMinionUuids);
         int removed = despawnTrackedMinions(targetWorld);
@@ -474,6 +492,9 @@ public final class RaidBossService implements Listener {
                         continue;
                     }
                     if (isOwnedBossEntity(entity) || trackedMinions.contains(entity.getUniqueId())) {
+                        if (isOwnedBoss(entity) && !Objects.equals(entity.getUniqueId(), trackedBossId)) {
+                            modelBridge().detach(entity.getUniqueId());
+                        }
                         entity.remove();
                         removed++;
                     }
@@ -691,6 +712,12 @@ public final class RaidBossService implements Listener {
     /** Evaluates state transitions and returns whether a new mechanic action should execute. */
     void tickBossStep(LivingEntity boss, long nowNanos) {
         if (boss == null || !boss.isValid() || boss.isDead() || !bossActive) {
+            if (bossActive && !bossDefeated && (boss == null || !boss.isValid() || boss.isDead())) {
+                UUID vanishedId = boss != null ? boss.getUniqueId() : activeBossUuid;
+                if (vanishedId != null) {
+                    modelBridge().detach(vanishedId);
+                }
+            }
             return;
         }
         this.bossCurrentHp = physicalToVirtualHp(boss.getHealth());
@@ -701,7 +728,9 @@ public final class RaidBossService implements Listener {
             if (boss instanceof Mob mob) {
                 mob.setTarget(null);
             }
+            modelBridge().snap(boss);
             boss.teleport(home);
+            modelBridge().resync(boss);
             return;
         }
         if (boss instanceof Mob mob) {
@@ -740,6 +769,10 @@ public final class RaidBossService implements Listener {
         if (removed && activePillarUuids.isEmpty() && isBossActive()) {
             boolean isVoid = activeArchetype == RaidBossArchetype.VOID_SOVEREIGN;
             breakWindowUntilNanos = nowNanos + (isVoid ? VOID_BREAK_WINDOW_NANOS : BREAK_WINDOW_NANOS);
+            LivingEntity activeBoss = resolveActiveBossEntity();
+            if (activeBoss != null && activeArchetype != null) {
+                playAbilityClip(activeBoss, activeArchetype, RaidBossArchetype.CLIP_STUN, false);
+            }
             World w = activeWorld;
             if (w != null) {
                 notifyArenaPlayers(
@@ -761,25 +794,31 @@ public final class RaidBossService implements Listener {
             return;
         }
         lastAbilityNanos = nowNanos;
+        playAbilityClip(boss, RaidBossArchetype.IRON_WARDEN, RaidBossArchetype.CLIP_SLAM, false);
         double slamDamage = Math.max(4.0, effectiveBossAttackDamage() * 0.7);
         if (world != null && bossLoc != null) {
             world.spawnParticle(Particle.CLOUD, bossLoc.clone().add(0, 0.5, 0), 20, 1.8, 0.25, 1.8, 0.05);
             safePlaySound(world, bossLoc, Sound.ENTITY_IRON_GOLEM_ATTACK, 1.0f, 0.7f);
         }
-        for (Player target : targets) {
-            target.damage(slamDamage, boss);
-            Vector push =
-                    target.getLocation()
-                            .toVector()
-                            .subtract(bossLoc.toVector())
-                            .setY(0)
-                            .normalize();
-            if (Double.isFinite(push.getX()) && Double.isFinite(push.getZ())) {
-                target.setVelocity(push.multiply(0.65).setY(0.32));
+        suppressingAbilityDamageClip = true;
+        try {
+            for (Player target : targets) {
+                target.damage(slamDamage, boss);
+                Vector push =
+                        target.getLocation()
+                                .toVector()
+                                .subtract(bossLoc.toVector())
+                                .setY(0)
+                                .normalize();
+                if (Double.isFinite(push.getX()) && Double.isFinite(push.getZ())) {
+                    target.setVelocity(push.multiply(0.65).setY(0.32));
+                }
+                target.sendActionBar(
+                        Component.text(
+                                "⚠ アイアン・ウォーデンの衝撃波！", NamedTextColor.YELLOW, TextDecoration.BOLD));
             }
-            target.sendActionBar(
-                    Component.text(
-                            "⚠ アイアン・ウォーデンの衝撃波！", NamedTextColor.YELLOW, TextDecoration.BOLD));
+        } finally {
+            suppressingAbilityDamageClip = false;
         }
     }
 
@@ -787,10 +826,16 @@ public final class RaidBossService implements Listener {
             World world, LivingEntity boss, Location bossLoc, double hpRatio, long nowNanos) {
         if (!pillar66Triggered && hpRatio <= 0.66 && activePillarUuids.isEmpty()) {
             pillar66Triggered = true;
+            lastAbilityNanos = nowNanos;
             spawnPillars(world, bossLoc);
+            playAbilityClip(boss, RaidBossArchetype.ARCH_LICH, RaidBossArchetype.CLIP_SUMMON, false);
+            return;
         } else if (!pillar33Triggered && hpRatio <= 0.33 && activePillarUuids.isEmpty()) {
             pillar33Triggered = true;
+            lastAbilityNanos = nowNanos;
             spawnPillars(world, bossLoc);
+            playAbilityClip(boss, RaidBossArchetype.ARCH_LICH, RaidBossArchetype.CLIP_SUMMON, false);
+            return;
         }
         if (nowNanos - lastAbilityNanos < LICH_CURSE_COOLDOWN_NANOS) {
             return;
@@ -800,6 +845,7 @@ public final class RaidBossService implements Listener {
             return;
         }
         lastAbilityNanos = nowNanos;
+        playAbilityClip(boss, RaidBossArchetype.ARCH_LICH, RaidBossArchetype.CLIP_CAST, false);
         for (Player target : targets) {
             try {
                 target.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 50, 0, true, true));
@@ -820,6 +866,7 @@ public final class RaidBossService implements Listener {
             bossPhase = 2;
             overheatUntilNanos = nowNanos + OVERHEAT_WINDOW_NANOS;
             lastAbilityNanos = nowNanos;
+            playAbilityClip(boss, RaidBossArchetype.FORGE_TITAN, RaidBossArchetype.CLIP_OVERHEAT, false);
             AttributeInstance atkAttr = boss.getAttribute(Attribute.ATTACK_DAMAGE);
             if (atkAttr != null) {
                 atkAttr.setBaseValue(atkAttr.getBaseValue() * 1.15);
@@ -838,6 +885,7 @@ public final class RaidBossService implements Listener {
             }
             lastAbilityNanos = nowNanos;
             overheatUntilNanos = nowNanos + OVERHEAT_WINDOW_NANOS;
+            playAbilityClip(boss, RaidBossArchetype.FORGE_TITAN, RaidBossArchetype.CLIP_OVERHEAT, false);
             if (bossLoc != null) {
                 world.spawnParticle(Particle.FLAME, bossLoc.clone().add(0, 1.0, 0), 24, 1.6, 0.8, 1.6, 0.04);
                 safePlaySound(world, bossLoc, Sound.ENTITY_BLAZE_AMBIENT, 1.0f, 0.6f);
@@ -868,6 +916,7 @@ public final class RaidBossService implements Listener {
         if (!phase2Triggered && hpRatio <= 0.60) {
             phase2Triggered = true;
             bossPhase = 2;
+            playAbilityClip(boss, RaidBossArchetype.VOID_SOVEREIGN, RaidBossArchetype.CLIP_PHASE2, false);
             AttributeInstance atkAttr = boss.getAttribute(Attribute.ATTACK_DAMAGE);
             if (atkAttr != null) {
                 atkAttr.setBaseValue(atkAttr.getBaseValue() * 1.20);
@@ -914,13 +963,22 @@ public final class RaidBossService implements Listener {
                         if (bossLoc != null) {
                             world.spawnParticle(Particle.PORTAL, bossLoc.clone().add(0, 1.0, 0), 20, 0.6, 0.8, 0.6, 0.1);
                         }
+                        modelBridge().snap(boss);
                         boss.teleport(blink);
+                        modelBridge().resync(boss);
                         world.spawnParticle(Particle.REVERSE_PORTAL, blink.clone().add(0, 1.0, 0), 24, 0.7, 0.9, 0.7, 0.08);
                         safePlaySound(world, blink, Sound.ENTITY_ENDERMAN_TELEPORT, 1.0f, 0.7f);
                     }
                 }
+                playAbilityClip(
+                        boss, RaidBossArchetype.VOID_SOVEREIGN, RaidBossArchetype.CLIP_BLINK_SLASH, false);
                 double slashDmg = Math.max(6.0, effectiveBossAttackDamage() * 0.85);
-                victim.damage(slashDmg, boss);
+                suppressingAbilityDamageClip = true;
+                try {
+                    victim.damage(slashDmg, boss);
+                } finally {
+                    suppressingAbilityDamageClip = false;
+                }
                 try {
                     victim.addPotionEffect(new PotionEffect(PotionEffectType.DARKNESS, 40, 0, true, true));
                 } catch (Throwable ignored) {}
@@ -935,26 +993,33 @@ public final class RaidBossService implements Listener {
             List<Player> targets = arenaPlayersNear(world, bossLoc, 11.0);
             if (!targets.isEmpty() && bossLoc != null) {
                 lastVoidPullNanos = nowNanos;
+                playAbilityClip(
+                        boss, RaidBossArchetype.VOID_SOVEREIGN, RaidBossArchetype.CLIP_VOID_PULL, false);
                 double pulseDmg = Math.max(4.5, effectiveBossAttackDamage() * 0.55);
                 world.spawnParticle(Particle.REVERSE_PORTAL, bossLoc.clone().add(0, 1.2, 0), 32, 2.2, 0.7, 2.2, 0.06);
                 safePlaySound(world, bossLoc, Sound.ENTITY_WARDEN_SONIC_BOOM, 0.55f, 1.45f);
-                for (Player target : targets) {
-                    Location tLoc = target.getLocation();
-                    if (tLoc != null) {
-                        Vector pull = bossLoc.toVector().subtract(tLoc.toVector()).setY(0);
-                        double dist = pull.length();
-                        if (dist > 0.5) {
-                            double strength = Math.min(0.55, Math.max(0.22, dist * 0.12));
-                            Vector vel = pull.normalize().multiply(strength).setY(0.18);
-                            if (Double.isFinite(vel.getX()) && Double.isFinite(vel.getZ())) {
-                                target.setVelocity(vel);
+                suppressingAbilityDamageClip = true;
+                try {
+                    for (Player target : targets) {
+                        Location tLoc = target.getLocation();
+                        if (tLoc != null) {
+                            Vector pull = bossLoc.toVector().subtract(tLoc.toVector()).setY(0);
+                            double dist = pull.length();
+                            if (dist > 0.5) {
+                                double strength = Math.min(0.55, Math.max(0.22, dist * 0.12));
+                                Vector vel = pull.normalize().multiply(strength).setY(0.18);
+                                if (Double.isFinite(vel.getX()) && Double.isFinite(vel.getZ())) {
+                                    target.setVelocity(vel);
+                                }
                             }
                         }
+                        target.damage(pulseDmg, boss);
+                        target.sendActionBar(
+                                Component.text(
+                                        "⚠ 重力引き寄せパルス！中心から離脱せよ！", NamedTextColor.LIGHT_PURPLE, TextDecoration.BOLD));
                     }
-                    target.damage(pulseDmg, boss);
-                    target.sendActionBar(
-                            Component.text(
-                                    "⚠ 重力引き寄せパルス！中心から離脱せよ！", NamedTextColor.LIGHT_PURPLE, TextDecoration.BOLD));
+                } finally {
+                    suppressingAbilityDamageClip = false;
                 }
             }
         }
@@ -1252,10 +1317,18 @@ public final class RaidBossService implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onEntityDamageByEntityMonitor(EntityDamageByEntityEvent event) {
+        Entity victim = event.getEntity();
+        Entity damager = event.getDamager();
+        if (!suppressingAbilityDamageClip
+                && event.getDamage() > 0.0
+                && damager instanceof LivingEntity attackerLiving
+                && Objects.equals(attackerLiving.getUniqueId(), activeBossUuid)
+                && !Objects.equals(victim.getUniqueId(), activeBossUuid)) {
+            maybePlayBossMeleeClip(attackerLiving, System.nanoTime());
+        }
         if (event.getFinalDamage() <= 0.0) {
             return;
         }
-        Entity victim = event.getEntity();
         if (!Objects.equals(victim.getUniqueId(), activeBossUuid)) {
             return;
         }
@@ -1305,6 +1378,7 @@ public final class RaidBossService implements Listener {
         event.setDroppedExp(0);
 
         if (!Objects.equals(entity.getUniqueId(), activeBossUuid)) {
+            modelBridge().detach(entity.getUniqueId());
             return;
         }
         if (!rewardPaid.compareAndSet(false, true)) {
@@ -1313,6 +1387,13 @@ public final class RaidBossService implements Listener {
         bossActive = false;
         bossDefeated = true;
         bossCurrentHp = 0.0;
+        RaidBossArchetype defeatedArch = activeArchetype;
+        if (defeatedArch != null) {
+            modelBridge().stop(entity, "idle");
+            modelBridge().stop(entity, "walk");
+            playAbilityClip(entity, defeatedArch, RaidBossArchetype.CLIP_DEATH, true);
+        }
+        scheduleBossModelDetach(entity.getUniqueId(), DEATH_DETACH_DELAY_TICKS);
         stopAiTask();
         despawnActivePillars(entity.getWorld());
         despawnSummonedMinions(entity.getWorld());
@@ -1372,6 +1453,9 @@ public final class RaidBossService implements Listener {
         for (Entity entity : List.copyOf(event.getEntities())) {
             if (isOwnedBossEntity(entity)) {
                 if (expectedRunId == null || !expectedRunId.equals(bossRunId(entity))) {
+                    if (isOwnedBoss(entity)) {
+                        modelBridge().detach(entity.getUniqueId());
+                    }
                     entity.remove();
                 }
             }
@@ -1407,6 +1491,7 @@ public final class RaidBossService implements Listener {
                                                 || !living.isValid()
                                                 || living.isDead()) {
                                             bossActive = false;
+                                            modelBridge().detach(bossId);
                                             stopAiTask();
                                             return;
                                         }
@@ -1486,8 +1571,133 @@ public final class RaidBossService implements Listener {
         summonedMinionUuids.clear();
     }
 
+    private RaidBetterModel.Bridge modelBridge() {
+        RaidBetterModel.Bridge custom = this.modelBridge;
+        return custom != null ? custom : RaidBetterModel.bridge();
+    }
+
+    private void scheduleBossModelAttach(LivingEntity boss, RaidBossArchetype archetype) {
+        if (boss == null || archetype == null || !plugin.isEnabled() || Bukkit.getServer() == null) {
+            return;
+        }
+        var scheduler = Bukkit.getScheduler();
+        if (scheduler == null) {
+            return;
+        }
+        UUID bossId = boss.getUniqueId();
+        try {
+            scheduler.runTaskLater(
+                    plugin,
+                    () -> {
+                        if (boss.isValid()
+                                && !boss.isDead()
+                                && Objects.equals(this.activeBossUuid, bossId)) {
+                            modelBridge()
+                                    .attach(plugin, boss, archetype.modelId(), archetype.modelScale());
+                        }
+                    },
+                    1L);
+        } catch (IllegalPluginAccessException ignored) {
+            // Plugin disabled during shutdown race
+        }
+    }
+
+    private void scheduleBossModelDetach(UUID bossId, long delayTicks) {
+        if (bossId == null || !plugin.isEnabled() || Bukkit.getServer() == null) {
+            return;
+        }
+        var scheduler = Bukkit.getScheduler();
+        if (scheduler == null) {
+            return;
+        }
+        try {
+            scheduler.runTaskLater(plugin, () -> modelBridge().detach(bossId), Math.max(1L, delayTicks));
+        } catch (IllegalPluginAccessException ignored) {
+            // Plugin disabled during shutdown race
+        }
+    }
+
+    private LivingEntity resolveActiveBossEntity() {
+        UUID id = this.activeBossUuid;
+        if (id == null) {
+            return null;
+        }
+        if (Bukkit.getServer() != null) {
+            try {
+                Entity found = Bukkit.getEntity(id);
+                if (found instanceof LivingEntity living && living.isValid() && !living.isDead()) {
+                    return living;
+                }
+            } catch (Throwable ignored) {
+                // Headless mock server safety
+            }
+        }
+        WeakReference<LivingEntity> ref = this.activeBossRef;
+        LivingEntity cached = ref != null ? ref.get() : null;
+        if (cached != null
+                && Objects.equals(cached.getUniqueId(), id)
+                && cached.isValid()
+                && !cached.isDead()) {
+            return cached;
+        }
+        return null;
+    }
+
+    static long abilityClipDurationNanos(String clip) {
+        if (clip == null) {
+            return MELEE_CLIP_COOLDOWN_NANOS;
+        }
+        return switch (clip) {
+            case RaidBossArchetype.CLIP_OVERHEAT,
+                    RaidBossArchetype.CLIP_PHASE2,
+                    RaidBossArchetype.CLIP_DEATH -> 2_000_000_000L;
+            case RaidBossArchetype.CLIP_SUMMON, RaidBossArchetype.CLIP_STUN -> 1_800_000_000L;
+            case RaidBossArchetype.CLIP_VOID_PULL -> 1_600_000_000L;
+            case RaidBossArchetype.CLIP_SLAM -> 1_500_000_000L;
+            case RaidBossArchetype.CLIP_CAST -> 1_300_000_000L;
+            case RaidBossArchetype.CLIP_BLINK_SLASH -> 1_200_000_000L;
+            default -> MELEE_CLIP_COOLDOWN_NANOS;
+        };
+    }
+
+    private void playAbilityClip(
+            LivingEntity boss, RaidBossArchetype archetype, String clip, boolean holdLast) {
+        playAbilityClip(boss, archetype, clip, holdLast, System.nanoTime());
+    }
+
+    void playAbilityClip(
+            LivingEntity boss,
+            RaidBossArchetype archetype,
+            String clip,
+            boolean holdLast,
+            long nowWallNanos) {
+        if (boss == null || archetype == null || clip == null || clip.isBlank()) {
+            return;
+        }
+        long lockUntil = nowWallNanos + abilityClipDurationNanos(clip);
+        if (lockUntil > this.meleeSuppressedUntilWallNanos) {
+            this.meleeSuppressedUntilWallNanos = lockUntil;
+        }
+        modelBridge().play(plugin, boss, archetype.modelId(), clip, holdLast);
+    }
+
+    void maybePlayBossMeleeClip(LivingEntity boss, long nowNanos) {
+        RaidBossArchetype arch = this.activeArchetype;
+        if (boss == null || arch == null || !isBossActive()) {
+            return;
+        }
+        if (nowNanos < this.meleeSuppressedUntilWallNanos) {
+            return;
+        }
+        this.meleeSuppressedUntilWallNanos = nowNanos + MELEE_CLIP_COOLDOWN_NANOS;
+        modelBridge().play(plugin, boss, arch.modelId(), arch.meleeAttackClip(), false);
+    }
+
     private void clearState() {
         activeBossUuid = null;
+        activeBossRef = null;
+        meleeSuppressedUntilWallNanos = 0L;
+        suppressingAbilityDamageClip = false;
         lastBossPlayerAttacker = null;
         activeWorld = null;
         activeRunId = null;
