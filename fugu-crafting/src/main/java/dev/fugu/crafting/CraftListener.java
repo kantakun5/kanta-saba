@@ -56,13 +56,24 @@ final class CraftListener implements Listener {
     private final CraftTables tables;
     private final AffixItems items;
     private final PlayerCraftProgress progress;
+    private final WorkbenchLevelDisplay workbenchDisplay;
     private final AffixRoller roller = new AffixRoller();
 
     CraftListener(JavaPlugin plugin, CraftTables tables, AffixItems items, PlayerCraftProgress progress) {
+        this(plugin, tables, items, progress, null);
+    }
+
+    CraftListener(
+            JavaPlugin plugin,
+            CraftTables tables,
+            AffixItems items,
+            PlayerCraftProgress progress,
+            WorkbenchLevelDisplay workbenchDisplay) {
         this.plugin = plugin;
         this.tables = tables;
         this.items = items;
         this.progress = progress;
+        this.workbenchDisplay = workbenchDisplay;
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)
@@ -416,6 +427,9 @@ final class CraftListener implements Listener {
             }
         }
         progress.save(player, count, Math.max(told, level));
+        if (workbenchDisplay != null) {
+            workbenchDisplay.refreshIfOpen(player, count);
+        }
         if (statisticAmount > 0) {
             player.incrementStatistic(Statistic.CRAFT_ITEM, type, statisticAmount);
         }
