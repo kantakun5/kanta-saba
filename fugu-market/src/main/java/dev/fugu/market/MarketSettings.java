@@ -62,7 +62,15 @@ public final class MarketSettings {
                 config.getBoolean("limit-orders-enabled", defaults.limitOrdersEnabled()),
                 clamp(config.getInt("limit-max-per-player", defaults.limitMaxPerPlayer()), 1, 50, defaults.limitMaxPerPlayer()),
                 clamp(config.getInt("limit-order-ttl-hours", defaults.limitOrderTtlHours()), 1, 720, defaults.limitOrderTtlHours()),
-                clamp(config.getInt("news-move-threshold-bps", defaults.newsMoveThresholdBps()), 50, 5_000, defaults.newsMoveThresholdBps()));
+                clamp(config.getInt("news-move-threshold-bps", defaults.newsMoveThresholdBps()), 50, 5_000, defaults.newsMoveThresholdBps()),
+                config.getBoolean("perks-enabled", defaults.perksEnabled()),
+                coins("perk-tier1-coins", defaults.perkTier1Minor() / 100L),
+                coins("perk-tier2-coins", defaults.perkTier2Minor() / 100L),
+                clamp(config.getInt("perk-min-hold-hours", defaults.perkMinHoldHours()), 0, 168, defaults.perkMinHoldHours()),
+                config.getBoolean("earnings-enabled", defaults.earningsEnabled()),
+                clamp(config.getInt("earnings-interval-ticks", defaults.earningsIntervalTicks()), 4, 720, defaults.earningsIntervalTicks()),
+                clamp(config.getInt("earnings-preview-lead-ticks", defaults.earningsPreviewLeadTicks()), 1, 72, defaults.earningsPreviewLeadTicks()),
+                coinsOrZero("earnings-bonus-cap-coins", defaults.earningsBonusCapMinor() / 100L));
     }
 
     /** Whole coins for 1 bp of sales signal. Out of range falls back to the default. */

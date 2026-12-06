@@ -318,6 +318,7 @@ public final class MarketCompanionBridge implements Listener, PluginMessageListe
         }
         return switch (entry.category()) {
             case DIVIDEND -> "GOLD_NUGGET";
+            case EARNINGS -> "GOLD_INGOT";
             case BAND_HALT, FX_HALT -> "REDSTONE_TORCH";
             case REGIME -> "CLOCK";
             case FX -> "GOLD_INGOT";

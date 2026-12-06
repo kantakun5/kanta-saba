@@ -7,8 +7,10 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.BiPredicate;
+import java.util.function.Function;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.command.Command;
@@ -27,6 +29,8 @@ public final class MarketCommand implements CommandExecutor, TabCompleter {
     private final BiFunction<String, Long, MarketBook.MoveAlert> adminSetPrice;
     private final MarketCompanionBridge companionBridge;
     private final MarketBoardManager boardManager;
+    private final Function<String, MarketEarnings.StepOutcome> adminPreviewEarnings;
+    private final BiFunction<String, MarketEarnings.Grade, MarketEarnings.StepOutcome> adminAnnounceEarnings;
 
     public MarketCommand(
             MarketBroker broker, MarketGui gui, MarketSettings settings, Runnable tick, Runnable fetchFx) {
@@ -76,6 +80,21 @@ public final class MarketCommand implements CommandExecutor, TabCompleter {
             BiFunction<String, Long, MarketBook.MoveAlert> adminSetPrice,
             MarketCompanionBridge companionBridge,
             MarketBoardManager boardManager) {
+        this(broker, gui, settings, tick, fetchFx, adminPublishFx, adminSetPrice, companionBridge, boardManager, null, null);
+    }
+
+    public MarketCommand(
+            MarketBroker broker,
+            MarketGui gui,
+            MarketSettings settings,
+            Runnable tick,
+            Runnable fetchFx,
+            BiPredicate<String, FxPrint> adminPublishFx,
+            BiFunction<String, Long, MarketBook.MoveAlert> adminSetPrice,
+            MarketCompanionBridge companionBridge,
+            MarketBoardManager boardManager,
+            Function<String, MarketEarnings.StepOutcome> adminPreviewEarnings,
+            BiFunction<String, MarketEarnings.Grade, MarketEarnings.StepOutcome> adminAnnounceEarnings) {
         this.broker = broker;
         this.gui = gui;
         this.settings = settings;
@@ -85,6 +104,8 @@ public final class MarketCommand implements CommandExecutor, TabCompleter {
         this.adminSetPrice = adminSetPrice;
         this.companionBridge = companionBridge;
         this.boardManager = boardManager;
+        this.adminPreviewEarnings = adminPreviewEarnings;
+        this.adminAnnounceEarnings = adminAnnounceEarnings;
     }
 
     @Override
@@ -115,6 +136,7 @@ public final class MarketCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage(MarketTexts.help6());
             sender.sendMessage(MarketTexts.help7());
             sender.sendMessage(MarketTexts.help8());
+            sender.sendMessage(MarketTexts.help9());
             return true;
         }
         if ("fx-resume".equals(head)) {
@@ -163,6 +185,15 @@ public final class MarketCommand implements CommandExecutor, TabCompleter {
         }
         if ("board".equals(head)) {
             return board(sender, args);
+        }
+        if ("perk".equals(head) || "perks".equals(head)) {
+            return perk(sender, args);
+        }
+        if ("rank".equals(head) || "ranking".equals(head)) {
+            return rank(sender, args);
+        }
+        if ("earnings".equals(head) || "kessan".equals(head)) {
+            return earnings(sender, args);
         }
         if (!"buy".equals(head) && !"sell".equals(head)) {
             sender.sendMessage(MarketTexts.usage());
@@ -562,7 +593,7 @@ public final class MarketCommand implements CommandExecutor, TabCompleter {
                 for (MarketBook.DividendPayout dp : recent) {
                     player.sendMessage(
                             "  "
-                                    + dp.dayKey
+                                    + formatDividendKeyLabel(dp.dayKey)
                                     + " +"
                                     + MarketMath.formatMinor(dp.amountMinor)
                                     + "（"
@@ -575,6 +606,22 @@ public final class MarketCommand implements CommandExecutor, TabCompleter {
         } catch (IOException ignored) {
         }
         return true;
+    }
+
+    static String formatDividendKeyLabel(String dayKey) {
+        if (dayKey == null || dayKey.isBlank()) {
+            return "-";
+        }
+        if (MarketEarnings.isEarningsDividendKey(dayKey)) {
+            int hash = dayKey.indexOf('#');
+            String date = hash > 0 ? dayKey.substring(0, hash) : dayKey;
+            int lastDash = dayKey.lastIndexOf('-');
+            String instId = lastDash >= 0 && lastDash < dayKey.length() - 1 ? dayKey.substring(lastDash + 1) : "";
+            MarketCatalog.Def def = MarketCatalog.find(instId);
+            String company = def == null ? instId : def.name();
+            return date + " 決算特別配当(" + company + ")";
+        }
+        return dayKey;
     }
 
     private boolean history(CommandSender sender, String[] args) {
@@ -701,6 +748,12 @@ public final class MarketCommand implements CommandExecutor, TabCompleter {
         if (args.length >= 2 && "board".equalsIgnoreCase(args[1])) {
             return adminBoard(sender, args);
         }
+        if (args.length >= 2 && "earnings".equalsIgnoreCase(args[1])) {
+            return adminEarnings(sender, args);
+        }
+        if (args.length >= 2 && "perk".equalsIgnoreCase(args[1])) {
+            return adminPerk(sender, args);
+        }
         if (args.length == 3 && "resume".equalsIgnoreCase(args[1])) {
             MarketCatalog.Def def = MarketCatalog.find(args[2]);
             if (def == null || def.kind() != MarketCatalog.Kind.FICTION) {
@@ -784,6 +837,8 @@ public final class MarketCommand implements CommandExecutor, TabCompleter {
         sender.sendMessage(MarketTexts.adminPriceUsage());
         sender.sendMessage(MarketTexts.adminNewsUsage());
         sender.sendMessage(MarketTexts.adminBoardUsage());
+        sender.sendMessage(MarketTexts.adminEarningsUsage());
+        sender.sendMessage(MarketTexts.adminPerkUsage());
         sender.sendMessage(MarketTexts.adminResumeUsage());
         sender.sendMessage(MarketTexts.adminFxResumeUsage());
         sender.sendMessage(MarketTexts.adminBandUsage());
@@ -1114,6 +1169,264 @@ public final class MarketCommand implements CommandExecutor, TabCompleter {
         return true;
     }
 
+    private boolean perk(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage(MarketTexts.playersOnly());
+            return true;
+        }
+        if (!player.hasPermission("fugu.market.use")) {
+            player.sendMessage(MarketTexts.noPerm());
+            return true;
+        }
+        if (args.length == 1) {
+            gui.openPerks(player);
+            return true;
+        }
+        String sub = args[1].toLowerCase(Locale.ROOT);
+        if ("list".equals(sub)) {
+            long now = System.currentTimeMillis();
+            String dayKey = MarketDay.dayKey(now);
+            MarketRules rules = broker.rules();
+            MarketRanking.Snapshot ranking = broker.rankingSnapshot();
+            Set<String> claimed = Set.of();
+            int stamps = 0;
+            try {
+                claimed = broker.store().listPerkClaimsForPlayerOnDay(player.getUniqueId(), dayKey);
+                stamps = broker.store().countPerkClaimsForPlayer(player.getUniqueId());
+            } catch (IOException ignored) {
+            }
+            player.sendMessage("=== " + MarketTexts.perksTitle() + "（累計スタンプ " + stamps + "回） ===");
+            for (MarketPerks.PerkDef def : MarketPerks.all()) {
+                boolean done = claimed.contains(def.instrumentId());
+                MarketPerks.Eligibility ev =
+                        MarketPerks.evaluate(player.getUniqueId(), def.instrumentId(), broker.book(), rules, ranking, done, now);
+                String status = ev.eligible()
+                        ? "[受取可: " + ev.tier().label() + "] "
+                                + def.summarizeEffects(ev.tier())
+                        : "[" + MarketTexts.perkRefuse(ev, rules) + "]";
+                player.sendMessage(def.companyName() + "(" + def.instrumentId() + ") 「" + def.perkTitle() + "」 " + status);
+            }
+            player.sendMessage("/kabu perk claim <銘柄> で即時発動できます");
+            return true;
+        }
+        if ("claim".equals(sub)) {
+            if (args.length != 3) {
+                player.sendMessage(MarketTexts.perkUsage());
+                return true;
+            }
+            broker.claimShareholderPerk(player, args[2]);
+            return true;
+        }
+        if (args.length == 2) {
+            broker.claimShareholderPerk(player, args[1]);
+            return true;
+        }
+        player.sendMessage(MarketTexts.perkUsage());
+        return true;
+    }
+
+    private boolean rank(CommandSender sender, String[] args) {
+        if (sender instanceof Player player) {
+            if (!player.hasPermission("fugu.market.use")) {
+                player.sendMessage(MarketTexts.noPerm());
+                return true;
+            }
+            if (args.length == 1) {
+                gui.openRanking(player);
+                return true;
+            }
+        }
+        MarketRanking.Snapshot ranking = broker.rankingSnapshot();
+        sender.sendMessage("=== " + MarketTexts.rankingTitle() + " ===");
+        if (ranking.investors().isEmpty()) {
+            sender.sendMessage("まだ保有中の投資家がいません");
+        } else {
+            sender.sendMessage("[総資産ランキング Top10]");
+            int limit = Math.min(10, ranking.investors().size());
+            for (int i = 0; i < limit; i++) {
+                MarketRanking.InvestorEntry e = ranking.investors().get(i);
+                String crownPart = e.topHolderCount() > 0 ? " [👑" + e.topHolderCount() + "社]" : "";
+                sender.sendMessage(
+                        "#"
+                                + e.rank()
+                                + " "
+                                + broker.playerDisplayName(e.player())
+                                + "  評価 "
+                                + MarketMath.formatMinor(e.totalValuationMinor())
+                                + "（"
+                                + MarketMath.formatSignedMinor(e.totalPnlMinor())
+                                + "）"
+                                + crownPart);
+            }
+            if (sender instanceof Player player) {
+                MarketRanking.InvestorEntry me = ranking.investorOf(player.getUniqueId());
+                if (me != null && me.rank() > 10) {
+                    sender.sendMessage(
+                            "あなた: #"
+                                    + me.rank()
+                                    + "  評価 "
+                                    + MarketMath.formatMinor(me.totalValuationMinor())
+                                    + "（"
+                                    + MarketMath.formatSignedMinor(me.totalPnlMinor())
+                                    + "）");
+                }
+            }
+        }
+        sender.sendMessage("[各社 筆頭株主（基準額 " + MarketMath.formatMinor(broker.rules().perkTier1Minor()) + "〜）]");
+        for (MarketCatalog.Def def : MarketCatalog.fictionDefs()) {
+            MarketRanking.TopHolderEntry crown = ranking.topHolderOf(def.id());
+            String holder = crown == null
+                    ? "空席"
+                    : "👑 " + broker.playerDisplayName(crown.player()) + "（" + MarketMath.formatMinor(crown.valuationMinor()) + "）";
+            sender.sendMessage("  " + def.name() + "(" + def.id() + "): " + holder);
+        }
+        return true;
+    }
+
+    private boolean earnings(CommandSender sender, String[] args) {
+        if (sender instanceof Player player) {
+            if (!player.hasPermission("fugu.market.use")) {
+                player.sendMessage(MarketTexts.noPerm());
+                return true;
+            }
+            if (args.length == 1) {
+                gui.openEarnings(player);
+                return true;
+            }
+        }
+        MarketRules rules = broker.rules();
+        MarketEarnings.State es = broker.book().earningsState();
+        sender.sendMessage("=== " + MarketTexts.earningsTitle() + " ===");
+        if (!rules.earningsEnabled()) {
+            sender.sendMessage("定期決算は現在停止中です");
+        } else if (es.hasActivePreview()) {
+            MarketCatalog.Def def = MarketCatalog.find(es.previewInstrument);
+            String name = def == null ? es.previewInstrument : def.name();
+            String outlook = es.previewOutlook == null ? "堅調観測" : es.previewOutlook.label();
+            sender.sendMessage("★ 決算予告中: " + name + "（" + outlook + " / 確定まであと " + es.previewTicksLeft + " tick）");
+        } else {
+            String nextId = MarketEarnings.nextScheduledInstrument(es);
+            MarketCatalog.Def def = MarketCatalog.find(nextId);
+            int waitTicks = es.ticksUntilNextPreview < 0 ? MarketEarnings.initialWaitTicks(rules) : es.ticksUntilNextPreview;
+            sender.sendMessage("次回決算予定: " + (def == null ? nextId : def.name()) + "（予告まであと約 " + waitTicks + " tick）");
+        }
+        try {
+            List<MarketEarnings.HistoryRecord> recent = broker.store().listRecentEarnings(8);
+            if (recent.isEmpty()) {
+                sender.sendMessage("まだ決算発表の履歴はありません");
+            } else {
+                sender.sendMessage("直近の決算実績:");
+                for (MarketEarnings.HistoryRecord rec : recent) {
+                    String divPart = rec.specialDividendPlayers() > 0
+                            ? " / 特別配当 " + rec.specialDividendPlayers() + "名・計 " + MarketMath.formatMinor(rec.specialDividendMinor())
+                            : "";
+                    sender.sendMessage(
+                            "  "
+                                    + FxSchedule.formatJstShort(rec.announcedAtMs())
+                                    + " "
+                                    + rec.headline()
+                                    + divPart);
+                }
+            }
+        } catch (IOException ex) {
+            sender.sendMessage(MarketTexts.economy());
+        }
+        return true;
+    }
+
+    private boolean adminEarnings(CommandSender sender, String[] args) {
+        if (!settings.allowAdminPrice()) {
+            sender.sendMessage(MarketTexts.adminOff());
+            return true;
+        }
+        if (args.length < 4) {
+            sender.sendMessage(MarketTexts.adminEarningsUsage());
+            return true;
+        }
+        String action = args[2].toLowerCase(Locale.ROOT);
+        MarketCatalog.Def def = MarketCatalog.find(args[3]);
+        if (def == null || def.kind() != MarketCatalog.Kind.FICTION) {
+            sender.sendMessage(MarketTexts.adminFictionOnly());
+            return true;
+        }
+        if ("preview".equals(action) && args.length == 4) {
+            MarketEarnings.StepOutcome out;
+            if (adminPreviewEarnings != null) {
+                out = adminPreviewEarnings.apply(def.id());
+            } else {
+                out = broker.book().adminStartEarningsPreview(def.id(), broker.rules());
+                if (out.kind() != MarketEarnings.OutcomeKind.NONE) {
+                    broker.save();
+                    broker.handleEarningsOutcome(out, MarketDay.dayKey(System.currentTimeMillis()));
+                }
+            }
+            if (out.kind() == MarketEarnings.OutcomeKind.NONE) {
+                sender.sendMessage(MarketTexts.adminFictionOnly());
+                return true;
+            }
+            sender.sendMessage("決算予告を発行した: " + out.headline());
+            return true;
+        }
+        if ("announce".equals(action) && (args.length == 4 || args.length == 5)) {
+            MarketEarnings.Grade forced = null;
+            if (args.length == 5) {
+                forced = MarketEarnings.Grade.parse(args[4]);
+                if (forced == null) {
+                    sender.sendMessage(MarketTexts.adminEarningsUsage());
+                    return true;
+                }
+            }
+            MarketEarnings.StepOutcome out;
+            if (adminAnnounceEarnings != null) {
+                out = adminAnnounceEarnings.apply(def.id(), forced);
+            } else {
+                long now = System.currentTimeMillis();
+                String day = MarketDay.dayKey(now);
+                out = broker.book().adminAnnounceEarnings(def.id(), forced, now, day, broker.rules());
+                if (out.kind() != MarketEarnings.OutcomeKind.NONE) {
+                    broker.save();
+                    broker.handleEarningsOutcome(out, day);
+                    broker.processLimitOrders();
+                }
+            }
+            if (out.kind() == MarketEarnings.OutcomeKind.NONE) {
+                sender.sendMessage(MarketTexts.adminFictionOnly());
+                return true;
+            }
+            sender.sendMessage("決算発表を実施した: " + out.headline());
+            return true;
+        }
+        sender.sendMessage(MarketTexts.adminEarningsUsage());
+        return true;
+    }
+
+    private boolean adminPerk(CommandSender sender, String[] args) {
+        if (!settings.allowAdminPrice()) {
+            sender.sendMessage(MarketTexts.adminOff());
+            return true;
+        }
+        if (args.length != 4 || !"reset".equalsIgnoreCase(args[2])) {
+            sender.sendMessage(MarketTexts.adminPerkUsage());
+            return true;
+        }
+        Player target = Bukkit.getPlayerExact(args[3]);
+        if (target == null) {
+            target = Bukkit.getPlayer(args[3]);
+        }
+        if (target == null) {
+            sender.sendMessage("プレイヤーが見つかりません: " + args[3]);
+            return true;
+        }
+        String dayKey = MarketDay.dayKey(System.currentTimeMillis());
+        try {
+            int deleted = broker.store().deletePerkClaimsForPlayerOnDay(target.getUniqueId(), dayKey);
+            sender.sendMessage(target.getName() + " の当日株主優待受取履歴をリセットしました（" + deleted + "件）");
+        } catch (IOException ex) {
+            sender.sendMessage(MarketTexts.economy());
+        }
+        return true;
+    }
+
     private boolean fxResume(CommandSender sender, String rawTarget) {
         long now = System.currentTimeMillis();
         if (rawTarget != null) {
@@ -1163,7 +1476,7 @@ public final class MarketCommand implements CommandExecutor, TabCompleter {
     static List<String> complete(boolean admin, String[] args) {
         List<String> out = new ArrayList<>();
         if (args.length == 1) {
-            add(out, args[0], "help", "buy", "sell", "limit", "stop", "portfolio", "pending", "cancel", "history", "news", "notify", "dividend", "classic", "board");
+            add(out, args[0], "help", "buy", "sell", "limit", "stop", "portfolio", "pending", "cancel", "history", "news", "notify", "dividend", "classic", "board", "perk", "rank", "earnings");
             if (admin) {
                 add(out, args[0], "admin", "fx-resume");
             }
@@ -1247,8 +1560,55 @@ public final class MarketCommand implements CommandExecutor, TabCompleter {
             }
             return out;
         }
+        if ("perk".equalsIgnoreCase(args[0]) || "perks".equalsIgnoreCase(args[0])) {
+            if (args.length == 2) {
+                add(out, args[1], "list", "claim");
+                for (MarketCatalog.Def def : MarketCatalog.fictionDefs()) {
+                    add(out, args[1], def.id());
+                }
+                return out;
+            }
+            if (args.length == 3 && "claim".equalsIgnoreCase(args[1])) {
+                for (MarketCatalog.Def def : MarketCatalog.fictionDefs()) {
+                    add(out, args[2], def.id());
+                }
+                return out;
+            }
+            return out;
+        }
+        if (args.length == 2
+                && ("rank".equalsIgnoreCase(args[0])
+                        || "ranking".equalsIgnoreCase(args[0])
+                        || "earnings".equalsIgnoreCase(args[0])
+                        || "kessan".equalsIgnoreCase(args[0]))) {
+            add(out, args[1], "list");
+            return out;
+        }
         if (args.length == 2 && "admin".equalsIgnoreCase(args[0]) && admin) {
-            add(out, args[1], "fx", "fx-publish", "price", "dividend", "news", "board", "clear", "tick", "status", "fetch", "resume", "fx-resume", "band");
+            add(out, args[1], "fx", "fx-publish", "price", "dividend", "news", "board", "earnings", "perk", "clear", "tick", "status", "fetch", "resume", "fx-resume", "band");
+            return out;
+        }
+        if (admin && "admin".equalsIgnoreCase(args[0]) && "earnings".equalsIgnoreCase(args[1])) {
+            if (args.length == 3) {
+                add(out, args[2], "preview", "announce");
+                return out;
+            }
+            if (args.length == 4) {
+                for (MarketCatalog.Def def : MarketCatalog.fictionDefs()) {
+                    add(out, args[3], def.id());
+                }
+                return out;
+            }
+            if (args.length == 5 && "announce".equalsIgnoreCase(args[2])) {
+                add(out, args[4], "beat_big", "beat", "inline", "miss");
+                return out;
+            }
+            return out;
+        }
+        if (admin && "admin".equalsIgnoreCase(args[0]) && "perk".equalsIgnoreCase(args[1])) {
+            if (args.length == 3) {
+                add(out, args[2], "reset");
+            }
             return out;
         }
         if (admin && "admin".equalsIgnoreCase(args[0]) && args.length >= 3 && "board".equalsIgnoreCase(args[1])) {
