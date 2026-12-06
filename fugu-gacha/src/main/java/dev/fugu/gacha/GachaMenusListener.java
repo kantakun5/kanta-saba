@@ -72,6 +72,8 @@ public final class GachaMenusListener implements Listener {
             }
             case GachaMenuGui.PITY -> player.performCommand("gacha pity");
             case GachaMenuGui.PACK -> player.performCommand("gacha resourcepack resend");
+            case GachaMenuGui.OPEN10 -> GachaGuiItems.run(menu.plugin(), player, "gacha open10");
+            case GachaMenuGui.CASINO -> GachaGuiItems.run(menu.plugin(), player, "casino");
             case GachaMenuGui.BJ -> GachaGuiItems.run(menu.plugin(), player, "blackjack");
             case GachaMenuGui.CF -> GachaGuiItems.run(menu.plugin(), player, "coinflip");
             case GachaMenuGui.SLOT -> {

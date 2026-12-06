@@ -24,14 +24,24 @@ public final class GachaCommand implements CommandExecutor, TabCompleter {
     private final GachaPullService pullService;
     private final GachaResourcePackService resourcePackService;
     private final GachaMenuGui menuGui;
+    private final GachaCompanionBridge gachaBridge;
 
     public GachaCommand(
             GachaPullService pullService,
             GachaResourcePackService resourcePackService,
             GachaMenuGui menuGui) {
+        this(pullService, resourcePackService, menuGui, null);
+    }
+
+    public GachaCommand(
+            GachaPullService pullService,
+            GachaResourcePackService resourcePackService,
+            GachaMenuGui menuGui,
+            GachaCompanionBridge gachaBridge) {
         this.pullService = pullService;
         this.resourcePackService = resourcePackService;
         this.menuGui = menuGui;
+        this.gachaBridge = gachaBridge;
     }
 
     @Override
@@ -42,14 +52,31 @@ public final class GachaCommand implements CommandExecutor, TabCompleter {
             @NotNull String[] args) {
         if (args.length == 0) {
             if (sender instanceof Player player) {
-                menuGui.open(player);
+                if (gachaBridge != null && gachaBridge.isCompanionListening(player)) {
+                    gachaBridge.open(player);
+                } else {
+                    menuGui.open(player);
+                }
             } else {
-                sender.sendMessage("/gacha pull|odds|buy|claim|resume|ticket|pity|gokujo|resourcepack");
+                sender.sendMessage(
+                        "/gacha pull|open10|classic|odds|buy|claim|resume|ticket|pity|gokujo|resourcepack");
             }
             return true;
         }
         String sub = args[0].toLowerCase(Locale.ROOT);
         return switch (sub) {
+            case "classic" -> {
+                if (!(sender instanceof Player player)) {
+                    sender.sendMessage("§cプレイヤーのみ実行できます");
+                    yield true;
+                }
+                if (gachaBridge != null) {
+                    gachaBridge.close(player);
+                }
+                menuGui.open(player);
+                yield true;
+            }
+            case "open10", "multi" -> open10(sender, args);
             case "pull" -> {
                 if (!(sender instanceof Player player)) {
                     sender.sendMessage("§cプレイヤーのみ実行できます");
@@ -122,10 +149,39 @@ public final class GachaCommand implements CommandExecutor, TabCompleter {
             case "resourcepack", "pack" -> resourcePack(sender, args);
             default -> {
                 sender.sendMessage(
-                        "/gacha pull|odds|buy|claim|resume|ticket|pity|gokujo|resourcepack");
+                        "/gacha pull|open10|classic|odds|buy|claim|resume|ticket|pity|gokujo|resourcepack");
                 yield true;
             }
         };
+    }
+
+    private boolean open10(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("§cプレイヤーのみ実行できます");
+            return true;
+        }
+        GachaTicketItems.Rarity target;
+        if (args.length >= 2) {
+            Optional<GachaTicketItems.Rarity> parsed = GachaPullService.parseRarity(args[1]);
+            if (parsed.isEmpty()) {
+                player.sendMessage("§c不明なチケットレア: " + args[1]);
+                return true;
+            }
+            target = parsed.get();
+            if (target == GachaTicketItems.Rarity.GOKUJO) {
+                player.sendMessage("§c極上チケットはまとめて開封できません（1枚ずつ開封してください）");
+                return true;
+            }
+        } else {
+            Optional<GachaTicketItems.Rarity> best = pullService.pickBestAutoOpenRarity(player);
+            if (best.isEmpty()) {
+                player.sendMessage("§eまとめて開封できるチケットを持っていません（極上チケットは1枚ずつ右クリックで開封）");
+                return true;
+            }
+            target = best.get();
+        }
+        pullService.openTicketBatch(player, target, GachaPullService.MAX_MULTI_OPEN, null);
+        return true;
     }
 
     private boolean gokujo(CommandSender sender, String[] args) {
@@ -333,6 +389,8 @@ public final class GachaCommand implements CommandExecutor, TabCompleter {
             return filter(
                     List.of(
                             "pull",
+                            "open10",
+                            "classic",
                             "odds",
                             "buy",
                             "claim",
@@ -342,6 +400,15 @@ public final class GachaCommand implements CommandExecutor, TabCompleter {
                             "gokujo",
                             "resourcepack"),
                     args[0]);
+        }
+        if (args.length == 2
+                && ("open10".equalsIgnoreCase(args[0]) || "multi".equalsIgnoreCase(args[0]))) {
+            return filter(
+                    GachaPullService.RARITY_LADDER.stream()
+                            .filter(r -> r != GachaTicketItems.Rarity.GOKUJO)
+                            .map(r -> r.name().toLowerCase(Locale.ROOT))
+                            .toList(),
+                    args[1]);
         }
         if (args.length == 2 && "gokujo".equalsIgnoreCase(args[0])) {
             return filter(List.of("list", "fulfill", "odds"), args[1]);
