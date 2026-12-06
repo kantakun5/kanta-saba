@@ -99,7 +99,7 @@ Monster Hunter の重厚な溜め・ヒットストップ・体重移動と、Wu
 - [x] Web 3D Combat Studio E2E: `node distribution/combat-studio/verify-studio.mjs` → **`ALL CHECKS PASSED`**（`108` クリップ、`13` ボーン、分割関節防具 ON、`space="root"`、`leftWeapon`、`rollDelta`、`cameraMode`、`0` ブラウザ/コンソールエラー）
 - [x] 独立コードパトロール Round 2（`explore`, read-only）→ **`PASS`（`P0: 0 / P1: 0 / P2: 0`）**
 - [x] 独立 Visual QA Round 3（`gemini-4-neon-high`, read-only）→ **`PASS`（`P0: 0 / P1: 0`, `12/12` ショット PASS）**（注: `claude-opus-5-5-high` が AI クレジット残高エラーを返したため、独立マルチモーダル read-only レビューを Round 1–3 を通じて `gemini-4-neon-high` で実施）
-- [ ] `main` リベース・マージ、ローカル MOD 配備、稼働中 Web Studio（`http://127.0.0.1:4173`）リフレッシュ確認（**`main` マージ・配備準備完了**）
+- [x] `main` リベース・マージ（`65d9f848`、リベース後 3 モジュール単体 **658/658 PASS**・`BOT_HITS=0`/`JIJ_BOT_HITS=0`）、ローカル MOD（`%APPDATA%\.minecraft\mods\FuguCompanion-0.1.6-S9.jar`）配備、`main` 上 `verify-studio.mjs` **`ALL CHECKS PASSED`** ＆稼働中 Web Studio（`http://127.0.0.1:4173`・108 クリップ＆`particle_atlas.png` SHA-256 一致）リフレッシュ完了（2026-12-07）
 
 ### 検証証跡・レポート
 
