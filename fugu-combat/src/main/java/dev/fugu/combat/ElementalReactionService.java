@@ -77,7 +77,10 @@ public final class ElementalReactionService {
             double reactionRadiusBonus,
             long icdReductionMs,
             BiPredicate<LivingEntity, Double> splashHandler) {
-        if (target == null || element == null || target.isDead()) {
+        if (target == null
+                || element == null
+                || target.isDead()
+                || PetTargetGuard.isProtectedPet(target)) {
             return null;
         }
         if (Boolean.TRUE.equals(reacting.get())) {
@@ -193,7 +196,8 @@ public final class ElementalReactionService {
                         || entity instanceof Player
                         || living.isDead()
                         || living.getUniqueId().equals(originTarget.getUniqueId())
-                        || living.getScoreboardTags().contains(NecroMinionManager.TAG_MINION)) {
+                        || living.getScoreboardTags().contains(NecroMinionManager.TAG_MINION)
+                        || PetTargetGuard.isProtectedPet(living)) {
                     continue;
                 }
                 boolean targetIsDummy = isDummy(living);

@@ -30,6 +30,13 @@ public final class FuguClientBotMod implements ClientModInitializer {
                 host,
                 port,
                 user);
+        if ("pet-ui".equals(scenario)) {
+            PetUiBotScenario runner = new PetUiBotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
         if ("casino-reborn".equals(scenario)) {
             CasinoUiBotScenario runner = new CasinoUiBotScenario(scenario, outDir, host, port, user);
             ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);

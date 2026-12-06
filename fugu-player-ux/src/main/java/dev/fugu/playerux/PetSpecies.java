@@ -1,8 +1,9 @@
 package dev.fugu.playerux;
 
+import org.bukkit.Material;
 import org.bukkit.entity.EntityType;
 
-/** Which mobs can wear pet gear, and which of those fight or show a weapon. */
+/** Which mobs can wear pet gear, contract-tame, ride as backpack, or hold a weapon. */
 public final class PetSpecies {
     private PetSpecies() {}
 
@@ -18,29 +19,127 @@ public final class PetSpecies {
         };
     }
 
-    /** Tameable animals other than the horse family, plus foxes (trusted, not {@code Tameable}). */
+    /** Tameable animals other than the horse family, plus foxes, allays, and axolotls. */
     public static boolean canHaveGear(EntityType type, boolean tameable) {
         if (type == null || isHorseFamily(type)) {
             return false;
         }
-        if (type == EntityType.FOX) {
+        if (type == EntityType.FOX || isContractPet(type)) {
             return true;
         }
         return tameable;
     }
 
-    /** Wolf, fox, and cat may be given a weapon. Other species are refused. */
+    /** Wolf, fox, cat, and axolotl may be given a weapon. Parrot and allay are refused. */
     public static boolean canHoldWeapon(EntityType type) {
-        return type == EntityType.WOLF || type == EntityType.FOX || type == EntityType.CAT;
+        return type == EntityType.WOLF
+                || type == EntityType.FOX
+                || type == EntityType.CAT
+                || type == EntityType.AXOLOTL;
     }
 
-    /** Same three species. A weapon already stored on anyone else adds nothing. */
+    /** Same four species. A weapon already stored on anyone else adds nothing. */
     public static boolean weaponBonusApplies(EntityType type) {
         return canHoldWeapon(type);
     }
 
-    /** Foxes render the main-hand item in their mouth. Wolves do not. */
+    /** Foxes render the main-hand item in their mouth. Wolves use a separate ItemDisplay. */
     public static boolean showsWeaponInMouth(EntityType type) {
         return type == EntityType.FOX;
+    }
+
+    /** Contract pets use custom PDC ownership rather than vanilla Tameable. */
+    public static boolean isContractPet(EntityType type) {
+        return type == EntityType.ALLAY || type == EntityType.AXOLOTL;
+    }
+
+    /** Sit-able companions may ride in backpack mode (mutually exclusive with Carry). */
+    public static boolean isBackpackEligible(EntityType type) {
+        return type == EntityType.WOLF
+                || type == EntityType.CAT
+                || type == EntityType.PARROT
+                || type == EntityType.FOX;
+    }
+
+    public static boolean isSupportedPet(EntityType type) {
+        return type == EntityType.WOLF
+                || type == EntityType.CAT
+                || type == EntityType.FOX
+                || type == EntityType.PARROT
+                || type == EntityType.ALLAY
+                || type == EntityType.AXOLOTL;
+    }
+
+    public static String speciesDisplayName(EntityType type) {
+        if (type == null) {
+            return "不明";
+        }
+        return switch (type) {
+            case WOLF -> "狼";
+            case CAT -> "猫";
+            case FOX -> "狐";
+            case PARROT -> "オウム";
+            case ALLAY -> "アレイ";
+            case AXOLOTL -> "ウーパールーパー";
+            default -> type.name();
+        };
+    }
+
+    public static Material speciesIconMaterial(EntityType type) {
+        if (type == null) {
+            return Material.NAME_TAG;
+        }
+        return switch (type) {
+            case WOLF -> Material.WOLF_SPAWN_EGG;
+            case CAT -> Material.CAT_SPAWN_EGG;
+            case FOX -> Material.FOX_SPAWN_EGG;
+            case PARROT -> Material.PARROT_SPAWN_EGG;
+            case ALLAY -> Material.ALLAY_SPAWN_EGG;
+            case AXOLOTL -> Material.AXOLOTL_SPAWN_EGG;
+            default -> Material.NAME_TAG;
+        };
+    }
+
+    public static String treatHint(EntityType type) {
+        if (type == null) {
+            return "好物のおやつ";
+        }
+        return switch (type) {
+            case WOLF -> "骨 / 肉類";
+            case CAT -> "生鱈 / 生鮭 / 熱帯魚";
+            case FOX -> "スイートベリー / ヒカリベリー";
+            case PARROT -> "種類（小麦・スイカ・カボチャ等）";
+            case ALLAY -> "アメジストの欠片";
+            case AXOLOTL -> "熱帯魚";
+            default -> "好物のおやつ";
+        };
+    }
+
+    public static boolean isTreatMaterial(EntityType type, Material material) {
+        if (type == null || material == null || material.name().endsWith("AIR")) {
+            return false;
+        }
+        return switch (type) {
+            case WOLF -> switch (material) {
+                case BONE, BEEF, COOKED_BEEF, PORKCHOP, COOKED_PORKCHOP,
+                        CHICKEN, COOKED_CHICKEN, MUTTON, COOKED_MUTTON,
+                        RABBIT, COOKED_RABBIT, ROTTEN_FLESH -> true;
+                default -> false;
+            };
+            case CAT -> material == Material.COD
+                    || material == Material.SALMON
+                    || material == Material.TROPICAL_FISH;
+            case FOX -> material == Material.SWEET_BERRIES || material == Material.GLOW_BERRIES;
+            case PARROT -> material == Material.WHEAT_SEEDS
+                    || material == Material.MELON_SEEDS
+                    || material == Material.PUMPKIN_SEEDS
+                    || material == Material.BEETROOT_SEEDS
+                    || material == Material.TORCHFLOWER_SEEDS
+                    || material == Material.PITCHER_POD;
+            case ALLAY -> material == Material.AMETHYST_SHARD;
+            case AXOLOTL -> material == Material.TROPICAL_FISH
+                    || material == Material.TROPICAL_FISH_BUCKET;
+            default -> false;
+        };
     }
 }

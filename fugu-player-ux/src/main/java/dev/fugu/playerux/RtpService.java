@@ -147,7 +147,14 @@ public final class RtpService {
                 }
             }
             case TELEPORT -> {
+                Location from = live.getLocation().clone();
+                PetRpgService petService = plugin.petRpgService();
+                java.util.List<org.bukkit.entity.LivingEntity> detached =
+                        petService != null ? petService.detachCarriedPetsForTeleport(live) : java.util.List.of();
                 if (!live.teleport(target)) {
+                    if (petService != null && !detached.isEmpty()) {
+                        petService.remountCarriedPets(live, detached);
+                    }
                     plugin.rtpCooldownUntil().remove(playerId);
                     if (cost > 0L) {
                         plugin.economy()
@@ -157,6 +164,9 @@ public final class RtpService {
                         live.sendMessage("テレポートがキャンセルされました");
                     }
                     return;
+                }
+                if (petService != null) {
+                    petService.bringPetsOnTeleport(live, from, target, detached);
                 }
                 live.sendMessage(
                         "RTP: "

@@ -209,12 +209,15 @@ class PetGearLogicTest {
         assertTrue(PetSpecies.canHoldWeapon(EntityType.WOLF));
         assertTrue(PetSpecies.canHoldWeapon(EntityType.FOX));
         assertTrue(PetSpecies.canHoldWeapon(EntityType.CAT));
+        assertTrue(PetSpecies.canHoldWeapon(EntityType.AXOLOTL));
         assertFalse(PetSpecies.canHoldWeapon(EntityType.PARROT));
-        assertFalse(PetSpecies.canHoldWeapon(EntityType.AXOLOTL));
+        assertFalse(PetSpecies.canHoldWeapon(EntityType.ALLAY));
         assertTrue(PetSpecies.weaponBonusApplies(EntityType.WOLF));
         assertTrue(PetSpecies.weaponBonusApplies(EntityType.FOX));
         assertTrue(PetSpecies.weaponBonusApplies(EntityType.CAT));
+        assertTrue(PetSpecies.weaponBonusApplies(EntityType.AXOLOTL));
         assertFalse(PetSpecies.weaponBonusApplies(EntityType.PARROT));
+        assertFalse(PetSpecies.weaponBonusApplies(EntityType.ALLAY));
         assertTrue(PetSpecies.showsWeaponInMouth(EntityType.FOX));
         assertFalse(PetSpecies.showsWeaponInMouth(EntityType.WOLF));
         assertFalse(PetSpecies.showsWeaponInMouth(EntityType.CAT));
@@ -250,6 +253,7 @@ class PetGearLogicTest {
 
     @Test
     void topInventoryClicksAreNeverLeftToVanilla() {
+        assertEquals(27, PetGearMenu.SIZE);
         for (ClickType click : ClickType.values()) {
             for (int slot = 0; slot < PetGearMenu.SIZE; slot++) {
                 assertNotEquals(
@@ -286,6 +290,33 @@ class PetGearLogicTest {
                 PetGearClicks.Decision.CARRY,
                 PetGearClicks.decide(ClickType.RIGHT, PetGearMenu.CARRY, PetGearMenu.SIZE));
         assertEquals(
+                PetGearClicks.Decision.BACK_HUB,
+                PetGearClicks.decide(ClickType.LEFT, PetGearMenu.BACK_HUB, PetGearMenu.SIZE));
+        assertEquals(
+                PetGearClicks.Decision.BEHAVIOR,
+                PetGearClicks.decide(ClickType.LEFT, PetGearMenu.BEHAVIOR, PetGearMenu.SIZE));
+        assertEquals(
+                PetGearClicks.Decision.SIT,
+                PetGearClicks.decide(ClickType.RIGHT, PetGearMenu.SIT, PetGearMenu.SIZE));
+        assertEquals(
+                PetGearClicks.Decision.BACKPACK,
+                PetGearClicks.decide(ClickType.LEFT, PetGearMenu.BACKPACK, PetGearMenu.SIZE));
+        assertEquals(
+                PetGearClicks.Decision.TREAT,
+                PetGearClicks.decide(ClickType.LEFT, PetGearMenu.TREAT, PetGearMenu.SIZE));
+        assertEquals(
+                PetGearClicks.Decision.CLOSE,
+                PetGearClicks.decide(ClickType.LEFT, PetGearMenu.CLOSE, PetGearMenu.SIZE));
+        assertEquals(
+                PetGearClicks.Decision.CANCEL,
+                PetGearClicks.decide(ClickType.LEFT, PetGearMenu.SUMMARY, PetGearMenu.SIZE));
+        assertEquals(
+                PetGearClicks.Decision.CANCEL,
+                PetGearClicks.decide(ClickType.LEFT, PetGearMenu.SKILL_INFO, PetGearMenu.SIZE));
+        assertEquals(
+                PetGearClicks.Decision.CANCEL,
+                PetGearClicks.decide(ClickType.LEFT, PetGearMenu.PET_INFO, PetGearMenu.SIZE));
+        assertEquals(
                 PetGearClicks.Decision.CANCEL,
                 PetGearClicks.decide(ClickType.DOUBLE_CLICK, PetGearMenu.SIZE + 4, PetGearMenu.SIZE));
         assertEquals(
@@ -314,14 +345,14 @@ class PetGearLogicTest {
         assertEquals("3.5", PetNumbers.format(3.5));
         assertEquals("4.25", PetNumbers.format(4.25));
         assertEquals("27", PetNumbers.format(27));
-        assertEquals(PetGearTexts.HELP_1, "ペット: 飼いならしたペットを Shift+右クリック（素手）で装備画面");
-        assertEquals(PetGearTexts.HELP_2, "抱っこと下ろしは装備画面のボタンから。下ろしは Shift+F。馬系は非対応。");
+        assertEquals(PetGearTexts.HELP_1, "ペット: /pet で管理ハブ、飼いペットを Shift+右クリック（素手）で装備画面");
+        assertEquals(PetGearTexts.HELP_2, "アレイ(アメジストの欠片)/ウーパー(熱帯魚)は Shift+右クリ契約。下ろしは Shift+F。馬系は非対応。");
         assertEquals("頭にはヘルメットだけ入ります", PetGearTexts.rejectedText(PetGearSlot.HEAD));
-        assertEquals("武器には剣と斧だけ入ります", PetGearTexts.rejectedText(PetGearSlot.WEAPON));
+        assertEquals("武器には剣・斧・メイス・槍だけ入ります", PetGearTexts.rejectedText(PetGearSlot.WEAPON));
         assertEquals("頭の枠", PetGearTexts.placeholderName(PetGearSlot.HEAD));
-        assertEquals("入るもの: 剣・斧", PetGearTexts.placeholderLore(PetGearSlot.WEAPON).get(0));
-        assertEquals("持てるのは狼・狐・猫だけ", PetGearTexts.placeholderLore(PetGearSlot.WEAPON).get(1));
-        assertEquals("武器を持てるのは狼・狐・猫だけです", PetGearTexts.WEAPON_SPECIES);
+        assertEquals("入るもの: 剣・斧・メイス・槍", PetGearTexts.placeholderLore(PetGearSlot.WEAPON).get(0));
+        assertEquals("持てるのは狼・狐・猫・ウーパーだけ", PetGearTexts.placeholderLore(PetGearSlot.WEAPON).get(1));
+        assertEquals("武器を持てるのは狼・狐・猫・ウーパールーパーだけです", PetGearTexts.WEAPON_SPECIES);
         assertEquals("防具点 6、強靭 0", PetGearTexts.armorPieceLine(6, 0));
         assertEquals("防具点 8、強靭 2", PetGearTexts.armorPieceLine(8, 2));
         assertEquals("ペットの与ダメ +6", PetGearTexts.weaponPieceLine(6));

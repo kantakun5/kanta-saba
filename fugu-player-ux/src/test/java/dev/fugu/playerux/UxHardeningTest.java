@@ -195,6 +195,20 @@ class UxHardeningTest {
         assertEquals(EventPriority.HIGH, onDrag.priority());
         assertTrue(onDrag.ignoreCancelled());
 
+        EventHandler onGearDeath =
+                PetGearListener.class
+                        .getDeclaredMethod("onDeath", org.bukkit.event.entity.EntityDeathEvent.class)
+                        .getAnnotation(EventHandler.class);
+        assertEquals(EventPriority.HIGH, onGearDeath.priority());
+        assertTrue(onGearDeath.ignoreCancelled());
+
+        EventHandler onRpgDeath =
+                PetRpgService.class
+                        .getDeclaredMethod("onEntityDeath", org.bukkit.event.entity.EntityDeathEvent.class)
+                        .getAnnotation(EventHandler.class);
+        assertEquals(EventPriority.HIGHEST, onRpgDeath.priority());
+        assertTrue(onRpgDeath.ignoreCancelled());
+
         Map<NamespacedKey, Object> perKey = new LinkedHashMap<>();
         perKey.put(NamespacedKey.fromString("fugu:enchant_true_binding_curse"), 2048);
         assertTrue(PetGearListener.hasBindingCurse(0, 0, pdcView(perKey)));

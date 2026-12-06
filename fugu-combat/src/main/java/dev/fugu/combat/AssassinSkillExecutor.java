@@ -67,7 +67,10 @@ final class AssassinSkillExecutor {
                 continue;
             }
             var entity = skills.plugin().getServer().getEntity(entry.getKey());
-            if (!(entity instanceof LivingEntity target) || !target.isValid() || target.isDead()) {
+            if (!(entity instanceof LivingEntity target)
+                    || !target.isValid()
+                    || target.isDead()
+                    || PetTargetGuard.isProtectedPet(target)) {
                 venoms.remove(entry.getKey(), state);
                 continue;
             }
@@ -538,6 +541,9 @@ final class AssassinSkillExecutor {
     }
 
     private void addVenomStacks(UUID ownerId, LivingEntity target, int add, long durationMs) {
+        if (target == null || PetTargetGuard.isProtectedPet(target)) {
+            return;
+        }
         long now = System.currentTimeMillis();
         venoms.compute(
                 target.getUniqueId(),

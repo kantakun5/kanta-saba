@@ -96,7 +96,7 @@ public final class PetWeaponMath {
         return value;
     }
 
-    /** Java Edition tooltip attack damage for vanilla swords and axes, including copper. */
+    /** Java Edition tooltip attack damage for vanilla swords, axes, mace, and spears, including copper. */
     public static double vanillaTooltip(Material material) {
         if (material == null) {
             return 0;
@@ -110,6 +110,12 @@ public final class PetWeaponMath {
             case WOODEN_AXE, GOLDEN_AXE -> 7;
             case STONE_AXE, COPPER_AXE, IRON_AXE, DIAMOND_AXE -> 9;
             case NETHERITE_AXE -> 10;
+            case MACE -> 6;
+            case WOODEN_SPEAR, GOLDEN_SPEAR -> 2;
+            case STONE_SPEAR, COPPER_SPEAR -> 3;
+            case IRON_SPEAR -> 4;
+            case DIAMOND_SPEAR -> 5;
+            case NETHERITE_SPEAR -> 6;
             default -> 0;
         };
     }

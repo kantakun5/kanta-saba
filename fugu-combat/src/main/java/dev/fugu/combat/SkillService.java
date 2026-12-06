@@ -1140,7 +1140,7 @@ public final class SkillService {
             CombatStats stats,
             double bonusCritChancePercent,
             boolean grantSouls) {
-        if (victim == null || victim.isDead()) {
+        if (victim == null || victim.isDead() || PetTargetGuard.isProtectedPet(victim)) {
             return false;
         }
         SkillDefinition definition = item == null ? null : CombatSkills.byId(item.skillId()).orElse(null);
@@ -1327,7 +1327,11 @@ public final class SkillService {
             double baseDamage,
             double elemDmgPct,
             boolean isDummy) {
-        if (elementalReactions == null || element == null || victim == null || victim.isDead()) {
+        if (elementalReactions == null
+                || element == null
+                || victim == null
+                || victim.isDead()
+                || PetTargetGuard.isProtectedPet(victim)) {
             return;
         }
         RuneModifiers mods = activeModifiers(player);
@@ -1442,6 +1446,9 @@ public final class SkillService {
     }
 
     private void applyMark(LivingEntity target, long durationMillis, int tier, boolean evolved) {
+        if (target == null || PetTargetGuard.isProtectedPet(target)) {
+            return;
+        }
         long now = System.currentTimeMillis();
         HunterTiers.MarkState existing = marks.get(target.getUniqueId());
         HunterTiers.MarkState merged = HunterTiers.mergeMark(existing, now, durationMillis, tier, evolved);
@@ -1764,7 +1771,10 @@ public final class SkillService {
                     .runTaskLater(
                             plugin,
                             () -> {
-                                if (victim == null || victim.isDead() || !victim.isValid()) {
+                                if (victim == null
+                                        || victim.isDead()
+                                        || !victim.isValid()
+                                        || PetTargetGuard.isProtectedPet(victim)) {
                                     return;
                                 }
                                 Player owner = plugin.getServer().getPlayer(ownerId);
@@ -1920,6 +1930,9 @@ public final class SkillService {
         if (living.getScoreboardTags().contains(NecroMinionManager.TAG_MINION)) {
             return false;
         }
+        if (PetTargetGuard.isProtectedPet(living)) {
+            return false;
+        }
         if (living instanceof ArmorStand) {
             return dummyService != null && dummyService.isDummy(living);
         }
@@ -1958,7 +1971,10 @@ public final class SkillService {
     }
 
     void applyVulnerability(LivingEntity target, double bonusPercent, long durationMs) {
-        if (target == null || bonusPercent <= 0.0 || durationMs <= 0L) {
+        if (target == null
+                || bonusPercent <= 0.0
+                || durationMs <= 0L
+                || PetTargetGuard.isProtectedPet(target)) {
             return;
         }
         long now = System.currentTimeMillis();

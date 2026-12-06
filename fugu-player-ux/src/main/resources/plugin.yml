@@ -1,7 +1,7 @@
 name: FuguPlayerUx
 version: "${version}"
 main: dev.fugu.playerux.FuguPlayerUxPlugin
-description: RTP, magic mirror, pet, death coords/keep (D-069/070/071, I-023)
+description: RTP, magic mirror, pet RPG & equipment, death coords/keep (D-069/070/071, I-023, B-169)
 api-version: "1.21"
 authors:
   - Fugu
@@ -20,8 +20,8 @@ commands:
     usage: /mirror
     permission: fugu.mirror.use
   pet:
-    description: Pet equipment and carry (D-069)
-    usage: /pet
+    description: ペット管理・RPG・装備・魂の控え（B-169）
+    usage: /pet [classic|call|revive|hud|help]
     permission: fugu.pet.use
   deathcoords:
     description: Show recent death locations (up to 5, click to copy)
@@ -44,6 +44,9 @@ permissions:
     default: true
   fugu.pet.use:
     default: true
+  fugu.pet.admin:
+    description: 魂の結晶・絆XPテスト付与（管理者用）
+    default: op
   fugu.deathcoords.use:
     default: true
   fugu.deathkeep.use:
