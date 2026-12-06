@@ -246,4 +246,51 @@ public final class RaidConfig {
         }
         return mult;
     }
+
+    public int bossTelegraphTier1Ticks() {
+        return readBossTelegraphTicks("tier1-ticks", RaidBossTelegraphMath.DEFAULT_TIER_1_TICKS);
+    }
+
+    public int bossTelegraphTier2Ticks() {
+        return readBossTelegraphTicks("tier2-ticks", RaidBossTelegraphMath.DEFAULT_TIER_2_TICKS);
+    }
+
+    public int bossTelegraphTier3Ticks() {
+        return readBossTelegraphTicks("tier3-ticks", RaidBossTelegraphMath.DEFAULT_TIER_3_TICKS);
+    }
+
+    public int bossTelegraphTier4Ticks() {
+        return readBossTelegraphTicks("tier4-ticks", RaidBossTelegraphMath.DEFAULT_TIER_4_TICKS);
+    }
+
+    public int bossTelegraphTier4FastTicks() {
+        return readBossTelegraphTicks(
+                "tier4-fast-ticks", RaidBossTelegraphMath.DEFAULT_TIER_4_FAST_TICKS);
+    }
+
+    public int bossTelegraphWindupTicks(RaidTier tier, boolean fastSkill) {
+        RaidTier effective = tier != null ? tier : RaidTier.TIER_1;
+        return switch (effective) {
+            case TIER_1 -> bossTelegraphTier1Ticks();
+            case TIER_2 -> bossTelegraphTier2Ticks();
+            case TIER_3 -> bossTelegraphTier3Ticks();
+            case TIER_4 -> fastSkill ? bossTelegraphTier4FastTicks() : bossTelegraphTier4Ticks();
+        };
+    }
+
+    private int readBossTelegraphTicks(String key, int defaultValue) {
+        FileConfiguration cfg = config();
+        if (cfg == null) {
+            return RaidBossTelegraphMath.clampConfigTicks(defaultValue);
+        }
+        String directPath = "boss.telegraph." + key;
+        if (cfg.isSet(directPath)) {
+            return RaidBossTelegraphMath.clampConfigTicks(cfg.getInt(directPath, defaultValue));
+        }
+        String nestedPath = "raid.boss.telegraph." + key;
+        if (cfg.isSet(nestedPath)) {
+            return RaidBossTelegraphMath.clampConfigTicks(cfg.getInt(nestedPath, defaultValue));
+        }
+        return RaidBossTelegraphMath.clampConfigTicks(defaultValue);
+    }
 }

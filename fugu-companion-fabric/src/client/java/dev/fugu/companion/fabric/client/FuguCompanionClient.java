@@ -16,8 +16,11 @@ import dev.fugu.companion.client.market.MarketClientState;
 import dev.fugu.companion.client.fishing.FishingClientState;
 import dev.fugu.companion.client.pet.PetBackAccessoryState;
 import dev.fugu.companion.client.pet.PetClientState;
+import dev.fugu.companion.client.craft.WorkbenchPanelState;
 import dev.fugu.companion.client.raid.RaidHudState;
 import dev.fugu.companion.client.shop.ShopClientState;
+import dev.fugu.companion.fabric.client.craft.WorkbenchNetworking;
+import dev.fugu.companion.fabric.client.craft.WorkbenchOverlay;
 import dev.fugu.companion.fabric.client.alchemy.AlchemyNetworking;
 import dev.fugu.companion.fabric.client.auction.AuctionNetworking;
 import dev.fugu.companion.fabric.client.casino.CasinoNetworking;
@@ -101,6 +104,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
         KomaNetworking.register();
         LoungeNetworking.register();
         RaidHudNetworking.register();
+        WorkbenchNetworking.register();
         MediaPreviewNetworking.register();
         MediaConfigNetworking.register();
         DiscordEmojiNetworking.register();
@@ -113,6 +117,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
         InventoryEnchantOverlay.register();
         InventoryRuneBuffOverlay.register();
         InventoryCombatTabOverlay.register();
+        WorkbenchOverlay.register();
         SlotOddsHudOverlay.register();
         CombatHudOverlay.register();
         RaidHudOverlay.register();
@@ -135,6 +140,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                     DiscordEmojiClientState.get().ensureLoaded(joinDir);
                                     DiscordEmojiTextureCache.get().configureForGameDir(joinDir);
                                     PetClientState.get().ensureLoaded(joinDir);
+                                    WorkbenchPanelState.get().ensureLoaded(joinDir);
                                     CombatStudioController.get().configureForGameDir(joinDir);
                                     MediaGatewayState.localGateway(fileGatewayUrl);
                                     String address =
@@ -181,6 +187,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                     KomaClientState.get().reset();
                                     LoungeClientState.get().clear();
                                     RaidHudState.get().reset();
+                                    WorkbenchPanelState.get().resetOnDisconnect();
                                     TraderBbModelLoader.clearCache();
                                     CombatCameraController.reset();
                                     CombatStudioController.get().reset();

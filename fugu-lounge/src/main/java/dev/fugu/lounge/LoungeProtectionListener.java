@@ -10,6 +10,8 @@ import dev.fugu.lounge.darts.DartManager;
 import dev.fugu.lounge.darts.DartSession;
 import dev.fugu.lounge.db.LoungeDatabase.InstallationRecord;
 import dev.fugu.lounge.pack.LoungeResourcePackService;
+import dev.fugu.lounge.roulette.RouletteCompanionBridge;
+import dev.fugu.lounge.roulette.RouletteManager;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -55,8 +57,10 @@ public final class LoungeProtectionListener implements Listener {
     private final BilliardManager billiardManager;
     private final DartManager dartManager;
     private final CardGameManager cardGameManager;
+    private final RouletteManager rouletteManager;
     private final LoungeMenuGui menuGui;
     private final LoungeCompanionBridge companionBridge;
+    private volatile RouletteCompanionBridge rouletteCompanionBridge;
     private final LoungeResourcePackService resourcePackService;
 
     public LoungeProtectionListener(
@@ -68,14 +72,32 @@ public final class LoungeProtectionListener implements Listener {
             LoungeMenuGui menuGui,
             LoungeCompanionBridge companionBridge,
             LoungeResourcePackService resourcePackService) {
+        this(plugin, installationManager, billiardManager, dartManager, cardGameManager, null, menuGui, companionBridge, resourcePackService);
+    }
+
+    public LoungeProtectionListener(
+            JavaPlugin plugin,
+            LoungeInstallationManager installationManager,
+            BilliardManager billiardManager,
+            DartManager dartManager,
+            CardGameManager cardGameManager,
+            RouletteManager rouletteManager,
+            LoungeMenuGui menuGui,
+            LoungeCompanionBridge companionBridge,
+            LoungeResourcePackService resourcePackService) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.installationManager = Objects.requireNonNull(installationManager, "installationManager");
         this.billiardManager = Objects.requireNonNull(billiardManager, "billiardManager");
         this.dartManager = Objects.requireNonNull(dartManager, "dartManager");
         this.cardGameManager = Objects.requireNonNull(cardGameManager, "cardGameManager");
+        this.rouletteManager = rouletteManager;
         this.menuGui = Objects.requireNonNull(menuGui, "menuGui");
         this.companionBridge = Objects.requireNonNull(companionBridge, "companionBridge");
         this.resourcePackService = Objects.requireNonNull(resourcePackService, "resourcePackService");
+    }
+
+    public void setRouletteCompanionBridge(RouletteCompanionBridge rouletteCompanionBridge) {
+        this.rouletteCompanionBridge = rouletteCompanionBridge;
     }
 
     // ---- Fail-Closed Block Protection ----
@@ -213,6 +235,9 @@ public final class LoungeProtectionListener implements Listener {
             boolean admin = player.hasPermission("fugu.lounge.admin");
             if (installationManager.pickup(player, installId, admin)) {
                 companionBridge.sendCloseSnapshot(player, installId);
+                if (rouletteCompanionBridge != null && rec.type() == LoungeType.ROULETTE_TABLE) {
+                    rouletteCompanionBridge.sendCloseSnapshot(player, installId);
+                }
             }
             return;
         }
@@ -220,6 +245,7 @@ public final class LoungeProtectionListener implements Listener {
             case BILLIARDS -> billiardManager.handleInteractEntity(player, installId, true);
             case DARTS -> dartManager.handleInteractEntity(player, installId, true);
             case CARD_TABLE, POKER_TABLE -> cardGameManager.handleInteractEntity(player, installId, true);
+            case ROULETTE_TABLE -> LoungeTexts.sendInfo(player, "右クリックでルーレットメニューを開きます (回収は Shift+左クリック)。");
         }
     }
 
@@ -265,6 +291,13 @@ public final class LoungeProtectionListener implements Listener {
             if (!dartManager.handleInteractEntity(player, installId, false)) {
                 menuGui.openForInstallation(player, rec);
             }
+            return;
+        }
+        if (rec.type() == LoungeType.ROULETTE_TABLE) {
+            if (companionBridge.shouldUseCompanionUi(player) && companionBridge.openForPlayer(player, rec)) {
+                return;
+            }
+            menuGui.openForInstallation(player, rec);
             return;
         }
         if (companionBridge.shouldUseCompanionUi(player) && companionBridge.openForPlayer(player, rec)) {
@@ -323,6 +356,9 @@ public final class LoungeProtectionListener implements Listener {
         billiardManager.handlePlayerJoin(player);
         dartManager.handlePlayerJoin(player);
         cardGameManager.handlePlayerJoin(player);
+        if (rouletteManager != null) {
+            rouletteManager.handlePlayerJoin(player);
+        }
         companionBridge.handlePlayerJoin(player);
         resourcePackService.sendTo(player);
     }
@@ -333,6 +369,9 @@ public final class LoungeProtectionListener implements Listener {
         billiardManager.handlePlayerQuit(playerId);
         dartManager.handlePlayerQuit(playerId);
         cardGameManager.handlePlayerQuit(playerId);
+        if (rouletteManager != null) {
+            rouletteManager.handlePlayerQuit(playerId);
+        }
         installationManager.handlePlayerQuit(playerId);
         menuGui.handlePlayerQuit(playerId);
         companionBridge.handlePlayerQuit(playerId);

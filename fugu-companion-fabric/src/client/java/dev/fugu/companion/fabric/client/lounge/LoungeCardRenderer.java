@@ -226,6 +226,7 @@ public final class LoungeCardRenderer {
             case "BILLIARDS" -> "ビリヤード台 ラウンジ";
             case "DARTS" -> "ダーツボード ラウンジ";
             case "POKER_TABLE" -> "ポーカーテーブル ラウンジ";
+            case "ROULETTE_TABLE", "ROULETTE" -> "ルーレットテーブル";
             case "CARD_TABLE" -> "カードテーブル ラウンジ";
             default -> "ラウンジ テーブル";
         };
@@ -248,6 +249,9 @@ public final class LoungeCardRenderer {
             case "SEVENS" -> "7並べ";
             case "SPEED" -> "スピード";
             case "POKER", "TEXAS_HOLDEM" -> "テキサスホールデム";
+            case "ROULETTE_REAL" -> "ルーレット(本番)";
+            case "ROULETTE_PRACTICE" -> "ルーレット(練習)";
+            case "ROULETTE" -> "ヨーロピアン・ルーレット";
             default -> g.isEmpty() ? "ゲーム" : g;
         };
     }
