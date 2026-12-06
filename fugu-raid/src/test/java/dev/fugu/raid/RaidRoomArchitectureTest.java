@@ -604,7 +604,7 @@ final class RaidRoomArchitectureTest {
 
     @Test
     void allThirtyNineTemplatesEmitStrictlyValidPaper262BlockDataSpecsAndZeroForbiddenMaterials() {
-        assertEquals(39, RaidRoomCatalog.CATALOG_SIZE);
+        assertEquals(53, RaidRoomCatalog.CATALOG_SIZE);
         int[] sizes = {8, 10, 14, 20, 25};
         List<Set<RaidDirection>> masks =
                 List.of(

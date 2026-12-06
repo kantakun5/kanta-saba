@@ -958,6 +958,11 @@ public final class RaidRoomTemplate {
                 set(materials, specs, stride, lx, 1, lz, Material.PRISMARINE, null);
                 set(materials, specs, stride, lx, 2, lz, Material.CYAN_STAINED_GLASS, null);
             }
+            case AMETHYST_POST_WALL -> {
+                set(materials, specs, stride, lx, 1, lz, Material.CRYING_OBSIDIAN, null);
+                set(materials, specs, stride, lx, 2, lz, Material.AMETHYST_BLOCK, null);
+                set(materials, specs, stride, lx, 3, lz, Material.CRYING_OBSIDIAN, null);
+            }
             case NONE -> {}
         }
     }
@@ -1079,6 +1084,14 @@ public final class RaidRoomTemplate {
                             decorOccupied);
                 } else {
                     set(materials, specs, stride, se.loX, 1, se.loZ, Material.PRISMARINE, null);
+                    decorOccupied[se.loX][se.loZ] = true;
+                }
+            }
+            case ABYSS_DAIS -> {
+                if (hasThreeByThree) {
+                    placeDais(materials, specs, stride, cx, cz, Material.AMETHYST_BLOCK, decorOccupied);
+                } else {
+                    set(materials, specs, stride, se.loX, 1, se.loZ, Material.CRYING_OBSIDIAN, null);
                     decorOccupied[se.loX][se.loZ] = true;
                 }
             }
@@ -1272,6 +1285,11 @@ public final class RaidRoomTemplate {
                 case IRON_BARS_SCREEN -> {
                     set(materials, specs, stride, spot.x, 2, spot.z, Material.IRON_BARS, null);
                     set(materials, specs, stride, spot.x, 3, spot.z, Material.IRON_BARS, null);
+                }
+                case ABYSS_POST -> {
+                    set(materials, specs, stride, spot.x, 1, spot.z, Material.CRYING_OBSIDIAN, null);
+                    set(materials, specs, stride, spot.x, 2, spot.z, Material.AMETHYST_BLOCK, null);
+                    set(materials, specs, stride, spot.x, 3, spot.z, Material.CRYING_OBSIDIAN, null);
                 }
                 case NONE -> {}
             }
@@ -2030,7 +2048,8 @@ public final class RaidRoomTemplate {
         FURNACE_SMOKER_ALT,
         IRON_SCREEN,
         GILDED_POST_WALL,
-        WATER_MEMORY
+        WATER_MEMORY,
+        AMETHYST_POST_WALL
     }
 
     public enum QuadrantProp {
@@ -2040,7 +2059,8 @@ public final class RaidRoomTemplate {
         POWER_POST,
         GILDED_POST,
         QUARTZ_PILLAR,
-        IRON_BARS_SCREEN
+        IRON_BARS_SCREEN,
+        ABYSS_POST
     }
 
     public enum SeDisplay {
@@ -2051,7 +2071,8 @@ public final class RaidRoomTemplate {
         SEALED_LAVA,
         SEALED_MAGMA,
         WATER_CISTERN_MODEL,
-        STONE_ALTAR
+        STONE_ALTAR,
+        ABYSS_DAIS
     }
 
     public enum LightMode {
@@ -2230,6 +2251,54 @@ public final class RaidRoomTemplate {
                 Material.CALCITE,
                 Material.QUARTZ_BLOCK,
                 Material.SEA_LANTERN,
+                Material.SEA_LANTERN,
+                null),
+        A_ABYSS_RIFT(
+                Material.DEEPSLATE_TILES,
+                Material.OBSIDIAN,
+                Material.CRYING_OBSIDIAN,
+                Material.POLISHED_BLACKSTONE_BRICKS,
+                Material.POLISHED_DEEPSLATE,
+                Material.CRYING_OBSIDIAN,
+                Material.PURPUR_PILLAR,
+                Material.OBSIDIAN,
+                Material.SOUL_LANTERN,
+                Material.SEA_LANTERN,
+                null),
+        A_ABYSS_SCULK(
+                Material.DEEPSLATE_BRICKS,
+                Material.SCULK,
+                Material.DEEPSLATE_TILES,
+                Material.POLISHED_DEEPSLATE,
+                Material.DEEPSLATE_TILES,
+                Material.SCULK,
+                Material.OBSIDIAN,
+                Material.DEEPSLATE_BRICKS,
+                Material.SOUL_LANTERN,
+                Material.SEA_LANTERN,
+                null),
+        A_ABYSS_CRYSTAL(
+                Material.POLISHED_BLACKSTONE_BRICKS,
+                Material.AMETHYST_BLOCK,
+                Material.END_STONE_BRICKS,
+                Material.CRYING_OBSIDIAN,
+                Material.DEEPSLATE_BRICKS,
+                Material.AMETHYST_BLOCK,
+                Material.PURPUR_PILLAR,
+                Material.POLISHED_BLACKSTONE,
+                Material.SEA_LANTERN,
+                Material.SEA_LANTERN,
+                null),
+        A_ABYSS_THRONE(
+                Material.POLISHED_BLACKSTONE,
+                Material.OBSIDIAN,
+                Material.AMETHYST_BLOCK,
+                Material.CRYING_OBSIDIAN,
+                Material.OBSIDIAN,
+                Material.AMETHYST_BLOCK,
+                Material.PURPUR_PILLAR,
+                Material.POLISHED_BLACKSTONE_BRICKS,
+                Material.SOUL_LANTERN,
                 Material.SEA_LANTERN,
                 null);
 

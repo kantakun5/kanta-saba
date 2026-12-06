@@ -188,7 +188,7 @@ final class RaidTreasureGeneratorTest {
     @Test
     void allElevenMobArchetypesDropGuaranteedItemsDeterministicallyAndTriggerRareDrops() {
         RaidMobArchetype[] archetypes = RaidMobArchetype.values();
-        assertEquals(11, archetypes.length, "P5 catalog must define exactly 11 mob archetypes");
+        assertEquals(16, archetypes.length, "catalog must define 16 mob archetypes (11 base + 5 Abyss)");
 
         // Verify key rare-drop basis-point probabilities from the catalog specification.
         assertHasMobDrop(RaidMobArchetype.ELITE_FORGE_CHAMPION, Material.NETHERITE_INGOT, 50);

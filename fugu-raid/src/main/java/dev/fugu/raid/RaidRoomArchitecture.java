@@ -45,6 +45,7 @@ final class RaidRoomArchitecture {
             "minecraft:stone_brick_slab[type=top]";
     private static final String SPEC_BLACKSTONE_BRICK_SLAB_TOP =
             "minecraft:polished_blackstone_brick_slab[type=top]";
+    private static final String SPEC_PURPUR_SLAB_TOP = "minecraft:purpur_slab[type=top]";
 
     private RaidRoomArchitecture() {}
 
@@ -387,6 +388,16 @@ final class RaidRoomArchitecture {
                 }
                 yield r == 2 ? Material.GILDED_BLACKSTONE : Material.POLISHED_BASALT;
             }
+            case ABYSS_SANCTUM -> {
+                int r = roll(hash, 5);
+                if (r < 2) {
+                    yield Material.CRACKED_DEEPSLATE_TILES;
+                }
+                if (r == 2) {
+                    yield Material.CRYING_OBSIDIAN;
+                }
+                yield r == 3 ? Material.SCULK : Material.AMETHYST_BLOCK;
+            }
         };
     }
 
@@ -464,6 +475,22 @@ final class RaidRoomArchitecture {
                             inlay = Material.SHROOMLIGHT;
                         }
                     }
+                    case ABYSS_SANCTUM -> {
+                        if (hubCorner) {
+                            inlay = Material.SEA_LANTERN;
+                        } else if (hubCenter) {
+                            inlay = Material.AMETHYST_BLOCK;
+                        } else if (inHub) {
+                            inlay = Material.CRYING_OBSIDIAN;
+                        } else if (onEdge) {
+                            inlay =
+                                    (dist % 4 == 0)
+                                            ? Material.AMETHYST_BLOCK
+                                            : Material.CRYING_OBSIDIAN;
+                        } else if (dist % 3 == 0) {
+                            inlay = Material.AMETHYST_BLOCK;
+                        }
+                    }
                 }
                 if (inlay != null) {
                     setFloorSafe(
@@ -490,18 +517,21 @@ final class RaidRoomArchitecture {
                     case FACILITY -> Material.WAXED_CUT_COPPER;
                     case ARCHIVE -> Material.CHISELED_STONE_BRICKS;
                     case VAULT_FORGE -> Material.GILDED_BLACKSTONE;
+                    case ABYSS_SANCTUM -> Material.CRYING_OBSIDIAN;
                 };
         Material ringCardinal =
                 switch (theme) {
                     case FACILITY -> Material.IRON_BLOCK;
                     case ARCHIVE -> Material.PURPLE_TERRACOTTA;
                     case VAULT_FORGE -> Material.POLISHED_BLACKSTONE_BRICKS;
+                    case ABYSS_SANCTUM -> Material.AMETHYST_BLOCK;
                 };
         Material centerMat =
                 switch (theme) {
                     case FACILITY -> Material.WAXED_COPPER_BLOCK;
                     case ARCHIVE -> Material.CHISELED_QUARTZ_BLOCK;
                     case VAULT_FORGE -> Material.GILDED_BLACKSTONE;
+                    case ABYSS_SANCTUM -> Material.AMETHYST_BLOCK;
                 };
         setFloorSafe(
                 materials, specs, stride, rx0, rx1, rz0, rz1, mid, connections, mid, mid,
@@ -643,6 +673,27 @@ final class RaidRoomArchitecture {
                             mat = Material.POLISHED_BASALT;
                         }
                     }
+                    case ABYSS_SANCTUM -> {
+                        if (r2 == 0 || (diagonal && (adx == 3 || adx == 6))) {
+                            mat = Material.SEA_LANTERN;
+                        } else if (r2 >= 4 && r2 <= 8) {
+                            mat = Material.AMETHYST_BLOCK;
+                        } else if (r2 >= 20 && r2 <= 28) {
+                            mat = cardinal ? Material.SEA_LANTERN : Material.CRYING_OBSIDIAN;
+                        } else if (r2 >= 56 && r2 <= 72) {
+                            mat =
+                                    ((lx + lz) & 1) == 0
+                                            ? Material.PURPUR_BLOCK
+                                            : Material.CRYING_OBSIDIAN;
+                        } else if (diagonal) {
+                            mat =
+                                    (adx & 1) == 0
+                                            ? Material.AMETHYST_BLOCK
+                                            : Material.OBSIDIAN;
+                        } else if (cardinal && Math.max(adx, adz) >= 3) {
+                            mat = Material.SCULK;
+                        }
+                    }
                 }
                 if (mat != null) {
                     setFloorSafe(
@@ -736,6 +787,7 @@ final class RaidRoomArchitecture {
                             }
                             case ARCHIVE -> keyMat = Material.CHISELED_STONE_BRICKS;
                             case VAULT_FORGE -> keyMat = Material.GILDED_BLACKSTONE;
+                            case ABYSS_SANCTUM -> keyMat = Material.AMETHYST_BLOCK;
                             default -> keyMat = style.wallTrim();
                         }
                     } else {
@@ -744,6 +796,7 @@ final class RaidRoomArchitecture {
                                     case FACILITY -> Material.WAXED_CUT_COPPER;
                                     case ARCHIVE -> Material.SEA_LANTERN;
                                     case VAULT_FORGE -> Material.SHROOMLIGHT;
+                                    case ABYSS_SANCTUM -> Material.CRYING_OBSIDIAN;
                                 };
                     }
                     setWallSafe(
@@ -1131,6 +1184,35 @@ final class RaidRoomArchitecture {
                                         null);
                             }
                         }
+                        case ABYSS_SANCTUM -> {
+                            if ((offset % 4) == 2) {
+                                if (ly == 2) {
+                                    setWallSafe(
+                                            materials, specs, stride, interiorHeight, doorTop, rx0,
+                                            rx1, rz0, rz1, mid, connections, lx, ly, lz,
+                                            Material.CRYING_OBSIDIAN, null);
+                                } else if (ly == 3) {
+                                    setWallSafe(
+                                            materials, specs, stride, interiorHeight, doorTop, rx0,
+                                            rx1, rz0, rz1, mid, connections, lx, ly, lz,
+                                            Material.AMETHYST_BLOCK, null);
+                                } else if (ly == 4) {
+                                    setWallSafe(
+                                            materials, specs, stride, interiorHeight, doorTop, rx0,
+                                            rx1, rz0, rz1, mid, connections, lx, ly, lz,
+                                            Material.SEA_LANTERN, null);
+                                }
+                            } else if (roll(h, 5) == 0) {
+                                Material abyssAged =
+                                        roll(h >>> 8, 2) == 0
+                                                ? Material.SCULK
+                                                : Material.CRACKED_DEEPSLATE_TILES;
+                                setWallSafe(
+                                        materials, specs, stride, interiorHeight, doorTop, rx0,
+                                        rx1, rz0, rz1, mid, connections, lx, ly, lz, abyssAged,
+                                        null);
+                            }
+                        }
                     }
                 }
             }
@@ -1159,18 +1241,21 @@ final class RaidRoomArchitecture {
                     case FACILITY -> Material.IRON_BLOCK;
                     case ARCHIVE -> Material.CHISELED_QUARTZ_BLOCK;
                     case VAULT_FORGE -> Material.POLISHED_BASALT;
+                    case ABYSS_SANCTUM -> Material.PURPUR_PILLAR;
                 };
         Material sillLintel =
                 switch (theme) {
                     case FACILITY -> Material.WAXED_CUT_COPPER;
                     case ARCHIVE -> Material.CHISELED_QUARTZ_BLOCK;
                     case VAULT_FORGE -> Material.GILDED_BLACKSTONE;
+                    case ABYSS_SANCTUM -> Material.AMETHYST_BLOCK;
                 };
         Material shoulderMat =
                 switch (theme) {
                     case FACILITY -> Material.WAXED_CHISELED_COPPER;
                     case ARCHIVE -> Material.PURPLE_TERRACOTTA;
                     case VAULT_FORGE -> Material.GILDED_BLACKSTONE;
+                    case ABYSS_SANCTUM -> Material.CRYING_OBSIDIAN;
                 };
         Material winLow;
         String winLowSpec = null;
@@ -1188,6 +1273,10 @@ final class RaidRoomArchitecture {
             case VAULT_FORGE -> {
                 winLow = Material.SHROOMLIGHT;
                 winHigh = Material.ORANGE_TERRACOTTA;
+            }
+            case ABYSS_SANCTUM -> {
+                winLow = Material.SEA_LANTERN;
+                winHigh = Material.AMETHYST_BLOCK;
             }
             default -> {
                 winLow = style.ceilingFallbackLamp();
@@ -1544,12 +1633,10 @@ final class RaidRoomArchitecture {
                 oculusSpec);
 
         // 4 cardinal suspension chains at ly=interiorHeight + hanging lanterns at ly=interiorHeight-1.
-        Material lanternMat =
-                theme == RaidFloorTheme.ARCHIVE ? Material.SOUL_LANTERN : Material.LANTERN;
-        String lanternSpec =
-                theme == RaidFloorTheme.ARCHIVE
-                        ? SPEC_SOUL_LANTERN_HANGING
-                        : SPEC_LANTERN_HANGING;
+        boolean soulTheme =
+                theme == RaidFloorTheme.ARCHIVE || theme == RaidFloorTheme.ABYSS_SANCTUM;
+        Material lanternMat = soulTheme ? Material.SOUL_LANTERN : Material.LANTERN;
+        String lanternSpec = soulTheme ? SPEC_SOUL_LANTERN_HANGING : SPEC_LANTERN_HANGING;
         int[][] cardinals = {{mid - 1, mid}, {mid + 1, mid}, {mid, mid - 1}, {mid, mid + 1}};
         for (int[] c : cardinals) {
             setInteriorAirOnly(
@@ -1645,6 +1732,7 @@ final class RaidRoomArchitecture {
                     case FACILITY -> Material.WAXED_CUT_COPPER;
                     case ARCHIVE -> Material.CHISELED_QUARTZ_BLOCK;
                     case VAULT_FORGE -> Material.GILDED_BLACKSTONE;
+                    case ABYSS_SANCTUM -> Material.AMETHYST_BLOCK;
                 };
         Material beamMat = beamMaterial(theme);
         int[][] corners = {
@@ -1805,6 +1893,7 @@ final class RaidRoomArchitecture {
                     case FACILITY -> Material.WAXED_CUT_COPPER;
                     case ARCHIVE -> Material.CHISELED_QUARTZ_BLOCK;
                     case VAULT_FORGE -> Material.GILDED_BLACKSTONE;
+                    case ABYSS_SANCTUM -> Material.AMETHYST_BLOCK;
                 };
         Material nodeMat;
         String nodeSpec = null;
@@ -1817,12 +1906,10 @@ final class RaidRoomArchitecture {
             case VAULT_FORGE -> nodeMat = Material.SHROOMLIGHT;
             default -> nodeMat = Material.SEA_LANTERN;
         }
-        Material lanternMat =
-                theme == RaidFloorTheme.ARCHIVE ? Material.SOUL_LANTERN : Material.LANTERN;
-        String lanternSpec =
-                theme == RaidFloorTheme.ARCHIVE
-                        ? SPEC_SOUL_LANTERN_HANGING
-                        : SPEC_LANTERN_HANGING;
+        boolean soulTheme =
+                theme == RaidFloorTheme.ARCHIVE || theme == RaidFloorTheme.ABYSS_SANCTUM;
+        Material lanternMat = soulTheme ? Material.SOUL_LANTERN : Material.LANTERN;
+        String lanternSpec = soulTheme ? SPEC_SOUL_LANTERN_HANGING : SPEC_LANTERN_HANGING;
         Material crownStairs = accentStairs(theme);
         Material beamMat = beamMaterial(theme);
 
@@ -2011,6 +2098,7 @@ final class RaidRoomArchitecture {
                     case FACILITY -> Material.WAXED_CUT_COPPER;
                     case ARCHIVE -> Material.CHISELED_STONE_BRICKS;
                     case VAULT_FORGE -> Material.GILDED_BLACKSTONE;
+                    case ABYSS_SANCTUM -> Material.AMETHYST_BLOCK;
                 };
         for (int lx = rx0 + 1; lx <= rx1 - 1; lx++) {
             for (int lz = rz0 + 1; lz <= rz1 - 1; lz++) {
@@ -2261,6 +2349,39 @@ final class RaidRoomArchitecture {
                                 1,
                                 companionZ,
                                 workBlock,
+                                null);
+                    }
+                }
+                case ABYSS_SANCTUM -> {
+                    set(
+                            materials,
+                            specs,
+                            stride,
+                            primaryX,
+                            1,
+                            primaryZ,
+                            Material.CRYING_OBSIDIAN,
+                            null);
+                    set(
+                            materials,
+                            specs,
+                            stride,
+                            primaryX,
+                            2,
+                            primaryZ,
+                            Material.SOUL_LANTERN,
+                            SPEC_SOUL_LANTERN_STANDING);
+                    if (companionX >= 0) {
+                        Material abyssProp =
+                                roll(h, 2) == 0 ? Material.AMETHYST_BLOCK : Material.SCULK;
+                        set(
+                                materials,
+                                specs,
+                                stride,
+                                companionX,
+                                1,
+                                companionZ,
+                                abyssProp,
                                 null);
                     }
                 }
@@ -2554,6 +2675,7 @@ final class RaidRoomArchitecture {
             case FACILITY -> Material.DEEPSLATE_TILE_STAIRS;
             case ARCHIVE -> Material.STONE_BRICK_STAIRS;
             case VAULT_FORGE -> Material.POLISHED_BLACKSTONE_BRICK_STAIRS;
+            case ABYSS_SANCTUM -> Material.PURPUR_STAIRS;
         };
     }
 
@@ -2562,6 +2684,7 @@ final class RaidRoomArchitecture {
             case FACILITY -> Material.WAXED_CUT_COPPER_STAIRS;
             case ARCHIVE -> Material.DARK_OAK_STAIRS;
             case VAULT_FORGE -> Material.POLISHED_BLACKSTONE_BRICK_STAIRS;
+            case ABYSS_SANCTUM -> Material.PURPUR_STAIRS;
         };
     }
 
@@ -2570,6 +2693,7 @@ final class RaidRoomArchitecture {
             case FACILITY -> Material.DEEPSLATE_TILE_SLAB;
             case ARCHIVE -> Material.STONE_BRICK_SLAB;
             case VAULT_FORGE -> Material.POLISHED_BLACKSTONE_BRICK_SLAB;
+            case ABYSS_SANCTUM -> Material.PURPUR_SLAB;
         };
     }
 
@@ -2578,6 +2702,7 @@ final class RaidRoomArchitecture {
             case FACILITY -> SPEC_DEEPSLATE_TILE_SLAB_TOP;
             case ARCHIVE -> SPEC_STONE_BRICK_SLAB_TOP;
             case VAULT_FORGE -> SPEC_BLACKSTONE_BRICK_SLAB_TOP;
+            case ABYSS_SANCTUM -> SPEC_PURPUR_SLAB_TOP;
         };
     }
 
@@ -2586,6 +2711,7 @@ final class RaidRoomArchitecture {
             case FACILITY -> Material.WAXED_CUT_COPPER_SLAB;
             case ARCHIVE -> Material.STONE_BRICK_SLAB;
             case VAULT_FORGE -> Material.POLISHED_BLACKSTONE_BRICK_SLAB;
+            case ABYSS_SANCTUM -> Material.PURPUR_SLAB;
         };
     }
 
@@ -2594,6 +2720,7 @@ final class RaidRoomArchitecture {
             case FACILITY -> SPEC_WAXED_CUT_COPPER_SLAB_TOP;
             case ARCHIVE -> SPEC_STONE_BRICK_SLAB_TOP;
             case VAULT_FORGE -> SPEC_BLACKSTONE_BRICK_SLAB_TOP;
+            case ABYSS_SANCTUM -> SPEC_PURPUR_SLAB_TOP;
         };
     }
 
@@ -2602,6 +2729,7 @@ final class RaidRoomArchitecture {
             case FACILITY -> Material.POLISHED_DEEPSLATE;
             case ARCHIVE -> Material.DARK_OAK_PLANKS;
             case VAULT_FORGE -> Material.POLISHED_BLACKSTONE_BRICKS;
+            case ABYSS_SANCTUM -> Material.OBSIDIAN;
         };
     }
 

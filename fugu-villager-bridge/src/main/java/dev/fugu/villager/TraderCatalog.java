@@ -86,6 +86,7 @@ public final class TraderCatalog {
                     haggleConfig.maxDiscountBps(),
                     haggleConfig.minOracleBuyBps(),
                     haggleConfig.minFixedBuyBps(),
+                    haggleConfig.minBasicOracleBuyBps(),
                     plugin.getLogger());
         }
         plugin.getLogger().info("Loaded " + byId.size() + " fixed traders");
@@ -163,6 +164,129 @@ public final class TraderCatalog {
 
     public int enchantCapMajor() {
         return Math.max(0, plugin.getConfig().getInt("enchant-bonus-cap-major", 2000));
+    }
+
+    static final double DEFAULT_CRAFT_AFFIX_MIN_BASE_MAJOR =
+            TraderBuybackMath.DEFAULT_CRAFT_AFFIX_MIN_BASE_MAJOR;
+
+    static final int DEFAULT_CRAFT_AFFIX_BPS_COMMON =
+            TraderBuybackMath.DEFAULT_CRAFT_AFFIX_BPS_COMMON;
+    static final int DEFAULT_CRAFT_AFFIX_BPS_UNCOMMON =
+            TraderBuybackMath.DEFAULT_CRAFT_AFFIX_BPS_UNCOMMON;
+    static final int DEFAULT_CRAFT_AFFIX_BPS_RARE =
+            TraderBuybackMath.DEFAULT_CRAFT_AFFIX_BPS_RARE;
+    static final int DEFAULT_CRAFT_AFFIX_BPS_EPIC =
+            TraderBuybackMath.DEFAULT_CRAFT_AFFIX_BPS_EPIC;
+    static final int DEFAULT_CRAFT_AFFIX_BPS_LEGENDARY =
+            TraderBuybackMath.DEFAULT_CRAFT_AFFIX_BPS_LEGENDARY;
+
+    static final int DEFAULT_CRAFT_AFFIX_CAP_COMMON =
+            TraderBuybackMath.DEFAULT_CRAFT_AFFIX_CAP_COMMON;
+    static final int DEFAULT_CRAFT_AFFIX_CAP_UNCOMMON =
+            TraderBuybackMath.DEFAULT_CRAFT_AFFIX_CAP_UNCOMMON;
+    static final int DEFAULT_CRAFT_AFFIX_CAP_RARE =
+            TraderBuybackMath.DEFAULT_CRAFT_AFFIX_CAP_RARE;
+    static final int DEFAULT_CRAFT_AFFIX_CAP_EPIC =
+            TraderBuybackMath.DEFAULT_CRAFT_AFFIX_CAP_EPIC;
+    static final int DEFAULT_CRAFT_AFFIX_CAP_LEGENDARY =
+            TraderBuybackMath.DEFAULT_CRAFT_AFFIX_CAP_LEGENDARY;
+
+    public boolean craftAffixBonusEnabled() {
+        return craftAffixBonusEnabled(plugin == null ? null : plugin.getConfig());
+    }
+
+    static boolean craftAffixBonusEnabled(ConfigurationSection config) {
+        return config == null || config.getBoolean("craft-affix-bonus.enabled", true);
+    }
+
+    public double craftAffixMinBaseMajor() {
+        return craftAffixMinBaseMajor(plugin == null ? null : plugin.getConfig());
+    }
+
+    static double craftAffixMinBaseMajor(ConfigurationSection config) {
+        if (config == null) {
+            return DEFAULT_CRAFT_AFFIX_MIN_BASE_MAJOR;
+        }
+        double raw =
+                config.getDouble(
+                        "craft-affix-bonus.min-base-major", DEFAULT_CRAFT_AFFIX_MIN_BASE_MAJOR);
+        if (!Double.isFinite(raw)) {
+            return DEFAULT_CRAFT_AFFIX_MIN_BASE_MAJOR;
+        }
+        return Math.max(0.0, raw);
+    }
+
+    public long craftAffixMinBaseMinor() {
+        return craftAffixMinBaseMinor(plugin == null ? null : plugin.getConfig(), scale());
+    }
+
+    static long craftAffixMinBaseMinor(ConfigurationSection config, int scale) {
+        return TraderBuybackMath.minBaseMajorToMinor(craftAffixMinBaseMajor(config), scale);
+    }
+
+    public int craftAffixBonusBps(String rarity) {
+        return craftAffixBonusBps(plugin == null ? null : plugin.getConfig(), rarity);
+    }
+
+    static int craftAffixBonusBps(ConfigurationSection config, String rarity) {
+        String norm = TraderEnchantments.normalizeCraftAffixRarity(rarity);
+        if (norm.isEmpty()) {
+            return 0;
+        }
+        int def = defaultCraftAffixBonusBps(norm);
+        int raw =
+                config == null
+                        ? def
+                        : config.getInt(
+                                "craft-affix-bonus.bps." + norm,
+                                config.getInt(
+                                        "craft-affix-bonus.bps." + norm.toLowerCase(Locale.ROOT),
+                                        def));
+        return Math.max(0, Math.min(10_000, raw));
+    }
+
+    public int craftAffixCapMajor(String rarity) {
+        return craftAffixCapMajor(plugin == null ? null : plugin.getConfig(), rarity);
+    }
+
+    static int craftAffixCapMajor(ConfigurationSection config, String rarity) {
+        String norm = TraderEnchantments.normalizeCraftAffixRarity(rarity);
+        if (norm.isEmpty()) {
+            return 0;
+        }
+        int def = defaultCraftAffixCapMajor(norm);
+        int raw =
+                config == null
+                        ? def
+                        : config.getInt(
+                                "craft-affix-bonus.cap-major." + norm,
+                                config.getInt(
+                                        "craft-affix-bonus.cap-major."
+                                                + norm.toLowerCase(Locale.ROOT),
+                                        def));
+        return Math.max(0, raw);
+    }
+
+    private static int defaultCraftAffixBonusBps(String normalizedRarity) {
+        return switch (normalizedRarity) {
+            case "COMMON" -> DEFAULT_CRAFT_AFFIX_BPS_COMMON;
+            case "UNCOMMON" -> DEFAULT_CRAFT_AFFIX_BPS_UNCOMMON;
+            case "RARE" -> DEFAULT_CRAFT_AFFIX_BPS_RARE;
+            case "EPIC" -> DEFAULT_CRAFT_AFFIX_BPS_EPIC;
+            case "LEGENDARY" -> DEFAULT_CRAFT_AFFIX_BPS_LEGENDARY;
+            default -> 0;
+        };
+    }
+
+    private static int defaultCraftAffixCapMajor(String normalizedRarity) {
+        return switch (normalizedRarity) {
+            case "COMMON" -> DEFAULT_CRAFT_AFFIX_CAP_COMMON;
+            case "UNCOMMON" -> DEFAULT_CRAFT_AFFIX_CAP_UNCOMMON;
+            case "RARE" -> DEFAULT_CRAFT_AFFIX_CAP_RARE;
+            case "EPIC" -> DEFAULT_CRAFT_AFFIX_CAP_EPIC;
+            case "LEGENDARY" -> DEFAULT_CRAFT_AFFIX_CAP_LEGENDARY;
+            default -> 0;
+        };
     }
 
     public long bagPriceMinor(String rarity) {
@@ -588,7 +712,9 @@ public final class TraderCatalog {
                             discountBps,
                             haggleBps,
                             haggleConfig.minOracleBuyBps(),
-                            haggleConfig.minFixedBuyBps());
+                            haggleConfig.minFixedBuyBps(),
+                            usesCraftMaterialOracleFloor(item),
+                            haggleConfig.minBasicOracleBuyBps());
             return Optional.of(
                     new TraderQuote(
                             amount,
@@ -625,7 +751,9 @@ public final class TraderCatalog {
                         discountBps,
                         haggleBps,
                         haggleConfig.minOracleBuyBps(),
-                        haggleConfig.minFixedBuyBps());
+                        haggleConfig.minFixedBuyBps(),
+                        usesCraftMaterialOracleFloor(item),
+                        haggleConfig.minBasicOracleBuyBps());
         return Optional.of(
                 new TraderQuote(
                         amount,
@@ -770,6 +898,7 @@ public final class TraderCatalog {
                 TraderHaggleRules.HARD_MAX_DISCOUNT_BPS,
                 TraderHaggleRules.HARD_MIN_ORACLE_BUY_BPS,
                 TraderHaggleRules.HARD_MIN_FIXED_BUY_BPS,
+                TraderHaggleRules.HARD_MIN_BASIC_ORACLE_BUY_BPS,
                 logger);
     }
 
@@ -783,6 +912,32 @@ public final class TraderCatalog {
             int maxHaggleDiscountBps,
             int minOracleBuyBps,
             int minFixedBuyBps,
+            Logger logger) {
+        return validateNoArbitrage(
+                definitions,
+                progression,
+                oracleUnitMinorLookup,
+                enchantBaseMajor,
+                enchantCapMajor,
+                currencyScale,
+                maxHaggleDiscountBps,
+                minOracleBuyBps,
+                minFixedBuyBps,
+                0,
+                logger);
+    }
+
+    public static List<ArbitrageViolation> validateNoArbitrage(
+            Collection<TraderDefinition> definitions,
+            TraderProgression progression,
+            Function<Material, Long> oracleUnitMinorLookup,
+            int enchantBaseMajor,
+            int enchantCapMajor,
+            int currencyScale,
+            int maxHaggleDiscountBps,
+            int minOracleBuyBps,
+            int minFixedBuyBps,
+            int minBasicOracleBuyBps,
             Logger logger) {
         List<ArbitrageViolation> violations = new ArrayList<>();
         if (definitions == null || progression == null) {
@@ -832,6 +987,7 @@ public final class TraderCatalog {
                 long enchantBonusBatch = VillagerPricing.safeMultiply(enchantBonus, amt);
                 long oracleFloorBase = VillagerPricing.safeAdd(oracleTotal, enchantBonusBatch);
                 long minBuyBatch;
+                boolean materialFloor = minBasicOracleBuyBps > 0 && usesCraftMaterialOracleFloor(item);
                 if (item.priceMinor() != null) {
                     long fixedBase = Math.max(1L, item.priceMinor());
                     minBuyBatch =
@@ -843,7 +999,9 @@ public final class TraderCatalog {
                                     maxTierDiscountBps,
                                     safeHaggleMax,
                                     minOracleBuyBps,
-                                    minFixedBuyBps);
+                                    minFixedBuyBps,
+                                    materialFloor,
+                                    minBasicOracleBuyBps);
                 } else {
                     long baseBuy =
                             Math.max(1L, (long) Math.ceil(oracleFloorBase * def.priceMultiplier()));
@@ -856,7 +1014,9 @@ public final class TraderCatalog {
                                     maxTierDiscountBps,
                                     safeHaggleMax,
                                     minOracleBuyBps,
-                                    minFixedBuyBps);
+                                    minFixedBuyBps,
+                                    materialFloor,
+                                    minBasicOracleBuyBps);
                 }
                 long unitSell = sellMinor(oracleUnit, progression.sellRateBps());
                 long sellBatch = TraderBuybackMath.totalSellMinor(unitSell, amt, enchantBonus);
@@ -874,6 +1034,52 @@ public final class TraderCatalog {
         return List.copyOf(violations);
     }
 
+    private static final java.util.Set<Material> CRAFT_MATERIAL_FLOOR_MATERIALS =
+            java.util.Set.of(
+                    Material.DIAMOND,
+                    Material.RAW_GOLD,
+                    Material.RAW_IRON,
+                    Material.RAW_COPPER,
+                    Material.GOLD_INGOT,
+                    Material.IRON_INGOT,
+                    Material.COPPER_INGOT,
+                    Material.LEATHER,
+                    Material.STRING,
+                    Material.NETHERITE_INGOT,
+                    Material.NETHERITE_SCRAP,
+                    Material.ANCIENT_DEBRIS,
+                    Material.TURTLE_SCUTE,
+                    Material.BREEZE_ROD,
+                    Material.HEAVY_CORE,
+                    Material.STICK,
+                    Material.COBBLESTONE,
+                    Material.COBBLED_DEEPSLATE,
+                    Material.BLACKSTONE,
+                    Material.OAK_PLANKS,
+                    Material.SPRUCE_PLANKS,
+                    Material.BIRCH_PLANKS,
+                    Material.JUNGLE_PLANKS,
+                    Material.ACACIA_PLANKS,
+                    Material.DARK_OAK_PLANKS,
+                    Material.MANGROVE_PLANKS,
+                    Material.CHERRY_PLANKS,
+                    Material.BAMBOO_PLANKS,
+                    Material.CRIMSON_PLANKS,
+                    Material.WARPED_PLANKS);
+
+    /**
+     * Returns {@code true} when {@code item} is subject to the anti-craft-arbitrage Oracle buy
+     * floor ({@code minBasicOracleBuyBps}, default 1.06x) — covering both {@code basic: true}
+     * bulk items and non-basic gear crafting raw materials such as {@code DIAMOND} and {@code
+     * RAW_GOLD} without altering daily purchase limits.
+     */
+    static boolean usesCraftMaterialOracleFloor(TraderItem item) {
+        if (item == null || item.isBag() || item.material() == null) {
+            return false;
+        }
+        return item.basic() || CRAFT_MATERIAL_FLOOR_MATERIALS.contains(item.material());
+    }
+
     static long applyFixedPriceWithOracleEnchantFloor(
             long baseBuyMinor,
             long oracleTotalMinor,
@@ -883,6 +1089,30 @@ public final class TraderCatalog {
             int haggleDiscountBps,
             int minOracleBuyBps,
             int minFixedBuyBps) {
+        return applyFixedPriceWithOracleEnchantFloor(
+                baseBuyMinor,
+                oracleTotalMinor,
+                enchantBonusBatchMinor,
+                fixedBaseMinor,
+                tierDiscountBps,
+                haggleDiscountBps,
+                minOracleBuyBps,
+                minFixedBuyBps,
+                false,
+                TraderHaggleRules.HARD_MIN_BASIC_ORACLE_BUY_BPS);
+    }
+
+    static long applyFixedPriceWithOracleEnchantFloor(
+            long baseBuyMinor,
+            long oracleTotalMinor,
+            long enchantBonusBatchMinor,
+            long fixedBaseMinor,
+            int tierDiscountBps,
+            int haggleDiscountBps,
+            int minOracleBuyBps,
+            int minFixedBuyBps,
+            boolean basic,
+            int minBasicOracleBuyBps) {
         long baseFloor =
                 TraderHaggleRules.applyFinalBuyPrice(
                         baseBuyMinor,
@@ -905,7 +1135,22 @@ public final class TraderCatalog {
                         : 0L;
         long oracleEnchantFloor =
                 VillagerPricing.safeAdd(oraclePortionFloor, Math.max(0L, enchantBonusBatchMinor));
-        return Math.max(baseFloor, oracleEnchantFloor);
+        long result = Math.max(baseFloor, oracleEnchantFloor);
+        if (basic && minBasicOracleBuyBps > 0 && oracleTotalMinor > 0L) {
+            int safeBasicFloorBps =
+                    Math.max(
+                            TraderHaggleRules.HARD_MIN_BASIC_ORACLE_BUY_BPS,
+                            Math.min(15_000, minBasicOracleBuyBps));
+            long basicOraclePortion =
+                    (long) Math.ceil(oracleTotalMinor * (safeBasicFloorBps / 10_000.0));
+            long basicFloor =
+                    Math.min(
+                            Math.max(1L, baseBuyMinor),
+                            VillagerPricing.safeAdd(
+                                    basicOraclePortion, Math.max(0L, enchantBonusBatchMinor)));
+            result = Math.max(result, basicFloor);
+        }
+        return result;
     }
 
     private static long itemEnchantBonusMinor(

@@ -49,6 +49,8 @@ import org.bukkit.plugin.RegisteredServiceProvider;
  */
 public final class TraderSellService {
     private static final AccountId UNUSED_SINK = new AccountId("unused:source");
+    static final String NON_BLACKMARKET_AFFIX_MESSAGE =
+            "付加効果付き装備は闇市ザンで査定売却できます";
 
     private final FuguVillagerBridgePlugin plugin;
     private final TraderCatalog catalog;
@@ -173,6 +175,8 @@ public final class TraderSellService {
                                                                         total,
                                                                         0,
                                                                         0L,
+                                                                        0L,
+                                                                        "",
                                                                         false,
                                                                         period,
                                                                         dropAt,
@@ -241,6 +245,10 @@ public final class TraderSellService {
                     async = sellEmptyBagSlot(player, holder, def, slot, current);
                     return;
                 }
+                if (TraderEnchantments.hasCraftAffix(current)) {
+                    player.sendMessage(NON_BLACKMARKET_AFFIX_MESSAGE);
+                    return;
+                }
                 player.sendMessage("このトレーダーでは上の買取一覧から売却してください");
                 return;
             }
@@ -264,6 +272,8 @@ public final class TraderSellService {
             int enchantLevels = 0;
             long total;
             long bonusTotal = 0L;
+            long affixBonusTotal = 0L;
+            String affixRarity = "";
             ItemMeta currentMeta = current.hasItemMeta() ? current.getItemMeta() : null;
             PersistentDataContainerView currentPdc =
                     currentMeta == null ? null : currentMeta.getPersistentDataContainer();
@@ -286,22 +296,45 @@ public final class TraderSellService {
                     player.sendMessage("このアイテムは値段が決まっていないので売れません");
                     return;
                 }
-                long unitSell =
-                        TraderCatalog.sellMinor(
-                                oracle.unitMinor(), catalog.progression().sellRateBps());
+                int[] levels = TraderEnchantments.nonCurseLevels(current);
+                String detectedAffixRarity = TraderEnchantments.craftAffixRarity(currentPdc);
+                boolean affixEligible =
+                        catalog.craftAffixBonusEnabled()
+                                && !TraderEnchantments.hasAnyCurse(current);
+                int affixBps = catalog.craftAffixBonusBps(detectedAffixRarity);
+                int affixCapMajor = catalog.craftAffixCapMajor(detectedAffixRarity);
+                long affixMinBaseMinor = catalog.craftAffixMinBaseMinor();
+                SlotAppraisal appraisal =
+                        appraiseBlackmarketNonBag(
+                                currentPdc,
+                                current.getType(),
+                                PotionSoftDep.isFuguPotion(current),
+                                BagSoftDep.available(),
+                                false,
+                                false,
+                                oracle.unitMinor(),
+                                catalog.progression().sellRateBps(),
+                                levels,
+                                catalog.enchantBaseMajor(),
+                                catalog.enchantCapMajor(),
+                                catalog.scale(),
+                                affixEligible,
+                                affixBps,
+                                affixCapMajor,
+                                affixMinBaseMinor);
+                if (!appraisal.sellable()) {
+                    player.sendMessage(
+                            "金額が大きすぎます".equals(appraisal.rejectReason())
+                                    ? "金額が大きすぎます"
+                                    : "この品は買い取れません");
+                    return;
+                }
                 try {
-                    int[] levels = TraderEnchantments.nonCurseLevels(current);
-                    for (int lv : levels) {
-                        enchantLevels = Math.addExact(enchantLevels, lv);
-                    }
-                    long bonusPerItem =
-                            TraderBuybackMath.enchantBonusMinor(
-                                    levels,
-                                    catalog.enchantBaseMajor(),
-                                    catalog.enchantCapMajor(),
-                                    catalog.scale());
-                    total = TraderBuybackMath.totalSellMinor(unitSell, take, bonusPerItem);
-                    bonusTotal = Math.multiplyExact(bonusPerItem, (long) take);
+                    enchantLevels = appraisal.enchantLevels();
+                    total = Math.multiplyExact(appraisal.unitSellMinor(), (long) take);
+                    bonusTotal = Math.multiplyExact(appraisal.enchantBonusMinor(), (long) take);
+                    affixBonusTotal = Math.multiplyExact(appraisal.affixBonusMinor(), (long) take);
+                    affixRarity = appraisal.affixRarity();
                 } catch (ArithmeticException ex) {
                     player.sendMessage("金額が大きすぎます");
                     return;
@@ -336,6 +369,8 @@ public final class TraderSellService {
                             total,
                             enchantLevels,
                             bonusTotal,
+                            affixBonusTotal,
+                            affixRarity,
                             false);
         } finally {
             if (!async) {
@@ -396,7 +431,7 @@ public final class TraderSellService {
             return false;
         }
         return postSlotSell(
-                player, holder, def, taken, slot, 1, total, enchantLevels, bonus, true);
+                player, holder, def, taken, slot, 1, total, enchantLevels, bonus, 0L, "", true);
     }
 
     public record SlotAppraisal(
@@ -407,9 +442,58 @@ public final class TraderSellService {
             int enchantLevels,
             boolean gachaPrize,
             boolean isBag,
-            String rejectReason) {}
+            String rejectReason,
+            long affixBonusMinor,
+            String affixRarity) {
+        public SlotAppraisal {
+            rejectReason = rejectReason == null ? "" : rejectReason;
+            affixBonusMinor = Math.max(0L, affixBonusMinor);
+            affixRarity = affixRarity == null ? "" : affixRarity;
+        }
+
+        public SlotAppraisal(
+                boolean sellable,
+                long unitSellMinor,
+                long baseMinor,
+                long enchantBonusMinor,
+                int enchantLevels,
+                boolean gachaPrize,
+                boolean isBag,
+                String rejectReason) {
+            this(
+                    sellable,
+                    unitSellMinor,
+                    baseMinor,
+                    enchantBonusMinor,
+                    enchantLevels,
+                    gachaPrize,
+                    isBag,
+                    rejectReason,
+                    0L,
+                    "");
+        }
+    }
 
     public record CompanionSellResult(boolean ok, String message, String itemName, long totalMinor) {}
+
+    static Optional<SlotAppraisal> rejectNonBlackmarketAffix(
+            TraderDefinition def, PersistentDataContainerView pdc) {
+        if (def == null || def.buybackAll() || !TraderEnchantments.hasCraftAffix(pdc)) {
+            return Optional.empty();
+        }
+        return Optional.of(
+                new SlotAppraisal(
+                        false,
+                        0L,
+                        0L,
+                        0L,
+                        0,
+                        TraderEnchantments.isGachaPrize(pdc),
+                        false,
+                        NON_BLACKMARKET_AFFIX_MESSAGE,
+                        0L,
+                        TraderEnchantments.craftAffixRarity(pdc)));
+    }
 
     static SlotAppraisal checkSellPreconditions(ItemStack stack) {
         if (stack == null || InventoryFit.isAir(stack.getType()) || stack.getAmount() < 1) {
@@ -459,6 +543,10 @@ public final class TraderSellService {
                         0,
                         0);
             }
+            Optional<SlotAppraisal> affixReject = rejectNonBlackmarketAffix(def, pdc);
+            if (affixReject.isPresent()) {
+                return affixReject.get();
+            }
             TraderBuyback entry = def.findBuyback(stack.getType());
             if (entry == null) {
                 return new SlotAppraisal(false, 0L, 0L, 0L, 0, gacha, false, "この商人の買取対象外");
@@ -502,8 +590,16 @@ public final class TraderSellService {
                                 || TraderEnchantments.hasBagInstancePdc(stack)
                         ? new int[0]
                         : TraderEnchantments.nonCurseLevels(stack);
+        String detectedAffixRarity = TraderEnchantments.craftAffixRarity(pdc);
+        boolean affixEligible =
+                catalog.craftAffixBonusEnabled()
+                        && !TraderEnchantments.hasAnyCurse(stack);
+        int affixBps = catalog.craftAffixBonusBps(detectedAffixRarity);
+        int affixCapMajor = catalog.craftAffixCapMajor(detectedAffixRarity);
+        long affixMinBaseMinor = catalog.craftAffixMinBaseMinor();
         return appraiseBlackmarketNonBag(
                 pdc,
+                stack.getType(),
                 PotionSoftDep.isFuguPotion(stack),
                 BagSoftDep.available(),
                 TraderEnchantments.isNonEmptyContainer(stack),
@@ -513,7 +609,11 @@ public final class TraderSellService {
                 enchantLevels,
                 catalog.enchantBaseMajor(),
                 catalog.enchantCapMajor(),
-                catalog.scale());
+                catalog.scale(),
+                affixEligible,
+                affixBps,
+                affixCapMajor,
+                affixMinBaseMinor);
     }
 
     static SlotAppraisal appraiseBagSlot(
@@ -585,7 +685,80 @@ public final class TraderSellService {
             int enchantBaseMajor,
             int enchantCapMajor,
             int scale) {
+        return appraiseBlackmarketNonBag(
+                pdc,
+                isFuguPotion,
+                bagServiceAvailable,
+                isNonEmptyContainer,
+                hasBagInstancePdc,
+                oracleUnitMinor,
+                sellRateBps,
+                enchantLevels,
+                enchantBaseMajor,
+                enchantCapMajor,
+                scale,
+                false,
+                0,
+                0);
+    }
+
+    static SlotAppraisal appraiseBlackmarketNonBag(
+            PersistentDataContainerView pdc,
+            boolean isFuguPotion,
+            boolean bagServiceAvailable,
+            boolean isNonEmptyContainer,
+            boolean hasBagInstancePdc,
+            Long oracleUnitMinor,
+            int sellRateBps,
+            int[] enchantLevels,
+            int enchantBaseMajor,
+            int enchantCapMajor,
+            int scale,
+            boolean affixEligible,
+            int affixBps,
+            int affixCapMajor) {
+        return appraiseBlackmarketNonBag(
+                pdc,
+                null,
+                isFuguPotion,
+                bagServiceAvailable,
+                isNonEmptyContainer,
+                hasBagInstancePdc,
+                oracleUnitMinor,
+                sellRateBps,
+                enchantLevels,
+                enchantBaseMajor,
+                enchantCapMajor,
+                scale,
+                affixEligible,
+                affixBps,
+                affixCapMajor,
+                TraderBuybackMath.minBaseMajorToMinor(
+                        TraderBuybackMath.DEFAULT_CRAFT_AFFIX_MIN_BASE_MAJOR, scale));
+    }
+
+    static SlotAppraisal appraiseBlackmarketNonBag(
+            PersistentDataContainerView pdc,
+            Material material,
+            boolean isFuguPotion,
+            boolean bagServiceAvailable,
+            boolean isNonEmptyContainer,
+            boolean hasBagInstancePdc,
+            Long oracleUnitMinor,
+            int sellRateBps,
+            int[] enchantLevels,
+            int enchantBaseMajor,
+            int enchantCapMajor,
+            int scale,
+            boolean affixEligible,
+            int affixBps,
+            int affixCapMajor,
+            long affixMinBaseMinor) {
         boolean gacha = TraderEnchantments.isGachaPrize(pdc);
+        if (TraderEnchantments.hasBindingCurse(Map.of(), pdc)) {
+            return new SlotAppraisal(
+                    false, 0L, 0L, 0L, 0, gacha, false, "束縛の呪い付きアイテムは売却できません");
+        }
         if (TraderPotionRules.refusesSell(isFuguPotion)
                 || TraderEnchantments.hasBlockedCustomPdc(pdc, bagServiceAvailable)) {
             return new SlotAppraisal(false, 0L, 0L, 0L, 0, gacha, false, "特殊品のため買取不可");
@@ -611,15 +784,46 @@ public final class TraderSellService {
                     totalEnchantLevels = Math.addExact(totalEnchantLevels, lv);
                 }
             }
-            long bonusPerItem =
+            long enchantBonusPerItem =
                     TraderBuybackMath.enchantBonusMinor(
                             enchantLevels, enchantBaseMajor, enchantCapMajor, scale);
-            long each = TraderBuybackMath.totalSellMinor(unitBase, 1, bonusPerItem);
+            String affixRarity = TraderEnchantments.craftAffixRarity(pdc);
+            boolean canGrantAffix =
+                    affixEligible
+                            && !gacha
+                            && !TraderEnchantments.isTraderBought(pdc)
+                            && !TraderEnchantments.hasAnyCurse(Map.of(), pdc)
+                            && !affixRarity.isEmpty()
+                            && TraderBuybackMath.isEligibleForAffixBonus(
+                                    material, unitBase, affixMinBaseMinor);
+            long affixBonusPerItem =
+                    canGrantAffix
+                            ? TraderBuybackMath.craftAffixBonusMinor(
+                                    material,
+                                    unitBase,
+                                    affixRarity,
+                                    affixBps,
+                                    affixCapMajor,
+                                    affixMinBaseMinor,
+                                    scale)
+                            : 0L;
+            long totalBonusPerItem = Math.addExact(enchantBonusPerItem, affixBonusPerItem);
+            long each = TraderBuybackMath.totalSellMinor(unitBase, 1, totalBonusPerItem);
             if (each < 1L) {
-                return new SlotAppraisal(false, 0L, 0L, 0L, totalEnchantLevels, gacha, false, "買取不可");
+                return new SlotAppraisal(
+                        false, 0L, 0L, 0L, totalEnchantLevels, gacha, false, "買取不可", 0L, "");
             }
             return new SlotAppraisal(
-                    true, each, unitBase, bonusPerItem, totalEnchantLevels, gacha, false, "");
+                    true,
+                    each,
+                    unitBase,
+                    enchantBonusPerItem,
+                    totalEnchantLevels,
+                    gacha,
+                    false,
+                    "",
+                    affixBonusPerItem,
+                    affixRarity);
         } catch (ArithmeticException ex) {
             return new SlotAppraisal(false, 0L, 0L, 0L, 0, gacha, false, "金額が大きすぎます");
         }
@@ -663,9 +867,11 @@ public final class TraderSellService {
             int take = appraisal.isBag() ? 1 : Math.min(requestedQty, current.getAmount());
             long total;
             long bonusTotal;
+            long affixBonusTotal;
             try {
                 total = Math.multiplyExact(appraisal.unitSellMinor(), (long) take);
                 bonusTotal = Math.multiplyExact(appraisal.enchantBonusMinor(), (long) take);
+                affixBonusTotal = Math.multiplyExact(appraisal.affixBonusMinor(), (long) take);
             } catch (ArithmeticException ex) {
                 finishSell(onDone, false, "金額が大きすぎます", current.getType().name(), 0L);
                 return;
@@ -690,6 +896,8 @@ public final class TraderSellService {
                             total,
                             appraisal.enchantLevels(),
                             bonusTotal,
+                            affixBonusTotal,
+                            appraisal.affixRarity(),
                             appraisal.isBag(),
                             onDone);
         } finally {
@@ -709,8 +917,23 @@ public final class TraderSellService {
             long totalMinor,
             int enchantLevels,
             long enchantBonusTotal,
+            long affixBonusTotal,
+            String affixRarity,
             boolean isBag) {
-        return postSlotSell(player, holder, def, taken, slot, quantity, totalMinor, enchantLevels, enchantBonusTotal, isBag, null);
+        return postSlotSell(
+                player,
+                holder,
+                def,
+                taken,
+                slot,
+                quantity,
+                totalMinor,
+                enchantLevels,
+                enchantBonusTotal,
+                affixBonusTotal,
+                affixRarity,
+                isBag,
+                null);
     }
 
     private boolean postSlotSell(
@@ -723,6 +946,8 @@ public final class TraderSellService {
             long totalMinor,
             int enchantLevels,
             long enchantBonusTotal,
+            long affixBonusTotal,
+            String affixRarity,
             boolean isBag,
             Consumer<CompanionSellResult> companionCallback) {
         String period = TraderRestockService.dayKey(Instant.now());
@@ -771,6 +996,8 @@ public final class TraderSellService {
                                                                     totalMinor,
                                                                     enchantLevels,
                                                                     enchantBonusTotal,
+                                                                    affixBonusTotal,
+                                                                    affixRarity,
                                                                     isBag,
                                                                     period,
                                                                     dropAt,
@@ -803,6 +1030,8 @@ public final class TraderSellService {
             long totalMinor,
             int enchantLevels,
             long enchantBonusTotal,
+            long affixBonusTotal,
+            String affixRarity,
             boolean isBag,
             String period,
             Location dropAt,
@@ -835,7 +1064,8 @@ public final class TraderSellService {
                                             + " rarity="
                                             + BagSoftDep.rarityName(primary));
                 }
-            } else if (shouldRecordVanillaSaleLog(false, primary, enchantBonusTotal)) {
+            } else if (shouldRecordVanillaSaleLog(
+                    false, primary, enchantBonusTotal, affixBonusTotal)) {
                 VillagerTradeLogDecision.afterSale(
                                 primary.getType().getKey().toString(), quantity, totalMinor)
                         .ifPresent(row -> ItemTradeLogHook.record(plugin, row));
@@ -884,6 +1114,16 @@ public final class TraderSellService {
                                                     + "）",
                                             NamedTextColor.GOLD));
                 }
+                if (affixBonusTotal > 0L) {
+                    line =
+                            line.append(
+                                    Component.text(
+                                            formatAffixBonusSegment(
+                                                    affixBonusTotal,
+                                                    affixRarity,
+                                                    pricing.formatMajor(affixBonusTotal)),
+                                            NamedTextColor.GOLD));
+                }
                 line = line.append(Component.text(repText, NamedTextColor.GRAY));
                 player.sendMessage(line);
                 player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_YES, 0.7f, 1.1f);
@@ -909,34 +1149,62 @@ public final class TraderSellService {
         }
     }
 
+    static String formatAffixBonusSegment(
+            long affixBonusTotal, String affixRarity, String formattedMajor) {
+        if (affixBonusTotal <= 0L) {
+            return "";
+        }
+        String rarityJa = TraderEnchantments.craftAffixRarityJa(affixRarity);
+        String prefix = rarityJa.isEmpty() ? "（付加効果 +" : "（付加効果[" + rarityJa + "] +";
+        return prefix + (formattedMajor == null ? "" : formattedMajor) + "）";
+    }
+
     static boolean shouldRecordVanillaSaleLog(boolean isBag, ItemStack stack) {
-        return shouldRecordVanillaSaleLog(isBag, stack, 0L);
+        return shouldRecordVanillaSaleLog(isBag, stack, 0L, 0L);
     }
 
     static boolean shouldRecordVanillaSaleLog(
             boolean isBag, ItemStack stack, long enchantBonusMinor) {
+        return shouldRecordVanillaSaleLog(isBag, stack, enchantBonusMinor, 0L);
+    }
+
+    static boolean shouldRecordVanillaSaleLog(
+            boolean isBag, ItemStack stack, long enchantBonusMinor, long affixBonusMinor) {
         if (isBag
                 || enchantBonusMinor > 0L
+                || affixBonusMinor > 0L
                 || stack == null
                 || InventoryFit.isAir(stack.getType())) {
             return false;
         }
         ItemMeta meta = stack.hasItemMeta() ? stack.getItemMeta() : null;
         return shouldRecordVanillaSaleLog(
-                false, meta == null ? null : meta.getPersistentDataContainer(), enchantBonusMinor);
+                false,
+                meta == null ? null : meta.getPersistentDataContainer(),
+                enchantBonusMinor,
+                affixBonusMinor);
     }
 
     static boolean shouldRecordVanillaSaleLog(boolean isBag, PersistentDataContainerView pdc) {
-        return shouldRecordVanillaSaleLog(isBag, pdc, 0L);
+        return shouldRecordVanillaSaleLog(isBag, pdc, 0L, 0L);
     }
 
     static boolean shouldRecordVanillaSaleLog(
             boolean isBag, PersistentDataContainerView pdc, long enchantBonusMinor) {
-        if (isBag || enchantBonusMinor > 0L) {
+        return shouldRecordVanillaSaleLog(isBag, pdc, enchantBonusMinor, 0L);
+    }
+
+    static boolean shouldRecordVanillaSaleLog(
+            boolean isBag,
+            PersistentDataContainerView pdc,
+            long enchantBonusMinor,
+            long affixBonusMinor) {
+        if (isBag || enchantBonusMinor > 0L || affixBonusMinor > 0L) {
             return false;
         }
         if (TraderEnchantments.hasAnyRaidArtifactPdc(pdc)
-                || TraderEnchantments.hasBlockedCustomPdc(pdc, true)) {
+                || TraderEnchantments.hasBlockedCustomPdc(pdc, true)
+                || TraderEnchantments.hasCraftAffix(pdc)) {
             return false;
         }
         return true;

@@ -17,6 +17,9 @@ final class BagSoftDep {
     private BagSoftDep() {}
 
     static boolean available() {
+        if (Bukkit.getServer() == null) {
+            return false;
+        }
         Plugin plugin = Bukkit.getPluginManager().getPlugin("FuguBags");
         return plugin != null && plugin.isEnabled();
     }
@@ -26,7 +29,7 @@ final class BagSoftDep {
     }
 
     static boolean hasBagPdc(ItemStack stack) {
-        if (stack == null || stack.getType().isAir() || !stack.hasItemMeta()) {
+        if (stack == null || AuctionTexts.isAir(stack.getType()) || !stack.hasItemMeta()) {
             return false;
         }
         ItemMeta meta = stack.getItemMeta();
@@ -50,7 +53,7 @@ final class BagSoftDep {
     }
 
     static boolean containerHasContents(ItemStack stack) {
-        if (stack == null || stack.getType().isAir() || !stack.hasItemMeta()) {
+        if (stack == null || AuctionTexts.isAir(stack.getType()) || !stack.hasItemMeta()) {
             return false;
         }
         ItemMeta meta = stack.getItemMeta();
@@ -60,13 +63,13 @@ final class BagSoftDep {
         if (meta instanceof BlockStateMeta blockMeta && blockMeta.hasBlockState()) {
             if (blockMeta.getBlockState() instanceof org.bukkit.block.Container container) {
                 for (ItemStack inner : container.getInventory().getContents()) {
-                    if (inner != null && !inner.getType().isAir() && inner.getAmount() > 0) {
+                    if (inner != null && !AuctionTexts.isAir(inner.getType()) && inner.getAmount() > 0) {
                         return true;
                     }
                 }
             } else if (blockMeta.getBlockState() instanceof InventoryHolder holder) {
                 for (ItemStack inner : holder.getInventory().getContents()) {
-                    if (inner != null && !inner.getType().isAir() && inner.getAmount() > 0) {
+                    if (inner != null && !AuctionTexts.isAir(inner.getType()) && inner.getAmount() > 0) {
                         return true;
                     }
                 }
@@ -76,7 +79,7 @@ final class BagSoftDep {
     }
 
     static String rejectReason(ItemStack stack) {
-        if (stack == null || stack.getType().isAir()) {
+        if (stack == null || AuctionTexts.isAir(stack.getType())) {
             return null;
         }
         boolean bag = isBag(stack);

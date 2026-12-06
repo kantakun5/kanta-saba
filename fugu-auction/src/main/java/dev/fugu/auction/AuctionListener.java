@@ -21,21 +21,33 @@ import io.papermc.paper.event.player.AsyncChatEvent;
 final class AuctionListener implements Listener {
     private final JavaPlugin plugin;
     private final AuctionService service;
+    private final AuctionHouseService houseService;
     private volatile String recentTake = "";
 
     AuctionListener(JavaPlugin plugin, AuctionService service) {
+        this(plugin, service, null);
+    }
+
+    AuctionListener(JavaPlugin plugin, AuctionService service, AuctionHouseService houseService) {
         this.plugin = plugin;
         this.service = service;
+        this.houseService = houseService;
     }
 
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
         service.onJoin(event.getPlayer());
+        if (houseService != null) {
+            houseService.onJoin(event.getPlayer());
+        }
     }
 
     @EventHandler
     public void onRespawn(PlayerRespawnEvent event) {
         service.onRespawn(event.getPlayer());
+        if (houseService != null) {
+            houseService.onRespawn(event.getPlayer());
+        }
     }
 
     @EventHandler

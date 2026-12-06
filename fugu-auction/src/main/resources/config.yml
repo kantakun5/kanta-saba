@@ -15,3 +15,18 @@ auction:
   max-extensions: 5
   debounce-ms: 500
   max-bid-minor: 1000000000
+
+auction-house:
+  enabled: true
+  max-listings-per-player: 5
+  max-active-listings: 200
+  default-duration-hours: 24
+  min-duration-hours: 1
+  max-duration-hours: 72
+  anti-snipe-within-seconds: 60
+  anti-snipe-extend-seconds: 60
+  max-extensions: 5
+  tax-percent: 5
+  min-bid-increment-bps: 500
+  buyout-confirm-threshold-minor: 500000
+  max-price-minor: 10000000000

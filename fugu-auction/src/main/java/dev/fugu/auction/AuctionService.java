@@ -229,6 +229,38 @@ final class AuctionService {
         return snap;
     }
 
+    boolean isLiveActive() {
+        AuctionLot current = lot;
+        return current != null
+                && (current.phase == AuctionLot.Phase.ANNOUNCE
+                        || current.phase == AuctionLot.Phase.BIDDING
+                        || current.phase == AuctionLot.Phase.SETTLING);
+    }
+
+    String liveSummary() {
+        AuctionLot current = lot;
+        if (current == null) {
+            return "";
+        }
+        String clock = remainClock();
+        String label = current.itemLabel == null || current.itemLabel.isBlank() ? "アイテム" : current.itemLabel;
+        return switch (current.phase) {
+            case ANNOUNCE -> "告知中: " + label + " (開始まで " + clock + ")";
+            case BIDDING -> {
+                String high = highCoins();
+                yield "入札中: "
+                        + label
+                        + " | 最高 "
+                        + (high == null ? "なし" : high)
+                        + " (残り "
+                        + clock
+                        + ")";
+            }
+            case SETTLING -> "精算中: " + label;
+            default -> "";
+        };
+    }
+
     void shutdown() {
         cancelHighTask();
         clearBar();
