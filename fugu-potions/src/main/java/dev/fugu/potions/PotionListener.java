@@ -8,14 +8,27 @@ import org.bukkit.entity.Projectile;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockExplodeEvent;
+import org.bukkit.event.block.BlockFadeEvent;
+import org.bukkit.event.block.BlockPistonExtendEvent;
+import org.bukkit.event.block.BlockPistonRetractEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.EntityDeathEvent;
+import org.bukkit.event.entity.EntityExplodeEvent;
+import org.bukkit.event.entity.EntityPortalEvent;
 import org.bukkit.event.entity.FoodLevelChangeEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.player.PlayerArmorStandManipulateEvent;
+import org.bukkit.event.player.PlayerExpChangeEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerItemConsumeEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
+import org.bukkit.event.world.ChunkUnloadEvent;
+import org.bukkit.event.world.EntitiesLoadEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.projectiles.ProjectileSource;
 
@@ -52,7 +65,8 @@ final class PotionListener implements Listener {
             player.sendMessage(PotionFeedback.chat(PotionTexts.unusable(PotionKind.GROW)));
             return;
         }
-        service.drink(event.getPlayer(), kind);
+        boolean concentrated = service.items().isConcentrated(item);
+        service.drink(event.getPlayer(), kind, concentrated);
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -117,6 +131,85 @@ final class PotionListener implements Listener {
     @EventHandler
     public void onRespawn(PlayerRespawnEvent event) {
         service.discard(event.getPlayer());
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = false)
+    public void onInteract(PlayerInteractEvent event) {
+        service.onInteract(event);
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onExpChange(PlayerExpChangeEvent event) {
+        service.onExpChange(event);
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = false)
+    public void onTempIceBreak(BlockBreakEvent event) {
+        service.onTempIceBreak(event);
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = false)
+    public void onTempIceFade(BlockFadeEvent event) {
+        service.onTempIceFade(event);
+    }
+
+    @EventHandler
+    public void onChunkUnload(ChunkUnloadEvent event) {
+        service.onChunkUnload(event);
+    }
+
+    @EventHandler
+    public void onEntitiesLoad(EntitiesLoadEvent event) {
+        service.onEntitiesLoad(event);
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onTempIcePistonExtend(BlockPistonExtendEvent event) {
+        service.onTempIcePistonExtend(event);
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onTempIcePistonRetract(BlockPistonRetractEvent event) {
+        service.onTempIcePistonRetract(event);
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onTempIceBlockExplode(BlockExplodeEvent event) {
+        service.onTempIceBlockExplode(event);
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onTempIceEntityExplode(EntityExplodeEvent event) {
+        service.onTempIceEntityExplode(event);
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = false)
+    public void onArmorStandManipulate(PlayerArmorStandManipulateEvent event) {
+        if (service.isOwnedDecoy(event.getRightClicked())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = false)
+    public void onDecoyDamage(EntityDamageEvent event) {
+        if (service.isOwnedDecoy(event.getEntity())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = false)
+    public void onDecoyPortal(EntityPortalEvent event) {
+        if (service.isOwnedDecoy(event.getEntity())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onDecoyDeath(EntityDeathEvent event) {
+        if (service.isOwnedDecoy(event.getEntity())) {
+            event.getDrops().clear();
+            event.setDroppedExp(0);
+        }
     }
 
     @EventHandler

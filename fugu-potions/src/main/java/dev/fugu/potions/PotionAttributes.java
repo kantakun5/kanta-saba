@@ -95,6 +95,11 @@ final class PotionAttributes {
             case "gravity" -> Attribute.GRAVITY;
             case "safe_fall_distance" -> Attribute.SAFE_FALL_DISTANCE;
             case "scale" -> Attribute.SCALE;
+            case "jump_strength" -> Attribute.JUMP_STRENGTH;
+            case "movement_speed" -> Attribute.MOVEMENT_SPEED;
+            case "step_height" -> Attribute.STEP_HEIGHT;
+            case "luck" -> Attribute.LUCK;
+            case "block_interaction_range" -> Attribute.BLOCK_INTERACTION_RANGE;
             default -> null;
         };
     }

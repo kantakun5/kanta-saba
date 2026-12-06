@@ -1,12 +1,16 @@
 package dev.fugu.potions;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.random.RandomGenerator;
 
 public final class PotionLogic {
     public static final int FOOD_LEVEL_MAX = 20;
@@ -32,6 +36,13 @@ public final class PotionLogic {
     public static final double HIGH_GRAVITY_FALL_MULTIPLIER = 1.8;
     public static final double SHRINK_SCALE = -0.5;
     public static final double GROW_SCALE = 0.5;
+    public static final int DOUBLE_XP_EXTRA_CAP = 50;
+    public static final double MOON_LEAP_JUMP = 0.26;
+    public static final double MOON_LEAP_SAFE_FALL = 12.0;
+    public static final double DASH_WIND_SPEED = 0.25;
+    public static final double DASH_WIND_STEP = 0.4;
+    public static final double RAINBOW_AURA_LUCK = 1.0;
+    public static final double TITAN_REACH_BLOCK = 2.5;
 
     public static final Map<String, Integer> AMPLIFY_CAPS = Map.ofEntries(
             Map.entry("minecraft:speed", 4),
@@ -99,11 +110,15 @@ public final class PotionLogic {
 
     public static int defaultDurationSeconds(PotionKind kind) {
         return switch (kind) {
-            case AMPLIFY, LOW_GRAVITY, HIGH_GRAVITY -> 60;
-            case SHRINK, GROW, POOP_SMELL, FOV_WIDE, FOV_NARROW -> 45;
-            case DEALT_UP, TAKEN_UP, POOP_SLIP -> 30;
-            case FOOD_DOUBLE, FOOD_HALF -> 90;
+            case AMPLIFY, LOW_GRAVITY, HIGH_GRAVITY, MAGNET, MOON_LEAP, TITAN_REACH -> 60;
+            case SHRINK, GROW, POOP_SMELL, FOV_WIDE, FOV_NARROW, ORE_SONAR, DASH_WIND, FEATHER_STEP, MYSTERY_BREW -> 45;
+            case DEALT_UP, TAKEN_UP, POOP_SLIP, DECOY_CLONE -> 30;
+            case FOOD_DOUBLE, FOOD_HALF, RAINBOW_AURA, DOUBLE_XP -> 90;
         };
+    }
+
+    public static int concentratedDurationSeconds(int baseSeconds) {
+        return Math.max(1, (int) Math.round(Math.max(0, baseSeconds) * 1.3d));
     }
 
     public static long durationMillis(PotionKind kind) {
@@ -122,7 +137,19 @@ public final class PotionLogic {
             case FOOD_HALF -> PotionKind.FOOD_DOUBLE;
             case FOV_WIDE -> PotionKind.FOV_NARROW;
             case FOV_NARROW -> PotionKind.FOV_WIDE;
-            case AMPLIFY, POOP_SMELL, POOP_SLIP -> null;
+            case AMPLIFY,
+                    POOP_SMELL,
+                    POOP_SLIP,
+                    MAGNET,
+                    ORE_SONAR,
+                    MOON_LEAP,
+                    DASH_WIND,
+                    DECOY_CLONE,
+                    RAINBOW_AURA,
+                    TITAN_REACH,
+                    FEATHER_STEP,
+                    DOUBLE_XP,
+                    MYSTERY_BREW -> null;
         };
     }
 
@@ -136,7 +163,13 @@ public final class PotionLogic {
                 "low_gravity_safe_fall",
                 "high_gravity_gravity",
                 "shrink_scale",
-                "grow_scale");
+                "grow_scale",
+                "moon_leap_jump",
+                "moon_leap_safe_fall",
+                "dash_wind_speed",
+                "dash_wind_step",
+                "rainbow_aura_luck",
+                "titan_reach_block");
     }
 
     public static boolean fov(PotionKind kind) {
@@ -153,9 +186,14 @@ public final class PotionLogic {
     }
 
     public DrinkResult drink(UUID playerId, PotionKind kind, long nowMillis) {
+        return drink(playerId, kind, nowMillis, tuning.durationMillis(kind));
+    }
+
+    public DrinkResult drink(UUID playerId, PotionKind kind, long nowMillis, long durationMillis) {
         List<Expired> expired = expirePlayer(playerId, nowMillis);
         EnumMap<PotionKind, Long> active = ends.computeIfAbsent(playerId, id -> new EnumMap<>(PotionKind.class));
-        long end = nowMillis + tuning.durationMillis(kind);
+        long effectiveDuration = durationMillis > 0L ? durationMillis : tuning.durationMillis(kind);
+        long end = nowMillis + effectiveDuration;
         Long existing = active.get(kind);
         if (existing != null && existing > nowMillis) {
             active.put(kind, end);
@@ -169,6 +207,24 @@ public final class PotionLogic {
         }
         active.put(kind, end);
         return new DrinkResult(kind, false, replaced, expired, kind == PotionKind.AMPLIFY);
+    }
+
+    public Map<PotionKind, Long> activeRemainingMillis(UUID playerId, long nowMillis) {
+        if (playerId == null) {
+            return Map.of();
+        }
+        EnumMap<PotionKind, Long> active = ends.get(playerId);
+        if (active == null || active.isEmpty()) {
+            return Map.of();
+        }
+        EnumMap<PotionKind, Long> out = new EnumMap<>(PotionKind.class);
+        for (Map.Entry<PotionKind, Long> entry : active.entrySet()) {
+            Long end = entry.getValue();
+            if (end != null && end > nowMillis) {
+                out.put(entry.getKey(), end - nowMillis);
+            }
+        }
+        return out.isEmpty() ? Map.of() : Collections.unmodifiableMap(out);
     }
 
     public List<Expired> expire(long nowMillis) {
@@ -397,6 +453,46 @@ public final class PotionLogic {
             }
         }
         return true;
+    }
+
+    public static int scaleXp(int rawXp) {
+        return scaleXp(rawXp, PotionTuning.defaults());
+    }
+
+    public static int scaleXp(int rawXp, PotionTuning tuning) {
+        if (rawXp <= 0) {
+            return rawXp;
+        }
+        PotionTuning use = tuning == null ? PotionTuning.defaults() : tuning;
+        int cap = Math.max(0, use.doubleXpExtraCap());
+        long scaled = ((long) rawXp * 3L + 1L) / 2L;
+        long extra = Math.min(cap, scaled - (long) rawXp);
+        return (int) Math.min(Integer.MAX_VALUE, (long) rawXp + extra);
+    }
+
+    public static List<PotionKind> pickMysteryPair(List<PotionKind> candidates, RandomGenerator rng) {
+        if (candidates == null || candidates.isEmpty()) {
+            return List.of();
+        }
+        LinkedHashSet<PotionKind> unique = new LinkedHashSet<>();
+        for (PotionKind candidate : candidates) {
+            if (candidate != null && candidate != PotionKind.MYSTERY_BREW) {
+                unique.add(candidate);
+            }
+        }
+        if (unique.isEmpty()) {
+            return List.of();
+        }
+        List<PotionKind> pool = new ArrayList<>(unique);
+        if (pool.size() == 1) {
+            return List.of(pool.get(0));
+        }
+        RandomGenerator random = rng == null ? ThreadLocalRandom.current() : rng;
+        int firstIdx = random.nextInt(pool.size());
+        PotionKind first = pool.remove(firstIdx);
+        int secondIdx = random.nextInt(pool.size());
+        PotionKind second = pool.get(secondIdx);
+        return List.of(first, second);
     }
 
     private static long scaledFoodDelta(int delta, FoodMode mode, PotionTuning tuning) {

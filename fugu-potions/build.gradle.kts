@@ -7,7 +7,10 @@ version = "0.1.0-POTIONS"
 dependencies {
     compileOnly(libs.paper.api)
     compileOnly(project(":fugu-companion-bridge"))
+    compileOnly(project(":fugu-core-api"))
+    compileOnly(project(":fugu-contracts"))
 
+    testImplementation(libs.paper.api)
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
 }

@@ -22,6 +22,16 @@ public final class PotionTexts {
             case POOP_SLIP -> "うんこ（スリップ）";
             case FOV_WIDE -> "広視野ポーション";
             case FOV_NARROW -> "狭視野ポーション";
+            case MAGNET -> "回収マグネットの霊薬";
+            case ORE_SONAR -> "鉱脈ソナーの霊薬";
+            case MOON_LEAP -> "月面跳躍の霊薬";
+            case DASH_WIND -> "疾風ダッシュの霊薬";
+            case DECOY_CLONE -> "幻影デコイの霊薬";
+            case RAINBOW_AURA -> "虹色オーラの霊薬";
+            case TITAN_REACH -> "巨人の手の霊薬";
+            case FEATHER_STEP -> "氷上疾走の霊薬";
+            case DOUBLE_XP -> "知恵の霊薬";
+            case MYSTERY_BREW -> "禁断の闇鍋ポーション";
         };
     }
 
@@ -45,6 +55,16 @@ public final class PotionTexts {
             case POOP_SLIP -> "足元が滑って、止まりにくい";
             case FOV_WIDE -> "視野が広がる。遠くまで見やすい";
             case FOV_NARROW -> "視野が狭まる。遠くが見えにくい";
+            case MAGNET -> "半径8mのドロップを足元へ穏やかに吸い寄せ";
+            case ORE_SONAR -> "4秒ごとに半径12mの最寄り希少鉱石を案内";
+            case MOON_LEAP -> "跳躍力を大きく高め、落下安全距離+12m";
+            case DASH_WIND -> "移動+25%・段差越え＆スニーク右クリックで疾風";
+            case DECOY_CLONE -> "5秒間透明化し、光る幻影へ通常モブを誘導";
+            case RAINBOW_AURA -> "足元と背後に7色オーラ軌跡＆幸運+1";
+            case TITAN_REACH -> "ブロック設置・採掘リーチ+2.5m（攻撃距離不変）";
+            case FEATHER_STEP -> "水面を走ると2秒だけ安全な一時氷床を展開";
+            case DOUBLE_XP -> "経験値オーブの獲得量が1.5倍（上限+" + use.doubleXpExtraCap() + "）";
+            case MYSTERY_BREW -> "他22種からランダムに2つの効果が同時発動";
         };
     }
 
@@ -69,6 +89,16 @@ public final class PotionTexts {
             case POOP_SLIP -> seconds + "秒・崖から落ちても死なない";
             case FOV_WIDE -> seconds + "秒・FOV演出オフで見た目だけ止まる";
             case FOV_NARROW -> seconds + "秒・視野の変化では切れない";
+            case MAGNET -> seconds + "秒・他人のピックアップ遅延中アイテムは除外";
+            case ORE_SONAR -> seconds + "秒・方位＆距離をActionBarと粒子で表示";
+            case MOON_LEAP -> seconds + "秒・天井や高所からの落ちすぎに注意";
+            case DASH_WIND -> seconds + "秒・クールダウン4秒・壁抜けしない安全設計";
+            case DECOY_CLONE -> seconds + "秒・ボスや飼い慣らし済みモブは対象外";
+            case RAINBOW_AURA -> seconds + "秒・街歩きやスクショ映えにおすすめ";
+            case TITAN_REACH -> seconds + "秒・高所建築や整地作業に便利";
+            case FEATHER_STEP -> seconds + "秒・元が水源のみ一時変換（レイド無効）";
+            case DOUBLE_XP -> seconds + "秒・1オーブあたり最大+" + use.doubleXpExtraCap() + "まで";
+            case MYSTERY_BREW -> seconds + "秒・何が起きるかはお楽しみ";
         };
     }
 
@@ -87,6 +117,16 @@ public final class PotionTexts {
             case POOP_SLIP -> 0x8F7458;
             case FOV_WIDE -> 0xF2F6F8;
             case FOV_NARROW -> 0x4B2A7B;
+            case MAGNET -> 0xE84118;
+            case ORE_SONAR -> 0x19B5FE;
+            case MOON_LEAP -> 0xD6E4FF;
+            case DASH_WIND -> 0x7BED9F;
+            case DECOY_CLONE -> 0xA29BFE;
+            case RAINBOW_AURA -> 0xFF77E9;
+            case TITAN_REACH -> 0xD97736;
+            case FEATHER_STEP -> 0x74B9FF;
+            case DOUBLE_XP -> 0x2E86DE;
+            case MYSTERY_BREW -> 0x6C2DC7;
         };
     }
 
@@ -105,6 +145,16 @@ public final class PotionTexts {
             case POOP_SLIP -> "うんこ（スリップ）";
             case FOV_WIDE -> "広視野";
             case FOV_NARROW -> "狭視野";
+            case MAGNET -> "回収マグネット";
+            case ORE_SONAR -> "鉱脈ソナー";
+            case MOON_LEAP -> "月面跳躍";
+            case DASH_WIND -> "疾風ダッシュ";
+            case DECOY_CLONE -> "幻影デコイ";
+            case RAINBOW_AURA -> "虹色オーラ";
+            case TITAN_REACH -> "巨人の手";
+            case FEATHER_STEP -> "氷上疾走";
+            case DOUBLE_XP -> "知恵";
+            case MYSTERY_BREW -> "禁断の闇鍋";
         };
     }
 
@@ -127,6 +177,16 @@ public final class PotionTexts {
             case POOP_SLIP -> "足元が滑るようになった（" + seconds + "秒）";
             case FOV_WIDE -> "広視野になった（" + seconds + "秒）";
             case FOV_NARROW -> "狭視野になった（" + seconds + "秒）";
+            case MAGNET -> "回収マグネットが発動した（" + seconds + "秒）";
+            case ORE_SONAR -> "鉱脈ソナーが発動した（" + seconds + "秒）";
+            case MOON_LEAP -> "月面跳躍になった（" + seconds + "秒）";
+            case DASH_WIND -> "疾風ダッシュになった（" + seconds + "秒）";
+            case DECOY_CLONE -> "幻影デコイを展開した（" + seconds + "秒）";
+            case RAINBOW_AURA -> "虹色オーラをまとった（" + seconds + "秒）";
+            case TITAN_REACH -> "巨人の手になった（" + seconds + "秒）";
+            case FEATHER_STEP -> "氷上疾走になった（" + seconds + "秒）";
+            case DOUBLE_XP -> "知恵の霊薬が発動した（" + seconds + "秒）";
+            case MYSTERY_BREW -> "禁断の闇鍋が弾けた（" + seconds + "秒）";
         };
     }
 
@@ -144,6 +204,16 @@ public final class PotionTexts {
             case POOP_SLIP -> "足元の滑りが止まった";
             case FOV_WIDE -> "広視野が切れた。視野が元に戻った";
             case FOV_NARROW -> "狭視野が切れた。視野が元に戻った";
+            case MAGNET -> "回収マグネットが切れた";
+            case ORE_SONAR -> "鉱脈ソナーが切れた";
+            case MOON_LEAP -> "月面跳躍が切れた";
+            case DASH_WIND -> "疾風ダッシュが切れた";
+            case DECOY_CLONE -> "幻影デコイが切れた";
+            case RAINBOW_AURA -> "虹色オーラが消えた";
+            case TITAN_REACH -> "巨人の手が切れた";
+            case FEATHER_STEP -> "氷上疾走が切れた";
+            case DOUBLE_XP -> "知恵の霊薬が切れた";
+            case MYSTERY_BREW -> "禁断の闇鍋が落ち着いた";
         };
     }
 
@@ -166,6 +236,16 @@ public final class PotionTexts {
             case POOP_SLIP -> "うんこ（スリップ）：かけ直し（" + seconds + "秒）";
             case FOV_WIDE -> "広視野：かけ直し（" + seconds + "秒）";
             case FOV_NARROW -> "狭視野：かけ直し（" + seconds + "秒）";
+            case MAGNET -> "回収マグネット：かけ直し（" + seconds + "秒）";
+            case ORE_SONAR -> "鉱脈ソナー：かけ直し（" + seconds + "秒）";
+            case MOON_LEAP -> "月面跳躍：かけ直し（" + seconds + "秒）";
+            case DASH_WIND -> "疾風ダッシュ：かけ直し（" + seconds + "秒）";
+            case DECOY_CLONE -> "幻影デコイ：かけ直し（" + seconds + "秒）";
+            case RAINBOW_AURA -> "虹色オーラ：かけ直し（" + seconds + "秒）";
+            case TITAN_REACH -> "巨人の手：かけ直し（" + seconds + "秒）";
+            case FEATHER_STEP -> "氷上疾走：かけ直し（" + seconds + "秒）";
+            case DOUBLE_XP -> "知恵：かけ直し（" + seconds + "秒）";
+            case MYSTERY_BREW -> "禁断の闇鍋：かけ直し（" + seconds + "秒）";
         };
     }
 
@@ -185,7 +265,19 @@ public final class PotionTexts {
             case FOOD_HALF -> "満腹2倍の効果を上書き。満腹半分になった（" + seconds + "秒）";
             case FOV_WIDE -> "狭視野の効果を上書き。広視野になった（" + seconds + "秒）";
             case FOV_NARROW -> "広視野の効果を上書き。狭視野になった（" + seconds + "秒）";
-            case AMPLIFY, POOP_SMELL, POOP_SLIP -> drank(applied, seconds);
+            case AMPLIFY,
+                    POOP_SMELL,
+                    POOP_SLIP,
+                    MAGNET,
+                    ORE_SONAR,
+                    MOON_LEAP,
+                    DASH_WIND,
+                    DECOY_CLONE,
+                    RAINBOW_AURA,
+                    TITAN_REACH,
+                    FEATHER_STEP,
+                    DOUBLE_XP,
+                    MYSTERY_BREW -> drank(applied, seconds);
         };
     }
 
@@ -226,8 +318,27 @@ public final class PotionTexts {
         return "プレイヤーが見つかりません";
     }
 
+    public static String concentratedLore(int concentratedSeconds) {
+        return "濃縮：効果時間 +30%（" + concentratedSeconds + "秒）";
+    }
+
+    public static String mysteryTriggered(PotionKind first, PotionKind second) {
+        return "禁断の闇鍋発動：" + shortName(first) + " ＋ " + shortName(second);
+    }
+
+    public static String cauldronName() {
+        return "禁断の錬金釜";
+    }
+
     public static String unknownKind() {
-        return "種類が不正です。使えるのは amplify, low_gravity, high_gravity, shrink, grow, dealt_up, taken_up, food_double, food_half, poop_smell, poop_slip, fov_wide, fov_narrow";
+        StringBuilder ids = new StringBuilder();
+        for (PotionKind kind : PotionKind.values()) {
+            if (!ids.isEmpty()) {
+                ids.append(", ");
+            }
+            ids.append(kind.id());
+        }
+        return "種類が不正です。使えるのは " + ids;
     }
 
     public static String badCount() {

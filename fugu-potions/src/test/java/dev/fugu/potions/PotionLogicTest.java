@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 class PotionLogicTest {
     @Test
     void kindsUseThePlanDurations() {
-        assertEquals(13, PotionKind.values().length);
+        assertEquals(23, PotionKind.values().length);
         assertEquals(60_000L, PotionLogic.durationMillis(PotionKind.AMPLIFY));
         assertEquals(60_000L, PotionLogic.durationMillis(PotionKind.LOW_GRAVITY));
         assertEquals(60_000L, PotionLogic.durationMillis(PotionKind.HIGH_GRAVITY));
@@ -31,6 +31,16 @@ class PotionLogicTest {
         assertEquals(30_000L, PotionLogic.durationMillis(PotionKind.POOP_SLIP));
         assertEquals(45_000L, PotionLogic.durationMillis(PotionKind.FOV_WIDE));
         assertEquals(45_000L, PotionLogic.durationMillis(PotionKind.FOV_NARROW));
+        assertEquals(60_000L, PotionLogic.durationMillis(PotionKind.MAGNET));
+        assertEquals(45_000L, PotionLogic.durationMillis(PotionKind.ORE_SONAR));
+        assertEquals(60_000L, PotionLogic.durationMillis(PotionKind.MOON_LEAP));
+        assertEquals(45_000L, PotionLogic.durationMillis(PotionKind.DASH_WIND));
+        assertEquals(30_000L, PotionLogic.durationMillis(PotionKind.DECOY_CLONE));
+        assertEquals(90_000L, PotionLogic.durationMillis(PotionKind.RAINBOW_AURA));
+        assertEquals(60_000L, PotionLogic.durationMillis(PotionKind.TITAN_REACH));
+        assertEquals(45_000L, PotionLogic.durationMillis(PotionKind.FEATHER_STEP));
+        assertEquals(90_000L, PotionLogic.durationMillis(PotionKind.DOUBLE_XP));
+        assertEquals(45_000L, PotionLogic.durationMillis(PotionKind.MYSTERY_BREW));
     }
 
     @Test
@@ -40,6 +50,16 @@ class PotionLogicTest {
         assertEquals(PotionKind.LOW_GRAVITY, PotionKind.byId("low_gravity"));
         assertEquals(PotionKind.LOW_GRAVITY, PotionKind.byId("LOW_GRAVITY"));
         assertEquals(PotionKind.POOP_SLIP, PotionKind.byId("Poop_Slip"));
+        assertEquals(PotionKind.MAGNET, PotionKind.byId("magnet"));
+        assertEquals(PotionKind.ORE_SONAR, PotionKind.byId("ore_sonar"));
+        assertEquals(PotionKind.MOON_LEAP, PotionKind.byId("moon_leap"));
+        assertEquals(PotionKind.DASH_WIND, PotionKind.byId("dash_wind"));
+        assertEquals(PotionKind.DECOY_CLONE, PotionKind.byId("decoy_clone"));
+        assertEquals(PotionKind.RAINBOW_AURA, PotionKind.byId("rainbow_aura"));
+        assertEquals(PotionKind.TITAN_REACH, PotionKind.byId("titan_reach"));
+        assertEquals(PotionKind.FEATHER_STEP, PotionKind.byId("feather_step"));
+        assertEquals(PotionKind.DOUBLE_XP, PotionKind.byId("double_xp"));
+        assertEquals(PotionKind.MYSTERY_BREW, PotionKind.byId("mystery_brew"));
         assertNull(PotionKind.byId("low-gravity"));
         assertNull(PotionKind.byId("nope"));
         assertNull(PotionKind.byId(null));
@@ -90,6 +110,16 @@ class PotionLogicTest {
         assertNull(PotionLogic.opposite(PotionKind.AMPLIFY));
         assertNull(PotionLogic.opposite(PotionKind.POOP_SMELL));
         assertNull(PotionLogic.opposite(PotionKind.POOP_SLIP));
+        assertNull(PotionLogic.opposite(PotionKind.MAGNET));
+        assertNull(PotionLogic.opposite(PotionKind.ORE_SONAR));
+        assertNull(PotionLogic.opposite(PotionKind.MOON_LEAP));
+        assertNull(PotionLogic.opposite(PotionKind.DASH_WIND));
+        assertNull(PotionLogic.opposite(PotionKind.DECOY_CLONE));
+        assertNull(PotionLogic.opposite(PotionKind.RAINBOW_AURA));
+        assertNull(PotionLogic.opposite(PotionKind.TITAN_REACH));
+        assertNull(PotionLogic.opposite(PotionKind.FEATHER_STEP));
+        assertNull(PotionLogic.opposite(PotionKind.DOUBLE_XP));
+        assertNull(PotionLogic.opposite(PotionKind.MYSTERY_BREW));
     }
 
     @Test
@@ -357,7 +387,30 @@ class PotionLogicTest {
         assertTrue(PotionLogic.modifiers(PotionKind.POOP_SLIP).isEmpty());
         assertTrue(PotionLogic.modifiers(PotionKind.FOV_WIDE).isEmpty());
         assertTrue(PotionLogic.modifiers(PotionKind.FOV_NARROW).isEmpty());
-        assertEquals(5, new HashSet<>(PotionLogic.allModifierKeys()).size());
+        assertEquals(2, PotionLogic.modifiers(PotionKind.MOON_LEAP).size());
+        assertEquals(2, PotionLogic.modifiers(PotionKind.DASH_WIND).size());
+        assertEquals(1, PotionLogic.modifiers(PotionKind.RAINBOW_AURA).size());
+        assertEquals(1, PotionLogic.modifiers(PotionKind.TITAN_REACH).size());
+        assertTrue(PotionLogic.modifiers(PotionKind.MAGNET).isEmpty());
+        assertTrue(PotionLogic.modifiers(PotionKind.ORE_SONAR).isEmpty());
+        assertTrue(PotionLogic.modifiers(PotionKind.DECOY_CLONE).isEmpty());
+        assertTrue(PotionLogic.modifiers(PotionKind.FEATHER_STEP).isEmpty());
+        assertTrue(PotionLogic.modifiers(PotionKind.DOUBLE_XP).isEmpty());
+        assertTrue(PotionLogic.modifiers(PotionKind.MYSTERY_BREW).isEmpty());
+        assertEquals(11, new HashSet<>(PotionLogic.allModifierKeys()).size());
+    }
+
+    @Test
+    void customDurationAndActiveRemainingMillisTrackPerPlayer() {
+        PotionLogic logic = new PotionLogic();
+        UUID player = UUID.randomUUID();
+        logic.drink(player, PotionKind.MAGNET, 1_000L, 78_000L);
+        logic.drink(player, PotionKind.DOUBLE_XP, 1_000L);
+        Map<PotionKind, Long> remaining = logic.activeRemainingMillis(player, 11_000L);
+        assertEquals(2, remaining.size());
+        assertEquals(68_000L, remaining.get(PotionKind.MAGNET));
+        assertEquals(80_000L, remaining.get(PotionKind.DOUBLE_XP));
+        assertTrue(logic.activeRemainingMillis(player, 91_000L).isEmpty());
     }
 
     private static void assertPairs(PotionLogic logic, UUID player, PotionKind... pairs) {

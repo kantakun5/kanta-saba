@@ -36,6 +36,9 @@ class PotionTuningTest {
         assertTrue(yml.contains("brew-ingredient: glass_pane"));
         assertTrue(yml.contains("shop-price: 600"));
         assertTrue(yml.contains("shop-price: 500"));
+        assertTrue(yml.contains("shop-price: 300"));
+        assertTrue(yml.contains("shop-price: 450"));
+        assertTrue(yml.contains("double-xp-extra-cap: 50"));
         PotionTuning tuning = PotionTuning.load(FlatNumbers.parse(yml));
         assertDefaults(tuning);
         assertTrue(tuning.rejected().isEmpty(), tuning.rejected().toString());
@@ -59,6 +62,8 @@ class PotionTuningTest {
         numbers.put("tuning.amplify-caps.wither", 1);
         numbers.put("tuning.shrink-scale", -0.25);
         numbers.put("tuning.food-double-extra-cap", 4);
+        numbers.put("tuning.double-xp-extra-cap", -10);
+        numbers.put("kinds.magnet.duration-seconds", 75);
 
         PotionTuning tuning = PotionTuning.load(numbers);
         assertEquals(60, tuning.durationSeconds(PotionKind.AMPLIFY));
@@ -75,6 +80,9 @@ class PotionTuningTest {
         assertEquals(3, tuning.amplifyCap("minecraft:speed"));
         assertEquals(-0.25, tuning.shrinkScale(), 0.0);
         assertEquals(4, tuning.foodDoubleExtraCap());
+        assertEquals(50, tuning.doubleXpExtraCap());
+        assertEquals(75, tuning.durationSeconds(PotionKind.MAGNET));
+        assertTrue(tuning.rejected().contains("tuning.double-xp-extra-cap"));
         assertTrue(tuning.rejected().contains("kinds.amplify.duration-seconds"));
         assertTrue(tuning.rejected().contains("tuning.high-gravity-fall-multiplier"));
         assertTrue(tuning.rejected().contains("tuning.amplify-caps.resistance"));
@@ -126,6 +134,7 @@ class PotionTuningTest {
         assertEquals(PotionLogic.FOOD_DOUBLE_EXTRA_CAP, tuning.foodDoubleExtraCap());
         assertEquals(PotionLogic.FOOD_DOUBLE_SATURATION, tuning.foodDoubleSaturationMultiplier(), 0.0);
         assertEquals(PotionLogic.FOOD_HALF_DIVISOR, tuning.foodHalfDivisor());
+        assertEquals(PotionLogic.DOUBLE_XP_EXTRA_CAP, tuning.doubleXpExtraCap());
         assertEquals(PotionLogic.GROWN_WIDTH, tuning.grownWidth(), 0.0);
         assertEquals(PotionLogic.GROWN_HEIGHT, tuning.grownHeight(), 0.0);
         assertEquals(PotionLogic.AMPLIFY_CAPS, tuning.amplifyCaps());
