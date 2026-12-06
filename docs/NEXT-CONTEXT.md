@@ -89,12 +89,12 @@
 ## 2. 現行環境と確認済み／未確認
 
 - **本番サーバー**: `C:\Users\12100f\Desktop\26.2 - コピー`（25565 / playit `atoms-buy.tun.ply.gg`）。
-  - **完全未変更**。`B-092` 本番配備はその会話でのユーザーの明示 OK 待ち（`companion-required=false` 維持）。
+  - **完全未変更**。`B-092` 本番配備はその会話でのユーザーの明示 OK 待ち（参加は Fugu Companion 必須方針へ確定。`B-200` ゲート統合後に `companion-required: true` へ切替。未統合の過渡期のみ誤切断回避のため `false`）。
 - **検証 3 スロット**（Paper `26.2-87` / JDK `C:\fugu-work\tools\jdk-25` / Gradle `C:\gradle-home-fugu` / Gateway `127.0.0.1:8787`）:
   - `slot-1`: `C:\Users\12100f\Desktop\26.2`（1123 / RCON 25575 / 補助 8165-8167、`priority=9` 人間確認用に温存）
   - `slot-2`: `%LOCALAPPDATA%\fugu-verify\slot-2`（1124 / RCON 25576 / 補助 8265-8267、`priority=1` AI 第 1 候補）
   - `slot-3`: `%LOCALAPPDATA%\fugu-verify\slot-3`（1125 / RCON 25577 / 補助 8365-8367、`priority=2` AI 第 2 候補）
-- **Companion**: `FuguCompanion-0.1.6-S9.jar`（検証環境＆`%APPDATA%\.minecraft\mods\` 配置済み、`src/clientBot/` 隔離で本番 JAR 混入 0 件）。
+- **Companion**: `FuguCompanion-0.1.6-S9.jar`（**サーバー参加に必須・バニラ参加不可方針**。検証環境＆`%APPDATA%\.minecraft\mods\` 配置済み、`src/clientBot/` 隔離で本番 JAR 混入 0 件）。
   - `distribution/client-installer/pins.json` はその会話の明示 OK まで触らない。
 - **確認済み／未確認**:
   - 自動単体テスト・2-Bot・実クライアント Bot・独立パトロール・目視 Visual QA まで全通過。
@@ -119,12 +119,13 @@
 - **秘密ファイル**: `secrets/`、`*.secret`、API キー（`typesafe-api-key.txt` / `kimi-api-key.txt` 等）、webhook URL、`ai-worker/` は **画面・ログ出力禁止＆git コミット禁止**（ローカル参照のみ許可）。
 - **ボット＆人の OP 名保護**: ボットは `fugubot1`〜`fugubot3` 限定。人の OP 名 5 名（`kanntakun05` / `poterian0818` / `kantatest` / `sato` / `ttmhs417`）禁止。`offline-mode` は `127.0.0.1` 限定。
 - **UAC（管理者昇格）絶対禁止**: ユーザー権限ツールで代替し、必須時のみ `NEEDS-ADMIN.md` へ記録して止まる。
-- **危険技術制約**: `companion-required: false` 維持、`fugu-server-shop` 復活禁止、`B-092` 本番配備手順（明示 OK・`companion-required: false`・本番 `config.yml` 手動差分反映・`rollback-26.2.ps1` 確認・`/difficulty status` → `/difficulty setday <n>` → `-ApplyLevelledMobsRules`）。
+- **危険技術制約**: 参加は **Fugu Companion（Fabric 26.2 Mod）必須**（バニラ参加不可・新機能の非 Mod 代替チェスト GUI 新規作成の必須化解除）。ただし別セッション `B-200`（configuration-phase hello ゲート）が `main` 統合されるまでの過渡期に限り、設定ファイルだけ先行して `companion-required: true` へ変更しない（未実装のまま `true` にすると Companion 利用者も切断・fail-open される。統合後に `true` へ切替）。`fugu-server-shop` 復活禁止、`B-092` 本番配備手順（明示 OK・`B-200` 統合済みなら `companion-required: true`〔未統合の過渡期のみ `false`〕・本番 `config.yml` 手動差分反映・`rollback-26.2.ps1` 確認・`/difficulty status` → `/difficulty setday <n>` → `-ApplyLevelledMobsRules`）。
 
 ---
 
 ## 5. 次に進める候補
 
+- **`B-200`**（別セッション `ses-b200-companion-required` 進行中）: サーバー側 Companion 必須ゲート（configuration-phase hello ＆ `companion-required: true` 切替）
 - **`B-137`**: 戦闘拡張（各職 16 スキル＝全 96 スキル＆ボス/精英ドロップ拡張）
 - **`B-092`**: 本番配備（ユーザー実機確認＋その会話での明示 OK 取得後）
 
