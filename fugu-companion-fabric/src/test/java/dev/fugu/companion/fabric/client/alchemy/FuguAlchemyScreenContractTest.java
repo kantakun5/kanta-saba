@@ -221,6 +221,13 @@ class FuguAlchemyScreenContractTest {
         assertFalse(code.contains("BLOCK_BREWING_STAND_BREW") || code.contains("block.brewing_stand.brew"),
                 "Brew completion sound must be server-authoritative");
         assertFalse(code.contains("B-185"), "Internal batch ID B-185 must not leak to player UI");
+        assertFalse(code.contains("B-199"), "Internal batch ID B-199 must not leak to player UI");
+        assertFalse(code.contains("alchemy_cauldron"), "Internal item ID must not leak to player UI");
+        assertFalse(code.contains("マグマ/アメジスト"), "Obsolete pedestal guide text must stay removed");
+        assertFalse(code.contains("錬金釜"), "Obsolete 錬金釜 label must be unified to 錬金炉");
+        assertFalse(code.contains("6m以内"), "Nearby radius text must match 7m");
+        assertTrue(code.contains("7m以内"), "Nearby radius text 7m以内 must be present");
+        assertTrue(code.contains("禁断の錬金炉"), "Dedicated 2x2 Alchemy Furnace guide must be present");
         assertFalse(code.contains("\"濃縮+\""), "Must use unambiguous 濃縮率 label");
         assertTrue(code.contains("FovClientSettings.reduceMotion()"), "Must obey F9 reduceMotion");
         assertTrue(code.contains("DataComponents.POTION_CONTENTS"), "Must tint potion ItemStacks");

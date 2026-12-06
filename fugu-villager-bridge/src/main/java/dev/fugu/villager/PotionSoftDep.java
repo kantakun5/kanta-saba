@@ -20,7 +20,7 @@ final class PotionSoftDep {
         if (svc == null) {
             return List.of();
         }
-        List<String> ids = svc.kinds();
+        List<String> ids = svc.shopKinds();
         if (ids == null || ids.isEmpty()) {
             return List.of();
         }
@@ -57,6 +57,13 @@ final class PotionSoftDep {
     static String displayName(String kindId) {
         if (!available() || kindId == null) {
             return kindId == null ? "" : kindId;
+        }
+        dev.fugu.potions.PotionItemService svc = service();
+        if (svc != null) {
+            String name = svc.displayName(kindId);
+            if (name != null && !name.isBlank()) {
+                return name;
+            }
         }
         dev.fugu.potions.PotionKind kind = dev.fugu.potions.PotionKind.byId(kindId);
         return kind == null ? kindId : dev.fugu.potions.PotionTexts.name(kind);

@@ -2,6 +2,10 @@ package dev.fugu.potions.alchemy;
 
 import dev.fugu.potions.PotionKind;
 import dev.fugu.potions.PotionTexts;
+import dev.fugu.potions.alchemy.AlchemyCauldronStore.FurnaceRecord;
+import dev.fugu.potions.alchemy.AlchemyFurnaceGeometry.BlockPos;
+import dev.fugu.potions.alchemy.AlchemyFurnaceGeometry.Facing;
+import dev.fugu.potions.alchemy.AlchemyFurnaceGeometry.Vec3;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -9,9 +13,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Consumer;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
@@ -20,22 +24,22 @@ import org.bukkit.Color;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
-import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
-import org.bukkit.block.data.BlockData;
-import org.bukkit.block.data.Levelled;
-import org.bukkit.entity.Display;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.Interaction;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.ItemDisplay;
+import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.TextDisplay;
 import org.bukkit.event.player.PlayerDropItemEvent;
+import org.bukkit.event.world.ChunkLoadEvent;
 import org.bukkit.event.world.EntitiesLoadEvent;
+import org.bukkit.event.world.WorldLoadEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ArmorMeta;
@@ -54,41 +58,40 @@ import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.potion.PotionType;
 import org.bukkit.scheduler.BukkitTask;
+import org.bukkit.util.BoundingBox;
 import org.bukkit.util.Transformation;
+import org.bukkit.util.Vector;
 import org.joml.AxisAngle4f;
 import org.joml.Vector3f;
 
 /**
- * Manages physical Forbidden Alchemy Cauldrons: pedestal & placed cauldrons, drop-in / right-click
- * ingredients, floating 3D ItemDisplays + TextDisplay holograms, timing stir minigame,
- * multi-bottle (1..3) completion, concentration bonus, and zero-loss refunds.
+ * Manages dedicated 2x2 3D Forbidden Alchemy Furnaces: placement, BARRIER footprint protection,
+ * dynamic liquid color &amp; 3D ladle visuals, drop-in / right-click ingredients, floating 3D ItemDisplays,
+ * timing stir minigame, multi-bottle (1..3) completion, concentration bonus, and zero-loss refunds.
  */
 public final class AlchemyCauldronManager {
+    public static final int DEFAULT_MAX_FURNACES_PER_PLAYER = 8;
+    public static final int MAX_FURNACES_CAP = 64;
+    private static final String ADMIN_PERM = "fugu.potions.admin";
     private static final long DROP_TRACK_TTL_MS = 8_000L;
     private static final long DROP_ABSORB_COOLDOWN_MS = 1_500L;
-    private static final double DROP_ABSORB_RADIUS = 1.15d;
-    private static final double UI_NEARBY_RADIUS = 6.0d;
+    private static final long REMOVE_CONFIRM_WINDOW_MS = 5_000L;
+    private static final double DROP_ABSORB_RADIUS = 1.45d;
+    private static final double UI_NEARBY_RADIUS = 7.0d;
     private static final double STIR_MAX_DIST_SQ = 64.0d; // 8m
-    public static final double DISPLAY_ITEM_HEIGHT_OFFSET = 1.16d;
-    public static final float DISPLAY_ITEM_SCALE = 0.46f;
-    public static final double DISPLAY_ITEM_ORBIT_RADIUS = 0.26d;
+
+    public static final double DISPLAY_ITEM_HEIGHT_OFFSET = AlchemyFurnaceGeometry.FLOATING_ITEM_LOCAL_Y;
+    public static final float DISPLAY_ITEM_SCALE = 0.36f;
+    public static final double DISPLAY_ITEM_ORBIT_RADIUS = 0.24d;
     public static final float DISPLAY_ITEM_TILT_RAD = (float) Math.toRadians(-15.0d);
-    public static final double HOLOGRAM_HEIGHT_OFFSET = 1.42d;
-    public static final float HOLOGRAM_SCALE = 0.58f;
-
-    private static final Set<Material> PEDESTAL_BLOCKS =
-            Set.of(Material.MAGMA_BLOCK, Material.AMETHYST_BLOCK, Material.CRYING_OBSIDIAN);
-
-    private static final NamespacedKey FX_KEY =
-            Objects.requireNonNull(NamespacedKey.fromString("fugu_potions:cauldron_fx"));
-    private static final NamespacedKey REF_KEY =
-            Objects.requireNonNull(NamespacedKey.fromString("fugu_potions:cauldron_ref"));
-    private static final NamespacedKey WATER_LEVEL_KEY =
-            Objects.requireNonNull(NamespacedKey.fromString("fugu_potions:cauldron_water"));
+    public static final double HOLOGRAM_HEIGHT_OFFSET = AlchemyFurnaceGeometry.HOLOGRAM_LOCAL_Y;
+    public static final float HOLOGRAM_SCALE = AlchemyFurnaceVisuals.HOLOGRAM_SCALE;
 
     public record BlockPosKey(String world, int x, int y, int z) {}
 
     private record TrackedDrop(UUID throwerUuid, long createdAtMs) {}
+
+    private record PendingRemoval(String furnaceId, long expiresAtMs) {}
 
     public record NearbyCauldronInfo(
             boolean hasNearby,
@@ -100,11 +103,11 @@ public final class AlchemyCauldronManager {
         public static NearbyCauldronInfo none() {
             return new NearbyCauldronInfo(
                     false,
-                    "周囲6m以内に水入り錬金釜がありません",
+                    "周囲7m以内に禁断の錬金炉がありません",
                     List.of(),
                     false,
                     "",
-                    0x3D6BA8);
+                    AlchemyFurnaceVisuals.DEFAULT_LIQUID_RGB);
         }
     }
 
@@ -115,12 +118,16 @@ public final class AlchemyCauldronManager {
     private final AlchemyProgressStore progressStore;
     private final AlchemyCauldronStore cauldronStore;
 
-    private final Map<BlockPosKey, AlchemyPotState> pots = new HashMap<>();
+    private final Map<String, AlchemyFurnaceVisuals> visualsById = new HashMap<>();
+    private final Map<String, AlchemyPotState> pots = new HashMap<>();
     private final Map<UUID, TrackedDrop> trackedDrops = new HashMap<>();
     private final Map<UUID, Long> itemCooldowns = new HashMap<>();
     private final Map<UUID, Long> stirClickCooldowns = new HashMap<>();
+    private final Map<UUID, PendingRemoval> pendingRemovals = new HashMap<>();
+    private Consumer<Player> openCompanionUiCallback;
     private BukkitTask tickTask;
     private long serverTickCounter;
+    private boolean shuttingDown;
 
     public AlchemyCauldronManager(
             AlchemyHost host,
@@ -132,37 +139,87 @@ public final class AlchemyCauldronManager {
         this.cauldronStore = Objects.requireNonNull(cauldronStore, "cauldronStore");
     }
 
+    public void setOpenCompanionUiCallback(Consumer<Player> callback) {
+        this.openCompanionUiCallback = callback;
+    }
+
+    public int maxFurnacesPerPlayer() {
+        return clampMaxFurnaces(host.maxFurnacesPerPlayer());
+    }
+
+    public static int clampMaxFurnaces(int configured) {
+        if (configured < 1 || configured > MAX_FURNACES_CAP) {
+            return DEFAULT_MAX_FURNACES_PER_PLAYER;
+        }
+        return configured;
+    }
+
+    public static boolean canPlaceMoreFurnaces(int currentCount, int maxLimit) {
+        return currentCount < clampMaxFurnaces(maxLimit);
+    }
+
+    public static UUID resolveRefundRecipientUuid(UUID potOwnerUuid, UUID actorUuid) {
+        return potOwnerUuid != null ? potOwnerUuid : actorUuid;
+    }
+
+    public static boolean isClearPlacementCell(boolean liquid, boolean empty, boolean replaceable) {
+        return !liquid && (empty || replaceable);
+    }
+
+    public static BoundingBox footprintBoundingBox(BlockPos origin, Facing facing) {
+        Objects.requireNonNull(origin, "origin");
+        Objects.requireNonNull(facing, "facing");
+        int minX = Integer.MAX_VALUE;
+        int minZ = Integer.MAX_VALUE;
+        int maxX = Integer.MIN_VALUE;
+        int maxZ = Integer.MIN_VALUE;
+        for (BlockPos bp : AlchemyFurnaceGeometry.footprint(origin, facing)) {
+            minX = Math.min(minX, bp.x());
+            minZ = Math.min(minZ, bp.z());
+            maxX = Math.max(maxX, bp.x());
+            maxZ = Math.max(maxZ, bp.z());
+        }
+        return new BoundingBox(minX, origin.y(), minZ, maxX + 1.0d, origin.y() + 1.0d, maxZ + 1.0d);
+    }
+
     public void start() {
+        shuttingDown = false;
         cleanupOrphanDisplaysInLoadedWorlds();
+        for (World world : plugin.getServer().getWorlds()) {
+            reconcileLoadedWorld(world);
+        }
         if (tickTask == null) {
             tickTask = plugin.getServer().getScheduler().runTaskTimer(plugin, this::tick, 2L, 2L);
         }
     }
 
     public void shutdown() {
+        shuttingDown = true;
         if (tickTask != null) {
             tickTask.cancel();
             tickTask = null;
         }
-        for (BlockPosKey key : new ArrayList<>(pots.keySet())) {
-            AlchemyPotState state = pots.remove(key);
+        for (String furnaceId : new ArrayList<>(pots.keySet())) {
+            AlchemyPotState state = pots.remove(furnaceId);
+            FurnaceRecord rec = cauldronStore.findById(furnaceId);
             if (state != null) {
-                refundAndClearPot(key, state, null, true, true);
+                refundAndClearPot(rec, state, null, true, true);
             }
         }
         pots.clear();
+        for (AlchemyFurnaceVisuals visuals : new ArrayList<>(visualsById.values())) {
+            visuals.despawn();
+        }
+        visualsById.clear();
         trackedDrops.clear();
         itemCooldowns.clear();
         stirClickCooldowns.clear();
+        pendingRemovals.clear();
         cleanupOrphanDisplaysInLoadedWorlds();
     }
 
     public static boolean isRaidWorld(World world) {
         return world != null && world.getName().toLowerCase(Locale.ROOT).startsWith("fugu_raid");
-    }
-
-    public static boolean isPedestalBlock(Material material) {
-        return material != null && PEDESTAL_BLOCKS.contains(material);
     }
 
     public static boolean isCampfire(Block block) {
@@ -175,7 +232,7 @@ public final class AlchemyCauldronManager {
 
     /**
      * Rejects enchanted gear, custom-named/lored/PDC items, containers, tools/armor (except plain undamaged
-     * turtle_helmet), and damaged items so valuable equipment can never be consumed or dropped into a cauldron.
+     * turtle_helmet), and damaged items so valuable equipment can never be consumed or dropped into a furnace.
      */
     public static boolean isPlainAlchemyIngredient(ItemStack stack) {
         if (stack == null || stack.getType().isAir() || stack.getAmount() <= 0) {
@@ -244,90 +301,182 @@ public final class AlchemyCauldronManager {
                 && !meta.hasAttributeModifiers();
     }
 
-    public boolean isRegisteredPlacedCauldron(Block block) {
+    public boolean isProtectedBlock(Block block) {
         if (block == null || block.getWorld() == null) {
             return false;
         }
-        return cauldronStore.contains(block.getWorld().getName(), block.getX(), block.getY(), block.getZ());
+        return cauldronStore.findByProtectedBlock(
+                block.getWorld().getName(), block.getX(), block.getY(), block.getZ()) != null;
     }
 
-    public boolean isAlchemyCauldron(Block block) {
-        if (block == null || block.getType() != Material.WATER_CAULDRON) {
-            return false;
-        }
-        if (!(block.getBlockData() instanceof Levelled levelled) || levelled.getLevel() < 1) {
-            return false;
-        }
-        Block below = block.getRelative(BlockFace.DOWN);
-        if (isCampfire(below)) {
-            return false;
-        }
-        return isPedestalBlock(below.getType()) || isRegisteredPlacedCauldron(block);
-    }
-
-    public boolean isAlchemyStationBlock(Block block) {
+    public boolean isFootprintBlock(Block block) {
         if (block == null || block.getWorld() == null) {
             return false;
         }
-        if (isRegisteredPlacedCauldron(block)) {
-            return true;
-        }
-        if (isAlchemyCauldron(block)) {
-            return true;
-        }
-        Block above = block.getRelative(BlockFace.UP);
-        return !isRegisteredPlacedCauldron(above)
-                && isPedestalBlock(block.getType())
-                && pots.containsKey(keyOf(above));
+        return cauldronStore.findByFootprint(
+                block.getWorld().getName(), block.getX(), block.getY(), block.getZ()) != null;
     }
 
-    public boolean handleRightClick(
-            Player player, Block cauldronBlock, ItemStack held, EquipmentSlot hand) {
-        if (player == null || cauldronBlock == null) {
+    public boolean tryPlaceFurnace(
+            Player player, Block clickedBlock, BlockFace clickedFace, EquipmentSlot hand) {
+        if (player == null || clickedBlock == null || clickedFace == null) {
+            return false;
+        }
+        ItemStack held = hand == EquipmentSlot.OFF_HAND
+                ? player.getInventory().getItemInOffHand()
+                : player.getInventory().getItemInMainHand();
+        if (!host.isAlchemyCauldronItem(held)) {
+            return false;
+        }
+        World world = clickedBlock.getWorld();
+        if (isRaidWorld(world)) {
+            player.sendMessage(host.chatComponent("レイド内では禁断の錬金炉を設置できません"));
+            return true;
+        }
+        if (clickedFace != BlockFace.UP) {
+            player.sendActionBar(Component.text(
+                    "禁断の錬金炉は平らな床の上面を右クリックして設置してください", NamedTextColor.YELLOW));
+            return true;
+        }
+        int maxLimit = maxFurnacesPerPlayer();
+        int owned = cauldronStore.countByOwner(player.getUniqueId());
+        if (!canPlaceMoreFurnaces(owned, maxLimit)) {
+            player.sendMessage(host.chatComponent(
+                    "禁断の錬金炉の設置上限（" + maxLimit + "基）に達しています"));
+            return true;
+        }
+
+        Vector dir = player.getLocation().getDirection();
+        Facing facing = Facing.fromLookDirection(dir.getX(), dir.getZ());
+        BlockPos clickedPos = new BlockPos(clickedBlock.getX(), clickedBlock.getY(), clickedBlock.getZ());
+
+        BlockPos validOrigin = null;
+        String lastError = null;
+        for (BlockPos candidate : AlchemyFurnaceGeometry.candidateOrigins(clickedPos, facing)) {
+            String err = validateFurnaceSpace(world, candidate, facing);
+            if (err == null) {
+                validOrigin = candidate;
+                break;
+            }
+            lastError = err;
+        }
+        if (validOrigin == null) {
+            player.sendActionBar(Component.text(
+                    lastError == null ? "2×2×2 の設置空間が確保できません" : lastError, NamedTextColor.RED));
+            return true;
+        }
+
+        for (BlockPos bp : AlchemyFurnaceGeometry.footprint(validOrigin, facing)) {
+            world.getBlockAt(bp.x(), bp.y(), bp.z()).setType(Material.BARRIER, false);
+        }
+        FurnaceRecord rec = cauldronStore.put(
+                world.getName(), validOrigin.x(), validOrigin.y(), validOrigin.z(), facing, player.getUniqueId());
+        AlchemyFurnaceVisuals visuals = new AlchemyFurnaceVisuals(rec);
+        visualsById.put(rec.id(), visuals);
+        visuals.spawnAll(world, AlchemyFurnaceVisuals.DEFAULT_LIQUID_RGB, null);
+
+        if (player.getGameMode() != GameMode.CREATIVE) {
+            consumeOneFromHand(player, hand);
+        }
+
+        Vec3 mouth = AlchemyFurnaceGeometry.cauldronMouthWorld(validOrigin, facing);
+        Location fx = new Location(world, mouth.x(), mouth.y(), mouth.z());
+        world.spawnParticle(Particle.WITCH, fx, 18, 0.35, 0.25, 0.35, 0.02);
+        world.spawnParticle(Particle.DRAGON_BREATH, fx, 12, 0.3, 0.2, 0.3, 0.01, 1.0f);
+        world.playSound(fx, Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.9f, 1.25f);
+        world.playSound(fx, Sound.BLOCK_ANVIL_PLACE, 0.45f, 0.85f);
+        player.sendActionBar(Component.text(
+                "2×2「禁断の錬金炉」を設置しました！（" + (owned + 1) + "/" + maxLimit + "基）",
+                NamedTextColor.LIGHT_PURPLE));
+        return true;
+    }
+
+    public boolean handleEntityRightClick(
+            Player player, Entity target, ItemStack held, EquipmentSlot hand) {
+        if (player == null || target == null) {
+            return false;
+        }
+        String furnaceId = AlchemyFurnaceVisuals.furnaceIdOf(target);
+        FurnaceRecord rec = furnaceId == null ? null : cauldronStore.findById(furnaceId);
+        if (rec == null) {
+            if (AlchemyFurnaceVisuals.isFurnaceEntity(target)) {
+                target.remove();
+            }
             return false;
         }
         if (hand != EquipmentSlot.HAND) {
-            return isAlchemyCauldron(cauldronBlock);
-        }
-        if (!isAlchemyCauldron(cauldronBlock)) {
-            return false;
-        }
-        if (isRaidWorld(cauldronBlock.getWorld())) {
-            player.sendMessage(host.chatComponent("レイド内では禁断の錬金釜を使用できません"));
             return true;
         }
+        return handleFurnaceRightClick(player, rec, held, hand);
+    }
 
-        BlockPosKey posKey = keyOf(cauldronBlock);
-        AlchemyPotState existingPot = pots.get(posKey);
-
-        if (held != null && held.getType() == Material.WATER_BUCKET) {
+    public boolean handleBlockRightClick(
+            Player player, Block block, ItemStack held, EquipmentSlot hand) {
+        if (player == null || block == null || block.getWorld() == null) {
             return false;
         }
+        FurnaceRecord rec = cauldronStore.findByFootprint(
+                block.getWorld().getName(), block.getX(), block.getY(), block.getZ());
+        if (rec == null) {
+            return false;
+        }
+        if (hand != EquipmentSlot.HAND) {
+            return true;
+        }
+        return handleFurnaceRightClick(player, rec, held, hand);
+    }
 
+    private boolean handleFurnaceRightClick(
+            Player player, FurnaceRecord rec, ItemStack held, EquipmentSlot hand) {
+        World world = plugin.getServer().getWorld(rec.origin().world());
+        if (world == null) {
+            return true;
+        }
+        if (isRaidWorld(world)) {
+            player.sendMessage(host.chatComponent("レイド内では禁断の錬金炉を使用できません"));
+            return true;
+        }
+        AlchemyPotState existingPot = pots.get(rec.id());
         if (existingPot != null && existingPot.isStirring()) {
             if (player.getUniqueId().equals(existingPot.ownerUuid()) && !existingPot.isAutoStir()) {
-                registerStirClick(player, posKey, existingPot);
+                registerStirClick(player, rec, existingPot);
             } else {
                 player.sendActionBar(Component.text("現在かき混ぜ中です…", NamedTextColor.LIGHT_PURPLE));
             }
             return true;
         }
 
-        boolean isStirTool = held == null
-                || held.getType().isAir()
+        boolean emptyHand = held == null || held.getType().isAir();
+        if (player.isSneaking() && emptyHand) {
+            if (openCompanionUiCallback != null) {
+                openCompanionUiCallback.accept(player);
+            } else {
+                NearbyCauldronInfo info = describeNearby(player);
+                player.sendMessage(host.chatComponent(info.summary()));
+            }
+            return true;
+        }
+
+        if (held != null && held.getType() == Material.WATER_BUCKET) {
+            player.sendActionBar(Component.text("禁断の錬金炉は魔導の霊液を満たしており水補充不要です", NamedTextColor.LIGHT_PURPLE));
+            return true;
+        }
+
+        boolean isStirTool = emptyHand
                 || held.getType() == Material.STICK
                 || held.getType() == Material.BLAZE_ROD;
         if (isStirTool) {
             if (existingPot == null || existingPot.isEmpty()) {
                 player.sendActionBar(Component.text(
-                        "素材を投げ込む（Q）か手持ちで右クリック投入 → 空き手/棒でかき混ぜ！", NamedTextColor.LIGHT_PURPLE));
+                        "素材を投げ込む（Q）か手持ちで右クリック投入 → 空き手/棒で攪拌！",
+                        NamedTextColor.LIGHT_PURPLE));
                 return true;
             }
             if (!isOwnerOrFree(existingPot, player)) {
-                player.sendActionBar(Component.text("他のプレイヤーが使用中の錬金釜です", NamedTextColor.RED));
+                player.sendActionBar(Component.text("他のプレイヤーが使用中の錬金炉です", NamedTextColor.RED));
                 return true;
             }
-            UiActionResult stirRes = startStirring(player, cauldronBlock, posKey, existingPot);
+            UiActionResult stirRes = startStirring(player, world, rec, existingPot);
             if (!stirRes.success()) {
                 player.sendActionBar(Component.text(stirRes.notice(), NamedTextColor.YELLOW));
             }
@@ -338,12 +487,52 @@ public final class AlchemyCauldronManager {
             if (existingPot != null && !existingPot.isEmpty()) {
                 player.sendActionBar(Component.text(
                         "空の手か棒で右クリックしてかき混ぜよう（瓶は所持品から自動使用）", NamedTextColor.YELLOW));
-                return true;
+            } else {
+                player.sendActionBar(Component.text("素材を投げ込む（Q）か手持ちで右クリック投入しよう", NamedTextColor.YELLOW));
+            }
+            return true;
+        }
+
+        return tryInsertHeldItem(player, world, rec, held, hand);
+    }
+
+    public boolean handleEntityLeftClick(Player player, Entity target) {
+        if (player == null || target == null) {
+            return false;
+        }
+        String furnaceId = AlchemyFurnaceVisuals.furnaceIdOf(target);
+        FurnaceRecord rec = furnaceId == null ? null : cauldronStore.findById(furnaceId);
+        if (rec == null) {
+            if (AlchemyFurnaceVisuals.isFurnaceEntity(target)) {
+                target.remove();
             }
             return false;
         }
+        if (!player.isSneaking() && handleStirAirOrBlockClick(player)) {
+            return true;
+        }
+        if (player.isSneaking()) {
+            return handleShiftLeftClick(player, rec);
+        }
+        return true;
+    }
 
-        return tryInsertHeldItem(player, cauldronBlock, posKey, held, hand);
+    public boolean handleBlockLeftClick(Player player, Block block) {
+        if (player == null || block == null || block.getWorld() == null) {
+            return false;
+        }
+        if (!player.isSneaking() && handleStirAirOrBlockClick(player)) {
+            return true;
+        }
+        FurnaceRecord rec = cauldronStore.findByFootprint(
+                block.getWorld().getName(), block.getX(), block.getY(), block.getZ());
+        if (rec == null) {
+            return false;
+        }
+        if (player.isSneaking()) {
+            return handleShiftLeftClick(player, rec);
+        }
+        return true;
     }
 
     public boolean handleStirAirOrBlockClick(Player player) {
@@ -351,37 +540,107 @@ public final class AlchemyCauldronManager {
             return false;
         }
         UUID uuid = player.getUniqueId();
-        for (Map.Entry<BlockPosKey, AlchemyPotState> entry : pots.entrySet()) {
-            BlockPosKey key = entry.getKey();
+        for (Map.Entry<String, AlchemyPotState> entry : new ArrayList<>(pots.entrySet())) {
+            String furnaceId = entry.getKey();
             AlchemyPotState state = entry.getValue();
-            if (state.isStirring()
-                    && uuid.equals(state.ownerUuid())
-                    && !state.isAutoStir()
-                    && isWithinStirRange(player, key)) {
-                registerStirClick(player, key, state);
+            if (!state.isStirring() || !uuid.equals(state.ownerUuid()) || state.isAutoStir()) {
+                continue;
+            }
+            FurnaceRecord rec = cauldronStore.findById(furnaceId);
+            if (rec != null && isWithinStirRange(player, rec)) {
+                registerStirClick(player, rec, state);
                 return true;
             }
         }
         return false;
     }
 
-    public boolean handleShiftLeftClick(Player player, Block cauldronBlock) {
-        if (player == null || cauldronBlock == null || !player.isSneaking()) {
+    private boolean handleShiftLeftClick(Player player, FurnaceRecord rec) {
+        if (player == null || rec == null || !player.isSneaking()) {
             return false;
         }
-        BlockPosKey posKey = keyOf(cauldronBlock);
-        AlchemyPotState pot = pots.get(posKey);
-        if (pot == null || pot.isStirring() || pot.isEmpty()) {
-            return false;
-        }
-        if (!isOwnerOrFree(pot, player)) {
-            player.sendActionBar(Component.text("他のプレイヤーが使用中の錬金釜です", NamedTextColor.RED));
+        AlchemyPotState pot = pots.get(rec.id());
+        if (pot != null && pot.isStirring()) {
+            player.sendActionBar(Component.text("かき混ぜ中は回収・撤去できません", NamedTextColor.YELLOW));
             return true;
         }
-        pots.remove(posKey);
-        refundAndClearPot(posKey, pot, player, false, false);
-        player.sendActionBar(Component.text("錬金釜の素材をすべて取り出しました", NamedTextColor.YELLOW));
+
+        boolean isAdmin = player.hasPermission(ADMIN_PERM);
+        boolean isFurnaceOwner = rec.ownerUuid() != null && rec.ownerUuid().equals(player.getUniqueId());
+        if (pot != null && !pot.isEmpty()) {
+            if (!isOwnerOrFree(pot, player) && !isAdmin && !isFurnaceOwner) {
+                player.sendActionBar(Component.text("他のプレイヤーが使用中の錬金炉です", NamedTextColor.RED));
+                return true;
+            }
+            pots.remove(rec.id());
+            pendingRemovals.remove(player.getUniqueId());
+            boolean isOwnPot = pot.ownerUuid() == null || pot.ownerUuid().equals(player.getUniqueId());
+            UUID recipientUuid = resolveRefundRecipientUuid(pot.ownerUuid(), player.getUniqueId());
+            Player recipient = recipientUuid == null ? null : plugin.getServer().getPlayer(recipientUuid);
+            refundAndClearPot(rec, pot, recipient, !isOwnPot, false);
+            player.sendActionBar(Component.text(
+                    isOwnPot ? "錬金炉の素材をすべて取り出しました" : "投入者の元へ素材を返却しました",
+                    NamedTextColor.YELLOW));
+            return true;
+        }
+
+        if (!isFurnaceOwner && !isAdmin && rec.ownerUuid() != null) {
+            player.sendActionBar(Component.text("この錬金炉は設置者または管理者のみ撤去できます", NamedTextColor.RED));
+            return true;
+        }
+        long nowMs = System.currentTimeMillis();
+        PendingRemoval pending = pendingRemovals.get(player.getUniqueId());
+        if (pending == null || !pending.furnaceId().equals(rec.id()) || nowMs > pending.expiresAtMs()) {
+            pendingRemovals.put(player.getUniqueId(), new PendingRemoval(rec.id(), nowMs + REMOVE_CONFIRM_WINDOW_MS));
+            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.7f, 1.0f);
+            player.sendActionBar(Component.text(
+                    "もう一度 Shift+左クリック（5秒以内）で「禁断の錬金炉」を撤去します", NamedTextColor.GOLD));
+            return true;
+        }
+
+        pendingRemovals.remove(player.getUniqueId());
+        removeFurnace(rec, player, player.getGameMode() != GameMode.CREATIVE);
         return true;
+    }
+
+    private void removeFurnace(FurnaceRecord rec, Player actor, boolean returnItem) {
+        FurnaceRecord removed = cauldronStore.removeById(rec.id());
+        if (removed == null) {
+            return;
+        }
+        pots.remove(removed.id());
+        AlchemyFurnaceVisuals visuals = visualsById.remove(removed.id());
+        if (visuals != null) {
+            visuals.despawn();
+        }
+
+        boolean giveBack = returnItem
+                && actor != null
+                && actor.isOnline()
+                && actor.getGameMode() != GameMode.CREATIVE;
+        World world = plugin.getServer().getWorld(removed.origin().world());
+        if (world != null) {
+            BlockPos origin = removed.origin().toBlockPos();
+            AlchemyFurnaceVisuals.despawnWorldEntities(world, removed.id());
+            for (BlockPos bp : AlchemyFurnaceGeometry.footprint(origin, removed.facing())) {
+                Block b = world.getBlockAt(bp.x(), bp.y(), bp.z());
+                if (b.getType() == Material.BARRIER) {
+                    b.setType(Material.AIR, true);
+                }
+            }
+            Vec3 mouth = AlchemyFurnaceGeometry.cauldronMouthWorld(origin, removed.facing());
+            Location fx = new Location(world, mouth.x(), mouth.y(), mouth.z());
+            world.playSound(fx, Sound.BLOCK_AMETHYST_BLOCK_BREAK, 0.9f, 1.1f);
+            world.spawnParticle(Particle.WITCH, fx, 14, 0.3, 0.25, 0.3, 0.02);
+            if (giveBack) {
+                giveOrDrop(actor, host.createCauldronItem(1), fx);
+            }
+        } else if (giveBack) {
+            giveOrDrop(actor, host.createCauldronItem(1), actor.getLocation());
+        }
+        if (actor != null && actor.isOnline()) {
+            actor.sendActionBar(Component.text("禁断の錬金炉を撤去しました", NamedTextColor.GREEN));
+        }
     }
 
     public void onDropItem(PlayerDropItemEvent event) {
@@ -399,122 +658,43 @@ public final class AlchemyCauldronManager {
         trackedDrops.put(item.getUniqueId(), new TrackedDrop(event.getPlayer().getUniqueId(), System.currentTimeMillis()));
     }
 
-    public boolean onPlaceGuard(Player player, Block placed, ItemStack handItem) {
-        if (!host.isAlchemyCauldronItem(handItem)) {
-            return false;
-        }
-        if (isRaidWorld(placed.getWorld())) {
-            player.sendMessage(host.chatComponent("レイド内では禁断の錬金釜を設置できません"));
-            return true;
-        }
-        Block below = placed.getRelative(BlockFace.DOWN);
-        if (isCampfire(below)) {
-            player.sendMessage(host.chatComponent("焚き火の上には禁断の錬金釜を設置できません（料理鍋と競合します）"));
-            return true;
-        }
-        return false;
-    }
-
-    public void onPlaceCommit(Player player, Block placed, ItemStack handItem) {
-        if (!host.isAlchemyCauldronItem(handItem)) {
-            return;
-        }
-        int initialLevel = readCauldronWaterLevel(handItem);
-        String worldName = placed.getWorld().getName();
-        int x = placed.getX();
-        int y = placed.getY();
-        int z = placed.getZ();
-        cauldronStore.put(worldName, x, y, z, player.getUniqueId());
-        plugin.getServer().getScheduler().runTask(plugin, () -> {
-            World w = plugin.getServer().getWorld(worldName);
-            if (w == null) {
-                return;
-            }
-            Block live = w.getBlockAt(x, y, z);
-            if (live.getType() != Material.CAULDRON && live.getType() != Material.WATER_CAULDRON) {
-                cauldronStore.remove(worldName, x, y, z);
-                return;
-            }
-            if (initialLevel >= 1) {
-                BlockData data = Bukkit.createBlockData(Material.WATER_CAULDRON);
-                if (data instanceof Levelled levelled) {
-                    levelled.setLevel(Math.min(3, initialLevel));
-                }
-                live.setBlockData(data, true);
-            } else {
-                live.setType(Material.CAULDRON, true);
-            }
-            Location fx = live.getLocation().add(0.5, 0.9, 0.5);
-            w.spawnParticle(Particle.WITCH, fx, 16, 0.3, 0.25, 0.3, 0.02);
-            w.spawnParticle(Particle.HAPPY_VILLAGER, fx, 10, 0.3, 0.2, 0.3, 0.0);
-            w.playSound(fx, Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.9f, 1.25f);
-            String hint = initialLevel >= 1
-                    ? "禁断の錬金釜を設置しました！素材を投げ込んで錬金しよう"
-                    : "禁断の錬金釜を設置しました（水バケツで水を補充してください）";
-            player.sendActionBar(Component.text(hint, NamedTextColor.LIGHT_PURPLE));
-        });
-    }
-
-    /**
-     * Handles breaking of a registered cauldron, an active pot, or a pedestal block supporting one.
-     * Always refunds pot contents to {@code pot.ownerUuid()} (or drops naturally), never to an outside breaker.
-     * Returns true if normal block drops should be suppressed (registered custom cauldron).
-     */
-    public boolean handleBlockRemoved(Block block, Player actor, boolean dropCustomItem) {
-        if (block == null || block.getWorld() == null) {
-            return false;
-        }
-        String worldName = block.getWorld().getName();
-        Block above = block.getRelative(BlockFace.UP);
-        BlockPosKey aboveKey = keyOf(above);
-        AlchemyPotState abovePot = pots.get(aboveKey);
-        if (abovePot != null && !isRegisteredPlacedCauldron(above) && isPedestalBlock(block.getType())) {
-            pots.remove(aboveKey);
-            refundAndClearPot(aboveKey, abovePot, null, true, false);
-        }
-
-        int waterLevel = currentWaterLevel(block);
-        BlockPosKey key = keyOf(block);
-        AlchemyPotState pot = pots.remove(key);
-        if (pot != null) {
-            refundAndClearPot(key, pot, null, true, false);
-        }
-        if (cauldronStore.remove(worldName, block.getX(), block.getY(), block.getZ())) {
-            if (dropCustomItem && (actor == null || actor.getGameMode() != GameMode.CREATIVE)) {
-                Location dropLoc = block.getLocation().add(0.5, 0.5, 0.5);
-                ItemStack item = host.createCauldronItem(1);
-                writeCauldronWaterLevel(item, waterLevel);
-                block.getWorld().dropItemNaturally(dropLoc, item);
-            }
-            return true;
-        }
-        return false;
-    }
-
-    public boolean isPistonProtected(Block block) {
-        if (block == null || block.getWorld() == null) {
-            return false;
-        }
-        if (isRegisteredPlacedCauldron(block) || pots.containsKey(keyOf(block))) {
-            return true;
-        }
-        Block above = block.getRelative(BlockFace.UP);
-        return isRegisteredPlacedCauldron(above) || pots.containsKey(keyOf(above));
-    }
-
     public void onPlayerQuit(Player player) {
         if (player == null) {
             return;
         }
         UUID uuid = player.getUniqueId();
         stirClickCooldowns.remove(uuid);
-        Iterator<Map.Entry<BlockPosKey, AlchemyPotState>> it = pots.entrySet().iterator();
+        pendingRemovals.remove(uuid);
+        Iterator<Map.Entry<String, AlchemyPotState>> it = pots.entrySet().iterator();
         while (it.hasNext()) {
-            Map.Entry<BlockPosKey, AlchemyPotState> entry = it.next();
+            Map.Entry<String, AlchemyPotState> entry = it.next(); 
             AlchemyPotState state = entry.getValue();
             if (uuid.equals(state.ownerUuid())) {
                 it.remove();
-                refundAndClearPot(entry.getKey(), state, player, true, false);
+                FurnaceRecord rec = cauldronStore.findById(entry.getKey());
+                refundAndClearPot(rec, state, player, true, false);
+            }
+        }
+    }
+
+    public void onWorldLoad(WorldLoadEvent event) {
+        if (shuttingDown || !plugin.isEnabled() || event == null) {
+            return;
+        }
+        reconcileLoadedWorld(event.getWorld());
+    }
+
+    public void onChunkLoad(ChunkLoadEvent event) {
+        if (shuttingDown || !plugin.isEnabled() || event == null) {
+            return;
+        }
+        Chunk chunk = event.getChunk();
+        World world = chunk.getWorld();
+        int cx = chunk.getX();
+        int cz = chunk.getZ();
+        for (FurnaceRecord rec : cauldronStore.allInWorld(world.getName())) {
+            if (touchesChunk(rec, cx, cz) && isFurnaceChunksLoaded(world, rec)) {
+                ensureVisuals(world, rec);
             }
         }
     }
@@ -526,27 +706,53 @@ public final class AlchemyCauldronManager {
         String worldName = chunk.getWorld().getName();
         int cx = chunk.getX();
         int cz = chunk.getZ();
-        Iterator<Map.Entry<BlockPosKey, AlchemyPotState>> it = pots.entrySet().iterator();
-        while (it.hasNext()) {
-            Map.Entry<BlockPosKey, AlchemyPotState> entry = it.next();
-            BlockPosKey key = entry.getKey();
-            if (worldName.equals(key.world()) && (key.x() >> 4) == cx && (key.z() >> 4) == cz) {
-                it.remove();
-                refundAndClearPot(key, entry.getValue(), null, true, false);
+        for (FurnaceRecord rec : cauldronStore.allInWorld(worldName)) {
+            if (!touchesChunk(rec, cx, cz)) {
+                continue;
+            }
+            AlchemyPotState pot = pots.remove(rec.id());
+            if (pot != null) {
+                refundAndClearPot(rec, pot, null, true, false);
+            }
+            AlchemyFurnaceVisuals visuals = visualsById.remove(rec.id());
+            if (visuals != null) {
+                visuals.despawn();
             }
         }
     }
 
     public void onEntitiesLoad(EntitiesLoadEvent event) {
+        if (shuttingDown || !plugin.isEnabled() || event == null) {
+            return;
+        }
         Chunk chunk = event.getChunk();
-        String worldName = chunk.getWorld().getName();
+        World world = chunk.getWorld();
+        String worldName = world.getName();
+        int cx = chunk.getX();
+        int cz = chunk.getZ();
+
+        for (FurnaceRecord rec : cauldronStore.allInWorld(worldName)) {
+            if (touchesChunk(rec, cx, cz) && isFurnaceChunksLoaded(world, rec)) {
+                ensureVisuals(world, rec);
+            }
+        }
+
         for (Entity entity : event.getEntities()) {
-            if (!isCauldronFxEntity(entity)) {
+            if (!AlchemyFurnaceVisuals.isFurnaceEntity(entity)) {
                 continue;
             }
-            BlockPosKey key = resolveRefKey(entity, worldName);
-            AlchemyPotState pot = pots.get(key);
-            if (!isTrackedDisplayForPot(pot, entity.getUniqueId())) {
+            String fid = AlchemyFurnaceVisuals.furnaceIdOf(entity);
+            FurnaceRecord rec = fid == null ? null : cauldronStore.findById(fid);
+            if (rec == null) {
+                entity.remove();
+                continue;
+            }
+            AlchemyFurnaceVisuals visuals = visualsById.get(fid);
+            AlchemyPotState pot = pots.get(fid);
+            UUID uuid = entity.getUniqueId();
+            boolean tracked = (visuals != null && visuals.isTrackedEntityUuid(uuid))
+                    || isTrackedDisplayForPot(pot, uuid);
+            if (!tracked) {
                 entity.remove();
             }
         }
@@ -556,20 +762,19 @@ public final class AlchemyCauldronManager {
         if (player == null || player.getWorld() == null) {
             return NearbyCauldronInfo.none();
         }
-        Block found = findNearestAlchemyCauldron(player.getLocation(), UI_NEARBY_RADIUS);
-        if (found == null) {
+        FurnaceRecord rec = findNearestFurnace(player.getLocation(), UI_NEARBY_RADIUS);
+        if (rec == null) {
             return NearbyCauldronInfo.none();
         }
-        BlockPosKey key = keyOf(found);
-        AlchemyPotState pot = pots.get(key);
+        AlchemyPotState pot = pots.get(rec.id());
         if (pot == null || pot.isEmpty()) {
             return new NearbyCauldronInfo(
                     true,
-                    "付近の錬金釜は空です（素材を投げ込むか右クリックで投入）",
+                    "付近の禁断の錬金炉は空です（素材を投げ込むか右クリックで投入）",
                     List.of(),
                     false,
                     "待機中",
-                    0x3D6BA8);
+                    AlchemyFurnaceVisuals.DEFAULT_LIQUID_RGB);
         }
         AlchemyRecipeCatalog.PotMatch match = AlchemyRecipeCatalog.matchPot(pot.baseSpec(), pot.ingredients());
         String previewName = match.previewNameJa();
@@ -588,7 +793,7 @@ public final class AlchemyCauldronManager {
                 displayIngredients,
                 pot.isStirring(),
                 previewName,
-                match.previewRgb());
+                computeLiquidRgb(pot));
     }
 
     public UiActionResult stirNearbyFromUi(Player player) {
@@ -596,56 +801,54 @@ public final class AlchemyCauldronManager {
             return new UiActionResult(false, "プレイヤーが無効です");
         }
         if (isRaidWorld(player.getWorld())) {
-            return new UiActionResult(false, "レイド内では錬金釜を使用できません");
+            return new UiActionResult(false, "レイド内では禁断の錬金炉を使用できません");
         }
-        Block block = findNearestActivePotBlock(player.getLocation(), UI_NEARBY_RADIUS, player.getUniqueId());
-        if (block == null) {
-            Block anyBlock = findNearestActivePotBlock(player.getLocation(), UI_NEARBY_RADIUS, null);
-            if (anyBlock != null) {
-                return new UiActionResult(false, "他のプレイヤーが使用中の錬金釜です");
+        FurnaceRecord rec = findNearestActivePotFurnace(player.getLocation(), UI_NEARBY_RADIUS, player.getUniqueId());
+        if (rec == null) {
+            FurnaceRecord anyRec = findNearestActivePotFurnace(player.getLocation(), UI_NEARBY_RADIUS, null);
+            if (anyRec != null) {
+                return new UiActionResult(false, "他のプレイヤーが使用中の錬金炉です");
             }
-            return new UiActionResult(false, "周囲6m以内に素材入りの錬金釜がありません");
+            return new UiActionResult(false, "周囲7m以内に素材入りの錬金炉がありません");
         }
-        BlockPosKey key = keyOf(block);
-        AlchemyPotState pot = pots.get(key);
+        AlchemyPotState pot = pots.get(rec.id());
         if (pot == null || pot.isEmpty()) {
-            return new UiActionResult(false, "錬金釜に素材が入っていません");
+            return new UiActionResult(false, "錬金炉に素材が入っていません");
         }
         if (!isOwnerOrFree(pot, player)) {
-            return new UiActionResult(false, "他のプレイヤーが使用中の錬金釜です");
+            return new UiActionResult(false, "他のプレイヤーが使用中の錬金炉です");
         }
         if (pot.isStirring()) {
             return new UiActionResult(false, "現在かき混ぜ中です");
         }
-        return startStirring(player, block, key, pot);
+        return startStirring(player, player.getWorld(), rec, pot);
     }
 
     public UiActionResult refundNearbyFromUi(Player player) {
         if (player == null || player.getWorld() == null || player.isDead()) {
             return new UiActionResult(false, "プレイヤーが無効です");
         }
-        Block block = findNearestActivePotBlock(player.getLocation(), UI_NEARBY_RADIUS, player.getUniqueId());
-        if (block == null) {
-            Block anyBlock = findNearestActivePotBlock(player.getLocation(), UI_NEARBY_RADIUS, null);
-            if (anyBlock != null) {
-                return new UiActionResult(false, "他のプレイヤーが使用中の錬金釜です");
+        FurnaceRecord rec = findNearestActivePotFurnace(player.getLocation(), UI_NEARBY_RADIUS, player.getUniqueId());
+        if (rec == null) {
+            FurnaceRecord anyRec = findNearestActivePotFurnace(player.getLocation(), UI_NEARBY_RADIUS, null);
+            if (anyRec != null) {
+                return new UiActionResult(false, "他のプレイヤーが使用中の錬金炉です");
             }
-            return new UiActionResult(false, "周囲6m以内に素材入りの錬金釜がありません");
+            return new UiActionResult(false, "周囲7m以内に素材入りの錬金炉がありません");
         }
-        BlockPosKey key = keyOf(block);
-        AlchemyPotState pot = pots.get(key);
+        AlchemyPotState pot = pots.get(rec.id());
         if (pot == null || pot.isEmpty()) {
-            return new UiActionResult(false, "錬金釜は空です");
+            return new UiActionResult(false, "錬金炉は空です");
         }
         if (pot.isStirring()) {
             return new UiActionResult(false, "かき混ぜ中は取り出せません");
         }
         if (!isOwnerOrFree(pot, player)) {
-            return new UiActionResult(false, "他のプレイヤーが使用中の錬金釜です");
+            return new UiActionResult(false, "他のプレイヤーが使用中の錬金炉です");
         }
-        pots.remove(key);
-        refundAndClearPot(key, pot, player, false, false);
-        return new UiActionResult(true, "錬金釜の素材をすべて返却しました");
+        pots.remove(rec.id());
+        refundAndClearPot(rec, pot, player, false, false);
+        return new UiActionResult(true, "錬金炉の素材をすべて返却しました");
     }
 
     public void recordBrewDiscovery(Player player, PotionKind kind, boolean concentrated, boolean perfectStir) {
@@ -704,102 +907,100 @@ public final class AlchemyCauldronManager {
         if (!itemCooldowns.isEmpty()) {
             itemCooldowns.entrySet().removeIf(e -> nowMs >= e.getValue());
         }
-
-        Iterator<Map.Entry<BlockPosKey, AlchemyPotState>> it = pots.entrySet().iterator();
-        while (it.hasNext()) {
-            Map.Entry<BlockPosKey, AlchemyPotState> entry = it.next();
-            BlockPosKey key = entry.getKey();
-            AlchemyPotState pot = entry.getValue();
-            World world = plugin.getServer().getWorld(key.world());
-            if (world == null || !world.isChunkLoaded(key.x() >> 4, key.z() >> 4)) {
-                continue;
-            }
-            Block block = world.getBlockAt(key.x(), key.y(), key.z());
-            if (!isAlchemyCauldron(block)) {
-                it.remove();
-                refundAndClearPot(key, pot, null, true, false);
-                continue;
-            }
-
-            if (pot.isStirring() || (serverTickCounter & 1L) == 0L) {
-                animateDisplays(world, key, pot);
-            }
-            if (!pot.isStirring()) {
-                if (pot.isEmpty()) {
-                    removeDisplayEntities(pot);
-                    it.remove();
-                    continue;
-                }
-                if ((serverTickCounter % 2L) == 0L) {
-                    spawnSimmerParticles(world, key, pot);
-                }
-                continue;
-            }
-
-            tickStirring(world, block, key, pot, nowMs, it);
+        if (!pendingRemovals.isEmpty()) {
+            pendingRemovals.entrySet().removeIf(e -> nowMs > e.getValue().expiresAtMs());
         }
 
-        if ((serverTickCounter % 6L) == 0L) {
-            spawnIdlePlacedCauldronParticles();
+        for (FurnaceRecord rec : cauldronStore.all()) {
+            World world = plugin.getServer().getWorld(rec.origin().world());
+            if (world == null || !isFurnaceChunksLoaded(world, rec)) {
+                continue;
+            }
+            AlchemyFurnaceVisuals visuals = ensureVisuals(world, rec);
+            AlchemyPotState pot = pots.get(rec.id());
+            if (pot != null && !pot.isStirring() && pot.isEmpty()) {
+                removeIngredientDisplays(pot);
+                pots.remove(rec.id());
+                pot = null;
+            }
+
+            boolean active = pot != null && !pot.isEmpty();
+            boolean stirring = pot != null && pot.isStirring();
+            int targetRgb = active ? computeLiquidRgb(pot) : AlchemyFurnaceVisuals.DEFAULT_LIQUID_RGB;
+            visuals.setLiquidRgb(targetRgb);
+            visuals.tickAnimation(world, serverTickCounter, active, stirring);
+
+            if ((serverTickCounter % 6L) == 0L) {
+                spawnHearthFlameParticles(world, rec);
+            }
+            if (pot == null) {
+                visuals.setHologram(world, null);
+                if ((serverTickCounter % 12L) == 0L) {
+                    Vec3 liquidPos = AlchemyFurnaceGeometry.liquidParticlePos(
+                            rec.origin().toBlockPos(), rec.facing());
+                    world.spawnParticle(
+                            Particle.BUBBLE_POP,
+                            new Location(world, liquidPos.x(), liquidPos.y(), liquidPos.z()),
+                            1,
+                            0.14,
+                            0.02,
+                            0.14,
+                            0.01);
+                }
+                continue;
+            }
+
+            if (stirring || (serverTickCounter & 1L) == 0L) {
+                animateIngredientDisplays(world, rec, pot);
+            }
+            if (!stirring) {
+                if ((serverTickCounter % 6L) == 0L) {
+                    spawnSimmerParticles(world, rec, pot, targetRgb);
+                }
+                continue;
+            }
+            tickStirring(world, rec, pot, nowMs);
         }
     }
 
-    private void spawnSimmerParticles(World world, BlockPosKey key, AlchemyPotState pot) {
-        AlchemyRecipeCatalog.PotMatch match = AlchemyRecipeCatalog.matchPot(pot.baseSpec(), pot.ingredients());
-        int rgb = match.previewRgb() & 0xFFFFFF;
-        Location surface = new Location(world, key.x() + 0.5, key.y() + 0.96, key.z() + 0.5);
-        Location mid = new Location(world, key.x() + 0.5, key.y() + 1.08, key.z() + 0.5);
-        Location upper = new Location(world, key.x() + 0.5, key.y() + 1.28, key.z() + 0.5);
-        world.spawnParticle(Particle.BUBBLE_POP, surface, 5, 0.22, 0.04, 0.22, 0.01);
-        world.spawnParticle(Particle.WITCH, mid, 5, 0.26, 0.14, 0.26, 0.02);
-        world.spawnParticle(Particle.ENCHANT, upper, 6, 0.34, 0.16, 0.34, 0.15);
+    private void spawnHearthFlameParticles(World world, FurnaceRecord rec) {
+        Vec3 flame = AlchemyFurnaceGeometry.flameParticlePos(rec.origin().toBlockPos(), rec.facing());
+        Location fx = new Location(world, flame.x(), flame.y(), flame.z());
+        world.spawnParticle(Particle.WITCH, fx, 2, 0.14, 0.08, 0.14, 0.005);
+        world.spawnParticle(Particle.DRAGON_BREATH, fx, 1, 0.12, 0.06, 0.12, 0.004, 1.0f);
+    }
+
+    private void spawnSimmerParticles(World world, FurnaceRecord rec, AlchemyPotState pot, int rgb) {
+        BlockPos origin = rec.origin().toBlockPos();
+        Facing facing = rec.facing();
+        Vec3 liquid = AlchemyFurnaceGeometry.liquidParticlePos(origin, facing);
+        Location surface = new Location(world, liquid.x(), liquid.y(), liquid.z());
+        Location mid = new Location(world, liquid.x(), liquid.y() + 0.08, liquid.z());
+        Location upper = new Location(world, liquid.x(), liquid.y() + 0.22, liquid.z());
+        world.spawnParticle(Particle.BUBBLE_POP, surface, 2, 0.12, 0.02, 0.12, 0.008);
+        world.spawnParticle(Particle.WITCH, mid, 1, 0.12, 0.05, 0.12, 0.005);
+        world.spawnParticle(Particle.ENCHANT, upper, 2, 0.15, 0.08, 0.15, 0.04);
         world.spawnParticle(
                 Particle.DUST,
-                new Location(world, key.x() + 0.5, key.y() + 1.02, key.z() + 0.5),
-                4,
-                0.22,
+                surface,
+                2,
                 0.10,
-                0.22,
+                0.03,
+                0.10,
                 0.0,
-                new Particle.DustOptions(Color.fromRGB(rgb), 1.1f));
+                new Particle.DustOptions(Color.fromRGB(rgb & 0xFFFFFF), 0.75f));
     }
 
-    private void spawnIdlePlacedCauldronParticles() {
-        for (AlchemyCauldronStore.CauldronEntry entry : cauldronStore.all()) {
-            AlchemyCauldronStore.BlockPosKey p = entry.pos();
-            BlockPosKey key = new BlockPosKey(p.world(), p.x(), p.y(), p.z());
-            if (pots.containsKey(key)) {
-                continue;
-            }
-            World world = plugin.getServer().getWorld(p.world());
-            if (world == null || !world.isChunkLoaded(p.x() >> 4, p.z() >> 4)) {
-                continue;
-            }
-            Block block = world.getBlockAt(p.x(), p.y(), p.z());
-            if (!isAlchemyCauldron(block)) {
-                continue;
-            }
-            Location fx = new Location(world, p.x() + 0.5, p.y() + 0.98, p.z() + 0.5);
-            world.spawnParticle(Particle.BUBBLE_POP, fx, 2, 0.18, 0.03, 0.18, 0.01);
-            world.spawnParticle(Particle.WITCH, fx.clone().add(0.0, 0.12, 0.0), 2, 0.22, 0.10, 0.22, 0.01);
-        }
-    }
-
-    private void tickStirring(
-            World world,
-            Block block,
-            BlockPosKey key,
-            AlchemyPotState pot,
-            long nowMs,
-            Iterator<Map.Entry<BlockPosKey, AlchemyPotState>> it) {
+    private void tickStirring(World world, FurnaceRecord rec, AlchemyPotState pot, long nowMs) {
         long tick = pot.incrementStirTick();
-        Location fxLoc = new Location(world, key.x() + 0.5, key.y() + 0.92, key.z() + 0.5);
-        if (tick % 2 == 0) {
+        Vec3 liquid = AlchemyFurnaceGeometry.liquidParticlePos(rec.origin().toBlockPos(), rec.facing());
+        Location fxLoc = new Location(world, liquid.x(), liquid.y(), liquid.z());
+        if ((serverTickCounter % 3L) == 0L) {
             double angle = tick * 0.45;
-            double rx = Math.cos(angle) * 0.25;
-            double rz = Math.sin(angle) * 0.25;
-            world.spawnParticle(Particle.WITCH, fxLoc.clone().add(rx, 0.05, rz), 2, 0.04, 0.04, 0.04, 0.01);
-            world.spawnParticle(Particle.BUBBLE_POP, fxLoc, 2, 0.16, 0.04, 0.16, 0.01);
+            double rx = Math.cos(angle) * 0.18;
+            double rz = Math.sin(angle) * 0.18;
+            world.spawnParticle(Particle.WITCH, fxLoc.clone().add(rx, 0.04, rz), 1, 0.03, 0.03, 0.03, 0.005);
+            world.spawnParticle(Particle.BUBBLE_POP, fxLoc, 2, 0.12, 0.03, 0.12, 0.008);
         }
         if (tick % 8 == 0) {
             world.playSound(fxLoc, Sound.BLOCK_BUBBLE_COLUMN_UPWARDS_AMBIENT, 0.5f, 1.25f);
@@ -809,35 +1010,35 @@ public final class AlchemyCauldronManager {
         if (owner == null
                 || !owner.isOnline()
                 || owner.isDead()
-                || !isWithinStirRange(owner, key)) {
-            it.remove();
-            refundAndClearPot(key, pot, owner, true, false);
+                || !isWithinStirRange(owner, rec)) {
+            pots.remove(rec.id());
+            refundAndClearPot(rec, pot, owner, true, false);
             return;
         }
 
         if (pot.isAutoStir()) {
-            it.remove();
-            completePot(owner, block, key, pot, false);
+            pots.remove(rec.id());
+            completePot(owner, world, rec, pot, false);
             return;
         }
 
         AlchemyStirMinigame minigame = pot.stirMinigame();
         if (minigame == null) {
-            it.remove();
-            completePot(owner, block, key, pot, false);
+            pots.remove(rec.id());
+            completePot(owner, world, rec, pot, false);
             return;
         }
         minigame.tick(nowMs);
         if (minigame.isFinished()) {
-            it.remove();
-            completePot(owner, block, key, pot, minigame.isPerfect());
+            pots.remove(rec.id());
+            completePot(owner, world, rec, pot, minigame.isPerfect());
             return;
         }
-        owner.sendActionBar(Component.text(minigame.renderActionBar(), NamedTextColor.LIGHT_PURPLE));
+        owner.sendActionBar(minigame.renderActionBarComponent());
     }
 
-    private void registerStirClick(Player player, BlockPosKey key, AlchemyPotState pot) {
-        if (player.isDead() || !isWithinStirRange(player, key)) {
+    private void registerStirClick(Player player, FurnaceRecord rec, AlchemyPotState pot) {
+        if (player.isDead() || !isWithinStirRange(player, rec)) {
             return;
         }
         long nowMs = System.currentTimeMillis();
@@ -851,8 +1052,8 @@ public final class AlchemyCauldronManager {
             return;
         }
         AlchemyStirMinigame.HitResult res = minigame.registerHit(nowMs);
-        Location fxLoc = new Location(
-                player.getWorld(), key.x() + 0.5, key.y() + 0.95, key.z() + 0.5);
+        Vec3 liquid = AlchemyFurnaceGeometry.liquidParticlePos(rec.origin().toBlockPos(), rec.facing());
+        Location fxLoc = new Location(player.getWorld(), liquid.x(), liquid.y() + 0.05, liquid.z());
         switch (res.grade()) {
             case PERFECT -> {
                 player.playSound(fxLoc, Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.9f, 1.65f);
@@ -875,20 +1076,20 @@ public final class AlchemyCauldronManager {
             }
         }
         if (res.finished()) {
-            World world = plugin.getServer().getWorld(key.world());
-            pots.remove(key);
+            pots.remove(rec.id());
+            World world = plugin.getServer().getWorld(rec.origin().world());
             if (world != null) {
-                Block block = world.getBlockAt(key.x(), key.y(), key.z());
-                completePot(player, block, key, pot, res.perfectClear());
+                completePot(player, world, rec, pot, res.perfectClear());
             } else {
-                refundAndClearPot(key, pot, player, true, false);
+                refundAndClearPot(rec, pot, player, true, false);
             }
         }
     }
 
-    private UiActionResult startStirring(Player player, Block cauldronBlock, BlockPosKey posKey, AlchemyPotState pot) {
+    private UiActionResult startStirring(
+            Player player, World world, FurnaceRecord rec, AlchemyPotState pot) {
         if (!isOwnerOrFree(pot, player)) {
-            return new UiActionResult(false, "他のプレイヤーが使用中の錬金釜です");
+            return new UiActionResult(false, "他のプレイヤーが使用中の錬金炉です");
         }
         AlchemyRecipeCatalog.PotMatch match = AlchemyRecipeCatalog.matchPot(pot.baseSpec(), pot.ingredients());
         if (match.outcome() == AlchemyRecipeCatalog.MatchOutcome.BLOCKED_FUGU_MODIFIER) {
@@ -916,30 +1117,34 @@ public final class AlchemyCauldronManager {
         boolean autoStir = !prog.minigameEnabled();
         long nowMs = System.currentTimeMillis();
         pot.beginStir(player.getUniqueId(), nowMs, autoStir, outputCount);
-        updateHologramText(cauldronBlock, posKey, pot);
 
-        Location fx = cauldronBlock.getLocation().add(0.5, 0.9, 0.5);
-        cauldronBlock.getWorld().playSound(fx, Sound.ITEM_BUCKET_EMPTY, 0.7f, 1.2f);
+        AlchemyFurnaceVisuals visuals = ensureVisuals(world, rec);
+        visuals.setHologram(world, buildHologramComponent(pot));
+        visuals.tickAnimation(world, serverTickCounter, true, true);
+
+        Vec3 mouth = AlchemyFurnaceGeometry.cauldronMouthWorld(rec.origin().toBlockPos(), rec.facing());
+        Location fx = new Location(world, mouth.x(), mouth.y(), mouth.z());
+        world.playSound(fx, Sound.ITEM_BUCKET_EMPTY, 0.7f, 1.2f);
         if (autoStir) {
-            pots.remove(posKey);
-            completePot(player, cauldronBlock, posKey, pot, false);
+            pots.remove(rec.id());
+            completePot(player, world, rec, pot, false);
             return new UiActionResult(true, "自動攪拌で錬金を完了しました！");
         }
+        animateIngredientDisplays(world, rec, pot);
         return new UiActionResult(true, "かき混ぜを開始しました！画面を閉じてタイミングよくクリックしよう");
     }
 
     private void completePot(
-            Player player, Block cauldronBlock, BlockPosKey posKey, AlchemyPotState pot, boolean perfectStir) {
+            Player player, World world, FurnaceRecord rec, AlchemyPotState pot, boolean perfectStir) {
         AlchemyRecipeCatalog.PotMatch match = AlchemyRecipeCatalog.matchPot(pot.baseSpec(), pot.ingredients());
         if (match.outcome() != AlchemyRecipeCatalog.MatchOutcome.FUGU
                 && match.outcome() != AlchemyRecipeCatalog.MatchOutcome.VANILLA) {
-            refundAndClearPot(posKey, pot, player, true, false);
+            refundAndClearPot(rec, pot, player, true, false);
             player.sendActionBar(Component.text("レシピが成立しませんでした（素材返却）", NamedTextColor.RED));
             return;
         }
-
         if (match.outcome() == AlchemyRecipeCatalog.MatchOutcome.FUGU && !host.isKindEnabled(match.fuguKind())) {
-            refundAndClearPot(posKey, pot, player, true, false);
+            refundAndClearPot(rec, pot, player, true, false);
             player.sendActionBar(Component.text("このポーションは現在無効です（素材返却）", NamedTextColor.RED));
             return;
         }
@@ -950,12 +1155,17 @@ public final class AlchemyCauldronManager {
             outputCount = consumed > 0 ? consumed : 1;
         }
 
-        removeDisplayEntities(pot);
+        removeIngredientDisplays(pot);
         pot.clearAll();
-        consumeWaterLevel(cauldronBlock);
+        AlchemyFurnaceVisuals visuals = visualsById.get(rec.id());
+        if (visuals != null) {
+            visuals.despawnLadle();
+            visuals.setHologram(world, null);
+            visuals.setLiquidRgb(AlchemyFurnaceVisuals.DEFAULT_LIQUID_RGB);
+        }
 
-        World world = cauldronBlock.getWorld();
-        Location fxLoc = cauldronBlock.getLocation().add(0.5, 0.98, 0.5);
+        Vec3 mouth = AlchemyFurnaceGeometry.cauldronMouthWorld(rec.origin().toBlockPos(), rec.facing());
+        Location fxLoc = new Location(world, mouth.x(), mouth.y(), mouth.z());
         AlchemyProgressStore.ProgressSnapshot prog = progressStore.snapshot(player.getUniqueId());
 
         if (match.outcome() == AlchemyRecipeCatalog.MatchOutcome.FUGU) {
@@ -1037,24 +1247,24 @@ public final class AlchemyCauldronManager {
     }
 
     private boolean tryInsertHeldItem(
-            Player player, Block cauldronBlock, BlockPosKey posKey, ItemStack held, EquipmentSlot hand) {
+            Player player, World world, FurnaceRecord rec, ItemStack held, EquipmentSlot hand) {
         if (held == null || held.getType().isAir()) {
             return false;
         }
-        if (host.kindOf(held) != null) {
-            player.sendActionBar(Component.text("Fuguポーションは釜で再調合できません", NamedTextColor.RED));
+        if (host.kindOf(held) != null || host.isAlchemyCauldronItem(held)) {
+            player.sendActionBar(Component.text("このアイテムは錬金炉に投入できません", NamedTextColor.RED));
             return true;
         }
-        AlchemyPotState pot = pots.computeIfAbsent(posKey, ignored -> new AlchemyPotState());
+        AlchemyPotState pot = pots.computeIfAbsent(rec.id(), ignored -> new AlchemyPotState());
         if (!isOwnerOrFree(pot, player)) {
-            player.sendActionBar(Component.text("他のプレイヤーが使用中の錬金釜です", NamedTextColor.RED));
-            cleanupPotIfIdle(posKey, pot);
+            player.sendActionBar(Component.text("他のプレイヤーが使用中の錬金炉です", NamedTextColor.RED));
+            cleanupPotIfIdle(rec.id(), pot);
             return true;
         }
         if (isVanillaPotionBottle(held)) {
             if (!isPlainVanillaPotionBottle(held)) {
                 player.sendActionBar(Component.text("カスタム・特殊ポーションは投入できません", NamedTextColor.RED));
-                cleanupPotIfIdle(posKey, pot);
+                cleanupPotIfIdle(rec.id(), pot);
                 return true;
             }
             PotionMeta meta = (PotionMeta) held.getItemMeta();
@@ -1063,7 +1273,7 @@ public final class AlchemyCauldronManager {
             if (!pot.canAddBaseBottle(type, form)) {
                 player.sendActionBar(Component.text(
                         "ベース瓶は同じ種類で最大" + AlchemyPotState.MAX_BASE_BOTTLES + "本までです", NamedTextColor.RED));
-                cleanupPotIfIdle(posKey, pot);
+                cleanupPotIfIdle(rec.id(), pot);
                 return true;
             }
             ItemStack snapshot = held.clone();
@@ -1074,24 +1284,24 @@ public final class AlchemyCauldronManager {
             if (pot.ownerUuid() == null) {
                 pot.setOwnerUuid(player.getUniqueId());
             }
-            ItemDisplay display = spawnIngredientDisplay(cauldronBlock, snapshot, posKey, pot.totalVisualCount());
+            ItemDisplay display = spawnIngredientDisplay(world, rec, snapshot, pot.totalVisualCount());
             pot.addBaseBottle(type, form, snapshot, display.getUniqueId());
-            onItemInsertedVisual(cauldronBlock, posKey, pot, player);
+            onItemInsertedVisual(world, rec, pot, player);
             return true;
         }
 
         if (!isPlainAlchemyIngredient(held)) {
             player.sendActionBar(Component.text("エンチャント品・カスタム品・装備・容器は投入できません", NamedTextColor.RED));
-            cleanupPotIfIdle(posKey, pot);
+            cleanupPotIfIdle(rec.id(), pot);
             return true;
         }
         String matKey = AlchemyRecipeCatalog.normalizeMaterial(held.getType().name());
         if (matKey == null) {
-            cleanupPotIfIdle(posKey, pot);
+            cleanupPotIfIdle(rec.id(), pot);
             return false;
         }
         if (!canInsertIngredient(pot, matKey, player)) {
-            cleanupPotIfIdle(posKey, pot);
+            cleanupPotIfIdle(rec.id(), pot);
             return true;
         }
         ItemStack snapshot = held.clone();
@@ -1102,9 +1312,9 @@ public final class AlchemyCauldronManager {
         if (pot.ownerUuid() == null) {
             pot.setOwnerUuid(player.getUniqueId());
         }
-        ItemDisplay display = spawnIngredientDisplay(cauldronBlock, snapshot, posKey, pot.totalVisualCount());
+        ItemDisplay display = spawnIngredientDisplay(world, rec, snapshot, pot.totalVisualCount());
         pot.addIngredient(matKey, snapshot, display.getUniqueId());
-        onItemInsertedVisual(cauldronBlock, posKey, pot, player);
+        onItemInsertedVisual(world, rec, pot, player);
         return true;
     }
 
@@ -1112,7 +1322,7 @@ public final class AlchemyCauldronManager {
         if (!pot.canAddIngredient()) {
             if (actor != null) {
                 actor.sendActionBar(Component.text(
-                        "錬金釜がいっぱいです（素材最大" + AlchemyPotState.MAX_INGREDIENTS + "個）", NamedTextColor.RED));
+                        "錬金炉がいっぱいです（素材最大" + AlchemyPotState.MAX_INGREDIENTS + "個）", NamedTextColor.RED));
             }
             return false;
         }
@@ -1129,12 +1339,16 @@ public final class AlchemyCauldronManager {
     }
 
     private void onItemInsertedVisual(
-            Block cauldronBlock, BlockPosKey posKey, AlchemyPotState pot, Player actor) {
-        Location fx = cauldronBlock.getLocation().add(0.5, 0.85, 0.5);
-        World world = cauldronBlock.getWorld();
-        world.playSound(fx, Sound.ENTITY_GENERIC_SPLASH, 0.5f, 1.35f);
-        world.spawnParticle(Particle.BUBBLE_POP, fx, 7, 0.18, 0.05, 0.18, 0.02);
-        updateHologramText(cauldronBlock, posKey, pot);
+            World world, FurnaceRecord rec, AlchemyPotState pot, Player actor) {
+        Vec3 liquid = AlchemyFurnaceGeometry.liquidParticlePos(rec.origin().toBlockPos(), rec.facing());
+        Location fx = new Location(world, liquid.x(), liquid.y(), liquid.z());
+        world.playSound(fx, Sound.ENTITY_GENERIC_SPLASH, 0.55f, 1.35f);
+        world.spawnParticle(Particle.BUBBLE_POP, fx, 8, 0.18, 0.05, 0.18, 0.02);
+
+        AlchemyFurnaceVisuals visuals = ensureVisuals(world, rec);
+        visuals.setLiquidRgb(computeLiquidRgb(pot));
+        visuals.setHologram(world, buildHologramComponent(pot));
+
         if (actor != null && actor.isOnline()) {
             AlchemyRecipeCatalog.PotMatch match = AlchemyRecipeCatalog.matchPot(pot.baseSpec(), pot.ingredients());
             String preview = match.previewNameJa().isEmpty() ? "待機中" : match.previewNameJa();
@@ -1164,8 +1378,8 @@ public final class AlchemyCauldronManager {
             if (cd != null && nowMs < cd) {
                 continue;
             }
-            Block cauldron = findNearbyAlchemyCauldron(item.getLocation());
-            if (cauldron != null && tryAbsorbDroppedItem(item, entry.getValue().throwerUuid(), cauldron, nowMs)) {
+            FurnaceRecord furnace = findDropTargetFurnace(item.getLocation());
+            if (furnace != null && tryAbsorbDroppedItem(item, entry.getValue().throwerUuid(), furnace, nowMs)) {
                 if (!item.isValid() || item.isDead()) {
                     it.remove();
                 }
@@ -1173,25 +1387,26 @@ public final class AlchemyCauldronManager {
         }
     }
 
-    private boolean tryAbsorbDroppedItem(Item itemEntity, UUID throwerUuid, Block cauldron, long nowMs) {
+    private boolean tryAbsorbDroppedItem(
+            Item itemEntity, UUID throwerUuid, FurnaceRecord rec, long nowMs) {
         if (throwerUuid == null) {
             return false;
         }
+        World world = itemEntity.getWorld();
+        if (isRaidWorld(world)) {
+            return false;
+        }
         ItemStack stack = itemEntity.getItemStack();
-        if (stack.getType().isAir() || isRaidWorld(cauldron.getWorld())) {
+        if (stack.getType().isAir() || host.kindOf(stack) != null || host.isAlchemyCauldronItem(stack)) {
             return false;
         }
-        if (host.kindOf(stack) != null || host.isAlchemyCauldronItem(stack)) {
-            return false;
-        }
-        BlockPosKey posKey = keyOf(cauldron);
-        AlchemyPotState pot = pots.computeIfAbsent(posKey, ignored -> new AlchemyPotState());
+        AlchemyPotState pot = pots.computeIfAbsent(rec.id(), ignored -> new AlchemyPotState());
         if (pot.isStirring()) {
             return false;
         }
         Player thrower = plugin.getServer().getPlayer(throwerUuid);
         if (pot.ownerUuid() != null && !pot.ownerUuid().equals(throwerUuid)) {
-            cleanupPotIfIdle(posKey, pot);
+            cleanupPotIfIdle(rec.id(), pot);
             return false;
         }
 
@@ -1200,7 +1415,7 @@ public final class AlchemyCauldronManager {
                     stack.getItemMeta() instanceof PotionMeta pm && pm.hasBasePotionType()
                             ? pm.getBasePotionType() : PotionType.WATER,
                     formOf(stack.getType()))) {
-                cleanupPotIfIdle(posKey, pot);
+                cleanupPotIfIdle(rec.id(), pot);
                 return false;
             }
             PotionMeta meta = (PotionMeta) stack.getItemMeta();
@@ -1210,28 +1425,28 @@ public final class AlchemyCauldronManager {
             if (pot.ownerUuid() == null) {
                 pot.setOwnerUuid(throwerUuid);
             }
-            ItemDisplay display = spawnIngredientDisplay(cauldron, snapshot, posKey, pot.totalVisualCount());
+            ItemDisplay display = spawnIngredientDisplay(world, rec, snapshot, pot.totalVisualCount());
             pot.addBaseBottle(type, form, snapshot, display.getUniqueId());
-            onItemInsertedVisual(cauldron, posKey, pot, thrower);
+            onItemInsertedVisual(world, rec, pot, thrower);
             return true;
         }
 
         if (!isPlainAlchemyIngredient(stack)) {
-            cleanupPotIfIdle(posKey, pot);
+            cleanupPotIfIdle(rec.id(), pot);
             return false;
         }
         String matKey = AlchemyRecipeCatalog.normalizeMaterial(stack.getType().name());
         if (matKey == null || !canInsertIngredient(pot, matKey, thrower)) {
-            cleanupPotIfIdle(posKey, pot);
+            cleanupPotIfIdle(rec.id(), pot);
             return false;
         }
         ItemStack snapshot = consumeOneFromDrop(itemEntity, stack, nowMs);
         if (pot.ownerUuid() == null) {
             pot.setOwnerUuid(throwerUuid);
         }
-        ItemDisplay display = spawnIngredientDisplay(cauldron, snapshot, posKey, pot.totalVisualCount());
+        ItemDisplay display = spawnIngredientDisplay(world, rec, snapshot, pot.totalVisualCount());
         pot.addIngredient(matKey, snapshot, display.getUniqueId());
-        onItemInsertedVisual(cauldron, posKey, pot, thrower);
+        onItemInsertedVisual(world, rec, pot, thrower);
         return true;
     }
 
@@ -1248,79 +1463,58 @@ public final class AlchemyCauldronManager {
         return snapshot;
     }
 
-    private Block findNearbyAlchemyCauldron(Location loc) {
+    private FurnaceRecord findDropTargetFurnace(Location loc) {
         World world = loc.getWorld();
         if (world == null) {
             return null;
         }
-        int bx = loc.getBlockX();
-        int by = loc.getBlockY();
-        int bz = loc.getBlockZ();
-        Block best = null;
-        double bestDistSq = Double.MAX_VALUE;
-        for (int dx = -1; dx <= 1; dx++) {
-            for (int dy = -1; dy <= 1; dy++) {
-                for (int dz = -1; dz <= 1; dz++) {
-                    Block candidate = world.getBlockAt(bx + dx, by + dy, bz + dz);
-                    if (!isAlchemyCauldron(candidate)) {
-                        continue;
-                    }
-                    double cx = candidate.getX() + 0.5 - loc.getX();
-                    double cz = candidate.getZ() + 0.5 - loc.getZ();
-                    double relY = loc.getY() - candidate.getY();
-                    double horizSq = cx * cx + cz * cz;
-                    if (horizSq <= DROP_ABSORB_RADIUS * DROP_ABSORB_RADIUS && relY >= -0.25 && relY <= 1.35) {
-                        if (horizSq < bestDistSq) {
-                            bestDistSq = horizSq;
-                            best = candidate;
-                        }
-                    }
-                }
+        FurnaceRecord best = null;
+        double bestDistSq = DROP_ABSORB_RADIUS * DROP_ABSORB_RADIUS;
+        for (FurnaceRecord rec : cauldronStore.allInWorld(world.getName())) {
+            Vec3 mouth = AlchemyFurnaceGeometry.cauldronMouthWorld(rec.origin().toBlockPos(), rec.facing());
+            double dx = loc.getX() - mouth.x();
+            double dy = loc.getY() - mouth.y();
+            double dz = loc.getZ() - mouth.z();
+            double dSq = dx * dx + dy * dy + dz * dz;
+            if (dSq <= bestDistSq) {
+                bestDistSq = dSq;
+                best = rec;
             }
         }
         return best;
     }
 
-    private Block findNearestAlchemyCauldron(Location center, double radius) {
+    private FurnaceRecord findNearestFurnace(Location center, double radius) {
         World world = center.getWorld();
         if (world == null) {
             return null;
         }
-        int r = (int) Math.ceil(radius);
-        int cx = center.getBlockX();
-        int cy = center.getBlockY();
-        int cz = center.getBlockZ();
-        Block best = null;
+        FurnaceRecord best = null;
         double bestDistSq = radius * radius;
-        for (int x = cx - r; x <= cx + r; x++) {
-            for (int y = Math.max(world.getMinHeight(), cy - 4); y <= Math.min(world.getMaxHeight() - 1, cy + 4); y++) {
-                for (int z = cz - r; z <= cz + r; z++) {
-                    Block b = world.getBlockAt(x, y, z);
-                    if (!isAlchemyCauldron(b)) {
-                        continue;
-                    }
-                    double dSq = center.distanceSquared(b.getLocation().add(0.5, 0.5, 0.5));
-                    if (dSq <= bestDistSq) {
-                        bestDistSq = dSq;
-                        best = b;
-                    }
-                }
+        for (FurnaceRecord rec : cauldronStore.allInWorld(world.getName())) {
+            Vec3 mouth = AlchemyFurnaceGeometry.cauldronMouthWorld(rec.origin().toBlockPos(), rec.facing());
+            double dx = center.getX() - mouth.x();
+            double dy = center.getY() - mouth.y();
+            double dz = center.getZ() - mouth.z();
+            double dSq = dx * dx + dy * dy + dz * dz;
+            if (dSq <= bestDistSq) {
+                bestDistSq = dSq;
+                best = rec;
             }
         }
         return best;
     }
 
-    private Block findNearestActivePotBlock(Location center, double radius, UUID preferredOwner) {
+    private FurnaceRecord findNearestActivePotFurnace(Location center, double radius, UUID preferredOwner) {
         World world = center.getWorld();
         if (world == null) {
             return null;
         }
-        Block best = null;
+        FurnaceRecord best = null;
         double bestDistSq = radius * radius;
-        for (Map.Entry<BlockPosKey, AlchemyPotState> entry : pots.entrySet()) {
-            BlockPosKey key = entry.getKey();
+        for (Map.Entry<String, AlchemyPotState> entry : pots.entrySet()) {
             AlchemyPotState state = entry.getValue();
-            if (!world.getName().equals(key.world()) || state.isEmpty()) {
+            if (state.isEmpty()) {
                 continue;
             }
             if (preferredOwner != null
@@ -1328,11 +1522,18 @@ public final class AlchemyCauldronManager {
                     && !preferredOwner.equals(state.ownerUuid())) {
                 continue;
             }
-            Block block = world.getBlockAt(key.x(), key.y(), key.z());
-            double dSq = center.distanceSquared(block.getLocation().add(0.5, 0.5, 0.5));
+            FurnaceRecord rec = cauldronStore.findById(entry.getKey());
+            if (rec == null || !world.getName().equals(rec.origin().world())) {
+                continue;
+            }
+            Vec3 mouth = AlchemyFurnaceGeometry.cauldronMouthWorld(rec.origin().toBlockPos(), rec.facing());
+            double dx = center.getX() - mouth.x();
+            double dy = center.getY() - mouth.y();
+            double dz = center.getZ() - mouth.z();
+            double dSq = dx * dx + dy * dy + dz * dz;
             if (dSq <= bestDistSq) {
                 bestDistSq = dSq;
-                best = block;
+                best = rec;
             }
         }
         return best;
@@ -1355,21 +1556,22 @@ public final class AlchemyCauldronManager {
         if (key != null && AlchemyRecipeCatalog.isKnownBrewInput(key)) {
             return true;
         }
-        return findNearestAlchemyCauldron(dropLoc, 3.0d) != null;
+        return findNearestFurnace(dropLoc, 3.5d) != null;
     }
 
     private ItemDisplay spawnIngredientDisplay(
-            Block cauldron, ItemStack snapshot, BlockPosKey key, int index) {
-        double angle = index * 1.1;
+            World world, FurnaceRecord rec, ItemStack snapshot, int index) {
+        double angle = index * 1.1d;
         double radius = DISPLAY_ITEM_ORBIT_RADIUS;
-        Location loc = new Location(
-                cauldron.getWorld(),
-                cauldron.getX() + 0.5 + Math.cos(angle) * radius,
-                cauldron.getY() + DISPLAY_ITEM_HEIGHT_OFFSET,
-                cauldron.getZ() + 0.5 + Math.sin(angle) * radius);
+        Vec3 pos = AlchemyFurnaceGeometry.floatingItemPos(
+                rec.origin().toBlockPos(),
+                rec.facing(),
+                Math.cos(angle) * radius,
+                0.0d,
+                Math.sin(angle) * radius);
+        Location loc = new Location(world, pos.x(), pos.y(), pos.z());
         loc.setYaw((float) Math.toDegrees(angle));
-        String ref = refString(key);
-        return cauldron.getWorld().spawn(loc, ItemDisplay.class, d -> {
+        return world.spawn(loc, ItemDisplay.class, d -> {
             d.setItemStack(snapshot.clone());
             d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
             d.setPersistent(false);
@@ -1382,52 +1584,17 @@ public final class AlchemyCauldronManager {
                     new Vector3f(DISPLAY_ITEM_SCALE, DISPLAY_ITEM_SCALE, DISPLAY_ITEM_SCALE),
                     new AxisAngle4f()));
             PersistentDataContainer pdc = d.getPersistentDataContainer();
-            pdc.set(FX_KEY, PersistentDataType.BYTE, (byte) 1);
-            pdc.set(REF_KEY, PersistentDataType.STRING, ref);
+            pdc.set(AlchemyFurnaceVisuals.KEY_CAULDRON_FX, PersistentDataType.BYTE, (byte) 1);
+            pdc.set(AlchemyFurnaceVisuals.KEY_FURNACE_ID, PersistentDataType.STRING, rec.id());
+            pdc.set(AlchemyFurnaceVisuals.KEY_PART, PersistentDataType.STRING, "ingredient");
         });
-    }
-
-    private void updateHologramText(Block cauldron, BlockPosKey key, AlchemyPotState pot) {
-        TextDisplay td = null;
-        if (pot.textDisplayUuid() != null) {
-            Entity existing = plugin.getServer().getEntity(pot.textDisplayUuid());
-            if (existing instanceof TextDisplay found && found.isValid()) {
-                td = found;
-            }
-        }
-        if (td == null) {
-            Location loc = new Location(
-                    cauldron.getWorld(), key.x() + 0.5, key.y() + HOLOGRAM_HEIGHT_OFFSET, key.z() + 0.5);
-            String ref = refString(key);
-            td = cauldron.getWorld().spawn(loc, TextDisplay.class, d -> {
-                d.setBillboard(Display.Billboard.CENTER);
-                d.setAlignment(TextDisplay.TextAlignment.CENTER);
-                d.setShadowed(true);
-                d.setSeeThrough(false);
-                d.setLineWidth(240);
-                d.setBackgroundColor(Color.fromARGB(165, 20, 14, 28));
-                d.setTransformation(new Transformation(
-                        new Vector3f(0f, 0f, 0f),
-                        new AxisAngle4f(),
-                        new Vector3f(HOLOGRAM_SCALE, HOLOGRAM_SCALE, HOLOGRAM_SCALE),
-                        new AxisAngle4f()));
-                d.setPersistent(false);
-                d.setInvulnerable(true);
-                d.setViewRange(0.75f);
-                PersistentDataContainer pdc = d.getPersistentDataContainer();
-                pdc.set(FX_KEY, PersistentDataType.BYTE, (byte) 1);
-                pdc.set(REF_KEY, PersistentDataType.STRING, ref);
-            });
-            pot.setTextDisplayUuid(td.getUniqueId());
-        }
-        td.text(buildHologramComponent(pot));
     }
 
     private Component buildHologramComponent(AlchemyPotState pot) {
         AlchemyRecipeCatalog.PotMatch match = AlchemyRecipeCatalog.matchPot(pot.baseSpec(), pot.ingredients());
         List<String> names = AlchemyRecipeCatalog.materialNamesJa(pot.ingredients());
         String joined = names.isEmpty() ? "なし" : String.join(", ", names);
-        String line1 = "§d◆ 禁断の錬金釜 §7[" + pot.ingredientCount() + "/" + AlchemyPotState.MAX_INGREDIENTS + "]";
+        String line1 = "§d◆ 禁断の錬金炉 §7[" + pot.ingredientCount() + "/" + AlchemyPotState.MAX_INGREDIENTS + "]";
         String line2 = "§f素材: " + joined;
         String line3 = "§e予定: " + (match.previewNameJa().isEmpty() ? "待機中" : match.previewNameJa());
         String line4 = pot.isStirring()
@@ -1436,55 +1603,73 @@ public final class AlchemyCauldronManager {
         return Component.text(line1 + "\n" + line2 + "\n" + line3 + "\n" + line4);
     }
 
-    private void animateDisplays(World world, BlockPosKey key, AlchemyPotState pot) {
+    private void animateIngredientDisplays(World world, FurnaceRecord rec, AlchemyPotState pot) {
         List<UUID> uuids = pot.itemDisplayUuids();
         if (uuids.isEmpty()) {
             return;
         }
         boolean stirring = pot.isStirring();
-        double speed = stirring ? 0.24 : 0.06;
-        double baseAngle = serverTickCounter * speed;
+        double baseAngle;
+        if (stirring) {
+            double stirAgeTicks = pot.stirStartedAtMs() > 0L
+                    ? Math.max(0.0d, (System.currentTimeMillis() - pot.stirStartedAtMs()) / 50.0d)
+                    : 0.0d;
+            baseAngle = -0.35d + stirAgeTicks * 0.06d;
+        } else {
+            baseAngle = serverTickCounter * 0.06d;
+        }
         int count = uuids.size();
+        BlockPos origin = rec.origin().toBlockPos();
+        Facing facing = rec.facing();
         for (int i = 0; i < count; i++) {
             Entity entity = plugin.getServer().getEntity(uuids.get(i));
             if (!(entity instanceof ItemDisplay display) || !display.isValid()) {
                 continue;
             }
-            double orbit = baseAngle + (i * (2.0 * Math.PI / Math.max(1, count)));
-            double radius = count == 1 ? 0.0 : (stirring ? 0.08 : DISPLAY_ITEM_ORBIT_RADIUS);
-            double bob = Math.sin(serverTickCounter * 0.25 + i) * 0.04;
-            Location nextLoc = new Location(
-                    world,
-                    key.x() + 0.5 + Math.cos(orbit) * radius,
-                    key.y() + DISPLAY_ITEM_HEIGHT_OFFSET + bob,
-                    key.z() + 0.5 + Math.sin(orbit) * radius);
+            double orbit = baseAngle + (i * (2.0d * Math.PI / Math.max(1, count)));
+            double radius = stirring ? 0.38d : (count == 1 ? 0.0d : DISPLAY_ITEM_ORBIT_RADIUS);
+            double bob = (stirring ? 0.40d : 0.0d) + Math.sin(serverTickCounter * 0.25d + i) * 0.04d;
+            Vec3 pos = AlchemyFurnaceGeometry.floatingItemPos(
+                    origin, facing, Math.cos(orbit) * radius, bob, Math.sin(orbit) * radius);
+            Location nextLoc = new Location(world, pos.x(), pos.y(), pos.z());
             nextLoc.setYaw((float) Math.toDegrees(orbit));
             display.teleport(nextLoc);
         }
     }
 
     private void refundAndClearPot(
-            BlockPosKey key,
+            FurnaceRecord rec,
             AlchemyPotState pot,
             Player preferredRecipient,
             boolean allowNaturalDrop,
             boolean forceChunkLoad) {
-        removeDisplayEntities(pot);
+        removeIngredientDisplays(pot);
         List<ItemStack> refunds = pot.refundSnapshots();
-        Player target = preferredRecipient;
-        if ((target == null || !target.isOnline()) && pot.ownerUuid() != null) {
-            target = plugin.getServer().getPlayer(pot.ownerUuid());
+        UUID ownerId = pot.ownerUuid();
+        Player target = null;
+        if (ownerId != null) {
+            if (preferredRecipient != null
+                    && preferredRecipient.isOnline()
+                    && ownerId.equals(preferredRecipient.getUniqueId())) {
+                target = preferredRecipient;
+            } else {
+                target = plugin.getServer().getPlayer(ownerId);
+            }
+        } else if (preferredRecipient != null && preferredRecipient.isOnline()) {
+            target = preferredRecipient;
         }
-        World world = plugin.getServer().getWorld(key.world());
-        Location dropLoc = world == null
-                ? null
-                : new Location(world, key.x() + 0.5, key.y() + 1.0, key.z() + 0.5);
+        World world = rec == null ? null : plugin.getServer().getWorld(rec.origin().world());
+        Location dropLoc = null;
+        if (world != null && rec != null) {
+            Vec3 mouth = AlchemyFurnaceGeometry.cauldronMouthWorld(rec.origin().toBlockPos(), rec.facing());
+            dropLoc = new Location(world, mouth.x(), mouth.y() + 0.15d, mouth.z());
+        }
         for (ItemStack item : refunds) {
             if (target != null && target.isOnline()) {
                 giveOrDrop(target, item, dropLoc);
             } else if (allowNaturalDrop && dropLoc != null) {
-                int cx = key.x() >> 4;
-                int cz = key.z() >> 4;
+                int cx = dropLoc.getBlockX() >> 4;
+                int cz = dropLoc.getBlockZ() >> 4;
                 if (!world.isChunkLoaded(cx, cz) && forceChunkLoad) {
                     world.getChunkAt(cx, cz);
                 }
@@ -1494,76 +1679,156 @@ public final class AlchemyCauldronManager {
             }
         }
         pot.clearAll();
+        if (rec != null) {
+            AlchemyFurnaceVisuals visuals = visualsById.get(rec.id());
+            if (visuals != null) {
+                visuals.despawnLadle();
+                visuals.setHologram(world, null);
+                visuals.setLiquidRgb(AlchemyFurnaceVisuals.DEFAULT_LIQUID_RGB);
+            }
+        }
     }
 
-    private void removeDisplayEntities(AlchemyPotState pot) {
+    private void removeIngredientDisplays(AlchemyPotState pot) {
         for (UUID uuid : pot.itemDisplayUuids()) {
             Entity entity = plugin.getServer().getEntity(uuid);
             if (entity != null) {
                 entity.remove();
             }
         }
-        if (pot.textDisplayUuid() != null) {
-            Entity text = plugin.getServer().getEntity(pot.textDisplayUuid());
-            if (text != null) {
-                text.remove();
+    }
+
+    private void cleanupPotIfIdle(String furnaceId, AlchemyPotState pot) {
+        if (!pot.isStirring() && pot.isEmpty()) {
+            removeIngredientDisplays(pot);
+            pots.remove(furnaceId);
+        }
+    }
+
+    private void reconcileLoadedWorld(World world) {
+        if (world == null) {
+            return;
+        }
+        for (FurnaceRecord rec : cauldronStore.allInWorld(world.getName())) {
+            if (isFurnaceChunksLoaded(world, rec)) {
+                ensureVisuals(world, rec);
             }
         }
     }
 
-    private void cleanupPotIfIdle(BlockPosKey key, AlchemyPotState pot) {
-        if (!pot.isStirring() && pot.isEmpty()) {
-            removeDisplayEntities(pot);
-            pots.remove(key);
+    private AlchemyFurnaceVisuals ensureVisuals(World world, FurnaceRecord rec) {
+        AlchemyFurnaceVisuals visuals = visualsById.get(rec.id());
+        if (visuals == null) {
+            visuals = new AlchemyFurnaceVisuals(rec);
+            visualsById.put(rec.id(), visuals);
+        }
+        ensureFootprintBarriers(world, rec);
+        AlchemyPotState pot = pots.get(rec.id());
+        int rgb = (pot != null && !pot.isEmpty())
+                ? computeLiquidRgb(pot)
+                : AlchemyFurnaceVisuals.DEFAULT_LIQUID_RGB;
+        Component holo = (pot != null && !pot.isEmpty()) ? buildHologramComponent(pot) : null;
+        visuals.ensureSpawned(world, rgb, holo);
+        return visuals;
+    }
+
+    private static void ensureFootprintBarriers(World world, FurnaceRecord rec) {
+        for (BlockPos bp : AlchemyFurnaceGeometry.footprint(rec.origin().toBlockPos(), rec.facing())) {
+            Block b = world.getBlockAt(bp.x(), bp.y(), bp.z());
+            if (b.getType() != Material.BARRIER) {
+                b.setType(Material.BARRIER, false);
+            }
         }
     }
 
     private void cleanupOrphanDisplaysInLoadedWorlds() {
         for (World world : plugin.getServer().getWorlds()) {
-            for (Entity entity : world.getEntitiesByClasses(ItemDisplay.class, TextDisplay.class)) {
-                if (isCauldronFxEntity(entity)) {
+            for (Entity entity : world.getEntitiesByClasses(ItemDisplay.class, TextDisplay.class, Interaction.class)) {
+                if (AlchemyFurnaceVisuals.isFurnaceEntity(entity)) {
                     entity.remove();
                 }
             }
         }
     }
 
-    private boolean isCauldronFxEntity(Entity entity) {
-        if (entity == null) {
-            return false;
+    private String validateFurnaceSpace(World world, BlockPos origin, Facing facing) {
+        if (origin.y() < world.getMinHeight() || origin.y() + 1 >= world.getMaxHeight()) {
+            return "ワールドの高さ制限を超えるため設置できません";
         }
-        Byte flag = entity.getPersistentDataContainer().get(FX_KEY, PersistentDataType.BYTE);
-        return flag != null && flag == (byte) 1;
-    }
-
-    private static BlockPosKey resolveRefKey(Entity entity, String fallbackWorld) {
-        String raw = entity.getPersistentDataContainer().get(REF_KEY, PersistentDataType.STRING);
-        if (raw != null && !raw.isEmpty()) {
-            int c3 = raw.lastIndexOf(':');
-            int c2 = c3 > 0 ? raw.lastIndexOf(':', c3 - 1) : -1;
-            int c1 = c2 > 0 ? raw.lastIndexOf(':', c2 - 1) : -1;
-            if (c1 > 0) {
-                try {
-                    String world = raw.substring(0, c1);
-                    int x = Integer.parseInt(raw.substring(c1 + 1, c2));
-                    int y = Integer.parseInt(raw.substring(c2 + 1, c3));
-                    int z = Integer.parseInt(raw.substring(c3 + 1));
-                    return new BlockPosKey(world, x, y, z);
-                } catch (NumberFormatException ignored) {
-                    // Fall back to entity location
-                }
+        if (cauldronStore.hasOverlap(world.getName(), origin, facing)) {
+            return "他の禁断の錬金炉と重なるため設置できません";
+        }
+        for (BlockPos floorPos : AlchemyFurnaceGeometry.supportFloor(origin, facing)) {
+            Block b = world.getBlockAt(floorPos.x(), floorPos.y(), floorPos.z());
+            if (!isSolidStableBlock(b)) {
+                return "2×2 の安定した固体床が必要です（砂・砂利・TNT・バリアの上は不可）";
             }
         }
-        Location loc = entity.getLocation();
-        return new BlockPosKey(fallbackWorld, loc.getBlockX(), loc.getBlockY(), loc.getBlockZ());
+        for (BlockPos airPos : AlchemyFurnaceGeometry.requiredAir(origin, facing)) {
+            Block b = world.getBlockAt(airPos.x(), airPos.y(), airPos.z());
+            if (!isClearAirSpace(b)) {
+                return "2×2×高さ2 の設置空間に障害物があります";
+            }
+        }
+        BoundingBox footprintBox = footprintBoundingBox(origin, facing);
+        if (!world.getNearbyEntities(footprintBox, e -> e instanceof LivingEntity).isEmpty()) {
+            return "設置範囲内にプレイヤーやモブがいるため設置できません";
+        }
+        return null;
+    }
+
+    private static boolean isSolidStableBlock(Block block) {
+        if (block == null) {
+            return false;
+        }
+        Material type = block.getType();
+        return type.isSolid()
+                && !type.hasGravity()
+                && type != Material.TNT
+                && type != Material.BARRIER
+                && !isCampfire(block)
+                && !block.isPassable();
+    }
+
+    private static boolean isClearAirSpace(Block block) {
+        if (block == null) {
+            return false;
+        }
+        return isClearPlacementCell(block.isLiquid(), block.isEmpty(), block.isReplaceable());
+    }
+
+    private static boolean isFurnaceChunksLoaded(World world, FurnaceRecord rec) {
+        for (BlockPos bp : AlchemyFurnaceGeometry.footprint(rec.origin().toBlockPos(), rec.facing())) {
+            if (!world.isChunkLoaded(bp.x() >> 4, bp.z() >> 4)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean touchesChunk(FurnaceRecord rec, int cx, int cz) {
+        for (BlockPos bp : AlchemyFurnaceGeometry.footprint(rec.origin().toBlockPos(), rec.facing())) {
+            if ((bp.x() >> 4) == cx && (bp.z() >> 4) == cz) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static int computeLiquidRgb(AlchemyPotState pot) {
+        if (pot == null || pot.isEmpty()) {
+            return AlchemyFurnaceVisuals.DEFAULT_LIQUID_RGB;
+        }
+        AlchemyRecipeCatalog.PotMatch match = AlchemyRecipeCatalog.matchPot(pot.baseSpec(), pot.ingredients());
+        if (match.outcome() == AlchemyRecipeCatalog.MatchOutcome.EMPTY) {
+            return AlchemyFurnaceVisuals.DEFAULT_LIQUID_RGB;
+        }
+        return match.previewRgb() & 0xFFFFFF;
     }
 
     private static boolean isTrackedDisplayForPot(AlchemyPotState pot, UUID uuid) {
         if (pot == null || uuid == null) {
             return false;
-        }
-        if (uuid.equals(pot.textDisplayUuid())) {
-            return true;
         }
         return pot.itemDisplayUuids().contains(uuid);
     }
@@ -1572,72 +1837,16 @@ public final class AlchemyCauldronManager {
         return pot.ownerUuid() == null || pot.ownerUuid().equals(player.getUniqueId());
     }
 
-    private static boolean isWithinStirRange(Player player, BlockPosKey key) {
-        if (player == null || player.getWorld() == null || !player.getWorld().getName().equals(key.world())) {
+    private static boolean isWithinStirRange(Player player, FurnaceRecord rec) {
+        if (player == null || player.getWorld() == null || !player.getWorld().getName().equals(rec.origin().world())) {
             return false;
         }
+        Vec3 mouth = AlchemyFurnaceGeometry.cauldronMouthWorld(rec.origin().toBlockPos(), rec.facing());
         Location loc = player.getLocation();
-        double dx = loc.getX() - (key.x() + 0.5d);
-        double dy = loc.getY() - (key.y() + 0.5d);
-        double dz = loc.getZ() - (key.z() + 0.5d);
+        double dx = loc.getX() - mouth.x();
+        double dy = loc.getY() - mouth.y();
+        double dz = loc.getZ() - mouth.z();
         return (dx * dx + dy * dy + dz * dz) <= STIR_MAX_DIST_SQ;
-    }
-
-    private static int currentWaterLevel(Block block) {
-        if (block == null) {
-            return 0;
-        }
-        if (block.getType() == Material.WATER_CAULDRON && block.getBlockData() instanceof Levelled levelled) {
-            return Math.max(0, Math.min(3, levelled.getLevel()));
-        }
-        return 0;
-    }
-
-    private static int readCauldronWaterLevel(ItemStack stack) {
-        if (stack == null || !stack.hasItemMeta()) {
-            return 3;
-        }
-        ItemMeta meta = stack.getItemMeta();
-        if (meta == null) {
-            return 3;
-        }
-        Byte lvl = meta.getPersistentDataContainer().get(WATER_LEVEL_KEY, PersistentDataType.BYTE);
-        if (lvl == null) {
-            return 3;
-        }
-        return Math.max(0, Math.min(3, lvl.intValue()));
-    }
-
-    private static void writeCauldronWaterLevel(ItemStack stack, int level) {
-        if (stack == null || !stack.hasItemMeta()) {
-            return;
-        }
-        int clamped = Math.max(0, Math.min(3, level));
-        if (clamped >= 3) {
-            return;
-        }
-        ItemMeta meta = stack.getItemMeta();
-        if (meta == null) {
-            return;
-        }
-        meta.getPersistentDataContainer().set(WATER_LEVEL_KEY, PersistentDataType.BYTE, (byte) clamped);
-        stack.setItemMeta(meta);
-    }
-
-    private static void consumeWaterLevel(Block cauldronBlock) {
-        if (cauldronBlock.getType() != Material.WATER_CAULDRON) {
-            return;
-        }
-        if (!(cauldronBlock.getBlockData() instanceof Levelled levelled)) {
-            return;
-        }
-        int next = levelled.getLevel() - 1;
-        if (next <= 0) {
-            cauldronBlock.setType(Material.CAULDRON, true);
-        } else {
-            levelled.setLevel(next);
-            cauldronBlock.setBlockData(levelled, true);
-        }
     }
 
     private static ItemStack createVanillaPotion(PotionType type, AlchemyRecipeCatalog.VanillaForm form) {
@@ -1750,13 +1959,5 @@ public final class AlchemyCauldronManager {
                 drop.getWorld().dropItemNaturally(drop, extra);
             }
         }
-    }
-
-    private static BlockPosKey keyOf(Block block) {
-        return new BlockPosKey(block.getWorld().getName(), block.getX(), block.getY(), block.getZ());
-    }
-
-    private static String refString(BlockPosKey key) {
-        return key.world() + ":" + key.x() + ":" + key.y() + ":" + key.z();
     }
 }

@@ -257,7 +257,7 @@ public final class FuguAlchemyScreen extends Screen {
     private McLightDisabledButton minigameBtn;
 
     public FuguAlchemyScreen(Screen parent) {
-        super(Component.literal("禁断の錬金釜"));
+        super(Component.literal("禁断の錬金炉"));
         this.parent = parent;
         this.snapshot = AlchemyClientState.get().snapshot();
         this.displayTab = this.snapshot == null ? AlchemySnapshot.TAB_DEX : this.snapshot.tab();
@@ -339,7 +339,7 @@ public final class FuguAlchemyScreen extends Screen {
                                 t3.y(),
                                 t3.width(),
                                 t3.height(),
-                                Component.literal("錬金釜"),
+                                Component.literal("錬金炉"),
                                 b -> switchTab(AlchemySnapshot.TAB_CAULDRON),
                                 () -> AlchemySnapshot.TAB_CAULDRON.equals(activeTab())));
 
@@ -622,7 +622,7 @@ public final class FuguAlchemyScreen extends Screen {
         int hy = lh.y() + Math.max(2, (lh.height() - 8) / 2);
         g.text(
                 font,
-                trim("禁断の錬金釜", Math.max(36, lh.width() - bw - 14)),
+                trim("禁断の錬金炉", Math.max(36, lh.width() - bw - 14)),
                 lh.x() + 9,
                 hy,
                 McUiPalette.WOOD_HEADER_TEXT,
@@ -781,7 +781,7 @@ public final class FuguAlchemyScreen extends Screen {
                 String title = f.discovered() ? f.nameJa() : "未発見の霊薬 (???)";
                 g.text(font, trim(title, pw), px, py, McUiPalette.PARCHMENT_TEXT, false);
                 py += 11;
-                String desc = f.discovered() ? f.summaryJa() : "錬金釜で素材を調合して発見しよう";
+                String desc = f.discovered() ? f.summaryJa() : "錬金炉で素材を調合して発見しよう";
                 int bottomReserve = 16 + 11 + 3;
                 int maxDescLines = Math.max(1, Math.min(3, (card.bottom() - py - bottomReserve) / 10));
                 py = drawWrappedLines(g, desc, px, py, pw, maxDescLines, McUiPalette.TEXT_SECONDARY);
@@ -970,7 +970,7 @@ public final class FuguAlchemyScreen extends Screen {
                             "通常醸造 (" + snapshot.vanillaEntries().size() + "種" + pageSuffix + ")";
                     case AlchemySnapshot.TAB_ACTIVE ->
                             "発動中の霊薬 (" + snapshot.activeEffects().size() + "件" + pageSuffix + ")";
-                    case AlchemySnapshot.TAB_CAULDRON -> "物理錬金釜モニター";
+                    case AlchemySnapshot.TAB_CAULDRON -> "禁断の錬金炉モニター";
                     default ->
                             "Fugu図鑑 (" + snapshot.discoveredCount() + "/" + snapshot.totalFuguCount() + pageSuffix + ")";
                 };
@@ -1204,7 +1204,7 @@ public final class FuguAlchemyScreen extends Screen {
             McGuiChrome.drawParchmentSpeechBox(
                     g, well.x() + 10, boxY, well.width() - 20, boxH, 0, false, false);
             String l1 = trim("現在発動中の Fugu ポーションはありません", well.width() - 30);
-            String l2 = trim("Fugu図鑑や錬金釜から調合して飲もう", well.width() - 30);
+            String l2 = trim("Fugu図鑑や錬金炉から調合して飲もう", well.width() - 30);
             int w1 = font.width(l1);
             int w2 = font.width(l2);
             g.text(font, l1, well.x() + (well.width() - w1) / 2, boxY + 12, McUiPalette.PARCHMENT_TEXT, false);
@@ -1285,8 +1285,9 @@ public final class FuguAlchemyScreen extends Screen {
                 snapshot.hasNearbyCauldron() ? McUiPalette.TEXT_SELL_GREEN : McUiPalette.TEXT_MUTED);
         List<String> ings = snapshot.cauldronIngredients();
         String statusTitle =
-                (snapshot.hasNearbyCauldron() ? "近くの錬金釜を接続中" : "6m以内に錬金釜がありません")
-                        + " (" + ings.size() + "/6)";
+                snapshot.hasNearbyCauldron()
+                        ? "近くの禁断の錬金炉を接続中 (7m内・" + ings.size() + "/6)"
+                        : "7m以内に禁断の錬金炉がありません (" + ings.size() + "/6)";
         g.text(
                 font,
                 trim(statusTitle, w - 12),
@@ -1338,21 +1339,44 @@ public final class FuguAlchemyScreen extends Screen {
         int gw = guideRect.width() - 12;
         int gy = guideRect.y() + 4;
         int guideBottom = guideRect.bottom() - 3;
-        if (gy + 9 <= guideBottom) {
-            g.text(font, trim("【設置方法（焚き火の料理鍋とは別系統）】", gw), gx, gy, McUiPalette.PARCHMENT_THINKING, false);
-            gy += 11;
+        gy = drawGuideParagraph(
+                g, "【設置方法（焚き火の料理鍋とは別系統）】", gx, gy, gw, guideBottom, McUiPalette.PARCHMENT_THINKING);
+        gy += 1;
+        gy = drawGuideParagraph(
+                g,
+                "1. 2×2専用「禁断の錬金炉」をクラフトまたは薬屋リラ(5,000C)で入手",
+                gx,
+                gy,
+                gw,
+                guideBottom,
+                McUiPalette.PARCHMENT_TEXT);
+        gy += 1;
+        gy = drawGuideParagraph(
+                g,
+                "2. 地面へ右クリック設置(1人8基まで) ・ Shift+左で回収/撤去",
+                gx,
+                gy,
+                gw,
+                guideBottom,
+                McUiPalette.PARCHMENT_TEXT);
+        gy += 1;
+        drawGuideParagraph(
+                g,
+                "【調合】Q投げ込み/右クリック投入 -> 棒で攪拌(最大3本)",
+                gx,
+                gy,
+                gw,
+                guideBottom,
+                McUiPalette.TEXT_SELL_GREEN);
+    }
+
+    private int drawGuideParagraph(
+            GuiGraphicsExtractor g, String text, int x, int y, int maxWidth, int guideBottom, int color) {
+        int availLines = (guideBottom - y + 1) / 10;
+        if (availLines <= 0) {
+            return y;
         }
-        if (gy + 9 <= guideBottom) {
-            g.text(font, trim("1. マグマ/アメジスト/泣く黒曜石の上に水入り大釜", gw), gx, gy, McUiPalette.PARCHMENT_TEXT, false);
-            gy += 11;
-        }
-        if (gy + 9 <= guideBottom) {
-            g.text(font, trim("2. または専用「禁断の錬金釜」を設置", gw), gx, gy, McUiPalette.PARCHMENT_TEXT, false);
-            gy += 11;
-        }
-        if (gy + 9 <= guideBottom) {
-            g.text(font, trim("【調合】Q投げ込み/右クリック投入 -> 棒で攪拌(最大3本)", gw), gx, gy, McUiPalette.TEXT_SELL_GREEN, false);
-        }
+        return drawWrappedLines(g, text, x, y, maxWidth, availLines, color);
     }
 
     private void renderNoticeStrip(GuiGraphicsExtractor g) {
@@ -1384,7 +1408,7 @@ public final class FuguAlchemyScreen extends Screen {
         List<Component> tip = new ArrayList<>();
         if (!e.discovered()) {
             tip.add(Component.literal("未発見の Fugu ポーション").withStyle(ChatFormatting.GRAY, ChatFormatting.BOLD));
-            tip.add(Component.literal("錬金釜または素材調合で発見できます").withStyle(ChatFormatting.YELLOW));
+            tip.add(Component.literal("錬金炉または素材調合で発見できます").withStyle(ChatFormatting.YELLOW));
             if (!e.ingredientNamesJa().isEmpty()) {
                 tip.add(Component.literal("ヒント: " + String.join(" + ", e.ingredientNamesJa())).withStyle(ChatFormatting.AQUA));
             }

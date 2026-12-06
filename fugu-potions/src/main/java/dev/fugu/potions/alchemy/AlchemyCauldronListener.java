@@ -1,6 +1,7 @@
 package dev.fugu.potions.alchemy;
 
 import dev.fugu.potions.PotionKind;
+import dev.fugu.potions.PotionResourcePackService;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -8,9 +9,14 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
+import org.bukkit.block.BlockState;
 import org.bukkit.block.BrewingStand;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
@@ -18,32 +24,45 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockBurnEvent;
 import org.bukkit.event.block.BlockExplodeEvent;
+import org.bukkit.event.block.BlockFadeEvent;
+import org.bukkit.event.block.BlockFromToEvent;
+import org.bukkit.event.block.BlockMultiPlaceEvent;
 import org.bukkit.event.block.BlockPistonExtendEvent;
 import org.bukkit.event.block.BlockPistonRetractEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.EntityChangeBlockEvent;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.inventory.BrewEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.player.PlayerBucketEmptyEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerResourcePackStatusEvent;
+import org.bukkit.event.world.ChunkLoadEvent;
 import org.bukkit.event.world.ChunkUnloadEvent;
 import org.bukkit.event.world.EntitiesLoadEvent;
+import org.bukkit.event.world.WorldLoadEvent;
 import org.bukkit.inventory.BrewerInventory;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 
 /**
- * Event wiring for physical Forbidden Alchemy Cauldrons and Brewing Stand discovery tracking.
+ * Event wiring for dedicated 2x2 3D Forbidden Alchemy Furnaces, fail-closed block/entity protection,
+ * resource pack 0-tick join delivery, and Brewing Stand discovery tracking.
  */
 public final class AlchemyCauldronListener implements Listener {
     private static final int MAX_TRACKED_STANDS = 512;
 
     private final AlchemyHost host;
     private final AlchemyCauldronManager manager;
+    private final PotionResourcePackService resourcePackService;
     private final Map<AlchemyCauldronManager.BlockPosKey, UUID> lastBrewerByStand =
             new LinkedHashMap<>(64, 0.75f, true) {
                 @Override
@@ -52,18 +71,181 @@ public final class AlchemyCauldronListener implements Listener {
                 }
             };
 
-    public AlchemyCauldronListener(AlchemyHost host, AlchemyCauldronManager manager) {
+    public AlchemyCauldronListener(
+            AlchemyHost host,
+            AlchemyCauldronManager manager,
+            PotionResourcePackService resourcePackService) {
         this.host = Objects.requireNonNull(host, "host");
         this.manager = Objects.requireNonNull(manager, "manager");
+        this.resourcePackService = resourcePackService;
+    }
+
+    // ---- Fail-Closed Block Protection ----
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onBreak(BlockBreakEvent event) {
+        Block block = event.getBlock();
+        if (block.getType() == Material.BREWING_STAND && block.getWorld() != null) {
+            lastBrewerByStand.remove(new AlchemyCauldronManager.BlockPosKey(
+                    block.getWorld().getName(), block.getX(), block.getY(), block.getZ()));
+        }
+        if (manager.isProtectedBlock(block)) {
+            event.setCancelled(true);
+            event.getPlayer().sendActionBar(Component.text(
+                    "禁断の錬金炉が設置されたブロックは破壊できません（空炉時に Shift+左クリック 2回で撤去）",
+                    NamedTextColor.YELLOW));
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onBlockPlace(BlockPlaceEvent event) {
+        if (host.isAlchemyCauldronItem(event.getItemInHand())) {
+            event.setCancelled(true);
+            return;
+        }
+        if (manager.isProtectedBlock(event.getBlockPlaced())) {
+            event.setCancelled(true);
+            event.getPlayer().sendActionBar(Component.text(
+                    "禁断の錬金炉の空間にはブロックを設置できません", NamedTextColor.YELLOW));
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onBlockMultiPlace(BlockMultiPlaceEvent event) {
+        if (host.isAlchemyCauldronItem(event.getItemInHand())) {
+            event.setCancelled(true);
+            return;
+        }
+        for (BlockState state : event.getReplacedBlockStates()) {
+            if (manager.isProtectedBlock(state.getBlock())) {
+                event.setCancelled(true);
+                event.getPlayer().sendActionBar(Component.text(
+                        "禁断の錬金炉の空間にはブロックを設置できません", NamedTextColor.YELLOW));
+                return;
+            }
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onBlockBurn(BlockBurnEvent event) {
+        if (manager.isProtectedBlock(event.getBlock())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onBlockFade(BlockFadeEvent event) {
+        if (manager.isProtectedBlock(event.getBlock())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onBlockFromTo(BlockFromToEvent event) {
+        if (manager.isProtectedBlock(event.getToBlock())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onBucketEmpty(PlayerBucketEmptyEvent event) {
+        Block target = event.getBlock();
+        Block adjacent = event.getBlockClicked().getRelative(event.getBlockFace());
+        if (manager.isProtectedBlock(target) || manager.isProtectedBlock(adjacent)) {
+            event.setCancelled(true);
+            event.getPlayer().sendActionBar(Component.text(
+                    "禁断の錬金炉の空間には液体を流せません", NamedTextColor.YELLOW));
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onEntityChangeBlock(EntityChangeBlockEvent event) {
+        if (manager.isProtectedBlock(event.getBlock())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onBlockExplode(BlockExplodeEvent event) {
+        event.blockList().removeIf(manager::isProtectedBlock);
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onEntityExplode(EntityExplodeEvent event) {
+        event.blockList().removeIf(manager::isProtectedBlock);
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onPistonExtend(BlockPistonExtendEvent event) {
+        BlockFace dir = event.getDirection();
+        if (manager.isProtectedBlock(event.getBlock().getRelative(dir))
+                || touchesProtected(event.getBlocks(), dir)) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onPistonRetract(BlockPistonRetractEvent event) {
+        if (touchesProtected(event.getBlocks(), event.getDirection())) {
+            event.setCancelled(true);
+        }
+    }
+
+    private boolean touchesProtected(List<Block> blocks, BlockFace dir) {
+        for (Block b : blocks) {
+            if (manager.isProtectedBlock(b) || manager.isProtectedBlock(b.getRelative(dir))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // ---- Entity Protection & Furnace Interaction ----
+
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onEntityDamage(EntityDamageEvent event) {
+        if (AlchemyFurnaceVisuals.isFurnaceEntity(event.getEntity())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onEntityDamageByEntity(EntityDamageByEntityEvent event) {
+        Entity target = event.getEntity();
+        if (!AlchemyFurnaceVisuals.isFurnaceEntity(target)) {
+            return;
+        }
+        event.setCancelled(true);
+        if (event.getDamager() instanceof Player player) {
+            manager.handleEntityLeftClick(player, target);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onPlayerInteractEntity(PlayerInteractEntityEvent event) {
+        Entity target = event.getRightClicked();
+        if (!AlchemyFurnaceVisuals.isFurnaceEntity(target)) {
+            return;
+        }
+        event.setCancelled(true);
+        Player player = event.getPlayer();
+        ItemStack held = event.getHand() == EquipmentSlot.OFF_HAND
+                ? player.getInventory().getItemInOffHand()
+                : player.getInventory().getItemInMainHand();
+        manager.handleEntityRightClick(player, target, held, event.getHand());
     }
 
     /**
      * Paper/Bukkit constructs AIR interact events with {@code useInteractedBlock == DENY} (cancelled by default),
-     * so air stir clicks must be observed with {@code ignoreCancelled = false}.
+     * so air stir clicks and custom furnace item placement must be observed with {@code ignoreCancelled = false}.
      */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = false)
     public void onInteractAir(PlayerInteractEvent event) {
         Action action = event.getAction();
+        if (action == Action.RIGHT_CLICK_AIR && host.isAlchemyCauldronItem(event.getItem())) {
+            event.setCancelled(true);
+            return;
+        }
         if (action != Action.LEFT_CLICK_AIR && action != Action.RIGHT_CLICK_AIR) {
             return;
         }
@@ -86,23 +268,25 @@ public final class AlchemyCauldronListener implements Listener {
         if (clicked == null) {
             return;
         }
-        if (action == Action.LEFT_CLICK_BLOCK && player.isSneaking()) {
-            if (manager.handleShiftLeftClick(player, clicked)) {
-                event.setCancelled(true);
+
+        if (action == Action.RIGHT_CLICK_BLOCK && host.isAlchemyCauldronItem(event.getItem())) {
+            event.setCancelled(true);
+            if (event.getHand() == EquipmentSlot.HAND) {
+                manager.tryPlaceFurnace(player, clicked, event.getBlockFace(), event.getHand());
             }
             return;
         }
+
         if (action == Action.LEFT_CLICK_BLOCK) {
-            if (manager.handleStirAirOrBlockClick(player)) {
+            if (manager.handleBlockLeftClick(player, clicked)) {
                 event.setCancelled(true);
             }
             return;
         }
+
         if (action == Action.RIGHT_CLICK_BLOCK) {
-            if (manager.isAlchemyCauldron(clicked)) {
-                if (manager.handleRightClick(player, clicked, event.getItem(), event.getHand())) {
-                    event.setCancelled(true);
-                }
+            if (manager.handleBlockRightClick(player, clicked, event.getItem(), event.getHand())) {
+                event.setCancelled(true);
                 return;
             }
             if (event.getHand() == EquipmentSlot.HAND && manager.handleStirAirOrBlockClick(player)) {
@@ -116,79 +300,40 @@ public final class AlchemyCauldronListener implements Listener {
         manager.onDropItem(event);
     }
 
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
-    public void onPlaceGuard(BlockPlaceEvent event) {
-        if (manager.onPlaceGuard(event.getPlayer(), event.getBlockPlaced(), event.getItemInHand())) {
-            event.setCancelled(true);
-        }
-    }
-
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-    public void onPlaceCommit(BlockPlaceEvent event) {
-        manager.onPlaceCommit(event.getPlayer(), event.getBlockPlaced(), event.getItemInHand());
-    }
-
-    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
-    public void onBreak(BlockBreakEvent event) {
-        Block block = event.getBlock();
-        if (block.getType() == Material.BREWING_STAND && block.getWorld() != null) {
-            lastBrewerByStand.remove(new AlchemyCauldronManager.BlockPosKey(
-                    block.getWorld().getName(), block.getX(), block.getY(), block.getZ()));
-        }
-        if (manager.handleBlockRemoved(block, event.getPlayer(), true)) {
-            event.setDropItems(false);
-        }
-    }
-
-    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
-    public void onEntityChangeBlock(EntityChangeBlockEvent event) {
-        Block block = event.getBlock();
-        if (manager.isAlchemyStationBlock(block)) {
-            if (manager.handleBlockRemoved(block, null, true)) {
-                event.setCancelled(true);
-                block.setType(Material.AIR, true);
-            }
-        }
-    }
-
-    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
-    public void onBlockExplode(BlockExplodeEvent event) {
-        handleExplosionBlocks(event.blockList());
-    }
-
-    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
-    public void onEntityExplode(EntityExplodeEvent event) {
-        handleExplosionBlocks(event.blockList());
-    }
-
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
-    public void onPistonExtend(BlockPistonExtendEvent event) {
-        for (Block block : event.getBlocks()) {
-            if (manager.isPistonProtected(block)) {
-                event.setCancelled(true);
-                return;
-            }
-        }
-    }
-
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
-    public void onPistonRetract(BlockPistonRetractEvent event) {
-        for (Block block : event.getBlocks()) {
-            if (manager.isPistonProtected(block)) {
-                event.setCancelled(true);
-                return;
-            }
-        }
-    }
+    // ---- Player, Chunk, World & Brewing Stand Lifecycle ----
 
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
-        manager.tryRetryCompletionReward(event.getPlayer(), true);
+        Player player = event.getPlayer();
+        if (resourcePackService != null) {
+            resourcePackService.sendTo(player);
+        }
+        manager.tryRetryCompletionReward(player, true);
     }
 
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
+        if (resourcePackService != null) {
+            resourcePackService.clearPlayerState(event.getPlayer().getUniqueId());
+        }
         manager.onPlayerQuit(event.getPlayer());
+    }
+
+    @EventHandler
+    public void onResourcePackStatus(PlayerResourcePackStatusEvent event) {
+        if (resourcePackService != null) {
+            resourcePackService.handlePackStatus(event.getPlayer(), event.getID(), event.getStatus());
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onWorldLoad(WorldLoadEvent event) {
+        manager.onWorldLoad(event);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onChunkLoad(ChunkLoadEvent event) {
+        manager.onChunkLoad(event);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -196,7 +341,7 @@ public final class AlchemyCauldronListener implements Listener {
         manager.onChunkUnload(event.getChunk());
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.MONITOR)
     public void onEntitiesLoad(EntitiesLoadEvent event) {
         manager.onEntitiesLoad(event);
     }
@@ -263,15 +408,5 @@ public final class AlchemyCauldronListener implements Listener {
             }
         }
         return null;
-    }
-
-    private void handleExplosionBlocks(List<Block> blocks) {
-        for (int i = blocks.size() - 1; i >= 0; i--) {
-            Block block = blocks.get(i);
-            if (manager.handleBlockRemoved(block, null, true)) {
-                block.setType(Material.AIR, true);
-                blocks.remove(i);
-            }
-        }
     }
 }

@@ -30,6 +30,7 @@ public final class FuguPotionsPlugin extends JavaPlugin {
     private AlchemyCauldronStore cauldronStore;
     private AlchemyCauldronManager cauldronManager;
     private AlchemyCompanionBridge companionBridge;
+    private PotionResourcePackService resourcePackService;
     private NamespacedKey cauldronRecipeKey;
 
     @Override
@@ -78,6 +79,10 @@ public final class FuguPotionsPlugin extends JavaPlugin {
             cauldronManager.shutdown();
             cauldronManager = null;
         }
+        if (resourcePackService != null) {
+            resourcePackService.stop();
+            resourcePackService = null;
+        }
         if (cauldronStore != null) {
             cauldronStore.shutdown();
             cauldronStore = null;
@@ -101,19 +106,29 @@ public final class FuguPotionsPlugin extends JavaPlugin {
     }
 
     private void initAlchemy(PotionItems items, PotionTuning tuning) {
+        resourcePackService = new PotionResourcePackService(this);
+        resourcePackService.start(getConfig());
+
         progressStore = new AlchemyProgressStore(this);
         progressStore.load();
         cauldronStore = new AlchemyCauldronStore(this);
         cauldronStore.load();
 
-        AlchemyHost host = new PluginAlchemyHost(this, service, catalog, items, tuning);
+        int maxFurnacesPerPlayer = AlchemyCauldronManager.clampMaxFurnaces(
+                getConfig().getInt(
+                        "alchemy.max-furnaces-per-player",
+                        AlchemyCauldronManager.DEFAULT_MAX_FURNACES_PER_PLAYER));
+        AlchemyHost host = new PluginAlchemyHost(this, service, catalog, items, tuning, maxFurnacesPerPlayer);
         cauldronManager = new AlchemyCauldronManager(host, progressStore, cauldronStore);
         cauldronManager.start();
 
         companionBridge = new AlchemyCompanionBridge(host, progressStore, cauldronManager);
         companionBridge.start();
+        cauldronManager.setOpenCompanionUiCallback(companionBridge::openFor);
 
-        getServer().getPluginManager().registerEvents(new AlchemyCauldronListener(host, cauldronManager), this);
+        getServer()
+                .getPluginManager()
+                .registerEvents(new AlchemyCauldronListener(host, cauldronManager, resourcePackService), this);
 
         AlchemyCommand alchemyCommand = new AlchemyCommand(host, progressStore, cauldronManager, companionBridge);
         if (getCommand("alchemy") != null) {
@@ -147,18 +162,21 @@ public final class FuguPotionsPlugin extends JavaPlugin {
         private final PotionCatalog catalog;
         private final PotionItems items;
         private final PotionTuning tuning;
+        private final int maxFurnacesPerPlayer;
 
         PluginAlchemyHost(
                 FuguPotionsPlugin plugin,
                 PotionService service,
                 PotionCatalog catalog,
                 PotionItems items,
-                PotionTuning tuning) {
+                PotionTuning tuning,
+                int maxFurnacesPerPlayer) {
             this.plugin = plugin;
             this.service = service;
             this.catalog = catalog;
             this.items = items;
             this.tuning = tuning;
+            this.maxFurnacesPerPlayer = maxFurnacesPerPlayer;
         }
 
         @Override
@@ -247,6 +265,11 @@ public final class FuguPotionsPlugin extends JavaPlugin {
         @Override
         public Component chatComponent(String text) {
             return PotionFeedback.chat(text);
+        }
+
+        @Override
+        public int maxFurnacesPerPlayer() {
+            return maxFurnacesPerPlayer;
         }
 
         @Override

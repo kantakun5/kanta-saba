@@ -1,5 +1,10 @@
 package dev.fugu.potions.alchemy;
 
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.TextComponent;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
+
 /**
  * Pure-Java timing stir minigame for the Forbidden Alchemy Cauldron.
  * Cursor oscillates across 0..20; player hits 3 times near the center sweet spot.
@@ -143,5 +148,33 @@ public final class AlchemyStirMinigame {
             sb.append(" ★").append(perfectHits);
         }
         return sb.toString();
+    }
+
+    /** Renders a high-contrast color-coded Adventure Component ActionBar for Minecraft clients. */
+    public Component renderActionBarComponent() {
+        TextComponent.Builder out = Component.text()
+                .append(Component.text("✦ かき混ぜ ", NamedTextColor.LIGHT_PURPLE, TextDecoration.BOLD))
+                .append(Component.text("[", NamedTextColor.WHITE));
+        for (int i = 0; i < BAR_WIDTH; i++) {
+            int dist = Math.abs(i - CENTER_INDEX);
+            if (i == cursor) {
+                NamedTextColor cursorColor = dist <= PERFECT_RADIUS ? NamedTextColor.GOLD : NamedTextColor.WHITE;
+                out.append(Component.text("◆", cursorColor, TextDecoration.BOLD));
+            } else if (i == CENTER_INDEX) {
+                out.append(Component.text("|", NamedTextColor.GREEN, TextDecoration.BOLD));
+            } else if (dist <= PERFECT_RADIUS) {
+                out.append(Component.text("=", NamedTextColor.GREEN));
+            } else if (dist <= GOOD_RADIUS) {
+                out.append(Component.text("-", NamedTextColor.YELLOW));
+            } else {
+                out.append(Component.text(".", NamedTextColor.GRAY));
+            }
+        }
+        out.append(Component.text("] ", NamedTextColor.WHITE));
+        out.append(Component.text(hits + "/" + REQUIRED_HITS, NamedTextColor.GOLD, TextDecoration.BOLD));
+        if (perfectHits > 0) {
+            out.append(Component.text(" ★" + perfectHits, NamedTextColor.AQUA, TextDecoration.BOLD));
+        }
+        return out.build();
     }
 }

@@ -30,39 +30,55 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Automated real-client OpenGL scenario for B-187 Alchemy Companion UI &amp; Forbidden Cauldron.
- * Exercises live {@code FAL1}/{@code FAK1} packets, multi-potion discovery, cursor-cleared grids,
- * physical cauldron insertion via {@code useItemOn}, angled cauldron framing, and separated decoy +
- * rainbow trail world shots.
+ * Automated real-client OpenGL scenario for B-199 2x2 Dedicated 3D Forbidden Alchemy Furnace
+ * ({@code FuguPotions3D.zip}) &amp; {@link FuguAlchemyScreen}.
+ * Exercises resource-pack acceptance, physical 2x2 furnace placement via {@code /fugupotion givecauldron},
+ * dynamic liquid tinting, 3D floating ingredients + 4-line shrunk hologram, 3D rotating ladle stir,
+ * all 4 Companion UI tabs, and clean Shift+Left removal.
  */
 public final class AlchemyUiBotScenario {
     private static final Logger LOG = LoggerFactory.getLogger("fugu-client-bot");
-    private static final long HARD_TIMEOUT_MS = 180_000L;
+    private static final long HARD_TIMEOUT_MS = 210_000L;
+    private static final int EXPECTED_SCREENSHOTS = 7;
     private static final double ARENA_X = 10000.5;
     private static final double ARENA_Z = 10000.5;
+    private static final BlockPos FURNACE_ORIGIN = new BlockPos(10000, 150, 10001);
+    private static final BlockPos FURNACE_SUPPORT_POS = new BlockPos(10000, 149, 10001);
+    private static final Vec3 FURNACE_CENTER = new Vec3(10001.0, 150.0, 10002.0);
+    private static final BlockPos[] FURNACE_FOOTPRINT = {
+        new BlockPos(10000, 150, 10001),
+        new BlockPos(10001, 150, 10001),
+        new BlockPos(10000, 150, 10002),
+        new BlockPos(10001, 150, 10002),
+    };
     private static final String[] DISCOVER_BREWS = {
         "magnet", "moon_leap", "dash_wind", "titan_reach"
     };
 
     private enum Phase {
         JOIN_AND_PREPARE,
+        PLACE_FURNACE_SEND,
+        PLACE_FURNACE_WAIT,
         SEED_WORLD_AND_INSERT,
         DRINK_RAINBOW_START,
         DRINK_RAINBOW_WAIT,
         OPEN_ALCHEMY_WAIT,
+        ENSURE_MINIGAME_ON,
         DISCOVER_BATCH_STEP,
         DISCOVER_BATCH_WAIT,
         DEX_PREP_CURSOR,
@@ -73,11 +89,18 @@ public final class AlchemyUiBotScenario {
         ACTIVE_SHOT,
         CAULDRON_WAIT,
         CAULDRON_SHOT,
-        WORLD_CAULDRON_WAIT,
-        WORLD_CAULDRON_SHOT,
+        WORLD_FURNACE_WAIT,
+        WORLD_FURNACE_SHOT,
+        WORLD_FURNACE_STIR_START,
+        WORLD_FURNACE_STIR_WAIT,
+        WORLD_FURNACE_STIR_CLEAR_CHAT,
+        WORLD_FURNACE_STIR_SHOT,
+        DRINK_RAINBOW_FOR_EFFECTS_START,
+        DRINK_RAINBOW_FOR_EFFECTS_WAIT,
         DRINK_DECOY_START,
         DRINK_DECOY_WAIT,
         WORLD_EFFECTS_WALK,
+        WORLD_EFFECTS_CLEAR_CHAT,
         WORLD_EFFECTS_SHOT,
         CLEANUP,
         FINISH,
@@ -87,6 +110,16 @@ public final class AlchemyUiBotScenario {
     private record StepResult(String name, String status, String detail, long durationMs) {}
 
     private record ScreenshotRecord(String name, String path, long bytes) {}
+
+    private record FurnaceEntityCounts(int itemDisplays, int textDisplays, int interactions) {
+        int totalDisplays() {
+            return itemDisplays + textDisplays;
+        }
+
+        int totalAll() {
+            return itemDisplays + textDisplays + interactions;
+        }
+    }
 
     private final String scenario;
     private final String outDirRaw;
@@ -104,19 +137,25 @@ public final class AlchemyUiBotScenario {
     private long stepStartMs = startedAtMs;
     private int tickWait;
     private int subTicks;
+    private int packWaitTicks;
+    private boolean packAccepted;
+    private boolean packLoaded;
     private int seedIndex;
     private int discoverIndex;
+    private int cleanupStep;
     private boolean finished;
     private boolean lifeModeSent;
+    private boolean furnacePlaced;
     private int failFlushTicks = -1;
-    private BlockPos cauldronPos;
     private int activeDrinkSlot = -1;
     private long tabSwitchSentSeq;
     private int fuguEntriesObserved;
     private int vanillaEntriesObserved;
     private int activeEffectsObserved;
     private int cauldronIngredientsObserved;
+    private int baseFurnaceItemDisplays;
     private int worldDisplaysObserved;
+    private int stirItemDisplaysObserved;
     private int discoveredObserved;
 
     public AlchemyUiBotScenario(
@@ -155,7 +194,7 @@ public final class AlchemyUiBotScenario {
             if (screenshotInFlight.get()) {
                 return;
             }
-            if (dismissPackConfirmIfOpen(client)) {
+            if (acceptPackConfirmIfOpen(client)) {
                 return;
             }
             clearVanillaToasts(client);
@@ -182,10 +221,13 @@ public final class AlchemyUiBotScenario {
     private void runTick(Minecraft client, long now) throws IOException {
         switch (phase) {
             case JOIN_AND_PREPARE -> tickJoinAndPrepare(client);
-            case SEED_WORLD_AND_INSERT -> tickSeedWorldAndInsert(client);
-            case DRINK_RAINBOW_START -> tickDrinkRainbowStart(client);
+            case PLACE_FURNACE_SEND -> tickPlaceFurnaceSend(client);
+            case PLACE_FURNACE_WAIT -> tickPlaceFurnaceWait(client, now);
+            case SEED_WORLD_AND_INSERT -> tickSeedWorldAndInsert(client, now);
+            case DRINK_RAINBOW_START -> startPotionDrink(client, "rainbow_aura", Phase.DRINK_RAINBOW_WAIT);
             case DRINK_RAINBOW_WAIT -> tickDrinkRainbowWait(client);
             case OPEN_ALCHEMY_WAIT -> tickOpenAlchemyWait(client);
+            case ENSURE_MINIGAME_ON -> tickEnsureMinigameOn();
             case DISCOVER_BATCH_STEP -> tickDiscoverBatchStep(client);
             case DISCOVER_BATCH_WAIT -> tickDiscoverBatchWait(client);
             case DEX_PREP_CURSOR -> tickDexPrepCursor(client);
@@ -196,11 +238,19 @@ public final class AlchemyUiBotScenario {
             case ACTIVE_SHOT -> tickActiveShot(client, now);
             case CAULDRON_WAIT -> tickCauldronWait(client);
             case CAULDRON_SHOT -> tickCauldronShot(client, now);
-            case WORLD_CAULDRON_WAIT -> tickWorldCauldronWait(client);
-            case WORLD_CAULDRON_SHOT -> tickWorldCauldronShot(client, now);
-            case DRINK_DECOY_START -> tickDrinkDecoyStart(client);
+            case WORLD_FURNACE_WAIT -> tickWorldFurnaceWait(client);
+            case WORLD_FURNACE_SHOT -> tickWorldFurnaceShot(client, now);
+            case WORLD_FURNACE_STIR_START -> tickWorldFurnaceStirStart(client);
+            case WORLD_FURNACE_STIR_WAIT -> tickWorldFurnaceStirWait(client);
+            case WORLD_FURNACE_STIR_CLEAR_CHAT -> tickWorldFurnaceStirClearChat(client);
+            case WORLD_FURNACE_STIR_SHOT -> tickWorldFurnaceStirShot(client, now);
+            case DRINK_RAINBOW_FOR_EFFECTS_START ->
+                    startPotionDrink(client, "rainbow_aura", Phase.DRINK_RAINBOW_FOR_EFFECTS_WAIT);
+            case DRINK_RAINBOW_FOR_EFFECTS_WAIT -> tickDrinkRainbowForEffectsWait(client);
+            case DRINK_DECOY_START -> startPotionDrink(client, "decoy_clone", Phase.DRINK_DECOY_WAIT);
             case DRINK_DECOY_WAIT -> tickDrinkDecoyWait(client);
             case WORLD_EFFECTS_WALK -> tickWorldEffectsWalk(client);
+            case WORLD_EFFECTS_CLEAR_CHAT -> tickWorldEffectsClearChat(client);
             case WORLD_EFFECTS_SHOT -> tickWorldEffectsShot(client, now);
             case CLEANUP -> tickCleanup(client);
             case FINISH -> tickFinish(client, now);
@@ -239,6 +289,30 @@ public final class AlchemyUiBotScenario {
             subTicks++;
             return;
         }
+        if (!isPotionResourcePackLoaded(client) || client.gui.overlay() != null) {
+            packWaitTicks++;
+            if (packWaitTicks % 100 == 0) {
+                LOG.info(
+                        "Waiting for FuguPotions3D.zip resource reload (ticks={}, packAccepted={})",
+                        packWaitTicks,
+                        packAccepted);
+            }
+            if (packWaitTicks > 1400) {
+                throw new IllegalStateException(
+                        "FuguPotions3D.zip resource pack did not load within 1400 ticks (missing fugu_potions:items/alchemy_furnace_body.json or overlay active, packAccepted="
+                                + packAccepted
+                                + ", overlay="
+                                + (client.gui.overlay() == null
+                                        ? "null"
+                                        : client.gui.overlay().getClass().getSimpleName())
+                                + ")");
+            }
+            return;
+        }
+        if (!packLoaded) {
+            packLoaded = true;
+            LOG.info("FuguPotions3D.zip resource pack loaded in {} ticks", packWaitTicks);
+        }
 
         CombatClientSettings settings = CombatClientSettings.get();
         if (client.gameDirectory != null) {
@@ -248,80 +322,181 @@ public final class AlchemyUiBotScenario {
         sendCommand(client, "gamemode survival " + user);
         sendCommand(client, "clear " + user);
         sendCommand(client, "fugupotion clear " + user);
-        sendCommand(client, "tp " + user + " 10000.5 150 10000.5 0 22");
-        cauldronPos = new BlockPos(10000, 150, 10002);
+        sendCommand(client, "fill 10000 149 10001 10001 149 10002 minecraft:stone");
+        sendCommand(client, "fill 10000 150 10001 10001 152 10002 minecraft:air");
+        sendCommand(client, "tp " + user + " 10000.5 150 10004.5 180 35");
+        sendCommand(client, "fugupotion givecauldron " + user + " 1");
         clearVanillaToasts(client);
         clearClientChat(client);
-        seedIndex = 0;
         subTicks = 0;
         tickWait = 12;
+        phase = Phase.PLACE_FURNACE_SEND;
+    }
+
+    private void tickPlaceFurnaceSend(Minecraft client) {
+        LocalPlayer player = client.player;
+        if (player == null || client.gameMode == null) {
+            return;
+        }
+        int slot = findHotbarItemSlot(player, Items.CAULDRON);
+        if (slot < 0) {
+            subTicks++;
+            if (subTicks > 80) {
+                throw new IllegalStateException("2x2 alchemy furnace item not received after /fugupotion givecauldron");
+            }
+            return;
+        }
+        player.getInventory().setSelectedSlot(slot);
+        client.gameMode.useItemOn(
+                player,
+                InteractionHand.MAIN_HAND,
+                new BlockHitResult(
+                        new Vec3(10000.5, 150.0, 10001.5),
+                        Direction.UP,
+                        FURNACE_SUPPORT_POS,
+                        false));
+        subTicks = 0;
+        tickWait = 6;
+        phase = Phase.PLACE_FURNACE_WAIT;
+    }
+
+    private void tickPlaceFurnaceWait(Minecraft client, long now) {
+        LocalPlayer player = client.player;
+        if (player == null || client.level == null) {
+            return;
+        }
+        int remaining = findHotbarItemSlot(player, Items.CAULDRON);
+        FurnaceEntityCounts counts = countFurnaceEntities(client);
+        boolean barrierPlaced = client.level.getBlockState(FURNACE_ORIGIN).is(Blocks.BARRIER);
+        if (remaining >= 0 || !barrierPlaced || counts.itemDisplays() < 3 || counts.interactions() < 1) {
+            subTicks++;
+            if (subTicks == 40 && remaining >= 0 && client.gameMode != null) {
+                player.getInventory().setSelectedSlot(remaining);
+                client.gameMode.useItemOn(
+                        player,
+                        InteractionHand.MAIN_HAND,
+                        new BlockHitResult(
+                                new Vec3(10000.5, 150.0, 10001.5),
+                                Direction.UP,
+                                FURNACE_SUPPORT_POS,
+                                false));
+            }
+            if (subTicks > 120) {
+                throw new IllegalStateException(
+                        "2x2 3D alchemy furnace placement failed (itemSlot="
+                                + remaining
+                                + ", barrier="
+                                + barrierPlaced
+                                + ", itemDisplays="
+                                + counts.itemDisplays()
+                                + ", interactions="
+                                + counts.interactions()
+                                + ")");
+            }
+            return;
+        }
+        furnacePlaced = true;
+        baseFurnaceItemDisplays = counts.itemDisplays();
+        recordPass(
+                "place_3d_furnace",
+                "packAccepted=" + packAccepted + " itemDisplays=" + counts.itemDisplays() + " interactions=" + counts.interactions(),
+                now);
+        sendCommand(client, "tp " + user + " 10000.5 150 10004.0 180 22");
+        sendCommand(client, "give " + user + " minecraft:redstone_block 1");
+        sendCommand(client, "give " + user + " minecraft:iron_ingot 1");
+        seedIndex = 0;
+        subTicks = 0;
+        tickWait = 10;
         phase = Phase.SEED_WORLD_AND_INSERT;
     }
 
-    private void tickSeedWorldAndInsert(Minecraft client) {
+    private void tickSeedWorldAndInsert(Minecraft client, long now) {
         LocalPlayer player = client.player;
         if (player == null || client.gameMode == null) {
             return;
         }
         switch (seedIndex) {
             case 0 -> {
-                sendCommand(client, "setblock 10000 149 10002 minecraft:magma_block");
-                sendCommand(client, "setblock 10000 150 10002 minecraft:water_cauldron[level=3]");
-                sendCommand(client, "setblock 10000 151 10002 minecraft:air");
-                sendCommand(client, "give " + user + " minecraft:redstone_block 1");
-                sendCommand(client, "give " + user + " minecraft:iron_ingot 1");
-                tickWait = 10;
-            }
-            case 1 -> {
                 int slot = findHotbarItemSlot(player, Items.REDSTONE_BLOCK);
                 if (slot < 0) {
-                    throw new IllegalStateException("redstone_block missing from hotbar before cauldron insert");
+                    subTicks++;
+                    if (subTicks > 60) {
+                        throw new IllegalStateException("redstone_block missing from hotbar before furnace insert");
+                    }
+                    return;
                 }
                 player.getInventory().setSelectedSlot(slot);
-                BlockHitResult hit =
-                        new BlockHitResult(
-                                Vec3.atCenterOf(cauldronPos).add(0.0, 0.35, 0.0),
-                                Direction.UP,
-                                cauldronPos,
-                                false);
-                client.gameMode.useItemOn(player, InteractionHand.MAIN_HAND, hit);
-                tickWait = 6;
-            }
-            case 2 -> {
-                int slot = findHotbarItemSlot(player, Items.IRON_INGOT);
-                if (slot < 0) {
-                    throw new IllegalStateException("iron_ingot missing from hotbar before cauldron insert");
-                }
-                player.getInventory().setSelectedSlot(slot);
-                BlockHitResult hit =
-                        new BlockHitResult(
-                                Vec3.atCenterOf(cauldronPos).add(0.0, 0.35, 0.0),
-                                Direction.UP,
-                                cauldronPos,
-                                false);
-                client.gameMode.useItemOn(player, InteractionHand.MAIN_HAND, hit);
+                interactWithFurnace(client, player);
+                subTicks = 0;
                 tickWait = 8;
+                seedIndex = 1;
+            }
+            case 1 -> {
+                int remRedstone = findHotbarItemSlot(player, Items.REDSTONE_BLOCK);
+                if (remRedstone >= 0) {
+                    subTicks++;
+                    if (subTicks == 20) {
+                        player.getInventory().setSelectedSlot(remRedstone);
+                        useItemOnFurnaceBarrier(client, player);
+                    }
+                    if (subTicks > 60) {
+                        throw new IllegalStateException("redstone_block was not absorbed by 3D furnace");
+                    }
+                    return;
+                }
+                int ironSlot = findHotbarItemSlot(player, Items.IRON_INGOT);
+                if (ironSlot < 0) {
+                    subTicks++;
+                    if (subTicks > 60) {
+                        throw new IllegalStateException("iron_ingot missing from hotbar before furnace insert");
+                    }
+                    return;
+                }
+                player.getInventory().setSelectedSlot(ironSlot);
+                interactWithFurnace(client, player);
+                subTicks = 0;
+                tickWait = 8;
+                seedIndex = 2;
             }
             default -> {
-                int displays = countCauldronDisplays(client);
-                if (displays < 2) {
-                    throw new IllegalStateException(
-                            "Physical cauldron displays did not spawn after useItemOn (found=" + displays + ")");
+                int remIron = findHotbarItemSlot(player, Items.IRON_INGOT);
+                FurnaceEntityCounts counts = countFurnaceEntities(client);
+                if (remIron >= 0 || counts.itemDisplays() < baseFurnaceItemDisplays + 2 || counts.textDisplays() < 1) {
+                    subTicks++;
+                    if (subTicks == 20 && remIron >= 0) {
+                        player.getInventory().setSelectedSlot(remIron);
+                        useItemOnFurnaceBarrier(client, player);
+                    }
+                    if (subTicks > 80) {
+                        throw new IllegalStateException(
+                                "2x2 furnace displays did not update after inserting 2 ingredients (remIron="
+                                        + remIron
+                                        + ", itemDisplays="
+                                        + counts.itemDisplays()
+                                        + ", base="
+                                        + baseFurnaceItemDisplays
+                                        + ", textDisplays="
+                                        + counts.textDisplays()
+                                        + ")");
+                    }
+                    return;
                 }
-                worldDisplaysObserved = displays;
+                worldDisplaysObserved = counts.totalDisplays();
+                recordPass(
+                        "seed_3d_furnace_ingredients",
+                        "itemDisplays=" + counts.itemDisplays() + " textDisplays=" + counts.textDisplays(),
+                        now);
                 sendCommand(client, "clear " + user);
-                sendCommand(client, "tp " + user + " 10000.5 150 10000.5 180 -45");
+                sendCommand(client, "tp " + user + " 10000.5 150 10004.5 180 -45");
                 sendCommand(client, "fugupotion give " + user + " rainbow_aura 1");
                 subTicks = 0;
                 tickWait = 8;
                 phase = Phase.DRINK_RAINBOW_START;
-                return;
             }
         }
-        seedIndex++;
     }
 
-    private void tickDrinkRainbowStart(Minecraft client) {
+    private void startPotionDrink(Minecraft client, String potionName, Phase waitPhase) {
         LocalPlayer player = client.player;
         if (player == null) {
             return;
@@ -330,7 +505,7 @@ public final class AlchemyUiBotScenario {
         if (slot < 0) {
             subTicks++;
             if (subTicks > 40) {
-                throw new IllegalStateException("rainbow_aura potion not received in hotbar");
+                throw new IllegalStateException(potionName + " potion not received in hotbar");
             }
             return;
         }
@@ -339,24 +514,31 @@ public final class AlchemyUiBotScenario {
         client.options.keyUse.setDown(true);
         subTicks = 0;
         tickWait = 0;
-        phase = Phase.DRINK_RAINBOW_WAIT;
+        phase = waitPhase;
     }
 
-    private void tickDrinkRainbowWait(Minecraft client) {
+    private boolean finishPotionDrinkWait(Minecraft client, String potionName) {
         LocalPlayer player = client.player;
         if (player == null) {
-            return;
+            return false;
         }
         subTicks++;
         boolean stillPotion = player.getInventory().getItem(activeDrinkSlot).is(Items.POTION);
         if (stillPotion) {
             if (subTicks > 70) {
                 client.options.keyUse.setDown(false);
-                throw new IllegalStateException("rainbow_aura potion was not consumed");
+                throw new IllegalStateException(potionName + " potion was not consumed");
             }
-            return;
+            return false;
         }
         client.options.keyUse.setDown(false);
+        return true;
+    }
+
+    private void tickDrinkRainbowWait(Minecraft client) {
+        if (!finishPotionDrinkWait(client, "rainbow_aura")) {
+            return;
+        }
         sendCommand(client, "clear " + user);
         sendCommand(client, "give " + user + " minecraft:glass_bottle 16");
         sendCommand(client, "give " + user + " minecraft:redstone_block 2");
@@ -368,7 +550,7 @@ public final class AlchemyUiBotScenario {
         sendCommand(client, "give " + user + " minecraft:copper_block 2");
         sendCommand(client, "give " + user + " minecraft:spyglass 2");
         sendCommand(client, "give " + user + " minecraft:nether_wart 4");
-        sendCommand(client, "tp " + user + " 10000.5 150 10000.5 0 20");
+        sendCommand(client, "tp " + user + " 10000.5 150 10004.0 180 20");
         clearVanillaToasts(client);
         clearClientChat(client);
         sendCommand(client, "alchemy");
@@ -399,10 +581,35 @@ public final class AlchemyUiBotScenario {
         if (activeEffectsObserved < 1) {
             throw new IllegalStateException("Expected >=1 active Fugu effect after drinking rainbow_aura");
         }
+        if (!snap.minigameEnabled()) {
+            AlchemyNetworking.toggleMinigame();
+            subTicks = 0;
+            tickWait = 4;
+            phase = Phase.ENSURE_MINIGAME_ON;
+            return;
+        }
         discoverIndex = 0;
         subTicks = 0;
         tickWait = 4;
         phase = Phase.DISCOVER_BATCH_STEP;
+    }
+
+    private void tickEnsureMinigameOn() {
+        AlchemySnapshot snap = AlchemyClientState.get().snapshot();
+        if (snap != null && snap.minigameEnabled()) {
+            discoverIndex = 0;
+            subTicks = 0;
+            tickWait = 4;
+            phase = Phase.DISCOVER_BATCH_STEP;
+            return;
+        }
+        subTicks++;
+        if (subTicks == 20) {
+            AlchemyNetworking.toggleMinigame();
+        }
+        if (subTicks > 60) {
+            throw new IllegalStateException("Failed to enable timing stir minigame before 3D ladle test");
+        }
     }
 
     private void tickDiscoverBatchStep(Minecraft client) {
@@ -410,11 +617,9 @@ public final class AlchemyUiBotScenario {
         if (discoverIndex < DISCOVER_BREWS.length) {
             String id = DISCOVER_BREWS[discoverIndex++];
             AlchemyNetworking.brewFugu(id);
-            // Space >= 500ms apart to respect server 350ms action rate-limit
             tickWait = 10;
             return;
         }
-        // Re-select magnet so left dock shows its full wrapped description & colored stage
         AlchemyClientState.get().setLocalSelectedFuguId("magnet");
         AlchemyNetworking.select("magnet");
         subTicks = 0;
@@ -445,6 +650,8 @@ public final class AlchemyUiBotScenario {
     private void tickDexPrepCursor(Minecraft client) {
         requireAlchemyScreen(client);
         moveCursorToCorner(client);
+        clearVanillaToasts(client);
+        clearClientChat(client);
         subTicks = 0;
         tickWait = 3;
         phase = Phase.DEX_SHOT;
@@ -481,8 +688,10 @@ public final class AlchemyUiBotScenario {
             return;
         }
         moveCursorToCorner(client);
+        clearVanillaToasts(client);
+        clearClientChat(client);
         subTicks = 0;
-        tickWait = 5;
+        tickWait = 4;
         phase = Phase.VANILLA_SHOT;
     }
 
@@ -517,8 +726,10 @@ public final class AlchemyUiBotScenario {
             throw new IllegalStateException("Expected activeEffects >= 1 on ACTIVE tab");
         }
         moveCursorToCorner(client);
+        clearVanillaToasts(client);
+        clearClientChat(client);
         subTicks = 0;
-        tickWait = 5;
+        tickWait = 4;
         phase = Phase.ACTIVE_SHOT;
     }
 
@@ -548,18 +759,24 @@ public final class AlchemyUiBotScenario {
             }
             return;
         }
-        if (!snap.hasNearbyCauldron() || snap.cauldronIngredients().size() < 2) {
+        if (!snap.hasNearbyCauldron()
+                || snap.cauldronIngredients().size() < 2
+                || snap.cauldronPreviewName().isEmpty()) {
             throw new IllegalStateException(
-                    "Cauldron tab missing nearby cauldron or ingredients (hasNearby="
+                    "Cauldron tab missing nearby 2x2 furnace or ingredients (hasNearby="
                             + snap.hasNearbyCauldron()
                             + ", ingredients="
                             + snap.cauldronIngredients().size()
+                            + ", preview="
+                            + snap.cauldronPreviewName()
                             + ")");
         }
         cauldronIngredientsObserved = snap.cauldronIngredients().size();
         moveCursorToCorner(client);
+        clearVanillaToasts(client);
+        clearClientChat(client);
         subTicks = 0;
-        tickWait = 5;
+        tickWait = 4;
         phase = Phase.CAULDRON_SHOT;
     }
 
@@ -573,93 +790,170 @@ public final class AlchemyUiBotScenario {
                 "hasNearby=" + snap.hasNearbyCauldron() + " ing=" + cauldronIngredientsObserved,
                 now);
         closeCurrentScreen(client);
-        // P0-2 / P1-5: Angled framing at ~2.82m distance, pitch 18 deg so MAGMA_BLOCK + Cauldron + ItemDisplays + particles + full 4-line TextDisplay fit without HUD overlap
-        sendCommand(client, "tp " + user + " 9999.7 150 9999.8 -16 18");
+        sendCommand(client, "clear " + user);
+        // Clear rainbow_aura from 03-active and wait 32+ ticks so existing dust particles vanish before 05/05b
+        sendCommand(client, "fugupotion clear " + user);
         if (client.player != null) {
             int emptySlot = findEmptyHotbarSlot(client.player);
-            if (emptySlot >= 0) {
-                client.player.getInventory().setSelectedSlot(emptySlot);
-            }
+            client.player.getInventory().setSelectedSlot(emptySlot >= 0 ? emptySlot : 0);
         }
+        // Elevated 3/4 front-right vantage with explicit yaw=172, pitch=25 on temporary 2x2 barrier platform
+        // so beast feet/flames clear the bottom HUD and hologram top fits cleanly below the upper edge
+        sendCommand(client, "fill 10001 150 10005 10002 150 10006 minecraft:barrier");
+        sendCommand(client, "tp " + user + " 10001.6 151.0 10006.2 172 25");
         subTicks = 0;
-        tickWait = 16;
-        phase = Phase.WORLD_CAULDRON_WAIT;
+        tickWait = 32;
+        phase = Phase.WORLD_FURNACE_WAIT;
     }
 
-    private void tickWorldCauldronWait(Minecraft client) {
+    private void tickWorldFurnaceWait(Minecraft client) {
         if (client.gui.screen() != null) {
             closeCurrentScreen(client);
             subTicks++;
             if (subTicks > 20) {
-                throw new IllegalStateException("Screen failed to stay closed before world cauldron shot");
+                throw new IllegalStateException("Screen failed to stay closed before 3D furnace shot");
             }
             return;
         }
-        int displays = countCauldronDisplays(client);
-        if (displays < 2) {
-            throw new IllegalStateException("Expected >=2 cauldron Display entities in world, found=" + displays);
+        FurnaceEntityCounts counts = countFurnaceEntities(client);
+        if (counts.itemDisplays() < baseFurnaceItemDisplays + 2
+                || counts.textDisplays() < 1
+                || counts.interactions() < 1) {
+            throw new IllegalStateException(
+                    "Expected 3D furnace displays & interaction in world (itemDisplays="
+                            + counts.itemDisplays()
+                            + ", textDisplays="
+                            + counts.textDisplays()
+                            + ", interactions="
+                            + counts.interactions()
+                            + ")");
         }
-        worldDisplaysObserved = displays;
-        subTicks = 0;
-        tickWait = 4;
-        phase = Phase.WORLD_CAULDRON_SHOT;
-    }
-
-    private void tickWorldCauldronShot(Minecraft client, long now) {
+        worldDisplaysObserved = counts.totalDisplays();
         clearVanillaToasts(client);
         clearClientChat(client);
-        captureScreenshot(client, "05-world-cauldron.png");
-        recordPass("world_cauldron", "displays=" + worldDisplaysObserved, now);
-        // P0-2: Look away & up from cauldron before drinking decoy_clone
-        sendCommand(client, "tp " + user + " 10000.5 150 10000.5 180 -45");
+        subTicks = 0;
+        tickWait = 3;
+        phase = Phase.WORLD_FURNACE_SHOT;
+    }
+
+    private void tickWorldFurnaceShot(Minecraft client, long now) {
+        if (!isPotionResourcePackLoaded(client)) {
+            throw new IllegalStateException(
+                    "FuguPotions3D.zip resource pack is missing before world furnace screenshot");
+        }
+        clearVanillaToasts(client);
+        clearClientChat(client);
+        captureScreenshot(client, "05-world-furnace.png");
+        recordPass("world_furnace", "displays=" + worldDisplaysObserved, now);
+        sendCommand(client, "item replace entity " + user + " hotbar.0 with minecraft:stick 1");
+        sendCommand(client, "tp " + user + " 9999.8 150 10004.2 facing 10001.0 150.8 10002.0");
+        subTicks = 0;
+        tickWait = 8;
+        phase = Phase.WORLD_FURNACE_STIR_START;
+    }
+
+    private void tickWorldFurnaceStirStart(Minecraft client) {
+        LocalPlayer player = client.player;
+        if (player == null || client.gameMode == null) {
+            return;
+        }
+        int stickSlot = findHotbarItemSlot(player, Items.STICK);
+        if (stickSlot < 0) {
+            subTicks++;
+            if (subTicks > 60) {
+                throw new IllegalStateException("stick missing from hotbar before 3D ladle stir");
+            }
+            return;
+        }
+        player.getInventory().setSelectedSlot(stickSlot);
+        interactWithFurnace(client, player);
+        subTicks = 0;
+        tickWait = 4;
+        phase = Phase.WORLD_FURNACE_STIR_WAIT;
+    }
+
+    private void tickWorldFurnaceStirWait(Minecraft client) {
+        LocalPlayer player = client.player;
+        if (player == null) {
+            return;
+        }
+        FurnaceEntityCounts counts = countFurnaceEntities(client);
+        int expectedMinItems = baseFurnaceItemDisplays + 3;
+        if (counts.itemDisplays() < expectedMinItems) {
+            subTicks++;
+            if (subTicks == 20) {
+                int stickSlot = findHotbarItemSlot(player, Items.STICK);
+                if (stickSlot >= 0) {
+                    player.getInventory().setSelectedSlot(stickSlot);
+                    useItemOnFurnaceBarrier(client, player);
+                }
+            }
+            if (subTicks > 80) {
+                throw new IllegalStateException(
+                        "3D stir ladle ItemDisplay did not spawn (itemDisplays="
+                                + counts.itemDisplays()
+                                + ", expected>="
+                                + expectedMinItems
+                                + ")");
+            }
+            return;
+        }
+        stirItemDisplaysObserved = counts.itemDisplays();
+        int emptySlot = findEmptyHotbarSlot(player);
+        if (emptySlot >= 0) {
+            player.getInventory().setSelectedSlot(emptySlot);
+        }
+        sendCommand(client, "tp " + user + " 10001.6 151.0 10006.2 172 25");
+        subTicks = 0;
+        tickWait = 4;
+        phase = Phase.WORLD_FURNACE_STIR_CLEAR_CHAT;
+    }
+
+    private void tickWorldFurnaceStirClearChat(Minecraft client) {
+        clearVanillaToasts(client);
+        clearClientChat(client);
+        subTicks = 0;
+        tickWait = 2;
+        phase = Phase.WORLD_FURNACE_STIR_SHOT;
+    }
+
+    private void tickWorldFurnaceStirShot(Minecraft client, long now) {
+        clearVanillaToasts(client);
+        clearClientChat(client);
+        captureScreenshot(client, "05b-world-furnace-stir.png");
+        recordPass("world_furnace_stir", "itemDisplays=" + stirItemDisplaysObserved, now);
+        // Distant isolated platform 30m East so 06-world-effects shows decoy + rainbow trail with zero furnace in FOV
+        sendCommand(client, "fill 10026 149 9998 10036 149 10020 minecraft:stone");
+        sendCommand(client, "fill 10026 150 9998 10036 155 10020 minecraft:air");
+        sendCommand(client, "tp " + user + " 10030.5 150 10002.5 0 -45");
+        sendCommand(client, "clear " + user);
+        sendCommand(client, "fugupotion give " + user + " rainbow_aura 1");
+        subTicks = 0;
+        tickWait = 10;
+        phase = Phase.DRINK_RAINBOW_FOR_EFFECTS_START;
+    }
+
+    private void tickDrinkRainbowForEffectsWait(Minecraft client) {
+        if (!finishPotionDrinkWait(client, "rainbow_aura")) {
+            return;
+        }
         sendCommand(client, "clear " + user);
         sendCommand(client, "fugupotion give " + user + " decoy_clone 1");
         subTicks = 0;
-        tickWait = 8;
+        tickWait = 4;
         phase = Phase.DRINK_DECOY_START;
     }
 
-    private void tickDrinkDecoyStart(Minecraft client) {
-        LocalPlayer player = client.player;
-        if (player == null) {
-            return;
-        }
-        int slot = findHotbarItemSlot(player, Items.POTION);
-        if (slot < 0) {
-            subTicks++;
-            if (subTicks > 40) {
-                throw new IllegalStateException("decoy_clone potion not received in hotbar");
-            }
-            return;
-        }
-        activeDrinkSlot = slot;
-        player.getInventory().setSelectedSlot(slot);
-        client.options.keyUse.setDown(true);
-        subTicks = 0;
-        tickWait = 0;
-        phase = Phase.DRINK_DECOY_WAIT;
-    }
-
     private void tickDrinkDecoyWait(Minecraft client) {
-        LocalPlayer player = client.player;
-        if (player == null) {
+        if (!finishPotionDrinkWait(client, "decoy_clone")) {
             return;
         }
-        subTicks++;
-        boolean stillPotion = player.getInventory().getItem(activeDrinkSlot).is(Items.POTION);
-        if (stillPotion) {
-            if (subTicks > 70) {
-                client.options.keyUse.setDown(false);
-                throw new IllegalStateException("decoy_clone potion was not consumed");
-            }
-            return;
-        }
-        client.options.keyUse.setDown(false);
-        // P1-7 / P1-8: Move 4.5m West & face East-North-East (-84, 14) away from cauldron hologram, then walk forward in 3rd-person to leave a fresh 7-color rainbow trail
-        client.options.setCameraType(CameraType.THIRD_PERSON_BACK);
-        sendCommand(client, "tp " + user + " 9995.8 150 9999.2 -84 14");
+        sendCommand(client, "clear " + user);
+        // Face South (+Z) from exact decoy spawn origin before walking 18 ticks
+        sendCommand(client, "tp " + user + " 10030.5 150 10002.5 0 10");
+        client.options.setCameraType(CameraType.FIRST_PERSON);
         subTicks = 0;
-        tickWait = 6;
+        tickWait = 4;
         phase = Phase.WORLD_EFFECTS_WALK;
     }
 
@@ -668,12 +962,24 @@ public final class AlchemyUiBotScenario {
             client.options.keyUp.setDown(true);
         }
         subTicks++;
-        if (subTicks < 14) {
+        if (subTicks < 18) {
             return;
         }
         client.options.keyUp.setDown(false);
+        // Oblique North-East vantage from (10027.8, 150.0, 10006.4) with yaw=-135, pitch=14:
+        // frames the Glowing decoy left-of-center with the 7-color rainbow ribbon stretching diagonally across foreground;
+        // 2x2 furnace at (10001, 10002) sits 125.7 deg behind, completely outside FOV
+        sendCommand(client, "tp " + user + " 10027.8 150.0 10006.4 -135 14");
         subTicks = 0;
-        tickWait = 3;
+        tickWait = 4;
+        phase = Phase.WORLD_EFFECTS_CLEAR_CHAT;
+    }
+
+    private void tickWorldEffectsClearChat(Minecraft client) {
+        clearVanillaToasts(client);
+        clearClientChat(client);
+        subTicks = 0;
+        tickWait = 2;
         phase = Phase.WORLD_EFFECTS_SHOT;
     }
 
@@ -682,25 +988,81 @@ public final class AlchemyUiBotScenario {
         clearClientChat(client);
         captureScreenshot(client, "06-world-effects.png");
         recordPass("world_effects", "rainbow aura trail + decoy clone separated", now);
+        cleanupStep = 0;
         subTicks = 0;
         tickWait = 4;
         phase = Phase.CLEANUP;
     }
 
     private void tickCleanup(Minecraft client) {
+        LocalPlayer player = client.player;
         client.options.keyUse.setDown(false);
         client.options.keyUp.setDown(false);
         client.options.setCameraType(CameraType.FIRST_PERSON);
         closeCurrentScreen(client);
-        sendCommand(client, "fugupotion clear " + user);
-        sendCommand(client, "setblock 10000 150 10002 minecraft:air");
-        sendCommand(client, "setblock 10000 149 10002 minecraft:grass_block");
+
+        if (cleanupStep == 0) {
+            client.options.keyShift.setDown(false);
+            sendCommand(client, "fugupotion clear " + user);
+            sendCommand(client, "fill 10001 150 10005 10002 150 10006 minecraft:air");
+            sendCommand(client, "fill 10026 149 9998 10036 155 10020 minecraft:air");
+            if (!furnacePlaced) {
+                cleanupStep = 6;
+                tickWait = 4;
+                return;
+            }
+            sendCommand(client, "tp " + user + " 10000.5 150 10004.0 facing 10001.0 150.8 10002.0");
+            cleanupStep = 1;
+            tickWait = 6;
+            return;
+        }
+        if (cleanupStep == 1) {
+            client.options.keyShift.setDown(true);
+            cleanupStep = 2;
+            tickWait = 3;
+            return;
+        }
+        if (cleanupStep >= 2 && cleanupStep <= 5) {
+            FurnaceEntityCounts remaining = countFurnaceEntitiesWithin(client, 4.0);
+            if (areAllFootprintAir(client) && remaining.totalAll() == 0) {
+                cleanupStep = 6;
+                tickWait = 2;
+                return;
+            }
+            if (player != null) {
+                shiftLeftClickFurnace(client, player);
+            }
+            cleanupStep++;
+            tickWait = 8;
+            return;
+        }
+        client.options.keyShift.setDown(false);
+        if (!areAllFootprintAir(client)) {
+            throw new IllegalStateException(
+                    "2x2 furnace footprint was not fully restored to AIR after cleanup");
+        }
+        FurnaceEntityCounts leftover = countFurnaceEntitiesWithin(client, 4.0);
+        if (leftover.totalAll() != 0) {
+            throw new IllegalStateException(
+                    "2x2 furnace entities remained within 4m after cleanup (itemDisplays="
+                            + leftover.itemDisplays()
+                            + ", textDisplays="
+                            + leftover.textDisplays()
+                            + ", interactions="
+                            + leftover.interactions()
+                            + ")");
+        }
+        furnacePlaced = false;
         sendCommand(client, "clear " + user);
         tickWait = 6;
         phase = Phase.FINISH;
     }
 
     private void tickFinish(Minecraft client, long now) throws IOException {
+        if (screenshots.size() != EXPECTED_SCREENSHOTS) {
+            throw new IllegalStateException(
+                    "Expected " + EXPECTED_SCREENSHOTS + " screenshots, recorded " + screenshots.size());
+        }
         recordPass(
                 "cleanup",
                 "fugu="
@@ -712,12 +1074,114 @@ public final class AlchemyUiBotScenario {
                         + " cauldronIng="
                         + cauldronIngredientsObserved
                         + " displays="
-                        + worldDisplaysObserved,
+                        + worldDisplaysObserved
+                        + " stirItems="
+                        + stirItemDisplaysObserved,
                 now);
         finished = true;
         phase = Phase.DONE;
         writeReport("PASS", null, now);
         shutdownClient(client);
+    }
+
+    private void interactWithFurnace(Minecraft client, LocalPlayer player) {
+        Entity interaction = findFurnaceInteraction(client);
+        if (interaction != null && client.gameMode != null) {
+            client.gameMode.interact(
+                    player,
+                    interaction,
+                    new EntityHitResult(interaction, FURNACE_CENTER.add(0.0, 0.8, 0.0)),
+                    InteractionHand.MAIN_HAND);
+            return;
+        }
+        useItemOnFurnaceBarrier(client, player);
+    }
+
+    private void useItemOnFurnaceBarrier(Minecraft client, LocalPlayer player) {
+        if (client.gameMode == null) {
+            return;
+        }
+        BlockHitResult hit =
+                new BlockHitResult(
+                        Vec3.atCenterOf(FURNACE_ORIGIN).add(0.0, 0.35, 0.0),
+                        Direction.UP,
+                        FURNACE_ORIGIN,
+                        false);
+        client.gameMode.useItemOn(player, InteractionHand.MAIN_HAND, hit);
+    }
+
+    private void shiftLeftClickFurnace(Minecraft client, LocalPlayer player) {
+        Entity interaction = findFurnaceInteraction(client);
+        if (interaction != null && client.gameMode != null) {
+            client.gameMode.attack(player, interaction);
+            player.swing(InteractionHand.MAIN_HAND);
+        }
+    }
+
+    private Entity findFurnaceInteraction(Minecraft client) {
+        if (client.level == null) {
+            return null;
+        }
+        Entity best = null;
+        double bestDist = Double.MAX_VALUE;
+        for (Entity e : client.level.entitiesForRendering()) {
+            if ("interaction".equals(e.getType().toShortString())) {
+                double d = e.position().distanceToSqr(FURNACE_CENTER);
+                if (d <= 9.0 && d < bestDist) {
+                    bestDist = d;
+                    best = e;
+                }
+            }
+        }
+        return best;
+    }
+
+    private static boolean isPotionResourcePackLoaded(Minecraft client) {
+        if (client == null || client.getResourceManager() == null) {
+            return false;
+        }
+        return client.getResourceManager()
+                .getResource(Identifier.fromNamespaceAndPath("fugu_potions", "items/alchemy_furnace_body.json"))
+                .isPresent();
+    }
+
+    private static boolean areAllFootprintAir(Minecraft client) {
+        if (client == null || client.level == null) {
+            return false;
+        }
+        for (BlockPos bp : FURNACE_FOOTPRINT) {
+            if (!client.level.getBlockState(bp).isAir()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private FurnaceEntityCounts countFurnaceEntities(Minecraft client) {
+        return countFurnaceEntitiesWithin(client, 3.0);
+    }
+
+    private FurnaceEntityCounts countFurnaceEntitiesWithin(Minecraft client, double radiusMeters) {
+        if (client.level == null) {
+            return new FurnaceEntityCounts(0, 0, 0);
+        }
+        double maxDistSq = radiusMeters * radiusMeters;
+        int itemDisplays = 0;
+        int textDisplays = 0;
+        int interactions = 0;
+        for (Entity e : client.level.entitiesForRendering()) {
+            if (e.position().distanceToSqr(FURNACE_CENTER) > maxDistSq) {
+                continue;
+            }
+            if (e instanceof Display.ItemDisplay) {
+                itemDisplays++;
+            } else if (e instanceof Display.TextDisplay) {
+                textDisplays++;
+            } else if ("interaction".equals(e.getType().toShortString())) {
+                interactions++;
+            }
+        }
+        return new FurnaceEntityCounts(itemDisplays, textDisplays, interactions);
     }
 
     private static void moveCursorToCorner(Minecraft client) {
@@ -742,20 +1206,6 @@ public final class AlchemyUiBotScenario {
             }
         }
         return -1;
-    }
-
-    private int countCauldronDisplays(Minecraft client) {
-        if (client.level == null || cauldronPos == null) {
-            return 0;
-        }
-        Vec3 center = Vec3.atCenterOf(cauldronPos);
-        int count = 0;
-        for (Entity e : client.level.entitiesForRendering()) {
-            if (e instanceof Display && e.position().distanceToSqr(center) <= 16.0) {
-                count++;
-            }
-        }
-        return count;
     }
 
     private FuguAlchemyScreen requireAlchemyScreen(Minecraft client) {
@@ -801,6 +1251,7 @@ public final class AlchemyUiBotScenario {
         finished = true;
         client.options.keyUse.setDown(false);
         client.options.keyUp.setDown(false);
+        client.options.keyShift.setDown(false);
         long now = System.currentTimeMillis();
         String msg =
                 t.getClass().getSimpleName()
@@ -895,12 +1346,15 @@ public final class AlchemyUiBotScenario {
         sb.append("  \"finishedAtMs\": ").append(now).append(",\n");
         sb.append("  \"elapsedMs\": ").append(Math.max(0L, now - startedAtMs)).append(",\n");
         sb.append("  \"metrics\": {\n");
+        sb.append("    \"packAccepted\": ").append(packAccepted).append(",\n");
+        sb.append("    \"packLoaded\": ").append(packLoaded).append(",\n");
         sb.append("    \"fuguEntriesObserved\": ").append(fuguEntriesObserved).append(",\n");
         sb.append("    \"discoveredObserved\": ").append(discoveredObserved).append(",\n");
         sb.append("    \"vanillaEntriesObserved\": ").append(vanillaEntriesObserved).append(",\n");
         sb.append("    \"activeEffectsObserved\": ").append(activeEffectsObserved).append(",\n");
         sb.append("    \"cauldronIngredientsObserved\": ").append(cauldronIngredientsObserved).append(",\n");
-        sb.append("    \"worldDisplaysObserved\": ").append(worldDisplaysObserved).append("\n");
+        sb.append("    \"worldDisplaysObserved\": ").append(worldDisplaysObserved).append(",\n");
+        sb.append("    \"stirItemDisplaysObserved\": ").append(stirItemDisplaysObserved).append("\n");
         sb.append("  },\n");
         sb.append("  \"steps\": [\n");
         for (int i = 0; i < stepResults.size(); i++) {
@@ -941,34 +1395,53 @@ public final class AlchemyUiBotScenario {
         LOG.info("Wrote clientBot report to {} (status={})", reportPath, status);
     }
 
-    private boolean dismissPackConfirmIfOpen(Minecraft client) {
+    private boolean acceptPackConfirmIfOpen(Minecraft client) {
         Screen active = client.gui.screen();
         if (active == null || !active.getClass().getName().contains("PackConfirm")) {
             return false;
         }
+        Button acceptBtn = null;
+        Button fallbackNonDecline = null;
         for (AbstractWidget widget : Screens.getWidgets(active)) {
             if (widget instanceof Button button) {
-                String label = button.getMessage().getString().toLowerCase(Locale.ROOT);
-                if (label.contains("いいえ")
-                        || label.contains("拒否")
-                        || label.contains("no")
-                        || label.contains("decline")
-                        || label.contains("キャンセル")
-                        || label.contains("cancel")) {
-                    double cx = button.getX() + button.getWidth() * 0.5;
-                    double cy = button.getY() + button.getHeight() * 0.5;
-                    button.onPress(new MouseButtonEvent(cx, cy, new MouseButtonInfo(0, 0)));
-                    tickWait = Math.max(tickWait, 2);
-                    return true;
+                String label = button.getMessage().getString().trim().toLowerCase(Locale.ROOT);
+                boolean isDecline =
+                        label.contains("いいえ")
+                                || label.contains("拒否")
+                                || label.equals("no")
+                                || label.contains("decline")
+                                || label.contains("キャンセル")
+                                || label.contains("cancel")
+                                || label.contains("disconnect")
+                                || label.contains("切断");
+                if (isDecline) {
+                    continue;
+                }
+                if (fallbackNonDecline == null) {
+                    fallbackNonDecline = button;
+                }
+                if (label.contains("はい")
+                        || label.contains("yes")
+                        || label.contains("proceed")
+                        || label.contains("accept")
+                        || label.contains("承諾")
+                        || label.contains("同意")) {
+                    acceptBtn = button;
+                    break;
                 }
             }
         }
-        active.onClose();
-        if (client.gui.screen() == active) {
-            client.gui.setScreen(null);
+        Button chosen = acceptBtn != null ? acceptBtn : fallbackNonDecline;
+        if (chosen != null) {
+            double cx = chosen.getX() + chosen.getWidth() * 0.5;
+            double cy = chosen.getY() + chosen.getHeight() * 0.5;
+            LOG.info("Accepting PackConfirmScreen resource pack via button: {}", chosen.getMessage().getString());
+            chosen.onPress(new MouseButtonEvent(cx, cy, new MouseButtonInfo(0, 0)));
+            packAccepted = true;
+            tickWait = Math.max(tickWait, 40);
+            return true;
         }
-        tickWait = Math.max(tickWait, 2);
-        return true;
+        return false;
     }
 
     private static void clearVanillaToasts(Minecraft client) {

@@ -885,6 +885,14 @@ if ($StageNext) {
   } else {
     Write-Host "WARN: FuguLounge3D.zip missing — run build-lounge-resourcepack.ps1"
   }
+  & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "build-potions-resourcepack.ps1")
+  $PotionsRpZip = Join-Path $Root "distribution\resourcepack\FuguPotions3D.zip"
+  if (Test-Path $PotionsRpZip) {
+    Copy-Item $PotionsRpZip (Join-Path $RpDir "FuguPotions3D.zip") -Force
+    Write-Host "Staged resourcepacks/FuguPotions3D.zip (FuguPotions auto-hosts on resource-pack.http-port)"
+  } else {
+    Write-Host "WARN: FuguPotions3D.zip missing — run build-potions-resourcepack.ps1"
+  }
 
   $ProdPackUrlFile = Join-Path $Root "distribution\configs\FuguGacha\prod-public-base-url.txt"
   if ((Test-ProductionPath $Target) -and (Test-Path $ProdPackUrlFile)) {
@@ -945,6 +953,11 @@ if ($StageS9) {
   if (Test-Path $LoungeRpForGw) {
     Copy-Item $LoungeRpForGw (Join-Path (Join-Path $GwDir "packs") "FuguLounge3D.zip") -Force
     Write-Host "Staged media-gateway/packs/FuguLounge3D.zip"
+  }
+  $PotionsRpForGw = Join-Path $Root "distribution\resourcepack\FuguPotions3D.zip"
+  if (Test-Path $PotionsRpForGw) {
+    Copy-Item $PotionsRpForGw (Join-Path (Join-Path $GwDir "packs") "FuguPotions3D.zip") -Force
+    Write-Host "Staged media-gateway/packs/FuguPotions3D.zip"
   }
   if ($MediaGw) {
     Copy-Item $MediaGw.FullName (Join-Path $GwDir "FuguMediaGateway.jar") -Force

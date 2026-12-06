@@ -49,6 +49,10 @@ public interface AlchemyHost {
 
     Component chatComponent(String text);
 
+    default int maxFurnacesPerPlayer() {
+        return AlchemyCauldronManager.DEFAULT_MAX_FURNACES_PER_PLAYER;
+    }
+
     boolean grantCompletionReward(
             UUID playerId,
             String playerName,

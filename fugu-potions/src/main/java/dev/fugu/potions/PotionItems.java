@@ -1,5 +1,6 @@
 package dev.fugu.potions;
 
+import io.papermc.paper.persistence.PersistentDataContainerView;
 import java.util.Objects;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -15,6 +16,8 @@ public final class PotionItems {
             Objects.requireNonNull(NamespacedKey.fromString("fugu_potions:concentrated"));
     public static final NamespacedKey ALCHEMY_CAULDRON_KEY =
             Objects.requireNonNull(NamespacedKey.fromString("fugu_potions:alchemy_cauldron"));
+    public static final NamespacedKey FURNACE_ITEM_MODEL =
+            Objects.requireNonNull(NamespacedKey.fromString("fugu_potions:alchemy_furnace_item"));
 
     private final NamespacedKey kindKey;
     private final PotionTuning tuning;
@@ -24,7 +27,9 @@ public final class PotionItems {
     }
 
     public PotionItems(Plugin plugin, PotionTuning tuning) {
-        this.kindKey = new NamespacedKey(plugin, "kind");
+        this.kindKey = plugin == null
+                ? new NamespacedKey("fugu_potions", "kind")
+                : new NamespacedKey(plugin, "kind");
         this.tuning = tuning == null ? PotionTuning.defaults() : tuning;
     }
 
@@ -55,7 +60,14 @@ public final class PotionItems {
         if (!(stack.getItemMeta() instanceof PotionMeta meta)) {
             return null;
         }
-        String id = meta.getPersistentDataContainer().get(kindKey, PersistentDataType.STRING);
+        return kindOfPdc(meta.getPersistentDataContainer());
+    }
+
+    public PotionKind kindOfPdc(PersistentDataContainerView pdc) {
+        if (pdc == null) {
+            return null;
+        }
+        String id = pdc.get(kindKey, PersistentDataType.STRING);
         return PotionKind.byId(id);
     }
 
@@ -73,19 +85,43 @@ public final class PotionItems {
     public ItemStack createCauldronItem(int count) {
         ItemStack stack = new ItemStack(Material.CAULDRON, Math.max(1, count));
         ItemMeta meta = stack.getItemMeta();
-        meta.displayName(PotionFeedback.cauldronName());
-        meta.lore(PotionFeedback.cauldronLore());
-        meta.getPersistentDataContainer().set(ALCHEMY_CAULDRON_KEY, PersistentDataType.BYTE, (byte) 1);
-        stack.setItemMeta(meta);
+        if (meta != null) {
+            meta.setItemModel(FURNACE_ITEM_MODEL);
+            meta.displayName(PotionFeedback.cauldronName());
+            meta.lore(PotionFeedback.cauldronLore());
+            meta.getPersistentDataContainer().set(ALCHEMY_CAULDRON_KEY, PersistentDataType.BYTE, (byte) 1);
+            stack.setItemMeta(meta);
+        }
         return stack;
     }
 
-    public boolean isAlchemyCauldronItem(ItemStack stack) {
+    public boolean isCauldronItem(ItemStack stack) {
         if (stack == null || stack.getType() != Material.CAULDRON || !stack.hasItemMeta()) {
             return false;
         }
         ItemMeta meta = stack.getItemMeta();
-        Byte flag = meta.getPersistentDataContainer().get(ALCHEMY_CAULDRON_KEY, PersistentDataType.BYTE);
+        return meta != null && isCauldronPdc(meta.getPersistentDataContainer());
+    }
+
+    public boolean isAlchemyCauldronItem(ItemStack stack) {
+        return isCauldronItem(stack);
+    }
+
+    public boolean isCauldronPdc(PersistentDataContainerView pdc) {
+        if (pdc == null) {
+            return false;
+        }
+        Byte flag = pdc.get(ALCHEMY_CAULDRON_KEY, PersistentDataType.BYTE);
         return flag != null && flag == (byte) 1;
+    }
+
+    public boolean isFuguItem(Material type, PersistentDataContainerView pdc) {
+        if (type == Material.POTION) {
+            return kindOfPdc(pdc) != null;
+        }
+        if (type == Material.CAULDRON) {
+            return isCauldronPdc(pdc);
+        }
+        return false;
     }
 }
