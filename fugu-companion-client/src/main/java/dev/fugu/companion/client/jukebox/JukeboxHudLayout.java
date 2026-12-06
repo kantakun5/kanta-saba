@@ -139,6 +139,275 @@ public final class JukeboxHudLayout {
         return buildSubRegions(screen, hudPanel, compact, toastRect);
     }
 
+    /** Returns the effective logical width for {@code style}. */
+    public static int effectiveBaseWidth(JukeboxHudStyle style) {
+        return (style != null ? style : JukeboxHudStyle.STONE_FULL).baseWidth();
+    }
+
+    /**
+     * Returns the effective logical height for {@code style}, shrinking cleanly when
+     * {@code showVisualizer} is {@code false} on tall card styles so no empty hole remains.
+     */
+    public static int effectiveBaseHeight(JukeboxHudStyle style, boolean showVisualizer) {
+        JukeboxHudStyle safeStyle = style != null ? style : JukeboxHudStyle.STONE_FULL;
+        if (!showVisualizer) {
+            return switch (safeStyle) {
+                case STONE_FULL, WOOD_JUKEBOX -> 62;
+                case GLASS_MINIMAL -> 51;
+                case COMPACT_BAR, SLIM_SEEK -> safeStyle.baseHeight();
+            };
+        }
+        return safeStyle.baseHeight();
+    }
+
+    /**
+     * Style- and customization-aware HUD layout solver supporting all 5 {@link JukeboxHudStyle}
+     * presets, cover/visualizer toggles, and either collision-free auto placement or user-defined
+     * custom positioning via {@link CombatHudLayout}.
+     */
+    public static HudLayout computeStyled(
+            HudContext ctx,
+            JukeboxHudStyle style,
+            boolean showCover,
+            boolean showVisualizer,
+            boolean customPosition,
+            CombatHudLayout.HudPartConfig partCfg) {
+        HudContext safeCtx = ctx != null ? ctx : HudContext.simple(640, 360);
+        JukeboxHudStyle safeStyle = style != null ? style : JukeboxHudStyle.STONE_FULL;
+        CombatHudLayout.HudPartConfig safeCfg =
+                partCfg != null ? partCfg : CombatHudLayout.HudPart.JUKEBOX_HUD.defaultConfig();
+        int sw = Math.max(240, safeCtx.screenW());
+        int sh = Math.max(180, safeCtx.screenH());
+        Rect screen = new Rect(0, 0, sw, sh);
+
+        int baseW = effectiveBaseWidth(safeStyle);
+        int baseH = effectiveBaseHeight(safeStyle, showVisualizer);
+
+        Rect hudPanel;
+        JukeboxHudStyle resolvedStyle = safeStyle;
+        if (customPosition) {
+            float maxFitScale = Math.min(
+                    (sw - HUD_MARGIN * 2f) / Math.max(1, baseW),
+                    (sh - HUD_MARGIN * 2f) / Math.max(1, baseH));
+            float fitScale = Math.max(0.1f, Math.min(safeCfg.scale(), maxFitScale));
+            int fitW = Math.min(sw - HUD_MARGIN * 2, Math.max(1, Math.round(baseW * fitScale)));
+            int fitH = Math.min(sh - HUD_MARGIN * 2, Math.max(1, Math.round(baseH * fitScale)));
+            CombatHudLayout.HudPartConfig fitCfg = new CombatHudLayout.HudPartConfig(
+                    1.0f, safeCfg.opacity(), safeCfg.xRatio(), safeCfg.yRatio());
+            CombatHudLayout.ScreenRect sr =
+                    CombatHudLayout.computeRect(sw, sh, fitW, fitH, fitCfg);
+            hudPanel = new Rect(sr.x(), sr.y(), sr.width(), sr.height());
+        } else {
+            List<Rect> hudObstacles = buildHudObstacles(sw, sh, safeCtx);
+            int scaledW = Math.max(1, Math.round(baseW * safeCfg.scale()));
+            int scaledH = Math.max(1, Math.round(baseH * safeCfg.scale()));
+            boolean allowRequested =
+                    safeStyle.compactLayout()
+                            || (sw >= MIN_WIDTH_FOR_FULL && sh >= MIN_HEIGHT_FOR_FULL);
+            hudPanel = allowRequested
+                    ? pickCollisionFreeCandidate(
+                            buildPanelCandidates(sw, sh, scaledW, scaledH, safeCtx),
+                            screen,
+                            hudObstacles)
+                    : null;
+            if (hudPanel == null) {
+                resolvedStyle = safeStyle == JukeboxHudStyle.SLIM_SEEK
+                        ? JukeboxHudStyle.SLIM_SEEK
+                        : JukeboxHudStyle.COMPACT_BAR;
+                int cBaseW = effectiveBaseWidth(resolvedStyle);
+                int cBaseH = effectiveBaseHeight(resolvedStyle, showVisualizer);
+                int cScaledW = Math.min(
+                        Math.max(1, Math.round(cBaseW * safeCfg.scale())),
+                        Math.max(110, sw - HUD_MARGIN * 2));
+                int cScaledH = Math.max(1, Math.round(cBaseH * safeCfg.scale()));
+                hudPanel = pickCollisionFreeCandidate(
+                        buildPanelCandidates(sw, sh, cScaledW, cScaledH, safeCtx),
+                        screen,
+                        hudObstacles);
+                if (hudPanel == null) {
+                    int fallbackY = Math.max(
+                            HUD_MARGIN,
+                            Math.min(sh - HUD_MARGIN - cScaledH, (sh - cScaledH) / 2));
+                    hudPanel = new Rect(HUD_MARGIN, fallbackY, cScaledW, cScaledH);
+                }
+                baseW = cBaseW;
+                baseH = cBaseH;
+            }
+        }
+
+        HudLayout local = subRegionsForStyle(baseW, baseH, resolvedStyle, showCover, showVisualizer);
+        Rect toastRect = computeToastRect(sw, sh, safeCtx, hudPanel);
+        return scaleLocalLayout(screen, hudPanel, local, resolvedStyle.compactLayout(), toastRect);
+    }
+
+    /**
+     * Computes local {@code (0, 0, baseW, baseH)} sub-regions for the requested style and toggles.
+     */
+    public static HudLayout subRegionsForStyle(
+            int baseW,
+            int baseH,
+            JukeboxHudStyle style,
+            boolean showCover,
+            boolean showVisualizer) {
+        JukeboxHudStyle safeStyle = style != null ? style : JukeboxHudStyle.STONE_FULL;
+        int w = Math.max(80, baseW);
+        int h = Math.max(20, baseH);
+        Rect screen = new Rect(0, 0, w, h);
+        Rect panel = new Rect(0, 0, w, h);
+        Rect emptyToast = new Rect(0, 0, 0, 0);
+
+        if (safeStyle == JukeboxHudStyle.SLIM_SEEK) {
+            int pad = 4;
+            int ix = pad;
+            int iy = pad;
+            int iw = Math.max(40, w - pad * 2);
+            int timeW = Math.min(48, Math.max(28, iw * 28 / 100));
+            Rect titleRect = new Rect(ix, iy, Math.max(24, iw - timeW - 4), 10);
+            Rect artistRect = new Rect(titleRect.right() + 4, iy, Math.max(16, ix + iw - (titleRect.right() + 4)), 10);
+            Rect progressRect = new Rect(ix, h - pad - 3, iw, 3);
+            Rect empty = new Rect(ix, iy, 0, 0);
+            return new HudLayout(
+                    screen,
+                    panel,
+                    true,
+                    empty,
+                    new Rect(ix + iw, iy, 0, 0),
+                    titleRect,
+                    artistRect,
+                    progressRect,
+                    new Rect(ix + iw, iy, 0, 0),
+                    emptyToast);
+        }
+
+        if (safeStyle == JukeboxHudStyle.COMPACT_BAR) {
+            int pad = 4;
+            int ix = pad;
+            int iy = pad;
+            int iw = Math.max(40, w - pad * 2);
+            int ih = Math.max(20, h - pad * 2);
+            int coverSize = showCover ? Math.min(20, ih - 4) : 0;
+            Rect coverRect = new Rect(ix, iy, coverSize, coverSize);
+            int vizW = showVisualizer ? Math.min(34, Math.max(0, iw - coverSize - 56)) : 0;
+            Rect vizRect = vizW >= 16
+                    ? new Rect(ix + iw - vizW, iy + 1, vizW, Math.max(8, Math.min(18, ih - 8)))
+                    : new Rect(ix + iw, iy, 0, 0);
+            int textX = showCover ? (coverRect.right() + 4) : ix;
+            int textEnd = vizRect.isEmpty() ? (ix + iw) : (vizRect.x() - 4);
+            int textW = Math.max(24, textEnd - textX);
+            int badgeW = Math.min(54, Math.max(28, textW * 40 / 100));
+            Rect titleRect = new Rect(textX, iy, Math.max(16, textW - badgeW - 2), 10);
+            Rect badgeRect = new Rect(
+                    titleRect.right() + 2,
+                    iy,
+                    Math.max(16, textEnd - (titleRect.right() + 2)),
+                    10);
+            Rect artistRect = new Rect(textX, iy + 11, textW, 9);
+            Rect progressRect = new Rect(ix, h - pad - 4, iw, 4);
+            return new HudLayout(
+                    screen,
+                    panel,
+                    true,
+                    coverRect,
+                    badgeRect,
+                    titleRect,
+                    artistRect,
+                    progressRect,
+                    vizRect,
+                    emptyToast);
+        }
+
+        if (safeStyle == JukeboxHudStyle.GLASS_MINIMAL) {
+            int pad = 5;
+            int ix = pad;
+            int iy = pad;
+            int iw = Math.max(40, w - pad * 2);
+            int coverSize = showCover ? 28 : 0;
+            Rect coverRect = new Rect(ix, iy, coverSize, coverSize);
+            int rightX = showCover ? (coverRect.right() + 6) : ix;
+            int rightW = Math.max(40, ix + iw - rightX);
+            int badgeW = Math.min(56, Math.max(30, rightW * 36 / 100));
+            Rect titleRect = new Rect(rightX, iy, Math.max(24, rightW - badgeW - 3), 10);
+            Rect badgeRect = new Rect(titleRect.right() + 3, iy, Math.max(20, ix + iw - (titleRect.right() + 3)), 10);
+            Rect artistRect = new Rect(rightX, titleRect.bottom() + 2, rightW, 10);
+            int progY = Math.max(coverRect.bottom(), artistRect.bottom()) + 3;
+            Rect progressRect = new Rect(ix, progY, iw, 10);
+            int vizY = progressRect.bottom() + 3;
+            int vizH = showVisualizer ? Math.max(10, h - pad - vizY) : 0;
+            Rect vizRect = showVisualizer ? new Rect(ix, vizY, iw, vizH) : new Rect(ix, vizY, 0, 0);
+            return new HudLayout(
+                    screen,
+                    panel,
+                    false,
+                    coverRect,
+                    badgeRect,
+                    titleRect,
+                    artistRect,
+                    progressRect,
+                    vizRect,
+                    emptyToast);
+        }
+
+        // STONE_FULL and WOOD_JUKEBOX
+        int pad = 6;
+        int ix = pad;
+        int iy = pad;
+        int iw = Math.max(40, w - pad * 2);
+        int coverSize = showCover ? 36 : 0;
+        Rect coverRect = new Rect(ix, iy, coverSize, coverSize);
+        int rightX = showCover ? (coverRect.right() + 6) : ix;
+        int rightW = Math.max(40, ix + iw - rightX);
+        Rect badgeRect = new Rect(rightX, iy, rightW, 11);
+        Rect titleRect = new Rect(rightX, badgeRect.bottom() + 2, rightW, 11);
+        Rect artistRect = new Rect(rightX, titleRect.bottom() + 2, rightW, 10);
+        int progY = Math.max(coverRect.bottom(), artistRect.bottom()) + 4;
+        Rect progressRect = new Rect(ix, progY, iw, 10);
+        int vizY = progressRect.bottom() + 4;
+        int vizH = showVisualizer ? Math.max(12, h - pad - vizY) : 0;
+        Rect vizRect = showVisualizer ? new Rect(ix, vizY, iw, vizH) : new Rect(ix, vizY, 0, 0);
+        return new HudLayout(
+                screen,
+                panel,
+                false,
+                coverRect,
+                badgeRect,
+                titleRect,
+                artistRect,
+                progressRect,
+                vizRect,
+                emptyToast);
+    }
+
+    private static HudLayout scaleLocalLayout(
+            Rect screen, Rect panel, HudLayout local, boolean compact, Rect toastRect) {
+        int baseW = Math.max(1, local.hudPanel().width());
+        int baseH = Math.max(1, local.hudPanel().height());
+        double sx = panel.width() / (double) baseW;
+        double sy = panel.height() / (double) baseH;
+        return new HudLayout(
+                screen,
+                panel,
+                compact,
+                scaleRect(panel, local.coverRect(), sx, sy),
+                scaleRect(panel, local.badgeRect(), sx, sy),
+                scaleRect(panel, local.titleRect(), sx, sy),
+                scaleRect(panel, local.artistRect(), sx, sy),
+                scaleRect(panel, local.progressRect(), sx, sy),
+                scaleRect(panel, local.vizRect(), sx, sy),
+                toastRect);
+    }
+
+    private static Rect scaleRect(Rect panel, Rect r, double sx, double sy) {
+        if (r == null || r.isEmpty()) {
+            return new Rect(panel.x() + (int) Math.round(r == null ? 0 : r.x() * sx),
+                    panel.y() + (int) Math.round(r == null ? 0 : r.y() * sy), 0, 0);
+        }
+        int x1 = panel.x() + (int) Math.round(r.x() * sx);
+        int y1 = panel.y() + (int) Math.round(r.y() * sy);
+        int x2 = Math.min(panel.right(), panel.x() + (int) Math.round(r.right() * sx));
+        int y2 = Math.min(panel.bottom(), panel.y() + (int) Math.round(r.bottom() * sy));
+        return new Rect(x1, y1, Math.max(1, x2 - x1), Math.max(1, y2 - y1));
+    }
+
     private static List<Rect> buildHudObstacles(int sw, int sh, HudContext ctx) {
         List<Rect> obstacles = new ArrayList<>();
 

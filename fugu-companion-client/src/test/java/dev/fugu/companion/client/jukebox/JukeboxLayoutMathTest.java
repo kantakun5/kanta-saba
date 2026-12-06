@@ -185,7 +185,17 @@ class JukeboxLayoutMathTest {
                             sync.syncListWell()));
             assertAllContainedAndDisjoint(
                     sync.togglesRow(),
-                    List.of(sync.headbangToggleBtn(), sync.syncAllowToggleBtn(), sync.backpackStatusRect()));
+                    List.of(
+                            sync.headbangToggleBtn(),
+                            sync.syncAllowToggleBtn(),
+                            sync.backpackStatusRect(),
+                            sync.hudEditBtn()));
+            if (s[0] >= 640) {
+                assertTrue(sync.headbangToggleBtn().width() >= 56);
+                assertTrue(sync.syncAllowToggleBtn().width() >= 56);
+                assertTrue(sync.backpackStatusRect().width() >= 56);
+                assertTrue(sync.hudEditBtn().width() >= 56);
+            }
 
             List<Rect> rows = sync.syncRows(4);
             assertFalse(rows.isEmpty());

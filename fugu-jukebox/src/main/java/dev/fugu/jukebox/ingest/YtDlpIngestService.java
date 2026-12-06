@@ -1,6 +1,7 @@
 package dev.fugu.jukebox.ingest;
 
 import dev.fugu.jukebox.config.JukeboxConfig;
+import dev.fugu.jukebox.core.ingest.ExternalMusicUrlParser;
 import dev.fugu.jukebox.core.model.Album;
 import dev.fugu.jukebox.core.model.TrackMeta;
 import dev.fugu.jukebox.core.security.SafeEgressProxy;
@@ -134,6 +135,7 @@ public final class YtDlpIngestService implements AutoCloseable {
     private final CompletionCallback completionCallback;
 
     private final SafeEgressProxy egressProxy;
+    private final ExternalMetadataResolver externalMetadataResolver;
     private final ExecutorService executor;
     private final ConcurrentHashMap<String, ActiveJob> activeJobs = new ConcurrentHashMap<>();
     private final AtomicInteger threadCounter = new AtomicInteger(1);
@@ -163,6 +165,21 @@ public final class YtDlpIngestService implements AutoCloseable {
             StatusCallback statusCallback,
             CompletionCallback completionCallback
     ) throws IOException {
+        this(config, policy, libraryStore, quotaManager, coverArtService, tempRoot, logger, statusCallback, completionCallback, null);
+    }
+
+    YtDlpIngestService(
+            JukeboxConfig config,
+            IngestPolicy policy,
+            LibraryStore libraryStore,
+            QuotaManager quotaManager,
+            CoverArtService coverArtService,
+            Path tempRoot,
+            Logger logger,
+            StatusCallback statusCallback,
+            CompletionCallback completionCallback,
+            ExternalMetadataResolver externalMetadataResolverOverride
+    ) throws IOException {
         this.config = Objects.requireNonNull(config, "config");
         this.policy = Objects.requireNonNull(policy, "policy");
         this.libraryStore = Objects.requireNonNull(libraryStore, "libraryStore");
@@ -177,6 +194,9 @@ public final class YtDlpIngestService implements AutoCloseable {
         QuotaManager.sweepStaleTempDirs(this.tempRoot);
 
         this.egressProxy = new SafeEgressProxy(null, null, SafeEgressProxy.DEFAULT_IDLE_TIMEOUT_MS);
+        this.externalMetadataResolver = externalMetadataResolverOverride != null
+                ? externalMetadataResolverOverride
+                : new ExternalMetadataResolver(this.egressProxy, this.policy.dnsResolver());
 
         int workers = config.maxConcurrentJobs();
         int queueCap = config.maxQueuedJobs();
@@ -202,6 +222,11 @@ public final class YtDlpIngestService implements AutoCloseable {
         long now = System.currentTimeMillis();
         IngestPolicy.ValidationOutcome validation = policy.validateEntryUrl(rawUrl);
         if (!validation.allowed()) {
+            if (IngestPolicy.EXTERNAL_METADATA_ONLY_ERROR.equals(validation.error())
+                    || ("host_not_in_allowlist".equals(validation.error())
+                            && IngestPolicy.isExternalMetadataHostUrl(rawUrl))) {
+                return SubmitResult.fail(IngestPolicy.EXTERNAL_METADATA_ONLY_ERROR);
+            }
             return SubmitResult.fail("URL検証エラー: " + validation.error());
         }
         if (!policy.tryConsumeRateLimit(ownerUuid, now)) {
@@ -274,8 +299,12 @@ public final class YtDlpIngestService implements AutoCloseable {
         for (ActiveJob remaining : new ArrayList<>(activeJobs.values())) {
             releaseJobCleanly(remaining);
         }
-        egressProxy.close();
-        QuotaManager.sweepStaleTempDirs(tempRoot);
+        try {
+            externalMetadataResolver.close();
+        } finally {
+            egressProxy.close();
+            QuotaManager.sweepStaleTempDirs(tempRoot);
+        }
     }
 
     private void releaseJobCleanly(ActiveJob job) {
@@ -300,17 +329,56 @@ public final class YtDlpIngestService implements AutoCloseable {
                 return;
             }
             Files.createDirectories(jobDir);
+            ExternalMusicUrlParser.ClassifiedUrl classified = ExternalMusicUrlParser.classify(url);
+            if (!classified.isExternalMetadata() && IngestPolicy.isExternalMetadataHostUrl(url)) {
+                emitStatus(job.ownerUuid, job.jobId, "ERROR", IngestPolicy.EXTERNAL_METADATA_ONLY_ERROR, "");
+                return;
+            }
+            boolean effectivePlaylist = playlist || classified.isCollection();
             long deadlineMs = System.currentTimeMillis()
-                    + (playlist ? config.playlistTimeoutSeconds() : config.singleTimeoutSeconds()) * 1000L;
+                    + (effectivePlaylist ? config.playlistTimeoutSeconds() : config.singleTimeoutSeconds()) * 1000L;
 
             // JB-21: ONE single aggregate remaining-byte budget across the ENTIRE job
             QuotaManager.JobByteBudget jobBudget = quotaManager.newJobBudget(job.reservedBytes);
 
-            emitStatus(job.ownerUuid, job.jobId, "DOWNLOADING", "メタデータを取得中...", "");
-            List<ParsedEntry> entries = fetchMetadataEntries(job, jobDir, url, playlist, deadlineMs);
-            if (entries.isEmpty()) {
-                emitStatus(job.ownerUuid, job.jobId, "ERROR", "有効な曲が見つかりませんでした", "");
-                return;
+            List<ParsedEntry> entries;
+            if (classified.isExternalMetadata()) {
+                String sourceLabel = switch (classified.kind()) {
+                    case SPOTIFY_TRACK, SPOTIFY_PLAYLIST, SPOTIFY_ALBUM -> "Spotify";
+                    case APPLE_SONG, APPLE_ALBUM, APPLE_PLAYLIST -> "Apple Music";
+                    default -> "外部";
+                };
+                emitStatus(job.ownerUuid, job.jobId, "DOWNLOADING", sourceLabel + " から曲情報を取得中...", "");
+                ExternalMusicUrlParser.ResolvedCollection collection = externalMetadataResolver.resolve(
+                        classified, config.maxPlaylistItems(), deadlineMs, job.cancelToken
+                );
+                if (job.cancelToken.isCancelled()) {
+                    return;
+                }
+                if (collection == null || collection.tracks().isEmpty()) {
+                    emitStatus(job.ownerUuid, job.jobId, "ERROR",
+                            "公開曲・公開プレイリストの情報を取得できませんでした（非公開プレイリストは公開設定にしてください）", "");
+                    return;
+                }
+                entries = resolveExternalCollectionToEntries(job, jobDir, collection, deadlineMs);
+                if (job.cancelToken.isCancelled()) {
+                    return;
+                }
+                if (entries.isEmpty()) {
+                    emitStatus(job.ownerUuid, job.jobId, "ERROR", "YouTube で一致する公開音声が見つかりませんでした", "");
+                    return;
+                }
+            } else {
+                if (!policy.validateDirectAudioUrl(url).allowed()) {
+                    emitStatus(job.ownerUuid, job.jobId, "ERROR", "URL検証エラー: 許可されていないホストです", "");
+                    return;
+                }
+                emitStatus(job.ownerUuid, job.jobId, "DOWNLOADING", "メタデータを取得中...", "");
+                entries = fetchMetadataEntries(job, jobDir, url, effectivePlaylist, deadlineMs);
+                if (entries.isEmpty()) {
+                    emitStatus(job.ownerUuid, job.jobId, "ERROR", "有効な曲が見つかりませんでした", "");
+                    return;
+                }
             }
 
             List<TrackMeta> imported = new ArrayList<>();
@@ -369,7 +437,7 @@ public final class YtDlpIngestService implements AutoCloseable {
             }
 
             Album createdAlbum = null;
-            if (playlist && imported.size() > 1) {
+            if (effectivePlaylist && imported.size() > 1) {
                 String albumName = (playlistTitle != null && !playlistTitle.isBlank())
                         ? playlistTitle
                         : ("Playlist " + imported.get(0).title());
@@ -407,6 +475,144 @@ public final class YtDlpIngestService implements AutoCloseable {
             QuotaManager.deleteTreeNoFollow(jobDir);
             activeJobs.remove(job.jobId);
         }
+    }
+
+    private List<ParsedEntry> resolveExternalCollectionToEntries(
+            ActiveJob job,
+            Path jobDir,
+            ExternalMusicUrlParser.ResolvedCollection collection,
+            long deadlineMs
+    ) throws IOException {
+        List<ExternalMusicUrlParser.ResolvedTrackHint> hints = collection.tracks();
+        int cap = Math.min(hints.size(), config.maxPlaylistItems());
+        List<ParsedEntry> out = new ArrayList<>(cap);
+        for (int i = 0; i < cap; i++) {
+            if (job.cancelToken.isCancelled()) {
+                break;
+            }
+            if (System.currentTimeMillis() >= deadlineMs) {
+                throw new IngestTimeoutException("External metadata search exceeded deadline");
+            }
+            ExternalMusicUrlParser.ResolvedTrackHint hint = hints.get(i);
+            String query = ExternalMusicUrlParser.buildYouTubeSearchQuery(hint);
+            if (query.isEmpty()) {
+                continue;
+            }
+            String prefix = cap > 1 ? ("[" + (i + 1) + "/" + cap + "] ") : "";
+            emitStatus(job.ownerUuid, job.jobId, "DOWNLOADING", prefix + "YouTube から候補を検索中...", hint.title());
+            ParsedEntry entry = searchFirstValidYouTubeEntry(
+                    job, jobDir, query, hint, collection.collectionTitle(), collection.coverUrl(), deadlineMs
+            );
+            if (entry != null) {
+                out.add(entry);
+            }
+        }
+        return out;
+    }
+
+    private ParsedEntry searchFirstValidYouTubeEntry(
+            ActiveJob job,
+            Path jobDir,
+            String sanitizedQuery,
+            ExternalMusicUrlParser.ResolvedTrackHint hint,
+            String collectionTitle,
+            String collectionCoverUrl,
+            long deadlineMs
+    ) throws IOException {
+        List<String> args = IngestPolicy.buildSearchMetadataArgs(
+                config.ytDlpPath(), egressProxy.getProxyUrl(), sanitizedQuery
+        );
+        Duration timeout = remainingTimeout(deadlineMs, 45L);
+        ProcessTreeRunner.ProcessResult res = ProcessTreeRunner.run(
+                args, jobDir, timeout, job.cancelToken, METADATA_STDOUT_CAP
+        );
+        if (res.timedOut()) {
+            throw new IngestTimeoutException("YouTube search metadata timed out");
+        }
+        if (!res.success()) {
+            return null;
+        }
+        return parseFirstValidYouTubeSearchEntry(
+                res.stdout(), hint, collectionTitle, collectionCoverUrl, deadlineMs, job.cancelToken
+        );
+    }
+
+    ParsedEntry parseFirstValidYouTubeSearchEntry(
+            String stdout,
+            ExternalMusicUrlParser.ResolvedTrackHint hint,
+            String collectionTitle,
+            String collectionCoverUrl,
+            long deadlineMs,
+            ProcessTreeRunner.CancellationToken cancelToken
+    ) throws IOException {
+        if (stdout == null || stdout.isBlank()) {
+            return null;
+        }
+        for (String line : stdout.split("\r?\n")) {
+            if (cancelToken != null && cancelToken.isCancelled()) {
+                return null;
+            }
+            if (System.currentTimeMillis() >= deadlineMs) {
+                throw new IngestTimeoutException("YouTube search metadata parsing exceeded deadline");
+            }
+            String trimmed = line.trim();
+            if (trimmed.isEmpty() || !trimmed.startsWith("{")) {
+                continue;
+            }
+            try {
+                Map<String, Object> obj = ExternalJsonParser.parseObject(trimmed);
+                String entryUrl = resolveEntryUrl(obj, "");
+                if (entryUrl.isEmpty() || !policy.validateYouTubeSearchCandidateUrl(entryUrl).allowed()) {
+                    continue;
+                }
+                if (isLiveEntry(obj)) {
+                    continue;
+                }
+                double durSec = ExternalJsonParser.optDouble(obj, "duration", 0.0);
+                if (!isMetadataDurationAccepted(durSec, null)) {
+                    continue;
+                }
+                String title = !hint.title().isBlank()
+                        ? hint.title()
+                        : ExternalJsonParser.optString(obj, "title", "Untitled");
+                String artist = hint.artist();
+                if (artist == null || artist.isBlank()) {
+                    artist = ExternalJsonParser.optString(obj, "artist", "");
+                }
+                if (artist.isEmpty()) {
+                    artist = ExternalJsonParser.optString(obj, "uploader", "");
+                }
+                if (artist.isEmpty()) {
+                    artist = ExternalJsonParser.optString(obj, "channel", "");
+                }
+                String sourceKey = hint.sourceKey();
+                if (sourceKey == null || sourceKey.isBlank()) {
+                    String extractor = ExternalJsonParser.optString(obj, "extractor_key", "yt");
+                    String id = ExternalJsonParser.optString(obj, "id", "");
+                    sourceKey = id.isEmpty() ? "" : (extractor.toLowerCase(Locale.ROOT) + ":" + id);
+                }
+                List<CoverArtService.ThumbnailInfo> thumbs = extractThumbnails(obj);
+                String extCover = !hint.coverUrl().isBlank() ? hint.coverUrl() : collectionCoverUrl;
+                String validatedExtCover = (extCover != null && !extCover.isBlank() && policy.isSafeExternalUrl(extCover))
+                        ? extCover
+                        : "";
+                String ytThumb = ExternalJsonParser.optString(obj, "thumbnail", "");
+                String fallbackThumb = !validatedExtCover.isEmpty() ? validatedExtCover : ytThumb;
+                String plTitle = collectionTitle != null ? collectionTitle : "";
+                return new ParsedEntry(
+                        entryUrl,
+                        title,
+                        artist,
+                        Math.max(1L, Math.round(durSec * 1000.0)),
+                        sourceKey,
+                        thumbs,
+                        fallbackThumb,
+                        plTitle
+                );
+            } catch (Exception ignored) {
+            }
+        }
+        return null;
     }
 
     private List<ParsedEntry> fetchMetadataEntries(
@@ -448,7 +654,7 @@ public final class YtDlpIngestService implements AutoCloseable {
             try {
                 Map<String, Object> obj = ExternalJsonParser.parseObject(trimmed);
                 String entryUrl = resolveEntryUrl(obj, url);
-                if (!policy.validateEntryUrl(entryUrl).allowed()) {
+                if (!policy.validateDirectAudioUrl(entryUrl).allowed()) {
                     continue;
                 }
                 if (isLiveEntry(obj)) {
@@ -985,6 +1191,9 @@ public final class YtDlpIngestService implements AutoCloseable {
         if (u.startsWith("http://") || u.startsWith("https://")) return u;
         String id = ExternalJsonParser.optString(obj, "id", "");
         String ie = ExternalJsonParser.optString(obj, "ie_key", "");
+        if (ie.isEmpty()) {
+            ie = ExternalJsonParser.optString(obj, "extractor_key", "");
+        }
         if (!id.isEmpty() && "Youtube".equalsIgnoreCase(ie)) {
             return "https://www.youtube.com/watch?v=" + id;
         }

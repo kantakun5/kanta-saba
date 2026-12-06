@@ -1,5 +1,7 @@
 package dev.fugu.companion.fabric.client.hub;
 
+import dev.fugu.companion.client.combat.CombatHudLayout;
+import dev.fugu.companion.fabric.client.CombatHudLayoutScreen;
 import dev.fugu.companion.fabric.hub.HubLayoutMath;
 import dev.fugu.companion.fabric.hub.HubMenuModel;
 import dev.fugu.companion.fabric.hub.HubMenuState;
@@ -1371,6 +1373,13 @@ public final class HubMenuScreen extends Screen {
                         }
                         for (ActionHitRect hit : footerActionRects) {
                             if (hit.rect().contains(mx, my) && hit.action().enabled()) {
+                                if ("hud".equals(selected.id()) && "open_hud_editor".equals(hit.action().id())) {
+                                    if (minecraft != null && minecraft.gui != null) {
+                                        minecraft.gui.setScreen(
+                                                new CombatHudLayoutScreen(this, CombatHudLayout.HudPart.JUKEBOX_HUD));
+                                    }
+                                    return true;
+                                }
                                 pendingPanelInputSync = true;
                                 state.markPanelLoading(selected.id());
                                 HubNetworking.sendPanelAction(selected.id(), hit.action().id(), currentPanelInput());
@@ -1578,6 +1587,13 @@ public final class HubMenuScreen extends Screen {
 
     private void executeEntry(HubMenuModel.Entry entry) {
         if (entry == null) {
+            return;
+        }
+        if ("hud_layout".equals(entry.id())) {
+            if (minecraft != null && minecraft.gui != null) {
+                minecraft.gui.setScreen(
+                        new CombatHudLayoutScreen(this, CombatHudLayout.HudPart.JUKEBOX_HUD));
+            }
             return;
         }
         HubNetworking.sendExecute(entry.id());
