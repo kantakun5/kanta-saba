@@ -2,23 +2,26 @@ package dev.fugu.companion.fabric.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.math.Axis;
-import dev.fugu.companion.client.pet.PetBackAccessoryAnimMath.PetMotionSample;
 import dev.fugu.companion.client.pet.PetBackAccessorySnapshot;
-import dev.fugu.companion.client.pet.PetBackAccessorySnapshot.BackEntry;
-import dev.fugu.companion.fabric.client.PetBackAccessoryTextures.Tile;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import org.joml.Matrix3f;
-import org.joml.Matrix4f;
-import org.joml.Vector3f;
+import net.minecraft.resources.Identifier;
 
 /**
- * Builds and submits body-bone-attached 3D voxel geometry for all 5 B-183 carrier styles and all 7
- * animated chibi pet species in {@code PlayerModel.body} space.
+ * Pre-baked chunky, pixel-aligned Minecraft-block-style 3D carrier and aquarium geometry in
+ * {@code PlayerModel.body} space using authentic vanilla {@code minecraft:textures/block/*.png}
+ * assets.
+ *
+ * <p>All static meshes and animated aquarium strip frames are pre-baked once so rendering at 144
+ * FPS incurs zero per-frame geometry allocation, zero coplanar z-fighting, and strictly outward
+ * CCW winding ({@code dot((B - A) x (C - B), N) > 0}).
  */
 public final class PetBackAccessoryGeometry {
-    private static final float PIXEL = 1.0f / 16.0f;
+    public static final float PIXEL = 1.0f / 16.0f;
 
     private static final int FACE_TOP = 1 << 0;
     private static final int FACE_BOTTOM = 1 << 1;
@@ -27,9 +30,23 @@ public final class PetBackAccessoryGeometry {
     private static final int FACE_LEFT = 1 << 4;
     private static final int FACE_RIGHT = 1 << 5;
     private static final int FACE_ALL = 0x3F;
-    private static final int FACE_SIDES_ONLY = FACE_BACK | FACE_FRONT | FACE_LEFT | FACE_RIGHT;
+    private static final int FACE_AQUA_WATER =
+            FACE_TOP | FACE_BOTTOM | FACE_FRONT | FACE_LEFT | FACE_RIGHT;
+    private static final int FACE_GLASS_OUTER = FACE_TOP | FACE_BACK | FACE_LEFT | FACE_RIGHT;
+    private static final int FACE_CAGE_WALLS = FACE_BACK | FACE_LEFT | FACE_RIGHT;
+
+    private static final CarrierMesh HARNESS_MESH = buildShoulderHarnessMesh();
+    private static final CarrierMesh BONESY_CRATE_MESH = buildBonesyCrateMesh();
+    private static final CarrierMesh WOVEN_BASKET_MESH = buildWovenBasketMesh();
+    private static final CarrierMesh PERCH_CAGE_MESH = buildPerchCageMesh();
+    private static final CarrierMesh FAIRY_LANTERN_MESH = buildFairyLanternMesh();
+    private static final CarrierMesh AQUARIUM_STATIC_MESH = buildAquariumStaticMesh();
+    private static final TexturedBatch[] KELP_FRAMES = buildKelpFrames();
+    private static final TexturedBatch[] WATER_FRAMES = buildWaterFrames();
 
     private PetBackAccessoryGeometry() {}
+
+    public record BatchKey(Identifier texture, boolean translucent) {}
 
     public static final class QuadList {
         private float[] posUv; // 4 verts * 5 floats (x,y,z,u,v) = 20 floats per quad
@@ -143,824 +160,525 @@ public final class PetBackAccessoryGeometry {
         }
     }
 
-    public static void build(
-            BackEntry entry,
-            PetMotionSample anim,
-            QuadList opaqueOut,
-            QuadList translucentOut) {
-        PoseStack ps = new PoseStack();
-        // Always render worn leather shoulder/chest/hip harness straps first
-        buildShoulderHarness(ps, opaqueOut);
+    public record TexturedBatch(Identifier texture, boolean translucent, QuadList quads) {}
 
-        float bounceY = anim.strapBounceY() * 0.45f;
-        ps.pushPose();
-        ps.translate(0.0f, bounceY * PIXEL, 0.0f);
+    public static final class CarrierMesh {
+        private final List<TexturedBatch> frozenBatches;
+        private final int quadCount;
 
-        String style = entry.carrierStyle();
-        switch (style) {
-            case PetBackAccessorySnapshot.STYLE_AQUARIUM_TANK ->
-                    buildAquariumTank(ps, entry, anim, opaqueOut, translucentOut);
-            case PetBackAccessorySnapshot.STYLE_WOVEN_BASKET ->
-                    buildWovenBasket(ps, entry, anim, opaqueOut);
-            case PetBackAccessorySnapshot.STYLE_PERCH_CAGE ->
-                    buildPerchCage(ps, entry, anim, opaqueOut);
-            case PetBackAccessorySnapshot.STYLE_FAIRY_LANTERN ->
-                    buildFairyLantern(ps, entry, anim, opaqueOut, translucentOut);
-            default -> buildBonesyCrate(ps, entry, anim, opaqueOut);
+        private CarrierMesh(Map<BatchKey, QuadList> byKey) {
+            List<TexturedBatch> list = new ArrayList<>(byKey.size());
+            int total = 0;
+            for (Map.Entry<BatchKey, QuadList> e : byKey.entrySet()) {
+                if (!e.getValue().isEmpty()) {
+                    list.add(
+                            new TexturedBatch(
+                                    e.getKey().texture(), e.getKey().translucent(), e.getValue()));
+                    total += e.getValue().size();
+                }
+            }
+            this.frozenBatches = List.copyOf(list);
+            this.quadCount = total;
         }
 
-        ps.popPose();
-    }
-
-    private static void buildShoulderHarness(PoseStack ps, QuadList out) {
-        // Top-of-shoulder leather straps
-        box(ps, out, -3.4f, -0.45f, -2.42f, -2.1f, 0.55f, 2.55f, PetBackAccessoryTextures.LEATHER_STRAP, 0xFFFFFF);
-        box(ps, out, 2.1f, -0.45f, -2.42f, 3.4f, 0.55f, 2.55f, PetBackAccessoryTextures.LEATHER_STRAP, 0xFFFFFF);
-
-        // Front chest straps extending down to wrap cleanly into the hip belt
-        box(ps, out, -3.3f, 0.45f, -2.42f, -2.2f, 8.35f, -1.98f, PetBackAccessoryTextures.LEATHER_STRAP, 0xFFFFFF);
-        box(ps, out, 2.2f, 0.45f, -2.42f, 3.3f, 8.35f, -1.98f, PetBackAccessoryTextures.LEATHER_STRAP, 0xFFFFFF);
-
-        // Gleaming brass buckles on front chest straps
-        box(ps, out, -3.45f, 4.25f, -2.56f, -2.05f, 5.55f, -2.22f, PetBackAccessoryTextures.BRASS_BUCKLE, 0xFFFFFF);
-        box(ps, out, 2.05f, 4.25f, -2.56f, 3.45f, 5.55f, -2.22f, PetBackAccessoryTextures.BRASS_BUCKLE, 0xFFFFFF);
-
-        // Horizontal waist wrap connectors bridging front chest straps to side hip anchors
-        box(ps, out, -4.42f, 7.25f, -2.42f, -2.20f, 8.35f, -1.92f, PetBackAccessoryTextures.LEATHER_STRAP, 0xFFFFFF);
-        box(ps, out, 2.20f, 7.25f, -2.42f, 4.42f, 8.35f, -1.92f, PetBackAccessoryTextures.LEATHER_STRAP, 0xFFFFFF);
-
-        // Side hip anchor straps linking torso to backpack
-        box(ps, out, -4.42f, 7.05f, -2.30f, -3.92f, 8.20f, 2.95f, PetBackAccessoryTextures.LEATHER_STRAP, 0xFFFFFF);
-        box(ps, out, 3.92f, 7.05f, -2.30f, 4.42f, 8.20f, 2.95f, PetBackAccessoryTextures.LEATHER_STRAP, 0xFFFFFF);
-    }
-
-    private static void buildBonesyCrate(
-            PoseStack ps, BackEntry entry, PetMotionSample anim, QuadList out) {
-        // Solid bottom plank
-        box(ps, out, -4.8f, 9.2f, 2.1f, 4.8f, 10.2f, 9.0f, PetBackAccessoryTextures.OAK_PLANKS, 0xFFFFFF);
-        // Front wall (against player back)
-        box(ps, out, -4.8f, 3.1f, 2.1f, 4.8f, 9.3f, 2.9f, PetBackAccessoryTextures.OAK_PLANKS, 0xFFFFFF);
-        // Back wall (lower rim facing 3rd-person camera so Wolf face & paws peek cleanly)
-        box(ps, out, -4.3f, 4.1f, 8.2f, 4.3f, 9.3f, 9.0f, PetBackAccessoryTextures.OAK_PLANKS, 0xFFFFFF);
-        // Slatted left & right side walls (two planks with slatted gap)
-        box(ps, out, -4.8f, 3.7f, 2.85f, -4.0f, 5.75f, 8.25f, PetBackAccessoryTextures.OAK_PLANKS, 0xFFFFFF);
-        box(ps, out, -4.8f, 6.45f, 2.85f, -4.0f, 9.3f, 8.25f, PetBackAccessoryTextures.OAK_PLANKS, 0xFFFFFF);
-        box(ps, out, 4.0f, 3.7f, 2.85f, 4.8f, 5.75f, 8.25f, PetBackAccessoryTextures.OAK_PLANKS, 0xFFFFFF);
-        box(ps, out, 4.0f, 6.45f, 2.85f, 4.8f, 9.3f, 8.25f, PetBackAccessoryTextures.OAK_PLANKS, 0xFFFFFF);
-
-        // 4 Dark-oak riveted corner posts
-        box(ps, out, -4.95f, 2.95f, 2.0f, -3.95f, 10.3f, 3.0f, PetBackAccessoryTextures.DARK_OAK_FRAME, 0xFFFFFF);
-        box(ps, out, 3.95f, 2.95f, 2.0f, 4.95f, 10.3f, 3.0f, PetBackAccessoryTextures.DARK_OAK_FRAME, 0xFFFFFF);
-        box(ps, out, -4.95f, 3.55f, 8.15f, -3.95f, 10.3f, 9.15f, PetBackAccessoryTextures.DARK_OAK_FRAME, 0xFFFFFF);
-        box(ps, out, 3.95f, 3.55f, 8.15f, 4.95f, 10.3f, 9.15f, PetBackAccessoryTextures.DARK_OAK_FRAME, 0xFFFFFF);
-
-        // Lower leather wrap band + gleaming brass rear buckle
-        box(ps, out, -4.98f, 7.1f, 8.22f, 4.98f, 8.1f, 9.12f, PetBackAccessoryTextures.LEATHER_STRAP, 0xFFFFFF);
-        box(ps, out, -4.98f, 7.1f, 2.8f, -4.72f, 8.1f, 8.3f, PetBackAccessoryTextures.LEATHER_STRAP, 0xFFFFFF);
-        box(ps, out, 4.72f, 7.1f, 2.8f, 4.98f, 8.1f, 8.3f, PetBackAccessoryTextures.LEATHER_STRAP, 0xFFFFFF);
-        box(ps, out, -0.85f, 6.90f, 8.95f, 0.95f, 8.28f, 9.35f, PetBackAccessoryTextures.BRASS_BUCKLE, 0xFFFFFF);
-
-        // Cozy crimson-red quilted cushion & plush blanket collar hugging all 4 upper rim edges
-        box(ps, out, -3.9f, 5.8f, 2.95f, 3.9f, 9.15f, 8.15f, PetBackAccessoryTextures.QUILTED_CUSHION, 0xCC2929);
-        box(ps, out, -4.15f, 2.35f, 2.55f, 4.15f, 3.55f, 3.55f, PetBackAccessoryTextures.QUILTED_CUSHION, 0xCC2929);
-        box(ps, out, -4.92f, 2.85f, 2.85f, -3.75f, 3.95f, 8.35f, PetBackAccessoryTextures.QUILTED_CUSHION, 0xCC2929);
-        box(ps, out, 3.75f, 2.85f, 2.85f, 4.92f, 3.95f, 8.35f, PetBackAccessoryTextures.QUILTED_CUSHION, 0xCC2929);
-        box(ps, out, -4.20f, 3.35f, 7.85f, 4.20f, 4.45f, 9.18f, PetBackAccessoryTextures.QUILTED_CUSHION, 0xCC2929);
-
-        // Prominent 3D ivory white Bone charm tucked on outer rear wall inside leather belt loop
-        box(ps, out, -3.60f, 6.75f, 9.08f, -1.45f, 7.45f, 9.65f, PetBackAccessoryTextures.BONE_IVORY, 0xFFFFFF);
-        box(ps, out, -3.92f, 6.38f, 9.05f, -3.28f, 7.08f, 9.75f, PetBackAccessoryTextures.BONE_IVORY, 0xFFFFFF);
-        box(ps, out, -3.92f, 7.12f, 9.05f, -3.28f, 7.82f, 9.75f, PetBackAccessoryTextures.BONE_IVORY, 0xFFFFFF);
-        box(ps, out, -1.78f, 6.38f, 9.05f, -1.14f, 7.08f, 9.75f, PetBackAccessoryTextures.BONE_IVORY, 0xFFFFFF);
-        box(ps, out, -1.78f, 7.12f, 9.05f, -1.14f, 7.82f, 9.75f, PetBackAccessoryTextures.BONE_IVORY, 0xFFFFFF);
-        box(ps, out, -2.78f, 6.55f, 9.05f, -2.28f, 7.65f, 9.78f, PetBackAccessoryTextures.LEATHER_STRAP, 0xFFFFFF);
-
-        // Silver dog bowl clipped on +X side
-        box(ps, out, 4.78f, 7.55f, 4.55f, 5.85f, 8.75f, 6.75f, PetBackAccessoryTextures.IRON_METAL, 0xFFFFFF);
-        box(ps, out, 4.98f, 7.45f, 4.80f, 5.65f, 7.65f, 6.50f, PetBackAccessoryTextures.CHARCOAL_DARK, 0x8C5530);
-
-        buildSeatedCarrierPet(ps, out, entry, anim, 2.55f, 6.35f, 0.95f);
-    }
-
-    private static void buildWovenBasket(
-            PoseStack ps, BackEntry entry, PetMotionSample anim, QuadList out) {
-        // Woven rattan basket walls & bottom
-        box(ps, out, -4.75f, 9.15f, 2.15f, 4.75f, 10.2f, 8.95f, PetBackAccessoryTextures.WICKER_WEAVE, 0xFFFFFF);
-        box(ps, out, -4.75f, 3.3f, 2.15f, 4.75f, 9.2f, 2.95f, PetBackAccessoryTextures.WICKER_WEAVE, 0xFFFFFF);
-        box(ps, out, -4.55f, 4.1f, 8.15f, 4.55f, 9.2f, 8.95f, PetBackAccessoryTextures.WICKER_WEAVE, 0xFFFFFF);
-        box(ps, out, -4.75f, 3.8f, 2.9f, -3.95f, 9.2f, 8.2f, PetBackAccessoryTextures.WICKER_WEAVE, 0xFFFFFF);
-        box(ps, out, 3.95f, 3.8f, 2.9f, 4.75f, 9.2f, 8.2f, PetBackAccessoryTextures.WICKER_WEAVE, 0xFFFFFF);
-
-        // Braided darker upper lip
-        box(ps, out, -5.0f, 3.0f, 2.0f, 5.0f, 3.95f, 3.05f, PetBackAccessoryTextures.WICKER_WEAVE, 0xD2B080);
-        box(ps, out, -5.0f, 3.55f, 2.85f, -3.9f, 4.4f, 8.3f, PetBackAccessoryTextures.WICKER_WEAVE, 0xD2B080);
-        box(ps, out, 3.9f, 3.55f, 2.85f, 5.0f, 4.4f, 8.3f, PetBackAccessoryTextures.WICKER_WEAVE, 0xD2B080);
-        box(ps, out, -4.85f, 3.95f, 8.05f, 4.85f, 4.75f, 9.15f, PetBackAccessoryTextures.WICKER_WEAVE, 0xD2B080);
-
-        // Plush cream cushion inside
-        box(ps, out, -3.9f, 6.2f, 3.0f, 3.9f, 9.1f, 8.1f, PetBackAccessoryTextures.QUILTED_CUSHION, 0xF7EFE2);
-
-        // Side charm: yarn ball for Cat, sweet berry cluster for Fox
-        if (PetBackAccessorySnapshot.SPECIES_FOX.equals(entry.species())) {
-            box(ps, out, -5.45f, 5.3f, 4.8f, -4.65f, 6.7f, 6.3f, PetBackAccessoryTextures.BERRY_CHARM, 0xFFFFFF);
-        } else {
-            int yarnColor = entry.accentColor() != 0 ? entry.accentColor() : 0xE85D75;
-            box(ps, out, -5.6f, 5.1f, 4.7f, -4.55f, 6.55f, 6.2f, PetBackAccessoryTextures.QUILTED_CUSHION, yarnColor);
+        public boolean isEmpty() {
+            return quadCount == 0;
         }
 
-        buildSeatedCarrierPet(ps, out, entry, anim, 3.0f, 5.85f, 0.0f);
-    }
-
-    private static void buildSeatedCarrierPet(
-            PoseStack ps,
-            QuadList out,
-            BackEntry entry,
-            PetMotionSample anim,
-            float baseY,
-            float centerZ,
-            float offsetX) {
-        String species = entry.species();
-        int primary = resolvePrimaryColor(species, entry.primaryColor());
-        int secondary = resolveSecondaryColor(species, entry.secondaryColor());
-        int accent = resolveAccentColor(species, entry.accentColor());
-        boolean isWolf = !PetBackAccessorySnapshot.SPECIES_CAT.equals(species)
-                && !PetBackAccessorySnapshot.SPECIES_FOX.equals(species);
-
-        ps.pushPose();
-        ps.translate(offsetX * PIXEL, baseY * PIXEL, centerZ * PIXEL);
-        // Turn slightly sideways so 3rd-person viewers get 3/4 depth & ear peek over shoulder from front!
-        ps.mulPose(Axis.YP.rotation((float) Math.toRadians(isWolf ? 18.0 : 12.0)));
-
-        // Seated torso
-        box(ps, out, -2.0f, 2.0f, -1.75f, 2.0f, 6.2f, 1.85f, PetBackAccessoryTextures.FUR_BASE, primary);
-        // Fluffy chest bib
-        box(ps, out, -1.45f, 2.35f, 1.55f, 1.45f, 5.4f, 2.15f, PetBackAccessoryTextures.FUR_BASE, secondary);
-
-        // Collar & gleaming gold tag visible right above the crate rim
-        if (!PetBackAccessorySnapshot.SPECIES_FOX.equals(species)) {
-            box(ps, out, -2.15f, 1.35f, -1.85f, 2.15f, 2.15f, 2.05f, PetBackAccessoryTextures.LEATHER_STRAP, accent);
-            box(ps, out, -0.55f, 1.95f, 1.85f, 0.55f, 2.85f, 2.35f, PetBackAccessoryTextures.BRASS_BUCKLE, 0xFFFFFF);
+        public List<TexturedBatch> batches() {
+            return frozenBatches;
         }
 
-        // Two cute front paws resting right over the top rear crate/basket rim
-        box(ps, out, -1.85f, 0.65f, 1.95f, -0.70f, 1.95f, 3.70f, PetBackAccessoryTextures.FUR_BASE, primary);
-        box(ps, out, 0.70f, 0.65f, 1.95f, 1.85f, 1.95f, 3.70f, PetBackAccessoryTextures.FUR_BASE, primary);
-        // Soft paw tips
-        box(ps, out, -1.80f, 1.25f, 3.25f, -0.75f, 1.98f, 3.82f, PetBackAccessoryTextures.FUR_BASE, secondary);
-        box(ps, out, 0.75f, 1.25f, 3.25f, 1.80f, 1.98f, 3.82f, PetBackAccessoryTextures.FUR_BASE, secondary);
-
-        // Wagging tail curving around the left side (+X) so it stays vividly visible from behind!
-        ps.pushPose();
-        ps.translate(2.0f * PIXEL, 3.8f * PIXEL, 0.8f * PIXEL);
-        ps.mulPose(Axis.YP.rotation(anim.tailWagRad() * 0.75f));
-        ps.mulPose(Axis.ZP.rotation(0.35f + anim.tailWagRad() * 0.35f));
-        if (PetBackAccessorySnapshot.SPECIES_FOX.equals(species)) {
-            box(ps, out, -0.4f, -3.1f, -0.95f, 1.85f, 0.6f, 0.95f, PetBackAccessoryTextures.FUR_BASE, primary);
-            box(ps, out, -0.25f, -4.6f, -0.85f, 1.70f, -3.05f, 0.85f, PetBackAccessoryTextures.FUR_BASE, 0xFAF7F2);
-        } else if (PetBackAccessorySnapshot.SPECIES_CAT.equals(species)) {
-            box(ps, out, -0.3f, -3.6f, -0.55f, 0.95f, 0.4f, 0.55f, PetBackAccessoryTextures.FUR_BASE, primary);
-            box(ps, out, 0.35f, -4.6f, -0.50f, 1.45f, -3.45f, 0.50f, PetBackAccessoryTextures.FUR_BASE, secondary);
-        } else {
-            box(ps, out, -0.35f, -3.3f, -0.75f, 1.45f, 0.5f, 0.75f, PetBackAccessoryTextures.FUR_BASE, primary);
-            box(ps, out, -0.2f, -4.3f, -0.65f, 1.30f, -3.25f, 0.65f, PetBackAccessoryTextures.FUR_BASE, secondary);
-        }
-        ps.popPose();
-
-        // Animated head pivoting cleanly above carrier rim with back-of-head clearance
-        ps.pushPose();
-        ps.translate(0.0f, (isWolf ? 0.55f : 1.05f) * PIXEL, (isWolf ? 0.75f : 0.55f) * PIXEL);
-        ps.mulPose(Axis.YP.rotation(anim.headYawRad()));
-        ps.mulPose(Axis.XP.rotation(anim.headPitchRad()));
-
-        if (PetBackAccessorySnapshot.SPECIES_CAT.equals(species)) {
-            buildChibiCatHead(ps, out, anim, primary, secondary, entry);
-        } else if (PetBackAccessorySnapshot.SPECIES_FOX.equals(species)) {
-            buildChibiFoxHead(ps, out, anim, primary, secondary, entry);
-        } else {
-            buildChibiWolfHead(ps, out, anim, primary, secondary, entry);
-        }
-        ps.popPose();
-
-        ps.popPose();
-    }
-
-    private static void buildChibiWolfHead(
-            PoseStack ps, QuadList out, PetMotionSample anim, int primary, int secondary, BackEntry entry) {
-        // Round chibi wolf head
-        box(ps, out, -2.35f, -4.15f, -2.0f, 2.35f, 0.35f, 2.15f, PetBackAccessoryTextures.FUR_BASE, primary);
-        // Fluffy cheek tufts
-        box(ps, out, -2.75f, -2.25f, -0.8f, -2.25f, -0.45f, 1.35f, PetBackAccessoryTextures.FUR_BASE, secondary);
-        box(ps, out, 2.25f, -2.25f, -0.8f, 2.75f, -0.45f, 1.35f, PetBackAccessoryTextures.FUR_BASE, secondary);
-        // Snout & nose (SNOUT_NOSE on outward +Z face only, FUR_BASE on other 5 faces)
-        drawMuzzleBox(ps, out, -1.15f, -2.05f, 2.0f, 1.15f, -0.05f, 3.35f, secondary);
-        box(ps, out, -0.48f, -2.02f, 3.15f, 0.48f, -1.22f, 3.58f, PetBackAccessoryTextures.CHARCOAL_DARK, 0xFFFFFF);
-
-        // Expressive catchlight eyes with blink scaling
-        drawBlinkingEyes(ps, out, -1.55f, 0.65f, -2.55f, 2.08f, 0.90f, anim.blinkScaleY());
-
-        // Perked twitching ears
-        drawEar(ps, out, -1.65f, -4.05f, -0.1f, -0.6f, 0.9f, -1.55f, 1.1f, anim.earTwitchRad(), primary, 0xE8A0AC);
-        drawEar(ps, out, 1.65f, -4.05f, -0.1f, -0.9f, 0.6f, -1.55f, 1.1f, -anim.earTwitchRad() * 0.7f, primary, 0xE8A0AC);
-
-        if (entry.hasHelmet()) {
-            drawMiniHelmet(ps, out, entry.helmetColor());
+        public int totalQuads() {
+            return quadCount;
         }
     }
 
-    private static void buildChibiCatHead(
-            PoseStack ps, QuadList out, PetMotionSample anim, int primary, int secondary, BackEntry entry) {
-        box(ps, out, -2.25f, -3.95f, -1.9f, 2.25f, 0.25f, 2.05f, PetBackAccessoryTextures.FUR_BASE, primary);
-        // Soft muzzle & tiny pink nose
-        drawMuzzleBox(ps, out, -1.0f, -1.65f, 1.95f, 1.0f, -0.15f, 2.85f, secondary);
-        box(ps, out, -0.35f, -1.58f, 2.75f, 0.35f, -1.05f, 3.05f, PetBackAccessoryTextures.CORAL_POLYP, 0xF08CA8);
-        drawBlinkingEyes(ps, out, -1.55f, 0.65f, -2.35f, 1.98f, 0.90f, anim.blinkScaleY());
-        // Pointed cat ears
-        drawEar(ps, out, -1.55f, -3.85f, 0.0f, -0.55f, 0.75f, -1.35f, 0.95f, anim.earTwitchRad(), primary, 0xF0A3B8);
-        drawEar(ps, out, 1.55f, -3.85f, 0.0f, -0.75f, 0.55f, -1.35f, 0.95f, -anim.earTwitchRad() * 0.7f, primary, 0xF0A3B8);
-        if (entry.hasHelmet()) {
-            drawMiniHelmet(ps, out, entry.helmetColor());
+    private static final class MeshBuilder {
+        private final Map<BatchKey, QuadList> byKey = new LinkedHashMap<>();
+
+        QuadList batch(Identifier texture, boolean translucent) {
+            return byKey.computeIfAbsent(new BatchKey(texture, translucent), k -> new QuadList(24));
+        }
+
+        CarrierMesh build() {
+            return new CarrierMesh(byKey);
         }
     }
 
-    private static void buildChibiFoxHead(
-            PoseStack ps, QuadList out, PetMotionSample anim, int primary, int secondary, BackEntry entry) {
-        box(ps, out, -2.3f, -3.95f, -1.95f, 2.3f, 0.25f, 2.05f, PetBackAccessoryTextures.FUR_BASE, primary);
-        // White fox cheeks & pointed muzzle
-        box(ps, out, -2.35f, -1.75f, 0.2f, 2.35f, 0.28f, 2.15f, PetBackAccessoryTextures.FUR_BASE, secondary);
-        drawMuzzleBox(ps, out, -0.95f, -1.75f, 1.95f, 0.95f, -0.15f, 3.45f, secondary);
-        box(ps, out, -0.40f, -1.68f, 3.30f, 0.40f, -1.05f, 3.68f, PetBackAccessoryTextures.CHARCOAL_DARK, 0xFFFFFF);
-        drawBlinkingEyes(ps, out, -1.55f, 0.65f, -2.45f, 1.98f, 0.90f, anim.blinkScaleY());
-        // Tall black-tipped fox ears
-        drawEar(ps, out, -1.55f, -3.85f, -0.05f, -0.6f, 0.85f, -1.75f, 1.0f, anim.earTwitchRad(), primary, 0x1E1C24);
-        drawEar(ps, out, 1.55f, -3.85f, -0.05f, -0.85f, 0.6f, -1.75f, 1.0f, -anim.earTwitchRad() * 0.7f, primary, 0x1E1C24);
-        if (entry.hasHelmet()) {
-            drawMiniHelmet(ps, out, entry.helmetColor());
+    public static CarrierMesh harnessMesh() {
+        return HARNESS_MESH;
+    }
+
+    public static CarrierMesh staticCarrierMesh(String carrierStyle) {
+        String style = carrierStyle == null ? "" : carrierStyle;
+        return switch (style) {
+            case PetBackAccessorySnapshot.STYLE_AQUARIUM_TANK -> AQUARIUM_STATIC_MESH;
+            case PetBackAccessorySnapshot.STYLE_WOVEN_BASKET -> WOVEN_BASKET_MESH;
+            case PetBackAccessorySnapshot.STYLE_PERCH_CAGE -> PERCH_CAGE_MESH;
+            case PetBackAccessorySnapshot.STYLE_FAIRY_LANTERN -> FAIRY_LANTERN_MESH;
+            default -> BONESY_CRATE_MESH;
+        };
+    }
+
+    public static TexturedBatch aquariumKelpBatch(float ageTicks, boolean reduceMotion) {
+        int frame = reduceMotion ? 0 : Math.floorMod((int) Math.floor(ageTicks * 0.25f), KELP_FRAMES.length);
+        return KELP_FRAMES[frame];
+    }
+
+    public static TexturedBatch aquariumWaterBatch(float ageTicks, boolean reduceMotion) {
+        int frame = reduceMotion ? 0 : Math.floorMod((int) Math.floor(ageTicks * 0.5f), WATER_FRAMES.length);
+        return WATER_FRAMES[frame];
+    }
+
+    private static CarrierMesh buildShoulderHarnessMesh() {
+        MeshBuilder mb = new MeshBuilder();
+        QuadList strap = mb.batch(PetBackAccessoryTextures.BROWN_WOOL, false);
+        QuadList buckle = mb.batch(PetBackAccessoryTextures.GOLD_BLOCK, false);
+
+        // Flush top shoulder straps (tucked tightly onto shoulders — zero chin or sneak poke-up)
+        boxPx(strap, -3.35f, -0.15f, -2.38f, -2.15f, 0.45f, 2.35f, 0xFFFFFFFF, FACE_ALL);
+        boxPx(strap, 2.15f, -0.15f, -2.38f, 3.35f, 0.45f, 2.35f, 0xFFFFFFFF, FACE_ALL);
+
+        // Clean vertical front chest straps (symmetrical, zero L-shaped bottom stubs)
+        boxPx(strap, -3.35f, 0.45f, -2.38f, -2.15f, 8.15f, -2.02f, 0xFFFFFFFF, FACE_ALL);
+        boxPx(strap, 2.15f, 0.45f, -2.38f, 3.35f, 8.15f, -2.02f, 0xFFFFFFFF, FACE_ALL);
+
+        // Square Gold Block chest buckles mounted proud of chest straps (z=-2.62..-2.38)
+        boxPx(buckle, -3.45f, 3.90f, -2.62f, -2.05f, 5.20f, -2.38f, 0xFFFFFFFF, FACE_ALL);
+        boxPx(buckle, 2.05f, 3.90f, -2.62f, 3.45f, 5.20f, -2.38f, 0xFFFFFFFF, FACE_ALL);
+
+        // Flush lower side torso anchor straps connecting to the backpack (tucked behind arms)
+        boxPx(strap, -4.20f, 7.15f, -1.35f, -3.98f, 8.15f, 2.95f, 0xFFFFFFFF, FACE_ALL);
+        boxPx(strap, 3.98f, 7.15f, -1.35f, 4.20f, 8.15f, 2.95f, 0xFFFFFFFF, FACE_ALL);
+        return mb.build();
+    }
+
+    private static CarrierMesh buildBonesyCrateMesh() {
+        MeshBuilder mb = new MeshBuilder();
+        QuadList oak = mb.batch(PetBackAccessoryTextures.OAK_PLANKS, false);
+        QuadList darkOak = mb.batch(PetBackAccessoryTextures.DARK_OAK_LOG, false);
+        QuadList wool = mb.batch(PetBackAccessoryTextures.RED_WOOL, false);
+        QuadList strap = mb.batch(PetBackAccessoryTextures.BROWN_WOOL, false);
+        QuadList gold = mb.batch(PetBackAccessoryTextures.GOLD_BLOCK, false);
+        QuadList bone = mb.batch(PetBackAccessoryTextures.BONE_BLOCK_SIDE, false);
+
+        // Bottom plank (inset inside corner posts so zero coplanar faces)
+        boxPx(oak, -4.45f, 9.20f, 2.15f, 4.45f, 10.20f, 8.75f, 0xFFFFFFFF, FACE_ALL);
+        // Front wall (between front corner posts x=-3.80..3.80)
+        boxPx(oak, -3.80f, 3.20f, 2.15f, 3.80f, 9.20f, 2.95f, 0xFFFFFFFF, FACE_ALL);
+        // Rear wall (between rear corner posts x=-3.80..3.80, below rim y=4.60..9.20)
+        boxPx(oak, -3.80f, 4.60f, 7.95f, 3.80f, 9.20f, 8.75f, 0xFFFFFFFF, FACE_ALL);
+        // Solid left & right oak walls (strictly between z=3.00..7.90 and y=4.15..9.20 — zero flank peek-through)
+        boxPx(oak, -4.45f, 4.15f, 3.00f, -3.75f, 9.20f, 7.90f, 0xFFFFFFFF, FACE_ALL);
+        boxPx(oak, 3.75f, 4.15f, 3.00f, 4.45f, 9.20f, 7.90f, 0xFFFFFFFF, FACE_ALL);
+
+        // 4 chunky Dark Oak log corner posts (proud by 0.10-0.35px so zero coplanar overlap)
+        boxPx(darkOak, -4.80f, 3.00f, 2.00f, -3.80f, 10.30f, 3.00f, 0xFFFFFFFF, FACE_ALL);
+        boxPx(darkOak, 3.80f, 3.00f, 2.00f, 4.80f, 10.30f, 3.00f, 0xFFFFFFFF, FACE_ALL);
+        boxPx(darkOak, -4.80f, 4.15f, 7.90f, -3.80f, 10.30f, 8.90f, 0xFFFFFFFF, FACE_ALL);
+        boxPx(darkOak, 3.80f, 4.15f, 7.90f, 4.80f, 10.30f, 8.90f, 0xFFFFFFFF, FACE_ALL);
+
+        // Vanilla Red Wool inner bed + cozy top rim (cleanly offset above walls)
+        boxPx(wool, -3.70f, 7.10f, 3.00f, 3.70f, 9.20f, 7.90f, 0xFFFFFFFF, FACE_ALL);
+        boxPx(wool, -3.85f, 3.75f, 7.75f, 3.85f, 4.60f, 8.98f, 0xFFFFFFFF, FACE_ALL);
+        boxPx(wool, -4.65f, 3.35f, 3.05f, -3.65f, 4.15f, 7.85f, 0xFFFFFFFF, FACE_ALL);
+        boxPx(wool, 3.65f, 3.35f, 3.05f, 4.65f, 4.15f, 7.85f, 0xFFFFFFFF, FACE_ALL);
+
+        // Outer Brown Wool crate wrap band + Gold Block clasp (proud of z=8.90 and x=±4.80)
+        boxPx(strap, -4.95f, 7.20f, 8.90f, 4.95f, 8.20f, 9.12f, 0xFFFFFFFF, FACE_ALL);
+        boxPx(strap, -4.95f, 7.20f, 3.05f, -4.80f, 8.20f, 8.90f, 0xFFFFFFFF, FACE_ALL);
+        boxPx(strap, 4.80f, 7.20f, 3.05f, 4.95f, 8.20f, 8.90f, 0xFFFFFFFF, FACE_ALL);
+        boxPx(gold, -0.80f, 7.00f, 9.12f, 0.80f, 8.40f, 9.42f, 0xFFFFFFFF, FACE_ALL);
+
+        // Chunky Bone Block badge on rear-left (proud of oak wall z=8.75)
+        boxPx(bone, -3.35f, 5.45f, 8.75f, -1.65f, 6.25f, 9.22f, 0xFFFFFFFF, FACE_ALL);
+        boxPx(bone, -3.75f, 5.15f, 8.75f, -3.35f, 6.55f, 9.28f, 0xFFFFFFFF, FACE_ALL);
+        boxPx(bone, -1.65f, 5.15f, 8.75f, -1.25f, 6.55f, 9.28f, 0xFFFFFFFF, FACE_ALL);
+        return mb.build();
+    }
+
+    private static CarrierMesh buildAquariumStaticMesh() {
+        MeshBuilder mb = new MeshBuilder();
+        QuadList oxidizedCopper = mb.batch(PetBackAccessoryTextures.OXIDIZED_COPPER, false);
+        QuadList copper = mb.batch(PetBackAccessoryTextures.COPPER_BLOCK, false);
+        QuadList sand = mb.batch(PetBackAccessoryTextures.SAND, false);
+        QuadList coral = mb.batch(PetBackAccessoryTextures.BUBBLE_CORAL, false);
+        QuadList glass = mb.batch(PetBackAccessoryTextures.GLASS, false);
+
+        // Top cap & base tray (strictly y=1.40..2.35 and y=9.35..10.30, proud of pillars by 0.05px)
+        boxPx(oxidizedCopper, -4.85f, 9.35f, 2.05f, 4.85f, 10.30f, 9.15f, 0xFFFFFFFF, FACE_ALL);
+        boxPx(oxidizedCopper, -4.85f, 1.40f, 2.05f, 4.85f, 2.35f, 9.15f, 0xFFFFFFFF, FACE_ALL);
+        // Top breather block handle (butts cleanly on top of y=1.40)
+        boxPx(copper, -2.00f, 0.90f, 4.50f, 2.00f, 1.40f, 6.70f, 0xFFFFFFFF, FACE_ALL);
+
+        // 4 chunky Oxidized Copper corner pillars (strictly between caps y=2.35..9.35)
+        boxPx(oxidizedCopper, -4.80f, 2.35f, 2.10f, -3.95f, 9.35f, 2.95f, 0xFFFFFFFF, FACE_ALL);
+        boxPx(oxidizedCopper, 3.95f, 2.35f, 2.10f, 4.80f, 9.35f, 2.95f, 0xFFFFFFFF, FACE_ALL);
+        boxPx(oxidizedCopper, -4.80f, 2.35f, 8.20f, -3.95f, 9.35f, 9.05f, 0xFFFFFFFF, FACE_ALL);
+        boxPx(oxidizedCopper, 3.95f, 2.35f, 8.20f, 4.80f, 9.35f, 9.05f, 0xFFFFFFFF, FACE_ALL);
+
+        // Solid backplate against player torso (strictly between front pillars x=-3.95..3.95)
+        boxPx(oxidizedCopper, -3.95f, 2.35f, 2.15f, 3.95f, 9.35f, 2.75f, 0xFFE6F0F0, FACE_ALL);
+
+        // Vanilla Sand seabed (strictly inside pillars & above base tray)
+        boxPx(sand, -3.95f, 8.35f, 2.75f, 3.95f, 9.35f, 8.20f, 0xFFFFFFFF, FACE_ALL);
+
+        // Vanilla cross-plane Bubble Coral tucked neatly in viewer's left corner (+X)
+        crossPlant(coral, 2.95f, 6.45f, 8.35f, 5.25f, 1.15f, 0.0f, 0.0f, 1.0f, 1.0f, 0xFFFFFFFF);
+
+        // Iconic vanilla Minecraft Glass walls (inset slightly from pillar outer edges -> zero z-fight)
+        boxUv(
+                glass,
+                -4.35f,
+                2.38f,
+                2.78f,
+                4.35f,
+                9.32f,
+                8.62f,
+                0.0f,
+                0.0f,
+                1.0f,
+                1.0f,
+                0xFFFFFFFF,
+                FACE_GLASS_OUTER);
+        return mb.build();
+    }
+
+    private static TexturedBatch[] buildKelpFrames() {
+        int count = PetBackAccessoryTextures.KELP_PLANT_FRAMES;
+        TexturedBatch[] frames = new TexturedBatch[count];
+        for (int f = 0; f < count; f++) {
+            QuadList q = new QuadList(4);
+            float v0 = PetBackAccessoryTextures.stripFrameV0(f, count);
+            float v1 = PetBackAccessoryTextures.stripFrameV1(f, count);
+            // Tucked neatly in viewer's right corner (-X) with generous room for centered pet
+            crossPlant(q, -3.05f, 4.75f, 8.35f, 5.15f, 1.20f, 0.0f, v0, 1.0f, v1, 0xFFFFFFFF);
+            frames[f] = new TexturedBatch(PetBackAccessoryTextures.KELP_PLANT, false, q);
         }
+        return frames;
     }
 
-    private static void drawEar(
-            PoseStack ps,
-            QuadList out,
-            float px,
-            float py,
-            float pz,
-            float x0,
-            float x1,
-            float topY,
-            float depth,
-            float twitchRad,
-            int outerRgb,
-            int innerRgb) {
-        ps.pushPose();
-        ps.translate(px * PIXEL, py * PIXEL, pz * PIXEL);
-        ps.mulPose(Axis.ZP.rotation(twitchRad));
-        box(ps, out, x0, topY, -depth * 0.5f, x1, 0.1f, depth * 0.5f, PetBackAccessoryTextures.FUR_BASE, outerRgb);
-        box(ps, out, x0 * 0.6f, topY * 0.72f, depth * 0.25f, x1 * 0.6f, -0.1f, depth * 0.62f, PetBackAccessoryTextures.FUR_BASE, innerRgb);
-        ps.popPose();
-    }
-
-    private static void drawMiniHelmet(PoseStack ps, QuadList out, int helmetRgb) {
-        int col = helmetRgb != 0 ? helmetRgb : 0x52B8FF;
-        // Sleek low-profile explorer cap nestled cleanly between the ears
-        box(ps, out, -1.65f, -4.45f, -1.85f, 1.65f, -3.55f, 1.95f, PetBackAccessoryTextures.IRON_METAL, col);
-        box(ps, out, -1.75f, -3.72f, 1.85f, 1.75f, -3.32f, 2.55f, PetBackAccessoryTextures.IRON_METAL, col);
-    }
-
-    private static void drawBlinkingEyes(
-            PoseStack ps,
-            QuadList out,
-            float rx,
-            float lx,
-            float topY,
-            float frontZ,
-            float size,
-            float blinkScaleY) {
-        float half = size * 0.5f;
-        float cy = topY + half;
-        drawSingleEye(ps, out, rx + half, cy, frontZ, size, blinkScaleY);
-        drawSingleEye(ps, out, lx + half, cy, frontZ, size, blinkScaleY);
-    }
-
-    private static void drawSingleEye(
-            PoseStack ps,
-            QuadList out,
-            float cx,
-            float cy,
-            float z,
-            float size,
-            float blinkScaleY) {
-        float halfW = size * 0.5f;
-        float halfH = Math.max(0.08f, halfW * blinkScaleY);
-        box(
-                ps,
-                out,
-                cx - halfW,
-                cy - halfH,
-                z - 0.1f,
-                cx + halfW,
-                cy + halfH,
-                z + 0.18f,
-                PetBackAccessoryTextures.CUTE_EYE,
-                0xFFFFFF);
-    }
-
-    private static void buildAquariumTank(
-            PoseStack ps,
-            BackEntry entry,
-            PetMotionSample anim,
-            QuadList opaqueOut,
-            QuadList translucentOut) {
-        // Riveted oxidized-copper base tray & ventilated top lid bezel + brass cap
-        box(ps, opaqueOut, -5.0f, 9.3f, 2.1f, 5.0f, 10.4f, 9.4f, PetBackAccessoryTextures.OXIDIZED_COPPER, 0xFFFFFF);
-        box(ps, opaqueOut, -5.0f, 0.6f, 2.1f, 5.0f, 1.55f, 9.4f, PetBackAccessoryTextures.OXIDIZED_COPPER, 0xFFFFFF);
-        box(ps, opaqueOut, -1.7f, 0.0f, 4.4f, 1.7f, 0.65f, 7.1f, PetBackAccessoryTextures.BRASS_BUCKLE, 0xFFFFFF);
-
-        // 4 Slim corner pillars so interior glass window is unobstructed
-        box(ps, opaqueOut, -5.0f, 1.5f, 2.1f, -4.15f, 9.35f, 2.95f, PetBackAccessoryTextures.OXIDIZED_COPPER, 0xFFFFFF);
-        box(ps, opaqueOut, 4.15f, 1.5f, 2.1f, 5.0f, 9.35f, 2.95f, PetBackAccessoryTextures.OXIDIZED_COPPER, 0xFFFFFF);
-        box(ps, opaqueOut, -5.0f, 1.5f, 8.55f, -4.15f, 9.35f, 9.4f, PetBackAccessoryTextures.OXIDIZED_COPPER, 0xFFFFFF);
-        box(ps, opaqueOut, 4.15f, 1.5f, 8.55f, 5.0f, 9.35f, 9.4f, PetBackAccessoryTextures.OXIDIZED_COPPER, 0xFFFFFF);
-
-        // Seabed golden sand
-        box(ps, opaqueOut, -4.25f, 8.25f, 2.9f, 4.25f, 9.35f, 8.6f, PetBackAccessoryTextures.SEABED_SAND, 0xFFFFFF);
-
-        // Cool violet/purple reef coral on bottom-left (+X) so pink Axolotl & orange Fish pop
-        box(ps, opaqueOut, 2.3f, 6.6f, 4.4f, 3.25f, 8.3f, 5.35f, PetBackAccessoryTextures.CORAL_POLYP, 0x8A56C2);
-        box(ps, opaqueOut, 1.7f, 6.0f, 4.6f, 2.5f, 7.2f, 5.45f, PetBackAccessoryTextures.CORAL_POLYP, 0x6E42A8);
-        box(ps, opaqueOut, 2.9f, 5.8f, 4.8f, 3.65f, 7.0f, 5.65f, PetBackAccessoryTextures.CORAL_POLYP, 0x8A56C2);
-        box(ps, opaqueOut, 0.5f, 7.3f, 4.2f, 1.15f, 8.3f, 4.95f, PetBackAccessoryTextures.KELP_LEAF, 0x76BF46);
-
-        // Two swaying green kelp stalks on right (-X)
-        drawKelpStalk(ps, opaqueOut, -3.25f, 8.3f, 4.3f, 2.7f, anim.kelpSwayRad());
-        drawKelpStalk(ps, opaqueOut, -2.20f, 8.3f, 4.8f, 2.0f, -anim.kelpSwayRad() * 0.8f);
-
-        // Animated swimming aquatic pet scaled up & brought forward toward the clear viewing glass
-        boolean isFish = PetBackAccessorySnapshot.SPECIES_TROPICAL_FISH.equals(entry.species());
-        ps.pushPose();
-        ps.translate(
-                (anim.swimX() * 0.85f) * PIXEL,
-                (4.75f + anim.swimY() * 0.85f) * PIXEL,
-                ((isFish ? 6.65f : 6.45f) + anim.swimZ() * 0.50f) * PIXEL);
-        if (isFish) {
-            // Swim mostly broadside/3-4 across the tank so iconic striped silhouette shines
-            ps.mulPose(Axis.YP.rotation((float) Math.toRadians(72.0) + anim.swimYawRad() * 0.25f));
-            ps.scale(1.40f, 1.40f, 1.40f);
-            buildChibiTropicalFish(ps, opaqueOut, entry, anim);
-        } else {
-            // Face 3/4 toward rear viewing window (+Z) so smile, eyes & 6 feathery gills are unmistakable
-            ps.mulPose(Axis.YP.rotation((float) Math.toRadians(28.0) + anim.swimYawRad() * 0.25f));
-            ps.scale(1.35f, 1.35f, 1.35f);
-            buildChibiAxolotl(ps, opaqueOut, entry, anim);
+    private static TexturedBatch[] buildWaterFrames() {
+        int count = PetBackAccessoryTextures.WATER_STILL_FRAMES;
+        TexturedBatch[] frames = new TexturedBatch[count];
+        for (int f = 0; f < count; f++) {
+            QuadList q = new QuadList(8);
+            float v0 = PetBackAccessoryTextures.stripFrameV0(f, count);
+            float v1 = PetBackAccessoryTextures.stripFrameV1(f, count);
+            // 5 inner faces (omits +Z camera-facing face so aquatic pets stay crystal clear)
+            boxUv(
+                    q,
+                    -3.92f,
+                    2.65f,
+                    2.80f,
+                    3.92f,
+                    8.32f,
+                    8.18f,
+                    0.0f,
+                    v0,
+                    1.0f,
+                    v1,
+                    0x723F76E4,
+                    FACE_AQUA_WATER);
+            frames[f] = new TexturedBatch(PetBackAccessoryTextures.WATER_STILL, true, q);
         }
-        ps.popPose();
+        return frames;
+    }
 
-        // Translucent pass: 4 rising bubbles framed near left/right edges, deep aqua water BEHIND/AROUND pet, crystal-clear glass panes
-        float[] bubbleXs = {-3.25f, -2.85f, 2.85f, 3.25f};
-        float[] bubbleZs = {5.8f, 4.4f, 6.2f, 4.8f};
-        float[] progress = anim.bubbleProgress();
-        for (int i = 0; i < 4; i++) {
-            float p = i < progress.length ? progress[i] : 0.0f;
-            float by = 7.9f - p * 5.5f;
-            float bx = bubbleXs[i] + (float) Math.sin(p * Math.PI * 3.0 + i) * 0.16f;
-            float r = (i % 2 == 0) ? 0.34f : 0.26f;
-            box(
-                    ps,
-                    translucentOut,
-                    bx - r,
-                    by - r,
-                    bubbleZs[i] - r,
-                    bx + r,
-                    by + r,
-                    bubbleZs[i] + r,
-                    PetBackAccessoryTextures.AIR_BUBBLE,
-                    0xFFFFFF);
-        }
+    private static CarrierMesh buildWovenBasketMesh() {
+        MeshBuilder mb = new MeshBuilder();
+        QuadList bamboo = mb.batch(PetBackAccessoryTextures.BAMBOO_MOSAIC, false);
+        QuadList oak = mb.batch(PetBackAccessoryTextures.OAK_PLANKS, false);
+        QuadList wool = mb.batch(PetBackAccessoryTextures.RED_WOOL, false);
 
-        // Rich deep turquoise ocean water on back/sides/top/bottom ONLY (omits camera-facing FACE_BACK so zero milky veil!)
-        boxFaces(
-                ps,
-                translucentOut,
-                -4.22f,
-                2.1f,
-                2.92f,
-                4.22f,
+        boxPx(bamboo, -4.50f, 9.20f, 2.15f, 4.50f, 10.20f, 8.80f, 0xFFFFFFFF, FACE_ALL);
+        boxPx(bamboo, -4.50f, 3.95f, 2.15f, 4.50f, 9.20f, 2.95f, 0xFFFFFFFF, FACE_ALL);
+        boxPx(bamboo, -3.70f, 4.85f, 7.95f, 3.70f, 9.20f, 8.80f, 0xFFFFFFFF, FACE_ALL);
+        boxPx(bamboo, -4.50f, 4.40f, 2.95f, -3.70f, 9.20f, 8.80f, 0xFFFFFFFF, FACE_ALL);
+        boxPx(bamboo, 3.70f, 4.40f, 2.95f, 4.50f, 9.20f, 8.80f, 0xFFFFFFFF, FACE_ALL);
+
+        // Chunky oak top rim (strictly above walls — zero overlap)
+        boxPx(oak, -4.80f, 3.10f, 2.00f, 4.80f, 3.95f, 3.05f, 0xFFFFFFFF, FACE_ALL);
+        boxPx(oak, -4.80f, 3.60f, 3.05f, -3.65f, 4.40f, 7.90f, 0xFFFFFFFF, FACE_ALL);
+        boxPx(oak, 3.65f, 3.60f, 3.05f, 4.80f, 4.40f, 7.90f, 0xFFFFFFFF, FACE_ALL);
+        boxPx(oak, -4.80f, 4.05f, 7.90f, 4.80f, 4.85f, 9.00f, 0xFFFFFFFF, FACE_ALL);
+
+        // Inner Red Wool cushion
+        boxPx(wool, -3.68f, 7.10f, 2.98f, 3.68f, 9.18f, 7.92f, 0xFFFFFFFF, FACE_ALL);
+        return mb.build();
+    }
+
+    private static CarrierMesh buildPerchCageMesh() {
+        MeshBuilder mb = new MeshBuilder();
+        QuadList oak = mb.batch(PetBackAccessoryTextures.OAK_PLANKS, false);
+        QuadList darkOak = mb.batch(PetBackAccessoryTextures.DARK_OAK_LOG, false);
+        QuadList spruce = mb.batch(PetBackAccessoryTextures.SPRUCE_LOG, false);
+        QuadList bars = mb.batch(PetBackAccessoryTextures.IRON_BARS, false);
+
+        boxPx(oak, -4.45f, 9.30f, 2.05f, 4.45f, 10.25f, 8.70f, 0xFFFFFFFF, FACE_ALL);
+        boxPx(oak, -4.45f, 1.50f, 2.05f, 4.45f, 2.40f, 8.70f, 0xFFFFFFFF, FACE_ALL);
+
+        // 4 corner posts strictly between base & roof (y=2.40..9.30)
+        boxPx(darkOak, -4.40f, 2.40f, 2.10f, -3.65f, 9.30f, 2.85f, 0xFFFFFFFF, FACE_ALL);
+        boxPx(darkOak, 3.65f, 2.40f, 2.10f, 4.40f, 9.30f, 2.85f, 0xFFFFFFFF, FACE_ALL);
+        boxPx(darkOak, -4.40f, 2.40f, 7.90f, -3.65f, 9.30f, 8.65f, 0xFFFFFFFF, FACE_ALL);
+        boxPx(darkOak, 3.65f, 2.40f, 7.90f, 4.40f, 9.30f, 8.65f, 0xFFFFFFFF, FACE_ALL);
+
+        // Horizontal spruce perch strictly inside pillars
+        boxPx(spruce, -3.65f, 6.80f, 4.90f, 3.65f, 7.60f, 5.70f, 0xFFFFFFFF, FACE_ALL);
+
+        // Vanilla Iron Bars cage walls (inset inside pillar edges)
+        boxUv(
+                bars,
+                -4.05f,
+                2.42f,
+                2.85f,
+                4.05f,
+                9.28f,
                 8.25f,
-                8.58f,
-                PetBackAccessoryTextures.AQUA_WATER,
-                0x0F7EC4,
-                150,
-                FACE_ALL & ~FACE_BACK);
-
-        // Thin specular glass panes on all 4 sides
-        box(ps, translucentOut, -4.45f, 1.55f, 8.85f, 4.45f, 9.30f, 9.02f, PetBackAccessoryTextures.AQUA_GLASS, 0xFFFFFF);
-        box(ps, translucentOut, -4.45f, 1.55f, 2.48f, 4.45f, 9.30f, 2.65f, PetBackAccessoryTextures.AQUA_GLASS, 0xFFFFFF);
-        box(ps, translucentOut, -4.52f, 1.55f, 2.65f, -4.35f, 9.30f, 8.85f, PetBackAccessoryTextures.AQUA_GLASS, 0xFFFFFF);
-        box(ps, translucentOut, 4.35f, 1.55f, 2.65f, 4.52f, 9.30f, 8.85f, PetBackAccessoryTextures.AQUA_GLASS, 0xFFFFFF);
+                0.0f,
+                0.0f,
+                1.0f,
+                1.0f,
+                0xFFFFFFFF,
+                FACE_CAGE_WALLS);
+        return mb.build();
     }
 
-    private static void drawKelpStalk(
-            PoseStack ps, QuadList out, float x, float baseY, float z, float height, float swayRad) {
-        ps.pushPose();
-        ps.translate(x * PIXEL, baseY * PIXEL, z * PIXEL);
-        ps.mulPose(Axis.ZP.rotation(swayRad));
-        box(ps, out, -0.35f, -height, -0.25f, 0.35f, 0.0f, 0.25f, PetBackAccessoryTextures.KELP_LEAF, 0xFFFFFF);
-        ps.translate(0.0f, -height * PIXEL, 0.0f);
-        ps.mulPose(Axis.ZP.rotation(swayRad * 0.8f));
-        box(ps, out, -0.32f, -height * 0.85f, -0.22f, 0.32f, 0.0f, 0.22f, PetBackAccessoryTextures.KELP_LEAF, 0xFFFFFF);
-        ps.popPose();
+    private static CarrierMesh buildFairyLanternMesh() {
+        MeshBuilder mb = new MeshBuilder();
+        QuadList iron = mb.batch(PetBackAccessoryTextures.IRON_BLOCK, false);
+        QuadList amethyst = mb.batch(PetBackAccessoryTextures.AMETHYST_BLOCK, false);
+        QuadList glass = mb.batch(PetBackAccessoryTextures.GLASS, false);
+
+        // Iron lantern base, roof & top cap (proud of pillars by 0.05px)
+        boxPx(iron, -4.15f, 9.20f, 2.10f, 4.15f, 10.15f, 8.65f, 0xFFFFFFFF, FACE_ALL);
+        boxPx(iron, -4.15f, 1.70f, 2.10f, 4.15f, 2.60f, 8.65f, 0xFFFFFFFF, FACE_ALL);
+        boxPx(iron, -1.80f, 1.10f, 4.30f, 1.80f, 1.70f, 6.50f, 0xFFFFFFFF, FACE_ALL);
+
+        // 4 Amethyst crystal corner pillars strictly between base & roof (y=2.60..9.20)
+        boxPx(amethyst, -4.10f, 2.60f, 2.15f, -3.30f, 9.20f, 2.95f, 0xFFFFFFFF, FACE_ALL);
+        boxPx(amethyst, 3.30f, 2.60f, 2.15f, 4.10f, 9.20f, 2.95f, 0xFFFFFFFF, FACE_ALL);
+        boxPx(amethyst, -4.10f, 2.60f, 7.80f, -3.30f, 9.20f, 8.60f, 0xFFFFFFFF, FACE_ALL);
+        boxPx(amethyst, 3.30f, 2.60f, 7.80f, 4.10f, 9.20f, 8.60f, 0xFFFFFFFF, FACE_ALL);
+
+        // Vanilla Glass lantern panes
+        boxUv(
+                glass,
+                -3.65f,
+                2.62f,
+                2.95f,
+                3.65f,
+                9.18f,
+                8.15f,
+                0.0f,
+                0.0f,
+                1.0f,
+                1.0f,
+                0xFFFFFFFF,
+                FACE_GLASS_OUTER);
+        return mb.build();
     }
 
-    private static void buildChibiAxolotl(
-            PoseStack ps, QuadList out, BackEntry entry, PetMotionSample anim) {
-        int bodyCol = boostVivid(resolvePrimaryColor(PetBackAccessorySnapshot.SPECIES_AXOLOTL, entry.primaryColor()), 1.15f);
-        int bellyCol = resolveSecondaryColor(PetBackAccessorySnapshot.SPECIES_AXOLOTL, entry.secondaryColor());
-        int gillCol = boostVivid(resolveAccentColor(PetBackAccessorySnapshot.SPECIES_AXOLOTL, entry.accentColor()), 1.25f);
-
-        // Wide smiling chibi head (+Z forward), crisp jet-black eyes & happy smile
-        box(ps, out, -1.42f, -1.05f, 0.30f, 1.42f, 0.88f, 1.95f, PetBackAccessoryTextures.FUR_BASE, bodyCol);
-        drawBlinkingEyes(ps, out, -1.08f, 0.48f, -0.70f, 1.90f, 0.56f, anim.blinkScaleY());
-        box(ps, out, -0.62f, 0.25f, 1.86f, 0.62f, 0.45f, 2.02f, PetBackAccessoryTextures.CHARCOAL_DARK, 0xFFFFFF);
-
-        // 6 Bold hot-magenta feathery gills (3 generous fronds per side) fluttering gently
-        for (int side : new int[] {-1, 1}) {
-            ps.pushPose();
-            ps.translate((side * 1.40f) * PIXEL, -0.15f * PIXEL, 1.05f * PIXEL);
-            ps.mulPose(Axis.YP.rotation(side * anim.finFlutterRad() * 0.45f));
-            float gx0 = side < 0 ? -1.25f : 0.0f;
-            float gx1 = side < 0 ? 0.0f : 1.25f;
-            box(ps, out, gx0, -1.05f, -0.22f, gx1, -0.50f, 0.28f, PetBackAccessoryTextures.CORAL_POLYP, gillCol);
-            box(ps, out, gx0 * 1.15f, -0.32f, -0.22f, gx1 * 1.15f, 0.22f, 0.28f, PetBackAccessoryTextures.CORAL_POLYP, gillCol);
-            box(ps, out, gx0 * 0.95f, 0.38f, -0.22f, gx1 * 0.95f, 0.88f, 0.28f, PetBackAccessoryTextures.CORAL_POLYP, gillCol);
-            ps.popPose();
-        }
-
-        // Sleek chibi body & soft belly
-        box(ps, out, -0.92f, -0.62f, -1.25f, 0.92f, 0.82f, 0.42f, PetBackAccessoryTextures.FUR_BASE, bodyCol);
-        box(ps, out, -0.74f, 0.42f, -1.18f, 0.74f, 0.88f, 0.32f, PetBackAccessoryTextures.FUR_BASE, bellyCol);
-
-        // 4 Tiny paddling stubby legs
-        float legSwing = anim.finFlutterRad() * 0.4f;
-        for (float lz : new float[] {-0.98f, 0.05f}) {
-            box(ps, out, -1.42f, 0.32f + legSwing, lz - 0.24f, -0.82f, 1.08f + legSwing, lz + 0.24f, PetBackAccessoryTextures.FUR_BASE, bodyCol);
-            box(ps, out, 0.82f, 0.32f - legSwing, lz - 0.24f, 1.42f, 1.08f - legSwing, lz + 0.24f, PetBackAccessoryTextures.FUR_BASE, bodyCol);
-        }
-
-        // Wiggling dorsal-finned ribbon tail
-        ps.pushPose();
-        ps.translate(0.0f, 0.05f * PIXEL, -1.20f * PIXEL);
-        ps.mulPose(Axis.YP.rotation(anim.tailWagRad() * 0.55f));
-        box(ps, out, -0.28f, -0.45f, -1.35f, 0.28f, 0.55f, 0.0f, PetBackAccessoryTextures.FUR_BASE, bodyCol);
-        box(ps, out, -0.10f, -0.95f, -1.55f, 0.10f, 0.85f, -0.08f, PetBackAccessoryTextures.CORAL_POLYP, gillCol);
-        ps.popPose();
-    }
-
-    private static void buildChibiTropicalFish(
-            PoseStack ps, QuadList out, BackEntry entry, PetMotionSample anim) {
-        int bodyCol = boostVivid(resolvePrimaryColor(PetBackAccessorySnapshot.SPECIES_TROPICAL_FISH, entry.primaryColor()), 1.22f);
-        int stripeCol = resolveSecondaryColor(PetBackAccessorySnapshot.SPECIES_TROPICAL_FISH, entry.secondaryColor());
-        int trimCol = resolveAccentColor(PetBackAccessorySnapshot.SPECIES_TROPICAL_FISH, entry.accentColor());
-        int darkTrim = 0x1E242B;
-
-        // Sleek clownfish body with crisp white vertical band flanked by thin charcoal trim strips
-        box(ps, out, -0.82f, -1.12f, 0.68f, 0.82f, 1.12f, 1.85f, PetBackAccessoryTextures.FISH_SCALE, bodyCol);
-        box(ps, out, -0.86f, -1.15f, 0.52f, 0.86f, 1.15f, 0.68f, PetBackAccessoryTextures.CHARCOAL_DARK, darkTrim);
-        box(ps, out, -0.89f, -1.17f, -0.12f, 0.89f, 1.17f, 0.52f, PetBackAccessoryTextures.FUR_BASE, stripeCol);
-        box(ps, out, -0.86f, -1.15f, -0.28f, 0.86f, 1.15f, -0.12f, PetBackAccessoryTextures.CHARCOAL_DARK, darkTrim);
-        box(ps, out, -0.82f, -1.08f, -1.22f, 0.82f, 1.08f, -0.28f, PetBackAccessoryTextures.FISH_SCALE, bodyCol);
-
-        // Top dorsal fin
-        box(ps, out, -0.14f, -1.85f, -0.95f, 0.14f, -1.05f, 0.95f, PetBackAccessoryTextures.FISH_SCALE, trimCol);
-
-        // Side eyes (both left & right sides so clearly visible from any angle!)
-        float eyeHalfH = Math.max(0.08f, 0.28f * anim.blinkScaleY());
-        box(ps, out, -0.98f, -0.55f - eyeHalfH, 1.0f, -0.80f, -0.55f + eyeHalfH, 1.55f, PetBackAccessoryTextures.CUTE_EYE, 0xFFFFFF);
-        box(ps, out, 0.80f, -0.55f - eyeHalfH, 1.0f, 0.98f, -0.55f + eyeHalfH, 1.55f, PetBackAccessoryTextures.CUTE_EYE, 0xFFFFFF);
-
-        // Fluttering pectoral side fins
-        for (int side : new int[] {-1, 1}) {
-            ps.pushPose();
-            ps.translate((side * 0.88f) * PIXEL, 0.25f * PIXEL, 0.35f * PIXEL);
-            ps.mulPose(Axis.YP.rotation(side * (0.45f + anim.finFlutterRad())));
-            box(ps, out, side < 0 ? -0.95f : 0.0f, -0.45f, -0.45f, side < 0 ? 0.0f : 0.95f, 0.45f, 0.35f, PetBackAccessoryTextures.FISH_SCALE, stripeCol);
-            ps.popPose();
-        }
-
-        // Waving forked tail fin
-        ps.pushPose();
-        ps.translate(0.0f, 0.0f, -1.25f * PIXEL);
-        ps.mulPose(Axis.YP.rotation(anim.tailWagRad() * 0.65f));
-        box(ps, out, -0.15f, -1.05f, -1.35f, 0.15f, 1.05f, 0.0f, PetBackAccessoryTextures.FISH_SCALE, trimCol);
-        box(ps, out, -0.165f, -0.85f, -1.25f, 0.165f, 0.85f, -0.15f, PetBackAccessoryTextures.FISH_SCALE, stripeCol);
-        ps.popPose();
-    }
-
-    private static void buildPerchCage(
-            PoseStack ps, BackEntry entry, PetMotionSample anim, QuadList out) {
-        // Wooden base + tiny seed pouch charm
-        box(ps, out, -4.5f, 8.85f, 2.2f, 4.5f, 10.1f, 8.8f, PetBackAccessoryTextures.OAK_PLANKS, 0xFFFFFF);
-        box(ps, out, -5.2f, 7.2f, 4.6f, -4.45f, 8.9f, 6.2f, PetBackAccessoryTextures.SEED_POUCH, 0xFFFFFF);
-
-        // Slim brass open-arch cage bars (open view for parrot)
-        box(ps, out, -4.35f, 1.4f, 2.35f, -3.80f, 8.9f, 2.90f, PetBackAccessoryTextures.BRASS_BUCKLE, 0xFFFFFF);
-        box(ps, out, 3.80f, 1.4f, 2.35f, 4.35f, 8.9f, 2.90f, PetBackAccessoryTextures.BRASS_BUCKLE, 0xFFFFFF);
-        box(ps, out, -4.35f, 1.4f, 8.10f, -3.80f, 8.9f, 8.65f, PetBackAccessoryTextures.BRASS_BUCKLE, 0xFFFFFF);
-        box(ps, out, 3.80f, 1.4f, 8.10f, 4.35f, 8.9f, 8.65f, PetBackAccessoryTextures.BRASS_BUCKLE, 0xFFFFFF);
-        // Top arch & hanging ring
-        box(ps, out, -4.35f, 0.9f, 2.35f, 4.35f, 1.45f, 2.95f, PetBackAccessoryTextures.BRASS_BUCKLE, 0xFFFFFF);
-        box(ps, out, -4.35f, 0.9f, 8.05f, 4.35f, 1.45f, 8.65f, PetBackAccessoryTextures.BRASS_BUCKLE, 0xFFFFFF);
-        box(ps, out, -4.35f, 0.9f, 2.90f, -3.80f, 1.45f, 8.10f, PetBackAccessoryTextures.BRASS_BUCKLE, 0xFFFFFF);
-        box(ps, out, 3.80f, 0.9f, 2.90f, 4.35f, 1.45f, 8.10f, PetBackAccessoryTextures.BRASS_BUCKLE, 0xFFFFFF);
-        box(ps, out, -1.1f, 0.25f, 5.15f, 1.1f, 0.95f, 5.85f, PetBackAccessoryTextures.BRASS_BUCKLE, 0xFFFFFF);
-
-        // Horizontal wooden dowel perch
-        box(ps, out, -3.85f, 6.55f, 5.1f, 3.85f, 7.25f, 5.85f, PetBackAccessoryTextures.OAK_PLANKS, 0xFFFFFF);
-
-        // Perched chibi Parrot facing outward (+Z) with 15 deg 3/4 turn
-        int bodyCol = resolvePrimaryColor(PetBackAccessorySnapshot.SPECIES_PARROT, entry.primaryColor());
-        int wingCol = resolveSecondaryColor(PetBackAccessorySnapshot.SPECIES_PARROT, entry.secondaryColor());
-        int crestCol = resolveAccentColor(PetBackAccessorySnapshot.SPECIES_PARROT, entry.accentColor());
-
-        ps.pushPose();
-        ps.translate(0.0f, 6.55f * PIXEL, 5.45f * PIXEL);
-        ps.mulPose(Axis.YP.rotation((float) Math.toRadians(15.0)));
-
-        // Tiny claws gripping perch
-        box(ps, out, -1.15f, -0.35f, -0.3f, -0.55f, 0.35f, 0.7f, PetBackAccessoryTextures.BRASS_BUCKLE, 0xD4A857);
-        box(ps, out, 0.55f, -0.35f, -0.3f, 1.15f, 0.35f, 0.7f, PetBackAccessoryTextures.BRASS_BUCKLE, 0xD4A857);
-
-        // Plump chibi torso
-        box(ps, out, -1.45f, -3.55f, -1.25f, 1.45f, -0.25f, 1.35f, PetBackAccessoryTextures.FUR_BASE, bodyCol);
-
-        // Fluttering folded wings
-        for (int side : new int[] {-1, 1}) {
-            ps.pushPose();
-            ps.translate((side * 1.45f) * PIXEL, -3.1f * PIXEL, 0.0f);
-            ps.mulPose(Axis.ZP.rotation(side * Math.abs(anim.finFlutterRad()) * 0.45f));
-            box(ps, out, side < 0 ? -0.55f : 0.0f, 0.0f, -1.1f, side < 0 ? 0.0f : 0.55f, 2.65f, 0.95f, PetBackAccessoryTextures.FUR_BASE, wingCol);
-            ps.popPose();
-        }
-
-        // Tail feathers hanging below perch
-        ps.pushPose();
-        ps.translate(0.0f, -0.35f * PIXEL, -1.1f * PIXEL);
-        ps.mulPose(Axis.XP.rotation(0.25f + anim.tailWagRad() * 0.25f));
-        box(ps, out, -0.65f, 0.0f, -0.35f, 0.65f, 2.35f, 0.35f, PetBackAccessoryTextures.FUR_BASE, wingCol);
-        ps.popPose();
-
-        // Bobbing head, curved beak, crest, blinking eyes
-        ps.pushPose();
-        ps.translate(0.0f, -3.55f * PIXEL, 0.1f * PIXEL);
-        ps.mulPose(Axis.YP.rotation(anim.headYawRad()));
-        ps.mulPose(Axis.XP.rotation(anim.headPitchRad()));
-        box(ps, out, -1.4f, -2.55f, -1.3f, 1.4f, 0.0f, 1.45f, PetBackAccessoryTextures.FUR_BASE, bodyCol);
-        // Crest
-        box(ps, out, -0.3f, -3.85f, -0.85f, 0.3f, -2.45f, 0.75f, PetBackAccessoryTextures.FUR_BASE, crestCol);
-        // Curved two-part beak
-        box(ps, out, -0.55f, -1.45f, 1.40f, 0.55f, -0.65f, 2.45f, PetBackAccessoryTextures.BONE_IVORY, 0xF5D26B);
-        box(ps, out, -0.42f, -0.75f, 1.95f, 0.42f, -0.25f, 2.45f, PetBackAccessoryTextures.CHARCOAL_DARK, 0xFFFFFF);
-        drawBlinkingEyes(ps, out, -1.25f, 0.65f, -1.95f, 1.40f, 0.60f, anim.blinkScaleY());
-        ps.popPose();
-
-        ps.popPose();
-    }
-
-    private static void buildFairyLantern(
-            PoseStack ps,
-            BackEntry entry,
-            PetMotionSample anim,
-            QuadList opaqueOut,
-            QuadList translucentOut) {
-        // Dark-iron & gold open lantern frame
-        box(ps, opaqueOut, -4.5f, 9.15f, 2.2f, 4.5f, 10.2f, 8.8f, PetBackAccessoryTextures.DARK_OAK_FRAME, 0xFFFFFF);
-        box(ps, opaqueOut, -4.5f, 0.9f, 2.2f, 4.5f, 1.75f, 8.8f, PetBackAccessoryTextures.DARK_OAK_FRAME, 0xFFFFFF);
-        box(ps, opaqueOut, -2.1f, 0.35f, 4.0f, 2.1f, 0.95f, 7.0f, PetBackAccessoryTextures.BRASS_BUCKLE, 0xFFFFFF);
-        // 4 slim iron corner bars
-        box(ps, opaqueOut, -4.4f, 1.7f, 2.3f, -3.75f, 9.2f, 2.95f, PetBackAccessoryTextures.IRON_METAL, 0xFFFFFF);
-        box(ps, opaqueOut, 3.75f, 1.7f, 2.3f, 4.4f, 9.2f, 2.95f, PetBackAccessoryTextures.IRON_METAL, 0xFFFFFF);
-        box(ps, opaqueOut, -4.4f, 1.7f, 8.05f, -3.75f, 9.2f, 8.7f, PetBackAccessoryTextures.IRON_METAL, 0xFFFFFF);
-        box(ps, opaqueOut, 3.75f, 1.7f, 8.05f, 4.4f, 9.2f, 8.7f, PetBackAccessoryTextures.IRON_METAL, 0xFFFFFF);
-
-        // Glowing amethyst crystal cluster at lantern base
-        box(ps, opaqueOut, -1.4f, 7.5f, 4.5f, 0.1f, 9.2f, 6.0f, PetBackAccessoryTextures.AMETHYST, 0xFFFFFF);
-        box(ps, opaqueOut, 0.3f, 7.9f, 5.2f, 1.6f, 9.2f, 6.5f, PetBackAccessoryTextures.AMETHYST, 0xFFFFFF);
-        box(ps, opaqueOut, -0.5f, 6.9f, 5.6f, 0.7f, 9.2f, 6.8f, PetBackAccessoryTextures.AMETHYST, 0xFFFFFF);
-
-        // Hovering chibi Allay inside lantern
-        int bodyCol = resolvePrimaryColor(PetBackAccessorySnapshot.SPECIES_ALLAY, entry.primaryColor());
-        int glowCol = resolveSecondaryColor(PetBackAccessorySnapshot.SPECIES_ALLAY, entry.secondaryColor());
-
-        ps.pushPose();
-        ps.translate(0.0f, (5.2f + anim.hoverY()) * PIXEL, 5.5f * PIXEL);
-        ps.mulPose(Axis.YP.rotation((float) Math.toRadians(10.0) + anim.headYawRad() * 0.5f));
-
-        // Cute glowing chibi body + tiny outstretched arms
-        box(ps, opaqueOut, -1.0f, -0.3f, -0.8f, 1.0f, 1.85f, 0.9f, PetBackAccessoryTextures.FUR_BASE, bodyCol);
-        box(ps, opaqueOut, -1.85f, -0.15f, -0.25f, -0.95f, 0.55f, 1.15f, PetBackAccessoryTextures.FUR_BASE, glowCol);
-        box(ps, opaqueOut, 0.95f, -0.15f, -0.25f, 1.85f, 0.55f, 1.15f, PetBackAccessoryTextures.FUR_BASE, glowCol);
-
-        // Big chibi Allay head & bright eyes
-        ps.pushPose();
-        ps.translate(0.0f, -0.35f * PIXEL, 0.0f);
-        ps.mulPose(Axis.YP.rotation(anim.headYawRad() * 0.7f));
-        ps.mulPose(Axis.XP.rotation(anim.headPitchRad()));
-        box(ps, opaqueOut, -1.65f, -3.15f, -1.45f, 1.65f, 0.05f, 1.65f, PetBackAccessoryTextures.FUR_BASE, bodyCol);
-        drawBlinkingEyes(ps, opaqueOut, -1.2f, 0.55f, -2.0f, 1.60f, 0.65f, anim.blinkScaleY());
-        ps.popPose();
-
-        // Fluttering translucent fairy wings in translucent pass
-        for (int side : new int[] {-1, 1}) {
-            ps.pushPose();
-            ps.translate((side * 0.75f) * PIXEL, 0.1f * PIXEL, -0.85f * PIXEL);
-            ps.mulPose(Axis.YP.rotation(side * (0.45f + anim.finFlutterRad() * 1.1f)));
-            box(
-                    ps,
-                    translucentOut,
-                    side < 0 ? -2.35f : 0.0f,
-                    -1.45f,
-                    -0.12f,
-                    side < 0 ? 0.0f : 2.35f,
-                    1.15f,
-                    0.12f,
-                    PetBackAccessoryTextures.FAIRY_WING,
-                    0xFFFFFF);
-            ps.popPose();
-        }
-
-        ps.popPose();
-    }
-
-    private static void drawMuzzleBox(
-            PoseStack ps,
+    /**
+     * Emits a vanilla-block-textured box with true 1:1 Minecraft pixel-density UVs and outward CCW
+     * winding ({@code dot((B - A) x (C - B), N) > 0}).
+     */
+    private static void boxPx(
             QuadList out,
-            float x0,
-            float y0,
-            float z0,
-            float x1,
-            float y1,
-            float z1,
-            int rgb) {
-        boxFaces(ps, out, x0, y0, z0, x1, y1, z1, PetBackAccessoryTextures.SNOUT_NOSE, rgb, 255, FACE_BACK);
-        boxFaces(ps, out, x0, y0, z0, x1, y1, z1, PetBackAccessoryTextures.FUR_BASE, rgb, 255, FACE_ALL & ~FACE_BACK);
-    }
-
-    private static void box(
-            PoseStack ps,
-            QuadList out,
-            float x0,
-            float y0,
-            float z0,
-            float x1,
-            float y1,
-            float z1,
-            Tile tile,
-            int rgb) {
-        boxFaces(ps, out, x0, y0, z0, x1, y1, z1, tile, rgb, 255, FACE_ALL);
-    }
-
-    private static void boxFaces(
-            PoseStack ps,
-            QuadList out,
-            float ax0,
-            float ay0,
-            float az0,
-            float ax1,
-            float ay1,
-            float az1,
-            Tile tile,
-            int rgb,
-            int alpha,
+            float x0Px,
+            float y0Px,
+            float z0Px,
+            float x1Px,
+            float y1Px,
+            float z1Px,
+            int argb,
             int faceMask) {
-        float x0 = Math.min(ax0, ax1) * PIXEL;
-        float x1 = Math.max(ax0, ax1) * PIXEL;
-        float y0 = Math.min(ay0, ay1) * PIXEL;
-        float y1 = Math.max(ay0, ay1) * PIXEL;
-        float z0 = Math.min(az0, az1) * PIXEL;
-        float z1 = Math.max(az0, az1) * PIXEL;
+        float dx = Math.max(0.5f, Math.min(16.0f, Math.abs(x1Px - x0Px))) / 16.0f;
+        float dy = Math.max(0.5f, Math.min(16.0f, Math.abs(y1Px - y0Px))) / 16.0f;
+        float dz = Math.max(0.5f, Math.min(16.0f, Math.abs(z1Px - z0Px))) / 16.0f;
 
-        Matrix4f m = ps.last().pose();
-        Matrix3f nm = ps.last().normal();
-        Vector3f p000 = m.transformPosition(x0, y0, z0, new Vector3f());
-        Vector3f p100 = m.transformPosition(x1, y0, z0, new Vector3f());
-        Vector3f p110 = m.transformPosition(x1, y1, z0, new Vector3f());
-        Vector3f p010 = m.transformPosition(x0, y1, z0, new Vector3f());
-        Vector3f p001 = m.transformPosition(x0, y0, z1, new Vector3f());
-        Vector3f p101 = m.transformPosition(x1, y0, z1, new Vector3f());
-        Vector3f p111 = m.transformPosition(x1, y1, z1, new Vector3f());
-        Vector3f p011 = m.transformPosition(x0, y1, z1, new Vector3f());
-
-        float u0 = tile.u0();
-        float v0 = tile.v0();
-        float u1 = tile.u1();
-        float v1 = tile.v1();
+        float x0 = x0Px * PIXEL;
+        float y0 = y0Px * PIXEL;
+        float z0 = z0Px * PIXEL;
+        float x1 = x1Px * PIXEL;
+        float y1 = y1Px * PIXEL;
+        float z1 = z1Px * PIXEL;
 
         if ((faceMask & FACE_TOP) != 0) {
-            Vector3f n = nm.transform(0f, -1f, 0f, new Vector3f()).normalize();
-            emit(out, p000, u0, v0, p100, u1, v0, p101, u1, v1, p001, u0, v1, n, shade(rgb, alpha, 1.00f));
+            // N=(0,-1,0): (x0,y0,z0)->(x1,y0,z0)->(x1,y0,z1)->(x0,y0,z1) => (+i)x(+k)=(0,-1,0)
+            out.addQuad(
+                    x0, y0, z0, 0f, 0f,
+                    x1, y0, z0, dx, 0f,
+                    x1, y0, z1, dx, dz,
+                    x0, y0, z1, 0f, dz,
+                    0f, -1f, 0f, argb);
         }
         if ((faceMask & FACE_BOTTOM) != 0) {
-            Vector3f n = nm.transform(0f, 1f, 0f, new Vector3f()).normalize();
-            emit(out, p011, u0, v0, p111, u1, v0, p110, u1, v1, p010, u0, v1, n, shade(rgb, alpha, 0.74f));
+            // N=(0,+1,0): (x0,y1,z1)->(x1,y1,z1)->(x1,y1,z0)->(x0,y1,z0) => (+i)x(-k)=(0,+1,0)
+            out.addQuad(
+                    x0, y1, z1, 0f, 0f,
+                    x1, y1, z1, dx, 0f,
+                    x1, y1, z0, dx, dz,
+                    x0, y1, z0, 0f, dz,
+                    0f, 1f, 0f, argb);
         }
         if ((faceMask & FACE_BACK) != 0) {
-            Vector3f n = nm.transform(0f, 0f, 1f, new Vector3f()).normalize();
-            emit(out, p001, u1, v0, p101, u0, v0, p111, u0, v1, p011, u1, v1, n, shade(rgb, alpha, 0.94f));
+            // N=(0,0,+1): (x1,y0,z1)->(x1,y1,z1)->(x0,y1,z1)->(x0,y0,z1) => (+j)x(-i)=(0,0,+1)
+            out.addQuad(
+                    x1, y0, z1, 0f, 0f,
+                    x1, y1, z1, 0f, dy,
+                    x0, y1, z1, dx, dy,
+                    x0, y0, z1, dx, 0f,
+                    0f, 0f, 1f, argb);
         }
         if ((faceMask & FACE_FRONT) != 0) {
-            Vector3f n = nm.transform(0f, 0f, -1f, new Vector3f()).normalize();
-            emit(out, p100, u1, v0, p000, u0, v0, p010, u0, v1, p110, u1, v1, n, shade(rgb, alpha, 0.92f));
+            // N=(0,0,-1): (x0,y0,z0)->(x0,y1,z0)->(x1,y1,z0)->(x1,y0,z0) => (+j)x(+i)=(0,0,-1)
+            out.addQuad(
+                    x0, y0, z0, 0f, 0f,
+                    x0, y1, z0, 0f, dy,
+                    x1, y1, z0, dx, dy,
+                    x1, y0, z0, dx, 0f,
+                    0f, 0f, -1f, argb);
         }
         if ((faceMask & FACE_LEFT) != 0) {
-            Vector3f n = nm.transform(1f, 0f, 0f, new Vector3f()).normalize();
-            emit(out, p101, u1, v0, p100, u0, v0, p110, u0, v1, p111, u1, v1, n, shade(rgb, alpha, 0.86f));
+            // N=(-1,0,0): (x0,y0,z1)->(x0,y1,z1)->(x0,y1,z0)->(x0,y0,z0) => (+j)x(-k)=(-1,0,0)
+            out.addQuad(
+                    x0, y0, z1, 0f, 0f,
+                    x0, y1, z1, 0f, dy,
+                    x0, y1, z0, dz, dy,
+                    x0, y0, z0, dz, 0f,
+                    -1f, 0f, 0f, argb);
         }
         if ((faceMask & FACE_RIGHT) != 0) {
-            Vector3f n = nm.transform(-1f, 0f, 0f, new Vector3f()).normalize();
-            emit(out, p000, u1, v0, p001, u0, v0, p011, u0, v1, p010, u1, v1, n, shade(rgb, alpha, 0.86f));
+            // N=(+1,0,0): (x1,y0,z0)->(x1,y1,z0)->(x1,y1,z1)->(x1,y0,z1) => (+j)x(+k)=(+1,0,0)
+            out.addQuad(
+                    x1, y0, z0, 0f, 0f,
+                    x1, y1, z0, 0f, dy,
+                    x1, y1, z1, dz, dy,
+                    x1, y0, z1, dz, 0f,
+                    1f, 0f, 0f, argb);
         }
     }
 
-    private static void emit(
+    /** Emits a box with explicit UV bounds and outward CCW winding. */
+    private static void boxUv(
             QuadList out,
-            Vector3f a,
+            float x0Px,
+            float y0Px,
+            float z0Px,
+            float x1Px,
+            float y1Px,
+            float z1Px,
             float u0,
             float v0,
-            Vector3f b,
             float u1,
             float v1,
-            Vector3f c,
-            float u2,
-            float v2,
-            Vector3f d,
-            float u3,
-            float v3,
-            Vector3f n,
+            int argb,
+            int faceMask) {
+        float x0 = x0Px * PIXEL;
+        float y0 = y0Px * PIXEL;
+        float z0 = z0Px * PIXEL;
+        float x1 = x1Px * PIXEL;
+        float y1 = y1Px * PIXEL;
+        float z1 = z1Px * PIXEL;
+
+        if ((faceMask & FACE_TOP) != 0) {
+            out.addQuad(
+                    x0, y0, z0, u0, v0,
+                    x1, y0, z0, u1, v0,
+                    x1, y0, z1, u1, v1,
+                    x0, y0, z1, u0, v1,
+                    0f, -1f, 0f, argb);
+        }
+        if ((faceMask & FACE_BOTTOM) != 0) {
+            out.addQuad(
+                    x0, y1, z1, u0, v0,
+                    x1, y1, z1, u1, v0,
+                    x1, y1, z0, u1, v1,
+                    x0, y1, z0, u0, v1,
+                    0f, 1f, 0f, argb);
+        }
+        if ((faceMask & FACE_BACK) != 0) {
+            out.addQuad(
+                    x1, y0, z1, u0, v0,
+                    x1, y1, z1, u0, v1,
+                    x0, y1, z1, u1, v1,
+                    x0, y0, z1, u1, v0,
+                    0f, 0f, 1f, argb);
+        }
+        if ((faceMask & FACE_FRONT) != 0) {
+            out.addQuad(
+                    x0, y0, z0, u0, v0,
+                    x0, y1, z0, u0, v1,
+                    x1, y1, z0, u1, v1,
+                    x1, y0, z0, u1, v0,
+                    0f, 0f, -1f, argb);
+        }
+        if ((faceMask & FACE_LEFT) != 0) {
+            out.addQuad(
+                    x0, y0, z1, u0, v0,
+                    x0, y1, z1, u0, v1,
+                    x0, y1, z0, u1, v1,
+                    x0, y0, z0, u1, v0,
+                    -1f, 0f, 0f, argb);
+        }
+        if ((faceMask & FACE_RIGHT) != 0) {
+            out.addQuad(
+                    x1, y0, z0, u0, v0,
+                    x1, y1, z0, u0, v1,
+                    x1, y1, z1, u1, v1,
+                    x1, y0, z1, u1, v0,
+                    1f, 0f, 0f, argb);
+        }
+    }
+
+    /** Emits a classic double-sided Minecraft X-cross plant/coral billboard with outward normals. */
+    private static void crossPlant(
+            QuadList out,
+            float cxPx,
+            float topYPx,
+            float bottomYPx,
+            float czPx,
+            float halfSpanPx,
+            float u0,
+            float v0,
+            float u1,
+            float v1,
             int argb) {
+        float cx = cxPx * PIXEL;
+        float y0 = topYPx * PIXEL;
+        float y1 = bottomYPx * PIXEL;
+        float cz = czPx * PIXEL;
+        float r = halfSpanPx * PIXEL;
+        float invSqrt2 = 0.70710677f;
+
+        // Diagonal 1: (+j) x (+i + k) = (+1, 0, -1) / sqrt(2)
         out.addQuad(
-                a.x, a.y, a.z, u0, v0,
-                b.x, b.y, b.z, u1, v1,
-                c.x, c.y, c.z, u2, v2,
-                d.x, d.y, d.z, u3, v3,
-                n.x, n.y, n.z,
-                argb);
-    }
-
-    private static int shade(int rgb, int alpha, float factor) {
-        int r = Math.min(255, Math.max(0, Math.round(((rgb >>> 16) & 0xFF) * factor)));
-        int g = Math.min(255, Math.max(0, Math.round(((rgb >>> 8) & 0xFF) * factor)));
-        int b = Math.min(255, Math.max(0, Math.round((rgb & 0xFF) * factor)));
-        return ((alpha & 0xFF) << 24) | (r << 16) | (g << 8) | b;
-    }
-
-    private static int resolvePrimaryColor(String species, int color) {
-        if (color != 0) {
-            return color;
-        }
-        return switch (species) {
-            case PetBackAccessorySnapshot.SPECIES_CAT -> 0xE38B40;
-            case PetBackAccessorySnapshot.SPECIES_FOX -> 0xE06B26;
-            case PetBackAccessorySnapshot.SPECIES_PARROT -> 0xD62E2E;
-            case PetBackAccessorySnapshot.SPECIES_ALLAY -> 0x5AE3FF;
-            case PetBackAccessorySnapshot.SPECIES_AXOLOTL -> 0xFFA3CC;
-            case PetBackAccessorySnapshot.SPECIES_TROPICAL_FISH -> 0xFF6A1A;
-            default -> 0xDCDCE0;
-        };
-    }
-
-    private static int resolveSecondaryColor(String species, int color) {
-        if (color != 0) {
-            return color;
-        }
-        return switch (species) {
-            case PetBackAccessorySnapshot.SPECIES_PARROT -> 0x2E74D6;
-            case PetBackAccessorySnapshot.SPECIES_ALLAY -> 0x9FF4FF;
-            case PetBackAccessorySnapshot.SPECIES_AXOLOTL -> 0xFFD9EA;
-            case PetBackAccessorySnapshot.SPECIES_TROPICAL_FISH -> 0xFFFFFF;
-            default -> 0xF5F1E8;
-        };
-    }
-
-    private static int resolveAccentColor(String species, int color) {
-        if (color != 0) {
-            return color;
-        }
-        return switch (species) {
-            case PetBackAccessorySnapshot.SPECIES_FOX -> 0x221E24;
-            case PetBackAccessorySnapshot.SPECIES_PARROT -> 0xF2C230;
-            case PetBackAccessorySnapshot.SPECIES_ALLAY -> 0xB8F8FF;
-            case PetBackAccessorySnapshot.SPECIES_AXOLOTL -> 0xEB2D7F;
-            case PetBackAccessorySnapshot.SPECIES_TROPICAL_FISH -> 0x1E242B;
-            default -> 0xD63B3B;
-        };
-    }
-
-    private static int boostVivid(int rgb, float satFactor) {
-        int r = (rgb >>> 16) & 0xFF;
-        int g = (rgb >>> 8) & 0xFF;
-        int b = rgb & 0xFF;
-        float avg = (r + g + b) / 3.0f;
-        int nr = Math.min(255, Math.max(0, Math.round(avg + (r - avg) * satFactor)));
-        int ng = Math.min(255, Math.max(0, Math.round(avg + (g - avg) * satFactor)));
-        int nb = Math.min(255, Math.max(0, Math.round(avg + (b - avg) * satFactor)));
-        return (nr << 16) | (ng << 8) | nb;
+                cx - r, y0, cz - r, u0, v0,
+                cx - r, y1, cz - r, u0, v1,
+                cx + r, y1, cz + r, u1, v1,
+                cx + r, y0, cz + r, u1, v0,
+                invSqrt2, 0f, -invSqrt2, argb);
+        out.addQuad(
+                cx + r, y0, cz + r, u0, v0,
+                cx + r, y1, cz + r, u0, v1,
+                cx - r, y1, cz - r, u1, v1,
+                cx - r, y0, cz - r, u1, v0,
+                -invSqrt2, 0f, invSqrt2, argb);
+        // Diagonal 2: (+j) x (+i - k) = (-1, 0, -1) / sqrt(2)
+        out.addQuad(
+                cx - r, y0, cz + r, u0, v0,
+                cx - r, y1, cz + r, u0, v1,
+                cx + r, y1, cz - r, u1, v1,
+                cx + r, y0, cz - r, u1, v0,
+                -invSqrt2, 0f, -invSqrt2, argb);
+        out.addQuad(
+                cx + r, y0, cz - r, u0, v0,
+                cx + r, y1, cz - r, u0, v1,
+                cx - r, y1, cz + r, u1, v1,
+                cx - r, y0, cz + r, u1, v0,
+                invSqrt2, 0f, invSqrt2, argb);
     }
 }
