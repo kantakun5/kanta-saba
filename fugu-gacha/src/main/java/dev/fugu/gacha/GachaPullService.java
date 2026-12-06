@@ -15,7 +15,9 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -36,8 +38,10 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Registry;
@@ -55,7 +59,61 @@ public final class GachaPullService implements GachaTicketShopService {
     public static final ZoneId TOKYO = ZoneId.of("Asia/Tokyo");
     public static final long TICKET_SHOP_COST_MINOR = 10_000L;
     public static final int TICKET_SHOP_DAILY_CAP = 5;
+    public static final int MAX_MULTI_OPEN = 10;
+    public static final List<GachaTicketItems.Rarity> RARITY_LADDER =
+            List.of(
+                    GachaTicketItems.Rarity.DIRT,
+                    GachaTicketItems.Rarity.POTETO,
+                    GachaTicketItems.Rarity.COMMON,
+                    GachaTicketItems.Rarity.UNCOMMON,
+                    GachaTicketItems.Rarity.RARE,
+                    GachaTicketItems.Rarity.EPIC,
+                    GachaTicketItems.Rarity.ULTIMATE,
+                    GachaTicketItems.Rarity.LEGENDARY,
+                    GachaTicketItems.Rarity.GODLIKE,
+                    GachaTicketItems.Rarity.MORIMORI,
+                    GachaTicketItems.Rarity.GOKUJO);
     static final AccountId SINK_ACCOUNT = new AccountId("system:sink");
+    private static final PlainTextComponentSerializer PLAIN =
+            PlainTextComponentSerializer.plainText();
+
+    public record BatchPullResult(
+            boolean success,
+            String notice,
+            GachaTicketItems.Rarity rarity,
+            int requestedCount,
+            int openedCount,
+            String showcaseTier,
+            boolean fakeoutUpgrade,
+            boolean pityTriggered,
+            boolean freeSpinTriggered,
+            List<String> reelStripMaterials,
+            List<GachaWireCodec.PullOutcome> outcomes) {
+        public BatchPullResult {
+            notice = notice == null ? "" : notice;
+            showcaseTier = showcaseTier == null || showcaseTier.isBlank() ? "COMMON" : showcaseTier;
+            reelStripMaterials =
+                    reelStripMaterials == null ? List.of() : List.copyOf(reelStripMaterials);
+            outcomes = outcomes == null ? List.of() : List.copyOf(outcomes);
+        }
+
+        public static BatchPullResult failure(GachaTicketItems.Rarity rarity, String notice) {
+            return new BatchPullResult(
+                    false,
+                    notice == null ? "" : notice,
+                    rarity,
+                    0,
+                    0,
+                    "COMMON",
+                    false,
+                    false,
+                    false,
+                    List.of(),
+                    List.of());
+        }
+    }
+
+    private record GokujoResolution(boolean hit, String prizeLabel, String claimId) {}
 
     private final JavaPlugin plugin;
     private final CurrencyId currencyId;
@@ -175,6 +233,14 @@ public final class GachaPullService implements GachaTicketShopService {
 
     public boolean isRerolling(UUID playerId) {
         return playerGate.isRerolling(playerId);
+    }
+
+    public boolean isBusy(UUID playerId) {
+        return playerGate.isBusy(playerId) || ticketPurchases.active(playerId);
+    }
+
+    public int currencyScale() {
+        return plugin.getConfig().getInt("currency-scale", 2);
     }
 
     public void deliverOrPending(Player player, ItemStack stack) {
@@ -577,6 +643,14 @@ public final class GachaPullService implements GachaTicketShopService {
         return shop.boughtToday(playerId, currentPeriodId());
     }
 
+    public String currentShopPeriod() {
+        return currentPeriodId();
+    }
+
+    public int boughtInPeriod(UUID playerId, String period) {
+        return shop.boughtToday(playerId, period == null ? currentPeriodId() : period);
+    }
+
     @Override
     public int dailyCap() {
         return TICKET_SHOP_DAILY_CAP;
@@ -751,6 +825,10 @@ public final class GachaPullService implements GachaTicketShopService {
             player.sendMessage("極上チケットの消費に失敗しました");
             return;
         }
+        resolveGokujoPull(player);
+    }
+
+    private GokujoResolution resolveGokujoPull(Player player) {
         player.sendMessage("§c極上ガチャ§7を開封中…");
         boolean hit =
                 plugin.getConfig().getBoolean("gokujo.debug-always-hit", false)
@@ -758,7 +836,7 @@ public final class GachaPullService implements GachaTicketShopService {
         if (!hit) {
             GachaFx.gokujoMiss(player, gokujoPrizes.winChanceLabel());
             plugin.getLogger().info("gokujo MISS player=" + player.getName());
-            return;
+            return new GokujoResolution(false, "", "");
         }
         GokujoPrizePool.Prize prize = gokujoPrizes.rollPrize();
         Optional<GokujoWinStore.Claim> recorded =
@@ -772,7 +850,7 @@ public final class GachaPullService implements GachaTicketShopService {
                                     + player.getName()
                                     + " prize="
                                     + prize.id());
-            return;
+            return new GokujoResolution(true, prize.label(), "");
         }
         GokujoWinStore.Claim claim = recorded.get();
         GachaFx.gokujoWin(player, prize.label(), plugin);
@@ -811,6 +889,736 @@ public final class GachaPullService implements GachaTicketShopService {
                                 + claim.claimId());
             }
         }
+        return new GokujoResolution(true, prize.label(), claim.claimId());
+    }
+
+    /**
+     * Authoritative ticket batch open (1..10) guarded by {@code playerGate}.
+     * Consumes real PDC-verified tickets of {@code rarity}, uses the exact same bands/pity/prize
+     * pool and {@code fugu:gacha_prize} stamping, and safely delivers via {@code deliverOrPending}.
+     */
+    public void openTicketBatch(
+            Player player,
+            GachaTicketItems.Rarity rarity,
+            int maxCount,
+            Consumer<BatchPullResult> callback) {
+        if (player == null) {
+            invokeBatchCallback(callback, BatchPullResult.failure(rarity, "プレイヤーが無効です"));
+            return;
+        }
+        if (player.getGameMode() == GameMode.CREATIVE) {
+            String msg = "クリエイティブではガチャチケットを使えません";
+            if (callback == null) {
+                player.sendMessage(msg);
+            }
+            invokeBatchCallback(callback, BatchPullResult.failure(rarity, msg));
+            return;
+        }
+        if (rarity == null) {
+            String msg = "不明なチケットレアです";
+            if (callback == null) {
+                player.sendMessage(msg);
+            }
+            invokeBatchCallback(callback, BatchPullResult.failure(null, msg));
+            return;
+        }
+        if (!isMultiOpenAllowed(rarity, maxCount)) {
+            String msg = "§c極上チケットはまとめて開封できません（1枚ずつ開封してください）";
+            if (callback == null) {
+                player.sendMessage(msg);
+            }
+            invokeBatchCallback(callback, BatchPullResult.failure(rarity, msg));
+            return;
+        }
+        UUID playerId = player.getUniqueId();
+        if (!playerGate.tryBeginPull(playerId)) {
+            String msg = "§eガチャ処理中です§r — 少し待ってからもう一度";
+            if (callback == null) {
+                player.sendMessage(msg);
+            }
+            invokeBatchCallback(callback, BatchPullResult.failure(rarity, msg));
+            return;
+        }
+        BatchPullResult result;
+        try {
+            result = executeTicketBatchLocked(player, rarity, maxCount, callback == null);
+        } catch (RuntimeException ex) {
+            plugin.getLogger().log(Level.WARNING, "gacha batch open failed player=" + playerId, ex);
+            String msg = "ガチャ失敗（処理エラー）";
+            if (callback == null) {
+                player.sendMessage(msg);
+            }
+            result = BatchPullResult.failure(rarity, msg);
+        } finally {
+            playerGate.endPull(playerId);
+        }
+        invokeBatchCallback(callback, result);
+    }
+
+    private BatchPullResult executeTicketBatchLocked(
+            Player player, GachaTicketItems.Rarity rarity, int maxCount, boolean sendErrorsToChat) {
+        UUID playerId = player.getUniqueId();
+        RegisteredServiceProvider<ControlPlaneService> controlRsp =
+                Bukkit.getServicesManager().getRegistration(ControlPlaneService.class);
+        if (controlRsp == null) {
+            String msg = "FuguCore が利用できません";
+            if (sendErrorsToChat) player.sendMessage(msg);
+            return BatchPullResult.failure(rarity, msg);
+        }
+        if (activeContext(controlRsp.getProvider()).isEmpty()) {
+            String msg = "経済が有効ではありません";
+            if (sendErrorsToChat) player.sendMessage(msg);
+            return BatchPullResult.failure(rarity, msg);
+        }
+        if (sessions.get(playerId) != null) {
+            String msg = "未完了のガチャがあります — /gacha resume";
+            if (sendErrorsToChat) player.sendMessage(msg);
+            return BatchPullResult.failure(rarity, msg);
+        }
+        if (rarity == GachaTicketItems.Rarity.GOKUJO) {
+            int consumed = consumeTicketsFromInventory(player, GachaTicketItems.Rarity.GOKUJO, 1);
+            if (consumed < 1) {
+                String msg = "極上チケットが見つかりません";
+                if (sendErrorsToChat) player.sendMessage(msg);
+                return BatchPullResult.failure(rarity, msg);
+            }
+            GokujoResolution res = resolveGokujoPull(player);
+            String tier = classifyOutcomeTier(GachaTicketItems.Rarity.GOKUJO, 0, false, res.hit());
+            GachaWireCodec.PullOutcome outcome =
+                    new GachaWireCodec.PullOutcome(
+                            res.hit() ? Material.NETHER_STAR.name() : Material.PAPER.name(),
+                            res.hit() ? res.prizeLabel() : "ハズレ",
+                            "極上抽選",
+                            0,
+                            tier,
+                            GachaTicketItems.Rarity.GOKUJO.name(),
+                            false,
+                            false,
+                            res.hit(),
+                            res.hit() ? res.prizeLabel() : "");
+            String notice;
+            if (res.hit() && (res.claimId() == null || res.claimId().isEmpty())) {
+                notice = "景品の記録に失敗しました。管理者に連絡してください（チケット消費済）";
+            } else if (res.hit()) {
+                notice = "✦ 極上当選: " + res.prizeLabel();
+            } else {
+                notice = "極上ガチャ: ハズレ（" + gokujoPrizes.winChanceLabel() + "%の壁）";
+            }
+            return new BatchPullResult(
+                    true,
+                    notice,
+                    GachaTicketItems.Rarity.GOKUJO,
+                    1,
+                    1,
+                    tier,
+                    res.hit(),
+                    false,
+                    false,
+                    buildReelStrip(List.of(outcome)),
+                    List.of(outcome));
+        }
+        if (!InventoryFit.hasEmptyStorageSlot(player.getInventory())) {
+            String msg = "§cインベントリに空きがありません（開封には空きスロットが必要）";
+            if (sendErrorsToChat) player.sendMessage(msg);
+            return BatchPullResult.failure(rarity, msg);
+        }
+        int limit = clampBatchCount(maxCount);
+        int consumed = consumeTicketsFromInventory(player, rarity, limit);
+        if (consumed < 1) {
+            String msg = "§c" + GachaJaNames.ticketRarity(rarity) + "§c チケットを持っていません";
+            if (sendErrorsToChat) player.sendMessage(msg);
+            return BatchPullResult.failure(rarity, msg);
+        }
+        return rollAndFinalizeBatch(player, rarity, limit, consumed, true);
+    }
+
+    /**
+     * Companion-mode coin pull: identical atomic SINK charge ({@code postSinkChargeAsync}) +
+     * authoritative {@code bands}/{@code pity}/{@code prizes} + {@code deliverOrPending}, pushing
+     * the animated reveal directly to {@link GachaCompanionBridge} instead of vanilla chest GUI.
+     */
+    public void pullCommonForCompanion(Player player, Consumer<BatchPullResult> callback) {
+        if (player == null) {
+            invokeBatchCallback(
+                    callback, BatchPullResult.failure(GachaTicketItems.Rarity.COMMON, "プレイヤーが無効です"));
+            return;
+        }
+        UUID playerId = player.getUniqueId();
+        if (!playerGate.tryBeginPull(playerId)) {
+            invokeBatchCallback(
+                    callback,
+                    BatchPullResult.failure(
+                            GachaTicketItems.Rarity.COMMON, "ガチャ処理中です — 少し待ってからもう一度"));
+            return;
+        }
+        boolean handedOff = false;
+        BatchPullResult syncFailure = null;
+        try {
+            long cost = pullCostMinor();
+            RegisteredServiceProvider<CurrencyService> currencyRsp =
+                    Bukkit.getServicesManager().getRegistration(CurrencyService.class);
+            RegisteredServiceProvider<ControlPlaneService> controlRsp =
+                    Bukkit.getServicesManager().getRegistration(ControlPlaneService.class);
+            if (currencyRsp == null || controlRsp == null) {
+                syncFailure =
+                        BatchPullResult.failure(GachaTicketItems.Rarity.COMMON, "FuguCore が利用できません");
+                return;
+            }
+            Optional<ControlContext> ctxOpt = activeContext(controlRsp.getProvider());
+            if (ctxOpt.isEmpty()) {
+                syncFailure =
+                        BatchPullResult.failure(GachaTicketItems.Rarity.COMMON, "経済が有効ではありません");
+                return;
+            }
+            if (sessions.get(playerId) != null) {
+                syncFailure =
+                        BatchPullResult.failure(
+                                GachaTicketItems.Rarity.COMMON, "未完了のガチャがあります — /gacha resume");
+                return;
+            }
+            if (!InventoryFit.hasEmptyStorageSlot(player.getInventory())) {
+                syncFailure =
+                        BatchPullResult.failure(
+                                GachaTicketItems.Rarity.COMMON, "インベントリに空きがありません（空きスロットが必要）");
+                return;
+            }
+            ControlContext ctx = ctxOpt.get();
+            CurrencyService currency = currencyRsp.getProvider();
+            String playerName = player.getName();
+            String idem = "gacha-common-" + playerId + "-" + UUID.randomUUID();
+            CompletableFuture<CurrencyService.PostingResult> chargeFuture =
+                    currency.postSinkChargeAsync(
+                            new CurrencyService.PostingRequest(
+                                    new IdempotencyKey(idem),
+                                    new PlayerId(playerId.toString()),
+                                    SINK_ACCOUNT,
+                                    Money.ofMinor(currencyId, cost),
+                                    ctx,
+                                    "gacha_common"));
+            TrackedOp op =
+                    new TrackedOp(
+                            chargeFuture, res -> settlePullOffline(playerId, playerName, res));
+            inFlightOps.add(op);
+            chargeFuture.whenComplete(
+                    (result, err) -> {
+                        boolean scheduled =
+                                runOnMain(
+                                        () -> {
+                                            inFlightOps.remove(op);
+                                            if (!op.handled.compareAndSet(false, true)) {
+                                                playerGate.endPull(playerId);
+                                                return;
+                                            }
+                                            BatchPullResult batchResult = null;
+                                            try {
+                                                if (!isSinkChargeOk(result, err)) {
+                                                    String detail =
+                                                            err != null
+                                                                    ? err.getMessage()
+                                                                    : result == null
+                                                                            ? "null"
+                                                                            : result.errorCode().name();
+                                                    batchResult =
+                                                            BatchPullResult.failure(
+                                                                    GachaTicketItems.Rarity.COMMON,
+                                                                    "コインガチャ失敗: " + detail);
+                                                } else if (!player.isOnline()) {
+                                                    settlePullOffline(playerId, playerName, result);
+                                                } else if (sessions.get(playerId) != null) {
+                                                    plugin.getLogger()
+                                                            .warning(
+                                                                    "gacha companion pull skipped due to existing session player="
+                                                                            + playerId);
+                                                    batchResult =
+                                                            BatchPullResult.failure(
+                                                                    GachaTicketItems.Rarity.COMMON,
+                                                                    "未完了のガチャがあります — /gacha resume");
+                                                } else {
+                                                    batchResult =
+                                                            rollAndFinalizeBatch(
+                                                                    player,
+                                                                    GachaTicketItems.Rarity.COMMON,
+                                                                    1,
+                                                                    1,
+                                                                    true);
+                                                }
+                                            } catch (RuntimeException ex) {
+                                                plugin.getLogger()
+                                                        .log(
+                                                                Level.WARNING,
+                                                                "gacha companion pull failed player="
+                                                                        + playerId,
+                                                                ex);
+                                                batchResult =
+                                                        BatchPullResult.failure(
+                                                                GachaTicketItems.Rarity.COMMON,
+                                                                "ガチャ失敗（処理エラー）");
+                                            } finally {
+                                                playerGate.endPull(playerId);
+                                            }
+                                            if (batchResult != null && player.isOnline()) {
+                                                invokeBatchCallback(callback, batchResult);
+                                            }
+                                        });
+                        if (!scheduled) {
+                            inFlightOps.remove(op);
+                            playerGate.endPull(playerId);
+                            if (op.handled.compareAndSet(false, true)
+                                    && isSinkChargeOk(result, err)) {
+                                dispatchOfflineShutdownTask(
+                                        () -> settlePullOffline(playerId, playerName, result),
+                                        () -> settlePullOffline(playerId, playerName, result));
+                            }
+                        }
+                    });
+            handedOff = true;
+        } catch (RuntimeException ex) {
+            plugin.getLogger()
+                    .log(Level.WARNING, "gacha companion pull failed player=" + playerId, ex);
+            syncFailure =
+                    BatchPullResult.failure(GachaTicketItems.Rarity.COMMON, "ガチャ失敗（処理エラー）");
+        } finally {
+            if (!handedOff) {
+                playerGate.endPull(playerId);
+            }
+        }
+        if (syncFailure != null) {
+            invokeBatchCallback(callback, syncFailure);
+        }
+    }
+
+    private BatchPullResult rollAndFinalizeBatch(
+            Player player,
+            GachaTicketItems.Rarity rarity,
+            int requestedCount,
+            int openedCount,
+            boolean sendChatSummary) {
+        List<GachaWireCodec.PullOutcome> outcomes = new ArrayList<>(openedCount + 1);
+        boolean pityTriggered = false;
+        boolean anyUpside = false;
+        int maxLevel = 0;
+        for (int i = 0; i < openedCount; i++) {
+            RolledPrize rolled = rollAndDeliverOne(player, rarity, false);
+            outcomes.add(rolled.outcome());
+            if (rolled.outcome().pity()) pityTriggered = true;
+            if (rolled.upside()) anyUpside = true;
+            if (rolled.outcome().enchantLevel() > maxLevel) {
+                maxLevel = rolled.outcome().enchantLevel();
+            }
+        }
+        boolean freeSpinTriggered = false;
+        double freeChance = freeSpinChancePercent();
+        if (freeChance > 0.0
+                && ThreadLocalRandom.current().nextDouble() * 100.0 < freeChance) {
+            RolledPrize bonus = rollAndDeliverOne(player, rarity, true);
+            outcomes.add(bonus.outcome());
+            freeSpinTriggered = true;
+            if (bonus.outcome().pity()) pityTriggered = true;
+            if (bonus.upside()) anyUpside = true;
+            if (bonus.outcome().enchantLevel() > maxLevel) {
+                maxLevel = bonus.outcome().enchantLevel();
+            }
+        }
+        String showcaseTier = highestShowcaseTier(outcomes);
+        boolean fakeoutUpgrade =
+                rollFakeoutUpgrade(
+                        showcaseTier,
+                        maxLevel,
+                        pityTriggered,
+                        false,
+                        ThreadLocalRandom.current().nextDouble());
+        List<String> reelStrip = buildReelStrip(outcomes);
+        if (player.isOnline()) {
+            GachaFx.reveal(player, anyUpside || pityTriggered || fakeoutUpgrade);
+            if (freeSpinTriggered) {
+                GachaFx.freeSpin(player);
+            }
+            if (sendChatSummary) {
+                sendBatchSummaryChat(player, rarity, openedCount, outcomes, fakeoutUpgrade, freeSpinTriggered);
+            }
+        }
+        GachaWireCodec.PullOutcome best = bestOutcome(outcomes);
+        String notice =
+                openedCount > 1
+                        ? stripLegacyFormatting(rarity.rarityLabel())
+                                + " ×" + openedCount + " 開封完了！最高: "
+                                + best.itemNameJa()
+                                + " (" + best.enchantNameJa() + " Lv" + best.enchantLevel() + ")"
+                                + (freeSpinTriggered ? " + 無料スピン！" : "")
+                        : best.itemNameJa()
+                                + " · "
+                                + best.enchantNameJa()
+                                + " Lv" + best.enchantLevel()
+                                + (pityTriggered ? " [天井]" : "")
+                                + (freeSpinTriggered ? " + 無料スピン！" : "");
+        return new BatchPullResult(
+                true,
+                notice,
+                rarity,
+                requestedCount,
+                openedCount,
+                showcaseTier,
+                fakeoutUpgrade,
+                pityTriggered,
+                freeSpinTriggered,
+                reelStrip,
+                outcomes);
+    }
+
+    private record RolledPrize(GachaWireCodec.PullOutcome outcome, boolean upside) {}
+
+    private RolledPrize rollAndDeliverOne(
+            Player player, GachaTicketItems.Rarity rarity, boolean freeSpin) {
+        UUID playerId = player.getUniqueId();
+        boolean force = pity.shouldForceUpside(playerId, rarity);
+        GachaLevelBands.LevelRoll levelRoll = bands.roll(rarity, force);
+        Material material = prizes.rollItem();
+        Enchantment enchant = prizes.rollEnchant();
+        GachaPrizePool.Prize prize = prizes.buildPrize(material, enchant, levelRoll.level());
+        ItemStack stack = prize.stack();
+        GachaSessionStore.ensureGachaPrizeTag(stack);
+        pity.afterRoll(playerId, rarity, levelRoll.upside());
+        if (LifeNotes.rareTicket(rarity)) {
+            LifeNotes.rarePull(playerId, player.getName());
+        }
+        deliverOrPending(player, stack);
+        boolean pityHit = force && levelRoll.upside();
+        String itemNameJa = PLAIN.serialize(GachaJaNames.material(material));
+        String enchantNameJa = PLAIN.serialize(GachaJaNames.enchant(enchant));
+        String tier = classifyOutcomeTier(rarity, levelRoll.level(), levelRoll.upside(), false);
+        GachaWireCodec.PullOutcome outcome =
+                new GachaWireCodec.PullOutcome(
+                        prize.materialName(),
+                        itemNameJa,
+                        enchantNameJa,
+                        levelRoll.level(),
+                        tier,
+                        rarity.name(),
+                        pityHit,
+                        freeSpin,
+                        false,
+                        "");
+        return new RolledPrize(outcome, levelRoll.upside());
+    }
+
+    private void sendBatchSummaryChat(
+            Player player,
+            GachaTicketItems.Rarity rarity,
+            int openedCount,
+            List<GachaWireCodec.PullOutcome> outcomes,
+            boolean fakeoutUpgrade,
+            boolean freeSpinTriggered) {
+        if (outcomes.isEmpty()) {
+            return;
+        }
+        if (outcomes.size() == 1) {
+            GachaWireCodec.PullOutcome o = outcomes.get(0);
+            String tags = (o.pity() ? " §6[天井]" : "") + (o.freeSpin() ? " §e[無料]" : "");
+            player.sendMessage(
+                    "§d✦ ガチャ §r"
+                            + GachaJaNames.ticketRarity(rarity)
+                            + "§7 → §f"
+                            + o.itemNameJa()
+                            + " §7+ §b"
+                            + o.enchantNameJa()
+                            + " Lv"
+                            + o.enchantLevel()
+                            + tags);
+            return;
+        }
+        String promo = fakeoutUpgrade ? " §6✦昇格演出!" : "";
+        String free = freeSpinTriggered ? " §e+無料スピン!" : "";
+        player.sendMessage(
+                "§d✦ まとめ開封 §r"
+                        + GachaJaNames.ticketRarity(rarity)
+                        + "§f ×" + openedCount + "連"
+                        + promo
+                        + free);
+        for (int i = 0; i < outcomes.size(); i++) {
+            GachaWireCodec.PullOutcome o = outcomes.get(i);
+            String tierColor =
+                    switch (o.tier()) {
+                        case "GOKUJO" -> "§c§l";
+                        case "MYTHIC" -> "§d§l";
+                        case "LEGENDARY" -> "§6";
+                        case "EPIC" -> "§5";
+                        case "RARE" -> "§b";
+                        case "UNCOMMON" -> "§a";
+                        default -> "§7";
+                    };
+            String tags = (o.pity() ? " §6[天井]" : "") + (o.freeSpin() ? " §e[無料]" : "");
+            player.sendMessage(
+                    "  §8#" + (i + 1) + " "
+                            + tierColor + "[" + o.tier() + "] §f"
+                            + o.itemNameJa()
+                            + " §7· §b"
+                            + o.enchantNameJa()
+                            + " Lv" + o.enchantLevel()
+                            + tags);
+        }
+    }
+
+    private List<String> buildReelStrip(List<GachaWireCodec.PullOutcome> outcomes) {
+        if (outcomes == null || outcomes.isEmpty()) {
+            return List.of();
+        }
+        List<String> strip = new ArrayList<>(GachaWireCodec.MAX_REEL_STRIP);
+        for (int i = 0; i < GachaWireCodec.MAX_REEL_STRIP; i++) {
+            strip.add(prizes.rollItem().name());
+        }
+        GachaWireCodec.PullOutcome best = bestOutcome(outcomes);
+        if (best != null && !best.material().isBlank()) {
+            strip.set(12, best.material());
+        }
+        return List.copyOf(strip);
+    }
+
+    private static void invokeBatchCallback(
+            Consumer<BatchPullResult> callback, BatchPullResult result) {
+        if (callback != null && result != null) {
+            callback.accept(result);
+        }
+    }
+
+    public int countHeldTickets(Player player, GachaTicketItems.Rarity rarity) {
+        if (player == null || rarity == null) {
+            return 0;
+        }
+        return countAllHeldTickets(player).getOrDefault(rarity, 0);
+    }
+
+    public Map<GachaTicketItems.Rarity, Integer> countAllHeldTickets(Player player) {
+        EnumMap<GachaTicketItems.Rarity, Integer> counts =
+                new EnumMap<>(GachaTicketItems.Rarity.class);
+        for (GachaTicketItems.Rarity r : GachaTicketItems.Rarity.values()) {
+            counts.put(r, 0);
+        }
+        if (player == null) {
+            return counts;
+        }
+        ItemStack[] contents = player.getInventory().getStorageContents();
+        if (contents == null) {
+            return counts;
+        }
+        for (ItemStack stack : contents) {
+            if (stack == null || stack.getType().isAir() || stack.getAmount() < 1) {
+                continue;
+            }
+            Optional<GachaTicketItems.Rarity> rarity =
+                    GachaTicketPdc.readRarityName(stack).flatMap(GachaTicketItems.Rarity::parse);
+            if (rarity.isPresent()) {
+                counts.merge(rarity.get(), stack.getAmount(), Integer::sum);
+            }
+        }
+        return counts;
+    }
+
+    /** Picks the highest-count non-GOKUJO held ticket rarity for {@code /gacha open10}. */
+    public Optional<GachaTicketItems.Rarity> pickBestAutoOpenRarity(Player player) {
+        return pickBestAutoOpenRarity(countAllHeldTickets(player));
+    }
+
+    static Optional<GachaTicketItems.Rarity> pickBestAutoOpenRarity(
+            Map<GachaTicketItems.Rarity, Integer> counts) {
+        if (counts == null || counts.isEmpty()) {
+            return Optional.empty();
+        }
+        GachaTicketItems.Rarity best = null;
+        int bestCount = 0;
+        for (GachaTicketItems.Rarity rarity : RARITY_LADDER) {
+            if (rarity == GachaTicketItems.Rarity.GOKUJO) {
+                continue;
+            }
+            int c = counts.getOrDefault(rarity, 0);
+            if (c > bestCount) {
+                bestCount = c;
+                best = rarity;
+            }
+        }
+        return Optional.ofNullable(best);
+    }
+
+    private static int consumeTicketsFromInventory(
+            Player player, GachaTicketItems.Rarity rarity, int maxToConsume) {
+        if (player == null || rarity == null || maxToConsume < 1) {
+            return 0;
+        }
+        var inv = player.getInventory();
+        ItemStack[] contents = inv.getStorageContents();
+        if (contents == null) {
+            return 0;
+        }
+        int remaining = maxToConsume;
+        int consumed = 0;
+        for (int i = 0; i < contents.length && remaining > 0; i++) {
+            ItemStack stack = contents[i];
+            if (stack == null || stack.getType().isAir() || stack.getAmount() < 1) {
+                continue;
+            }
+            Optional<GachaTicketItems.Rarity> found =
+                    GachaTicketPdc.readRarityName(stack).flatMap(GachaTicketItems.Rarity::parse);
+            if (found.isEmpty() || found.get() != rarity) {
+                continue;
+            }
+            int take = Math.min(remaining, stack.getAmount());
+            int left = stack.getAmount() - take;
+            if (left <= 0) {
+                inv.setItem(i, null);
+            } else {
+                stack.setAmount(left);
+                inv.setItem(i, stack);
+            }
+            remaining -= take;
+            consumed += take;
+        }
+        return consumed;
+    }
+
+    public static int clampBatchCount(int requested) {
+        return Math.max(1, Math.min(MAX_MULTI_OPEN, requested));
+    }
+
+    public static boolean isMultiOpenAllowed(GachaTicketItems.Rarity rarity, int requestedCount) {
+        if (rarity == null) {
+            return false;
+        }
+        return rarity != GachaTicketItems.Rarity.GOKUJO || requestedCount <= 1;
+    }
+
+    public static Optional<GachaTicketItems.Rarity> parseRarity(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return Optional.empty();
+        }
+        String norm = raw.trim().toUpperCase(Locale.ROOT);
+        if ("KANTAMORIMORI".equals(norm)
+                || "KANTA_MORIMORI".equals(norm)
+                || "かんたもりもり".equals(raw.trim())) {
+            return Optional.of(GachaTicketItems.Rarity.MORIMORI);
+        }
+        if ("極上".equals(raw.trim())) {
+            return Optional.of(GachaTicketItems.Rarity.GOKUJO);
+        }
+        return GachaTicketItems.Rarity.parse(norm);
+    }
+
+    public static String classifyOutcomeTier(
+            GachaTicketItems.Rarity ticketRarity,
+            int enchantLevel,
+            boolean upside,
+            boolean gokujoWin) {
+        if (ticketRarity == GachaTicketItems.Rarity.GOKUJO) {
+            return gokujoWin ? "GOKUJO" : "COMMON";
+        }
+        if (enchantLevel >= 1500
+                || ticketRarity == GachaTicketItems.Rarity.MORIMORI) {
+            return "MYTHIC";
+        }
+        if (enchantLevel >= 500
+                || ticketRarity == GachaTicketItems.Rarity.LEGENDARY
+                || ticketRarity == GachaTicketItems.Rarity.GODLIKE) {
+            return "LEGENDARY";
+        }
+        if (ticketRarity == GachaTicketItems.Rarity.EPIC
+                || ticketRarity == GachaTicketItems.Rarity.ULTIMATE) {
+            return "EPIC";
+        }
+        if (ticketRarity == GachaTicketItems.Rarity.RARE) {
+            return upside ? "EPIC" : "RARE";
+        }
+        if (ticketRarity == GachaTicketItems.Rarity.UNCOMMON) {
+            return upside ? "RARE" : "UNCOMMON";
+        }
+        return upside ? "UNCOMMON" : "COMMON";
+    }
+
+    public static int tierRank(String tier) {
+        if (tier == null) {
+            return 0;
+        }
+        return switch (tier.trim().toUpperCase(Locale.ROOT)) {
+            case "GOKUJO" -> 6;
+            case "MYTHIC" -> 5;
+            case "LEGENDARY" -> 4;
+            case "EPIC" -> 3;
+            case "RARE" -> 2;
+            case "UNCOMMON" -> 1;
+            default -> 0;
+        };
+    }
+
+    public static String highestShowcaseTier(List<GachaWireCodec.PullOutcome> outcomes) {
+        if (outcomes == null || outcomes.isEmpty()) {
+            return "COMMON";
+        }
+        String best = "COMMON";
+        int bestRank = -1;
+        for (GachaWireCodec.PullOutcome o : outcomes) {
+            int rank = tierRank(o.tier());
+            if (rank > bestRank) {
+                bestRank = rank;
+                best = o.tier() == null || o.tier().isBlank() ? "COMMON" : o.tier();
+            }
+        }
+        return best;
+    }
+
+    public static GachaWireCodec.PullOutcome bestOutcome(List<GachaWireCodec.PullOutcome> outcomes) {
+        if (outcomes == null || outcomes.isEmpty()) {
+            return null;
+        }
+        GachaWireCodec.PullOutcome best = outcomes.get(0);
+        for (int i = 1; i < outcomes.size(); i++) {
+            GachaWireCodec.PullOutcome cur = outcomes.get(i);
+            int curRank = tierRank(cur.tier());
+            int bestRank = tierRank(best.tier());
+            if (curRank > bestRank
+                    || (curRank == bestRank && cur.enchantLevel() > best.enchantLevel())) {
+                best = cur;
+            }
+        }
+        return best;
+    }
+
+    public static boolean isFakeoutEligible(
+            String showcaseTier, int maxLevel, boolean pityTriggered, boolean gokujoWin) {
+        if (gokujoWin || pityTriggered || maxLevel >= 500) {
+            return true;
+        }
+        return tierRank(showcaseTier) >= tierRank("EPIC");
+    }
+
+    public static boolean rollFakeoutUpgrade(
+            String showcaseTier,
+            int maxLevel,
+            boolean pityTriggered,
+            boolean gokujoWin,
+            double randomUnit01) {
+        if (!isFakeoutEligible(showcaseTier, maxLevel, pityTriggered, gokujoWin)) {
+            return false;
+        }
+        if (gokujoWin || pityTriggered || tierRank(showcaseTier) >= tierRank("MYTHIC")) {
+            return true;
+        }
+        if (tierRank(showcaseTier) >= tierRank("LEGENDARY") || maxLevel >= 500) {
+            return randomUnit01 < 0.65;
+        }
+        return randomUnit01 < 0.35;
+    }
+
+    static String stripLegacyFormatting(String raw) {
+        if (raw == null || raw.isEmpty()) {
+            return "";
+        }
+        StringBuilder out = new StringBuilder(raw.length());
+        for (int i = 0; i < raw.length(); i++) {
+            char c = raw.charAt(i);
+            if (c == '§' && i + 1 < raw.length()) {
+                i++;
+                continue;
+            }
+            out.append(c);
+        }
+        return out.toString();
     }
 
     public List<String> gokujoListLines(boolean openOnly) {

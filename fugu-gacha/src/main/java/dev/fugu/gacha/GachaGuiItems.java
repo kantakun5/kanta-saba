@@ -32,9 +32,34 @@ final class GachaGuiItems {
             String title,
             NamedTextColor color,
             List<String> loreLines) {
+        return button(actionKey, material, action, title, color, false, loreLines);
+    }
+
+    static ItemStack boldButton(
+            NamespacedKey actionKey,
+            Material material,
+            String action,
+            String title,
+            NamedTextColor color,
+            List<String> loreLines) {
+        return button(actionKey, material, action, title, color, true, loreLines);
+    }
+
+    private static ItemStack button(
+            NamespacedKey actionKey,
+            Material material,
+            String action,
+            String title,
+            NamedTextColor color,
+            boolean bold,
+            List<String> loreLines) {
         ItemStack stack = new ItemStack(material);
         ItemMeta meta = stack.getItemMeta();
-        meta.displayName(Component.text(title, color).decoration(TextDecoration.ITALIC, false));
+        Component name = Component.text(title, color).decoration(TextDecoration.ITALIC, false);
+        if (bold) {
+            name = name.decoration(TextDecoration.BOLD, true);
+        }
+        meta.displayName(name);
         List<Component> lore = new ArrayList<>();
         for (String line : loreLines) {
             lore.add(
