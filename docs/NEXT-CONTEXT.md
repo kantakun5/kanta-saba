@@ -15,8 +15,10 @@
 
 ---
 
-## 1. いまの到達点（2026-12-06 結論）
+## 1. いまの到達点（2026-12-07 結論）
 
+- **Companion MOD 必須ゲート実効化（`B-200` CLOSED PASS・`main` 統合 `030feea2`）**:
+  - `fugu-companion-bridge` / `fugu-core-plugin` / `fugu-companion-fabric` / `distribution` で `FuguCore` 既定 `companion-required: true` と Paper/Fabric 26.2 実 configuration-phase hello（`fugu:hello_s2c` チャレンジ＆`fugu:hello_c2s` 応答＋先行送信・`ConnectionKey` 接続オブジェクト単位分離・メインスレッド専用送信・遅延 `nonce=0` 防御・`finally` 無条件 Fail-Closed 切断＋日本語案内）を実装し、`live-test.ps1`（非 MOD シナリオ自動一時 `false`＋SHA-256 復元）＆`real-client-test.ps1 -RequireCompanion` を整備。3 モジュール単体 65 スイート 280 テスト全 PASS（0 fail・既知環境 skip 1・`BOT_HITS=0`/`JIJ_BOT_HITS=0`）、独立コードパトロール R2 PASS（`P0/P1/P2=0`）、`slot-2` `b200-companion-required` 2 回連続 5/5 PASS（非 MOD 2 体 `MISSING_MOD` 切断・入場 0）、`slot-2` 実クライアント `-RequireCompanion` 2 回連続 PASS（`CONFIGURE accept`・`fuguErrors=0`）、統合 `FuguCompanion-0.1.6-S9.jar` をローカル mods 配備済み（本番 `26.2 - コピー`/`pins.json` 未接触）。
 - **戦闘系（`B-131`〜`B-136`・`B-148`・`B-152`・`B-161`・`B-164`・`B-171`・`B-181` 全 PASS）**:
   - 全 6 職・48 スキル・48 進化・96 モーション JSON を実装済み。
   - Web 3D Studio、肩越しカメラ、MMO ドラッグ HUD 編集、458 ノード 3 ツリー放射状ルーンツリー、**`B-148` インベントリ石パネル 1.0x 統一＆`数値: ON/OFF`**、**`B-152` VFX/Studio V2**、**`B-161`/`B-164` 疾風斬り・二段（`hunter_basic_2`）28F 2連X字切り返し**に加え、**`B-171` でハンター回避距離 +3B（`1.62`/`0.24`・他 5 職不変＋風斬り尾）、怒涛五連射（`hunter_rapid`）全発個別弾道/ピッチ上昇音/5発目金フィニッシュ、Java/JS 1:1 VFX エンジン V3（新 4 軌跡 `helix`/`dome`/`grid`/`rain_bars`＋ジグザグ雷撃＋新 6 粒子 `pixel_arrows`/`pixel_chains`/`pixel_petals`/`pixel_skulls`/`pixel_runes`/`pixel_shards`）、全 6 職 54 スキル職内 9/9 固有シルエット刷新＆サーバー外野判別演出（`CombatSkillVfxEffects`）を完了**（単体 368/368・96/96 SHA-256 同期・`BOT_HITS=0`・Studio Playwright・独立パトロール R1〜R3 PASS・Visual QA R7 14/14 PASS）。
@@ -90,7 +92,7 @@
 ## 2. 現行環境と確認済み／未確認
 
 - **本番サーバー**: `C:\Users\12100f\Desktop\26.2 - コピー`（25565 / playit `atoms-buy.tun.ply.gg`）。
-  - **完全未変更**。`B-092` 本番配備はその会話でのユーザーの明示 OK 待ち（参加は Fugu Companion 必須方針へ確定。`B-200` ゲート統合後に `companion-required: true` へ切替。未統合の過渡期のみ誤切断回避のため `false`）。
+  - **完全未変更**。`B-092` 本番配備はその会話でのユーザーの明示 OK 待ち（`B-200` 統合＆実機検証済みのため、本番配備時は最新 `FuguCompanion-0.1.6-S9.jar` 配布とセットで `companion-required: true` へ切替）。
 - **検証 3 スロット**（Paper `26.2-87` / JDK `C:\fugu-work\tools\jdk-25` / Gradle `C:\gradle-home-fugu` / Gateway `127.0.0.1:8787`）:
   - `slot-1`: `C:\Users\12100f\Desktop\26.2`（1123 / RCON 25575 / 補助 8165-8167、`priority=9` 人間確認用に温存）
   - `slot-2`: `%LOCALAPPDATA%\fugu-verify\slot-2`（1124 / RCON 25576 / 補助 8265-8267、`priority=1` AI 第 1 候補）
@@ -120,13 +122,12 @@
 - **秘密ファイル**: `secrets/`、`*.secret`、API キー（`typesafe-api-key.txt` / `kimi-api-key.txt` 等）、webhook URL、`ai-worker/` は **画面・ログ出力禁止＆git コミット禁止**（ローカル参照のみ許可）。
 - **ボット＆人の OP 名保護**: ボットは `fugubot1`〜`fugubot3` 限定。人の OP 名 5 名（`kanntakun05` / `poterian0818` / `kantatest` / `sato` / `ttmhs417`）禁止。`offline-mode` は `127.0.0.1` 限定。
 - **UAC（管理者昇格）絶対禁止**: ユーザー権限ツールで代替し、必須時のみ `NEEDS-ADMIN.md` へ記録して止まる。
-- **危険技術制約**: 参加は **Fugu Companion（Fabric 26.2 Mod）必須**（バニラ参加不可・新機能の非 Mod 代替チェスト GUI 新規作成の必須化解除）。ただし別セッション `B-200`（configuration-phase hello ゲート）が `main` 統合されるまでの過渡期に限り、設定ファイルだけ先行して `companion-required: true` へ変更しない（未実装のまま `true` にすると Companion 利用者も切断・fail-open される。統合後に `true` へ切替）。`fugu-server-shop` 復活禁止、`B-092` 本番配備手順（明示 OK・`B-200` 統合済みなら `companion-required: true`〔未統合の過渡期のみ `false`〕・本番 `config.yml` 手動差分反映・`rollback-26.2.ps1` 確認・`/difficulty status` → `/difficulty setday <n>` → `-ApplyLevelledMobsRules`）。
+- **危険技術制約**: 参加は **Fugu Companion（Fabric 26.2 Mod）必須（`companion-required: true`・`B-200` 実装＆実機検証済み）**（バニラ参加不可・新機能の非 Mod 代替チェスト GUI 新規作成の必須化解除）。`fugu-server-shop` 復活禁止、`B-092` 本番配備手順（明示 OK・最新 `FuguCompanion-0.1.6-S9.jar` 同時配布＆`companion-required: true`・本番 `config.yml` 手動差分反映・`rollback-26.2.ps1` 確認・`/difficulty status` → `/difficulty setday <n>` → `-ApplyLevelledMobsRules`）。
 
 ---
 
 ## 5. 次に進める候補
 
-- **`B-200`**（別セッション `ses-b200-companion-required` 進行中）: サーバー側 Companion 必須ゲート（configuration-phase hello ＆ `companion-required: true` 切替）
 - **`B-137`**: 戦闘拡張（各職 16 スキル＝全 96 スキル＆ボス/精英ドロップ拡張）
 - **`B-092`**: 本番配備（ユーザー実機確認＋その会話での明示 OK 取得後）
 
@@ -136,4 +137,4 @@
 
 - 入口・正本: [AGENTS.md](../AGENTS.md) / [STATUS.md](STATUS.md) / [UI デザイン正本](design/MINECRAFT-UI-DESIGN-SYSTEM.md)
 - 並列・検証・目視: [PARALLEL-SESSIONS.md](ops/PARALLEL-SESSIONS.md) / [LIVE-TEST.md](ops/LIVE-TEST.md) / [USER-REAL-CLIENT-TEST-CHECKLIST.md](ops/USER-REAL-CLIENT-TEST-CHECKLIST.md)
-- 主な計画書: [B-195](batches/B-195-JUKEBOX-HUD-CUSTOMIZER-AND-SUBSCRIPTION-IMPORT.md) / [B-178](batches/B-178-JUKEBOX-MENU-HUB-LINK.md) / [B-173](batches/B-173-RAID-ABYSS-EVENTS-AND-TACTICS.md) / [B-165](batches/B-165-JUKEBOX-MAIN-PORT-MC-UI-SYNC-LISTEN.md) / [B-162](batches/B-162-MOB-DROP-REWORK-AND-KOMA-BATTLE.md) / [B-158](batches/B-158-ENCHANT-2048-WAVE3B-COMBAT-COMPANION-VILLAGER.md) / [B-160](batches/B-160-CRAFT-AFFIX-V2-REROLL-GUI.md) / [B-155](batches/B-155-MARKET-PHASE2-SIGNALS-DIVIDENDS-LIMITS-NEWS.md) / [B-149](batches/B-149-RAID-REBORN.md) / [B-156](batches/B-156-ENCHANT-2048-WAVE3A-CONTRACTS-LORE-BAGS-UI.md) / [B-154](batches/B-154-MARKET-CORE-SQLITE-FX.md) / [B-153](batches/B-153-ENCHANT-2048-WAVE2-EFFECTS-BOOK-LUNGE-GACHA.md) / [B-152](batches/B-152-COMBAT-MOTION-AND-STUDIO-V2.md) / [B-136](batches/B-136-RUNE-TREE-SYSTEM.md) / [B-151](batches/B-151-TRADER-PHASE2-6MODELS-SARASHINA-AI.md) / [B-150](batches/B-150-ENCHANT-2048-WAVE1-STOPBLEED.md) / [B-148](batches/B-148-INVENTORY-UI-MC-STYLE-AND-TOGGLE.md) / [B-147](batches/B-147-SHOP-UI-PLAN-C-MENU-FAITHFUL.md) / [B-146](batches/B-146-MINECRAFT-UI-DESIGN-SYSTEM-AND-SHOP-REFINE.md) / [B-145](batches/B-145-SHOP-UI-AI-HAGGLE-TRADER-V2.md) / [B-144](batches/B-144-ECONOMY-WAVE4-DEPLOY-AND-FINAL-VERIFY.md) / [B-130](batches/B-130-MODULAR-RAID.md) / [B-092](batches/B-092-PROD-DEPLOY.md) / [T-PARALLEL-COORD](batches/T-PARALLEL-COORD.md)
+- 主な計画書: [B-200](batches/B-200-COMPANION-REQUIRED-GATE.md) / [B-196](batches/B-196-WORKBENCH-COMPANION-PANEL.md) / [B-195](batches/B-195-JUKEBOX-HUD-CUSTOMIZER-AND-SUBSCRIPTION-IMPORT.md) / [B-178](batches/B-178-JUKEBOX-MENU-HUB-LINK.md) / [B-173](batches/B-173-RAID-ABYSS-EVENTS-AND-TACTICS.md) / [B-165](batches/B-165-JUKEBOX-MAIN-PORT-MC-UI-SYNC-LISTEN.md) / [B-162](batches/B-162-MOB-DROP-REWORK-AND-KOMA-BATTLE.md) / [B-158](batches/B-158-ENCHANT-2048-WAVE3B-COMBAT-COMPANION-VILLAGER.md) / [B-160](batches/B-160-CRAFT-AFFIX-V2-REROLL-GUI.md) / [B-155](batches/B-155-MARKET-PHASE2-SIGNALS-DIVIDENDS-LIMITS-NEWS.md) / [B-149](batches/B-149-RAID-REBORN.md) / [B-156](batches/B-156-ENCHANT-2048-WAVE3A-CONTRACTS-LORE-BAGS-UI.md) / [B-154](batches/B-154-MARKET-CORE-SQLITE-FX.md) / [B-153](batches/B-153-ENCHANT-2048-WAVE2-EFFECTS-BOOK-LUNGE-GACHA.md) / [B-152](batches/B-152-COMBAT-MOTION-AND-STUDIO-V2.md) / [B-136](batches/B-136-RUNE-TREE-SYSTEM.md) / [B-151](batches/B-151-TRADER-PHASE2-6MODELS-SARASHINA-AI.md) / [B-150](batches/B-150-ENCHANT-2048-WAVE1-STOPBLEED.md) / [B-148](batches/B-148-INVENTORY-UI-MC-STYLE-AND-TOGGLE.md) / [B-147](batches/B-147-SHOP-UI-PLAN-C-MENU-FAITHFUL.md) / [B-146](batches/B-146-MINECRAFT-UI-DESIGN-SYSTEM-AND-SHOP-REFINE.md) / [B-145](batches/B-145-SHOP-UI-AI-HAGGLE-TRADER-V2.md) / [B-144](batches/B-144-ECONOMY-WAVE4-DEPLOY-AND-FINAL-VERIFY.md) / [B-130](batches/B-130-MODULAR-RAID.md) / [B-092](batches/B-092-PROD-DEPLOY.md) / [T-PARALLEL-COORD](batches/T-PARALLEL-COORD.md)

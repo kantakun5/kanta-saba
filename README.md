@@ -140,5 +140,5 @@ cd C:\fugu-work
 
 Production `ACTIVE`（フル D-022）は dual human approval 等を要求。  
 現行の薄いサーバー仕上げは **ファイル controller snapshot = ACTIVE** で経済を開く（設計フルセットではない）。  
-参加は **Fugu Companion 必須** 方針が確定済み（2026-12-06）。別セッション `B-200`（configuration-phase hello ゲート）が `main` 統合されるまでの過渡期に限り、設定ファイルだけ先行して `companion-required: true` へ変更しない（未実装のまま `true` にすると Companion 利用者も切断・fail-open される。統合後に `true` へ切替）。  
+参加は **Fugu Companion 必須（`companion-required: true` 既定）**。`B-200`（2026-12-07・`main` 統合 `030feea2`）で Paper/Fabric 26.2 の configuration-phase hello ゲートを実装＆実機 2 回連続検証済み。  
 本番 `C:\Users\12100f\Desktop\26.2 - コピー` はユーザーの明示 OK がある会話でのみ変更可。
