@@ -128,10 +128,7 @@ public final class MailboxRewards {
             logger.warning("combat mailbox unavailable (Core inactive) player=" + playerId);
             return fallbackWithEncoded(playerId, stack, encoded, onlineHint, true);
         }
-        String payload =
-                "{\"id\":\"fugu:skill_item\",\"count\":1,\"item_b64\":\""
-                        + encoded
-                        + "\"}";
+        String payload = buildItemRewardPayload(stack.getAmount(), encoded);
         RewardDefinition definition =
                 new RewardDefinition(
                         "combat_skill_item", 1, config.currencyId(), 0L, "item", payload);
@@ -246,6 +243,14 @@ public final class MailboxRewards {
             logger.warning("Failed to persist pending combat reward player=" + playerId + ": " + ex.getMessage());
             return false;
         }
+    }
+
+    static String buildItemRewardPayload(int amount, String encodedBase64) {
+        return "{\"id\":\"fugu:skill_item\",\"count\":"
+                + Math.max(1, amount)
+                + ",\"item_b64\":\""
+                + encodedBase64
+                + "\"}";
     }
 
     static boolean canReceiveDirectInventory(Player player) {

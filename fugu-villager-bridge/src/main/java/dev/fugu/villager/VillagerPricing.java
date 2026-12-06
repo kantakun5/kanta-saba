@@ -29,11 +29,23 @@ public final class VillagerPricing {
 
     private final int scale;
     private final long emeraldFallbackMinor;
+    private final int enchantBaseMajor;
+    private final int enchantCapMajor;
 
     public VillagerPricing(JavaPlugin plugin) {
-        this.scale = Math.max(0, plugin.getConfig().getInt("currency-scale", 2));
-        this.emeraldFallbackMinor =
-                Math.max(1L, plugin.getConfig().getLong("emerald-fallback-minor", 100L));
+        this(
+                plugin.getConfig().getInt("currency-scale", 2),
+                plugin.getConfig().getLong("emerald-fallback-minor", 100L),
+                plugin.getConfig().getInt("enchant-bonus-base", 45),
+                plugin.getConfig().getInt("enchant-bonus-cap-major", 2000));
+    }
+
+    VillagerPricing(
+            int scale, long emeraldFallbackMinor, int enchantBaseMajor, int enchantCapMajor) {
+        this.scale = Math.max(0, scale);
+        this.emeraldFallbackMinor = Math.max(1L, emeraldFallbackMinor);
+        this.enchantBaseMajor = Math.max(0, enchantBaseMajor);
+        this.enchantCapMajor = Math.max(0, enchantCapMajor);
     }
 
     public static int emeraldCount(MerchantRecipe recipe) {
@@ -51,7 +63,7 @@ public final class VillagerPricing {
             return false;
         }
         ItemStack result = recipe.getResult();
-        if (result == null || result.getType().isAir()) {
+        if (result == null || InventoryFit.isAir(result.getType())) {
             return false;
         }
         return emeraldCount(recipe) > 0;
@@ -78,7 +90,7 @@ public final class VillagerPricing {
     }
 
     public ValueRecv valueOf(ItemStack stack) {
-        if (stack == null || stack.getType().isAir() || stack.getAmount() <= 0) {
+        if (stack == null || InventoryFit.isAir(stack.getType()) || stack.getAmount() <= 0) {
             return new ValueRecv(0L, 0L, 0L, "empty");
         }
         ValueRecv unit = valueOfUnit(stack.getType());
@@ -89,10 +101,42 @@ public final class VillagerPricing {
                 unit.source());
     }
 
+    long enchantBonusMinor(ItemStack stack, int amount) {
+        long perItem =
+                TraderBuybackMath.enchantBonusMinor(
+                        TraderEnchantments.nonCurseLevelsUnfiltered(stack),
+                        enchantBaseMajor,
+                        enchantCapMajor,
+                        scale);
+        if (perItem <= 0L) {
+            return 0L;
+        }
+        return safeMultiply(perItem, Math.max(1, amount));
+    }
+
+    static long safeAdd(long a, long b) {
+        try {
+            return Math.addExact(a, b);
+        } catch (ArithmeticException ex) {
+            return (a >= 0L && b >= 0L) ? Long.MAX_VALUE : Long.MIN_VALUE;
+        }
+    }
+
+    static long safeMultiply(long a, long b) {
+        try {
+            return Math.multiplyExact(a, b);
+        } catch (ArithmeticException ex) {
+            return ((a ^ b) >= 0L) ? Long.MAX_VALUE : Long.MIN_VALUE;
+        }
+    }
+
     public Quote priceOf(AbstractVillager villager, Player player, MerchantRecipe recipe) {
         VillagerVanillaAdjust.Snapshot snap = VillagerVanillaAdjust.snapshot(villager, player, recipe);
         ItemStack result = recipe.getResult();
         String targetId = targetId(result);
+        int amount = Math.max(1, result.getAmount());
+        long enchantBonus = enchantBonusMinor(result, amount);
+        long unitBaseMinor;
         long baseMinor;
         long oracleVersion = 0L;
         String source;
@@ -100,22 +144,27 @@ public final class VillagerPricing {
         if (oracle != null) {
             Optional<PriceOracleService.Quote> q = oracle.getQuote(targetId);
             if (q.isPresent()) {
-                baseMinor = majorToMinor(q.get().price());
+                long unitOracleMinor = majorToMinor(q.get().price());
+                unitBaseMinor = safeMultiply(unitOracleMinor, amount);
+                baseMinor = safeAdd(unitBaseMinor, enchantBonus);
                 oracleVersion = q.get().version();
                 source = "oracle";
             } else {
-                baseMinor = (long) snap.baseEmeralds() * emeraldFallbackMinor;
+                unitBaseMinor = (long) snap.baseEmeralds() * emeraldFallbackMinor;
+                baseMinor = safeAdd(unitBaseMinor, enchantBonus);
                 source = "emerald-fallback";
             }
         } else {
-            baseMinor = (long) snap.baseEmeralds() * emeraldFallbackMinor;
+            unitBaseMinor = (long) snap.baseEmeralds() * emeraldFallbackMinor;
+            baseMinor = safeAdd(unitBaseMinor, enchantBonus);
             source = "emerald-fallback";
         }
         // Vanilla changes emerald COUNT; apply that delta in emerald-coin units, not × whole Oracle price.
         // One punch (+N emeralds) ≈ +N * emerald-fallback-minor coins (vanilla-feel).
         int deltaEmeralds = snap.adjustedEmeralds() - snap.baseEmeralds();
-        long amountMinor =
-                Math.max(1L, baseMinor + (long) deltaEmeralds * emeraldFallbackMinor);
+        long discounted = Math.max(1L, safeAdd(baseMinor, (long) deltaEmeralds * emeraldFallbackMinor));
+        long sellBackFloor = Math.max(1L, safeAdd(Math.round(unitBaseMinor * 0.85), enchantBonus));
+        long amountMinor = Math.max(sellBackFloor, discounted);
         double factor = amountMinor / (double) Math.max(1L, baseMinor);
         if (deltaEmeralds < 0) {
             source = source + "+discount";
@@ -142,12 +191,17 @@ public final class VillagerPricing {
         int emeralds = Math.max(1, emeraldCount(recipe));
         ItemStack result = recipe.getResult();
         String targetId = targetId(result);
+        int amount = Math.max(1, result.getAmount());
+        long enchantBonus = enchantBonusMinor(result, amount);
         PriceOracleService oracle = Bukkit.getServicesManager().load(PriceOracleService.class);
         if (oracle != null) {
             Optional<PriceOracleService.Quote> q = oracle.getQuote(targetId);
             if (q.isPresent()) {
+                long unitOracleMinor = majorToMinor(q.get().price());
+                long unitBaseMinor = safeMultiply(unitOracleMinor, amount);
+                long baseMinor = safeAdd(unitBaseMinor, enchantBonus);
                 return new Quote(
-                        majorToMinor(q.get().price()),
+                        baseMinor,
                         q.get().version(),
                         "oracle",
                         targetId,
@@ -161,8 +215,9 @@ public final class VillagerPricing {
                         0);
             }
         }
+        long fallbackBase = safeAdd((long) emeralds * emeraldFallbackMinor, enchantBonus);
         return new Quote(
-                (long) emeralds * emeraldFallbackMinor,
+                fallbackBase,
                 0L,
                 "emerald-fallback",
                 targetId,

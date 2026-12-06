@@ -828,6 +828,12 @@ public final class VillagerTradeGui {
                                 NamedTextColor.RED));
             }
             List<Component> lore = new ArrayList<>();
+            if (meta.hasLore()) {
+                List<Component> existingLore = meta.lore();
+                if (existingLore != null) {
+                    lore.addAll(existingLore);
+                }
+            }
             if (quote.soldOut()) {
                 lore.add(Component.text("売り切れ（restock待ち）", NamedTextColor.RED));
                 lore.add(
@@ -895,6 +901,12 @@ public final class VillagerTradeGui {
                                 NamedTextColor.RED));
             }
             List<Component> lore = new ArrayList<>();
+            if (meta.hasLore()) {
+                List<Component> existingLore = meta.lore();
+                if (existingLore != null) {
+                    lore.addAll(existingLore);
+                }
+            }
             if (quote.soldOut()) {
                 lore.add(Component.text("売り切れ（restock待ち）", NamedTextColor.RED));
             } else {

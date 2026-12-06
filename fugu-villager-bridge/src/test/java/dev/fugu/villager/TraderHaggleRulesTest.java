@@ -86,19 +86,32 @@ class TraderHaggleRulesTest {
                         "trap", "trap", "trap", "NITWIT", "PLAINS", "",
                         1.0, false, false,
                         java.util.List.of(
-                                new TraderItem(org.bukkit.Material.IRON_SWORD, 1, 1, 20_000L, null, "sharpness", 5, 0)),
+                                new TraderItem(org.bukkit.Material.IRON_SWORD, 1, 1, 22_000L, null, "sharpness", 5, 0)),
                         java.util.List.of(),
                         java.util.List.of());
         java.util.Map<org.bukkit.Material, Long> oracle =
                 java.util.Map.of(org.bukkit.Material.IRON_SWORD, 10_000L);
+        TraderProgression highSellProgression =
+                new TraderProgression(
+                        TraderProgression.DEFAULT_TIERS,
+                        TraderProgression.DEFAULT_DISCOUNTS,
+                        1,
+                        1,
+                        TraderProgression.DEFAULT_BASIC_LIMIT_BASE,
+                        TraderProgression.DEFAULT_BASIC_LIMIT_PER_TIER,
+                        TraderProgression.DEFAULT_DELIVERY_SECRET,
+                        9_500,
+                        TraderProgression.DEFAULT_SELL_REP_PER_SALE,
+                        TraderProgression.DEFAULT_SELL_REP_DAILY_CAP);
 
-        // At 0 haggle discount (tier 4 8% only -> 18,400 > 18,100) it would pass,
-        // but with 10% max haggle discount (floor 85% -> 17,000 <= 18,100) validateNoArbitrage catches it.
+        // sellBatch = 9,500 + 10,100 = 19,600; oracle+enchant floor = ceil(10,000 * 0.92) + 10,100 = 19,300.
+        // At 0 haggle discount (tier 4 8% only -> 20,240 > 19,600) it passes,
+        // but with 10% max haggle discount (clamped to oracle+enchant floor 19,300 <= 19,600) validateNoArbitrage catches it.
         assertEquals(
                 0,
                 TraderCatalog.validateNoArbitrage(
                                 java.util.List.of(enchantedTrap),
-                                TraderProgression.defaults(),
+                                highSellProgression,
                                 oracle::get,
                                 45, 2000, 2, 0, 9200, 8500, null)
                         .size());
@@ -106,7 +119,7 @@ class TraderHaggleRulesTest {
                 1,
                 TraderCatalog.validateNoArbitrage(
                                 java.util.List.of(enchantedTrap),
-                                TraderProgression.defaults(),
+                                highSellProgression,
                                 oracle::get,
                                 45, 2000, 2, null)
                         .size());

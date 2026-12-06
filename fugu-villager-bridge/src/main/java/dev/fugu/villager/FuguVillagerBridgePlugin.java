@@ -25,10 +25,11 @@ public final class FuguVillagerBridgePlugin extends JavaPlugin {
     public void onEnable() {
         saveDefaultConfig();
         traderKeys = new TraderKeys(this);
-        traders = new TraderCatalog(this, new VillagerPricing(this), traderKeys);
-        traders.reload();
         TraderHaggleRules.HaggleConfig haggleConfig =
                 TraderHaggleRules.HaggleConfig.fromConfig(getConfig());
+        traders = new TraderCatalog(this, new VillagerPricing(this), traderKeys);
+        traders.setHaggleConfig(haggleConfig);
+        traders.reload();
         haggleStore =
                 new TraderHaggleStore(
                         getDataFolder().toPath().resolve("haggle-state.yml"), getLogger());

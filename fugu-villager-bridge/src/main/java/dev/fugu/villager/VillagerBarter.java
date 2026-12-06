@@ -85,6 +85,8 @@ public final class VillagerBarter {
         ItemStack result = recipe.getResult().clone();
         String targetId = VillagerPricing.targetId(result);
         VillagerPricing.ValueRecv vRecv = pricing.valueOf(result);
+        long enchantBonus = pricing.enchantBonusMinor(result, result.getAmount());
+        long vReceiveMinor = VillagerPricing.safeAdd(vRecv.totalMinor(), enchantBonus);
         List<ItemStack> baseIngs = nonAirIngredients(recipe);
         if (baseIngs.isEmpty()) {
             return emptyFail(targetId, snap);
@@ -121,13 +123,13 @@ public final class VillagerBarter {
         long unit = Math.max(1L, vPrimaryUnit.unitMinor());
 
         int maxAmt = Math.max(baseAmt, primary.getMaxStackSize());
-        long needMinor = Math.max(0L, vRecv.totalMinor() - vFixed);
+        long needMinor = Math.max(0L, vReceiveMinor - vFixed);
         int needAmt = (int) Math.min(maxAmt, Math.max(baseAmt, (needMinor + unit - 1L) / unit));
         int bumped = Math.max(0, needAmt - baseAmt);
         primary.setAmount(needAmt);
 
         long vGive = vFixed + (long) needAmt * unit;
-        long coin = Math.max(0L, vRecv.totalMinor() - vGive);
+        long coin = Math.max(0L, vReceiveMinor - vGive);
         if (bumped > 0) {
             source = source + "+qty";
         }
@@ -145,7 +147,7 @@ public final class VillagerBarter {
                 targetId,
                 List.copyOf(give),
                 vGive,
-                vRecv.totalMinor(),
+                vReceiveMinor,
                 snap.uses(),
                 snap.maxUses(),
                 snap.soldOut(),

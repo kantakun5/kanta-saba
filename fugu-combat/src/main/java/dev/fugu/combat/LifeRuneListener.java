@@ -21,7 +21,6 @@ import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.data.Ageable;
-import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
@@ -104,7 +103,7 @@ public final class LifeRuneListener implements Listener {
         Block block = event.getBlock();
         Material type = block.getType();
         ItemStack hand = player.getInventory().getItemInMainHand();
-        boolean silkTouch = hand != null && hand.getEnchantmentLevel(Enchantment.SILK_TOUCH) > 0;
+        boolean silkTouch = hasSilkTouch(hand, player.getInventory().getItemInOffHand());
         RuneModifiers mods = treeService.activeModifiers(player);
 
         if (isOre(type)) {
@@ -227,9 +226,13 @@ public final class LifeRuneListener implements Listener {
         }
         int bonusItems = rollPercentCount(mods.lifeFishBonusPct());
         if (bonusItems > 0 && event.getCaught() instanceof Item caughtItem) {
-            ItemStack clone = caughtItem.getItemStack().clone();
-            clone.setAmount(bonusItems);
-            caughtItem.getWorld().dropItemNaturally(caughtItem.getLocation(), clone);
+            ItemStack template = caughtItem.getItemStack();
+            int maxStack = Math.max(1, template.getMaxStackSize());
+            for (int amount : splitStackAmounts(bonusItems, maxStack)) {
+                ItemStack clone = template.clone();
+                clone.setAmount(amount);
+                caughtItem.getWorld().dropItemNaturally(caughtItem.getLocation(), clone);
+            }
         }
     }
 
@@ -497,6 +500,30 @@ public final class LifeRuneListener implements Listener {
             System.arraycopy(existing, idx + 1, next, idx, existing.length - 1 - idx);
         }
         return next;
+    }
+
+    static boolean hasSilkTouch(ItemStack mainHand, ItemStack offHand) {
+        return CombatEnchantGuard.resolveAppliedEffectiveEnchants(mainHand)
+                        .getOrDefault("silk_touch", 0)
+                > 0
+                || CombatEnchantGuard.resolveAppliedEffectiveEnchants(offHand)
+                        .getOrDefault("silk_touch", 0)
+                > 0;
+    }
+
+    static List<Integer> splitStackAmounts(int totalAmount, int maxStackSize) {
+        if (totalAmount <= 0) {
+            return List.of();
+        }
+        int cap = Math.max(1, maxStackSize);
+        List<Integer> chunks = new ArrayList<>((totalAmount + cap - 1) / cap);
+        int remaining = totalAmount;
+        while (remaining > 0) {
+            int chunk = Math.min(remaining, cap);
+            chunks.add(chunk);
+            remaining -= chunk;
+        }
+        return chunks;
     }
 
     private static int rollPercentCount(int pct) {

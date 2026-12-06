@@ -1,10 +1,11 @@
 package dev.fugu.minion;
 
 import com.artillexstudios.axminions.api.utils.Keys;
+import dev.fugu.contracts.enchant.EnchantBridgeContract;
 import io.papermc.paper.persistence.PersistentDataContainerView;
 import java.util.LinkedHashMap;
-import java.util.Locale;
 import java.util.Map;
+import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.block.Container;
 import org.bukkit.enchantments.Enchantment;
@@ -18,23 +19,36 @@ import org.bukkit.persistence.PersistentDataType;
 
 /** Items the shop would not buy at the oracle price, or that must stay in the chest. */
 final class MinionStackRules {
+    private static final String RAID_NAMESPACE = "fugu_raid";
     private static final NamespacedKey BAG = NamespacedKey.fromString("fugu:bag_instance");
     private static final NamespacedKey TICKET = NamespacedKey.fromString("fugu:gacha_ticket_rarity");
     private static final NamespacedKey POTION = NamespacedKey.fromString("fugupotions:kind");
-    static final NamespacedKey GACHA_PRIZE = NamespacedKey.fromString("fugu:gacha_prize");
+    static final NamespacedKey GACHA_PRIZE =
+            NamespacedKey.fromString(
+                    EnchantBridgeContract.PDC_NAMESPACE + ":" + EnchantBridgeContract.GACHA_PRIZE_KEY);
+    static final NamespacedKey TRADER_BOUGHT =
+            NamespacedKey.fromString(
+                    EnchantBridgeContract.PDC_NAMESPACE + ":" + EnchantBridgeContract.TRADER_BOUGHT_KEY);
     private static final NamespacedKey AFFIX_BODY = NamespacedKey.fromString("fugucrafting:affix_body");
     private static final NamespacedKey AFFIX_RARITY = NamespacedKey.fromString("fugucrafting:affix_rarity");
     private static final NamespacedKey COMBAT_SKILL = NamespacedKey.fromString("fugucombat:skill_id");
     private static final NamespacedKey TRAINING_DUMMY =
             NamespacedKey.fromString("fugucombat:training_dummy_item");
-    static final NamespacedKey TRUE_LEVEL = NamespacedKey.fromString("fugu:enchant_true_level");
-    static final NamespacedKey TRUE_KEY = NamespacedKey.fromString("fugu:enchant_true_key");
-    private static final String TRUE_PREFIX = "enchant_true_";
+    static final NamespacedKey TRUE_LEVEL =
+            NamespacedKey.fromString(
+                    EnchantBridgeContract.PDC_NAMESPACE
+                            + ":"
+                            + EnchantBridgeContract.LEGACY_TRUE_LEVEL_KEY);
+    static final NamespacedKey TRUE_KEY =
+            NamespacedKey.fromString(
+                    EnchantBridgeContract.PDC_NAMESPACE
+                            + ":"
+                            + EnchantBridgeContract.LEGACY_TRUE_KEY_KEY);
 
     private MinionStackRules() {}
 
     static boolean skip(ItemStack stack) {
-        if (stack == null || stack.getType().isAir() || stack.getAmount() < 1) {
+        if (stack == null || isAir(stack.getType()) || stack.getAmount() < 1) {
             return true;
         }
         if (!stack.hasItemMeta()) {
@@ -48,6 +62,9 @@ final class MinionStackRules {
         if (hasProtectedCustomPdc(pdc)) {
             return true;
         }
+        if (hasCurse(collectBaseEnchants(meta), pdc)) {
+            return true;
+        }
         if (hasAnyType(pdc, Keys.MINION_TYPE)) {
             return true;
         }
@@ -58,21 +75,59 @@ final class MinionStackRules {
         if (pdc == null) {
             return false;
         }
-        return hasAnyType(pdc, BAG)
+        if (hasAnyType(pdc, BAG)
                 || hasAnyType(pdc, TICKET)
                 || hasAnyType(pdc, POTION)
                 || hasAnyType(pdc, AFFIX_BODY)
                 || hasAnyType(pdc, AFFIX_RARITY)
                 || hasAnyType(pdc, COMBAT_SKILL)
-                || hasAnyType(pdc, TRAINING_DUMMY);
+                || hasAnyType(pdc, TRAINING_DUMMY)) {
+            return true;
+        }
+        return hasRaidPdc(pdc) || hasCurse(Map.of(), pdc);
+    }
+
+    private static boolean hasRaidPdc(PersistentDataContainerView pdc) {
+        for (NamespacedKey key : pdc.getKeys()) {
+            if (key != null && RAID_NAMESPACE.equalsIgnoreCase(key.getNamespace())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static boolean hasCurse(Map<String, Integer> baseEnchants, PersistentDataContainerView pdc) {
+        Map<String, Integer> resolved = resolveEffectiveEnchants(baseEnchants, pdc);
+        return EnchantBridgeContract.hasCurse(resolved, EnchantBridgeContract.BINDING_CURSE_KEY)
+                || EnchantBridgeContract.hasCurse(resolved, EnchantBridgeContract.VANISHING_CURSE_KEY);
+    }
+
+    static boolean isGachaPrizeItem(ItemStack stack) {
+        if (stack == null || isAir(stack.getType()) || !stack.hasItemMeta()) {
+            return false;
+        }
+        ItemMeta meta = stack.getItemMeta();
+        return meta != null && isGachaPrize(meta.getPersistentDataContainer());
     }
 
     static boolean isGachaPrize(PersistentDataContainerView pdc) {
         return pdc != null && hasAnyType(pdc, GACHA_PRIZE);
     }
 
+    static boolean isTraderBought(ItemStack stack) {
+        if (stack == null || isAir(stack.getType()) || !stack.hasItemMeta()) {
+            return false;
+        }
+        ItemMeta meta = stack.getItemMeta();
+        return meta != null && isTraderBoughtPdc(meta.getPersistentDataContainer());
+    }
+
+    static boolean isTraderBoughtPdc(PersistentDataContainerView pdc) {
+        return pdc != null && hasAnyType(pdc, TRADER_BOUGHT);
+    }
+
     static int[] enchantLevelList(ItemStack stack) {
-        if (stack == null || stack.getType().isAir() || !stack.hasItemMeta()) {
+        if (stack == null || isAir(stack.getType()) || !stack.hasItemMeta()) {
             return new int[0];
         }
         ItemMeta meta = stack.getItemMeta();
@@ -88,31 +143,17 @@ final class MinionStackRules {
 
     static int[] extractLevels(
             Map<String, Integer> baseEnchants, PersistentDataContainerView pdc) {
-        if (isGachaPrize(pdc)) {
+        if (isGachaPrize(pdc) || isTraderBoughtPdc(pdc)) {
             return new int[0];
         }
-        Map<String, Integer> levels = new LinkedHashMap<>();
-        if (baseEnchants != null) {
-            for (Map.Entry<String, Integer> entry : baseEnchants.entrySet()) {
-                if (entry.getKey() == null || entry.getValue() == null || entry.getValue() <= 0) {
-                    continue;
-                }
-                String key = bareKey(entry.getKey());
-                if (!key.isEmpty()) {
-                    levels.merge(key, entry.getValue(), Math::max);
-                }
-            }
-        }
-        if (levels.isEmpty()) {
+        Map<String, Integer> resolved = resolveEffectiveEnchants(baseEnchants, pdc);
+        Map<String, Integer> positiveNonCurse = EnchantBridgeContract.nonCurseEnchants(resolved);
+        if (positiveNonCurse.isEmpty()) {
             return new int[0];
         }
-        if (pdc != null) {
-            applyPerEnchantTrueLevels(pdc, levels);
-            applyLegacyTrueLevel(pdc, levels);
-        }
-        int[] out = new int[levels.size()];
+        int[] out = new int[positiveNonCurse.size()];
         int n = 0;
-        for (int level : levels.values()) {
+        for (int level : positiveNonCurse.values()) {
             if (level > 0) {
                 out[n++] = level;
             }
@@ -172,11 +213,15 @@ final class MinionStackRules {
 
     private static boolean hasAnyItem(InventoryHolder holder) {
         for (ItemStack inner : holder.getInventory().getContents()) {
-            if (inner != null && !inner.getType().isAir() && inner.getAmount() > 0) {
+            if (inner != null && !isAir(inner.getType()) && inner.getAmount() > 0) {
                 return true;
             }
         }
         return false;
+    }
+
+    private static boolean isAir(Material m) {
+        return m == null || m == Material.AIR || m == Material.CAVE_AIR || m == Material.VOID_AIR;
     }
 
     private static Map<String, Integer> collectBaseEnchants(ItemMeta meta) {
@@ -194,65 +239,42 @@ final class MinionStackRules {
             if (entry.getKey() == null || entry.getValue() == null || entry.getValue() <= 0) {
                 continue;
             }
-            String key = bareKey(entry.getKey().getKey().getKey());
-            if (!key.isEmpty()) {
+            String key = EnchantBridgeContract.normalizeEnchantKey(entry.getKey().getKey().getKey());
+            if (key != null) {
                 target.merge(key, entry.getValue(), Math::max);
             }
         }
     }
 
-    private static void applyPerEnchantTrueLevels(
-            PersistentDataContainerView pdc, Map<String, Integer> levels) {
-        for (NamespacedKey key : pdc.getKeys()) {
-            if (key == null || !"fugu".equals(key.getNamespace())) {
-                continue;
+    static Map<String, Integer> resolveEffectiveEnchants(
+            Map<String, Integer> baseEnchants, PersistentDataContainerView pdc) {
+        Map<String, Integer> perEnchantTrue = new LinkedHashMap<>();
+        String legacyTrueKey = null;
+        Integer legacyTrueLevel = null;
+        if (pdc != null) {
+            for (NamespacedKey key : pdc.getKeys()) {
+                if (key == null || !EnchantBridgeContract.PDC_NAMESPACE.equals(key.getNamespace())) {
+                    continue;
+                }
+                String enchantName =
+                        EnchantBridgeContract.extractEnchantKeyFromTruePdc(key.getKey());
+                if (enchantName == null || !pdc.has(key, PersistentDataType.INTEGER)) {
+                    continue;
+                }
+                Integer lv = pdc.get(key, PersistentDataType.INTEGER);
+                if (lv != null && lv > 0) {
+                    perEnchantTrue.merge(enchantName, lv, Math::max);
+                }
             }
-            String name = key.getKey();
-            if (!name.startsWith(TRUE_PREFIX)
-                    || "enchant_true_level".equals(name)
-                    || "enchant_true_key".equals(name)) {
-                continue;
-            }
-            String enchantName = bareKey(name.substring(TRUE_PREFIX.length()));
-            if (enchantName.isEmpty() || !levels.containsKey(enchantName)) {
-                continue;
-            }
-            if (!pdc.has(key, PersistentDataType.INTEGER)) {
-                continue;
-            }
-            Integer lv = pdc.get(key, PersistentDataType.INTEGER);
-            if (lv != null && lv > 0) {
-                levels.computeIfPresent(enchantName, (k, existing) -> Math.max(existing, lv));
+            if (TRUE_LEVEL != null
+                    && TRUE_KEY != null
+                    && pdc.has(TRUE_LEVEL, PersistentDataType.INTEGER)
+                    && pdc.has(TRUE_KEY, PersistentDataType.STRING)) {
+                legacyTrueLevel = pdc.get(TRUE_LEVEL, PersistentDataType.INTEGER);
+                legacyTrueKey = pdc.get(TRUE_KEY, PersistentDataType.STRING);
             }
         }
-    }
-
-    private static void applyLegacyTrueLevel(
-            PersistentDataContainerView pdc, Map<String, Integer> levels) {
-        if (TRUE_LEVEL == null || TRUE_KEY == null) {
-            return;
-        }
-        if (!pdc.has(TRUE_LEVEL, PersistentDataType.INTEGER)
-                || !pdc.has(TRUE_KEY, PersistentDataType.STRING)) {
-            return;
-        }
-        Integer trueLevel = pdc.get(TRUE_LEVEL, PersistentDataType.INTEGER);
-        String storedKey = pdc.get(TRUE_KEY, PersistentDataType.STRING);
-        if (trueLevel == null || trueLevel <= 0 || storedKey == null || storedKey.isBlank()) {
-            return;
-        }
-        String name = bareKey(storedKey);
-        if (!name.isEmpty()) {
-            levels.computeIfPresent(name, (k, existing) -> Math.max(existing, trueLevel));
-        }
-    }
-
-    private static String bareKey(String raw) {
-        if (raw == null) {
-            return "";
-        }
-        String trimmed = raw.trim().toLowerCase(Locale.ROOT);
-        int colon = trimmed.indexOf(':');
-        return colon >= 0 ? trimmed.substring(colon + 1).trim() : trimmed;
+        return EnchantBridgeContract.resolveEffectiveEnchants(
+                baseEnchants, perEnchantTrue, legacyTrueKey, legacyTrueLevel);
     }
 }

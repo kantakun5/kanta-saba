@@ -1,11 +1,13 @@
 package dev.fugu.combat.core;
 
+import dev.fugu.combat.CombatEnchantGuard;
 import java.util.Locale;
+import java.util.Map;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
-import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.EnchantmentStorageMeta;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
 
@@ -35,19 +37,31 @@ public final class WeaponPowerMath {
     }
 
     public static double fromItemStack(ItemStack stack) {
-        if (stack == null || stack.getType().isAir()) {
+        if (stack == null || CombatEnchantGuard.isAir(stack.getType())) {
             return MIN_POWER;
         }
-        int sharpness = stack.getEnchantmentLevel(Enchantment.SHARPNESS);
-        int power = stack.getEnchantmentLevel(Enchantment.POWER);
-        int piercing = stack.getEnchantmentLevel(Enchantment.PIERCING);
-        int impaling = stack.getEnchantmentLevel(Enchantment.IMPALING);
+        int sharpness = 0;
+        int power = 0;
+        int piercing = 0;
+        int impaling = 0;
+        ItemMeta meta = stack.hasItemMeta() ? stack.getItemMeta() : null;
+        if (stack.getType() != Material.ENCHANTED_BOOK
+                && meta != null
+                && !(meta instanceof EnchantmentStorageMeta)) {
+            Map<String, Integer> enchants = CombatEnchantGuard.resolveAppliedEffectiveEnchants(stack);
+            sharpness = enchants.getOrDefault("sharpness", 0);
+            power = enchants.getOrDefault("power", 0);
+            piercing = enchants.getOrDefault("piercing", 0);
+            impaling = enchants.getOrDefault("impaling", 0);
+        }
         int craftAttack = readCraftingAttackPercent(stack);
         return compute(stack.getType().name(), sharpness, power, piercing, impaling, craftAttack);
     }
 
     public static boolean isWeapon(ItemStack stack) {
-        return stack != null && !stack.getType().isAir() && isWeaponMaterial(stack.getType().name());
+        return stack != null
+                && !CombatEnchantGuard.isAir(stack.getType())
+                && isWeaponMaterial(stack.getType().name());
     }
 
     public static boolean isWeaponMaterial(String materialName) {
@@ -64,6 +78,7 @@ public final class WeaponPowerMath {
                 || name.equals("BOOK")
                 || name.equals("ENCHANTED_BOOK")
                 || name.endsWith("_SWORD")
+                || name.endsWith("_SPEAR")
                 || name.endsWith("_AXE")
                 || name.endsWith("_HOE");
     }
@@ -73,14 +88,14 @@ public final class WeaponPowerMath {
             return "NONE";
         }
         ItemStack main = player.getInventory().getItemInMainHand();
-        if (main != null && !main.getType().isAir() && isWeapon(main)) {
+        if (main != null && !CombatEnchantGuard.isAir(main.getType()) && isWeapon(main)) {
             return main.getType().name();
         }
         ItemStack off = player.getInventory().getItemInOffHand();
-        if (off != null && !off.getType().isAir() && isWeapon(off)) {
+        if (off != null && !CombatEnchantGuard.isAir(off.getType()) && isWeapon(off)) {
             return off.getType().name();
         }
-        if (main != null && main.getType() != Material.AIR) {
+        if (main != null && !CombatEnchantGuard.isAir(main.getType())) {
             return main.getType().name();
         }
         return "NONE";
@@ -99,7 +114,7 @@ public final class WeaponPowerMath {
             enchantBonus += 0.5 * sharpnessLevel + 0.5;
         }
         if (powerLevel > 0) {
-            enchantBonus += 0.5 * (powerLevel + 1);
+            enchantBonus += 0.5 * ((double) powerLevel + 1.0);
         }
         if (piercingLevel > 0) {
             enchantBonus += 0.5 * piercingLevel;
@@ -128,15 +143,16 @@ public final class WeaponPowerMath {
             return MIN_POWER;
         }
         return switch (materialName.trim().toUpperCase(Locale.ROOT)) {
+            case "NETHERITE_SPEAR" -> 10.5;
+            case "NETHERITE_AXE" -> 10.0;
+            case "DIAMOND_SPEAR", "DIAMOND_AXE" -> 9.5;
             case "CROSSBOW", "TRIDENT", "MACE", "NETHERITE_SWORD", "STONE_AXE", "IRON_AXE", "NETHERITE_HOE" -> 9.0;
             case "BOW" -> 8.5;
-            case "DIAMOND_SWORD", "BLAZE_ROD", "BREEZE_ROD", "DIAMOND_HOE" -> 8.0;
-            case "BOOK", "ENCHANTED_BOOK" -> 7.5;
-            case "IRON_SWORD", "WOODEN_AXE", "GOLDEN_AXE", "IRON_HOE" -> 7.0;
-            case "DIAMOND_AXE" -> 9.5;
-            case "NETHERITE_AXE" -> 10.0;
+            case "IRON_SPEAR", "DIAMOND_SWORD", "BLAZE_ROD", "BREEZE_ROD", "DIAMOND_HOE" -> 8.0;
+            case "COPPER_SPEAR", "BOOK", "ENCHANTED_BOOK" -> 7.5;
+            case "GOLDEN_SPEAR", "STONE_SPEAR", "IRON_SWORD", "WOODEN_AXE", "GOLDEN_AXE", "IRON_HOE" -> 7.0;
             case "GOLDEN_HOE" -> 6.5;
-            case "STONE_SWORD", "STONE_HOE" -> 6.0;
+            case "WOODEN_SPEAR", "STONE_SWORD", "STONE_HOE" -> 6.0;
             case "GOLDEN_SWORD", "WOODEN_HOE" -> 5.5;
             case "WOODEN_SWORD" -> 5.0;
             default -> MIN_POWER;

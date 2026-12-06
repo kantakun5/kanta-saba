@@ -91,7 +91,39 @@ public final class ShopWireCodec {
             long enchantBonusMinor,
             boolean gachaPrize,
             boolean sellable,
-            String rejectReason) {}
+            String rejectReason,
+            List<String> enchantSummary,
+            boolean cursed) {
+        public SellEntry {
+            enchantSummary = enchantSummary == null ? List.of() : List.copyOf(enchantSummary);
+        }
+
+        public SellEntry(
+                int playerSlot,
+                String displayName,
+                String material,
+                int count,
+                long unitSellMinor,
+                long baseMinor,
+                long enchantBonusMinor,
+                boolean gachaPrize,
+                boolean sellable,
+                String rejectReason) {
+            this(
+                    playerSlot,
+                    displayName,
+                    material,
+                    count,
+                    unitSellMinor,
+                    baseMinor,
+                    enchantBonusMinor,
+                    gachaPrize,
+                    sellable,
+                    rejectReason,
+                    List.of(),
+                    false);
+        }
+    }
 
     public record DeliveryCard(
             boolean available,
@@ -338,6 +370,8 @@ public final class ShopWireCodec {
             appendField(sb, "gachaPrize", e.gachaPrize(), false);
             appendField(sb, "sellable", e.sellable(), false);
             appendField(sb, "rejectReason", e.rejectReason(), false);
+            appendStringArray(sb, "enchantSummary", e.enchantSummary());
+            appendField(sb, "cursed", e.cursed(), false);
             sb.append('}');
         }
         sb.append("],\"delivery\":{");
