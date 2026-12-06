@@ -21,8 +21,8 @@ hunt:
   min-players: 1
   currency-id: fugu_coin
   currency-scale: 2
-  coin-min: 80
-  coin-max: 150
+  coin-min: 300
+  coin-max: 500
   afk-seconds: 60
   timeout-minutes: 20
   vote-timeout-seconds: 90
@@ -47,6 +47,16 @@ hunt:
   # Empty. BetterModel plays clips from cue ids. MEG example: meg emote {uuid} {cue}
   cue-command: ""
   # nikillum 4 arts gated by HP phase. Adds extra.
+  # B-162 バスターズ式お宝コマバトル（FuguMobBridge 導入時に有効）
+  koma-battle:
+    enabled: true
+    auto-open-delay-ticks: 60
+    select-seconds: 20
+    reselect-seconds: 10
+    mvp-weight: 1.25
+    mvp-bonus-proofs: 2
+    consolation-coins: 50
+    consolation-proofs: 1
 
 # I-063 後発の追いつき（D-043 / D-052）。目安以上は 0%。25 を超える設定は 25 で止まる。
 catch-up:
