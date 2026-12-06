@@ -87,6 +87,35 @@ public final class MarketSettings {
         return config.getBoolean("allow-admin-price", false);
     }
 
+    public boolean boardEnabled() {
+        return config.getBoolean("board-enabled", true);
+    }
+
+    public int boardMaxPerPlayer() {
+        return clamp(config.getInt("board-max-per-player", 6), 1, 50, 6);
+    }
+
+    public int boardCycleSeconds() {
+        return clamp(config.getInt("board-cycle-seconds", 20), 5, 600, 20);
+    }
+
+    public int boardViewDistance() {
+        return clamp(config.getInt("board-view-distance", 48), 8, 128, 48);
+    }
+
+    public long boardPriceMinor(MarketBoardSize size) {
+        if (size == null) {
+            return 0L;
+        }
+        return switch (size) {
+            case SIZE_1X1 -> coins("board-price-1x1-coins", size.defaultPriceMinor() / MarketMath.MINOR_PER_COIN);
+            case SIZE_2X2 -> coins("board-price-2x2-coins", size.defaultPriceMinor() / MarketMath.MINOR_PER_COIN);
+            case SIZE_4X4 -> coins("board-price-4x4-coins", size.defaultPriceMinor() / MarketMath.MINOR_PER_COIN);
+            case SIZE_6X2 -> coins("board-price-6x2-coins", size.defaultPriceMinor() / MarketMath.MINOR_PER_COIN);
+            case SIZE_2X6 -> coins("board-price-2x6-coins", size.defaultPriceMinor() / MarketMath.MINOR_PER_COIN);
+        };
+    }
+
     public int tickMinutes() {
         return Math.max(0, config.getInt("tick-minutes", 10));
     }

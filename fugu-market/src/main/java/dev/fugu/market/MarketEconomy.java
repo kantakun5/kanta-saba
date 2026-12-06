@@ -314,6 +314,19 @@ public final class MarketEconomy {
                         });
     }
 
+    /** Posts a 100% currency sink charge (used for non-trade utility purchases such as wall boards). */
+    public CompletableFuture<Pay> sinkCharge(UUID operationKey, String step, UUID player, long minor) {
+        if (minor <= 0) {
+            return CompletableFuture.completedFuture(Pay.good());
+        }
+        Optional<CurrencyService> currency = currency();
+        Optional<ControlContext> ctx = context();
+        if (currency.isEmpty() || ctx.isEmpty() || player == null || operationKey == null) {
+            return CompletableFuture.completedFuture(Pay.bad(false));
+        }
+        return sink(currency.get(), ctx.get(), operationKey, step, player, minor);
+    }
+
     private CompletableFuture<Pay> sink(
             CurrencyService currency, ControlContext ctx, UUID orderId, String step, UUID player, long minor) {
         return currency

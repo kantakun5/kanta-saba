@@ -538,4 +538,16 @@ public final class MarketTexts {
     public static String help7() {
         return "/kabu limit <buy|sell> <銘柄> <額> <目標>  /  /kabu stop sell <銘柄> <額> <目標>  /  /kabu news [notify on|off]  /  /kabu dividend";
     }
+
+    public static String help8() {
+        return "/kabu board buy <1x1|2x2|4x4|6x2|2x6> [銘柄]  /  /kabu board list|set|remove（壁掛けリアルタイム株価ボード）";
+    }
+
+    public static String boardUsage() {
+        return "使い方: /kabu board buy <1x1|2x2|4x4|6x2|2x6> [銘柄|auto]  /  /kabu board list  /  /kabu board set <ID|near> <銘柄|auto|10m|1h|1d|candle|line>  /  /kabu board remove <ID|near>";
+    }
+
+    public static String adminBoardUsage() {
+        return "使い方: /kabu admin board <give <player> <1x1|2x2|4x4|6x2|2x6> [銘柄]|list|remove <ID|near>|refresh>";
+    }
 }

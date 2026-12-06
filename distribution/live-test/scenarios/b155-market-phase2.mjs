@@ -188,7 +188,7 @@ export async function run(ctx) {
     await ctx.step("SQLite v2 移行・整合性・テーブル確認", async () => {
       if (!fs.existsSync(marketDb)) throw new Error(`missing ${marketDb}`);
       const uv = Number(mQuery("PRAGMA user_version")[0].user_version);
-      if (uv !== 2) throw new Error(`expected user_version=2, got ${uv}`);
+      if (uv < 2) throw new Error(`expected user_version>=2, got ${uv}`);
       const integ = mQuery("PRAGMA integrity_check")[0];
       if (String(integ.integrity_check).toLowerCase() !== "ok") {
         throw new Error(`integrity_check failed: ${JSON.stringify(integ)}`);

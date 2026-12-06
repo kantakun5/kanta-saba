@@ -9,6 +9,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.function.BiFunction;
 import java.util.function.BiPredicate;
+import org.bukkit.Bukkit;
+import org.bukkit.OfflinePlayer;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
@@ -24,10 +26,11 @@ public final class MarketCommand implements CommandExecutor, TabCompleter {
     private final BiPredicate<String, FxPrint> adminPublishFx;
     private final BiFunction<String, Long, MarketBook.MoveAlert> adminSetPrice;
     private final MarketCompanionBridge companionBridge;
+    private final MarketBoardManager boardManager;
 
     public MarketCommand(
             MarketBroker broker, MarketGui gui, MarketSettings settings, Runnable tick, Runnable fetchFx) {
-        this(broker, gui, settings, tick, fetchFx, null, null, null);
+        this(broker, gui, settings, tick, fetchFx, null, null, null, null);
     }
 
     public MarketCommand(
@@ -37,7 +40,7 @@ public final class MarketCommand implements CommandExecutor, TabCompleter {
             Runnable tick,
             Runnable fetchFx,
             BiPredicate<String, FxPrint> adminPublishFx) {
-        this(broker, gui, settings, tick, fetchFx, adminPublishFx, null, null);
+        this(broker, gui, settings, tick, fetchFx, adminPublishFx, null, null, null);
     }
 
     public MarketCommand(
@@ -48,7 +51,7 @@ public final class MarketCommand implements CommandExecutor, TabCompleter {
             Runnable fetchFx,
             BiPredicate<String, FxPrint> adminPublishFx,
             BiFunction<String, Long, MarketBook.MoveAlert> adminSetPrice) {
-        this(broker, gui, settings, tick, fetchFx, adminPublishFx, adminSetPrice, null);
+        this(broker, gui, settings, tick, fetchFx, adminPublishFx, adminSetPrice, null, null);
     }
 
     public MarketCommand(
@@ -60,6 +63,19 @@ public final class MarketCommand implements CommandExecutor, TabCompleter {
             BiPredicate<String, FxPrint> adminPublishFx,
             BiFunction<String, Long, MarketBook.MoveAlert> adminSetPrice,
             MarketCompanionBridge companionBridge) {
+        this(broker, gui, settings, tick, fetchFx, adminPublishFx, adminSetPrice, companionBridge, null);
+    }
+
+    public MarketCommand(
+            MarketBroker broker,
+            MarketGui gui,
+            MarketSettings settings,
+            Runnable tick,
+            Runnable fetchFx,
+            BiPredicate<String, FxPrint> adminPublishFx,
+            BiFunction<String, Long, MarketBook.MoveAlert> adminSetPrice,
+            MarketCompanionBridge companionBridge,
+            MarketBoardManager boardManager) {
         this.broker = broker;
         this.gui = gui;
         this.settings = settings;
@@ -68,6 +84,7 @@ public final class MarketCommand implements CommandExecutor, TabCompleter {
         this.adminPublishFx = adminPublishFx;
         this.adminSetPrice = adminSetPrice;
         this.companionBridge = companionBridge;
+        this.boardManager = boardManager;
     }
 
     @Override
@@ -97,6 +114,7 @@ public final class MarketCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage(MarketTexts.help5());
             sender.sendMessage(MarketTexts.help6());
             sender.sendMessage(MarketTexts.help7());
+            sender.sendMessage(MarketTexts.help8());
             return true;
         }
         if ("fx-resume".equals(head)) {
@@ -142,6 +160,9 @@ public final class MarketCommand implements CommandExecutor, TabCompleter {
         }
         if ("classic".equals(head)) {
             return classic(sender);
+        }
+        if ("board".equals(head)) {
+            return board(sender, args);
         }
         if (!"buy".equals(head) && !"sell".equals(head)) {
             sender.sendMessage(MarketTexts.usage());
@@ -677,6 +698,9 @@ public final class MarketCommand implements CommandExecutor, TabCompleter {
         if (args.length >= 3 && "news".equalsIgnoreCase(args[1])) {
             return adminNews(sender, args);
         }
+        if (args.length >= 2 && "board".equalsIgnoreCase(args[1])) {
+            return adminBoard(sender, args);
+        }
         if (args.length == 3 && "resume".equalsIgnoreCase(args[1])) {
             MarketCatalog.Def def = MarketCatalog.find(args[2]);
             if (def == null || def.kind() != MarketCatalog.Kind.FICTION) {
@@ -688,6 +712,7 @@ public final class MarketCommand implements CommandExecutor, TabCompleter {
                 return true;
             }
             broker.save();
+            broker.notifyChanged();
             sender.sendMessage(MarketTexts.adminResumed(def.name()));
             return true;
         }
@@ -705,6 +730,7 @@ public final class MarketCommand implements CommandExecutor, TabCompleter {
                 return true;
             }
             broker.save();
+            broker.notifyChanged();
             sender.sendMessage(MarketTexts.adminBand(def.name()));
             return true;
         }
@@ -723,6 +749,7 @@ public final class MarketCommand implements CommandExecutor, TabCompleter {
                 return true;
             }
             broker.save();
+            broker.notifyChanged();
             sender.sendMessage(MarketTexts.adminClear(def.name()));
             return true;
         }
@@ -748,6 +775,7 @@ public final class MarketCommand implements CommandExecutor, TabCompleter {
                 return true;
             }
             broker.save();
+            broker.notifyChanged();
             sender.sendMessage(MarketTexts.adminSet(def.name(), token));
             return true;
         }
@@ -755,6 +783,7 @@ public final class MarketCommand implements CommandExecutor, TabCompleter {
         sender.sendMessage(MarketTexts.adminFxPublishUsage());
         sender.sendMessage(MarketTexts.adminPriceUsage());
         sender.sendMessage(MarketTexts.adminNewsUsage());
+        sender.sendMessage(MarketTexts.adminBoardUsage());
         sender.sendMessage(MarketTexts.adminResumeUsage());
         sender.sendMessage(MarketTexts.adminFxResumeUsage());
         sender.sendMessage(MarketTexts.adminBandUsage());
@@ -907,6 +936,184 @@ public final class MarketCommand implements CommandExecutor, TabCompleter {
         return true;
     }
 
+    private boolean board(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage(MarketTexts.playersOnly());
+            return true;
+        }
+        if (!player.hasPermission("fugu.market.use")) {
+            player.sendMessage(MarketTexts.noPerm());
+            return true;
+        }
+        if (boardManager == null) {
+            player.sendMessage(MarketTexts.economy());
+            return true;
+        }
+        if (args.length == 1 || "help".equalsIgnoreCase(args[1])) {
+            player.sendMessage("=== 壁掛けリアルタイム株価ボード ===");
+            player.sendMessage(MarketTexts.boardUsage());
+            StringBuilder prices = new StringBuilder("価格（100% SINK）: ");
+            MarketBoardSize[] allSizes = MarketBoardSize.values();
+            for (int i = 0; i < allSizes.length; i++) {
+                if (i > 0) {
+                    prices.append(" / ");
+                }
+                prices.append(allSizes[i].token())
+                        .append(" ")
+                        .append(MarketMath.formatMinor(settings.boardPriceMinor(allSizes[i])));
+            }
+            player.sendMessage(prices.toString());
+            player.sendMessage("設置上限: " + settings.boardMaxPerPlayer() + "枚（現在 " + boardManager.countBoardsOwnedBy(player.getUniqueId()) + "枚）");
+            return true;
+        }
+        String sub = args[1].toLowerCase(Locale.ROOT);
+        if ("buy".equals(sub)) {
+            if (args.length < 3 || args.length > 4) {
+                player.sendMessage("使い方: /kabu board buy <1x1|2x2|4x4|6x2|2x6> [銘柄|auto]");
+                return true;
+            }
+            MarketBoardSize size = MarketBoardSize.parse(args[2]);
+            if (size == null) {
+                player.sendMessage("指定できるサイズ: 1x1 / 2x2 / 4x4 / 6x2 / 2x6");
+                return true;
+            }
+            boardManager.buyBoard(player, size, args.length == 4 ? args[3] : null);
+            return true;
+        }
+        if ("list".equals(sub)) {
+            List<MarketBoardGeometry.BoardRecord> mine = boardManager.listBoardsForOwner(player.getUniqueId());
+            if (mine.isEmpty()) {
+                player.sendMessage("設置中の株価ボードはありません（/kabu board buy <サイズ> で購入）");
+                return true;
+            }
+            player.sendMessage("=== 設置中の株価ボード（" + mine.size() + "枚） ===");
+            for (MarketBoardGeometry.BoardRecord b : mine) {
+                String inst = b.autoCycle() || b.instrument().isBlank() ? "AUTO" : b.instrument();
+                player.sendMessage(
+                        "["
+                                + b.shortId()
+                                + "] "
+                                + b.size().token()
+                                + " "
+                                + inst
+                                + " ("
+                                + b.timeframe()
+                                + "/"
+                                + b.chartStyle()
+                                + ") @ "
+                                + b.world()
+                                + " "
+                                + b.originX()
+                                + ","
+                                + b.originY()
+                                + ","
+                                + b.originZ()
+                                + " "
+                                + b.facing().name());
+            }
+            return true;
+        }
+        if ("set".equals(sub)) {
+            boolean adminOverride = player.hasPermission("fugu.market.admin");
+            if (args.length == 3) {
+                boardManager.updateBoardSetting(player, "near", args[2], adminOverride);
+                return true;
+            }
+            if (args.length == 4) {
+                boardManager.updateBoardSetting(player, args[2], args[3], adminOverride);
+                return true;
+            }
+            player.sendMessage("使い方: /kabu board set <ID|near> <銘柄|auto|10m|1h|1d|candle|line>");
+            return true;
+        }
+        if ("remove".equals(sub)) {
+            boolean adminOverride = player.hasPermission("fugu.market.admin");
+            String target = args.length >= 3 ? args[2] : "near";
+            boardManager.removeBoardCommand(player, target, adminOverride);
+            return true;
+        }
+        player.sendMessage(MarketTexts.boardUsage());
+        return true;
+    }
+
+    private boolean adminBoard(CommandSender sender, String[] args) {
+        if (boardManager == null) {
+            sender.sendMessage(MarketTexts.economy());
+            return true;
+        }
+        if (args.length < 3) {
+            sender.sendMessage(MarketTexts.adminBoardUsage());
+            return true;
+        }
+        String sub = args[2].toLowerCase(Locale.ROOT);
+        if ("give".equals(sub)) {
+            if (args.length < 5 || args.length > 6) {
+                sender.sendMessage("使い方: /kabu admin board give <player> <1x1|2x2|4x4|6x2|2x6> [銘柄|auto]");
+                return true;
+            }
+            Player target = Bukkit.getPlayerExact(args[3]);
+            if (target == null) {
+                target = Bukkit.getPlayer(args[3]);
+            }
+            if (target == null) {
+                sender.sendMessage("プレイヤーが見つかりません: " + args[3]);
+                return true;
+            }
+            MarketBoardSize size = MarketBoardSize.parse(args[4]);
+            if (size == null) {
+                sender.sendMessage("指定できるサイズ: 1x1 / 2x2 / 4x4 / 6x2 / 2x6");
+                return true;
+            }
+            boardManager.giveBoard(sender, target, size, args.length == 6 ? args[5] : null);
+            return true;
+        }
+        if ("list".equals(sub)) {
+            List<MarketBoardGeometry.BoardRecord> all = boardManager.listBoards();
+            if (all.isEmpty()) {
+                sender.sendMessage("設置中の株価ボードは0枚です");
+                return true;
+            }
+            sender.sendMessage("=== 全株価ボード（" + all.size() + "枚） ===");
+            for (MarketBoardGeometry.BoardRecord b : all) {
+                OfflinePlayer owner = Bukkit.getOfflinePlayer(b.owner());
+                String ownerName = owner.getName() != null ? owner.getName() : b.owner().toString().substring(0, 8);
+                String inst = b.autoCycle() || b.instrument().isBlank() ? "AUTO" : b.instrument();
+                sender.sendMessage(
+                        "["
+                                + b.shortId()
+                                + "] "
+                                + b.size().token()
+                                + " "
+                                + inst
+                                + " owner="
+                                + ownerName
+                                + " @ "
+                                + b.world()
+                                + " "
+                                + b.originX()
+                                + ","
+                                + b.originY()
+                                + ","
+                                + b.originZ()
+                                + " "
+                                + b.facing().name());
+            }
+            return true;
+        }
+        if ("remove".equals(sub)) {
+            String target = args.length >= 4 ? args[3] : "near";
+            boardManager.removeBoardCommand(sender, target, true);
+            return true;
+        }
+        if ("refresh".equals(sub)) {
+            int n = boardManager.refreshAllNow();
+            sender.sendMessage("株価ボード " + n + "枚の再描画を開始しました");
+            return true;
+        }
+        sender.sendMessage(MarketTexts.adminBoardUsage());
+        return true;
+    }
+
     private boolean fxResume(CommandSender sender, String rawTarget) {
         long now = System.currentTimeMillis();
         if (rawTarget != null) {
@@ -956,9 +1163,40 @@ public final class MarketCommand implements CommandExecutor, TabCompleter {
     static List<String> complete(boolean admin, String[] args) {
         List<String> out = new ArrayList<>();
         if (args.length == 1) {
-            add(out, args[0], "help", "buy", "sell", "limit", "stop", "portfolio", "pending", "cancel", "history", "news", "notify", "dividend", "classic");
+            add(out, args[0], "help", "buy", "sell", "limit", "stop", "portfolio", "pending", "cancel", "history", "news", "notify", "dividend", "classic", "board");
             if (admin) {
                 add(out, args[0], "admin", "fx-resume");
+            }
+            return out;
+        }
+        if ("board".equalsIgnoreCase(args[0])) {
+            if (args.length == 2) {
+                add(out, args[1], "buy", "list", "set", "remove", "help");
+                return out;
+            }
+            if (args.length == 3 && "buy".equalsIgnoreCase(args[1])) {
+                for (String tok : MarketBoardSize.TOKENS) {
+                    add(out, args[2], tok);
+                }
+                return out;
+            }
+            if (args.length == 4 && "buy".equalsIgnoreCase(args[1])) {
+                add(out, args[3], "auto");
+                for (MarketCatalog.Def def : MarketCatalog.ALL) {
+                    add(out, args[3], def.id());
+                }
+                return out;
+            }
+            if (args.length == 3 && ("set".equalsIgnoreCase(args[1]) || "remove".equalsIgnoreCase(args[1]))) {
+                add(out, args[2], "near");
+                return out;
+            }
+            if (args.length == 4 && "set".equalsIgnoreCase(args[1])) {
+                add(out, args[3], "auto", "10m", "1h", "1d", "candle", "line");
+                for (MarketCatalog.Def def : MarketCatalog.ALL) {
+                    add(out, args[3], def.id());
+                }
+                return out;
             }
             return out;
         }
@@ -1010,7 +1248,27 @@ public final class MarketCommand implements CommandExecutor, TabCompleter {
             return out;
         }
         if (args.length == 2 && "admin".equalsIgnoreCase(args[0]) && admin) {
-            add(out, args[1], "fx", "fx-publish", "price", "dividend", "news", "clear", "tick", "status", "fetch", "resume", "fx-resume", "band");
+            add(out, args[1], "fx", "fx-publish", "price", "dividend", "news", "board", "clear", "tick", "status", "fetch", "resume", "fx-resume", "band");
+            return out;
+        }
+        if (admin && "admin".equalsIgnoreCase(args[0]) && args.length >= 3 && "board".equalsIgnoreCase(args[1])) {
+            if (args.length == 3) {
+                add(out, args[2], "give", "list", "remove", "refresh");
+                return out;
+            }
+            if (args.length == 5 && "give".equalsIgnoreCase(args[2])) {
+                for (String tok : MarketBoardSize.TOKENS) {
+                    add(out, args[4], tok);
+                }
+                return out;
+            }
+            if (args.length == 6 && "give".equalsIgnoreCase(args[2])) {
+                add(out, args[5], "auto");
+                for (MarketCatalog.Def def : MarketCatalog.ALL) {
+                    add(out, args[5], def.id());
+                }
+                return out;
+            }
             return out;
         }
         if (args.length == 3
