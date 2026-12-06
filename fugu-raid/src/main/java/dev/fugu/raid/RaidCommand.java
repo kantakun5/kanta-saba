@@ -235,6 +235,15 @@ public final class RaidCommand implements CommandExecutor, TabCompleter {
                     player.sendMessage("§cOPのみ");
                     return true;
                 }
+                if (args.length >= 2 && "items".equalsIgnoreCase(args[1])) {
+                    if (args.length >= 3 && "give".equalsIgnoreCase(args[2])) {
+                        int count = RaidItemShowcaseGui.giveShowcaseSamples(player);
+                        player.sendMessage("§a[Raid Showcase] 確認用アイテム " + count + " 種を付与しました（換金不可タグ付き）");
+                    } else {
+                        RaidItemShowcaseGui.open(player);
+                    }
+                    return true;
+                }
                 switch (parseSeed(args)) {
                     case SeedParseResult.Absent() -> world.join(player, null);
                     case SeedParseResult.Valid(long seed) -> world.join(player, seed);

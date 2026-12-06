@@ -14,6 +14,8 @@ import dev.fugu.contracts.money.Money;
 import dev.fugu.contracts.state.CoreLocalState;
 import dev.fugu.contracts.state.OperationStatus;
 import dev.fugu.lounge.core.LoungeConfig;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -47,6 +49,8 @@ public final class LoungeEconomy {
         NOT_FOUND,
         UNKNOWN
     }
+
+    public record OpenHoldInfo(String operationId, UUID buyer, UUID seller, long amountMinor, String reason) {}
 
     public record Pay(boolean ok, boolean nsf, String operationId, FuguErrorCode errorCode) {
         public static Pay good() {
@@ -92,6 +96,20 @@ public final class LoungeEconomy {
         default CompletableFuture<HoldLookup> holdStatus(String holdOperationId) {
             return CompletableFuture.completedFuture(HoldLookup.UNKNOWN);
         }
+
+        default CompletableFuture<Pay> holdFundsWithReason(
+                UUID opId, String step, UUID from, UUID to, long minor, String reason) {
+            return holdFunds(opId, step, from, to, minor);
+        }
+
+        default CompletableFuture<Pay> transfer(
+                UUID opId, String step, UUID from, UUID to, long minor, String reason) {
+            return CompletableFuture.completedFuture(Pay.bad(false));
+        }
+
+        default CompletableFuture<List<OpenHoldInfo>> listOpenHolds(UUID playerId, String reason) {
+            return CompletableFuture.completedFuture(List.of());
+        }
     }
 
     public Ledger asLedger() {
@@ -117,6 +135,12 @@ public final class LoungeEconomy {
             }
 
             @Override
+            public CompletableFuture<Pay> holdFundsWithReason(
+                    UUID opId, String step, UUID from, UUID to, long minor, String reason) {
+                return LoungeEconomy.this.holdFundsWithReason(opId, step, from, to, minor, reason);
+            }
+
+            @Override
             public CompletableFuture<Pay> captureHold(UUID opId, String step, String holdOperationId) {
                 return LoungeEconomy.this.captureHold(opId, step, holdOperationId);
             }
@@ -129,6 +153,17 @@ public final class LoungeEconomy {
             @Override
             public CompletableFuture<HoldLookup> holdStatus(String holdOperationId) {
                 return LoungeEconomy.this.holdStatus(holdOperationId);
+            }
+
+            @Override
+            public CompletableFuture<Pay> transfer(
+                    UUID opId, String step, UUID from, UUID to, long minor, String reason) {
+                return LoungeEconomy.this.transfer(opId, step, from, to, minor, reason);
+            }
+
+            @Override
+            public CompletableFuture<List<OpenHoldInfo>> listOpenHolds(UUID playerId, String reason) {
+                return LoungeEconomy.this.listOpenHolds(playerId, reason);
             }
         };
     }
@@ -197,6 +232,11 @@ public final class LoungeEconomy {
     }
 
     public CompletableFuture<Pay> holdFunds(UUID opId, String step, UUID from, UUID to, long minor) {
+        return holdFundsWithReason(opId, step, from, to, minor, REASON);
+    }
+
+    public CompletableFuture<Pay> holdFundsWithReason(
+            UUID opId, String step, UUID from, UUID to, long minor, String reason) {
         if (minor <= 0L) {
             return CompletableFuture.completedFuture(Pay.bad(false));
         }
@@ -205,6 +245,7 @@ public final class LoungeEconomy {
         if (currency.isEmpty() || ctx.isEmpty() || opId == null || from == null || to == null) {
             return CompletableFuture.completedFuture(Pay.bad(false));
         }
+        String effectiveReason = (reason == null || reason.isBlank()) ? REASON : reason.trim();
         return currency.get()
                 .holdFundsAsync(new CurrencyService.HoldRequest(
                         key(opId, step),
@@ -212,9 +253,70 @@ public final class LoungeEconomy {
                         new PlayerId(to.toString()),
                         Money.ofMinor(currencyId, minor),
                         ctx.get(),
-                        REASON,
+                        effectiveReason,
                         Optional.empty()))
                 .handle(LoungeEconomy::payHold);
+    }
+
+    public CompletableFuture<Pay> transfer(
+            UUID opId, String step, UUID from, UUID to, long minor, String reason) {
+        if (minor <= 0L) {
+            return CompletableFuture.completedFuture(Pay.good());
+        }
+        Optional<CurrencyService> currency = currency();
+        Optional<ControlContext> ctx = context();
+        if (currency.isEmpty() || ctx.isEmpty() || opId == null || from == null || to == null) {
+            return CompletableFuture.completedFuture(Pay.bad(false));
+        }
+        String effectiveReason = (reason == null || reason.isBlank()) ? REASON : reason.trim();
+        return currency.get()
+                .transferAsync(new CurrencyService.TransferRequest(
+                        key(opId, step),
+                        new PlayerId(from.toString()),
+                        new PlayerId(to.toString()),
+                        Money.ofMinor(currencyId, minor),
+                        ctx.get(),
+                        effectiveReason))
+                .handle((result, err) -> err != null ? Pay.bad(FuguErrorCode.COMMIT_UNKNOWN) : pay(result));
+    }
+
+    public CompletableFuture<List<OpenHoldInfo>> listOpenHolds(UUID playerId, String reason) {
+        if (playerId == null) {
+            return CompletableFuture.completedFuture(List.of());
+        }
+        Optional<CurrencyService> currency = currency();
+        Optional<ControlContext> ctx = context();
+        if (currency.isEmpty() || ctx.isEmpty()) {
+            return CompletableFuture.completedFuture(List.of());
+        }
+        String filterReason = (reason == null || reason.isBlank()) ? null : reason.trim();
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                List<CurrencyService.OpenHold> raw = currency.get()
+                        .listOpenHolds(new PlayerId(playerId.toString()), ctx.get());
+                if (raw == null || raw.isEmpty()) {
+                    return List.of();
+                }
+                List<OpenHoldInfo> out = new ArrayList<>();
+                for (CurrencyService.OpenHold hold : raw) {
+                    if (hold == null) {
+                        continue;
+                    }
+                    if (filterReason != null && !filterReason.equals(hold.reason())) {
+                        continue;
+                    }
+                    out.add(new OpenHoldInfo(
+                            hold.operationId().value(),
+                            parseUuidSafe(hold.buyerId().value(), playerId),
+                            parseUuidSafe(hold.sellerId().value(), new UUID(0L, 0L)),
+                            hold.amount().amountMinor(),
+                            hold.reason()));
+                }
+                return List.copyOf(out);
+            } catch (RuntimeException ex) {
+                return List.of();
+            }
+        });
     }
 
     public CompletableFuture<Pay> captureHold(UUID opId, String step, String holdOperationId) {
@@ -329,5 +431,16 @@ public final class LoungeEconomy {
             return Optional.empty();
         }
         return status.adoptedContext();
+    }
+
+    private static UUID parseUuidSafe(String raw, UUID fallback) {
+        if (raw == null || raw.isBlank()) {
+            return fallback;
+        }
+        try {
+            return UUID.fromString(raw.trim());
+        } catch (IllegalArgumentException ex) {
+            return fallback;
+        }
     }
 }

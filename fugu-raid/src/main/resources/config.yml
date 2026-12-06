@@ -49,3 +49,11 @@ raid:
     enabled: true
     spawn-in-test: false
     max-per-floor: 12
+
+boss:
+  telegraph:
+    tier1-ticks: 30
+    tier2-ticks: 26
+    tier3-ticks: 22
+    tier4-ticks: 20
+    tier4-fast-ticks: 16

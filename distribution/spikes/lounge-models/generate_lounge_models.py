@@ -17,6 +17,8 @@ Run:
 """
 import json
 import math
+import os
+import zipfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -58,6 +60,14 @@ DART_ARROW_THEMES: Dict[str, Tuple[str, str, str]] = {
     "blue": ("#1F4BB8", "#4278F5", "#E2E8F0"),
     "gold": ("#D49A1A", "#F7C948", "#FFF6D6"),
     "emerald": ("#167844", "#28A763", "#D9F99D"),
+}
+
+ROULETTE_WHEEL_ORDER: List[int] = [
+    0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10,
+    5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26,
+]
+ROULETTE_RED_NUMBERS = {
+    1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36,
 }
 
 
@@ -349,7 +359,98 @@ PIXEL_GLYPHS: Dict[str, List[str]] = {
         "..#..",
         ".....",
     ],
+    "B": [
+        "####.",
+        "#...#",
+        "#...#",
+        "####.",
+        "#...#",
+        "#...#",
+        "####.",
+    ],
+    "L": [
+        "#....",
+        "#....",
+        "#....",
+        "#....",
+        "#....",
+        "#....",
+        "#####",
+    ],
+    "V": [
+        "#...#",
+        "#...#",
+        "#...#",
+        "#...#",
+        "#...#",
+        ".#.#.",
+        "..#..",
+    ],
+    ":": [
+        ".....",
+        ".##..",
+        ".##..",
+        ".....",
+        ".##..",
+        ".##..",
+        ".....",
+    ],
+    "-": [
+        ".....",
+        ".....",
+        ".....",
+        "####.",
+        ".....",
+        ".....",
+        ".....",
+    ],
+    " ": ["....."] * 7,
 }
+
+
+def draw_pixel_text_xy(
+    img: Image.Image,
+    text: str,
+    cx: int,
+    cy: int,
+    color: RGBA,
+    scale_x: int = 2,
+    scale_y: int = 2,
+    pixel_gap: Optional[int] = None,
+    tight: bool = False,
+) -> None:
+    """Draw bitmap glyphs with independent X/Y pixel scales for non-square UV layouts."""
+    raw_glyphs = [(ch, PIXEL_GLYPHS[ch]) for ch in text if ch in PIXEL_GLYPHS]
+    if not raw_glyphs:
+        return
+    trimmed: List[Tuple[int, int, List[str]]] = []
+    for ch, g in raw_glyphs:
+        if not tight:
+            trimmed.append((0, 5, g))
+        elif ch == " ":
+            trimmed.append((0, 3, g))
+        else:
+            cols_on = [c for c in range(5) if any(row[c] == "#" for row in g)]
+            c0, c1 = (min(cols_on), max(cols_on) + 1) if cols_on else (0, 3)
+            trimmed.append((c0, c1, g))
+    gh = 7 * scale_y
+    gap = pixel_gap if pixel_gap is not None else scale_x
+    total_w = sum((c1 - c0) * scale_x for c0, c1, _ in trimmed) + (len(trimmed) - 1) * gap
+    x0 = int(round(cx - total_w / 2.0))
+    y0 = int(round(cy - gh / 2.0))
+    px = img.load()
+    w, h = img.size
+    cur_x = x0
+    for c0, c1, glyph in trimmed:
+        for r, row in enumerate(glyph):
+            for c in range(c0, c1):
+                if row[c] == "#":
+                    for sy in range(scale_y):
+                        for sx in range(scale_x):
+                            xx, yy = cur_x + (c - c0) * scale_x + sx, y0 + r * scale_y + sy
+                            if 0 <= xx < w and 0 <= yy < h:
+                                px[xx, yy] = color
+        cur_x += (c1 - c0) * scale_x + gap
 
 
 def draw_pixel_text(
@@ -400,6 +501,18 @@ def uv_rect(x: int, y: int, w: int, h: int, tex_size: int = 256) -> List[float]:
         round(y * s, 4),
         round((x + w) * s, 4),
         round((y + h) * s, 4),
+    ]
+
+
+def uv_rect_wh(x: int, y: int, w: int, h: int, tex_w: int, tex_h: int) -> List[float]:
+    """Convert pixel rectangle in a non-square texture to Minecraft [0..16] UV coords."""
+    su = 16.0 / float(tex_w)
+    sv = 16.0 / float(tex_h)
+    return [
+        round(x * su, 4),
+        round(y * sv, 4),
+        round((x + w) * su, 4),
+        round((y + h) * sv, 4),
     ]
 
 
@@ -1366,6 +1479,249 @@ def generate_poker_chips_texture() -> Image.Image:
                     px[x, y] = spot_c
                 else:
                     px[x, y] = base_c
+    return img
+
+
+def generate_roulette_felt_texture(theme_name: str) -> Image.Image:
+    """512x256 European Roulette betting layout + padded leather + solid felt."""
+    cfg = FELT_THEMES[theme_name]
+    if theme_name == "wine":
+        base = hexc("#4B1424")
+        red_c = hexc("#D9232A")
+        gold = hexc("#F0CF6A")
+    else:
+        base = hexc(cfg["base"])
+        red_c = hexc("#B81D24")
+        gold = hexc("#E5C158")
+    gold_dim = hexc("#B69238")
+    ivory = hexc("#FAF6EB")
+    blk_c = hexc("#16181F")
+    zero_c = hexc("#147A42")
+
+    img = Image.new("RGBA", (512, 256), base)
+    px = img.load()
+    draw = ImageDraw.Draw(img)
+
+    # [0..416, 0..256] Woven betting felt background
+    for y in range(256):
+        for x in range(416):
+            n = ((hash2d(x, y, 901) % 9) - 4) * 2
+            weave = 3 if ((x + y) % 2 == 0) else -2
+            edge_fade = max(abs(x - 208) / 208.0, abs(y - 128) / 128.0)
+            ao = -int(max(0.0, edge_fade - 0.84) * 40.0)
+            px[x, y] = shade(base, n + weave + ao)
+
+    # Outer double gold border
+    draw.rectangle([4, 18, 411, 239], outline=gold_dim, width=1)
+    draw.rectangle([8, 22, 408, 236], outline=gold, width=2)
+
+    # Left '0' cell (arched/chamfered emerald cell spanning 3 number rows y=24..150)
+    x0_z, w_z = 8, 28
+    y0_n, row_h = 24, 42
+    for py in range(y0_n + 2, y0_n + row_h * 3 - 1):
+        dy_norm = abs(py - (y0_n + row_h * 1.5)) / (row_h * 1.5)
+        x_left = x0_z + 2 + int(max(0.0, dy_norm - 0.45) * 12.0)
+        for px_i in range(x_left, x0_z + w_z):
+            px[px_i, py] = shade(zero_c, ((hash2d(px_i, py, 907) % 5) - 2))
+    draw.line([(x0_z + 8, y0_n), (x0_z + w_z, y0_n)], fill=gold, width=2)
+    draw.line([(x0_z + 8, y0_n + row_h * 3), (x0_z + w_z, y0_n + row_h * 3)], fill=gold, width=2)
+    draw.line([(x0_z + w_z, y0_n), (x0_z + w_z, y0_n + row_h * 3)], fill=gold, width=2)
+    draw.line([(x0_z + 2, y0_n + 22), (x0_z + 2, y0_n + row_h * 3 - 22)], fill=gold, width=2)
+    draw.line([(x0_z + 2, y0_n + 22), (x0_z + 8, y0_n)], fill=gold, width=2)
+    draw.line([(x0_z + 2, y0_n + row_h * 3 - 22), (x0_z + 8, y0_n + row_h * 3)], fill=gold, width=2)
+    draw_pixel_text_xy(img, "0", x0_z + 15, y0_n + int(row_h * 1.5), ivory, scale_x=2, scale_y=2, tight=True)
+
+    # 12x3 Numbered Grid (1..36): row 0 = 3..36, row 1 = 2..35, row 2 = 1..34
+    x0_g, col_w = 36, 28
+    for col in range(12):
+        cx_cell = x0_g + col * col_w + col_w // 2
+        for row in range(3):
+            cy_cell = y0_n + row * row_h + row_h // 2
+            num = col * 3 + (3 - row)
+            cell_col = red_c if num in ROULETTE_RED_NUMBERS else blk_c
+            # Crisp rounded/chamfered casino pill with thin gold rim & generous interior for 2-digit text
+            for dy in range(-16, 17):
+                for dx in range(-12, 13):
+                    adx, ady = abs(dx), abs(dy)
+                    if adx + ady <= 25:
+                        is_rim = (adx == 12) or (ady == 16) or (adx + ady >= 24)
+                        px[cx_cell + dx, cy_cell + dy] = gold if is_rim else cell_col
+            draw_pixel_text_xy(img, str(num), cx_cell, cy_cell, ivory, scale_x=2, scale_y=2, pixel_gap=1, tight=True)
+
+    # Grid lines for 12x3 + 2:1 boxes
+    x0_c, w_c = 372, 36
+    for row in range(4):
+        yy = y0_n + row * row_h
+        draw.line([(x0_g, yy), (x0_c + w_c, yy)], fill=gold, width=2)
+    for col in range(13):
+        xx = x0_g + col * col_w
+        draw.line([(xx, y0_n), (xx, y0_n + row_h * 3)], fill=gold, width=2)
+    draw.line([(x0_c + w_c, y0_n), (x0_c + w_c, y0_n + row_h * 3)], fill=gold, width=2)
+
+    for row in range(3):
+        cy_cell = y0_n + row * row_h + row_h // 2
+        draw_pixel_text_xy(img, "2:1", x0_c + w_c // 2, cy_cell, ivory, scale_x=2, scale_y=2, pixel_gap=2, tight=True)
+
+    # Dozens row (1st 12 / 2nd 12 / 3rd 12, y=150..192)
+    y0_d, h_d = 150, 42
+    doz_w = col_w * 4
+    for di, label in enumerate(("1ST 12", "2ND 12", "3RD 12")):
+        dx0 = x0_g + di * doz_w
+        draw.rectangle([dx0, y0_d, dx0 + doz_w, y0_d + h_d], outline=gold, width=2)
+        draw_pixel_text_xy(img, label, dx0 + doz_w // 2, y0_d + h_d // 2, ivory, scale_x=2, scale_y=2, pixel_gap=2, tight=True)
+
+    # Outside row (1-18 / EVEN / RED diamond / BLACK diamond / ODD / 19-36, y=192..234)
+    y0_o, h_o = 192, 42
+    out_w = col_w * 2
+    out_labels = ["1-18", "EVEN", "RED", "BLACK", "ODD", "19-36"]
+    for oi, label in enumerate(out_labels):
+        ox0 = x0_g + oi * out_w
+        cx_o = ox0 + out_w // 2
+        cy_o = y0_o + h_o // 2
+        if label in ("RED", "BLACK"):
+            dia_col = red_c if label == "RED" else blk_c
+            for dy in range(-14, 15):
+                for dx in range(-21, 22):
+                    md = abs(dx) / 21.0 + abs(dy) / 14.0
+                    if md <= 1.0:
+                        px[cx_o + dx, cy_o + dy] = gold if md >= 0.85 else dia_col
+        else:
+            gap_o = 1 if label == "19-36" else 2
+            draw_pixel_text_xy(img, label, cx_o, cy_o, ivory, scale_x=2, scale_y=2, pixel_gap=gap_o, tight=True)
+        draw.rectangle([ox0, y0_o, ox0 + out_w, y0_o + h_o], outline=gold, width=2)
+
+    # [416..512, 0..128] Plush dark burgundy-espresso stitched padded leather
+    leather_base = hexc("#3B151B")
+    leather_hi = hexc("#521E26")
+    leather_dk = hexc("#240B0F")
+    stitch_gold = hexc("#C99A5B")
+    for y in range(128):
+        for x in range(416, 512):
+            n = ((hash2d(x, y, 913) % 11) - 5) * 2
+            grain = ((hash2d(x // 2, y // 2, 917) % 9) - 4) * 2
+            grad = 1.0 - abs((y - 64) / 64.0)
+            col = mix(leather_dk, leather_hi, max(0.0, min(1.0, 0.35 + grad * 0.45)))
+            col = mix(leather_base, col, 0.6)
+            col = shade(col, n + grain)
+            if y in (7, 8, 119, 120) and (x % 6) in (0, 1, 2):
+                col = stitch_gold
+            px[x, y] = col
+
+    # [416..512, 128..256] Clean solid woven theme felt (for West apron, East strips & corners)
+    for y in range(128, 256):
+        for x in range(416, 512):
+            n = ((hash2d(x, y, 923) % 9) - 4) * 2
+            weave = 3 if ((x + y) % 2 == 0) else -2
+            px[x, y] = shade(base, n + weave)
+    return img
+
+
+def generate_roulette_wheel_texture() -> Image.Image:
+    """256x256 authentic 37-pocket European Roulette wheel rotor face."""
+    img = Image.new("RGBA", (256, 256), (0, 0, 0, 0))
+    px = img.load()
+    cx, cy = 128.0, 128.0
+    sector_rad = math.pi * 2.0 / 37.0
+
+    walnut_dk = hexc("#2D130B")
+    walnut_md = hexc("#542717")
+    walnut_hi = hexc("#7C3D25")
+    brass_base = hexc("#CFA23A")
+    brass_hi = hexc("#F6E08E")
+    brass_dk = hexc("#825D16")
+    zero_c = hexc("#127A3E")
+    red_c = hexc("#B81D24")
+    blk_c = hexc("#14161B")
+    track_bg = hexc("#15171E")
+    track_zero = hexc("#0E5A2E")
+    ivory = hexc("#FFFDF5")
+
+    for py_i in range(256):
+        for px_i in range(256):
+            u = (px_i + 0.5) - cx
+            v = cy - (py_i + 0.5)
+            r = math.hypot(u, v)
+            if r > 124.0:
+                continue
+
+            ang = math.atan2(u, v)
+            if ang < 0.0:
+                ang += math.pi * 2.0
+            shifted = (ang + sector_rad * 0.5) % (math.pi * 2.0)
+            sec_idx = int(shifted // sector_rad) % 37
+            num = ROULETTE_WHEEL_ORDER[sec_idx]
+            ang_in_sec = abs((shifted % sector_rad) - sector_rad * 0.5)
+            dist_to_fret = (sector_rad * 0.5 - ang_in_sec) * r
+            n = (hash2d(px_i, py_i, 941) % 7) - 3
+
+            if r <= 18.0:
+                t = 0.5 + 0.4 * math.cos(ang * 2.0)
+                px[px_i, py_i] = shade(mix(brass_dk, brass_hi, t), n)
+            elif r <= 53.0:
+                ring = 0.5 + 0.5 * math.sin(r * 0.42 + math.sin(ang * 3.0) * 0.6)
+                col = mix(walnut_dk, walnut_hi, ring * 0.7 + 0.15)
+                px[px_i, py_i] = shade(mix(walnut_md, col, 0.75), n)
+            elif r <= 56.5:
+                px[px_i, py_i] = shade(brass_hi if r <= 54.8 else brass_base, n)
+            elif r <= 87.5:
+                if dist_to_fret <= 0.85:
+                    px[px_i, py_i] = brass_hi if dist_to_fret <= 0.4 else brass_dk
+                else:
+                    pcol = zero_c if num == 0 else (red_c if num in ROULETTE_RED_NUMBERS else blk_c)
+                    px[px_i, py_i] = shade(pcol, n)
+            elif r <= 91.5:
+                px[px_i, py_i] = shade(brass_hi if 88.5 <= r <= 90.5 else brass_base, n)
+            elif r <= 120.5:
+                if r <= 93.5 or r >= 118.0:
+                    px[px_i, py_i] = shade(brass_base, n)
+                elif (r <= 96.5 or r >= 115.5) and dist_to_fret <= 0.65:
+                    px[px_i, py_i] = brass_base
+                else:
+                    px[px_i, py_i] = shade(track_zero if num == 0 else track_bg, n)
+            else:
+                px[px_i, py_i] = shade(brass_hi if r <= 122.5 else brass_dk, n)
+
+    # Draw crisp 37 wheel numbers centered cleanly on outer satin track ring (r = 106.0)
+    r_num = 106.0
+    for idx, num in enumerate(ROULETTE_WHEEL_ORDER):
+        ang = idx * sector_rad
+        nx = int(round(cx + math.sin(ang) * r_num))
+        ny = int(round(cy - math.cos(ang) * r_num))
+        draw_pixel_text_xy(img, str(num), nx, ny, ivory, scale_x=1, scale_y=1, pixel_gap=1, tight=True)
+    return img
+
+
+def generate_roulette_dolly_chips_texture() -> Image.Image:
+    """128x128 pearl ball, frosted crystal dolly, gold collar & walnut track trim."""
+    img = Image.new("RGBA", (128, 128), (0, 0, 0, 255))
+    px = img.load()
+
+    # [0..64, 0..64] Ivory/pearl roulette ball with specular highlight
+    for y in range(64):
+        for x in range(64):
+            d = math.hypot(x - 24.0, y - 24.0) / 40.0
+            t = max(0.0, 1.0 - d)
+            col = mix(hexc("#D9CEB8"), hexc("#FFFDF8"), t ** 0.75)
+            if d < 0.25:
+                col = mix(col, hexc("#FFFFFF"), 0.85)
+            px[x, y] = col
+
+    # [64..128, 0..64] Frosted crystal / acrylic dolly marker
+    for y in range(64):
+        for x in range(64, 128):
+            lx, ly = x - 64, y
+            facet = 0.5 + 0.5 * math.sin((lx + ly) * 0.25)
+            n = ((hash2d(x, y, 953) % 7) - 3) * 2
+            col = mix(hexc("#B4D6EA"), hexc("#EDF8FF"), facet)
+            if lx in (0, 63) or ly in (0, 63):
+                col = hexc("#FFFFFF")
+            px[x, y] = shade(col, n)
+
+    # [0..64, 64..128] Polished gold dolly collar & base
+    fill_metal_region(img, 0, 64, 64, 64, hexc("#DBAE3E"), hexc("#FFF0A6"), hexc("#8D6616"), seed=961, rivets=False)
+
+    # [64..128, 64..128] Deep mahogany / walnut wheel-track trim
+    fill_wood_region(img, 64, 64, 64, 64, hexc("#4A2215"), hexc("#281009"), hexc("#6E3722"), seed=967)
     return img
 
 
@@ -2769,6 +3125,441 @@ def build_poker_table_item() -> Dict[str, Any]:
     }
 
 
+def build_roulette_table_half(side: str, theme: str) -> Dict[str, Any]:
+    """Luxury 3x2 European Roulette table half (west or east), exact Billiards/Poker seam contract.
+
+    West placed at (-0.75, +0.50, 0.0) -> X [-3.04..20.00], seam at x=20.00.
+    East placed at (+0.75, +0.50, 0.0) -> X [-4.00..19.04], seam at x=-4.00.
+    Both span Z [-5.44..21.44]. Floor y=0.00, playing felt y=14.08 (= 0.88m).
+    West wheel bowl centered at model (5.60, y, 8.00) == table-local (-0.90, y, 0.0).
+    """
+    assert side in ("west", "east")
+    is_west = (side == "west")
+    elems: List[Dict[str, Any]] = []
+
+    uv_mah = uv_rect(0, 0, 128, 64)
+    uv_wal = uv_rect(128, 0, 128, 64)
+    uv_brass = uv_rect(0, 64, 128, 32)
+    uv_brass_riv = uv_rect(0, 96, 128, 32)
+    uv_well = uv_rect(128, 64, 64, 64)
+    uv_flute = uv_rect(128, 160, 64, 96)
+    uv_tray_felt = uv_rect(192, 64, 64, 64)
+
+    # UVs in 512x256 roulette_felt_{theme}
+    uv_layout = uv_rect_wh(0, 0, 416, 256, 512, 256)
+    uv_leather = uv_rect_wh(416, 0, 96, 128, 512, 256)
+    uv_felt_solid = uv_rect_wh(416, 128, 96, 128, 512, 256)
+    # UVs in 128x128 roulette_dolly_chips
+    uv_track = uv_rect(64, 64, 64, 64, 128)
+    uv_gold = uv_rect(0, 64, 64, 64, 128)
+
+    def add_cup_holder(chx: float, chz: float) -> None:
+        elems.append(make_box([chx - 0.52, 15.22, chz - 0.52], [chx + 0.52, 15.28, chz + 0.52], uniform_faces("wood", uv_well)))
+        elems.append(make_box([chx - 0.72, 15.22, chz - 0.72], [chx + 0.72, 15.36, chz - 0.52], uniform_faces("wood", uv_brass)))
+        elems.append(make_box([chx - 0.72, 15.22, chz + 0.52], [chx + 0.72, 15.36, chz + 0.72], uniform_faces("wood", uv_brass)))
+        elems.append(make_box([chx - 0.72, 15.22, chz - 0.52], [chx - 0.52, 15.36, chz + 0.52], uniform_faces("wood", uv_brass)))
+        elems.append(make_box([chx + 0.52, 15.22, chz - 0.52], [chx + 0.72, 15.36, chz + 0.52], uniform_faces("wood", uv_brass)))
+
+    def add_pedestal(px_c: float) -> None:
+        # Trestle feet resting flush at y=0.00
+        elems.append(make_box([px_c - 1.65, 0.00, 1.50], [px_c + 1.65, 0.45, 4.10], uniform_faces("wood", uv_brass)))
+        elems.append(make_box([px_c - 1.65, 0.00, 11.90], [px_c + 1.65, 0.45, 14.50], uniform_faces("wood", uv_brass)))
+        elems.append(make_box([px_c - 1.50, 0.45, 1.85], [px_c + 1.50, 1.85, 14.15], uniform_faces("wood", uv_wal)))
+        elems.append(make_box([px_c - 1.80, 1.85, 5.80], [px_c + 1.80, 2.65, 10.20], uniform_faces("wood", uv_mah)))
+        elems.append(make_box([px_c - 2.00, 2.65, 6.00], [px_c + 2.00, 3.25, 10.00], uniform_faces("wood", uv_brass)))
+        elems.append(make_box([px_c - 1.75, 3.25, 6.25], [px_c + 1.75, 10.10, 9.75], uniform_faces("wood", uv_flute)))
+        elems.append(make_box(
+            [px_c - 1.67, 3.33, 6.33], [px_c + 1.67, 10.02, 9.67],
+            uniform_faces("wood", uv_flute),
+            rotation=([px_c, 6.675, 8.00], "y", 45.0),
+        ))
+        elems.append(make_box([px_c - 2.05, 10.10, 5.95], [px_c + 2.05, 10.90, 10.05], uniform_faces("wood", uv_brass_riv)))
+
+        # Arched stretcher & brass footrest meeting seamlessly across x_w=20.00 / x_e=-4.00
+        if is_west:
+            elems.append(make_box([px_c + 1.75, 3.25, 7.20], [16.20, 4.35, 8.80], uniform_faces("wood", uv_mah)))
+            elems.append(make_box([16.20, 3.70, 7.15], [20.00, 4.95, 8.85], uniform_faces("wood", uv_mah)))
+            elems.append(make_box([18.80, 4.95, 7.35], [20.00, 5.30, 8.65], uniform_faces("wood", uv_brass)))
+            for fz_bar, fz_s0, fz_s1 in ((1.05, 1.35, 1.85), (14.95, 14.15, 14.65)):
+                elems.append(make_box([px_c - 0.32, 0.95, fz_s0], [px_c + 0.32, 1.45, fz_s1], uniform_faces("wood", uv_brass)))
+                elems.append(make_box([px_c - 0.55, 0.85, fz_bar - 0.40], [px_c + 0.55, 1.55, fz_bar + 0.40], uniform_faces("wood", uv_brass_riv)))
+                elems.append(make_box([px_c + 0.55, 0.95, fz_bar - 0.30], [20.00, 1.45, fz_bar + 0.30], uniform_faces("wood", uv_brass)))
+        else:
+            elems.append(make_box([-0.20, 3.25, 7.20], [px_c - 1.75, 4.35, 8.80], uniform_faces("wood", uv_mah)))
+            elems.append(make_box([-4.00, 3.70, 7.15], [-0.20, 4.95, 8.85], uniform_faces("wood", uv_mah)))
+            elems.append(make_box([-4.00, 4.95, 7.35], [-2.80, 5.30, 8.65], uniform_faces("wood", uv_brass)))
+            for fz_bar, fz_s0, fz_s1 in ((1.05, 1.35, 1.85), (14.95, 14.15, 14.65)):
+                elems.append(make_box([px_c - 0.32, 0.95, fz_s0], [px_c + 0.32, 1.45, fz_s1], uniform_faces("wood", uv_brass)))
+                elems.append(make_box([px_c - 0.55, 0.85, fz_bar - 0.40], [px_c + 0.55, 1.55, fz_bar + 0.40], uniform_faces("wood", uv_brass_riv)))
+                elems.append(make_box([-4.00, 0.95, fz_bar - 0.30], [px_c - 0.55, 1.45, fz_bar + 0.30], uniform_faces("wood", uv_brass)))
+
+    if is_west:
+        wcx, wcz = 5.60, 8.00
+
+        # 1. West Felt Apron around recessed wheel bowl (y=13.52..14.08, zero overlap)
+        felt_faces = {**uniform_faces("wood", uv_mah), "up": ("felt", uv_felt_solid)}
+        elems.append(make_box([12.35, 13.52, -3.54], [20.00, 14.08, 19.54], felt_faces))
+        elems.append(make_box([2.20, 13.52, -3.54], [12.35, 14.08, 1.30], felt_faces))
+        elems.append(make_box([2.20, 13.52, 14.70], [12.35, 14.08, 19.54], felt_faces))
+        # 4 corner spandrels tucked cleanly under bowl diagonal rim
+        elems.append(make_box([-1.14, 13.52, 1.30], [1.35, 14.08, 3.75], felt_faces))
+        elems.append(make_box([9.85, 13.52, 1.30], [12.35, 14.08, 3.75], felt_faces))
+        elems.append(make_box([-1.14, 13.52, 12.25], [1.35, 14.08, 14.70], felt_faces))
+        elems.append(make_box([9.85, 13.52, 12.25], [12.35, 14.08, 14.70], felt_faces))
+        # NW & SW 45-deg octagonal felt wedges (0.08u Y-inset)
+        elems.append(make_box(
+            [-1.60, 13.60, -2.20], [6.40, 14.00, 2.60],
+            felt_faces, rotation=([2.40, 13.80, 0.20], "y", 45.0),
+        ))
+        elems.append(make_box(
+            [-1.60, 13.60, 13.40], [6.40, 14.00, 18.20],
+            felt_faces, rotation=([2.40, 13.80, 15.80], "y", -45.0),
+        ))
+
+        # 2. Recessed Luxury Roulette Wheel Bowl at (5.60, y, 8.00)
+        # 16-sided solid dark-walnut bowl floor well (y=12.60..13.34)
+        r_well = 6.20
+        wa = r_well * math.cos(math.radians(22.5))
+        wb = r_well * math.sin(math.radians(22.5))
+        for idx_l, (lx, lz, ang) in enumerate(((wa, wb, 0.0), (wb, wa, 0.0), (wa, wb, 22.5), (wb, wa, 22.5))):
+            y0_w = 12.60 + idx_l * 0.08
+            y1_w = 13.10 + idx_l * 0.08
+            elems.append(make_box(
+                [wcx - lx, y0_w, wcz - lz], [wcx + lx, y1_w, wcz + lz],
+                uniform_faces("dolly", uv_track),
+                rotation=([wcx, (y0_w + y1_w) * 0.5, wcz], "y", ang) if abs(ang) > 1e-6 else None,
+            ))
+
+        # Ball-track ring (r=5.48..6.12, y=13.42..14.40) + stepped mahogany outer rim (r=6.12..6.68, y=14.08..15.80)
+        # + brushed-brass top bezel ring (r=6.18..6.58, y=15.80..16.00)
+        ring_specs = [
+            (5.48, 6.12, 2.42, 13.42, 14.40, "dolly", uv_track),
+            (6.12, 6.68, 2.65, 14.08, 15.80, "wood", uv_mah),
+            (6.18, 6.58, 2.60, 15.80, 16.00, "dolly", uv_gold),
+        ]
+        for r_in, r_out, hc, ry0, ry1, tkey, tuv in ring_specs:
+            # Orthogonal N, S, W, E segments (non-overlapping in X/Z)
+            elems.append(make_box([wcx - hc, ry0, wcz - r_out], [wcx + hc, ry1, wcz - r_in], uniform_faces(tkey, tuv)))
+            elems.append(make_box([wcx - hc, ry0, wcz + r_in], [wcx + hc, ry1, wcz + r_out], uniform_faces(tkey, tuv)))
+            elems.append(make_box([wcx - r_out, ry0, wcz - hc], [wcx - r_in, ry1, wcz + hc], uniform_faces(tkey, tuv)))
+            elems.append(make_box([wcx + r_in, ry0, wcz - hc], [wcx + r_out, ry1, wcz + hc], uniform_faces(tkey, tuv)))
+            # Diagonal NW, NE, SE, SW segments (+0.08u Y-offset)
+            ymid = (ry0 + ry1) * 0.5
+            for dz0, dz1 in ((-r_out, -r_in), (r_in, r_out)):
+                for ang in (45.0, -45.0):
+                    elems.append(make_box(
+                        [wcx - hc, ry0 + 0.08, wcz + dz0], [wcx + hc, ry1 + 0.08, wcz + dz1],
+                        uniform_faces(tkey, tuv),
+                        rotation=([wcx, ymid + 0.08, wcz], "y", ang),
+                    ))
+
+        # 8 Polished-Brass Canoe Deflectors around inner sloped rim (r=5.72..6.04)
+        elems.append(make_box([wcx - 0.50, 14.88, wcz - 6.02], [wcx + 0.50, 15.18, wcz - 5.70], uniform_faces("dolly", uv_gold)))
+        elems.append(make_box([wcx - 0.50, 14.88, wcz + 5.70], [wcx + 0.50, 15.18, wcz + 6.02], uniform_faces("dolly", uv_gold)))
+        elems.append(make_box([wcx - 6.02, 14.88, wcz - 0.50], [wcx - 5.70, 15.18, wcz + 0.50], uniform_faces("dolly", uv_gold)))
+        elems.append(make_box([wcx + 5.70, 14.88, wcz - 0.50], [wcx + 6.02, 15.18, wcz + 0.50], uniform_faces("dolly", uv_gold)))
+        for dz0, dz1 in ((-6.02, -5.70), (5.70, 6.02)):
+            for ang in (45.0, -45.0):
+                elems.append(make_box(
+                    [wcx - 0.50, 14.96, wcz + dz0], [wcx + 0.50, 15.26, wcz + dz1],
+                    uniform_faces("dolly", uv_gold),
+                    rotation=([wcx, 15.11, wcz], "y", ang),
+                ))
+
+        # 3. West Plush Burgundy Padded Leather Armrest Rail (y=13.70..15.22, width 1.90u)
+        elems.append(make_box([4.83, 13.70, -5.44], [20.00, 15.05, -3.54], uniform_faces("felt", uv_leather)))
+        elems.append(make_box([4.83, 15.05, -5.14], [20.00, 15.22, -3.84], uniform_faces("felt", uv_leather)))
+        elems.append(make_box([4.83, 13.70, 19.54], [20.00, 15.05, 21.44], uniform_faces("felt", uv_leather)))
+        elems.append(make_box([4.83, 15.05, 19.84], [20.00, 15.22, 21.14], uniform_faces("felt", uv_leather)))
+        elems.append(make_box([-3.04, 13.70, 2.43], [-1.14, 15.05, 13.57], uniform_faces("felt", uv_leather)))
+        elems.append(make_box([-2.74, 15.05, 2.43], [-1.44, 15.22, 13.57], uniform_faces("felt", uv_leather)))
+        # NW & SW diagonal rail & bolster
+        elems.append(make_box(
+            [-3.73, 13.78, -1.78], [6.87, 14.97, 0.12],
+            uniform_faces("felt", uv_leather), rotation=([1.57, 14.375, -0.83], "y", 45.0),
+        ))
+        elems.append(make_box(
+            [-3.73, 14.97, -1.48], [6.87, 15.14, -0.18],
+            uniform_faces("felt", uv_leather), rotation=([1.57, 15.055, -0.83], "y", 45.0),
+        ))
+        elems.append(make_box(
+            [-3.73, 13.78, 15.88], [6.87, 14.97, 17.78],
+            uniform_faces("felt", uv_leather), rotation=([1.57, 14.375, 16.83], "y", -45.0),
+        ))
+        elems.append(make_box(
+            [-3.73, 14.97, 16.18], [6.87, 15.14, 17.48],
+            uniform_faces("felt", uv_leather), rotation=([1.57, 15.055, 16.83], "y", -45.0),
+        ))
+
+        # 3 Recessed Brass Cup Holders on West
+        for chx, chz in ((10.00, -4.49), (10.00, 20.49), (-2.09, 8.00)):
+            add_cup_holder(chx, chz)
+
+        # 4. West Mahogany & Walnut Cabinet Apron (stops at y=12.60 under wheel bowl -> zero Z-fighting!)
+        elems.append(make_box([5.40, 11.20, -4.60], [20.00, 12.60, 20.60], uniform_faces("wood", uv_mah)))
+        elems.append(make_box([-2.20, 11.20, 2.80], [5.40, 12.60, 13.20], uniform_faces("wood", uv_mah)))
+        elems.append(make_box([12.35, 12.60, -4.60], [20.00, 13.52, 20.60], uniform_faces("wood", uv_mah)))
+        elems.append(make_box([5.40, 12.60, -4.60], [12.35, 13.52, 1.30], uniform_faces("wood", uv_mah)))
+        elems.append(make_box([5.40, 12.60, 14.70], [12.35, 13.52, 20.60], uniform_faces("wood", uv_mah)))
+        elems.append(make_box([-2.20, 12.60, 2.80], [-1.14, 13.52, 13.20], uniform_faces("wood", uv_mah)))
+        elems.append(make_box(
+            [-3.00, 11.28, -1.35], [6.60, 13.44, 0.90],
+            uniform_faces("wood", uv_wal), rotation=([1.80, 12.36, -0.22], "y", 45.0),
+        ))
+        elems.append(make_box(
+            [-3.00, 11.28, 15.10], [6.60, 13.44, 17.35],
+            uniform_faces("wood", uv_wal), rotation=([1.80, 12.36, 16.22], "y", -45.0),
+        ))
+        # Lower brass apron molding & walnut/brass side inlay panels
+        elems.append(make_box([5.40, 10.90, -4.72], [20.00, 11.20, 20.72], uniform_faces("wood", uv_brass)))
+        elems.append(make_box([-2.32, 10.90, 2.80], [5.40, 11.20, 13.20], uniform_faces("wood", uv_brass)))
+        elems.append(make_box([7.80, 11.65, -4.74], [18.20, 13.15, -4.60], uniform_faces("wood", uv_wal)))
+        elems.append(make_box([7.80, 11.65, 20.60], [18.20, 13.15, 20.74], uniform_faces("wood", uv_wal)))
+        elems.append(make_box([8.40, 11.95, -4.83], [17.60, 12.85, -4.74], uniform_faces("wood", uv_brass)))
+        elems.append(make_box([8.40, 11.95, 20.74], [17.60, 12.85, 20.83], uniform_faces("wood", uv_brass)))
+
+        add_pedestal(8.00)
+    else:
+        # 1. East Continuous European Roulette Betting Felt (exact 1.617:1 quad X [-4.00..15.40], Z [2.00..14.00])
+        elems.append(make_box(
+            [-4.00, 13.52, 2.00], [15.40, 14.08, 14.00],
+            {**uniform_faces("wood", uv_mah), "up": ("felt", uv_layout)},
+        ))
+        # Surrounding solid theme felt strips (non-overlapping, seamless borders)
+        felt_faces = {**uniform_faces("wood", uv_mah), "up": ("felt", uv_felt_solid)}
+        elems.append(make_box([-4.00, 13.52, -3.54], [17.14, 14.08, -1.60], felt_faces))
+        elems.append(make_box([-4.00, 13.52, -1.60], [15.40, 14.08, 2.00], felt_faces))
+        elems.append(make_box([-4.00, 13.52, 14.00], [15.40, 14.08, 17.60], felt_faces))
+        elems.append(make_box([-4.00, 13.52, 17.60], [17.14, 14.08, 19.54], felt_faces))
+        elems.append(make_box([15.40, 13.52, -1.60], [17.14, 14.08, 17.60], felt_faces))
+
+        # 2. Sculpted Mahogany Croupier Chip Rack on North Felt Strip (z=-3.48..-1.72)
+        elems.append(make_box([-1.50, 14.08, -3.48], [11.50, 14.42, -1.72], uniform_faces("wood", uv_mah)))
+        elems.append(make_box([-1.22, 14.42, -3.32], [11.22, 14.54, -1.88], uniform_faces("chips", uv_tray_felt)))
+        rack_tubes = [
+            (-0.70, 0.30, uv_rect(0, 128, 48, 128), uv_rect(0, 0, 64, 64)),
+            (1.30, 2.30, uv_rect(48, 128, 48, 128), uv_rect(64, 0, 64, 64)),
+            (3.30, 4.30, uv_rect(96, 128, 48, 128), uv_rect(128, 0, 64, 64)),
+            (5.30, 6.30, uv_rect(144, 128, 48, 128), uv_rect(192, 0, 64, 64)),
+            (7.30, 8.30, uv_rect(192, 128, 48, 128), uv_rect(0, 64, 64, 64)),
+            (9.30, 10.30, uv_rect(0, 128, 48, 128), uv_rect(0, 0, 64, 64)),
+        ]
+        for tx0, tx1, uv_tside, uv_ttop in rack_tubes:
+            elems.append(make_box(
+                [tx0, 14.54, -3.10], [tx1, 14.92, -2.10],
+                {**uniform_faces("chips", uv_tside), "up": ("chips", uv_ttop), "east": ("chips", uv_ttop), "west": ("chips", uv_ttop)},
+            ))
+
+        # 3. East Plush Padded Leather Armrest Rail (rectangular casino betting end)
+        elems.append(make_box([-4.00, 13.70, -5.44], [19.04, 15.05, -3.54], uniform_faces("felt", uv_leather)))
+        elems.append(make_box([-4.00, 15.05, -5.14], [18.74, 15.22, -3.84], uniform_faces("felt", uv_leather)))
+        elems.append(make_box([-4.00, 13.70, 19.54], [19.04, 15.05, 21.44], uniform_faces("felt", uv_leather)))
+        elems.append(make_box([-4.00, 15.05, 19.84], [18.74, 15.22, 21.14], uniform_faces("felt", uv_leather)))
+        elems.append(make_box([17.14, 13.70, -3.54], [19.04, 15.05, 19.54], uniform_faces("felt", uv_leather)))
+        elems.append(make_box([17.44, 15.05, -3.84], [18.74, 15.22, 19.84], uniform_faces("felt", uv_leather)))
+        # Brass corner trim caps & 3 cup holders
+        elems.append(make_box([17.20, 15.22, -5.30], [18.90, 15.32, -3.60], uniform_faces("wood", uv_brass)))
+        elems.append(make_box([17.20, 15.22, 19.60], [18.90, 15.32, 21.30], uniform_faces("wood", uv_brass)))
+        for chx, chz in ((4.00, -4.49), (4.00, 20.49), (18.09, 8.00)):
+            add_cup_holder(chx, chz)
+
+        # 4. East Mahogany & Walnut Cabinet Apron + Brass Molding & Inlay Panels
+        elems.append(make_box([-4.00, 11.20, -4.60], [18.20, 13.52, 20.60], uniform_faces("wood", uv_mah)))
+        elems.append(make_box([-4.00, 10.90, -4.72], [18.32, 11.20, 20.72], uniform_faces("wood", uv_brass)))
+        elems.append(make_box([-2.20, 11.65, -4.74], [15.40, 13.15, -4.60], uniform_faces("wood", uv_wal)))
+        elems.append(make_box([-2.20, 11.65, 20.60], [15.40, 13.15, 20.74], uniform_faces("wood", uv_wal)))
+        elems.append(make_box([-1.60, 11.95, -4.83], [14.80, 12.85, -4.74], uniform_faces("wood", uv_brass)))
+        elems.append(make_box([-1.60, 11.95, 20.74], [14.80, 12.85, 20.83], uniform_faces("wood", uv_brass)))
+        elems.append(make_box([18.20, 11.65, -1.80], [18.34, 13.15, 17.80], uniform_faces("wood", uv_wal)))
+        elems.append(make_box([18.34, 11.95, -1.20], [18.43, 12.85, 17.20], uniform_faces("wood", uv_brass)))
+
+        add_pedestal(8.00)
+
+    return {
+        "textures": {
+            "wood": "fugu_lounge:item/table_wood_brass",
+            "felt": f"fugu_lounge:item/roulette_felt_{theme}",
+            "chips": "fugu_lounge:item/poker_chips_dealer",
+            "dolly": "fugu_lounge:item/roulette_dolly_chips",
+            "particle": f"fugu_lounge:item/roulette_felt_{theme}",
+        },
+        "elements": elems,
+        "display": default_display(gui_scale=(0.32, 0.32, 0.32), tp_scale=(0.18, 0.18, 0.18), fp_scale=(0.22, 0.22, 0.22)),
+    }
+
+
+def build_roulette_wheel_rotor() -> Dict[str, Any]:
+    """37-pocket European Roulette rotor + walnut cone + 4-spoke brass turret centered at (8,8,8)."""
+    elems: List[Dict[str, Any]] = []
+    uv_wheel_full = uv_rect(0, 0, 256, 256)
+    uv_track = uv_rect(64, 64, 64, 64, 128)
+    uv_gold = uv_rect(0, 64, 64, 64, 128)
+
+    # 1. 16-sided solid dark walnut rotor drum (y=7.20..7.86, 0.08u staggered)
+    r_disc = 5.42
+    ha = r_disc * math.cos(math.radians(22.5))
+    hb = r_disc * math.sin(math.radians(22.5))
+    for idx_l, (lx, lz, ang) in enumerate(((ha, hb, 0.0), (hb, ha, 0.0), (ha, hb, 22.5), (hb, ha, 22.5))):
+        y0 = 7.20 + idx_l * 0.08
+        y1 = 7.62 + idx_l * 0.08
+        elems.append(make_box(
+            [8.0 - lx, y0, 8.0 - lz], [8.0 + lx, y1, 8.0 + lz],
+            uniform_faces("dolly", uv_track),
+            rotation=([8.0, (y0 + y1) * 0.5, 8.0], "y", ang) if abs(ang) > 1e-6 else None,
+        ))
+
+    # 2. Unrotated 37-pocket circular wheel face disc (y=7.94..8.06, UP face ONLY -> zero square corner bleed!)
+    r_face = 5.46
+    elems.append(make_box(
+        [8.0 - r_face, 7.94, 8.0 - r_face], [8.0 + r_face, 8.06, 8.0 + r_face],
+        {"up": ("wheel", uv_wheel_full)},
+    ))
+
+    # 3. Stepped dark walnut inner cone (y=8.06..9.30)
+    cone_tiers = [
+        (2.35, 8.06, 8.48, "dolly", uv_track),
+        (1.65, 8.48, 8.90, "dolly", uv_track),
+        (1.02, 8.90, 9.30, "dolly", uv_gold),
+    ]
+    for cr, cy0, cy1, ckey, cuv in cone_tiers:
+        elems.append(make_box([8.0 - cr, cy0, 8.0 - cr], [8.0 + cr, cy1, 8.0 + cr], uniform_faces(ckey, cuv)))
+        elems.append(make_box(
+            [8.0 - cr * 0.96, cy0 + 0.08, 8.0 - cr * 0.96], [8.0 + cr * 0.96, cy1 - 0.08, 8.0 + cr * 0.96],
+            uniform_faces(ckey, cuv),
+            rotation=([8.0, (cy0 + cy1) * 0.5, 8.0], "y", 45.0),
+        ))
+
+    # 4. Brushed-brass 4-spoke casino turret finial (y=9.30..11.20)
+    elems.append(make_box([7.45, 9.30, 7.45], [8.55, 10.75, 8.55], uniform_faces("dolly", uv_gold)))
+    elems.append(make_box([7.30, 10.75, 7.30], [8.70, 10.98, 8.70], uniform_faces("dolly", uv_gold)))
+    elems.append(make_box([7.62, 10.98, 7.62], [8.38, 11.20, 8.38], uniform_faces("dolly", uv_gold)))
+    # 4 horizontal spokes (0.08u Y-offset so crossed arms never Z-fight)
+    elems.append(make_box([5.90, 10.08, 7.78], [10.10, 10.42, 8.22], uniform_faces("dolly", uv_gold)))
+    elems.append(make_box([7.78, 10.16, 5.90], [8.22, 10.50, 10.10], uniform_faces("dolly", uv_gold)))
+    # 4 brass finial ball knobs at spoke tips (touching spoke ends at 5.90 / 10.10, zero overlap)
+    elems.append(make_box([5.45, 9.95, 7.72], [5.90, 10.62, 8.28], uniform_faces("dolly", uv_gold)))
+    elems.append(make_box([10.10, 9.95, 7.72], [10.55, 10.62, 8.28], uniform_faces("dolly", uv_gold)))
+    elems.append(make_box([7.72, 9.95, 5.45], [8.28, 10.62, 5.90], uniform_faces("dolly", uv_gold)))
+    elems.append(make_box([7.72, 9.95, 10.10], [8.28, 10.62, 10.55], uniform_faces("dolly", uv_gold)))
+
+    return {
+        "textures": {
+            "wheel": "fugu_lounge:item/roulette_wheel",
+            "dolly": "fugu_lounge:item/roulette_dolly_chips",
+            "particle": "fugu_lounge:item/roulette_wheel",
+        },
+        "elements": elems,
+        "display": default_display(gui_rot=(35, 25, 0), gui_scale=(0.82, 0.82, 0.82)),
+    }
+
+
+def build_roulette_wheel_ball() -> Dict[str, Any]:
+    """Gleaming ivory/pearl roulette ball centered at (8,8,8), radius 0.48u."""
+    uv_pearl = uv_rect(0, 0, 64, 64, 128)
+    faces = uniform_faces("dolly", uv_pearl)
+    elems = [
+        make_box([7.60, 7.60, 7.60], [8.40, 8.40, 8.40], faces),
+        make_box([7.52, 7.68, 7.76], [8.48, 8.32, 8.24], faces),
+        make_box([7.76, 7.52, 7.68], [8.24, 8.48, 8.32], faces),
+        make_box([7.68, 7.76, 7.52], [8.32, 8.24, 8.48], faces),
+        make_box([7.62, 7.68, 7.62], [8.38, 8.32, 8.38], faces, rotation=([8.0, 8.0, 8.0], "y", 45.0)),
+    ]
+    return {
+        "textures": {
+            "dolly": "fugu_lounge:item/roulette_dolly_chips",
+            "particle": "fugu_lounge:item/roulette_dolly_chips",
+        },
+        "elements": elems,
+        "display": default_display(gui_scale=(2.4, 2.4, 2.4)),
+    }
+
+
+def build_roulette_dolly_marker() -> Dict[str, Any]:
+    """Frosted crystal & polished gold casino win dolly marker, bottom at y=8.00, height 2.60u."""
+    uv_crystal = uv_rect(64, 0, 64, 64, 128)
+    uv_gold = uv_rect(0, 64, 64, 64, 128)
+    elems: List[Dict[str, Any]] = []
+
+    tiers = [
+        (0.90, 8.00, 8.28, uv_gold),
+        (0.70, 8.28, 8.65, uv_crystal),
+        (0.45, 8.65, 9.65, uv_crystal),
+        (0.68, 9.65, 9.90, uv_gold),
+        (0.64, 9.90, 10.38, uv_crystal),
+        (0.38, 10.38, 10.60, uv_gold),
+    ]
+    for r, y0, y1, cuv in tiers:
+        elems.append(make_box([8.0 - r, y0, 8.0 - r], [8.0 + r, y1, 8.0 + r], uniform_faces("dolly", cuv)))
+        elems.append(make_box(
+            [8.0 - r * 0.95, y0 + 0.08, 8.0 - r * 0.95], [8.0 + r * 0.95, y1 - 0.08, 8.0 + r * 0.95],
+            uniform_faces("dolly", cuv),
+            rotation=([8.0, (y0 + y1) * 0.5, 8.0], "y", 45.0),
+        ))
+
+    return {
+        "textures": {
+            "dolly": "fugu_lounge:item/roulette_dolly_chips",
+            "particle": "fugu_lounge:item/roulette_dolly_chips",
+        },
+        "elements": elems,
+        "display": default_display(gui_rot=(25, 35, 0), gui_scale=(1.6, 1.6, 1.6)),
+    }
+
+
+def build_roulette_table_item() -> Dict[str, Any]:
+    """Miniature luxury European roulette table inventory icon in [0..16]."""
+    elems: List[Dict[str, Any]] = []
+    uv_mah = uv_rect(0, 0, 128, 64)
+    uv_brass = uv_rect(0, 64, 128, 32)
+    uv_layout = uv_rect_wh(0, 0, 416, 256, 512, 256)
+    uv_leather = uv_rect_wh(416, 0, 96, 128, 512, 256)
+    uv_felt_s = uv_rect_wh(416, 128, 96, 128, 512, 256)
+    uv_wheel_full = uv_rect(0, 0, 256, 256)
+    uv_track = uv_rect(64, 64, 64, 64, 128)
+    uv_gold = uv_rect(0, 64, 64, 64, 128)
+
+    # Mini double pedestals & stretcher
+    for px in (4.5, 11.5):
+        elems.append(make_box([px - 0.6, 1.5, 5.2], [px + 0.6, 2.2, 10.8], uniform_faces("wood", uv_brass)))
+        elems.append(make_box([px - 0.8, 2.2, 7.2], [px + 0.8, 6.2, 8.8], uniform_faces("wood", uv_mah)))
+    elems.append(make_box([4.5, 3.0, 7.5], [11.5, 3.8, 8.5], uniform_faces("wood", uv_mah)))
+
+    # Mini mahogany apron & green roulette felt
+    elems.append(make_box([1.8, 6.2, 4.2], [14.2, 7.5, 11.8], uniform_faces("wood", uv_mah)))
+    elems.append(make_box([1.2, 6.2, 5.6], [1.8, 7.5, 10.4], uniform_faces("wood", uv_mah)))
+    elems.append(make_box([1.8, 7.5, 4.4], [6.6, 8.0, 11.6], {**uniform_faces("wood", uv_mah), "up": ("felt", uv_felt_s)}))
+    elems.append(make_box([6.6, 7.5, 4.4], [14.2, 8.0, 11.6], {**uniform_faces("wood", uv_mah), "up": ("felt", uv_layout)}))
+
+    # Mini padded leather rail around perimeter
+    elems.append(make_box([1.8, 7.8, 3.4], [14.8, 8.8, 4.4], uniform_faces("felt", uv_leather)))
+    elems.append(make_box([1.8, 7.8, 11.6], [14.8, 8.8, 12.6], uniform_faces("felt", uv_leather)))
+    elems.append(make_box([0.8, 7.8, 4.4], [1.8, 8.8, 11.6], uniform_faces("felt", uv_leather)))
+    elems.append(make_box([14.2, 7.8, 4.4], [15.2, 8.8, 11.6], uniform_faces("felt", uv_leather)))
+
+    # Mini recessed walnut wheel bowl + wheel disc + tiny golden turret on left
+    elems.append(make_box([2.4, 8.0, 6.0], [6.0, 8.4, 10.0], uniform_faces("dolly", uv_track)))
+    elems.append(make_box([2.7, 8.4, 6.3], [5.7, 8.6, 9.7], {**uniform_faces("dolly", uv_gold), "up": ("wheel", uv_wheel_full)}))
+    elems.append(make_box([3.9, 8.6, 7.7], [4.5, 9.3, 8.3], uniform_faces("dolly", uv_gold)))
+    elems.append(make_box([3.4, 9.0, 7.88], [5.0, 9.2, 8.12], uniform_faces("dolly", uv_gold)))
+
+    # Mini red & gold chip stacks on right
+    elems.append(make_box([12.2, 8.0, 5.2], [13.1, 8.8, 6.1], {**uniform_faces("chips", uv_rect(0, 128, 48, 128)), "up": ("chips", uv_rect(0, 0, 64, 64))}))
+    elems.append(make_box([10.9, 8.0, 5.0], [11.8, 9.0, 5.9], {**uniform_faces("chips", uv_rect(144, 128, 48, 128)), "up": ("chips", uv_rect(192, 0, 64, 64))}))
+
+    return {
+        "textures": {
+            "wood": "fugu_lounge:item/table_wood_brass",
+            "felt": "fugu_lounge:item/roulette_felt_green",
+            "wheel": "fugu_lounge:item/roulette_wheel",
+            "dolly": "fugu_lounge:item/roulette_dolly_chips",
+            "chips": "fugu_lounge:item/poker_chips_dealer",
+            "particle": "fugu_lounge:item/roulette_felt_green",
+        },
+        "elements": elems,
+        "display": default_display(gui_rot=(32, 45, 0), gui_trans=(0, 1.8, 0), gui_scale=(0.74, 0.74, 0.74)),
+    }
+
+
 # ---------------------------------------------------------------------------
 # Self-Validation
 # ---------------------------------------------------------------------------
@@ -3266,6 +4057,71 @@ def render_previews(renderer: SceneRenderer) -> None:
 
     cp_sheet.save(SPIKE_DIR / "preview-cards-poker-3d.png")
 
+    # ------------------------------------------------------------------
+    # 5. preview-roulette-3d.png (1280x1020)
+    # ------------------------------------------------------------------
+    r_sheet, r_draw = _studio_canvas(
+        1280, 1020,
+        "FUGU LOUNGE 3D - EUROPEAN ROULETTE TABLE & PROPS (B-197)",
+        "3x2 West+East Seamless Table | Recessed Wheel Bowl + 8 Brass Deflectors | 37-Pocket Rotor, Pearl Ball & Crystal Dolly",
+    )
+
+    def roulette_scene(theme: str, with_lamp: bool = True) -> List[Tuple[str, Vec3, float, Vec3]]:
+        inst: List[Tuple[str, Vec3, float, Vec3]] = [
+            (f"roulette_table_west_{theme}", (-0.75, 0.50, 0.0), 1.0, (0, 0, 0)),
+            (f"roulette_table_east_{theme}", (0.75, 0.50, 0.0), 1.0, (0, 0, 0)),
+            ("roulette_wheel_rotor", (-0.90, 0.90, 0.0), 1.0, (0, 0, 0)),
+            ("roulette_wheel_ball", (-0.90 + 0.364, 0.93, 0.0), 1.0, (0, 0, 0)),
+            ("roulette_dolly_marker", (0.554, 0.88, -0.120), 1.0, (0, 0, 0)),
+            ("poker_chip_pot_mid", (0.55, 0.88, 0.49), 1.0, (0, 0, 0)),
+        ]
+        if with_lamp:
+            inst.append(("billiard_lamp", (0.0, 2.08, 0.0), 1.0, (0, 0, 0)))
+        return inst
+
+    v_r34 = renderer.render(roulette_scene("green", True), (600, 440), yaw_deg=26.0, pitch_deg=28.0, scale_px_per_block=136.0, look_at_blocks=(0.0, 1.05, 0.0))
+    _draw_panel(r_sheet, r_draw, 20, 60, 600, 440, "3/4 ASSEMBLED (GREEN): TABLE + ROTOR + BALL + DOLLY + LAMP", v_r34)
+
+    v_rtop = renderer.render(roulette_scene("green", False), (620, 440), yaw_deg=0.0, pitch_deg=89.5, scale_px_per_block=192.0, look_at_blocks=(0.0, 0.88, 0.0))
+    _draw_panel(r_sheet, r_draw, 640, 60, 620, 440, "TOP-DOWN: 37-POCKET WHEEL, DEFLECTORS, SEAM & EUROPEAN FELT", v_rtop)
+
+    # Bottom-left: WINE & NAVY 3/4 theme swatches stacked vertically
+    for idx, th in enumerate(("wine", "navy")):
+        sy = 520 + idx * 246
+        yaw_t = 28.0 if idx == 0 else -28.0
+        v_rth = renderer.render(roulette_scene(th, False), (380, 234), yaw_deg=yaw_t, pitch_deg=32.0, scale_px_per_block=96.0, look_at_blocks=(0.0, 0.62, 0.0))
+        _draw_panel(r_sheet, r_draw, 20, sy, 380, 234, f"THEME SWATCH: {th.upper()}", v_rth)
+
+    # Bottom-center: RAW roulette_wheel.png & roulette_felt_green.png texture inspection
+    tex_w_im = Image.open(TEXTURES_DIR / "roulette_wheel.png").convert("RGBA").resize((220, 220), Image.Resampling.NEAREST)
+    tex_f_im = Image.open(TEXTURES_DIR / "roulette_felt_green.png").convert("RGBA").resize((396, 198), Image.Resampling.NEAREST)
+    tex_card = Image.new("RGBA", (420, 480), (0, 0, 0, 0))
+    tex_card.alpha_composite(tex_w_im, (100, 32))
+    tex_card.alpha_composite(tex_f_im, (12, 266))
+    _draw_panel(r_sheet, r_draw, 420, 520, 420, 480, "RAW TEXTURES: roulette_wheel & roulette_felt_green", tex_card)
+
+    # Bottom-right: 2x2 Close-up Props
+    pbox_x, pbox_y, pbox_w, pbox_h = 860, 520, 400, 480
+    r_draw.rectangle([pbox_x, pbox_y, pbox_x + pbox_w - 1, pbox_y + pbox_h - 1], fill=hexc("#27201E"), outline=hexc("#6B4E35"), width=1)
+    r_draw.rectangle([pbox_x + 1, pbox_y + 1, pbox_x + pbox_w - 2, pbox_y + 22], fill=hexc("#161210", 200))
+    r_draw.text((pbox_x + 10, pbox_y + 5), "CLOSE-UP PROPS: ROTOR, BALL, DOLLY & GUI ITEM", fill=hexc("#F3E8D2"))
+    r_props = [
+        ("roulette_wheel_rotor", "wheel_rotor", 25.0, 34.0, 220.0, 0.04),
+        ("roulette_wheel_ball", "wheel_ball", 24.0, 22.0, 1100.0, 0.0),
+        ("roulette_dolly_marker", "dolly_marker", 28.0, 24.0, 680.0, 0.08),
+        ("roulette_table_item", "table_item", 32.0, 30.0, 140.0, -0.15),
+    ]
+    rcw, rch = 190, 222
+    for idx, (mid, lbl, yw, pt, sc, ly) in enumerate(r_props):
+        ri, ci = divmod(idx, 2)
+        cx0 = pbox_x + 10 + ci * rcw
+        cy0 = pbox_y + 28 + ri * rch
+        vi = renderer.render([(mid, (0.0, 0.0, 0.0), 1.0, (0, 0, 0))], (rcw, rch), yaw_deg=yw, pitch_deg=pt, scale_px_per_block=sc, look_at_blocks=(0.0, ly, 0.0))
+        r_sheet.alpha_composite(vi, (cx0, cy0))
+        r_draw.text((cx0 + 6, cy0 + 4), lbl, fill=hexc("#E2D4C0"))
+
+    r_sheet.save(SPIKE_DIR / "preview-roulette-3d.png")
+
 
 # ---------------------------------------------------------------------------
 # Main Generator Entry
@@ -3284,7 +4140,7 @@ def main() -> None:
     # 1. pack.mcmeta
     write_json(PACK_DIR / "pack.mcmeta", {
         "pack": {
-            "description": "Fugu Lounge 3D ビリヤード＆ダーツ",
+            "description": "Fugu Lounge 3D ビリヤード＆ダーツ＆カード＆ルーレット",
             "min_format": 88,
             "max_format": 88,
         }
@@ -3315,6 +4171,10 @@ def main() -> None:
         save_tex(f"poker_felt_{th}", generate_poker_felt_texture(th))
     save_tex("cards_uno_trump", generate_cards_atlas_texture())
     save_tex("poker_chips_dealer", generate_poker_chips_texture())
+    for th in FELT_THEMES:
+        save_tex(f"roulette_felt_{th}", generate_roulette_felt_texture(th))
+    save_tex("roulette_wheel", generate_roulette_wheel_texture())
+    save_tex("roulette_dolly_chips", generate_roulette_dolly_chips_texture())
 
     # 3. Generate all item definitions + 3D models (32 B-182 + 24 B-191 = 56 total)
     models: Dict[str, Dict[str, Any]] = {}
@@ -3349,6 +4209,15 @@ def main() -> None:
     models["poker_dealer_button"] = build_poker_dealer_button()
     models["poker_table_item"] = build_poker_table_item()
 
+    # B-197 European Roulette Table & Props (10 new models -> 66 total)
+    for th in ("green", "navy", "wine"):
+        models[f"roulette_table_west_{th}"] = build_roulette_table_half("west", th)
+        models[f"roulette_table_east_{th}"] = build_roulette_table_half("east", th)
+    models["roulette_wheel_rotor"] = build_roulette_wheel_rotor()
+    models["roulette_wheel_ball"] = build_roulette_wheel_ball()
+    models["roulette_dolly_marker"] = build_roulette_dolly_marker()
+    models["roulette_table_item"] = build_roulette_table_item()
+
     for item_id, model_data in models.items():
         write_json(ITEMS_DIR / f"{item_id}.json", {
             "model": {"type": "minecraft:model", "model": f"fugu_lounge:item/{item_id}"}
@@ -3363,7 +4232,21 @@ def main() -> None:
     renderer = SceneRenderer()
     render_previews(renderer)
 
+    # 6. Package FuguLounge3D.zip with forward-slash entries only
+    zip_path = REPO_ROOT / "distribution" / "resourcepack" / "FuguLounge3D.zip"
+    tmp_zip = zip_path.with_suffix(".zip.tmp")
+    if tmp_zip.exists():
+        tmp_zip.unlink()
+    with zipfile.ZipFile(tmp_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
+        for fp in sorted(PACK_DIR.rglob("*")):
+            if fp.is_file():
+                arcname = fp.relative_to(PACK_DIR).as_posix()
+                assert "\\" not in arcname, f"Backslash in ZIP entry: {arcname}"
+                zf.write(fp, arcname)
+    os.replace(tmp_zip, zip_path)
+
     print(f"Generated {len(expected_ids)} models, {len(tex_sizes)} textures.")
+    print(f"Built {zip_path} ({zip_path.stat().st_size} bytes).")
     for k, v in elem_counts.items():
         print(f"  - {k}: {v} elements")
     for k, v in tex_sizes.items():

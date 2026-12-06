@@ -24,6 +24,7 @@ import dev.fugu.lounge.db.LoungeDatabase.PendingOpRecord;
 import dev.fugu.lounge.economy.LoungeEconomy;
 import dev.fugu.lounge.economy.LoungeEconomy.Ledger;
 import dev.fugu.lounge.economy.LoungeEconomy.Pay;
+import dev.fugu.lounge.roulette.RouletteManager;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -105,6 +106,7 @@ public final class LoungeInstallationManager {
     private final BilliardManager billiardManager;
     private final DartManager dartManager;
     private final CardGameManager cardGameManager;
+    private final RouletteManager rouletteManager;
 
     private final Map<String, InstallationRecord> installationsById = new LinkedHashMap<>();
     private final Map<BlockPosKey, String> blockIndex = new HashMap<>();
@@ -154,10 +156,34 @@ public final class LoungeInstallationManager {
             JavaPlugin plugin,
             LoungeConfig config,
             LoungeDatabase db,
+            LoungeEconomy economy,
+            BilliardManager billiardManager,
+            DartManager dartManager,
+            CardGameManager cardGameManager,
+            RouletteManager rouletteManager) {
+        this(plugin, config, db, economy.asLedger(), billiardManager, dartManager, cardGameManager, rouletteManager);
+    }
+
+    public LoungeInstallationManager(
+            JavaPlugin plugin,
+            LoungeConfig config,
+            LoungeDatabase db,
             Ledger ledger,
             BilliardManager billiardManager,
             DartManager dartManager,
             CardGameManager cardGameManager) {
+        this(plugin, config, db, ledger, billiardManager, dartManager, cardGameManager, null);
+    }
+
+    public LoungeInstallationManager(
+            JavaPlugin plugin,
+            LoungeConfig config,
+            LoungeDatabase db,
+            Ledger ledger,
+            BilliardManager billiardManager,
+            DartManager dartManager,
+            CardGameManager cardGameManager,
+            RouletteManager rouletteManager) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.config = Objects.requireNonNull(config, "config");
         this.db = Objects.requireNonNull(db, "db");
@@ -165,6 +191,7 @@ public final class LoungeInstallationManager {
         this.billiardManager = Objects.requireNonNull(billiardManager, "billiardManager");
         this.dartManager = Objects.requireNonNull(dartManager, "dartManager");
         this.cardGameManager = cardGameManager;
+        this.rouletteManager = rouletteManager;
     }
 
     public void setConfig(LoungeConfig config) {
@@ -213,7 +240,7 @@ public final class LoungeInstallationManager {
         Objects.requireNonNull(type, "type");
         Objects.requireNonNull(origin, "origin");
         Objects.requireNonNull(facing, "facing");
-        if (type == LoungeType.BILLIARDS || type == LoungeType.POKER_TABLE) {
+        if (type == LoungeType.BILLIARDS || type == LoungeType.POKER_TABLE || type == LoungeType.ROULETTE_TABLE) {
             List<BlockPos> out = new ArrayList<>(18);
             out.addAll(LoungeGeometry.billiardSupportFloor(origin, facing));
             out.addAll(LoungeGeometry.billiardBodyAir(origin, facing));
@@ -278,6 +305,7 @@ public final class LoungeInstallationManager {
             case DARTS -> LoungeGeometry.dartBoardFaceCenter(origin, facing);
             case CARD_TABLE -> LoungeGeometry.cardTableCenter(origin, facing);
             case POKER_TABLE -> LoungeGeometry.pokerTableCenter(origin, facing);
+            case ROULETTE_TABLE -> LoungeGeometry.rouletteTableCenter(origin, facing);
         };
     }
 
@@ -403,7 +431,7 @@ public final class LoungeInstallationManager {
 
         Facing facing;
         BlockPos origin;
-        if (type == LoungeType.BILLIARDS || type == LoungeType.POKER_TABLE) {
+        if (type == LoungeType.BILLIARDS || type == LoungeType.POKER_TABLE || type == LoungeType.ROULETTE_TABLE) {
             if (clickedFace != BlockFace.UP) {
                 LoungeTexts.sendWarn(player, type.displayName() + "は平らな床の上面を右クリックして設置してください。");
                 return false;
@@ -503,6 +531,7 @@ public final class LoungeInstallationManager {
             case BILLIARDS -> billiardManager.hasActiveMatch(installId);
             case DARTS -> dartManager.hasActiveMatch(installId);
             case CARD_TABLE, POKER_TABLE -> cardGameManager != null && cardGameManager.hasActiveMatch(installId);
+            case ROULETTE_TABLE -> rouletteManager != null && rouletteManager.hasActiveMatch(installId);
         };
         if (activeMatch) {
             if (actor != null) {
@@ -623,6 +652,9 @@ public final class LoungeInstallationManager {
             var sessionOpt = cardGameManager.sessionForInstall(installId);
             return sessionOpt.isPresent() && sessionOpt.get().state() != CardGameSession.State.LOBBY;
         }
+        if (rec.type() == LoungeType.ROULETTE_TABLE && rouletteManager != null) {
+            return rouletteManager.isSpinningOnTable(installId);
+        }
         return false;
     }
 
@@ -632,6 +664,8 @@ public final class LoungeInstallationManager {
         } else if ((updated.type() == LoungeType.CARD_TABLE || updated.type() == LoungeType.POKER_TABLE)
                 && cardGameManager != null) {
             cardGameManager.refreshVisuals(updated);
+        } else if (updated.type() == LoungeType.ROULETTE_TABLE && rouletteManager != null) {
+            rouletteManager.refreshVisuals(updated);
         }
     }
 
@@ -899,6 +933,11 @@ public final class LoungeInstallationManager {
                     cardGameManager.spawnVisuals(rec);
                 }
             }
+            case ROULETTE_TABLE -> {
+                if (rouletteManager != null) {
+                    rouletteManager.spawnVisuals(rec);
+                }
+            }
         }
     }
 
@@ -909,6 +948,11 @@ public final class LoungeInstallationManager {
             case CARD_TABLE, POKER_TABLE -> {
                 if (cardGameManager != null) {
                     cardGameManager.despawnVisuals(rec.id());
+                }
+            }
+            case ROULETTE_TABLE -> {
+                if (rouletteManager != null) {
+                    rouletteManager.despawnVisuals(rec.id());
                 }
             }
         }

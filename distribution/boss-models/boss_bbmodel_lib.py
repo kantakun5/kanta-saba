@@ -324,12 +324,113 @@ class BossBuilder:
         return img
 
 
+class Ease:
+    """Easing curve identifiers for dense 24fps keyframe baking."""
+
+    LINEAR = "linear"
+    IN_QUAD = "in_quad"
+    OUT_QUAD = "out_quad"
+    IN_OUT_QUAD = "in_out_quad"
+    IN_CUBIC = "in_cubic"
+    OUT_CUBIC = "out_cubic"
+    IN_OUT_CUBIC = "in_out_cubic"
+    IN_QUINT = "in_quint"
+    OUT_QUINT = "out_quint"
+    OUT_BACK = "out_back"
+    IN_BACK = "in_back"
+    SNAP = "snap"
+    HOLD = "hold"
+
+    ALL = (
+        LINEAR,
+        IN_QUAD,
+        OUT_QUAD,
+        IN_OUT_QUAD,
+        IN_CUBIC,
+        OUT_CUBIC,
+        IN_OUT_CUBIC,
+        IN_QUINT,
+        OUT_QUINT,
+        OUT_BACK,
+        IN_BACK,
+        SNAP,
+        HOLD,
+    )
+
+
+def ease_value(kind: str, u: float) -> float:
+    """Evaluate easing curve at normalized progress u in [0.0, 1.0]."""
+    if u <= 0.0:
+        return 0.0
+    if u >= 1.0:
+        return 1.0
+    if kind == Ease.LINEAR:
+        return u
+    if kind == Ease.IN_QUAD:
+        return u * u
+    if kind == Ease.OUT_QUAD:
+        inv = 1.0 - u
+        return 1.0 - inv * inv
+    if kind == Ease.IN_OUT_QUAD:
+        return 2.0 * u * u if u < 0.5 else 1.0 - ((-2.0 * u + 2.0) ** 2) * 0.5
+    if kind == Ease.IN_CUBIC:
+        return u * u * u
+    if kind == Ease.OUT_CUBIC:
+        inv = 1.0 - u
+        return 1.0 - inv * inv * inv
+    if kind == Ease.IN_OUT_CUBIC:
+        return 4.0 * u * u * u if u < 0.5 else 1.0 - ((-2.0 * u + 2.0) ** 3) * 0.5
+    if kind == Ease.IN_QUINT:
+        return u ** 5
+    if kind == Ease.OUT_QUINT:
+        return 1.0 - (1.0 - u) ** 5
+    if kind == Ease.OUT_BACK:
+        c1 = 1.70158
+        c3 = c1 + 1.0
+        w = u - 1.0
+        return 1.0 + c3 * w * w * w + c1 * w * w
+    if kind == Ease.IN_BACK:
+        c1 = 1.70158
+        c3 = c1 + 1.0
+        return c3 * u * u * u - c1 * u * u
+    if kind == Ease.SNAP:
+        return 1.0 - (1.0 - u) ** 7
+    if kind == Ease.HOLD:
+        return 0.0
+    raise ValueError(f"Unknown easing curve: {kind}")
+
+
+def _clean_num(v: float, digits: int = 3) -> float:
+    r = round(float(v), digits)
+    return 0.0 if r == 0.0 else r
+
+
+def _clean_vec(v: Vec3) -> Vec3:
+    return (_clean_num(v[0]), _clean_num(v[1]), _clean_num(v[2]))
+
+
+def _lerp_vec(a: Vec3, b: Vec3, f: float) -> Vec3:
+    return (
+        a[0] + (b[0] - a[0]) * f,
+        a[1] + (b[1] - a[1]) * f,
+        a[2] + (b[2] - a[2]) * f,
+    )
+
+
+def _add_vec(a: Vec3, b: Vec3) -> Vec3:
+    return (a[0] + b[0], a[1] + b[1], a[2] + b[2])
+
+
 @dataclass
 class Keyframe:
     channel: str
     time: float
     vec: Vec3
     interpolation: str = "linear"
+
+
+Waypoint = Union[Tuple[float, Vec3], Tuple[float, Vec3, str]]
+TremorWindow = Tuple[float, float, Vec3, float]
 
 
 @dataclass
@@ -343,7 +444,8 @@ class AnimSpec:
     def add(self, bone: str, channel: str, t: float, x: float, y: float, z: float, interp: str = "linear") -> "AnimSpec":
         assert channel in ("position", "rotation", "scale")
         assert self.loop in ("loop", "once", "hold")
-        self.tracks.setdefault(bone, []).append(Keyframe(channel, round(t, 4), (x, y, z), interp))
+        t_clean = _clean_num(t, 4)
+        self.tracks.setdefault(bone, []).append(Keyframe(channel, t_clean, _clean_vec((x, y, z)), interp))
         return self
 
     def rot(self, bone: str, keys: Sequence[Tuple[float, Vec3]], interp: str = "linear") -> "AnimSpec":
@@ -360,6 +462,203 @@ class AnimSpec:
         for t, (x, y, z) in keys:
             self.add(bone, "scale", t, x, y, z, interp)
         return self
+
+    def _emit_dense(self, bone: str, channel: str, samples: Sequence[Tuple[float, Vec3]]) -> "AnimSpec":
+        """Emit strictly ascending deduplicated linear keyframes bounded in [0.0, length]."""
+        emitted: List[Tuple[float, Vec3]] = []
+        for raw_t, vec in samples:
+            t = max(0.0, min(self.length, _clean_num(raw_t, 4)))
+            v = _clean_vec(vec)
+            if emitted and abs(t - emitted[-1][0]) < 1e-4:
+                emitted[-1] = (t, v)
+            else:
+                emitted.append((t, v))
+        for t, (x, y, z) in emitted:
+            self.add(bone, channel, t, x, y, z, "linear")
+        return self
+
+    def curve(
+        self,
+        bone: str,
+        channel: str,
+        waypoints: Sequence[Waypoint],
+        fps: Optional[int] = None,
+        step_frames: int = 1,
+    ) -> "AnimSpec":
+        """Bake eased waypoints into dense 24fps linear keyframes for BetterModel 3.4.1.
+
+        Each waypoint is (t, vec) or (t, vec, ease_in_from_prev). Default ease is IN_OUT_CUBIC.
+        """
+        assert len(waypoints) >= 2, f"curve requires >= 2 waypoints on {self.name}:{bone}:{channel}"
+        rate = float(fps if fps is not None else self.snapping)
+        dt = max(1, step_frames) / rate
+
+        norm: List[Tuple[float, Vec3, str]] = []
+        for idx, wp in enumerate(waypoints):
+            if len(wp) == 2:
+                t_wp, v_wp = wp
+                e_wp = Ease.IN_OUT_CUBIC
+            else:
+                t_wp, v_wp, e_wp = wp
+            t_val = float(t_wp)
+            if idx > 0:
+                assert t_val > norm[-1][0], f"Non-ascending waypoint {t_val} <= {norm[-1][0]} in {self.name}:{bone}"
+            norm.append((t_val, (float(v_wp[0]), float(v_wp[1]), float(v_wp[2])), e_wp))
+
+        baked: List[Tuple[float, Vec3]] = [(norm[0][0], norm[0][1])]
+        for i in range(len(norm) - 1):
+            t0, v0, _ = norm[i]
+            t1, v1, ease = norm[i + 1]
+            seg_dur = t1 - t0
+            same_val = all(abs(v1[ax] - v0[ax]) < 1e-5 for ax in range(3))
+
+            if ease == Ease.HOLD:
+                if not same_val and seg_dur > (1.2 / rate):
+                    baked.append((t1 - (1.0 / rate), v0))
+                elif seg_dur >= 2.0 * dt:
+                    mid_t = t0 + seg_dur * 0.5
+                    baked.append((mid_t, v0))
+                baked.append((t1, v1))
+                continue
+
+            # Choose dense frame spacing: 24fps (1 frame) on crisp/short segments,
+            # 12fps (2 frames) on long smooth segments so clips land cleanly in 16-32 kfs.
+            seg_dt = dt if seg_dur <= 0.48 else max(dt, 2.0 / rate)
+            if ease in (Ease.IN_QUINT, Ease.OUT_QUINT, Ease.SNAP, Ease.OUT_BACK, Ease.IN_BACK):
+                seg_dt = min(seg_dt, 1.0 / rate)
+            steps = max(1, int(round(seg_dur / seg_dt)))
+            if ease == Ease.LINEAR and same_val:
+                steps = 1
+            elif ease == Ease.LINEAR and seg_dur > 0.35:
+                steps = max(2, min(6, steps))
+
+            for s in range(1, steps):
+                u = s / float(steps)
+                t_s = t0 + seg_dur * u
+                f = ease_value(ease, u)
+                baked.append((t_s, _lerp_vec(v0, v1, f)))
+            baked.append((t1, v1))
+
+        return self._emit_dense(bone, channel, baked)
+
+    def pose_track(
+        self,
+        bone: str,
+        channel: str,
+        waypoints: Sequence[Waypoint],
+        tremor: Optional[Sequence[TremorWindow]] = None,
+        fps: Optional[int] = None,
+    ) -> "AnimSpec":
+        """Bake an eased waypoint track and optionally overlay coiled/hitstop tremor micro-shakes.
+
+        Each tremor entry is (t_start, t_end, amp_vec, freq_hz).
+        """
+        if not tremor:
+            return self.curve(bone, channel, waypoints, fps=fps)
+
+        rate = float(fps if fps is not None else self.snapping)
+        # Build base keyframes on a temporary spec, then resample tremor windows at full 24fps.
+        tmp = AnimSpec(self.name, self.length, self.loop, self.snapping)
+        tmp.curve(bone, channel, waypoints, fps=int(rate))
+        base_kfs = tmp.tracks.get(bone, [])
+
+        def eval_base(t_q: float) -> Vec3:
+            if t_q <= base_kfs[0].time:
+                return base_kfs[0].vec
+            if t_q >= base_kfs[-1].time:
+                return base_kfs[-1].vec
+            for idx in range(len(base_kfs) - 1):
+                k0, k1 = base_kfs[idx], base_kfs[idx + 1]
+                if k0.time <= t_q <= k1.time:
+                    span = max(1e-6, k1.time - k0.time)
+                    return _lerp_vec(k0.vec, k1.vec, (t_q - k0.time) / span)
+            return base_kfs[-1].vec
+
+        times = {k.time for k in base_kfs}
+        for tw_start, tw_end, _amp, _hz in tremor:
+            n_frames = max(2, int(round((tw_end - tw_start) * rate)))
+            for s in range(n_frames + 1):
+                ts = _clean_num(tw_start + (tw_end - tw_start) * (s / float(n_frames)), 4)
+                if 0.0 <= ts <= self.length:
+                    times.add(ts)
+
+        samples: List[Tuple[float, Vec3]] = []
+        for t_s in sorted(times):
+            v = eval_base(t_s)
+            for tw_start, tw_end, amp, hz in tremor:
+                if tw_start < t_s < tw_end:
+                    span = max(1e-6, tw_end - tw_start)
+                    local_u = (t_s - tw_start) / span
+                    env = math.sin(local_u * math.pi)
+                    osc = math.sin(2.0 * math.pi * hz * (t_s - tw_start))
+                    v = _add_vec(v, (amp[0] * osc * env, amp[1] * osc * env, amp[2] * osc * env))
+            samples.append((t_s, v))
+        return self._emit_dense(bone, channel, samples)
+
+    def rot_curve(
+        self,
+        bone: str,
+        waypoints: Sequence[Waypoint],
+        tremor: Optional[Sequence[TremorWindow]] = None,
+        fps: Optional[int] = None,
+    ) -> "AnimSpec":
+        return self.pose_track(bone, "rotation", waypoints, tremor=tremor, fps=fps)
+
+    def pos_curve(
+        self,
+        bone: str,
+        waypoints: Sequence[Waypoint],
+        tremor: Optional[Sequence[TremorWindow]] = None,
+        fps: Optional[int] = None,
+    ) -> "AnimSpec":
+        return self.pose_track(bone, "position", waypoints, tremor=tremor, fps=fps)
+
+    def scale_curve(
+        self,
+        bone: str,
+        waypoints: Sequence[Waypoint],
+        tremor: Optional[Sequence[TremorWindow]] = None,
+        fps: Optional[int] = None,
+    ) -> "AnimSpec":
+        return self.pose_track(bone, "scale", waypoints, tremor=tremor, fps=fps)
+
+    def oscillate(
+        self,
+        bone: str,
+        channel: str,
+        base: Vec3,
+        amp: Vec3,
+        cycles: float = 1.0,
+        phase_deg: float = 0.0,
+        t_start: float = 0.0,
+        t_end: Optional[float] = None,
+        samples: int = 24,
+        harmonic2: Optional[Vec3] = None,
+        drift: Vec3 = (0.0, 0.0, 0.0),
+    ) -> "AnimSpec":
+        """Bake a smooth sinusoidal (+ optional 2nd-harmonic & linear drift) oscillation track."""
+        end_t = self.length if t_end is None else float(t_end)
+        assert end_t > t_start and samples >= 4
+        phase = math.radians(phase_deg)
+        pts: List[Tuple[float, Vec3]] = []
+        for i in range(samples + 1):
+            u = i / float(samples)
+            t_s = t_start + (end_t - t_start) * u
+            ang = 2.0 * math.pi * cycles * u + phase
+            s1 = math.sin(ang)
+            s2 = math.sin(2.0 * ang) if harmonic2 is not None else 0.0
+            h2 = harmonic2 if harmonic2 is not None else (0.0, 0.0, 0.0)
+            v = (
+                base[0] + amp[0] * s1 + h2[0] * s2 + drift[0] * u,
+                base[1] + amp[1] * s1 + h2[1] * s2 + drift[1] * u,
+                base[2] + amp[2] * s1 + h2[2] * s2 + drift[2] * u,
+            )
+            pts.append((t_s, v))
+        # Enforce exact closure on full-clip integer-cycle loops (accounting for drift)
+        if self.loop == "loop" and abs(t_start) < 1e-6 and abs(end_t - self.length) < 1e-6 and abs(cycles - round(cycles)) < 1e-6:
+            v0 = pts[0][1]
+            pts[-1] = (end_t, (v0[0] + drift[0], v0[1] + drift[1], v0[2] + drift[2]))
+        return self._emit_dense(bone, channel, pts)
 
 def export_bbmodel(builder: BossBuilder, tex: Union[Image.Image, bytes], anims: Sequence[AnimSpec]) -> dict:
     if isinstance(tex, Image.Image):
@@ -522,6 +821,133 @@ def export_bbmodel(builder: BossBuilder, tex: Union[Image.Image, bytes], anims: 
         }],
         "animations": anim_list,
     }
+
+
+_PRIMARY_TORSO_BONES = frozenset({"root", "body"})
+_PRIMARY_LIMB_BONES = frozenset({
+    "right_arm", "left_arm", "right_leg", "left_leg",
+    "neck", "head", "jaw",
+    "weapon_r", "staff_r", "hammer_r", "blade_r", "blade_l",
+    "tail_1", "tail_2", "wing_l", "wing_r",
+})
+
+
+def _angle_close_mod360(a: float, b: float, tol: float = 1e-2) -> bool:
+    diff = ((b - a + 180.0) % 360.0) - 180.0
+    return abs(diff) <= tol
+
+
+def validate_animations(model: dict) -> Dict[str, dict]:
+    """Validate all animations in an exported .bbmodel dict.
+
+    Verifies:
+    - Every referenced bone name/UUID exists in the model outliner
+    - Timestamps are strictly ascending within [0.0, length]
+    - Zero NaN/Inf values in lengths, timestamps, or keyframe vectors
+    - Looping clips (idle, walk, etc.) seamlessly close (t=0 matches t=length)
+    - Every combat/heavy clip has dense multi-stage keyframes (>= 12 on primary torso/limb tracks)
+    """
+    boss_id = model.get("name", "<unknown>")
+    bone_names: set = set()
+    uuid_to_bone: Dict[str, str] = {}
+
+    def collect_bones(node: dict) -> None:
+        bname = node["name"]
+        buuid = node["uuid"]
+        bone_names.add(bname)
+        uuid_to_bone[buuid] = bname
+        for ch in node.get("children", []):
+            if isinstance(ch, dict):
+                collect_bones(ch)
+
+    for root_node in model.get("outliner", []):
+        if isinstance(root_node, dict):
+            collect_bones(root_node)
+
+    stats: Dict[str, dict] = {}
+    for anim in model.get("animations", []):
+        aname = anim["name"]
+        length = float(anim["length"])
+        loop_mode = anim["loop"]
+        assert math.isfinite(length) and length > 0.0, f"Invalid length {length} in {boss_id}:{aname}"
+        assert loop_mode in ("loop", "once", "hold"), f"Invalid loop {loop_mode} in {boss_id}:{aname}"
+        animators = anim.get("animators", {})
+        assert len(animators) >= 1, f"No animators in {boss_id}:{aname}"
+
+        track_counts: List[int] = []
+        torso_max = 0
+        limb_max = 0
+        total_kfs = 0
+
+        for buuid, track in animators.items():
+            bname = track.get("name", "")
+            assert bname in bone_names, f"Unknown bone '{bname}' in {boss_id}:{aname}"
+            assert buuid in uuid_to_bone, f"Unknown bone UUID '{buuid}' in {boss_id}:{aname}"
+            assert uuid_to_bone[buuid] == bname, f"Bone UUID/name mismatch for '{bname}' in {boss_id}:{aname}"
+
+            by_channel: Dict[str, List[Tuple[float, Vec3]]] = {}
+            for kf in track.get("keyframes", []):
+                ch = kf["channel"]
+                assert ch in ("position", "rotation", "scale"), f"Bad channel {ch} in {boss_id}:{aname}:{bname}"
+                t = float(kf["time"])
+                assert math.isfinite(t), f"Non-finite time in {boss_id}:{aname}:{bname}:{ch}"
+                assert -1e-6 <= t <= length + 1e-4, (
+                    f"Time {t} out of [0, {length}] in {boss_id}:{aname}:{bname}:{ch}"
+                )
+                dp = kf["data_points"][0]
+                vec = (float(dp["x"]), float(dp["y"]), float(dp["z"]))
+                assert all(math.isfinite(v) for v in vec), f"NaN/Inf vec {vec} in {boss_id}:{aname}:{bname}:{ch}"
+                by_channel.setdefault(ch, []).append((t, vec))
+
+            for ch, pts in by_channel.items():
+                n_pts = len(pts)
+                assert n_pts >= 2, f"Too few keyframes ({n_pts}) in {boss_id}:{aname}:{bname}:{ch}"
+                for idx in range(n_pts - 1):
+                    assert pts[idx][0] < pts[idx + 1][0], (
+                        f"Timestamps not strictly ascending ({pts[idx][0]} >= {pts[idx + 1][0]}) "
+                        f"in {boss_id}:{aname}:{bname}:{ch}"
+                    )
+                if loop_mode == "loop":
+                    assert abs(pts[0][0]) <= 1e-4, f"Loop start {pts[0][0]} != 0 in {boss_id}:{aname}:{bname}:{ch}"
+                    assert abs(pts[-1][0] - length) <= 1e-4, (
+                        f"Loop end {pts[-1][0]} != {length} in {boss_id}:{aname}:{bname}:{ch}"
+                    )
+                    v0, v1 = pts[0][1], pts[-1][1]
+                    for ax in range(3):
+                        if ch == "rotation":
+                            assert _angle_close_mod360(v0[ax], v1[ax]), (
+                                f"Loop seam mismatch on rot[{ax}] ({v0[ax]} vs {v1[ax]}) in {boss_id}:{aname}:{bname}"
+                            )
+                        else:
+                            assert abs(v1[ax] - v0[ax]) <= 1e-2, (
+                                f"Loop seam mismatch on {ch}[{ax}] ({v0[ax]} vs {v1[ax]}) in {boss_id}:{aname}:{bname}"
+                            )
+                track_counts.append(n_pts)
+                total_kfs += n_pts
+                if bname in _PRIMARY_TORSO_BONES:
+                    torso_max = max(torso_max, n_pts)
+                if bname in _PRIMARY_LIMB_BONES:
+                    limb_max = max(limb_max, n_pts)
+
+        if aname not in ("idle", "walk"):
+            assert torso_max >= 12, (
+                f"Combat/heavy clip {boss_id}:{aname} primary torso track has only {torso_max} kfs (< 12)"
+            )
+            assert limb_max >= 12, (
+                f"Combat/heavy clip {boss_id}:{aname} primary limb track has only {limb_max} kfs (< 12)"
+            )
+
+        stats[aname] = {
+            "length": length,
+            "loop": loop_mode,
+            "bones": len(animators),
+            "tracks": len(track_counts),
+            "total_keyframes": total_kfs,
+            "min_track_kfs": min(track_counts),
+            "max_track_kfs": max(track_counts),
+            "avg_track_kfs": round(total_kfs / max(1, len(track_counts)), 1),
+        }
+    return stats
 
 
 def _rot_xyz(pt: Vec3, pivot: Vec3, rot_deg: Vec3) -> Vec3:

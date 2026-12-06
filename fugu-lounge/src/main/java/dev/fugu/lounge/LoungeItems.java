@@ -28,6 +28,7 @@ public final class LoungeItems {
             case DARTS -> "darts";
             case CARD_TABLE -> "card_table";
             case POKER_TABLE -> "poker_table";
+            case ROULETTE_TABLE -> "roulette_table";
         };
     }
 
@@ -38,6 +39,7 @@ public final class LoungeItems {
             case DARTS -> "dart_item";
             case CARD_TABLE -> "card_table_item";
             case POKER_TABLE -> "poker_table_item";
+            case ROULETTE_TABLE -> "roulette_table_item";
         };
     }
 
@@ -50,6 +52,7 @@ public final class LoungeItems {
             case "darts" -> Optional.of(LoungeType.DARTS);
             case "card_table", "card", "cards" -> Optional.of(LoungeType.CARD_TABLE);
             case "poker_table", "poker", "holdem" -> Optional.of(LoungeType.POKER_TABLE);
+            case "roulette_table", "roulette", "rl" -> Optional.of(LoungeType.ROULETTE_TABLE);
             default -> Optional.empty();
         };
     }
@@ -61,6 +64,7 @@ public final class LoungeItems {
             case DARTS -> Material.TARGET;
             case CARD_TABLE -> Material.SPRUCE_SLAB;
             case POKER_TABLE -> Material.CRIMSON_SLAB;
+            case ROULETTE_TABLE -> Material.MANGROVE_SLAB;
         };
         ItemStack item = new ItemStack(material);
         ItemMeta meta = item.getItemMeta();
@@ -89,6 +93,11 @@ public final class LoungeItems {
                         LoungeTexts.lore("設置: 水平な床の上面を右クリック", NamedTextColor.AQUA),
                         LoungeTexts.lore("回収: Shift + 左クリック", NamedTextColor.YELLOW),
                         LoungeTexts.lore("操作: 右クリックでポーカーメニュー", NamedTextColor.GREEN)));
+                case ROULETTE_TABLE -> meta.lore(List.of(
+                        LoungeTexts.lore("3×2 ヨーロピアンルーレット (0-36 / 全157スポット / 練習切替可)", NamedTextColor.GRAY),
+                        LoungeTexts.lore("設置: 水平な床の上面を右クリック", NamedTextColor.AQUA),
+                        LoungeTexts.lore("回収: Shift + 左クリック", NamedTextColor.YELLOW),
+                        LoungeTexts.lore("操作: 右クリックでルーレットテーブルを開く", NamedTextColor.GREEN)));
             }
             item.setItemMeta(meta);
         }

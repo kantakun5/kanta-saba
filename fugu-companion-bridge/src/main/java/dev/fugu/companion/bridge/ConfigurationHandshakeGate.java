@@ -89,10 +89,25 @@ public final class ConfigurationHandshakeGate {
      * @param clientReportedDeploymentId ignored for admit/reject (diagnostic only)
      */
     public HandshakeOutcome evaluateHello(HelloC2S hello, String clientReportedDeploymentId) {
+        return evaluateHello(hello, clientReportedDeploymentId, null);
+    }
+
+    /**
+     * Evaluates a client hello, additionally checking {@code expectedNonce} when a server challenge
+     * was issued.
+     *
+     * @param clientReportedDeploymentId ignored for admit/reject (diagnostic only)
+     * @param expectedNonce non-null when the server sent {@link HelloS2C} and requires nonce echo
+     */
+    public HandshakeOutcome evaluateHello(
+            HelloC2S hello, String clientReportedDeploymentId, Long expectedNonce) {
         Objects.requireNonNull(hello, "hello");
         // deployment_id-only differences must not reject.
         Objects.requireNonNullElse(clientReportedDeploymentId, "");
 
+        if (expectedNonce != null && hello.serverNonce() != expectedNonce.longValue()) {
+            return HandshakeOutcome.reject(HandshakeRejectReason.NONCE_MISMATCH);
+        }
         if (!requiredModVersion.equals(hello.modVersion())) {
             return HandshakeOutcome.reject(HandshakeRejectReason.VERSION_MISMATCH);
         }

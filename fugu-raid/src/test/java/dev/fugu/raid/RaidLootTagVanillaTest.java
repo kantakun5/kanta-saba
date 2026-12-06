@@ -1038,6 +1038,8 @@ final class RaidLootTagVanillaTest {
             private final ListMultimap<Attribute, AttributeModifier> attributeModifiers =
                     ArrayListMultimap.create();
             private Integer customModelData;
+            private NamespacedKey itemModel;
+            private Boolean enchantmentGlintOverride;
             private boolean unbreakable;
             private boolean hideTooltip;
             private int damage;
@@ -1056,6 +1058,8 @@ final class RaidLootTagVanillaTest {
                 copy.flags.addAll(this.flags);
                 copy.attributeModifiers.putAll(this.attributeModifiers);
                 copy.customModelData = this.customModelData;
+                copy.itemModel = this.itemModel;
+                copy.enchantmentGlintOverride = this.enchantmentGlintOverride;
                 copy.unbreakable = this.unbreakable;
                 copy.hideTooltip = this.hideTooltip;
                 copy.damage = this.damage;
@@ -1078,6 +1082,8 @@ final class RaidLootTagVanillaTest {
                         && flags.equals(other.flags)
                         && attributeModifiers.equals(other.attributeModifiers)
                         && Objects.equals(customModelData, other.customModelData)
+                        && Objects.equals(itemModel, other.itemModel)
+                        && Objects.equals(enchantmentGlintOverride, other.enchantmentGlintOverride)
                         && unbreakable == other.unbreakable
                         && hideTooltip == other.hideTooltip
                         && damage == other.damage
@@ -1097,6 +1103,8 @@ final class RaidLootTagVanillaTest {
                         flags,
                         attributeModifiers,
                         customModelData,
+                        itemModel,
+                        enchantmentGlintOverride,
                         unbreakable,
                         hideTooltip,
                         damage,
@@ -1236,6 +1244,19 @@ final class RaidLootTagVanillaTest {
                             state.customModelData == null ? 0 : state.customModelData;
                     case "setCustomModelData" -> {
                         state.customModelData = (Integer) args[0];
+                        yield null;
+                    }
+                    case "hasItemModel" -> state.itemModel != null;
+                    case "getItemModel" -> state.itemModel;
+                    case "setItemModel" -> {
+                        state.itemModel = (NamespacedKey) args[0];
+                        yield null;
+                    }
+                    case "hasEnchantmentGlintOverride" -> state.enchantmentGlintOverride != null;
+                    case "getEnchantmentGlintOverride" ->
+                            Boolean.TRUE.equals(state.enchantmentGlintOverride);
+                    case "setEnchantmentGlintOverride" -> {
+                        state.enchantmentGlintOverride = (Boolean) args[0];
                         yield null;
                     }
                     case "isUnbreakable" -> state.unbreakable;

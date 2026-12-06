@@ -3,6 +3,8 @@ package dev.fugu.companion.fabric.client.jukebox;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.fugu.companion.fabric.jukebox.ClientAudioCache;
 import dev.fugu.companion.fabric.jukebox.JukeboxClientState;
+import dev.fugu.companion.fabric.jukebox.JukeboxSubscriptionClient;
+import dev.fugu.companion.fabric.jukebox.JukeboxSubscriptionStore;
 import dev.fugu.companion.fabric.jukebox.ProgressiveRangeAudioSource;
 import dev.fugu.jukebox.core.model.PlayerJukeboxSettings;
 import dev.fugu.jukebox.core.protocol.JukeboxProtocol;
@@ -11,6 +13,7 @@ import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -48,6 +51,9 @@ public final class JukeboxClientMod {
     private static ProgressiveRangeAudioSource rangeSource;
     private static JukeboxAudioEngine audioEngine;
     private static CoverTextureCache coverCache;
+    private static RemoteCoverCache remoteCoverCache;
+    private static JukeboxSubscriptionStore subscriptionStore;
+    private static JukeboxSubscriptionClient subscriptionClient;
 
     private static KeyMapping openUiKey;
     private static KeyMapping playPauseKey;
@@ -75,6 +81,9 @@ public final class JukeboxClientMod {
         state = new JukeboxClientState();
         audioEngine = new JukeboxAudioEngine(state, rangeSource);
         coverCache = new CoverTextureCache(state, diskCache, rangeSource);
+        remoteCoverCache = new RemoteCoverCache();
+        subscriptionStore = JukeboxSubscriptionStore.forGameDir(gameDir);
+        subscriptionClient = new JukeboxSubscriptionClient(subscriptionStore);
 
         state.setCoverCachedChecker(diskCache::hasCover);
         state.setCoverTokenRequester(JukeboxNetworking::sendRequestCoverToken);
@@ -84,9 +93,18 @@ public final class JukeboxClientMod {
         JukeboxNetworking.register();
         JukeboxInteractionHandler.register();
         coverCache.registerReloadListener();
+        remoteCoverCache.registerReloadListener();
         JukeboxNowPlayingHud.register();
         JukeboxWorldCoverRenderer.register();
         registerKeyMappings();
+        ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> {
+            if (subscriptionClient != null) {
+                subscriptionClient.close();
+            }
+            if (remoteCoverCache != null) {
+                remoteCoverCache.close();
+            }
+        });
 
         LOG.info("Fugu Jukebox client module initialized (cache={})", diskCache.rootDir());
     }
@@ -142,6 +160,9 @@ public final class JukeboxClientMod {
         }
         audioEngine.stopAll();
         coverCache.clear(client);
+        if (remoteCoverCache != null) {
+            remoteCoverCache.clear(client);
+        }
         state.onDisconnect();
         helloRetriesRemaining = 10;
         helloRetryTicks = 0;
@@ -155,6 +176,12 @@ public final class JukeboxClientMod {
         helloRetriesRemaining = 0;
         audioEngine.stopAll();
         coverCache.clear(client);
+        if (remoteCoverCache != null) {
+            remoteCoverCache.clear(client);
+        }
+        if (subscriptionClient != null) {
+            subscriptionClient.cancelAllActiveAuth();
+        }
         state.onDisconnect();
         if (client != null && client.gui != null && client.gui.screen() instanceof JukeboxSettingsScreen) {
             client.gui.setScreen(null);
@@ -186,6 +213,9 @@ public final class JukeboxClientMod {
 
         JukeboxVolumeSync.tickFlush();
         coverCache.tick(client);
+        if (remoteCoverCache != null) {
+            remoteCoverCache.tick(client);
+        }
         updateListenerAndBackpackPositions(client);
         handleKeyMappings(client);
     }
@@ -257,6 +287,27 @@ public final class JukeboxClientMod {
             init();
         }
         return coverCache;
+    }
+
+    public static RemoteCoverCache remoteCoverCache() {
+        if (!initialized) {
+            init();
+        }
+        return remoteCoverCache;
+    }
+
+    public static JukeboxSubscriptionStore subscriptionStore() {
+        if (!initialized) {
+            init();
+        }
+        return subscriptionStore;
+    }
+
+    public static JukeboxSubscriptionClient subscriptionClient() {
+        if (!initialized) {
+            init();
+        }
+        return subscriptionClient;
     }
 
     private static void updateListenerAndBackpackPositions(Minecraft client) {

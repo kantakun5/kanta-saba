@@ -191,6 +191,7 @@ public final class IngestPolicy {
     }
 
     public static List<String> buildSingleMetadataArgs(String ytDlpPath, String proxyUrl, String url) {
+        requireProcessAndProxy(ytDlpPath, proxyUrl);
         return List.of(
                 ytDlpPath,
                 "--ignore-config",
@@ -206,12 +207,54 @@ public final class IngestPolicy {
     }
 
     public static List<String> buildSearchMetadataArgs(String ytDlpPath, String proxyUrl, String sanitizedQuery) {
+        String validatedQuery = validateSearchQueryArg(ytDlpPath, proxyUrl, sanitizedQuery);
+        return List.of(
+                ytDlpPath,
+                "--ignore-config",
+                "--no-exec",
+                "--no-cookies",
+                "--no-cookies-from-browser",
+                "--no-playlist",
+                "--proxy", proxyUrl,
+                "--dump-json",
+                "--",
+                "ytsearch1:" + validatedQuery
+        );
+    }
+
+    public static List<String> buildMultiSearchMetadataArgs(
+            String ytDlpPath,
+            String proxyUrl,
+            String sanitizedQuery,
+            int limit
+    ) {
+        String validatedQuery = validateSearchQueryArg(ytDlpPath, proxyUrl, sanitizedQuery);
+        int clamped = Math.max(1, Math.min(10, limit));
+        return List.of(
+                ytDlpPath,
+                "--ignore-config",
+                "--no-exec",
+                "--no-cookies",
+                "--no-cookies-from-browser",
+                "--flat-playlist",
+                "--proxy", proxyUrl,
+                "--dump-json",
+                "--",
+                "ytsearch" + clamped + ":" + validatedQuery
+        );
+    }
+
+    private static void requireProcessAndProxy(String ytDlpPath, String proxyUrl) {
         if (ytDlpPath == null || ytDlpPath.isBlank()) {
             throw new IllegalArgumentException("ytDlpPath must not be blank");
         }
         if (proxyUrl == null || proxyUrl.isBlank()) {
             throw new IllegalArgumentException("proxyUrl must not be blank");
         }
+    }
+
+    private static String validateSearchQueryArg(String ytDlpPath, String proxyUrl, String sanitizedQuery) {
+        requireProcessAndProxy(ytDlpPath, proxyUrl);
         if (sanitizedQuery == null || sanitizedQuery.isBlank() || sanitizedQuery.length() > 140) {
             throw new IllegalArgumentException("sanitizedQuery must be non-blank and <= 140 chars");
         }
@@ -225,18 +268,7 @@ public final class IngestPolicy {
                 throw new IllegalArgumentException("sanitizedQuery contains control characters");
             }
         }
-        return List.of(
-                ytDlpPath,
-                "--ignore-config",
-                "--no-exec",
-                "--no-cookies",
-                "--no-cookies-from-browser",
-                "--no-playlist",
-                "--proxy", proxyUrl,
-                "--dump-json",
-                "--",
-                "ytsearch1:" + sanitizedQuery
-        );
+        return trimmed;
     }
 
     public static List<String> buildPlaylistMetadataArgs(
