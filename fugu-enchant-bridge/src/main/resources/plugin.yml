@@ -12,6 +12,10 @@ commands:
     description: Admin tools for enchanted items
     usage: /fuguenchant give <material> <enchant> <level> [player]
     permission: fugu.enchant.admin
+  forge:
+    description: Enchant Forge (Shift+Right-click Anvil) status and classic GUI toggle
+    usage: /forge [status|classic|open]
+    aliases: [enchantforge, kaji]
 permissions:
   fugu.enchant.admin:
     description: Give enchanted items at any level

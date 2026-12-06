@@ -13,6 +13,8 @@
     "ChatMessagesAccessor",
     "ChatScreenMixin",
     "EntityRenderDispatcherMixin",
+    "ForgeAvatarRendererMixin",
+    "ForgePlayerModelMixin",
     "ItemInHandRendererMixin",
     "MinecraftCombatInputMixin",
     "PlayerModelMixin",

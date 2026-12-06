@@ -1,5 +1,7 @@
 package dev.fugu.enchant;
 
+import java.util.UUID;
+import java.util.function.Predicate;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -20,9 +22,19 @@ import org.bukkit.inventory.PlayerInventory;
  */
 public final class BlockArmorEquipListener implements Listener {
     private final EnchantBridgeConfig config;
+    private volatile Predicate<UUID> busyGuard;
 
     public BlockArmorEquipListener(EnchantBridgeConfig config) {
         this.config = config;
+    }
+
+    public void setBusyGuard(Predicate<UUID> busyGuard) {
+        this.busyGuard = busyGuard;
+    }
+
+    private boolean isBusy(Player player) {
+        Predicate<UUID> guard = this.busyGuard;
+        return guard != null && player != null && guard.test(player.getUniqueId());
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = false)
@@ -31,6 +43,10 @@ public final class BlockArmorEquipListener implements Listener {
             return;
         }
         if (!(event.getWhoClicked() instanceof Player player)) {
+            return;
+        }
+        if (isBusy(player)) {
+            event.setCancelled(true);
             return;
         }
         if (event.getClickedInventory() == null) {
@@ -146,6 +162,10 @@ public final class BlockArmorEquipListener implements Listener {
             return;
         }
         Player player = event.getPlayer();
+        if (isBusy(player)) {
+            event.setCancelled(true);
+            return;
+        }
         if (!player.isSneaking()) {
             return;
         }
