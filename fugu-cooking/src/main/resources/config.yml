@@ -1,0 +1,48 @@
+currency-id: fugu_coin
+currency-scale: 2
+
+resource-pack:
+  enabled: true
+  file: resourcepacks/FuguCooking3D.zip
+  # 0 = サーバーポート自動解決 (1123->8171, 1124->8271, 1125->8371, 既定->8171、使用中時は空きポート自動確保)
+  http-port: 0
+  http-path: /FuguCooking3D.zip
+  public-base-url: ""
+  prompt: "Fugu グルメ料理 3D"
+  required: false
+  send-on-enable: true
+
+ai:
+  enabled: true
+  base-url: "https://api.sarashina.ai/v1"
+  model: "sarashina3-nano"
+  api-key-file: "../../ai-worker/sarashina-api-key.txt"
+  api-key-env: "SARASHINA_API_KEY"
+  reasoning-effort: ""
+  max-completion-tokens: 384
+  timeout-seconds: 15
+  max-concurrent: 4
+  daily-limit: 30
+  cooldown-seconds: 10
+
+limits:
+  max-feasts-per-player: 4
+  max-skillets-per-player: 4
+  max-crops-per-player: 64
+  feast-base-servings: 6
+  feast-max-servings: 8
+  feast-gathering-bonus-seconds: 120
+  crop-stage-seconds: 180
+
+shop:
+  secret-dashi-coins: 100
+  special-spice-coins: 200
+  gold-leaf-coins: 500
+  iron-skillet-coins: 500
+
+rewards:
+  milestone-10-coins: 1000
+  milestone-20-coins: 3000
+  milestone-30-coins: 10000
+  milestone-all-3star-coins: 20000
+  all-3star-title: "伝説の三ツ星シェフ"
