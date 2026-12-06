@@ -1,0 +1,172 @@
+{
+  "scenario": "craft-affix",
+  "startedAt": "2026-12-06T05:39:07.757Z",
+  "finishedAt": "2026-12-06T05:40:51.942Z",
+  "durationMs": 104185,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "plugin enabled",
+      "pass": true,
+      "durationMs": 1,
+      "detail": "FuguCrafting enabled"
+    },
+    {
+      "name": "join and baseline craft count",
+      "pass": true,
+      "durationMs": 2858,
+      "detail": "count=97 told=3 level=3 25000.5 220 25000.5; table 25002 220 25000"
+    },
+    {
+      "name": "workbench level-up",
+      "pass": true,
+      "durationMs": 539,
+      "detail": "skipped: next threshold 150 needs 53 crafts (cap 24). data modify did not apply: Unable to modify player data"
+    },
+    {
+      "name": "craft iron sword",
+      "pass": true,
+      "durationMs": 5519,
+      "detail": "common crit=3; no attack/haste roll; vanilla attack damage stays implicit; count=98"
+    },
+    {
+      "name": "craft iron boots",
+      "pass": true,
+      "durationMs": 2839,
+      "detail": "uncommon durability=10; no move roll; vanilla armor stays implicit; count=99"
+    },
+    {
+      "name": "craft three pickaxes",
+      "pass": true,
+      "durationMs": 10159,
+      "detail": "3 pickaxes differ=true reach=4 / mining=5 / reach=10,luck=5; count=102"
+    },
+    {
+      "name": "craft bow",
+      "pass": true,
+      "durationMs": 3637,
+      "detail": "common crit=3; count=103"
+    },
+    {
+      "name": "craft iron helmet",
+      "pass": true,
+      "durationMs": 3005,
+      "detail": "rare defense=3; no health/knockback roll; defense/durability have no attribute; count=104"
+    },
+    {
+      "name": "preserve affix through enchant",
+      "pass": true,
+      "durationMs": 4127,
+      "detail": "kept common crit=3; sharpness present"
+    },
+    {
+      "name": "anvil repair keeps the left affix",
+      "pass": true,
+      "durationMs": 7974,
+      "detail": "kept common crit=3; result iron_sword"
+    },
+    {
+      "name": "grindstone keeps the affix",
+      "pass": true,
+      "durationMs": 6401,
+      "detail": "kept common crit=3; sharpness gone"
+    },
+    {
+      "name": "netherite smithing keeps the left affix",
+      "pass": true,
+      "durationMs": 9553,
+      "detail": "kept common attack=2 on netherite_sword"
+    },
+    {
+      "name": "autocrafter skipped",
+      "pass": true,
+      "durationMs": 0,
+      "detail": "skipped: a crafter needs facing, slot locks, and a redstone pulse. CraftSource grants affixes only for WORKBENCH and CRAFTING, so this block is out of scope for the bot."
+    },
+    {
+      "name": "craftlevel",
+      "pass": true,
+      "durationMs": 1273,
+      "detail": "Lv3 count=105 gui=54"
+    },
+    {
+      "name": "craftlevel help",
+      "pass": true,
+      "durationMs": 11230,
+      "detail": "help lists all 12 affixes"
+    },
+    {
+      "name": "gui reroll and anvil preserves affix_rerolls",
+      "pass": true,
+      "durationMs": 33685,
+      "detail": "rerolls=1 bal=245731.82->245231.82 [付け直し] 効果だけリロール: コモン → コモン（攻撃速度+ 3% / 消費: 500 コイン）"
+    }
+  ],
+  "notes": [
+    "spot 25000 220 25000: Test passed | Test passed | Test passed | Test passed",
+    "baseline craft_count=97 told=3 countRaw=fugubot1 has the following entity data: 97",
+    "data modify craft_count -> 149: Unable to modify player data",
+    "skipped: next threshold 150 needs 53 crafts (cap 24). data modify did not apply: Unable to modify player data",
+    "recipe iron_sword: iron_ingot,stick of 1",
+    "iron_sword common crit=3",
+    "recipe iron_boots: iron_ingot of 1",
+    "iron_boots uncommon durability=10",
+    "pickaxes are three separate single crafts, not a shift-click",
+    "recipe iron_pickaxe: iron_ingot,stick of 1",
+    "iron_pickaxe slot 38 common reach=4",
+    "iron_pickaxe slot 39 common mining=5",
+    "iron_pickaxe slot 40 rare reach=10,luck=5",
+    "recipe bow: stick,string of 1",
+    "bow common crit=3",
+    "recipe iron_helmet: iron_ingot of 1",
+    "iron_helmet rare defense=3",
+    "enchant first; anvil, grindstone, and smithing are the next optional steps",
+    "iron_sword common crit=3",
+    "enchant reply: Applied enchantment Sharpness I to fugubot1's item",
+    "iron_sword common crit=3",
+    "set_damage: Replaced a slot on fugubot1 with [Iron Sword]",
+    "damage: fugubot1 has the following entity data: 150",
+    "iron_sword common crit=3",
+    "iron_sword common crit=3",
+    "iron_sword common crit=3",
+    "recipe diamond_sword: diamond,stick of 1",
+    "diamond_sword common attack=2",
+    "lore0={italic: 0b, extra: [{italic: 0b, text: \"コモン\", color: ... text=\"レアリティ: \"",
+    "netherite_sword common attack=2",
+    "skipped: a crafter needs facing, slot locks, and a redstone pulse. CraftSource grants affixes only for WORKBENCH and CRAFTING, so this block is out of scope for the bot.",
+    "craftlevel gui title=[object Object] {\"type\":\"compound\",\"value\":{\"bold\":{\"type\":\"byte\",\"value\":1},\"color\":{\"type\":\"string\",\"value\":\"gold\"},\"text\":{\"type\":\"string\",\"value\":\"作業台レベル・付け直し\"}}} slots=90 start=54",
+    "craftlevel: 作業台レベル: Lv3 | 作った数: 105 個 | 次の Lv4 まで あと 45 個",
+    "iron_sword common crit=3",
+    "iron_sword common haste=3"
+  ],
+  "shots": [
+    "01-鉄の剣.png"
+  ],
+  "shotErrors": [],
+  "newErrorCount": 1,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[14:39:06] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1123",
+    "opsSha256After": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "propertiesSha256Before": "37d8e623a1d888635b722ff7b215c19cb65ea8c7fe3dd2fabce321a4565a674f",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 0,
+    "scenario": "craft-affix",
+    "opsSha256Before": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "37d8e623a1d888635b722ff7b215c19cb65ea8c7fe3dd2fabce321a4565a674f"
+  }
+}

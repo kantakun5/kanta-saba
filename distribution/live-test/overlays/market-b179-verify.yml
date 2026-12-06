@@ -1,0 +1,10 @@
+# Verify server only (B-179). Production config keeps allow-admin-price false and 12h hold guards.
+allow-admin-price: true
+trade-cooldown-seconds: 0
+blackout-after-tick-seconds: 0
+tick-minutes: 0
+fx-check-minutes: 0
+dividend-min-hold-hours: 0
+perk-min-hold-hours: 0
+perks-enabled: true
+earnings-enabled: true

@@ -306,6 +306,10 @@ public final class SlotMachineManager {
         return machineId == null ? null : byId.get(machineId);
     }
 
+    public int machineCount() {
+        return byId.size();
+    }
+
     /** Occupant first; if GSit sat them without occupy, resolve from the seat under them. */
     public Live liveForSeated(Player player) {
         Live occupied = liveByPlayer(player);

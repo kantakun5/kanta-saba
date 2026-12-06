@@ -34,14 +34,13 @@ public final class JobsBracketTax {
 
     private JobsBracketTax() {}
 
-    /** Default bands in major units: through 2000 at 0%, through 6000 at 5%, through 12000 at 10%, above that at 20%. */
+    /** Default bands in major units (B-180): through 15000 at 0%, through 50000 at 5%, above that at 10%. */
     public static List<Bracket> defaults(int scale) {
         long unit = minorPerMajor(scale);
         return List.of(
-                new Bracket(Math.multiplyExact(2_000L, unit), 0),
-                new Bracket(Math.multiplyExact(6_000L, unit), 500),
-                new Bracket(Math.multiplyExact(12_000L, unit), 1_000),
-                new Bracket(Long.MAX_VALUE, 2_000));
+                new Bracket(Math.multiplyExact(15_000L, unit), 0),
+                new Bracket(Math.multiplyExact(50_000L, unit), 500),
+                new Bracket(Long.MAX_VALUE, 1_000));
     }
 
     /** Cumulative marginal tax across {@code [0, totalGrossMinor]}. */

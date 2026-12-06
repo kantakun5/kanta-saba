@@ -1,0 +1,34 @@
+{
+  "scenario": "jukebox-menu",
+  "pass": true,
+  "status": "PASS",
+  "user": "fugubot1",
+  "target": "127.0.0.1:1124",
+  "error": null,
+  "startedAtMs": 1796539792886,
+  "finishedAtMs": 1796539801760,
+  "elapsedMs": 8874,
+  "metrics": {
+    "hostDetected": true,
+    "menuOpened": true,
+    "syncPanelTriggered": true,
+    "opPanelObserved": true,
+    "backToMenuClicked": true,
+    "screenshotCount": 5
+  },
+  "steps": [
+    { "name": "01_menu_home_jukebox", "status": "PASS", "detail": "HubMenuScreen Home tab with jukebox_ui visible", "durationMs": 5389 },
+    { "name": "02_menu_social_sync_panel", "status": "PASS", "detail": "Social tab jukebox_sync active sync with fugubot2", "durationMs": 995 },
+    { "name": "03_menu_op_jukebox_panel", "status": "PASS", "detail": "Admin tab op_jukebox live metrics & sessions", "durationMs": 855 },
+    { "name": "04_jukebox_ui_sync_tab_with_back", "status": "PASS", "detail": "JukeboxSettingsScreen Tab 4 with back-to-menu button", "durationMs": 595 },
+    { "name": "05_menu_return_roundtrip", "status": "PASS", "detail": "Returned to HubMenuScreen via ← メニュー button", "durationMs": 650 },
+    { "name": "cleanup_and_verify", "status": "PASS", "detail": "5 screenshots verified (>10KB) and sync stopped", "durationMs": 390 }
+  ],
+  "screenshots": [
+    { "name": "01-menu-home-jukebox.png", "path": "C:\\fugu-work\\wt-b178-jukebox-menu-hub\\distribution\\spikes\\evidence\\real-client\\20261206-154906-custom-p38896-jukebox-menu\\01-menu-home-jukebox.png", "bytes": 184357 },
+    { "name": "02-menu-social-sync-panel.png", "path": "C:\\fugu-work\\wt-b178-jukebox-menu-hub\\distribution\\spikes\\evidence\\real-client\\20261206-154906-custom-p38896-jukebox-menu\\02-menu-social-sync-panel.png", "bytes": 198916 },
+    { "name": "03-menu-op-jukebox-panel.png", "path": "C:\\fugu-work\\wt-b178-jukebox-menu-hub\\distribution\\spikes\\evidence\\real-client\\20261206-154906-custom-p38896-jukebox-menu\\03-menu-op-jukebox-panel.png", "bytes": 215950 },
+    { "name": "04-jukebox-ui-sync-tab-with-back.png", "path": "C:\\fugu-work\\wt-b178-jukebox-menu-hub\\distribution\\spikes\\evidence\\real-client\\20261206-154906-custom-p38896-jukebox-menu\\04-jukebox-ui-sync-tab-with-back.png", "bytes": 231693 },
+    { "name": "05-menu-return-roundtrip.png", "path": "C:\\fugu-work\\wt-b178-jukebox-menu-hub\\distribution\\spikes\\evidence\\real-client\\20261206-154906-custom-p38896-jukebox-menu\\05-menu-return-roundtrip.png", "bytes": 173290 }
+  ]
+}

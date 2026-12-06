@@ -128,7 +128,22 @@ public final class MarketBoardRenderer {
             String chartStyle,
             boolean autoCycle,
             List<CandleView> candles,
-            List<NewsView> news) {
+            List<NewsView> news,
+            String featuredTopHolder,
+            String earningsBanner) {
+        public RenderSnapshot(
+                long nowMs,
+                MarketRegime regime,
+                List<InstrumentView> instruments,
+                String featuredId,
+                String timeframe,
+                String chartStyle,
+                boolean autoCycle,
+                List<CandleView> candles,
+                List<NewsView> news) {
+            this(nowMs, regime, instruments, featuredId, timeframe, chartStyle, autoCycle, candles, news, "", "");
+        }
+
         public RenderSnapshot {
             regime = regime == null ? MarketRegime.NORMAL : regime;
             instruments = instruments == null ? List.of() : List.copyOf(instruments);
@@ -137,6 +152,8 @@ public final class MarketBoardRenderer {
             chartStyle = MarketBoardGeometry.normalizeChartStyle(chartStyle);
             candles = candles == null ? List.of() : List.copyOf(candles);
             news = news == null ? List.of() : List.copyOf(news);
+            featuredTopHolder = featuredTopHolder == null ? "" : featuredTopHolder.trim();
+            earningsBanner = earningsBanner == null ? "" : earningsBanner.trim();
         }
 
         public InstrumentView featured() {
@@ -401,6 +418,9 @@ public final class MarketBoardRenderer {
             if (sel.fx()) {
                 drawFxComplianceBox(g, rightX, cy, rightW, 46, sel);
                 cy += 49;
+            } else if (!snap.featuredTopHolder().isBlank() || !snap.earningsBanner().isBlank()) {
+                drawStockSpotlightBar(g, rightX, cy, rightW, 22, snap.featuredTopHolder(), snap.earningsBanner());
+                cy += 25;
             }
 
             int chartH = (bodyY + bodyH) - cy;
@@ -506,15 +526,23 @@ public final class MarketBoardRenderer {
                 boolean selected = sel != null && sel.id().equals(inst.id());
                 drawInstrumentRow(g, cx, cy, colW, rowH, inst, selected, true);
             } else {
-                // 12th slot: Quick Info / Dividend & Controls Card
+                // 12th slot: Quick Info / Earnings & Top-Holder / Controls Card
                 drawParchmentBox(g, cx, cy, colW, rowH);
                 g.setFont(font(10, true));
                 g.setColor(GOLD_INK);
-                drawTextEllipsis(g, "日次配当 毎日02:00 / 右クリックで /kabu", cx + 6, cy + 13, colW - 12);
+                String line1 = !snap.earningsBanner().isBlank() && (sel == null || !sel.fx())
+                        ? "★ " + snap.earningsBanner()
+                        : "日次配当 毎日02:00 / 右クリックで /kabu";
+                drawTextEllipsis(g, line1, cx + 6, cy + 13, colW - 12);
                 g.setFont(font(9, false));
                 g.setColor(INK_MUTED);
-                String hint = snap.autoCycle() ? "自動巡回中 · Shift+右で銘柄固定" : "銘柄固定中 · Shift+右で切替";
-                drawTextEllipsis(g, hint, cx + 6, cy + 26, colW - 12);
+                String line2;
+                if (!snap.featuredTopHolder().isBlank() && (sel == null || !sel.fx())) {
+                    line2 = "筆頭株主: " + snap.featuredTopHolder() + " · /kabu perk";
+                } else {
+                    line2 = snap.autoCycle() ? "自動巡回中 · Shift+右で銘柄固定" : "銘柄固定中 · Shift+右で切替";
+                }
+                drawTextEllipsis(g, line2, cx + 6, cy + 26, colW - 12);
             }
         }
     }
@@ -991,6 +1019,35 @@ public final class MarketBoardRenderer {
         return INK_MUTED;
     }
 
+    private static void drawStockSpotlightBar(
+            Graphics2D g, int x, int y, int w, int h, String topHolder, String earningsBanner) {
+        drawParchmentBox(g, x, y, w, h);
+        g.setColor(GOLD_INK);
+        g.fillRect(x + 1, y + 1, 3, h - 2);
+        boolean hasHolder = topHolder != null && !topHolder.isBlank();
+        boolean hasEarn = earningsBanner != null && !earningsBanner.isBlank();
+        int baseline = y + 15;
+        if (hasHolder && hasEarn) {
+            g.setFont(font(10, true));
+            g.setColor(GOLD_INK);
+            drawTextEllipsis(g, "筆頭: " + topHolder, x + 8, baseline, 118);
+            g.setFont(font(10, false));
+            g.setColor(INK_DARK);
+            drawTextEllipsis(g, "★ " + earningsBanner, x + 130, baseline, w - 136);
+        } else if (hasHolder) {
+            g.setFont(font(10, true));
+            g.setColor(GOLD_INK);
+            drawTextEllipsis(g, "筆頭株主: " + topHolder, x + 8, baseline, w - 98);
+            g.setFont(font(9, false));
+            g.setColor(INK_MUTED);
+            drawRightText(g, "/kabu perk 優待", x + w - 8, baseline);
+        } else if (hasEarn) {
+            g.setFont(font(10, true));
+            g.setColor(GOLD_INK);
+            drawTextEllipsis(g, "★ " + earningsBanner, x + 8, baseline, w - 16);
+        }
+    }
+
     private static Color newsCategoryColorLight(String cat, int deltaBps) {
         if (cat == null) {
             return GOLD_INK;
@@ -998,7 +1055,8 @@ public final class MarketBoardRenderer {
         return switch (cat.toUpperCase(Locale.ROOT)) {
             case "FX" -> FX_INK;
             case "DIVIDEND" -> UP_INK;
-            case "BAND_HALT" -> DOWN_INK;
+            case "EARNINGS" -> GOLD_INK;
+            case "BAND_HALT", "FX_HALT" -> DOWN_INK;
             case "MOVE" -> deltaBps >= 0 ? UP_INK : DOWN_INK;
             default -> GOLD_INK;
         };

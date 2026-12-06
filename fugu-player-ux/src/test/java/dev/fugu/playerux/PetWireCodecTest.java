@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.fugu.playerux.PetWireCodec.BackAccessoryEntry;
 import dev.fugu.playerux.PetWireCodec.GearSlotEntry;
 import dev.fugu.playerux.PetWireCodec.HudPetEntry;
 import dev.fugu.playerux.PetWireCodec.PetAction;
@@ -272,5 +273,119 @@ class PetWireCodecTest {
         HudPetEntry negZeroHud = new HudPetEntry("id", "n", "WOLF", "BONE", 1, -0.0d, -0.0d, "FOLLOWING", "DEFENSIVE");
         assertEquals(Double.doubleToLongBits(0.0d), Double.doubleToLongBits(negZeroHud.hp()));
         assertEquals(Double.doubleToLongBits(0.0d), Double.doubleToLongBits(negZeroHud.maxHp()));
+    }
+
+    @Test
+    void backAccessoryFpb1RoundTripsCapsAndRejectsMalformedPayloads() {
+        assertEquals("fugu:pet_back_s2c", PetWireCodec.BACK_S2C_CHANNEL);
+        assertEquals(PetWireCodec.BACK_S2C_CHANNEL, PetCompanionBridge.CHANNEL_BACK_S2C);
+
+        List<String> twentyUuids = java.util.stream.IntStream.range(0, 20)
+                .mapToObj(i -> "00000000-0000-0000-0000-" + String.format("%012d", i))
+                .toList();
+        BackAccessoryEntry wolfEntry = new BackAccessoryEntry(
+                "player-1",
+                "pet-1",
+                "WOLF",
+                "BONESY_CRATE",
+                "ポチ \"白\"\\改",
+                12,
+                14451090,
+                16777215,
+                13382451,
+                "minecraft:pale",
+                true,
+                4915175,
+                true,
+                "DIAMOND_SWORD",
+                twentyUuids);
+        assertEquals(16, wolfEntry.fallbackDisplayUuids().size());
+
+        BackAccessoryEntry fishEntry = new BackAccessoryEntry(
+                "player-2",
+                "pet-2",
+                "TROPICAL_FISH",
+                "AQUARIUM_TANK",
+                "ニモ",
+                7,
+                0xD87F33,
+                0xFFFFFF,
+                0xFFFFFF,
+                "STRIPEY",
+                false,
+                0,
+                false,
+                "",
+                List.of("disp-1", "disp-2"));
+
+        byte[] wire = PetWireCodec.encodeBackAccessoryS2C(List.of(wolfEntry, fishEntry));
+        ByteBuffer buf = ByteBuffer.wrap(wire);
+        assertEquals((byte) 'F', buf.get(0));
+        assertEquals((byte) 'P', buf.get(1));
+        assertEquals((byte) 'B', buf.get(2));
+        assertEquals((byte) '1', buf.get(3));
+        assertEquals((byte) 1, buf.get(4));
+        int jsonLen = buf.getInt(5);
+        assertEquals(wire.length - 9, jsonLen);
+        assertTrue(jsonLen <= 32_768);
+        String json = new String(wire, 9, jsonLen, StandardCharsets.UTF_8);
+        assertTrue(json.startsWith("{\"v\":1,\"entries\":["));
+        for (String key : List.of(
+                "\"playerUuid\":", "\"petEntityUuid\":", "\"species\":", "\"carrierStyle\":",
+                "\"petName\":", "\"bondLevel\":", "\"primaryColor\":", "\"secondaryColor\":",
+                "\"accentColor\":", "\"variantKey\":", "\"hasHelmet\":", "\"helmetColor\":",
+                "\"hasWeapon\":", "\"weaponMaterial\":", "\"fallbackDisplayUuids\":[")) {
+            assertTrue(json.contains(key), "Missing FPB1 key: " + key);
+        }
+        assertEquals(List.of(wolfEntry, fishEntry), PetWireCodec.decodeBackAccessoryS2C(wire));
+
+        // Empty list round trip
+        byte[] emptyWire = PetWireCodec.encodeBackAccessoryS2C(List.of());
+        assertEquals(List.of(), PetWireCodec.decodeBackAccessoryS2C(emptyWire));
+
+        // Cap at 64 entries
+        List<BackAccessoryEntry> seventy = java.util.stream.IntStream.range(0, 70)
+                .mapToObj(i -> new BackAccessoryEntry(
+                        "p" + i, "e" + i, "CAT", "WOVEN_BASKET", "猫" + i, 5,
+                        0xFFFFFF, 0xCCCCCC, 0x111111, "minecraft:calico",
+                        false, 0, false, "", List.of()))
+                .toList();
+        byte[] cappedWire = PetWireCodec.encodeBackAccessoryS2C(seventy);
+        assertEquals(64, PetWireCodec.decodeBackAccessoryS2C(cappedWire).size());
+
+        // Graceful truncation when 64 large entries exceed 32 KiB JSON limit
+        List<BackAccessoryEntry> oversized64 = java.util.stream.IntStream.range(0, 64)
+                .mapToObj(i -> new BackAccessoryEntry(
+                        "00000000-0000-0000-0000-" + String.format("%012d", i),
+                        "11111111-1111-1111-1111-" + String.format("%012d", i),
+                        "TROPICAL_FISH",
+                        "AQUARIUM_TANK",
+                        "大型ペット名_" + "あ".repeat(40) + "_" + i,
+                        20,
+                        0xD87F33,
+                        0xFFFFFF,
+                        0xFFFFFF,
+                        "STRIPEY",
+                        true,
+                        0x4AEDD9,
+                        false,
+                        "",
+                        twentyUuids))
+                .toList();
+        byte[] truncated32k = PetWireCodec.encodeBackAccessoryS2C(oversized64);
+        int truncatedJsonLen = ByteBuffer.wrap(truncated32k).getInt(5);
+        assertTrue(truncatedJsonLen <= PetWireCodec.MAX_BACK_JSON_BYTES);
+        List<BackAccessoryEntry> decodedTruncated = PetWireCodec.decodeBackAccessoryS2C(truncated32k);
+        assertTrue(decodedTruncated.size() > 0 && decodedTruncated.size() < 64);
+
+        // Reject bad magic / version / length mismatch
+        byte[] badMagic = wire.clone();
+        badMagic[0] = 'X';
+        assertThrows(IllegalArgumentException.class, () -> PetWireCodec.decodeBackAccessoryS2C(badMagic));
+        byte[] badVer = wire.clone();
+        badVer[4] = 2;
+        assertThrows(IllegalArgumentException.class, () -> PetWireCodec.decodeBackAccessoryS2C(badVer));
+        byte[] truncated = java.util.Arrays.copyOf(wire, wire.length - 1);
+        assertThrows(IllegalArgumentException.class, () -> PetWireCodec.decodeBackAccessoryS2C(truncated));
     }
 }

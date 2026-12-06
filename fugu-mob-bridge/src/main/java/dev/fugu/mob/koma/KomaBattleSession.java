@@ -6,26 +6,38 @@ import java.util.Deque;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Predicate;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.InventoryView;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 
 /** Stateful runtime controller for a single Koma Battle encounter. */
 final class KomaBattleSession {
     private static final int TOTAL_BATTLE_FRAMES = 14;
+    private static final long BATTLE_ANIM_TICK_INTERVAL = 6L;
+    private static final int TOTAL_BATTLE_DURATION_MS =
+            (int) (TOTAL_BATTLE_FRAMES * BATTLE_ANIM_TICK_INTERVAL * 50L);
+    private static final PlainTextComponentSerializer PLAIN =
+            PlainTextComponentSerializer.plainText();
 
     private record ContestedBattle(
             KomaEntry entry, List<KomaParticipant> contenders, List<UUID> eliminationOrder) {}
@@ -34,9 +46,12 @@ final class KomaBattleSession {
     private final KomaBattleRequest request;
     private final KomaRewardDeliverer deliverer;
     private final KomaPendingStore pendingStore;
+    private final KomaCompanionBridge companionBridge;
+    private final Predicate<UUID> canSendDelayedClose;
     private final Runnable onFinishCallback;
 
     private final Map<UUID, KomaParticipant> participantsById = new LinkedHashMap<>();
+    private final Map<UUID, Integer> participantColorIndex = new LinkedHashMap<>();
     private final Map<String, KomaEntry> entriesById = new LinkedHashMap<>();
     private final Map<String, KomaParticipant> confirmedByEntryId = new LinkedHashMap<>();
     private final Map<UUID, String> confirmedEntryByPlayerId = new LinkedHashMap<>();
@@ -44,6 +59,8 @@ final class KomaBattleSession {
     private final Set<UUID> lostAnyBattle = new HashSet<>();
     private final Map<UUID, Inventory> viewerInventories = new ConcurrentHashMap<>();
     private final Map<UUID, Integer> viewerPages = new ConcurrentHashMap<>();
+    private final Set<UUID> companionViewers = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> classicPreferredViewers = ConcurrentHashMap.newKeySet();
     private final Deque<ContestedBattle> pendingBattles = new ArrayDeque<>();
 
     private KomaGuiHolder.ScreenMode mode = KomaGuiHolder.ScreenMode.SELECTING;
@@ -51,12 +68,17 @@ final class KomaBattleSession {
     private int remainingSeconds;
     private ContestedBattle currentBattle;
     private int battleFrame;
+    private int battleIndex;
+    private int totalBattlesInRound;
+    private long battleStartedMs;
+    private long battleSeed;
     private boolean finished;
 
     private BukkitTask secondTimerTask;
     private BukkitTask animTask;
     private BukkitTask autoOpenTask;
     private BukkitTask closeTask;
+    private BukkitTask companionCloseTask;
 
     KomaBattleSession(
             JavaPlugin plugin,
@@ -64,13 +86,36 @@ final class KomaBattleSession {
             KomaRewardDeliverer deliverer,
             KomaPendingStore pendingStore,
             Runnable onFinishCallback) {
+        this(
+                plugin,
+                request,
+                deliverer,
+                pendingStore,
+                null,
+                pid -> true,
+                onFinishCallback);
+    }
+
+    KomaBattleSession(
+            JavaPlugin plugin,
+            KomaBattleRequest request,
+            KomaRewardDeliverer deliverer,
+            KomaPendingStore pendingStore,
+            KomaCompanionBridge companionBridge,
+            Predicate<UUID> canSendDelayedClose,
+            Runnable onFinishCallback) {
         this.plugin = plugin;
         this.request = request;
         this.deliverer = deliverer;
         this.pendingStore = pendingStore;
+        this.companionBridge = companionBridge;
+        this.canSendDelayedClose =
+                canSendDelayedClose == null ? pid -> true : canSendDelayedClose;
         this.onFinishCallback = onFinishCallback;
+        int colorIdx = 0;
         for (KomaParticipant p : request.participants()) {
             participantsById.put(p.playerId(), p);
+            participantColorIndex.put(p.playerId(), colorIdx++);
         }
         for (KomaEntry e : request.entries()) {
             entriesById.put(e.id(), e);
@@ -169,11 +214,41 @@ final class KomaBattleSession {
     }
 
     boolean openForPlayer(Player player) {
+        return openForPlayer(player, false);
+    }
+
+    boolean openForPlayer(Player player, boolean forceClassic) {
         if (finished || player == null || !player.isOnline()) {
             return false;
         }
         UUID pid = player.getUniqueId();
         if (!participantsById.containsKey(pid)) {
+            return false;
+        }
+        if (forceClassic) {
+            classicPreferredViewers.add(pid);
+            if (companionViewers.remove(pid) && companionBridge != null) {
+                sendSnapshotTo(player, buildSnapshot(pid, false));
+            }
+            return openClassicInventory(player, pid);
+        }
+        if (!classicPreferredViewers.contains(pid)
+                && companionBridge != null
+                && companionBridge.hasCompanion(player)) {
+            companionViewers.add(pid);
+            closeViewerChestIfOpen(player);
+            sendSnapshotTo(player, buildSnapshot(pid, true));
+            return true;
+        }
+        return openClassicInventory(player, pid);
+    }
+
+    boolean isCompanionViewer(UUID playerId) {
+        return !finished && playerId != null && companionViewers.contains(playerId);
+    }
+
+    private boolean openClassicInventory(Player player, UUID pid) {
+        if (Bukkit.getServer() == null) {
             return false;
         }
         Inventory inv =
@@ -185,6 +260,16 @@ final class KomaBattleSession {
         renderInto(inv, pid);
         player.openInventory(inv);
         return true;
+    }
+
+    private void closeViewerChestIfOpen(Player player) {
+        InventoryView view = player.getOpenInventory();
+        if (view != null
+                && view.getTopInventory() != null
+                && view.getTopInventory().getHolder() instanceof KomaGuiHolder h
+                && request.encounterId().equals(h.encounterId())) {
+            player.closeInventory();
+        }
     }
 
     void selectForTest(UUID playerId, String entryId) {
@@ -246,8 +331,9 @@ final class KomaBattleSession {
         }
         if (rawSlot == KomaBattleGui.SLOT_CANCEL) {
             if (choicesByPlayerId.remove(pid) != null) {
-                player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.6f, 0.8f);
+                playClickSound(player, 0.6f, 0.8f);
                 renderAllOpenViewers();
+                pushCompanionSnapshots();
             }
             return;
         }
@@ -264,9 +350,61 @@ final class KomaBattleSession {
             return;
         }
         if (recordChoice(pid, entryId)) {
-            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.7f, 1.2f);
+            playClickSound(player, 0.7f, 1.2f);
             maybeShortenCountdown();
             renderAllOpenViewers();
+            pushCompanionSnapshots();
+        }
+    }
+
+    void handleCompanionAction(Player player, KomaWireCodec.Action action) {
+        if (finished || player == null || action == null) {
+            return;
+        }
+        UUID pid = player.getUniqueId();
+        if (!participantsById.containsKey(pid)) {
+            return;
+        }
+        String verb = action.verb().trim().toUpperCase(Locale.ROOT);
+        switch (verb) {
+            case "SELECT" -> {
+                if (mode != KomaGuiHolder.ScreenMode.SELECTING
+                        && mode != KomaGuiHolder.ScreenMode.RESELECTING) {
+                    return;
+                }
+                if (isConfirmedPlayer(pid)) {
+                    return;
+                }
+                String entryId = action.entryId();
+                if (entryId == null
+                        || !entriesById.containsKey(entryId)
+                        || confirmedByEntryId.containsKey(entryId)) {
+                    return;
+                }
+                if (recordChoice(pid, entryId)) {
+                    playClickSound(player, 0.7f, 1.2f);
+                    maybeShortenCountdown();
+                    renderAllOpenViewers();
+                    pushCompanionSnapshots();
+                }
+            }
+            case "CANCEL" -> {
+                if (mode != KomaGuiHolder.ScreenMode.SELECTING
+                        && mode != KomaGuiHolder.ScreenMode.RESELECTING) {
+                    return;
+                }
+                if (isConfirmedPlayer(pid)) {
+                    return;
+                }
+                if (choicesByPlayerId.remove(pid) != null) {
+                    playClickSound(player, 0.6f, 0.8f);
+                    renderAllOpenViewers();
+                    pushCompanionSnapshots();
+                }
+            }
+            case "CLASSIC" -> openForPlayer(player, true);
+            case "CLOSE" -> companionViewers.remove(pid);
+            default -> {}
         }
     }
 
@@ -310,6 +448,7 @@ final class KomaBattleSession {
         remainingSeconds--;
         if (remainingSeconds > 0) {
             renderAllOpenViewers();
+            pushCompanionSnapshots();
             return;
         }
         resolveSelectionPhase();
@@ -365,6 +504,8 @@ final class KomaBattleSession {
             }
         }
 
+        totalBattlesInRound = pendingBattles.size();
+        battleIndex = 0;
         if (!pendingBattles.isEmpty()) {
             startNextBattle();
         } else {
@@ -380,6 +521,11 @@ final class KomaBattleSession {
         }
         mode = KomaGuiHolder.ScreenMode.ANIMATING_BATTLE;
         battleFrame = 0;
+        battleIndex++;
+        battleStartedMs = System.currentTimeMillis();
+        battleSeed =
+                KomaWireCodec.computeBattleSeed(
+                        request.encounterId(), currentBattle.entry().id(), battleIndex);
         broadcast(
                 "§6§l⚔ コマバトル開戦！ §rお宝: "
                         + currentBattle.entry().displayName()
@@ -387,9 +533,15 @@ final class KomaBattleSession {
                         + currentBattle.contenders().size()
                         + "人)");
         renderAllOpenViewers();
+        pushCompanionSnapshots();
         cancelAnimTask();
         animTask =
-                Bukkit.getScheduler().runTaskTimer(plugin, this::tickAnimationFrame, 5L, 5L);
+                Bukkit.getScheduler()
+                        .runTaskTimer(
+                                plugin,
+                                this::tickAnimationFrame,
+                                BATTLE_ANIM_TICK_INTERVAL,
+                                BATTLE_ANIM_TICK_INTERVAL);
     }
 
     private void tickAnimationFrame() {
@@ -446,16 +598,19 @@ final class KomaBattleSession {
         mode = KomaGuiHolder.ScreenMode.RESELECTING;
         totalPhaseSeconds = request.reselectSeconds();
         remainingSeconds = request.reselectSeconds();
-        for (UUID pid : remainingPlayers) {
-            Player p = Bukkit.getPlayer(pid);
-            if (p != null && p.isOnline()) {
-                p.sendMessage(
-                        "§e残ったお宝から再選択してください！（残り "
-                                + remainingSeconds
-                                + "秒・/loot で開く）");
+        if (Bukkit.getServer() != null) {
+            for (UUID pid : remainingPlayers) {
+                Player p = Bukkit.getPlayer(pid);
+                if (p != null && p.isOnline()) {
+                    p.sendMessage(
+                            "§e残ったお宝から再選択してください！（残り "
+                                    + remainingSeconds
+                                    + "秒・/loot で開く）");
+                }
             }
         }
         renderAllOpenViewers();
+        pushCompanionSnapshots();
     }
 
     private void finishSession() {
@@ -477,12 +632,17 @@ final class KomaBattleSession {
         pendingStore.markEncounterSettled(request.encounterId());
         pendingStore.flushNow();
         broadcast("§a§l✔ コマバトル完了！ §7未受取アイテムがあれば §f/loot claim §7で受け取れます。");
-        if (plugin.isEnabled()) {
+        pushCompanionSnapshots();
+        if (plugin != null && plugin.isEnabled() && Bukkit.getServer() != null) {
             closeTask =
                     Bukkit.getScheduler()
                             .runTaskLater(plugin, this::closeViewerInventories, 30L);
+            companionCloseTask =
+                    Bukkit.getScheduler()
+                            .runTaskLater(plugin, this::closeCompanionViewersDelayed, 60L);
         } else {
             closeViewerInventories();
+            closeCompanionViewersImmediate();
         }
         onFinishCallback.run();
     }
@@ -579,6 +739,7 @@ final class KomaBattleSession {
         pendingStore.markEncounterSettled(request.encounterId());
         pendingStore.flushNow();
         closeViewerInventories();
+        closeCompanionViewersImmediate();
         onFinishCallback.run();
     }
 
@@ -619,6 +780,9 @@ final class KomaBattleSession {
     }
 
     private void renderViewer(UUID viewerId) {
+        if (Bukkit.getServer() == null) {
+            return;
+        }
         Inventory inv = viewerInventories.get(viewerId);
         if (inv == null) {
             return;
@@ -710,6 +874,9 @@ final class KomaBattleSession {
     }
 
     private void broadcast(String legacyMessage) {
+        if (Bukkit.getServer() == null) {
+            return;
+        }
         for (UUID pid : participantsById.keySet()) {
             Player p = Bukkit.getPlayer(pid);
             if (p != null && p.isOnline()) {
@@ -756,5 +923,261 @@ final class KomaBattleSession {
             closeTask.cancel();
             closeTask = null;
         }
+        if (companionCloseTask != null) {
+            companionCloseTask.cancel();
+            companionCloseTask = null;
+        }
+    }
+
+    KomaWireCodec.KomaSnapshot buildSnapshot(UUID viewerId, boolean open) {
+        List<KomaWireCodec.ParticipantView> participantViews =
+                new ArrayList<>(participantsById.size());
+        for (KomaParticipant p : participantsById.values()) {
+            UUID pid = p.playerId();
+            participantViews.add(
+                    new KomaWireCodec.ParticipantView(
+                            pid,
+                            KomaWireCodec.stripSectionColors(p.playerName()),
+                            (float) p.weight(),
+                            KomaWireCodec.stripSectionColors(p.mvpLabel()),
+                            participantColorIndex.getOrDefault(pid, 0),
+                            isConfirmedPlayer(pid),
+                            choicesByPlayerId.getOrDefault(pid, "")));
+        }
+
+        List<KomaWireCodec.EntryView> entryViews = new ArrayList<>(request.entries().size());
+        for (KomaEntry entry : request.entries()) {
+            KomaParticipant winner = confirmedByEntryId.get(entry.id());
+            entryViews.add(
+                    new KomaWireCodec.EntryView(
+                            entry.id(),
+                            entry.tier().name(),
+                            KomaWireCodec.stripSectionColors(entry.displayName()),
+                            resolveIconMaterialKey(entry),
+                            hasEnchantedGlint(entry),
+                            entry.coins(),
+                            entry.proofs(),
+                            entry.gachaTicketRarity() == null ? "" : entry.gachaTicketRarity(),
+                            entry.gachaTicketCount(),
+                            entry.combatSkillRollTier(),
+                            extractPlainLoreLines(entry),
+                            winner != null,
+                            winner == null ? null : winner.playerId(),
+                            winner == null
+                                    ? ""
+                                    : KomaWireCodec.stripSectionColors(winner.playerName())));
+        }
+
+        KomaWireCodec.ActiveBattleView activeBattleView = null;
+        if (mode == KomaGuiHolder.ScreenMode.ANIMATING_BATTLE && currentBattle != null) {
+            List<UUID> contenders = new ArrayList<>(currentBattle.contenders().size());
+            for (KomaParticipant p : currentBattle.contenders()) {
+                contenders.add(p.playerId());
+            }
+            int elapsedMs =
+                    (int)
+                            Math.max(
+                                    0L,
+                                    Math.min(
+                                            TOTAL_BATTLE_DURATION_MS,
+                                            System.currentTimeMillis() - battleStartedMs));
+            activeBattleView =
+                    new KomaWireCodec.ActiveBattleView(
+                            battleSeed,
+                            currentBattle.entry().id(),
+                            battleIndex,
+                            totalBattlesInRound,
+                            TOTAL_BATTLE_DURATION_MS,
+                            elapsedMs,
+                            contenders,
+                            currentBattle.eliminationOrder());
+        }
+
+        KomaWireCodec.ResultView resultView = null;
+        if (mode == KomaGuiHolder.ScreenMode.RESULT) {
+            boolean viewerLost = viewerId != null && lostAnyBattle.contains(viewerId);
+            int coinsGranted = viewerLost ? request.consolationCoins() : 0;
+            int proofsGranted = viewerLost ? request.consolationProofs() : 0;
+            String wonEntryId = viewerId == null ? null : confirmedEntryByPlayerId.get(viewerId);
+            KomaEntry wonEntry = wonEntryId == null ? null : entriesById.get(wonEntryId);
+            String headline;
+            if (wonEntry != null) {
+                headline =
+                        "獲得確定: " + KomaWireCodec.stripSectionColors(wonEntry.displayName());
+            } else if (viewerLost) {
+                headline = "コマバトル決着！（慰労報酬付与）";
+            } else {
+                headline = "コマバトル完了！";
+            }
+            List<KomaWireCodec.ResultOutcomeView> outcomes = new ArrayList<>();
+            for (KomaEntry entry : request.entries()) {
+                KomaParticipant winner = confirmedByEntryId.get(entry.id());
+                if (winner != null) {
+                    outcomes.add(
+                            new KomaWireCodec.ResultOutcomeView(
+                                    entry.id(),
+                                    KomaWireCodec.stripSectionColors(entry.displayName()),
+                                    entry.tier().name(),
+                                    resolveIconMaterialKey(entry),
+                                    winner.playerId(),
+                                    KomaWireCodec.stripSectionColors(winner.playerName())));
+                }
+            }
+            resultView =
+                    new KomaWireCodec.ResultView(
+                            headline, viewerLost, coinsGranted, proofsGranted, outcomes);
+        }
+
+        return new KomaWireCodec.KomaSnapshot(
+                open,
+                request.encounterId(),
+                KomaWireCodec.stripSectionColors(request.title()),
+                request.sourceKind().name(),
+                mode.name(),
+                request.soloDraft(),
+                Math.max(0, remainingSeconds),
+                totalPhaseSeconds,
+                request.consolationCoins(),
+                request.consolationProofs(),
+                viewerId,
+                viewerId == null ? "" : choicesByPlayerId.getOrDefault(viewerId, ""),
+                viewerId != null && isConfirmedPlayer(viewerId),
+                participantViews,
+                entryViews,
+                activeBattleView,
+                resultView);
+    }
+
+    private void pushCompanionSnapshots() {
+        if (companionBridge == null || companionViewers.isEmpty()) {
+            return;
+        }
+        for (UUID pid : companionViewers) {
+            Player p = companionBridge.resolvePlayer(pid);
+            if (p != null && p.isOnline()) {
+                sendSnapshotTo(p, buildSnapshot(pid, true));
+            } else {
+                companionViewers.remove(pid);
+            }
+        }
+    }
+
+    private void sendSnapshotTo(Player player, KomaWireCodec.KomaSnapshot snapshot) {
+        if (companionBridge == null || player == null || !player.isOnline()) {
+            return;
+        }
+        byte[] payload = KomaWireCodec.encodeSnapshotS2C(snapshot);
+        companionBridge.sendSnapshot(player, payload);
+    }
+
+    private void closeCompanionViewersDelayed() {
+        closeCompanionViewers(true);
+    }
+
+    private void closeCompanionViewersImmediate() {
+        closeCompanionViewers(false);
+    }
+
+    private void closeCompanionViewers(boolean checkNewerSession) {
+        if (companionBridge == null || companionViewers.isEmpty()) {
+            companionViewers.clear();
+            return;
+        }
+        for (UUID pid : companionViewers) {
+            if (checkNewerSession && canSendDelayedClose != null && !canSendDelayedClose.test(pid)) {
+                continue;
+            }
+            Player p = companionBridge.resolvePlayer(pid);
+            if (p != null && p.isOnline()) {
+                sendSnapshotTo(p, buildSnapshot(pid, false));
+            }
+        }
+        companionViewers.clear();
+    }
+
+    private static void playClickSound(Player player, float volume, float pitch) {
+        if (Bukkit.getServer() == null || player == null || !player.isOnline()) {
+            return;
+        }
+        Location loc = player.getLocation();
+        if (loc != null) {
+            player.playSound(loc, Sound.UI_BUTTON_CLICK, volume, pitch);
+        }
+    }
+
+    private static ItemStack primaryIconStack(KomaEntry entry) {
+        if (entry.displayIcon() != null && !entry.displayIcon().getType().isAir()) {
+            return entry.displayIcon();
+        }
+        if (entry.itemReward() != null && !entry.itemReward().getType().isAir()) {
+            return entry.itemReward();
+        }
+        return null;
+    }
+
+    private static String resolveIconMaterialKey(KomaEntry entry) {
+        ItemStack icon = primaryIconStack(entry);
+        if (icon == null) {
+            return "minecraft:chest";
+        }
+        try {
+            return icon.getType().getKey().toString();
+        } catch (RuntimeException ex) {
+            return "minecraft:chest";
+        }
+    }
+
+    private static boolean hasEnchantedGlint(KomaEntry entry) {
+        if (entry.tier() == KomaTier.GRAND) {
+            return true;
+        }
+        return hasEnchants(entry.displayIcon()) || hasEnchants(entry.itemReward());
+    }
+
+    private static boolean hasEnchants(ItemStack item) {
+        if (item == null || item.getType().isAir()) {
+            return false;
+        }
+        try {
+            if (!item.getEnchantments().isEmpty()) {
+                return true;
+            }
+            if (Bukkit.getServer() != null && item.hasItemMeta()) {
+                ItemMeta meta = item.getItemMeta();
+                return meta != null
+                        && (meta.hasEnchants() || Boolean.TRUE.equals(meta.getEnchantmentGlintOverride()));
+            }
+        } catch (RuntimeException ignored) {
+            // unit test without Bukkit ItemFactory
+        }
+        return false;
+    }
+
+    private static List<String> extractPlainLoreLines(KomaEntry entry) {
+        List<String> lines = new ArrayList<>();
+        ItemStack icon = primaryIconStack(entry);
+        if (Bukkit.getServer() != null && icon != null && icon.hasItemMeta()) {
+            try {
+                ItemMeta meta = icon.getItemMeta();
+                if (meta != null && meta.lore() != null) {
+                    for (Component comp : meta.lore()) {
+                        if (lines.size() >= KomaWireCodec.MAX_LORE_LINES_EXPORT) {
+                            break;
+                        }
+                        String plain = PLAIN.serialize(comp);
+                        lines.add(KomaWireCodec.stripSectionColors(plain));
+                    }
+                }
+            } catch (RuntimeException ignored) {
+                // unit test without Bukkit ItemFactory
+            }
+        }
+        for (String line : entry.loreLines()) {
+            if (lines.size() >= KomaWireCodec.MAX_LORE_LINES_EXPORT) {
+                break;
+            }
+            lines.add(KomaWireCodec.stripSectionColors(line));
+        }
+        return lines;
     }
 }

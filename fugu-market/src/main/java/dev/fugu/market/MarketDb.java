@@ -17,7 +17,7 @@ import java.util.Properties;
  * Enforces WAL, synchronous=FULL, foreign_keys=ON, busy_timeout=5000, and schema versioning.
  */
 public final class MarketDb implements AutoCloseable {
-    public static final int SCHEMA_VERSION = 3;
+    public static final int SCHEMA_VERSION = 4;
 
     private static final String[] SCHEMA_V1_DDL = {
         "CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)",
@@ -130,6 +130,35 @@ public final class MarketDb implements AutoCloseable {
         "CREATE INDEX IF NOT EXISTS market_boards_world ON market_boards(world)"
     };
 
+    private static final String[] SCHEMA_V4_DDL = {
+        """
+        CREATE TABLE IF NOT EXISTS market_perk_claims(
+          day_key TEXT NOT NULL,
+          player TEXT NOT NULL,
+          instrument TEXT NOT NULL,
+          tier INTEGER NOT NULL,
+          claimed_at_ms INTEGER NOT NULL,
+          PRIMARY KEY(day_key, player, instrument))
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS market_earnings_history(
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          cycle_id INTEGER NOT NULL,
+          instrument TEXT NOT NULL,
+          outlook TEXT NOT NULL,
+          grade TEXT NOT NULL,
+          delta_bps INTEGER NOT NULL,
+          special_dividend_bps INTEGER NOT NULL,
+          special_dividend_players INTEGER NOT NULL DEFAULT 0,
+          special_dividend_minor INTEGER NOT NULL DEFAULT 0,
+          headline TEXT NOT NULL,
+          detail TEXT NOT NULL,
+          announced_at_ms INTEGER NOT NULL)
+        """,
+        "CREATE INDEX IF NOT EXISTS market_perk_claims_player ON market_perk_claims(player, claimed_at_ms DESC)",
+        "CREATE INDEX IF NOT EXISTS market_earnings_recent ON market_earnings_history(announced_at_ms DESC, id DESC)"
+    };
+
     @FunctionalInterface
     interface SqlWork<T> {
         T run(Connection conn) throws SQLException;
@@ -186,11 +215,12 @@ public final class MarketDb implements AutoCloseable {
                     throw new IOException("existing market db has uninitialized schema (user_version=0)");
                 }
                 createSchemaLatest(conn);
-            } else if (version == 1 || version == 2) {
+            } else if (version >= 1 && version < SCHEMA_VERSION) {
                 if (!integrityCheckConn(conn)) {
                     throw new IOException(
                             "market db integrity check failed before v" + version + "->v" + SCHEMA_VERSION + " migration: " + this.dbFile);
                 }
+                backupBeforeMigration(conn, this.dbFile, version);
                 migrateToLatest(conn, version);
             } else if (version != SCHEMA_VERSION) {
                 throw new IOException("unsupported market db schema version: " + version);
@@ -224,6 +254,20 @@ public final class MarketDb implements AutoCloseable {
 
     public synchronized void backupTo(Path target) throws IOException {
         ensureOpen();
+        vacuumInto(connection, target);
+    }
+
+    private static void backupBeforeMigration(Connection conn, Path dbFile, int fromVersion) throws IOException {
+        Path parent = dbFile.getParent();
+        if (parent == null) {
+            return;
+        }
+        Path backup = parent.resolve("backups")
+                .resolve("market-pre-v" + SCHEMA_VERSION + "-from-v" + fromVersion + "-" + System.currentTimeMillis() + ".db");
+        vacuumInto(conn, backup);
+    }
+
+    private static void vacuumInto(Connection conn, Path target) throws IOException {
         Objects.requireNonNull(target, "target");
         Path abs = target.toAbsolutePath();
         Path parent = abs.getParent();
@@ -232,7 +276,7 @@ public final class MarketDb implements AutoCloseable {
         }
         Files.deleteIfExists(abs);
         String escaped = abs.toString().replace("'", "''");
-        try (Statement st = connection.createStatement()) {
+        try (Statement st = conn.createStatement()) {
             st.execute("VACUUM INTO '" + escaped + "'");
         } catch (SQLException ex) {
             throw new IOException("failed to backup market db to " + abs, ex);
@@ -344,6 +388,9 @@ public final class MarketDb implements AutoCloseable {
                 for (String ddl : SCHEMA_V3_DDL) {
                     st.execute(ddl);
                 }
+                for (String ddl : SCHEMA_V4_DDL) {
+                    st.execute(ddl);
+                }
                 st.execute("PRAGMA user_version = " + SCHEMA_VERSION);
                 st.execute("COMMIT");
             }
@@ -371,6 +418,11 @@ public final class MarketDb implements AutoCloseable {
                 }
                 if (fromVersion < 3) {
                     for (String ddl : SCHEMA_V3_DDL) {
+                        st.execute(ddl);
+                    }
+                }
+                if (fromVersion < 4) {
+                    for (String ddl : SCHEMA_V4_DDL) {
                         st.execute(ddl);
                     }
                 }

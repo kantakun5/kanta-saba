@@ -3,9 +3,16 @@ package dev.fugu.companion.fabric.client;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.fugu.companion.client.combat.motion.MotionTimeline.Vec3f;
+import dev.fugu.companion.client.combat.motion.MotionTimelineEvaluator.BonePose;
+import dev.fugu.companion.client.combat.motion.MotionTimelineEvaluator.EvaluatedFrame;
 import dev.fugu.companion.client.combat.motion.PixelVfxMath;
+import dev.fugu.companion.client.combat.motion.PixelVfxMath.AfterimageGhost;
+import dev.fugu.companion.client.combat.motion.PixelVfxMath.BloomHalo;
+import dev.fugu.companion.client.combat.motion.PixelVfxMath.DecalQuad;
+import dev.fugu.companion.client.combat.motion.PixelVfxMath.MeshQuad;
 import dev.fugu.companion.client.combat.motion.PixelVfxMath.ParticleSprite;
 import dev.fugu.companion.client.combat.motion.PixelVfxMath.TrailQuad;
+import dev.fugu.companion.client.combat.motion.RigPoseMapper;
 import dev.fugu.companion.fabric.client.CombatMotionRuntime.WorldVfxSample;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -21,28 +28,48 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Renders 3D world-space crescent weapon slash trails (2-layer emissive) and deterministic
- * pixel-art combat particles for both the local player and nearby multiplayer actors.
+ * Renders V4 world-space combat VFX (ground decals, multi-band gradient trails, 3D volumetric
+ * meshes, 4x4 atlas &amp; velocity-stretched particles, humanoid afterimage silhouettes, and soft
+ * radial bloom halos) using only Vanilla/Sodium/Iris-compatible Minecraft {@link RenderTypes}.
  */
 public final class CombatWorldVfxRenderer {
     private static final Logger LOG = LoggerFactory.getLogger("fugu-companion");
     public static final int MAX_FRAME_TRAIL_QUADS = 2048;
     public static final int MAX_FRAME_PARTICLES = 1024;
+    public static final int MAX_FRAME_DECAL_QUADS = 128;
+    public static final int MAX_FRAME_MESH_QUADS = 1024;
+    public static final int MAX_FRAME_BLOOM_HALOS = 96;
+    public static final int MAX_FRAME_AFTERIMAGES = 18;
     private static final double MAX_ACTOR_DISTANCE_SQ = 64.0 * 64.0;
     private static final int FULLBRIGHT_LIGHT = 0x00F000F0;
+    private static final float WHITE_TEXEL_U = 0.875f;
+    private static final float WHITE_TEXEL_V = 0.625f;
+    private static final float PLAYER_SILHOUETTE_SCALE = 0.9375f;
 
     public static final Identifier TRAIL_TEX =
             Identifier.fromNamespaceAndPath("fugu-companion", "textures/vfx/pixel_trail.png");
     public static final Identifier PARTICLE_TEX =
             Identifier.fromNamespaceAndPath("fugu-companion", "textures/vfx/pixel_particle.png");
+    public static final Identifier TRAIL_ATLAS_TEX =
+            Identifier.fromNamespaceAndPath("fugu-companion", "textures/vfx/trail_atlas.png");
+    public static final Identifier PARTICLE_ATLAS_TEX =
+            Identifier.fromNamespaceAndPath("fugu-companion", "textures/vfx/particle_atlas.png");
+    public static final Identifier DECAL_ATLAS_TEX =
+            Identifier.fromNamespaceAndPath("fugu-companion", "textures/vfx/decal_atlas.png");
+    public static final Identifier GLOW_HALO_TEX =
+            Identifier.fromNamespaceAndPath("fugu-companion", "textures/vfx/glow_halo.png");
 
     private static boolean errorLogged;
+
+    private record PositionedAfterimage(
+            AfterimageGhost ghost, float actorX, float actorY, float actorZ, float bodyYawDeg) {}
 
     private CombatWorldVfxRenderer() {}
 
@@ -74,9 +101,15 @@ public final class CombatWorldVfxRenderer {
             UUID localId = client.player.getUUID();
             Vec3 localPos = client.player.getPosition(partialTick);
 
+            List<DecalQuad> bodyDecals = new ArrayList<>();
+            List<DecalQuad> glowDecals = new ArrayList<>();
             List<TrailQuad> outerTrails = new ArrayList<>();
             List<TrailQuad> coreTrails = new ArrayList<>();
+            List<MeshQuad> bodyMeshes = new ArrayList<>();
+            List<MeshQuad> glowMeshes = new ArrayList<>();
             List<ParticleSprite> particles = new ArrayList<>();
+            List<PositionedAfterimage> afterimages = new ArrayList<>();
+            List<BloomHalo> bloomHalos = new ArrayList<>();
 
             CombatMotionRuntime runtime = CombatMotionRuntime.get();
             for (AbstractClientPlayer player : client.level.players()) {
@@ -96,20 +129,64 @@ public final class CombatWorldVfxRenderer {
                 if (sample == null || sample.clip() == null) {
                     continue;
                 }
-                int trailCount = outerTrails.size() + coreTrails.size();
-                if (trailCount >= MAX_FRAME_TRAIL_QUADS && particles.size() >= MAX_FRAME_PARTICLES) {
+
+                boolean decalsFull = bodyDecals.size() + glowDecals.size() >= MAX_FRAME_DECAL_QUADS;
+                boolean trailsFull = outerTrails.size() + coreTrails.size() >= MAX_FRAME_TRAIL_QUADS;
+                boolean meshesFull = bodyMeshes.size() + glowMeshes.size() >= MAX_FRAME_MESH_QUADS;
+                boolean particlesFull = particles.size() >= MAX_FRAME_PARTICLES;
+                boolean afterimagesFull =
+                        reduceMotion || afterimages.size() >= MAX_FRAME_AFTERIMAGES;
+                boolean halosFull = bloomHalos.size() >= MAX_FRAME_BLOOM_HALOS;
+                if (decalsFull
+                        && trailsFull
+                        && meshesFull
+                        && particlesFull
+                        && afterimagesFull
+                        && halosFull) {
                     break;
                 }
+
+                float px = (float) pPos.x;
+                float py = (float) pPos.y;
+                float pz = (float) pPos.z;
                 float bodyYawDeg = Mth.rotLerp(partialTick, player.yBodyRotO, player.yBodyRot);
-                if (trailCount < MAX_FRAME_TRAIL_QUADS) {
+                List<Vec3f> targetPoints = sample.targetPoints();
+
+                // 1. Ground Decals
+                if (!decalsFull) {
+                    List<DecalQuad> actorDecals =
+                            PixelVfxMath.buildGroundDecals(
+                                    sample.clip(),
+                                    sample.currentFrame(),
+                                    px,
+                                    py,
+                                    pz,
+                                    bodyYawDeg,
+                                    targetPoints,
+                                    reduceMotion);
+                    for (DecalQuad q : actorDecals) {
+                        if (bodyDecals.size() + glowDecals.size() >= MAX_FRAME_DECAL_QUADS) {
+                            break;
+                        }
+                        if (q.additive()) {
+                            glowDecals.add(q);
+                        } else {
+                            bodyDecals.add(q);
+                        }
+                    }
+                }
+
+                // 2. Trails
+                if (!trailsFull) {
                     List<TrailQuad> actorTrails =
                             PixelVfxMath.buildTrailQuads(
                                     sample.clip(),
                                     sample.currentFrame(),
-                                    (float) pPos.x,
-                                    (float) pPos.y,
-                                    (float) pPos.z,
+                                    px,
+                                    py,
+                                    pz,
                                     bodyYawDeg,
+                                    targetPoints,
                                     reduceMotion);
                     for (TrailQuad q : actorTrails) {
                         if (outerTrails.size() + coreTrails.size() >= MAX_FRAME_TRAIL_QUADS) {
@@ -122,15 +199,42 @@ public final class CombatWorldVfxRenderer {
                         }
                     }
                 }
-                if (particles.size() < MAX_FRAME_PARTICLES) {
+
+                // 3. 3D Volumetric Meshes
+                if (!meshesFull) {
+                    List<MeshQuad> actorMeshes =
+                            PixelVfxMath.buildVolumetricMeshes(
+                                    sample.clip(),
+                                    sample.currentFrame(),
+                                    px,
+                                    py,
+                                    pz,
+                                    bodyYawDeg,
+                                    targetPoints,
+                                    reduceMotion);
+                    for (MeshQuad q : actorMeshes) {
+                        if (bodyMeshes.size() + glowMeshes.size() >= MAX_FRAME_MESH_QUADS) {
+                            break;
+                        }
+                        if (q.additive()) {
+                            glowMeshes.add(q);
+                        } else {
+                            bodyMeshes.add(q);
+                        }
+                    }
+                }
+
+                // 4. Atlas & Velocity-Stretched Particles
+                if (!particlesFull) {
                     List<ParticleSprite> actorParticles =
                             PixelVfxMath.buildParticles(
                                     sample.clip(),
                                     sample.currentFrame(),
-                                    (float) pPos.x,
-                                    (float) pPos.y,
-                                    (float) pPos.z,
+                                    px,
+                                    py,
+                                    pz,
                                     bodyYawDeg,
+                                    targetPoints,
                                     reduceMotion);
                     int remaining = MAX_FRAME_PARTICLES - particles.size();
                     if (actorParticles.size() <= remaining) {
@@ -139,21 +243,85 @@ public final class CombatWorldVfxRenderer {
                         particles.addAll(actorParticles.subList(0, remaining));
                     }
                 }
+
+                // 5. Afterimage Ghost Clones (Lv3)
+                if (!afterimagesFull) {
+                    List<AfterimageGhost> actorGhosts =
+                            PixelVfxMath.buildAfterimages(
+                                    sample.clip(),
+                                    sample.currentFrame(),
+                                    bodyYawDeg,
+                                    reduceMotion);
+                    for (AfterimageGhost ghost : actorGhosts) {
+                        if (afterimages.size() >= MAX_FRAME_AFTERIMAGES) {
+                            break;
+                        }
+                        afterimages.add(
+                                new PositionedAfterimage(ghost, px, py, pz, bodyYawDeg));
+                    }
+                }
+
+                // 6. Soft Radial Bloom Halos (Lv4-Safe)
+                if (!halosFull) {
+                    List<BloomHalo> actorHalos =
+                            PixelVfxMath.buildBloomHalos(
+                                    sample.clip(),
+                                    sample.currentFrame(),
+                                    px,
+                                    py,
+                                    pz,
+                                    bodyYawDeg,
+                                    targetPoints,
+                                    reduceMotion);
+                    int remaining = MAX_FRAME_BLOOM_HALOS - bloomHalos.size();
+                    if (actorHalos.size() <= remaining) {
+                        bloomHalos.addAll(actorHalos);
+                    } else {
+                        bloomHalos.addAll(actorHalos.subList(0, remaining));
+                    }
+                }
             }
 
+            int totalDecals = bodyDecals.size() + glowDecals.size();
             int totalTrails = outerTrails.size() + coreTrails.size();
-            if (totalTrails == 0 && particles.isEmpty()) {
+            int totalMeshes = bodyMeshes.size() + glowMeshes.size();
+            if (totalDecals == 0
+                    && totalTrails == 0
+                    && totalMeshes == 0
+                    && particles.isEmpty()
+                    && afterimages.isEmpty()
+                    && bloomHalos.isEmpty()) {
                 return;
             }
 
             final double camX = camPos.x;
             final double camY = camPos.y;
             final double camZ = camPos.z;
+            final Quaternionf camOriCopy = new Quaternionf(camOri);
 
+            // Pass 1: Ground Decals
+            if (!bodyDecals.isEmpty()) {
+                collector.submitCustomGeometry(
+                        poseStack,
+                        RenderTypes.entityTranslucentEmissive(DECAL_ATLAS_TEX, false),
+                        (pose, vc) ->
+                                submitDecalQuads(
+                                        pose, vc, bodyDecals, camX, camY, camZ, false));
+            }
+            if (!glowDecals.isEmpty()) {
+                collector.submitCustomGeometry(
+                        poseStack,
+                        RenderTypes.eyes(DECAL_ATLAS_TEX),
+                        (pose, vc) ->
+                                submitDecalQuads(
+                                        pose, vc, glowDecals, camX, camY, camZ, true));
+            }
+
+            // Pass 2: Trails (multi-band atlas + per-endpoint vertex gradient)
             if (!outerTrails.isEmpty()) {
                 collector.submitCustomGeometry(
                         poseStack,
-                        RenderTypes.entityTranslucentEmissive(TRAIL_TEX, false),
+                        RenderTypes.entityTranslucentEmissive(TRAIL_ATLAS_TEX, false),
                         (pose, vc) ->
                                 submitTrailQuads(
                                         pose, vc, outerTrails, camX, camY, camZ, false));
@@ -161,25 +329,107 @@ public final class CombatWorldVfxRenderer {
             if (!coreTrails.isEmpty()) {
                 collector.submitCustomGeometry(
                         poseStack,
-                        RenderTypes.eyes(TRAIL_TEX),
+                        RenderTypes.eyes(TRAIL_ATLAS_TEX),
                         (pose, vc) ->
                                 submitTrailQuads(
                                         pose, vc, coreTrails, camX, camY, camZ, true));
             }
-            if (!particles.isEmpty()) {
-                final Quaternionf camOriCopy = new Quaternionf(camOri);
+
+            // Pass 3: 3D Volumetric Meshes
+            if (!bodyMeshes.isEmpty()) {
                 collector.submitCustomGeometry(
                         poseStack,
-                        RenderTypes.entityTranslucentEmissive(PARTICLE_TEX, false),
+                        RenderTypes.entityTranslucentEmissive(PARTICLE_ATLAS_TEX, false),
+                        (pose, vc) ->
+                                submitMeshQuads(
+                                        pose, vc, bodyMeshes, camX, camY, camZ, false));
+            }
+            if (!glowMeshes.isEmpty()) {
+                collector.submitCustomGeometry(
+                        poseStack,
+                        RenderTypes.eyes(PARTICLE_ATLAS_TEX),
+                        (pose, vc) ->
+                                submitMeshQuads(
+                                        pose, vc, glowMeshes, camX, camY, camZ, true));
+            }
+
+            // Pass 4: Atlas & Velocity-Stretched Particles
+            if (!particles.isEmpty()) {
+                collector.submitCustomGeometry(
+                        poseStack,
+                        RenderTypes.entityTranslucentEmissive(PARTICLE_ATLAS_TEX, false),
                         (pose, vc) ->
                                 submitParticles(
                                         pose, vc, particles, camX, camY, camZ, camOriCopy));
             }
+
+            // Pass 5: Afterimage Ghost Clones (Lv3)
+            if (!afterimages.isEmpty()) {
+                collector.submitCustomGeometry(
+                        poseStack,
+                        RenderTypes.entityTranslucentEmissive(PARTICLE_ATLAS_TEX, false),
+                        (pose, vc) ->
+                                submitAfterimages(
+                                        pose, vc, afterimages, camX, camY, camZ));
+            }
+
+            // Pass 6: Soft Radial Bloom Halos (Lv4-Safe)
+            if (!bloomHalos.isEmpty()) {
+                collector.submitCustomGeometry(
+                        poseStack,
+                        RenderTypes.eyes(GLOW_HALO_TEX),
+                        (pose, vc) ->
+                                submitBloomHalos(
+                                        pose, vc, bloomHalos, camX, camY, camZ, camOriCopy));
+            }
+
             runtime.recordWorldVfxSubmit(totalTrails, particles.size());
         } catch (Throwable t) {
             if (!errorLogged) {
                 errorLogged = true;
                 LOG.warn("CombatWorldVfxRenderer failed", t);
+            }
+        }
+    }
+
+    private static void submitDecalQuads(
+            PoseStack.Pose pose,
+            VertexConsumer vc,
+            List<DecalQuad> quads,
+            double camX,
+            double camY,
+            double camZ,
+            boolean doubleSided) {
+        for (DecalQuad q : quads) {
+            int argb = q.argb();
+            int a = (argb >>> 24) & 0xFF;
+            int r = (argb >>> 16) & 0xFF;
+            int g = (argb >>> 8) & 0xFF;
+            int b = argb & 0xFF;
+
+            float x0 = (float) (q.v0().x() - camX);
+            float y0 = (float) (q.v0().y() - camY);
+            float z0 = (float) (q.v0().z() - camZ);
+            float x1 = (float) (q.v1().x() - camX);
+            float y1 = (float) (q.v1().y() - camY);
+            float z1 = (float) (q.v1().z() - camZ);
+            float x2 = (float) (q.v2().x() - camX);
+            float y2 = (float) (q.v2().y() - camY);
+            float z2 = (float) (q.v2().z() - camZ);
+            float x3 = (float) (q.v3().x() - camX);
+            float y3 = (float) (q.v3().y() - camY);
+            float z3 = (float) (q.v3().z() - camZ);
+
+            emitVertex(pose, vc, x0, y0, z0, r, g, b, a, q.u0(), q.v0Uv(), 0f, 1f, 0f);
+            emitVertex(pose, vc, x3, y3, z3, r, g, b, a, q.u0(), q.v1Uv(), 0f, 1f, 0f);
+            emitVertex(pose, vc, x2, y2, z2, r, g, b, a, q.u1(), q.v1Uv(), 0f, 1f, 0f);
+            emitVertex(pose, vc, x1, y1, z1, r, g, b, a, q.u1(), q.v0Uv(), 0f, 1f, 0f);
+
+            if (doubleSided) {
+                emitVertex(pose, vc, x0, y0, z0, r, g, b, a, q.u0(), q.v0Uv(), 0f, -1f, 0f);
+                emitVertex(pose, vc, x1, y1, z1, r, g, b, a, q.u1(), q.v0Uv(), 0f, -1f, 0f);
+                emitVertex(pose, vc, x2, y2, z2, r, g, b, a, q.u1(), q.v1Uv(), 0f, -1f, 0f);
+                emitVertex(pose, vc, x3, y3, z3, r, g, b, a, q.u0(), q.v1Uv(), 0f, -1f, 0f);
             }
         }
     }
@@ -193,6 +443,76 @@ public final class CombatWorldVfxRenderer {
             double camZ,
             boolean doubleSided) {
         for (TrailQuad q : quads) {
+            int argb0 = q.argb();
+            int a0 = (argb0 >>> 24) & 0xFF;
+            int r0 = (argb0 >>> 16) & 0xFF;
+            int g0 = (argb0 >>> 8) & 0xFF;
+            int b0 = argb0 & 0xFF;
+
+            int argb1 = q.argbEnd();
+            int a1 = (argb1 >>> 24) & 0xFF;
+            int r1 = (argb1 >>> 16) & 0xFF;
+            int g1 = (argb1 >>> 8) & 0xFF;
+            int b1 = argb1 & 0xFF;
+
+            float x0 = (float) (q.v0().x() - camX);
+            float y0 = (float) (q.v0().y() - camY);
+            float z0 = (float) (q.v0().z() - camZ);
+            float x1 = (float) (q.v1().x() - camX);
+            float y1 = (float) (q.v1().y() - camY);
+            float z1 = (float) (q.v1().z() - camZ);
+            float x2 = (float) (q.v2().x() - camX);
+            float y2 = (float) (q.v2().y() - camY);
+            float z2 = (float) (q.v2().z() - camZ);
+            float x3 = (float) (q.v3().x() - camX);
+            float y3 = (float) (q.v3().y() - camY);
+            float z3 = (float) (q.v3().z() - camZ);
+
+            float e1x = x1 - x0;
+            float e1y = y1 - y0;
+            float e1z = z1 - z0;
+            float e2x = x2 - x0;
+            float e2y = y2 - y0;
+            float e2z = z2 - z0;
+            float nx = e1y * e2z - e1z * e2y;
+            float ny = e1z * e2x - e1x * e2z;
+            float nz = e1x * e2y - e1y * e2x;
+            float lenSq = nx * nx + ny * ny + nz * nz;
+            if (Float.isFinite(lenSq) && lenSq > 1e-10f) {
+                float invLen = (float) (1.0 / Math.sqrt(lenSq));
+                nx *= invLen;
+                ny *= invLen;
+                nz *= invLen;
+            } else {
+                nx = 0f;
+                ny = 1f;
+                nz = 0f;
+            }
+
+            emitVertex(pose, vc, x0, y0, z0, r0, g0, b0, a0, q.u0(), q.v0Uv(), nx, ny, nz);
+            emitVertex(pose, vc, x1, y1, z1, r1, g1, b1, a1, q.u1(), q.v0Uv(), nx, ny, nz);
+            emitVertex(pose, vc, x2, y2, z2, r1, g1, b1, a1, q.u1(), q.v1Uv(), nx, ny, nz);
+            emitVertex(pose, vc, x3, y3, z3, r0, g0, b0, a0, q.u0(), q.v1Uv(), nx, ny, nz);
+
+            // Only culled render types (eyes) need reverse winding; unculled emissive avoids double overdraw.
+            if (doubleSided) {
+                emitVertex(pose, vc, x0, y0, z0, r0, g0, b0, a0, q.u0(), q.v0Uv(), -nx, -ny, -nz);
+                emitVertex(pose, vc, x3, y3, z3, r0, g0, b0, a0, q.u0(), q.v1Uv(), -nx, -ny, -nz);
+                emitVertex(pose, vc, x2, y2, z2, r1, g1, b1, a1, q.u1(), q.v1Uv(), -nx, -ny, -nz);
+                emitVertex(pose, vc, x1, y1, z1, r1, g1, b1, a1, q.u1(), q.v0Uv(), -nx, -ny, -nz);
+            }
+        }
+    }
+
+    private static void submitMeshQuads(
+            PoseStack.Pose pose,
+            VertexConsumer vc,
+            List<MeshQuad> quads,
+            double camX,
+            double camY,
+            double camZ,
+            boolean doubleSided) {
+        for (MeshQuad q : quads) {
             int argb = q.argb();
             int a = (argb >>> 24) & 0xFF;
             int r = (argb >>> 16) & 0xFF;
@@ -233,17 +553,16 @@ public final class CombatWorldVfxRenderer {
                 nz = 0f;
             }
 
-            emitVertex(pose, vc, x0, y0, z0, r, g, b, a, q.u0(), q.v0Uv(), nx, ny, nz);
-            emitVertex(pose, vc, x1, y1, z1, r, g, b, a, q.u1(), q.v0Uv(), nx, ny, nz);
-            emitVertex(pose, vc, x2, y2, z2, r, g, b, a, q.u1(), q.v1Uv(), nx, ny, nz);
-            emitVertex(pose, vc, x3, y3, z3, r, g, b, a, q.u0(), q.v1Uv(), nx, ny, nz);
+            emitVertex(pose, vc, x0, y0, z0, r, g, b, a, WHITE_TEXEL_U, WHITE_TEXEL_V, nx, ny, nz);
+            emitVertex(pose, vc, x1, y1, z1, r, g, b, a, WHITE_TEXEL_U, WHITE_TEXEL_V, nx, ny, nz);
+            emitVertex(pose, vc, x2, y2, z2, r, g, b, a, WHITE_TEXEL_U, WHITE_TEXEL_V, nx, ny, nz);
+            emitVertex(pose, vc, x3, y3, z3, r, g, b, a, WHITE_TEXEL_U, WHITE_TEXEL_V, nx, ny, nz);
 
-            // Only culled render types (eyes) need reverse winding; unculled emissive avoids double overdraw.
             if (doubleSided) {
-                emitVertex(pose, vc, x0, y0, z0, r, g, b, a, q.u0(), q.v0Uv(), -nx, -ny, -nz);
-                emitVertex(pose, vc, x3, y3, z3, r, g, b, a, q.u0(), q.v1Uv(), -nx, -ny, -nz);
-                emitVertex(pose, vc, x2, y2, z2, r, g, b, a, q.u1(), q.v1Uv(), -nx, -ny, -nz);
-                emitVertex(pose, vc, x1, y1, z1, r, g, b, a, q.u1(), q.v0Uv(), -nx, -ny, -nz);
+                emitVertex(pose, vc, x0, y0, z0, r, g, b, a, WHITE_TEXEL_U, WHITE_TEXEL_V, -nx, -ny, -nz);
+                emitVertex(pose, vc, x3, y3, z3, r, g, b, a, WHITE_TEXEL_U, WHITE_TEXEL_V, -nx, -ny, -nz);
+                emitVertex(pose, vc, x2, y2, z2, r, g, b, a, WHITE_TEXEL_U, WHITE_TEXEL_V, -nx, -ny, -nz);
+                emitVertex(pose, vc, x1, y1, z1, r, g, b, a, WHITE_TEXEL_U, WHITE_TEXEL_V, -nx, -ny, -nz);
             }
         }
     }
@@ -269,15 +588,70 @@ public final class CombatWorldVfxRenderer {
             float cy = (float) (wp.y() - camY);
             float cz = (float) (wp.z() - camZ);
             float half = p.size() * 0.5f;
-            float cos = (float) Math.cos(p.rotRad());
-            float sin = (float) Math.sin(p.rotRad());
 
-            float rx = (camRight.x * cos - camUp.x * sin) * half;
-            float ry = (camRight.y * cos - camUp.y * sin) * half;
-            float rz = (camRight.z * cos - camUp.z * sin) * half;
-            float ux = (camRight.x * sin + camUp.x * cos) * half;
-            float uy = (camRight.y * sin + camUp.y * cos) * half;
-            float uz = (camRight.z * sin + camUp.z * cos) * half;
+            int idx = Math.max(0, Math.min(15, p.atlasIndex()));
+            int col = idx % 4;
+            int row = idx / 4;
+            float u0 = col * 0.25f + 0.004f;
+            float u1 = (col + 1) * 0.25f - 0.004f;
+            float v0 = row * 0.25f + 0.004f;
+            float v1 = (row + 1) * 0.25f - 0.004f;
+
+            float rx;
+            float ry;
+            float rz;
+            float ux;
+            float uy;
+            float uz;
+
+            if (p.stretch() > 1.05f) {
+                Vec3f vel = p.velDir();
+                float projR =
+                        vel.x() * camRight.x + vel.y() * camRight.y + vel.z() * camRight.z;
+                float projU = vel.x() * camUp.x + vel.y() * camUp.y + vel.z() * camUp.z;
+                float projLenSq = projR * projR + projU * projU;
+                float halfLen = half * p.stretch();
+                float halfWid = half * 0.65f;
+                if (Float.isFinite(projLenSq) && projLenSq > 1e-4f) {
+                    float invLen = (float) (1.0 / Math.sqrt(projLenSq));
+                    float dirR = projR * invLen;
+                    float dirU = projU * invLen;
+                    rx = (camRight.x * dirU - camUp.x * dirR) * halfWid;
+                    ry = (camRight.y * dirU - camUp.y * dirR) * halfWid;
+                    rz = (camRight.z * dirU - camUp.z * dirR) * halfWid;
+                    ux = (camRight.x * dirR + camUp.x * dirU) * halfLen;
+                    uy = (camRight.y * dirR + camUp.y * dirU) * halfLen;
+                    uz = (camRight.z * dirR + camUp.z * dirU) * halfLen;
+                } else {
+                    float cos = (float) Math.cos(p.rotRad());
+                    float sin = (float) Math.sin(p.rotRad());
+                    rx = (camRight.x * cos - camUp.x * sin) * halfWid;
+                    ry = (camRight.y * cos - camUp.y * sin) * halfWid;
+                    rz = (camRight.z * cos - camUp.z * sin) * halfWid;
+                    ux = (camRight.x * sin + camUp.x * cos) * halfLen;
+                    uy = (camRight.y * sin + camUp.y * cos) * halfLen;
+                    uz = (camRight.z * sin + camUp.z * cos) * halfLen;
+                }
+            } else {
+                float angle;
+                if (idx == 7) {
+                    // Keep SKULL upright with gentle symmetric sway matching Web Studio.
+                    angle = (float) (Math.sin(p.rotRad()) * 0.14);
+                } else if (idx == 8) {
+                    // Gentle rune glyph rotation matching Web Studio.
+                    angle = p.rotRad() * 0.35f;
+                } else {
+                    angle = p.rotRad();
+                }
+                float cos = (float) Math.cos(angle);
+                float sin = (float) Math.sin(angle);
+                rx = (camRight.x * cos - camUp.x * sin) * half;
+                ry = (camRight.y * cos - camUp.y * sin) * half;
+                rz = (camRight.z * cos - camUp.z * sin) * half;
+                ux = (camRight.x * sin + camUp.x * cos) * half;
+                uy = (camRight.y * sin + camUp.y * cos) * half;
+                uz = (camRight.z * sin + camUp.z * cos) * half;
+            }
 
             int argb = p.argb();
             int a = (argb >>> 24) & 0xFF;
@@ -298,11 +672,294 @@ public final class CombatWorldVfxRenderer {
             float y3 = cy - ry + uy;
             float z3 = cz - rz + uz;
 
+            emitVertex(pose, vc, x0, y0, z0, r, g, b, a, u0, v1, nx, ny, nz);
+            emitVertex(pose, vc, x1, y1, z1, r, g, b, a, u1, v1, nx, ny, nz);
+            emitVertex(pose, vc, x2, y2, z2, r, g, b, a, u1, v0, nx, ny, nz);
+            emitVertex(pose, vc, x3, y3, z3, r, g, b, a, u0, v0, nx, ny, nz);
+        }
+    }
+
+    private static void submitAfterimages(
+            PoseStack.Pose pose,
+            VertexConsumer vc,
+            List<PositionedAfterimage> afterimages,
+            double camX,
+            double camY,
+            double camZ) {
+        Matrix4f rootMat = new Matrix4f();
+        Matrix4f bodyMat = new Matrix4f();
+        Matrix4f partMat = new Matrix4f();
+        Vector3f[] corners = new Vector3f[8];
+        for (int i = 0; i < 8; i++) {
+            corners[i] = new Vector3f();
+        }
+        Vector3f normal = new Vector3f();
+        float s = PLAYER_SILHOUETTE_SCALE;
+
+        for (PositionedAfterimage item : afterimages) {
+            AfterimageGhost ghost = item.ghost();
+            if (ghost == null || ghost.pose() == null) {
+                continue;
+            }
+            int alpha = Math.max(0, Math.min(255, Math.round(ghost.alpha() * 255f)));
+            if (alpha <= 0) {
+                continue;
+            }
+            int rgb = ghost.rgb() & 0xFFFFFF;
+            int r = (rgb >>> 16) & 0xFF;
+            int g = (rgb >>> 8) & 0xFF;
+            int b = rgb & 0xFF;
+
+            float gx = (float) (item.actorX() + ghost.offsetX() - camX);
+            float gy = (float) (item.actorY() + ghost.offsetY() - camY);
+            float gz = (float) (item.actorZ() + ghost.offsetZ() - camZ);
+            float yawRad = (float) -Math.toRadians(finiteOrZero(item.bodyYawDeg()));
+            rootMat.identity().translate(gx, gy, gz).rotateY(yawRad);
+
+            EvaluatedFrame ef = ghost.pose();
+            BonePose body = ef.bone("body");
+            float bx = clampRoot(body.pos().x());
+            float by = clampRoot(body.pos().y());
+            float bz = clampRoot(body.pos().z());
+
+            // Torso
+            applyBoneTransform(bodyMat, rootMat, bx, 0.75f * s + by, bz, body.rot());
+            emitSilhouetteBox(
+                    pose, vc, bodyMat, corners, normal, 0f, 0.375f * s, 0f, 0.25f * s, 0.375f * s,
+                    0.125f * s, r, g, b, alpha);
+
+            // Head (child of body)
+            BonePose head = ef.bone("head");
+            applyBoneTransform(
+                    partMat,
+                    bodyMat,
+                    finiteOrZero(head.pos().x()),
+                    0.75f * s + finiteOrZero(head.pos().y()),
+                    finiteOrZero(head.pos().z()),
+                    head.rot());
+            emitSilhouetteBox(
+                    pose, vc, partMat, corners, normal, 0f, 0.25f * s, 0f, 0.25f * s, 0.25f * s,
+                    0.25f * s, r, g, b, alpha);
+
+            // Right Arm (child of body)
+            BonePose rightArm = ef.bone("rightArm");
+            applyBoneTransform(
+                    partMat,
+                    bodyMat,
+                    -0.375f * s + finiteOrZero(rightArm.pos().x()),
+                    0.68f * s + finiteOrZero(rightArm.pos().y()),
+                    finiteOrZero(rightArm.pos().z()),
+                    rightArm.rot());
+            emitSilhouetteBox(
+                    pose, vc, partMat, corners, normal, 0f, -0.31f * s, 0f, 0.125f * s, 0.375f * s,
+                    0.125f * s, r, g, b, alpha);
+
+            // Left Arm (child of body)
+            BonePose leftArm = ef.bone("leftArm");
+            applyBoneTransform(
+                    partMat,
+                    bodyMat,
+                    0.375f * s + finiteOrZero(leftArm.pos().x()),
+                    0.68f * s + finiteOrZero(leftArm.pos().y()),
+                    finiteOrZero(leftArm.pos().z()),
+                    leftArm.rot());
+            emitSilhouetteBox(
+                    pose, vc, partMat, corners, normal, 0f, -0.31f * s, 0f, 0.125f * s, 0.375f * s,
+                    0.125f * s, r, g, b, alpha);
+
+            // Right Leg (follows body root offset)
+            BonePose rightLeg = ef.bone("rightLeg");
+            applyBoneTransform(
+                    partMat,
+                    rootMat,
+                    -0.125f * s + bx + finiteOrZero(rightLeg.pos().x()),
+                    0.75f * s + by + finiteOrZero(rightLeg.pos().y()),
+                    bz + finiteOrZero(rightLeg.pos().z()),
+                    rightLeg.rot());
+            emitSilhouetteBox(
+                    pose, vc, partMat, corners, normal, 0f, -0.375f * s, 0f, 0.125f * s, 0.375f * s,
+                    0.125f * s, r, g, b, alpha);
+
+            // Left Leg (follows body root offset)
+            BonePose leftLeg = ef.bone("leftLeg");
+            applyBoneTransform(
+                    partMat,
+                    rootMat,
+                    0.125f * s + bx + finiteOrZero(leftLeg.pos().x()),
+                    0.75f * s + by + finiteOrZero(leftLeg.pos().y()),
+                    bz + finiteOrZero(leftLeg.pos().z()),
+                    leftLeg.rot());
+            emitSilhouetteBox(
+                    pose, vc, partMat, corners, normal, 0f, -0.375f * s, 0f, 0.125f * s, 0.375f * s,
+                    0.125f * s, r, g, b, alpha);
+        }
+    }
+
+    private static void applyBoneTransform(
+            Matrix4f dst, Matrix4f parent, float tx, float ty, float tz, Vec3f rotDeg) {
+        dst.set(parent).translate(tx, ty, tz);
+        if (rotDeg != null) {
+            float ry = (float) Math.toRadians(finiteOrZero(rotDeg.y()));
+            float rx = (float) Math.toRadians(finiteOrZero(rotDeg.x()));
+            float rz = (float) Math.toRadians(finiteOrZero(rotDeg.z()));
+            if (ry != 0f) {
+                dst.rotateY(ry);
+            }
+            if (rx != 0f) {
+                dst.rotateX(rx);
+            }
+            if (rz != 0f) {
+                dst.rotateZ(rz);
+            }
+        }
+    }
+
+    private static void emitSilhouetteBox(
+            PoseStack.Pose pose,
+            VertexConsumer vc,
+            Matrix4f mat,
+            Vector3f[] c,
+            Vector3f n,
+            float cx,
+            float cy,
+            float cz,
+            float hx,
+            float hy,
+            float hz,
+            int r,
+            int g,
+            int b,
+            int a) {
+        float x0 = cx - hx;
+        float x1 = cx + hx;
+        float y0 = cy - hy;
+        float y1 = cy + hy;
+        float z0 = cz - hz;
+        float z1 = cz + hz;
+
+        mat.transformPosition(x0, y0, z0, c[0]);
+        mat.transformPosition(x1, y0, z0, c[1]);
+        mat.transformPosition(x1, y1, z0, c[2]);
+        mat.transformPosition(x0, y1, z0, c[3]);
+        mat.transformPosition(x0, y0, z1, c[4]);
+        mat.transformPosition(x1, y0, z1, c[5]);
+        mat.transformPosition(x1, y1, z1, c[6]);
+        mat.transformPosition(x0, y1, z1, c[7]);
+
+        emitBoxFace(pose, vc, mat, n, 0f, 0f, 1f, c[4], c[5], c[6], c[7], r, g, b, a, 0.96f);
+        emitBoxFace(pose, vc, mat, n, 0f, 0f, -1f, c[1], c[0], c[3], c[2], r, g, b, a, 0.90f);
+        emitBoxFace(pose, vc, mat, n, 1f, 0f, 0f, c[5], c[1], c[2], c[6], r, g, b, a, 0.86f);
+        emitBoxFace(pose, vc, mat, n, -1f, 0f, 0f, c[0], c[4], c[7], c[3], r, g, b, a, 0.86f);
+        emitBoxFace(pose, vc, mat, n, 0f, 1f, 0f, c[7], c[6], c[2], c[3], r, g, b, a, 1.00f);
+        emitBoxFace(pose, vc, mat, n, 0f, -1f, 0f, c[0], c[1], c[5], c[4], r, g, b, a, 0.78f);
+    }
+
+    private static void emitBoxFace(
+            PoseStack.Pose pose,
+            VertexConsumer vc,
+            Matrix4f mat,
+            Vector3f n,
+            float lnx,
+            float lny,
+            float lnz,
+            Vector3f p0,
+            Vector3f p1,
+            Vector3f p2,
+            Vector3f p3,
+            int r,
+            int g,
+            int b,
+            int a,
+            float shade) {
+        mat.transformDirection(lnx, lny, lnz, n);
+        float lenSq = n.lengthSquared();
+        if (Float.isFinite(lenSq) && lenSq > 1e-10f) {
+            n.div((float) Math.sqrt(lenSq));
+        } else {
+            n.set(0f, 1f, 0f);
+        }
+        int sr = Math.min(255, Math.round(r * shade));
+        int sg = Math.min(255, Math.round(g * shade));
+        int sb = Math.min(255, Math.round(b * shade));
+        emitVertex(pose, vc, p0.x, p0.y, p0.z, sr, sg, sb, a, WHITE_TEXEL_U, WHITE_TEXEL_V, n.x, n.y, n.z);
+        emitVertex(pose, vc, p1.x, p1.y, p1.z, sr, sg, sb, a, WHITE_TEXEL_U, WHITE_TEXEL_V, n.x, n.y, n.z);
+        emitVertex(pose, vc, p2.x, p2.y, p2.z, sr, sg, sb, a, WHITE_TEXEL_U, WHITE_TEXEL_V, n.x, n.y, n.z);
+        emitVertex(pose, vc, p3.x, p3.y, p3.z, sr, sg, sb, a, WHITE_TEXEL_U, WHITE_TEXEL_V, n.x, n.y, n.z);
+    }
+
+    private static void submitBloomHalos(
+            PoseStack.Pose pose,
+            VertexConsumer vc,
+            List<BloomHalo> halos,
+            double camX,
+            double camY,
+            double camZ,
+            Quaternionf camOri) {
+        Vector3f camRight = new Vector3f(1f, 0f, 0f).rotate(camOri);
+        Vector3f camUp = new Vector3f(0f, 1f, 0f).rotate(camOri);
+        Vector3f camFwd = new Vector3f(0f, 0f, 1f).rotate(camOri);
+        float nx = camFwd.x;
+        float ny = camFwd.y;
+        float nz = camFwd.z;
+
+        for (BloomHalo halo : halos) {
+            Vec3f wp = halo.worldPos();
+            float rad = halo.radius();
+            if (wp == null || !Float.isFinite(rad) || rad <= 0f) {
+                continue;
+            }
+            float cx = (float) (wp.x() - camX);
+            float cy = (float) (wp.y() - camY);
+            float cz = (float) (wp.z() - camZ);
+            float rx = camRight.x * rad;
+            float ry = camRight.y * rad;
+            float rz = camRight.z * rad;
+            float ux = camUp.x * rad;
+            float uy = camUp.y * rad;
+            float uz = camUp.z * rad;
+
+            int argb = halo.argb();
+            int a = (argb >>> 24) & 0xFF;
+            int r = (argb >>> 16) & 0xFF;
+            int g = (argb >>> 8) & 0xFF;
+            int b = argb & 0xFF;
+
+            float x0 = cx - rx - ux;
+            float y0 = cy - ry - uy;
+            float z0 = cz - rz - uz;
+            float x1 = cx + rx - ux;
+            float y1 = cy + ry - uy;
+            float z1 = cz + rz - uz;
+            float x2 = cx + rx + ux;
+            float y2 = cy + ry + uy;
+            float z2 = cz + rz + uz;
+            float x3 = cx - rx + ux;
+            float y3 = cy - ry + uy;
+            float z3 = cz - rz + uz;
+
+            // Emit both windings for culled eyes() pass so exactly one front face is drawn.
             emitVertex(pose, vc, x0, y0, z0, r, g, b, a, 0f, 1f, nx, ny, nz);
             emitVertex(pose, vc, x1, y1, z1, r, g, b, a, 1f, 1f, nx, ny, nz);
             emitVertex(pose, vc, x2, y2, z2, r, g, b, a, 1f, 0f, nx, ny, nz);
             emitVertex(pose, vc, x3, y3, z3, r, g, b, a, 0f, 0f, nx, ny, nz);
+
+            emitVertex(pose, vc, x0, y0, z0, r, g, b, a, 0f, 1f, -nx, -ny, -nz);
+            emitVertex(pose, vc, x3, y3, z3, r, g, b, a, 0f, 0f, -nx, -ny, -nz);
+            emitVertex(pose, vc, x2, y2, z2, r, g, b, a, 1f, 0f, -nx, -ny, -nz);
+            emitVertex(pose, vc, x1, y1, z1, r, g, b, a, 1f, 1f, -nx, -ny, -nz);
         }
+    }
+
+    private static float clampRoot(float v) {
+        if (!Float.isFinite(v)) {
+            return 0f;
+        }
+        float limit = RigPoseMapper.MAX_ROOT_WORLD_OFFSET;
+        return Math.max(-limit, Math.min(limit, v));
+    }
+
+    private static float finiteOrZero(float v) {
+        return Float.isFinite(v) ? v : 0f;
     }
 
     private static void emitVertex(

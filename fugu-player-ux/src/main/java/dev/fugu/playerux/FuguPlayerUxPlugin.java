@@ -1,6 +1,7 @@
 package dev.fugu.playerux;
 
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import org.bukkit.Bukkit;
@@ -22,6 +23,7 @@ public final class FuguPlayerUxPlugin extends JavaPlugin {
     private PetRpgService petRpgService;
     private PetHubGui petHubGui;
     private PetCompanionBridge petCompanionBridge;
+    private Runnable hubPanelCleanup;
 
     @Override
     public void onEnable() {
@@ -130,10 +132,12 @@ public final class FuguPlayerUxPlugin extends JavaPlugin {
         for (String invalid : moneyTopExcludes.invalid()) {
             getLogger().warning("money-top skip invalid id " + invalid);
         }
+        MoneyTopCache moneyTopCache = new MoneyTopCache();
         if (getCommand("baltop") != null) {
             getCommand("baltop")
-                    .setExecutor(new MoneyTopCommand(this, new MoneyTopCache(), moneyTopExcludes.ids()));
+                    .setExecutor(new MoneyTopCommand(this, moneyTopCache, moneyTopExcludes.ids()));
         }
+        hubPanelCleanup = registerHubPanels(moneyTopCache, moneyTopExcludes.ids());
 
         long sweepTicks = Math.max(200L, getConfig().getLong("deathkeep-expiry-sweep-ticks", 6000L));
         expiryTaskId =
@@ -147,6 +151,14 @@ public final class FuguPlayerUxPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (hubPanelCleanup != null) {
+            try {
+                hubPanelCleanup.run();
+            } catch (LinkageError ignored) {
+                // FuguCore hub panel API unavailable.
+            }
+            hubPanelCleanup = null;
+        }
         if (petCompanionBridge != null) {
             petCompanionBridge.stop();
         }
@@ -166,6 +178,42 @@ public final class FuguPlayerUxPlugin extends JavaPlugin {
         expiryTaskId = -1;
         if (deathEscrowStore != null) {
             deathEscrowStore.saveSync();
+        }
+    }
+
+    private Runnable registerHubPanels(MoneyTopCache moneyTopCache, Set<String> excludeIds) {
+        if (getServer().getPluginManager().getPlugin("FuguCore") == null
+                || !isHubPanelApiPresent()) {
+            getLogger()
+                    .info(
+                            "FuguCore HubPanelProvider not available; skipping player-ux companion panels");
+            return null;
+        }
+        try {
+            return PlayerUxHubPanelBridge.register(
+                    this,
+                    moneyTopCache,
+                    excludeIds,
+                    deathLocations,
+                    deathEscrowStore,
+                    deathKeepGui);
+        } catch (LinkageError ex) {
+            getLogger()
+                    .info(
+                            "FuguCore HubPanelProvider linkage unavailable; skipping player-ux companion panels");
+            return null;
+        }
+    }
+
+    private static boolean isHubPanelApiPresent() {
+        ClassLoader loader = FuguPlayerUxPlugin.class.getClassLoader();
+        try {
+            Class.forName("dev.fugu.api.hub.HubPanelProvider", false, loader);
+            Class.forName("dev.fugu.api.hub.HubPanelRequest", false, loader);
+            Class.forName("dev.fugu.api.hub.HubPanelView", false, loader);
+            return true;
+        } catch (ClassNotFoundException | LinkageError ex) {
+            return false;
         }
     }
 

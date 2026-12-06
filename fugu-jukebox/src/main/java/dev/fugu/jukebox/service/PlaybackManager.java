@@ -1179,17 +1179,25 @@ public final class PlaybackManager {
 
     public Map<String, Object> buildSyncTargetsPayload(Player recipient, long nowMs) {
         List<Map<String, Object>> entries = new ArrayList<>();
+        for (JukeboxProtocol.SyncTarget target : querySyncTargets(recipient, nowMs)) {
+            entries.add(JukeboxProtocol.syncTargetToMap(target));
+        }
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("entries", entries);
+        return payload;
+    }
+
+    public List<JukeboxProtocol.SyncTarget> querySyncTargets(Player recipient, long nowMs) {
+        List<JukeboxProtocol.SyncTarget> targets = new ArrayList<>();
         if (recipient == null) {
-            Map<String, Object> empty = new LinkedHashMap<>();
-            empty.put("entries", entries);
-            return empty;
+            return targets;
         }
         Location recLoc = recipient.getLocation();
         UUID recWorld = (recLoc != null && recLoc.getWorld() != null) ? recLoc.getWorld().getUID() : null;
         List<Player> candidates = new ArrayList<>(onlinePlayersSupplier.get());
         candidates.sort(Comparator.comparing(Player::getName, String.CASE_INSENSITIVE_ORDER));
         for (Player candidate : candidates) {
-            if (entries.size() >= MAX_NEARBY_ENTRIES) {
+            if (targets.size() >= MAX_NEARBY_ENTRIES) {
                 break;
             }
             UUID cid = candidate.getUniqueId();
@@ -1211,7 +1219,7 @@ public final class PlaybackManager {
             double dist = sameWorld ? Math.round(Math.sqrt(distanceSq(recLoc, targetSession)) * 10.0) / 10.0 : -1.0;
             boolean inRange3d = sameWorld && Math.sqrt(distanceSq(recLoc, targetSession)) <= targetSession.maxRange();
             int syncedCount = syncListenService.getListenersForHost(targetSession.ownerUuid()).size();
-            JukeboxProtocol.SyncTarget target = new JukeboxProtocol.SyncTarget(
+            targets.add(new JukeboxProtocol.SyncTarget(
                     cid.toString(),
                     candidate.getName(),
                     targetSession.sessionId(),
@@ -1227,12 +1235,9 @@ public final class PlaybackManager {
                     sameWorld,
                     inRange3d,
                     syncedCount
-            );
-            entries.add(JukeboxProtocol.syncTargetToMap(target));
+            ));
         }
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("entries", entries);
-        return payload;
+        return List.copyOf(targets);
     }
 
     private PlaybackSession resolveSyncTargetSession(Player candidate) {

@@ -11,6 +11,7 @@ public final class MarketNews {
         FX("為替公表"),
         FX_HALT("為替急変"),
         DIVIDEND("日次配当"),
+        EARNINGS("決算"),
         BULLETIN("市場速報");
 
         private final String label;

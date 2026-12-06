@@ -511,6 +511,10 @@ public final class MarketTexts {
         return "日次配当を受け取りました +" + MarketMath.formatMinor(amountMinor) + "（対象 " + instrumentCount + "銘柄）";
     }
 
+    public static String specialDividendReceived(String instrumentName, long amountMinor) {
+        return "決算特別配当を受け取りました（" + instrumentName + "）+" + MarketMath.formatMinor(amountMinor);
+    }
+
     public static String dividendTitle() {
         return "日次配当（毎日 02:00 JST）";
     }
@@ -549,5 +553,72 @@ public final class MarketTexts {
 
     public static String adminBoardUsage() {
         return "使い方: /kabu admin board <give <player> <1x1|2x2|4x4|6x2|2x6> [銘柄]|list|remove <ID|near>|refresh>";
+    }
+
+    public static String help9() {
+        return "/kabu perk [銘柄]  /  /kabu rank  /  /kabu earnings（株主優待・筆頭株主番付・定期決算）";
+    }
+
+    public static String perksTitle() {
+        return "株主優待（1日1社1回・02:00リセット）";
+    }
+
+    public static String rankingTitle() {
+        return "筆頭株主＆投資家番付";
+    }
+
+    public static String earningsTitle() {
+        return "決算スケジュール＆実績";
+    }
+
+    public static String perkUsage() {
+        return "使い方: /kabu perk [list | claim <架空銘柄> | <架空銘柄>]";
+    }
+
+    public static String adminEarningsUsage() {
+        return "使い方: /kabu admin earnings <preview <架空銘柄> | announce <架空銘柄> [beat_big|beat|inline|miss]>";
+    }
+
+    public static String adminPerkUsage() {
+        return "使い方: /kabu admin perk reset <player>";
+    }
+
+    public static String perkRefuse(MarketPerks.Eligibility eval, MarketRules rules) {
+        if (eval == null) {
+            return "株主優待を受け取れません";
+        }
+        return switch (eval.reason()) {
+            case DISABLED -> "いまは株主優待を利用できません";
+            case UNKNOWN -> "その銘柄はありません";
+            case FICTION_ONLY -> "株主優待は架空8社のみ対象です（為替は対象外）";
+            case NO_POSITION -> "この会社の株を保有していません（基準額 "
+                    + MarketMath.formatMinor(eval.requiredMinor()) + " 以上）";
+            case BELOW_MIN_BASIS -> "保有基準額が不足しています（現在 "
+                    + MarketMath.formatMinor(eval.basisMinor())
+                    + " / 必要 "
+                    + MarketMath.formatMinor(eval.requiredMinor())
+                    + " 以上）";
+            case HOLD_TIME_SHORT -> "継続保有時間が足りません（あと " + formatDurationShort(eval.holdRemainingMs()) + "）";
+            case ALREADY_CLAIMED -> "本日のこの会社の株主優待は受取済みです（翌 02:00 JST リセット）";
+            case DISALLOWED_WORLD -> "このワールドでは株主優待を発動できません";
+            case OK -> "";
+        };
+    }
+
+    public static String perkClaimed(MarketPerks.PerkDef def, MarketPerks.Tier tier) {
+        return "【株主優待】" + def.companyName() + "「" + def.perkTitle() + "」（" + tier.label() + "）を発動: " + def.summarizeEffects(tier);
+    }
+
+    public static String formatDurationShort(long ms) {
+        long totalMin = Math.max(1L, (ms + 59_999L) / 60_000L);
+        long hours = totalMin / 60L;
+        long mins = totalMin % 60L;
+        if (hours > 0L && mins > 0L) {
+            return hours + "時間" + mins + "分";
+        }
+        if (hours > 0L) {
+            return hours + "時間";
+        }
+        return mins + "分";
     }
 }

@@ -8,6 +8,7 @@ public final class FuguTradePlugin extends JavaPlugin {
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        migrateB180ZeroTaxDefault();
         TradeEconomy economy = new TradeEconomy(this);
         TradePersistence persistence = new TradePersistence(getDataFolder(), getLogger());
         TradePendingStore pending = new TradePendingStore(getDataFolder(), getLogger());
@@ -31,6 +32,20 @@ public final class FuguTradePlugin extends JavaPlugin {
                                 + economy.treasurySharePercent()
                                 + "% windowMs="
                                 + getConfig().getLong("final-window-ms", 3000));
+    }
+
+    /** One-time B-180 migration: legacy pre-v2 configs with old default tax-percent=2 migrate to 0%. */
+    private void migrateB180ZeroTaxDefault() {
+        int ver = getConfig().isSet("config-version") ? getConfig().getInt("config-version", 1) : 1;
+        if (ver >= 2) {
+            return;
+        }
+        if (getConfig().isSet("tax-percent") && getConfig().getInt("tax-percent", 0) == 2) {
+            getConfig().set("tax-percent", TradeLogic.DEFAULT_TAX_PERCENT);
+            getLogger().info("FuguTrade migrated legacy default tax-percent 2 -> 0 (B-180 config-version=2)");
+        }
+        getConfig().set("config-version", 2);
+        saveConfig();
     }
 
     @Override

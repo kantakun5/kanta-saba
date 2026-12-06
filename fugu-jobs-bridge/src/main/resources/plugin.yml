@@ -17,12 +17,22 @@ commands:
     usage: /fugujobs [grant <coins>|grant <player> <coins>]
     permission: fugu.jobs.admin
   tax:
-    description: 今日の Jobs 収入と税を見る（02:00 リセット）
-    usage: /tax  今日の Jobs 収入と税を見る（02:00 リセット）
+    description: 今日の Jobs 収入・税・国庫残高を見る（02:00 リセット）
+    usage: /tax  今日の Jobs 収入・税・国庫残高を見る（02:00 リセット）
     permission: fugu.tax.use
+  treasury:
+    description: サーバー国庫の残高・目標進捗・還元履歴の確認と還元操作
+    usage: /treasury [status|history|dividend|boost|grant|burn|auto]
+    permission: fugu.treasury.use
 permissions:
   fugu.jobs.admin:
     default: op
   fugu.tax.use:
-    description: See today's Jobs income and tax
+    description: See today's Jobs income, tax, and treasury status
     default: true
+  fugu.treasury.use:
+    description: View server treasury balance, goal gauge, and redemption history
+    default: true
+  fugu.treasury.admin:
+    description: Execute zero-inflation treasury redemptions (dividend/boost/grant/burn/auto)
+    default: op

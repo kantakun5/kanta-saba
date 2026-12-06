@@ -179,6 +179,7 @@ public final class ShopStore {
             yaml.set(path + ".mode", record.mode().name());
             yaml.set(path + ".pricingMode", record.pricingMode().name());
             yaml.set(path + ".soldOutNotified", record.soldOutNotified());
+            yaml.set(path + ".cachedStock", record.cachedStock());
             yaml.set(path + ".template", encodeItem(record.template()));
             record.displayEntityId()
                     .ifPresent(id -> yaml.set(path + ".displayEntityId", id.toString()));
@@ -323,6 +324,23 @@ public final class ShopStore {
         return true;
     }
 
+    public synchronized boolean updateCachedStock(UUID shopId, int stock, boolean persist) {
+        ShopRecord current = byId.get(shopId);
+        if (current == null) {
+            return false;
+        }
+        int safe = Math.max(0, stock);
+        if (current.cachedStock() == safe) {
+            return true;
+        }
+        ShopRecord updated = current.withCachedStock(safe);
+        byId.put(shopId, updated);
+        if (!persist || readOnly) {
+            return true;
+        }
+        return save();
+    }
+
     public synchronized List<ShopRecord> byOwner(UUID ownerId) {
         List<ShopRecord> out = new ArrayList<>();
         for (ShopRecord record : byId.values()) {
@@ -406,7 +424,8 @@ public final class ShopStore {
                 PricingMode.fromStored(sec.getString("pricingMode")),
                 displayId,
                 priceLabelId,
-                sec.getBoolean("soldOutNotified", false));
+                sec.getBoolean("soldOutNotified", false),
+                Math.max(0, sec.getInt("cachedStock", 0)));
     }
 
     private static String encodeItem(ItemStack stack) {

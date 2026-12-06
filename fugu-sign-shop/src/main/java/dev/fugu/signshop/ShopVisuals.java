@@ -58,7 +58,9 @@ public final class ShopVisuals {
         return facing;
     }
 
-    public static Block placeWallSign(Block chest, BlockFace preferred) {
+    public record SignSpot(Block block, BlockFace face) {}
+
+    public static SignSpot findWallSignSpot(Block chest, BlockFace preferred) {
         BlockFace[] order = {
             preferred,
             preferred.getOppositeFace(),
@@ -67,17 +69,32 @@ public final class ShopVisuals {
         };
         for (BlockFace face : order) {
             Block candidate = chest.getRelative(face);
-            if (!candidate.getType().isAir()) {
-                continue;
+            if (candidate.getType().isAir()) {
+                return new SignSpot(candidate, face);
             }
-            candidate.setType(Material.OAK_WALL_SIGN, false);
-            if (candidate.getBlockData() instanceof WallSign wall) {
-                wall.setFacing(face);
-                candidate.setBlockData(wall, false);
-            }
-            return candidate;
         }
         return null;
+    }
+
+    public static Block placeWallSign(Block chest, BlockFace preferred) {
+        SignSpot spot = findWallSignSpot(chest, preferred);
+        if (spot == null) {
+            return null;
+        }
+        return placeWallSignAt(spot);
+    }
+
+    public static Block placeWallSignAt(SignSpot spot) {
+        if (spot == null || spot.block() == null) {
+            return null;
+        }
+        Block candidate = spot.block();
+        candidate.setType(Material.OAK_WALL_SIGN, false);
+        if (candidate.getBlockData() instanceof WallSign wall) {
+            wall.setFacing(spot.face());
+            candidate.setBlockData(wall, false);
+        }
+        return candidate;
     }
 
     public static void paintSign(Block signBlock, ShopRecord shop, ShopPricing pricing) {
@@ -125,13 +142,22 @@ public final class ShopVisuals {
         }
     }
 
-    /** 販売=チェスト在庫 / 買取=あと何個受け取れるか (unloaded chunks return cached count). */
+    static void recordStock(UUID shopId, int stock) {
+        if (shopId != null) {
+            STOCK_CACHE.put(shopId, Math.max(0, stock));
+        }
+    }
+
+    /** 販売=チェスト在庫 / 買取=あと何個受け取れるか (unloaded chunks return cached or persisted count). */
     public static int stockForSign(ShopRecord shop) {
         OptionalInt live = stockIfLoaded(shop);
         if (live.isPresent()) {
             return live.getAsInt();
         }
-        return shop == null ? 0 : STOCK_CACHE.getOrDefault(shop.shopId(), 0);
+        if (shop == null) {
+            return 0;
+        }
+        return STOCK_CACHE.getOrDefault(shop.shopId(), shop.cachedStock());
     }
 
     public static FloatingVisuals spawnFloating(ShopRecord shop, ShopPricing pricing) {

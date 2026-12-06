@@ -268,9 +268,9 @@ export async function run(ctx) {
         }
       }
 
-      // Verify schema v3
+      // Verify schema v3+
       const uv = Number(mQuery("PRAGMA user_version")[0].user_version);
-      if (uv !== 3) throw new Error(`expected user_version=3, got ${uv}`);
+      if (uv < 3) throw new Error(`expected user_version>=3, got ${uv}`);
       const integ = mQuery("PRAGMA integrity_check")[0];
       if (String(integ.integrity_check).toLowerCase() !== "ok") {
         throw new Error(`integrity_check failed: ${JSON.stringify(integ)}`);

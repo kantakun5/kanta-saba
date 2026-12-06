@@ -13,6 +13,7 @@ import dev.fugu.companion.client.ui.McUiPalette;
 import dev.fugu.companion.fabric.client.McGuiChrome;
 import dev.fugu.companion.fabric.client.McGuiChrome.McCreativeTabButton;
 import dev.fugu.companion.fabric.client.McGuiChrome.McLightDisabledButton;
+import dev.fugu.companion.fabric.client.hub.HubClientMod;
 import dev.fugu.companion.fabric.jukebox.JukeboxClientState;
 import dev.fugu.jukebox.core.dsp.ParametricEqProcessor;
 import dev.fugu.jukebox.core.model.Album;
@@ -81,7 +82,8 @@ public final class JukeboxSettingsScreen extends Screen {
     private Layout layout;
     private boolean renderWarned;
 
-    // Top-attached Creative tabs
+    // Top-attached Creative tabs & back-to-menu button
+    private StoneActionButton backToMenuBtn;
     private McCreativeTabButton tabLibraryBtn;
     private McCreativeTabButton tabAlbumBtn;
     private McCreativeTabButton tabEqBtn;
@@ -170,6 +172,10 @@ public final class JukeboxSettingsScreen extends Screen {
         return layout;
     }
 
+    public Rect backToMenuButtonRect() {
+        return layout != null ? layout.backToMenuButton() : new Rect(0, 0, 0, 0);
+    }
+
     @Override
     protected void init() {
         super.init();
@@ -178,6 +184,22 @@ public final class JukeboxSettingsScreen extends Screen {
         String prevUrl = urlBox != null ? urlBox.getValue() : "";
         String prevAlbumName = albumNameBox != null ? albumNameBox.getValue() : "";
         String prevProfileName = profileNameBox != null ? profileNameBox.getValue() : "";
+
+        backToMenuBtn = addRenderableWidget(
+                new StoneActionButton(
+                        layout.backToMenuButton(),
+                        JukeboxUiLabels.BTN_BACK_TO_MENU,
+                        McUiPalette.TEXT_PRIMARY,
+                        McUiPalette.ACCENT_NONE,
+                        b -> {
+                            Minecraft mc = this.minecraft != null ? this.minecraft : Minecraft.getInstance();
+                            if (HubClientMod.state().isServerSupported()) {
+                                HubClientMod.requestOpenMenu(mc);
+                            } else {
+                                onClose();
+                                HubClientMod.requestOpenMenu(mc);
+                            }
+                        }));
 
         // 4 Top-attached Creative Tabs
         Rect t0 = layout.tabRect(0);
@@ -481,7 +503,9 @@ public final class JukeboxSettingsScreen extends Screen {
     private void collectWidgetTooltips(int mouseX, int mouseY, List<Component> tooltip) {
         LeftDockLayout left = layout.left();
         List<Rect> tb = left.transportButtons();
-        if (tb.get(0).contains(mouseX, mouseY)) {
+        if (backToMenuBtn != null && backToMenuBtn.visible && layout.backToMenuButton().contains(mouseX, mouseY)) {
+            tooltip.add(Component.literal("ふぐメニュー (/menu) へ戻る"));
+        } else if (tb.get(0).contains(mouseX, mouseY)) {
             tooltip.add(Component.literal("前の曲へ"));
         } else if (tb.get(1).contains(mouseX, mouseY)) {
             tooltip.add(Component.literal("再生 / 一時停止"));
@@ -1988,10 +2012,16 @@ public final class JukeboxSettingsScreen extends Screen {
 
     private final class StoneActionButton extends Button {
         private final int activeTextArgb;
+        private final int accentRibbonArgb;
 
         private StoneActionButton(Rect r, String label, int activeTextArgb, OnPress onPress) {
+            this(r, label, activeTextArgb, activeTextArgb, onPress);
+        }
+
+        private StoneActionButton(Rect r, String label, int activeTextArgb, int accentRibbonArgb, OnPress onPress) {
             super(r.x(), r.y(), r.width(), r.height(), Component.literal(label), onPress, DEFAULT_NARRATION);
             this.activeTextArgb = activeTextArgb;
+            this.accentRibbonArgb = accentRibbonArgb;
         }
 
         @Override
@@ -2012,9 +2042,9 @@ public final class JukeboxSettingsScreen extends Screen {
                     bh,
                     hovered,
                     !this.active,
-                    this.active ? activeTextArgb : McUiPalette.ACCENT_NONE);
-            String shown = trimText(getMessage().getString(), Math.max(8, bw - 10));
-            int tx = bx + Math.max(4, (bw - font.width(shown)) / 2);
+                    this.active ? accentRibbonArgb : McUiPalette.ACCENT_NONE);
+            String shown = trimText(getMessage().getString(), Math.max(8, bw - 6));
+            int tx = bx + Math.max(2, (bw - font.width(shown)) / 2);
             int ty = by + Math.max(1, (bh - 8) / 2);
             int col = this.active ? activeTextArgb : McUiPalette.TEXT_ON_DISABLED;
             g.text(font, shown, tx, ty, col, false);

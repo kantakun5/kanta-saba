@@ -23,6 +23,7 @@ import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Fox;
 import org.bukkit.entity.Parrot;
+import org.bukkit.entity.TropicalFish;
 import org.bukkit.entity.Wolf;
 import org.bukkit.inventory.ItemStack;
 
@@ -433,6 +434,11 @@ public final class PetRecord {
         if (entity instanceof Axolotl axolotl) {
             map.put("axolotlVariant", axolotl.getVariant().name());
         }
+        if (entity instanceof TropicalFish fish) {
+            map.put("fishBodyColor", fish.getBodyColor().name());
+            map.put("fishPatternColor", fish.getPatternColor().name());
+            map.put("fishPattern", fish.getPattern().name());
+        }
         return map;
     }
 
@@ -506,6 +512,17 @@ public final class PetRecord {
             if (v != null && !v.isBlank()) {
                 try {
                     axolotl.setVariant(Axolotl.Variant.valueOf(v.trim().toUpperCase(Locale.ROOT)));
+                } catch (IllegalArgumentException ignored) {
+                }
+            }
+        }
+        if (entity instanceof TropicalFish fish) {
+            parseDye(map.get("fishBodyColor"), fish::setBodyColor);
+            parseDye(map.get("fishPatternColor"), fish::setPatternColor);
+            String pattern = map.get("fishPattern");
+            if (pattern != null && !pattern.isBlank()) {
+                try {
+                    fish.setPattern(TropicalFish.Pattern.valueOf(pattern.trim().toUpperCase(Locale.ROOT)));
                 } catch (IllegalArgumentException ignored) {
                 }
             }

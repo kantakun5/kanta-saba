@@ -31,6 +31,30 @@ public final class MailboxClaimRunner<T> {
         STOP
     }
 
+    public record BatchOutcome(
+            int claimed,
+            boolean empty,
+            boolean inventoryFull,
+            String stopReason) {
+        public BatchOutcome {
+            stopReason = stopReason == null ? "" : stopReason;
+        }
+    }
+
+    private record StepDetail(ClaimStep step, boolean inventoryFull, String stopReason) {
+        static StepDetail empty() {
+            return new StepDetail(ClaimStep.EMPTY, false, "");
+        }
+
+        static StepDetail ok() {
+            return new StepDetail(ClaimStep.OK, false, "");
+        }
+
+        static StepDetail stop(boolean inventoryFull, String stopReason) {
+            return new StepDetail(ClaimStep.STOP, inventoryFull, stopReason == null ? "" : stopReason);
+        }
+    }
+
     private static final Pattern ITEM_B64_FIELD_PATTERN =
             Pattern.compile("\"item_b64\"\\s*:\\s*\"[^\"]*\"");
 
@@ -149,7 +173,45 @@ public final class MailboxClaimRunner<T> {
         return claimed;
     }
 
+    public BatchOutcome claimBatchDetailed(
+            PlayerId playerId,
+            Consumer<String> messageSink,
+            ItemAdapter<T> adapter) {
+        Consumer<String> safeSink = messageSink == null ? msg -> {} : messageSink;
+        Set<String> skipped = new HashSet<>();
+        int claimed = 0;
+        StepDetail last = StepDetail.empty();
+        for (int i = 0; i < 64; i++) {
+            last = claimOneDetailed(playerId, false, skipped, safeSink, adapter);
+            if (last.step() != ClaimStep.OK) {
+                break;
+            }
+            claimed++;
+        }
+        if (claimed == 0 && last.step() == ClaimStep.EMPTY && !skipped.isEmpty()) {
+            return new BatchOutcome(
+                    0,
+                    true,
+                    false,
+                    "受け取れる郵便はありません（破損・隔離済み " + skipped.size() + " 件をスキップ）");
+        }
+        return new BatchOutcome(
+                claimed,
+                last.step() == ClaimStep.EMPTY,
+                last.inventoryFull(),
+                last.stopReason());
+    }
+
     public ClaimStep claimOne(
+            PlayerId playerId,
+            boolean forceNosave,
+            Set<String> skipped,
+            Consumer<String> messageSink,
+            ItemAdapter<T> adapter) {
+        return claimOneDetailed(playerId, forceNosave, skipped, messageSink, adapter).step();
+    }
+
+    private StepDetail claimOneDetailed(
             PlayerId playerId,
             boolean forceNosave,
             Set<String> skipped,
@@ -158,7 +220,7 @@ public final class MailboxClaimRunner<T> {
         List<EntitlementService.MailboxEntry> entries =
                 mailbox.listAvailable(playerId, controlContext);
         if (entries.isEmpty()) {
-            return ClaimStep.EMPTY;
+            return StepDetail.empty();
         }
 
         for (EntitlementService.MailboxEntry entry : entries) {
@@ -178,7 +240,7 @@ public final class MailboxClaimRunner<T> {
                         continue;
                     }
                     messageSink.accept("claim start failed: " + started.errorCode());
-                    return ClaimStep.STOP;
+                    return StepDetail.stop(false, "郵便の受け取りを開始できませんでした (" + started.errorCode() + ")");
                 }
                 ClaimAttemptId attemptId = started.claimAttemptId().orElseThrow();
                 DeliveryService.ClaimResult quarantined =
@@ -191,7 +253,7 @@ public final class MailboxClaimRunner<T> {
                                 + quarantined.entitlementStatus().orElse(null)
                                 + " saveObserved=false physicalDelivered=false attempt="
                                 + quarantined.claimAttemptId().map(ClaimAttemptId::value).orElse("?"));
-                return ClaimStep.STOP;
+                return StepDetail.stop(false, "");
             }
 
             StringBuilder payloadError = new StringBuilder();
@@ -209,7 +271,7 @@ public final class MailboxClaimRunner<T> {
                         continue;
                     }
                     messageSink.accept("claim start failed: " + started.errorCode());
-                    return ClaimStep.STOP;
+                    return StepDetail.stop(false, "郵便の受け取りを開始できませんでした (" + started.errorCode() + ")");
                 }
                 quarantineClaim(playerId, entitlementId, started.claimAttemptId().orElseThrow());
                 skipped.add(entitlementId.value());
@@ -221,7 +283,7 @@ public final class MailboxClaimRunner<T> {
             // Pre-check capacity BEFORE startClaim so full inventory never creates a QUARANTINED attempt.
             if (!adapter.canFitAll(gifts)) {
                 messageSink.accept("claim aborted: inventory full");
-                return ClaimStep.STOP;
+                return StepDetail.stop(true, "カバンがいっぱいです");
             }
 
             DeliveryService.ClaimResult started =
@@ -235,7 +297,7 @@ public final class MailboxClaimRunner<T> {
                     continue;
                 }
                 messageSink.accept("claim start failed: " + started.errorCode());
-                return ClaimStep.STOP;
+                return StepDetail.stop(false, "郵便の受け取りを開始できませんでした (" + started.errorCode() + ")");
             }
             ClaimAttemptId attemptId = started.claimAttemptId().orElseThrow();
 
@@ -251,7 +313,7 @@ public final class MailboxClaimRunner<T> {
                     adapter.restoreAndSave(beforeStorage);
                     messageSink.accept("claim aborted: inventory full");
                     quarantineClaim(playerId, entitlementId, attemptId);
-                    return ClaimStep.STOP;
+                    return StepDetail.stop(true, "カバンがいっぱいです");
                 }
 
                 boolean saveObserved = adapter.observeSave();
@@ -267,7 +329,7 @@ public final class MailboxClaimRunner<T> {
                                     + quarantined.entitlementStatus().orElse(null)
                                     + " saveObserved=false physicalDelivered=false attempt="
                                     + quarantined.claimAttemptId().map(ClaimAttemptId::value).orElse("?"));
-                    return ClaimStep.STOP;
+                    return StepDetail.stop(false, "プレイヤーデータの保存確認に失敗しました");
                 }
 
                 DeliveryService.ClaimResult result =
@@ -296,7 +358,9 @@ public final class MailboxClaimRunner<T> {
                                     + " saveObserved=true physicalDelivered=false attempt="
                                     + result.claimAttemptId().map(ClaimAttemptId::value).orElse("?"));
                 }
-                return delivered ? ClaimStep.OK : ClaimStep.STOP;
+                return delivered
+                        ? StepDetail.ok()
+                        : StepDetail.stop(false, "受け取りの完了確定に失敗しました");
             } catch (RuntimeException ex) {
                 logger.log(Level.SEVERE, "claim delivery failed entitlement=" + entitlementId.value(), ex);
                 if (beforeStorage != null) {
@@ -308,10 +372,11 @@ public final class MailboxClaimRunner<T> {
                     logger.log(Level.SEVERE, "claim quarantine after failure also failed", nested);
                 }
                 messageSink.accept("claim aborted: " + ex.getClass().getSimpleName() + " — retry /fugu claim");
-                return ClaimStep.STOP;
+                return StepDetail.stop(
+                        false, "受け取り処理でエラーが発生しました (" + ex.getClass().getSimpleName() + ")");
             }
         }
-        return ClaimStep.EMPTY;
+        return StepDetail.empty();
     }
 
     private DeliveryService.ClaimResult quarantineClaim(
