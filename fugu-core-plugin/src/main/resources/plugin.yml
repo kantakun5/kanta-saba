@@ -36,8 +36,8 @@ commands:
     permission: fugu.rewards.use
     aliases: [jisseki, jisseki-hoshu]
   hud:
-    description: Companion HUD toggles (money / TPS display)
-    usage: /hud | /hud money toggle | /hud stats toggle | /hud performance toggle
+    description: Companion HUD toggles & layout/playback-bar customizer
+    usage: /hud | /hud layout | /hud editor | /hud money toggle | /hud stats toggle | /hud performance toggle
     permission: fugu.hud.use
   coords:
     description: Share coordinates / TAB visibility (I-020)

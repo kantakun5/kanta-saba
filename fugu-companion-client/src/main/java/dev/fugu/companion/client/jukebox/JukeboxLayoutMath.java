@@ -158,7 +158,26 @@ public final class JukeboxLayoutMath {
             Rect headbangToggleBtn,
             Rect syncAllowToggleBtn,
             Rect backpackStatusRect,
+            Rect hudEditBtn,
             Rect syncListWell) {
+        public SyncSettingsTabLayout(
+                Rect volumeOwnSlider,
+                Rect volumeOthersSlider,
+                Rect togglesRow,
+                Rect headbangToggleBtn,
+                Rect syncAllowToggleBtn,
+                Rect backpackStatusRect,
+                Rect syncListWell) {
+            this(
+                    volumeOwnSlider,
+                    volumeOthersSlider,
+                    togglesRow,
+                    headbangToggleBtn,
+                    syncAllowToggleBtn,
+                    backpackStatusRect,
+                    new Rect(0, 0, 0, 0),
+                    syncListWell);
+        }
 
         public List<Rect> syncRows(int visibleRows) {
             return verticalRows(syncListWell, visibleRows, 3, 2);
@@ -559,7 +578,7 @@ public final class JukeboxLayoutMath {
         cy += sliderH + gap;
 
         Rect togglesRow = new Rect(x, cy, w, togglesH);
-        List<Rect> toggleCols = splitHorizontal(togglesRow, 3, 2);
+        List<Rect> toggleCols = splitHorizontal(togglesRow, 4, 2);
         cy += togglesH + gap + 1;
 
         int listH = Math.max(24, content.bottom() - cy);
@@ -572,6 +591,7 @@ public final class JukeboxLayoutMath {
                 toggleCols.get(0),
                 toggleCols.get(1),
                 toggleCols.get(2),
+                toggleCols.get(3),
                 syncListWell);
     }
 

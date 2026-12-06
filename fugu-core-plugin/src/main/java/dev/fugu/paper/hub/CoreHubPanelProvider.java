@@ -65,6 +65,7 @@ public final class CoreHubPanelProvider implements HubPanelProvider {
     public static final String ACTION_TOGGLE_MONEY = "toggle_money";
     public static final String ACTION_TOGGLE_STATS = "toggle_stats";
     public static final String ACTION_TOGGLE_PERF = "toggle_perf";
+    public static final String ACTION_OPEN_HUD_EDITOR = "open_hud_editor";
 
     // coords_gui actions
     public static final String ACTION_SHARE_NOW = "share_now";
@@ -792,23 +793,29 @@ public final class CoreHubPanelProvider implements HubPanelProvider {
         actions.add(
                 new HubPanelView.Action(
                         ACTION_TOGGLE_MONEY,
-                        "所持金 HUD: " + (snap.moneyVisible() ? "OFFにする" : "ONにする"),
+                        "所持金: " + (snap.moneyVisible() ? "ON" : "OFF"),
                         HubPanelView.STYLE_PRIMARY,
                         true));
         actions.add(
                 new HubPanelView.Action(
                         ACTION_TOGGLE_STATS,
-                        "ステータス HUD: " + (snap.statsVisible() ? "OFFにする" : "ONにする"),
+                        "ステ: " + (snap.statsVisible() ? "ON" : "OFF"),
                         HubPanelView.STYLE_SECONDARY,
                         true));
         if (snap.isOp()) {
             actions.add(
                     new HubPanelView.Action(
                             ACTION_TOGGLE_PERF,
-                            "TPS/MSPT HUD: " + (snap.perfVisible() ? "OFFにする" : "ONにする"),
+                            "TPS: " + (snap.perfVisible() ? "ON" : "OFF"),
                             HubPanelView.STYLE_SECONDARY,
                             true));
         }
+        actions.add(
+                new HubPanelView.Action(
+                        ACTION_OPEN_HUD_EDITOR,
+                        "配置・編集",
+                        HubPanelView.STYLE_SECONDARY,
+                        true));
         return new HubPanelView(
                 ENTRY_HUD,
                 "HUD表示",
@@ -857,6 +864,14 @@ public final class CoreHubPanelProvider implements HubPanelProvider {
                             .withNotice(
                                     ok ? "TPS/MSPT HUD を切り替えました" : "HUD機能が利用できません",
                                     ok ? HubPanelView.TONE_OK : HubPanelView.TONE_WARN,
+                                    false));
+        }
+        if (ACTION_OPEN_HUD_EDITOR.equals(actionId)) {
+            return CompletableFuture.completedFuture(
+                    buildHudView(playerId)
+                            .withNotice(
+                                    "HUD配置・再生バーデザイン編集は専用クライアント導入時に利用できます",
+                                    HubPanelView.TONE_INFO,
                                     false));
         }
         return CompletableFuture.completedFuture(
