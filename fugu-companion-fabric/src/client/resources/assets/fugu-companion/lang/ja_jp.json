@@ -6,6 +6,7 @@
   "key.fugu-companion.jobskill2": "Fugu 職スキルスロット2（生活モード）",
   "key.fugu-companion.fov_effect": "FOV演出の切替",
   "key.fugu-companion.reduce_motion": "動きを減らすの切替",
+  "key.fugu-companion.hub_menu": "ふぐメニュー (/menu) を開く",
   "key.fugu-companion.combat_mode": "戦闘／生活モード切替",
   "key.fugu-companion.combat_skill1": "戦闘スキル 1",
   "key.fugu-companion.combat_skill2": "戦闘スキル 2",
@@ -17,5 +18,15 @@
   "key.fugu-companion.combat_macro": "コンボマクロ",
   "key.fugu-companion.combat_menu": "戦闘画面を開く",
   "key.fugu-companion.combat_perspective": "戦闘視点切替（一人称↔三人称）",
-  "key.fugu-companion.combat_shoulder": "左右肩入替"
+  "key.fugu-companion.combat_shoulder": "左右肩入替",
+  "key.category.fugu-companion.jukebox": "Fugu ジュークボックス",
+  "key.fugu-companion.jukebox_open_ui": "ジュークボックスUIを開く",
+  "key.fugu-companion.jukebox_play_pause": "再生 / 一時停止",
+  "key.fugu-companion.jukebox_next": "次の曲",
+  "key.fugu-companion.jukebox_prev": "前の曲",
+  "key.fugu-companion.jukebox_vol_up": "ジュークボックス音量アップ",
+  "key.fugu-companion.jukebox_vol_down": "ジュークボックス音量ダウン",
+  "options.fugu.jukebox.header": "ジュークボックス",
+  "options.fugu-companion.jukebox_own_volume": "自分のジュークボックス",
+  "options.fugu-companion.jukebox_others_volume": "他人のジュークボックス"
 }

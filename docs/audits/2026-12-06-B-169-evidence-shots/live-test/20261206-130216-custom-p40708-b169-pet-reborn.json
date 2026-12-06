@@ -1,0 +1,100 @@
+{
+  "scenario": "b169-pet-reborn",
+  "startedAt": "2026-12-06T04:02:29.122Z",
+  "finishedAt": "2026-12-06T04:04:07.993Z",
+  "durationMs": 98871,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "plugin up",
+      "pass": true,
+      "durationMs": 117,
+      "detail": "FuguPlayerUx enabled | FuguCombat"
+    },
+    {
+      "name": "setup platform & owned wolf",
+      "pass": true,
+      "durationMs": 8887,
+      "detail": "spot=25500.50 220.00 25500.50 wolf=c066435e-711d-4be8-ac37-2de3f9d44b4e nonOwner=refused"
+    },
+    {
+      "name": "27-slot gear GUI + mace + B-160 affix",
+      "pass": true,
+      "durationMs": 25565,
+      "detail": "in: 10->7.92 (expected 7.92) | out: 4->10 (+6)"
+    },
+    {
+      "name": "Allay & Axolotl contract + /pet classic 54-slot hub",
+      "pass": true,
+      "durationMs": 5184,
+      "detail": "allay=a583cfcc-2e7f-4224-8318-6fab5d801332 axolotl=849ee507-1eba-46e0-b86b-4711cd550bc6 hubCards=3"
+    },
+    {
+      "name": "Carry / Backpack / Shift+F",
+      "pass": true,
+      "durationMs": 10310,
+      "detail": "carry=(B169オオカミ を抱っこしました（Shift+F で下ろす） / B169オオカミ を下ろしました) backpack=(B169オオカミ を背中リュックに装着しました（Shift+F で下ろす）) shiftF=ペットを下ろしました"
+    },
+    {
+      "name": "Bond XP growth & Friendly-Fire protection",
+      "pass": true,
+      "durationMs": 7484,
+      "detail": "B169オオカミ の絆レベルが Lv.2 に上がった！ | friendlyFire=0_loss (12.08->12.08)"
+    },
+    {
+      "name": "Death -> Soul Sanctuary -> Shard Revive & Free Reclaim",
+      "pass": true,
+      "durationMs": 26145,
+      "detail": "soul=B169オオカミ が倒れた。魂の控えに保護されました（/pet の「魂の控え」から蘇生・装備回収可能） | revive=B169オオカミ が「魂の結晶」で完全蘇生しました！ | reclaim=B169オオカミ の保管装備 3 個を無料で回収しました"
+    }
+  ],
+  "notes": [
+    "head fuguplayerux:pet_gear_head ok=true B169オオカミ has the following entity data: [B; 31b, -117b, 8b, 0b, 0b, 0b, 0b,...",
+    "chest fuguplayerux:pet_gear_chest ok=true B169オオカミ has the following entity data: [B; 31b, -117b, 8b, 0b, 0b, 0b, 0b,...",
+    "weapon fuguplayerux:pet_gear_weapon ok=true B169オオカミ has the following entity data: [B; 31b, -117b, 8b, 0b, 0b, 0b, 0b,...",
+    "hit amount=10 by=@e[type=minecraft:zombie,tag=fugu_b169,limit=1] loss=10 samples=10,10,10,10,10 reply=Applied 10.0 damage to B169オオカミ",
+    "hit amount=10 by=@e[type=minecraft:zombie,tag=fugu_b169,limit=1] loss=7.92 samples=12.08,12.08,12.08,12.08,12.08 reply=Applied 10.0 damage to B169オオカミ",
+    "hit amount=4 by=@e[type=minecraft:wolf,tag=fugu_b169,limit=1] loss=4 samples=76,76,76,71,71 reply=Applied 4.0 damage to ❤ 80/80",
+    "hit amount=4 by=@e[type=minecraft:wolf,tag=fugu_b169,limit=1] loss=10 samples=70,65,65,60,60 reply=Applied 4.0 damage to ❤ 80/80",
+    "hit amount=10 by=@e[type=minecraft:wolf,tag=fugu_b169,limit=1] loss=16 samples=64,64,64,64,64 reply=Applied 10.0 damage to ❤ 80/80",
+    "head fuguplayerux:pet_gear_head ok=true B169オオカミ has the following entity data: [B; 31b, -117b, 8b, 0b, 0b, 0b, 0b,...",
+    "chest fuguplayerux:pet_gear_chest ok=true B169オオカミ has the following entity data: [B; 31b, -117b, 8b, 0b, 0b, 0b, 0b,...",
+    "weapon fuguplayerux:pet_gear_weapon ok=true B169オオカミ has the following entity data: [B; 31b, -117b, 8b, 0b, 0b, 0b, 0b,...",
+    "head fuguplayerux:pet_gear_head ok=true B169オオカミ has the following entity data: [B; 31b, -117b, 8b, 0b, 0b, 0b, 0b,...",
+    "chest fuguplayerux:pet_gear_chest ok=true B169オオカミ has the following entity data: [B; 31b, -117b, 8b, 0b, 0b, 0b, 0b,...",
+    "weapon fuguplayerux:pet_gear_weapon ok=true B169オオカミ has the following entity data: [B; 31b, -117b, 8b, 0b, 0b, 0b, 0b,..."
+  ],
+  "shots": [
+    "01-27slot-gear-gui.png",
+    "02-pet-hub-54slot.png",
+    "03-pet-backpack.png",
+    "04-pet-revived.png"
+  ],
+  "shotErrors": [],
+  "newErrorCount": 1,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[13:02:27] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1125",
+    "opsSha256After": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "propertiesSha256Before": "222408311e20d9d9744b737a0b5e9aea69fc0f5a88d8577c10217e3b90e341cd",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 0,
+    "scenario": "b169-pet-reborn",
+    "opsSha256Before": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "222408311e20d9d9744b737a0b5e9aea69fc0f5a88d8577c10217e3b90e341cd"
+  }
+}

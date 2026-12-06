@@ -60,6 +60,20 @@ class EarningGuideCatalogTest {
     }
 
     @Test
+    void guideReflectsLatestCasinoCraftBoardAuctionAndSignShopCommands() {
+        List<Card> endgame = EarningGuideCatalog.cardsFor(Tab.ENDGAME);
+        assertTrue(endgame.stream().anyMatch(c -> "casino".equals(c.command())));
+        assertTrue(endgame.stream().anyMatch(c -> String.join(" ", c.lines()).contains("付加効果")));
+        List<Card> mid = EarningGuideCatalog.cardsFor(Tab.MID);
+        assertTrue(mid.stream().anyMatch(c -> "fugushop gui".equals(c.command())));
+        assertTrue(mid.stream().anyMatch(c -> String.join(" ", c.lines()).contains("/auction post")));
+        List<Card> spend = EarningGuideCatalog.cardsFor(Tab.SPEND);
+        assertTrue(spend.stream().anyMatch(c -> "craftlevel".equals(c.command())));
+        assertTrue(spend.stream().anyMatch(c -> String.join(" ", c.lines()).contains("/kabu board")));
+        assertTrue(spend.stream().anyMatch(c -> String.join(" ", c.lines()).contains("/gacha open10")));
+    }
+
+    @Test
     void pluginYmlRegistersKasegiCommandWithoutForbiddenKeywords() throws Exception {
         String yml = Files.readString(Path.of("src/main/resources/plugin.yml"));
         assertTrue(yml.contains("kasegi:"));

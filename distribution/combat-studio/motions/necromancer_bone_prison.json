@@ -916,88 +916,54 @@
   },
   "trails": [
     {
-      "id": "bone_cage_rise_trail",
+      "id": "bone_prison_cage_grid",
       "startFrame": 12,
-      "endFrame": 30,
+      "endFrame": 36,
       "width": 0.56,
       "color": "#E2E8F0",
-      "glow": "#34D399",
-      "pixelDensity": 12,
-      "anchor": "body",
+      "glow": "#CBD5E1",
+      "pixelDensity": 14,
+      "anchor": "feet",
       "arcDeg": 360,
-      "tiltDeg": 14,
-      "style": "ring",
-      "radiusScale": 1.42
+      "tiltDeg": 80,
+      "style": "grid",
+      "radiusScale": 1.35
     }
   ],
   "particles": [
     {
-      "id": "bone_pillar_erupt",
+      "id": "bone_prison_spike_shards",
       "startFrame": 15,
-      "endFrame": 36,
-      "kind": "pixel_pillar",
-      "anchor": "target",
-      "offset": [
-        0,
-        -1,
-        0
-      ],
-      "count": 34,
-      "speed": 3,
-      "size": 0.19,
-      "color": "#E2E8F0",
-      "gravity": 0
-    },
-    {
-      "id": "bone_soul_pillar",
-      "startFrame": 16,
       "endFrame": 37,
-      "kind": "pixel_pillar",
-      "anchor": "target",
-      "offset": [
-        0.35,
-        -1,
-        0.2
-      ],
-      "count": 24,
-      "speed": 2.6,
-      "size": 0.17,
-      "color": "#34D399",
-      "gravity": 0
-    },
-    {
-      "id": "bone_violet_shockwave",
-      "startFrame": 17,
-      "endFrame": 35,
-      "kind": "pixel_shockwave",
+      "kind": "pixel_shards",
       "anchor": "target",
       "offset": [
         0,
-        -0.95,
+        -0.65,
         0
       ],
-      "count": 30,
-      "speed": 3.3,
+      "count": 32,
+      "speed": 3.1,
+      "size": 0.2,
+      "color": "#E2E8F0",
+      "gravity": 0.35
+    },
+    {
+      "id": "bone_prison_seal_runes",
+      "startFrame": 14,
+      "endFrame": 38,
+      "kind": "pixel_runes",
+      "anchor": "target",
+      "offset": [
+        0,
+        -1.05,
+        0
+      ],
+      "count": 28,
+      "speed": 2.5,
       "size": 0.18,
       "color": "#7C3AED",
       "gravity": 0
-    },
-    {
-      "id": "bone_spike_cross",
-      "startFrame": 18,
-      "endFrame": 35,
-      "kind": "pixel_cross",
-      "anchor": "target",
-      "offset": [
-        0,
-        -0.25,
-        0
-      ],
-      "count": 22,
-      "speed": 2.2,
-      "size": 0.17,
-      "color": "#38BDF8",
-      "gravity": -0.15
     }
   ],
   "hitboxes": [

@@ -233,3 +233,22 @@ JAR=C:\Users\12100f\AppData\Local\Temp\fugu-build\b168-discord-chat-emoji-d94f1d
 JAR=C:\Users\12100f\AppData\Local\Temp\fugu-build\b168-discord-chat-emoji-d94f1d32\fugu-discord-hub\libs\FuguDiscordHub-0.1.0-S4.jar entries=456 COMPANION_HITS=0 SHA256=CF9C1043B0CC9D8810277BE3EC578E8AE8159B32A429E6DDE5AB215D0E1A3CD2
 JAR=C:\Users\12100f\AppData\Local\Temp\fugu-build\b168-discord-chat-emoji-d94f1d32\fugu-media-bridge\libs\FuguMediaBridge-0.1.0-S9.jar entries=46 COMPANION_HITS=0 SHA256=687893D6F44A0D90B37A2A3279A3E066E06EB0B3C682AE2320767DA3974F6125
 JAR=C:\Users\12100f\AppData\Local\Temp\fugu-build\b168-discord-chat-emoji-d94f1d32\fugu-media-gateway\libs\FuguMediaGateway-0.1.0-S9.jar entries=239 COMPANION_HITS=0 SHA256=7D506D0D3B70AC636F969244EC7800B0EDBD01CD8E0C749BEAA70409094660FD
+
+--- POST-MAIN-MERGE (main a3f4d20 -> feat/b168-discord-chat-emoji) 7-MODULE VERIFICATION ---
+GRADLE_EXIT=0 (BUILD SUCCESSFUL, 45 actionable tasks executed; + :fugu-companion-fabric:compileClientBotJava PASS)
+[7-MODULE JUNIT XML SUMMARY]
+  fugu-discord-hub: suites=22 tests=123 failures=0 errors=0 skipped=0
+  fugu-media-gateway: suites=15 tests=76 failures=0 errors=0 skipped=0
+  fugu-media-bridge: suites=19 tests=52 failures=0 errors=0 skipped=0
+  fugu-companion-client: suites=46 tests=210 failures=0 errors=0 skipped=0
+  fugu-companion-fabric: suites=29 tests=125 failures=0 errors=0 skipped=0
+  fugu-jukebox-core: suites=10 tests=43 failures=0 errors=0 skipped=0
+  fugu-jukebox: suites=20 tests=60 failures=0 errors=0 skipped=0
+  GRAND_TOTAL: suites=161 tests=689 failures=0 errors=0 skipped=0
+
+[POST-MERGE JAR CONTAMINATION & SHA-256 CHECKS]
+JAR=C:\Users\12100f\AppData\Local\Temp\fugu-build\b168-discord-chat-emoji-d94f1d32\fugu-companion-fabric\libs\FuguCompanion-0.1.6-S9.jar entries=304 BOT_HITS=0 JIJ_BOT_HITS=0 SHA256=38BFEEFF1F343110CE615B009316F4E633A3406D8ACAC8C803B706FB17EA48BA
+JAR=C:\Users\12100f\AppData\Local\Temp\fugu-build\b168-discord-chat-emoji-d94f1d32\fugu-companion-client\libs\FuguCompanionClient-0.1.0-S0.jar entries=314 BOT_HITS=0 JIJ_BOT_HITS=0 SHA256=2AD92EC1339606187E401152EEB8AEC756DCFD293873263AF1F53696659943B7
+JAR=C:\Users\12100f\AppData\Local\Temp\fugu-build\b168-discord-chat-emoji-d94f1d32\fugu-discord-hub\libs\FuguDiscordHub-0.1.0-S4.jar entries=465 COMPANION_HITS=0 SHA256=3D9F693816B18120DAA77AECF3A7792A91A8706315D4EF93B841FFE8768713DA
+JAR=C:\Users\12100f\AppData\Local\Temp\fugu-build\b168-discord-chat-emoji-d94f1d32\fugu-media-bridge\libs\FuguMediaBridge-0.1.0-S9.jar entries=47 COMPANION_HITS=0 SHA256=587FE5591C58ED406F5A027CA052D13B9CBA2ADB0CB0EAE30A79D239E06368BB
+JAR=C:\Users\12100f\AppData\Local\Temp\fugu-build\b168-discord-chat-emoji-d94f1d32\fugu-media-gateway\libs\FuguMediaGateway-0.1.0-S9.jar entries=254 COMPANION_HITS=0 SHA256=FED5B6B03AFBE0B5DEB2D753877D9E388428DA0E7CB934926885DC5495A63371

@@ -817,103 +817,55 @@
   },
   "trails": [
     {
-      "id": "aegis_sanctum_ring",
-      "startFrame": 12,
-      "endFrame": 34,
-      "width": 0.56,
-      "color": "#FACC15",
-      "glow": "#38BDF8",
-      "pixelDensity": 12,
-      "anchor": "body",
-      "arcDeg": 360,
-      "style": "ring",
-      "tiltDeg": 0,
-      "radiusScale": 1.5
-    },
-    {
-      "id": "aegis_upper_halo",
-      "startFrame": 15,
-      "endFrame": 36,
-      "width": 0.46,
+      "id": "aegis_sanctum_dome",
+      "startFrame": 10,
+      "endFrame": 38,
+      "width": 0.44,
       "color": "#38BDF8",
-      "glow": "#FFFFFF",
-      "pixelDensity": 10,
+      "glow": "#FDE047",
+      "pixelDensity": 14,
       "anchor": "body",
       "arcDeg": 360,
-      "style": "ring",
-      "tiltDeg": 22,
-      "rollDeg": 18,
-      "radiusScale": 1.2
+      "tiltDeg": 0,
+      "rollDeg": 0,
+      "style": "dome",
+      "radiusScale": 1.18
     }
   ],
   "particles": [
     {
-      "id": "aegis_core_charge",
-      "startFrame": 3,
-      "endFrame": 13,
-      "kind": "pixel_charge",
-      "anchor": "body",
+      "id": "aegis_azure_ring",
+      "startFrame": 14,
+      "endFrame": 37,
+      "kind": "pixel_ring",
+      "anchor": "feet",
       "offset": [
         0,
-        1.0,
-        0.2
+        0.1,
+        0
       ],
-      "count": 20,
-      "speed": 1.5,
-      "size": 0.15,
+      "count": 22,
+      "speed": 1.9,
+      "size": 0.09,
       "color": "#38BDF8",
-      "gravity": 0.0
+      "gravity": 0
     },
     {
-      "id": "aegis_ground_shockwave",
+      "id": "aegis_gold_shockwave",
       "startFrame": 14,
-      "endFrame": 36,
+      "endFrame": 38,
       "kind": "pixel_shockwave",
       "anchor": "feet",
       "offset": [
         0,
-        0.06,
+        0.05,
         0
       ],
-      "count": 30,
-      "speed": 3.0,
-      "size": 0.2,
+      "count": 22,
+      "speed": 2.1,
+      "size": 0.095,
       "color": "#FACC15",
-      "gravity": 0.0
-    },
-    {
-      "id": "aegis_dome_gold_ring",
-      "startFrame": 15,
-      "endFrame": 35,
-      "kind": "pixel_ring",
-      "anchor": "body",
-      "offset": [
-        0,
-        0.9,
-        0
-      ],
-      "count": 26,
-      "speed": 2.6,
-      "size": 0.19,
-      "color": "#FACC15",
-      "gravity": 0.0
-    },
-    {
-      "id": "aegis_dome_sky_ring",
-      "startFrame": 18,
-      "endFrame": 38,
-      "kind": "pixel_ring",
-      "anchor": "body",
-      "offset": [
-        0,
-        1.35,
-        0
-      ],
-      "count": 24,
-      "speed": 2.3,
-      "size": 0.17,
-      "color": "#38BDF8",
-      "gravity": 0.0
+      "gravity": 0
     }
   ],
   "hitboxes": [],

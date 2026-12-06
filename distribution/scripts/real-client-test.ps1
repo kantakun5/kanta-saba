@@ -20,6 +20,10 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+if ($Scenario -eq "jukebox-v2" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
+  $TimeoutSec = 300
+}
+
 $EnvScript = Join-Path $PSScriptRoot "fugu-env.ps1"
 if (Test-Path -LiteralPath $EnvScript) {
   . $EnvScript
@@ -38,6 +42,8 @@ if (Test-Path -LiteralPath $EnvScript) {
 $JavaExe = Join-Path $JavaHome "bin\java.exe"
 $Gradlew = Join-Path $Root "gradlew.bat"
 $BotRunDir = Join-Path $Root "fugu-companion-fabric\run-bot"
+$HostBotRunDir = Join-Path $Root "fugu-companion-fabric\run-bot-host"
+$JukeboxSeedScript = Join-Path $PSScriptRoot "jukebox-v2-seed.mjs"
 $CoordScript = Join-Path $PSScriptRoot "fugu-coord.ps1"
 
 $script:ExitCode = 1
@@ -60,6 +66,8 @@ $script:PaperPid = 0
 $script:PaperProc = $null
 $script:PaperCreated = ""
 $script:ClientProc = $null
+$script:HostClientProc = $null
+$script:JukeboxSeedState = ""
 $script:RconPassword = ""
 $script:RconPort = 25575
 $script:ServerPort = 1123
@@ -550,6 +558,7 @@ function Write-LiveMarker {
   "serverPort": $($script:ServerPort),
   "lockPath": $(Json-String $script:LockPath),
   "botUser": $(Json-String $BotUser),
+  "jukeboxSeedState": $(Json-String $script:JukeboxSeedState),
   "viaJars": [],
   "configBackups": []
 }
@@ -692,6 +701,16 @@ function Restore-FromMarker([string]$MarkerFile) {
     }
   }
 
+  if ($marker.jukeboxSeedState -and (Test-Path -LiteralPath ([string]$marker.jukeboxSeedState)) -and (Test-Path -LiteralPath $JukeboxSeedScript)) {
+    $nodeCmd = Get-Command node -ErrorAction SilentlyContinue
+    if ($nodeCmd) {
+      & node $JukeboxSeedScript cleanup --server $script:TargetFull --state ([string]$marker.jukeboxSeedState)
+      if ($LASTEXITCODE -ne 0) {
+        throw "jukebox-v2-seed cleanup failed during previous restore (exit=$LASTEXITCODE)"
+      }
+    }
+  }
+
   $backupDir = Split-Path -Parent ([string]$marker.propertiesBackup)
   if ($backupDir -and (Test-Path -LiteralPath $backupDir) -and ($backupDir -like "*\.fugu-live-test-backup*")) {
     Remove-Item -LiteralPath $backupDir -Recurse -Force
@@ -702,24 +721,42 @@ function Restore-FromMarker([string]$MarkerFile) {
   Write-Host "RESTORE ok properties=$propsHash ops=$opsHash"
 }
 
-function Write-BotOptions([string]$RunDir) {
+function Write-BotOptions([string]$RunDir, [switch]$HostLowSpec) {
   New-Item -ItemType Directory -Force -Path $RunDir | Out-Null
   $optionsPath = Join-Path $RunDir "options.txt"
-  $lines = @(
-    "lang:ja_jp",
-    "fov:0.0",
-    "guiScale:2",
-    "overrideWidth:1280",
-    "overrideHeight:720",
-    "pauseOnLostFocus:false",
-    "onboardAccessibility:false",
-    "tutorialStep:none",
-    "narrator:0",
-    "soundCategory_master:0.0",
-    "renderDistance:6",
-    "simulationDistance:6",
-    "maxFps:60"
-  )
+  if ($HostLowSpec) {
+    $lines = @(
+      "lang:ja_jp",
+      "fov:0.0",
+      "guiScale:1",
+      "overrideWidth:320",
+      "overrideHeight:240",
+      "pauseOnLostFocus:false",
+      "onboardAccessibility:false",
+      "tutorialStep:none",
+      "narrator:0",
+      "soundCategory_master:0.0",
+      "renderDistance:2",
+      "simulationDistance:2",
+      "maxFps:15"
+    )
+  } else {
+    $lines = @(
+      "lang:ja_jp",
+      "fov:0.0",
+      "guiScale:2",
+      "overrideWidth:1280",
+      "overrideHeight:720",
+      "pauseOnLostFocus:false",
+      "onboardAccessibility:false",
+      "tutorialStep:none",
+      "narrator:0",
+      "soundCategory_master:0.0",
+      "renderDistance:6",
+      "simulationDistance:6",
+      "maxFps:60"
+    )
+  }
   if ($Scenario -in @("economy-shop", "shop-ui-v2")) {
     $bmBuildZip = Join-Path $script:TargetFull "plugins\BetterModel\build.zip"
     $latestLog = Join-Path $script:TargetFull "logs\latest.log"
@@ -860,15 +897,127 @@ function Collect-Screenshots([string]$Dir) {
   return $list
 }
 
+function Format-JavaArgFileToken([string]$Token) {
+  if ([string]::IsNullOrEmpty($Token)) { return '""' }
+  if ($Token -notmatch '[\s#''"\\]') { return $Token }
+  $sb = New-Object System.Text.StringBuilder
+  [void]$sb.Append('"')
+  foreach ($ch in $Token.ToCharArray()) {
+    if ($ch -eq '\') { [void]$sb.Append('\\') }
+    elseif ($ch -eq '"') { [void]$sb.Append('\"') }
+    elseif ($ch -eq "`n") { [void]$sb.Append('\n') }
+    elseif ($ch -eq "`r") { [void]$sb.Append('\r') }
+    elseif ($ch -eq "`t") { [void]$sb.Append('\t') }
+    else { [void]$sb.Append($ch) }
+  }
+  [void]$sb.Append('"')
+  return $sb.ToString()
+}
+
+function Invoke-BuildClientBotLaunchSpec {
+  $specPath = ""
+  if (Get-Command Get-FuguBuildRoot -ErrorAction SilentlyContinue) {
+    $buildRoot = Get-FuguBuildRoot $Root
+    $specPath = Join-Path (Join-Path $buildRoot "fugu-companion-fabric") "clientbot-launch-spec.json"
+  }
+  Write-Host "BUILD clientBot launch spec via :fugu-companion-fabric:writeClientBotLaunchSpec"
+  $prevDir = (Get-Location).ProviderPath
+  $prevEap = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  $outputLines = @()
+  $exitCode = 1
+  try {
+    Set-Location -LiteralPath $Root
+    $outputLines = & $Gradlew ":fugu-companion-fabric:writeClientBotLaunchSpec" "-x" "test" "--no-daemon" 2>&1
+    $exitCode = $LASTEXITCODE
+  } finally {
+    $ErrorActionPreference = $prevEap
+    Set-Location -LiteralPath $prevDir
+  }
+  foreach ($line in $outputLines) {
+    $text = "$line"
+    if ($text -match '^CLIENTBOT_LAUNCH_SPEC=(.+)$') {
+      $specPath = $Matches[1].Trim()
+    }
+  }
+  if ($exitCode -ne 0) {
+    $tail = ($outputLines | Select-Object -Last 20 | ForEach-Object { "$_" }) -join "`n"
+    throw "writeClientBotLaunchSpec failed (exit=$exitCode):`n$tail"
+  }
+  if ([string]::IsNullOrWhiteSpace($specPath) -or -not (Test-Path -LiteralPath $specPath)) {
+    throw "clientbot-launch-spec.json not found after writeClientBotLaunchSpec: $specPath"
+  }
+  $spec = Get-Content -LiteralPath $specPath -Raw -Encoding UTF8 | ConvertFrom-Json
+  if (-not $spec -or [string]::IsNullOrWhiteSpace([string]$spec.mainClass)) {
+    throw "clientbot-launch-spec.json missing mainClass: $specPath"
+  }
+  if (-not $spec.classpath -or @($spec.classpath).Count -eq 0) {
+    throw "clientbot-launch-spec.json missing classpath: $specPath"
+  }
+  Write-Host "CLIENTBOT spec ready: $specPath (cp=$(@($spec.classpath).Count) entries)"
+  return $spec
+}
+
+function New-ClientBotArgFile {
+  param(
+    [Parameter(Mandatory = $true)]$Spec,
+    [Parameter(Mandatory = $true)][string]$ArgFilePath,
+    [Parameter(Mandatory = $true)][string]$BotScenario,
+    [Parameter(Mandatory = $true)][string]$BotOutDir,
+    [Parameter(Mandatory = $true)][string]$BotHost,
+    [Parameter(Mandatory = $true)][int]$BotPort,
+    [Parameter(Mandatory = $true)][string]$BotUserName
+  )
+  $tokens = New-Object System.Collections.Generic.List[string]
+  foreach ($jvmArg in @($Spec.jvmArgs)) {
+    $s = [string]$jvmArg
+    if (-not [string]::IsNullOrWhiteSpace($s)) {
+      [void]$tokens.Add($s)
+    }
+  }
+  [void]$tokens.Add("-Dfugu.bot.scenario=$BotScenario")
+  [void]$tokens.Add("-Dfugu.bot.out=$BotOutDir")
+  [void]$tokens.Add("-Dfugu.bot.host=$BotHost")
+  [void]$tokens.Add("-Dfugu.bot.port=$BotPort")
+  [void]$tokens.Add("-Dfugu.bot.user=$BotUserName")
+  [void]$tokens.Add("-cp")
+  [void]$tokens.Add((@($Spec.classpath) | ForEach-Object { [string]$_ }) -join ";")
+  [void]$tokens.Add([string]$Spec.mainClass)
+  foreach ($mcArg in @($Spec.args)) {
+    $s = [string]$mcArg
+    if (-not [string]::IsNullOrWhiteSpace($s)) {
+      [void]$tokens.Add($s)
+    }
+  }
+  [void]$tokens.Add("--username")
+  [void]$tokens.Add($BotUserName)
+  [void]$tokens.Add("--quickPlayMultiplayer")
+  [void]$tokens.Add("${BotHost}:${BotPort}")
+
+  $lines = @($tokens | ForEach-Object { Format-JavaArgFileToken $_ })
+  $parent = Split-Path -Parent $ArgFilePath
+  if ($parent -and -not (Test-Path -LiteralPath $parent)) {
+    New-Item -ItemType Directory -Force -Path $parent | Out-Null
+  }
+  Write-Utf8 $ArgFilePath (($lines -join "`n") + "`n")
+  return $ArgFilePath
+}
+
 function Stop-ClientProcessTree {
-  if ($null -eq $script:ClientProc) { return }
-  try { $script:ClientProc.Refresh() } catch { }
-  if ($script:ClientProc.HasExited) { return }
-  $clientPid = [int]$script:ClientProc.Id
-  if ($clientPid -le 0) { return }
-  Write-Host "CLIENT still running; taskkill /PID $clientPid /T /F"
-  & taskkill.exe /PID $clientPid /T /F | Out-Null
-  try { $script:ClientProc.WaitForExit(15000) | Out-Null } catch { }
+  foreach ($entry in @(
+    @{ Label = "CLIENT"; Proc = $script:ClientProc },
+    @{ Label = "HOST-CLIENT"; Proc = $script:HostClientProc }
+  )) {
+    $proc = $entry.Proc
+    if ($null -eq $proc) { continue }
+    try { $proc.Refresh() } catch { }
+    if ($proc.HasExited) { continue }
+    $procPid = [int]$proc.Id
+    if ($procPid -le 0) { continue }
+    Write-Host "$($entry.Label) still running; taskkill /PID $procPid /T /F"
+    & taskkill.exe /PID $procPid /T /F | Out-Null
+    try { $proc.WaitForExit(15000) | Out-Null } catch { }
+  }
 }
 
 function Invoke-Cleanup {
@@ -879,11 +1028,15 @@ function Invoke-Cleanup {
   $opsAfter = ""
   $propsMatch = $false
   $opsMatch = $false
+  $botsToDeop = @($BotUser)
+  if ($Scenario -eq "jukebox-v2" -and ($botsToDeop -notcontains "fugubot2")) {
+    $botsToDeop += "fugubot2"
+  }
   try {
     if ($script:PaperProc) {
-      Stop-MarkedPaper -Proc $script:PaperProc -Password $script:RconPassword -RconPort $script:RconPort -ExpectedCreated $script:PaperCreated -BotsToDeop @($BotUser)
+      Stop-MarkedPaper -Proc $script:PaperProc -Password $script:RconPassword -RconPort $script:RconPort -ExpectedCreated $script:PaperCreated -BotsToDeop $botsToDeop
     } elseif ($script:PaperPid -gt 0) {
-      Stop-MarkedPaper -Proc $script:PaperPid -Password $script:RconPassword -RconPort $script:RconPort -ExpectedCreated $script:PaperCreated -BotsToDeop @($BotUser)
+      Stop-MarkedPaper -Proc $script:PaperPid -Password $script:RconPassword -RconPort $script:RconPort -ExpectedCreated $script:PaperCreated -BotsToDeop $botsToDeop
     }
   } catch {
     Write-Host "stop: $($_.Exception.Message)"
@@ -925,6 +1078,12 @@ function Invoke-Cleanup {
   Write-Host "ops sha256 before=$($script:ExpectedOpsHash) after=$opsAfter match=$opsMatch"
   if (-not $script:RestoreResult.restoreOk) {
     throw "restore verification failed props=$propsMatch ops=$opsMatch"
+  }
+  if ($script:JukeboxSeedState -and (Test-Path -LiteralPath $script:JukeboxSeedState) -and (Test-Path -LiteralPath $JukeboxSeedScript)) {
+    & node $JukeboxSeedScript cleanup --server $script:TargetFull --state $script:JukeboxSeedState
+    if ($LASTEXITCODE -ne 0) {
+      throw "jukebox-v2-seed cleanup failed (exit=$LASTEXITCODE)"
+    }
   }
   if ($script:BackupDir -and (Test-Path -LiteralPath $script:BackupDir)) {
     Remove-Item -LiteralPath $script:BackupDir -Recurse -Force
@@ -1130,6 +1289,19 @@ try {
   if ((Get-Sha256 $script:OpsBackup) -ne $script:ExpectedOpsHash) {
     throw "backup hash does not match ops.json"
   }
+  if ($Scenario -eq "jukebox-v2") {
+    if (-not (Test-Path -LiteralPath $JukeboxSeedScript)) {
+      throw "missing jukebox seed script: $JukeboxSeedScript"
+    }
+    if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
+      throw "node is required for jukebox-v2 scenario"
+    }
+    $script:JukeboxSeedState = Join-Path $script:BackupDir "jukebox-seed-state.json"
+    & node $JukeboxSeedScript seed --server $script:TargetFull --state $script:JukeboxSeedState --slot $script:CoordSlot --server-port $script:ServerPort
+    if ($LASTEXITCODE -ne 0) {
+      throw "jukebox-v2-seed seed failed (exit=$LASTEXITCODE)"
+    }
+  }
   $script:SessionActive = $true
   $script:PaperPid = 0
   Write-LiveMarker
@@ -1197,7 +1369,7 @@ try {
   }
 
   Write-Host "ARENA prep via RCON"
-  foreach ($cmd in @(
+  $prepCmds = @(
     "op $BotUser",
     "forceload add 9990 9990 10010 10010",
     "fill 9990 149 9990 10010 149 10010 minecraft:stone",
@@ -1205,7 +1377,11 @@ try {
     "kill @e[tag=fugu_combat_training_dummy]",
     "time set noon",
     "weather clear"
-  )) {
+  )
+  if ($Scenario -eq "jukebox-v2") {
+    $prepCmds += "op fugubot2"
+  }
+  foreach ($cmd in $prepCmds) {
     $resp = Invoke-FuguRcon -HostName "127.0.0.1" -Port $script:RconPort -Password $script:RconPassword -Command $cmd
     Write-Host "RCON $cmd => $resp"
   }
@@ -1218,18 +1394,51 @@ try {
   Write-Host "LOG offset=$($script:LogOffset)"
 
   $env:FUGU_BOT_OUT = $script:EvidenceDir
-  $gradleArgs = @(
-    ":fugu-companion-fabric:runClientBot",
-    "-x", "test",
-    "--no-daemon",
-    """-PfuguBotScenario=$Scenario""",
-    """-PfuguBotOut=$($script:EvidenceDir)""",
-    """-PfuguBotHost=127.0.0.1""",
-    """-PfuguBotPort=$($script:ServerPort)""",
-    """-PfuguBotUser=$BotUser"""
-  )
-  Write-Host "START client runClientBot scenario=$Scenario bot=$BotUser"
-  $script:ClientProc = Start-Process -FilePath $Gradlew -ArgumentList $gradleArgs -WorkingDirectory $Root -RedirectStandardOutput $clientOut -RedirectStandardError $clientErr -PassThru -WindowStyle Hidden
+  if ($Scenario -eq "jukebox-v2") {
+    $launchSpec = Invoke-BuildClientBotLaunchSpec
+    Write-BotOptions $HostBotRunDir -HostLowSpec
+    $hostCombatProps = Join-Path $HostBotRunDir "config\fugu-companion\combat.properties"
+    if (Test-Path -LiteralPath $hostCombatProps) {
+      Remove-Item -LiteralPath $hostCombatProps -Force
+    }
+    $hostOut = Join-Path $script:EvidenceDir "host-client.stdout.log"
+    $hostErr = Join-Path $script:EvidenceDir "host-client.stderr.log"
+    $hostArgFile = New-ClientBotArgFile -Spec $launchSpec -ArgFilePath (Join-Path $script:EvidenceDir "clientbot-host.argfile") -BotScenario "jukebox-host" -BotOutDir $script:EvidenceDir -BotHost "127.0.0.1" -BotPort $script:ServerPort -BotUserName "fugubot2"
+    Write-Host "START host client java.exe @argfile scenario=jukebox-host bot=fugubot2"
+    $script:HostClientProc = Start-Process -FilePath $JavaExe -ArgumentList @("""@$hostArgFile""") -WorkingDirectory $HostBotRunDir -RedirectStandardOutput $hostOut -RedirectStandardError $hostErr -PassThru -WindowStyle Hidden
+    $hostReadyFlag = Join-Path $script:EvidenceDir "host-ready.flag"
+    $hostDeadline = (Get-Date).AddSeconds(90)
+    while ((Get-Date) -lt $hostDeadline) {
+      try { $script:HostClientProc.Refresh() } catch { }
+      if ($script:HostClientProc.HasExited) {
+        throw "Host client fugubot2 exited early (code=$($script:HostClientProc.ExitCode))"
+      }
+      if (Test-Path -LiteralPath $hostReadyFlag) {
+        Write-Host "HOST client ready ($hostReadyFlag)"
+        break
+      }
+      Start-Sleep -Seconds 1
+    }
+    if (-not (Test-Path -LiteralPath $hostReadyFlag)) {
+      throw "Timed out waiting for host client fugubot2 host-ready.flag"
+    }
+    $clientArgFile = New-ClientBotArgFile -Spec $launchSpec -ArgFilePath (Join-Path $script:EvidenceDir "clientbot-client.argfile") -BotScenario $Scenario -BotOutDir $script:EvidenceDir -BotHost "127.0.0.1" -BotPort $script:ServerPort -BotUserName $BotUser
+    Write-Host "START client java.exe @argfile scenario=$Scenario bot=$BotUser"
+    $script:ClientProc = Start-Process -FilePath $JavaExe -ArgumentList @("""@$clientArgFile""") -WorkingDirectory $BotRunDir -RedirectStandardOutput $clientOut -RedirectStandardError $clientErr -PassThru -WindowStyle Hidden
+  } else {
+    $gradleArgs = @(
+      ":fugu-companion-fabric:runClientBot",
+      "-x", "test",
+      "--no-daemon",
+      """-PfuguBotScenario=$Scenario""",
+      """-PfuguBotOut=$($script:EvidenceDir)""",
+      """-PfuguBotHost=127.0.0.1""",
+      """-PfuguBotPort=$($script:ServerPort)""",
+      """-PfuguBotUser=$BotUser"""
+    )
+    Write-Host "START client runClientBot scenario=$Scenario bot=$BotUser"
+    $script:ClientProc = Start-Process -FilePath $Gradlew -ArgumentList $gradleArgs -WorkingDirectory $Root -RedirectStandardOutput $clientOut -RedirectStandardError $clientErr -PassThru -WindowStyle Hidden
+  }
 
   $deadline = (Get-Date).AddSeconds($TimeoutSec)
   while ($true) {
@@ -1252,16 +1461,28 @@ try {
         if ($cleanList -match ("(?:^|[\s,:])" + [regex]::Escape($BotUser) + "(?:$|[\s,])")) {
           $script:BotJoinedAt = (Get-Date).ToUniversalTime().ToString("o")
           Write-Host "BOT joined: $BotUser -> preparing survival kit and position"
-          foreach ($cmd in @(
-            "gamemode survival $BotUser",
-            "clear $BotUser",
-            "effect clear $BotUser",
-            "effect give $BotUser resistance 600 4 true",
-            "effect give $BotUser regeneration 600 2 true",
-            "item replace entity $BotUser hotbar.0 with minecraft:diamond_sword",
-            "tp $BotUser 10000.5 150 10000.5 0 0",
-            "execute at $BotUser run kill @e[type=!player,distance=..30]"
-          )) {
+          $joinCmds = if ($Scenario -eq "jukebox-v2") {
+            @(
+              "gamemode survival $BotUser",
+              "clear $BotUser",
+              "effect clear $BotUser",
+              "effect give $BotUser resistance 600 4 true",
+              "effect give $BotUser regeneration 600 2 true",
+              "tp $BotUser 10000.5 150 10000.5 0 0"
+            )
+          } else {
+            @(
+              "gamemode survival $BotUser",
+              "clear $BotUser",
+              "effect clear $BotUser",
+              "effect give $BotUser resistance 600 4 true",
+              "effect give $BotUser regeneration 600 2 true",
+              "item replace entity $BotUser hotbar.0 with minecraft:diamond_sword",
+              "tp $BotUser 10000.5 150 10000.5 0 0",
+              "execute at $BotUser run kill @e[type=!player,distance=..30]"
+            )
+          }
+          foreach ($cmd in $joinCmds) {
             $resp = Invoke-FuguRcon -HostName "127.0.0.1" -Port $script:RconPort -Password $script:RconPassword -Command $cmd
             Write-Host "RCON $cmd => $resp"
           }
@@ -1305,6 +1526,13 @@ try {
   }
 } finally {
   Remove-Item Env:\FUGU_BOT_OUT -ErrorAction SilentlyContinue
+  if ($script:HostClientProc -and $script:EvidenceDir -and (Test-Path -LiteralPath $script:EvidenceDir)) {
+    $doneFlag = Join-Path $script:EvidenceDir "done.flag"
+    if (-not (Test-Path -LiteralPath $doneFlag)) {
+      try { Write-Utf8 $doneFlag "status=cleanup`n" } catch { }
+    }
+    try { $script:HostClientProc.WaitForExit(5000) | Out-Null } catch { }
+  }
   try {
     Stop-ClientProcessTree
   } catch {

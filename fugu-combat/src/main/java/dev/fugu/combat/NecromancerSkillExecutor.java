@@ -73,7 +73,10 @@ final class NecromancerSkillExecutor {
             }
             Entity entity = skills.plugin().getServer().getEntity(entry.getKey());
             Player owner = skills.plugin().getServer().getPlayer(state.ownerId());
-            if (!(entity instanceof LivingEntity target) || !target.isValid() || target.isDead()) {
+            if (!(entity instanceof LivingEntity target)
+                    || !target.isValid()
+                    || target.isDead()
+                    || PetTargetGuard.isProtectedPet(target)) {
                 cursedTargets.remove(entry.getKey(), state);
                 if (state.evolved() && entity != null && owner != null && owner.isOnline()) {
                     for (LivingEntity spread : skills.nearbyHostiles(owner, entity.getLocation(), 5.0)) {
@@ -661,6 +664,9 @@ final class NecromancerSkillExecutor {
 
     private void applyCurse(
             Player owner, LivingEntity target, boolean evolved, long durationMs, double vulnBonus) {
+        if (target == null || PetTargetGuard.isProtectedPet(target)) {
+            return;
+        }
         long now = System.currentTimeMillis();
         cursedTargets.put(
                 target.getUniqueId(),

@@ -1,0 +1,688 @@
+package dev.fugu.jukebox.cmd;
+
+import dev.fugu.jukebox.FuguJukeboxPlugin;
+import dev.fugu.jukebox.core.model.Album;
+import dev.fugu.jukebox.core.model.DefaultEqProfiles;
+import dev.fugu.jukebox.core.model.EqBand;
+import dev.fugu.jukebox.core.model.EqProfile;
+import dev.fugu.jukebox.core.model.PlayerEqState;
+import dev.fugu.jukebox.core.model.PlayerJukeboxSettings;
+import dev.fugu.jukebox.core.model.TrackMeta;
+import dev.fugu.jukebox.core.policy.EqPolicy;
+import dev.fugu.jukebox.core.policy.VolumeSyncModel;
+import dev.fugu.jukebox.cover.CoverArtService;
+import dev.fugu.jukebox.ingest.YtDlpIngestService;
+import dev.fugu.jukebox.net.JukeboxChannelHandler;
+import dev.fugu.jukebox.service.BackpackService;
+import dev.fugu.jukebox.service.PlaybackManager;
+import dev.fugu.jukebox.service.PlaybackSession;
+import dev.fugu.jukebox.store.JukeboxRegistry;
+import dev.fugu.jukebox.store.LibraryStore;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.Bukkit;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandExecutor;
+import org.bukkit.command.CommandSender;
+import org.bukkit.command.TabCompleter;
+import org.bukkit.entity.Player;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Supplier;
+
+/**
+ * Full command interface for /jukebox (/jb) with Japanese messages and tab completion.
+ */
+public final class JukeboxCommand implements CommandExecutor, TabCompleter {
+    private static final List<String> PLAYER_SUBS = List.of(
+            "add", "play", "stop", "pause", "resume", "next", "prev",
+            "album", "eq", "volume", "backpack", "headbang", "cover",
+            "grab", "listen", "unlisten", "sync", "ui", "fallback", "status"
+    );
+    private static final List<String> ADMIN_SUBS = List.of("reload", "admin");
+
+    private final FuguJukeboxPlugin plugin;
+    private final Supplier<List<String>> activeJobIdsSupplier;
+    private final Supplier<List<String>> onlinePlayerNamesSupplier;
+
+    public JukeboxCommand(FuguJukeboxPlugin plugin) {
+        this(
+                plugin,
+                () -> plugin != null && plugin.ingestService() != null
+                        ? plugin.ingestService().activeJobIds()
+                        : List.of(),
+                () -> Bukkit.getServer() == null
+                        ? List.of()
+                        : Bukkit.getOnlinePlayers().stream().map(Player::getName).toList());
+    }
+
+    JukeboxCommand(
+            FuguJukeboxPlugin plugin,
+            Supplier<List<String>> activeJobIdsSupplier,
+            Supplier<List<String>> onlinePlayerNamesSupplier) {
+        this.plugin = plugin;
+        this.activeJobIdsSupplier = Objects.requireNonNull(activeJobIdsSupplier, "activeJobIdsSupplier");
+        this.onlinePlayerNamesSupplier = Objects.requireNonNull(onlinePlayerNamesSupplier, "onlinePlayerNamesSupplier");
+    }
+
+    static boolean isAdmin(CommandSender sender) {
+        return sender != null && (sender.hasPermission("fugujukebox.admin") || sender.isOp());
+    }
+
+    @Override
+    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (args.length == 0) {
+            sendHelp(sender);
+            return true;
+        }
+        String sub = args[0].toLowerCase(Locale.ROOT);
+        if ("reload".equals(sub)) {
+            if (!sender.hasPermission("fugujukebox.admin")) {
+                msg(sender, "権限がありません", NamedTextColor.RED);
+                return true;
+            }
+            plugin.reloadJukeboxConfig();
+            msg(sender, "設定をリロードしました", NamedTextColor.GREEN);
+            return true;
+        }
+        if ("admin".equals(sub)) {
+            return handleAdmin(sender, args);
+        }
+        if ("status".equals(sub)) {
+            if (!sender.hasPermission("fugujukebox.use")) {
+                msg(sender, "権限がありません", NamedTextColor.RED);
+                return true;
+            }
+            return handleStatus(sender);
+        }
+        if (!(sender instanceof Player player)) {
+            msg(sender, "このコマンドはプレイヤー専用です", NamedTextColor.RED);
+            return true;
+        }
+        if (!player.hasPermission("fugujukebox.use")) {
+            msg(player, "権限がありません", NamedTextColor.RED);
+            return true;
+        }
+        return switch (sub) {
+            case "add" -> handleAdd(player, args);
+            case "play" -> handlePlay(player, args);
+            case "stop" -> handleControl(player, "STOP");
+            case "pause" -> handleControl(player, "PAUSE");
+            case "resume" -> handleControl(player, "RESUME");
+            case "next" -> handleControl(player, "NEXT");
+            case "prev" -> handleControl(player, "PREV");
+            case "album" -> handleAlbum(player, args);
+            case "eq" -> handleEq(player, args);
+            case "volume", "vol" -> handleVolume(player, args);
+            case "backpack", "bp" -> {
+                plugin.backpackService().toggleBackpackCommand(player);
+                yield true;
+            }
+            case "headbang", "hb" -> handleHeadbang(player, args);
+            case "cover" -> handleCover(player, args);
+            case "grab" -> handleGrab(player, args);
+            case "listen" -> handleListen(player, args);
+            case "unlisten" -> handleUnlisten(player);
+            case "sync" -> handleSync(player, args);
+            case "ui" -> handleUi(player);
+            case "fallback" -> handleFallback(player);
+            default -> {
+                sendHelp(sender);
+                yield true;
+            }
+        };
+    }
+
+    private boolean handleAdd(Player player, String[] args) {
+        if (args.length < 2) {
+            msg(player, "使い方: /jb add <url> [playlist]", NamedTextColor.GOLD);
+            return true;
+        }
+        String url = args[1];
+        boolean playlist = args.length >= 3 && ("playlist".equalsIgnoreCase(args[2]) || "true".equalsIgnoreCase(args[2]));
+        YtDlpIngestService.SubmitResult res = plugin.ingestService().submit(player.getUniqueId(), url, playlist);
+        if (!res.accepted()) {
+            msg(player, res.error(), NamedTextColor.RED);
+        } else {
+            msg(player, "取り込みを開始しました (" + res.jobId() + ")", NamedTextColor.GREEN);
+        }
+        return true;
+    }
+
+    private boolean handlePlay(Player player, String[] args) {
+        if (args.length < 2) {
+            msg(player, "使い方: /jb play <trackId|曲名>", NamedTextColor.GOLD);
+            return true;
+        }
+        String query = String.join(" ", Arrays.copyOfRange(args, 1, args.length));
+        Optional<TrackMeta> track = plugin.libraryStore().findTrackByQuery(player.getUniqueId(), query);
+        if (track.isEmpty()) {
+            msg(player, "該当する曲が見つかりません: " + query, NamedTextColor.RED);
+            return true;
+        }
+        String err = plugin.playbackManager().playTrack(player, null, track.get().trackId());
+        if (!err.isEmpty()) {
+            msg(player, err, NamedTextColor.RED);
+        } else {
+            msg(player, "再生開始: " + track.get().title(), NamedTextColor.GREEN);
+        }
+        return true;
+    }
+
+    private boolean handleControl(Player player, String action) {
+        String err = plugin.playbackManager().control(player, null, action, 0L);
+        if (!err.isEmpty()) {
+            msg(player, err, NamedTextColor.GOLD);
+        } else {
+            msg(player, "操作完了: " + action, NamedTextColor.AQUA);
+        }
+        return true;
+    }
+
+    private boolean handleAlbum(Player player, String[] args) {
+        if (args.length < 2) {
+            msg(player, "使い方: /jb album <create|rename|delete|add|remove|reorder|play|list> ...", NamedTextColor.GOLD);
+            return true;
+        }
+        LibraryStore store = plugin.libraryStore();
+        UUID uid = player.getUniqueId();
+        String op = args[1].toLowerCase(Locale.ROOT);
+        try {
+            switch (op) {
+                case "list" -> {
+                    List<Album> albums = store.listAlbums(uid);
+                    if (albums.isEmpty()) {
+                        msg(player, "アルバムはまだありません", NamedTextColor.GRAY);
+                    } else {
+                        for (Album a : albums) {
+                            msg(player, a.albumId() + " : " + a.name() + " (" + a.trackIds().size() + "曲)", NamedTextColor.AQUA);
+                        }
+                    }
+                }
+                case "create" -> {
+                    if (args.length < 3) {
+                        msg(player, "使い方: /jb album create <アルバム名>", NamedTextColor.GOLD);
+                        return true;
+                    }
+                    String name = String.join(" ", Arrays.copyOfRange(args, 2, args.length));
+                    Album a = store.createAlbum(uid, name, List.of());
+                    msg(player, "アルバムを作成しました: " + a.name() + " (" + a.albumId() + ")", NamedTextColor.GREEN);
+                    plugin.channelHandler().sendLibraryPage(player, 0);
+                }
+                case "rename" -> {
+                    if (args.length < 4) {
+                        msg(player, "使い方: /jb album rename <albumId> <新しい名前>", NamedTextColor.GOLD);
+                        return true;
+                    }
+                    String newName = String.join(" ", Arrays.copyOfRange(args, 3, args.length));
+                    Album a = store.renameAlbum(uid, args[2], newName);
+                    msg(player, "アルバム名を変更しました: " + a.name(), NamedTextColor.GREEN);
+                    plugin.channelHandler().sendLibraryPage(player, 0);
+                }
+                case "delete" -> {
+                    if (args.length < 3) {
+                        msg(player, "使い方: /jb album delete <albumId>", NamedTextColor.GOLD);
+                        return true;
+                    }
+                    boolean removed = store.deleteAlbum(uid, args[2]);
+                    msg(player, removed ? "アルバムを削除しました" : "アルバムが見つかりません", removed ? NamedTextColor.GREEN : NamedTextColor.RED);
+                    plugin.channelHandler().sendLibraryPage(player, 0);
+                }
+                case "add" -> {
+                    if (args.length < 4) {
+                        msg(player, "使い方: /jb album add <albumId> <trackId>", NamedTextColor.GOLD);
+                        return true;
+                    }
+                    Album a = store.addTrackToAlbum(uid, args[2], args[3]);
+                    msg(player, "曲を追加しました: " + a.name() + " (" + a.trackIds().size() + "曲)", NamedTextColor.GREEN);
+                    plugin.channelHandler().sendLibraryPage(player, 0);
+                }
+                case "remove" -> {
+                    if (args.length < 4) {
+                        msg(player, "使い方: /jb album remove <albumId> <trackId>", NamedTextColor.GOLD);
+                        return true;
+                    }
+                    Album a = store.removeTrackFromAlbum(uid, args[2], args[3]);
+                    msg(player, "曲を削除しました: " + a.name(), NamedTextColor.GREEN);
+                    plugin.channelHandler().sendLibraryPage(player, 0);
+                }
+                case "reorder" -> {
+                    if (args.length < 5) {
+                        msg(player, "使い方: /jb album reorder <albumId> <fromIdx> <toIdx>", NamedTextColor.GOLD);
+                        return true;
+                    }
+                    int from = Integer.parseInt(args[3]);
+                    int to = Integer.parseInt(args[4]);
+                    Album a = store.reorderAlbumTrack(uid, args[2], from, to);
+                    msg(player, "曲順を変更しました: " + a.name(), NamedTextColor.GREEN);
+                    plugin.channelHandler().sendLibraryPage(player, 0);
+                }
+                case "play" -> {
+                    if (args.length < 3) {
+                        msg(player, "使い方: /jb album play <albumId> [startIndex]", NamedTextColor.GOLD);
+                        return true;
+                    }
+                    int idx = args.length >= 4 ? Integer.parseInt(args[3]) : 0;
+                    String err = plugin.playbackManager().playAlbum(player, null, args[2], idx);
+                    msg(player, err.isEmpty() ? "アルバム再生を開始しました" : err, err.isEmpty() ? NamedTextColor.GREEN : NamedTextColor.RED);
+                }
+                default -> msg(player, "不明なアルバム操作: " + op, NamedTextColor.RED);
+            }
+        } catch (Exception e) {
+            msg(player, "エラー: " + e.getMessage(), NamedTextColor.RED);
+        }
+        return true;
+    }
+
+    private boolean handleEq(Player player, String[] args) {
+        LibraryStore store = plugin.libraryStore();
+        UUID uid = player.getUniqueId();
+        PlayerJukeboxSettings cur = store.getSettings(uid);
+        PlayerEqState eq = cur.eq();
+        if (args.length < 2 || "list".equalsIgnoreCase(args[1])) {
+            msg(player, "現在のEQ: " + eq.activeOwnProfile().name() + " (" + eq.activeProfileId() + ")", NamedTextColor.AQUA);
+            msg(player, "他人用EQ: " + (eq.othersOverrideEnabled() ? eq.othersProfile().name() : "自分EQを継承")
+                    + " / 再生者EQバイパス: " + (eq.bypassEmitterEq() ? "ON" : "OFF"), NamedTextColor.GRAY);
+            List<String> ids = new ArrayList<>();
+            for (EqProfile p : DefaultEqProfiles.ALL) ids.add(p.id());
+            ids.addAll(eq.customProfiles().keySet());
+            msg(player, "利用可能: " + String.join(", ", ids), NamedTextColor.WHITE);
+            return true;
+        }
+        String op = args[1].toLowerCase(Locale.ROOT);
+        try {
+            PlayerEqState nextEq = switch (op) {
+                case "select" -> {
+                    if (args.length < 3) throw new IllegalArgumentException("/jb eq select <profileId>");
+                    yield EqPolicy.selectOwnProfile(eq, args[2]);
+                }
+                case "set" -> {
+                    if (args.length < 4) throw new IllegalArgumentException("/jb eq set <band0..9> <gainDb> [q]");
+                    int band = Integer.parseInt(args[2]);
+                    double gain = Double.parseDouble(args[3]);
+                    EqBand existing = eq.activeOwnProfile().bands().get(band);
+                    double q = args.length >= 5 ? Double.parseDouble(args[4]) : existing.q();
+                    yield EqPolicy.editOwnBand(eq, band, gain, q, existing.type());
+                }
+                case "reset" -> EqPolicy.selectOwnProfile(EqPolicy.resetOthersOverride(eq), DefaultEqProfiles.FLAT.id());
+                case "others" -> {
+                    if (args.length >= 3 && "reset".equalsIgnoreCase(args[2])) {
+                        yield EqPolicy.resetOthersOverride(eq);
+                    }
+                    if (args.length < 3) throw new IllegalArgumentException("/jb eq others <profileId|reset>");
+                    yield EqPolicy.selectOthersProfile(eq, args[2]);
+                }
+                case "bypass" -> {
+                    boolean val = args.length >= 3
+                            ? ("on".equalsIgnoreCase(args[2]) || "true".equalsIgnoreCase(args[2]))
+                            : !eq.bypassEmitterEq();
+                    yield EqPolicy.setBypassEmitterEq(eq, val);
+                }
+                default -> throw new IllegalArgumentException("不明なEQコマンド: " + op);
+            };
+            PlayerJukeboxSettings updated = new PlayerJukeboxSettings(
+                    cur.ownVolume(), cur.othersVolume(), cur.volumeRevision(), nextEq, cur.mobHeadbangEnabled(), cur.allowSyncListen()
+            );
+            store.updateSettings(uid, updated);
+            plugin.channelHandler().sendSettingsSync(player, 0L);
+            plugin.playbackManager().onOwnerEqChanged(uid, nextEq);
+            msg(player, "EQを更新しました: " + nextEq.activeOwnProfile().name(), NamedTextColor.GREEN);
+        } catch (Exception e) {
+            msg(player, "EQエラー: " + e.getMessage(), NamedTextColor.RED);
+        }
+        return true;
+    }
+
+    private boolean handleVolume(Player player, String[] args) {
+        if (args.length < 3) {
+            PlayerJukeboxSettings cur = plugin.libraryStore().getSettings(player.getUniqueId());
+            msg(player, String.format("音量: own=%d%% / others=%d%% (変更: /jb volume <own|others> <0..100>)",
+                    Math.round(cur.ownVolume() * 100.0), Math.round(cur.othersVolume() * 100.0)), NamedTextColor.AQUA);
+            return true;
+        }
+        String target = args[1].toLowerCase(Locale.ROOT);
+        double pct;
+        try {
+            pct = Double.parseDouble(args[2]);
+        } catch (NumberFormatException e) {
+            msg(player, "0〜100の数値を指定してください", NamedTextColor.RED);
+            return true;
+        }
+        double norm = VolumeSyncModel.clamp01(pct / 100.0);
+        PlayerJukeboxSettings cur = plugin.libraryStore().getSettings(player.getUniqueId());
+        double own = "own".equals(target) ? norm : cur.ownVolume();
+        double others = "others".equals(target) ? norm : cur.othersVolume();
+        if (!"own".equals(target) && !"others".equals(target)) {
+            msg(player, "own または others を指定してください", NamedTextColor.RED);
+            return true;
+        }
+        PlayerJukeboxSettings updated = new PlayerJukeboxSettings(
+                own, others, cur.volumeRevision() + 1L, cur.eq(), cur.mobHeadbangEnabled(), cur.allowSyncListen()
+        );
+        plugin.libraryStore().updateSettings(player.getUniqueId(), updated);
+        plugin.channelHandler().sendSettingsSync(player, 0L);
+        msg(player, String.format("音量を更新しました: own=%d%% / others=%d%%",
+                Math.round(own * 100.0), Math.round(others * 100.0)), NamedTextColor.GREEN);
+        return true;
+    }
+
+    private boolean handleHeadbang(Player player, String[] args) {
+        PlayerJukeboxSettings cur = plugin.libraryStore().getSettings(player.getUniqueId());
+        boolean next = args.length >= 2
+                ? ("on".equalsIgnoreCase(args[1]) || "true".equalsIgnoreCase(args[1]))
+                : !cur.mobHeadbangEnabled();
+        PlayerJukeboxSettings updated = new PlayerJukeboxSettings(
+                cur.ownVolume(), cur.othersVolume(), cur.volumeRevision(), cur.eq(), next, cur.allowSyncListen()
+        );
+        plugin.libraryStore().updateSettings(player.getUniqueId(), updated);
+        plugin.channelHandler().sendSettingsSync(player, 0L);
+        msg(player, "モブヘドバンを " + (next ? "ON" : "OFF") + " にしました", NamedTextColor.GREEN);
+        return true;
+    }
+
+    private boolean handleCover(Player player, String[] args) {
+        if (args.length < 3 || !"refetch".equalsIgnoreCase(args[1])) {
+            msg(player, "使い方: /jb cover refetch <trackId> [検索クエリ]", NamedTextColor.GOLD);
+            return true;
+        }
+        String trackId = args[2];
+        String query = args.length >= 4 ? String.join(" ", Arrays.copyOfRange(args, 3, args.length)) : "";
+        Optional<TrackMeta> opt = plugin.libraryStore().getTrack(player.getUniqueId(), trackId);
+        if (opt.isEmpty()) {
+            msg(player, "曲が見つかりません: " + trackId, NamedTextColor.RED);
+            return true;
+        }
+        TrackMeta track = opt.get();
+        UUID uid = player.getUniqueId();
+        msg(player, "カバーアートを再検索しています...", NamedTextColor.AQUA);
+        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+            CoverArtService.CoverResult res = plugin.coverArtService().refetchWithQuery(
+                    query, track.title(), track.artist(), track.durationMs()
+            );
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                Player online = Bukkit.getPlayer(uid);
+                if (!res.present()) {
+                    if (online != null) msg(online, "カバーアートが見つかりませんでした", NamedTextColor.GOLD);
+                    return;
+                }
+                try {
+                    Optional<TrackMeta> updated = plugin.libraryStore().updateTrackCover(
+                            uid, trackId, res.coverHash(), res.coverSource()
+                    );
+                    updated.ifPresent(t -> plugin.playbackManager().onTrackCoverUpdated(uid, t));
+                    if (online != null) {
+                        plugin.channelHandler().sendLibraryPage(online, 0);
+                        msg(online, "カバーアートを更新しました (" + res.coverSource() + ")", NamedTextColor.GREEN);
+                    }
+                } catch (IOException e) {
+                    if (online != null) msg(online, "保存に失敗しました", NamedTextColor.RED);
+                }
+            });
+        });
+        return true;
+    }
+
+    private boolean handleGrab(Player player, String[] args) {
+        UUID targetOwner = null;
+        if (args.length >= 2) {
+            Player target = Bukkit.getPlayerExact(args[1]);
+            if (target != null) {
+                targetOwner = target.getUniqueId();
+            }
+        }
+        String err = plugin.playbackManager().grabFromSession(player, "", targetOwner, false);
+        if (!err.isEmpty()) {
+            msg(player, err, NamedTextColor.GOLD);
+        } else {
+            msg(player, "再生中の曲を自分のライブラリへ取得しました！", NamedTextColor.GREEN);
+        }
+        return true;
+    }
+
+    private boolean handleListen(Player player, String[] args) {
+        if (args.length < 2) {
+            msg(player, "使い方: /jb listen <player>", NamedTextColor.GOLD);
+            return true;
+        }
+        return startSyncWithName(player, args[1]);
+    }
+
+    private boolean handleUnlisten(Player player) {
+        boolean stopped = plugin.playbackManager().stopSyncListen(player, "同期聴取を終了しました");
+        if (stopped) {
+            msg(player, "同期聴取を終了しました", NamedTextColor.AQUA);
+        } else {
+            msg(player, "現在同期聴取していません", NamedTextColor.GRAY);
+        }
+        return true;
+    }
+
+    private boolean handleSync(Player player, String[] args) {
+        if (args.length < 2) {
+            return sendSyncStatus(player);
+        }
+        String arg = args[1].trim();
+        String lower = arg.toLowerCase(Locale.ROOT);
+        return switch (lower) {
+            case "off", "stop" -> handleUnlisten(player);
+            case "allow", "on" -> setSyncAllow(player, true);
+            case "deny" -> setSyncAllow(player, false);
+            case "status" -> sendSyncStatus(player);
+            default -> startSyncWithName(player, arg);
+        };
+    }
+
+    private boolean startSyncWithName(Player player, String targetName) {
+        Player target = Bukkit.getPlayerExact(targetName);
+        if (target == null) {
+            target = Bukkit.getPlayer(targetName);
+        }
+        if (target == null || !target.isOnline()) {
+            msg(player, "プレイヤーが見つかりません: " + targetName, NamedTextColor.RED);
+            return true;
+        }
+        var res = plugin.playbackManager().startSyncListen(player, target.getUniqueId());
+        if (!res.accepted()) {
+            msg(player, res.errorMessage(), NamedTextColor.RED);
+        } else {
+            msg(player, "同期聴取を開始しました: " + res.session().ownerName(), NamedTextColor.GREEN);
+        }
+        return true;
+    }
+
+    private boolean setSyncAllow(Player player, boolean allow) {
+        UUID uid = player.getUniqueId();
+        PlayerJukeboxSettings cur = plugin.libraryStore().getSettings(uid);
+        PlayerJukeboxSettings updated = cur.withAllowSyncListen(allow);
+        plugin.libraryStore().updateSettings(uid, updated);
+        plugin.channelHandler().sendSettingsSync(player, 0L);
+        plugin.playbackManager().onAllowSyncListenChanged(uid, allow);
+        msg(player, "同期聴取の許可を " + (allow ? "ON" : "OFF") + " にしました", NamedTextColor.GREEN);
+        return true;
+    }
+
+    private boolean sendSyncStatus(Player player) {
+        UUID uid = player.getUniqueId();
+        PlayerJukeboxSettings settings = plugin.libraryStore().getSettings(uid);
+        Optional<UUID> hostOpt = plugin.playbackManager().syncListenService().getHost(uid);
+        int listeners = plugin.playbackManager().syncListenService().getListenersForHost(uid).size();
+        if (hostOpt.isPresent()) {
+            PlaybackSession session = plugin.playbackManager().findByOwner(hostOpt.get()).orElse(null);
+            String hostName = session != null ? session.ownerName() : hostOpt.get().toString().substring(0, 8);
+            String spatial = session != null ? PlaybackManager.computeSpatialMode(player, session) : "2D";
+            String title = session != null ? session.displayTitle() : "";
+            msg(player, "同期中: " + hostName + " [" + spatial + "] " + title
+                    + " | 許可=" + (settings.allowSyncListen() ? "ON" : "OFF")
+                    + " | 自分の同期リスナー=" + listeners + "人", NamedTextColor.AQUA);
+        } else {
+            msg(player, "同期中: なし | 許可=" + (settings.allowSyncListen() ? "ON" : "OFF")
+                    + " | 自分の同期リスナー=" + listeners + "人", NamedTextColor.AQUA);
+        }
+        return true;
+    }
+
+    private boolean handleUi(Player player) {
+        JukeboxChannelHandler ch = plugin.channelHandler();
+        Optional<JukeboxRegistry.JukeboxInstance> carried = plugin.registry().findCarriedByOwner(player.getUniqueId());
+        UUID instId = carried.map(JukeboxRegistry.JukeboxInstance::instanceId).orElse(null);
+        if (ch.hasCompletedHello(player.getUniqueId())) {
+            ch.sendOpenUi(player, instId, player.getUniqueId(), true, "library");
+            ch.sendLibraryPage(player, 0);
+            plugin.playbackManager().sendNearbyPlaying(player);
+            plugin.playbackManager().sendSyncTargets(player);
+            plugin.playbackManager().sendCurrentSyncState(player);
+        } else {
+            plugin.fallbackGui().openMain(player, instId);
+        }
+        return true;
+    }
+
+    private boolean handleFallback(Player player) {
+        Optional<JukeboxRegistry.JukeboxInstance> carried = plugin.registry().findCarriedByOwner(player.getUniqueId());
+        UUID instId = carried.map(JukeboxRegistry.JukeboxInstance::instanceId).orElse(null);
+        plugin.fallbackGui().openMain(player, instId);
+        return true;
+    }
+
+    private boolean handleStatus(CommandSender sender) {
+        PlaybackManager pm = plugin.playbackManager();
+        msg(sender, String.format(
+                "FuguJukebox 稼働中 | mode=%s | activeSessions=%d | ingestJobs=%d | diskUsed=%.1fMB",
+                plugin.jukeboxConfig().mediaMode(),
+                pm.activeSessions().size(),
+                plugin.ingestService().activeJobCount(),
+                plugin.quotaManager().totalUsedBytes() / (1024.0 * 1024.0)
+        ), NamedTextColor.AQUA);
+        for (PlaybackSession s : pm.activeSessions()) {
+            msg(sender, "  - " + s.ownerName() + " [" + s.mode() + "] " + s.displayTitle(), NamedTextColor.GRAY);
+        }
+        return true;
+    }
+
+    private boolean handleAdmin(CommandSender sender, String[] args) {
+        if (!sender.hasPermission("fugujukebox.admin")) {
+            msg(sender, "管理者権限が必要です", NamedTextColor.RED);
+            return true;
+        }
+        if (args.length < 2) {
+            msg(sender, "使い方: /jb admin <cancel <jobId>|cleanup|recover <player>>", NamedTextColor.GOLD);
+            return true;
+        }
+        String op = args[1].toLowerCase(Locale.ROOT);
+        switch (op) {
+            case "cancel" -> {
+                if (args.length < 3) {
+                    msg(sender, "実行中ジョブ: " + String.join(", ", plugin.ingestService().activeJobIds()), NamedTextColor.AQUA);
+                    return true;
+                }
+                boolean ok = plugin.ingestService().cancelJob(args[2]);
+                msg(sender, ok ? "ジョブをキャンセルしました: " + args[2] : "ジョブが見つかりません", ok ? NamedTextColor.GREEN : NamedTextColor.RED);
+            }
+            case "cleanup" -> {
+                int removed = plugin.hologramService().forceCleanupAllTaggedDisplays();
+                plugin.backpackService().despawnAllBackDisplays();
+                msg(sender, "孤児ディスプレイを回収しました: " + removed + "件", NamedTextColor.GREEN);
+            }
+            case "recover" -> {
+                if (args.length < 3) {
+                    msg(sender, "使い方: /jb admin recover <player>", NamedTextColor.GOLD);
+                    return true;
+                }
+                Player target = Bukkit.getPlayerExact(args[2]);
+                if (target == null) {
+                    msg(sender, "オンラインプレイヤーが見つかりません: " + args[2], NamedTextColor.RED);
+                    return true;
+                }
+                int count = plugin.backpackService().recoverAllPendingForPlayer(target, true);
+                msg(sender, target.getName() + " の回収ボックスから " + count + " 件復元しました", NamedTextColor.GREEN);
+            }
+            default -> msg(sender, "不明なadminコマンド: " + op, NamedTextColor.RED);
+        }
+        return true;
+    }
+
+    @Override
+    public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        if (args == null || args.length == 0) {
+            return List.of();
+        }
+        boolean admin = isAdmin(sender);
+        if (args.length == 1) {
+            List<String> subs = new ArrayList<>(PLAYER_SUBS);
+            if (admin) {
+                subs.addAll(ADMIN_SUBS);
+            }
+            return filterPrefix(subs, args[0]);
+        }
+        String sub = args[0] == null ? "" : args[0].toLowerCase(Locale.ROOT);
+        if ("admin".equals(sub) && !admin) {
+            return List.of();
+        }
+        if (args.length == 2) {
+            return switch (sub) {
+                case "album" -> filterPrefix(List.of("create", "rename", "delete", "add", "remove", "reorder", "play", "list"), args[1]);
+                case "eq" -> filterPrefix(List.of("list", "select", "set", "reset", "others", "bypass"), args[1]);
+                case "volume", "vol" -> filterPrefix(List.of("own", "others"), args[1]);
+                case "headbang", "hb" -> filterPrefix(List.of("on", "off"), args[1]);
+                case "cover" -> filterPrefix(List.of("refetch"), args[1]);
+                case "admin" -> filterPrefix(List.of("cancel", "cleanup", "recover"), args[1]);
+                case "grab", "listen" -> filterPrefix(onlinePlayerNamesSupplier.get(), args[1]);
+                case "sync" -> {
+                    List<String> cands = new ArrayList<>(List.of("off", "allow", "deny", "status"));
+                    cands.addAll(onlinePlayerNamesSupplier.get());
+                    yield filterPrefix(cands, args[1]);
+                }
+                case "play" -> sender instanceof Player p && plugin != null
+                        ? filterPrefix(plugin.libraryStore().listTracks(p.getUniqueId()).stream().map(TrackMeta::trackId).toList(), args[1])
+                        : List.of();
+                default -> List.of();
+            };
+        }
+        if (args.length == 3) {
+            if ("add".equals(sub)) return filterPrefix(List.of("playlist"), args[2]);
+            if ("eq".equals(sub) && ("select".equalsIgnoreCase(args[1]) || "others".equalsIgnoreCase(args[1]))) {
+                List<String> ids = new ArrayList<>();
+                DefaultEqProfiles.ALL.forEach(p -> ids.add(p.id()));
+                if ("others".equalsIgnoreCase(args[1])) ids.add("reset");
+                return filterPrefix(ids, args[2]);
+            }
+            if ("admin".equals(sub) && "cancel".equalsIgnoreCase(args[1])) {
+                return filterPrefix(activeJobIdsSupplier.get(), args[2]);
+            }
+            if ("admin".equals(sub) && "recover".equalsIgnoreCase(args[1])) {
+                return filterPrefix(onlinePlayerNamesSupplier.get(), args[2]);
+            }
+        }
+        return List.of();
+    }
+
+    private static List<String> filterPrefix(List<String> candidates, String raw) {
+        String prefix = raw == null ? "" : raw.toLowerCase(Locale.ROOT);
+        List<String> out = new ArrayList<>();
+        for (String c : candidates) {
+            if (c.toLowerCase(Locale.ROOT).startsWith(prefix)) {
+                out.add(c);
+            }
+        }
+        return out;
+    }
+
+    private static void sendHelp(CommandSender sender) {
+        msg(sender, "/jb add <url> [playlist] | play <id|曲名> | stop|pause|resume|next|prev", NamedTextColor.AQUA);
+        msg(sender, "/jb album <create|rename|delete|add|remove|reorder|play|list>", NamedTextColor.GRAY);
+        msg(sender, "/jb eq <list|select|set|reset|others|bypass> | volume <own|others> <0..100>", NamedTextColor.GRAY);
+        msg(sender, "/jb backpack | headbang [on|off] | cover refetch <id> [query] | grab [player] | ui | fallback | status", NamedTextColor.GRAY);
+        msg(sender, "/jb listen <player> | /jb unlisten | /jb sync <player|off|allow|deny|status>", NamedTextColor.GRAY);
+    }
+
+    private static void msg(CommandSender sender, String text, NamedTextColor color) {
+        sender.sendMessage(Component.text("[Jukebox] " + text, color));
+    }
+}

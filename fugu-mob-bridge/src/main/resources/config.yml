@@ -4,6 +4,8 @@ enabled: true
 rainbow-enabled: true
 rainbow-chance: 0.000001
 rainbow-max-extra-tickets: 15
+rainbow-announce-radius: 100
+rainbow-gear-chance: 0.25
 # Chance that an eligible natural spawn becomes crazy.
 chance: 0.08
 # Base enchant levels on weapons (then scaled +8%/operating-day via FuguCore ServerDayQuery).
@@ -11,6 +13,17 @@ enchant-level-min: 5
 enchant-level-max: 25
 # Never drop crazy gear (economy / gacha supply).
 drop-equipment: false
+# Single crazy-mob drop rates (not multiplied by Looting).
+crazy-drops:
+  ticket-chance: 0.15
+  gear-chance: 0.02
+# Koma Battle (B-162) timers and consolation rewards.
+koma-battle:
+  select-seconds: 20
+  reselect-seconds: 10
+  consolation-coins: 50
+  consolation-proofs: 1
+  hunt-auto-open-delay-ticks: 60
 # Glow outline + custom name always on.
 glow: true
 name-visible: true

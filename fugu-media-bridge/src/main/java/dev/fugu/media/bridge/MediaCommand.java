@@ -249,7 +249,12 @@ public final class MediaCommand implements CommandExecutor {
             sender.sendMessage("/media info <assetId>");
             return;
         }
-        assets.get(ImageIds.canonicalUuid(args[1].trim()))
+        String canonical = ImageIds.canonicalUuid(args[1].trim());
+        if (canonical == null) {
+            sender.sendMessage("invalid assetId");
+            return;
+        }
+        assets.get(canonical)
                 .ifPresentOrElse(
                         e -> {
                             boolean admin =

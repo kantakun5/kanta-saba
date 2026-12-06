@@ -1,0 +1,284 @@
+package dev.fugu.jukebox;
+
+import dev.fugu.jukebox.cmd.JukeboxCommand;
+import dev.fugu.jukebox.cmd.JukeboxFallbackGui;
+import dev.fugu.jukebox.config.JukeboxConfig;
+import dev.fugu.jukebox.cover.CoverArtService;
+import dev.fugu.jukebox.http.StandaloneMediaServer;
+import dev.fugu.jukebox.ingest.YtDlpIngestService;
+import dev.fugu.jukebox.net.JukeboxChannelHandler;
+import dev.fugu.jukebox.service.BackpackProtectionListener;
+import dev.fugu.jukebox.service.BackpackService;
+import dev.fugu.jukebox.service.ListeningRosterService;
+import dev.fugu.jukebox.service.MobHeadbangService;
+import dev.fugu.jukebox.service.PlaybackManager;
+import dev.fugu.jukebox.service.TabAndPlaceholderHook;
+import dev.fugu.jukebox.service.VanillaDiscCoordinator;
+import dev.fugu.jukebox.service.WorldHologramService;
+import dev.fugu.jukebox.store.JukeboxRegistry;
+import dev.fugu.jukebox.store.LibraryStore;
+import dev.fugu.jukebox.store.QuotaManager;
+import org.bukkit.Bukkit;
+import org.bukkit.command.PluginCommand;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitTask;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.Set;
+
+/**
+ * Main Paper 26.2 entrypoint for FuguJukebox (B-131 Music Jukebox).
+ */
+public final class FuguJukeboxPlugin extends JavaPlugin {
+    private JukeboxConfig jukeboxConfig;
+    private LibraryStore libraryStore;
+    private JukeboxRegistry registry;
+    private QuotaManager quotaManager;
+    private CoverArtService coverArtService;
+    private YtDlpIngestService ingestService;
+    private VanillaDiscCoordinator discCoordinator;
+    private ListeningRosterService rosterService;
+    private WorldHologramService hologramService;
+    private MobHeadbangService headbangService;
+    private PlaybackManager playbackManager;
+    private BackpackService backpackService;
+    private BackpackProtectionListener protectionListener;
+    private JukeboxFallbackGui fallbackGui;
+    private JukeboxChannelHandler channelHandler;
+    private TabAndPlaceholderHook placeholderHook;
+    private StandaloneMediaServer standaloneServer;
+
+    private BukkitTask mainTickTask;
+    private BukkitTask flushTask;
+
+    @Override
+    public void onEnable() {
+        saveDefaultConfig();
+        Path dataRoot = getDataFolder().toPath().toAbsolutePath().normalize();
+        try {
+            this.jukeboxConfig = JukeboxConfig.fromBukkit(getConfig(), dataRoot);
+        } catch (IllegalStateException ex) {
+            getLogger().severe("FuguJukebox disabled due to invalid configuration: " + ex.getMessage());
+            Bukkit.getPluginManager().disablePlugin(this);
+            return;
+        }
+
+        this.libraryStore = new LibraryStore(
+                dataRoot.resolve("data"),
+                jukeboxConfig.mediaRoot(),
+                jukeboxConfig.mobHeadbangDefault()
+        );
+        this.registry = new JukeboxRegistry(dataRoot.resolve("data").resolve("jukebox-registry.ndjson"));
+        this.quotaManager = new QuotaManager(
+                jukeboxConfig.maxJobBytes(),
+                jukeboxConfig.maxUserBytes(),
+                jukeboxConfig.maxTotalBytes()
+        );
+
+        try {
+            libraryStore.load();
+            registry.load();
+        } catch (IOException ex) {
+            getLogger().severe("FuguJukebox failed to load persistent stores: " + ex.getMessage());
+            Bukkit.getPluginManager().disablePlugin(this);
+            return;
+        }
+
+        long diskBytes = QuotaManager.measureDirectoryBytesNoFollow(jukeboxConfig.mediaRoot());
+        quotaManager.setTotalDiskUsageBaseline(diskBytes, libraryStore.estimatePerUserBytes());
+
+        this.coverArtService = new CoverArtService(libraryStore, getLogger());
+        this.discCoordinator = new VanillaDiscCoordinator();
+        this.rosterService = new ListeningRosterService();
+        this.hologramService = new WorldHologramService(this, jukeboxConfig.hologramEnabled());
+        this.headbangService = new MobHeadbangService(jukeboxConfig, libraryStore);
+        this.playbackManager = new PlaybackManager(
+                jukeboxConfig,
+                libraryStore,
+                registry,
+                discCoordinator,
+                rosterService,
+                hologramService,
+                headbangService,
+                getLogger()
+        );
+        this.backpackService = new BackpackService(
+                this, registry, playbackManager, discCoordinator, hologramService, getLogger()
+        );
+        this.fallbackGui = new JukeboxFallbackGui(libraryStore, playbackManager, registry, backpackService);
+        this.protectionListener = new BackpackProtectionListener(
+                this, registry, backpackService, playbackManager, discCoordinator, hologramService
+        );
+        this.protectionListener.setFallbackGui(fallbackGui);
+
+        try {
+            this.ingestService = new YtDlpIngestService(
+                    jukeboxConfig,
+                    libraryStore,
+                    quotaManager,
+                    coverArtService,
+                    dataRoot.resolve("tmp"),
+                    getLogger(),
+                    (uid, jobId, state, message, title) -> {
+                        if (channelHandler != null) {
+                            channelHandler.sendIngestStatus(uid, jobId, state, message, title);
+                        }
+                    },
+                    (uid, tracks, album) -> Bukkit.getScheduler().runTask(this, () -> {
+                        Player p = Bukkit.getPlayer(uid);
+                        if (p != null && p.isOnline() && channelHandler != null) {
+                            channelHandler.sendLibraryPage(p, 0);
+                        }
+                    })
+            );
+        } catch (IOException ex) {
+            getLogger().severe("Failed to start ingest service: " + ex.getMessage());
+            Bukkit.getPluginManager().disablePlugin(this);
+            return;
+        }
+        this.coverArtService.setLoopbackEgressProxyPort(this.ingestService.egressProxyPort());
+
+        if (jukeboxConfig.mediaMode() == JukeboxConfig.MediaMode.STANDALONE) {
+            try {
+                this.standaloneServer = new StandaloneMediaServer(
+                        jukeboxConfig.standaloneBindHost(),
+                        jukeboxConfig.standaloneHttpPort(),
+                        jukeboxConfig.mediaRoot(),
+                        jukeboxConfig.sharedSecret(),
+                        jukeboxConfig.deploymentId()
+                );
+                getLogger().info("FuguJukebox standalone HTTP server listening on port " + standaloneServer.port());
+            } catch (IOException ex) {
+                getLogger().severe("Failed to start standalone HTTP media server: " + ex.getMessage());
+            }
+        }
+
+        this.channelHandler = new JukeboxChannelHandler(
+                this,
+                jukeboxConfig,
+                libraryStore,
+                registry,
+                playbackManager,
+                backpackService,
+                ingestService,
+                coverArtService,
+                () -> standaloneServer != null ? standaloneServer.port() : 0,
+                getLogger()
+        );
+        this.playbackManager.setPacketSender(channelHandler);
+        this.backpackService.setPacketSender(channelHandler);
+        this.protectionListener.setPacketSender(channelHandler);
+        this.fallbackGui.setPacketSender(channelHandler);
+        this.channelHandler.register();
+
+        // Sweep any orphaned displays from prior crash
+        hologramService.sweepOrphans(Set.of());
+
+        Bukkit.getPluginManager().registerEvents(protectionListener, this);
+        Bukkit.getPluginManager().registerEvents(fallbackGui, this);
+        Bukkit.getPluginManager().registerEvents(new Listener() {
+            @EventHandler
+            public void onJoin(PlayerJoinEvent e) {
+                if (playbackManager != null) {
+                    playbackManager.onPlayerJoin(e.getPlayer());
+                }
+            }
+
+            @EventHandler
+            public void onQuit(PlayerQuitEvent e) {
+                if (channelHandler != null) {
+                    channelHandler.onPlayerDisconnect(e.getPlayer().getUniqueId());
+                }
+                if (playbackManager != null) {
+                    playbackManager.onPlayerQuit(e.getPlayer().getUniqueId());
+                }
+            }
+        }, this);
+
+        PluginCommand cmd = getCommand("jukebox");
+        if (cmd != null) {
+            JukeboxCommand executor = new JukeboxCommand(this);
+            cmd.setExecutor(executor);
+            cmd.setTabCompleter(executor);
+        }
+
+        this.placeholderHook = new TabAndPlaceholderHook(this, rosterService, getLogger());
+        this.placeholderHook.registerIfAvailable();
+
+        // 20Hz smooth mob headbang + 10Hz visualizer/hologram/backpack tick on main thread
+        final long[] serverTicks = {0L};
+        this.mainTickTask = Bukkit.getScheduler().runTaskTimer(this, () -> {
+            serverTicks[0]++;
+            playbackManager.tickHeadbang20Hz();
+            if ((serverTicks[0] & 1L) == 0L) {
+                playbackManager.tick10Hz();
+                backpackService.tickBackDisplays();
+            }
+        }, 1L, 1L);
+
+        // Debounced settings flush every 5 seconds
+        this.flushTask = Bukkit.getScheduler().runTaskTimerAsynchronously(
+                this, () -> libraryStore.flushDirtySettings(), 100L, 100L
+        );
+
+        getLogger().info("FuguJukebox enabled mode=" + jukeboxConfig.mediaMode()
+                + " mediaRoot=" + jukeboxConfig.mediaRoot()
+                + " deployment=" + jukeboxConfig.deploymentId());
+    }
+
+    @Override
+    public void onDisable() {
+        if (mainTickTask != null) { mainTickTask.cancel(); mainTickTask = null; }
+        if (flushTask != null) { flushTask.cancel(); flushTask = null; }
+        if (placeholderHook != null) { placeholderHook.unregister(); placeholderHook = null; }
+        if (backpackService != null) { backpackService.shutdown(); }
+        if (playbackManager != null) { playbackManager.shutdown(); }
+        if (hologramService != null) { hologramService.forceCleanupAllTaggedDisplays(); }
+        if (channelHandler != null) { channelHandler.unregister(); }
+        if (ingestService != null) { ingestService.close(); }
+        if (standaloneServer != null) { standaloneServer.close(); standaloneServer = null; }
+        if (libraryStore != null) { libraryStore.flushAll(); }
+    }
+
+    public void reloadJukeboxConfig() {
+        reloadConfig();
+        Path dataRoot = getDataFolder().toPath().toAbsolutePath().normalize();
+        this.jukeboxConfig = JukeboxConfig.fromBukkit(getConfig(), dataRoot);
+        if (hologramService != null) {
+            hologramService.setEnabled(jukeboxConfig.hologramEnabled());
+        }
+        if (libraryStore != null) {
+            try {
+                libraryStore.flushDirtySettings();
+                libraryStore.load();
+                if (quotaManager != null) {
+                    long diskBytes = QuotaManager.measureDirectoryBytesNoFollow(jukeboxConfig.mediaRoot());
+                    quotaManager.setTotalDiskUsageBaseline(diskBytes, libraryStore.estimatePerUserBytes());
+                }
+            } catch (IOException ex) {
+                getLogger().warning("Failed to reload jukebox library store: " + ex.getMessage());
+            }
+        }
+    }
+
+    public JukeboxConfig jukeboxConfig() { return jukeboxConfig; }
+    public LibraryStore libraryStore() { return libraryStore; }
+    public JukeboxRegistry registry() { return registry; }
+    public QuotaManager quotaManager() { return quotaManager; }
+    public CoverArtService coverArtService() { return coverArtService; }
+    public YtDlpIngestService ingestService() { return ingestService; }
+    public VanillaDiscCoordinator discCoordinator() { return discCoordinator; }
+    public ListeningRosterService rosterService() { return rosterService; }
+    public WorldHologramService hologramService() { return hologramService; }
+    public MobHeadbangService headbangService() { return headbangService; }
+    public PlaybackManager playbackManager() { return playbackManager; }
+    public BackpackService backpackService() { return backpackService; }
+    public JukeboxFallbackGui fallbackGui() { return fallbackGui; }
+    public JukeboxChannelHandler channelHandler() { return channelHandler; }
+}

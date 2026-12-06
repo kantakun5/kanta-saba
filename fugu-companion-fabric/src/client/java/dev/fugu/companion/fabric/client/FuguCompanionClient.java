@@ -8,9 +8,12 @@ import dev.fugu.companion.client.combat.CombatHudState;
 import dev.fugu.companion.client.combat.CombatRuneTreeState;
 import dev.fugu.companion.client.casino.CasinoClientState;
 import dev.fugu.companion.client.market.MarketClientState;
+import dev.fugu.companion.client.pet.PetClientState;
 import dev.fugu.companion.client.raid.RaidHudState;
 import dev.fugu.companion.client.shop.ShopClientState;
 import dev.fugu.companion.fabric.client.casino.CasinoNetworking;
+import dev.fugu.companion.fabric.client.hub.HubClientMod;
+import dev.fugu.companion.fabric.client.jukebox.JukeboxClientMod;
 import dev.fugu.companion.fabric.client.raid.RaidHudNetworking;
 import dev.fugu.companion.fabric.client.raid.RaidHudOverlay;
 import dev.fugu.companion.client.media.ClipboardImageReader;
@@ -75,6 +78,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
         CombatMotionNetworking.register();
         ShopNetworking.register();
         MarketNetworking.register();
+        PetNetworking.register();
         CasinoNetworking.register();
         RaidHudNetworking.register();
         MediaPreviewNetworking.register();
@@ -93,8 +97,10 @@ public final class FuguCompanionClient implements ClientModInitializer {
         CombatHudOverlay.register();
         RaidHudOverlay.register();
         MarketNewsToastOverlay.register();
+        PetStatusHudOverlay.register();
         CombatStudioOverlay.register();
         CombatWorldVfxRenderer.register();
+        JukeboxClientMod.init();
         ClientPlayConnectionEvents.JOIN.register(
                 (handler, sender, client) ->
                         client.execute(
@@ -107,6 +113,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                     CombatClientSettings.get().ensureLoaded(joinDir);
                                     DiscordEmojiClientState.get().ensureLoaded(joinDir);
                                     DiscordEmojiTextureCache.get().configureForGameDir(joinDir);
+                                    PetClientState.get().ensureLoaded(joinDir);
                                     CombatStudioController.get().configureForGameDir(joinDir);
                                     MediaGatewayState.localGateway(fileGatewayUrl);
                                     String address =
@@ -120,6 +127,8 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                             MediaGatewayState.localServer(),
                                             MediaGatewayState.localGateway());
                                     CompanionNetworking.onPlayJoin();
+                                    HubClientMod.onPlayJoin(client);
+                                    JukeboxClientMod.onPlayJoin(client);
                                     ClientUpdateProbe.onJoin(client);
                                     InlineThumbs.reload(client);
                                     InlineThumbs.rescan(client);
@@ -135,6 +144,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                     CombatRuneTreeState.get().clear();
                                     ShopClientState.get().clear();
                                     MarketClientState.get().clear();
+                                    PetClientState.get().clear();
                                     CasinoClientState.get().reset();
                                     RaidHudState.get().reset();
                                     TraderBbModelLoader.clearCache();
@@ -147,13 +157,18 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                     DiscordEmojiClientState.get().reset();
                                     DiscordEmojiTextureCache.get().clear(client);
                                     ChatEmojiRenderer.reset();
+                                    HubClientMod.onDisconnect(client);
+                                    JukeboxClientMod.onDisconnect(client);
                                 }));
         ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register(
                 (client, level) -> {
                     FovEffect.clear();
                     CombatMotionRuntime.get().reset();
                     RaidHudState.get().reset();
+                    PetClientState.get().clear();
                     CompanionHudState.get().clearEquipPanel();
+                    HubClientMod.onLevelChange(client);
+                    JukeboxClientMod.onLevelChange(client);
                 });
 
         uploadKey =
@@ -199,6 +214,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                 InputConstants.UNKNOWN.getValue(),
                                 KeyMapping.Category.MISC));
         CombatKeyBindings.register();
+        HubClientMod.init();
 
         ClientTickEvents.END_CLIENT_TICK.register(
                 client -> {
@@ -206,6 +222,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                     FovClientSettings.ensureLoaded(gameDir);
                     CombatClientSettings.get().ensureLoaded(gameDir);
                     DiscordEmojiClientState.get().ensureLoaded(gameDir);
+                    PetClientState.get().ensureLoaded(gameDir);
                     CombatCameraController.tick(client);
                     CombatStudioController.get().tick(client);
                     CombatMotionRuntime.get().tick(client);
@@ -215,6 +232,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                     DiscordEmojiTextureCache.get().tick(client);
                     ChatEmojiRenderer.tick(client);
                     CompanionNetworking.clientTick();
+                    JukeboxClientMod.onClientTick(client);
                     while (uploadKey.consumeClick()) {
                         try {
                             ensureConfig(client);
@@ -266,6 +284,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                 FovClientSettings.reduceMotion() ? "動きを減らす: オン" : "動きを減らす: オフ");
                     }
                     handleCombatKeybinds(client);
+                    HubClientMod.onClientTick(client);
                 });
         LOG.info(
                 "Fugu Companion keys: upload=U, file=J, jobskill1=R (/js1), jobskill2=H (/js2), combat=G/Q/E/R/Z/X/F/V/C/I/K/L; FOV effect on; money HUD enabled");

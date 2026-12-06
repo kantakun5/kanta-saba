@@ -31,3 +31,21 @@ pet-gear:
   enabled: true
   # 1 で武器の攻撃力をそのまま足す。0 で武器の上乗せだけ止める
   weapon-damage-fraction: 1.0
+pet-rpg:
+  enabled: true
+  soul-sanctuary-enabled: true
+  max-pets-per-player: 12
+  call-cooldown-seconds: 15
+  revive-cooldown-seconds: 30
+  treat-cooldown-seconds: 60
+  shard-drop-chance: 0.03
+  shard-looting-bonus-per-level: 0.01
+  shard-drop-max-chance: 0.08
+  friendly-fire-protect: true
+  tp-follow-radius: 16.0
+  wolf-weapon-display: true
+  backpack-enabled: true
+  bond-max-level: 20
+  bond-max-hp-bonus: 1.50
+  bond-max-atk-bonus: 1.00
+  bond-max-speed-bonus: 0.20

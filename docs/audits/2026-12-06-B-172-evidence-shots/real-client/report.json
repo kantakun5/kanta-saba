@@ -1,0 +1,38 @@
+{
+  "scenario": "menu-hub",
+  "pass": true,
+  "status": "PASS",
+  "serverSupported": true,
+  "entryCount": 78,
+  "categoryCount": 10,
+  "craftPanelTitle": "作業台レベル・付け直し",
+  "craftGuiTitle": "作業台レベル・付け直し",
+  "chestFallbackTitle": "ふぐメニュー",
+  "screenshotCount": 7,
+  "user": "fugubot1",
+  "target": "127.0.0.1:1124",
+  "error": null,
+  "startedAtMs": 1796527993104,
+  "finishedAtMs": 1796528001988,
+  "elapsedMs": 8884,
+  "steps": [
+    { "name": "hub_hello_handshake", "status": "PASS", "detail": "serverSupported=true", "durationMs": 5440 },
+    { "name": "menu_hub_home", "status": "PASS", "detail": "tab=home entries=78 categories=10", "durationMs": 493 },
+    { "name": "menu_hub_economy_balance", "status": "PASS", "detail": "title=残高 sections=1", "durationMs": 458 },
+    { "name": "menu_hub_economy_bukka", "status": "PASS", "detail": "title=物価かご sections=2", "durationMs": 500 },
+    { "name": "menu_hub_craftlevel_status", "status": "PASS", "detail": "title=作業台レベル・付け直し subtitle=作業台クラフトの進捗とレアリティ確率", "durationMs": 402 },
+    { "name": "menu_hub_craftlevel_guide_12", "status": "PASS", "detail": "subtitle=付加効果・レアリティ・金床継承ガイド sections=3", "durationMs": 393 },
+    { "name": "menu_hub_to_craft_gui", "status": "PASS", "detail": "title=作業台レベル・付け直し slots=90", "durationMs": 405 },
+    { "name": "menu_chest_fallback", "status": "PASS", "detail": "title=ふぐメニュー slots=90", "durationMs": 696 },
+    { "name": "verify_screenshots", "status": "PASS", "detail": "count=7 allAbove10KB=true", "durationMs": 97 }
+  ],
+  "screenshots": [
+    { "name": "01-menu-hub-home.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b172-menu-hub-extract\\distribution\\spikes\\evidence\\real-client\\20261206-123240-slot-2-p28412-menu-hub\\01-menu-hub-home.png", "bytes": 173577 },
+    { "name": "02-menu-hub-economy-balance.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b172-menu-hub-extract\\distribution\\spikes\\evidence\\real-client\\20261206-123240-slot-2-p28412-menu-hub\\02-menu-hub-economy-balance.png", "bytes": 197199 },
+    { "name": "03-menu-hub-economy-bukka.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b172-menu-hub-extract\\distribution\\spikes\\evidence\\real-client\\20261206-123240-slot-2-p28412-menu-hub\\03-menu-hub-economy-bukka.png", "bytes": 196800 },
+    { "name": "04-menu-hub-craftlevel-status.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b172-menu-hub-extract\\distribution\\spikes\\evidence\\real-client\\20261206-123240-slot-2-p28412-menu-hub\\04-menu-hub-craftlevel-status.png", "bytes": 190301 },
+    { "name": "05-menu-hub-craftlevel-guide-12.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b172-menu-hub-extract\\distribution\\spikes\\evidence\\real-client\\20261206-123240-slot-2-p28412-menu-hub\\05-menu-hub-craftlevel-guide-12.png", "bytes": 194436 },
+    { "name": "06-menu-hub-to-craft-gui.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b172-menu-hub-extract\\distribution\\spikes\\evidence\\real-client\\20261206-123240-slot-2-p28412-menu-hub\\06-menu-hub-to-craft-gui.png", "bytes": 203258 },
+    { "name": "07-menu-chest-fallback.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b172-menu-hub-extract\\distribution\\spikes\\evidence\\real-client\\20261206-123240-slot-2-p28412-menu-hub\\07-menu-chest-fallback.png", "bytes": 207676 }
+  ]
+}

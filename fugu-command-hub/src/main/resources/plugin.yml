@@ -20,9 +20,18 @@ softdepend:
   - FuguSoundboard
   - FuguJobsBridge
   - FuguMarket
-  - FuguCombat
   - FuguRaid
+  - FuguJukebox
+  - FuguCombat
   - FuguMinionBridge
+  - FuguMediaBridge
+  - FuguHoldings
+  - FuguProposalBridge
+  - FuguPotions
+  - FuguEnchantBridge
+  - FuguMobBridge
+  - BottledExp
+  - GSit
   - Jobs
 commands:
   menu:
@@ -37,7 +46,7 @@ commands:
     permission: fugu.guide.use
     permission-message: "権限がありません (fugu.guide.use)"
   bukka:
-    description: 5品の物価かご
+    description: 5品目物価かご
     usage: /bukka
     aliases: [prices]
     permission: fugu.bukka.use

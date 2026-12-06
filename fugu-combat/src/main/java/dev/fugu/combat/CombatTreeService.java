@@ -446,6 +446,7 @@ public final class CombatTreeService {
                                                 && e.isValid()
                                                 && !e.isDead()
                                                 && !e.getScoreboardTags().contains(NecroMinionManager.TAG_MINION)
+                                                && !PetTargetGuard.isProtectedPet(e)
                                                 && (!(e instanceof ArmorStand)
                                                         || e.getScoreboardTags().contains(TrainingDummyService.TAG_DUMMY)));
         if (entityHit == null || !(entityHit.getHitEntity() instanceof LivingEntity living)) {

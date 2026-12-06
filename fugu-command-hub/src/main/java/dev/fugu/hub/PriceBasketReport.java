@@ -12,13 +12,56 @@ import java.util.OptionalLong;
 public final class PriceBasketReport {
     public record Outcome(List<String> lines, PriceBasketHistory history, boolean save) {}
 
+    public record ItemEntry(
+            String id,
+            String label,
+            int qty,
+            long lineMinor,
+            boolean fallback,
+            boolean unreadable,
+            Long yesterdayDeltaMinor,
+            Long weekDeltaMinor) {}
+
+    public record StructuredReport(
+            LocalDate businessDay,
+            int scale,
+            boolean oraclePresent,
+            boolean anyFallback,
+            boolean anyUnreadable,
+            boolean historyHasCompare,
+            Long totalMinor,
+            Long yesterdayTotalDeltaMinor,
+            Long weekTotalDeltaMinor,
+            List<ItemEntry> items,
+            List<PriceBasketSettings.Wage> wages,
+            Outcome outcome) {}
+
     private record Row(PriceBasketSettings.Item item, long lineMinor, boolean fallback, boolean unreadable) {}
 
-    private record Rendered(List<String> lines, Map<String, Long> units) {}
+    private record Rendered(
+            List<String> lines,
+            Map<String, Long> units,
+            boolean oraclePresent,
+            boolean anyFallback,
+            boolean anyUnreadable,
+            boolean historyHasCompare,
+            Long totalMinor,
+            Long yesterdayTotalDeltaMinor,
+            Long weekTotalDeltaMinor,
+            List<ItemEntry> items) {}
 
     private PriceBasketReport() {}
 
     public static Outcome compose(
+            PriceBasketSettings settings,
+            PriceBasketOracle.Read read,
+            PriceBasketHistory history,
+            boolean writable,
+            LocalDate today) {
+        return composeStructured(settings, read, history, writable, today).outcome();
+    }
+
+    public static StructuredReport composeStructured(
             PriceBasketSettings settings,
             PriceBasketOracle.Read read,
             PriceBasketHistory history,
@@ -37,6 +80,28 @@ public final class PriceBasketReport {
             history = PriceBasketHistory.empty();
         }
         Rendered rendered = render(settings, read, history, today);
+        Outcome outcome = persistOutcome(settings, rendered, history, writable, today);
+        return new StructuredReport(
+                today,
+                settings.scale(),
+                rendered.oraclePresent,
+                rendered.anyFallback,
+                rendered.anyUnreadable,
+                rendered.historyHasCompare,
+                rendered.totalMinor,
+                rendered.yesterdayTotalDeltaMinor,
+                rendered.weekTotalDeltaMinor,
+                rendered.items,
+                settings.wages(),
+                outcome);
+    }
+
+    private static Outcome persistOutcome(
+            PriceBasketSettings settings,
+            Rendered rendered,
+            PriceBasketHistory history,
+            boolean writable,
+            LocalDate today) {
         int configuredItems = settings.items().size();
         int availableItems = rendered.units.size();
         if (!writable || availableItems == 0 || availableItems < minHealthyItems(configuredItems)) {
@@ -69,15 +134,25 @@ public final class PriceBasketReport {
             PriceBasketOracle.Read read,
             PriceBasketHistory history,
             LocalDate today) {
+        boolean live = read.servicePresent();
         if (settings.items().isEmpty()) {
             List<String> lines = new ArrayList<>();
             lines.add(PriceBasketTexts.emptyBasket());
             lines.addAll(wageLines(settings));
-            return new Rendered(List.copyOf(lines), Map.of());
+            return new Rendered(
+                    List.copyOf(lines),
+                    Map.of(),
+                    live,
+                    false,
+                    false,
+                    false,
+                    null,
+                    null,
+                    null,
+                    List.of());
         }
         List<Row> rows = new ArrayList<>();
         LinkedHashMap<String, Long> units = new LinkedHashMap<>();
-        boolean live = read.servicePresent();
         for (PriceBasketSettings.Item item : settings.items()) {
             rows.add(priceRow(settings, read, live, item, units));
         }
@@ -107,9 +182,20 @@ public final class PriceBasketReport {
         long total = 0L;
         boolean sawPrice = false;
         boolean totalOverflow = false;
+        List<ItemEntry> itemEntries = new ArrayList<>(rows.size());
         for (Row row : rows) {
             if (row.unreadable) {
                 lines.add(PriceBasketTexts.unreadable(row.item.label()));
+                itemEntries.add(
+                        new ItemEntry(
+                                row.item.id(),
+                                row.item.label(),
+                                row.item.qty(),
+                                0L,
+                                row.fallback,
+                                true,
+                                null,
+                                null));
                 continue;
             }
             Long yesterdayDelta = delta(row, yesterday);
@@ -117,6 +203,16 @@ public final class PriceBasketReport {
             if (yesterdayDelta != null || weekDelta != null) {
                 anyDelta = true;
             }
+            itemEntries.add(
+                    new ItemEntry(
+                            row.item.id(),
+                            row.item.label(),
+                            row.item.qty(),
+                            row.lineMinor,
+                            row.fallback,
+                            false,
+                            yesterdayDelta,
+                            weekDelta));
             String change =
                     row.fallback ? "" : PriceBasketTexts.changeClause(yesterdayDelta, weekDelta, settings.scale());
             lines.add(
@@ -136,9 +232,13 @@ public final class PriceBasketReport {
                 }
             }
         }
+        Long totalMinor = null;
+        Long yesterdayTotal = null;
+        Long weekTotal = null;
         if (sawPrice && !totalOverflow) {
-            Long yesterdayTotal = anyUnreadable ? null : totalDelta(rows, yesterday);
-            Long weekTotal = anyUnreadable ? null : totalDelta(rows, week);
+            totalMinor = total;
+            yesterdayTotal = anyUnreadable ? null : totalDelta(rows, yesterday);
+            weekTotal = anyUnreadable ? null : totalDelta(rows, week);
             if (yesterdayTotal != null || weekTotal != null) {
                 anyDelta = true;
             }
@@ -156,7 +256,17 @@ public final class PriceBasketReport {
         }
         lines.addAll(wageLines(settings));
         Map<String, Long> stored = units.isEmpty() ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(units));
-        return new Rendered(List.copyOf(lines), stored);
+        return new Rendered(
+                List.copyOf(lines),
+                stored,
+                live,
+                anyFallback,
+                anyUnreadable,
+                historyHasCompare,
+                totalMinor,
+                yesterdayTotal,
+                weekTotal,
+                List.copyOf(itemEntries));
     }
 
     private static List<String> wageLines(PriceBasketSettings settings) {

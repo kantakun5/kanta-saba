@@ -13,7 +13,10 @@
     "ChatScreenMixin",
     "ItemInHandRendererMixin",
     "MinecraftCombatInputMixin",
-    "PlayerModelMixin"
+    "PlayerModelMixin",
+    "PlayerTabOverlayMixin",
+    "SoundEngineMixin",
+    "SoundOptionsScreenMixin"
   ],
   "injectors": {
     "defaultRequire": 1

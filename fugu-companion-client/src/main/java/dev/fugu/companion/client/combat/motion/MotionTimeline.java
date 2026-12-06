@@ -227,7 +227,8 @@ public record MotionTimeline(
             }
             String norm = raw.trim().toLowerCase(Locale.ROOT);
             return switch (norm) {
-                case "crescent", "ribbon", "ring", "thrust" -> norm;
+                case "crescent", "ribbon", "ring", "thrust", "helix", "dome", "grid", "rain_bars" ->
+                        norm;
                 default -> "crescent";
             };
         }

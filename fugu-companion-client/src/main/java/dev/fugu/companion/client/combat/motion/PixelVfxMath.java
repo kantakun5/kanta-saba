@@ -16,11 +16,29 @@ import java.util.List;
 public final class PixelVfxMath {
     public static final int REDUCE_MOTION_PARTICLE_CAP = 24;
     public static final int MAX_PARTICLES_PER_EMITTER = 120;
-    public static final int MAX_TRAIL_QUADS_PER_ACTOR = 512;
+    public static final int MAX_TRAIL_QUADS_PER_ACTOR = 768;
     private static final int NORMAL_CRESCENT_SEGMENTS = 24;
     private static final int REDUCED_CRESCENT_SEGMENTS = 12;
     private static final int NORMAL_THRUST_SEGMENTS = 12;
     private static final int REDUCED_THRUST_SEGMENTS = 6;
+    private static final int NORMAL_ZIGZAG_SEGMENTS = 14;
+    private static final int REDUCED_ZIGZAG_SEGMENTS = 8;
+    private static final int NORMAL_HELIX_SEGMENTS = 36;
+    private static final int REDUCED_HELIX_SEGMENTS = 18;
+    private static final int NORMAL_DOME_LAT_SEGMENTS = 20;
+    private static final int REDUCED_DOME_LAT_SEGMENTS = 10;
+    private static final int NORMAL_DOME_ARCH_SEGMENTS = 8;
+    private static final int REDUCED_DOME_ARCH_SEGMENTS = 4;
+    private static final int NORMAL_GRID_PILLAR_SEGMENTS = 4;
+    private static final int REDUCED_GRID_PILLAR_SEGMENTS = 2;
+    private static final int NORMAL_GRID_RING_SEGMENTS = 24;
+    private static final int REDUCED_GRID_RING_SEGMENTS = 12;
+    private static final int NORMAL_GRID_NET_SEGMENTS = 6;
+    private static final int REDUCED_GRID_NET_SEGMENTS = 3;
+    private static final int NORMAL_RAIN_BARS = 5;
+    private static final int REDUCED_RAIN_BARS = 3;
+    private static final int NORMAL_RAIN_BAR_SEGMENTS = 6;
+    private static final int REDUCED_RAIN_BAR_SEGMENTS = 3;
 
     private PixelVfxMath() {}
 
@@ -166,11 +184,34 @@ public final class PixelVfxMath {
             }
 
             if ("thrust".equals(style)) {
+                double tiltRad = Float.isFinite(tr.tiltDeg()) ? Math.toRadians(tr.tiltDeg()) : 0.0;
+                double rollRad = Math.toRadians(tr.rollDeg());
+                if (tr.arcDeg() >= 180f) {
+                    int boltSegs =
+                            reduceMotion ? REDUCED_ZIGZAG_SEGMENTS : NORMAL_ZIGZAG_SEGMENTS;
+                    appendZigzagLightningRibbons(
+                            quads,
+                            boltSegs,
+                            actorX,
+                            actorY,
+                            actorZ,
+                            bodyYawDeg,
+                            bodyLx,
+                            centerY,
+                            bodyLz,
+                            baseYaw,
+                            width,
+                            tr.radiusScale(),
+                            prog,
+                            tiltRad,
+                            rollRad,
+                            bodyArgb,
+                            glowArgb);
+                    continue;
+                }
                 double thrustSweepFrac = Math.min(1.0, 0.35 + prog * 0.85);
                 double thrustLen = 2.35 * tr.radiusScale() * thrustSweepFrac;
                 double baseHalfW = Math.max(0.20, width * 0.60) * tr.radiusScale();
-                double tiltRad = Float.isFinite(tr.tiltDeg()) ? Math.toRadians(tr.tiltDeg()) : 0.0;
-                double rollRad = Math.toRadians(tr.rollDeg());
                 int thrustSegs = reduceMotion ? REDUCED_THRUST_SEGMENTS : NORMAL_THRUST_SEGMENTS;
                 appendThrustRibbons(
                         quads,
@@ -266,6 +307,110 @@ public final class PixelVfxMath {
                 continue;
             }
 
+            if ("helix".equals(style)) {
+                double tiltRad = Float.isFinite(tr.tiltDeg()) ? Math.toRadians(tr.tiltDeg()) : 0.0;
+                double rollRad = Math.toRadians(tr.rollDeg());
+                appendHelixTrails(
+                        quads,
+                        reduceMotion ? REDUCED_HELIX_SEGMENTS : NORMAL_HELIX_SEGMENTS,
+                        actorX,
+                        actorY,
+                        actorZ,
+                        bodyYawDeg,
+                        bodyLx,
+                        centerY,
+                        bodyLz,
+                        baseYaw,
+                        tiltRad,
+                        rollRad,
+                        tr.arcDeg(),
+                        width,
+                        tr.radiusScale(),
+                        prog,
+                        sweepFrac,
+                        bodyArgb,
+                        glowArgb);
+                continue;
+            }
+
+            if ("dome".equals(style)) {
+                double tiltRad = Float.isFinite(tr.tiltDeg()) ? Math.toRadians(tr.tiltDeg()) : 0.0;
+                double rollRad = Math.toRadians(tr.rollDeg());
+                appendDomeTrails(
+                        quads,
+                        reduceMotion,
+                        actorX,
+                        actorY,
+                        actorZ,
+                        bodyYawDeg,
+                        bodyLx,
+                        centerY,
+                        bodyLz,
+                        baseYaw,
+                        tiltRad,
+                        rollRad,
+                        anchor,
+                        width,
+                        tr.radiusScale(),
+                        sweepFrac,
+                        bodyArgb,
+                        glowArgb);
+                continue;
+            }
+
+            if ("grid".equals(style)) {
+                boolean hasTilt = Float.isFinite(tr.tiltDeg());
+                double tiltDeg = hasTilt ? tr.tiltDeg() : 0.0;
+                double tiltRad = hasTilt ? Math.toRadians(tiltDeg) : 0.0;
+                double rollRad = Math.toRadians(tr.rollDeg());
+                appendGridTrails(
+                        quads,
+                        reduceMotion,
+                        actorX,
+                        actorY,
+                        actorZ,
+                        bodyYawDeg,
+                        bodyLx,
+                        centerY,
+                        bodyLz,
+                        baseYaw,
+                        tiltDeg,
+                        tiltRad,
+                        rollRad,
+                        anchor,
+                        width,
+                        tr.radiusScale(),
+                        sweepFrac,
+                        bodyArgb,
+                        glowArgb);
+                continue;
+            }
+
+            if ("rain_bars".equals(style)) {
+                double tiltRad = Float.isFinite(tr.tiltDeg()) ? Math.toRadians(tr.tiltDeg()) : 0.0;
+                double rollRad = Math.toRadians(tr.rollDeg());
+                appendRainBarsTrails(
+                        quads,
+                        reduceMotion,
+                        actorX,
+                        actorY,
+                        actorZ,
+                        bodyYawDeg,
+                        bodyLx,
+                        centerY,
+                        bodyLz,
+                        baseYaw,
+                        tiltRad,
+                        rollRad,
+                        anchor,
+                        width,
+                        tr.radiusScale(),
+                        prog,
+                        bodyArgb,
+                        glowArgb);
+                continue;
+            }
+
             if (tr.arcDeg() <= 0f) {
                 continue;
             }
@@ -346,7 +491,7 @@ public final class PixelVfxMath {
 
     /**
      * Deterministic particle builder matching Web Studio {@code motion-eval.js} (FNV-1a +
-     * Mulberry32) across all 10 particle kinds.
+     * Mulberry32) across all 16 particle kinds.
      */
     public static List<ParticleSprite> buildParticles(
             MotionTimeline clip,
@@ -493,6 +638,89 @@ public final class PixelVfxMath {
                                         r2 * 0.45 + age * 0.35 - 0.5 * gravity * dt * dt * 4.0);
                         pz += -(0.2 + r3 * 0.9) * speed * dt;
                         scale = baseSize * (1.05 - age * 0.65) * (0.7 + r4 * 0.5);
+                    }
+                    case "pixel_arrows" -> {
+                        if (gravity < 0.0) {
+                            px += (r1 - 0.5) * 2.2;
+                            pz += (r2 - 0.5) * 2.2 + age * speed * 0.45;
+                            py += (3.0 + r3 * 1.4) * (1.0 - age);
+                        } else {
+                            px += (r1 - 0.5) * 0.55;
+                            py += (r2 - 0.5) * 0.45;
+                            pz += 0.25 + r3 * 0.8 + dt * speed * 2.2;
+                        }
+                        scale = baseSize * (1.1 - age * 0.4) * (0.8 + r4 * 0.4);
+                    }
+                    case "pixel_chains" -> {
+                        double t = i / (double) Math.max(1, count - 1);
+                        double len = 1.85 + speed * dt * 1.8;
+                        double zig =
+                                ((i % 2 == 0 ? 1.0 : -1.0) * (0.28 + r1 * 0.28))
+                                        * Math.sin(t * Math.PI);
+                        px += zig;
+                        py += (r2 - 0.5) * 0.30 * Math.sin(t * Math.PI);
+                        pz += t * len;
+                        scale = baseSize * (1.15 - age * 0.45) * (0.85 + r4 * 0.3);
+                    }
+                    case "pixel_petals" -> {
+                        double angle = r1 * Math.PI * 2.0 + dt * 1.8;
+                        double radius = 0.35 + r2 * 1.25 + age * 0.35;
+                        px += Math.cos(angle) * radius + Math.sin(dt * 4.5 + i) * 0.18;
+                        py +=
+                                gravity >= 0.0
+                                        ? (age * (1.2 + speed * 0.5) + r3 * 0.6)
+                                        : (2.2 * (1.0 - age) + r3 * 0.5);
+                        pz += Math.sin(angle) * radius + Math.cos(dt * 4.0 + i) * 0.18;
+                        scale =
+                                baseSize
+                                        * (0.85 + 0.35 * Math.sin(age * Math.PI))
+                                        * (0.75 + r4 * 0.5);
+                    }
+                    case "pixel_skulls" -> {
+                        double angle = (i / (double) count) * Math.PI * 2.0 + dt * 1.2 + r1 * 0.4;
+                        double radius = 0.55 + r2 * 0.95;
+                        px += Math.cos(angle) * radius;
+                        py +=
+                                0.2
+                                        + age * (1.3 + speed * 0.4)
+                                        + Math.sin(dt * 5.0 + r3 * 6.28) * 0.22;
+                        pz += Math.sin(angle) * radius;
+                        scale = baseSize * (1.25 - age * 0.35) * (0.85 + r4 * 0.4);
+                    }
+                    case "pixel_runes" -> {
+                        double r = (0.85 + speed * 0.25) * Math.min(1.0, 0.35 + age * 1.4);
+                        double angle = (i / (double) count) * Math.PI * 2.0 + dt * 0.9;
+                        double rad = (i % 2 == 0) ? r : r * 0.55;
+                        if (gravity >= 0.0) {
+                            px += Math.cos(angle) * rad;
+                            py += 0.06 + (r2 - 0.5) * 0.04;
+                            pz += Math.sin(angle) * rad;
+                        } else {
+                            px += Math.cos(angle) * rad;
+                            py += Math.sin(angle) * rad;
+                            pz += (r2 - 0.5) * 0.06;
+                        }
+                        scale =
+                                baseSize
+                                        * (0.95 + 0.3 * Math.sin(age * Math.PI))
+                                        * (0.85 + r4 * 0.3);
+                    }
+                    case "pixel_shards" -> {
+                        double theta = (i / (double) count) * Math.PI * 2.0 + (r1 - 0.5) * 0.35;
+                        double elev = 0.2 + r2 * 0.95;
+                        double spd = speed * (0.85 + r3 * 0.75);
+                        px += Math.cos(theta) * Math.cos(elev) * spd * dt;
+                        py +=
+                                Math.max(
+                                        0.0,
+                                        Math.sin(elev) * spd * dt
+                                                - 0.5
+                                                        * Math.max(0.2, Math.abs(gravity))
+                                                        * dt
+                                                        * dt
+                                                        * 8.5);
+                        pz += Math.sin(theta) * Math.cos(elev) * spd * dt;
+                        scale = baseSize * (1.3 - age * 0.55) * (0.8 + r4 * 0.5);
                     }
                     default -> {
                         // pixel_spark
@@ -888,6 +1116,774 @@ public final class PixelVfxMath {
                                 1f,
                                 argb,
                                 additive));
+            }
+        }
+    }
+
+    private static void appendZigzagLightningRibbons(
+            List<TrailQuad> quads,
+            int segs,
+            float actorX,
+            float actorY,
+            float actorZ,
+            float bodyYawDeg,
+            double pivotX,
+            double pivotY,
+            double pivotZ,
+            double baseYawRad,
+            double width,
+            double radiusScale,
+            double prog,
+            double tiltRad,
+            double rollRad,
+            int bodyArgb,
+            int glowArgb) {
+        double boltLen = 2.55 * radiusScale * Math.min(1.0, 0.55 + prog * 0.65);
+        if (boltLen < 1e-4) {
+            return;
+        }
+        double halfW = Math.max(0.045, width * 0.16) * radiusScale;
+        double coreHalfW = halfW * 0.45;
+        for (int layer = 0; layer < 2; layer++) {
+            boolean additive = layer == 1;
+            double hw = additive ? coreHalfW : halfW;
+            int argb = additive ? glowArgb : bodyArgb;
+            for (int plane = 0; plane < 2; plane++) {
+                if (quads.size() >= MAX_TRAIL_QUADS_PER_ACTOR) {
+                    return;
+                }
+                double dx = plane == 0 ? hw : 0.0;
+                double dy = plane == 1 ? hw : 0.0;
+                Vec3f[] posEdge = new Vec3f[segs + 1];
+                Vec3f[] negEdge = new Vec3f[segs + 1];
+                for (int i = 0; i <= segs; i++) {
+                    double u = i / (double) segs;
+                    double z = 0.25 + u * boltLen;
+                    double env = Math.sin(u * Math.PI);
+                    double kinkX =
+                            (i == 0 || i == segs)
+                                    ? 0.0
+                                    : ((i % 2 == 0 ? 1.0 : -1.0)
+                                            * (0.28 + 0.12 * Math.sin(i * 2.3 + prog * 14.0))
+                                            * env);
+                    double kinkY =
+                            (i == 0 || i == segs)
+                                    ? 0.0
+                                    : ((i % 3 == 0 ? 1.0 : -0.65) * 0.18 * env);
+                    posEdge[i] =
+                            toSlashWorld(
+                                    actorX,
+                                    actorY,
+                                    actorZ,
+                                    bodyYawDeg,
+                                    pivotX,
+                                    pivotY,
+                                    pivotZ,
+                                    kinkX + dx,
+                                    kinkY + dy,
+                                    z,
+                                    tiltRad,
+                                    rollRad,
+                                    baseYawRad);
+                    negEdge[i] =
+                            toSlashWorld(
+                                    actorX,
+                                    actorY,
+                                    actorZ,
+                                    bodyYawDeg,
+                                    pivotX,
+                                    pivotY,
+                                    pivotZ,
+                                    kinkX - dx,
+                                    kinkY - dy,
+                                    z,
+                                    tiltRad,
+                                    rollRad,
+                                    baseYawRad);
+                }
+                emitEdgeStrip(quads, posEdge, negEdge, segs, argb, additive);
+            }
+        }
+    }
+
+    private static Vec3f toSlashWorld(
+            float actorX,
+            float actorY,
+            float actorZ,
+            float bodyYawDeg,
+            double pivotX,
+            double pivotY,
+            double pivotZ,
+            double lx,
+            double ly,
+            double lz,
+            double tiltRad,
+            double rollRad,
+            double baseYawRad) {
+        if (!Double.isFinite(lx) || !Double.isFinite(ly) || !Double.isFinite(lz)) {
+            return null;
+        }
+        double[] rot = rotateZxy(lx, ly, lz, tiltRad, rollRad, baseYawRad);
+        double wx = pivotX + rot[0];
+        double wy = pivotY + rot[1];
+        double wz = pivotZ + rot[2];
+        if (!Double.isFinite(wx) || !Double.isFinite(wy) || !Double.isFinite(wz)) {
+            return null;
+        }
+        return localToWorld(actorX, actorY, actorZ, bodyYawDeg, (float) wx, (float) wy, (float) wz);
+    }
+
+    private static void emitEdgeStrip(
+            List<TrailQuad> quads,
+            Vec3f[] posEdge,
+            Vec3f[] negEdge,
+            int segs,
+            int argb,
+            boolean additive) {
+        for (int i = 0; i < segs; i++) {
+            if (quads.size() >= MAX_TRAIL_QUADS_PER_ACTOR) {
+                return;
+            }
+            Vec3f p0 = posEdge[i];
+            Vec3f p1 = posEdge[i + 1];
+            Vec3f n1 = negEdge[i + 1];
+            Vec3f n0 = negEdge[i];
+            if (p0 == null || p1 == null || n1 == null || n0 == null) {
+                continue;
+            }
+            float u0 = i / (float) segs;
+            float u1 = (i + 1) / (float) segs;
+            addTrailQuad(quads, new TrailQuad(p0, p1, n1, n0, u0, 0f, u1, 1f, argb, additive));
+        }
+    }
+
+    private static void appendHelixTrails(
+            List<TrailQuad> quads,
+            int segs,
+            float actorX,
+            float actorY,
+            float actorZ,
+            float bodyYawDeg,
+            double pivotX,
+            double pivotY,
+            double pivotZ,
+            double baseYawRad,
+            double tiltRad,
+            double rollRad,
+            double arcDeg,
+            double width,
+            double radiusScale,
+            double prog,
+            double sweepFrac,
+            int bodyArgb,
+            int glowArgb) {
+        boolean verticalMode = arcDeg > 90.0;
+        double outerHalfW = Math.max(0.14, width * 0.48) * 0.5;
+        double coreHalfW = outerHalfW * 0.42;
+        double span = verticalMode ? 2.4 * radiusScale * sweepFrac : 2.6 * radiusScale * sweepFrac;
+        double rad =
+                verticalMode
+                        ? (0.85 + width * 0.55) * radiusScale
+                        : (0.38 + width * 0.45) * radiusScale;
+        double turns = verticalMode ? 2.5 : 2.2;
+
+        for (int strand = 0; strand < 2; strand++) {
+            double phase = strand * Math.PI + prog * Math.PI * 1.5;
+            for (int layer = 0; layer < 2; layer++) {
+                if (quads.size() >= MAX_TRAIL_QUADS_PER_ACTOR) {
+                    return;
+                }
+                boolean additive = layer == 1;
+                double layerHalfW = additive ? coreHalfW : outerHalfW;
+                int argb = additive ? glowArgb : bodyArgb;
+                Vec3f[] posEdge = new Vec3f[segs + 1];
+                Vec3f[] negEdge = new Vec3f[segs + 1];
+                for (int i = 0; i <= segs; i++) {
+                    double u = i / (double) segs;
+                    double theta = phase + u * turns * Math.PI * 2.0;
+                    double ct = Math.cos(theta);
+                    double st = Math.sin(theta);
+                    double taper = 0.30 + 0.70 * Math.sin(u * Math.PI);
+                    double hw = layerHalfW * taper;
+                    double cx;
+                    double cy;
+                    double cz;
+                    double wx;
+                    double wy;
+                    double wz;
+                    if (verticalMode) {
+                        cx = ct * rad;
+                        cy = -0.7 + u * span;
+                        cz = st * rad;
+                        wx = ct * 0.6 * hw;
+                        wy = 0.8 * hw;
+                        wz = st * 0.6 * hw;
+                    } else {
+                        cx = ct * rad;
+                        cy = st * rad;
+                        cz = 0.20 + u * span;
+                        wx = ct * 0.8 * hw;
+                        wy = st * 0.8 * hw;
+                        wz = 0.6 * hw;
+                    }
+                    posEdge[i] =
+                            toSlashWorld(
+                                    actorX,
+                                    actorY,
+                                    actorZ,
+                                    bodyYawDeg,
+                                    pivotX,
+                                    pivotY,
+                                    pivotZ,
+                                    cx + wx,
+                                    cy + wy,
+                                    cz + wz,
+                                    tiltRad,
+                                    rollRad,
+                                    baseYawRad);
+                    negEdge[i] =
+                            toSlashWorld(
+                                    actorX,
+                                    actorY,
+                                    actorZ,
+                                    bodyYawDeg,
+                                    pivotX,
+                                    pivotY,
+                                    pivotZ,
+                                    cx - wx,
+                                    cy - wy,
+                                    cz - wz,
+                                    tiltRad,
+                                    rollRad,
+                                    baseYawRad);
+                }
+                emitEdgeStrip(quads, posEdge, negEdge, segs, argb, additive);
+            }
+        }
+    }
+
+    private static void appendDomeTrails(
+            List<TrailQuad> quads,
+            boolean reduceMotion,
+            float actorX,
+            float actorY,
+            float actorZ,
+            float bodyYawDeg,
+            double pivotX,
+            double pivotY,
+            double pivotZ,
+            double baseYawRad,
+            double tiltRad,
+            double rollRad,
+            String anchor,
+            double width,
+            double radiusScale,
+            double sweepFrac,
+            int bodyArgb,
+            int glowArgb) {
+        double r = clamp((1.15 + width * 0.75) * radiusScale, 0.9, 2.8);
+        double centerZ = "target".equals(anchor) ? 2.4 : 0.0;
+        double yBase = -Math.min(0.95, r * 0.55);
+        double outerHalfW = Math.max(0.10, width * 0.34) * 0.5;
+        double coreHalfW = outerHalfW * 0.42;
+        int latSegs = reduceMotion ? REDUCED_DOME_LAT_SEGMENTS : NORMAL_DOME_LAT_SEGMENTS;
+        int archSegs = reduceMotion ? REDUCED_DOME_ARCH_SEGMENTS : NORMAL_DOME_ARCH_SEGMENTS;
+
+        double[] latDegs = new double[] {18.0, 48.0, 74.0};
+        double activeAz = Math.PI * 2.0 * sweepFrac;
+        for (double latDeg : latDegs) {
+            double latRad = Math.toRadians(latDeg);
+            double cosL = Math.cos(latRad);
+            double sinL = Math.sin(latRad);
+            for (int layer = 0; layer < 2; layer++) {
+                if (quads.size() >= MAX_TRAIL_QUADS_PER_ACTOR) {
+                    return;
+                }
+                boolean additive = layer == 1;
+                double rLayer = additive ? Math.max(0.4, r - 0.02) : r;
+                double hw = additive ? coreHalfW : outerHalfW;
+                int argb = additive ? glowArgb : bodyArgb;
+                Vec3f[] posEdge = new Vec3f[latSegs + 1];
+                Vec3f[] negEdge = new Vec3f[latSegs + 1];
+                for (int i = 0; i <= latSegs; i++) {
+                    double u = i / (double) latSegs;
+                    double az = u * activeAz;
+                    double sa = Math.sin(az);
+                    double ca = Math.cos(az);
+                    double cx = rLayer * cosL * sa;
+                    double cy = yBase + rLayer * sinL;
+                    double cz = centerZ + rLayer * cosL * ca;
+                    double wx = -sinL * sa * hw;
+                    double wy = cosL * hw;
+                    double wz = -sinL * ca * hw;
+                    posEdge[i] =
+                            toSlashWorld(
+                                    actorX,
+                                    actorY,
+                                    actorZ,
+                                    bodyYawDeg,
+                                    pivotX,
+                                    pivotY,
+                                    pivotZ,
+                                    cx + wx,
+                                    cy + wy,
+                                    cz + wz,
+                                    tiltRad,
+                                    rollRad,
+                                    baseYawRad);
+                    negEdge[i] =
+                            toSlashWorld(
+                                    actorX,
+                                    actorY,
+                                    actorZ,
+                                    bodyYawDeg,
+                                    pivotX,
+                                    pivotY,
+                                    pivotZ,
+                                    cx - wx,
+                                    cy - wy,
+                                    cz - wz,
+                                    tiltRad,
+                                    rollRad,
+                                    baseYawRad);
+                }
+                emitEdgeStrip(quads, posEdge, negEdge, latSegs, argb, additive);
+            }
+        }
+
+        double[] lonDegs = new double[] {0.0, 45.0, 90.0, 135.0};
+        double maxElevRad = Math.toRadians(88.0 * sweepFrac);
+        for (double lonDeg : lonDegs) {
+            for (int side = 0; side < 2; side++) {
+                double azRad = Math.toRadians(lonDeg + side * 180.0);
+                double sa = Math.sin(azRad);
+                double ca = Math.cos(azRad);
+                double tx = ca;
+                double tz = -sa;
+                for (int layer = 0; layer < 2; layer++) {
+                    if (quads.size() >= MAX_TRAIL_QUADS_PER_ACTOR) {
+                        return;
+                    }
+                    boolean additive = layer == 1;
+                    double rLayer = additive ? Math.max(0.4, r - 0.02) : r;
+                    double hw = additive ? coreHalfW : outerHalfW;
+                    int argb = additive ? glowArgb : bodyArgb;
+                    Vec3f[] posEdge = new Vec3f[archSegs + 1];
+                    Vec3f[] negEdge = new Vec3f[archSegs + 1];
+                    for (int i = 0; i <= archSegs; i++) {
+                        double u = i / (double) archSegs;
+                        double elev = u * maxElevRad;
+                        double ce = Math.cos(elev);
+                        double se = Math.sin(elev);
+                        double cx = rLayer * ce * sa;
+                        double cy = yBase + rLayer * se;
+                        double cz = centerZ + rLayer * ce * ca;
+                        double wx = tx * hw;
+                        double wz = tz * hw;
+                        posEdge[i] =
+                                toSlashWorld(
+                                        actorX,
+                                        actorY,
+                                        actorZ,
+                                        bodyYawDeg,
+                                        pivotX,
+                                        pivotY,
+                                        pivotZ,
+                                        cx + wx,
+                                        cy,
+                                        cz + wz,
+                                        tiltRad,
+                                        rollRad,
+                                        baseYawRad);
+                        negEdge[i] =
+                                toSlashWorld(
+                                        actorX,
+                                        actorY,
+                                        actorZ,
+                                        bodyYawDeg,
+                                        pivotX,
+                                        pivotY,
+                                        pivotZ,
+                                        cx - wx,
+                                        cy,
+                                        cz - wz,
+                                        tiltRad,
+                                        rollRad,
+                                        baseYawRad);
+                    }
+                    emitEdgeStrip(quads, posEdge, negEdge, archSegs, argb, additive);
+                }
+            }
+        }
+    }
+
+    private static void appendGridTrails(
+            List<TrailQuad> quads,
+            boolean reduceMotion,
+            float actorX,
+            float actorY,
+            float actorZ,
+            float bodyYawDeg,
+            double pivotX,
+            double pivotY,
+            double pivotZ,
+            double baseYawRad,
+            double tiltDeg,
+            double tiltRad,
+            double rollRad,
+            String anchor,
+            double width,
+            double radiusScale,
+            double sweepFrac,
+            int bodyArgb,
+            int glowArgb) {
+        boolean cageMode = "feet".equals(anchor) || Math.abs(tiltDeg) >= 60.0;
+        if (cageMode) {
+            double r = 1.1 * radiusScale;
+            double h = 2.1 * radiusScale * sweepFrac;
+            double centerZ = "target".equals(anchor) ? 2.4 : 0.0;
+            double yBase = -0.95;
+            double outerHalfW = Math.max(0.08, width * 0.24) * 0.5;
+            double coreHalfW = outerHalfW * 0.42;
+            int pillarSegs =
+                    reduceMotion ? REDUCED_GRID_PILLAR_SEGMENTS : NORMAL_GRID_PILLAR_SEGMENTS;
+            int ringSegs = reduceMotion ? REDUCED_GRID_RING_SEGMENTS : NORMAL_GRID_RING_SEGMENTS;
+
+            for (int k = 0; k < 6; k++) {
+                double az = (k / 6.0) * Math.PI * 2.0;
+                double sa = Math.sin(az);
+                double ca = Math.cos(az);
+                double px = r * sa;
+                double pz = centerZ + r * ca;
+                for (int plane = 0; plane < 2; plane++) {
+                    double dirX = plane == 0 ? ca : sa;
+                    double dirZ = plane == 0 ? -sa : ca;
+                    for (int layer = 0; layer < 2; layer++) {
+                        if (quads.size() >= MAX_TRAIL_QUADS_PER_ACTOR) {
+                            return;
+                        }
+                        boolean additive = layer == 1;
+                        double hw = additive ? coreHalfW : outerHalfW;
+                        int argb = additive ? glowArgb : bodyArgb;
+                        Vec3f[] posEdge = new Vec3f[pillarSegs + 1];
+                        Vec3f[] negEdge = new Vec3f[pillarSegs + 1];
+                        for (int i = 0; i <= pillarSegs; i++) {
+                            double u = i / (double) pillarSegs;
+                            double ly = yBase + u * h;
+                            double dx = dirX * hw;
+                            double dz = dirZ * hw;
+                            posEdge[i] =
+                                    toSlashWorld(
+                                            actorX,
+                                            actorY,
+                                            actorZ,
+                                            bodyYawDeg,
+                                            pivotX,
+                                            pivotY,
+                                            pivotZ,
+                                            px + dx,
+                                            ly,
+                                            pz + dz,
+                                            0.0,
+                                            rollRad,
+                                            baseYawRad);
+                            negEdge[i] =
+                                    toSlashWorld(
+                                            actorX,
+                                            actorY,
+                                            actorZ,
+                                            bodyYawDeg,
+                                            pivotX,
+                                            pivotY,
+                                            pivotZ,
+                                            px - dx,
+                                            ly,
+                                            pz - dz,
+                                            0.0,
+                                            rollRad,
+                                            baseYawRad);
+                        }
+                        emitEdgeStrip(quads, posEdge, negEdge, pillarSegs, argb, additive);
+                    }
+                }
+            }
+
+            double[] ringFracs = new double[] {0.30, 0.85};
+            for (double rf : ringFracs) {
+                double ly = yBase + h * rf;
+                for (int layer = 0; layer < 2; layer++) {
+                    if (quads.size() >= MAX_TRAIL_QUADS_PER_ACTOR) {
+                        return;
+                    }
+                    boolean additive = layer == 1;
+                    double rLayer = additive ? Math.max(0.4, r - 0.02) : r;
+                    double hw = (additive ? coreHalfW : outerHalfW) * 1.15;
+                    int argb = additive ? glowArgb : bodyArgb;
+                    Vec3f[] posEdge = new Vec3f[ringSegs + 1];
+                    Vec3f[] negEdge = new Vec3f[ringSegs + 1];
+                    for (int i = 0; i <= ringSegs; i++) {
+                        double u = i / (double) ringSegs;
+                        double az = u * Math.PI * 2.0;
+                        double lx = rLayer * Math.sin(az);
+                        double lz = centerZ + rLayer * Math.cos(az);
+                        posEdge[i] =
+                                toSlashWorld(
+                                        actorX,
+                                        actorY,
+                                        actorZ,
+                                        bodyYawDeg,
+                                        pivotX,
+                                        pivotY,
+                                        pivotZ,
+                                        lx,
+                                        ly + hw,
+                                        lz,
+                                        0.0,
+                                        rollRad,
+                                        baseYawRad);
+                        negEdge[i] =
+                                toSlashWorld(
+                                        actorX,
+                                        actorY,
+                                        actorZ,
+                                        bodyYawDeg,
+                                        pivotX,
+                                        pivotY,
+                                        pivotZ,
+                                        lx,
+                                        ly - hw,
+                                        lz,
+                                        0.0,
+                                        rollRad,
+                                        baseYawRad);
+                    }
+                    emitEdgeStrip(quads, posEdge, negEdge, ringSegs, argb, additive);
+                }
+            }
+            return;
+        }
+
+        double zFront = 0.7 + 1.4 * sweepFrac;
+        double netW = 2.2 * radiusScale;
+        double netH = 1.6 * radiusScale;
+        double outerHalfW = Math.max(0.08, width * 0.26) * 0.5;
+        double coreHalfW = outerHalfW * 0.42;
+        int barSegs = reduceMotion ? REDUCED_GRID_NET_SEGMENTS : NORMAL_GRID_NET_SEGMENTS;
+
+        for (int k = 0; k < 4; k++) {
+            double nx = -1.0 + (2.0 * k) / 3.0;
+            double bx = nx * (netW * 0.5);
+            for (int plane = 0; plane < 2; plane++) {
+                for (int layer = 0; layer < 2; layer++) {
+                    if (quads.size() >= MAX_TRAIL_QUADS_PER_ACTOR) {
+                        return;
+                    }
+                    boolean additive = layer == 1;
+                    double hw = additive ? coreHalfW : outerHalfW;
+                    int argb = additive ? glowArgb : bodyArgb;
+                    double dx = plane == 0 ? hw : 0.0;
+                    double dz = plane == 1 ? hw : 0.0;
+                    Vec3f[] posEdge = new Vec3f[barSegs + 1];
+                    Vec3f[] negEdge = new Vec3f[barSegs + 1];
+                    for (int i = 0; i <= barSegs; i++) {
+                        double u = i / (double) barSegs;
+                        double ny = -1.0 + 2.0 * u;
+                        double by = ny * (netH * 0.5);
+                        double bz = zFront - 0.16 * radiusScale * (nx * nx + ny * ny);
+                        posEdge[i] =
+                                toSlashWorld(
+                                        actorX,
+                                        actorY,
+                                        actorZ,
+                                        bodyYawDeg,
+                                        pivotX,
+                                        pivotY,
+                                        pivotZ,
+                                        bx + dx,
+                                        by,
+                                        bz + dz,
+                                        tiltRad,
+                                        rollRad,
+                                        baseYawRad);
+                        negEdge[i] =
+                                toSlashWorld(
+                                        actorX,
+                                        actorY,
+                                        actorZ,
+                                        bodyYawDeg,
+                                        pivotX,
+                                        pivotY,
+                                        pivotZ,
+                                        bx - dx,
+                                        by,
+                                        bz - dz,
+                                        tiltRad,
+                                        rollRad,
+                                        baseYawRad);
+                    }
+                    emitEdgeStrip(quads, posEdge, negEdge, barSegs, argb, additive);
+                }
+            }
+        }
+
+        for (int k = 0; k < 4; k++) {
+            double ny = -1.0 + (2.0 * k) / 3.0;
+            double by = ny * (netH * 0.5);
+            for (int plane = 0; plane < 2; plane++) {
+                for (int layer = 0; layer < 2; layer++) {
+                    if (quads.size() >= MAX_TRAIL_QUADS_PER_ACTOR) {
+                        return;
+                    }
+                    boolean additive = layer == 1;
+                    double hw = additive ? coreHalfW : outerHalfW;
+                    int argb = additive ? glowArgb : bodyArgb;
+                    double dy = plane == 0 ? hw : 0.0;
+                    double dz = plane == 1 ? hw : 0.0;
+                    Vec3f[] posEdge = new Vec3f[barSegs + 1];
+                    Vec3f[] negEdge = new Vec3f[barSegs + 1];
+                    for (int i = 0; i <= barSegs; i++) {
+                        double u = i / (double) barSegs;
+                        double nx = -1.0 + 2.0 * u;
+                        double bx = nx * (netW * 0.5);
+                        double bz = zFront - 0.16 * radiusScale * (nx * nx + ny * ny);
+                        posEdge[i] =
+                                toSlashWorld(
+                                        actorX,
+                                        actorY,
+                                        actorZ,
+                                        bodyYawDeg,
+                                        pivotX,
+                                        pivotY,
+                                        pivotZ,
+                                        bx,
+                                        by + dy,
+                                        bz + dz,
+                                        tiltRad,
+                                        rollRad,
+                                        baseYawRad);
+                        negEdge[i] =
+                                toSlashWorld(
+                                        actorX,
+                                        actorY,
+                                        actorZ,
+                                        bodyYawDeg,
+                                        pivotX,
+                                        pivotY,
+                                        pivotZ,
+                                        bx,
+                                        by - dy,
+                                        bz - dz,
+                                        tiltRad,
+                                        rollRad,
+                                        baseYawRad);
+                    }
+                    emitEdgeStrip(quads, posEdge, negEdge, barSegs, argb, additive);
+                }
+            }
+        }
+    }
+
+    private static void appendRainBarsTrails(
+            List<TrailQuad> quads,
+            boolean reduceMotion,
+            float actorX,
+            float actorY,
+            float actorZ,
+            float bodyYawDeg,
+            double pivotX,
+            double pivotY,
+            double pivotZ,
+            double baseYawRad,
+            double tiltRad,
+            double rollRad,
+            String anchor,
+            double width,
+            double radiusScale,
+            double prog,
+            int bodyArgb,
+            int glowArgb) {
+        int barCount = reduceMotion ? REDUCED_RAIN_BARS : NORMAL_RAIN_BARS;
+        int barSegs = reduceMotion ? REDUCED_RAIN_BAR_SEGMENTS : NORMAL_RAIN_BAR_SEGMENTS;
+        double barLen = 2.05 * radiusScale;
+        double outerHalfW = Math.max(0.12, width * 0.38) * 0.5;
+        double coreHalfW = outerHalfW * 0.42;
+        boolean surroundMode = "feet".equals(anchor) || "body".equals(anchor);
+
+        for (int b = 0; b < barCount; b++) {
+            double baseX;
+            double baseZ;
+            if (surroundMode) {
+                double az = (b / (double) barCount) * Math.PI * 2.0 + 0.35;
+                double ringR = (0.85 + 0.65 * (b % 2 == 0 ? 1.0 : 0.65)) * radiusScale;
+                baseX = Math.cos(az) * ringR;
+                baseZ = Math.sin(az) * ringR;
+            } else {
+                double frac = barCount <= 1 ? 0.5 : (b / (double) (barCount - 1));
+                baseX = (frac - 0.5) * 2.2 * radiusScale;
+                double zOrder = ((b * 2) % barCount) / (double) Math.max(1, barCount - 1);
+                baseZ = 1.6 + zOrder * 1.6;
+            }
+
+            double stagger = ((b * 2) % barCount) * 0.05;
+            double barProg = clamp((prog - stagger * 0.5) / (1.0 - stagger * 0.5), 0.0, 1.0);
+            double yHead = 1.65 - barProg * 2.90;
+            double dropLeadX = -(1.0 - barProg) * 1.6 * Math.sin(tiltRad);
+            double dropLeadZ = (1.0 - barProg) * 1.0 * Math.sin(rollRad);
+            double originX = baseX + dropLeadX;
+            double originZ = baseZ + dropLeadZ;
+
+            for (int plane = 0; plane < 2; plane++) {
+                for (int layer = 0; layer < 2; layer++) {
+                    if (quads.size() >= MAX_TRAIL_QUADS_PER_ACTOR) {
+                        return;
+                    }
+                    boolean additive = layer == 1;
+                    double layerHalfW = additive ? coreHalfW : outerHalfW;
+                    int argb = additive ? glowArgb : bodyArgb;
+                    Vec3f[] posEdge = new Vec3f[barSegs + 1];
+                    Vec3f[] negEdge = new Vec3f[barSegs + 1];
+                    for (int i = 0; i <= barSegs; i++) {
+                        double s = i / (double) barSegs;
+                        double taper = Math.max(0.08, Math.sin(Math.pow(s, 0.65) * Math.PI));
+                        double hw = layerHalfW * taper;
+                        double localY = s * barLen;
+                        double dx = plane == 0 ? hw : 0.0;
+                        double dz = plane == 1 ? hw : 0.0;
+                        double[] pRot = rotateZxy(dx, localY, dz, tiltRad, rollRad, 0.0);
+                        double[] nRot = rotateZxy(-dx, localY, -dz, tiltRad, rollRad, 0.0);
+                        posEdge[i] =
+                                toSlashWorld(
+                                        actorX,
+                                        actorY,
+                                        actorZ,
+                                        bodyYawDeg,
+                                        pivotX,
+                                        pivotY,
+                                        pivotZ,
+                                        originX + pRot[0],
+                                        yHead + pRot[1],
+                                        originZ + pRot[2],
+                                        0.0,
+                                        0.0,
+                                        baseYawRad);
+                        negEdge[i] =
+                                toSlashWorld(
+                                        actorX,
+                                        actorY,
+                                        actorZ,
+                                        bodyYawDeg,
+                                        pivotX,
+                                        pivotY,
+                                        pivotZ,
+                                        originX + nRot[0],
+                                        yHead + nRot[1],
+                                        originZ + nRot[2],
+                                        0.0,
+                                        0.0,
+                                        baseYawRad);
+                    }
+                    emitEdgeStrip(quads, posEdge, negEdge, barSegs, argb, additive);
+                }
             }
         }
     }

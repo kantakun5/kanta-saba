@@ -6,6 +6,7 @@
   "key.fugu-companion.jobskill2": "Fugu Job Skill Slot 2 (Life Mode)",
   "key.fugu-companion.fov_effect": "Toggle FOV effect",
   "key.fugu-companion.reduce_motion": "Toggle reduce motion",
+  "key.fugu-companion.hub_menu": "Open Fugu Menu (/menu)",
   "key.fugu-companion.combat_mode": "Toggle Combat / Life Mode",
   "key.fugu-companion.combat_skill1": "Combat Skill 1",
   "key.fugu-companion.combat_skill2": "Combat Skill 2",
@@ -17,5 +18,15 @@
   "key.fugu-companion.combat_macro": "Combat Combo Macro",
   "key.fugu-companion.combat_menu": "Open Combat Menu",
   "key.fugu-companion.combat_perspective": "Toggle Combat Perspective",
-  "key.fugu-companion.combat_shoulder": "Swap Camera Shoulder"
+  "key.fugu-companion.combat_shoulder": "Swap Camera Shoulder",
+  "key.category.fugu-companion.jukebox": "Fugu Jukebox",
+  "key.fugu-companion.jukebox_open_ui": "Open Jukebox UI",
+  "key.fugu-companion.jukebox_play_pause": "Jukebox Play / Pause",
+  "key.fugu-companion.jukebox_next": "Jukebox Next Track",
+  "key.fugu-companion.jukebox_prev": "Jukebox Previous Track",
+  "key.fugu-companion.jukebox_vol_up": "Jukebox Volume Up",
+  "key.fugu-companion.jukebox_vol_down": "Jukebox Volume Down",
+  "options.fugu.jukebox.header": "Jukebox",
+  "options.fugu-companion.jukebox_own_volume": "Own Jukebox",
+  "options.fugu-companion.jukebox_others_volume": "Others' Jukebox"
 }

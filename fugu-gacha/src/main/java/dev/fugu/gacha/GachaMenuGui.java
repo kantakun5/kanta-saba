@@ -28,10 +28,15 @@ public final class GachaMenuGui {
     static final String ODDS = "odds";
     static final String PITY = "pity";
     static final String PACK = "pack";
+    static final String OPEN10 = "open10";
+    static final String CASINO = "casino";
     static final String BJ = "blackjack";
     static final String CF = "coinflip";
     static final String SLOT = "slot";
     static final String CLOSE = "close";
+
+    static final int SLOT_OPEN10 = 19;
+    static final int SLOT_CASINO = 22;
 
     private final JavaPlugin plugin;
     private final GachaPullService pullService;
@@ -138,32 +143,23 @@ public final class GachaMenuGui {
                         NamedTextColor.WHITE,
                         List.of("/gacha resourcepack resend")));
         inv.setItem(
-                19,
-                GachaGuiItems.button(
+                SLOT_OPEN10,
+                GachaGuiItems.boldButton(
                         actionKey,
-                        Material.GOLD_INGOT,
-                        BJ,
-                        "ブラックジャック",
+                        Material.NETHER_STAR,
+                        OPEN10,
+                        "チケットまとめて開封",
+                        NamedTextColor.LIGHT_PURPLE,
+                        List.of("手持ちチケットを最大10連で一括開封", "/gacha open10")));
+        inv.setItem(
+                SLOT_CASINO,
+                GachaGuiItems.boldButton(
+                        actionKey,
+                        Material.FIREWORK_ROCKET,
+                        CASINO,
+                        "カジノラウンジ",
                         NamedTextColor.GOLD,
-                        List.of("/blackjack")));
-        inv.setItem(
-                20,
-                GachaGuiItems.button(
-                        actionKey,
-                        Material.SUNFLOWER,
-                        CF,
-                        "コイントス",
-                        NamedTextColor.YELLOW,
-                        List.of("/coinflip")));
-        inv.setItem(
-                21,
-                GachaGuiItems.button(
-                        actionKey,
-                        Material.NOTE_BLOCK,
-                        SLOT,
-                        "スロット確率",
-                        NamedTextColor.WHITE,
-                        List.of("/slot odds", "筐体に座ってプレイ")));
+                        List.of("/casino で5大ゲーム＆共有JACKPOT！", "クラッシュ / ルーレット / BJ / スロット / コイントス")));
         inv.setItem(
                 26,
                 GachaGuiItems.button(

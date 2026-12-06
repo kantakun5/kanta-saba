@@ -11,7 +11,7 @@ softdepend:
 commands:
   gacha:
     description: Pull gacha / buy tickets / claim pending / odds
-    usage: /gacha | /gacha pull|odds|buy|claim|resume|ticket|pity|resourcepack
+    usage: /gacha | /gacha pull|open10|classic|odds|buy|claim|resume|ticket|pity|resourcepack
     permission: fugu.gacha.use
   casino:
     description: "Fugu VIP Casino lounge (Crash/Roulette/Blackjack/Slot/Coinflip)"

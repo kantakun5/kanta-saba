@@ -19,6 +19,7 @@ import org.bukkit.entity.Fox;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Tameable;
+import org.bukkit.entity.Wolf;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -38,17 +39,22 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
- * Pet gear clicks, damage, death drops, and the fox's mouth item.
+ * Pet gear clicks, damage, death drops, Soul Sanctuary delegation, and fox/wolf weapon visuals.
  * The top inventory is never handled by vanilla. PDC is written before a taken stack is given
  * to the cursor, so a crash cannot leave the same stack in both places.
  */
 public final class PetGearListener implements Listener {
+    private static final double MAX_INTERACT_DISTANCE_SQ = 24.0d * 24.0d;
+
     private final JavaPlugin plugin;
     private final PetGearSettings settings;
     private final PetGearStore store;
     private final PetGearGui gui;
     private final PetGearTexts texts;
     private final PetGearKeys keys;
+    private final PetRpgService rpgService;
+    private final PetHubGui hubGui;
+    private final PetCompanionBridge bridge;
     private final Set<UUID> deathHandled = new HashSet<>();
 
     public PetGearListener(
@@ -58,12 +64,28 @@ public final class PetGearListener implements Listener {
             PetGearGui gui,
             PetGearTexts texts,
             PetGearKeys keys) {
+        this(plugin, settings, store, gui, texts, keys, null, null, null);
+    }
+
+    public PetGearListener(
+            JavaPlugin plugin,
+            PetGearSettings settings,
+            PetGearStore store,
+            PetGearGui gui,
+            PetGearTexts texts,
+            PetGearKeys keys,
+            PetRpgService rpgService,
+            PetHubGui hubGui,
+            PetCompanionBridge bridge) {
         this.plugin = plugin;
         this.settings = settings;
         this.store = store;
         this.gui = gui;
         this.texts = texts;
         this.keys = keys;
+        this.rpgService = rpgService;
+        this.hubGui = hubGui;
+        this.bridge = bridge;
     }
 
     public void resyncLoadedFoxes() {
@@ -111,6 +133,12 @@ public final class PetGearListener implements Listener {
         }
         switch (decision) {
             case CARRY -> onCarry(player, holder, top);
+            case BACK_HUB -> onBackHub(player, holder);
+            case BEHAVIOR -> onCycleBehavior(player, holder, top);
+            case SIT -> onToggleSit(player, holder, top);
+            case BACKPACK -> onToggleBackpack(player, holder, top);
+            case TREAT -> onFeedTreat(player, holder, top);
+            case CLOSE -> player.closeInventory();
             case GEAR_CURSOR -> onGearCursor(player, holder, top, event.getRawSlot(), event.getCursor());
             case SHIFT_OUT -> onShiftOut(player, holder, top, event.getRawSlot());
             case SHIFT_INTO -> onShiftInto(player, holder, top, event);
@@ -199,6 +227,9 @@ public final class PetGearListener implements Listener {
         if (weapon == null) {
             return;
         }
+        if (rpgService != null && rpgService.isBleedTick(event.getEntity().getUniqueId())) {
+            return;
+        }
         double bonus = PetGearItems.weaponBonus(weapon, event.getEntity().getType(), settings.weaponDamageFraction());
         double next = PetGearCombat.outgoing(event.getDamage(), bonus);
         if (Double.isFinite(next) && next > event.getDamage()) {
@@ -206,7 +237,7 @@ public final class PetGearListener implements Listener {
         }
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onDeath(EntityDeathEvent event) {
         LivingEntity entity = event.getEntity();
         if (!isGearPet(entity)) {
@@ -216,8 +247,38 @@ public final class PetGearListener implements Listener {
         if (holder == null && !store.hasAny(entity)) {
             return;
         }
+        List<ItemStack> preExported = null;
+        List<ItemStack> preRejected = List.of();
+        if (rpgService != null && rpgService.settings().soulSanctuaryEnabled()) {
+            if (holder != null && holder.inventory() != null) {
+                PetGearGui.Exported exported = gui.export(holder.inventory());
+                preExported = new ArrayList<>(PetGearFox.nonempty(exported.gear()));
+                preRejected = exported.rejected();
+                preExported.addAll(preRejected);
+                store.write(entity, exported.gear());
+                gui.clearGear(holder.inventory());
+                holder.suppressSave = true;
+                Player viewer = Bukkit.getPlayer(holder.playerId());
+                closeViewer(holder, viewer);
+            }
+            if (rpgService.handlePetDeath(event)) {
+                dropStacks(entity.getLocation(), preRejected);
+                deathHandled.add(entity.getUniqueId());
+                UUID ownerId = rpgService.resolveOwner(entity);
+                if (bridge != null && ownerId != null) {
+                    bridge.notifyOwnerUpdated(ownerId);
+                }
+                return;
+            }
+        }
         deathHandled.add(entity.getUniqueId());
-        List<ItemStack> gear = takeGear(entity, holder);
+        List<ItemStack> gear;
+        if (preExported != null) {
+            gear = preExported;
+            store.clear(entity);
+        } else {
+            gear = takeGear(entity, holder);
+        }
         if (entity instanceof Fox) {
             PetGearFox.removeReleasedCopies(event.getDrops(), gear, keys.visual);
         }
@@ -296,9 +357,60 @@ public final class PetGearListener implements Listener {
         PetGearFox.sync(fox, weapon, keys.visual, false);
     }
 
+    private void onBackHub(Player player, PetGearGui.Holder holder) {
+        Entity pet = Bukkit.getEntity(holder.petId());
+        if (pet != null) {
+            persistTo(pet, holder, player);
+        }
+        holder.suppressSave = true;
+        player.closeInventory();
+        gui.endSession(holder.petId());
+        PluginTasks.runLater(plugin, () -> {
+            if (!player.isOnline()) {
+                return;
+            }
+            if (bridge != null && bridge.isCompanionCapable(player)) {
+                bridge.openTerminal(player, PetWireCodec.PetSnapshot.TAB_GEAR, holder.petId());
+            } else if (hubGui != null) {
+                hubGui.open(player);
+            }
+        }, 1L);
+    }
+
+    private void onCycleBehavior(Player player, PetGearGui.Holder holder, Inventory top) {
+        Entity pet = livePet(player, holder);
+        if (pet == null || rpgService == null) {
+            return;
+        }
+        PetRecord record = rpgService.ensureRegistered(pet, player.getUniqueId());
+        PetBehaviorMode next = (record != null ? record.behavior() : PetBehaviorMode.DEFENSIVE).next();
+        var res = rpgService.setBehavior(player, pet.getUniqueId(), next);
+        player.sendMessage(PetGearTexts.plain(res.message(), res.success() ? NamedTextColor.GREEN : NamedTextColor.RED));
+        gui.refreshControls(top, player, pet);
+        if (bridge != null) bridge.notifyOwnerUpdated(player.getUniqueId());
+    }
+
+    private void onToggleSit(Player player, PetGearGui.Holder holder, Inventory top) {
+        Entity pet = livePet(player, holder);
+        if (pet == null || rpgService == null) {
+            return;
+        }
+        var res = rpgService.toggleSit(player, pet.getUniqueId());
+        player.sendMessage(PetGearTexts.plain(res.message(), res.success() ? NamedTextColor.YELLOW : NamedTextColor.RED));
+        gui.refreshControls(top, player, pet);
+        if (bridge != null) bridge.notifyOwnerUpdated(player.getUniqueId());
+    }
+
     private void onCarry(Player player, PetGearGui.Holder holder, Inventory top) {
         Entity pet = livePet(player, holder);
         if (pet == null) {
+            return;
+        }
+        if (rpgService != null) {
+            var res = rpgService.carryPet(player, pet.getUniqueId());
+            player.sendMessage(PetGearTexts.plain(res.message(), res.success() ? NamedTextColor.AQUA : NamedTextColor.RED));
+            gui.refreshControls(top, player, pet);
+            if (bridge != null) bridge.notifyOwnerUpdated(player.getUniqueId());
             return;
         }
         if (player.getPassengers().contains(pet)) {
@@ -321,6 +433,29 @@ public final class PetGearListener implements Listener {
         }
         player.sendMessage(texts.carried());
         gui.refreshCarry(top, true);
+    }
+
+    private void onToggleBackpack(Player player, PetGearGui.Holder holder, Inventory top) {
+        Entity pet = livePet(player, holder);
+        if (pet == null || rpgService == null) {
+            return;
+        }
+        var res = rpgService.backpackPet(player, pet.getUniqueId());
+        player.sendMessage(PetGearTexts.plain(res.message(), res.success() ? NamedTextColor.AQUA : NamedTextColor.RED));
+        gui.refreshControls(top, player, pet);
+        if (bridge != null) bridge.notifyOwnerUpdated(player.getUniqueId());
+    }
+
+    private void onFeedTreat(Player player, PetGearGui.Holder holder, Inventory top) {
+        Entity pet = livePet(player, holder);
+        if (pet == null || rpgService == null) {
+            return;
+        }
+        var res = rpgService.feedTreat(player, pet.getUniqueId());
+        player.sendMessage(PetGearTexts.plain(res.message(), res.success() ? NamedTextColor.GREEN : NamedTextColor.YELLOW));
+        PetGearGui.Exported exported = gui.export(top);
+        gui.refreshAll(top, player, pet, exported.gear());
+        if (bridge != null) bridge.notifyOwnerUpdated(player.getUniqueId());
     }
 
     private void onGearCursor(
@@ -531,9 +666,18 @@ public final class PetGearListener implements Listener {
         if (pet instanceof Fox fox) {
             PetGearFox.sync(fox, exported.get(PetGearSlot.WEAPON), keys.visual, true);
         }
-        gui.refreshSummary(holder.inventory(), pet.getType(), exported.gear());
-        if (player != null) {
-            gui.refreshCarry(holder.inventory(), player.getPassengers().contains(pet));
+        if (rpgService != null) {
+            if (pet instanceof Wolf wolf) {
+                rpgService.visuals().syncWolfWeapon(wolf, exported.get(PetGearSlot.WEAPON));
+            }
+            if (pet instanceof LivingEntity living) {
+                PetRecord rec = rpgService.ensureRegistered(living, holder.playerId());
+                rpgService.syncEntityAttributes(living, rec, exported.gear());
+            }
+        }
+        gui.refreshAll(holder.inventory(), player, pet, exported.gear());
+        if (bridge != null) {
+            bridge.notifyOwnerUpdated(holder.playerId());
         }
         dropStacks(player != null ? player.getLocation() : pet.getLocation(), exported.rejected());
         return true;
@@ -596,6 +740,21 @@ public final class PetGearListener implements Listener {
         Entity pet = Bukkit.getEntity(holder.petId());
         if (pet == null || pet.isDead() || !pet.isValid()) {
             player.sendMessage(texts.petGone());
+            return null;
+        }
+        if (!PetOwnership.isOwnedBy(pet, player.getUniqueId(), keys.petOwner)) {
+            holder.suppressSave = true;
+            if (holder.inventory() != null) {
+                gui.clearGear(holder.inventory());
+            }
+            player.closeInventory();
+            gui.endSession(holder.petId());
+            player.sendMessage(texts.notOwner());
+            return null;
+        }
+        if (!player.getWorld().equals(pet.getWorld())
+                || player.getLocation().distanceSquared(pet.getLocation()) > MAX_INTERACT_DISTANCE_SQ) {
+            player.sendMessage(texts.tooFar());
             return null;
         }
         return pet;

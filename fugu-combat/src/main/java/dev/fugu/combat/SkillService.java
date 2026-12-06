@@ -480,7 +480,7 @@ public final class SkillService {
     }
 
     private boolean execute(Player player, SkillDefinition definition, SkillItem item, CombatStats stats) {
-        return switch (definition.jobId()) {
+        boolean ok = switch (definition.jobId()) {
             case "warrior" -> warriorExecutor.execute(player, definition, item, stats);
             case "mage" -> mageExecutor.execute(player, definition, item, stats);
             case "assassin" -> assassinExecutor.execute(player, definition, item, stats);
@@ -498,6 +498,10 @@ public final class SkillService {
                 default -> false;
             };
         };
+        if (ok && !HunterSkills.RAPID.equals(definition.id())) {
+            CombatSkillVfxEffects.playSkillSignature(plugin, player, definition.id(), item.evolved());
+        }
+        return ok;
     }
 
     private static boolean isHeavyImpactSkill(String skillId) {
@@ -520,26 +524,10 @@ public final class SkillService {
     private boolean rapid(Player player, SkillItem item, CombatStats stats) {
         double range = 24.0 + effectiveSkillRange(player, stats);
         LivingEntity target = raycastEntity(player, range);
-        Vector direction = player.getEyeLocation().getDirection().normalize();
-        Location eye = player.getEyeLocation();
-        for (int i = 1; i <= 12; i++) {
-            player.getWorld()
-                    .spawnParticle(
-                            Particle.CRIT,
-                            eye.clone().add(direction.clone().multiply(i * 0.8)),
-                            1,
-                            0,
-                            0,
-                            0,
-                            0);
-        }
-        player.playSound(player.getLocation(), Sound.ITEM_CROSSBOW_SHOOT, 1.0f, 1.3f);
-        if (target == null) {
-            return true;
-        }
+        World castWorld = player.getWorld();
         double base = WeaponPowerMath.weaponBase(player);
         int shots = item.evolved() ? 5 : 3;
-        long stepTicks = CooldownMath.scaleTicks(2L, effectiveCastSpeed(player, stats));
+        long stepTicks = Math.max(1L, CooldownMath.scaleTicks(2L, effectiveCastSpeed(player, stats)));
         for (int i = 0; i < shots; i++) {
             int index = i;
             plugin.getServer()
@@ -549,9 +537,16 @@ public final class SkillService {
                             () -> {
                                 if (!player.isOnline()
                                         || player.isDead()
+                                        || castWorld == null
+                                        || !castWorld.equals(player.getWorld())) {
+                                    return;
+                                }
+                                CombatSkillVfxEffects.playRapidShot(
+                                        player, target, index, shots, item.evolved());
+                                if (target == null
                                         || !target.isValid()
                                         || target.isDead()
-                                        || !player.getWorld().equals(target.getWorld())) {
+                                        || !castWorld.equals(target.getWorld())) {
                                     return;
                                 }
                                 double multiplier = 0.6;
@@ -1145,7 +1140,7 @@ public final class SkillService {
             CombatStats stats,
             double bonusCritChancePercent,
             boolean grantSouls) {
-        if (victim == null || victim.isDead()) {
+        if (victim == null || victim.isDead() || PetTargetGuard.isProtectedPet(victim)) {
             return false;
         }
         SkillDefinition definition = item == null ? null : CombatSkills.byId(item.skillId()).orElse(null);
@@ -1332,7 +1327,11 @@ public final class SkillService {
             double baseDamage,
             double elemDmgPct,
             boolean isDummy) {
-        if (elementalReactions == null || element == null || victim == null || victim.isDead()) {
+        if (elementalReactions == null
+                || element == null
+                || victim == null
+                || victim.isDead()
+                || PetTargetGuard.isProtectedPet(victim)) {
             return;
         }
         RuneModifiers mods = activeModifiers(player);
@@ -1447,6 +1446,9 @@ public final class SkillService {
     }
 
     private void applyMark(LivingEntity target, long durationMillis, int tier, boolean evolved) {
+        if (target == null || PetTargetGuard.isProtectedPet(target)) {
+            return;
+        }
         long now = System.currentTimeMillis();
         HunterTiers.MarkState existing = marks.get(target.getUniqueId());
         HunterTiers.MarkState merged = HunterTiers.mergeMark(existing, now, durationMillis, tier, evolved);
@@ -1769,7 +1771,10 @@ public final class SkillService {
                     .runTaskLater(
                             plugin,
                             () -> {
-                                if (victim == null || victim.isDead() || !victim.isValid()) {
+                                if (victim == null
+                                        || victim.isDead()
+                                        || !victim.isValid()
+                                        || PetTargetGuard.isProtectedPet(victim)) {
                                     return;
                                 }
                                 Player owner = plugin.getServer().getPlayer(ownerId);
@@ -1925,6 +1930,9 @@ public final class SkillService {
         if (living.getScoreboardTags().contains(NecroMinionManager.TAG_MINION)) {
             return false;
         }
+        if (PetTargetGuard.isProtectedPet(living)) {
+            return false;
+        }
         if (living instanceof ArmorStand) {
             return dummyService != null && dummyService.isDummy(living);
         }
@@ -1963,7 +1971,10 @@ public final class SkillService {
     }
 
     void applyVulnerability(LivingEntity target, double bonusPercent, long durationMs) {
-        if (target == null || bonusPercent <= 0.0 || durationMs <= 0L) {
+        if (target == null
+                || bonusPercent <= 0.0
+                || durationMs <= 0L
+                || PetTargetGuard.isProtectedPet(target)) {
             return;
         }
         long now = System.currentTimeMillis();

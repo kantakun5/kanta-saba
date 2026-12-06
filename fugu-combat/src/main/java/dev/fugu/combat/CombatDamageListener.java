@@ -131,7 +131,8 @@ public final class CombatDamageListener implements Listener {
         if (!(event.getEntity() instanceof LivingEntity victim) || victim instanceof Player) {
             return;
         }
-        if (victim.getScoreboardTags().contains(NecroMinionManager.TAG_MINION)) {
+        if (victim.getScoreboardTags().contains(NecroMinionManager.TAG_MINION)
+                || PetTargetGuard.isProtectedPet(victim)) {
             return;
         }
         if (!projectile) {

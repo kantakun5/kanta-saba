@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>B-165 FuguJukebox v2 実機 14 カット証跡ギャラリー</title>
+  <style>
+    :root {
+      --bg: #1c1b19;
+      --panel: #2b2926;
+      --card: #36332f;
+      --border: #55514a;
+      --gold: #e0a838;
+      --green: #4cc348;
+      --text: #f0ece4;
+      --muted: #b5afa5;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
+      line-height: 1.5;
+    }
+    header {
+      max-width: 1480px;
+      margin: 0 auto 24px;
+      padding: 18px 22px;
+      background: var(--panel);
+      border: 2px solid var(--border);
+      border-radius: 6px;
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 22px;
+      color: var(--gold);
+    }
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 10px;
+      border-radius: 999px;
+      background: #233322;
+      border: 1px solid var(--green);
+      color: #a6f2a4;
+      font-weight: 600;
+    }
+    .grid {
+      max-width: 1480px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(430px, 1fr));
+      gap: 18px;
+    }
+    figure {
+      margin: 0;
+      background: var(--card);
+      border: 2px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    figure img {
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      object-fit: cover;
+      display: block;
+      cursor: zoom-in;
+      background: #111;
+    }
+    figcaption {
+      padding: 12px 14px;
+      border-top: 1px solid var(--border);
+    }
+    .cut-title {
+      font-weight: 700;
+      font-size: 14px;
+      color: var(--gold);
+      margin-bottom: 4px;
+    }
+    .cut-desc {
+      font-size: 12.5px;
+      color: var(--text);
+    }
+    .cut-file {
+      margin-top: 6px;
+      font-size: 11px;
+      color: var(--muted);
+      font-family: Consolas, monospace;
+    }
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.88);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      padding: 24px;
+      z-index: 999;
+      cursor: zoom-out;
+    }
+    .lightbox.open { display: flex; }
+    .lightbox img {
+      max-width: 96vw;
+      max-height: 84vh;
+      border: 2px solid var(--gold);
+      border-radius: 4px;
+    }
+    .lightbox-cap {
+      margin-top: 12px;
+      color: var(--text);
+      font-size: 14px;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>B-165 FuguJukebox v2 実クライアント 2 プレイヤー OpenGL 全 14 カット証跡</h1>
+    <div class="meta">
+      <span class="badge">Visual QA R3: UNCONDITIONAL GO (P0=0/P1=0/P2=0)</span>
+      <span class="badge">Real Client: 15/15 × 2 連続 PASS</span>
+      <span class="badge">2-Bot: 11/11 × 2 連続 PASS</span>
+      <span class="badge">Unit Tests: 484/484 PASS · BOT_HITS=0</span>
+      <span>撮影解像度: 1280×720 / マゼンタ欠損: 0 / 画像クリックで原寸拡大</span>
+    </div>
+  </header>
+  <main class="grid" id="grid"></main>
+  <div class="lightbox" id="lightbox" onclick="closeBox()">
+    <img id="lb-img" alt="">
+    <div class="lightbox-cap" id="lb-cap"></div>
+  </div>
+  <script>
+    const shots = [
+      ["01-world-placed-and-hud.png", "Cut 01 — 設置ジュークボックス＋3D ジャケット＋HUD", "設置ブロック・回転3Dジャケット・単一クライアントビルボード・左上石パネル NowPlaying HUD（16本ビジュアライザー）。非MODホログラム非表示化済み。"],
+      ["02-backpack-third-person.png", "Cut 02 — 背負いジュークボックス（三人称）", "背中の ItemDisplay ジュークボックス（全プレイヤー表示維持）・頭上3Dジャケット・HUD「背負い」バッジ。"],
+      ["03-backpack-hotbar-full-toast.png", "Cut 03 — ホットバー満杯保護トースト", "ホットバー満杯時の羊皮紙警告トースト「ホットバーを開けてください」（B-131 仕様ロック）。"],
+      ["04-mob-headbang-world.png", "Cut 04 — モブヘドバン（豚）＋再設置後の真上ジャケット", "BACKPACK→PLACED 座標修正により再設置ブロック真上に3Dジャケット＆曲名表示、右にヘドバン中の豚、左 HUD 非重複。"],
+      ["05-sync-listen-3d-near.png", "Cut 05 — 同期聴取 3D（近距離 <=48m / fugubot2）", "実機2プレイヤー（fugubot1＋fugubot2）同期聴取。ホスト曲名と名札が約65px離隔し、HUD が「同期(3D): fugubot2」を表示。"],
+      ["06-sync-listen-2d-far.png", "Cut 06 — 同期聴取 2D（遠距離 >48m 直聴自動切替）", "48m 超へ離脱すると立体音響から 2D ステレオ直聴へシームレス切替し、HUD が「同期(2D): fugubot2」を表示。"],
+      ["07-ui-tab1-library.png", "Cut 07 — Stone UI v2 Tab 1（ライブラリ）", "442×256 2コンテナ石パネル・クリエイティブ上部4タブ・トウヒ見出し・左ドック同期バッジ非重複＆アクティブ「同期解除」ボタン。"],
+      ["08-ui-tab2-album.png", "Cut 08 — Stone UI v2 Tab 2（アルバム管理）", "羊皮紙アルバムカード余白最適化・選択金アクセント・トラック並び替え操作。"],
+      ["09-ui-tab3-eq.png", "Cut 09 — Stone UI v2 Tab 3（イコライザー）", "2×4 全8プリセット省略なし（Treble Sparkle 含む）・PRE(±6dB) と 10バンド(±12dB) の明確分離。"],
+      ["10-ui-tab4-sync-settings.png", "Cut 10 — Stone UI v2 Tab 4（同期・設定）", "自分/他人音量スライダー・同期許可 ON トグル・同期対象リスト。等倍 1.0f 化により「曲を取得」「再生」も鮮明描画。"],
+      ["11-sound-options-sliders.png", "Cut 11 — ネイティブ Minecraft サウンド設定", "バニラ SoundOptionsScreen に統合された「自分のジュークボックス」「他人のジュークボックス」2スライダー。"],
+      ["12-tab-overlay-multiplayer.png", "Cut 12 — マルチプレイ 2 人 TAB 聴取チップ", "fugubot1 / fugubot2 の双方にダークストーン聴取チップ（ミニジャケット＋暖色バー）を表示し、Ping バーと明確離隔。"],
+      ["13-vanilla-disc-interrupt-hud.png", "Cut 13 — バニラレコード割り込み＋EQ 適用 HUD", "バニラレコード（cat）挿入時にカスタム再生を中断し「Disc: cat / Minecraft Disc (EQ有効)」と同期終了トーストを表示。"],
+      ["14-fallback-chest-gui.png", "Cut 14 — 非 MOD フォールバック 54 スロットチェスト GUI", "Companion MOD 未導入プレイヤー向け Paper 標準 54 スロット代替チェスト GUI。"]
+    ];
+    const grid = document.getElementById('grid');
+    for (const [file, title, desc] of shots) {
+      const fig = document.createElement('figure');
+      fig.innerHTML = `<img src="${file}" alt="${title}" loading="lazy" onclick="openBox('${file}', '${title.replace(/'/g, "\\'")}')"><figcaption><div class="cut-title">${title}</div><div class="cut-desc">${desc}</div><div class="cut-file">${file}</div></figcaption>`;
+      grid.appendChild(fig);
+    }
+    function openBox(src, cap) {
+      document.getElementById('lb-img').src = src;
+      document.getElementById('lb-cap').textContent = cap;
+      document.getElementById('lightbox').classList.add('open');
+    }
+    function closeBox() {
+      document.getElementById('lightbox').classList.remove('open');
+    }
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeBox(); });
+  </script>
+</body>
+</html>

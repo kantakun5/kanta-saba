@@ -45,7 +45,7 @@ final class GifPreview {
                     return PreviewPng.Result.fail(dim);
                 }
                 if (!allowAnim || count == 1 || count > FrameBudget.MAX_FRAMES) {
-                    FrameMeta first = readAndValidateFrameMeta(reader, 0);
+                    FrameMeta first = readAndValidateFrameMeta(reader, 0, 0L);
                     if (first.errorCode() != null) {
                         return PreviewPng.Result.fail(first.errorCode());
                     }
@@ -58,6 +58,32 @@ final class GifPreview {
         } catch (IOException | RuntimeException ex) {
             return PreviewPng.Result.fail("BAD_IMAGE");
         }
+    }
+
+    static final long MAX_CUMULATIVE_PIXELS = PreviewPng.MAX_PIXELS * 8L;
+    static final long MAX_DECODE_MS = 3_000L;
+
+    /**
+     * Validates an individual GIF frame's ImageDescriptor dimensions, offsets, and cumulative pixel
+     * budget BEFORE calling {@link ImageReader#read(int)} (BUG-127).
+     */
+    static String validateFrameBounds(
+            int frameW, int frameH, int left, int top, long cumulativePixels) {
+        String dim = PreviewPng.dimensionCode(frameW, frameH);
+        if (dim != null) {
+            return dim;
+        }
+        if (left < 0
+                || top < 0
+                || left > PreviewPng.MAX_SOURCE_EDGE
+                || top > PreviewPng.MAX_SOURCE_EDGE) {
+            return "BAD_IMAGE";
+        }
+        long pixels = (long) frameW * (long) frameH;
+        if (cumulativePixels > MAX_CUMULATIVE_PIXELS - pixels) {
+            return "TOO_MANY_PIXELS";
+        }
+        return null;
     }
 
     /**
@@ -112,12 +138,18 @@ final class GifPreview {
         BufferedImage canvas = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = canvas.createGraphics();
         List<AnimPng.Frame> frames = new ArrayList<>(count);
+        long cumulativePixels = 0L;
+        long deadlineNanos = System.nanoTime() + MAX_DECODE_MS * 1_000_000L;
         try {
             for (int i = 0; i < count; i++) {
-                FrameMeta fm = readAndValidateFrameMeta(reader, i);
+                if (System.nanoTime() > deadlineNanos) {
+                    return PreviewPng.Result.fail("DECODE_TIMEOUT");
+                }
+                FrameMeta fm = readAndValidateFrameMeta(reader, i, cumulativePixels);
                 if (fm.errorCode() != null) {
                     return PreviewPng.Result.fail(fm.errorCode());
                 }
+                cumulativePixels += fm.framePixels();
                 BufferedImage restore = "restoreToPrevious".equals(fm.disposal()) ? copy(canvas) : null;
                 BufferedImage frame = reader.read(i);
                 if (frame != null) {
@@ -149,7 +181,7 @@ final class GifPreview {
 
     private static PreviewPng.Result encodeBoundedStill(
             ImageReader reader, int width, int height, int targetEdge) throws IOException {
-        FrameMeta fm = readAndValidateFrameMeta(reader, 0);
+        FrameMeta fm = readAndValidateFrameMeta(reader, 0, 0L);
         if (fm.errorCode() != null) {
             return PreviewPng.Result.fail(fm.errorCode());
         }
@@ -188,12 +220,18 @@ final class GifPreview {
         int keptLimit = Math.min(count, maxFrames);
         int keptCursor = 0;
         int nextKeep = 0;
+        long cumulativePixels = 0L;
+        long deadlineNanos = System.nanoTime() + MAX_DECODE_MS * 1_000_000L;
         try {
             for (int i = 0; i < count; i++) {
-                FrameMeta fm = readAndValidateFrameMeta(reader, i);
+                if (System.nanoTime() > deadlineNanos) {
+                    return PreviewPng.Result.fail("DECODE_TIMEOUT");
+                }
+                FrameMeta fm = readAndValidateFrameMeta(reader, i, cumulativePixels);
                 if (fm.errorCode() != null) {
                     return PreviewPng.Result.fail(fm.errorCode());
                 }
+                cumulativePixels += fm.framePixels();
                 BufferedImage restore = "restoreToPrevious".equals(fm.disposal()) ? copy(canvas) : null;
                 BufferedImage frame = reader.read(i);
                 if (frame != null) {
@@ -251,9 +289,17 @@ final class GifPreview {
     }
 
     private record FrameMeta(
-            int left, int top, int width, int height, String disposal, int delayCs, String errorCode) {}
+            int left,
+            int top,
+            int width,
+            int height,
+            long framePixels,
+            String disposal,
+            int delayCs,
+            String errorCode) {}
 
-    private static FrameMeta readAndValidateFrameMeta(ImageReader reader, int index) throws IOException {
+    private static FrameMeta readAndValidateFrameMeta(
+            ImageReader reader, int index, long cumulativePixels) throws IOException {
         IIOMetadata meta = reader.getImageMetadata(index);
         Node root = meta == null ? null : meta.getAsTree(meta.getNativeMetadataFormatName());
         IIOMetadataNode gce = find(root, "GraphicControlExtension");
@@ -261,13 +307,13 @@ final class GifPreview {
         int left = attr(desc, "imageLeftPosition", 0);
         int top = attr(desc, "imageTopPosition", 0);
         if (left < 0 || top < 0) {
-            return new FrameMeta(left, top, 0, 0, "none", 0, "BAD_IMAGE");
+            return new FrameMeta(left, top, 0, 0, 0L, "none", 0, "BAD_IMAGE");
         }
         int rw = reader.getWidth(index);
         int rh = reader.getHeight(index);
         String dim = PreviewPng.dimensionCode(rw, rh);
         if (dim != null) {
-            return new FrameMeta(left, top, rw, rh, "none", 0, dim);
+            return new FrameMeta(left, top, rw, rh, 0L, "none", 0, dim);
         }
         int fw = rw;
         int fh = rh;
@@ -279,13 +325,20 @@ final class GifPreview {
                 fh = hasH ? attr(desc, "imageHeight", -1) : rh;
                 String descDim = PreviewPng.dimensionCode(fw, fh);
                 if (descDim != null) {
-                    return new FrameMeta(left, top, fw, fh, "none", 0, descDim);
+                    return new FrameMeta(left, top, fw, fh, 0L, "none", 0, descDim);
                 }
             }
         }
+        int preW = Math.max(fw, rw);
+        int preH = Math.max(fh, rh);
+        String boundsErr = validateFrameBounds(preW, preH, left, top, cumulativePixels);
+        if (boundsErr != null) {
+            return new FrameMeta(left, top, preW, preH, 0L, "none", 0, boundsErr);
+        }
+        long framePixels = (long) preW * (long) preH;
         String disposal = gce == null ? "none" : gce.getAttribute("disposalMethod");
         int delayCs = attr(gce, "delayTime", 0);
-        return new FrameMeta(left, top, fw, fh, disposal, delayCs, null);
+        return new FrameMeta(left, top, fw, fh, framePixels, disposal, delayCs, null);
     }
 
     private static boolean hasAttr(IIOMetadataNode node, String name) {

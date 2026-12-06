@@ -23,7 +23,8 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 
 /**
- * Spawns packs of crazy mobs near player clusters (min players within radius).
+ * Spawns packs of crazy mobs near player clusters (min players within radius) and registers them
+ * with {@link CrazyPackTracker} for pack-wipeout mini Koma Battles.
  *
  * <p>Default pace: 2+ players, check every 60s, ~10 min cooldown, 4–7 mobs.
  */
@@ -41,13 +42,19 @@ final class CrazyPackSpawner {
     private final JavaPlugin plugin;
     private final MobBridgeConfig config;
     private final CrazyMobSpawnListener crazy;
+    private final CrazyPackTracker packTracker;
     private final Map<String, Long> clusterCooldownUntilMs = new ConcurrentHashMap<>();
     private BukkitTask task;
 
-    CrazyPackSpawner(JavaPlugin plugin, MobBridgeConfig config, CrazyMobSpawnListener crazy) {
+    CrazyPackSpawner(
+            JavaPlugin plugin,
+            MobBridgeConfig config,
+            CrazyMobSpawnListener crazy,
+            CrazyPackTracker packTracker) {
         this.plugin = plugin;
         this.config = config;
         this.crazy = crazy;
+        this.packTracker = packTracker;
     }
 
     void start() {
@@ -75,6 +82,43 @@ final class CrazyPackSpawner {
             task = null;
         }
         clusterCooldownUntilMs.clear();
+    }
+
+    /** Spawns a tracked crazy pack near {@code target} for testing (/loot spawnpack). */
+    String spawnPackNear(Player target, int size) {
+        if (target == null || !target.isOnline()) {
+            return null;
+        }
+        World world = target.getWorld();
+        Location base = target.getLocation();
+        ThreadLocalRandom rng = ThreadLocalRandom.current();
+        int count = Math.max(1, Math.min(7, size));
+        List<LivingEntity> spawnedMobs = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            double angle = (Math.PI * 2.0 * i) / count;
+            double dist = 4.0 + rng.nextDouble() * 4.0;
+            double x = base.getX() + Math.cos(angle) * dist;
+            double z = base.getZ() + Math.sin(angle) * dist;
+            int iy = world.getHighestBlockYAt((int) Math.floor(x), (int) Math.floor(z)) + 1;
+            Location spot = new Location(world, x, Math.max(base.getY(), iy), z);
+            if (spot.getY() - base.getY() > 16) {
+                spot.setY(base.getY());
+            }
+            EntityType type = pickType(world, rng);
+            var entity = world.spawnEntity(spot, type, CreatureSpawnEvent.SpawnReason.CUSTOM);
+            if (entity instanceof LivingEntity living) {
+                crazy.applyCrazy(living);
+                spawnedMobs.add(living);
+            } else {
+                entity.remove();
+            }
+        }
+        if (spawnedMobs.isEmpty()) {
+            return null;
+        }
+        String packId = "pack-" + UUID.randomUUID().toString().substring(0, 8);
+        packTracker.registerPack(packId, spawnedMobs);
+        return packId;
     }
 
     private void tick() {
@@ -147,19 +191,26 @@ final class CrazyPackSpawner {
         }
         ThreadLocalRandom rng = ThreadLocalRandom.current();
         int size = rng.nextInt(pack.packSizeMin(), pack.packSizeMax() + 1);
-        int spawned = 0;
+        List<LivingEntity> spawnedMobs = new ArrayList<>(size);
         for (int i = 0; i < size; i++) {
             Location spot = findSpawnSpot(center, pack, rng);
             if (spot == null) {
                 continue;
             }
             EntityType type = pickType(world, rng);
-            LivingEntity mob =
-                    (LivingEntity) world.spawnEntity(spot, type, CreatureSpawnEvent.SpawnReason.CUSTOM);
-            crazy.applyCrazy(mob);
-            spawned++;
+            var entity = world.spawnEntity(spot, type, CreatureSpawnEvent.SpawnReason.CUSTOM);
+            if (entity instanceof LivingEntity living) {
+                crazy.applyCrazy(living);
+                spawnedMobs.add(living);
+            } else {
+                entity.remove();
+            }
         }
-        return spawned;
+        if (!spawnedMobs.isEmpty()) {
+            String packId = "pack-" + UUID.randomUUID().toString().substring(0, 8);
+            packTracker.registerPack(packId, spawnedMobs);
+        }
+        return spawnedMobs.size();
     }
 
     private static EntityType pickType(World world, ThreadLocalRandom rng) {

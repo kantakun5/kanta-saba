@@ -18,6 +18,10 @@ public final class FuguPlayerUxPlugin extends JavaPlugin {
     private final Map<UUID, Long> mirrorCooldownUntil = new ConcurrentHashMap<>();
     private final Map<UUID, Long> lastDamagedMs = new ConcurrentHashMap<>();
     private PetGearListener petGear;
+    private PetRegistryStore petRegistryStore;
+    private PetRpgService petRpgService;
+    private PetHubGui petHubGui;
+    private PetCompanionBridge petCompanionBridge;
 
     @Override
     public void onEnable() {
@@ -32,14 +36,64 @@ public final class FuguPlayerUxPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new CombatTracker(lastDamagedMs), this);
         getServer().getPluginManager().registerEvents(new MirrorItemListener(this), this);
         getServer().getPluginManager().registerEvents(new RtpItemListener(this), this);
+
         PetGearSettings petGearSettings = PetGearSettings.from(getConfig().getConfigurationSection("pet-gear"));
+        PetRpgSettings petRpgSettings = PetRpgSettings.from(getConfig().getConfigurationSection("pet-rpg"));
         PetGearTexts petGearTexts = new PetGearTexts(petGearSettings);
         PetGearKeys petGearKeys = new PetGearKeys(this);
         PetGearStore petGearStore = new PetGearStore(this, petGearKeys);
-        PetGearGui petGearGui = new PetGearGui(this, petGearTexts, petGearKeys, petGearSettings, petGearStore);
-        petGear = new PetGearListener(this, petGearSettings, petGearStore, petGearGui, petGearTexts, petGearKeys);
+        petRegistryStore = new PetRegistryStore(this);
+        PetVisualService petVisualService =
+                new PetVisualService(this, petRpgSettings, petGearKeys, petGearStore, petRegistryStore);
+        petRpgService =
+                new PetRpgService(
+                        this,
+                        petGearSettings,
+                        petRpgSettings,
+                        petGearKeys,
+                        petGearStore,
+                        petRegistryStore,
+                        petVisualService);
+        PetGearGui petGearGui =
+                new PetGearGui(this, petGearTexts, petGearKeys, petGearSettings, petGearStore, petRpgService);
+        petRpgService.setPetGearGui(petGearGui);
+        petHubGui = new PetHubGui(this, petRpgService, petGearGui, petGearTexts, petGearKeys);
+        petCompanionBridge =
+                new PetCompanionBridge(
+                        this,
+                        petRpgService,
+                        petGearGui,
+                        petHubGui,
+                        petGearTexts,
+                        petGearKeys,
+                        petGearSettings,
+                        petGearStore);
+        petHubGui.setCompanionBridge(petCompanionBridge);
+        petRpgService.setOwnerUpdateListener(petCompanionBridge::notifyOwnerUpdated);
+        petGear =
+                new PetGearListener(
+                        this,
+                        petGearSettings,
+                        petGearStore,
+                        petGearGui,
+                        petGearTexts,
+                        petGearKeys,
+                        petRpgService,
+                        petHubGui,
+                        petCompanionBridge);
+
+        petRpgService.start();
+        petCompanionBridge.start();
+        getServer().getPluginManager().registerEvents(petRpgService, this);
         getServer().getPluginManager().registerEvents(petGear, this);
-        getServer().getPluginManager().registerEvents(new PetInteractListener(petGearGui, petGearTexts), this);
+        getServer().getPluginManager().registerEvents(petHubGui, this);
+        getServer().getPluginManager().registerEvents(petCompanionBridge, this);
+        getServer()
+                .getPluginManager()
+                .registerEvents(
+                        new PetInteractListener(
+                                petGearGui, petGearTexts, petRpgService, petGearKeys, petCompanionBridge),
+                        this);
         getServer()
                 .getPluginManager()
                 .registerEvents(
@@ -58,7 +112,10 @@ public final class FuguPlayerUxPlugin extends JavaPlugin {
             getCommand("mirror").setExecutor(new MirrorCommand(this));
         }
         if (getCommand("pet") != null) {
-            getCommand("pet").setExecutor(new PetCommand(petGearTexts));
+            PetCommand petCommand =
+                    new PetCommand(petGearTexts, petRpgService, petHubGui, petCompanionBridge, petGearKeys);
+            getCommand("pet").setExecutor(petCommand);
+            getCommand("pet").setTabCompleter(petCommand);
         }
         if (getCommand("deathcoords") != null) {
             getCommand("deathcoords").setExecutor(new DeathCoordsCommand(deathLocations));
@@ -85,13 +142,25 @@ public final class FuguPlayerUxPlugin extends JavaPlugin {
                         .getTaskId();
         petGear.resyncLoadedFoxes();
 
-        getLogger().info("FuguPlayerUx enabled (RTP/mirror/pet/deathkeep/coords-death/baltop)");
+        getLogger().info("FuguPlayerUx enabled (RTP/mirror/pet-rpg/deathkeep/coords-death/baltop)");
     }
 
     @Override
     public void onDisable() {
+        if (petCompanionBridge != null) {
+            petCompanionBridge.stop();
+        }
+        if (petHubGui != null) {
+            petHubGui.closeAll();
+        }
         if (petGear != null) {
             petGear.closeAll();
+        }
+        if (petRpgService != null) {
+            petRpgService.shutdown();
+        }
+        if (petRegistryStore != null) {
+            petRegistryStore.saveSync();
         }
         Bukkit.getScheduler().cancelTasks(this);
         expiryTaskId = -1;
@@ -106,6 +175,10 @@ public final class FuguPlayerUxPlugin extends JavaPlugin {
 
     public DeathLocationStore deathLocations() {
         return deathLocations;
+    }
+
+    public PetRpgService petRpgService() {
+        return petRpgService;
     }
 
     public boolean inCombat(UUID playerId) {

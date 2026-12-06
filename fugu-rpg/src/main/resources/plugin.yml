@@ -9,6 +9,8 @@ softdepend:
   - Jobs
   - FuguGacha
   - BetterModel
+  - FuguMobBridge
+  - FuguPotions
 commands:
   runes:
     description: Skill tree GUI (attack spoke)

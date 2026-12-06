@@ -4,8 +4,8 @@ import java.util.Set;
 import org.bukkit.event.inventory.ClickType;
 
 /**
- * Click policy for the pet gear view. The top inventory is never left to vanilla, so shift-click,
- * drag, number keys, and the cursor cannot pull chrome or duplicate a gear stack.
+ * Click policy for the 27-slot pet gear view. The top inventory is never left to vanilla, so
+ * shift-click, drag, number keys, and the cursor cannot pull chrome or duplicate a gear stack.
  */
 public final class PetGearClicks {
     public enum Decision {
@@ -16,7 +16,13 @@ public final class PetGearClicks {
         SHIFT_OUT,
         HOTBAR,
         DROP_SLOT,
-        CARRY
+        CARRY,
+        BACK_HUB,
+        BEHAVIOR,
+        SIT,
+        BACKPACK,
+        TREAT,
+        CLOSE
     }
 
     private PetGearClicks() {}
@@ -38,8 +44,11 @@ public final class PetGearClicks {
             return Decision.CANCEL;
         }
         if (rawSlot < topSize) {
-            if (rawSlot == PetGearMenu.CARRY && (click == ClickType.LEFT || click == ClickType.RIGHT)) {
-                return Decision.CARRY;
+            if (click == ClickType.LEFT || click == ClickType.RIGHT) {
+                Decision button = buttonDecision(rawSlot);
+                if (button != null) {
+                    return button;
+                }
             }
             if (PetGearMenu.isGearRaw(rawSlot)) {
                 if (click == ClickType.LEFT || click == ClickType.RIGHT || click == ClickType.CREATIVE) {
@@ -61,6 +70,19 @@ public final class PetGearClicks {
             return Decision.SHIFT_INTO;
         }
         return Decision.VANILLA;
+    }
+
+    private static Decision buttonDecision(int rawSlot) {
+        return switch (rawSlot) {
+            case PetGearMenu.BACK_HUB -> Decision.BACK_HUB;
+            case PetGearMenu.BEHAVIOR -> Decision.BEHAVIOR;
+            case PetGearMenu.SIT -> Decision.SIT;
+            case PetGearMenu.CARRY -> Decision.CARRY;
+            case PetGearMenu.BACKPACK -> Decision.BACKPACK;
+            case PetGearMenu.TREAT -> Decision.TREAT;
+            case PetGearMenu.CLOSE -> Decision.CLOSE;
+            default -> null;
+        };
     }
 
     public static boolean dragHitsTop(Set<Integer> rawSlots, int topSize) {

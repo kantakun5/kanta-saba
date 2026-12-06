@@ -1,0 +1,66 @@
+# FuguJukebox (B-131) configuration
+
+tools:
+  yt-dlp: "C:/fugu-work/tools/yt-dlp.exe"
+  ffmpeg: "C:/fugu-work/tools/ffmpeg/bin/ffmpeg.exe"
+  ffprobe: "C:/fugu-work/tools/ffmpeg/bin/ffprobe.exe"
+
+audio:
+  # opus or flac
+  format: "opus"
+  # 128, 192, or 256 (for opus)
+  bitrate-kbps: 192
+  # Optional -14 LUFS loudness normalization
+  loudnorm: false
+
+ingest:
+  max-duration-seconds: 1800
+  max-playlist-items: 50
+  max-concurrent-jobs: 2
+  max-queued-jobs: 16
+  rate-limit-per-minute: 3
+  single-timeout-seconds: 180
+  playlist-timeout-seconds: 600
+  queue-wait-timeout-seconds: 300
+  max-job-bytes: 104857600
+  max-user-bytes: 536870912
+  max-total-bytes: 4294967296
+  allowed-hosts:
+    - "youtube.com"
+    - "youtu.be"
+    - "music.youtube.com"
+    - "soundcloud.com"
+    - "nicovideo.jp"
+    - "bandcamp.com"
+
+media:
+  # gateway (recommended: FuguMediaGateway :8787) or standalone (embedded local HTTP fallback)
+  mode: "gateway"
+  # Public HTTPS gateway origin for remote clients (required in production unless legacy flag enabled). Blank auto-reads FuguMediaBridge config.
+  gateway-base-url: ""
+  # Local loopback gateway origin for local/loopback players ONLY
+  gateway-local-url: "http://127.0.0.1:8787"
+  # Shared secret file path (relative to plugin folder or absolute). Blank auto-checks FuguMediaBridge.
+  gateway-shared-secret-file: ""
+  # Dev-only inline fallback; never commit real secrets.
+  gateway-shared-secret: ""
+  production: false
+  allow-dev-secret: true
+  # Legacy pre-Cloudflare transition flag ONLY. Keep false in production so Bearer tokens are never sent over plain HTTP.
+  allow-insecure-remote-http: false
+  deployment-id: "deploy-s3-paper-26.2-87"
+  # Relative to plugin data folder or absolute path (match FuguMediaGateway --jukebox-root)
+  media-root: "media"
+  standalone-bind-host: "127.0.0.1"
+  standalone-http-port: 28765
+  standalone-public-url: ""
+  token-ttl-seconds: 900
+  token-refresh-seconds: 600
+
+playback:
+  max-range-meters: 48.0
+  mob-headbang-default: true
+  mob-headbang-radius: 24.0
+  mob-headbang-max-per-session: 32
+  mob-headbang-global-tick-cap: 64
+  hologram-enabled: true

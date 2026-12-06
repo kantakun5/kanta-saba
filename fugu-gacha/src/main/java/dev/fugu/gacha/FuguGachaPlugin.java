@@ -20,6 +20,7 @@ public final class FuguGachaPlugin extends JavaPlugin {
     private CrashService crashService;
     private RouletteService rouletteService;
     private CasinoCompanionBridge casinoBridge;
+    private GachaCompanionBridge gachaBridge;
     private NamespacedKey ticketUpgradeRecipeKey;
     private NamespacedKey ticketDowngradeRecipeKey;
 
@@ -115,6 +116,9 @@ public final class FuguGachaPlugin extends JavaPlugin {
                 .getPluginManager()
                 .registerEvents(new GachaFishingListener(pullService), this);
         GachaMenuGui gachaMenu = new GachaMenuGui(this, pullService);
+        gachaBridge = new GachaCompanionBridge(this, pullService, gachaMenu);
+        gachaBridge.start();
+        getServer().getPluginManager().registerEvents(gachaBridge, this);
         BlackjackGui blackjackGui = new BlackjackGui(this, blackjackService);
         CoinflipGui coinflipGui = new CoinflipGui(this, coinflipService);
         CasinoHubGui casinoHubGui = new CasinoHubGui(this, wagerGate, casinoStats, casinoBridge);
@@ -158,7 +162,7 @@ public final class FuguGachaPlugin extends JavaPlugin {
                                 casinoCmd),
                         this);
         if (getCommand("gacha") != null) {
-            var gacha = new GachaCommand(pullService, resourcePackService, gachaMenu);
+            var gacha = new GachaCommand(pullService, resourcePackService, gachaMenu, gachaBridge);
             getCommand("gacha").setExecutor(gacha);
             getCommand("gacha").setTabCompleter(gacha);
         }
@@ -192,6 +196,9 @@ public final class FuguGachaPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (gachaBridge != null) {
+            gachaBridge.stop();
+        }
         if (casinoBridge != null) {
             casinoBridge.stop();
         }
@@ -279,5 +286,9 @@ public final class FuguGachaPlugin extends JavaPlugin {
 
     public GachaResourcePackService resourcePackService() {
         return resourcePackService;
+    }
+
+    public GachaCompanionBridge gachaBridge() {
+        return gachaBridge;
     }
 }

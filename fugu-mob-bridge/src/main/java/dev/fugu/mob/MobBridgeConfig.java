@@ -8,6 +8,8 @@ public final class MobBridgeConfig {
     private final boolean enabled;
     private final boolean rainbowEnabled;
     private final double rainbowChance;
+    private final double rainbowAnnounceRadius;
+    private final double rainbowGearChance;
     private final double chance;
     private final int enchantLevelMin;
     private final int enchantLevelMax;
@@ -19,12 +21,18 @@ public final class MobBridgeConfig {
     private final double healthNametagFovDegrees;
     private final List<String> skipScoreboardTags;
     private final PackSpawnConfig packSpawn;
+    private final CrazyDropsConfig crazyDrops;
+    private final KomaBattleConfig komaBattle;
 
     public MobBridgeConfig(FileConfiguration config) {
         this.enabled = config.getBoolean("enabled", true);
         this.rainbowEnabled = config.getBoolean("rainbow-enabled", true);
         this.rainbowChance =
                 Math.min(1.0, Math.max(0.0, config.getDouble("rainbow-chance", 0.000001)));
+        this.rainbowAnnounceRadius =
+                Math.max(16.0, config.getDouble("rainbow-announce-radius", 100.0));
+        this.rainbowGearChance =
+                Math.min(1.0, Math.max(0.0, config.getDouble("rainbow-gear-chance", 0.25)));
         this.chance = Math.min(1.0, Math.max(0.0, config.getDouble("chance", 0.08)));
         int min = Math.max(1, config.getInt("enchant-level-min", 5));
         int max = Math.max(min, config.getInt("enchant-level-max", 25));
@@ -35,9 +43,12 @@ public final class MobBridgeConfig {
         this.nameVisible = config.getBoolean("name-visible", true);
         this.healthNametag = config.getBoolean("health-nametag", true);
         this.healthNametagRange = Math.max(8.0, config.getDouble("health-nametag-range", 32.0));
-        this.healthNametagFovDegrees = Math.max(20.0, config.getDouble("health-nametag-fov-degrees", 70.0));
+        this.healthNametagFovDegrees =
+                Math.max(20.0, config.getDouble("health-nametag-fov-degrees", 70.0));
         this.skipScoreboardTags = List.copyOf(config.getStringList("skip-scoreboard-tags"));
         this.packSpawn = PackSpawnConfig.from(config.getConfigurationSection("pack-spawn"));
+        this.crazyDrops = CrazyDropsConfig.from(config.getConfigurationSection("crazy-drops"));
+        this.komaBattle = KomaBattleConfig.from(config.getConfigurationSection("koma-battle"));
     }
 
     public boolean enabled() {
@@ -51,6 +62,14 @@ public final class MobBridgeConfig {
     /** Fraction 0–1; default 0.000001 = 0.0001%. */
     public double rainbowChance() {
         return rainbowChance;
+    }
+
+    public double rainbowAnnounceRadius() {
+        return rainbowAnnounceRadius;
+    }
+
+    public double rainbowGearChance() {
+        return rainbowGearChance;
     }
 
     public double chance() {
@@ -97,6 +116,14 @@ public final class MobBridgeConfig {
         return packSpawn;
     }
 
+    public CrazyDropsConfig crazyDrops() {
+        return crazyDrops;
+    }
+
+    public KomaBattleConfig komaBattle() {
+        return komaBattle;
+    }
+
     /** Player-cluster crazy pack waves. */
     public record PackSpawnConfig(
             boolean enabled,
@@ -132,6 +159,48 @@ public final class MobBridgeConfig {
 
         static PackSpawnConfig defaults() {
             return new PackSpawnConfig(true, 2, 48.0, 60, 600, 4, 7, 18.0, 32.0, true);
+        }
+    }
+
+    /** Single crazy-mob drop rates (never scaled by Looting). */
+    public record CrazyDropsConfig(double ticketChance, double gearChance) {
+        static CrazyDropsConfig from(ConfigurationSection section) {
+            if (section == null) {
+                return defaults();
+            }
+            double ticket =
+                    Math.min(1.0, Math.max(0.0, section.getDouble("ticket-chance", 0.15)));
+            double gear =
+                    Math.min(1.0, Math.max(0.0, section.getDouble("gear-chance", 0.02)));
+            return new CrazyDropsConfig(ticket, gear);
+        }
+
+        static CrazyDropsConfig defaults() {
+            return new CrazyDropsConfig(0.15, 0.02);
+        }
+    }
+
+    /** Koma Battle timings and consolation rewards. */
+    public record KomaBattleConfig(
+            int selectSeconds,
+            int reselectSeconds,
+            int consolationCoins,
+            int consolationProofs,
+            int huntAutoOpenDelayTicks) {
+        static KomaBattleConfig from(ConfigurationSection section) {
+            if (section == null) {
+                return defaults();
+            }
+            return new KomaBattleConfig(
+                    Math.max(3, section.getInt("select-seconds", 20)),
+                    Math.max(3, section.getInt("reselect-seconds", 10)),
+                    Math.max(0, section.getInt("consolation-coins", 50)),
+                    Math.max(0, section.getInt("consolation-proofs", 1)),
+                    Math.max(0, section.getInt("hunt-auto-open-delay-ticks", 60)));
+        }
+
+        static KomaBattleConfig defaults() {
+            return new KomaBattleConfig(20, 10, 50, 1, 60);
         }
     }
 }

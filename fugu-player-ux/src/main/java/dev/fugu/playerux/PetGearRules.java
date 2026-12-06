@@ -21,8 +21,10 @@ public final class PetGearRules {
             case HEAD -> materialName.endsWith("_HELMET");
             case CHEST -> materialName.endsWith("_CHESTPLATE");
             case LEGS -> materialName.endsWith("_LEGGINGS");
-            case WEAPON -> materialName.endsWith("_SWORD")
-                    || (materialName.endsWith("_AXE") && !materialName.endsWith("_PICKAXE"));
+            case WEAPON -> "MACE".equals(materialName)
+                    || materialName.endsWith("_SWORD")
+                    || (materialName.endsWith("_AXE") && !materialName.endsWith("_PICKAXE"))
+                    || materialName.endsWith("_SPEAR");
         };
     }
 
