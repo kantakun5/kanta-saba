@@ -1,0 +1,40 @@
+{
+  "scenario": "discord-emoji",
+  "pass": true,
+  "status": "PASS",
+  "user": "fugubot1",
+  "target": "127.0.0.1:1125",
+  "error": null,
+  "startedAtMs": 1796531416828,
+  "finishedAtMs": 1796531427073,
+  "elapsedMs": 10245,
+  "fuguErrors": 0,
+  "metrics": {
+    "catalogCount": 51,
+    "usableCount": 51,
+    "pickerExpectedCount": 24,
+    "pickerReadyCount": 24,
+    "renderedEmojiCount": 3,
+    "animFrame1": 3,
+    "animFrame2": 4,
+    "animPixelDelta": 1032,
+    "autocompleteMatches": 1,
+    "fuguErrors": 0
+  },
+  "steps": [
+    { "name": "catalog_sync", "status": "PASS", "detail": "catalog=51 usable=51 static=zyagaimo anim=453434dde54342e09a99034651eac7dd", "durationMs": 6103 },
+    { "name": "chat_inline_static_emoji", "status": "PASS", "detail": "alias=:zyagaimo: rendered=1", "durationMs": 689 },
+    { "name": "chat_inline_anim_emoji", "status": "PASS", "detail": "alias=:453434dde54342e09a99034651eac7dd: frame1=3 frame2=4", "durationMs": 1349 },
+    { "name": "emoji_picker_stone_ui", "status": "PASS", "detail": "ready=24/24", "durationMs": 502 },
+    { "name": "shortcode_autocomplete", "status": "PASS", "detail": "matches=1", "durationMs": 348 },
+    { "name": "fallback_and_hover", "status": "PASS", "detail": "missing=:missing_emoji_test: hoverAlias=:zyagaimo: rendered=3", "durationMs": 1048 }
+  ],
+  "screenshots": [
+    { "name": "01-chat-inline-static-emoji.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b168-discord-chat-emoji\\distribution\\spikes\\evidence\\real-client\\20261206-132947-custom-p11276-discord-emoji\\01-chat-inline-static-emoji.png", "bytes": 487590 },
+    { "name": "02-chat-inline-anim-frame1.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b168-discord-chat-emoji\\distribution\\spikes\\evidence\\real-client\\20261206-132947-custom-p11276-discord-emoji\\02-chat-inline-anim-frame1.png", "bytes": 460417 },
+    { "name": "03-chat-inline-anim-frame2.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b168-discord-chat-emoji\\distribution\\spikes\\evidence\\real-client\\20261206-132947-custom-p11276-discord-emoji\\03-chat-inline-anim-frame2.png", "bytes": 443544 },
+    { "name": "04-emoji-picker-stone-ui.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b168-discord-chat-emoji\\distribution\\spikes\\evidence\\real-client\\20261206-132947-custom-p11276-discord-emoji\\04-emoji-picker-stone-ui.png", "bytes": 481186 },
+    { "name": "05-shortcode-autocomplete.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b168-discord-chat-emoji\\distribution\\spikes\\evidence\\real-client\\20261206-132947-custom-p11276-discord-emoji\\05-shortcode-autocomplete.png", "bytes": 416593 },
+    { "name": "06-fallback-and-hover.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b168-discord-chat-emoji\\distribution\\spikes\\evidence\\real-client\\20261206-132947-custom-p11276-discord-emoji\\06-fallback-and-hover.png", "bytes": 396530 }
+  ]
+}

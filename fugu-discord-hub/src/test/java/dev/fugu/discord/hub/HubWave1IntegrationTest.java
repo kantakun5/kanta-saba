@@ -28,6 +28,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Logger;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextComponent;
@@ -272,6 +276,155 @@ class HubWave1IntegrationTest {
         reloaded.load();
         assertFalse(reloaded.isEnabled(playerId));
         reloaded.close();
+    }
+
+    @Test
+    void mediaGatewayEmojiCatalogSyncHandlesMissingPluginAndForwardsSnapshot() throws Exception {
+        EmojiCatalog catalog = new EmojiCatalog();
+        catalog.replace(
+                java.util.List.of(
+                        new EmojiCatalog.Entry("blob", "123456789012345678", false),
+                        new EmojiCatalog.Entry("dance", "234567890123456789", true)));
+        FuguDiscordHubPlugin.GatewayEmojiSnapshot snapshot =
+                FuguDiscordHubPlugin.snapshotEmojiCatalogForGateway(catalog);
+        assertEquals(catalog.catalogVersion(), snapshot.version());
+        assertEquals(
+                Map.of("123456789012345678", false, "234567890123456789", true),
+                snapshot.idToAnimated());
+
+        assertFalse(
+                FuguDiscordHubPlugin.invokeMediaBridgeEmojiSync(
+                                null, snapshot.version(), snapshot.idToAnimated())
+                        .get(2, TimeUnit.SECONDS));
+        assertFalse(
+                FuguDiscordHubPlugin.invokeMediaBridgeEmojiSync(
+                                new Object(), snapshot.version(), snapshot.idToAnimated())
+                        .get(2, TimeUnit.SECONDS));
+
+        Object throwingBridge =
+                new Object() {
+                    @SuppressWarnings("unused")
+                    public CompletableFuture<Boolean> syncEmojiCatalog(
+                            String version, Map<String, Boolean> map) {
+                        throw new IllegalStateException("boom");
+                    }
+                };
+        assertFalse(
+                FuguDiscordHubPlugin.invokeMediaBridgeEmojiSync(
+                                throwingBridge, snapshot.version(), snapshot.idToAnimated())
+                        .get(2, TimeUnit.SECONDS));
+
+        AtomicReference<String> seenVersion = new AtomicReference<>();
+        AtomicReference<Map<String, Boolean>> seenMap = new AtomicReference<>();
+        Object workingBridge =
+                new Object() {
+                    @SuppressWarnings("unused")
+                    public CompletableFuture<Boolean> syncEmojiCatalog(
+                            String version, Map<String, Boolean> map) {
+                        seenVersion.set(version);
+                        seenMap.set(map);
+                        return CompletableFuture.completedFuture(true);
+                    }
+                };
+        assertTrue(
+                FuguDiscordHubPlugin.invokeMediaBridgeEmojiSync(
+                                workingBridge, snapshot.version(), snapshot.idToAnimated())
+                        .get(2, TimeUnit.SECONDS));
+        assertEquals(snapshot.version(), seenVersion.get());
+        assertEquals(snapshot.idToAnimated(), seenMap.get());
+    }
+
+    @Test
+    void gatewayEmojiSyncRetriesOnFailureUnchangedRefreshAndHeartbeat() throws Exception {
+        EmojiCatalog catalog = new EmojiCatalog();
+        catalog.replace(
+                java.util.List.of(
+                        new EmojiCatalog.Entry("blob", "123456789012345678", false)));
+        FuguDiscordHubPlugin.GatewayEmojiSnapshot snapshot =
+                FuguDiscordHubPlugin.snapshotEmojiCatalogForGateway(catalog);
+
+        AtomicReference<String> lastSyncedVersion = new AtomicReference<>("");
+        AtomicLong lastSuccessMs = new AtomicLong(0L);
+        AtomicLong clock = new AtomicLong(10_000L);
+
+        // (a) Initial sync returning false leaves lastSyncedVersion unchanged so next cycle retries.
+        Object failingBridge =
+                new Object() {
+                    @SuppressWarnings("unused")
+                    public CompletableFuture<Boolean> syncEmojiCatalog(
+                            String version, Map<String, Boolean> map) {
+                        return CompletableFuture.completedFuture(false);
+                    }
+                };
+        assertFalse(
+                FuguDiscordHubPlugin.runGatewaySyncAttempt(
+                                failingBridge,
+                                snapshot,
+                                (v, ts) -> {
+                                    lastSyncedVersion.set(v);
+                                    lastSuccessMs.set(ts);
+                                },
+                                clock::get)
+                        .get(2, TimeUnit.SECONDS));
+        assertEquals("", lastSyncedVersion.get());
+        assertEquals(0L, lastSuccessMs.get());
+        assertTrue(
+                FuguDiscordHubPlugin.shouldSyncGatewayCatalog(
+                        true,
+                        snapshot.version(),
+                        lastSyncedVersion.get(),
+                        lastSuccessMs.get(),
+                        clock.get()));
+
+        // (b) changed == false with non-empty catalog still triggers sync; empty unchanged skips.
+        assertTrue(FuguDiscordHubPlugin.shouldSyncAfterRefresh(false, true));
+        assertTrue(FuguDiscordHubPlugin.shouldSyncAfterRefresh(true, false));
+        assertFalse(FuguDiscordHubPlugin.shouldSyncAfterRefresh(false, false));
+
+        // Successful sync marks version and timestamp.
+        Object okBridge =
+                new Object() {
+                    @SuppressWarnings("unused")
+                    public CompletableFuture<Boolean> syncEmojiCatalog(
+                            String version, Map<String, Boolean> map) {
+                        return CompletableFuture.completedFuture(true);
+                    }
+                };
+        assertTrue(
+                FuguDiscordHubPlugin.runGatewaySyncAttempt(
+                                okBridge,
+                                snapshot,
+                                (v, ts) -> {
+                                    lastSyncedVersion.set(v);
+                                    lastSuccessMs.set(ts);
+                                },
+                                clock::get)
+                        .get(2, TimeUnit.SECONDS));
+        assertEquals(snapshot.version(), lastSyncedVersion.get());
+        assertEquals(10_000L, lastSuccessMs.get());
+
+        // (c) Within 3 minutes, synced version does not re-sync; at 180s heartbeat, it re-syncs.
+        assertFalse(
+                FuguDiscordHubPlugin.shouldSyncGatewayCatalog(
+                        true,
+                        snapshot.version(),
+                        lastSyncedVersion.get(),
+                        lastSuccessMs.get(),
+                        10_000L + 179_999L));
+        assertTrue(
+                FuguDiscordHubPlugin.shouldSyncGatewayCatalog(
+                        true,
+                        snapshot.version(),
+                        lastSyncedVersion.get(),
+                        lastSuccessMs.get(),
+                        10_000L + 180_000L));
+        assertFalse(
+                FuguDiscordHubPlugin.shouldSyncGatewayCatalog(
+                        false,
+                        snapshot.version(),
+                        lastSyncedVersion.get(),
+                        lastSuccessMs.get(),
+                        10_000L + 200_000L));
     }
 
     private static TextComponent findByInsertion(Component root, String insertion) {

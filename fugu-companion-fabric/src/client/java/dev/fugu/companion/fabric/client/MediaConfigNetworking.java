@@ -44,6 +44,7 @@ public final class MediaConfigNetworking {
                                                 MediaGatewayState.accept(
                                                         config.gatewayUrl(),
                                                         config.uploadGrant());
+                                                DiscordEmojiTextureCache.get().onMediaConfigUpdated();
                                                 LOG.info(
                                                         "media config received gateway={} grantBytes={}",
                                                         MediaGatewayState.serverGateway(),

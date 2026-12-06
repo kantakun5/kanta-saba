@@ -30,6 +30,14 @@ public final class FuguClientBotMod implements ClientModInitializer {
                 host,
                 port,
                 user);
+        if ("discord-emoji".equals(scenario)) {
+            DiscordEmojiBotScenario runner =
+                    new DiscordEmojiBotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
         if ("casino-reborn".equals(scenario)) {
             CasinoUiBotScenario runner = new CasinoUiBotScenario(scenario, outDir, host, port, user);
             ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);

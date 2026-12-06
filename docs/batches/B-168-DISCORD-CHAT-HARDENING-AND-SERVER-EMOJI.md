@@ -2,8 +2,9 @@
 
 ## 1. 状態
 
-- **状態**: `Wave 1 完了・検証 PASS（main マージ対象） / Wave 2 着手待ち`
+- **状態**: `CLOSED PASS（Wave 1・Wave 2 全実装・全検証 PASS）`
 - **Wave 1 証跡**: 独立パトロール（`docs/audits/2026-12-06-B-168-wave1-patrol.md` — Round 2/3/4 PASS: P0=0/P1=0/P2=0）、単体テスト（`docs/audits/2026-12-06-B-168-wave1-gradle-test.log` — 22 suites / 121 tests / 0 failures、`COMPANION_HITS=0`）、実機ライブ検証（`docs/audits/2026-12-06-B-168-wave1-verification.md` — Round 4 PASS: 全 5 シナリオ 28/28 ステップ PASS、`b168-discord-chat-wave1` 2 回連続 PASS、`FuguDiscordHub` 起因エラー 0 件）
+- **Wave 2 証跡**: 統合 5 モジュール単体テスト（`docs/audits/2026-12-06-B-168-wave2-gradle-test.log` — 106 suites / 479 tests / 0 failures / 0 skipped、`BOT_HITS=0` / `JIJ_BOT_HITS=0` / `COMPANION_HITS=0`）、独立パトロール Server R2（`docs/audits/2026-12-06-B-168-wave2-patrol-server.md` — PASS: P0=0/P1=0/P2=0）、独立パトロール Client R2/R3（`docs/audits/2026-12-06-B-168-wave2-patrol-client.md` — PASS: P0=0/P1=0/P2=0）、実クライアント OpenGL 検証 R2（`docs/audits/2026-12-06-B-168-wave2-verification.md` — `slot-3` `discord-emoji` 2 回連続 6/6 PASS、24/24 スロット READY、`animPixelDelta=1032`、ホバーツールチップ ACTIVE、`fuguErrors=0`）、独立マルチモーダル Visual QA R2（`docs/audits/2026-12-06-B-168-wave2-visual-qa.md` — PASS: P0=0/P1=0、R1 指摘 10/10 解消、証拠 6 枚 `docs/audits/2026-12-06-B-168-evidence-shots/`）
 - **起票日**: 2026-12-06
 - **ブランチ / Worktree**: `feat/b168-discord-chat-emoji`（`b168-discord-chat-emoji`）
 - **関連設計正本**: `plans/01-DISCORD-HUB.md`（§5・§8）、`plans/INBOX.md`（`I-004`/`I-007`/`I-008`）、`plans/10-OPEN-QUESTIONS.md`（`D-042`/`D-067`/`D-068`）、`docs/design/MINECRAFT-UI-DESIGN-SYSTEM.md` v2
@@ -108,13 +109,13 @@
 ## 5. 完了条件
 
 ### Wave 1 完了条件
-- [ ] `:fugu-discord-hub:test` 全 PASS（テストログを `docs/audits/` へ保存）
-- [ ] 独立パトロール（Gemini 4 Neon）で P0/P1 = 0 合格（`docs/audits/2026-12-06-B-168-wave1-patrol.md`）
-- [ ] 検証スロット（`slot-2`/`slot-3`）で `b168-discord-chat-wave1` 2 回連続 PASS＋既存 `discord-emoji` / `chat-summary` / `chat-summary-sources` 回帰 PASS（`fuguVia=0`）
-- [ ] 本番サーバー・本番 DB・秘密ファイル未変更
+- [x] `:fugu-discord-hub:test` 全 PASS（テストログを `docs/audits/2026-12-06-B-168-wave1-gradle-test.log` へ保存 — 22 suites / 121 tests / 0 failures）
+- [x] 独立パトロール（Gemini 4 Neon）で P0/P1 = 0 合格（`docs/audits/2026-12-06-B-168-wave1-patrol.md` — R2/R3/R4 PASS: P0=0/P1=0/P2=0）
+- [x] 検証スロットで `b168-discord-chat-wave1` 2 回連続 PASS＋既存 `discord-emoji` / `chat-summary` / `chat-summary-sources` 回帰 PASS（`docs/audits/2026-12-06-B-168-wave1-verification.md` — R4 全 5 シナリオ 28/28 ステップ PASS、`FuguDiscordHub` 起因エラー 0 件）
+- [x] 本番サーバー・本番 DB・秘密ファイル未変更
 
 ### Wave 2 完了条件
-- [ ] 対象 5 モジュール単体テスト全 PASS（Companion 本番 JAR への `clientBot` 混入 `BOT_HITS=0`）
-- [ ] 独立パトロール（Gemini 4 Neon）で P0/P1 = 0 合格
-- [ ] 実クライアント OpenGL 検証 2 回連続 PASS（チャット内インライン絵文字・アニメ絵文字・ピッカー UI・`:name:` 補完・D-068 表示・画像サムネのスクリーンショット証拠一式を `docs/audits/` へ保存＋独立 Visual QA PASS）
-- [ ] 本番サーバー・`pins.json`・本番 DB・秘密ファイル未変更
+- [x] 対象 5 モジュール単体テスト全 PASS（`docs/audits/2026-12-06-B-168-wave2-gradle-test.log` — 106 suites / 479 tests / 0 failures、Companion 本番 JAR への `clientBot` 混入 `BOT_HITS=0` / `JIJ_BOT_HITS=0`、サーバー JAR `COMPANION_HITS=0`）
+- [x] 独立パトロール（Gemini 4 Neon）で P0/P1 = 0 合格（Server R2 `docs/audits/2026-12-06-B-168-wave2-patrol-server.md`・Client R2/R3 `docs/audits/2026-12-06-B-168-wave2-patrol-client.md` いずれも P0=0/P1=0/P2=0）
+- [x] 実クライアント OpenGL 検証 2 回連続 PASS（`docs/audits/2026-12-06-B-168-wave2-verification.md` — R2 `slot-3` 2 連続 6/6 PASS、スクリーンショット 6 枚＋JSON を `docs/audits/2026-12-06-B-168-evidence-shots/` へ保存＋独立マルチモーダル Visual QA R2 `docs/audits/2026-12-06-B-168-wave2-visual-qa.md` PASS: P0=0/P1=0）
+- [x] 本番サーバー・`pins.json`・本番 DB・秘密ファイル未変更

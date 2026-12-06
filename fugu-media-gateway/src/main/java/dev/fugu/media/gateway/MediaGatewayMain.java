@@ -40,6 +40,7 @@ public final class MediaGatewayMain {
         boolean allowAnonymousToken = false;
         boolean allowDevSecret = false;
         Path packRoot = Path.of("packs");
+        Path emojiFixtureDir = null;
         String webhookUrl = System.getenv("FUGU_DISCORD_WEBHOOK");
         Path webhookFile = Path.of("discord-webhook.url");
         for (int i = 0; i < args.length; i++) {
@@ -57,6 +58,7 @@ public final class MediaGatewayMain {
                 case "--allow-anonymous-token" -> allowAnonymousToken = true;
                 case "--allow-dev-secret" -> allowDevSecret = true;
                 case "--pack-root" -> packRoot = Path.of(args[++i]);
+                case "--emoji-fixture-dir" -> emojiFixtureDir = Path.of(args[++i]);
                 case "--discord-webhook-url" -> webhookUrl = args[++i];
                 case "--discord-webhook-file" -> webhookFile = Path.of(args[++i]);
                 default -> throw new IllegalArgumentException("unknown arg");
@@ -81,6 +83,12 @@ public final class MediaGatewayMain {
             System.exit(1);
             return;
         }
+        Optional<String> fixtureErr = validateEmojiFixtureDir(production, emojiFixtureDir);
+        if (fixtureErr.isPresent()) {
+            System.err.println("MediaGateway refused: " + fixtureErr.get());
+            System.exit(1);
+            return;
+        }
         final boolean anonymousTokensAllowed = allowAnonymousToken;
         final String controlSecret = secretDecision.secret();
         String secret = controlSecret;
@@ -100,6 +108,11 @@ public final class MediaGatewayMain {
                         maxTotalBytes,
                         maxSubjectBytes);
         Path packs = packRoot.toAbsolutePath().normalize();
+        EmojiCatalogStore emojiCatalog = new EmojiCatalogStore();
+        EmojiProxyService emojiProxy =
+                new EmojiProxyService(emojiCatalog, assetRoot.resolve("emoji-cache"), emojiFixtureDir);
+        TokenRateGate emojiRateGate = new TokenRateGate(120, 10_000L);
+        Semaphore emojiConcurrencyGate = new Semaphore(8);
         DiscordWebhookPoster discord = new DiscordWebhookPoster(webhookUrl == null ? "" : webhookUrl);
         ScheduledExecutorService sweeper = Executors.newSingleThreadScheduledExecutor(r -> {
             Thread t = new Thread(r, "fugu-media-ttl-sweeper");
@@ -139,6 +152,8 @@ public final class MediaGatewayMain {
                                         + assets.maxTotalBytes()
                                         + ",\"maxSubjectBytes\":"
                                         + assets.maxSubjectBytes()
+                                        + ",\"emojis\":"
+                                        + emojiCatalog.size()
                                         + "}"));
         server.createContext("/packs/", ex -> servePack(ex, packs));
         String dep = deploymentId;
@@ -507,6 +522,89 @@ public final class MediaGatewayMain {
                     writeReply(ex, reply);
                 });
         server.createContext(
+                "/v1/emoji/catalog",
+                ex -> {
+                    if (!"POST".equalsIgnoreCase(ex.getRequestMethod())) {
+                        writeJson(ex, 405, "{\"ok\":false,\"code\":\"METHOD\"}");
+                        return;
+                    }
+                    String hdr = ex.getRequestHeaders().getFirst("X-Fugu-Media-Secret");
+                    if (!secretMatches(hdr, controlSecret)) {
+                        writeJson(ex, 401, "{\"ok\":false,\"code\":\"BAD_SECRET\"}");
+                        return;
+                    }
+                    String length = ex.getRequestHeaders().getFirst("Content-Length");
+                    if (length != null) {
+                        try {
+                            if (Long.parseLong(length) > EmojiProxyService.MAX_CATALOG_BYTES) {
+                                writeJson(ex, 413, "{\"ok\":false,\"code\":\"BODY_TOO_LARGE\"}");
+                                return;
+                            }
+                        } catch (NumberFormatException ignored) {
+                            // Let the body reader handle a malformed length.
+                        }
+                    }
+                    byte[] raw = readLimited(ex.getRequestBody(), EmojiProxyService.MAX_CATALOG_BYTES + 1);
+                    writeEmojiReply(ex, emojiProxy.handleCatalog(raw));
+                });
+        server.createContext(
+                "/v1/emoji/",
+                ex -> {
+                    if (!"GET".equalsIgnoreCase(ex.getRequestMethod())) {
+                        writeJson(ex, 405, "{\"ok\":false,\"code\":\"METHOD\"}");
+                        return;
+                    }
+                    String auth = ex.getRequestHeaders().getFirst("Authorization");
+                    if (auth == null || !auth.regionMatches(true, 0, "Bearer ", 0, 7)) {
+                        writeJson(ex, 401, "{\"ok\":false,\"code\":\"NO_TOKEN\"}");
+                        return;
+                    }
+                    String grant = auth.substring(7).trim();
+                    MediaGrant.Parsed parsed =
+                            MediaGrant.parse(
+                                    controlSecret, grant, dep, Instant.now().getEpochSecond());
+                    if (parsed.error().isPresent()) {
+                        writeJson(ex, 401, "{\"ok\":false,\"code\":\"BAD_GRANT\"}");
+                        return;
+                    }
+                    MediaGrant.Claims claims = parsed.claims().orElseThrow();
+                    if (!emojiRateGate.allow(claims.subject(), System.currentTimeMillis())) {
+                        writeJson(ex, 429, "{\"ok\":false,\"code\":\"RATE_LIMIT\"}");
+                        return;
+                    }
+                    if (!emojiConcurrencyGate.tryAcquire()) {
+                        writeJson(ex, 429, "{\"ok\":false,\"code\":\"BUSY\"}");
+                        return;
+                    }
+                    try {
+                        String path = ex.getRequestURI().getPath();
+                        String id = path.startsWith("/v1/emoji/") ? path.substring("/v1/emoji/".length()) : "";
+                        Boolean animParam = null;
+                        String query = ex.getRequestURI().getRawQuery();
+                        if (query != null) {
+                            for (String part : query.split("&")) {
+                                if (!part.startsWith("anim=")) {
+                                    continue;
+                                }
+                                String val = part.substring("anim=".length());
+                                if ("1".equals(val)) {
+                                    animParam = Boolean.TRUE;
+                                } else if ("0".equals(val)) {
+                                    animParam = Boolean.FALSE;
+                                } else {
+                                    writeJson(ex, 400, "{\"ok\":false,\"code\":\"BAD_PARAM\"}");
+                                    return;
+                                }
+                            }
+                        }
+                        String accept = ex.getRequestHeaders().getFirst("Accept");
+                        String ifNoneMatch = ex.getRequestHeaders().getFirst("If-None-Match");
+                        writeEmojiReply(ex, emojiProxy.handleGet(id, animParam, accept, ifNoneMatch));
+                    } finally {
+                        emojiConcurrencyGate.release();
+                    }
+                });
+        server.createContext(
                 "/v1/discord/post",
                 ex -> {
                     if (!"POST".equalsIgnoreCase(ex.getRequestMethod())) {
@@ -703,6 +801,32 @@ public final class MediaGatewayMain {
             }
         } finally {
             PACK_GATE.release();
+        }
+    }
+
+    static Optional<String> validateEmojiFixtureDir(boolean production, Path emojiFixtureDir) {
+        if (production && emojiFixtureDir != null) {
+            return Optional.of("--emoji-fixture-dir is not allowed with --production");
+        }
+        return Optional.empty();
+    }
+
+    private static void writeEmojiReply(HttpExchange ex, EmojiProxyService.EmojiReply reply)
+            throws IOException {
+        if (reply.contentType() != null) {
+            ex.getResponseHeaders().set("Content-Type", reply.contentType());
+        }
+        if (reply.etag() != null) {
+            ex.getResponseHeaders().set("ETag", reply.etag());
+        }
+        ex.getResponseHeaders().set("Cache-Control", reply.cacheControl());
+        if (reply.status() == 304) {
+            ex.sendResponseHeaders(304, -1);
+            return;
+        }
+        ex.sendResponseHeaders(reply.status(), reply.body().length);
+        try (OutputStream os = ex.getResponseBody()) {
+            os.write(reply.body());
         }
     }
 

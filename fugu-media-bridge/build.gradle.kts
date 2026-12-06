@@ -14,6 +14,7 @@ dependencies {
     compileOnly(project(":fugu-contracts"))
     testImplementation(project(":fugu-contracts"))
 
+    testImplementation(libs.paper.api)
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
 }

@@ -6,13 +6,21 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URI;
-import java.nio.charset.StandardCharsets;import java.util.Optional;
+import java.nio.charset.StandardCharsets;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.logging.Logger;
+import java.util.regex.Pattern;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /** HTTP client to external MediaGateway. Never sends/receives image payloads for gameplay. */
 public final class GatewayClient {
+    private static final Pattern EMOJI_ID_PATTERN = Pattern.compile("^\\d{17,20}$");
+
     private final JavaPlugin plugin;
+    private final Logger logger;
     private final String controlBaseUrl;
     private final String publicBaseUrl;
     private final int connectTimeoutMs;
@@ -23,6 +31,7 @@ public final class GatewayClient {
 
     public GatewayClient(JavaPlugin plugin) {
         this.plugin = plugin;
+        this.logger = plugin.getLogger();
         String control =
                 plugin.getConfig().getString("control-base-url", "http://127.0.0.1:8787");
         String publicUrl = plugin.getConfig().getString("public-gateway-url", "");
@@ -52,8 +61,23 @@ public final class GatewayClient {
         }
         this.secret = decision.secret();
         if (decision.warning() != null) {
-            plugin.getLogger().warning(decision.warning());
+            logger.warning(decision.warning());
         }
+    }
+
+    GatewayClient(String controlBaseUrl, String publicBaseUrl, String secret, Logger logger) {
+        this.plugin = null;
+        this.logger = logger == null ? Logger.getLogger("GatewayClient") : logger;
+        this.controlBaseUrl = normalize(controlBaseUrl);
+        this.publicBaseUrl = normalize(publicBaseUrl);
+        if (!isLoopback(this.controlBaseUrl)) {
+            throw new IllegalStateException("CONTROL_BASE_URL_NOT_LOOPBACK");
+        }
+        this.connectTimeoutMs = 1500;
+        this.readTimeoutMs = 2000;
+        this.deploymentId = "test-deploy";
+        this.grantTtlSeconds = 600L;
+        this.secret = secret == null ? "" : secret;
     }
 
     private static String normalize(String value) {
@@ -98,7 +122,7 @@ public final class GatewayClient {
                         String token = extractJsonString(body, "token");
                         return Optional.ofNullable(token);
                     } catch (Exception ex) {
-                        plugin.getLogger().warning("token issue failed: " + ex.getMessage());
+                        logger.warning("token issue failed: " + ex.getMessage());
                         return Optional.empty();
                     }
                 });
@@ -139,7 +163,7 @@ public final class GatewayClient {
                         String code = extractJsonString(body, "code");
                         return AssetMetaResult.fail(code == null ? "FAIL" : code);
                     } catch (Exception ex) {
-                        plugin.getLogger().warning("asset meta failed: " + ex.getClass().getSimpleName());
+                        logger.warning("asset meta failed: " + ex.getClass().getSimpleName());
                         return AssetMetaResult.fail("IO");
                     }
                 });
@@ -165,7 +189,7 @@ public final class GatewayClient {
                         String code = extractJsonString(body, "code");
                         return DiscordPostResult.fail(code == null ? "FAIL" : code, body);
                     } catch (Exception ex) {
-                        plugin.getLogger().warning("discord post failed: " + ex.getMessage());
+                        logger.warning("discord post failed: " + ex.getMessage());
                         return DiscordPostResult.fail("IO", ex.getMessage());
                     }
                 });
@@ -197,7 +221,7 @@ public final class GatewayClient {
                         String code = extractJsonString(body, "code");
                         return DeleteResult.fail(code == null ? "FAIL" : code, body);
                     } catch (Exception ex) {
-                        plugin.getLogger().warning("asset delete failed: " + ex.getMessage());
+                        logger.warning("asset delete failed: " + ex.getMessage());
                         return DeleteResult.fail("IO", ex.getMessage());
                     }
                 });
@@ -227,7 +251,7 @@ public final class GatewayClient {
                         String body = postJsonWithSecret("/v1/discord/import", json, secret, 20_000);
                         return parseGrant(body);
                     } catch (Exception ex) {
-                        plugin.getLogger().warning("discord import failed: " + ex.getClass().getSimpleName());
+                        logger.warning("discord import failed: " + ex.getClass().getSimpleName());
                         return ReadGrant.fail("IO");
                     }
                 });
@@ -244,7 +268,7 @@ public final class GatewayClient {
                                         "/v1/assets/" + assetId + "/read-token", json, secret, 8_000);
                         return parseGrant(body);
                     } catch (Exception ex) {
-                        plugin.getLogger().warning("read token failed: " + ex.getClass().getSimpleName());
+                        logger.warning("read token failed: " + ex.getClass().getSimpleName());
                         return ReadGrant.fail("IO");
                     }
                 });
@@ -262,11 +286,79 @@ public final class GatewayClient {
         return ReadGrant.fail(code == null || code.isBlank() ? "FAIL" : code);
     }
 
-    private static String jsonEscape(String s) {
-        if (s == null) {
+    /**
+     * Syncs the allowed Discord guild emoji catalog (ID and animated flag only; no guild ID or URLs)
+     * to MediaGateway. Non-fatal if MediaGateway is offline or returns an error.
+     */
+    public CompletableFuture<Boolean> syncEmojiCatalogAsync(
+            String version, Map<String, Boolean> idToAnimated) {
+        String json = buildEmojiCatalogJson(version, idToAnimated);
+        return CompletableFuture.supplyAsync(
+                () -> {
+                    try {
+                        HttpResponseData res =
+                                postJsonStatusWithSecret("/v1/emoji/catalog", json, secret, 5_000);
+                        return res.status() >= 200
+                                && res.status() < 300
+                                && !res.body().contains("\"ok\":false");
+                    } catch (Exception ex) {
+                        logger.fine("emoji catalog sync skipped: " + ex.getClass().getSimpleName());
+                        return false;
+                    }
+                });
+    }
+
+    static String buildEmojiCatalogJson(String version, Map<String, Boolean> idToAnimated) {
+        StringBuilder sb = new StringBuilder(128);
+        sb.append("{\"version\":\"").append(jsonEscape(version)).append("\",\"emojis\":[");
+        if (idToAnimated != null && !idToAnimated.isEmpty()) {
+            boolean first = true;
+            for (Map.Entry<String, Boolean> entry : idToAnimated.entrySet()) {
+                String id = entry.getKey();
+                if (id == null || !EMOJI_ID_PATTERN.matcher(id).matches()) {
+                    continue;
+                }
+                if (!first) {
+                    sb.append(',');
+                }
+                first = false;
+                boolean animated = Boolean.TRUE.equals(entry.getValue());
+                sb.append("{\"id\":\"")
+                        .append(id)
+                        .append("\",\"animated\":")
+                        .append(animated)
+                        .append('}');
+            }
+        }
+        sb.append("]}");
+        return sb.toString();
+    }
+
+    static String jsonEscape(String s) {
+        if (s == null || s.isEmpty()) {
             return "";
         }
-        return s.replace("\\", "\\\\").replace("\"", "\\\"");
+        StringBuilder out = new StringBuilder(s.length() + 8);
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            switch (c) {
+                case '\\' -> out.append("\\\\");
+                case '"' -> out.append("\\\"");
+                case '\n' -> out.append("\\n");
+                case '\r' -> out.append("\\r");
+                case '\t' -> out.append("\\t");
+                case '\b' -> out.append("\\b");
+                case '\f' -> out.append("\\f");
+                default -> {
+                    if (c < 0x20) {
+                        out.append(String.format(Locale.ROOT, "\\u%04x", (int) c));
+                    } else {
+                        out.append(c);
+                    }
+                }
+            }
+        }
+        return out.toString();
     }
 
     public record DeleteResult(boolean ok, String code, String detail) {
@@ -318,10 +410,17 @@ public final class GatewayClient {
         return postJsonWithSecret(path, json, secret, 15_000);
     }
 
+    private record HttpResponseData(int status, String body) {}
+
     private String postJsonWithSecret(String path, String json, String secret, int readMs) throws IOException {
+        return postJsonStatusWithSecret(path, json, secret, Math.max(readTimeoutMs, readMs)).body();
+    }
+
+    private HttpResponseData postJsonStatusWithSecret(String path, String json, String secret, int timeoutMs)
+            throws IOException {
         HttpURLConnection conn = (HttpURLConnection) URI.create(controlBaseUrl + path).toURL().openConnection();
-        conn.setConnectTimeout(connectTimeoutMs);
-        conn.setReadTimeout(Math.max(readTimeoutMs, readMs));
+        conn.setConnectTimeout(Math.min(connectTimeoutMs, timeoutMs));
+        conn.setReadTimeout(timeoutMs);
         conn.setRequestMethod("POST");
         conn.setDoOutput(true);
         conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
@@ -333,12 +432,10 @@ public final class GatewayClient {
         try (OutputStream out = conn.getOutputStream()) {
             out.write(bytes);
         }
-        try (InputStream in =
-                conn.getResponseCode() >= 400 ? conn.getErrorStream() : conn.getInputStream()) {
-            if (in == null) {
-                return "";
-            }
-            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        int status = conn.getResponseCode();
+        try (InputStream in = status >= 400 ? conn.getErrorStream() : conn.getInputStream()) {
+            String body = in == null ? "" : new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            return new HttpResponseData(status, body);
         } finally {
             conn.disconnect();
         }

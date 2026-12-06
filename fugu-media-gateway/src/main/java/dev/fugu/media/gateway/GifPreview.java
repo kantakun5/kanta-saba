@@ -45,9 +45,59 @@ final class GifPreview {
                     return PreviewPng.Result.fail(dim);
                 }
                 if (!allowAnim || count == 1 || count > FrameBudget.MAX_FRAMES) {
+                    FrameMeta first = readAndValidateFrameMeta(reader, 0);
+                    if (first.errorCode() != null) {
+                        return PreviewPng.Result.fail(first.errorCode());
+                    }
                     return PreviewPng.encodeStill(raw);
                 }
                 return encodeAll(reader, raw, screen[0], screen[1], count);
+            } finally {
+                reader.dispose();
+            }
+        } catch (IOException | RuntimeException ex) {
+            return PreviewPng.Result.fail("BAD_IMAGE");
+        }
+    }
+
+    /**
+     * Transcodes a GIF for bounded surfaces (e.g. 64x64 server emojis), uniformly subsampling
+     * to {@code maxFrames} while preserving loop duration and enforcing {@code minDelayMs}.
+     */
+    static PreviewPng.Result encodeBounded(
+            byte[] raw, boolean allowAnim, int targetEdge, int maxFrames, int minDelayMs) {
+        if (raw == null || raw.length == 0) {
+            return PreviewPng.Result.fail("EMPTY");
+        }
+        int boundedEdge = Math.max(1, targetEdge);
+        int boundedFrames = Math.max(1, Math.min(maxFrames, FrameBudget.MAX_FRAMES));
+        int boundedMinDelay = Math.max(FrameBudget.MIN_DELAY_MS, minDelayMs);
+        ImageIO.setUseCache(false);
+        try (ImageInputStream in = ImageIO.createImageInputStream(new ByteArrayInputStream(raw))) {
+            if (in == null) {
+                return PreviewPng.Result.fail("BAD_IMAGE");
+            }
+            Iterator<ImageReader> readers = ImageIO.getImageReadersByFormatName("gif");
+            if (!readers.hasNext()) {
+                return PreviewPng.Result.fail("PREVIEW_UNSUPPORTED");
+            }
+            ImageReader reader = readers.next();
+            try {
+                reader.setInput(in, false, false);
+                int count = reader.getNumImages(true);
+                if (count <= 0) {
+                    return PreviewPng.Result.fail("BAD_IMAGE");
+                }
+                int[] screen = screenSize(reader);
+                String dim = PreviewPng.dimensionCode(screen[0], screen[1]);
+                if (dim != null) {
+                    return PreviewPng.Result.fail(dim);
+                }
+                if (!allowAnim || count == 1 || boundedFrames == 1 || count > 1024) {
+                    return encodeBoundedStill(reader, screen[0], screen[1], boundedEdge);
+                }
+                return encodeBoundedAnim(
+                        reader, screen[0], screen[1], count, boundedEdge, boundedFrames, boundedMinDelay);
             } finally {
                 reader.dispose();
             }
@@ -64,40 +114,183 @@ final class GifPreview {
         List<AnimPng.Frame> frames = new ArrayList<>(count);
         try {
             for (int i = 0; i < count; i++) {
-                IIOMetadata meta = reader.getImageMetadata(i);
-                Node root = meta == null ? null : meta.getAsTree(meta.getNativeMetadataFormatName());
-                IIOMetadataNode gce = find(root, "GraphicControlExtension");
-                IIOMetadataNode desc = find(root, "ImageDescriptor");
-                int left = attr(desc, "imageLeftPosition", 0);
-                int top = attr(desc, "imageTopPosition", 0);
-                String disposal = gce == null ? "none" : gce.getAttribute("disposalMethod");
-                int delayCs = attr(gce, "delayTime", 0);
-                BufferedImage restore = "restoreToPrevious".equals(disposal) ? copy(canvas) : null;
-                BufferedImage frame = reader.read(i);
-                int fw = frame == null ? attr(desc, "imageWidth", 0) : frame.getWidth();
-                int fh = frame == null ? attr(desc, "imageHeight", 0) : frame.getHeight();
-                if (desc != null && !desc.getAttribute("imageWidth").isBlank()) {
-                    fw = attr(desc, "imageWidth", fw);
-                    fh = attr(desc, "imageHeight", fh);
+                FrameMeta fm = readAndValidateFrameMeta(reader, i);
+                if (fm.errorCode() != null) {
+                    return PreviewPng.Result.fail(fm.errorCode());
                 }
+                BufferedImage restore = "restoreToPrevious".equals(fm.disposal()) ? copy(canvas) : null;
+                BufferedImage frame = reader.read(i);
                 if (frame != null) {
-                    g.drawImage(frame, left, top, null);
+                    g.drawImage(frame, fm.left(), fm.top(), null);
                 }
                 byte[] png = PreviewPng.writeUnscaled(PreviewPng.scaleCopy(canvas, edge));
                 if (png == null) {
                     return PreviewPng.encodeStill(raw);
                 }
-                long ms = (long) delayCs * 10L;
+                long ms = (long) fm.delayCs() * 10L;
                 if (ms > Integer.MAX_VALUE) {
                     ms = Integer.MAX_VALUE;
                 }
                 frames.add(new AnimPng.Frame(FrameBudget.clampDelay((int) ms), png));
-                applyDisposal(g, disposal, restore, left, top, Math.max(1, fw), Math.max(1, fh));
+                applyDisposal(
+                        g,
+                        fm.disposal(),
+                        restore,
+                        fm.left(),
+                        fm.top(),
+                        Math.max(1, fm.width()),
+                        Math.max(1, fm.height()));
             }
         } finally {
             g.dispose();
         }
         return packOrStill(raw, frames);
+    }
+
+    private static PreviewPng.Result encodeBoundedStill(
+            ImageReader reader, int width, int height, int targetEdge) throws IOException {
+        FrameMeta fm = readAndValidateFrameMeta(reader, 0);
+        if (fm.errorCode() != null) {
+            return PreviewPng.Result.fail(fm.errorCode());
+        }
+        BufferedImage canvas = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = canvas.createGraphics();
+        try {
+            BufferedImage frame = reader.read(0);
+            if (frame == null) {
+                return PreviewPng.Result.fail("BAD_IMAGE");
+            }
+            g.drawImage(frame, fm.left(), fm.top(), null);
+            byte[] png = PreviewPng.writeUnscaled(PreviewPng.scaleCopy(canvas, targetEdge));
+            if (png == null) {
+                return PreviewPng.Result.fail("ENCODE");
+            }
+            return PreviewPng.Result.ok(png);
+        } finally {
+            g.dispose();
+        }
+    }
+
+    private static PreviewPng.Result encodeBoundedAnim(
+            ImageReader reader,
+            int width,
+            int height,
+            int count,
+            int targetEdge,
+            int maxFrames,
+            int minDelayMs)
+            throws IOException {
+        BufferedImage canvas = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = canvas.createGraphics();
+        List<byte[]> keptPngs = new ArrayList<>(Math.min(count, maxFrames));
+        List<Integer> keptDelays = new ArrayList<>(Math.min(count, maxFrames));
+        byte[] firstFramePng = null;
+        int keptLimit = Math.min(count, maxFrames);
+        int keptCursor = 0;
+        int nextKeep = 0;
+        try {
+            for (int i = 0; i < count; i++) {
+                FrameMeta fm = readAndValidateFrameMeta(reader, i);
+                if (fm.errorCode() != null) {
+                    return PreviewPng.Result.fail(fm.errorCode());
+                }
+                BufferedImage restore = "restoreToPrevious".equals(fm.disposal()) ? copy(canvas) : null;
+                BufferedImage frame = reader.read(i);
+                if (frame != null) {
+                    g.drawImage(frame, fm.left(), fm.top(), null);
+                }
+                int rawMs = fm.delayCs() <= 0
+                        ? FrameBudget.ZERO_DELAY_MS
+                        : (int) Math.min(FrameBudget.MAX_DELAY_MS, (long) fm.delayCs() * 10L);
+                if (i == nextKeep) {
+                    byte[] png = PreviewPng.writeUnscaled(PreviewPng.scaleCopy(canvas, targetEdge));
+                    if (i == 0) {
+                        firstFramePng = png;
+                    }
+                    if (png == null) {
+                        return firstFramePng != null
+                                ? PreviewPng.Result.ok(firstFramePng)
+                                : PreviewPng.Result.fail("ENCODE");
+                    }
+                    keptPngs.add(png);
+                    keptDelays.add(rawMs);
+                    keptCursor++;
+                    nextKeep = keptCursor < keptLimit
+                            ? (int) (((long) keptCursor * count) / keptLimit)
+                            : count;
+                } else if (!keptDelays.isEmpty()) {
+                    int lastIdx = keptDelays.size() - 1;
+                    int accumulated = (int) Math.min(
+                            FrameBudget.MAX_DELAY_MS, (long) keptDelays.get(lastIdx) + rawMs);
+                    keptDelays.set(lastIdx, accumulated);
+                }
+                applyDisposal(
+                        g,
+                        fm.disposal(),
+                        restore,
+                        fm.left(),
+                        fm.top(),
+                        Math.max(1, fm.width()),
+                        Math.max(1, fm.height()));
+            }
+        } finally {
+            g.dispose();
+        }
+        List<AnimPng.Frame> frames = new ArrayList<>(keptPngs.size());
+        for (int i = 0; i < keptPngs.size(); i++) {
+            int clampedDelay = Math.max(minDelayMs, Math.min(FrameBudget.MAX_DELAY_MS, keptDelays.get(i)));
+            frames.add(new AnimPng.Frame(clampedDelay, keptPngs.get(i)));
+        }
+        byte[] packed = AnimPng.encode(frames);
+        if (packed != null) {
+            return PreviewPng.Result.anim(packed);
+        }
+        return firstFramePng != null
+                ? PreviewPng.Result.ok(firstFramePng)
+                : PreviewPng.Result.fail("ENCODE");
+    }
+
+    private record FrameMeta(
+            int left, int top, int width, int height, String disposal, int delayCs, String errorCode) {}
+
+    private static FrameMeta readAndValidateFrameMeta(ImageReader reader, int index) throws IOException {
+        IIOMetadata meta = reader.getImageMetadata(index);
+        Node root = meta == null ? null : meta.getAsTree(meta.getNativeMetadataFormatName());
+        IIOMetadataNode gce = find(root, "GraphicControlExtension");
+        IIOMetadataNode desc = find(root, "ImageDescriptor");
+        int left = attr(desc, "imageLeftPosition", 0);
+        int top = attr(desc, "imageTopPosition", 0);
+        if (left < 0 || top < 0) {
+            return new FrameMeta(left, top, 0, 0, "none", 0, "BAD_IMAGE");
+        }
+        int rw = reader.getWidth(index);
+        int rh = reader.getHeight(index);
+        String dim = PreviewPng.dimensionCode(rw, rh);
+        if (dim != null) {
+            return new FrameMeta(left, top, rw, rh, "none", 0, dim);
+        }
+        int fw = rw;
+        int fh = rh;
+        if (desc != null) {
+            boolean hasW = hasAttr(desc, "imageWidth");
+            boolean hasH = hasAttr(desc, "imageHeight");
+            if (hasW || hasH) {
+                fw = hasW ? attr(desc, "imageWidth", -1) : rw;
+                fh = hasH ? attr(desc, "imageHeight", -1) : rh;
+                String descDim = PreviewPng.dimensionCode(fw, fh);
+                if (descDim != null) {
+                    return new FrameMeta(left, top, fw, fh, "none", 0, descDim);
+                }
+            }
+        }
+        String disposal = gce == null ? "none" : gce.getAttribute("disposalMethod");
+        int delayCs = attr(gce, "delayTime", 0);
+        return new FrameMeta(left, top, fw, fh, disposal, delayCs, null);
+    }
+
+    private static boolean hasAttr(IIOMetadataNode node, String name) {
+        String value = node.getAttribute(name);
+        return value != null && !value.isBlank();
     }
 
     static PreviewPng.Result packOrStill(byte[] raw, List<AnimPng.Frame> frames) {

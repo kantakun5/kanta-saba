@@ -29,11 +29,16 @@ public final class CompanionHudState {
     private volatile String equipPanelText = "";
     private volatile String clientUpdateNotice = "";
     private volatile String slotOddsText = "";
+    private volatile Runnable chatSoundListener;
 
     private CompanionHudState() {}
 
     public static CompanionHudState get() {
         return INSTANCE;
+    }
+
+    public void setChatSoundListener(Runnable listener) {
+        this.chatSoundListener = listener;
     }
 
     public void onStateBytes(byte[] bytes) {
@@ -66,6 +71,10 @@ public final class CompanionHudState {
         NoticeS2C notice = NoticeS2C.decode(bytes);
         long now = System.currentTimeMillis();
         if (ChatSoundCue.shouldPlay(notice)) {
+            Runnable listener = this.chatSoundListener;
+            if (listener != null) {
+                listener.run();
+            }
             return;
         }
         if ("balance_delta".equals(notice.noticeType()) && notice.deltaMinor().isPresent()) {

@@ -10,6 +10,7 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
 
 class DiscordCdnUrlsBridgeTest {
@@ -84,6 +85,91 @@ class DiscordAttachmentFilterTest {
                                 "x",
                                 true)
                         .isEmpty());
+    }
+
+    @Test
+    void suppressesB108McPlayerWebhookEchoAndRecentSelfUrlAcrossQueryTokens() {
+        String postedUrl =
+                "https://cdn.discordapp.com/attachments/1/2/upload.png?ex=111&is=222&hm=aaa";
+        String echoedUrl =
+                "https://cdn.discordapp.com/attachments/1/2/upload.png?ex=999&is=888&hm=zzz";
+        String otherUrl =
+                "https://cdn.discordapp.com/attachments/1/2/other.png?ex=333&is=444&hm=bbb";
+
+        assertTrue(
+                DiscordAttachmentFilter.select(
+                                List.of(png(echoedUrl)),
+                                true,
+                                "MC:kantatest",
+                                true)
+                        .isEmpty());
+
+        AtomicLong now = new AtomicLong(1_000L);
+        SelfPostTracker tracker = new SelfPostTracker(60_000L, 128, now::get);
+        tracker.recordCaption("MC:kantatest");
+        tracker.recordUrl(postedUrl);
+
+        // Webhook echo with altered/unexpected caption is still suppressed via recent self URL.
+        List<DiscordAttachmentFilter.View> filteredByUrl =
+                DiscordAttachmentFilter.select(
+                        List.of(png(echoedUrl), png(otherUrl)),
+                        true,
+                        "some webhook text",
+                        true,
+                        tracker::isRecentUrl,
+                        tracker.hasRecentCaption("some webhook text"));
+        assertEquals(1, filteredByUrl.size());
+        assertEquals(otherUrl, filteredByUrl.get(0).url());
+
+        // Webhook echo suppressed by recent self caption even before attachmentUrl is known.
+        assertTrue(
+                DiscordAttachmentFilter.select(
+                                List.of(png(otherUrl)),
+                                true,
+                                "MC:kantatest",
+                                true,
+                                tracker::isRecentUrl,
+                                tracker.hasRecentCaption("MC:kantatest"))
+                        .isEmpty());
+
+        // Genuine Discord user message (non-webhook) still passes even if text looks like MC:name.
+        List<DiscordAttachmentFilter.View> userImage =
+                DiscordAttachmentFilter.select(
+                        List.of(png(otherUrl)),
+                        false,
+                        "MC:kantatest",
+                        true,
+                        tracker::isRecentUrl,
+                        false);
+        assertEquals(1, userImage.size());
+
+        // Unrelated webhook image still passes.
+        List<DiscordAttachmentFilter.View> otherWebhook =
+                DiscordAttachmentFilter.select(
+                        List.of(png(otherUrl)),
+                        true,
+                        "Announcement: look at this",
+                        true,
+                        tracker::isRecentUrl,
+                        tracker.hasRecentCaption("Announcement: look at this"));
+        assertEquals(1, otherWebhook.size());
+
+        // TTL expiration releases entries.
+        now.addAndGet(60_001L);
+        assertFalse(tracker.hasRecentCaption("MC:kantatest"));
+        assertFalse(tracker.isRecentUrl(echoedUrl));
+    }
+
+    @Test
+    void selfPostTrackerEnforcesMax128Bound() {
+        AtomicLong now = new AtomicLong(1_000L);
+        SelfPostTracker tracker = new SelfPostTracker(60_000L, 128, now::get);
+        for (int i = 0; i < 150; i++) {
+            tracker.recordCaption("MC:user_" + i);
+        }
+        assertEquals(128, tracker.size());
+        assertFalse(tracker.hasRecentCaption("MC:user_0"));
+        assertTrue(tracker.hasRecentCaption("MC:user_149"));
     }
 }
 

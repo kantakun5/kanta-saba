@@ -11,6 +11,10 @@ public final class GatewayActions {
     public static final String READ_AUDIENCE = "media-read";
     private static final Semaphore PREVIEW_GATE = new Semaphore(2);
 
+    static Semaphore previewGate() {
+        return PREVIEW_GATE;
+    }
+
     public record Reply(int status, String contentType, byte[] body) {
         public static Reply json(int status, String json) {
             return new Reply(status, "application/json; charset=utf-8", json.getBytes(StandardCharsets.UTF_8));
@@ -151,26 +155,26 @@ public final class GatewayActions {
         if (claims.subject() == null || !claims.subject().endsWith("|" + id)) {
             return Reply.json(403, "{\"ok\":false,\"code\":\"ASSET_MISMATCH\"}");
         }
-        if (!assets.consumeJti(claims.jti())) {
-            return Reply.json(401, "{\"ok\":false,\"code\":\"TOKEN_REPLAY\"}");
-        }
-        Optional<AssetStore.GoneReason> gone = assets.goneReason(id);
-        if (gone.isPresent()) {
-            return Reply.json(410, "{\"ok\":false,\"code\":\"ASSET_" + gone.get().name() + "\"}");
-        }
-        Optional<byte[]> raw;
-        try {
-            raw = assets.readBytes(id);
-        } catch (IOException ex) {
-            return Reply.json(500, "{\"ok\":false,\"code\":\"READ_FAIL\"}");
-        }
-        if (raw.isEmpty()) {
-            return Reply.json(404, "{\"ok\":false,\"code\":\"UNKNOWN_ASSET\"}");
-        }
         if (!PREVIEW_GATE.tryAcquire()) {
             return Reply.json(429, "{\"ok\":false,\"code\":\"BUSY\"}");
         }
         try {
+            if (!assets.consumeJti(claims.jti())) {
+                return Reply.json(401, "{\"ok\":false,\"code\":\"TOKEN_REPLAY\"}");
+            }
+            Optional<AssetStore.GoneReason> gone = assets.goneReason(id);
+            if (gone.isPresent()) {
+                return Reply.json(410, "{\"ok\":false,\"code\":\"ASSET_" + gone.get().name() + "\"}");
+            }
+            Optional<byte[]> raw;
+            try {
+                raw = assets.readBytes(id);
+            } catch (IOException ex) {
+                return Reply.json(500, "{\"ok\":false,\"code\":\"READ_FAIL\"}");
+            }
+            if (raw.isEmpty()) {
+                return Reply.json(404, "{\"ok\":false,\"code\":\"UNKNOWN_ASSET\"}");
+            }
             boolean allowAnim = maxEdge <= 0 && PreviewEncoder.wantsAnimation(accept);
             PreviewPng.Result preview = PreviewEncoder.encode(raw.get(), allowAnim);
             if (!preview.ok()) {

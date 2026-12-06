@@ -1,0 +1,711 @@
+package dev.fugu.companion.fabric.client;
+
+import dev.fugu.companion.client.emoji.DiscordEmojiCatalog.Entry;
+import dev.fugu.companion.client.emoji.DiscordEmojiClientState;
+import dev.fugu.companion.client.emoji.DiscordEmojiClientState.InsertResult;
+import dev.fugu.companion.client.emoji.EmojiPickerLayout;
+import dev.fugu.companion.client.emoji.EmojiPickerLayout.AutocompleteGeometry;
+import dev.fugu.companion.client.emoji.EmojiPickerLayout.PickerGeometry;
+import dev.fugu.companion.client.emoji.EmojiPickerLayout.Rect;
+import dev.fugu.companion.client.ui.McUiPalette;
+import dev.fugu.companion.fabric.client.DiscordEmojiTextureCache.TextureSample;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.ChatScreen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.Mth;
+import org.lwjgl.glfw.GLFW;
+
+/**
+ * Vanilla-stone Emoji Picker popup and {@code :name:} autocomplete overlay inside {@link ChatScreen}.
+ * Strictly follows {@code docs/design/MINECRAFT-UI-DESIGN-SYSTEM.md} v2.
+ */
+public final class ChatEmojiUi {
+    private static boolean pickerOpen;
+    private static int scrollRow;
+    private static EditBox searchBox;
+    private static String searchQuery = "";
+    private static ChatScreen activeScreen;
+    private static EditBox activeChatInput;
+    private static Integer hoverOverrideX;
+    private static Integer hoverOverrideY;
+
+    private static String activeQuery;
+    private static String dismissedQuerySpan;
+    private static List<Entry> autocompleteMatches = List.of();
+    private static int autocompleteIndex;
+
+    private ChatEmojiUi() {}
+
+    public static void onChatInit(ChatScreen screen, EditBox chatInput) {
+        if (screen == null || chatInput == null) {
+            return;
+        }
+        activeScreen = screen;
+        activeChatInput = chatInput;
+        chatInput.setWidth(EmojiPickerLayout.chatInputWidth(screen.width));
+        Font font = Minecraft.getInstance().font;
+        PickerGeometry geom = EmojiPickerLayout.pickerLayout(screen.width, screen.height);
+        Rect sb = geom.searchBox();
+        searchBox =
+                new EditBox(
+                        font,
+                        sb.x() + 3,
+                        sb.y() + 3,
+                        Math.max(20, sb.width() - 6),
+                        Math.max(8, sb.height() - 4),
+                        Component.literal("絵文字検索"));
+        searchBox.setBordered(false);
+        searchBox.setMaxLength(32);
+        searchBox.setTextColor(McUiPalette.DARK_TEXT_PRIMARY);
+        searchBox.setTextShadow(true);
+        searchBox.setHint(Component.literal("検索...").withStyle(ChatFormatting.GRAY));
+        searchBox.setValue(searchQuery);
+        searchBox.setResponder(
+                q -> {
+                    searchQuery = q == null ? "" : q;
+                    scrollRow = 0;
+                });
+        searchBox.setVisible(pickerOpen);
+        searchBox.setEditable(pickerOpen);
+        if (pickerOpen) {
+            focusSearchBox(screen, chatInput);
+        }
+        updateAutocomplete(chatInput.getValue(), chatInput.getCursorPosition());
+    }
+
+    public static void onAfterSetInitialFocus(ChatScreen screen, EditBox chatInput) {
+        if (pickerOpen && screen != null && chatInput != null && searchBox != null) {
+            focusSearchBox(screen, chatInput);
+        }
+    }
+
+    public static void onChatRemoved() {
+        pickerOpen = false;
+        scrollRow = 0;
+        searchQuery = "";
+        searchBox = null;
+        activeScreen = null;
+        activeChatInput = null;
+        hoverOverrideX = null;
+        hoverOverrideY = null;
+        activeQuery = null;
+        dismissedQuerySpan = null;
+        autocompleteMatches = List.of();
+        autocompleteIndex = 0;
+    }
+
+    public static void onChatEdited(EditBox chatInput) {
+        if (chatInput == null) {
+            return;
+        }
+        updateAutocomplete(chatInput.getValue(), chatInput.getCursorPosition());
+    }
+
+    public static boolean onKeyPressed(ChatScreen screen, EditBox chatInput, KeyEvent event) {
+        if (screen == null || chatInput == null || event == null) {
+            return false;
+        }
+        if (pickerOpen) {
+            if (event.key() == GLFW.GLFW_KEY_ESCAPE) {
+                setPickerOpen(screen, chatInput, false);
+                return true;
+            }
+            if (searchBox != null && searchBox.isFocused()) {
+                if (!event.isConfirmation() && event.key() != GLFW.GLFW_KEY_TAB) {
+                    searchBox.keyPressed(event);
+                }
+                return true;
+            }
+            return true;
+        }
+        updateAutocomplete(chatInput.getValue(), chatInput.getCursorPosition());
+        if (autocompleteMatches.isEmpty()) {
+            return false;
+        }
+        int key = event.key();
+        if (key == GLFW.GLFW_KEY_UP) {
+            autocompleteIndex =
+                    (autocompleteIndex - 1 + autocompleteMatches.size())
+                            % autocompleteMatches.size();
+            return true;
+        }
+        if (key == GLFW.GLFW_KEY_DOWN) {
+            autocompleteIndex = (autocompleteIndex + 1) % autocompleteMatches.size();
+            return true;
+        }
+        if (key == GLFW.GLFW_KEY_ESCAPE) {
+            dismissedQuerySpan = activeQueryKey(chatInput.getValue(), chatInput.getCursorPosition());
+            autocompleteMatches = List.of();
+            return true;
+        }
+        if (key == GLFW.GLFW_KEY_TAB || event.isConfirmation()) {
+            Entry chosen =
+                    autocompleteMatches.get(
+                            Math.min(autocompleteIndex, autocompleteMatches.size() - 1));
+            applyEmojiSelection(chatInput, chosen);
+            return true;
+        }
+        return false;
+    }
+
+    public static boolean onMouseScrolled(
+            ChatScreen screen, double mouseX, double mouseY, double scrollY) {
+        if (!pickerOpen || screen == null) {
+            return false;
+        }
+        PickerGeometry geom = EmojiPickerLayout.pickerLayout(screen.width, screen.height);
+        if (!geom.panel().contains(mouseX, mouseY)) {
+            return false;
+        }
+        List<Entry> filtered = DiscordEmojiClientState.get().searchUsable(searchQuery, 512);
+        int delta = scrollY > 0 ? -1 : (scrollY < 0 ? 1 : 0);
+        scrollRow =
+                EmojiPickerLayout.clampScrollRow(
+                        scrollRow + delta, filtered.size(), geom.visibleRows());
+        return true;
+    }
+
+    public static boolean onMouseClicked(
+            ChatScreen screen, EditBox chatInput, MouseButtonEvent event, boolean doubleClick) {
+        if (screen == null || chatInput == null || event == null || event.button() != 0) {
+            return false;
+        }
+        double mx = event.x();
+        double my = event.y();
+        Rect btn = EmojiPickerLayout.chatEmojiButtonRect(screen.width, screen.height);
+        if (btn.contains(mx, my)) {
+            setPickerOpen(screen, chatInput, !pickerOpen);
+            return true;
+        }
+        if (pickerOpen) {
+            PickerGeometry geom = EmojiPickerLayout.pickerLayout(screen.width, screen.height);
+            if (geom.animToggle().contains(mx, my)) {
+                DiscordEmojiClientState.get().toggleUserAnimated();
+                ChatEmojiRenderer.requestRefresh();
+                return true;
+            }
+            if (geom.searchBox().contains(mx, my) && searchBox != null) {
+                focusSearchBox(screen, chatInput);
+                searchBox.mouseClicked(event, doubleClick);
+                return true;
+            }
+            List<Entry> recents = DiscordEmojiClientState.get().recentEntries();
+            int recentIdx = geom.recentIndexAt(mx, my, recents.size());
+            if (recentIdx >= 0) {
+                applyEmojiSelection(chatInput, recents.get(recentIdx));
+                setPickerOpen(screen, chatInput, false);
+                return true;
+            }
+            List<Entry> filtered = DiscordEmojiClientState.get().searchUsable(searchQuery, 512);
+            int gridIdx = geom.gridIndexAt(mx, my, scrollRow, filtered.size());
+            if (gridIdx >= 0) {
+                applyEmojiSelection(chatInput, filtered.get(gridIdx));
+                setPickerOpen(screen, chatInput, false);
+                return true;
+            }
+            if (geom.panel().contains(mx, my)) {
+                return true;
+            }
+            setPickerOpen(screen, chatInput, false);
+            return !chatInput.isMouseOver(mx, my);
+        }
+        updateAutocomplete(chatInput.getValue(), chatInput.getCursorPosition());
+        if (!autocompleteMatches.isEmpty()) {
+            AutocompleteGeometry ac =
+                    EmojiPickerLayout.autocompleteLayout(
+                            screen.width, screen.height, autocompleteMatches.size());
+            int rowIdx = ac.rowIndexAt(mx, my);
+            if (rowIdx >= 0) {
+                applyEmojiSelection(chatInput, autocompleteMatches.get(rowIdx));
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static void render(
+            ChatScreen screen,
+            EditBox chatInput,
+            GuiGraphicsExtractor g,
+            Font font,
+            int mouseX,
+            int mouseY,
+            float partialTick) {
+        if (screen == null || chatInput == null || g == null || font == null) {
+            return;
+        }
+        renderChatButton(screen, g, font, mouseX, mouseY);
+        if (pickerOpen) {
+            renderPicker(screen, g, font, mouseX, mouseY, partialTick);
+            return;
+        }
+        updateAutocomplete(chatInput.getValue(), chatInput.getCursorPosition());
+        if (!autocompleteMatches.isEmpty()) {
+            renderAutocomplete(screen, g, font, mouseX, mouseY);
+        }
+    }
+
+    private static void renderChatButton(
+            ChatScreen screen, GuiGraphicsExtractor g, Font font, int mouseX, int mouseY) {
+        Rect btn = EmojiPickerLayout.chatEmojiButtonRect(screen.width, screen.height);
+        boolean hovered = btn.contains(mouseX, mouseY);
+        int bg = (pickerOpen || hovered) ? McUiPalette.SLOT_TILE_HOVER : McUiPalette.SLOT_TILE_BG;
+        int outline =
+                (pickerOpen || hovered)
+                        ? McUiPalette.CARD_OUTLINE_HOVER
+                        : McUiPalette.CARD_OUTLINE;
+        g.fill(btn.x(), btn.y(), btn.right(), btn.bottom(), bg);
+        g.outline(btn.x(), btn.y(), btn.width(), btn.height(), outline);
+        String label = "絵";
+        int tx = btn.x() + Math.max(1, (btn.width() - font.width(label)) / 2);
+        int ty = btn.y() + Math.max(1, (btn.height() - 8) / 2);
+        g.text(font, label, tx, ty, McUiPalette.TEXT_PRIMARY, false);
+        if (hovered && !pickerOpen) {
+            g.setComponentTooltipForNextFrame(
+                    font, List.of(Component.literal("サーバー絵文字ピッカー")), mouseX, mouseY);
+        }
+    }
+
+    private static void renderPicker(
+            ChatScreen screen,
+            GuiGraphicsExtractor g,
+            Font font,
+            int mouseX,
+            int mouseY,
+            float partialTick) {
+        PickerGeometry geom = EmojiPickerLayout.pickerLayout(screen.width, screen.height);
+        Rect panel = geom.panel();
+        McGuiChrome.drawTexturedContainerPanel(
+                g, panel.x(), panel.y(), panel.width(), panel.height());
+        if (panel.width() > 6 && panel.height() > 6) {
+            McGuiChrome.drawTiledBlock(
+                    g,
+                    McGuiChrome.STONE_BLOCK_TEX,
+                    panel.x() + 3,
+                    panel.y() + 3,
+                    panel.width() - 6,
+                    panel.height() - 6,
+                    16,
+                    0x22FFFFFF);
+        }
+
+        // Title + anim toggle pill
+        Rect hdr = geom.header();
+        g.text(font, "絵文字", hdr.x(), hdr.y() + 2, McUiPalette.TEXT_TITLE, false);
+        Rect animRect = geom.animToggle();
+        boolean animHovered = animRect.contains(mouseX, mouseY);
+        boolean userAnim = DiscordEmojiClientState.get().userAnimated();
+        boolean serverAnim = DiscordEmojiClientState.get().catalog().animatedEnabled();
+        boolean animActive = userAnim && serverAnim;
+        g.fill(
+                animRect.x(),
+                animRect.y(),
+                animRect.right(),
+                animRect.bottom(),
+                animHovered ? McUiPalette.SLOT_TILE_HOVER : McUiPalette.SLOT_TILE_BG);
+        g.outline(
+                animRect.x(),
+                animRect.y(),
+                animRect.width(),
+                animRect.height(),
+                animHovered ? McUiPalette.CARD_OUTLINE_HOVER : McUiPalette.SLOT_TILE_OUTLINE);
+        String animLabel = animActive ? "アニメ:ON" : "アニメ:OFF";
+        int animTextColor =
+                !serverAnim
+                        ? McUiPalette.DISABLED_BTN_TEXT
+                        : (animActive ? McUiPalette.TEXT_SELL_GREEN : McUiPalette.TEXT_SECONDARY);
+        int alx = animRect.x() + Math.max(2, (animRect.width() - font.width(animLabel)) / 2);
+        int aly = animRect.y() + Math.max(1, (animRect.height() - 8) / 2);
+        g.text(font, animLabel, alx, aly, animTextColor, false);
+
+        // Search well + single-pass EditBox render
+        Rect sb = geom.searchBox();
+        McGuiChrome.drawDarkCounter(g, sb.x(), sb.y(), sb.width(), sb.height());
+        if (searchBox != null) {
+            searchBox.setRectangle(
+                    Math.max(20, sb.width() - 6),
+                    Math.max(8, sb.height() - 4),
+                    sb.x() + 3,
+                    sb.y() + 3);
+            searchBox.extractRenderState(g, mouseX, mouseY, partialTick);
+        }
+
+        // Recent row
+        g.text(font, "最近", geom.header().x(), geom.recentLabelY(), McUiPalette.TEXT_SECONDARY, false);
+        List<Entry> recents = DiscordEmojiClientState.get().recentEntries();
+        int recentCols = EmojiPickerLayout.PICKER_MAX_RECENT;
+        Rect rw = geom.recentWell();
+        McGuiChrome.drawInsetWell(g, rw.x(), rw.y(), rw.width(), rw.height(), McUiPalette.WELL_BG);
+        Entry hoveredEntry = null;
+        long nowMs = System.currentTimeMillis();
+        for (int i = 0; i < recentCols; i++) {
+            Rect cell = geom.recentCellRect(i);
+            Entry e = i < recents.size() ? recents.get(i) : null;
+            boolean hovered = e != null && cell.contains(mouseX, mouseY);
+            if (hovered) {
+                hoveredEntry = e;
+            }
+            drawEmojiCell(g, font, cell, e, hovered, nowMs);
+        }
+
+        // Main 6-col scrollable grid (dynamically sized and scissored inside panel)
+        g.text(font, "一覧", geom.header().x(), geom.gridLabelY(), McUiPalette.TEXT_SECONDARY, false);
+        Rect gw = geom.gridWell();
+        McGuiChrome.drawInsetWell(g, gw.x(), gw.y(), gw.width(), gw.height(), McUiPalette.WELL_BG);
+        List<Entry> filtered = DiscordEmojiClientState.get().searchUsable(searchQuery, 512);
+        int visRows = geom.visibleRows();
+        scrollRow = EmojiPickerLayout.clampScrollRow(scrollRow, filtered.size(), visRows);
+        int startIdx = scrollRow * EmojiPickerLayout.PICKER_COLS;
+        int visibleCount = EmojiPickerLayout.PICKER_COLS * visRows;
+        Rect gr = geom.grid();
+        g.enableScissor(gr.x(), gr.y(), gr.right(), gr.bottom());
+        try {
+            for (int slot = 0; slot < visibleCount; slot++) {
+                Rect cell = geom.gridCellRect(slot);
+                int idx = startIdx + slot;
+                Entry e = idx < filtered.size() ? filtered.get(idx) : null;
+                boolean hovered = e != null && cell.contains(mouseX, mouseY);
+                if (hovered) {
+                    hoveredEntry = e;
+                }
+                drawEmojiCell(g, font, cell, e, hovered, nowMs);
+            }
+        } finally {
+            g.disableScissor();
+        }
+
+        // Scrollbar track & raised stone thumb
+        Rect sbar = geom.scrollbar();
+        McGuiChrome.drawInsetWell(
+                g, sbar.x(), sbar.y(), sbar.width(), sbar.height(), McUiPalette.WELL_BG);
+        if (sbar.width() > 2 && sbar.height() > 2) {
+            g.fill(sbar.x() + 1, sbar.y() + 1, sbar.right() - 1, sbar.bottom() - 1, 0xFF4F4F4F);
+        }
+        int maxScroll = EmojiPickerLayout.maxScrollRow(filtered.size(), visRows);
+        int trackH = Math.max(4, sbar.height() - 2);
+        int totalRows = EmojiPickerLayout.totalRows(filtered.size());
+        int thumbH =
+                (maxScroll <= 0 || totalRows <= 0)
+                        ? trackH
+                        : Math.max(10, trackH * visRows / totalRows);
+        int thumbY =
+                maxScroll <= 0
+                        ? sbar.y() + 1
+                        : sbar.y() + 1 + (trackH - thumbH) * scrollRow / maxScroll;
+        int tx0 = sbar.x() + 1;
+        int tx1 = sbar.right() - 1;
+        int ty1 = thumbY + thumbH;
+        if (tx1 > tx0 && thumbH >= 3) {
+            g.fill(tx0, thumbY, tx1, ty1, McUiPalette.PANEL_BG);
+            g.fill(tx0, thumbY, tx1 - 1, thumbY + 1, McUiPalette.PANEL_BEVEL_LIGHT);
+            g.fill(tx0, thumbY + 1, tx0 + 1, ty1 - 1, McUiPalette.PANEL_BEVEL_LIGHT);
+            g.fill(tx0 + 1, ty1 - 1, tx1, ty1, McUiPalette.SLOT_SHADOW);
+            g.fill(tx1 - 1, thumbY + 1, tx1, ty1 - 1, McUiPalette.SLOT_SHADOW);
+        }
+
+        if (filtered.isEmpty()) {
+            String emptyMsg =
+                    DiscordEmojiClientState.get().catalog().emojis().isEmpty()
+                            ? "絵文字なし"
+                            : "一致なし";
+            int ew = font.width(emptyMsg);
+            g.text(
+                    font,
+                    emptyMsg,
+                    gr.x() + Math.max(2, (gr.width() - ew) / 2),
+                    gr.y() + gr.height() / 2 - 4,
+                    McUiPalette.DARK_TEXT_PRIMARY,
+                    true);
+        }
+
+        if (hoveredEntry != null) {
+            String kind = hoveredEntry.animated() ? "アニメ" : "静止画";
+            g.setComponentTooltipForNextFrame(
+                    font,
+                    List.of(
+                            Component.literal(":" + hoveredEntry.alias() + ":"),
+                            Component.literal(kind).withStyle(ChatFormatting.GRAY)),
+                    mouseX,
+                    mouseY);
+        }
+    }
+
+    private static void drawEmojiCell(
+            GuiGraphicsExtractor g, Font font, Rect cell, Entry entry, boolean hovered, long nowMs) {
+        int tint = entry == null ? 0xFFC8C8C8 : 0xFFFFFFFF;
+        g.blitSprite(
+                RenderPipelines.GUI_TEXTURED,
+                McGuiChrome.SLOT_SPRITE,
+                cell.x(),
+                cell.y(),
+                cell.width(),
+                cell.height(),
+                tint);
+        if (hovered && entry != null) {
+            g.fill(
+                    cell.x() + 1,
+                    cell.y() + 1,
+                    cell.right() - 1,
+                    cell.bottom() - 1,
+                    McUiPalette.SLOT_HOVER_OVERLAY);
+        }
+        if (entry == null) {
+            return;
+        }
+        DiscordEmojiTextureCache.get().request(entry.id(), entry.animated());
+        TextureSample sample =
+                DiscordEmojiTextureCache.get().currentTexture(entry.id(), entry.animated(), nowMs);
+        if (sample != null) {
+            int iconSize = 16;
+            int ix = cell.x() + (cell.width() - iconSize) / 2;
+            int iy = cell.y() + (cell.height() - iconSize) / 2;
+            g.blit(
+                    RenderPipelines.GUI_TEXTURED,
+                    sample.texId(),
+                    ix,
+                    iy,
+                    0.0f,
+                    0.0f,
+                    iconSize,
+                    iconSize,
+                    sample.width(),
+                    sample.height(),
+                    sample.width(),
+                    sample.height(),
+                    0xFFFFFFFF);
+        } else {
+            String shortName =
+                    entry.alias().length() > 3 ? entry.alias().substring(0, 3) : entry.alias();
+            int tw = font.width(shortName);
+            g.text(
+                    font,
+                    shortName,
+                    cell.x() + Math.max(1, (cell.width() - tw) / 2),
+                    cell.y() + (cell.height() - 8) / 2,
+                    McUiPalette.TEXT_PRIMARY,
+                    false);
+        }
+    }
+
+    private static void renderAutocomplete(
+            ChatScreen screen, GuiGraphicsExtractor g, Font font, int mouseX, int mouseY) {
+        AutocompleteGeometry ac =
+                EmojiPickerLayout.autocompleteLayout(
+                        screen.width, screen.height, autocompleteMatches.size());
+        Rect panel = ac.panel();
+        if (panel.width() <= 0 || panel.height() <= 0) {
+            return;
+        }
+        McGuiChrome.drawTexturedContainerPanel(
+                g, panel.x(), panel.y(), panel.width(), panel.height());
+        if (panel.width() > 6 && panel.height() > 6) {
+            McGuiChrome.drawTiledBlock(
+                    g,
+                    McGuiChrome.STONE_BLOCK_TEX,
+                    panel.x() + 3,
+                    panel.y() + 3,
+                    panel.width() - 6,
+                    panel.height() - 6,
+                    16,
+                    0x22FFFFFF);
+        }
+        long nowMs = System.currentTimeMillis();
+        int clampedSel = Mth.clamp(autocompleteIndex, 0, Math.max(0, ac.rowCount() - 1));
+        for (int i = 0; i < ac.rowCount(); i++) {
+            Entry e = autocompleteMatches.get(i);
+            Rect row = ac.rowRect(i);
+            boolean hovered = row.contains(mouseX, mouseY);
+            boolean selected = (i == clampedSel) || hovered;
+            int rowBg = selected ? McUiPalette.SLOT_TILE_HOVER : McUiPalette.SLOT_TILE_BG;
+            int rowOutline =
+                    selected ? McUiPalette.CARD_OUTLINE_HOVER : McUiPalette.SLOT_TILE_OUTLINE;
+            g.fill(row.x(), row.y(), row.right(), row.bottom(), rowBg);
+            g.outline(row.x(), row.y(), row.width(), row.height(), rowOutline);
+
+            DiscordEmojiTextureCache.get().request(e.id(), e.animated());
+            TextureSample sample =
+                    DiscordEmojiTextureCache.get().currentTexture(e.id(), e.animated(), nowMs);
+            int iconX = row.x() + 3;
+            int iconY = row.y() + (row.height() - 12) / 2;
+            if (sample != null) {
+                g.blit(
+                        RenderPipelines.GUI_TEXTURED,
+                        sample.texId(),
+                        iconX,
+                        iconY,
+                        0.0f,
+                        0.0f,
+                        12,
+                        12,
+                        sample.width(),
+                        sample.height(),
+                        sample.width(),
+                        sample.height(),
+                        0xFFFFFFFF);
+            } else {
+                g.text(font, ":", iconX + 4, row.y() + 4, McUiPalette.TEXT_SECONDARY, false);
+            }
+            String label = ":" + e.alias() + ":";
+            int maxLabelW = Math.max(20, row.width() - 22);
+            String trimmed =
+                    font.width(label) <= maxLabelW
+                            ? label
+                            : font.plainSubstrByWidth(label, maxLabelW - font.width("…"), false)
+                                    + "…";
+            g.text(font, trimmed, iconX + 16, row.y() + 4, McUiPalette.TEXT_PRIMARY, false);
+        }
+    }
+
+    private static void focusSearchBox(ChatScreen screen, EditBox chatInput) {
+        chatInput.setCanLoseFocus(true);
+        chatInput.setFocused(false);
+        if (searchBox != null) {
+            searchBox.setVisible(true);
+            searchBox.setEditable(true);
+            searchBox.setFocused(true);
+            screen.setFocused(searchBox);
+        }
+    }
+
+    private static void setPickerOpen(ChatScreen screen, EditBox chatInput, boolean open) {
+        pickerOpen = open;
+        if (open) {
+            dismissedQuerySpan = null;
+            autocompleteMatches = List.of();
+            focusSearchBox(screen, chatInput);
+        } else {
+            if (searchBox != null) {
+                searchBox.setVisible(false);
+                searchBox.setEditable(false);
+                searchBox.setFocused(false);
+            }
+            chatInput.setCanLoseFocus(false);
+            chatInput.setFocused(true);
+            screen.setFocused(chatInput);
+        }
+    }
+
+    private static void applyEmojiSelection(EditBox chatInput, Entry entry) {
+        if (chatInput == null || entry == null) {
+            return;
+        }
+        InsertResult inserted =
+                DiscordEmojiClientState.insertShortcode(
+                        chatInput.getValue(), chatInput.getCursorPosition(), entry.alias());
+        chatInput.setValue(inserted.text());
+        chatInput.setCursorPosition(inserted.cursorPos());
+        chatInput.setHighlightPos(inserted.cursorPos());
+        DiscordEmojiClientState.get().recordRecent(entry.id());
+        activeQuery = null;
+        dismissedQuerySpan = null;
+        autocompleteMatches = List.of();
+        autocompleteIndex = 0;
+    }
+
+    private static void updateAutocomplete(String value, int cursorPos) {
+        if (pickerOpen) {
+            autocompleteMatches = List.of();
+            return;
+        }
+        String spanKey = activeQueryKey(value, cursorPos);
+        if (spanKey == null) {
+            activeQuery = null;
+            dismissedQuerySpan = null;
+            autocompleteMatches = List.of();
+            autocompleteIndex = 0;
+            return;
+        }
+        if (Objects.equals(spanKey, dismissedQuerySpan)) {
+            autocompleteMatches = List.of();
+            return;
+        }
+        dismissedQuerySpan = null;
+        String q = DiscordEmojiClientState.extractShortcodeQuery(value, cursorPos);
+        if (Objects.equals(q, activeQuery) && !autocompleteMatches.isEmpty()) {
+            return;
+        }
+        activeQuery = q;
+        autocompleteMatches =
+                DiscordEmojiClientState.get()
+                        .searchUsable(q, EmojiPickerLayout.AUTOCOMPLETE_MAX_ROWS);
+        autocompleteIndex = 0;
+    }
+
+    private static String activeQueryKey(String value, int cursorPos) {
+        var span = DiscordEmojiClientState.findShortcodeSpan(value, cursorPos);
+        if (span == null) {
+            return null;
+        }
+        return span.colonIndex() + ":" + span.query().toLowerCase(Locale.ROOT);
+    }
+
+    // --- Test hooks for clientBot ---
+
+    public static boolean isPickerOpenForTest() {
+        return pickerOpen;
+    }
+
+    public static void setPickerOpenForTest(boolean open) {
+        if (activeScreen != null && activeChatInput != null) {
+            setPickerOpen(activeScreen, activeChatInput, open);
+        }
+    }
+
+    public static void setPickerOpenForTest(ChatScreen screen, EditBox chatInput, boolean open) {
+        setPickerOpen(screen, chatInput, open);
+    }
+
+    public static void setChatInputForTest(String value) {
+        if (activeChatInput != null) {
+            String v = value == null ? "" : value;
+            activeChatInput.setValue(v);
+            activeChatInput.setCursorPosition(v.length());
+            activeChatInput.setHighlightPos(v.length());
+            updateAutocomplete(v, v.length());
+        }
+    }
+
+    public static int autocompleteMatchCountForTest() {
+        return autocompleteMatches.size();
+    }
+
+    public static void setSearchQueryForTest(String query) {
+        searchQuery = query == null ? "" : query;
+        scrollRow = 0;
+        if (searchBox != null) {
+            searchBox.setValue(searchQuery);
+        }
+    }
+
+    public static void setHoverOverrideForTest(int guiX, int guiY) {
+        hoverOverrideX = guiX;
+        hoverOverrideY = guiY;
+    }
+
+    public static void clearHoverOverrideForTest() {
+        hoverOverrideX = null;
+        hoverOverrideY = null;
+    }
+
+    public static boolean hasHoverOverrideForTest() {
+        return hoverOverrideX != null && hoverOverrideY != null;
+    }
+
+    public static int effectiveMouseXForTest(int mouseX) {
+        return hoverOverrideX != null ? hoverOverrideX : mouseX;
+    }
+
+    public static int effectiveMouseYForTest(int mouseY) {
+        return hoverOverrideY != null ? hoverOverrideY : mouseY;
+    }
+}
