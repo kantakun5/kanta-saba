@@ -11,6 +11,7 @@ OpenCode で **Fugu Platform**（Minecraft 26.2 Paper＋Fabric Companion 40 モ�
 ## 基本ルール
 
 - **全領域を OpenCode で開発可**: UI・見た目・HUD・文言・Web サイト・リソースパック・モデル等もすべて自由に実装・改善してよい。**ゲーム内 UI・Companion 画面・チェスト GUI を作るときは必ず [docs/design/MINECRAFT-UI-DESIGN-SYSTEM.md](docs/design/MINECRAFT-UI-DESIGN-SYSTEM.md)（`/menu` 準拠・非ネオン・`McUiPalette`/`McGuiChrome`）に従う**（外部デザイン参考が必要なときは `.cursor/skills/refero-design/` も参照可）。
+- **参加は Fugu Companion 必須（2026-12-06 方針確定）**: サーバー参加には **Fugu Companion（Fabric 26.2 Mod）の導入が必須**（バニラ未導入では参加不可）。今後の新機能・UI も Companion 導入前提で設計してよく、非 Mod 向け代替チェスト GUI の新規作成は必須としない（既存互換や 2-Bot 検証導線が必要な場合のみ任意維持）。
 - **日本語＆簡潔報告**: 返事・質問・報告・計画書・コミット本文は日本語（コード識別子は英語可）。結論先・短く・選択肢＋おすすめ 1 つ・生ログ非貼付。進捗 Discord 投稿（`progress-report.ps1`）はユーザー指示時のみ。
 - **計画書先行（毎回必須）**: 実装・改修前に必ず `docs/batches/` へ計画書を書いてから着手し、完了後 `CLOSED` 化する。
 - **数値・仕様は毎回ユーザー確認**: 値段・確率・税率・上限・倍率・時間・新機能優先度・外部サービス追加・友達に見える仕様変更は勝手に決めず、「いまの値 / 案 / 理由」を並べて確認する。
@@ -24,9 +25,9 @@ OpenCode で **Fugu Platform**（Minecraft 26.2 Paper＋Fabric Companion 40 モ�
 - **ボット＆人の OP 名保護**: ボットは `fugubot1`〜`fugubot3` のみ。人の OP 名 5 名（`kanntakun05` / `poterian0818` / `kantatest` / `sato` / `ttmhs417`）をテストに使わない。`offline-mode` は `127.0.0.1` 限定。
 - **UAC（管理者昇格）絶対禁止**: ユーザー範囲ツール（`%LOCALAPPDATA%` 等）で代替し、必須時のみ `NEEDS-ADMIN.md` へ記録して止まる。
 - **技術的に危険な制約（3 点のみ維持）**:
-  1. `companion-required: false` 維持（configuration-phase hello 未実装のため、`true` にすると Companion 利用者も切断される）
+  1. 参加は Fugu Companion 必須（方針確定）。ただし別セッション `B-200`（configuration-phase hello ゲート）が `main` 統合されるまでの過渡期に限り、設定ファイルだけ先行して `companion-required: true` へ変更しない（未実装のまま `true` にすると Companion 利用者も切断・fail-open される。統合後に `true` へ切替）
   2. 廃止済み `fugu-server-shop` を復活させない（`B-142` で `fugu-villager-bridge` へ完全統合済み）
-  3. `B-092` 本番配備時（[B-092-PROD-DEPLOY.md](docs/batches/B-092-PROD-DEPLOY.md)）は (1) その会話の明示 OK、(2) `companion-required: false` 維持、(3) 本番 `config.yml` 手動差分反映、(4) `rollback-26.2.ps1` 確認、(5) 起動後 `/difficulty status` → `/difficulty setday <n>` → `-ApplyLevelledMobsRules` を守る
+  3. `B-092` 本番配備時（[B-092-PROD-DEPLOY.md](docs/batches/B-092-PROD-DEPLOY.md)）は (1) その会話の明示 OK、(2) `B-200` 統合済みなら `companion-required: true`（未統合の過渡期のみ誤切断回避のため一時的に `false`）、(3) 本番 `config.yml` 手動差分反映、(4) `rollback-26.2.ps1` 確認、(5) 起動後 `/difficulty status` → `/difficulty setday <n>` → `-ApplyLevelledMobsRules` を守る
 
 ## 環境とよく使うコマンド
 
