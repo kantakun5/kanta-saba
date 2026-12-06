@@ -13,13 +13,19 @@ commands:
     description: Pull gacha / buy tickets / claim pending / odds
     usage: /gacha | /gacha pull|odds|buy|claim|resume|ticket|pity|resourcepack
     permission: fugu.gacha.use
+  casino:
+    description: "Fugu VIP Casino lounge (Crash/Roulette/Blackjack/Slot/Coinflip)"
+    usage: "/casino [crash|roulette|blackjack|slot|coinflip|stats|classic]"
+    aliases: [c, kajino, gamble]
+    permission: fugu.casino.use
+    permission-message: "権限がありません (fugu.casino.use)"
   coinflip:
     description: "PvP coinflip challenge/accept/deny"
     usage: "/coinflip | /coinflip <player> <amount>|accept|deny"
     permission: fugu.casino.use
   blackjack:
-    description: "Blackjack vs house (hit/stand/double/insurance)"
-    usage: "/blackjack | /blackjack <amount>|hit|stand|double|insurance|no|status"
+    description: "Blackjack vs house (hit/stand/double/surrender/insurance)"
+    usage: "/blackjack | /blackjack <amount>|hit|stand|double|surrender|insurance|no|status"
     permission: fugu.casino.use
   slot:
     description: "3-reel slot vs house (sit at a placed cabinet)"

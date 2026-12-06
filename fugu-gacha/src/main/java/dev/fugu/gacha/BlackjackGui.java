@@ -18,14 +18,19 @@ public final class BlackjackGui {
     public static final Component TITLE =
             Component.text("ブラックジャック", NamedTextColor.GOLD).decoration(TextDecoration.BOLD, true);
 
-    static final String STAKE_1 = "stake:1.00";
-    static final String STAKE_5 = "stake:5.00";
-    static final String STAKE_10 = "stake:10.00";
+    static final String STAKE_100 = "stake:100.00";
+    static final String STAKE_500 = "stake:500.00";
+    static final String STAKE_1000 = "stake:1000.00";
+    static final String STAKE_5000 = "stake:5000.00";
+    static final String STAKE_10000 = "stake:10000.00";
+    static final String REBET = "rebet";
     static final String HIT = "hit";
     static final String STAND = "stand";
     static final String DOUBLE = "double";
+    static final String SURRENDER = "surrender";
     static final String INS = "insurance";
     static final String NO = "no";
+    static final String BACK = "back";
     static final String CLOSE = "close";
 
     private final JavaPlugin plugin;
@@ -84,15 +89,35 @@ public final class BlackjackGui {
             inv.setItem(
                     11,
                     GachaGuiItems.button(
-                            actionKey, Material.GOLD_NUGGET, STAKE_1, "1.00 で開始", NamedTextColor.GREEN, List.of()));
+                            actionKey, Material.IRON_NUGGET, STAKE_100, "100 で開始", NamedTextColor.GREEN, List.of()));
+            inv.setItem(
+                    12,
+                    GachaGuiItems.button(
+                            actionKey, Material.GOLD_NUGGET, STAKE_500, "500 で開始", NamedTextColor.GREEN, List.of()));
             inv.setItem(
                     13,
                     GachaGuiItems.button(
-                            actionKey, Material.GOLD_INGOT, STAKE_5, "5.00 で開始", NamedTextColor.GREEN, List.of()));
+                            actionKey, Material.GOLD_INGOT, STAKE_1000, "1,000 で開始", NamedTextColor.GOLD, List.of()));
+            inv.setItem(
+                    14,
+                    GachaGuiItems.button(
+                            actionKey, Material.DIAMOND, STAKE_5000, "5,000 で開始", NamedTextColor.AQUA, List.of()));
             inv.setItem(
                     15,
                     GachaGuiItems.button(
-                            actionKey, Material.GOLD_BLOCK, STAKE_10, "10.00 で開始", NamedTextColor.GREEN, List.of()));
+                            actionKey, Material.NETHERITE_INGOT, STAKE_10000, "10,000 で開始", NamedTextColor.LIGHT_PURPLE, List.of()));
+            long last = service.lastStakeMinor(player.getUniqueId());
+            if (last > 0L) {
+                inv.setItem(
+                        22,
+                        GachaGuiItems.button(
+                                actionKey,
+                                Material.EMERALD,
+                                REBET,
+                                "⚡ リベット (" + BlackjackMath.formatMinor(last, service.scale()) + ")",
+                                NamedTextColor.GREEN,
+                                List.of("前回と同額で即ディール")));
+            }
         } else {
             BlackjackService.TableView view = table.get();
             inv.setItem(
@@ -118,19 +143,26 @@ public final class BlackjackGui {
                                 actionKey, Material.GRAY_DYE, NO, "保険なし", NamedTextColor.GRAY, List.of()));
             } else {
                 inv.setItem(
-                        11,
+                        10,
                         GachaGuiItems.button(
                                 actionKey, Material.IRON_SWORD, HIT, "ヒット", NamedTextColor.WHITE, List.of()));
                 inv.setItem(
-                        13,
+                        12,
                         GachaGuiItems.button(
                                 actionKey, Material.SHIELD, STAND, "スタンド", NamedTextColor.YELLOW, List.of()));
                 inv.setItem(
-                        15,
+                        14,
                         GachaGuiItems.button(
                                 actionKey, Material.DIAMOND, DOUBLE, "ダブル", NamedTextColor.AQUA, List.of("最初の2枚のみ")));
+                inv.setItem(
+                        16,
+                        GachaGuiItems.button(
+                                actionKey, Material.WHITE_BANNER, SURRENDER, "サレンダー", NamedTextColor.RED, List.of("最初の2枚のみ・半額返還")));
             }
         }
+        inv.setItem(
+                18,
+                GachaGuiItems.button(actionKey, Material.ARROW, BACK, "← カジノロビー", NamedTextColor.YELLOW, List.of()));
         inv.setItem(
                 26,
                 GachaGuiItems.button(actionKey, Material.BARRIER, CLOSE, "閉じる", NamedTextColor.RED, List.of()));

@@ -13,6 +13,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -604,7 +605,9 @@ public final class RaidBossService implements Listener {
             if (Double.isFinite(push.getX()) && Double.isFinite(push.getZ())) {
                 target.setVelocity(push.multiply(0.65).setY(0.32));
             }
-            target.sendActionBar(Component.text("アイアン・ウォーデンの衝撃波！", NamedTextColor.RED));
+            target.sendActionBar(
+                    Component.text(
+                            "⚠ アイアン・ウォーデンの衝撃波！", NamedTextColor.YELLOW, TextDecoration.BOLD));
         }
     }
 

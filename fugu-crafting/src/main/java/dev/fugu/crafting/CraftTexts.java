@@ -62,6 +62,14 @@ final class CraftTexts {
         };
     }
 
+    static String helpTargets(AffixKind kind) {
+        return switch (kind) {
+            case DEFENSE -> "防具4部位";
+            case HEALTH, KNOCKBACK -> "頭・胴・脚";
+            default -> affixTargets(kind);
+        };
+    }
+
     static String affixDescription(AffixKind kind) {
         return switch (kind) {
             case ATTACK -> "与えるダメージが増える";
@@ -69,9 +77,9 @@ final class CraftTexts {
             case DURABILITY -> "減りにくくなる（弓・クロスボウも）";
             case MOVE -> "移動が速くなる";
             case FALL -> "落下ダメージが減る";
-            case LUCK -> "鉱石・作物が 1 個多く出ることがある";
+            case LUCK -> "鉱石・作物が1個多く出ることがある";
             case HEALTH -> "最大体力が増える";
-            case DEFENSE -> "受けるダメージが減る（合計上限 20%）";
+            case DEFENSE -> "受けるダメージが減る（合計上限20%）";
             case KNOCKBACK -> "ノックバックしにくくなる";
             case HASTE -> "攻撃速度が上がる";
             case CRIT -> "確率で会心の一撃が出る";
@@ -161,7 +169,7 @@ final class CraftTexts {
         lines.add("作るほど作業台レベルが上がり、レアが出やすくなる");
         lines.add("金床では、左側の付加が残る");
         for (AffixKind kind : AffixKind.values()) {
-            lines.add(affixName(kind) + ": " + affixTargets(kind) + "。" + affixDescription(kind));
+            lines.add(affixName(kind) + "：" + helpTargets(kind) + " / " + affixDescription(kind));
         }
         return List.copyOf(lines);
     }

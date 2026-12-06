@@ -2,6 +2,9 @@ package dev.fugu.companion.client;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.function.ToIntFunction;
 
 /**
  * Pure collision-avoidance layout solver for inventory side overlays
@@ -128,8 +131,10 @@ public final class InventoryOverlayLayout {
         }
         int leftX = invLeft - 6 - STATS_TOGGLE_WIDTH;
         if (leftX >= TOP_MARGIN) {
+            // Place at bottom-left below leftHardBottom so it never collides with InventoryEnchantOverlay at y = TOP_MARGIN.
+            int leftY = Math.max(TOP_MARGIN, sh - TOP_MARGIN - TOP_BUTTON_HEIGHT);
             return new TopBarButtons(
-                    leftX, TOP_MARGIN, STATS_TOGGLE_WIDTH, TOP_BUTTON_HEIGHT, -1, -1, 0, 0);
+                    leftX, leftY, STATS_TOGGLE_WIDTH, TOP_BUTTON_HEIGHT, -1, -1, 0, 0);
         }
         int fallbackX =
                 Math.max(
@@ -219,6 +224,22 @@ public final class InventoryOverlayLayout {
                                 : baseY;
                 int enchantMaxH = Math.max(0, leftHardBottom - enchantY);
                 int actualEnchantH = Math.min(enchantH, enchantMaxH);
+                if (runeLeftH > 0) {
+                    int minRuneLines =
+                            Math.min(
+                                    3,
+                                    Math.max(1, maxLinesForHeight(runeLeftH, padY, scaledStep)));
+                    int reservedRuneH = Math.min(runeLeftH, padY * 2 + minRuneLines * scaledStep);
+                    int minEnchantLines =
+                            Math.min(
+                                    2,
+                                    Math.max(1, maxLinesForHeight(enchantH, padY, scaledStep)));
+                    int minEnchantH = Math.min(enchantH, padY * 2 + minEnchantLines * scaledStep);
+                    if (actualEnchantH + STACK_GAP + reservedRuneH > enchantMaxH
+                            && enchantMaxH - STACK_GAP - reservedRuneH >= minEnchantH) {
+                        actualEnchantH = enchantMaxH - STACK_GAP - reservedRuneH;
+                    }
+                }
                 int runeY = enchantY + actualEnchantH + STACK_GAP;
                 int leftAvailH = Math.max(0, leftHardBottom - runeY);
                 if (maxLinesForHeight(leftAvailH, padY, scaledStep) > 0) {
@@ -320,9 +341,117 @@ public final class InventoryOverlayLayout {
         return (int) Math.ceil(lineCount * safeAdvance * safeScale) + safePadY * 2;
     }
 
+    /** Returns true when {@code line} represents a curse header or curse entry. */
+    public static boolean isCurseLine(String line) {
+        return line != null
+                && (line.contains("— 呪い —")
+                        || line.contains("束縛の呪い")
+                        || line.contains("消滅の呪い"));
+    }
+
+    private static boolean isCurseHeaderLine(String line) {
+        return line != null && line.contains("— 呪い —");
+    }
+
+    /** Moves curse header/entries ahead of non-curse lines while preserving relative order. */
+    public static List<String> prioritizeCurseLines(List<String> lines) {
+        if (lines == null || lines.isEmpty()) {
+            return List.of();
+        }
+        List<String> curse = new ArrayList<>();
+        List<String> normal = new ArrayList<>();
+        for (String line : lines) {
+            if (isCurseLine(line)) {
+                curse.add(line);
+            } else {
+                normal.add(line);
+            }
+        }
+        if (curse.isEmpty()) {
+            return List.copyOf(lines);
+        }
+        List<String> out = new ArrayList<>(lines.size());
+        out.addAll(curse);
+        out.addAll(normal);
+        return out;
+    }
+
+    /**
+     * Formats the overflow notice so it never exceeds {@code maxWidthPx} when measured by {@code
+     * widthOf}.
+     */
+    public static String formatOverflowNotice(
+            int hidden, int maxWidthPx, ToIntFunction<String> widthOf) {
+        int safeHidden = Math.max(1, hidden);
+        String full = "...他 " + safeHidden + " 行";
+        if (widthOf == null) {
+            return full;
+        }
+        if (maxWidthPx <= 0) {
+            return "";
+        }
+        if (widthOf.applyAsInt(full) <= maxWidthPx) {
+            return full;
+        }
+        String compact = "…+" + safeHidden;
+        if (widthOf.applyAsInt(compact) <= maxWidthPx) {
+            return compact;
+        }
+        String plus = "+" + safeHidden;
+        if (widthOf.applyAsInt(plus) <= maxWidthPx) {
+            return plus;
+        }
+        for (int end = compact.length() - 1; end >= 1; end--) {
+            String candidate = compact.substring(0, end);
+            if (widthOf.applyAsInt(candidate) <= maxWidthPx) {
+                return candidate;
+            }
+        }
+        return "";
+    }
+
     /** Truncates wrapped enchant lines so the rendered panel fits within {@code maxHeightPx}. */
     public static List<String> fitEnchantLines(
             List<String> wrapped, int maxHeightPx, int lineAdvance, float textScale, int padY) {
+        return fitEnchantLines(wrapped, maxHeightPx, lineAdvance, textScale, padY, 0, null);
+    }
+
+    /**
+     * Truncates wrapped enchant lines within {@code maxHeightPx}, pinning curses before clipping
+     * and keeping the overflow notice within {@code maxWidthPx}.
+     */
+    public static List<String> fitEnchantLines(
+            List<String> wrapped,
+            int maxHeightPx,
+            int lineAdvance,
+            float textScale,
+            int padY,
+            int maxWidthPx,
+            ToIntFunction<String> widthOf) {
+        return fitLines(
+                wrapped,
+                InventoryOverlayLayout::isCurseLine,
+                InventoryOverlayLayout::isCurseHeaderLine,
+                hidden -> formatOverflowNotice(hidden, maxWidthPx, widthOf),
+                maxHeightPx,
+                lineAdvance,
+                textScale,
+                padY);
+    }
+
+    /**
+     * Generic height-fitting helper shared by pure-Java tests and styled Fabric overlays.
+     * Keeps curse-marked lines pinned before clipping middle/tail non-curse lines.
+     */
+    public static <T> List<T> fitLines(
+            List<T> wrapped,
+            Predicate<T> isCurse,
+            Predicate<T> isCurseHeader,
+            Function<Integer, T> overflowFactory,
+            int maxHeightPx,
+            int lineAdvance,
+            float textScale,
+            int padY) {
         if (wrapped == null || wrapped.isEmpty()) {
             return List.of();
         }
@@ -347,13 +476,46 @@ public final class InventoryOverlayLayout {
         if (maxRows <= 0) {
             return List.of();
         }
-        if (maxRows == 1) {
-            return List.of("...他 " + wrapped.size() + " 行");
+
+        List<T> curseLines = new ArrayList<>();
+        List<T> curseEntries = new ArrayList<>();
+        List<T> nonCurseLines = new ArrayList<>();
+        for (T item : wrapped) {
+            if (isCurse != null && isCurse.test(item)) {
+                curseLines.add(item);
+                if (isCurseHeader == null || !isCurseHeader.test(item)) {
+                    curseEntries.add(item);
+                }
+            } else {
+                nonCurseLines.add(item);
+            }
         }
+
+        if (maxRows == 1) {
+            if (!curseEntries.isEmpty()) {
+                return List.of(curseEntries.get(0));
+            }
+            if (!curseLines.isEmpty()) {
+                return List.of(curseLines.get(0));
+            }
+            return List.of(overflowFactory.apply(wrapped.size()));
+        }
+
         int keep = maxRows - 1;
-        List<String> out = new ArrayList<>(maxRows);
-        out.addAll(wrapped.subList(0, keep));
-        out.add("...他 " + (wrapped.size() - keep) + " 行");
+        List<T> out = new ArrayList<>(maxRows);
+        if (curseLines.isEmpty()) {
+            out.addAll(wrapped.subList(0, keep));
+        } else if (curseLines.size() <= keep) {
+            int nonCurseKeep = Math.min(nonCurseLines.size(), keep - curseLines.size());
+            out.addAll(nonCurseLines.subList(0, nonCurseKeep));
+            out.addAll(curseLines);
+        } else if (curseEntries.size() <= keep) {
+            out.addAll(curseLines.subList(0, keep));
+        } else {
+            out.addAll(curseEntries.subList(0, keep));
+        }
+        int hidden = Math.max(1, wrapped.size() - out.size());
+        out.add(overflowFactory.apply(hidden));
         return out;
     }
 

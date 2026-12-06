@@ -1,5 +1,7 @@
 package dev.fugu.crafting;
 
+import io.papermc.paper.datacomponent.DataComponentTypes;
+import io.papermc.paper.datacomponent.item.TooltipDisplay;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -7,6 +9,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
@@ -245,15 +248,15 @@ final class CraftGui {
                         ACTION_OPEN_CATALOG,
                         "付加効果図鑑（全 12 種）",
                         NamedTextColor.AQUA,
-                        List.of("全 12 種類の付加効果と", "レア別数値・対象装備を確認")));
+                        List.of("全 12 種類の付加効果と", "レアリティ別数値・対象装備を確認")));
         inv.setItem(
                 ODDS_BUTTON_SLOT,
                 button(
                         Material.NETHER_STAR,
                         ACTION_OPEN_ODDS,
-                        "レア排出確率表（Lv1〜Lv5）",
+                        "レアリティ排出確率表（Lv1〜Lv5）",
                         NamedTextColor.AQUA,
-                        List.of("作業台レベルごとの排出率と", "レア別の付与枠数を確認")));
+                        List.of("作業台レベルごとの排出率と", "レアリティ別の付与枠数を確認")));
         inv.setItem(
                 HELP_BUTTON_SLOT,
                 button(
@@ -281,18 +284,18 @@ final class CraftGui {
         AffixKind[] kinds = AffixKind.values();
         for (int i = 0; i < kinds.length && i < CATALOG_SLOTS.length; i++) {
             AffixKind kind = kinds[i];
-            ArrayList<String> lore = new ArrayList<>();
-            lore.add("対象: " + CraftTexts.affixTargets(kind));
-            lore.add("効果: " + CraftTexts.affixDescription(kind));
-            lore.add("C/U/R/E/L: " + formatAffixValues(kind, tables));
+            ArrayList<Component> lore = new ArrayList<>();
+            lore.add(loreLine("対象: " + CraftTexts.affixTargets(kind)));
+            lore.add(loreLine("効果: " + CraftTexts.affixDescription(kind)));
+            lore.addAll(formatAffixValueLines(kind, tables));
             if (kind == AffixKind.DEFENSE) {
-                lore.add("防具 4 部位の合計上限: " + tables.defenseMaxPercent() + "%");
+                lore.add(loreLine("防具 4 部位の合計上限: " + tables.defenseMaxPercent() + "%"));
             } else if (kind == AffixKind.CRIT) {
-                lore.add("会心時ダメージ倍率: ×" + tables.critDamageMultiplier());
+                lore.add(loreLine("会心時ダメージ倍率: ×" + tables.critDamageMultiplier()));
             }
             inv.setItem(
                     CATALOG_SLOTS[i],
-                    button(
+                    buttonComponents(
                             iconFor(kind),
                             null,
                             CraftTexts.affixName(kind),
@@ -316,9 +319,11 @@ final class CraftGui {
                 button(
                         Material.NETHER_STAR,
                         null,
-                        "レア排出確率表（Lv1〜Lv5）",
+                        "レアリティ排出確率表（Lv1〜Lv5）",
                         NamedTextColor.GOLD,
-                        List.of("現在: Lv" + currentLevel + "（作成数: " + count + " 個）", "作るほど高いレアが出やすくなります")));
+                        List.of(
+                                "現在: Lv" + currentLevel + "（作成数: " + count + " 個）",
+                                "作るほど高いレアリティが出やすくなります")));
         for (int lvl = 1; lvl <= 5; lvl++) {
             inv.setItem(ODDS_LEVEL_SLOT_START + (lvl - 1), levelNodeItem(lvl, currentLevel, count, thresholds));
         }
@@ -367,19 +372,19 @@ final class CraftGui {
             titleColor = NamedTextColor.GRAY;
             statusSuffix = "（未到達）";
         }
-        ArrayList<String> lore = new ArrayList<>();
-        lore.add("必要作成数: " + threshold + " 個");
+        ArrayList<Component> lore = new ArrayList<>();
+        lore.add(loreLine("必要作成数: " + threshold + " 個"));
         if (lvl == currentLevel) {
             int toNext = CraftLevel.craftsToNext(count, thresholds);
-            lore.add("現在進捗: " + count + " 個");
-            lore.add(lvl >= 5 ? "最大レベル到達！" : "次の Lv" + (lvl + 1) + " まであと " + toNext + " 個");
+            lore.add(loreLine("現在進捗: " + count + " 個"));
+            lore.add(loreLine(lvl >= 5 ? "最大レベル到達！" : "次の Lv" + (lvl + 1) + " まであと " + toNext + " 個"));
         } else if (lvl > currentLevel) {
-            lore.add("あと " + Math.max(0, threshold - count) + " 個で到達");
+            lore.add(loreLine("あと " + Math.max(0, threshold - count) + " 個で到達"));
         }
-        lore.add("");
-        lore.add("排出確率:");
-        lore.addAll(levelOddsLines(tables, lvl));
-        return button(material, null, "作業台 Lv" + lvl + statusSuffix, titleColor, lore);
+        lore.add(Component.empty());
+        lore.add(loreLine("排出確率:"));
+        lore.addAll(levelOddsComponents(tables, lvl));
+        return buttonComponents(material, null, "作業台 Lv" + lvl + statusSuffix, titleColor, lore);
     }
 
     private ItemStack balanceItem(CraftGuiHolder holder) {
@@ -446,27 +451,27 @@ final class CraftGui {
                 RerollPricing.costCoins(
                         RerollMode.FULL, record.rarity(), RerollService.nextRerollCount(rerolls), rerollConfig);
         boolean confirming = rerollService.isConfirmPending(playerId, selectedSlot, RerollMode.FULL);
-        ArrayList<String> lore = new ArrayList<>();
+        ArrayList<Component> lore = new ArrayList<>();
         if (confirming) {
-            lore.add("警告：レア度が下がる可能性があります！");
-            lore.add("もう一度クリックで確定実行");
-            lore.add("");
+            lore.add(loreLine("警告：レアリティが下がる可能性があります！"));
+            lore.add(loreLine("もう一度クリックで確定実行"));
+            lore.add(Component.empty());
         }
-        lore.add("現在 Lv" + currentLevel + " の確率でレア＋効果を再抽選");
-        lore.add("現在料金: " + RerollPricing.formatCoins(costCoins));
-        lore.add("次回料金: " + RerollPricing.formatCoins(nextCoins));
-        lore.add("現在レア: " + CraftTexts.rarityName(record.rarity()));
-        lore.add("");
-        lore.add("Lv" + currentLevel + " 排出確率:");
-        lore.addAll(levelOddsLines(tables, currentLevel));
+        lore.add(loreLine("現在 Lv" + currentLevel + " の確率でレアリティ＋効果を再抽選"));
+        lore.add(loreLine("現在料金: " + RerollPricing.formatCoins(costCoins)));
+        lore.add(loreLine("次回料金: " + RerollPricing.formatCoins(nextCoins)));
+        lore.add(fullRerollCurrentRarityLine(record.rarity()));
+        lore.add(Component.empty());
+        lore.add(loreLine("Lv" + currentLevel + " 排出確率:"));
+        lore.addAll(levelOddsComponents(tables, currentLevel));
         if (!rerollConfig.enabled()) {
-            lore.add("※ 現在リロール機能は無効です");
+            lore.add(loreLine("※ 現在リロール機能は無効です"));
         } else if (!economy.isAvailable()) {
-            lore.add("※ 現在経済システム停止中のため利用できません");
+            lore.add(loreLine("※ 現在経済システム停止中のため利用できません"));
         } else if (RerollPricing.requiresHighRarityConfirm(RerollMode.FULL, record.rarity()) && !confirming) {
-            lore.add("※ 高レア保護: 2 クリック確認が必要です");
+            lore.add(loreLine("※ 高レアリティ保護: 2 クリック確認が必要です"));
         }
-        return button(
+        return buttonComponents(
                 confirming ? Material.BLAZE_POWDER : Material.ANVIL,
                 ACTION_REROLL_FULL,
                 confirming ? "もう一度クリックで確定（警告）" : "全体リロール",
@@ -481,7 +486,7 @@ final class CraftGui {
                     ACTION_REROLL_KEEP,
                     "効果だけリロール",
                     NamedTextColor.GRAY,
-                    List.of("レア度と枠数を維持して効果だけ再抽選", "下のインベントリから装備を選択してください"));
+                    List.of("レアリティと枠数を維持して効果だけ再抽選", "下のインベントリから装備を選択してください"));
         }
         long costCoins = RerollPricing.costCoins(RerollMode.KEEP_RARITY, record.rarity(), rerolls, rerollConfig);
         long nextCoins =
@@ -490,24 +495,19 @@ final class CraftGui {
                         record.rarity(),
                         RerollService.nextRerollCount(rerolls),
                         rerollConfig);
-        ArrayList<String> lore = new ArrayList<>();
-        lore.add(
-                "レア（"
-                        + CraftTexts.rarityName(record.rarity())
-                        + "）と枠数（"
-                        + record.affixes().size()
-                        + " 枠）を維持");
-        lore.add("現在料金: " + RerollPricing.formatCoins(costCoins));
-        lore.add("次回料金: " + RerollPricing.formatCoins(nextCoins));
-        lore.add("候補効果: " + candidateNames(gear));
+        ArrayList<Component> lore = new ArrayList<>();
+        lore.add(keepRerollMaintainLine(record.rarity(), record.affixes().size()));
+        lore.add(loreLine("現在料金: " + RerollPricing.formatCoins(costCoins)));
+        lore.add(loreLine("次回料金: " + RerollPricing.formatCoins(nextCoins)));
+        lore.add(loreLine("候補効果: " + candidateNames(gear)));
         if (!rerollConfig.enabled()) {
-            lore.add("※ 現在リロール機能は無効です");
+            lore.add(loreLine("※ 現在リロール機能は無効です"));
         } else if (!economy.isAvailable()) {
-            lore.add("※ 現在経済システム停止中のため利用できません");
+            lore.add(loreLine("※ 現在経済システム停止中のため利用できません"));
         } else {
-            lore.add("クリックで効果だけリロールを実行");
+            lore.add(loreLine("クリックで効果だけリロールを実行"));
         }
-        return button(
+        return buttonComponents(
                 Material.ENCHANTING_TABLE,
                 ACTION_REROLL_KEEP,
                 "効果だけリロール",
@@ -519,32 +519,72 @@ final class CraftGui {
         ItemStack stack = new ItemStack(Material.GRAY_STAINED_GLASS_PANE);
         ItemMeta meta = stack.getItemMeta();
         meta.displayName(Component.text(" ").decoration(TextDecoration.ITALIC, false));
+        meta.setHideTooltip(true);
         stack.setItemMeta(meta);
         return stack;
     }
 
     private ItemStack button(
             Material material, String action, String title, NamedTextColor color, List<String> loreLines) {
+        List<Component> lore = new ArrayList<>();
+        for (String line : loreLines) {
+            lore.add(loreLine(line));
+        }
+        return buttonComponents(material, action, title, color, lore);
+    }
+
+    private ItemStack buttonComponents(
+            Material material, String action, String title, NamedTextColor color, List<Component> lore) {
         ItemStack stack = new ItemStack(material);
         ItemMeta meta = stack.getItemMeta();
         meta.displayName(Component.text(title, color).decoration(TextDecoration.ITALIC, false));
-        List<Component> lore = new ArrayList<>();
-        for (String line : loreLines) {
-            if (line == null || line.isBlank()) {
-                lore.add(Component.empty());
-            } else {
-                NamedTextColor lineColor = line.startsWith("警告") || line.startsWith("※")
-                        ? NamedTextColor.RED
-                        : NamedTextColor.GRAY;
-                lore.add(Component.text(line, lineColor).decoration(TextDecoration.ITALIC, false));
-            }
-        }
-        meta.lore(lore);
+        meta.lore(new ArrayList<>(lore));
         if (action != null && !action.isBlank()) {
             meta.getPersistentDataContainer().set(actionKey, PersistentDataType.STRING, action);
         }
         stack.setItemMeta(meta);
+        stack.setData(
+                DataComponentTypes.TOOLTIP_DISPLAY,
+                TooltipDisplay.tooltipDisplay()
+                        .addHiddenComponents(DataComponentTypes.ATTRIBUTE_MODIFIERS));
         return stack;
+    }
+
+    static Component loreLine(String line) {
+        if (line == null || line.isBlank()) {
+            return Component.empty();
+        }
+        NamedTextColor lineColor = line.startsWith("警告") || line.startsWith("※")
+                ? NamedTextColor.RED
+                : NamedTextColor.GRAY;
+        return Component.text(line, lineColor).decoration(TextDecoration.ITALIC, false);
+    }
+
+    private static Component span(String text, NamedTextColor color) {
+        return Component.text(text, color).decoration(TextDecoration.ITALIC, false);
+    }
+
+    private static Component joinLine(List<Component> parts) {
+        TextComponent.Builder builder = Component.text().decoration(TextDecoration.ITALIC, false);
+        for (Component part : parts) {
+            builder.append(part);
+        }
+        return builder.build();
+    }
+
+    static Component fullRerollCurrentRarityLine(Rarity rarity) {
+        return joinLine(
+                List.of(
+                        span("現在レアリティ: ", NamedTextColor.GRAY),
+                        span(CraftTexts.rarityName(rarity), rarityColor(rarity))));
+    }
+
+    static Component keepRerollMaintainLine(Rarity rarity, int slots) {
+        return joinLine(
+                List.of(
+                        span("レアリティ（", NamedTextColor.GRAY),
+                        span(CraftTexts.rarityName(rarity), rarityColor(rarity)),
+                        span("）と枠数（" + slots + " 枠）を維持", NamedTextColor.GRAY)));
     }
 
     static Component titleFor(CraftGuiHolder.View view) {
@@ -552,7 +592,7 @@ final class CraftGui {
         String title = switch (effective) {
             case MAIN -> "作業台レベル・付け直し";
             case CATALOG -> "付加効果図鑑（全 12 種）";
-            case ODDS -> "レア排出確率表（Lv1〜Lv5）";
+            case ODDS -> "レアリティ排出確率表（Lv1〜Lv5）";
         };
         return Component.text(title, NamedTextColor.GOLD).decoration(TextDecoration.BOLD, true);
     }
@@ -568,7 +608,7 @@ final class CraftGui {
         return String.format(Locale.US, "%.1f%%", (weight / totalWeight) * 100.0);
     }
 
-    static List<String> levelOddsLines(CraftTables tables, int level) {
+    private static String[] levelOddsPercents(CraftTables tables, int level) {
         CraftTables effective = tables == null ? CraftTables.defaults() : tables;
         double[] weights = effective.weightsFor(level);
         double total = 0.0;
@@ -577,15 +617,54 @@ final class CraftGui {
                 total += w;
             }
         }
+        String[] percents = new String[Rarity.values().length];
+        for (Rarity rarity : Rarity.values()) {
+            percents[rarity.ordinal()] = formatWeightPercent(weights[rarity.ordinal()], total);
+        }
+        return percents;
+    }
+
+    static List<String> levelOddsLines(CraftTables tables, int level) {
+        String[] percents = levelOddsPercents(tables, level);
         ArrayList<String> lines = new ArrayList<>(Rarity.values().length);
         for (Rarity rarity : Rarity.values()) {
-            lines.add(
-                    "  "
-                            + CraftTexts.rarityName(rarity)
-                            + ": "
-                            + formatWeightPercent(weights[rarity.ordinal()], total));
+            lines.add("  " + CraftTexts.rarityName(rarity) + ": " + percents[rarity.ordinal()]);
         }
         return lines;
+    }
+
+    static List<Component> levelOddsComponents(CraftTables tables, int level) {
+        String[] percents = levelOddsPercents(tables, level);
+        ArrayList<Component> lines = new ArrayList<>(Rarity.values().length);
+        for (Rarity rarity : Rarity.values()) {
+            lines.add(
+                    joinLine(
+                            List.of(
+                                    span("  ", NamedTextColor.GRAY),
+                                    span(CraftTexts.rarityName(rarity), rarityColor(rarity)),
+                                    span(": ", NamedTextColor.GRAY),
+                                    span(percents[rarity.ordinal()], NamedTextColor.WHITE))));
+        }
+        return lines;
+    }
+
+    static List<Component> formatAffixValueLines(AffixKind kind, CraftTables tables) {
+        CraftTables effective = tables == null ? CraftTables.defaults() : tables;
+        return List.of(
+                affixValueLine(kind, effective, Rarity.COMMON, Rarity.UNCOMMON, Rarity.RARE),
+                affixValueLine(kind, effective, Rarity.EPIC, Rarity.LEGENDARY));
+    }
+
+    private static Component affixValueLine(AffixKind kind, CraftTables tables, Rarity... rarities) {
+        ArrayList<Component> parts = new ArrayList<>();
+        for (Rarity rarity : rarities) {
+            if (!parts.isEmpty()) {
+                parts.add(span(" / ", NamedTextColor.DARK_GRAY));
+            }
+            parts.add(span(CraftTexts.rarityName(rarity), rarityColor(rarity)));
+            parts.add(span(" " + tables.percent(kind, rarity) + "%", NamedTextColor.WHITE));
+        }
+        return joinLine(parts);
     }
 
     static String formatAffixValues(AffixKind kind, CraftTables tables) {
@@ -665,7 +744,7 @@ final class CraftGui {
         };
     }
 
-    private static NamedTextColor rarityColor(Rarity rarity) {
+    static NamedTextColor rarityColor(Rarity rarity) {
         return switch (rarity) {
             case COMMON -> NamedTextColor.GRAY;
             case UNCOMMON -> NamedTextColor.GREEN;

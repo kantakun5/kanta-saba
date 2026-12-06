@@ -5,10 +5,12 @@ import dev.fugu.companion.client.CompanionHudState;
 import dev.fugu.companion.client.combat.CombatClientSettings;
 import dev.fugu.companion.client.combat.CombatHudState;
 import dev.fugu.companion.client.combat.CombatRuneTreeState;
+import dev.fugu.companion.client.casino.CasinoClientState;
 import dev.fugu.companion.client.market.MarketClientState;
 import dev.fugu.companion.client.pet.PetClientState;
 import dev.fugu.companion.client.raid.RaidHudState;
 import dev.fugu.companion.client.shop.ShopClientState;
+import dev.fugu.companion.fabric.client.casino.CasinoNetworking;
 import dev.fugu.companion.fabric.client.raid.RaidHudNetworking;
 import dev.fugu.companion.fabric.client.raid.RaidHudOverlay;
 import dev.fugu.companion.client.media.ClipboardImageReader;
@@ -72,12 +74,14 @@ public final class FuguCompanionClient implements ClientModInitializer {
         ShopNetworking.register();
         MarketNetworking.register();
         PetNetworking.register();
+        CasinoNetworking.register();
         RaidHudNetworking.register();
         MediaPreviewNetworking.register();
         MediaConfigNetworking.register();
         InlineThumbs.register();
         InlineThumbs.reload(Minecraft.getInstance());
         MoneyHudOverlay.register();
+        EnchantTooltipHandler.register();
         InventoryEnchantOverlay.register();
         InventoryRuneBuffOverlay.register();
         InventoryCombatTabOverlay.register();
@@ -128,6 +132,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                     ShopClientState.get().clear();
                                     MarketClientState.get().clear();
                                     PetClientState.get().clear();
+                                    CasinoClientState.get().reset();
                                     RaidHudState.get().reset();
                                     TraderBbModelLoader.clearCache();
                                     CombatCameraController.reset();
@@ -143,6 +148,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                     CombatMotionRuntime.get().reset();
                     RaidHudState.get().reset();
                     PetClientState.get().clear();
+                    CompanionHudState.get().clearEquipPanel();
                 });
 
         uploadKey =

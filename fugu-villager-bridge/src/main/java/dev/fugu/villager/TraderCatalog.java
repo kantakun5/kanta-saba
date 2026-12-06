@@ -1,6 +1,7 @@
 package dev.fugu.villager;
 
 import dev.fugu.api.trader.TraderStateService;
+import dev.fugu.contracts.enchant.EnchantBridgeContract;
 import dev.fugu.contracts.ids.PlayerId;
 import java.io.File;
 import java.time.Instant;
@@ -561,6 +562,10 @@ public final class TraderCatalog {
         int discountBps = progression.discountBps(tier);
         int haggleBps = haggleDiscountBps(player, def.id());
         String haggleTag = haggleBps == 0 ? "" : "+h" + haggleBps;
+        long enchantBonusPerItem =
+                itemEnchantBonusMinor(item, enchantBaseMajor(), enchantCapMajor(), scale());
+        long enchantBonusBatch =
+                VillagerPricing.safeMultiply(enchantBonusPerItem, Math.max(1, item.amount()));
         if (item.priceMinor() != null) {
             long base = Math.max(1L, item.priceMinor());
             long oracleTotal = 0L;
@@ -575,9 +580,10 @@ public final class TraderCatalog {
                 }
             }
             long amount =
-                    TraderHaggleRules.applyFinalBuyPrice(
+                    applyFixedPriceWithOracleEnchantFloor(
                             base,
                             oracleTotal,
+                            enchantBonusBatch,
                             base,
                             discountBps,
                             haggleBps,
@@ -608,11 +614,13 @@ public final class TraderCatalog {
         } catch (ArithmeticException ex) {
             return Optional.empty();
         }
-        long baseBuy = Math.max(1L, (long) Math.ceil(oracleTotal * def.priceMultiplier()));
+        long oracleFloorBase = VillagerPricing.safeAdd(oracleTotal, enchantBonusBatch);
+        long baseBuy = Math.max(1L, (long) Math.ceil(oracleFloorBase * def.priceMultiplier()));
         long amount =
-                TraderHaggleRules.applyFinalBuyPrice(
+                applyFixedPriceWithOracleEnchantFloor(
                         baseBuy,
                         oracleTotal,
+                        enchantBonusBatch,
                         0L,
                         discountBps,
                         haggleBps,
@@ -621,7 +629,7 @@ public final class TraderCatalog {
         return Optional.of(
                 new TraderQuote(
                         amount,
-                        oracleTotal,
+                        oracleFloorBase,
                         unit.oracleVersion(),
                         "trader:" + unit.source() + "+t" + tier + haggleTag,
                         def.priceMultiplier(),
@@ -782,12 +790,20 @@ public final class TraderCatalog {
         }
         int maxTierDiscountBps = progression.discountBps(progression.discountBps().size() - 1);
         int safeHaggleMax = Math.max(0, Math.min(TraderHaggleRules.HARD_MAX_DISCOUNT_BPS, maxHaggleDiscountBps));
-        int combinedMaxDiscountBps = Math.min(10_000, maxTierDiscountBps + safeHaggleMax);
         for (TraderDefinition def : definitions) {
             for (TraderItem item : def.items()) {
                 if (item.isBag()) {
                     if (item.priceMinor() != null) {
-                        long minBuy = priceMinor(0L, 1.0, item.priceMinor(), combinedMaxDiscountBps);
+                        long fixedBase = Math.max(1L, item.priceMinor());
+                        long minBuy =
+                                TraderHaggleRules.applyFinalBuyPrice(
+                                        fixedBase,
+                                        0L,
+                                        fixedBase,
+                                        maxTierDiscountBps,
+                                        safeHaggleMax,
+                                        minOracleBuyBps,
+                                        minFixedBuyBps);
                         long sell = TraderBuybackMath.listedSellMinor(
                                 item.priceMinor(), progression.sellRateBps());
                         if (minBuy <= sell) {
@@ -810,21 +826,39 @@ public final class TraderCatalog {
                 }
                 int amt = Math.max(1, item.amount());
                 long oracleTotal = Math.multiplyExact(oracleUnit, (long) amt);
-                long minBuyBatch =
-                        priceMinor(
-                                oracleTotal,
-                                def.priceMultiplier(),
-                                item.priceMinor(),
-                                combinedMaxDiscountBps);
-                long unitSell = sellMinor(oracleUnit, progression.sellRateBps());
                 long enchantBonus =
-                        item.enchantment() != null
-                                ? TraderBuybackMath.enchantBonusMinor(
-                                        new int[] {item.enchantmentLevel()},
-                                        enchantBaseMajor,
-                                        enchantCapMajor,
-                                        currencyScale)
-                                : 0L;
+                        itemEnchantBonusMinor(
+                                item, enchantBaseMajor, enchantCapMajor, currencyScale);
+                long enchantBonusBatch = VillagerPricing.safeMultiply(enchantBonus, amt);
+                long oracleFloorBase = VillagerPricing.safeAdd(oracleTotal, enchantBonusBatch);
+                long minBuyBatch;
+                if (item.priceMinor() != null) {
+                    long fixedBase = Math.max(1L, item.priceMinor());
+                    minBuyBatch =
+                            applyFixedPriceWithOracleEnchantFloor(
+                                    fixedBase,
+                                    oracleTotal,
+                                    enchantBonusBatch,
+                                    fixedBase,
+                                    maxTierDiscountBps,
+                                    safeHaggleMax,
+                                    minOracleBuyBps,
+                                    minFixedBuyBps);
+                } else {
+                    long baseBuy =
+                            Math.max(1L, (long) Math.ceil(oracleFloorBase * def.priceMultiplier()));
+                    minBuyBatch =
+                            applyFixedPriceWithOracleEnchantFloor(
+                                    baseBuy,
+                                    oracleTotal,
+                                    enchantBonusBatch,
+                                    0L,
+                                    maxTierDiscountBps,
+                                    safeHaggleMax,
+                                    minOracleBuyBps,
+                                    minFixedBuyBps);
+                }
+                long unitSell = sellMinor(oracleUnit, progression.sellRateBps());
                 long sellBatch = TraderBuybackMath.totalSellMinor(unitSell, amt, enchantBonus);
                 if (minBuyBatch <= sellBatch) {
                     ArbitrageViolation v =
@@ -838,6 +872,55 @@ public final class TraderCatalog {
             }
         }
         return List.copyOf(violations);
+    }
+
+    static long applyFixedPriceWithOracleEnchantFloor(
+            long baseBuyMinor,
+            long oracleTotalMinor,
+            long enchantBonusBatchMinor,
+            long fixedBaseMinor,
+            int tierDiscountBps,
+            int haggleDiscountBps,
+            int minOracleBuyBps,
+            int minFixedBuyBps) {
+        long baseFloor =
+                TraderHaggleRules.applyFinalBuyPrice(
+                        baseBuyMinor,
+                        0L,
+                        fixedBaseMinor,
+                        tierDiscountBps,
+                        haggleDiscountBps,
+                        minOracleBuyBps,
+                        minFixedBuyBps);
+        if (oracleTotalMinor <= 0L && enchantBonusBatchMinor <= 0L) {
+            return baseFloor;
+        }
+        int safeOracleFloorBps =
+                Math.max(
+                        TraderHaggleRules.HARD_MIN_ORACLE_BUY_BPS,
+                        Math.min(10_000, minOracleBuyBps));
+        long oraclePortionFloor =
+                oracleTotalMinor > 0L
+                        ? (long) Math.ceil(oracleTotalMinor * (safeOracleFloorBps / 10_000.0))
+                        : 0L;
+        long oracleEnchantFloor =
+                VillagerPricing.safeAdd(oraclePortionFloor, Math.max(0L, enchantBonusBatchMinor));
+        return Math.max(baseFloor, oracleEnchantFloor);
+    }
+
+    private static long itemEnchantBonusMinor(
+            TraderItem item, int enchantBaseMajor, int enchantCapMajor, int scale) {
+        if (item == null
+                || item.isBag()
+                || item.enchantment() == null
+                || EnchantBridgeContract.isCurseKey(item.enchantment())) {
+            return 0L;
+        }
+        return TraderBuybackMath.enchantBonusMinor(
+                new int[] {Math.max(1, item.enchantmentLevel())},
+                enchantBaseMajor,
+                enchantCapMajor,
+                scale);
     }
 
     private static String formatArbitrageWarning(ArbitrageViolation v) {

@@ -11,12 +11,15 @@ import dev.fugu.contracts.ids.IdempotencyKey;
 import dev.fugu.contracts.ids.PlayerId;
 import dev.fugu.contracts.money.Money;
 import dev.fugu.contracts.state.CoreLocalState;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.logging.Level;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -101,7 +104,7 @@ public final class TraderDeliveryService {
                     Bukkit.getServicesManager().getRegistration(CurrencyService.class);
             RegisteredServiceProvider<ControlPlaneService> controlRsp =
                     Bukkit.getServicesManager().getRegistration(ControlPlaneService.class);
-            if (currencyRsp == null || controlRsp == null) {
+            if (currencyRsp == null || controlRsp == null || !catalog.hasStateService()) {
                 String msg = "FuguCore が利用できません";
                 if (holder != null) player.sendMessage(msg);
                 finishDelivery(onDone, false, msg, 0);
@@ -128,12 +131,30 @@ public final class TraderDeliveryService {
             }
             Location dropAt = player.getLocation().clone();
             String idem =
-                    "trader-delivery-"
-                            + offer.periodId()
-                            + "-"
-                            + player.getUniqueId()
-                            + "-"
-                            + def.id();
+                    claimDeliveryIdempotencyKey(
+                            catalog.hasStateService(),
+                            () ->
+                                    catalog.completeDelivery(
+                                            player,
+                                            def.id(),
+                                            offer.periodId(),
+                                            offer.delivery().key()),
+                            () ->
+                                    buildDeliveryIdempotencyKey(
+                                            offer.periodId(),
+                                            player.getUniqueId(),
+                                            def.id(),
+                                            newDeliveryNonce()));
+            if (idem == null) {
+                returnItems(player, dropAt, consumed);
+                String msg = "本日分は納品済みです";
+                if (holder != null) {
+                    player.sendMessage(msg);
+                    plugin.tradeGui().refresh(player, holder);
+                }
+                finishDelivery(onDone, false, msg, 0);
+                return;
+            }
             try {
                 async = true;
                 currency
@@ -202,22 +223,15 @@ public final class TraderDeliveryService {
             if (!paid) {
                 returnItems(player, dropAt, consumed);
                 FuguErrorCode code = result == null ? FuguErrorCode.INTERNAL : result.errorCode();
+                plugin.getLogger()
+                        .warning(
+                                "delivery reward payout failed after completeDelivery player="
+                                        + player.getUniqueId()
+                                        + " idem="
+                                        + idem
+                                        + " code="
+                                        + code.name());
                 String msg = "納品の報酬を受け取れませんでした: " + code.name();
-                if (player.isOnline() && holder != null) {
-                    player.sendMessage(msg);
-                }
-                finishDelivery(onDone, false, msg, 0);
-                return;
-            }
-            boolean completed =
-                    catalog.completeDelivery(
-                            player,
-                            def.id(),
-                            offer.periodId(),
-                            offer.delivery().key());
-            if (!completed) {
-                returnItems(player, dropAt, consumed);
-                String msg = "本日分は納品済みです";
                 if (player.isOnline() && holder != null) {
                     player.sendMessage(msg);
                 }
@@ -265,46 +279,95 @@ public final class TraderDeliveryService {
 
     private void grantItem(Player player, TraderItem item, String idem, ControlContext ctx) {
         ItemStack stack = item.createStack();
+        List<ItemStack> remaining = new ArrayList<>();
         if (player.isOnline()) {
             Map<Integer, ItemStack> leftover = player.getInventory().addItem(stack);
             if (leftover.isEmpty()) {
                 player.sendMessage("アイテム報酬: " + stack.getType().name() + " ×" + stack.getAmount());
                 return;
             }
-            stack = leftover.values().iterator().next();
+            for (ItemStack rem : leftover.values()) {
+                if (rem != null && !InventoryFit.isAir(rem.getType()) && rem.getAmount() > 0) {
+                    remaining.add(rem);
+                }
+            }
+        } else if (stack != null && !InventoryFit.isAir(stack.getType()) && stack.getAmount() > 0) {
+            remaining.add(stack);
+        }
+        if (remaining.isEmpty()) {
+            return;
         }
         OperationService operations = Bukkit.getServicesManager().load(OperationService.class);
         if (operations == null) {
-            drop(player, stack);
+            for (ItemStack rem : remaining) {
+                drop(player, rem);
+            }
             return;
         }
-        try {
-            String encoded = Base64.getEncoder().encodeToString(stack.serializeAsBytes());
-            String payload =
-                    "{\"id\":\"fugu:trader_delivery\",\"count\":1,\"item_b64\":\""
-                            + encoded
-                            + "\"}";
-            OperationService.OperationResult granted =
-                    operations.executeReward(
-                            new OperationService.RewardOperationRequest(
-                                    new IdempotencyKey(idem + "-item"),
-                                    new PlayerId(player.getUniqueId().toString()),
-                                    Money.ofMinor(currencyId, 0),
-                                    "item",
-                                    payload,
-                                    ctx));
-            if (granted.errorCode() == FuguErrorCode.OK) {
-                if (player.isOnline()) {
-                    player.sendMessage("インベントリが満杯のため郵便に送りました: /fugu claim");
+        boolean mailedAny = false;
+        for (int i = 0; i < remaining.size(); i++) {
+            ItemStack rem = remaining.get(i);
+            try {
+                String encoded = Base64.getEncoder().encodeToString(rem.serializeAsBytes());
+                String payload = buildDeliveryMailPayload(rem.getAmount(), encoded);
+                String itemIdem = i == 0 ? idem + "-item" : idem + "-item-" + i;
+                OperationService.OperationResult granted =
+                        operations.executeReward(
+                                new OperationService.RewardOperationRequest(
+                                        new IdempotencyKey(itemIdem),
+                                        new PlayerId(player.getUniqueId().toString()),
+                                        Money.ofMinor(currencyId, 0),
+                                        "item",
+                                        payload,
+                                        ctx));
+                if (granted.errorCode() == FuguErrorCode.OK) {
+                    mailedAny = true;
+                } else {
+                    drop(player, rem);
                 }
-            } else {
-                drop(player, stack);
+            } catch (RuntimeException ex) {
+                plugin.getLogger()
+                        .log(
+                                Level.WARNING,
+                                "delivery item grant failed player=" + player.getUniqueId(),
+                                ex);
+                drop(player, rem);
             }
-        } catch (RuntimeException ex) {
-            plugin.getLogger()
-                    .log(Level.WARNING, "delivery item grant failed player=" + player.getUniqueId(), ex);
-            drop(player, stack);
         }
+        if (mailedAny && player.isOnline()) {
+            player.sendMessage("インベントリが満杯のため郵便に送りました: /fugu claim");
+        }
+    }
+
+    static String claimDeliveryIdempotencyKey(
+            boolean hasStateService,
+            BooleanSupplier completeDelivery,
+            Supplier<String> keySupplier) {
+        if (!hasStateService || completeDelivery == null || keySupplier == null) {
+            return null;
+        }
+        if (!completeDelivery.getAsBoolean()) {
+            return null;
+        }
+        return keySupplier.get();
+    }
+
+    static String newDeliveryNonce() {
+        return UUID.randomUUID().toString().substring(0, 8);
+    }
+
+    static String buildDeliveryIdempotencyKey(
+            String periodId, UUID playerId, String traderId, String nonce) {
+        return "trader-delivery-" + periodId + "-" + playerId + "-" + traderId + "-" + nonce;
+    }
+
+    static String buildDeliveryMailPayload(int amount, String encodedB64) {
+        String safeB64 = encodedB64 == null ? "" : encodedB64;
+        return "{\"id\":\"fugu:trader_delivery\",\"count\":"
+                + Math.max(1, amount)
+                + ",\"item_b64\":\""
+                + safeB64
+                + "\"}";
     }
 
     private static String requirementsText(TraderCatalog.DeliveryOffer offer) {

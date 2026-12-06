@@ -2,7 +2,9 @@ package dev.fugu.paper.claim;
 
 import dev.fugu.paper.ticket.GachaTicketItems;
 import dev.fugu.paper.ticket.GachaTicketRarity;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import org.bukkit.Material;
@@ -66,28 +68,111 @@ public final class EntitlementItemPayload {
     }
 
     public static Optional<ItemStack> toItemStack(Parsed parsed) {
-        if (parsed.itemB64() != null && !parsed.itemB64().isBlank()) {
-            try {
-                byte[] bytes = Base64.getDecoder().decode(parsed.itemB64());
-                ItemStack stack = ItemStack.deserializeBytes(bytes);
-                if (stack != null && !stack.getType().isAir()) {
-                    if (parsed.countSpecified()) {
-                        stack.setAmount(Math.max(1, parsed.count()));
-                    } else if (stack.getAmount() < 1) {
-                        stack.setAmount(1);
-                    }
-                    return Optional.of(stack);
-                }
-            } catch (RuntimeException ignored) {
-                // malformed custom payload; fall through to empty
-            }
+        if (parsed == null) {
             return Optional.empty();
         }
-        Optional<GachaTicketRarity> ticket = parsed.gachaTicket(); 
-        if (ticket.isPresent()) {
-            return Optional.of(GachaTicketItems.create(ticket.get(), parsed.count()));
+        if (parsed.itemB64() != null && !parsed.itemB64().isBlank()) {
+            ItemStack stack = deserializeItemB64(parsed.itemB64());
+            if (stack == null) {
+                return Optional.empty();
+            }
+            int serializedAmount = Math.max(1, stack.getAmount());
+            int desiredCount =
+                    resolveDeserializedCount(
+                            serializedAmount, parsed.countSpecified(), parsed.count());
+            stack.setAmount(Math.min(desiredCount, Math.max(1, stack.getMaxStackSize())));
+            return Optional.of(stack);
         }
-        return parsed.material().map(m -> new ItemStack(m, parsed.count()));
+        Optional<ItemStack> templateOpt = createTemplateStack(parsed);
+        if (templateOpt.isEmpty()) {
+            return Optional.empty();
+        }
+        ItemStack template = templateOpt.get();
+        int desiredCount = Math.max(1, parsed.count());
+        template.setAmount(Math.min(desiredCount, Math.max(1, template.getMaxStackSize())));
+        return Optional.of(template);
+    }
+
+    public static List<ItemStack> toItemStacks(Parsed parsed) {
+        if (parsed == null) {
+            return List.of();
+        }
+        if (parsed.itemB64() != null && !parsed.itemB64().isBlank()) {
+            ItemStack stack = deserializeItemB64(parsed.itemB64());
+            if (stack == null) {
+                return List.of();
+            }
+            int serializedAmount = Math.max(1, stack.getAmount());
+            int desiredCount =
+                    resolveDeserializedCount(
+                            serializedAmount, parsed.countSpecified(), parsed.count());
+            return splitToStacks(stack, desiredCount);
+        }
+        Optional<ItemStack> templateOpt = createTemplateStack(parsed);
+        if (templateOpt.isEmpty()) {
+            return List.of();
+        }
+        return splitToStacks(templateOpt.get(), Math.max(1, parsed.count()));
+    }
+
+    static int resolveDeserializedCount(
+            int serializedAmount, boolean countSpecified, int parsedCount) {
+        int safeSerialized = Math.max(1, serializedAmount);
+        if (countSpecified && !(parsedCount == 1 && safeSerialized > 1)) {
+            return Math.max(1, parsedCount);
+        }
+        return safeSerialized;
+    }
+
+    static List<Integer> splitStackCounts(int totalCount, int maxStackSize) {
+        if (totalCount <= 0) {
+            return List.of();
+        }
+        int step = Math.max(1, maxStackSize);
+        ArrayList<Integer> counts = new ArrayList<>();
+        int remaining = totalCount;
+        while (remaining > 0) {
+            int part = Math.min(remaining, step);
+            counts.add(part);
+            remaining -= part;
+        }
+        return List.copyOf(counts);
+    }
+
+    private static ItemStack deserializeItemB64(String itemB64) {
+        try {
+            byte[] bytes = Base64.getDecoder().decode(itemB64);
+            ItemStack stack = ItemStack.deserializeBytes(bytes);
+            if (stack != null && !stack.getType().isAir()) {
+                return stack;
+            }
+        } catch (RuntimeException ignored) {
+            // malformed custom payload; fall through to null
+        }
+        return null;
+    }
+
+    private static Optional<ItemStack> createTemplateStack(Parsed parsed) {
+        Optional<GachaTicketRarity> ticket = parsed.gachaTicket();
+        if (ticket.isPresent()) {
+            return Optional.of(GachaTicketItems.create(ticket.get(), 1));
+        }
+        return parsed.material().map(m -> new ItemStack(m, 1));
+    }
+
+    private static List<ItemStack> splitToStacks(ItemStack template, int totalCount) {
+        int maxStack = Math.max(1, template.getMaxStackSize());
+        List<Integer> counts = splitStackCounts(totalCount, maxStack);
+        if (counts.isEmpty()) {
+            return List.of();
+        }
+        ArrayList<ItemStack> stacks = new ArrayList<>(counts.size());
+        for (int amount : counts) {
+            ItemStack copy = template.clone();
+            copy.setAmount(amount);
+            stacks.add(copy);
+        }
+        return List.copyOf(stacks);
     }
 
     private static int findFieldColon(String json, String field) {

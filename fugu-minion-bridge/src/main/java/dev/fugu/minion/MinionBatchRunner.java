@@ -227,10 +227,11 @@ final class MinionBatchRunner {
             return false;
         }
         String opId = "minion-sell-" + UUID.randomUUID();
-        ArrayList<SellJournal.Sale> sales = new ArrayList<>();
-        for (MinionSellPlanner.Take take : plan.takes()) {
-            sales.add(new SellJournal.Sale(take.materialKey(), take.count(), take.minor()));
+        HashMap<String, Long> bonusBySlotId = new HashMap<>();
+        for (Map.Entry<String, Slot> entry : byId.entrySet()) {
+            bonusBySlotId.put(entry.getKey(), entry.getValue().enchantBonusMinor);
         }
+        List<SellJournal.Sale> sales = filterOracleEligibleSales(plan, bonusBySlotId);
         SellJournal.Pending pending =
                 new SellJournal.Pending(opId, owner, day, plan.totalMinor(), ledger.currencyId(), sales);
         if (!journal.write(pending)) {
@@ -442,13 +443,34 @@ final class MinionBatchRunner {
                 continue;
             }
             String materialKey = stack.getType().getKey().toString();
+            boolean zeroEnchantBonus =
+                    MinionStackRules.isGachaPrizeItem(stack) || MinionStackRules.isTraderBought(stack);
+            int[] enchantLevels =
+                    zeroEnchantBonus ? new int[0] : MinionStackRules.enchantLevelList(stack);
+            long enchantBonusMinor =
+                    zeroEnchantBonus
+                            ? 0L
+                            : MinionPriceMath.enchantBonusMinor(
+                                    enchantLevels,
+                                    rates.enchantBase(),
+                                    rates.enchantCapMajor(),
+                                    rates.scale());
             long unit =
                     MinionPriceMath.unitSellMinor(
-                            rates, oracleMajor(materialKey), MinionStackRules.enchantLevelList(stack));
+                            rates, oracleMajor(materialKey), enchantLevels, zeroEnchantBonus);
             if (unit < 1L) {
                 continue;
             }
-            slots.add(new Slot(chestKey + "|" + i, inventory, i, chest, materialKey, unit, stack.getAmount()));
+            slots.add(
+                    new Slot(
+                            chestKey + "|" + i,
+                            inventory,
+                            i,
+                            chest,
+                            materialKey,
+                            unit,
+                            enchantBonusMinor,
+                            stack.getAmount()));
         }
     }
 
@@ -563,6 +585,28 @@ final class MinionBatchRunner {
                 + loc.getBlockZ();
     }
 
+    static boolean shouldRecordTradeLog(long enchantBonusMinor) {
+        return enchantBonusMinor <= 0L;
+    }
+
+    static List<SellJournal.Sale> filterOracleEligibleSales(
+            MinionSellPlanner.Plan plan, Map<String, Long> enchantBonusBySlotId) {
+        if (plan == null || plan.empty()) {
+            return List.of();
+        }
+        ArrayList<SellJournal.Sale> sales = new ArrayList<>();
+        for (MinionSellPlanner.Take take : plan.takes()) {
+            long bonus =
+                    enchantBonusBySlotId == null
+                            ? 0L
+                            : enchantBonusBySlotId.getOrDefault(take.id(), 0L);
+            if (shouldRecordTradeLog(bonus)) {
+                sales.add(new SellJournal.Sale(take.materialKey(), take.count(), take.minor()));
+            }
+        }
+        return sales;
+    }
+
     private record Slot(
             String id,
             Inventory inventory,
@@ -570,6 +614,7 @@ final class MinionBatchRunner {
             Location dropAt,
             String materialKey,
             long unitMinor,
+            long enchantBonusMinor,
             int amount) {}
 
     private record Taken(Inventory inventory, int index, Location dropAt, ItemStack stack) {}

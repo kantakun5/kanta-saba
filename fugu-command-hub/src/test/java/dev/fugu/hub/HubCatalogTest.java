@@ -52,11 +52,22 @@ class HubCatalogTest {
                     "combat",
                     "raid",
                     "kabu news",
-                    "kasegi"
+                    "kasegi",
+                    "casino"
                 }) {
             assertTrue(commands.contains(need), "missing " + need);
         }
-        assertEquals(43, HubCatalog.entries().size());
+        assertEquals(44, HubCatalog.entries().size());
+        HubCatalog.Entry casino =
+                HubCatalog.entries().stream()
+                        .filter(e -> "casino".equals(e.command()))
+                        .findFirst()
+                        .orElseThrow();
+        assertEquals(52, casino.slot());
+        assertEquals("FIREWORK_ROCKET", casino.material());
+        assertEquals("カジノラウンジ", casino.title());
+        assertEquals("FuguGacha", casino.plugin());
+        assertEquals("fugu.casino.use", casino.permission());
         HubCatalog.Entry guide =
                 HubCatalog.entries().stream()
                         .filter(e -> "kasegi".equals(e.command()))

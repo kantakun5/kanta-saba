@@ -47,6 +47,10 @@ public final class SlotService {
     private final Map<UUID, String> playerLocks = new ConcurrentHashMap<>();
     private final List<TrackedSettlement> inFlightSettlements =
             Collections.synchronizedList(new ArrayList<>());
+    private final java.util.Set<CompletableFuture<Void>> inFlightJackpots = ConcurrentHashMap.newKeySet();
+    private final Map<UUID, CasinoWireCodec.SlotView> companionViews = new ConcurrentHashMap<>();
+    private volatile CasinoStatsStore statsStore;
+    private volatile CasinoEventSink eventSink = CasinoEventSink.NOOP;
 
     public SlotService(
             JavaPlugin plugin, SlotReelGui reelGui, GachaPullService pullService, CasinoWagerGate dailyWagers) {
@@ -64,8 +68,67 @@ public final class SlotService {
         this.scale = plugin.getConfig().getInt("currency-scale", 2);
     }
 
+    public void setStatsStore(CasinoStatsStore statsStore) {
+        this.statsStore = statsStore;
+    }
+
+    public void setEventSink(CasinoEventSink sink) {
+        this.eventSink = sink == null ? CasinoEventSink.NOOP : sink;
+    }
+
     public boolean enabled() {
         return plugin.getConfig().getBoolean("slot-enabled", true);
+    }
+
+    public CasinoWireCodec.SlotView companionView(UUID playerId) {
+        if (playerId == null) {
+            return CasinoWireCodec.SlotView.IDLE;
+        }
+        return companionViews.getOrDefault(playerId, CasinoWireCodec.SlotView.IDLE);
+    }
+
+    /** Spins directly inside the Companion Casino UI (no chest GUI opened). */
+    public void spinFromCompanion(Player player, long stakeMinor) {
+        if (player == null || !player.isOnline()) {
+            return;
+        }
+        UUID playerId = player.getUniqueId();
+        spinWithShow(
+                player,
+                stakeMinor,
+                (p, result, done) -> {
+                    SlotMath.Symbol[] r = result.reels();
+                    String ticketLabel = formatTicketBonusLabel(result);
+                    companionViews.put(
+                            playerId,
+                            new CasinoWireCodec.SlotView(
+                                    "SPINNING",
+                                    stakeMinor,
+                                    r[0].ordinal(),
+                                    r[1].ordinal(),
+                                    r[2].ordinal(),
+                                    result.peka(),
+                                    (int) result.profitMultiplier(),
+                                    ticketLabel));
+                    eventSink.onStateChanged(
+                            playerId, result.peka() ? "⚡ GOGOランプ点灯!! 激アツ!!" : "🎰 リール回転中…");
+                    long ticks = result.peka() ? 44L : 26L;
+                    plugin.getServer().getScheduler().runTaskLater(plugin, done, ticks);
+                },
+                () -> eventSink.onStateChanged(playerId, "スロット開始できませんでした"),
+                true);
+    }
+
+    private static String formatTicketBonusLabel(SlotMath.SpinResult result) {
+        if (result == null || !result.hasTicketBonus()) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        for (GachaTicketItems.Rarity rarity : result.ticketBonuses()) {
+            if (!sb.isEmpty()) sb.append(' ');
+            sb.append(GachaJaNames.ticketRarity(rarity)).append('×').append(SlotMath.TICKET_PAYOUT);
+        }
+        return sb.toString();
     }
 
     public boolean guiEnabled() {
@@ -168,6 +231,13 @@ public final class SlotService {
             if (handle.completed.compareAndSet(false, true)) {
                 inFlightSettlements.remove(handle);
                 finishShutdownSettlement(handle);
+            }
+        }
+        for (CompletableFuture<Void> jpF : List.copyOf(inFlightJackpots)) {
+            try {
+                jpF.get(3L, TimeUnit.SECONDS);
+            } catch (Exception ex) {
+                plugin.getLogger().log(Level.WARNING, "slot shutdown await jackpot failed", ex);
             }
         }
     }
@@ -554,6 +624,75 @@ public final class SlotService {
                 handle.stakeMsg,
                 handle.profitMsg,
                 scale);
+
+        // Record to CasinoStatsStore + progressive Jackpot pool on TOTEM (100%) / GOLD (25%).
+        CasinoStatsStore.OutcomeUpdate statsUpdate =
+                statsStore != null
+                        ? statsStore.recordRound(
+                                handle.playerId,
+                                handle.stakeMsg,
+                                handle.coinWin ? handle.profitMsg : 0L,
+                                false)
+                        : new CasinoStatsStore.OutcomeUpdate(CasinoStatsStore.PlayerStats.EMPTY, 0L, false);
+        long jackpotClaimed = 0L;
+        if (handle.coinWin && statsStore != null) {
+            if (handle.result.profitMultiplier() >= 50L) {
+                jackpotClaimed = statsStore.claimJackpotSlice(handle.playerId, 10_000, 10_000L);
+            } else if (handle.result.profitMultiplier() >= 20L) {
+                jackpotClaimed = statsStore.claimJackpotSlice(handle.playerId, 2500, 10_000L);
+            }
+        }
+        final long jpBonus = jackpotClaimed;
+        SlotMath.Symbol[] r = handle.result.reels();
+        companionViews.put(
+                handle.playerId,
+                new CasinoWireCodec.SlotView(
+                        "RESULT",
+                        handle.stakeMsg,
+                        r[0].ordinal(),
+                        r[1].ordinal(),
+                        r[2].ordinal(),
+                        handle.result.peka(),
+                        (int) handle.result.profitMultiplier(),
+                        formatTicketBonusLabel(handle.result)));
+        int multBps = handle.coinWin ? (int) (handle.result.profitMultiplier() * 100L) : 0;
+        int streakNow = statsUpdate.stats().currentStreak();
+        if (jpBonus > 0L) {
+            CompletableFuture<Void> jpFuture =
+                    handle.eco.currency
+                            .transferAsync(
+                                    new CurrencyService.TransferRequest(
+                                            new IdempotencyKey("slot-jp-" + handle.holdId),
+                                            new PlayerId(treasury.toString()),
+                                            new PlayerId(handle.playerId.toString()),
+                                            Money.ofMinor(currencyId, jpBonus),
+                                            handle.eco.ctx,
+                                            "slot_jackpot"))
+                            .thenAccept(
+                                    res -> {
+                                        if (res == null || res.errorCode() != FuguErrorCode.OK) {
+                                            throw new IllegalStateException("slot jackpot transfer non-ok");
+                                        }
+                                    });
+            inFlightJackpots.add(jpFuture);
+            jpFuture.whenComplete(
+                    (ok, jpErr) -> {
+                        inFlightJackpots.remove(jpFuture);
+                        long confirmedJp = 0L;
+                        if (jpErr != null) {
+                            statsStore.refundJackpotClaim(handle.playerId, jpBonus);
+                            plugin.getLogger().severe("slot jackpot transfer failed hold=" + handle.holdId);
+                        } else {
+                            confirmedJp = jpBonus;
+                            statsStore.recordBestPayout(handle.playerId, handle.profitMsg + confirmedJp);
+                        }
+                        final long effJp = confirmedJp;
+                        runOnMain(
+                                () -> emitSlotSettlementJuice(handle, multBps, effJp, streakNow));
+                    });
+        } else {
+            emitSlotSettlementJuice(handle, multBps, 0L, streakNow);
+        }
         if (player == null || !player.isOnline()) {
             return;
         }
@@ -592,6 +731,41 @@ public final class SlotService {
                 SlotFx.ticketBonus(plugin, player, player.getLocation(), handle.result);
             }
         }
+    }
+
+    private void emitSlotSettlementJuice(
+            TrackedSettlement handle, int multBps, long confirmedJp, int streakNow) {
+        long baseReturn = handle.coinWin ? handle.profitMsg : 0L;
+        long totalReturn = baseReturn + confirmedJp;
+        CasinoJuice.Tier tier =
+                handle.coinWin
+                        ? CasinoJuice.classifyWin(multBps, confirmedJp)
+                        : CasinoJuice.Tier.LOSS;
+        String title =
+                confirmedJp > 0L
+                        ? "★ SLOT JACKPOT!! " + handle.result.displayLine()
+                        : (handle.coinWin
+                                ? "🎰 " + handle.result.displayLine() + " ×" + handle.result.profitMultiplier()
+                                : "🎰 " + handle.result.displayLine() + " (ハズレ)");
+        String sub =
+                handle.coinWin
+                        ? "+" + BlackjackMath.formatMinor(totalReturn, scale) + " コイン"
+                        : "-" + BlackjackMath.formatMinor(handle.stakeMsg, scale) + " コイン";
+        Player online = Bukkit.getPlayer(handle.playerId);
+        if (online != null && online.isOnline() && confirmedJp > 0L) {
+            CasinoJuice.playWinFx(
+                    plugin, online, CasinoJuice.Tier.JACKPOT, "SLOT", totalReturn, confirmedJp, streakNow, scale);
+        }
+        eventSink.onJuiceEvent(
+                handle.playerId,
+                tier,
+                title,
+                sub,
+                totalReturn,
+                handle.coinWin ? (totalReturn - handle.stakeMsg) : -handle.stakeMsg,
+                confirmedJp,
+                multBps);
+        eventSink.onStateChanged(handle.playerId, title + " " + sub);
     }
 
     /** Main-thread shutdown handler: waits for DB only and persists tickets to mailbox/pending safely. */

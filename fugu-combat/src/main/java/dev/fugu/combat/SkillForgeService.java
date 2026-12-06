@@ -516,6 +516,11 @@ public final class SkillForgeService {
         if (optional.isEmpty()) {
             return new Result(false, "スキルアイテムがありません");
         }
+        ItemStack raw = player.getInventory().getItem(slot);
+        if (CombatEnchantGuard.hasBindingOrVanishingCurse(raw)
+                || CombatEnchantGuard.hasProtectedExternalState(raw)) {
+            return new Result(false, "エンチャント・呪い・保護効果付きアイテムは分解できません");
+        }
         SkillItem item = optional.get();
         int gain = SkillForgeRules.proofsFor(item.rarity());
         String name = displayName(item);
@@ -523,7 +528,7 @@ public final class SkillForgeService {
         CombatPlayer data = store.getOrCreate(player);
         data.addProofs(gain);
         cleanupAfterDismantle(player, data, null, item.skillId());
-        passives.apply(player);
+        applyPassives(player);
         store.save(data);
         return new Result(
                 true,
@@ -541,6 +546,7 @@ public final class SkillForgeService {
         if (optional.isEmpty()) {
             return new Result(false, "スキルアイテムがありません");
         }
+        ItemStack raw = player.getInventory().getItem(slot);
         SkillItem item = optional.get();
         if (item.level() >= SkillForgeRules.MAX_LEVEL) {
             return new Result(false, "Lv5が上限です");
@@ -568,9 +574,11 @@ public final class SkillForgeService {
         if (stack == null) {
             return new Result(false, "スキルアイテムの生成に失敗しました");
         }
+        CombatEnchantGuard.preserveExternalState(
+                raw, stack, SkillItemFactory.legacySkillLorePlainLines(item));
         player.getInventory().setItem(slot, stack);
         data.proofs(data.proofs() - cost);
-        passives.apply(player);
+        applyPassives(player);
         store.save(data);
         return new Result(
                 true,
@@ -590,6 +598,7 @@ public final class SkillForgeService {
         if (optional.isEmpty()) {
             return new Result(false, "スキルアイテムがありません");
         }
+        ItemStack raw = player.getInventory().getItem(slot);
         SkillItem item = optional.get();
         if (!CombatEvolutions.has(item.skillId())) {
             return new Result(false, "このスキルはまだ進化できません");
@@ -622,9 +631,11 @@ public final class SkillForgeService {
         if (stack == null) {
             return new Result(false, "スキルアイテムの生成に失敗しました");
         }
+        CombatEnchantGuard.preserveExternalState(
+                raw, stack, SkillItemFactory.legacySkillLorePlainLines(item));
         player.getInventory().setItem(slot, stack);
         data.proofs(data.proofs() - SkillForgeRules.EVOLUTION_COST);
-        passives.apply(player);
+        applyPassives(player);
         store.save(data);
         return new Result(
                 true,

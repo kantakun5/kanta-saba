@@ -13,8 +13,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
@@ -40,7 +42,10 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
     public static final int PAGE_SIZE = 45;
     private static final Set<String> V2_MODELS = Set.of("general", "blackmarket", "potion");
 
-    private static final class SessionState {
+    record SlotExpectation(
+            String material, int count, long unitSellMinor, String fingerprint) {}
+
+    static final class SessionState {
         String view = "HUB";
         String traderId = "";
         String searchQuery = "";
@@ -48,6 +53,7 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
         String notice = "";
         boolean aiThinking = false;
         boolean open = true;
+        final Map<Integer, SlotExpectation> sellExpectations = new ConcurrentHashMap<>();
     }
 
     private final FuguVillagerBridgePlugin plugin;
@@ -191,6 +197,10 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
     }
 
     void handleAction(Player player, ShopAction action) {
+        if ("SELL".equals(action.type())) {
+            handleSell(player, action);
+            return;
+        }
         UUID id = player.getUniqueId();
         SessionState st = sessions.computeIfAbsent(id, k -> new SessionState());
         switch (action.type()) {
@@ -246,7 +256,6 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
                 }
             }
             case "BUY" -> handleBuy(player, st, action);
-            case "SELL" -> handleSell(player, st, action);
             case "DELIVERY" -> handleDelivery(player, st, action);
             case "TALK" -> handleTalk(player, st, action);
             default -> {}
@@ -306,25 +315,66 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
                         });
     }
 
-    private void handleSell(Player player, SessionState st, ShopAction action) {
-        if (!hasSellPermission(player.hasPermission("fugu.villager.sell"), player.isOp())) {
-            st.notice = "売却権限がありません (fugu.villager.sell)";
-            pushSnapshot(player, st);
+    private void handleSell(Player player, ShopAction action) {
+        SessionState session = sessions.get(player.getUniqueId());
+        if (session == null || !session.open) {
             return;
         }
-        String targetId = action.traderId().isBlank() ? st.traderId : action.traderId();
-        TraderDefinition def = plugin.traders().get(targetId).orElse(null);
+        if (!hasSellPermission(player.hasPermission("fugu.villager.sell"), player.isOp())) {
+            session.notice = "売却権限がありません (fugu.villager.sell)";
+            pushSnapshot(player, session);
+            return;
+        }
+        String traderId = action.traderId();
+        if (!isValidSellSession(session, traderId)) {
+            session.notice = "売却画面を開き直してください";
+            pushSnapshot(player, session);
+            return;
+        }
+        TraderDefinition def = plugin.traders().get(traderId).orElse(null);
         if (def == null || !plugin.traders().isUnlocked(player, def.id())) {
-            st.notice = "このトレーダーは未解放です";
-            pushSnapshot(player, st);
+            session.notice = "このトレーダーは未解放です";
+            pushSnapshot(player, session);
+            return;
+        }
+        int slot = action.index();
+        int quantity = Math.max(1, action.quantity());
+        if (slot < 0 || slot >= 36) {
+            session.notice = "インベントリが変化したため売却を中断しました。一覧を更新しました";
+            pushSnapshot(player, session);
+            return;
+        }
+        ItemStack liveStack = player.getInventory().getItem(slot);
+        SlotExpectation expected = session.sellExpectations.get(slot);
+        if (liveStack == null
+                || InventoryFit.isAir(liveStack.getType())
+                || liveStack.getAmount() < quantity
+                || expected == null) {
+            session.notice = "インベントリが変化したため売却を中断しました。一覧を更新しました";
+            pushSnapshot(player, session);
+            return;
+        }
+        TraderSellService.SlotAppraisal liveAppraisal =
+                plugin.traderSell().appraiseSlot(player, def, liveStack);
+        String liveFingerprint = slotFingerprint(liveStack);
+        if (!matchesSlotExpectation(
+                expected,
+                liveStack.getType().name(),
+                liveStack.getAmount(),
+                quantity,
+                liveAppraisal.sellable(),
+                liveAppraisal.unitSellMinor(),
+                liveFingerprint)) {
+            session.notice = "インベントリが変化したため売却を中断しました。一覧を更新しました";
+            pushSnapshot(player, session);
             return;
         }
         plugin.traderSell()
                 .sellCompanionSlot(
                         player,
                         def,
-                        action.index(),
-                        Math.max(1, action.quantity()),
+                        slot,
+                        quantity,
                         result -> {
                             if (!player.isOnline()) {
                                 return;
@@ -508,6 +558,7 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
         int totalPages = 1;
         int clampedPage = 0;
 
+        st.sellExpectations.clear();
         if ("SEARCH".equals(st.view)) {
             List<TraderSearch.Result> matches = TraderSearch.search(catalog, st.searchQuery);
             totalPages = Math.max(1, (matches.size() + PAGE_SIZE - 1) / PAGE_SIZE);
@@ -529,18 +580,27 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
                 ItemStack[] storage = player.getInventory().getStorageContents();
                 for (int slot = 0; slot < Math.min(36, storage.length); slot++) {
                     ItemStack stack = storage[slot];
-                    if (stack == null || stack.getType().isAir() || stack.getAmount() < 1) {
+                    if (stack == null || InventoryFit.isAir(stack.getType()) || stack.getAmount() < 1) {
                         continue;
                     }
                     TraderSellService.SlotAppraisal app =
                             plugin.traderSell().appraiseSlot(player, active, stack);
+                    st.sellExpectations.put(
+                            slot,
+                            new SlotExpectation(
+                                    stack.getType().name(),
+                                    stack.getAmount(),
+                                    app.unitSellMinor(),
+                                    slotFingerprint(stack)));
                     sellItems.add(
                             toSellEntry(
                                     slot,
                                     displayNameForStack(stack),
                                     stack.getType().name(),
                                     stack.getAmount(),
-                                    app));
+                                    app,
+                                    TraderEnchantments.summaryLines(stack, 6),
+                                    TraderEnchantments.hasAnyCurse(stack)));
                 }
             } else {
                 List<BuyEntry> allBuy = buildBuyList(player, catalog, pricing, active, tier);
@@ -833,12 +893,139 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
         return "Oracle " + baseMajor + " ×" + String.format(Locale.ROOT, "%.2f", factor) + " → 割引 " + totalPct + hagglePart;
     }
 
+    static boolean isValidSellSession(SessionState session, String traderId) {
+        return session != null
+                && isSellSessionMatch(session.open, session.view, session.traderId, traderId);
+    }
+
+    static boolean isSellSessionMatch(
+            boolean open, String sessionView, String sessionTraderId, String requestTraderId) {
+        return open
+                && "SELL".equals(sessionView)
+                && sessionTraderId != null
+                && !sessionTraderId.isBlank()
+                && Objects.equals(requestTraderId, sessionTraderId);
+    }
+
+    static String slotFingerprint(ItemStack stack) {
+        if (stack == null || InventoryFit.isAir(stack.getType()) || stack.getAmount() < 1) {
+            return "";
+        }
+        return computeSlotFingerprint(
+                stack.getType().name(),
+                TraderEnchantments.effectiveEnchants(stack),
+                TraderEnchantments.isGachaPrize(stack),
+                TraderEnchantments.isTraderBought(stack),
+                TraderEnchantments.hasAnyCurse(stack),
+                TraderEnchantments.raidArtifactValueMinor(stack),
+                displayNameForStack(stack),
+                TraderEnchantments.bagInstanceId(stack));
+    }
+
+    static String computeSlotFingerprint(
+            String materialName,
+            Map<String, Integer> effectiveEnchants,
+            boolean gachaPrize,
+            boolean traderBought,
+            boolean cursed,
+            long raidArtifactValueMinor) {
+        return computeSlotFingerprint(
+                materialName,
+                effectiveEnchants,
+                gachaPrize,
+                traderBought,
+                cursed,
+                raidArtifactValueMinor,
+                "",
+                "");
+    }
+
+    static String computeSlotFingerprint(
+            String materialName,
+            Map<String, Integer> effectiveEnchants,
+            boolean gachaPrize,
+            boolean traderBought,
+            boolean cursed,
+            long raidArtifactValueMinor,
+            String displayName,
+            String bagInstanceId) {
+        StringBuilder sb = new StringBuilder(128);
+        sb.append(materialName == null ? "" : materialName).append('|');
+        if (effectiveEnchants != null && !effectiveEnchants.isEmpty()) {
+            TreeMap<String, Integer> sorted = new TreeMap<>(effectiveEnchants);
+            boolean first = true;
+            for (Map.Entry<String, Integer> e : sorted.entrySet()) {
+                if (!first) {
+                    sb.append(',');
+                }
+                first = false;
+                sb.append(e.getKey()).append('=').append(e.getValue());
+            }
+        }
+        String safeName = displayName == null ? "" : displayName;
+        String safeBagId = bagInstanceId == null ? "" : bagInstanceId;
+        sb.append('|')
+                .append(gachaPrize ? 1 : 0)
+                .append('|')
+                .append(traderBought ? 1 : 0)
+                .append('|')
+                .append(cursed ? 1 : 0)
+                .append('|')
+                .append(raidArtifactValueMinor)
+                .append('|')
+                .append(safeName.length())
+                .append(':')
+                .append(safeName)
+                .append('|')
+                .append(safeBagId.length())
+                .append(':')
+                .append(safeBagId);
+        return sb.toString();
+    }
+
+    static boolean matchesSlotExpectation(
+            SlotExpectation expected,
+            String liveMaterial,
+            int liveAmount,
+            int requestedQty,
+            boolean liveSellable,
+            long liveUnitSellMinor,
+            String liveFingerprint) {
+        if (expected == null
+                || expected.count() < 1
+                || requestedQty < 1
+                || liveAmount != expected.count()
+                || liveAmount < requestedQty
+                || !liveSellable) {
+            return false;
+        }
+        if (!Objects.equals(expected.material(), liveMaterial)) {
+            return false;
+        }
+        if (!Objects.equals(expected.fingerprint(), liveFingerprint)) {
+            return false;
+        }
+        return expected.unitSellMinor() == liveUnitSellMinor && liveUnitSellMinor > 0L;
+    }
+
     static SellEntry toSellEntry(
             int slot,
             String displayName,
             String materialName,
             int count,
             TraderSellService.SlotAppraisal app) {
+        return toSellEntry(
+                slot, displayName, materialName, count, app, List.of(), false);
+    }
+
+    static SellEntry toSellEntry(
+            int slot,
+            String displayName,
+            String materialName,
+            int count,
+            TraderSellService.SlotAppraisal app,
+            List<String> enchantSummary,
+            boolean cursed) {
         return new SellEntry(
                 slot,
                 displayName,
@@ -849,7 +1036,9 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
                 app.enchantBonusMinor(),
                 app.gachaPrize(),
                 app.sellable(),
-                app.rejectReason());
+                app.rejectReason(),
+                enchantSummary,
+                cursed);
     }
 
     private static String displayNameForStack(ItemStack stack) {

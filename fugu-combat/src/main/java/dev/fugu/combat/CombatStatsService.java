@@ -235,6 +235,10 @@ public final class CombatStatsService {
             if (parsed.isEmpty()) {
                 continue;
             }
+            if (CombatEnchantGuard.hasBindingOrVanishingCurse(stack)
+                    || CombatEnchantGuard.hasProtectedExternalState(stack)) {
+                continue;
+            }
             data.addSkill(parsed.get());
             player.getInventory().setItem(slot, null);
             migrated++;

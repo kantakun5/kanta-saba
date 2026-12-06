@@ -104,6 +104,108 @@ class CraftGuiTest {
     }
 
     @Test
+    void oddsTitleUsesRarityWording() {
+        assertEquals("レアリティ排出確率表（Lv1〜Lv5）", PLAIN.serialize(CraftGui.titleFor(CraftGuiHolder.View.ODDS)));
+        for (CraftGuiHolder.View view : CraftGuiHolder.View.values()) {
+            assertFalse(PLAIN.serialize(CraftGui.titleFor(view)).contains("レア排出"));
+        }
+    }
+
+    @Test
+    void levelOddsComponentsColorRarityNamesAndDisableItalic() {
+        CraftTables tables = CraftTables.defaults();
+        List<Component> lv1 = CraftGui.levelOddsComponents(tables, 1);
+        List<String> plainLv1 = CraftGui.levelOddsLines(tables, 1);
+        assertEquals(5, lv1.size());
+        for (Rarity rarity : Rarity.values()) {
+            Component line = lv1.get(rarity.ordinal());
+            assertEquals(plainLv1.get(rarity.ordinal()), PLAIN.serialize(line));
+            assertNoItalic(line);
+            List<Component> parts = line.children();
+            assertEquals(4, parts.size());
+            assertEquals(NamedTextColor.GRAY, parts.get(0).color());
+            assertEquals(CraftTexts.rarityName(rarity), PLAIN.serialize(parts.get(1)));
+            assertEquals(expectedColor(rarity), parts.get(1).color());
+            assertEquals(NamedTextColor.GRAY, parts.get(2).color());
+            assertEquals(NamedTextColor.WHITE, parts.get(3).color());
+        }
+        assertEquals("  コモン: 60.0%", PLAIN.serialize(lv1.get(0)));
+        assertEquals("  レジェンダリー: 5.8%", PLAIN.serialize(CraftGui.levelOddsComponents(tables, 5).get(4)));
+    }
+
+    @Test
+    void affixValueLinesUseColoredJapaneseRarityNames() {
+        CraftTables tables = CraftTables.defaults();
+        List<Component> lines = CraftGui.formatAffixValueLines(AffixKind.ATTACK, tables);
+        assertEquals(2, lines.size());
+        assertEquals("コモン 2% / アンコモン 3% / レア 4%", PLAIN.serialize(lines.get(0)));
+        assertEquals("エピック 6% / レジェンダリー 8%", PLAIN.serialize(lines.get(1)));
+        for (Component line : lines) {
+            assertFalse(PLAIN.serialize(line).contains("C/U/R/E/L"));
+            assertNoItalic(line);
+            for (Component part : line.children()) {
+                String text = PLAIN.serialize(part);
+                if (text.equals(" / ")) {
+                    assertEquals(NamedTextColor.DARK_GRAY, part.color());
+                } else if (text.endsWith("%")) {
+                    assertEquals(NamedTextColor.WHITE, part.color());
+                } else {
+                    Rarity rarity = rarityByName(text);
+                    assertEquals(expectedColor(rarity), part.color(), text);
+                }
+            }
+        }
+        assertEquals(
+                "エピック 8% / レジェンダリー 12%",
+                PLAIN.serialize(CraftGui.formatAffixValueLines(AffixKind.HEALTH, tables).get(1)));
+    }
+
+    @Test
+    void rerollRarityLinesAvoidDuplicatedRareWording() {
+        Component current = CraftGui.fullRerollCurrentRarityLine(Rarity.RARE);
+        assertEquals("現在レアリティ: レア", PLAIN.serialize(current));
+        assertNoItalic(current);
+        assertEquals(NamedTextColor.GRAY, current.children().get(0).color());
+        assertEquals(NamedTextColor.AQUA, current.children().get(1).color());
+        assertFalse(PLAIN.serialize(current).contains("現在レア:"));
+
+        Component keep = CraftGui.keepRerollMaintainLine(Rarity.RARE, 2);
+        assertEquals("レアリティ（レア）と枠数（2 枠）を維持", PLAIN.serialize(keep));
+        assertNoItalic(keep);
+        assertEquals(NamedTextColor.GRAY, keep.children().get(0).color());
+        assertEquals(NamedTextColor.AQUA, keep.children().get(1).color());
+        assertEquals(NamedTextColor.GRAY, keep.children().get(2).color());
+        assertFalse(PLAIN.serialize(keep).contains("レア（レア）"));
+
+        assertEquals(
+                NamedTextColor.GOLD,
+                CraftGui.fullRerollCurrentRarityLine(Rarity.LEGENDARY).children().get(1).color());
+        assertEquals(
+                NamedTextColor.LIGHT_PURPLE,
+                CraftGui.keepRerollMaintainLine(Rarity.EPIC, 2).children().get(1).color());
+    }
+
+    private static void assertNoItalic(Component line) {
+        assertEquals(TextDecoration.State.FALSE, line.decoration(TextDecoration.ITALIC));
+        for (Component part : line.children()) {
+            assertEquals(TextDecoration.State.FALSE, part.decoration(TextDecoration.ITALIC));
+        }
+    }
+
+    private static NamedTextColor expectedColor(Rarity rarity) {
+        return NamedTextColor.NAMES.value(CraftTexts.rarityNameColor(rarity).toLowerCase(java.util.Locale.ROOT));
+    }
+
+    private static Rarity rarityByName(String name) {
+        for (Rarity rarity : Rarity.values()) {
+            if (CraftTexts.rarityName(rarity).equals(name)) {
+                return rarity;
+            }
+        }
+        throw new AssertionError("unknown rarity name: " + name);
+    }
+
+    @Test
     void actionClicksAndStorageSlotBoundsAreRestricted() {
         assertTrue(CraftGuiListener.isActionClick("LEFT"));
         assertTrue(CraftGuiListener.isActionClick("RIGHT"));

@@ -211,7 +211,11 @@ public final class TraderSellService {
         }
         boolean async = false;
         try {
-            if (holder == null || !holder.isFixedTrader() || holder.tab() != VillagerTradeGui.Tab.SELL) {
+            if (holder == null
+                    || !holder.isFixedTrader()
+                    || holder.tab() != VillagerTradeGui.Tab.SELL
+                    || slot < 0
+                    || slot >= 36) {
                 return;
             }
             TraderDefinition def = catalog.get(holder.traderId()).orElse(null);
@@ -220,7 +224,11 @@ public final class TraderSellService {
                 return;
             }
             ItemStack current = player.getInventory().getItem(slot);
-            if (current == null || current.getType().isAir() || requestedQty < 1) {
+            if (current == null || InventoryFit.isAir(current.getType()) || requestedQty < 1) {
+                return;
+            }
+            if (TraderEnchantments.hasBindingCurse(current)) {
+                player.sendMessage("束縛の呪い付きアイテムは売却できません");
                 return;
             }
             if (TraderPotionRules.refusesSell(PotionSoftDep.isFuguPotion(current))
@@ -282,7 +290,7 @@ public final class TraderSellService {
                         TraderCatalog.sellMinor(
                                 oracle.unitMinor(), catalog.progression().sellRateBps());
                 try {
-                    int[] levels = TraderEnchantments.levels(current);
+                    int[] levels = TraderEnchantments.nonCurseLevels(current);
                     for (int lv : levels) {
                         enchantLevels = Math.addExact(enchantLevels, lv);
                     }
@@ -363,19 +371,7 @@ public final class TraderSellService {
         long bonus = 0L;
         long total;
         try {
-            // Enchant appraisal bonus on empty bags is exclusive to Blackmarket.
-            if (def.buybackAll()) {
-                int[] levels = TraderEnchantments.levels(current);
-                for (int lv : levels) {
-                    enchantLevels = Math.addExact(enchantLevels, lv);
-                }
-                bonus =
-                        TraderBuybackMath.enchantBonusMinor(
-                                levels,
-                                catalog.enchantBaseMajor(),
-                                catalog.enchantCapMajor(),
-                                catalog.scale());
-            }
+            // Empty FuguBag shells never receive enchant appraisal bonus.
             total = TraderBuybackMath.totalSellMinor(baseSell, 1, bonus);
         } catch (ArithmeticException ex) {
             player.sendMessage("金額が大きすぎます");
@@ -415,10 +411,32 @@ public final class TraderSellService {
 
     public record CompanionSellResult(boolean ok, String message, String itemName, long totalMinor) {}
 
+    static SlotAppraisal checkSellPreconditions(ItemStack stack) {
+        if (stack == null || InventoryFit.isAir(stack.getType()) || stack.getAmount() < 1) {
+            return new SlotAppraisal(false, 0L, 0L, 0L, 0, false, false, "空きスロット");
+        }
+        if (TraderEnchantments.hasBindingCurse(stack)) {
+            return new SlotAppraisal(
+                    false,
+                    0L,
+                    0L,
+                    0L,
+                    0,
+                    TraderEnchantments.isGachaPrize(stack),
+                    false,
+                    "束縛の呪い付きアイテムは売却できません");
+        }
+        return null;
+    }
+
     /** Appraises an inventory slot for Companion SELL view and authoritative Companion selling. */
     public SlotAppraisal appraiseSlot(Player player, TraderDefinition def, ItemStack stack) {
-        if (player == null || def == null || stack == null || stack.getType().isAir() || stack.getAmount() < 1) {
+        if (player == null || def == null) {
             return new SlotAppraisal(false, 0L, 0L, 0L, 0, false, false, "空きスロット");
+        }
+        SlotAppraisal rejected = checkSellPreconditions(stack);
+        if (rejected != null) {
+            return rejected;
         }
         boolean gacha = TraderEnchantments.isGachaPrize(stack);
         ItemMeta meta = stack.hasItemMeta() ? stack.getItemMeta() : null;
@@ -467,8 +485,8 @@ public final class TraderSellService {
                     BagSoftDep.isEmptyBag(stack),
                     catalog.bagPriceMinor(BagSoftDep.rarityName(stack)),
                     catalog.progression().sellRateBps(),
-                    true,
-                    TraderEnchantments.levels(stack),
+                    false,
+                    null,
                     catalog.enchantBaseMajor(),
                     catalog.enchantCapMajor(),
                     catalog.scale());
@@ -481,8 +499,9 @@ public final class TraderSellService {
                 oracle == null || "fallback".equals(oracle.source()) ? null : oracle.unitMinor();
         int[] enchantLevels =
                 TraderEnchantments.hasAnyRaidArtifactPdc(pdc)
+                                || TraderEnchantments.hasBagInstancePdc(stack)
                         ? new int[0]
-                        : TraderEnchantments.levels(stack);
+                        : TraderEnchantments.nonCurseLevels(stack);
         return appraiseBlackmarketNonBag(
                 pdc,
                 PotionSoftDep.isFuguPotion(stack),
@@ -519,24 +538,15 @@ public final class TraderSellService {
         if (baseSell < 1L) {
             return new SlotAppraisal(false, 0L, 0L, 0L, 0, gacha, true, "買取不可バッグ");
         }
-        int totalEnchantLevels = 0;
-        long bonus = 0L;
         try {
-            if (allowEnchantBonus && enchantLevels != null) {
-                for (int lv : enchantLevels) {
-                    totalEnchantLevels = Math.addExact(totalEnchantLevels, lv);
-                }
-                bonus =
-                        TraderBuybackMath.enchantBonusMinor(
-                                enchantLevels, enchantBaseMajor, enchantCapMajor, scale);
-            }
-            long total = TraderBuybackMath.totalSellMinor(baseSell, 1, bonus);
+            // Empty FuguBag shells never receive enchant appraisal bonus.
+            long total = TraderBuybackMath.totalSellMinor(baseSell, 1, 0L);
             return new SlotAppraisal(
                     total >= 1L,
                     total,
                     baseSell,
-                    bonus,
-                    totalEnchantLevels,
+                    0L,
+                    0,
                     gacha,
                     true,
                     total >= 1L ? "" : "買取不可");
@@ -636,6 +646,15 @@ public final class TraderSellService {
         boolean async = false;
         try {
             ItemStack current = player.getInventory().getItem(slot);
+            if (TraderEnchantments.hasBindingCurse(current)) {
+                finishSell(
+                        onDone,
+                        false,
+                        "束縛の呪い付きアイテムは売却できません",
+                        current == null ? "" : current.getType().name(),
+                        0L);
+                return;
+            }
             SlotAppraisal appraisal = appraiseSlot(player, def, current);
             if (!appraisal.sellable()) {
                 finishSell(onDone, false, appraisal.rejectReason(), current == null ? "" : current.getType().name(), 0L);
@@ -816,7 +835,7 @@ public final class TraderSellService {
                                             + " rarity="
                                             + BagSoftDep.rarityName(primary));
                 }
-            } else if (shouldRecordVanillaSaleLog(false, primary)) {
+            } else if (shouldRecordVanillaSaleLog(false, primary, enchantBonusTotal)) {
                 VillagerTradeLogDecision.afterSale(
                                 primary.getType().getKey().toString(), quantity, totalMinor)
                         .ifPresent(row -> ItemTradeLogHook.record(plugin, row));
@@ -891,16 +910,29 @@ public final class TraderSellService {
     }
 
     static boolean shouldRecordVanillaSaleLog(boolean isBag, ItemStack stack) {
-        if (isBag || stack == null || stack.getType().isAir()) {
+        return shouldRecordVanillaSaleLog(isBag, stack, 0L);
+    }
+
+    static boolean shouldRecordVanillaSaleLog(
+            boolean isBag, ItemStack stack, long enchantBonusMinor) {
+        if (isBag
+                || enchantBonusMinor > 0L
+                || stack == null
+                || InventoryFit.isAir(stack.getType())) {
             return false;
         }
         ItemMeta meta = stack.hasItemMeta() ? stack.getItemMeta() : null;
         return shouldRecordVanillaSaleLog(
-                false, meta == null ? null : meta.getPersistentDataContainer());
+                false, meta == null ? null : meta.getPersistentDataContainer(), enchantBonusMinor);
     }
 
     static boolean shouldRecordVanillaSaleLog(boolean isBag, PersistentDataContainerView pdc) {
-        if (isBag) {
+        return shouldRecordVanillaSaleLog(isBag, pdc, 0L);
+    }
+
+    static boolean shouldRecordVanillaSaleLog(
+            boolean isBag, PersistentDataContainerView pdc, long enchantBonusMinor) {
+        if (isBag || enchantBonusMinor > 0L) {
             return false;
         }
         if (TraderEnchantments.hasAnyRaidArtifactPdc(pdc)
@@ -1019,7 +1051,7 @@ public final class TraderSellService {
             }
         } else {
             for (ItemStack stack : items) {
-                if (stack != null && !stack.getType().isAir() && stack.getAmount() > 0) {
+                if (stack != null && !InventoryFit.isAir(stack.getType()) && stack.getAmount() > 0) {
                     toMail.add(stack.clone());
                 }
             }
@@ -1064,10 +1096,7 @@ public final class TraderSellService {
         }
         try {
             String encoded = Base64.getEncoder().encodeToString(stack.serializeAsBytes());
-            String payload =
-                    "{\"id\":\"fugu:trader_sell_return\",\"count\":1,\"item_b64\":\""
-                            + encoded
-                            + "\"}";
+            String payload = buildMailReturnPayload(stack.getAmount(), encoded);
             OperationService.OperationResult mailed =
                     operations.executeReward(
                             new OperationService.RewardOperationRequest(
@@ -1092,6 +1121,15 @@ public final class TraderSellService {
                     .log(Level.WARNING, "sell return mail threw player=" + playerId, ex);
             return false;
         }
+    }
+
+    static String buildMailReturnPayload(int amount, String encodedB64) {
+        String safeB64 = encodedB64 == null ? "" : encodedB64;
+        return "{\"id\":\"fugu:trader_sell_return\",\"count\":"
+                + Math.max(1, amount)
+                + ",\"item_b64\":\""
+                + safeB64
+                + "\"}";
     }
 
     private Optional<ActiveEco> economy() {

@@ -100,6 +100,7 @@ public final class RaidRunService {
     private volatile RaidHudBridge hudBridge;
     private volatile RaidGimmickService gimmickService;
     private volatile RaidDownedService downedService;
+    private volatile RaidDecorDisplayService decorService;
     private volatile RaidStatsStore statsStore;
     private volatile RaidEntryBillingService entryBillingService;
     private volatile RaidCombatSoftDep combatSoftDep;
@@ -234,6 +235,13 @@ public final class RaidRunService {
         }
     }
 
+    public void bindDecorService(RaidDecorDisplayService decorService) {
+        this.decorService = decorService;
+        if (decorService != null) {
+            decorService.bindRunService(this);
+        }
+    }
+
     public List<RaidMutator> activeMutators() {
         return activeMutators;
     }
@@ -293,6 +301,10 @@ public final class RaidRunService {
         }
         if (!openedChestPositions.add(pos)) {
             return;
+        }
+        RaidDecorDisplayService decor = this.decorService;
+        if (decor != null) {
+            decor.onChestOpened(chest.getWorld(), pos);
         }
         double delta = lootBonusMultiplier() - initialChestLootMultiplier;
         if (delta > 0.05) {
@@ -1036,6 +1048,15 @@ public final class RaidRunService {
         if (gimmicks != null && plan != null && plan.layout().floorCount() >= 2) {
             gimmicks.startRun(world, plan, session.runId(), effectiveTier, partySize, seed);
         }
+        int spawnedDisplays = 0;
+        int plannedDisplays = 0;
+        RaidDecorDisplayService decor = this.decorService;
+        if (decor != null && plan != null && plan.layout().floorCount() >= 2) {
+            spawnedDisplays =
+                    decor.spawnForPlan(world, plan, effectiveTier, session.runId(), gimmicks);
+            RaidDecorPlan decorPlan = decor.lastPlan();
+            plannedDisplays = decorPlan != null ? decorPlan.totalDisplayCount() : 0;
+        }
         if (config.customTreasureEnabled() && plan != null && plan.layout().floorCount() >= 2) {
             RaidWave4LootPopulator.populateRunChests(
                     world, plan, session.runId(), effectiveTier, seed, baseLootMult, gimmicks);
@@ -1054,7 +1075,11 @@ public final class RaidRunService {
                                 + " extracts="
                                 + extractCount
                                 + " mobs="
-                                + spawnedMobs);
+                                + spawnedMobs
+                                + " displays="
+                                + spawnedDisplays
+                                + "/"
+                                + plannedDisplays);
 
         List<UUID> enteredIds = new ArrayList<>();
         int entered = 0;
@@ -2760,6 +2785,10 @@ public final class RaidRunService {
         if (gimmicks != null) {
             gimmicks.resetAndClearWorldBlocks();
         }
+        RaidDecorDisplayService decor = this.decorService;
+        if (decor != null) {
+            decor.shutdown(worldService.raidWorldOrNull());
+        }
     }
 
     private void resetDefenseAndMutatorTimers(long nowNanos) {
@@ -3016,6 +3045,10 @@ public final class RaidRunService {
         RaidBossService bosses = this.bossService;
         if (bosses != null) {
             bosses.purgeOwnedEntities(targetWorld);
+        }
+        RaidDecorDisplayService decor = this.decorService;
+        if (decor != null) {
+            decor.shutdown(targetWorld);
         }
     }
 

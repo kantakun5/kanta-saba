@@ -184,6 +184,10 @@ public final class CompanionHudState {
         return List.of(slotOddsText.split("\n", -1));
     }
 
+    public void clearEquipPanel() {
+        equipPanelText = "";
+    }
+
     public List<String> equipPanelLines() {
         if (equipPanelText == null || equipPanelText.isEmpty()) {
             return List.of();

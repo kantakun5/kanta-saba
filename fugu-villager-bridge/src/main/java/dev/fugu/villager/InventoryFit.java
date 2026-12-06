@@ -1,27 +1,45 @@
 package dev.fugu.villager;
 
+import dev.fugu.contracts.enchant.EnchantBridgeContract;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import net.kyori.adventure.text.Component;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
+import org.bukkit.inventory.meta.ItemMeta;
 
 final class InventoryFit {
+    private static final NamespacedKey STAT_LORE_SIG_KEY =
+            new NamespacedKey(
+                    EnchantBridgeContract.BRIDGE_NAMESPACE,
+                    EnchantBridgeContract.STAT_LORE_SIG_KEY);
+
     private InventoryFit() {}
 
     static boolean canFit(Inventory inventory, ItemStack item) {
         return canFit(inventory, item, 1);
     }
 
+    static boolean isAir(Material material) {
+        return material == null
+                || material == Material.AIR
+                || material == Material.CAVE_AIR
+                || material == Material.VOID_AIR;
+    }
+
     static boolean canFit(Inventory inventory, ItemStack item, int copies) {
-        if (copies <= 0 || item == null || item.getType().isAir() || item.getAmount() <= 0) {
+        if (copies <= 0 || item == null || isAir(item.getType()) || item.getAmount() <= 0) {
             return true;
         }
         int max = Math.max(1, item.getMaxStackSize());
         long remaining = (long) item.getAmount() * (long) copies;
         for (ItemStack slot : inventory.getStorageContents()) {
-            if (slot == null || slot.getType().isAir()) {
+            if (slot == null || isAir(slot.getType())) {
                 remaining -= max;
             } else if (slot.isSimilar(item)) {
                 remaining -= Math.max(0, max - slot.getAmount());
@@ -38,7 +56,7 @@ final class InventoryFit {
             return null;
         }
         ItemStack current = inventory.getItem(slot);
-        if (current == null || current.getType().isAir()) {
+        if (current == null || isAir(current.getType())) {
             return null;
         }
         int take = Math.min(amount, current.getAmount());
@@ -55,7 +73,7 @@ final class InventoryFit {
     }
 
     static List<ItemStack> restoreToSlot(PlayerInventory inventory, int slot, ItemStack stack) {
-        if (stack == null || stack.getType().isAir() || stack.getAmount() <= 0) {
+        if (stack == null || isAir(stack.getType()) || stack.getAmount() <= 0) {
             return List.of();
         }
         if (inventory == null) {
@@ -63,11 +81,11 @@ final class InventoryFit {
         }
         if (slot >= 0) {
             ItemStack current = inventory.getItem(slot);
-            if (current == null || current.getType().isAir()) {
+            if (current == null || isAir(current.getType())) {
                 inventory.setItem(slot, stack.clone());
                 return List.of();
             }
-            if (current.isSimilar(stack)) {
+            if (current.isSimilar(stack) || similarIgnoringBridgeStatLore(current, stack)) {
                 int room = current.getMaxStackSize() - current.getAmount();
                 if (room > 0) {
                     int add = Math.min(room, stack.getAmount());
@@ -93,10 +111,51 @@ final class InventoryFit {
         }
         List<ItemStack> out = new ArrayList<>(leftover.size());
         for (ItemStack extra : leftover.values()) {
-            if (extra != null && !extra.getType().isAir() && extra.getAmount() > 0) {
+            if (extra != null && !isAir(extra.getType()) && extra.getAmount() > 0) {
                 out.add(extra.clone());
             }
         }
         return List.copyOf(out);
+    }
+
+    static boolean similarIgnoringBridgeStatLore(ItemStack a, ItemStack b) {
+        if (a == b) {
+            return true;
+        }
+        if (a == null || b == null || isAir(a.getType()) || isAir(b.getType())) {
+            return false;
+        }
+        if (a.isSimilar(b)) {
+            return true;
+        }
+        return stripBridgeStatLore(a).isSimilar(stripBridgeStatLore(b));
+    }
+
+    static ItemStack stripBridgeStatLore(ItemStack stack) {
+        ItemStack copy = stack.clone();
+        if (!copy.hasItemMeta()) {
+            return copy;
+        }
+        ItemMeta meta = copy.getItemMeta();
+        if (meta == null) {
+            return copy;
+        }
+        meta.getPersistentDataContainer().remove(STAT_LORE_SIG_KEY);
+        if (meta.hasLore()) {
+            List<Component> lore = meta.lore();
+            if (lore != null && !lore.isEmpty()) {
+                List<Component> kept = new ArrayList<>(lore.size());
+                for (Component line : lore) {
+                    if (line == null
+                            || !EnchantBridgeContract.isBridgeLoreInsertion(line.insertion())) {
+                        kept.add(line);
+                    }
+                }
+                meta.lore(kept.isEmpty() ? null : kept);
+            }
+        }
+        meta.removeItemFlags(ItemFlag.HIDE_ENCHANTS, ItemFlag.HIDE_STORED_ENCHANTS);
+        copy.setItemMeta(meta);
+        return copy;
     }
 }

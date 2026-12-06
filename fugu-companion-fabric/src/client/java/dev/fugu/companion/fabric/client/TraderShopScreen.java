@@ -25,6 +25,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -863,6 +864,9 @@ public final class TraderShopScreen extends Screen {
             McGuiChrome.drawVanillaItemSlot(g, sx, sy, hovered && entry.sellable(), !entry.sellable());
 
             ItemStack icon = resolveItemStack(entry.material(), entry.count());
+            if (!entry.enchantSummary().isEmpty()) {
+                icon.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, Boolean.TRUE);
+            }
             g.item(icon, sx + 1, sy + 1);
             g.itemDecorations(font, icon, sx + 1, sy + 1);
             McGuiChrome.drawVanillaItemSlotOverlay(g, sx, sy, hovered && entry.sellable());
@@ -1030,6 +1034,14 @@ public final class TraderShopScreen extends Screen {
         ItemStack icon = resolveItemStack(e.material(), e.count());
         String itemTitle = localizeItemName(e.displayName(), e.material(), icon);
         lines.add(Component.literal(itemTitle + " ×" + e.count()).withStyle(ChatFormatting.WHITE));
+        if (e.cursed()) {
+            lines.add(Component.literal("⚠ 呪い付きアイテム").withStyle(ChatFormatting.RED, ChatFormatting.BOLD));
+        }
+        for (String summaryLine : e.enchantSummary()) {
+            if (summaryLine != null && !summaryLine.isBlank()) {
+                lines.add(Component.literal(summaryLine).withStyle(sellEnchantColor(summaryLine)));
+            }
+        }
         if (e.sellable()) {
             lines.add(Component.literal("1個売却価格: " + formatMinor(e.unitSellMinor(), snapshot.currencyScale())).withStyle(ChatFormatting.GREEN));
             lines.add(Component.literal("基本価格: " + formatMinor(e.baseMinor(), snapshot.currencyScale())).withStyle(ChatFormatting.GRAY));
@@ -1044,6 +1056,38 @@ public final class TraderShopScreen extends Screen {
             lines.add(Component.literal("売却不可: " + nonEmpty(e.rejectReason(), "対象外")).withStyle(ChatFormatting.RED));
         }
         return lines;
+    }
+
+    private static ChatFormatting sellEnchantColor(String line) {
+        if (line.contains("呪い")
+                || line.contains("binding_curse")
+                || line.contains("vanishing_curse")) {
+            return ChatFormatting.RED;
+        }
+        if (containsLevelOver255(line)) {
+            return ChatFormatting.AQUA;
+        }
+        return ChatFormatting.GRAY;
+    }
+
+    private static boolean containsLevelOver255(String line) {
+        int n = line.length();
+        for (int i = 0; i < n; ) {
+            char c = line.charAt(i);
+            if (c >= '0' && c <= '9') {
+                long val = 0L;
+                while (i < n && line.charAt(i) >= '0' && line.charAt(i) <= '9') {
+                    val = Math.min(1_000_000_000L, val * 10L + (line.charAt(i) - '0'));
+                    i++;
+                }
+                if (val > 255L) {
+                    return true;
+                }
+            } else {
+                i++;
+            }
+        }
+        return false;
     }
 
     @Override

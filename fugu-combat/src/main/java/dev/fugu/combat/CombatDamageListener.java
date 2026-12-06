@@ -45,15 +45,17 @@ import org.bukkit.potion.PotionEffectType;
 public final class CombatDamageListener implements Listener {
     public static final long COMBO_WINDOW_MS = 1800L;
 
-    private static final Set<PotionEffectType> CC_DEBUFFS =
-            Set.of(
-                    PotionEffectType.SLOWNESS,
-                    PotionEffectType.WEAKNESS,
-                    PotionEffectType.POISON,
-                    PotionEffectType.WITHER,
-                    PotionEffectType.BLINDNESS,
-                    PotionEffectType.DARKNESS,
-                    PotionEffectType.MINING_FATIGUE);
+    private static final class CcDebuffsHolder {
+        private static final Set<PotionEffectType> VALUES =
+                Set.of(
+                        PotionEffectType.SLOWNESS,
+                        PotionEffectType.WEAKNESS,
+                        PotionEffectType.POISON,
+                        PotionEffectType.WITHER,
+                        PotionEffectType.BLINDNESS,
+                        PotionEffectType.DARKNESS,
+                        PotionEffectType.MINING_FATIGUE);
+    }
 
     private final CombatConfig config;
     private final PlayerCombatStore store;
@@ -170,11 +172,7 @@ public final class CombatDamageListener implements Listener {
         ItemStack hand = player.getInventory().getItemInMainHand();
         boolean ranged =
                 projectile || hand.getType() == Material.CROSSBOW || hand.getType() == Material.BOW;
-        boolean meleeWeapon =
-                !projectile
-                        && WeaponPowerMath.isWeapon(hand)
-                        && hand.getType() != Material.CROSSBOW
-                        && hand.getType() != Material.BOW;
+        boolean meleeWeapon = !projectile && isMeleeWeapon(hand);
         RuneModifiers mods = treeService == null ? null : treeService.activeModifiers(player);
         boolean inLifeMode = modeService != null && modeService.mode(player) == CombatMode.LIFE;
         double lifeScale =
@@ -465,7 +463,7 @@ public final class CombatDamageListener implements Listener {
             return;
         }
         PotionEffect effect = event.getNewEffect();
-        if (effect == null || effect.isInfinite() || !CC_DEBUFFS.contains(effect.getType())) {
+        if (effect == null || effect.isInfinite() || !CcDebuffsHolder.VALUES.contains(effect.getType())) {
             return;
         }
         CombatPlayer data = store.getOrCreate(player);
@@ -621,8 +619,18 @@ public final class CombatDamageListener implements Listener {
                         });
     }
 
+    static boolean isMeleeWeapon(ItemStack hand) {
+        if (hand == null || CombatEnchantGuard.isAir(hand.getType())) {
+            return false;
+        }
+        Material type = hand.getType();
+        return WeaponPowerMath.isWeapon(hand)
+                && type != Material.CROSSBOW
+                && type != Material.BOW;
+    }
+
     private static boolean isMageWeapon(ItemStack hand) {
-        if (hand == null || hand.getType().isAir()) {
+        if (hand == null || CombatEnchantGuard.isAir(hand.getType())) {
             return false;
         }
         Material type = hand.getType();
@@ -631,7 +639,8 @@ public final class CombatDamageListener implements Listener {
                 || type == Material.BOOK
                 || type == Material.ENCHANTED_BOOK
                 || type == Material.TRIDENT
-                || isSword(type);
+                || isSword(type)
+                || isSpear(type);
     }
 
     private static boolean isBehind(Player attacker, LivingEntity victim) {
@@ -711,15 +720,11 @@ public final class CombatDamageListener implements Listener {
     }
 
     private static boolean isSword(Material material) {
-        return switch (material) {
-            case WOODEN_SWORD,
-                    STONE_SWORD,
-                    IRON_SWORD,
-                    GOLDEN_SWORD,
-                    DIAMOND_SWORD,
-                    NETHERITE_SWORD -> true;
-            default -> false;
-        };
+        return material != null && material.name().endsWith("_SWORD");
+    }
+
+    private static boolean isSpear(Material material) {
+        return material != null && material.name().endsWith("_SPEAR");
     }
 
     private record Combo(long lastMs, int index) {}

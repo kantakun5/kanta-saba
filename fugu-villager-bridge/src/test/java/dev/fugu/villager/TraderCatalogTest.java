@@ -233,7 +233,19 @@ class TraderCatalogTest {
                         Logger.getLogger("TraderCatalogTest"));
         assertEquals(List.of(), violations, () -> "Arbitrage violations: " + violations);
 
-        // Verify the guard catches a deliberate inversion.
+        // Verify the guard catches a deliberate inversion when sell-rate exceeds the buy floor.
+        TraderProgression highSellProgression =
+                new TraderProgression(
+                        loaded.progression().tiers(),
+                        loaded.progression().discountBps(),
+                        loaded.progression().purchaseLimitBase(),
+                        loaded.progression().purchaseLimitPerTier(),
+                        loaded.progression().basicPurchaseLimitBase(),
+                        loaded.progression().basicPurchaseLimitPerTier(),
+                        loaded.progression().deliverySecret(),
+                        9_500,
+                        loaded.progression().sellRepPerSale(),
+                        loaded.progression().sellRepDailyCap());
         TraderDefinition bad =
                 new TraderDefinition(
                         "bad",
@@ -251,7 +263,7 @@ class TraderCatalogTest {
         List<TraderCatalog.ArbitrageViolation> caught =
                 TraderCatalog.validateNoArbitrage(
                         List.of(bad),
-                        loaded.progression(),
+                        highSellProgression,
                         oracle::get,
                         45,
                         2000,

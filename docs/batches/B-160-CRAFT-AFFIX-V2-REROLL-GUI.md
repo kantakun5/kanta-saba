@@ -101,3 +101,23 @@
 - **実装**: Wave 1A/1B（並列）→ Wave 2 → パトロール Round 1 指摘 8 件（P1: 3 / P2: 5）全修正 → Round 2 PASS。
 - **実機証跡**: `slot-2` へ `FuguCrafting.jar`（`150,425` bytes / SHA-256 `6E7077A10CA1F938BFC3D101EF1B6E781AC9F43CE1803B1EBFBC152046A5AC7A`）を配置し、`craft-affix` 2 連続 PASS（16/16、`fuguVia=0`、GUI 54 枠・全 12 種ヘルプ・SINK 800 コイン消費＆`affix_rerolls=1` 金床維持を確認）。
 - **詳細**: [2026-12-06-B-160-verification.md](../audits/2026-12-06-B-160-verification.md)
+
+---
+
+## 6. Phase 1.1: 実機 Visual QA フォローアップ計画（2026-12-06）
+
+独立マルチモーダル Visual QA（[2026-12-06-B-160-visual-qa.md](../audits/2026-12-06-B-160-visual-qa.md)、判定: PASS 条件付き P0:0 / P1:1 / P2:8）の指摘を受け、ユーザー承認（案 1）に基づき `fugu-crafting` 単独で以下を仕上げる。
+
+### 対象範囲（非重複: `fugu-crafting` + `docs/design/CRAFT-AFFIX-COPY.md` のみ）
+1. **P1-1（必須）**: GUI・確認チャットの「レア」→「レアリティ」統一（`レア（レア）`・`現在レア: レア`・`レア+効果を再抽選`・`レア排出確率表` の重複・表記ゆれ解消）。B-068 既存契約（`CraftTexts.levelUp`）および通貨単位 `コイン` は維持。
+2. **P2-2**: 付加効果図鑑アイコン・GUI ボタンのバニラ属性ツールチップを Paper 26.2 `DataComponentTypes.TOOLTIP_DISPLAY` で非表示化（プレイヤー装備プレビューのクローンは維持）、フィラーガラス板のツールチップ非表示化。
+3. **P2-5**: 排出確率表（メイン上段 Lv ノード・全体リロールボタン・確率表画面）のレアリティ名を Lore と同一の `NamedTextColor` で色分け。
+4. **P2-6**: 図鑑の `C/U/R/E/L` 略記を、色付き日本語レアリティ 2 行表記（`コモン / アンコモン / レア`、`エピック / レジェンダリー`）へ改善。
+5. **P2-7**: `/craftlevel help` のチャット折り返し崩れ解消（`：` 直後空白なし＋` / ` 区切り＋防具対象短縮 `防具4部位`・`頭・胴・脚`）。
+
+### Phase 1.1 完了条件
+- [x] `:fugu-crafting:test :fugu-crafting:jar` 全 PASS（19 クラス / 89 テスト / failures=0 / skipped=0。JAR SHA-256: `DEF5F73129A2A15050579530F2A8A9585C015E88E621E7A364D1D31C62C35931`）
+- [x] 独立パトロール（Gemini 4 Neon XHigh）PASS（P0: 0 / P1: 0 / P2: 0。報告: [2026-12-06-B-160-visual-polish-patrol.md](../audits/2026-12-06-B-160-visual-polish-patrol.md)）
+- [x] 検証スロット `slot-3` で `craft-affix` ライブテスト 2 回連続 PASS（Run 1/2 とも 16/16・`fuguVia=0`・復元一致）
+- [x] 実クライアント再撮影 9 枚（P2-8 写り方改善込み、`reportPass=True`, `fuguErrors=0`）＋独立マルチモーダル Visual QA Round 2（Claude Sonnet 5.5 High）無条件 **PASS（P0: 0 / P1: 0 / Round 1 対象 6 件すべて RESOLVED）**（報告: [2026-12-06-B-160-visual-qa-r2.md](../audits/2026-12-06-B-160-visual-qa-r2.md)）
+- [x] `main` 統合・検証スロット配置・worktree 片付けへ移行
