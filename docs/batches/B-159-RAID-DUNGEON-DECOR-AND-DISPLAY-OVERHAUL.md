@@ -1,7 +1,7 @@
 # B-159: レイドダンジョン建築・装飾・ギミック視覚演出＆Display Entity 豪華刷新
 
 - **作成日**: 2026-12-06
-- **状態**: **実装中**
+- **状態**: **CLOSED PASS**（2026-12-06、`main` マージ `39ae7ee`・統合後回帰テスト PASS）
 - **作業ブランチ / worktree**: `feat/b159-raid-decor`（`C:\Users\12100f\.local\share\opencode\worktree\779a04\b159-raid-decor`）
 - **並列レーン ID**: `ses-b159-raid-decor`（対象モジュール: `fugu-raid` のみ。稼働中の `ses-b158-enchant-2048-wave3b` とはモジュール重複 0）
 - **前提**: `B-149`（Fugu Raid Reborn）CLOSED PASS。
@@ -64,9 +64,9 @@
 
 ## 4. 完了条件
 
-- [ ] `RaidRoomArchitecture`・`RaidDecorPlan`・`RaidDecorDisplayService` 実装完了＆`:fugu-raid:test` 全 PASS（202,176 部屋網羅テスト＋新規建築/Display/ギミック演出テスト含む）。
-- [ ] 独立パトロール PASS（P0=0 / P1=0）。
-- [ ] 実 Paper 検証スロットで 2-Bot `b149-raid-reborn` 2 回連続 PASS（`fuguOrViaErrorCount=0`、全 BlockData 実機 preflight PASS）。
-- [ ] 実クライアント OpenGL `raid-reborn` 2 回連続 PASS（`serverFuguErrorCount=0`、`zeroOverlapVerified=true`）＋独立 Visual QA（Claude Sonnet 5.5）PASS。
-- [ ] 検証レポート・Visual QA レポート・実機スクショを `docs/audits/` へ保存。
-- [ ] `main` へ安全マージ＆統合後回帰テスト PASS、`STATUS.md` / `NEXT-CONTEXT.md` / 本計画書を `CLOSED` 化、本番環境未変更・残留プロセス 0。
+- [x] `RaidRoomArchitecture`・`RaidDecorPlan`・`RaidDecorDisplayService` 実装完了＆`:fugu-raid:test` 全 PASS（47 スイート 396 テスト・202,176 部屋網羅テスト＋新規建築/Display/ギミック演出テスト含む）。
+- [x] 独立パトロール PASS（R2 全体 `P0:0 / P1:0 / P2:2`、R2.6 最終ポリッシュ差分 `P0:0 / P1:0 / P2:0`）。
+- [x] 実 Paper 検証スロットで 2-Bot `b149-raid-reborn` 2 回連続 PASS（`fuguVia=0`、`displays=84/84`、全 BlockData 実機配置エラー 0）＋3 階層ツアー `b159-raid-decor-tour` PASS。
+- [x] 実クライアント OpenGL `raid-reborn` 2 回連続 PASS（`fuguErrors=0`、`zeroOverlap=true`、`sky_px=0` 全 23 枚）＋独立マルチモーダル Visual QA（`opencode-go/claude-haiku-5-5` R3）PASS（`P0:0 / P1:0`）。
+- [x] 検証レポート・Visual QA レポート・パトロールレポート・精選実機スクショ（13 枚）を `docs/audits/` へ保存。
+- [x] `main` へ安全マージ（`39ae7ee`）＆統合後回帰テスト PASS、`STATUS.md` / `NEXT-CONTEXT.md` / 本計画書を `CLOSED PASS` 化、本番環境未変更・残留プロセス 0。
