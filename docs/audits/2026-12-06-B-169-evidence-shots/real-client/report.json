@@ -1,0 +1,36 @@
+{
+  "scenario": "pet-ui",
+  "pass": true,
+  "status": "PASS",
+  "user": "fugubot1",
+  "target": "127.0.0.1:1125",
+  "error": null,
+  "startedAtMs": 1796526828694,
+  "finishedAtMs": 1796526839576,
+  "elapsedMs": 10882,
+  "metrics": {
+    "hudEntriesObserved": 2,
+    "petsObserved": 3,
+    "soulPetsObserved": 1,
+    "reviveShardsObserved": 3
+  },
+  "steps": [
+    { "name": "pet_hud_world", "status": "PASS", "detail": "entries=2", "durationMs": 7987 },
+    { "name": "pet_terminal_overview", "status": "PASS", "detail": "pets=3 selected=ポチ", "durationMs": 354 },
+    { "name": "pet_terminal_gear", "status": "PASS", "detail": "canHoldWeapon=true", "durationMs": 349 },
+    { "name": "pet_terminal_skill", "status": "PASS", "detail": "bondLv=12", "durationMs": 348 },
+    { "name": "pet_terminal_soul", "status": "PASS", "detail": "soulPets=1 shards=3", "durationMs": 344 },
+    { "name": "pet_gear_chest", "status": "PASS", "detail": "title=ペット装備 — ポチ slots=27", "durationMs": 615 },
+    { "name": "pet_hub_classic", "status": "PASS", "detail": "title=ペット管理ハブ slots=54", "durationMs": 434 },
+    { "name": "cleanup", "status": "PASS", "detail": "closed pet screens cleanly", "durationMs": 451 }
+  ],
+  "screenshots": [
+    { "name": "01-pet-hud-world.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b169-pet-reborn\\distribution\\spikes\\evidence\\real-client\\20261206-121317-custom-p16960-pet-ui\\01-pet-hud-world.png", "bytes": 364624 },
+    { "name": "02-pet-terminal-overview.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b169-pet-reborn\\distribution\\spikes\\evidence\\real-client\\20261206-121317-custom-p16960-pet-ui\\02-pet-terminal-overview.png", "bytes": 180995 },
+    { "name": "03-pet-terminal-gear.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b169-pet-reborn\\distribution\\spikes\\evidence\\real-client\\20261206-121317-custom-p16960-pet-ui\\03-pet-terminal-gear.png", "bytes": 191011 },
+    { "name": "04-pet-terminal-skill.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b169-pet-reborn\\distribution\\spikes\\evidence\\real-client\\20261206-121317-custom-p16960-pet-ui\\04-pet-terminal-skill.png", "bytes": 188725 },
+    { "name": "05-pet-terminal-soul.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b169-pet-reborn\\distribution\\spikes\\evidence\\real-client\\20261206-121317-custom-p16960-pet-ui\\05-pet-terminal-soul.png", "bytes": 186859 },
+    { "name": "06-pet-gear-chest.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b169-pet-reborn\\distribution\\spikes\\evidence\\real-client\\20261206-121317-custom-p16960-pet-ui\\06-pet-gear-chest.png", "bytes": 192529 },
+    { "name": "07-pet-hub-classic.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b169-pet-reborn\\distribution\\spikes\\evidence\\real-client\\20261206-121317-custom-p16960-pet-ui\\07-pet-hub-classic.png", "bytes": 192552 }
+  ]
+}

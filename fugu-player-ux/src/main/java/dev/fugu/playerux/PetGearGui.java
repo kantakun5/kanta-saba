@@ -177,12 +177,11 @@ public final class PetGearGui {
             lore.add(PetGearTexts.plain("保護EPF: " + ab.epfTotal() + " / 20", NamedTextColor.AQUA));
             if (ab.affixDefensePct() > 0 || ab.affixHealthPct() > 0 || ab.affixKnockbackPct() > 0) {
                 lore.add(PetGearTexts.plain(
-                        "B-160 防具付加: 防御+" + ab.affixDefensePct() + "% / HP+" + ab.affixHealthPct()
-                                + "% / KB耐性+" + ab.affixKnockbackPct() + "%",
+                        armorAffixSummaryLine(ab.affixDefensePct(), ab.affixHealthPct(), ab.affixKnockbackPct()),
                         NamedTextColor.GOLD));
             }
             if (hasWeapon && usable && wb.affixCritPct() > 0) {
-                lore.add(PetGearTexts.plain("B-160 武器付加: 会心 +" + wb.affixCritPct() + "% (1.35倍)", NamedTextColor.GOLD));
+                lore.add(PetGearTexts.plain(weaponAffixSummaryLine(wb.affixCritPct()), NamedTextColor.GOLD));
             }
         }
         PetRecord record = (rpgService != null && petId != null) ? rpgService.registry().getPet(petId) : null;
@@ -522,6 +521,14 @@ public final class PetGearGui {
         }
         Byte flag = stack.getItemMeta().getPersistentDataContainer().get(key, PersistentDataType.BYTE);
         return flag != null && flag == (byte) 1;
+    }
+
+    static String armorAffixSummaryLine(int defensePct, int healthPct, int knockbackPct) {
+        return "付加効果: 防御+" + defensePct + "% / HP+" + healthPct + "% / KB耐性+" + knockbackPct + "%";
+    }
+
+    static String weaponAffixSummaryLine(int critPct) {
+        return "武器付加: 会心 +" + critPct + "% (1.35倍)";
     }
 
     private static ItemStack at(ItemStack[] clean, PetGearSlot slot) {

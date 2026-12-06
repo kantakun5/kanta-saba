@@ -47,8 +47,9 @@ public final class PetHubGui implements Listener {
     public static final int SLOT_DISMOUNT = 53;
 
     private static final long RELEASE_CONFIRM_MS = 5_000L;
-    private static final Component TITLE =
-            Component.text("ペット管理ハブ", NamedTextColor.GOLD, TextDecoration.BOLD);
+    static final Component TITLE =
+            Component.text("ペット管理ハブ", PetGearTexts.CHEST_TITLE_COLOR)
+                    .decoration(TextDecoration.ITALIC, false);
 
     public enum Tab {
         ACTIVE,
@@ -185,11 +186,7 @@ public final class PetHubGui implements Listener {
                 Material.BOOK,
                 "操作ガイド",
                 NamedTextColor.YELLOW,
-                List.of(
-                        PetGearTexts.plain("Shift+素手右クリ: ペット装備画面を直接開く", NamedTextColor.GRAY),
-                        PetGearTexts.plain("アレイ契約: アメジストの欠片 Shift+右クリ", NamedTextColor.AQUA),
-                        PetGearTexts.plain("ウーパー契約: 熱帯魚(バケツ) Shift+右クリ", NamedTextColor.AQUA),
-                        PetGearTexts.plain("Shift+F: 抱っこ・背中リュックから下ろす", NamedTextColor.GRAY))));
+                guideLore()));
         inv.setItem(SLOT_DISMOUNT, infoItem(
                 Material.LEAD,
                 "抱っこ・リュックを下ろす",
@@ -487,6 +484,14 @@ public final class PetHubGui implements Listener {
                 && !pet.isDead()
                 && player.getWorld().equals(pet.getWorld())
                 && player.getLocation().distanceSquared(pet.getLocation()) <= 24.0d * 24.0d;
+    }
+
+    static List<Component> guideLore() {
+        return List.of(
+                PetGearTexts.plain("Shift+素手右クリック: ペット装備画面を直接開く", NamedTextColor.GRAY),
+                PetGearTexts.plain("アレイ契約: アメジストの欠片 Shift+右クリック", NamedTextColor.AQUA),
+                PetGearTexts.plain("ウーパー契約: 熱帯魚（バケツ） Shift+右クリック", NamedTextColor.AQUA),
+                PetGearTexts.plain("Shift+F: 抱っこ・背中リュックから下ろす", NamedTextColor.GRAY));
     }
 
     private static int countSoulGear(PetRecord record) {

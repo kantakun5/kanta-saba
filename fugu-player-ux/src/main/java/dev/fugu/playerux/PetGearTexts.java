@@ -2,10 +2,13 @@ package dev.fugu.playerux;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import org.bukkit.Material;
 import org.bukkit.entity.Entity;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
@@ -25,6 +28,58 @@ public final class PetGearTexts {
     public static final String WEAPON_UNUSABLE = "武器: このペットは使えない";
     public static final String COMBAT_OFF = "防具: オフ";
     public static final String WEAPON_OFF = "武器: オフ";
+    public static final TextColor CHEST_TITLE_COLOR = TextColor.color(0x3F3F3F);
+
+    private static final Map<String, String> EXACT_MATERIAL_NAMES = Map.ofEntries(
+            Map.entry("TURTLE_HELMET", "カメの甲羅"),
+            Map.entry("WOLF_ARMOR", "オオカミの鎧"),
+            Map.entry("SADDLE", "鞍"),
+            Map.entry("MACE", "メイス"),
+            Map.entry("TRIDENT", "トライデント"),
+            Map.entry("SHIELD", "盾"),
+            Map.entry("BOW", "弓"),
+            Map.entry("CROSSBOW", "クロスボウ"),
+            Map.entry("ELYTRA", "エリトラ"),
+            Map.entry("FISHING_ROD", "釣竿"),
+            Map.entry("SHEARS", "ハサミ"),
+            Map.entry("FLINT_AND_STEEL", "火打石と打ち金"),
+            Map.entry("BRUSH", "ブラシ"),
+            Map.entry("SPYGLASS", "望遠鏡"),
+            Map.entry("TOTEM_OF_UNDYING", "不死のトーテム"),
+            Map.entry("CARVED_PUMPKIN", "くり抜かれたカボチャ"),
+            Map.entry("BONE", "骨"),
+            Map.entry("AMETHYST_SHARD", "アメジストの欠片"),
+            Map.entry("TROPICAL_FISH", "熱帯魚"),
+            Map.entry("TROPICAL_FISH_BUCKET", "熱帯魚入りバケツ"),
+            Map.entry("SWEET_BERRIES", "スイートベリー"),
+            Map.entry("GLOW_BERRIES", "ヒカリベリー"),
+            Map.entry("COD", "生鱈"),
+            Map.entry("SALMON", "生鮭"),
+            Map.entry("WHEAT_SEEDS", "小麦の種"));
+
+    private static final List<Map.Entry<String, String>> MATERIAL_PREFIXES = List.of(
+            Map.entry("NETHERITE_", "ネザライトの"),
+            Map.entry("DIAMOND_", "ダイヤモンドの"),
+            Map.entry("GOLDEN_", "金の"),
+            Map.entry("IRON_", "鉄の"),
+            Map.entry("COPPER_", "銅の"),
+            Map.entry("CHAINMAIL_", "チェーンの"),
+            Map.entry("LEATHER_", "革の"),
+            Map.entry("STONE_", "石の"),
+            Map.entry("WOODEN_", "木の"));
+
+    private static final List<Map.Entry<String, String>> MATERIAL_SUFFIXES = List.of(
+            Map.entry("_CHESTPLATE", "チェストプレート"),
+            Map.entry("_LEGGINGS", "レギンス"),
+            Map.entry("_HELMET", "ヘルメット"),
+            Map.entry("_BOOTS", "ブーツ"),
+            Map.entry("_PICKAXE", "ツルハシ"),
+            Map.entry("_SHOVEL", "シャベル"),
+            Map.entry("_SWORD", "剣"),
+            Map.entry("_SPEAR", "槍"),
+            Map.entry("_AXE", "斧"),
+            Map.entry("_HOE", "クワ"),
+            Map.entry("_HORSE_ARMOR", "馬鎧"));
 
     private final PetGearSettings settings;
 
@@ -38,13 +93,20 @@ public final class PetGearTexts {
 
     public Component title(Entity pet) {
         Component name = pet.customName();
-        if (name == null) {
-            name = Component.text(PetSpecies.speciesDisplayName(pet.getType()));
+        String plainName = name == null
+                ? ""
+                : PlainTextComponentSerializer.plainText().serialize(name).trim();
+        if (plainName.isEmpty()) {
+            plainName = PetSpecies.speciesDisplayName(pet.getType());
         }
-        return Component.text("ペット装備 — ", NamedTextColor.GOLD, TextDecoration.BOLD)
-                .append(name.color(NamedTextColor.GOLD)
-                        .decoration(TextDecoration.BOLD, true)
-                        .decoration(TextDecoration.ITALIC, false));
+        return title(plainName);
+    }
+
+    public static Component title(String petName) {
+        String safeName = petName == null ? "" : petName.trim();
+        return Component.text("ペット装備｜" + safeName, CHEST_TITLE_COLOR)
+                .decoration(TextDecoration.BOLD, false)
+                .decoration(TextDecoration.ITALIC, false);
     }
 
     public Component helpLine1() {
@@ -63,8 +125,8 @@ public final class PetGearTexts {
                 plain("/pet call [名前] — ペットを足元に呼び寄せる（CD 15秒）", NamedTextColor.GRAY),
                 plain("/pet revive [名前] — 「魂の結晶」×1で魂控えから蘇生（CD 30秒）", NamedTextColor.GRAY),
                 plain("/pet hud [on|off] — Companion同行ミニHUDのON/OFF切替", NamedTextColor.GRAY),
-                plain("直接操作: Shift+素手右クリ=装備画面 / Shift+おやつ=給餌 / Shift+F=抱っこ・リュック解除", NamedTextColor.AQUA),
-                plain("契約: アレイ=アメジストの欠片 / ウーパー=熱帯魚(バケツ) を Shift+右クリック", NamedTextColor.AQUA));
+                plain("直接操作: Shift+素手右クリック=装備画面 / Shift+おやつ=給餌 / Shift+F=抱っこ・リュック解除", NamedTextColor.AQUA),
+                plain("契約: アレイ=アメジストの欠片 / ウーパー=熱帯魚（バケツ） を Shift+右クリック", NamedTextColor.AQUA));
     }
 
     public Component notOwner() {
@@ -200,7 +262,37 @@ public final class PetGearTexts {
                 }
             }
         }
-        return stack.getType().name();
+        return japaneseMaterialName(stack.getType());
+    }
+
+    /** Returns a localized Japanese Minecraft item name for pet gear, tools, and common items. */
+    public static String japaneseMaterialName(Material material) {
+        if (material == null) {
+            return "";
+        }
+        return japaneseMaterialName(material.name());
+    }
+
+    public static String japaneseMaterialName(String materialName) {
+        if (materialName == null || materialName.isBlank() || materialName.endsWith("AIR")) {
+            return "";
+        }
+        String exact = EXACT_MATERIAL_NAMES.get(materialName);
+        if (exact != null) {
+            return exact;
+        }
+        for (var prefix : MATERIAL_PREFIXES) {
+            if (materialName.startsWith(prefix.getKey())) {
+                String rest = materialName.substring(prefix.getKey().length() - 1);
+                for (var suffix : MATERIAL_SUFFIXES) {
+                    if (rest.equals(suffix.getKey())) {
+                        return prefix.getValue() + suffix.getValue();
+                    }
+                }
+                break;
+            }
+        }
+        return materialName;
     }
 
     public Component died(Entity pet, int count) {

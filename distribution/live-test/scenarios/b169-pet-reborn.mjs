@@ -653,7 +653,7 @@ export async function run(ctx) {
     const measured = immediate == null ? h1.value : immediate;
     const loss = round3(h0.value - measured);
     ctx.note(
-      `hit amount=${amount}${by ? " by wolf" : ""} loss=${loss} samples=${samples.join(",")} reply=${reply.slice(0, 100)}`
+      `hit amount=${amount}${by ? ` by=${by}` : ""} loss=${loss} samples=${samples.join(",")} reply=${reply.slice(0, 100)}`
     );
     if (measured <= 0) throw new Error(`entity died from ${amount}: ${reply} ${h0.raw} -> ${measured}`);
     return { h0, h1, loss, reply };
@@ -1017,13 +1017,14 @@ export async function run(ctx) {
         }
 
         // Verify armor + B-160 defense=10 damage reduction
+        await summonZombieForWolf();
         const unarmoredOpen = await openGear(bots.fugubot1);
         await shiftOut(bots.fugubot1, unarmoredOpen.window, GEAR_HEAD, "iron_helmet");
         await shiftOut(bots.fugubot1, unarmoredOpen.window, GEAR_CHEST, "iron_chestplate");
         await closeWindow(bots.fugubot1);
         await ctx.sleep(300);
 
-        const plainIn = await measureLoss(WOLF, 10, "", prepareWolf);
+        const plainIn = await measureLoss(WOLF, 10, ZOMBIE, prepareWolf);
         if (!(plainIn.loss >= 1)) {
           throw new Error(`unarmored hit did nothing: ${plainIn.loss}`);
         }
@@ -1036,7 +1037,7 @@ export async function run(ctx) {
         await closeWindow(bots.fugubot1);
         await ctx.sleep(300);
 
-        const armoredIn = await measureLoss(WOLF, 10, "", prepareWolf);
+        const armoredIn = await measureLoss(WOLF, 10, ZOMBIE, prepareWolf);
         const vanillaOnly = vanillaLeft(plainIn.loss, 8, 0);
         const expectedIn = round3(vanillaOnly * (1 - AFFIX_DEFENSE_PCT / 100));
         assertNear(
@@ -1051,7 +1052,6 @@ export async function run(ctx) {
         }
 
         // Verify mace adds +6 outgoing damage
-        await summonZombieForWolf();
         const noWeaponOpen = await openGear(bots.fugubot1);
         await shiftOut(bots.fugubot1, noWeaponOpen.window, GEAR_WEAPON, "mace");
         await closeWindow(bots.fugubot1);

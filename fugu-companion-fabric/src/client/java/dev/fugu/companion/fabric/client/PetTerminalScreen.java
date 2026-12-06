@@ -208,11 +208,11 @@ public final class PetTerminalScreen extends Screen {
 
         // GEAR action bar widgets
         gearOpenBtn = addActionButton("装備画面を開いて着脱", b -> onOpenGear(), this::openGearTooltip);
-        gearClassicBtn = addActionButton("チェストGUI", b -> onSwitchClassic(), this::classicTooltip);
+        gearClassicBtn = addActionButton("チェスト画面", b -> onSwitchClassic(), this::classicTooltip);
 
         // SKILL action bar widgets
         skillTreatBtn = addActionButton("おやつをあげる", b -> onFeedTreat(), this::treatTooltip);
-        skillClassicBtn = addActionButton("チェストGUI", b -> onSwitchClassic(), this::classicTooltip);
+        skillClassicBtn = addActionButton("チェスト画面", b -> onSwitchClassic(), this::classicTooltip);
 
         // SOUL action bar widgets
         soulReviveBtn = addActionButton("魂の結晶×1 で蘇生", b -> onReviveSoulPet(), this::reviveTooltip);
@@ -346,9 +346,28 @@ public final class PetTerminalScreen extends Screen {
 
     private void arrangeActionBar(List<PetStoneButton> row) {
         int count = row.size();
+        if (count == 0) {
+            return;
+        }
+        Font activeFont = minecraft != null ? minecraft.font : font;
+        if (activeFont == null || count <= 4) {
+            for (int i = 0; i < count; i++) {
+                PetStoneButton btn = row.get(i);
+                Rect r = layout.actionButtonRect(i, count);
+                btn.setPosition(r.x(), r.y());
+                btn.setWidth(r.width());
+                btn.visible = true;
+            }
+            return;
+        }
+        int[] preferred = new int[count];
+        for (int i = 0; i < count; i++) {
+            preferred[i] = activeFont.width(row.get(i).getMessage().getString()) + 6;
+        }
+        List<Rect> rects = layout.actionButtonRects(preferred);
         for (int i = 0; i < count; i++) {
             PetStoneButton btn = row.get(i);
-            Rect r = layout.actionButtonRect(i, count);
+            Rect r = rects.get(i);
             btn.setPosition(r.x(), r.y());
             btn.setWidth(r.width());
             btn.visible = true;
@@ -440,17 +459,16 @@ public final class PetTerminalScreen extends Screen {
         Rect h = layout.leftHeader();
         McGuiChrome.drawWoodHeaderBar(g, h.x(), h.y(), h.width(), h.height(), McUiPalette.TAB_ACTIVE_GOLD);
         String countText = snapshot.pets().size() + "/" + snapshot.maxPets();
-        int countW = Math.round(font.width(countText) * 0.78f);
+        int countW = font.width(countText);
         int ty = h.y() + Math.max(2, (h.height() - 8) / 2);
-        int maxTitleW = Math.max(20, h.width() - countW - 14);
+        int maxTitleW = Math.max(20, h.width() - countW - 15);
         g.text(font, trim("ペット一覧", maxTitleW), h.x() + 9, ty, McUiPalette.WOOD_HEADER_TEXT, true);
-        drawScaledText(
-                g,
+        g.text(
+                font,
                 countText,
                 h.right() - 4 - countW,
-                h.y() + Math.max(2, (h.height() - 7) / 2),
-                0.78f,
-                McUiPalette.DARK_GOLD,
+                ty,
+                McUiPalette.WOOD_HEADER_TEXT,
                 true);
     }
 
@@ -459,15 +477,19 @@ public final class PetTerminalScreen extends Screen {
         McGuiChrome.drawInsetWell(g, well.x(), well.y(), well.width(), well.height(), McUiPalette.WELL_BG);
         List<PetEntry> pets = snapshot.pets();
         if (pets.isEmpty()) {
+            int bx = well.x() + 4;
+            int by = well.y() + 4;
+            int bw = Math.max(24, well.width() - 8);
+            int bh = Math.min(54, Math.max(28, well.height() - 8));
+            McGuiChrome.drawParchmentSpeechBox(g, bx, by, bw, bh, bx + 12, false, false);
             drawWrappedLightText(
                     g,
                     "ペット未登録\n手懐け/契約で追加",
-                    well.x() + 6,
-                    well.y() + 10,
-                    well.width() - 12,
-                    well.height() - 20,
-                    0.76f,
-                    McUiPalette.TEXT_PRIMARY);
+                    bx + 5,
+                    by + 6,
+                    bw - 10,
+                    bh - 12,
+                    McUiPalette.INK_PRIMARY);
             return;
         }
 
@@ -490,9 +512,7 @@ public final class PetTerminalScreen extends Screen {
             int bg =
                     isSel
                             ? McUiPalette.PARCHMENT_BG
-                            : (hovered
-                                    ? McUiPalette.SLOT_TILE_HOVER
-                                    : (pet.isSoul() ? McUiPalette.SLOT_TILE_LOCKED : McUiPalette.SLOT_TILE_BG));
+                            : (hovered ? McUiPalette.SLOT_TILE_HOVER : McUiPalette.SLOT_TILE_BG);
             int outline =
                     isSel
                             ? McUiPalette.PARCHMENT_BORDER
@@ -502,7 +522,7 @@ public final class PetTerminalScreen extends Screen {
             if (isSel) {
                 g.fill(rr.x() + 1, rr.y() + 1, rr.x() + 3, rr.bottom() - 1, McUiPalette.TAB_ACTIVE_GOLD);
             } else if (pet.isSoul()) {
-                g.fill(rr.x() + 1, rr.y() + 1, rr.x() + 3, rr.bottom() - 1, McUiPalette.TEXT_DANGER);
+                g.fill(rr.x() + 1, rr.y() + 1, rr.x() + 3, rr.bottom() - 1, McUiPalette.INK_RED);
             }
 
             petRowHitboxes.add(new PetRowHitbox(rr, pet));
@@ -514,54 +534,49 @@ public final class PetTerminalScreen extends Screen {
             int textX = rr.x() + 19;
             int rightPad = rr.right() - 3;
 
-            // Top line: Pet name + Lv.N
+            // Top line: Pet name + Lv.N at crisp 1.0x native scale
             String lvStr = "Lv." + Math.max(1, pet.bondLevel());
-            float lvScale = 0.66f;
-            int lvW = Math.round(font.width(lvStr) * lvScale);
-            int nameMaxW = Math.max(14, rightPad - textX - lvW - 2);
+            int lvW = font.width(lvStr);
+            int nameMaxW = Math.max(16, rightPad - textX - lvW - 3);
             String displayName = pet.name().isBlank() ? pet.speciesLabel() : pet.name();
-            drawScaledText(
-                    g,
-                    trim(displayName, Math.round(nameMaxW / 0.74f)),
+            g.text(
+                    font,
+                    trim(displayName, nameMaxW),
                     textX,
-                    rr.y() + 3,
-                    0.74f,
-                    McUiPalette.TEXT_PRIMARY,
+                    rr.y() + 2,
+                    McUiPalette.INK_PRIMARY,
                     false);
-            drawScaledText(
-                    g,
+            g.text(
+                    font,
                     lvStr,
                     rightPad - lvW,
-                    rr.y() + 3,
-                    lvScale,
-                    isSel ? McUiPalette.TEXT_PRICE_GOLD : McUiPalette.TEXT_PRIMARY,
+                    rr.y() + 2,
+                    isSel ? McUiPalette.INK_AMBER : McUiPalette.INK_PRIMARY,
                     false);
 
-            // Bottom line: HP bar (or 魂の控え) + short status badge
+            // Bottom line: HP bar (or 魂の控え) + short status badge at crisp 1.0x native scale
             String badge = compactStatusText(pet);
-            float badgeScale = 0.60f;
-            int badgeW = Math.min(Math.max(18, Math.round(font.width(badge) * badgeScale) + 6), Math.max(20, (rightPad - textX) / 2));
+            int badgeW = Math.min(Math.max(22, font.width(badge) + 6), Math.max(24, (rightPad - textX) / 2));
             int badgeX = rightPad - badgeW;
-            int badgeY = rr.y() + Math.max(12, rr.height() - 11);
+            int badgeH = Math.min(11, Math.max(9, rr.height() - 14));
+            int badgeY = rr.y() + Math.max(12, rr.height() - badgeH - 2);
             drawMiniStatusPill(
                     g,
                     badge,
                     badgeX,
                     badgeY,
                     badgeW,
-                    9,
-                    badgeScale,
+                    badgeH,
                     PetLayoutMath.statusBadgeColor(pet.status()));
 
             int barAreaW = Math.max(14, badgeX - 3 - textX);
             if (pet.isSoul()) {
-                drawScaledText(
-                        g,
-                        trim("魂の控え", Math.round(barAreaW / 0.64f)),
+                g.text(
+                        font,
+                        trim("魂の控え", barAreaW),
                         textX,
-                        badgeY + 1,
-                        0.64f,
-                        McUiPalette.TEXT_DANGER,
+                        badgeY + Math.max(0, (badgeH - 8) / 2),
+                        McUiPalette.INK_RED,
                         false);
             } else {
                 float ratio =
@@ -571,7 +586,7 @@ public final class PetTerminalScreen extends Screen {
                 McGuiChrome.drawProgressBar(
                         g,
                         textX,
-                        badgeY + 2,
+                        badgeY + Math.max(1, (badgeH - 5) / 2),
                         barAreaW,
                         5,
                         ratio,
@@ -587,34 +602,31 @@ public final class PetTerminalScreen extends Screen {
                             + Math.min(pets.size(), petListScroll + LEFT_VISIBLE_SLOTS)
                             + "/"
                             + pets.size();
-            int hw = Math.round(font.width(scrollHint) * 0.62f);
-            drawScaledText(
-                    g,
+            int hw = font.width(scrollHint);
+            g.text(
+                    font,
                     scrollHint,
                     hintRect.right() - 2 - hw,
-                    hintRect.y() + Math.max(0, (hintRect.height() - 6) / 2),
-                    0.62f,
-                    McUiPalette.DARK_TEXT_PRIMARY,
-                    true);
+                    hintRect.y() + Math.max(0, (hintRect.height() - 8) / 2),
+                    McUiPalette.INK_PRIMARY,
+                    false);
         }
     }
 
     private void renderLeftFooterShardPill(GuiGraphicsExtractor g) {
         Rect sp = layout.shardPill();
-        McGuiChrome.drawDarkCounter(g, sp.x(), sp.y(), sp.width(), sp.height());
-        drawScaledItem(g, ECHO_SHARD_STACK, sp.x() + 3, sp.y() + Math.max(1, (sp.height() - 11) / 2), 0.68f);
+        McGuiChrome.drawInsetWell(g, sp.x(), sp.y(), sp.width(), sp.height(), McUiPalette.WELL_BG);
+        drawScaledItem(g, ECHO_SHARD_STACK, sp.x() + 3, sp.y() + Math.max(1, (sp.height() - 14) / 2), 0.85f);
         String text = "×" + snapshot.reviveShards();
-        int tx = sp.x() + 16;
+        int tx = sp.x() + 19;
         int maxW = Math.max(10, sp.right() - 3 - tx);
-        int textCol = snapshot.reviveShards() > 0 ? McUiPalette.DARK_AQUA : McUiPalette.DARK_TEXT_MUTED;
-        drawScaledText(
-                g,
-                trim(text, Math.round(maxW / 0.80f)),
+        g.text(
+                font,
+                trim(text, maxW),
                 tx,
-                sp.y() + Math.max(2, (sp.height() - 7) / 2),
-                0.80f,
-                textCol,
-                true);
+                sp.y() + Math.max(2, (sp.height() - 8) / 2),
+                McUiPalette.INK_PRIMARY,
+                false);
         hoverTooltips.add(
                 new TooltipBox(
                         sp,
@@ -640,8 +652,7 @@ public final class PetTerminalScreen extends Screen {
         leftX += 15;
 
         String statusLabel = sel.statusLabel().isBlank() ? compactStatusText(sel) : sel.statusLabel();
-        float badgeScale = 0.74f;
-        int badgeW = Math.min(86, Math.max(28, Math.round(font.width(statusLabel) * badgeScale) + 10));
+        int badgeW = Math.min(96, Math.max(30, font.width(statusLabel) + 10));
         int badgeX = h.right() - 4 - badgeW;
         int badgeY = h.y() + Math.max(2, (h.height() - 12) / 2);
         drawMiniStatusPill(
@@ -651,7 +662,6 @@ public final class PetTerminalScreen extends Screen {
                 badgeY,
                 badgeW,
                 12,
-                badgeScale,
                 PetLayoutMath.statusBadgeColor(sel.status()));
 
         String name = sel.name().isBlank() ? sel.speciesLabel() : sel.name();
@@ -679,64 +689,61 @@ public final class PetTerminalScreen extends Screen {
                     g,
                     "まだペットが登録されていません。\n狼・猫・狐・オウムを手懐けるか、アレイ（アメジストの欠片）/ ウーパールーパー（熱帯魚）を Shift+右クリックで契約できます。",
                     ix,
-                    cardY + 12,
+                    cardY + 10,
                     iw,
                     cardH - 20,
-                    0.82f,
-                    McUiPalette.PARCHMENT_TEXT);
-            drawScaledText(
-                    g,
+                    McUiPalette.INK_PRIMARY);
+            g.text(
+                    font,
                     "行動モード:（ペット選択後に切替可能）",
                     cw.x() + 5,
                     cw.bottom() - 31,
-                    0.70f,
-                    McUiPalette.TEXT_PRIMARY,
+                    McUiPalette.INK_PRIMARY,
                     false);
             return;
         }
 
-        // Row 1: Status + Behavior + Coordinates
+        // Row 1: Status + Behavior + Coordinates at crisp 1.0x native scale
         String statusStr = "状態: " + nonEmpty(sel.statusLabel(), compactStatusText(sel));
         String behStr = "行動: " + nonEmpty(sel.behaviorLabel(), behaviorLabelOf(sel.behavior()));
         String coordStr = nonEmpty(sel.worldName(), "world") + " (" + sel.x() + ", " + sel.y() + ", " + sel.z() + ")";
-        float metaScale = 0.74f;
-        int coordW = Math.round(font.width(coordStr) * 0.68f);
-        int statusW = Math.round(font.width(statusStr) * metaScale);
-        drawScaledText(
-                g,
-                trim(statusStr, Math.round(Math.max(30, iw - coordW - 8) / metaScale)),
+        int statusW = font.width(statusStr);
+        int behW = font.width(behStr);
+        g.text(
+                font,
+                trim(statusStr, Math.max(30, iw - 8)),
                 ix,
                 cardY + 5,
-                metaScale,
                 PetLayoutMath.statusTextColorOnLight(sel.status()),
                 false);
         int behX = ix + statusW + 8;
-        int behMaxW = Math.max(20, ix + iw - coordW - 4 - behX);
+        int behMaxW = Math.max(20, iw - statusW - 12);
         if (behMaxW >= 24) {
-            drawScaledText(
-                    g,
-                    trim(behStr, Math.round(behMaxW / metaScale)),
+            g.text(
+                    font,
+                    trim(behStr, behMaxW),
                     behX,
                     cardY + 5,
-                    metaScale,
                     PetLayoutMath.behaviorTextColorOnLight(sel.behavior()),
                     false);
         }
-        drawScaledText(
-                g,
-                trim(coordStr, Math.round(Math.max(30, iw / 2) / 0.68f)),
-                ix + iw - Math.min(coordW, iw / 2),
-                cardY + 5,
-                0.68f,
-                McUiPalette.TEXT_SECONDARY,
-                false);
+        int coordAvail = Math.max(0, ix + iw - (behX + behW + 6));
+        if (coordAvail >= 32) {
+            String shownCoord = trim(coordStr, coordAvail);
+            g.text(
+                    font,
+                    shownCoord,
+                    ix + iw - font.width(shownCoord),
+                    cardY + 5,
+                    McUiPalette.INK_SECONDARY,
+                    false);
+        }
 
         // Row 2: HP Bar
         int hpY = cardY + 18;
         String hpText = "HP " + PetLayoutMath.formatHp(sel.hp(), sel.maxHp());
-        float hpLabelScale = 0.76f;
-        int hpLabelW = Math.round(font.width(hpText) * hpLabelScale);
-        drawScaledText(g, hpText, ix, hpY, hpLabelScale, McUiPalette.PARCHMENT_TEXT, false);
+        int hpLabelW = font.width(hpText);
+        g.text(font, hpText, ix, hpY, McUiPalette.INK_PRIMARY, false);
         int hpBarX = ix + Math.max(58, hpLabelW + 6);
         int hpBarW = Math.max(24, ix + iw - hpBarX);
         float hpRatio =
@@ -746,9 +753,9 @@ public final class PetTerminalScreen extends Screen {
         McGuiChrome.drawProgressBar(
                 g,
                 hpBarX,
-                hpY + 1,
+                hpY + 2,
                 hpBarW,
-                6,
+                5,
                 hpRatio,
                 PetLayoutMath.hpBarColor(sel.hp(), sel.maxHp()));
 
@@ -760,38 +767,31 @@ public final class PetTerminalScreen extends Screen {
                 lv >= 20 || sel.bondNextXp() <= 0
                         ? "最大到達"
                         : ("XP " + sel.bondXp() + "/" + sel.bondNextXp());
-        int brW = Math.round(font.width(bondRight) * 0.70f);
-        drawScaledText(g, bondLeft, ix, bondY, 0.76f, McUiPalette.TEXT_PRICE_GOLD, false);
-        drawScaledText(g, bondRight, ix + iw - brW, bondY, 0.70f, McUiPalette.TEXT_SECONDARY, false);
+        int brW = font.width(bondRight);
+        g.text(font, bondLeft, ix, bondY, McUiPalette.INK_AMBER, false);
+        g.text(font, bondRight, ix + iw - brW, bondY, McUiPalette.INK_SECONDARY, false);
         float xpRatio =
                 lv >= 20
                         ? 1.0f
                         : (sel.bondNextXp() > 0
                                 ? (float) Math.max(0.0, Math.min(1.0, sel.bondXp() / (double) sel.bondNextXp()))
                                 : 0.0f);
-        McGuiChrome.drawVillagerMoodBar(g, ix, bondY + 10, iw, 5, xpRatio, 100);
+        McGuiChrome.drawVillagerMoodBar(g, ix, bondY + 11, iw, 5, xpRatio, 100);
 
         // Divider
         McGuiChrome.drawDividerHorizontal(g, ix, bondY + 19, iw);
 
-        // Row 4: RPG summary lines
+        // Row 4: RPG summary lines (unified terminology: 攻撃 / 移動速度, crisp 1.0x native scale)
         int infoY = bondY + 24;
         String bondBonuses =
                 "絆補正: 最大HP +"
                         + sel.bondHpPct()
-                        + "%  /  与ダメ +"
+                        + "% / 攻撃 +"
                         + sel.bondAtkPct()
-                        + "%  /  移動 +"
+                        + "% / 移動速度 +"
                         + sel.bondSpeedPct()
                         + "%";
-        drawScaledText(
-                g,
-                trim(bondBonuses, Math.round(iw / 0.74f)),
-                ix,
-                infoY,
-                0.74f,
-                McUiPalette.PARCHMENT_TEXT,
-                false);
+        g.text(font, trim(bondBonuses, iw), ix, infoY, McUiPalette.INK_PRIMARY, false);
 
         String gearLine =
                 "装備: 防具点 "
@@ -801,14 +801,7 @@ public final class PetTerminalScreen extends Screen {
                         + (sel.canHoldWeapon()
                                 ? " · 武器 +" + fmtNum(sel.weaponBonus())
                                 : " · 武器不可");
-        drawScaledText(
-                g,
-                trim(gearLine, Math.round(iw / 0.72f)),
-                ix,
-                infoY + 12,
-                0.72f,
-                McUiPalette.TEXT_PRIMARY,
-                false);
+        g.text(font, trim(gearLine, iw), ix, infoY + 14, McUiPalette.INK_PRIMARY, false);
 
         String treatStr =
                 "好物: "
@@ -816,13 +809,12 @@ public final class PetTerminalScreen extends Screen {
                         + (sel.treatCooldownSec() > 0
                                 ? " (CD " + sel.treatCooldownSec() + "s)"
                                 : " (給餌可)");
-        drawScaledText(
-                g,
-                trim(treatStr, Math.round(iw / 0.72f)),
+        g.text(
+                font,
+                trim(treatStr, iw),
                 ix,
-                infoY + 24,
-                0.72f,
-                sel.treatCooldownSec() > 0 ? McUiPalette.TEXT_SECONDARY : McUiPalette.TEXT_SELL_GREEN,
+                infoY + 28,
+                sel.treatCooldownSec() > 0 ? McUiPalette.INK_SECONDARY : McUiPalette.INK_GREEN,
                 false);
 
         String passiveStr =
@@ -833,23 +825,15 @@ public final class PetTerminalScreen extends Screen {
                                 + (sel.passiveRank() > 0
                                         ? " (Rank " + sel.passiveRank() + "/4)"
                                         : " (Lv.5解放)");
-        drawScaledText(
-                g,
-                trim(passiveStr, Math.round(iw / 0.72f)),
-                ix,
-                infoY + 36,
-                0.72f,
-                McUiPalette.TEXT_ACCENT_BLUE,
-                false);
+        g.text(font, trim(passiveStr, iw), ix, infoY + 42, McUiPalette.INK_BLUE, false);
 
         if (sel.isSoul()) {
-            drawScaledText(
-                    g,
-                    "※ 魂の控えで保護中：「魂」タブから蘇生または装備回収できます",
+            g.text(
+                    font,
+                    trim("※ 魂の控えで保護中：「魂」タブから蘇生・装備回収できます", iw),
                     ix,
-                    infoY + 49,
-                    0.70f,
-                    McUiPalette.TEXT_DANGER,
+                    infoY + 56,
+                    McUiPalette.INK_RED,
                     false);
         }
     }
@@ -865,12 +849,12 @@ public final class PetTerminalScreen extends Screen {
                     "左の一覧からペットを選択してください",
                     cw.x() + 14,
                     cw.y() + 16,
-                    McUiPalette.PARCHMENT_TEXT,
+                    McUiPalette.INK_PRIMARY,
                     false);
             return;
         }
 
-        // 4 vanilla item slots in 2x2 grid via PetLayoutMath.gearSlotRect
+        // 4 vanilla item slots in 2x2 grid via PetLayoutMath.gearSlotRect (crisp 1.0x native scale)
         for (int i = 0; i < PetLayoutMath.GEAR_SLOT_COUNT; i++) {
             Rect sr = layout.gearSlotRect(i);
             String slotKey = GEAR_SLOTS[i];
@@ -901,6 +885,11 @@ public final class PetTerminalScreen extends Screen {
 
             int tx = slotX + 21;
             int maxW = Math.max(20, sr.right() - 4 - tx);
+            int lineStep = sr.height() >= 38 ? 12 : 10;
+            int titleY = sr.y() + 4;
+            int sumY = titleY + lineStep;
+            int affixY = sumY + lineStep;
+
             String itemTitle;
             int titleColor;
             if (locked) {
@@ -908,45 +897,30 @@ public final class PetTerminalScreen extends Screen {
                 titleColor = McUiPalette.TEXT_DANGER;
             } else if (gear.occupied()) {
                 itemTitle = slotLabel + ": " + nonEmpty(gear.displayName(), gear.material());
-                titleColor = McUiPalette.TEXT_PRIMARY;
+                titleColor = McUiPalette.INK_PRIMARY;
             } else {
                 itemTitle = slotLabel + ": 空き";
-                titleColor = McUiPalette.TEXT_SECONDARY;
+                titleColor = McUiPalette.INK_SECONDARY;
             }
-            drawScaledText(
-                    g,
-                    trim(itemTitle, Math.round(maxW / 0.74f)),
-                    tx,
-                    sr.y() + 5,
-                    0.74f,
-                    titleColor,
-                    false);
+            g.text(font, trim(itemTitle, maxW), tx, titleY, titleColor, false);
 
             String sumText =
                     locked
                             ? "防具3枠のみ装備可能"
                             : (gear.occupied() ? nonEmpty(gear.summary(), "装備中") : "下のボタンで着脱");
-            drawScaledText(
-                    g,
-                    trim(sumText, Math.round(maxW / 0.66f)),
+            g.text(
+                    font,
+                    trim(sumText, maxW),
                     tx,
-                    sr.y() + 17,
-                    0.66f,
-                    locked ? McUiPalette.TEXT_ON_DISABLED : McUiPalette.TEXT_SECONDARY,
+                    sumY,
+                    locked ? McUiPalette.INK_PRIMARY : McUiPalette.INK_SECONDARY,
                     false);
 
-            if (!locked && gear.occupied() && !gear.affixLine().isBlank()) {
-                drawScaledText(
-                        g,
-                        trim(gear.affixLine(), Math.round(maxW / 0.64f)),
-                        tx,
-                        sr.y() + 28,
-                        0.64f,
-                        McUiPalette.TEXT_ACCENT_BLUE,
-                        false);
+            if (!locked && gear.occupied() && !gear.affixLine().isBlank() && affixY + 9 <= sr.bottom() - 1) {
+                g.text(font, trim(gear.affixLine(), maxW), tx, affixY, McUiPalette.INK_BLUE, false);
             }
 
-            hoverTooltips.add(new TooltipBox(sr, buildGearSlotTooltip(slotLabel, gear, locked)));
+            hoverTooltips.add(new TooltipBox(sr, buildGearSlotTooltip(slotLabel, gear, locked, false)));
         }
 
         // Total stats parchment card below the 4 slots (bounded via PetLayoutMath.gearSummaryRect)
@@ -963,85 +937,60 @@ public final class PetTerminalScreen extends Screen {
 
         int px = statRect.x() + 6;
         int pw = Math.max(40, statRect.width() - 12);
-        int topPad = statRect.height() < 54 ? 3 : 5;
-        int step = Math.max(8, (statRect.height() - 10) / 5);
-        float headerScale = statRect.height() < 54 ? 0.68f : 0.74f;
-        float bodyScale = statRect.height() < 54 ? 0.65f : 0.70f;
+        int topPad = statRect.height() < 60 ? 3 : 5;
+        int step = Math.max(10, (statRect.height() - 10) / 5);
         int y0 = statRect.y() + topPad;
 
         String armorLine =
                 "防具: 防具点 "
                         + fmtNum(sel.armorPoints())
-                        + "  /  強靭 "
+                        + " / 強靭 "
                         + fmtNum(sel.armorToughness())
-                        + "  /  EPF "
+                        + " / EPF "
                         + sel.epfTotal();
         String affixArmorLine =
                 "防具付加: 防御+"
                         + sel.affixDefensePct()
-                        + "%  /  HP+"
+                        + "% / HP+"
                         + sel.affixHealthPct()
-                        + "%  /  KB耐性+"
+                        + "% / KB耐性+"
                         + sel.affixKnockbackPct()
                         + "%";
         String weaponLine =
                 sel.canHoldWeapon()
-                        ? "武器: 与ダメ+" + fmtNum(sel.weaponBonus()) + "  /  会心+" + sel.affixCritPct() + "%"
+                        ? "武器: 攻撃+" + fmtNum(sel.weaponBonus()) + " / 会心+" + sel.affixCritPct() + "%"
                         : "武器: この種族は武器を持てません（防具のみ）";
         String bondLine =
                 "絆(Lv."
                         + Math.max(1, sel.bondLevel())
                         + "): 最大HP+"
                         + sel.bondHpPct()
-                        + "%  /  攻撃+"
+                        + "% / 攻撃+"
                         + sel.bondAtkPct()
-                        + "%  /  移動+"
+                        + "% / 移動速度+"
                         + sel.bondSpeedPct()
                         + "%";
 
         if (statRect.width() > 4 && statRect.height() > 4) {
             g.enableScissor(statRect.x() + 1, statRect.y() + 1, statRect.right() - 1, statRect.bottom() - 1);
             try {
-                drawScaledText(
-                        g,
-                        trim("合計能力（装備 ＋ B-160 付加効果 ＋ 絆強化）", Math.round(pw / headerScale)),
+                g.text(
+                        font,
+                        trim("合計能力（装備 + 付加効果 + 絆強化）", pw),
                         px,
                         y0,
-                        headerScale,
-                        McUiPalette.TEXT_PRICE_GOLD,
+                        McUiPalette.INK_AMBER,
                         false);
-                drawScaledText(
-                        g,
-                        trim(armorLine, Math.round(pw / bodyScale)),
-                        px,
-                        y0 + step,
-                        bodyScale,
-                        McUiPalette.PARCHMENT_TEXT,
-                        false);
-                drawScaledText(
-                        g,
-                        trim(affixArmorLine, Math.round(pw / bodyScale)),
-                        px,
-                        y0 + step * 2,
-                        bodyScale,
-                        McUiPalette.TEXT_ACCENT_BLUE,
-                        false);
-                drawScaledText(
-                        g,
-                        trim(weaponLine, Math.round(pw / bodyScale)),
+                g.text(font, trim(armorLine, pw), px, y0 + step, McUiPalette.INK_PRIMARY, false);
+                g.text(font, trim(affixArmorLine, pw), px, y0 + step * 2, McUiPalette.INK_BLUE, false);
+                g.text(
+                        font,
+                        trim(weaponLine, pw),
                         px,
                         y0 + step * 3,
-                        bodyScale,
-                        sel.canHoldWeapon() ? McUiPalette.PARCHMENT_TEXT : McUiPalette.TEXT_SECONDARY,
+                        sel.canHoldWeapon() ? McUiPalette.INK_PRIMARY : McUiPalette.INK_SECONDARY,
                         false);
-                drawScaledText(
-                        g,
-                        trim(bondLine, Math.round(pw / bodyScale)),
-                        px,
-                        y0 + step * 4,
-                        bodyScale,
-                        McUiPalette.TEXT_SELL_GREEN,
-                        false);
+                g.text(font, trim(bondLine, pw), px, y0 + step * 4, McUiPalette.INK_GREEN, false);
             } finally {
                 g.disableScissor();
             }
@@ -1059,14 +1008,14 @@ public final class PetTerminalScreen extends Screen {
                     "左の一覧からペットを選択してください",
                     cw.x() + 14,
                     cw.y() + 16,
-                    McUiPalette.PARCHMENT_TEXT,
+                    McUiPalette.INK_PRIMARY,
                     false);
             return;
         }
 
         int cardX = cw.x() + 4;
         int cardW = cw.width() - 8;
-        int bondH = 76;
+        int bondH = 68;
         int bondY = cw.y() + 4;
         McGuiChrome.drawParchmentSpeechBox(g, cardX, bondY, cardW, bondH, cardX + 20, false, false);
 
@@ -1074,9 +1023,9 @@ public final class PetTerminalScreen extends Screen {
         int pw = Math.max(40, cardW - 12);
         int lv = Math.max(1, sel.bondLevel());
         String lvRight = lv >= 20 ? "Lv.20 [MAX]" : ("Lv." + lv + " / 20");
-        int lvW = Math.round(font.width(lvRight) * 0.78f);
-        drawScaledText(g, "絆レベル成長", px, bondY + 5, 0.78f, McUiPalette.PARCHMENT_TEXT, false);
-        drawScaledText(g, lvRight, px + pw - lvW, bondY + 5, 0.78f, McUiPalette.TEXT_PRICE_GOLD, false);
+        int lvW = font.width(lvRight);
+        g.text(font, "絆レベル成長", px, bondY + 4, McUiPalette.INK_PRIMARY, false);
+        g.text(font, lvRight, px + pw - lvW, bondY + 4, McUiPalette.INK_AMBER, false);
 
         float xpRatio =
                 lv >= 20
@@ -1084,80 +1033,113 @@ public final class PetTerminalScreen extends Screen {
                         : (sel.bondNextXp() > 0
                                 ? (float) Math.max(0.0, Math.min(1.0, sel.bondXp() / (double) sel.bondNextXp()))
                                 : 0.0f);
-        McGuiChrome.drawVillagerMoodBar(g, px, bondY + 17, pw, 5, xpRatio, 100);
+        McGuiChrome.drawVillagerMoodBar(g, px, bondY + 15, pw, 5, xpRatio, 100);
 
+        int remainXp = Math.max(0, sel.bondNextXp() - sel.bondXp());
         String xpLine =
                 lv >= 20 || sel.bondNextXp() <= 0
-                        ? "絆レベル最大到達（主力相棒ボーナス全解放）"
-                        : "次のレベルまで: " + sel.bondXp() + " / " + sel.bondNextXp() + " XP";
-        drawScaledText(g, trim(xpLine, Math.round(pw / 0.70f)), px, bondY + 25, 0.70f, McUiPalette.TEXT_SECONDARY, false);
+                        ? "最大レベル到達 (Lv.20)"
+                        : "絆経験値: " + sel.bondXp() + " / " + sel.bondNextXp() + " XP（あと " + remainXp + "）";
+        g.text(font, trim(xpLine, pw), px, bondY + 23, McUiPalette.INK_SECONDARY, false);
 
         String curBonus =
                 "現在補正: 最大HP +"
                         + sel.bondHpPct()
-                        + "%  /  与ダメ +"
+                        + "% / 攻撃 +"
                         + sel.bondAtkPct()
-                        + "%  /  移動速度 +"
+                        + "% / 移動速度 +"
                         + sel.bondSpeedPct()
                         + "%";
-        drawScaledText(g, trim(curBonus, Math.round(pw / 0.72f)), px, bondY + 37, 0.72f, McUiPalette.TEXT_SELL_GREEN, false);
+        g.text(font, trim(curBonus, pw), px, bondY + 34, McUiPalette.INK_GREEN, false);
 
-        drawScaledText(
-                g,
-                trim("Lv20上限: 最大HP +150% / 与ダメ +100% / 移動 +20%", Math.round(pw / 0.68f)),
+        g.text(
+                font,
+                trim("Lv20上限: 最大HP +150% / 攻撃 +100% / 移動速度 +20%", pw),
                 px,
-                bondY + 49,
-                0.68f,
-                McUiPalette.PARCHMENT_TEXT,
+                bondY + 45,
+                McUiPalette.INK_PRIMARY,
                 false);
 
         String treatLine =
-                "好物のおやつ: "
+                "好物: "
                         + nonEmpty(sel.treatHint(), "好物")
                         + (sel.treatCooldownSec() > 0 ? "（CD " + sel.treatCooldownSec() + "秒）" : "（+25 XP & HP30%回復）");
-        drawScaledText(
-                g,
-                trim(treatLine, Math.round(pw / 0.68f)),
-                px,
-                bondY + 61,
-                0.68f,
-                McUiPalette.TEXT_ACCENT_BLUE,
-                false);
+        g.text(font, trim(treatLine, pw), px, bondY + 56, McUiPalette.INK_BLUE, false);
 
-        // Bottom Parchment Species Passive Card
-        int passY = bondY + bondH + 4;
-        int passH = Math.max(40, cw.bottom() - 4 - passY);
+        // Bottom Parchment Species Passive & Lv5/10/15/20 Milestone Card
+        int passY = bondY + bondH + 3;
+        int passH = Math.max(48, cw.bottom() - 4 - passY);
         McGuiChrome.drawParchmentSpeechBox(g, cardX, passY, cardW, passH, cardX + 20, false, false);
 
         String rankBadge = sel.passiveRank() > 0 ? "Rank " + sel.passiveRank() + "/4" : "Lv.5解放";
         int badgeCol = sel.passiveRank() > 0 ? McUiPalette.DARK_GOLD : McUiPalette.DARK_AQUA;
-        int badgeW = Math.min(72, Math.max(36, Math.round(font.width(rankBadge) * 0.72f) + 8));
-        drawMiniStatusPill(g, rankBadge, px + pw - badgeW, passY + 4, badgeW, 11, 0.72f, badgeCol);
+        int badgeW = Math.min(72, Math.max(38, font.width(rankBadge) + 8));
+        drawMiniStatusPill(g, rankBadge, px + pw - badgeW, passY + 4, badgeW, 11, badgeCol);
 
         String pTitle = "種族スキル: " + nonEmpty(sel.passiveName(), sel.speciesLabel());
-        drawScaledText(
-                g,
-                trim(pTitle, Math.round(Math.max(24, pw - badgeW - 6) / 0.78f)),
+        g.text(
+                font,
+                trim(pTitle, Math.max(24, pw - badgeW - 6)),
                 px,
-                passY + 6,
-                0.78f,
-                McUiPalette.PARCHMENT_TEXT,
+                passY + 5,
+                McUiPalette.INK_PRIMARY,
                 false);
 
         String desc = nonEmpty(sel.passiveDesc(), "絆Lv5で種族固有パッシブが解放されます。");
-        int descTop = passY + 20;
-        int descH = Math.max(14, passH - 36);
-        drawWrappedLightText(g, desc, px, descTop, pw, descH, 0.74f, McUiPalette.PARCHMENT_TEXT);
+        int descTop = passY + 17;
+        int descH = Math.min(19, Math.max(10, passH - 64));
+        drawWrappedLightText(g, desc, px, descTop, pw, descH, McUiPalette.INK_PRIMARY);
 
-        String nextUnlock = "次の強化: " + nonEmpty(sel.passiveNextUnlock(), "—");
-        drawScaledText(
-                g,
-                trim(nextUnlock, Math.round(pw / 0.72f)),
-                px,
-                passY + passH - 13,
-                0.72f,
-                McUiPalette.TEXT_PRICE_GOLD,
-                false);
+        int divY = descTop + descH + 1;
+        McGuiChrome.drawDividerHorizontal(g, px, divY, pw);
+
+        int rowY = divY + 4;
+        int availH = passY + passH - 3 - rowY;
+        if (availH >= 36 && pw > 20) {
+            g.enableScissor(px, rowY, px + pw, passY + passH - 3);
+            try {
+                int step = 11;
+                drawSkillMilestoneRow(g, px, rowY, pw, lv, 5, "Lv.5", "パッシブ Rank 1 / 移動速度 +5%");
+                drawSkillMilestoneRow(g, px, rowY + step, pw, lv, 10, "Lv.10", "パッシブ Rank 2 / 移動速度 +10%");
+                drawSkillMilestoneRow(g, px, rowY + step * 2, pw, lv, 15, "Lv.15", "パッシブ Rank 3 / 移動速度 +15%");
+                drawSkillLv20MilestoneRow(g, px, rowY + step * 3, pw, passY + passH - 3, lv);
+            } finally {
+                g.disableScissor();
+            }
+        }
+    }
+
+    private void drawSkillMilestoneRow(
+            GuiGraphicsExtractor g, int x, int y, int w, int bondLevel, int reqLv, String lvText, String desc) {
+        boolean unlocked = bondLevel >= reqLv;
+        int badgeCol = unlocked ? McUiPalette.INK_GREEN : McUiPalette.TEXT_SECONDARY;
+        int textCol = unlocked ? McUiPalette.INK_PRIMARY : McUiPalette.TEXT_SECONDARY;
+        String badgeText = unlocked ? "[解放済]" : "[未解放]";
+        int badgeX = x + 30;
+        int descX = badgeX + 37;
+        g.text(font, lvText, x, y, unlocked ? McUiPalette.INK_AMBER : McUiPalette.TEXT_SECONDARY, false);
+        g.text(font, badgeText, badgeX, y, badgeCol, false);
+        g.text(font, trim(desc, Math.max(20, x + w - descX)), descX, y, textCol, false);
+    }
+
+    private void drawSkillLv20MilestoneRow(
+            GuiGraphicsExtractor g, int x, int y, int w, int maxBottom, int bondLevel) {
+        boolean unlocked = bondLevel >= 20;
+        int badgeCol = unlocked ? McUiPalette.INK_GREEN : McUiPalette.TEXT_SECONDARY;
+        int textCol = unlocked ? McUiPalette.INK_PRIMARY : McUiPalette.TEXT_SECONDARY;
+        String badgeText = unlocked ? "[解放済]" : "[未解放]";
+        int badgeX = x + 30;
+        int descX = badgeX + 37;
+        int descMaxW = Math.max(20, x + w - descX);
+        String fullDesc = "パッシブ Rank 4 (MAX) / HP+150% 攻撃+100% 速度+20%";
+        g.text(font, "Lv.20", x, y, unlocked ? McUiPalette.INK_AMBER : McUiPalette.TEXT_SECONDARY, false);
+        g.text(font, badgeText, badgeX, y, badgeCol, false);
+        if (font.width(fullDesc) <= descMaxW || y + 19 > maxBottom) {
+            g.text(font, trim(fullDesc, descMaxW), descX, y, textCol, false);
+        } else {
+            g.text(font, trim("パッシブ Rank 4 (MAX)", descMaxW), descX, y, textCol, false);
+            g.text(font, trim("HP+150% 攻撃+100% 速度+20%", descMaxW), descX, y + 10, textCol, false);
+        }
     }
 
     private void renderSoulTab(GuiGraphicsExtractor g, int mouseX, int mouseY) {
@@ -1170,30 +1152,27 @@ public final class PetTerminalScreen extends Screen {
             int bw = cw.width() - 12;
             int bh = cw.height() - 12;
             McGuiChrome.drawParchmentSpeechBox(g, bx, by, bw, bh, bx + 20, false, false);
-            drawScaledText(
-                    g,
+            g.text(
+                    font,
                     "魂の控え（Soul Sanctuary）",
                     bx + 8,
                     by + 8,
-                    0.85f,
-                    McUiPalette.TEXT_PRICE_GOLD,
+                    McUiPalette.INK_AMBER,
                     false);
             drawWrappedLightText(
                     g,
                     "現在、魂の控えに保管されているペットはいません。\n\n同行中のペットが倒れると、ペット本体（種族・名前・絆Lv/XP・行動設定）と消滅呪い以外の装備が自動的にここへ保護されます。\n\n「魂の結晶」×1 を使っていつでも蘇生でき、蘇生せずに装備だけ無料で回収することもできます。",
                     bx + 8,
-                    by + 24,
+                    by + 22,
                     bw - 16,
-                    bh - 48,
-                    0.76f,
-                    McUiPalette.PARCHMENT_TEXT);
-            drawScaledText(
-                    g,
+                    bh - 44,
+                    McUiPalette.INK_PRIMARY);
+            g.text(
+                    font,
                     "所持中の魂の結晶: " + snapshot.reviveShards() + "個",
                     bx + 8,
                     by + bh - 16,
-                    0.76f,
-                    snapshot.reviveShards() > 0 ? McUiPalette.TEXT_ACCENT_BLUE : McUiPalette.TEXT_DANGER,
+                    snapshot.reviveShards() > 0 ? McUiPalette.INK_BLUE : McUiPalette.INK_RED,
                     false);
             return;
         }
@@ -1204,11 +1183,11 @@ public final class PetTerminalScreen extends Screen {
         PetEntry activeSoul = activeSoulPet();
         String activeId = activeSoul == null ? "" : activeSoul.id();
 
-        // Top SOUL roster rows (up to 3 visible rows)
+        // Top SOUL roster rows (dynamic 1..3 rows so there is zero empty gap above the detail card)
         int listX = cw.x() + 4;
         int listY = cw.y() + 4;
         int listW = cw.width() - 8;
-        int rowH = 19;
+        int rowH = 22;
         int rowGap = 2;
         int shown = Math.min(SOUL_VISIBLE_SLOTS, souls.size() - soulListScroll);
         for (int i = 0; i < shown; i++) {
@@ -1232,37 +1211,36 @@ public final class PetTerminalScreen extends Screen {
                     rr.y() + 1,
                     rr.x() + 3,
                     rr.bottom() - 1,
-                    isSel ? McUiPalette.TAB_ACTIVE_GOLD : McUiPalette.TEXT_DANGER);
+                    isSel ? McUiPalette.TAB_ACTIVE_GOLD : McUiPalette.INK_RED);
 
             soulRowHitboxes.add(new PetRowHitbox(rr, soul));
-            drawScaledItem(g, resolvePetIcon(soul), rr.x() + 5, rr.y() + 3, 0.78f);
+            drawScaledItem(g, resolvePetIcon(soul), rr.x() + 5, rr.y() + 4, 0.85f);
 
             int gearCnt = occupiedGearCount(soul);
             String rightMeta = "Lv." + Math.max(1, soul.bondLevel()) + " · 装備" + gearCnt + "個";
-            int rmW = Math.round(font.width(rightMeta) * 0.70f);
+            int rmW = font.width(rightMeta);
             String sName = nonEmpty(soul.name(), soul.speciesLabel()) + " (" + soul.speciesLabel() + ")";
-            int tx = rr.x() + 21;
+            int tx = rr.x() + 22;
             int maxNameW = Math.max(24, rr.right() - 5 - rmW - tx - 4);
-            drawScaledText(
-                    g,
-                    trim(sName, Math.round(maxNameW / 0.76f)),
+            int textY = rr.y() + Math.max(2, (rowH - 8) / 2);
+            g.text(
+                    font,
+                    trim(sName, maxNameW),
                     tx,
-                    rr.y() + 6,
-                    0.76f,
-                    McUiPalette.TEXT_PRIMARY,
+                    textY,
+                    McUiPalette.INK_PRIMARY,
                     false);
-            drawScaledText(
-                    g,
+            g.text(
+                    font,
                     rightMeta,
                     rr.right() - 5 - rmW,
-                    rr.y() + 6,
-                    0.70f,
-                    McUiPalette.TEXT_DANGER,
+                    textY,
+                    McUiPalette.INK_RED,
                     false);
         }
 
-        // Bottom selected SOUL pet details parchment card
-        int detY = listY + SOUL_VISIBLE_SLOTS * (rowH + rowGap) + 3;
+        // Bottom selected SOUL pet details parchment card (starts directly under shown rows)
+        int detY = listY + Math.max(1, shown) * (rowH + rowGap) + 2;
         int detH = Math.max(44, cw.bottom() - 4 - detY);
         McGuiChrome.drawParchmentSpeechBox(g, listX, detY, listW, detH, listX + 20, false, false);
         if (activeSoul == null) {
@@ -1271,33 +1249,27 @@ public final class PetTerminalScreen extends Screen {
 
         int px = listX + 6;
         int pw = Math.max(40, listW - 12);
-        String headerLeft =
-                nonEmpty(activeSoul.name(), activeSoul.speciesLabel())
-                        + " ("
-                        + activeSoul.speciesLabel()
-                        + ")  絆 Lv."
-                        + Math.max(1, activeSoul.bondLevel());
         String shardRight = "魂の結晶: " + snapshot.reviveShards() + "個";
-        int srW = Math.round(font.width(shardRight) * 0.74f);
-        drawScaledText(
-                g,
-                trim(headerLeft, Math.round(Math.max(30, pw - srW - 6) / 0.78f)),
+        int srW = font.width(shardRight);
+        g.text(
+                font,
+                trim("保管中の装備・蘇生詳細", Math.max(30, pw - srW - 6)),
                 px,
                 detY + 5,
-                0.78f,
-                McUiPalette.PARCHMENT_TEXT,
+                McUiPalette.INK_AMBER,
                 false);
-        drawScaledText(
-                g,
+        g.text(
+                font,
                 shardRight,
                 px + pw - srW,
                 detY + 5,
-                0.74f,
-                snapshot.reviveShards() > 0 ? McUiPalette.TEXT_ACCENT_BLUE : McUiPalette.TEXT_DANGER,
+                snapshot.reviveShards() > 0 ? McUiPalette.INK_BLUE : McUiPalette.INK_RED,
                 false);
 
+        McGuiChrome.drawDividerHorizontal(g, px, detY + 16, pw);
+
         // Saved gear 4 slots (18x18)
-        int slotRowY = detY + 19;
+        int slotRowY = detY + 21;
         for (int i = 0; i < PetLayoutMath.GEAR_SLOT_COUNT; i++) {
             int sx = px + i * 21;
             GearSlotEntry gear = activeSoul.gearSlot(GEAR_SLOTS[i]);
@@ -1311,66 +1283,96 @@ public final class PetTerminalScreen extends Screen {
             hoverTooltips.add(
                     new TooltipBox(
                             new Rect(sx, slotRowY, 18, 18),
-                            buildGearSlotTooltip(GEAR_SLOT_LABELS[i], gear, locked)));
+                            buildGearSlotTooltip(GEAR_SLOT_LABELS[i], gear, locked, true)));
         }
 
-        int gearDescX = px + 4 * 21 + 5;
+        int gearDescX = px + 4 * 21 + 6;
         int gearDescW = Math.max(24, px + pw - gearDescX);
         int savedCount = occupiedGearCount(activeSoul);
-        drawScaledText(
-                g,
-                trim("保管装備: " + savedCount + " / 4枠", Math.round(gearDescW / 0.74f)),
+        g.text(
+                font,
+                trim("保管装備: " + savedCount + " / 4枠", gearDescW),
                 gearDescX,
-                slotRowY + 1,
-                0.74f,
-                McUiPalette.PARCHMENT_TEXT,
+                slotRowY,
+                McUiPalette.INK_PRIMARY,
                 false);
-        drawScaledText(
-                g,
-                trim("装備だけ無料回収も可", Math.round(gearDescW / 0.68f)),
+        g.text(
+                font,
+                trim("装備だけ無料回収も可", gearDescW),
                 gearDescX,
-                slotRowY + 11,
-                0.68f,
-                McUiPalette.TEXT_SECONDARY,
+                slotRowY + 10,
+                McUiPalette.INK_SECONDARY,
                 false);
 
-        int noteY = slotRowY + 23;
+        McGuiChrome.drawDividerHorizontal(g, px, detY + 43, pw);
+
+        int infoY = detY + 48;
+        String soulBondLine =
+                "絆補正: 最大HP+"
+                        + activeSoul.bondHpPct()
+                        + "% / 攻撃+"
+                        + activeSoul.bondAtkPct()
+                        + "% / 移動速度+"
+                        + activeSoul.bondSpeedPct()
+                        + "%";
+        g.text(font, trim(soulBondLine, pw), px, infoY, McUiPalette.INK_PRIMARY, false);
+
+        String soulLocLine =
+                "保護場所: "
+                        + nonEmpty(activeSoul.worldName(), "world")
+                        + " ("
+                        + activeSoul.x()
+                        + ", "
+                        + activeSoul.y()
+                        + ", "
+                        + activeSoul.z()
+                        + ")";
+        if (infoY + 22 <= detY + detH - 14) {
+            g.text(font, trim(soulLocLine, pw), px, infoY + 12, McUiPalette.INK_SECONDARY, false);
+        }
+        if (detH >= 96 && infoY + 36 <= detY + detH - 16) {
+            g.text(
+                    font,
+                    trim("蘇生で絆Lv・行動設定・保管装備をすべて復元します", pw),
+                    px,
+                    infoY + 25,
+                    McUiPalette.INK_SECONDARY,
+                    false);
+        }
+
+        int noteY = Math.max(infoY + 23, detY + detH - 14);
         if (isReleaseArmed(activeSoul)) {
             long remSec = Math.max(1L, (releaseConfirmExpiresAtMs - System.currentTimeMillis() + 999L) / 1000L);
-            drawScaledText(
-                    g,
-                    trim("⚠ もう一度「確定: 手放す」を押すと完全消去（残" + remSec + "秒）", Math.round(pw / 0.72f)),
+            g.text(
+                    font,
+                    trim("⚠ もう一度「確定: 手放す」を押すと完全消去（残" + remSec + "秒）", pw),
                     px,
                     noteY,
-                    0.72f,
-                    McUiPalette.TEXT_DANGER,
+                    McUiPalette.INK_RED,
                     false);
         } else if (snapshot.reviveCooldownSec() > 0) {
-            drawScaledText(
-                    g,
-                    trim("蘇生クールダウン中: 残 " + snapshot.reviveCooldownSec() + "秒", Math.round(pw / 0.72f)),
+            g.text(
+                    font,
+                    trim("蘇生クールダウン中: 残 " + snapshot.reviveCooldownSec() + "秒", pw),
                     px,
                     noteY,
-                    0.72f,
-                    McUiPalette.TEXT_DANGER,
+                    McUiPalette.INK_RED,
                     false);
         } else if (snapshot.reviveShards() <= 0) {
-            drawScaledText(
-                    g,
-                    trim("魂の結晶が不足（敵モブ3%・ボス100%でドロップ）", Math.round(pw / 0.70f)),
+            g.text(
+                    font,
+                    trim("魂の結晶が不足（敵モブ3%・ボス100%でドロップ）", pw),
                     px,
                     noteY,
-                    0.70f,
-                    McUiPalette.TEXT_PRICE_GOLD,
+                    McUiPalette.INK_AMBER,
                     false);
         } else {
-            drawScaledText(
-                    g,
-                    trim("魂の結晶×1 で絆Lv・設定・装備を保ったまま蘇生できます", Math.round(pw / 0.70f)),
+            g.text(
+                    font,
+                    trim("魂の結晶×1 で絆Lv・設定・装備を保ったまま蘇生できます", pw),
                     px,
                     noteY,
-                    0.70f,
-                    McUiPalette.TEXT_SELL_GREEN,
+                    McUiPalette.INK_GREEN,
                     false);
         }
     }
@@ -1381,7 +1383,7 @@ public final class PetTerminalScreen extends Screen {
         int col;
         if (msg.isBlank()) {
             msg = "左の一覧でペット切替 · 上タブで詳細表示 · ESCで閉じる";
-            col = McUiPalette.TEXT_SECONDARY;
+            col = McUiPalette.INK_SECONDARY;
         } else if (msg.contains("失敗")
                 || msg.contains("クールダウン")
                 || msg.contains("ありません")
@@ -1394,22 +1396,21 @@ public final class PetTerminalScreen extends Screen {
                 || msg.contains("上限")
                 || msg.contains("必要")
                 || msg.contains("確認")) {
-            col = McUiPalette.TEXT_DANGER;
+            col = McUiPalette.INK_RED;
         } else if (msg.contains("完了")
                 || msg.contains("蘇生")
                 || msg.contains("回収")
                 || msg.contains("しました")
                 || msg.contains("ON")) {
-            col = McUiPalette.TEXT_SELL_GREEN;
+            col = McUiPalette.INK_GREEN;
         } else {
-            col = McUiPalette.TEXT_PRICE_GOLD;
+            col = McUiPalette.INK_AMBER;
         }
-        drawScaledText(
-                g,
-                trim(msg, Math.round(nb.width() / 0.74f)),
+        g.text(
+                font,
+                trim(msg, Math.max(20, nb.width() - 4)),
                 nb.x() + 2,
-                nb.y() + 3,
-                0.74f,
+                nb.y() + Math.max(1, (nb.height() - 8) / 2),
                 col,
                 false);
     }
@@ -1724,7 +1725,7 @@ public final class PetTerminalScreen extends Screen {
             if (sel != null) {
                 GearSlotEntry gear = sel.gearSlot(GEAR_SLOTS[idx]);
                 boolean locked = PetSnapshot.SLOT_WEAPON.equals(GEAR_SLOTS[idx]) && !sel.canHoldWeapon();
-                return buildGearSlotTooltip(GEAR_SLOT_LABELS[idx], gear, locked);
+                return buildGearSlotTooltip(GEAR_SLOT_LABELS[idx], gear, locked, false);
             }
         }
         for (int i = hoverTooltips.size() - 1; i >= 0; i--) {
@@ -1780,7 +1781,8 @@ public final class PetTerminalScreen extends Screen {
         return tip;
     }
 
-    private List<Component> buildGearSlotTooltip(String slotLabel, GearSlotEntry gear, boolean locked) {
+    private List<Component> buildGearSlotTooltip(
+            String slotLabel, GearSlotEntry gear, boolean locked, boolean soulMode) {
         List<Component> tip = new ArrayList<>();
         if (locked) {
             tip.add(Component.literal(slotLabel + "スロット（使用不可）").withStyle(ChatFormatting.RED));
@@ -1788,8 +1790,13 @@ public final class PetTerminalScreen extends Screen {
             return tip;
         }
         if (!gear.occupied()) {
-            tip.add(Component.literal(slotLabel + "スロット（空き）").withStyle(ChatFormatting.YELLOW));
-            tip.add(Component.literal("下の「装備画面を開いて着脱」ボタンから装備できます").withStyle(ChatFormatting.GRAY));
+            if (soulMode) {
+                tip.add(Component.literal(slotLabel + "スロット: 保管装備なし（魂の控え中）").withStyle(ChatFormatting.YELLOW));
+                tip.add(Component.literal("蘇生後に装備画面から着脱できます").withStyle(ChatFormatting.GRAY));
+            } else {
+                tip.add(Component.literal(slotLabel + "スロット（空き）").withStyle(ChatFormatting.YELLOW));
+                tip.add(Component.literal("下の「装備画面を開いて着脱」ボタンから装備できます").withStyle(ChatFormatting.GRAY));
+            }
             return tip;
         }
         tip.add(
@@ -1902,11 +1909,11 @@ public final class PetTerminalScreen extends Screen {
         if (sel == null || sel.isSoul()) {
             return List.of(Component.literal("生存中のペットを選択すると27枠装備画面を開けます").withStyle(ChatFormatting.RED));
         }
-        return List.of(Component.literal("27枠の拡張ペット装備GUIを開いて防具・武器を着脱").withStyle(ChatFormatting.GOLD));
+        return List.of(Component.literal("27枠の拡張ペット装備画面を開いて防具・武器を着脱").withStyle(ChatFormatting.GOLD));
     }
 
     private List<Component> classicTooltip() {
-        return List.of(Component.literal("バニラ54枠のクラシック管理GUI（/pet classic）へ切替").withStyle(ChatFormatting.GOLD));
+        return List.of(Component.literal("バニラ54枠のクラシック管理画面（/pet classic）へ切替").withStyle(ChatFormatting.GOLD));
     }
 
     private List<Component> reviveTooltip() {
@@ -2063,15 +2070,14 @@ public final class PetTerminalScreen extends Screen {
             int y,
             int w,
             int h,
-            float scale,
             int textArgb) {
         g.fill(x, y, x + w, y + h, McUiPalette.MICRO_TAG_BG);
         g.outline(x, y, w, h, McUiPalette.MICRO_TAG_SHADOW);
-        String shown = trim(text, Math.max(4, Math.round((w - 4) / scale)));
-        int tw = Math.round(font.width(shown) * scale);
+        String shown = trim(text, Math.max(4, w - 4));
+        int tw = font.width(shown);
         int tx = x + Math.max(1, (w - tw) / 2);
-        int ty = y + Math.max(1, (h - Math.round(7 * scale)) / 2);
-        drawScaledText(g, shown, tx, ty, scale, textArgb, true);
+        int ty = y + Math.max(1, (h - 7) / 2);
+        g.text(font, shown, tx, ty, textArgb, true);
     }
 
     private void drawWrappedLightText(
@@ -2081,53 +2087,22 @@ public final class PetTerminalScreen extends Screen {
             int y,
             int w,
             int h,
-            float scale,
             int color) {
         if (text == null || text.isEmpty() || w <= 8 || h <= 6) {
             return;
         }
-        int scaledMaxW = Math.max(12, (int) Math.floor(w / scale));
-        List<FormattedCharSequence> lines = font.split(Component.literal(text), scaledMaxW);
+        int maxW = Math.max(12, w);
+        List<FormattedCharSequence> lines = font.split(Component.literal(text), maxW);
         int lineH = 9;
-        int maxLines = Math.max(1, (int) Math.floor(h / (lineH * scale)));
+        int maxLines = Math.max(1, h / lineH);
         g.enableScissor(x, y, x + w, y + h);
         try {
-            var pose = g.pose();
-            pose.pushMatrix();
-            try {
-                pose.translate(x, y);
-                pose.scale(scale, scale);
-                int shown = Math.min(lines.size(), maxLines);
-                for (int i = 0; i < shown; i++) {
-                    g.text(font, lines.get(i), 0, i * lineH, color, false);
-                }
-            } finally {
-                pose.popMatrix();
+            int shown = Math.min(lines.size(), maxLines);
+            for (int i = 0; i < shown; i++) {
+                g.text(font, lines.get(i), x, y + i * lineH, color, false);
             }
         } finally {
             g.disableScissor();
-        }
-    }
-
-    private void drawScaledText(
-            GuiGraphicsExtractor g,
-            String text,
-            int x,
-            int y,
-            float scale,
-            int color,
-            boolean shadow) {
-        if (text == null || text.isEmpty()) {
-            return;
-        }
-        var pose = g.pose();
-        pose.pushMatrix();
-        try {
-            pose.translate(x, y);
-            pose.scale(scale, scale);
-            g.text(font, text, 0, 0, color, shadow);
-        } finally {
-            pose.popMatrix();
         }
     }
 
@@ -2271,7 +2246,7 @@ public final class PetTerminalScreen extends Screen {
                 g.fill(x + 2, y + h - 2, x + w - 1, y + h - 1, McUiPalette.DISABLED_BTN_DARK);
                 g.fill(x + w - 2, y + 2, x + w - 1, y + h - 2, McUiPalette.DISABLED_BTN_DARK);
             }
-            drawButtonLabel(g, font, label, x, y, w, h, McUiPalette.DISABLED_BTN_TEXT, false);
+            drawButtonLabel(g, font, label, x, y, w, h, McUiPalette.TEXT_ON_DISABLED, false);
         }
 
         private static void drawButtonLabel(
@@ -2284,33 +2259,18 @@ public final class PetTerminalScreen extends Screen {
                 int h,
                 int color,
                 boolean shadow) {
-            int maxW = Math.max(8, w - 6);
-            int rawW = font.width(label);
-            if (rawW <= maxW) {
-                int tx = x + Math.max(2, (w - rawW) / 2);
-                int ty = y + Math.max(1, (h - 8) / 2);
-                g.text(font, label, tx, ty, color, shadow);
-                return;
-            }
-            float scale = Math.max(0.68f, (float) maxW / rawW);
+            int maxW = Math.max(8, w - 4);
             String shown = label;
-            if (rawW * scale > maxW) {
+            int rawW = font.width(shown);
+            if (rawW > maxW) {
                 String ell = "…";
-                int limit = Math.max(4, (int) Math.floor(maxW / scale) - font.width(ell));
-                shown = font.plainSubstrByWidth(label, limit, false) + ell;
+                int limit = maxW - font.width(ell);
+                shown = limit <= 0 ? ell : font.plainSubstrByWidth(label, limit, false) + ell;
+                rawW = font.width(shown);
             }
-            float scaledW = font.width(shown) * scale;
-            float tx = x + Math.max(2.0f, (w - scaledW) * 0.5f);
-            float ty = y + Math.max(1.0f, (h - 8.0f * scale) * 0.5f);
-            var pose = g.pose();
-            pose.pushMatrix();
-            try {
-                pose.translate(tx, ty);
-                pose.scale(scale, scale);
-                g.text(font, shown, 0, 0, color, shadow);
-            } finally {
-                pose.popMatrix();
-            }
+            int tx = x + Math.max(2, (w - rawW) / 2);
+            int ty = y + Math.max(1, (h - 8) / 2);
+            g.text(font, shown, tx, ty, color, shadow);
         }
     }
 }

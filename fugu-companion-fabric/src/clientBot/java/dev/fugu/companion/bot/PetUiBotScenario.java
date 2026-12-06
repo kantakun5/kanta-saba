@@ -1,6 +1,7 @@
 package dev.fugu.companion.bot;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.platform.Window;
 import dev.fugu.companion.client.combat.CombatClientSettings;
 import dev.fugu.companion.client.combat.CombatHudState;
 import dev.fugu.companion.client.pet.PetClientState;
@@ -10,6 +11,8 @@ import dev.fugu.companion.client.pet.PetSnapshot.PetEntry;
 import dev.fugu.companion.fabric.client.McGuiChrome.McCreativeTabButton;
 import dev.fugu.companion.fabric.client.PetTerminalScreen;
 import java.io.IOException;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -22,6 +25,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import net.fabricmc.fabric.api.client.screen.v1.Screens;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.MouseHandler;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
@@ -32,6 +36,7 @@ import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Items;
+import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -93,6 +98,11 @@ public final class PetUiBotScenario {
     private int petsObserved;
     private int soulPetsObserved;
     private int reviveShardsObserved;
+
+    private static boolean mouseReflectionInit;
+    private static Method mouseOnMoveMethod;
+    private static Field mouseXposField;
+    private static Field mouseYposField;
 
     public PetUiBotScenario(
             String scenario, String outDirRaw, String host, String port, String user) {
@@ -287,6 +297,7 @@ public final class PetUiBotScenario {
             }
             return;
         }
+        parkCursorTopLeft(client);
         subTicks = 0;
         tickWait = 3;
         phase = Phase.OVERVIEW_SHOT;
@@ -299,6 +310,7 @@ public final class PetUiBotScenario {
             throw new IllegalStateException("Expected >= 2 pets in OVERVIEW, actual=" + snap.pets().size());
         }
         clearVanillaToasts(client);
+        parkCursorTopLeft(client);
         captureScreenshot(client, "02-pet-terminal-overview.png");
         recordPass(
                 "pet_terminal_overview",
@@ -326,6 +338,7 @@ public final class PetUiBotScenario {
             }
             return;
         }
+        parkCursorTopLeft(client);
         subTicks = 0;
         tickWait = 3;
         phase = Phase.GEAR_TAB_SHOT;
@@ -335,6 +348,7 @@ public final class PetUiBotScenario {
         PetTerminalScreen screen = requireTerminalScreen(client);
         PetSnapshot snap = PetClientState.get().snapshot();
         clearVanillaToasts(client);
+        parkCursorTopLeft(client);
         captureScreenshot(client, "03-pet-terminal-gear.png");
         recordPass(
                 "pet_terminal_gear",
@@ -359,6 +373,7 @@ public final class PetUiBotScenario {
             }
             return;
         }
+        parkCursorTopLeft(client);
         subTicks = 0;
         tickWait = 3;
         phase = Phase.SKILL_TAB_SHOT;
@@ -368,6 +383,7 @@ public final class PetUiBotScenario {
         PetTerminalScreen screen = requireTerminalScreen(client);
         PetSnapshot snap = PetClientState.get().snapshot();
         clearVanillaToasts(client);
+        parkCursorTopLeft(client);
         captureScreenshot(client, "04-pet-terminal-skill.png");
         recordPass(
                 "pet_terminal_skill",
@@ -392,6 +408,7 @@ public final class PetUiBotScenario {
             }
             return;
         }
+        parkCursorTopLeft(client);
         subTicks = 0;
         tickWait = 3;
         phase = Phase.SOUL_TAB_SHOT;
@@ -409,6 +426,7 @@ public final class PetUiBotScenario {
                             + ")");
         }
         clearVanillaToasts(client);
+        parkCursorTopLeft(client);
         captureScreenshot(client, "05-pet-terminal-soul.png");
         recordPass(
                 "pet_terminal_soul",
@@ -461,6 +479,7 @@ public final class PetUiBotScenario {
             }
             return;
         }
+        parkCursorTopLeft(client);
         subTicks = 0;
         tickWait = 4;
         phase = Phase.GEAR_CHEST_SHOT;
@@ -472,6 +491,7 @@ public final class PetUiBotScenario {
             throw new IllegalStateException("27-slot pet gear GUI closed before screenshot");
         }
         clearVanillaToasts(client);
+        parkCursorTopLeft(client);
         captureScreenshot(client, "06-pet-gear-chest.png");
         recordPass(
                 "pet_gear_chest",
@@ -499,6 +519,7 @@ public final class PetUiBotScenario {
             }
             return;
         }
+        parkCursorTopLeft(client);
         subTicks = 0;
         tickWait = 4;
         phase = Phase.CLASSIC_HUB_SHOT;
@@ -510,6 +531,7 @@ public final class PetUiBotScenario {
             throw new IllegalStateException("54-slot /pet classic hub GUI closed before screenshot");
         }
         clearVanillaToasts(client);
+        parkCursorTopLeft(client);
         captureScreenshot(client, "07-pet-hub-classic.png");
         recordPass(
                 "pet_hub_classic",
@@ -561,7 +583,7 @@ public final class PetUiBotScenario {
         boolean hasSkill = false;
         boolean hasSoul = false;
         for (AbstractWidget widget : Screens.getWidgets(screen)) {
-            if (widget instanceof Button btn) {
+            if (widget instanceof McCreativeTabButton btn) {
                 switch (btn.getMessage().getString().trim()) {
                     case "概要" -> hasOverview = true;
                     case "装備" -> hasGear = true;
@@ -617,7 +639,7 @@ public final class PetUiBotScenario {
 
     private static void clickTabButton(PetTerminalScreen screen, String tabLabel) {
         for (AbstractWidget widget : Screens.getWidgets(screen)) {
-            if (widget instanceof Button btn && tabLabel.equals(btn.getMessage().getString().trim())) {
+            if (widget instanceof McCreativeTabButton btn && tabLabel.equals(btn.getMessage().getString().trim())) {
                 double cx = btn.getX() + btn.getWidth() * 0.5;
                 double cy = btn.getY() + btn.getHeight() * 0.5;
                 btn.onPress(new MouseButtonEvent(cx, cy, new MouseButtonInfo(0, 0)));
@@ -625,6 +647,72 @@ public final class PetUiBotScenario {
             }
         }
         throw new IllegalStateException("Could not find pet tab button: " + tabLabel);
+    }
+
+    private static void parkCursorTopLeft(Minecraft client) {
+        if (client == null) {
+            return;
+        }
+        Window window = client.getWindow();
+        if (window != null) {
+            try {
+                GLFW.glfwSetCursorPos(window.handle(), 4.0, 4.0);
+            } catch (Throwable ignored) {
+            }
+            updateMouseHandlerPos(client.mouseHandler, window.handle(), 4.0, 4.0);
+            Screen active = client.gui == null ? null : client.gui.screen();
+            if (active != null) {
+                double guiX = 4.0 * window.getGuiScaledWidth() / Math.max(1.0, window.getScreenWidth());
+                double guiY = 4.0 * window.getGuiScaledHeight() / Math.max(1.0, window.getScreenHeight());
+                try {
+                    active.mouseMoved(guiX, guiY);
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+    }
+
+    private static void updateMouseHandlerPos(
+            MouseHandler mouseHandler, long windowHandle, double rawX, double rawY) {
+        if (mouseHandler == null) {
+            return;
+        }
+        if (!mouseReflectionInit) {
+            mouseReflectionInit = true;
+            try {
+                Method m = MouseHandler.class.getDeclaredMethod("onMove", long.class, double.class, double.class);
+                m.setAccessible(true);
+                mouseOnMoveMethod = m;
+            } catch (Throwable ignored) {
+                mouseOnMoveMethod = null;
+            }
+            try {
+                Field xf = MouseHandler.class.getDeclaredField("xpos");
+                xf.setAccessible(true);
+                Field yf = MouseHandler.class.getDeclaredField("ypos");
+                yf.setAccessible(true);
+                mouseXposField = xf;
+                mouseYposField = yf;
+            } catch (Throwable ignored) {
+                mouseXposField = null;
+                mouseYposField = null;
+            }
+        }
+        if (mouseOnMoveMethod != null) {
+            try {
+                mouseOnMoveMethod.invoke(mouseHandler, windowHandle, rawX, rawY);
+            } catch (Throwable ignored) {
+            }
+        }
+        if (Math.abs(mouseHandler.xpos() - rawX) > 0.5 || Math.abs(mouseHandler.ypos() - rawY) > 0.5) {
+            try {
+                if (mouseXposField != null && mouseYposField != null) {
+                    mouseXposField.setDouble(mouseHandler, rawX);
+                    mouseYposField.setDouble(mouseHandler, rawY);
+                }
+            } catch (Throwable ignored) {
+            }
+        }
     }
 
     private static AbstractContainerScreen<?> openChestWithTopSlots(

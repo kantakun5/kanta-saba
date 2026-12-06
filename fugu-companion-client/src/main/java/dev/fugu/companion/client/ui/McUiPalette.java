@@ -82,6 +82,15 @@ public final class McUiPalette {
     public static final int TEXT_ACCENT_BLUE = 0xFF1B5482;
     public static final int TEXT_DANGER = 0xFF680D0D;
 
+    // High-contrast WCAG AA (>= 4.5:1) ink tokens on cream parchment (#EFEAD8 / #ECE4D0) and stone (#C6C6C6)
+    public static final int CREAM_PARCHMENT_BG = 0xFFEFEAD8;
+    public static final int INK_PRIMARY = 0xFF1E1E1E;
+    public static final int INK_SECONDARY = 0xFF3F3F3F;
+    public static final int INK_AMBER = 0xFF7A3B00;
+    public static final int INK_GREEN = 0xFF14532D;
+    public static final int INK_BLUE = 0xFF1E3A8A;
+    public static final int INK_RED = 0xFF881337;
+
     // Dark-surface text (shadow=true)
     public static final int DARK_TEXT_PRIMARY = 0xFFF2F2F2;
     public static final int DARK_TEXT_MUTED = 0xFFB8B4AA;

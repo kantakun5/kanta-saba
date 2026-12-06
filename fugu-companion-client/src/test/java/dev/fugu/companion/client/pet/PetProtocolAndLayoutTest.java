@@ -384,6 +384,15 @@ class PetProtocolAndLayoutTest {
                     assertFalse(layout.actionButtonRect(a - 1, 4).intersects(act));
                 }
             }
+            List<Rect> weighted = layout.actionButtonRects(new int[] {42, 42, 33, 42, 33, 24, 42});
+            assertEquals(7, weighted.size());
+            for (int w = 0; w < weighted.size(); w++) {
+                Rect act = weighted.get(w);
+                assertTrue(layout.actionBar().containsRect(act));
+                if (w > 0) {
+                    assertFalse(weighted.get(w - 1).intersects(act));
+                }
+            }
 
             List<Rect> hudRects = PetLayoutMath.computeHudRects(sw, sh, 3);
             assertEquals(3, hudRects.size());
@@ -451,6 +460,51 @@ class PetProtocolAndLayoutTest {
                     "Behavior light contrast failed for " + behavior);
         }
 
+        int[] creamAndStoneInks = {
+            McUiPalette.INK_PRIMARY,
+            McUiPalette.INK_SECONDARY,
+            McUiPalette.INK_AMBER,
+            McUiPalette.INK_GREEN,
+            McUiPalette.INK_BLUE,
+            McUiPalette.INK_RED
+        };
+        int[] lightBgs = {McUiPalette.CREAM_PARCHMENT_BG, McUiPalette.PARCHMENT_BG, McUiPalette.PANEL_BG};
+        for (int bg : lightBgs) {
+            for (int fg : creamAndStoneInks) {
+                double ratio = McUiPalette.contrastRatio(fg, bg);
+                assertTrue(
+                        ratio >= 4.5,
+                        String.format(
+                                "Foreground 0x%08X on 0x%08X must meet WCAG AA (4.5:1), actual=%.2f",
+                                fg, bg, ratio));
+            }
+        }
+        assertTrue(
+                McUiPalette.contrastRatio(McUiPalette.TEXT_SECONDARY, McUiPalette.CREAM_PARCHMENT_BG) >= 4.5,
+                "TEXT_SECONDARY ([未解放]) on CREAM_PARCHMENT_BG must meet WCAG AA");
+        assertTrue(
+                McUiPalette.contrastRatio(McUiPalette.TEXT_SECONDARY, McUiPalette.PARCHMENT_BG) >= 4.5,
+                "TEXT_SECONDARY ([未解放]) on PARCHMENT_BG must meet WCAG AA");
+        for (int tileBg : new int[] {McUiPalette.SLOT_TILE_BG, McUiPalette.SLOT_TILE_HOVER}) {
+            for (int fg : new int[] {McUiPalette.INK_PRIMARY, McUiPalette.INK_SECONDARY, McUiPalette.INK_RED}) {
+                double ratio = McUiPalette.contrastRatio(fg, tileBg);
+                assertTrue(
+                        ratio >= 4.5,
+                        String.format("Tile ink 0x%08X on 0x%08X failed WCAG AA: %.2f", fg, tileBg, ratio));
+            }
+        }
+        assertTrue(
+                McUiPalette.contrastRatio(McUiPalette.INK_PRIMARY, McUiPalette.WELL_BG) >= 4.5,
+                "INK_PRIMARY on WELL_BG (shard counter & scroll hint) must meet WCAG AA");
+        assertTrue(
+                McUiPalette.contrastRatio(McUiPalette.INK_PRIMARY, McUiPalette.CARD_BG_DISABLED) >= 4.5,
+                "INK_PRIMARY on CARD_BG_DISABLED must meet WCAG AA");
+        assertTrue(
+                McUiPalette.contrastRatio(McUiPalette.TEXT_DANGER, McUiPalette.CARD_BG_DISABLED) >= 4.5,
+                "TEXT_DANGER on CARD_BG_DISABLED must meet WCAG AA");
+        assertTrue(
+                McUiPalette.contrastRatio(McUiPalette.TEXT_ON_DISABLED, McUiPalette.DISABLED_BTN_BG) >= 4.5,
+                "TEXT_ON_DISABLED on DISABLED_BTN_BG must meet WCAG AA");
         assertTrue(
                 McUiPalette.contrastRatio(McUiPalette.TEXT_PRIMARY, McUiPalette.SLOT_TILE_BG) >= 4.5,
                 "TEXT_PRIMARY on SLOT_TILE_BG must meet WCAG AA");

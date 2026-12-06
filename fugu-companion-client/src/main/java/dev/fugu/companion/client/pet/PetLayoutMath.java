@@ -27,8 +27,8 @@ public final class PetLayoutMath {
 
     public static final int HUD_ORIGIN_X = 6;
     public static final int HUD_ORIGIN_Y = 8;
-    public static final int HUD_WIDTH = 124;
-    public static final int HUD_CARD_HEIGHT = 24;
+    public static final int HUD_WIDTH = 136;
+    public static final int HUD_CARD_HEIGHT = 30;
     public static final int HUD_CARD_GAP = 3;
     public static final int HUD_CHAT_CLEARANCE = 64;
 
@@ -121,6 +121,41 @@ public final class PetLayoutMath {
             int bx = actionBar.x() + safeIdx * (btnW + gap);
             int w = safeIdx == safeCount - 1 ? Math.max(16, actionBar.right() - bx) : btnW;
             return new Rect(bx, actionBar.y(), w, actionBar.height());
+        }
+
+        public List<Rect> actionButtonRects(int[] preferredWidths) {
+            if (preferredWidths == null || preferredWidths.length == 0) {
+                return List.of();
+            }
+            int count = preferredWidths.length;
+            int gap = count >= 6 ? 2 : 3;
+            int avail = Math.max(16 * count, actionBar.width() - gap * (count - 1));
+            int sum = 0;
+            int[] widths = new int[count];
+            for (int i = 0; i < count; i++) {
+                widths[i] = Math.max(16, preferredWidths[i]);
+                sum += widths[i];
+            }
+            if (sum < avail) {
+                int extra = avail - sum;
+                int per = extra / count;
+                int rem = extra % count;
+                for (int i = 0; i < count; i++) {
+                    widths[i] += per + (i < rem ? 1 : 0);
+                }
+            } else if (sum > avail) {
+                for (int i = 0; i < count; i++) {
+                    widths[i] = Math.max(16, avail * widths[i] / sum);
+                }
+            }
+            List<Rect> rects = new ArrayList<>(count);
+            int bx = actionBar.x();
+            for (int i = 0; i < count; i++) {
+                int w = i == count - 1 ? Math.max(16, actionBar.right() - bx) : widths[i];
+                rects.add(new Rect(bx, actionBar.y(), w, actionBar.height()));
+                bx += w + gap;
+            }
+            return List.copyOf(rects);
         }
 
         public Rect gearSlotRect(int index) {
@@ -262,9 +297,9 @@ public final class PetLayoutMath {
         int gap = 4;
         int innerW = Math.max(48, cw.width() - pad * 2);
         int innerH = Math.max(40, cw.height() - pad * 2);
-        int summaryH = Math.min(62, Math.max(46, (innerH - gap) / 2));
+        int summaryH = Math.min(76, Math.max(46, (innerH - gap) / 2));
         int cellW = Math.max(24, (innerW - gap) / 2);
-        int cellH = Math.max(18, Math.min(36, (innerH - summaryH - 2 * gap) / 2));
+        int cellH = Math.max(18, Math.min(42, (innerH - summaryH - 2 * gap) / 2));
         int col = safeIdx % 2;
         int row = safeIdx / 2;
         int x = cw.x() + pad + col * (cellW + gap);
@@ -278,7 +313,7 @@ public final class PetLayoutMath {
         int gap = 4;
         int innerW = Math.max(48, cw.width() - pad * 2);
         int innerH = Math.max(40, cw.height() - pad * 2);
-        int summaryH = Math.min(62, Math.max(46, (innerH - gap) / 2));
+        int summaryH = Math.min(76, Math.max(46, (innerH - gap) / 2));
         Rect bottomLeftSlot = gearSlotRect(layout, 2);
         int y = bottomLeftSlot.bottom() + gap;
         int maxBottom = cw.bottom() - pad;
@@ -333,14 +368,14 @@ public final class PetLayoutMath {
     /** Color for status text rendered on light stone/parchment surfaces. */
     public static int statusTextColorOnLight(String status) {
         if (status == null || status.isBlank()) {
-            return McUiPalette.TEXT_TITLE;
+            return McUiPalette.INK_PRIMARY;
         }
         return switch (status.trim().toUpperCase(Locale.ROOT)) {
-            case PetSnapshot.STATUS_FOLLOWING -> McUiPalette.TEXT_SELL_GREEN;
-            case PetSnapshot.STATUS_SITTING -> McUiPalette.TEXT_PRICE_GOLD;
-            case PetSnapshot.STATUS_CARRIED, PetSnapshot.STATUS_BACKPACK -> McUiPalette.TEXT_ACCENT_BLUE;
-            case PetSnapshot.STATUS_SOUL -> McUiPalette.TEXT_DANGER;
-            default -> McUiPalette.TEXT_TITLE;
+            case PetSnapshot.STATUS_FOLLOWING -> McUiPalette.INK_GREEN;
+            case PetSnapshot.STATUS_SITTING -> McUiPalette.INK_AMBER;
+            case PetSnapshot.STATUS_CARRIED, PetSnapshot.STATUS_BACKPACK -> McUiPalette.INK_BLUE;
+            case PetSnapshot.STATUS_SOUL -> McUiPalette.INK_RED;
+            default -> McUiPalette.INK_PRIMARY;
         };
     }
 
@@ -361,14 +396,14 @@ public final class PetLayoutMath {
     /** Color for behavior text rendered on light stone/parchment surfaces. */
     public static int behaviorTextColorOnLight(String behavior) {
         if (behavior == null || behavior.isBlank()) {
-            return McUiPalette.TEXT_TITLE;
+            return McUiPalette.INK_PRIMARY;
         }
         return switch (behavior.trim().toUpperCase(Locale.ROOT)) {
-            case PetSnapshot.BEHAVIOR_AGGRESSIVE -> McUiPalette.TEXT_DANGER;
-            case PetSnapshot.BEHAVIOR_DEFENSIVE -> McUiPalette.TEXT_ACCENT_BLUE;
-            case PetSnapshot.BEHAVIOR_PASSIVE -> McUiPalette.TEXT_SELL_GREEN;
-            case PetSnapshot.BEHAVIOR_STAY -> McUiPalette.TEXT_PRICE_GOLD;
-            default -> McUiPalette.TEXT_TITLE;
+            case PetSnapshot.BEHAVIOR_AGGRESSIVE -> McUiPalette.INK_RED;
+            case PetSnapshot.BEHAVIOR_DEFENSIVE -> McUiPalette.INK_BLUE;
+            case PetSnapshot.BEHAVIOR_PASSIVE -> McUiPalette.INK_GREEN;
+            case PetSnapshot.BEHAVIOR_STAY -> McUiPalette.INK_AMBER;
+            default -> McUiPalette.INK_PRIMARY;
         };
     }
 

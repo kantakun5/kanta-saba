@@ -83,46 +83,40 @@ public final class PetStatusHudOverlay {
         g.outline(ix, iy, iw, ih, McUiPalette.PARCHMENT_BORDER);
         g.fill(ix + 1, iy + 1, ix + 3, iy + ih - 1, PetLayoutMath.statusTextColorOnLight(entry.status()));
 
-        // Species icon (scaled to ~14x14 inside 18px inner height)
+        // Species icon (scaled to ~14x14 inside 24px inner height)
         drawScaledItem(g, resolvePetIcon(entry), ix + 3, iy + Math.max(1, (ih - 14) / 2), 0.85f);
 
         int tx = ix + 19;
         int rightLimit = ix + iw - 3;
         int colW = Math.max(24, rightLimit - tx);
 
-        // Top row: Name + Lv.N on parchment (dark ink, shadow=false)
+        // Top row: Name + Lv.N on parchment at crisp 1.0x native scale (dark charcoal ink, shadow=false)
         String lvText = "Lv." + Math.max(1, entry.bondLevel());
-        float lvScale = 0.66f;
-        int lvW = Math.round(font.width(lvText) * lvScale);
-        int nameMaxPx = Math.max(14, colW - lvW - 3);
+        int lvW = font.width(lvText);
+        int nameMaxPx = Math.max(16, colW - lvW - 4);
         String displayName = entry.name().isBlank() ? entry.species() : entry.name();
-        float nameScale = 0.72f;
-        drawScaledText(
-                g,
+        g.text(
                 font,
-                trim(font, displayName, Math.round(nameMaxPx / nameScale)),
+                trim(font, displayName, nameMaxPx),
                 tx,
                 iy + 2,
-                nameScale,
-                McUiPalette.PARCHMENT_TEXT,
+                McUiPalette.INK_PRIMARY,
                 false);
-        drawScaledText(
-                g,
+        g.text(
                 font,
                 lvText,
                 rightLimit - lvW,
                 iy + 2,
-                lvScale,
-                McUiPalette.TEXT_PRICE_GOLD,
+                McUiPalette.INK_AMBER,
                 false);
 
-        // Bottom row: HP bar + compact status/behavior micro badge
+        // Bottom row: HP bar + compact status/behavior micro badge (crisp 1.0x native text)
         String badge = compactBadge(entry);
-        float badgeScale = 0.58f;
-        int badgeTextW = Math.round(font.width(badge) * badgeScale);
-        int badgeW = Math.min(Math.max(16, badgeTextW + 4), Math.max(18, colW / 2));
+        int badgeTextW = font.width(badge);
+        int badgeW = Math.min(Math.max(24, badgeTextW + 6), Math.max(26, colW / 2));
         int badgeX = rightLimit - badgeW;
-        int badgeY = iy + Math.max(9, ih - 8);
+        int badgeH = 11;
+        int badgeY = iy + Math.max(11, ih - badgeH - 1);
         drawMiniBadge(
                 g,
                 font,
@@ -130,13 +124,12 @@ public final class PetStatusHudOverlay {
                 badgeX,
                 badgeY,
                 badgeW,
-                7,
-                badgeScale,
+                badgeH,
                 PetLayoutMath.statusBadgeColor(entry.status()));
 
         int barW = Math.max(16, badgeX - 3 - tx);
         int barH = 5;
-        int barY = iy + Math.max(10, ih - 7);
+        int barY = badgeY + (badgeH - barH) / 2;
         float ratio =
                 entry.maxHp() > 0.0
                         ? (float) Math.max(0.0, Math.min(1.0, entry.hp() / entry.maxHp()))
@@ -159,15 +152,14 @@ public final class PetStatusHudOverlay {
             int y,
             int w,
             int h,
-            float scale,
             int textArgb) {
         g.fill(x, y, x + w, y + h, McUiPalette.MICRO_TAG_BG);
         g.outline(x, y, w, h, McUiPalette.MICRO_TAG_SHADOW);
-        String shown = trim(font, text, Math.max(4, Math.round((w - 2) / scale)));
-        int tw = Math.round(font.width(shown) * scale);
+        String shown = trim(font, text, Math.max(4, w - 4));
+        int tw = font.width(shown);
         int tx = x + Math.max(1, (w - tw) / 2);
-        int ty = y + Math.max(1, (h - Math.round(7 * scale)) / 2);
-        drawScaledText(g, font, shown, tx, ty, scale, textArgb, true);
+        int ty = y + Math.max(1, (h - 7) / 2);
+        g.text(font, shown, tx, ty, textArgb, true);
     }
 
     private static String compactBadge(HudPetEntry entry) {
@@ -188,29 +180,6 @@ public final class PetStatusHudOverlay {
                     default -> "防";
                 };
         return statusTag + "/" + behTag;
-    }
-
-    private static void drawScaledText(
-            GuiGraphicsExtractor g,
-            Font font,
-            String text,
-            int x,
-            int y,
-            float scale,
-            int color,
-            boolean shadow) {
-        if (text == null || text.isEmpty()) {
-            return;
-        }
-        var pose = g.pose();
-        pose.pushMatrix();
-        try {
-            pose.translate(x, y);
-            pose.scale(scale, scale);
-            g.text(font, text, 0, 0, color, shadow);
-        } finally {
-            pose.popMatrix();
-        }
     }
 
     private static void drawScaledItem(
