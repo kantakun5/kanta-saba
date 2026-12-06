@@ -16,6 +16,7 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
     private RaidMobService mobService;
     private RaidBossService bossService;
     private RaidGimmickService gimmickService;
+    private RaidDecorDisplayService decorService;
     private RaidDownedService downedService;
     private RaidHudBridge hudBridge;
     private RaidStatsStore statsStore;
@@ -46,6 +47,10 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
         runService = new RaidRunService(this, config, world, mailboxFallback, mobService);
         runService.bindBossService(bossService);
         gimmickService = new RaidGimmickService(this, config, world, mobService);
+        decorService = new RaidDecorDisplayService(this, config);
+        world.bindDecorService(decorService);
+        runService.bindDecorService(decorService);
+        gimmickService.bindDecorService(decorService);
         downedService = new RaidDownedService(this, world);
         mobService.bindDownedService(downedService);
         bossService.bindDownedService(downedService);
@@ -78,6 +83,7 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
         getServer().getPluginManager().registerEvents(mobService, this);
         getServer().getPluginManager().registerEvents(bossService, this);
         getServer().getPluginManager().registerEvents(gimmickService, this);
+        getServer().getPluginManager().registerEvents(decorService, this);
         getServer().getPluginManager().registerEvents(downedService, this);
         getServer().getPluginManager().registerEvents(new RaidProtectionListener(config.worldName()), this);
         getServer().getPluginManager().registerEvents(new RaidBuildGuardListener(world), this);
@@ -157,7 +163,11 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
     }
 
     int sweepResidualOnEnable() {
-        return sweepResidualOnEnable(world, mobService);
+        int swept = sweepResidualOnEnable(world, mobService);
+        if (decorService != null && world != null && world.raidWorldOrNull() != null) {
+            swept += decorService.purgeOwnedEntities(world.raidWorldOrNull());
+        }
+        return swept;
     }
 
     static int sweepResidualOnEnable(RaidWorldService worldService, RaidMobService mobService) {
@@ -200,6 +210,9 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
         }
         if (hudBridge != null) {
             hudBridge.shutdown();
+        }
+        if (decorService != null) {
+            decorService.shutdown(raidWorld);
         }
         if (bossService != null) {
             bossService.shutdown(raidWorld);

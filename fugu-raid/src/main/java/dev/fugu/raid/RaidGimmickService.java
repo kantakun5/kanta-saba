@@ -78,6 +78,7 @@ public final class RaidGimmickService implements Listener {
 
     private volatile RaidRunService runService;
     private volatile RaidDownedService downedService;
+    private volatile RaidDecorDisplayService decorService;
     private volatile World activeWorld;
     private volatile String activeRunId;
     private volatile RaidTier activeTier;
@@ -114,6 +115,26 @@ public final class RaidGimmickService implements Listener {
 
     public void bindDownedService(RaidDownedService downedService) {
         this.downedService = downedService;
+    }
+
+    public void bindDecorService(RaidDecorDisplayService decorService) {
+        this.decorService = decorService;
+    }
+
+    public RaidDecorPlan.GimmickVisualSnapshot visualSnapshot() {
+        Set<Integer> unlocked = new HashSet<>(secondaryUnlockedFloors);
+        unlocked.addAll(breakerActivatedFloors);
+        int bFloor =
+                breakerCell != null
+                        ? breakerCell.floor()
+                        : (breakerTargetSecondaryFloor >= 0 ? breakerTargetSecondaryFloor : -1);
+        return new RaidDecorPlan.GimmickVisualSnapshot(
+                breakerPos,
+                bFloor,
+                altarPos,
+                Set.copyOf(lockedVaultChests),
+                vaultUnlocked,
+                Set.copyOf(unlocked));
     }
 
     // ------------------------------------------------------------------ Key Item Utilities
@@ -520,6 +541,10 @@ public final class RaidGimmickService implements Listener {
         }
         if (consumeOneKey(player, activeRunId)) {
             secondaryUnlockedFloors.add(floor);
+            RaidDecorDisplayService decor = this.decorService;
+            if (decor != null) {
+                decor.onSecondaryExitUnlocked(player.getWorld(), floor);
+            }
             player.sendMessage("§aレイド鍵を 1 本消費して予備脱出を起動しました！");
             notifyWorldPlayers(
                     player.getWorld(),
@@ -536,6 +561,10 @@ public final class RaidGimmickService implements Listener {
         }
         if (player != null && consumeOneKey(player, activeRunId)) {
             vaultUnlocked = true;
+            RaidDecorDisplayService decor = this.decorService;
+            if (decor != null) {
+                decor.onVaultUnlocked(chestBlock.getWorld());
+            }
             Location loc = chestBlock.getLocation();
             if (loc != null && loc.getWorld() != null) {
                 safePlaySound(loc.getWorld(), loc, Sound.BLOCK_CHEST_LOCKED, 1.0f, 1.3f);
@@ -585,6 +614,13 @@ public final class RaidGimmickService implements Listener {
         }
         secondaryUnlockedFloors.add(floor);
         secondaryUnlockedFloors.add(targetFloor);
+        RaidDecorDisplayService decor = this.decorService;
+        if (decor != null) {
+            decor.onBreakerActivated(block.getWorld(), targetFloor);
+            if (floor != targetFloor) {
+                decor.onSecondaryExitUnlocked(block.getWorld(), floor);
+            }
+        }
         Location loc = block.getLocation();
         if (loc != null && loc.getWorld() != null) {
             safePlaySound(loc.getWorld(), loc, Sound.BLOCK_RESPAWN_ANCHOR_CHARGE, 1.0f, 1.2f);
@@ -635,6 +671,12 @@ public final class RaidGimmickService implements Listener {
             return false;
         }
         World w = caller != null ? caller.getWorld() : activeWorld;
+        RaidDecorDisplayService decor = this.decorService;
+        if (decor != null) {
+            for (int f = 0; f < floors; f++) {
+                decor.onSecondaryExitUnlocked(w, f);
+            }
+        }
         if (w != null && caller != null && caller.getLocation() != null) {
             safePlaySound(w, caller.getLocation(), Sound.ENTITY_FIREWORK_ROCKET_LAUNCH, 0.9f, 1.2f);
             notifyWorldPlayers(
@@ -652,6 +694,10 @@ public final class RaidGimmickService implements Listener {
         }
         greedCurseActive = true;
         gimmickLootBonus = roundTwo(gimmickLootBonus + ALTAR_LOOT_BONUS);
+        RaidDecorDisplayService decor = this.decorService;
+        if (decor != null) {
+            decor.onGreedAltarActivated(block.getWorld());
+        }
         if (mobService != null) {
             mobService.applyBonusAttackMultiplier(ALTAR_MOB_ATK_MULTIPLIER);
         }

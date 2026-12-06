@@ -517,8 +517,8 @@ public final class RaidLiftService implements Listener {
                             charge.padKey().x() + 0.5,
                             charge.padKey().y() + 0.25,
                             charge.padKey().z() + 0.5);
-            w.spawnParticle(Particle.END_ROD, center, 4, 0.35, 0.15, 0.35, 0.02);
-            w.spawnParticle(Particle.PORTAL, center, 6, 0.35, 0.15, 0.35, 0.04);
+            w.spawnParticle(Particle.END_ROD, center, 2, 0.30, 0.12, 0.30, 0.015);
+            w.spawnParticle(Particle.PORTAL, center, 3, 0.30, 0.12, 0.30, 0.03);
             float pitch = 0.8f + (float) (progress * 0.8);
             player.playSound(center, Sound.BLOCK_NOTE_BLOCK_CHIME, 0.45f, pitch);
         }
