@@ -14,7 +14,7 @@ commands:
     permission: fugu.potions.admin
     permission-message: 権限がありません
   alchemy:
-    description: 禁断の錬金釜図鑑・錬金ランク・釜操作
+    description: 禁断の錬金炉図鑑・錬金ランク・炉操作
     aliases: [renkin]
     usage: /alchemy [dex|vanilla|active|cauldron|clear|toggle|givecauldron|help]
     permission: fugu.potions.use

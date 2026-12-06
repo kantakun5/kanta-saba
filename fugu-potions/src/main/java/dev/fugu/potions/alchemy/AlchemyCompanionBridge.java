@@ -129,6 +129,17 @@ public final class AlchemyCompanionBridge implements PluginMessageListener, List
         return sendSnapshot(player, session, notice == null ? "" : notice);
     }
 
+    public void openFor(Player player) {
+        if (player == null || !player.isOnline()) {
+            return;
+        }
+        if (!openScreen(player, "CAULDRON", "")) {
+            AlchemyCauldronManager.NearbyCauldronInfo nearby = cauldronManager.describeNearby(player);
+            player.sendMessage(host.chatComponent(
+                    nearby.hasNearby() ? nearby.summary() : "周囲7m以内に禁断の錬金炉がありません（/alchemy でガイド表示）"));
+        }
+    }
+
     public void pushIfOpen(Player player, String notice) {
         if (player == null) {
             return;

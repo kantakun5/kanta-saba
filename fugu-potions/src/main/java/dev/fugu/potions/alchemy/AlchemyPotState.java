@@ -20,7 +20,6 @@ public final class AlchemyPotState {
     private final List<String> ingredients = new ArrayList<>();
     private final List<ItemStack> ingredientSnapshots = new ArrayList<>();
     private final List<UUID> itemDisplayUuids = new ArrayList<>();
-    private UUID textDisplayUuid;
     private UUID ownerUuid;
     private boolean stirring;
     private boolean autoStir;
@@ -99,14 +98,6 @@ public final class AlchemyPotState {
         return Collections.unmodifiableList(itemDisplayUuids);
     }
 
-    public UUID textDisplayUuid() {
-        return textDisplayUuid;
-    }
-
-    public void setTextDisplayUuid(UUID textDisplayUuid) {
-        this.textDisplayUuid = textDisplayUuid;
-    }
-
     public UUID ownerUuid() {
         return ownerUuid;
     }
@@ -168,7 +159,6 @@ public final class AlchemyPotState {
         ingredients.clear();
         ingredientSnapshots.clear();
         itemDisplayUuids.clear();
-        textDisplayUuid = null;
         stirring = false;
         autoStir = false;
         stirMinigame = null;

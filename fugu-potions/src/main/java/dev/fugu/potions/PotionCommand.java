@@ -167,9 +167,9 @@ final class PotionCommand implements CommandExecutor, TabCompleter {
             }
             remaining -= size;
         }
-        sender.sendMessage(PotionFeedback.chat(target.getName() + " に禁断の錬金釜 ×" + count + " を渡しました"));
+        sender.sendMessage(PotionFeedback.chat(target.getName() + " に禁断の錬金炉 ×" + count + " を渡しました"));
         if (target != sender) {
-            target.sendMessage(PotionFeedback.chat("禁断の錬金釜 ×" + count + " をインベントリに入れました"));
+            target.sendMessage(PotionFeedback.chat("禁断の錬金炉 ×" + count + " をインベントリに入れました"));
         }
     }
 

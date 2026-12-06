@@ -1,6 +1,12 @@
-// B-187: Romance Potions (10 new kinds), Feather Step water restore, Decoy cleanup,
-// Physical Forbidden Alchemy Cauldron (Vanilla + Fugu + zero-loss refund + custom cauldron + B-185 safety).
+// B-187/B-199: Romance Potions (10 new kinds), Feather Step water restore, Decoy cleanup,
+// 2x2 Dedicated 3D Forbidden Alchemy Furnace (HTTP pack, BARRIER/floor protection, 8-cap, Lyla 5,000C & sell refusal,
+// Vanilla + Fugu + zero-loss refund + 2-click pickup + legacy/B-185 isolation).
 // Bot: fugubot1 only (survival). Player chat commands stay >= 11s apart.
+
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 
 export const budgetMs = 10 * 60 * 1000;
 
@@ -48,6 +54,122 @@ function countItem(bot, name) {
 function vec(bot, x, y, z) {
   const Sample = bot.entity.position.constructor;
   return new Sample(x, y, z);
+}
+
+function textOf(value) {
+  if (value == null) return "";
+  if (typeof value === "string") return value;
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return String(value);
+  }
+}
+
+function itemBlob(item) {
+  if (!item) return "";
+  const parts = [item.name, textOf(item.displayName), textOf(item.customName), textOf(item.nbt)];
+  if (item.components) parts.push(textOf(item.components));
+  if (Array.isArray(item.lore)) parts.push(item.lore.map(textOf).join(" "));
+  if (Array.isArray(item.customLore)) parts.push(item.customLore.map(textOf).join(" "));
+  return strip(parts.join(" "));
+}
+
+function windowTitle(win) {
+  const title = win && win.title;
+  if (title == null) return "";
+  if (typeof title === "string") return strip(title);
+  let plain = "";
+  try {
+    plain = typeof title.toString === "function" ? title.toString() : "";
+  } catch {
+    plain = "";
+  }
+  let json = "";
+  try {
+    json = JSON.stringify(title);
+  } catch {
+    json = "";
+  }
+  return strip(`${plain} ${json}`);
+}
+
+function findBottomSlot(win, name) {
+  const slots = win.slots || [];
+  const bottomStart = Number.isFinite(win.inventoryStart)
+    ? win.inventoryStart
+    : Math.max(0, slots.length - 36);
+  for (let i = bottomStart; i < slots.length; i += 1) {
+    if (slots[i] && slots[i].name === name) return i;
+  }
+  return -1;
+}
+
+function parseBalance(text) {
+  const match = strip(text).match(/残高=([0-9,]+(?:\.[0-9]+)?)/);
+  if (!match) throw new Error(`no balance in: ${strip(text)}`);
+  return Number(match[1].replaceAll(",", ""));
+}
+
+function resolvePotionsPackPort(mcPortRaw, logText) {
+  const mcPort = Number(mcPortRaw);
+  const defaultPort = mcPort === 1123 ? 8169 : mcPort === 1124 ? 8269 : mcPort === 1125 ? 8369 : 8169;
+  if (logText) {
+    const matches = [...String(logText).matchAll(/potions resource pack hosted on port (\d+)/g)];
+    if (matches.length > 0) {
+      return Number(matches[matches.length - 1][1]);
+    }
+  }
+  const logPath = process.env.FUGU_LOG;
+  if (logPath && fs.existsSync(logPath)) {
+    try {
+      const txt = fs.readFileSync(logPath, "utf8");
+      const matches = [...txt.matchAll(/potions resource pack hosted on port (\d+)/g)];
+      if (matches.length > 0) {
+        return Number(matches[matches.length - 1][1]);
+      }
+    } catch {
+      // fall back to default mapping
+    }
+  }
+  return defaultPort;
+}
+
+function verifyZipEntries(zipBuf, requiredEntries) {
+  const tmpZip = path.join(os.tmpdir(), `fugu-b199-rp-${process.pid}-${Date.now()}.zip`);
+  const pyScript = [
+    "import zipfile, json, sys",
+    "zpath, req = sys.argv[1], json.loads(sys.argv[2])",
+    "with zipfile.ZipFile(zpath, 'r') as zf:",
+    "    names = set(zf.namelist())",
+    "missing = [r for r in req if r not in names]",
+    "print(json.dumps({'count': len(names), 'missing': missing}))",
+    "",
+  ].join("\n");
+  const py = path.join(os.tmpdir(), `fugu-b199-zip-${process.pid}.py`);
+  fs.writeFileSync(tmpZip, zipBuf);
+  fs.writeFileSync(py, pyScript, "utf8");
+  try {
+    const res = spawnSync("python", [py, tmpZip, JSON.stringify(requiredEntries)], {
+      encoding: "utf8",
+      windowsHide: true,
+    });
+    if (res.status !== 0) {
+      throw new Error(`zip check failed: ${(res.stderr || res.stdout || "").trim().slice(0, 400)}`);
+    }
+    const parsed = JSON.parse(res.stdout || "{}");
+    if (!Array.isArray(parsed.missing) || parsed.missing.length > 0) {
+      throw new Error(`resource pack missing entries: ${JSON.stringify(parsed.missing)}`);
+    }
+    return parsed.count;
+  } finally {
+    try {
+      fs.unlinkSync(tmpZip);
+    } catch {}
+    try {
+      fs.unlinkSync(py);
+    } catch {}
+  }
 }
 
 export async function run(ctx) {
@@ -204,17 +326,88 @@ export async function run(ctx) {
     }
   }
 
-  async function countBoxEntities(type, x, y, z, dx = 3, dy = 4, dz = 3) {
+  const ALCHEMY_FX_NBT_SELECTOR = ',nbt={BukkitValues:{"fugu_potions:cauldron_fx":1b}}';
+
+  async function countBoxEntities(type, x, y, z, dx = 3, dy = 4, dz = 3, extraSelector = "") {
     const raw = await rcon(
-      `execute if entity @e[type=minecraft:${type},x=${x},y=${y},z=${z},dx=${dx},dy=${dy},dz=${dz}]`
+      `execute if entity @e[type=minecraft:${type},x=${x},y=${y},z=${z},dx=${dx},dy=${dy},dz=${dz}${extraSelector}]`
     );
     return parseEntityCount(raw);
   }
 
-  async function countDisplaysNear(x, y, z) {
-    const items = await countBoxEntities("item_display", x - 1, y - 1, z - 1, 3, 4, 3);
-    const texts = await countBoxEntities("text_display", x - 1, y - 1, z - 1, 3, 4, 3);
+  async function countDisplaysNear(x, y, z, extraSelector = "") {
+    const items = await countBoxEntities("item_display", x - 1, y - 1, z - 1, 3, 4, 3, extraSelector);
+    const texts = await countBoxEntities("text_display", x - 1, y - 1, z - 1, 3, 4, 3, extraSelector);
     return { items, texts, total: items + texts };
+  }
+
+  async function countAlchemyDisplaysNear(x, y, z) {
+    return countDisplaysNear(x, y, z, ALCHEMY_FX_NBT_SELECTOR);
+  }
+
+  async function countFurnaceEntities(x, y, z) {
+    const items = await countBoxEntities("item_display", x - 1, y - 1, z - 1, 4, 4, 4);
+    const texts = await countBoxEntities("text_display", x - 1, y - 1, z - 1, 4, 4, 4);
+    const inters = await countBoxEntities("interaction", x - 1, y - 1, z - 1, 4, 4, 4);
+    return { items, texts, inters, total: items + texts + inters };
+  }
+
+  function findFurnaceInteraction(targetBot, x, y, z) {
+    return (
+      Object.values(targetBot.entities).find(
+        (e) =>
+          e &&
+          e.name === "interaction" &&
+          Math.abs(e.position.x - (x + 1)) <= 2.5 &&
+          Math.abs(e.position.y - y) <= 2.5 &&
+          Math.abs(e.position.z - (z + 1)) <= 2.5
+      ) || null
+    );
+  }
+
+  async function rightClickFurnace(targetBot, x, y, z) {
+    const inter = findFurnaceInteraction(targetBot, x, y, z);
+    const aim = vec(targetBot, x + 1.0, y + 0.8, z + 1.0);
+    await targetBot.lookAt(aim, true).catch(() => {});
+    await ctx.sleep(200);
+    if (inter) {
+      targetBot._client.write("use_entity", {
+        target: inter.id,
+        hand: "main_hand",
+        location: { x: 0, y: 0.6, z: 0 },
+        sneaking: false,
+      });
+      return true;
+    }
+    await rightClickBlock(targetBot, x, y, z, 0.8);
+    return false;
+  }
+
+  async function shiftLeftClickFurnace(targetBot, x, y, z, forceBlockDig = false) {
+    const inter = findFurnaceInteraction(targetBot, x, y, z);
+    const aim = vec(targetBot, x + 1.0, y + 0.8, z + 1.0);
+    await targetBot.lookAt(aim, true).catch(() => {});
+    const prevPhysics = targetBot.physicsEnabled;
+    targetBot.physicsEnabled = true;
+    targetBot.setControlState("sneak", true);
+    await ctx.sleep(350);
+    try {
+      if (inter && !forceBlockDig) {
+        targetBot._client.write("attack", { entityId: inter.id });
+      } else {
+        digSeq += 1;
+        targetBot._client.write("block_dig", {
+          status: 0,
+          location: { x, y, z },
+          face: 1,
+          sequence: digSeq,
+        });
+      }
+      await ctx.sleep(250);
+    } finally {
+      targetBot.setControlState("sneak", false);
+      targetBot.physicsEnabled = prevPhysics;
+    }
   }
 
   async function placePlatform(targetBot) {
@@ -262,7 +455,7 @@ export async function run(ctx) {
     if (!platform) return;
     const dx = platform.x2 - platform.x1 + 2;
     const dz = platform.z2 - platform.z1 + 2;
-    for (const ent of ["item", "item_display", "text_display", "armor_stand"]) {
+    for (const ent of ["item", "item_display", "text_display", "interaction", "armor_stand"]) {
       await rcon(
         `kill @e[type=minecraft:${ent},x=${platform.x1 - 1},y=${platform.y - 2},z=${platform.z1 - 1},dx=${dx},dy=8,dz=${dz}]`
       ).catch(() => {});
@@ -281,6 +474,31 @@ export async function run(ctx) {
         return line;
       },
       40_000
+    );
+
+    await ctx.step(
+      "FuguPotions3D.zip HTTP delivery & manifest",
+      async () => {
+        const rpPort = resolvePotionsPackPort(process.env.FUGU_MC_PORT, ctx.log.textSince(0));
+        const rpUrl = `http://127.0.0.1:${rpPort}/FuguPotions3D.zip`;
+        const resp = await fetch(rpUrl);
+        if (resp.status !== 200) {
+          throw new Error(`potions resource pack HTTP ${resp.status} from ${rpUrl}`);
+        }
+        const zipBuf = Buffer.from(await resp.arrayBuffer());
+        if (zipBuf.length <= 10_000) {
+          throw new Error(`FuguPotions3D.zip unexpectedly small (${zipBuf.length} bytes)`);
+        }
+        if (zipBuf[0] !== 0x50 || zipBuf[1] !== 0x4b) {
+          throw new Error(`FuguPotions3D.zip invalid PK header: ${zipBuf.subarray(0, 4).toString("hex")}`);
+        }
+        const entryCount = verifyZipEntries(zipBuf, [
+          "pack.mcmeta",
+          "assets/fugu_potions/items/alchemy_furnace_body.json",
+        ]);
+        return `HTTP 200 (${zipBuf.length}B, PK ok, ${entryCount} entries, port=${rpPort})`;
+      },
+      30_000
     );
 
     await ctx.step(
@@ -530,7 +748,7 @@ export async function run(ctx) {
     );
 
     await ctx.step(
-      "physical alchemy cauldron (Fugu & Vanilla & refund & B-185 safety)",
+      "2x2 dedicated 3D alchemy furnace (Fugu & Vanilla & refund & 2-click pickup & legacy/B-185 isolation)",
       async () => {
         // 5a) Switch to auto-stir via /alchemy toggle minigame
         const overview1 = await playerCommand(bot, "/alchemy", (t) => t.includes("かき混ぜミニゲーム:"));
@@ -557,41 +775,156 @@ export async function run(ctx) {
         const magnetBeforeMatch = dexBeforeText.match(/回収マグネット\((\d+)\)/);
         const magnetBefore = magnetBeforeMatch ? Number(magnetBeforeMatch[1]) : 0;
 
-        // 5b) Setup magma_block + water_cauldron[level=3]
+        // 5b) Obtain dedicated 2x2 furnace via /fugupotion givecauldron & place on ground
         const ax = platform.cx - 3;
         const ay = platform.standY;
         const az = platform.cz;
-        await rcon(`setblock ${ax} ${platform.y} ${az} minecraft:magma_block`);
-        await rcon(`setblock ${ax} ${ay} ${az} minecraft:water_cauldron[level=3]`);
-        await waitBlock(bot, ax, ay, az, "water_cauldron");
-        await rcon(`tp fugubot1 ${ax + 0.5} ${ay} ${az + 1.35} 180 25`);
+        const footprint = [
+          [ax, ay, az],
+          [ax + 1, ay, az],
+          [ax, ay, az + 1],
+          [ax + 1, ay, az + 1],
+        ];
+
+        await rcon("clear fugubot1");
+        const giveCauldronMsgP = ctx.bots.waitMessage(
+          bot,
+          (t) => /禁断の錬金.*×1/.test(strip(t)),
+          8_000
+        );
+        await rcon("fugupotion givecauldron fugubot1 1");
+        await giveCauldronMsgP;
+        await equipHotbar(bot, "cauldron");
+
+        await rcon(`tp fugubot1 ${ax + 0.5} ${ay} ${az + 3.0} 180 35`);
+        await ctx.sleep(300);
+        await rightClickBlock(bot, ax, platform.y, az, 1.0);
+
+        await until(
+          "2x2 alchemy furnace BARRIERx4 placed",
+          async () => {
+            if (countItem(bot, "cauldron") !== 0) return false;
+            for (const [bx, by, bz] of footprint) {
+              const chk = await rcon(`execute if block ${bx} ${by} ${bz} minecraft:barrier`);
+              if (!passed(chk)) return false;
+            }
+            return true;
+          },
+          6_000,
+          150
+        );
+        const baseEntities = await until(
+          "2x2 furnace item_display(>=3) & interaction(>=1) spawned",
+          async () => {
+            const counts = await countFurnaceEntities(ax, ay, az);
+            return counts.items >= 3 && counts.inters >= 1 ? counts : null;
+          },
+          6_000,
+          150
+        );
+        const baseAlchemyDisplays = await countAlchemyDisplaysNear(ax, ay, az);
+        if (baseAlchemyDisplays.items < 3) {
+          throw new Error(
+            `countAlchemyDisplaysNear self-check failed after 2x2 furnace placement: expected items>=3, got items=${baseAlchemyDisplays.items} texts=${baseAlchemyDisplays.texts}`
+          );
+        }
+        const baseItems = baseEntities.items;
+        const baseTexts = baseEntities.texts;
+        ctx.note(
+          `2x2 furnace placed: item_display=${baseItems}, alchemy_item_display=${baseAlchemyDisplays.items}, text_display=${baseTexts}, interaction=${baseEntities.inters}`
+        );
+
+        // Verify Fail-Closed protection on support floor & 2x2 BARRIER footprint
+        await rcon("give fugubot1 minecraft:diamond_pickaxe 1");
+        await equipHotbar(bot, "diamond_pickaxe");
+        const supportBlock = await waitBlock(bot, ax, platform.y, az, "stone");
+        await bot.lookAt(supportBlock.position.offset(0.5, 1.0, 0.5), true).catch(() => {});
+        await ctx.sleep(200);
+        try {
+          await bot.dig(supportBlock, true);
+        } catch {
+          digSeq += 1;
+          bot._client.write("block_dig", {
+            status: 0,
+            location: supportBlock.position,
+            face: 1,
+            sequence: digSeq,
+          });
+          await ctx.sleep(500);
+          digSeq += 1;
+          bot._client.write("block_dig", {
+            status: 2,
+            location: supportBlock.position,
+            face: 1,
+            sequence: digSeq,
+          });
+        }
+        await ctx.sleep(400);
+        const floorIntact = await rcon(`execute if block ${ax} ${platform.y} ${az} minecraft:stone`);
+        if (!passed(floorIntact)) {
+          throw new Error(`protected support floor block was broken: ${floorIntact}`);
+        }
+        for (const [bx, by, bz] of footprint) {
+          const barrierIntact = await rcon(`execute if block ${bx} ${by} ${bz} minecraft:barrier`);
+          if (!passed(barrierIntact)) {
+            throw new Error(`protected BARRIER footprint lost at ${bx},${by},${bz}: ${barrierIntact}`);
+          }
+        }
+
+        async function insertByClick(itemName, expectedMinItems) {
+          await rcon(`give fugubot1 minecraft:${itemName} 1`);
+          await equipHotbar(bot, itemName);
+          await rightClickFurnace(bot, ax, ay, az);
+          try {
+            await until(
+              `${itemName} absorbed via furnace click`,
+              async () => countItem(bot, itemName) === 0 && (await countFurnaceEntities(ax, ay, az)).items >= expectedMinItems,
+              2_500,
+              150
+            );
+          } catch {
+            if (countItem(bot, itemName) > 0) {
+              await equipHotbar(bot, itemName);
+              await rightClickBlock(bot, ax, ay, az, 0.8);
+            }
+            await until(
+              `${itemName} absorbed via BARRIER fallback`,
+              async () => countItem(bot, itemName) === 0 && (await countFurnaceEntities(ax, ay, az)).items >= expectedMinItems,
+              4_500,
+              150
+            );
+          }
+        }
+
+        // 5c) Brew Vanilla Swiftness: drop nether_wart + right-click sugar + stick stir
+        await rcon("clear fugubot1");
+        await rcon(`tp fugubot1 ${ax + 0.69} ${ay} ${az + 2.25} 180 15`);
         await ctx.sleep(300);
 
-        // Drop nether_wart + right-click sugar + stir with stick -> Vanilla Swiftness Potion
-        await rcon("clear fugubot1");
         await rcon("give fugubot1 minecraft:nether_wart 1");
         await dropHeldOrToss(bot, "nether_wart");
         await until(
-          "nether_wart absorbed into alchemy cauldron",
-          async () => (await countDisplaysNear(ax, ay, az)).items >= 1,
+          "nether_wart absorbed into 2x2 furnace",
+          async () => {
+            const c = await countFurnaceEntities(ax, ay, az);
+            return c.items >= baseItems + 1 && c.texts >= 1;
+          },
           6_000,
           150
         );
 
-        await rcon("give fugubot1 minecraft:sugar 1");
-        await equipHotbar(bot, "sugar");
-        await rightClickBlock(bot, ax, ay, az, 0.8);
-        await until(
-          "sugar absorbed into alchemy cauldron",
-          async () => countItem(bot, "sugar") === 0 && (await countDisplaysNear(ax, ay, az)).items >= 2,
-          6_000,
-          150
-        );
+        await insertByClick("sugar", baseItems + 2);
 
         await rcon("give fugubot1 minecraft:stick 1");
         await equipHotbar(bot, "stick");
-        await rightClickBlock(bot, ax, ay, az, 0.8);
-        await waitItem(bot, "potion", 6_000);
+        await rightClickFurnace(bot, ax, ay, az);
+        try {
+          await waitItem(bot, "potion", 3_000);
+        } catch {
+          await equipHotbar(bot, "stick");
+          await rightClickBlock(bot, ax, ay, az, 0.8);
+          await waitItem(bot, "potion", 4_500);
+        }
         const swiftCheck = await rcon(
           'execute if items entity fugubot1 container.* minecraft:potion[minecraft:potion_contents={potion:"minecraft:swiftness"}]'
         );
@@ -603,43 +936,38 @@ export async function run(ctx) {
           );
         }
         await until(
-          "vanilla brew displays cleared",
-          async () => (await countDisplaysNear(ax, ay, az)).total === 0,
+          "vanilla brew ingredient displays cleared",
+          async () => {
+            const c = await countFurnaceEntities(ax, ay, az);
+            return c.items === baseItems && c.texts === baseTexts && c.inters >= 1;
+          },
           4_000,
           150
         );
 
-        // 5c) Brew Fugu magnet potion: redstone_block + iron_ingot + stick -> 回収マグネットの霊薬
+        // 5d) Brew Fugu magnet potion: redstone_block + iron_ingot + stick -> 回収マグネットの霊薬
         await rcon("clear fugubot1");
-        await rcon("give fugubot1 minecraft:redstone_block 1");
-        await equipHotbar(bot, "redstone_block");
-        await rightClickBlock(bot, ax, ay, az, 0.8);
-        await until(
-          "redstone_block absorbed into alchemy cauldron",
-          async () => countItem(bot, "redstone_block") === 0 && (await countDisplaysNear(ax, ay, az)).items >= 1,
-          6_000,
-          150
-        );
-        const placedRedstoneAbove = await rcon(`execute if block ${ax} ${ay + 1} ${az} minecraft:redstone_block`);
-        if (passed(placedRedstoneAbove)) {
-          throw new Error("redstone_block was placed in world instead of absorbed by alchemy cauldron");
+        await insertByClick("redstone_block", baseItems + 1);
+        for (const [bx, by, bz] of footprint) {
+          const placedRedstoneAbove = await rcon(`execute if block ${bx} ${by + 1} ${bz} minecraft:redstone_block`);
+          if (passed(placedRedstoneAbove)) {
+            throw new Error("redstone_block was placed in world instead of absorbed by 2x2 alchemy furnace");
+          }
         }
 
-        await rcon("give fugubot1 minecraft:iron_ingot 1");
-        await equipHotbar(bot, "iron_ingot");
-        await rightClickBlock(bot, ax, ay, az, 0.8);
-        await until(
-          "iron_ingot absorbed into alchemy cauldron",
-          async () => countItem(bot, "iron_ingot") === 0 && (await countDisplaysNear(ax, ay, az)).items >= 2,
-          6_000,
-          150
-        );
+        await insertByClick("iron_ingot", baseItems + 2);
 
         await rcon("give fugubot1 minecraft:stick 1");
         await equipHotbar(bot, "stick");
         const xpMsgP = ctx.bots.waitMessage(bot, (t) => strip(t).includes("XP"), 8_000);
-        await rightClickBlock(bot, ax, ay, az, 0.8);
-        await waitItem(bot, "potion", 6_000);
+        await rightClickFurnace(bot, ax, ay, az);
+        try {
+          await waitItem(bot, "potion", 3_000);
+        } catch {
+          await equipHotbar(bot, "stick");
+          await rightClickBlock(bot, ax, ay, az, 0.8);
+          await waitItem(bot, "potion", 4_500);
+        }
         const xpLine = strip(await xpMsgP);
         ctx.note(`fugu brew progress: ${xpLine}`);
         const magnetItemsCheck = await rcon(
@@ -676,98 +1004,121 @@ export async function run(ctx) {
           throw new Error(`/alchemy overview dex mismatch (${discAfter}/23): ${overviewAfter.matched}`);
         }
 
-        // 5d) Custom cauldron item: /fugupotion givecauldron fugubot1 1 -> place -> insert ingredient -> break -> zero-loss refund & 0 displays
+        // 5e) Insert 1 sugar -> Shift+Left returns ingredient -> 2x Shift+Left on empty furnace removes 2x2 (4x AIR, 0 entities, item returned)
         await rcon("clear fugubot1");
-        const giveCauldronMsgP = ctx.bots.waitMessage(
-          bot,
-          (t) => strip(t).includes("禁断の錬金釜 ×1"),
-          8_000
-        );
-        await rcon("fugupotion givecauldron fugubot1 1");
-        await giveCauldronMsgP;
-        await equipHotbar(bot, "cauldron");
-
-        const cxCustom = platform.cx - 6;
-        const cyCustom = platform.standY;
-        const czCustom = platform.cz + 3;
-        await rcon(`tp fugubot1 ${cxCustom + 0.5} ${cyCustom} ${czCustom + 1.6} 180 25`);
+        await insertByClick("sugar", baseItems + 1);
+        await rcon(`tp fugubot1 ${ax + 0.5} ${ay} ${az + 2.4} 180 20`);
         await ctx.sleep(300);
-        await rightClickBlock(bot, cxCustom, platform.y, czCustom, 1.0);
-        await until(
-          "custom alchemy cauldron placed as water_cauldron[level=3]",
-          async () => passed(await rcon(`execute if block ${cxCustom} ${cyCustom} ${czCustom} minecraft:water_cauldron[level=3]`)),
-          5_000,
-          150
-        );
-        const customCauldronBlock = await waitBlock(bot, cxCustom, cyCustom, czCustom, "water_cauldron");
 
-        // Insert sugar into custom cauldron so displays spawn, then dig to verify zero-loss refund & 0 leftover displays
-        await rcon("give fugubot1 minecraft:sugar 1");
-        await equipHotbar(bot, "sugar");
-        await rightClickBlock(bot, cxCustom, cyCustom, czCustom, 0.8);
-        await until(
-          "custom cauldron displays spawned",
-          async () => {
-            const d = await countDisplaysNear(cxCustom, cyCustom, czCustom);
-            return d.items >= 1 && d.texts >= 1;
-          },
-          5_000,
-          150
-        );
-
-        await rcon("give fugubot1 minecraft:diamond_pickaxe 1");
-        await equipHotbar(bot, "diamond_pickaxe");
-        await bot.lookAt(customCauldronBlock.position.offset(0.5, 0.5, 0.5), true);
-        await ctx.sleep(200);
+        await shiftLeftClickFurnace(bot, ax, ay, az, false);
         try {
-          await bot.dig(customCauldronBlock, true);
-        } catch (err) {
-          ctx.note(`bot.dig fallback to block_dig packet: ${err.message}`);
-          digSeq += 1;
-          bot._client.write("block_dig", {
-            status: 0,
-            location: customCauldronBlock.position,
-            face: 1,
-            sequence: digSeq,
-          });
-          await ctx.sleep(500);
-          digSeq += 1;
-          bot._client.write("block_dig", {
-            status: 2,
-            location: customCauldronBlock.position,
-            face: 1,
-            sequence: digSeq,
-          });
-        }
-        await until(
-          "custom cauldron broken to air",
-          async () => passed(await rcon(`execute if block ${cxCustom} ${cyCustom} ${czCustom} minecraft:air`)),
-          5_000,
-          150
-        );
-        await ctx.sleep(400);
-        const customDisplaysLeft = await countDisplaysNear(cxCustom, cyCustom, czCustom);
-        if (customDisplaysLeft.total !== 0) {
-          throw new Error(
-            `custom cauldron displays remained after break: items=${customDisplaysLeft.items} texts=${customDisplaysLeft.texts}`
+          await until(
+            "sugar refunded via Shift+Left",
+            async () => {
+              const c = await countFurnaceEntities(ax, ay, az);
+              return countItem(bot, "sugar") >= 1 && c.items === baseItems && c.texts === baseTexts;
+            },
+            2_500,
+            150
+          );
+        } catch {
+          await shiftLeftClickFurnace(bot, ax, ay, az, true);
+          await until(
+            "sugar refunded via Shift+Left BARRIER fallback",
+            async () => {
+              const c = await countFurnaceEntities(ax, ay, az);
+              return countItem(bot, "sugar") >= 1 && c.items === baseItems && c.texts === baseTexts;
+            },
+            3_000,
+            150
           );
         }
-        if (countItem(bot, "sugar") < 1) {
-          throw new Error(`zero-loss refund failed: sugar not returned to fugubot1 on cauldron break`);
+
+        await ctx.sleep(350);
+        await shiftLeftClickFurnace(bot, ax, ay, az, false);
+        await ctx.sleep(450);
+        await shiftLeftClickFurnace(bot, ax, ay, az, false);
+        try {
+          await until(
+            "2x2 furnace 4x BARRIER restored to AIR",
+            async () => {
+              for (const [bx, by, bz] of footprint) {
+                const chk = await rcon(`execute if block ${bx} ${by} ${bz} minecraft:air`);
+                if (!passed(chk)) return false;
+              }
+              return true;
+            },
+            2_500,
+            150
+          );
+        } catch {
+          await shiftLeftClickFurnace(bot, ax, ay, az, true);
+          await ctx.sleep(400);
+          await shiftLeftClickFurnace(bot, ax, ay, az, true);
+          await until(
+            "2x2 furnace 4x BARRIER restored to AIR (BARRIER fallback)",
+            async () => {
+              for (const [bx, by, bz] of footprint) {
+                const chk = await rcon(`execute if block ${bx} ${by} ${bz} minecraft:air`);
+                if (!passed(chk)) return false;
+              }
+              return true;
+            },
+            3_500,
+            150
+          );
         }
-        const cauldronInvOrDrop = await until(
-          "custom cauldron item returned to inventory or ground",
+
+        await ctx.sleep(400);
+        const furnaceLeftEntities = await countFurnaceEntities(ax, ay, az);
+        if (furnaceLeftEntities.total !== 0) {
+          throw new Error(
+            `2x2 furnace entities remained after pickup: items=${furnaceLeftEntities.items} texts=${furnaceLeftEntities.texts} inters=${furnaceLeftEntities.inters}`
+          );
+        }
+        const furnaceRecovery = await until(
+          "2x2 furnace item returned to inventory or ground",
           async () => {
             if (countItem(bot, "cauldron") >= 1) return "inventory";
-            const nearDrop = await countBoxEntities("item", cxCustom - 1, cyCustom - 1, czCustom - 1, 3, 4, 3);
+            const nearDrop = await countBoxEntities("item", ax - 1, ay - 1, az - 1, 4, 4, 4);
             return nearDrop >= 1 ? "drop" : null;
           },
           3_000,
           150
         );
-        ctx.note(`custom cauldron break recovery=${cauldronInvOrDrop}, sugar refunded`);
+        ctx.note(`2x2 furnace pickup recovery=${furnaceRecovery}, sugar refunded`);
 
-        // 5e) B-185 safety: campfire[lit=true] + water_cauldron[level=3] must NOT be absorbed by B-187
+        // 5f) Legacy pedestal (magma_block + water_cauldron) & B-185 (campfire + water_cauldron) must NOT react to B-199
+        const mx = platform.cx - 6;
+        const my = platform.standY;
+        const mz = platform.cz + 3;
+        await rcon(`setblock ${mx} ${platform.y} ${mz} minecraft:magma_block`);
+        await rcon(`setblock ${mx} ${my} ${mz} minecraft:water_cauldron[level=3]`);
+        await waitBlock(bot, mx, my, mz, "water_cauldron");
+        await rcon(`tp fugubot1 ${mx + 0.5} ${my} ${mz + 1.35} 180 25`);
+        await ctx.sleep(300);
+
+        await rcon("clear fugubot1");
+        await rcon("give fugubot1 minecraft:nether_wart 1");
+        await dropHeldOrToss(bot, "nether_wart");
+        await ctx.sleep(1_500);
+        const legacyDropDisplays = await countDisplaysNear(mx, my, mz);
+        if (legacyDropDisplays.total !== 0) {
+          throw new Error(
+            `B-199 absorbed drop on legacy magma_block+water_cauldron: items=${legacyDropDisplays.items} texts=${legacyDropDisplays.texts}`
+          );
+        }
+        await rcon("give fugubot1 minecraft:sugar 1");
+        await equipHotbar(bot, "sugar");
+        await rightClickBlock(bot, mx, my, mz, 0.8);
+        await ctx.sleep(500);
+        const legacyClickDisplays = await countDisplaysNear(mx, my, mz);
+        if (legacyClickDisplays.total !== 0 || countItem(bot, "sugar") !== 1) {
+          throw new Error(
+            `B-199 consumed right-click on legacy magma_block+water_cauldron: displays=${legacyClickDisplays.total} sugar=${countItem(bot, "sugar")}`
+          );
+        }
+
         const bx = platform.cx - 3;
         const by = platform.standY;
         const bz = platform.cz - 6;
@@ -781,27 +1132,279 @@ export async function run(ctx) {
         await rcon("give fugubot1 minecraft:nether_wart 1");
         await dropHeldOrToss(bot, "nether_wart");
         await ctx.sleep(1_500);
-        const b185DropDisplays = await countDisplaysNear(bx, by, bz);
+        const b185DropDisplays = await countAlchemyDisplaysNear(bx, by, bz);
         if (b185DropDisplays.total !== 0) {
           throw new Error(
-            `B-187 absorbed drop on campfire cauldron (B-185 conflict): items=${b185DropDisplays.items} texts=${b185DropDisplays.texts}`
+            `B-199 absorbed drop on campfire cauldron (B-185 conflict): items=${b185DropDisplays.items} texts=${b185DropDisplays.texts}`
           );
         }
 
-        await rcon("give fugubot1 minecraft:sugar 1");
-        await equipHotbar(bot, "sugar");
+        await rcon("give fugubot1 minecraft:redstone_block 1");
+        await equipHotbar(bot, "redstone_block");
         await rightClickBlock(bot, bx, by, bz, 0.8);
         await ctx.sleep(500);
-        const b185ClickDisplays = await countDisplaysNear(bx, by, bz);
-        if (b185ClickDisplays.total !== 0 || countItem(bot, "sugar") !== 1) {
+        const b185ClickDisplays = await countAlchemyDisplaysNear(bx, by, bz);
+        if (b185ClickDisplays.total !== 0 || countItem(bot, "redstone_block") !== 1) {
           throw new Error(
-            `B-187 consumed right-click on campfire cauldron (B-185 conflict): displays=${b185ClickDisplays.total} sugar=${countItem(bot, "sugar")}`
+            `B-199 consumed right-click on campfire cauldron (B-185 conflict): alchemyDisplays=${b185ClickDisplays.total} redstone_block=${countItem(bot, "redstone_block")}`
           );
         }
 
-        return `vanilla=swiftness; fugu=magnet(${magnetBefore}->${magnetAfter}, dex=${discBefore}->${discAfter}/23); custom_cauldron=0_displays(${cauldronInvOrDrop}); b185_conflict=0`;
+        return `2x2_furnace(base=${baseItems}, floor_protected=ok); vanilla=swiftness; fugu=magnet(${magnetBefore}->${magnetAfter}, dex=${discBefore}->${discAfter}/23); refund+pickup=0_entities(${furnaceRecovery}); legacy_magma=0; b185_conflict=0`;
       },
-      150_000
+      180_000
+    );
+
+    await ctx.step(
+      "per-player 8 furnace placement limit & clean teardown",
+      async () => {
+        await rcon("clear fugubot1");
+        await rcon(
+          `fill ${platform.x1} ${platform.y} ${platform.z1} ${platform.x2} ${platform.y} ${platform.z2} minecraft:stone`
+        );
+        await rcon(
+          `fill ${platform.x1} ${platform.standY} ${platform.z1} ${platform.x2} ${platform.standY + 3} ${platform.z2} minecraft:air`
+        );
+        await rcon("fugupotion givecauldron fugubot1 9");
+        await until("9 alchemy furnace items in inventory", () => countItem(bot, "cauldron") === 9, 8_000);
+
+        const ay = platform.standY;
+        const slots8 = [
+          [platform.cx - 7, platform.cz - 7],
+          [platform.cx - 2, platform.cz - 7],
+          [platform.cx + 3, platform.cz - 7],
+          [platform.cx - 7, platform.cz - 2],
+          [platform.cx - 2, platform.cz - 2],
+          [platform.cx + 3, platform.cz - 2],
+          [platform.cx - 7, platform.cz + 3],
+          [platform.cx - 2, platform.cz + 3],
+        ];
+        const slot9 = [platform.cx + 3, platform.cz + 3];
+
+        for (let i = 0; i < slots8.length; i += 1) {
+          const [fx, fz] = slots8[i];
+          await rcon(`tp fugubot1 ${fx + 0.5} ${ay} ${fz + 2.5} 180 35`);
+          await ctx.sleep(200);
+          await equipHotbar(bot, "cauldron");
+          await rightClickBlock(bot, fx, platform.y, fz, 1.0);
+          await until(
+            `furnace #${i + 1}/8 placed`,
+            async () =>
+              countItem(bot, "cauldron") === 9 - (i + 1) &&
+              passed(await rcon(`execute if block ${fx} ${ay} ${fz} minecraft:barrier`)),
+            6_000,
+            150
+          );
+        }
+
+        // 9th placement must be refused without consuming item or placing BARRIER
+        await rcon(`tp fugubot1 ${slot9[0] + 0.5} ${ay} ${slot9[1] + 2.5} 180 35`);
+        await ctx.sleep(200);
+        await equipHotbar(bot, "cauldron");
+        const capMsgP = ctx.bots.waitMessage(
+          bot,
+          (t) => /設置上限.*8基/.test(strip(t)),
+          6_000
+        );
+        await rightClickBlock(bot, slot9[0], platform.y, slot9[1], 1.0);
+        const capLine = strip(await capMsgP);
+        ctx.note(`9th furnace refusal: ${capLine}`);
+        await ctx.sleep(350);
+        if (countItem(bot, "cauldron") !== 1) {
+          throw new Error(`9th furnace attempt consumed item (remaining=${countItem(bot, "cauldron")})`);
+        }
+        const ninthAir = await rcon(`execute if block ${slot9[0]} ${ay} ${slot9[1]} minecraft:air`);
+        if (!passed(ninthAir)) {
+          throw new Error(`9th furnace placed block despite 8-cap: ${ninthAir}`);
+        }
+
+        // Cleanly remove all 8 furnaces via 2-click Shift+Left
+        for (let i = 0; i < slots8.length; i += 1) {
+          const [fx, fz] = slots8[i];
+          await rcon(`tp fugubot1 ${fx + 0.5} ${ay} ${fz + 2.4} 180 20`);
+          await ctx.sleep(250);
+          await shiftLeftClickFurnace(bot, fx, ay, fz, false);
+          await ctx.sleep(400);
+          await shiftLeftClickFurnace(bot, fx, ay, fz, false);
+          try {
+            await until(
+              `furnace #${i + 1}/8 removed to AIR`,
+              async () => passed(await rcon(`execute if block ${fx} ${ay} ${fz} minecraft:air`)),
+              2_500,
+              150
+            );
+          } catch {
+            await shiftLeftClickFurnace(bot, fx, ay, fz, true);
+            await ctx.sleep(400);
+            await shiftLeftClickFurnace(bot, fx, ay, fz, true);
+            await until(
+              `furnace #${i + 1}/8 removed to AIR (BARRIER fallback)`,
+              async () => passed(await rcon(`execute if block ${fx} ${ay} ${fz} minecraft:air`)),
+              3_500,
+              150
+            );
+          }
+        }
+        await ctx.sleep(350);
+        const dx = platform.x2 - platform.x1 + 2;
+        const dz = platform.z2 - platform.z1 + 2;
+        for (const ent of ["item_display", "text_display", "interaction"]) {
+          const rem = await countBoxEntities(ent, platform.x1 - 1, platform.y - 1, platform.z1 - 1, dx, 6, dz);
+          if (rem !== 0) {
+            throw new Error(`leftover ${ent}=${rem} after cleaning 8 furnaces`);
+          }
+        }
+        await rcon("clear fugubot1");
+        return `8/8 placed, 9th rejected (${capLine}), 8/8 cleaned (0 entities)`;
+      },
+      120_000
+    );
+
+    await ctx.step(
+      "Lyla (potion trader) 5,000C alchemy furnace purchase & sell-refusal",
+      async () => {
+        const unlockReply = await rcon("fuguvillager unlock fugubot1 potion");
+        if (!unlockReply.includes("リラ")) {
+          throw new Error(`fuguvillager unlock potion failed: ${unlockReply}`);
+        }
+        const balBeforeCmd = await playerCommand(bot, "/fugu balance", (t) => t.includes("残高="));
+        let bal = parseBalance(balBeforeCmd.matched);
+        if (bal < 6_000) {
+          const grantAmt = Math.ceil((6_500 - bal) * 1.2);
+          const grantReply = await rcon(`fugujobs grant fugubot1 ${grantAmt}`);
+          if (/使い方|不正|オフライン|不明|エラー|Unknown|Error|失敗/i.test(grantReply)) {
+            throw new Error(`fugujobs grant failed: ${grantReply}`);
+          }
+          const balCheck = await playerCommand(bot, "/fugu balance", (t) => t.includes("残高="));
+          bal = parseBalance(balCheck.matched);
+          if (bal < 5_500) {
+            throw new Error(`failed to fund fugubot1 for 5,000C furnace buy (bal=${bal})`);
+          }
+        }
+        await rcon("clear fugubot1");
+
+        function waitWindowTitle(titleSub, ms = 15_000) {
+          return new Promise((resolve, reject) => {
+            const timer = setTimeout(() => {
+              bot.removeListener("windowOpen", onOpen);
+              reject(new Error(`window timeout waiting for '${titleSub}'`));
+            }, ms);
+            function onOpen(win) {
+              const t = windowTitle(win);
+              if (titleSub && !t.includes(titleSub)) return;
+              clearTimeout(timer);
+              bot.removeListener("windowOpen", onOpen);
+              resolve(win);
+            }
+            bot.on("windowOpen", onOpen);
+          });
+        }
+
+        async function openShopByChat(chatText, titleSub) {
+          const wait = lastCommandAt + COMMAND_GAP_MS - Date.now();
+          if (wait > 0) await ctx.sleep(wait);
+          const pending = waitWindowTitle(titleSub, 15_000);
+          pending.catch(() => {});
+          lastCommandAt = Date.now();
+          bot.chat(chatText);
+          const win = await pending;
+          await ctx.sleep(400);
+          return win;
+        }
+
+        const searchWin = await openShopByChat("/shop search 禁断の錬金炉", "検索: 禁断の錬金炉");
+        let searchSlot = -1;
+        for (let i = 0; i < 45; i += 1) {
+          const s = searchWin.slots[i];
+          if (!s || s.name !== "cauldron") continue;
+          const blob = itemBlob(s);
+          if (blob.includes("禁断の錬金炉") && blob.includes("リラ") && /(?:5,000|5000\.00)/.test(blob)) {
+            searchSlot = i;
+            break;
+          }
+        }
+        if (searchSlot < 0) {
+          throw new Error("alchemy_cauldron (5,000C / リラ) not found in /shop search 禁断の錬金炉");
+        }
+
+        const traderOpenP = waitWindowTitle("リラ", 15_000);
+        traderOpenP.catch(() => {});
+        await bot.clickWindow(searchSlot, 0, 0);
+        const lylaWin = await traderOpenP;
+        await ctx.sleep(400);
+
+        const containerEnd = lylaWin.inventoryStart ?? lylaWin.slots.length - 36;
+        const barBase = containerEnd - 9;
+        let furnaceBuySlot = -1;
+        for (let i = 0; i < barBase; i += 1) {
+          const s = lylaWin.slots[i];
+          if (!s || s.name !== "cauldron") continue;
+          const blob = itemBlob(s);
+          if (blob.includes("禁断の錬金炉") && /(?:5,000|5000\.00)/.test(blob) && blob.includes("買うだけ・買取不可")) {
+            furnaceBuySlot = i;
+            break;
+          }
+        }
+        if (furnaceBuySlot < 0) {
+          throw new Error("禁断の錬金炉 buy slot (5,000C) not found in Lyla BUY GUI");
+        }
+
+        const buyMark = chatHistory.length;
+        const buyStartP = ctx.bots.waitMessage(
+          bot,
+          (t) => /購入中…|購入完了|失敗|残高が足りません|売り切れ|購入上限/.test(strip(t)),
+          15_000
+        );
+        await bot.clickWindow(furnaceBuySlot, 0, 0);
+        const buyStartMsg = strip(await buyStartP);
+        if (!buyStartMsg.includes("購入中…")) {
+          throw new Error(`Lyla furnace buy did not start: ${buyStartMsg}`);
+        }
+        const buyDoneMsg = await until(
+          "Lyla furnace purchase completion",
+          () => chatHistory.slice(buyMark).find((l) => /購入完了|失敗|残高が足りません|売り切れ/.test(l)),
+          15_000,
+          150
+        );
+        if (!buyDoneMsg.includes("購入完了")) {
+          throw new Error(`Lyla furnace purchase failed: ${buyDoneMsg}`);
+        }
+        await until("purchased cauldron item in inventory", () => countItem(bot, "cauldron") >= 1, 8_000);
+
+        // Switch to SELL tab (OFFSET_TAB_SELL = 5) and verify sell is refused
+        const sellOpenP = waitWindowTitle("リラ", 15_000);
+        sellOpenP.catch(() => {});
+        await bot.clickWindow(barBase + 5, 0, 0);
+        const sellWin = await sellOpenP;
+        await ctx.sleep(400);
+
+        const furnaceBottomSlot = findBottomSlot(sellWin, "cauldron");
+        if (furnaceBottomSlot < 0) {
+          throw new Error("purchased cauldron missing from SELL bottom inventory");
+        }
+        const sellRefuseP = ctx.bots.waitMessage(
+          bot,
+          (t) => /買い取れません|売却できません/.test(strip(t)),
+          10_000
+        );
+        await bot.clickWindow(furnaceBottomSlot, 0, 0);
+        const sellRefuseMsg = strip(await sellRefuseP);
+        await ctx.sleep(300);
+        if (countItem(bot, "cauldron") < 1) {
+          throw new Error("alchemy furnace disappeared on sell attempt instead of being refused");
+        }
+        if (bot.currentWindow) {
+          try {
+            await bot.closeWindow(bot.currentWindow);
+          } catch {
+            // ignore
+          }
+          await ctx.sleep(250);
+        }
+        await rcon("clear fugubot1");
+        return `Lyla buy OK (${buyDoneMsg}); sell refused (${sellRefuseMsg})`;
+      },
+      120_000
     );
 
     await ctx.step(

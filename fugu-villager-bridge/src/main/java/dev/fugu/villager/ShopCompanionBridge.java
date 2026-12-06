@@ -808,11 +808,16 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
         int tierBps = catalog.progression().discountBps(tier);
         int haggleBps = catalog.haggleDiscountBps(player, def.id());
         String breakdown = formatDiscountBreakdown(true, pricing.formatMajor(baseMinor), 1.0, tierBps, haggleBps);
+        ItemStack sample = PotionSoftDep.create(kindId, 1);
+        String sampleMatName =
+                sample != null && !sample.getType().isAir() ? sample.getType().name() : null;
+        String materialName = potionBuyMaterialName(kindId, sampleMatName);
+        List<String> notes = potionBuyNotes(kindId);
         return new BuyEntry(
                 index,
                 itemKey,
                 PotionSoftDep.displayName(kindId),
-                "POTION",
+                materialName,
                 1,
                 baseMinor,
                 finalMinor,
@@ -825,10 +830,25 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
                 TraderPotionRules.MIN_TIER,
                 false,
                 true,
-                List.of("極端ポーション・買うだけ"),
+                notes,
                 def.id(),
                 def.displayName(),
                 traderUnlocked);
+    }
+
+    static String potionBuyMaterialName(String kindId, String sampleMaterialName) {
+        if (sampleMaterialName != null
+                && !sampleMaterialName.isBlank()
+                && !"AIR".equalsIgnoreCase(sampleMaterialName.trim())) {
+            return sampleMaterialName.trim();
+        }
+        return "alchemy_cauldron".equals(kindId) ? "CAULDRON" : "POTION";
+    }
+
+    static List<String> potionBuyNotes(String kindId) {
+        return "alchemy_cauldron".equals(kindId)
+                ? List.of("2×2専用3Dアトリエ錬金炉・買うだけ")
+                : List.of("極端ポーション・買うだけ");
     }
 
     private DeliveryCard buildDeliveryCard(Player player, TraderCatalog catalog, TraderDefinition def) {

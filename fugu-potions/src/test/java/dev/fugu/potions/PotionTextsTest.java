@@ -116,7 +116,7 @@ class PotionTextsTest {
         assertEquals("回収マグネット：かけ直し（60秒）", PotionTexts.refreshed(PotionKind.MAGNET));
         assertEquals("濃縮：効果時間 +30%（78秒）", PotionTexts.concentratedLore(78));
         assertEquals("禁断の闇鍋発動：回収マグネット ＋ 疾風ダッシュ", PotionTexts.mysteryTriggered(PotionKind.MAGNET, PotionKind.DASH_WIND));
-        assertEquals("禁断の錬金釜", PotionTexts.cauldronName());
+        assertEquals("禁断の錬金炉", PotionTexts.cauldronName());
 
         for (PotionKind kind : PotionKind.values()) {
             assertFalse(PotionTexts.name(kind).isBlank(), kind.id());

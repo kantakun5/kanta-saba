@@ -1,9 +1,12 @@
 package dev.fugu.potions.alchemy;
 
+import dev.fugu.potions.alchemy.AlchemyFurnaceGeometry.BlockPos;
+import dev.fugu.potions.alchemy.AlchemyFurnaceGeometry.Facing;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -19,18 +22,37 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
- * Persistent store for placed Forbidden Alchemy Cauldrons ({@code plugins/FuguPotions/alchemy-cauldrons.yml}).
+ * Persistent store for placed 2x2 Forbidden Alchemy Furnaces ({@code plugins/FuguPotions/alchemy-cauldrons.yml}).
+ * Maintains O(1) indices by furnace id, 2x2 footprint block, protected 2x2x3 block, world, and owner count.
  */
 public final class AlchemyCauldronStore {
-    public record BlockPosKey(String world, int x, int y, int z) {}
+    public record BlockPosKey(String world, int x, int y, int z) {
+        public static BlockPosKey of(String world, BlockPos pos) {
+            return new BlockPosKey(world, pos.x(), pos.y(), pos.z());
+        }
 
-    public record CauldronEntry(BlockPosKey pos, UUID ownerUuid, long placedAtMs) {}
+        public BlockPos toBlockPos() {
+            return new BlockPos(x, y, z);
+        }
+    }
+
+    public record FurnaceRecord(
+            String id,
+            BlockPosKey origin,
+            Facing facing,
+            UUID ownerUuid,
+            long placedAtMs) {}
 
     private final Path file;
     private final Logger logger;
     private final Object lock = new Object();
     private final Object ioLock = new Object();
-    private final Map<BlockPosKey, CauldronEntry> cauldrons = new LinkedHashMap<>();
+    private final Map<String, FurnaceRecord> byId = new LinkedHashMap<>();
+    private final Map<BlockPosKey, String> footprintIndex = new HashMap<>();
+    private final Map<BlockPosKey, String> bodyAirIndex = new HashMap<>();
+    private final Map<BlockPosKey, String> protectedIndex = new HashMap<>();
+    private final Map<String, LinkedHashMap<String, FurnaceRecord>> byWorld = new HashMap<>();
+    private final Map<UUID, Integer> ownerCounts = new HashMap<>();
     private final ExecutorService writeExecutor;
     private long pendingSeq;
     private long writtenSeq;
@@ -52,7 +74,7 @@ public final class AlchemyCauldronStore {
 
     public void load() {
         synchronized (lock) {
-            cauldrons.clear();
+            clearIndicesLocked();
             if (!Files.exists(file)) {
                 return;
             }
@@ -76,6 +98,16 @@ public final class AlchemyCauldronStore {
                     int x = sec.getInt("x");
                     int y = sec.getInt("y");
                     int z = sec.getInt("z");
+                    Facing facing = Facing.parse(sec.getString("facing"));
+                    if (facing == null) {
+                        logger.info("Skipping legacy B-187 cauldron record without facing at "
+                                + world + " (" + x + "," + y + "," + z + "); existing WATER_CAULDRON preserved.");
+                        continue;
+                    }
+                    String id = sec.getString("id", key);
+                    if (id == null || id.isBlank() || byId.containsKey(id)) {
+                        id = UUID.randomUUID().toString();
+                    }
                     UUID owner = null;
                     String ownerRaw = sec.getString("owner");
                     if (ownerRaw != null && !ownerRaw.isBlank()) {
@@ -86,8 +118,13 @@ public final class AlchemyCauldronStore {
                         }
                     }
                     long placedAt = sec.getLong("placed-at", 0L);
-                    BlockPosKey pos = new BlockPosKey(world, x, y, z);
-                    cauldrons.put(pos, new CauldronEntry(pos, owner, placedAt));
+                    BlockPosKey origin = new BlockPosKey(world, x, y, z);
+                    if (hasOverlapLocked(world, origin.toBlockPos(), facing)) {
+                        logger.warning("Skipping overlapping alchemy furnace record id=" + id
+                                + " at " + world + " (" + x + "," + y + "," + z + ")");
+                        continue;
+                    }
+                    indexRecordLocked(new FurnaceRecord(id, origin, facing, owner, placedAt));
                 }
             } catch (Exception ex) {
                 logger.log(Level.WARNING, "Failed to load alchemy-cauldrons.yml; backing up corrupt file", ex);
@@ -96,59 +133,122 @@ public final class AlchemyCauldronStore {
         }
     }
 
-    public boolean contains(String world, int x, int y, int z) {
-        if (world == null) {
-            return false;
+    public FurnaceRecord findById(String id) {
+        if (id == null || id.isBlank()) {
+            return null;
         }
         synchronized (lock) {
-            return cauldrons.containsKey(new BlockPosKey(world, x, y, z));
+            return byId.get(id);
         }
     }
 
-    public CauldronEntry get(String world, int x, int y, int z) {
+    public FurnaceRecord findByFootprint(String world, int x, int y, int z) {
         if (world == null) {
             return null;
         }
         synchronized (lock) {
-            return cauldrons.get(new BlockPosKey(world, x, y, z));
+            String id = footprintIndex.get(new BlockPosKey(world, x, y, z));
+            return id == null ? null : byId.get(id);
         }
     }
 
-    public void put(String world, int x, int y, int z, UUID ownerUuid) {
-        Objects.requireNonNull(world, "world");
-        BlockPosKey pos = new BlockPosKey(world, x, y, z);
-        long seq;
-        String yamlText;
-        synchronized (lock) {
-            cauldrons.put(pos, new CauldronEntry(pos, ownerUuid, System.currentTimeMillis()));
-            seq = ++pendingSeq;
-            yamlText = serializeLocked();
-        }
-        scheduleSave(seq, yamlText);
-    }
-
-    public boolean remove(String world, int x, int y, int z) {
+    public FurnaceRecord findByProtectedBlock(String world, int x, int y, int z) {
         if (world == null) {
-            return false;
+            return null;
         }
-        BlockPosKey pos = new BlockPosKey(world, x, y, z);
+        synchronized (lock) {
+            String id = protectedIndex.get(new BlockPosKey(world, x, y, z));
+            return id == null ? null : byId.get(id);
+        }
+    }
+
+    public boolean hasOverlap(String world, BlockPos origin, Facing facing) {
+        if (world == null || origin == null || facing == null) {
+            return true;
+        }
+        synchronized (lock) {
+            return hasOverlapLocked(world, origin, facing);
+        }
+    }
+
+    public int countByOwner(UUID ownerUuid) {
+        if (ownerUuid == null) {
+            return 0;
+        }
+        synchronized (lock) {
+            return ownerCounts.getOrDefault(ownerUuid, 0);
+        }
+    }
+
+    public List<FurnaceRecord> allInWorld(String world) {
+        if (world == null) {
+            return List.of();
+        }
+        synchronized (lock) {
+            LinkedHashMap<String, FurnaceRecord> map = byWorld.get(world);
+            if (map == null || map.isEmpty()) {
+                return List.of();
+            }
+            return List.copyOf(map.values());
+        }
+    }
+
+    public List<FurnaceRecord> all() {
+        synchronized (lock) {
+            return new ArrayList<>(byId.values());
+        }
+    }
+
+    public FurnaceRecord put(String world, int x, int y, int z, Facing facing, UUID ownerUuid) {
+        Objects.requireNonNull(world, "world");
+        Objects.requireNonNull(facing, "facing");
+        String id = UUID.randomUUID().toString();
+        FurnaceRecord rec = new FurnaceRecord(
+                id,
+                new BlockPosKey(world, x, y, z),
+                facing,
+                ownerUuid,
+                System.currentTimeMillis());
+        put(rec);
+        return rec;
+    }
+
+    public void put(FurnaceRecord record) {
+        Objects.requireNonNull(record, "record");
+        Objects.requireNonNull(record.origin(), "origin");
+        Objects.requireNonNull(record.facing(), "facing");
         long seq;
         String yamlText;
         synchronized (lock) {
-            if (cauldrons.remove(pos) == null) {
-                return false;
+            FurnaceRecord prev = byId.get(record.id());
+            if (prev != null) {
+                unindexRecordLocked(prev);
             }
+            indexRecordLocked(record);
             seq = ++pendingSeq;
             yamlText = serializeLocked();
         }
         scheduleSave(seq, yamlText);
-        return true;
     }
 
-    public List<CauldronEntry> all() {
-        synchronized (lock) {
-            return new ArrayList<>(cauldrons.values());
+    public FurnaceRecord removeById(String id) {
+        if (id == null || id.isBlank()) {
+            return null;
         }
+        FurnaceRecord removed;
+        long seq;
+        String yamlText;
+        synchronized (lock) {
+            removed = byId.remove(id);
+            if (removed == null) {
+                return null;
+            }
+            unindexRecordLocked(removed);
+            seq = ++pendingSeq;
+            yamlText = serializeLocked();
+        }
+        scheduleSave(seq, yamlText);
+        return removed;
     }
 
     public void saveSync() {
@@ -177,6 +277,79 @@ public final class AlchemyCauldronStore {
         saveSync();
     }
 
+    private void clearIndicesLocked() {
+        byId.clear();
+        footprintIndex.clear();
+        bodyAirIndex.clear();
+        protectedIndex.clear();
+        byWorld.clear();
+        ownerCounts.clear();
+    }
+
+    private boolean hasOverlapLocked(String world, BlockPos origin, Facing facing) {
+        for (BlockPos bp : AlchemyFurnaceGeometry.requiredAir(origin, facing)) {
+            if (protectedIndex.containsKey(BlockPosKey.of(world, bp))) {
+                return true;
+            }
+        }
+        for (BlockPos bp : AlchemyFurnaceGeometry.supportFloor(origin, facing)) {
+            if (bodyAirIndex.containsKey(BlockPosKey.of(world, bp))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void indexRecordLocked(FurnaceRecord record) {
+        byId.put(record.id(), record);
+        String world = record.origin().world();
+        BlockPos origin = record.origin().toBlockPos();
+        Facing facing = record.facing();
+        for (BlockPos bp : AlchemyFurnaceGeometry.footprint(origin, facing)) {
+            footprintIndex.put(BlockPosKey.of(world, bp), record.id());
+        }
+        for (BlockPos bp : AlchemyFurnaceGeometry.requiredAir(origin, facing)) {
+            BlockPosKey k = BlockPosKey.of(world, bp);
+            bodyAirIndex.put(k, record.id());
+            protectedIndex.put(k, record.id());
+        }
+        for (BlockPos bp : AlchemyFurnaceGeometry.supportFloor(origin, facing)) {
+            protectedIndex.putIfAbsent(BlockPosKey.of(world, bp), record.id());
+        }
+        byWorld.computeIfAbsent(world, ignored -> new LinkedHashMap<>()).put(record.id(), record);
+        if (record.ownerUuid() != null) {
+            ownerCounts.merge(record.ownerUuid(), 1, Integer::sum);
+        }
+    }
+
+    private void unindexRecordLocked(FurnaceRecord record) {
+        byId.remove(record.id());
+        String world = record.origin().world();
+        BlockPos origin = record.origin().toBlockPos();
+        Facing facing = record.facing();
+        for (BlockPos bp : AlchemyFurnaceGeometry.footprint(origin, facing)) {
+            footprintIndex.remove(BlockPosKey.of(world, bp), record.id());
+        }
+        for (BlockPos bp : AlchemyFurnaceGeometry.requiredAir(origin, facing)) {
+            BlockPosKey k = BlockPosKey.of(world, bp);
+            bodyAirIndex.remove(k, record.id());
+            protectedIndex.remove(k, record.id());
+        }
+        for (BlockPos bp : AlchemyFurnaceGeometry.supportFloor(origin, facing)) {
+            protectedIndex.remove(BlockPosKey.of(world, bp), record.id());
+        }
+        LinkedHashMap<String, FurnaceRecord> worldMap = byWorld.get(world);
+        if (worldMap != null) {
+            worldMap.remove(record.id());
+            if (worldMap.isEmpty()) {
+                byWorld.remove(world);
+            }
+        }
+        if (record.ownerUuid() != null) {
+            ownerCounts.computeIfPresent(record.ownerUuid(), (ignored, c) -> c <= 1 ? null : c - 1);
+        }
+    }
+
     private void scheduleSave(long seq, String yamlText) {
         synchronized (lock) {
             if (closed) {
@@ -198,17 +371,18 @@ public final class AlchemyCauldronStore {
 
     private String serializeLocked() {
         YamlConfiguration yaml = new YamlConfiguration();
-        int idx = 0;
-        for (CauldronEntry entry : cauldrons.values()) {
-            String base = "cauldrons.c" + (idx++);
-            yaml.set(base + ".world", entry.pos().world());
-            yaml.set(base + ".x", entry.pos().x());
-            yaml.set(base + ".y", entry.pos().y());
-            yaml.set(base + ".z", entry.pos().z());
-            if (entry.ownerUuid() != null) {
-                yaml.set(base + ".owner", entry.ownerUuid().toString());
+        for (FurnaceRecord rec : byId.values()) {
+            String base = "cauldrons." + rec.id();
+            yaml.set(base + ".id", rec.id());
+            yaml.set(base + ".world", rec.origin().world());
+            yaml.set(base + ".x", rec.origin().x());
+            yaml.set(base + ".y", rec.origin().y());
+            yaml.set(base + ".z", rec.origin().z());
+            yaml.set(base + ".facing", rec.facing().name());
+            if (rec.ownerUuid() != null) {
+                yaml.set(base + ".owner", rec.ownerUuid().toString());
             }
-            yaml.set(base + ".placed-at", entry.placedAtMs());
+            yaml.set(base + ".placed-at", rec.placedAtMs());
         }
         return yaml.saveToString();
     }

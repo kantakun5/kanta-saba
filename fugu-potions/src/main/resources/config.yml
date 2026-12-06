@@ -167,3 +167,21 @@ tuning:
     hunger: 3
     luck: 3
     unluck: 3
+
+alchemy:
+  # 薬屋リラでの「禁断の錬金炉」販売価格（ふぐコイン整数。0 以下で販売停止）
+  furnace-shop-price: 5000
+  # 1 プレイヤーあたりの最大設置基数（1〜64、範囲外は既定 8）
+  max-furnaces-per-player: 8
+
+resource-pack:
+  enabled: true
+  file: "resourcepacks/FuguPotions3D.zip"
+  # 0 = Bukkit ポート自動割当 (1123->8169, 1124->8269, 1125->8369, その他 8169 / 競合時はエフェメラル)
+  http-port: 0
+  public-base-url: ""
+  http-path: "/FuguPotions3D.zip"
+  prompt: "Fugu 禁断の錬金炉 3D モデルパック"
+  required: false
+  send-on-enable: true
+

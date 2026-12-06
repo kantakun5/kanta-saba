@@ -3,6 +3,7 @@ package dev.fugu.potions.alchemy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -21,7 +22,11 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.logging.Logger;
 import java.util.stream.Stream;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import org.bukkit.Color;
+import org.bukkit.Particle;
 import org.bukkit.potion.PotionType;
+import org.bukkit.util.BoundingBox;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -133,6 +138,8 @@ class AlchemyEngineTest {
         assertTrue(perfectGame.isPerfect());
         String bar = perfectGame.renderActionBar();
         assertEquals(bar.length(), bar.codePointCount(0, bar.length()), "ActionBar must be pure BMP");
+        String plainComponent = PlainTextComponentSerializer.plainText().serialize(perfectGame.renderActionBarComponent());
+        assertEquals("✦ " + bar, plainComponent);
 
         AlchemyStirMinigame mixedGame = new AlchemyStirMinigame(2_000L);
         mixedGame.setCursorForTest(0);
@@ -200,20 +207,159 @@ class AlchemyEngineTest {
         Path file = dir.resolve("alchemy-cauldrons.yml");
         Logger log = Logger.getLogger("AlchemyEngineTest");
         UUID owner = UUID.randomUUID();
+        UUID other = UUID.randomUUID();
 
         AlchemyCauldronStore store = new AlchemyCauldronStore(file, log);
         store.load();
-        store.put("world", 10, 64, -20, owner);
-        store.put("world_nether", 5, 70, 5, owner);
-        assertTrue(store.remove("world_nether", 5, 70, 5));
+        AlchemyCauldronStore.FurnaceRecord r1 =
+                store.put("world", 10, 64, -20, AlchemyFurnaceGeometry.Facing.SOUTH, owner);
+        AlchemyCauldronStore.FurnaceRecord r2 =
+                store.put("world_nether", 5, 70, 5, AlchemyFurnaceGeometry.Facing.EAST, owner);
+        assertEquals(2, store.countByOwner(owner));
+        assertEquals(0, store.countByOwner(other));
+        assertNotNull(store.removeById(r2.id()));
+        assertNull(store.removeById(r2.id()));
+        assertEquals(1, store.countByOwner(owner));
         store.shutdown();
 
         AlchemyCauldronStore reloaded = new AlchemyCauldronStore(file, log);
         reloaded.load();
-        assertTrue(reloaded.contains("world", 10, 64, -20));
-        assertFalse(reloaded.contains("world_nether", 5, 70, 5));
-        assertEquals(owner, reloaded.get("world", 10, 64, -20).ownerUuid());
+        assertEquals(1, reloaded.countByOwner(owner));
+        assertEquals(1, reloaded.allInWorld("world").size());
+        assertEquals(0, reloaded.allInWorld("world_nether").size());
+        AlchemyCauldronStore.FurnaceRecord loadedR1 = reloaded.findById(r1.id());
+        assertNotNull(loadedR1);
+        assertEquals(owner, loadedR1.ownerUuid());
+        assertEquals(AlchemyFurnaceGeometry.Facing.SOUTH, loadedR1.facing());
+
+        // O(1) 2x2 footprint & 2x2x3 protection index checks
+        assertEquals(r1.id(), reloaded.findByFootprint("world", 10, 64, -20).id());
+        assertEquals(r1.id(), reloaded.findByFootprint("world", 11, 64, -19).id());
+        assertNull(reloaded.findByFootprint("world", 12, 64, -20));
+        assertEquals(r1.id(), reloaded.findByProtectedBlock("world", 10, 63, -20).id());
+        assertEquals(r1.id(), reloaded.findByProtectedBlock("world", 11, 65, -19).id());
+
+        // Overlapping vs adjacent placement checks
+        assertTrue(reloaded.hasOverlap("world", new AlchemyFurnaceGeometry.BlockPos(11, 64, -19), AlchemyFurnaceGeometry.Facing.SOUTH));
+        assertTrue(reloaded.hasOverlap("world", new AlchemyFurnaceGeometry.BlockPos(10, 66, -20), AlchemyFurnaceGeometry.Facing.SOUTH));
+        assertFalse(reloaded.hasOverlap("world", new AlchemyFurnaceGeometry.BlockPos(12, 64, -20), AlchemyFurnaceGeometry.Facing.SOUTH));
         reloaded.shutdown();
+    }
+
+    @Test
+    void legacyCauldronRecordsWithoutFacingAreSkippedAndVanillaCauldronsStayUnrecognized(@TempDir Path dir)
+            throws Exception {
+        Path file = dir.resolve("legacy-cauldrons.yml");
+        Files.writeString(
+                file,
+                """
+                cauldrons:
+                  c0:
+                    world: world
+                    x: 100
+                    y: 64
+                    z: 200
+                    placed-at: 12345
+                """,
+                StandardCharsets.UTF_8);
+        AlchemyCauldronStore store = new AlchemyCauldronStore(file, Logger.getLogger("AlchemyEngineTest"));
+        store.load();
+        assertTrue(store.all().isEmpty());
+        assertNull(store.findByFootprint("world", 100, 64, 200));
+        assertNull(store.findByProtectedBlock("world", 100, 64, 200));
+        assertNull(store.findByProtectedBlock("world", 100, 63, 200));
+        store.shutdown();
+    }
+
+    @Test
+    void perPlayerFurnaceLimitClampsAndEnforcesEightDefault(@TempDir Path dir) {
+        assertEquals(8, AlchemyCauldronManager.DEFAULT_MAX_FURNACES_PER_PLAYER);
+        assertEquals(8, AlchemyCauldronManager.clampMaxFurnaces(0));
+        assertEquals(8, AlchemyCauldronManager.clampMaxFurnaces(-3));
+        assertEquals(8, AlchemyCauldronManager.clampMaxFurnaces(999));
+        assertEquals(8, AlchemyCauldronManager.clampMaxFurnaces(8));
+        assertEquals(4, AlchemyCauldronManager.clampMaxFurnaces(4));
+
+        assertTrue(AlchemyCauldronManager.canPlaceMoreFurnaces(7, 8));
+        assertFalse(AlchemyCauldronManager.canPlaceMoreFurnaces(8, 8));
+
+        Path file = dir.resolve("limit-cauldrons.yml");
+        AlchemyCauldronStore store = new AlchemyCauldronStore(file, Logger.getLogger("AlchemyEngineTest"));
+        store.load();
+        UUID owner = UUID.randomUUID();
+        for (int i = 0; i < 8; i++) {
+            assertTrue(AlchemyCauldronManager.canPlaceMoreFurnaces(store.countByOwner(owner), 8));
+            store.put("world", i * 3, 64, 0, AlchemyFurnaceGeometry.Facing.SOUTH, owner);
+        }
+        assertEquals(8, store.countByOwner(owner));
+        assertFalse(AlchemyCauldronManager.canPlaceMoreFurnaces(store.countByOwner(owner), 8));
+        store.shutdown();
+    }
+
+    @Test
+    void patrolGuardsPreventStealDoubleRemoveNonReplaceableOverwriteAndEntitySuffocation(
+            @TempDir Path dir) {
+        // P1-1: Ingredient owner takes precedence over furnace owner/admin actor
+        UUID potOwner = UUID.randomUUID();
+        UUID furnaceOwnerOrAdmin = UUID.randomUUID();
+        assertEquals(
+                potOwner,
+                AlchemyCauldronManager.resolveRefundRecipientUuid(potOwner, furnaceOwnerOrAdmin));
+        assertEquals(
+                furnaceOwnerOrAdmin,
+                AlchemyCauldronManager.resolveRefundRecipientUuid(null, furnaceOwnerOrAdmin));
+
+        // P1-2: Atomic single-removal guard prevents duplicate furnace item refunds
+        AlchemyCauldronStore store = new AlchemyCauldronStore(
+                dir.resolve("atomic-remove.yml"), Logger.getLogger("AlchemyEngineTest"));
+        store.load();
+        AlchemyCauldronStore.FurnaceRecord rec =
+                store.put("world", 10, 64, 10, AlchemyFurnaceGeometry.Facing.NORTH, furnaceOwnerOrAdmin);
+        assertEquals(1, store.countByOwner(furnaceOwnerOrAdmin));
+        assertNotNull(store.removeById(rec.id()));
+        assertNull(store.removeById(rec.id()));
+        assertEquals(0, store.countByOwner(furnaceOwnerOrAdmin));
+        store.shutdown();
+
+        // P1-3: Only empty or replaceable non-liquid blocks can be cleared; signs/rails/torches/water fail closed
+        assertTrue(AlchemyCauldronManager.isClearPlacementCell(false, true, true));
+        assertTrue(AlchemyCauldronManager.isClearPlacementCell(false, false, true));
+        assertFalse(AlchemyCauldronManager.isClearPlacementCell(false, false, false));
+        assertFalse(AlchemyCauldronManager.isClearPlacementCell(true, false, true));
+        assertFalse(AlchemyCauldronManager.isClearPlacementCell(true, true, true));
+
+        // P2-6: 2x2 footprint bounding box covers exact 2x1x2 footprint volume across all 4 facings
+        AlchemyFurnaceGeometry.BlockPos origin = new AlchemyFurnaceGeometry.BlockPos(20, 64, -10);
+        for (AlchemyFurnaceGeometry.Facing facing : AlchemyFurnaceGeometry.Facing.values()) {
+            BoundingBox box = AlchemyCauldronManager.footprintBoundingBox(origin, facing);
+            assertEquals(2.0d, box.getWidthX(), 1e-9);
+            assertEquals(1.0d, box.getHeight(), 1e-9);
+            assertEquals(2.0d, box.getWidthZ(), 1e-9);
+            for (AlchemyFurnaceGeometry.BlockPos bp : AlchemyFurnaceGeometry.footprint(origin, facing)) {
+                assertTrue(box.contains(bp.x() + 0.5d, bp.y() + 0.5d, bp.z() + 0.5d));
+            }
+        }
+    }
+
+    @Test
+    void particleDataTypesMatchMinecraft26Requirements() {
+        assertEquals(Float.class, Particle.DRAGON_BREATH.getDataType());
+        assertEquals(Particle.DustOptions.class, Particle.DUST.getDataType());
+        assertEquals(Color.class, Particle.ENTITY_EFFECT.getDataType());
+        for (Particle dataless : List.of(
+                Particle.WITCH,
+                Particle.BUBBLE_POP,
+                Particle.ENCHANT,
+                Particle.END_ROD,
+                Particle.HAPPY_VILLAGER,
+                Particle.CLOUD,
+                Particle.CRIT,
+                Particle.SMOKE,
+                Particle.ITEM_SLIME,
+                Particle.PORTAL,
+                Particle.SNOWFLAKE)) {
+            assertEquals(Void.class, dataless.getDataType(), dataless.name());
+        }
     }
 
     @Test
@@ -397,7 +543,7 @@ class AlchemyEngineTest {
     @Test
     void visualDisplayGeometryClearsCauldronRimAndHudOverlap() {
         assertTrue(AlchemyCauldronManager.DISPLAY_ITEM_HEIGHT_OFFSET > 1.05d);
-        assertTrue(AlchemyCauldronManager.DISPLAY_ITEM_SCALE >= 0.42f && AlchemyCauldronManager.DISPLAY_ITEM_SCALE <= 0.50f);
+        assertTrue(AlchemyCauldronManager.DISPLAY_ITEM_SCALE >= 0.34f && AlchemyCauldronManager.DISPLAY_ITEM_SCALE <= 0.50f);
         assertTrue(AlchemyCauldronManager.DISPLAY_ITEM_ORBIT_RADIUS >= 0.22d);
         assertTrue(AlchemyCauldronManager.HOLOGRAM_HEIGHT_OFFSET > AlchemyCauldronManager.DISPLAY_ITEM_HEIGHT_OFFSET);
         assertTrue(AlchemyCauldronManager.HOLOGRAM_SCALE >= 0.55f && AlchemyCauldronManager.HOLOGRAM_SCALE <= 0.65f);

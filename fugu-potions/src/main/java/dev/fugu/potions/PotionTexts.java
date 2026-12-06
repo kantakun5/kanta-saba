@@ -327,7 +327,7 @@ public final class PotionTexts {
     }
 
     public static String cauldronName() {
-        return "禁断の錬金釜";
+        return "禁断の錬金炉";
     }
 
     public static String unknownKind() {

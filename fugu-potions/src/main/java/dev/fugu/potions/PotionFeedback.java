@@ -98,9 +98,9 @@ public final class PotionFeedback {
 
     public static List<Component> cauldronLore() {
         return List.of(
-                styled("設置すると満水の水入り禁断の錬金釜になる", NamedTextColor.GRAY, false),
-                styled("素材を投げ込み（Q/右クリック）、棒や素手でかき混ぜ", NamedTextColor.YELLOW, false),
-                styled("※ 焚き火の直上には設置できません", NamedTextColor.DARK_GRAY, false));
+                styled("2×2 専用 3D アトリエ錬金炉", NamedTextColor.GRAY, false),
+                styled("Q投げ込み・右クリック投入・棒/空き手で攪拌", NamedTextColor.YELLOW, false),
+                styled("Shift+左で素材回収／空炉2回で撤去", NamedTextColor.DARK_GRAY, false));
     }
 
     public static DrinkCue cue(PotionKind kind) {
