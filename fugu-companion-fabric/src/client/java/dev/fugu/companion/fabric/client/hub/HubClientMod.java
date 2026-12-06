@@ -119,20 +119,25 @@ public final class HubClientMod {
             return;
         }
         while (hubMenuKey.consumeClick()) {
-            long now = System.currentTimeMillis();
-            if (now - lastOpenRequestMs < OPEN_DEBOUNCE_MS) {
-                continue;
-            }
-            lastOpenRequestMs = now;
-            if (client.player == null || client.player.connection == null) {
-                continue;
-            }
-            if (STATE.isServerSupported()) {
-                HubNetworking.sendOpenRequest();
-            } else {
-                client.player.connection.sendCommand("menu");
-            }
+            requestOpenMenu(client);
         }
+    }
+
+    public static boolean requestOpenMenu(Minecraft client) {
+        if (client == null || client.player == null || client.player.connection == null) {
+            return false;
+        }
+        long now = System.currentTimeMillis();
+        if (now - lastOpenRequestMs < OPEN_DEBOUNCE_MS) {
+            return false;
+        }
+        lastOpenRequestMs = now;
+        if (STATE.isServerSupported()) {
+            HubNetworking.sendOpenRequest();
+        } else {
+            client.player.connection.sendCommand("menu");
+        }
+        return true;
     }
 
     public static void onS2cBytes(Minecraft client, byte[] bytes) {
