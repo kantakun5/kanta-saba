@@ -248,6 +248,8 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
         if (bossService != null) {
             bossService.shutdown(raidWorld);
         }
+        RaidGroundAoE.clearAll();
+        RaidBossFx.clearAll();
         if (mobService != null) {
             mobService.shutdown(raidWorld);
         }
