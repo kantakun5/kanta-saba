@@ -6,8 +6,10 @@ version = "0.1.0-JUKEBOX"
 
 dependencies {
     implementation(project(":fugu-jukebox-core"))
+    compileOnly(project(":fugu-core-api"))
     compileOnly(libs.paper.api)
 
+    testImplementation(project(":fugu-core-api"))
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.paper.api)
     testRuntimeOnly(libs.junit.platform.launcher)
