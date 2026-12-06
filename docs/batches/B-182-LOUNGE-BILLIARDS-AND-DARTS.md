@@ -1,7 +1,7 @@
 # B-182: Fugu Lounge — 設置できる高精細 3D ビリヤード＆ダーツ
 
 - **作成日**: 2026-12-06
-- **状態**: 実装中
+- **状態**: CLOSED PASS（2026-12-06・`main` 統合 `c2fb77a`）
 - **作業ブランチ / worktree**: `feat/b182-lounge-billiards-darts`（`C:\fugu-wt\wt-b182-lounge-billiards-darts`）
 - **レーン ID**: `ses-b182-lounge-billiards-darts`（担当モジュール: 新設 `fugu-lounge` 単独 — 稼働中 7 レーンとモジュール重複 0）
 - **指揮体制**:
@@ -94,4 +94,4 @@
 - [x] 独立コードパトロール（Gemini 4 Neon agy）PASS（R1→R2→R3→R4 最終 `P0=0 / P1=0 / P2=0`、`docs/audits/2026-12-06-B-182-patrol.md`）
 - [x] 2-Bot ライブテスト 2 回連続 PASS（最終 JAR `slot-3` 2 連続 6/6 PASS・`fuguOrViaErrorCount=0`）
 - [x] 実クライアント OpenGL 証拠スクショ＆独立 Visual QA PASS（7/7 無条件 PASS `P0=0 / P1=0 / P2=0`、R3 `call_id=bcall_01a24a4b-49d6-7805-b2d2-fe143b7ca41c`）
-- [ ] `main` 統合・`STATUS.md`/`NEXT-CONTEXT.md` 更新・`CLOSED` 化・worktree 片付け
+- [x] `main` 統合（`c2fb77a`）・`STATUS.md`/`NEXT-CONTEXT.md` 更新・`CLOSED PASS` 化・worktree 片付け
