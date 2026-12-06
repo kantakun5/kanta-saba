@@ -18,7 +18,7 @@ commands:
     permission: fugumob.rgb.spawn
   loot:
     description: Open active Koma Battle GUI, claim pending loot, or run admin test commands
-    usage: /loot [status|claim|demo|spawnpack|givegear]
+    usage: /loot [classic|status|claim|demo|spawnpack|givegear]
 permissions:
   fugumob.rgb.spawn:
     description: Spawn RGB mobs for testing

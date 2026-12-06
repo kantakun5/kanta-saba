@@ -16,14 +16,24 @@ public final class KomaBattleManager implements KomaBattleService {
     private final JavaPlugin plugin;
     private final KomaPendingStore pendingStore;
     private final KomaRewardDeliverer deliverer;
+    private final KomaCompanionBridge companionBridge;
     private final Map<String, KomaBattleSession> sessionsByEncounter = new ConcurrentHashMap<>();
     private final Map<UUID, Deque<String>> activeEncountersByPlayer = new ConcurrentHashMap<>();
 
     public KomaBattleManager(
             JavaPlugin plugin, KomaPendingStore pendingStore, KomaRewardDeliverer deliverer) {
+        this(plugin, pendingStore, deliverer, null);
+    }
+
+    public KomaBattleManager(
+            JavaPlugin plugin,
+            KomaPendingStore pendingStore,
+            KomaRewardDeliverer deliverer,
+            KomaCompanionBridge companionBridge) {
         this.plugin = plugin;
         this.pendingStore = pendingStore;
         this.deliverer = deliverer;
+        this.companionBridge = companionBridge;
     }
 
     @Override
@@ -44,6 +54,8 @@ public final class KomaBattleManager implements KomaBattleService {
                         request,
                         deliverer,
                         pendingStore,
+                        companionBridge,
+                        pid -> !hasOtherActiveCompanionViewer(pid, encounterId),
                         () -> cleanupSession(encounterId, request.participants()));
         sessionsByEncounter.put(encounterId, session);
         for (KomaParticipant p : request.participants()) {
@@ -55,11 +67,31 @@ public final class KomaBattleManager implements KomaBattleService {
 
     @Override
     public boolean openForPlayer(Player player) {
+        return openForPlayer(player, false);
+    }
+
+    @Override
+    public boolean openClassicForPlayer(Player player) {
+        return openForPlayer(player, true);
+    }
+
+    private boolean openForPlayer(Player player, boolean forceClassic) {
         if (player == null) {
             return false;
         }
         KomaBattleSession session = findSessionForPlayer(player.getUniqueId());
-        return session != null && session.openForPlayer(player);
+        return session != null && session.openForPlayer(player, forceClassic);
+    }
+
+    public void handleCompanionAction(Player player, KomaWireCodec.Action action) {
+        if (player == null || action == null || action.encounterId() == null) {
+            return;
+        }
+        KomaBattleSession session = sessionsByEncounter.get(action.encounterId());
+        if (session == null || !session.hasParticipant(player.getUniqueId())) {
+            return;
+        }
+        session.handleCompanionAction(player, action);
     }
 
     @Override
@@ -114,6 +146,29 @@ public final class KomaBattleManager implements KomaBattleService {
     String choiceForTest(UUID playerId, String encounterId) {
         KomaBattleSession session = sessionsByEncounter.get(encounterId);
         return session == null ? null : session.choiceForTest(playerId);
+    }
+
+    boolean isCompanionViewerForTest(UUID playerId, String encounterId) {
+        KomaBattleSession session = sessionsByEncounter.get(encounterId);
+        return session != null && session.isCompanionViewer(playerId);
+    }
+
+    KomaWireCodec.KomaSnapshot snapshotForTest(UUID playerId, String encounterId) {
+        KomaBattleSession session = sessionsByEncounter.get(encounterId);
+        return session == null ? null : session.buildSnapshot(playerId, true);
+    }
+
+    private boolean hasOtherActiveCompanionViewer(UUID playerId, String excludedEncounterId) {
+        if (playerId == null) {
+            return false;
+        }
+        for (KomaBattleSession s : sessionsByEncounter.values()) {
+            if (!s.request().encounterId().equals(excludedEncounterId)
+                    && s.isCompanionViewer(playerId)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public void shutdown() {
