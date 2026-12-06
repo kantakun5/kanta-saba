@@ -32,11 +32,11 @@ class JobsTaxHubPanelProviderTest {
         assertEquals("0 ふぐコイン", view.metrics().get(0).value());
         assertEquals("0%", view.metrics().get(1).value());
         assertEquals(HubPanelView.TONE_OK, view.metrics().get(1).tone());
-        assertEquals("2000 コイン (5%)", view.metrics().get(2).value());
+        assertEquals("15000 コイン (5%)", view.metrics().get(2).value());
         assertEquals("5時間12分 (02:00 JST)", view.metrics().get(3).value());
 
         List<HubPanelView.Row> tiers = view.sections().get(0).rows();
-        assertEquals(4, tiers.size());
+        assertEquals(3, tiers.size());
         assertEquals(HubPanelView.TONE_OK, tiers.get(0).tone());
         assertEquals("現在の適用段階", tiers.get(0).subtext());
         assertEquals(HubPanelView.TONE_INFO, tiers.get(1).tone());
@@ -47,23 +47,23 @@ class JobsTaxHubPanelProviderTest {
         HubPanelView mid =
                 JobsTaxPanelBuilder.buildView(
                         SETTINGS,
-                        new JobsDailyIncomeService.Snapshot(650_000L, 25_000L),
+                        new JobsDailyIncomeService.Snapshot(2_000_000L, 25_000L),
                         Duration.ofMinutes(45));
-        assertEquals("10%", mid.metrics().get(1).value());
+        assertEquals("5%", mid.metrics().get(1).value());
         assertEquals(HubPanelView.TONE_WARN, mid.metrics().get(1).tone());
-        assertEquals("5500 コイン (20%)", mid.metrics().get(2).value());
-        assertEquals(HubPanelView.TONE_WARN, mid.sections().get(0).rows().get(2).tone());
-        assertEquals("現在の適用段階", mid.sections().get(0).rows().get(2).subtext());
+        assertEquals("30000 コイン (10%)", mid.metrics().get(2).value());
+        assertEquals(HubPanelView.TONE_WARN, mid.sections().get(0).rows().get(1).tone());
+        assertEquals("現在の適用段階", mid.sections().get(0).rows().get(1).subtext());
         assertEquals(HubPanelView.TONE_INFO, mid.sections().get(0).rows().get(0).tone());
 
         HubPanelView top =
                 JobsTaxPanelBuilder.buildView(
                         SETTINGS,
-                        new JobsDailyIncomeService.Snapshot(1_500_000L, 140_000L),
+                        new JobsDailyIncomeService.Snapshot(6_000_000L, 275_000L),
                         Duration.ofMinutes(10));
-        assertEquals("20%", top.metrics().get(1).value());
+        assertEquals("10%", top.metrics().get(1).value());
         assertEquals("最高段階", top.metrics().get(2).value());
-        assertEquals(HubPanelView.TONE_WARN, top.sections().get(0).rows().get(3).tone());
+        assertEquals(HubPanelView.TONE_WARN, top.sections().get(0).rows().get(2).tone());
     }
 
     @Test
@@ -111,7 +111,7 @@ class JobsTaxHubPanelProviderTest {
         assertEquals("読取不可", unavail.statusBadge());
 
         // Successful async read
-        rt.incomeService = stubIncomeService(new JobsDailyIncomeService.Snapshot(250_000L, 2_500L), false);
+        rt.incomeService = stubIncomeService(new JobsDailyIncomeService.Snapshot(2_000_000L, 25_000L), false);
         HubPanelView ok =
                 provider.inspect(HubPanelRequest.inspect(playerId, "Taro", "tax"))
                         .get(1, TimeUnit.SECONDS);
