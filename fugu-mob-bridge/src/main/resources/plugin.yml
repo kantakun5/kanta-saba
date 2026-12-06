@@ -1,12 +1,13 @@
 name: FuguMobBridge
 version: "${version}"
 main: dev.fugu.mob.FuguMobBridgePlugin
-description: Visually marked crazy-enchanted mobs on natural spawn
+description: Visually marked crazy-enchanted mobs on natural spawn and Koma Battle loot
 api-version: "1.21"
 softdepend:
   - FuguCore
   - FuguGacha
   - FuguEnchantBridge
+  - FuguPotions
   - MythicMobs
   - LevelledMobs
   - PlaceholderAPI
@@ -15,8 +16,13 @@ commands:
     description: Spawn an RGB test mob
     usage: /rgbmob [type] [amount]
     permission: fugumob.rgb.spawn
+  loot:
+    description: Open active Koma Battle GUI, claim pending loot, or run admin test commands
+    usage: /loot [status|claim|demo|spawnpack|givegear]
 permissions:
   fugumob.rgb.spawn:
     description: Spawn RGB mobs for testing
     default: op
-
+  fugumob.loot.admin:
+    description: Run /loot demo, spawnpack, and givegear
+    default: op

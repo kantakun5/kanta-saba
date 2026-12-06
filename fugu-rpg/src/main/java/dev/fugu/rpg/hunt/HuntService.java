@@ -5,6 +5,7 @@ import dev.fugu.rpg.jobskill.EncounterGate;
 import dev.fugu.rpg.jobskill.JobSkillModes;
 import dev.fugu.rpg.jobskill.JobSkillType;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -12,6 +13,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.random.RandomGenerator;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -740,46 +743,147 @@ public final class HuntService {
         }
         HuntSettlement.Result result = HuntSettlement.settle(parts, now, afkMs());
         boolean coreActive = rewards.isCoreActive();
-        int minCoins = plugin.getConfig().getInt("hunt.coin-min", 80);
-        int maxCoins = plugin.getConfig().getInt("hunt.coin-max", 150);
-        for (UUID id : result.eligible()) {
-            HuntTicketTable.Roll roll = HuntTicketTable.roll(minCoins, maxCoins);
-            rewards.grantBaseAsync(
-                    id,
-                    enc.id,
-                    roll.coins(),
-                    roll.ticket(),
-                    msg -> {
-                        Player p = Bukkit.getPlayer(id);
-                        if (p != null && p.isOnline()) {
-                            p.sendMessage(PREFIX + "報酬: " + msg);
-                        }
-                    });
-            if (result.damageMvp().filter(id::equals).isPresent()) {
-                rewards.grantMvpExtraAsync(
-                        id,
-                        enc.id,
-                        "damage",
-                        roll.ticket().bump(),
-                        extra -> {
-                            Player p = Bukkit.getPlayer(id);
-                            if (p != null && p.isOnline()) {
-                                p.sendMessage(PREFIX + "ダメージMVP追加: " + extra);
-                            }
-                        });
+        int minCoins = plugin.getConfig().getInt("hunt.coin-min", 300);
+        int maxCoins = plugin.getConfig().getInt("hunt.coin-max", 500);
+        HuntKomaBridge.KomaSettings komaSettings = HuntKomaBridge.KomaSettings.fromConfig(plugin.getConfig());
+        boolean komaLaunched = false;
+        if (komaSettings.enabled() && !result.eligible().isEmpty() && HuntKomaBridge.isAvailable()) {
+            Map<UUID, String> names = new HashMap<>();
+            for (UUID id : result.eligible()) {
+                Player online = Bukkit.getPlayer(id);
+                if (online != null) {
+                    names.put(id, online.getName());
+                } else {
+                    Stats s = stats.get(id);
+                    if (s != null && s.lastKnownName != null && !s.lastKnownName.isBlank()) {
+                        names.put(id, s.lastKnownName);
+                    }
+                }
             }
-            if (result.supportMvp().filter(id::equals).isPresent()) {
-                rewards.grantMvpExtraAsync(
-                        id,
-                        enc.id,
-                        "support",
-                        roll.ticket().bump(),
-                        extra -> {
+            RandomGenerator rng = ThreadLocalRandom.current();
+            HuntKomaLootPlanner.LootPlan plan =
+                    HuntKomaLootPlanner.plan(
+                            enc.id,
+                            enc.kit.kind().id(),
+                            enc.kit.kind().displayName(),
+                            result.eligible().size(),
+                            rng);
+            List<HuntKomaLootPlanner.ParticipantPlan> participantPlans =
+                    HuntKomaLootPlanner.planParticipants(
+                            result.eligible(),
+                            names,
+                            result.damageMvp(),
+                            result.supportMvp(),
+                            komaSettings.mvpWeight(),
+                            komaSettings.mvpBonusProofs());
+            String battleId =
+                    HuntKomaBridge.startHuntBattle(
+                            enc.id,
+                            enc.kit.kind(),
+                            komaSettings,
+                            participantPlans,
+                            plan,
+                            rng,
+                            plugin.getLogger());
+            if (battleId != null && !battleId.isBlank()) {
+                komaLaunched = true;
+                for (HuntKomaLootPlanner.ParticipantPlan pp : participantPlans) {
+                    UUID id = pp.playerId();
+                    HuntTicketTable.Roll roll = HuntTicketTable.roll(minCoins, maxCoins);
+                    rewards.grantBaseAsync(
+                            id,
+                            enc.id,
+                            roll.coins(),
+                            HuntTicketTable.Ticket.NONE,
+                            msg -> {
+                                Player p = Bukkit.getPlayer(id);
+                                if (p != null && p.isOnline()) {
+                                    p.sendMessage(PREFIX + "確定報酬: " + msg);
+                                }
+                            });
+                    if (pp.damageMvpProofs() > 0) {
+                        if (HuntKomaBridge.grantMvpProofs(id, pp.damageMvpProofs())) {
                             Player p = Bukkit.getPlayer(id);
                             if (p != null && p.isOnline()) {
-                                p.sendMessage(PREFIX + "支援MVP追加: " + extra);
+                                p.sendMessage(PREFIX + "ダメージMVP追加: 狩人の証 +" + pp.damageMvpProofs());
+                            }
+                        } else {
+                            rewards.grantMvpExtraAsync(
+                                    id,
+                                    enc.id,
+                                    "damage",
+                                    roll.ticket().bump(),
+                                    extra -> {
+                                        Player p = Bukkit.getPlayer(id);
+                                        if (p != null && p.isOnline()) {
+                                            p.sendMessage(PREFIX + "ダメージMVP追加: " + extra);
+                                        }
+                                    });
+                        }
+                    }
+                    if (pp.supportMvpProofs() > 0) {
+                        if (HuntKomaBridge.grantMvpProofs(id, pp.supportMvpProofs())) {
+                            Player p = Bukkit.getPlayer(id);
+                            if (p != null && p.isOnline()) {
+                                p.sendMessage(PREFIX + "支援MVP追加: 狩人の証 +" + pp.supportMvpProofs());
+                            }
+                        } else {
+                            rewards.grantMvpExtraAsync(
+                                    id,
+                                    enc.id,
+                                    "support",
+                                    roll.ticket().bump(),
+                                    extra -> {
+                                        Player p = Bukkit.getPlayer(id);
+                                        if (p != null && p.isOnline()) {
+                                            p.sendMessage(PREFIX + "支援MVP追加: " + extra);
+                                        }
+                                    });
+                        }
+                    }
+                }
+            }
+        }
+        if (!komaLaunched) {
+            for (UUID id : result.eligible()) {
+                HuntTicketTable.Roll roll = HuntTicketTable.roll(minCoins, maxCoins);
+                rewards.grantBaseAsync(
+                        id,
+                        enc.id,
+                        roll.coins(),
+                        roll.ticket(),
+                        msg -> {
+                            Player p = Bukkit.getPlayer(id);
+                            if (p != null && p.isOnline()) {
+                                p.sendMessage(PREFIX + "報酬: " + msg);
                             }
                         });
+                if (result.damageMvp().filter(id::equals).isPresent()) {
+                    rewards.grantMvpExtraAsync(
+                            id,
+                            enc.id,
+                            "damage",
+                            roll.ticket().bump(),
+                            extra -> {
+                                Player p = Bukkit.getPlayer(id);
+                                if (p != null && p.isOnline()) {
+                                    p.sendMessage(PREFIX + "ダメージMVP追加: " + extra);
+                                }
+                            });
+                }
+                if (result.supportMvp().filter(id::equals).isPresent()) {
+                    rewards.grantMvpExtraAsync(
+                            id,
+                            enc.id,
+                            "support",
+                            roll.ticket().bump(),
+                            extra -> {
+                                Player p = Bukkit.getPlayer(id);
+                                if (p != null && p.isOnline()) {
+                                    p.sendMessage(PREFIX + "支援MVP追加: " + extra);
+                                }
+                            });
+                }
             }
         }
         for (UUID id : stats.keySet()) {
@@ -809,22 +913,34 @@ public final class HuntService {
         stats.clear();
         encounterGate.clear();
         ensureStage();
-        String broadcastText =
-                coreActive
-                        ? "[Hunt] 撃破！報酬は郵便 /fugu claim（" + reason + "）"
-                        : "[Hunt] 撃破！（" + reason + " / 経済停止中のため報酬付与不可）";
+        String broadcastText;
+        if (komaLaunched) {
+            broadcastText =
+                    HuntKomaBridge.formatHuntKomaBroadcast(
+                            enc.kit.kind().displayName(),
+                            komaSettings.autoOpenDelayTicks(),
+                            coreActive);
+        } else {
+            broadcastText =
+                    coreActive
+                            ? "[Hunt] 撃破！報酬は郵便 /fugu claim（" + reason + "）"
+                            : "[Hunt] 撃破！（" + reason + " / 経済停止中のため報酬付与不可）";
+        }
         Bukkit.broadcast(Component.text(broadcastText, NamedTextColor.GOLD));
     }
 
     private Stats touch(UUID playerId, long now) {
+        Player online = Bukkit.getPlayer(playerId);
+        String knownName = online == null ? null : online.getName();
         return stats.compute(
                 playerId,
                 (id, cur) -> {
-                    if (cur == null) {
-                        return new Stats(now, now);
+                    Stats target = cur == null ? new Stats(now, now) : cur;
+                    target.lastActivityMs = now;
+                    if (knownName != null && !knownName.isBlank()) {
+                        target.lastKnownName = knownName;
                     }
-                    cur.lastActivityMs = now;
-                    return cur;
+                    return target;
                 });
     }
 
@@ -936,6 +1052,7 @@ public final class HuntService {
     private static final class Stats {
         private final long firstSeenMs;
         private long lastActivityMs;
+        private String lastKnownName;
         private double damage;
         private int supportUse;
         private int supportEffective;

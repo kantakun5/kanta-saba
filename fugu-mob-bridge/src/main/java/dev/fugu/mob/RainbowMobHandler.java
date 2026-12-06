@@ -11,6 +11,7 @@ import org.bukkit.Color;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
+import org.bukkit.Sound;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.Display;
@@ -96,6 +97,19 @@ public final class RainbowMobHandler {
 
         startColorCycle(mob);
         spawnLongRangeGlow(mob);
+        announceNearbyPresence(mob);
+    }
+
+    private void announceNearbyPresence(LivingEntity mob) {
+        double radius = config.rainbowAnnounceRadius();
+        double r2 = radius * radius;
+        var mobLoc = mob.getLocation();
+        for (var player : mob.getWorld().getPlayers()) {
+            if (player.getLocation().distanceSquared(mobLoc) <= r2) {
+                player.sendMessage("§d§l✦ どこからか虹色の気配がする…！");
+                player.playSound(player.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.9f, 1.35f);
+            }
+        }
     }
 
     void onDeath(LivingEntity mob) {
