@@ -37,6 +37,7 @@ public final class RaidDifficultyMath {
             case TIER_1 -> 90.0;
             case TIER_2 -> 180.0;
             case TIER_3 -> 320.0;
+            case TIER_4 -> 460.0;
         };
     }
 
@@ -46,6 +47,7 @@ public final class RaidDifficultyMath {
             case TIER_1 -> 150.0;
             case TIER_2 -> 320.0;
             case TIER_3 -> 550.0;
+            case TIER_4 -> 780.0;
         };
     }
 
@@ -55,6 +57,7 @@ public final class RaidDifficultyMath {
             case TIER_1 -> 450.0;
             case TIER_2 -> 900.0;
             case TIER_3 -> 1600.0;
+            case TIER_4 -> 2400.0;
         };
     }
 
@@ -64,6 +67,7 @@ public final class RaidDifficultyMath {
             case TIER_1 -> 600.0;
             case TIER_2 -> 1300.0;
             case TIER_3 -> 2400.0;
+            case TIER_4 -> 3600.0;
         };
     }
 
@@ -73,6 +77,7 @@ public final class RaidDifficultyMath {
             case TIER_1 -> 6.0;
             case TIER_2 -> 10.0;
             case TIER_3 -> 14.0;
+            case TIER_4 -> 18.0;
         };
     }
 
@@ -82,6 +87,7 @@ public final class RaidDifficultyMath {
             case TIER_1 -> 14.0;
             case TIER_2 -> 20.0;
             case TIER_3 -> 28.0;
+            case TIER_4 -> 34.0;
         };
     }
 

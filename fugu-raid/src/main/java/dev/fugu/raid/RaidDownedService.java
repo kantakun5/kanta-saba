@@ -41,6 +41,7 @@ import org.bukkit.scheduler.BukkitTask;
 public final class RaidDownedService implements Listener {
     public static final long DOWNED_DURATION_NANOS = 15_000_000_000L;
     public static final long REVIVE_DURATION_NANOS = 2_500_000_000L;
+    public static final long SYRINGE_IMMUNITY_NANOS = 3_000_000_000L;
     public static final double REVIVE_RADIUS = 3.0;
     public static final double REVIVE_RADIUS_SQUARED = REVIVE_RADIUS * REVIVE_RADIUS;
     private static final long INTERACT_HOLD_WINDOW_NANOS = 800_000_000L;
@@ -54,8 +55,10 @@ public final class RaidDownedService implements Listener {
     private final Map<UUID, Long> downedDeadlinesNanos = new ConcurrentHashMap<>();
     private final Map<UUID, ReviveProgress> reviveByDowned = new ConcurrentHashMap<>();
     private final Map<UUID, Map<UUID, Long>> lastInteractRescueNanos = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> damageImmuneUntilNanos = new ConcurrentHashMap<>();
 
     private volatile RaidRunService runService;
+    private volatile java.util.function.BiConsumer<UUID, UUID> reviveCallback;
     private volatile BukkitTask tickTask;
 
     public RaidDownedService(JavaPlugin plugin, RaidWorldService worldService) {
@@ -71,6 +74,10 @@ public final class RaidDownedService implements Listener {
 
     public void bindRunService(RaidRunService runService) {
         this.runService = runService;
+    }
+
+    public void setReviveCallback(java.util.function.BiConsumer<UUID, UUID> reviveCallback) {
+        this.reviveCallback = reviveCallback;
     }
 
     public void startTask() {
@@ -105,6 +112,74 @@ public final class RaidDownedService implements Listener {
 
     public boolean isDowned(UUID playerId) {
         return playerId != null && downedDeadlinesNanos.containsKey(playerId);
+    }
+
+    public List<UUID> downedPlayerIds() {
+        return List.copyOf(downedDeadlinesNanos.keySet());
+    }
+
+    public boolean isDamageImmune(UUID playerId) {
+        if (playerId == null) {
+            return false;
+        }
+        Long until = damageImmuneUntilNanos.get(playerId);
+        if (until == null) {
+            return false;
+        }
+        if (nanoClock.getAsLong() >= until) {
+            damageImmuneUntilNanos.remove(playerId, until);
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Instantly revives a downed participant via {@code revive_syringe} with 60% HP and 3s full
+     * damage immunity.
+     */
+    public boolean instantReviveBySyringe(Player downed, Player rescuer) {
+        if (downed == null || rescuer == null) {
+            return false;
+        }
+        UUID downedId = downed.getUniqueId();
+        UUID rescuerId = rescuer.getUniqueId();
+        if (downedId.equals(rescuerId) || isDowned(rescuerId) || !isDowned(downedId)) {
+            return false;
+        }
+        downedDeadlinesNanos.remove(downedId);
+        reviveByDowned.remove(downedId);
+        lastInteractRescueNanos.remove(downedId);
+        clearDownedEffects(downed);
+
+        double maxHp = resolveMaxHealth(downed);
+        downed.setHealth(Math.max(2.0, Math.min(maxHp, maxHp * 0.60)));
+        damageImmuneUntilNanos.put(downedId, nanoClock.getAsLong() + SYRINGE_IMMUNITY_NANOS);
+        try {
+            downed.addPotionEffect(new PotionEffect(PotionEffectType.RESISTANCE, 60, 1, true, true));
+            downed.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 60, 0, true, true));
+        } catch (Throwable ignored) {
+            // Mock player safety
+        }
+        Location loc = downed.getLocation();
+        if (loc != null && loc.getWorld() != null) {
+            try {
+                loc.getWorld().spawnParticle(Particle.HEART, loc.clone().add(0, 1.2, 0), 16, 0.45, 0.45, 0.45, 0.02);
+                loc.getWorld().spawnParticle(Particle.TOTEM_OF_UNDYING, loc.clone().add(0, 1.0, 0), 20, 0.5, 0.5, 0.5, 0.08);
+            } catch (Throwable ignored) {}
+            safePlaySound(loc.getWorld(), loc, Sound.ITEM_TOTEM_USE, 0.7f, 1.45f);
+        }
+        java.util.function.BiConsumer<UUID, UUID> cb = this.reviveCallback;
+        if (cb != null) {
+            try {
+                cb.accept(rescuerId, downedId);
+            } catch (Throwable ignored) {}
+        }
+        List<UUID> participants = runService != null ? runService.activeParticipants() : List.of(rescuerId, downedId);
+        notifyParticipants(
+                participants,
+                rescuer.getName() + " が蘇生注射器で " + downed.getName() + " を即時蘇生！（3秒無敵）",
+                NamedTextColor.LIGHT_PURPLE);
+        return true;
     }
 
     public int downedRemainingMs(UUID playerId) {
@@ -173,6 +248,7 @@ public final class RaidDownedService implements Listener {
         downedDeadlinesNanos.remove(uuid);
         reviveByDowned.remove(uuid);
         lastInteractRescueNanos.remove(uuid);
+        damageImmuneUntilNanos.remove(uuid);
         clearDownedEffects(player);
     }
 
@@ -182,6 +258,7 @@ public final class RaidDownedService implements Listener {
         downedDeadlinesNanos.clear();
         reviveByDowned.clear();
         lastInteractRescueNanos.clear();
+        damageImmuneUntilNanos.clear();
         if (Bukkit.getServer() == null) {
             return;
         }
@@ -332,6 +409,12 @@ public final class RaidDownedService implements Listener {
             loc.getWorld().spawnParticle(Particle.HEART, loc.clone().add(0, 1.2, 0), 12, 0.4, 0.4, 0.4, 0.02);
             safePlaySound(loc.getWorld(), loc, Sound.ITEM_TOTEM_USE, 0.5f, 1.4f);
         }
+        java.util.function.BiConsumer<UUID, UUID> cb = this.reviveCallback;
+        if (cb != null) {
+            try {
+                cb.accept(rescuer.getUniqueId(), downedId);
+            } catch (Throwable ignored) {}
+        }
         notifyParticipants(
                 participants,
                 rescuer.getName() + " が " + downed.getName() + " を蘇生しました！",
@@ -406,7 +489,8 @@ public final class RaidDownedService implements Listener {
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onEntityDamage(EntityDamageEvent event) {
-        if (event.getEntity() instanceof Player player && isDowned(player.getUniqueId())) {
+        if (event.getEntity() instanceof Player player
+                && (isDowned(player.getUniqueId()) || isDamageImmune(player.getUniqueId()))) {
             event.setCancelled(true);
         }
     }

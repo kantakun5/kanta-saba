@@ -198,6 +198,10 @@ public final class RaidSessionGuardListener implements Listener {
             player.sendMessage("§cレイド中はバッグを使用できません。");
             return;
         }
+        if (isRaidPeddlerInventory(top)) {
+            event.setCancelled(true);
+            return;
+        }
         if (!isAllowedTopInventory(top)) {
             event.setCancelled(true);
             player.sendMessage("§cレイド中は外部GUIを使用できません。");
@@ -256,6 +260,10 @@ public final class RaidSessionGuardListener implements Listener {
         if (RaidBagSoftDep.isBagGui(top)) {
             event.setCancelled(true);
             RaidBagSoftDep.unlockPlayerCarriedBags(player);
+            return;
+        }
+        if (isRaidPeddlerInventory(top)) {
+            event.setCancelled(true);
             return;
         }
         if (!isAllowedTopInventory(top)) {
@@ -386,6 +394,9 @@ public final class RaidSessionGuardListener implements Listener {
     public void onPlayerInteractEntity(PlayerInteractEntityEvent event) {
         Entity target = event.getRightClicked();
         if (!worldService.isRaidWorld(target.getWorld()) || !isGuarded(event.getPlayer())) {
+            return;
+        }
+        if (RaidEncounterService.isOwnedPeddler(target)) {
             return;
         }
         if (target instanceof ItemFrame
@@ -625,7 +636,11 @@ public final class RaidSessionGuardListener implements Listener {
     }
 
     private boolean isAllowedTopInventory(Inventory top) {
-        return isPlayerSelfTop(top) || isRaidChestInventory(top);
+        return isPlayerSelfTop(top) || isRaidChestInventory(top) || isRaidPeddlerInventory(top);
+    }
+
+    private static boolean isRaidPeddlerInventory(Inventory top) {
+        return top != null && top.getHolder() instanceof RaidPeddlerHolder;
     }
 
     private static boolean isPlayerSelfTop(Inventory top) {

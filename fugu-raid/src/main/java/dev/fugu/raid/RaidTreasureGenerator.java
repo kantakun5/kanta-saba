@@ -161,6 +161,33 @@ public final class RaidTreasureGenerator {
                         new MobDropEntry(Material.ANCIENT_DEBRIS, 1, 1, CHANCE_DENOMINATOR),
                         new MobDropEntry(Material.NETHERITE_SCRAP, 1, 1, 2_500),
                         new MobDropEntry(Material.NETHERITE_INGOT, 1, 1, 50)));
+        mobDrops.put(
+                RaidMobArchetype.ABYSS_VOID_STALKER,
+                List.of(
+                        new MobDropEntry(Material.ECHO_SHARD, 1, 1, CHANCE_DENOMINATOR),
+                        new MobDropEntry(Material.AMETHYST_BLOCK, 1, 1, 3_500)));
+        mobDrops.put(
+                RaidMobArchetype.ABYSS_SHARD_ARCHER,
+                List.of(
+                        new MobDropEntry(Material.AMETHYST_SHARD, 2, 2, CHANCE_DENOMINATOR),
+                        new MobDropEntry(Material.ENDER_PEARL, 1, 1, 3_000)));
+        mobDrops.put(
+                RaidMobArchetype.ABYSS_RIFT_ZEALOT,
+                List.of(
+                        new MobDropEntry(Material.DIAMOND, 1, 1, CHANCE_DENOMINATOR),
+                        new MobDropEntry(Material.ECHO_SHARD, 1, 1, 3_000)));
+        mobDrops.put(
+                RaidMobArchetype.ELITE_ABYSS_REAPER,
+                List.of(
+                        new MobDropEntry(Material.ECHO_SHARD, 2, 2, CHANCE_DENOMINATOR),
+                        new MobDropEntry(Material.ANCIENT_DEBRIS, 1, 1, 3_500),
+                        new MobDropEntry(Material.NETHER_STAR, 1, 1, 500)));
+        mobDrops.put(
+                RaidMobArchetype.ELITE_VOID_SENTINEL,
+                List.of(
+                        new MobDropEntry(Material.ANCIENT_DEBRIS, 1, 1, CHANCE_DENOMINATOR),
+                        new MobDropEntry(Material.NETHERITE_SCRAP, 1, 1, 3_500),
+                        new MobDropEntry(Material.NETHERITE_INGOT, 1, 1, 100)));
         for (RaidMobArchetype archetype : RaidMobArchetype.values()) {
             List<MobDropEntry> entries = mobDrops.get(archetype);
             if (entries == null || entries.isEmpty()) {

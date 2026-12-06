@@ -124,11 +124,14 @@ public final class RaidMobService implements Listener {
     private final Map<UUID, Long> alarmEngagedAtNanos = new ConcurrentHashMap<>();
     private final Set<UUID> alarmTriggeredMobs = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Long> casterCooldownUntilNanos = new ConcurrentHashMap<>();
+    private final Map<UUID, UUID> lastPlayerAttackerByMob = new ConcurrentHashMap<>();
     private final AtomicInteger reinforcementCount = new AtomicInteger(0);
     private final AtomicLong dropSeq = new AtomicLong(0L);
 
     private volatile RaidRunService runService;
     private volatile RaidDownedService downedService;
+    private volatile RaidMvpTracker mvpTracker;
+    private volatile java.util.function.Predicate<UUID> smokeStealthPredicate;
     private volatile World activeWorld;
     private volatile String activeSpawnRunId;
     private volatile RaidTier activeTier;
@@ -136,6 +139,8 @@ public final class RaidMobService implements Listener {
     private volatile double bonusAttackMultiplier = 1.0;
     private volatile boolean frenzyMutatorActive;
     private volatile boolean eliteSurgeMutatorActive;
+    private volatile boolean bloodMoonMutatorActive;
+    private volatile boolean glassCannonMutatorActive;
     private volatile long alarmActiveUntilNanos;
     private volatile List<SafeZoneBox> safeZones = List.of();
     private volatile int plannedCount;
@@ -158,6 +163,46 @@ public final class RaidMobService implements Listener {
 
     public void bindDownedService(RaidDownedService downedService) {
         this.downedService = downedService;
+    }
+
+    public void bindMvpTracker(RaidMvpTracker mvpTracker) {
+        this.mvpTracker = mvpTracker;
+    }
+
+    public void bindSmokeStealthPredicate(java.util.function.Predicate<UUID> predicate) {
+        this.smokeStealthPredicate = predicate;
+    }
+
+    public void clearTargetIfTargeting(UUID playerId, Location center, double radius) {
+        if (playerId == null || center == null) {
+            return;
+        }
+        World world = resolveRaidWorld(activeWorld);
+        if (world == null) {
+            return;
+        }
+        double r2 = radius * radius;
+        List<LivingEntity> entities = world.getLivingEntities();
+        if (entities == null || entities.isEmpty()) {
+            return;
+        }
+        for (LivingEntity entity : List.copyOf(entities)) {
+            if (entity instanceof Mob mob
+                    && isOwnedRaidMob(entity)
+                    && mob.isValid()
+                    && !mob.isDead()) {
+                LivingEntity target = mob.getTarget();
+                Location mLoc = mob.getLocation();
+                if (target != null
+                        && playerId.equals(target.getUniqueId())
+                        && mLoc != null
+                        && mLoc.getWorld() != null
+                        && mLoc.getWorld().equals(center.getWorld())
+                        && mLoc.distanceSquared(center) <= r2) {
+                    mob.setTarget(null);
+                }
+            }
+        }
     }
 
     /**
@@ -336,6 +381,32 @@ public final class RaidMobService implements Listener {
             int partySize,
             boolean frenzyActive,
             boolean eliteSurgeActive) {
+        return spawnPlannedMobs(
+                world,
+                layout,
+                plan,
+                runId,
+                allowDrops,
+                tier,
+                partySize,
+                frenzyActive,
+                eliteSurgeActive,
+                this.bloodMoonMutatorActive,
+                this.glassCannonMutatorActive);
+    }
+
+    public int spawnPlannedMobs(
+            World world,
+            RaidLayout layout,
+            RaidBuildPlan plan,
+            String runId,
+            boolean allowDrops,
+            RaidTier tier,
+            int partySize,
+            boolean frenzyActive,
+            boolean eliteSurgeActive,
+            boolean bloodMoonActive,
+            boolean glassCannonActive) {
         if (world == null || layout == null || plan == null || runId == null || runId.isBlank()) {
             return 0;
         }
@@ -343,6 +414,8 @@ public final class RaidMobService implements Listener {
         purgeOwnedEntities(world, false);
         this.frenzyMutatorActive = frenzyActive;
         this.eliteSurgeMutatorActive = eliteSurgeActive;
+        this.bloodMoonMutatorActive = bloodMoonActive;
+        this.glassCannonMutatorActive = glassCannonActive;
 
         List<SafeZoneBox> computedZones = computeSafeZones(layout, plan);
         this.safeZones = computedZones;
@@ -356,7 +429,10 @@ public final class RaidMobService implements Listener {
 
         int spawned = 0;
         Set<Integer> surgeFloorPromoted = new java.util.HashSet<>();
-        double initialExtraMult = (frenzyMutatorActive ? 1.15 : 1.0) * bonusAttackMultiplier;
+        double initialExtraMult =
+                (frenzyMutatorActive ? 1.15 : 1.0)
+                        * (bloodMoonMutatorActive ? RaidMutator.BLOOD_MOON_ATK_MULTIPLIER : 1.0)
+                        * bonusAttackMultiplier;
         boolean applyFrenzySpeed = frenzyMutatorActive;
         for (RaidMobSpec spec : plan.mobSpawns()) {
             if (spec == null || isInSafeZoneCoords(computedZones, spec.x(), spec.y(), spec.z())) {
@@ -366,10 +442,14 @@ public final class RaidMobService implements Listener {
             if (eliteSurgeMutatorActive
                     && !archetype.elite()
                     && surgeFloorPromoted.add(spec.floor())) {
-                archetype =
-                        (tier == RaidTier.TIER_3 || spec.floor() >= layout.floorCount() - 1)
-                                ? RaidMobArchetype.ELITE_FORGE_CHAMPION
-                                : RaidMobArchetype.ELITE_VAULT_KNIGHT;
+                RaidFloorTheme theme = RaidFloorTheme.forFloor(spec.floor(), layout.floorCount());
+                if (theme == RaidFloorTheme.ABYSS_SANCTUM || (tier == RaidTier.TIER_4 && spec.floor() >= layout.floorCount() - 1)) {
+                    archetype = RaidMobArchetype.ELITE_ABYSS_REAPER;
+                } else if (theme == RaidFloorTheme.VAULT_FORGE || tier == RaidTier.TIER_3 || spec.floor() >= layout.floorCount() - 1) {
+                    archetype = RaidMobArchetype.ELITE_FORGE_CHAMPION;
+                } else {
+                    archetype = RaidMobArchetype.ELITE_VAULT_KNIGHT;
+                }
             }
             Class<? extends Entity> rawClass = archetype.entityType().getEntityClass();
             if (rawClass == null || !LivingEntity.class.isAssignableFrom(rawClass)) {
@@ -678,8 +758,15 @@ public final class RaidMobService implements Listener {
     }
 
     public void setRunMutators(boolean frenzy, boolean eliteSurge) {
+        setRunMutators(frenzy, eliteSurge, false, false);
+    }
+
+    public void setRunMutators(
+            boolean frenzy, boolean eliteSurge, boolean bloodMoon, boolean glassCannon) {
         this.frenzyMutatorActive = frenzy;
         this.eliteSurgeMutatorActive = eliteSurge;
+        this.bloodMoonMutatorActive = bloodMoon;
+        this.glassCannonMutatorActive = glassCannon;
     }
 
     public void triggerExternalAlarm(long durationNanos) {
@@ -729,7 +816,10 @@ public final class RaidMobService implements Listener {
         @SuppressWarnings("unchecked")
         Class<? extends LivingEntity> entityClass = (Class<? extends LivingEntity>) rawClass;
         int effectiveParty = Math.max(1, partySize);
-        double extraMult = (frenzyMutatorActive ? 1.15 : 1.0) * bonusAttackMultiplier;
+        double extraMult =
+                (frenzyMutatorActive ? 1.15 : 1.0)
+                        * (bloodMoonMutatorActive ? RaidMutator.BLOOD_MOON_ATK_MULTIPLIER : 1.0)
+                        * bonusAttackMultiplier;
         boolean applySpeed = frenzyMutatorActive;
         acquireChunkTicket(world, Math.floorDiv(spawnLoc.getBlockX(), 16), Math.floorDiv(spawnLoc.getBlockZ(), 16));
         try {
@@ -775,6 +865,7 @@ public final class RaidMobService implements Listener {
         alarmEngagedAtNanos.clear();
         alarmTriggeredMobs.clear();
         casterCooldownUntilNanos.clear();
+        lastPlayerAttackerByMob.clear();
         reinforcementCount.set(0);
         alarmActiveUntilNanos = 0L;
     }
@@ -787,6 +878,8 @@ public final class RaidMobService implements Listener {
         bonusAttackMultiplier = 1.0;
         frenzyMutatorActive = false;
         eliteSurgeMutatorActive = false;
+        bloodMoonMutatorActive = false;
+        glassCannonMutatorActive = false;
         clearRoleTracking();
 
         World targetWorld = resolveRaidWorld(world);
@@ -859,9 +952,12 @@ public final class RaidMobService implements Listener {
             if (entity instanceof Mob mob) {
                 LivingEntity currentTarget = mob.getTarget();
                 if (currentTarget != null
-                        && (isOwnedRaidMob(currentTarget)
-                                || (currentTarget instanceof Player
-                                        && isInSafeZone(currentTarget.getLocation())))) {
+                        && (isAnyOwnedHostile(currentTarget)
+                                || RaidEncounterService.isOwnedPeddler(currentTarget)
+                                || (currentTarget instanceof Player tp
+                                        && (isInSafeZone(tp.getLocation())
+                                                || (downedService != null && downedService.isDowned(tp.getUniqueId()))
+                                                || (smokeStealthPredicate != null && smokeStealthPredicate.test(tp.getUniqueId())))))) {
                     mob.setTarget(null);
                 }
             }
@@ -949,14 +1045,15 @@ public final class RaidMobService implements Listener {
         if (target == null) {
             return;
         }
-        if (isAnyOwnedHostile(target)) {
+        if (isAnyOwnedHostile(target) || RaidEncounterService.isOwnedPeddler(target)) {
             event.setCancelled(true);
             event.setTarget(null);
             return;
         }
         if (target instanceof Player playerTarget) {
             if (isInSafeZone(playerTarget.getLocation())
-                    || (downedService != null && downedService.isDowned(playerTarget.getUniqueId()))) {
+                    || (downedService != null && downedService.isDowned(playerTarget.getUniqueId()))
+                    || (smokeStealthPredicate != null && smokeStealthPredicate.test(playerTarget.getUniqueId()))) {
                 event.setCancelled(true);
                 event.setTarget(null);
                 return;
@@ -1006,6 +1103,20 @@ public final class RaidMobService implements Listener {
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onEntityDamageByEntityHigh(EntityDamageByEntityEvent event) {
+        if (!glassCannonMutatorActive) {
+            return;
+        }
+        Entity victim = event.getEntity();
+        Entity attacker = resolveAttacker(event.getDamager());
+        if (victim instanceof Player
+                && isOwnedRaidMob(attacker)
+                && !RaidBossService.isOwnedBoss(attacker)) {
+            event.setDamage(event.getDamage() * RaidMutator.GLASS_CANNON_DAMAGE_MULTIPLIER);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onEntityDamage(EntityDamageEvent event) {
         Entity victim = event.getEntity();
         if (!(victim instanceof LivingEntity living) || !isOwnedRaidMob(victim)) {
@@ -1015,15 +1126,18 @@ public final class RaidMobService implements Listener {
         if (tags != null && tags.contains(RaidBossService.RAID_BOSS_TAG)) {
             return;
         }
-        PersistentDataContainer pdc = victim.getPersistentDataContainer();
-        if (pdc == null) {
-            return;
-        }
-        Double scale = pdc.get(MOB_HP_SCALE_KEY, PersistentDataType.DOUBLE);
-        if (scale == null || !Double.isFinite(scale) || scale <= 0.0 || scale >= 1.0) {
-            return;
-        }
         double rawDamage = event.getDamage();
+        if (glassCannonMutatorActive) {
+            rawDamage *= RaidMutator.GLASS_CANNON_DAMAGE_MULTIPLIER;
+        }
+        PersistentDataContainer pdc = victim.getPersistentDataContainer();
+        Double scale = pdc != null ? pdc.get(MOB_HP_SCALE_KEY, PersistentDataType.DOUBLE) : null;
+        if (scale == null || !Double.isFinite(scale) || scale <= 0.0 || scale >= 1.0) {
+            if (glassCannonMutatorActive) {
+                event.setDamage(rawDamage);
+            }
+            return;
+        }
         double scaledDamage = rawDamage * scale;
         double absorption =
                 Double.isFinite(living.getAbsorptionAmount())
@@ -1044,10 +1158,38 @@ public final class RaidMobService implements Listener {
         }
         Entity victim = event.getEntity();
         Entity attacker = resolveAttacker(event.getDamager());
-        if (isOwnedRaidMob(victim) && attacker instanceof Player) {
-            RaidMobArchetype victimType = mobArchetype(victim);
-            if (victimType != null && victimType.role() == RaidMobRole.ALARM_SCOUT) {
-                alarmEngagedAtNanos.putIfAbsent(victim.getUniqueId(), System.nanoTime());
+        if (isOwnedRaidMob(victim)) {
+            if (attacker instanceof Player) {
+                RaidMobArchetype victimType = mobArchetype(victim);
+                if (victimType != null && victimType.role() == RaidMobRole.ALARM_SCOUT) {
+                    alarmEngagedAtNanos.putIfAbsent(victim.getUniqueId(), System.nanoTime());
+                }
+            }
+            RaidMvpTracker tracker = this.mvpTracker;
+            if (tracker != null && !RaidBossService.isOwnedBoss(victim)) {
+                UUID attackerId = RaidBossService.resolvePlayerAttackerUuid(event.getDamager());
+                if (attackerId != null) {
+                    lastPlayerAttackerByMob.put(victim.getUniqueId(), attackerId);
+                    double rawFinal = event.getFinalDamage();
+                    if (victim instanceof LivingEntity living && Double.isFinite(living.getHealth())) {
+                        double rem = Math.max(0.0, living.getHealth())
+                                + (Double.isFinite(living.getAbsorptionAmount()) ? Math.max(0.0, living.getAbsorptionAmount()) : 0.0);
+                        if (rem > 0.0) {
+                            rawFinal = Math.min(rawFinal, rem);
+                        }
+                    }
+                    PersistentDataContainer pdc = victim.getPersistentDataContainer();
+                    Double scale = pdc != null ? pdc.get(MOB_HP_SCALE_KEY, PersistentDataType.DOUBLE) : null;
+                    double virtualDmg =
+                            (scale != null && Double.isFinite(scale) && scale > 0.0 && scale < 1.0)
+                                    ? (rawFinal / scale)
+                                    : rawFinal;
+                    Player ap = Bukkit.getServer() != null ? Bukkit.getPlayer(attackerId) : null;
+                    tracker.recordDamage(
+                            attackerId,
+                            ap != null ? ap.getName() : RaidLobbyService.resolvePlayerName(attackerId),
+                            virtualDmg);
+                }
             }
         }
         if (isOwnedRaidMob(attacker)
@@ -1137,6 +1279,19 @@ public final class RaidMobService implements Listener {
         if (!paidMobUuids.add(mobUuid)) {
             return;
         }
+        UUID lastAttackerId = lastPlayerAttackerByMob.remove(mobUuid);
+        RaidMvpTracker tracker = this.mvpTracker;
+        if (tracker != null && !RaidBossService.isOwnedBoss(entity)) {
+            Player killer = entity.getKiller();
+            if (killer != null) {
+                tracker.recordKill(killer.getUniqueId(), killer.getName());
+            } else if (lastAttackerId != null) {
+                Player resolved = Bukkit.getServer() != null ? Bukkit.getPlayer(lastAttackerId) : null;
+                tracker.recordKill(
+                        lastAttackerId,
+                        resolved != null ? resolved.getName() : RaidLobbyService.resolvePlayerName(lastAttackerId));
+            }
+        }
         if (!dropsAllowed) {
             return;
         }
@@ -1180,6 +1335,7 @@ public final class RaidMobService implements Listener {
                                 case TIER_1 -> 1;
                                 case TIER_2 -> 2;
                                 case TIER_3 -> 3;
+                                case TIER_4 -> 4;
                             };
             ItemStack key = RaidGimmickService.createRaidKey(activeRunId, tierNum);
             if (key != null) {
@@ -1324,7 +1480,9 @@ public final class RaidMobService implements Listener {
     }
 
     static boolean isAnyOwnedHostile(Entity entity) {
-        return isOwnedRaidMob(entity) || RaidBossService.isOwnedBossEntity(entity);
+        return isOwnedRaidMob(entity)
+                || RaidBossService.isOwnedBossEntity(entity)
+                || RaidEncounterService.isOwnedMiniboss(entity);
     }
 
     private static boolean isInSafeZoneCoords(
@@ -1454,12 +1612,25 @@ public final class RaidMobService implements Listener {
                 continue;
             }
             try {
+                double atkMult =
+                        (frenzyMutatorActive ? 1.15 : 1.0)
+                                * (bloodMoonMutatorActive ? RaidMutator.BLOOD_MOON_ATK_MULTIPLIER : 1.0)
+                                * Math.max(0.5, bonusAttackMultiplier);
                 LivingEntity summoned =
                         world.spawn(
                                 spawnLoc,
                                 entityClass,
                                 CreatureSpawnEvent.SpawnReason.CUSTOM,
-                                spawned -> configureMob(spawned, guardType, runId, tier, partySize));
+                                spawned -> {
+                                    configureMob(spawned, guardType, runId, tier, partySize, atkMult);
+                                    if (frenzyMutatorActive) {
+                                        try {
+                                            spawned.addPotionEffect(
+                                                    new PotionEffect(
+                                                            PotionEffectType.SPEED, 999_999, 0, true, false));
+                                        } catch (Throwable ignored) {}
+                                    }
+                                });
                 if (summoned != null && summoned.isValid() && !summoned.isDead()) {
                     trackedMobs.add(summoned.getUniqueId());
                     homeLocations.put(summoned.getUniqueId(), spawnLoc.clone());
@@ -1481,6 +1652,9 @@ public final class RaidMobService implements Listener {
     }
 
     private static RaidMobArchetype reinforcementArchetypeFor(RaidTier tier) {
+        if (tier == RaidTier.TIER_4) {
+            return RaidMobArchetype.ABYSS_VOID_STALKER;
+        }
         if (tier == RaidTier.TIER_3) {
             return RaidMobArchetype.VAULT_PIGLIN_BRUTE;
         }
@@ -1497,8 +1671,12 @@ public final class RaidMobService implements Listener {
         try {
             player.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 60, 0, true, true));
             player.addPotionEffect(new PotionEffect(PotionEffectType.WEAKNESS, 60, 0, true, true));
-            if (casterType == RaidMobArchetype.VAULT_WITHER_SKELETON) {
+            if (casterType == RaidMobArchetype.VAULT_WITHER_SKELETON
+                    || casterType == RaidMobArchetype.ABYSS_VOID_STALKER) {
                 player.addPotionEffect(new PotionEffect(PotionEffectType.WITHER, 40, 0, true, true));
+            }
+            if (casterType == RaidMobArchetype.ABYSS_VOID_STALKER) {
+                player.addPotionEffect(new PotionEffect(PotionEffectType.DARKNESS, 40, 0, true, true));
             }
         } catch (Throwable ignored) {
             // Mocked player/registry safety

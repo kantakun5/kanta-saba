@@ -32,9 +32,10 @@ public final class RaidLobbyGui {
             Objects.requireNonNull(NamespacedKey.fromString("fugu_raid:lobby_action"));
 
     public static final int SLOT_INFO = 4;
-    public static final int SLOT_TIER_1 = 11;
-    public static final int SLOT_TIER_2 = 13;
-    public static final int SLOT_TIER_3 = 15;
+    public static final int SLOT_TIER_1 = 10;
+    public static final int SLOT_TIER_2 = 12;
+    public static final int SLOT_TIER_3 = 14;
+    public static final int SLOT_TIER_4 = 16;
     public static final int SLOT_MEMBER_BASE = 28;
     public static final int SLOT_STATS_PREVIEW = 33;
     public static final int SLOT_PARTY_ACTION = 38;
@@ -122,6 +123,14 @@ public final class RaidLobbyGui {
                         selectedTier == RaidTier.TIER_3,
                         party == null || party.isLeader(viewerId),
                         statsStore != null ? statsStore.cooldownRemainingSeconds(viewerId, RaidTier.TIER_3, nowMs) : 0L));
+        inv.setItem(
+                SLOT_TIER_4,
+                buildTierButton(
+                        RaidTier.TIER_4,
+                        Material.NETHER_STAR,
+                        selectedTier == RaidTier.TIER_4,
+                        party == null || party.isLeader(viewerId),
+                        statsStore != null ? statsStore.cooldownRemainingSeconds(viewerId, RaidTier.TIER_4, nowMs) : 0L));
 
         populateMemberSlots(viewerId, party, inv);
         inv.setItem(SLOT_STATS_PREVIEW, buildStatsPreviewItem(viewerId, statsStore));
@@ -216,7 +225,11 @@ public final class RaidLobbyGui {
                         + "〜¥"
                         + nf.format(tier.expectedTreasureMax()));
         lore.add("ボス: " + tier.bossName() + " (ソロHP " + nf.format((long) tier.soloBossHp()) + ")");
-        lore.add(tier.hasMutator() ? "深層変異(Mutator): あり" : "深層変異(Mutator): なし");
+        String mutatorDesc =
+                tier == RaidTier.TIER_4
+                        ? "深層変異(Mutator): 2〜3種"
+                        : (tier.hasMutator() ? "深層変異(Mutator): 1〜2種" : "深層変異(Mutator): なし");
+        lore.add(mutatorDesc);
         lore.add(canSelect ? "クリックで難易度を選択" : "リーダーのみ難易度を変更できます");
         return button(material, "tier:" + tier.name(), title, color, lore, selected);
     }

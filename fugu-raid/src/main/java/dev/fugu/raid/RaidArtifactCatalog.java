@@ -32,8 +32,8 @@ public final class RaidArtifactCatalog {
             Objects.requireNonNull(displayName, "displayName");
             Objects.requireNonNull(icon, "icon");
             Objects.requireNonNull(flavorText, "flavorText");
-            if (tier < 1 || tier > 4) {
-                throw new IllegalArgumentException("tier out of 1..4: " + tier);
+            if (tier < 1 || tier > 5) {
+                throw new IllegalArgumentException("tier out of 1..5: " + tier);
             }
             if (minCoins < 1 || maxCoins < minCoins) {
                 throw new IllegalArgumentException("invalid coin bounds: " + minCoins + ".." + maxCoins);
@@ -75,12 +75,19 @@ public final class RaidArtifactCatalog {
                 new ArtifactSpec("t4_forge_igniter", 4, "永遠燃焼の種火", Material.BLAZE_POWDER, 10_000, 13_500, "消えることのない炉の火種"),
                 new ArtifactSpec("t4_astral_star", 4, "星砕きの残光", Material.NETHER_STAR, 12_000, 16_000, "炉心最深部に封印された星片"),
                 new ArtifactSpec("t4_dragon_reliquary", 4, "古竜の聖遺瓶", Material.DRAGON_BREATH, 14_500, 18_000, "古竜の息吹を封じた聖遺物"),
-                new ArtifactSpec("t4_core_heart", 4, "鍛冶炉心の結晶心臓", Material.NETHERITE_INGOT, 16_500, 20_000, "レイド最高位の至宝")
+                new ArtifactSpec("t4_core_heart", 4, "鍛冶炉心の結晶心臓", Material.NETHERITE_INGOT, 16_500, 20_000, "炉心最深部の至宝"),
+
+                // Tier 5 (TIER_5_ABYSS: 22,000 - 38,000 coins)
+                new ArtifactSpec("t5_abyssal_lens", 5, "深淵の観測レンズ", Material.ENDER_EYE, 22_000, 26_000, "虚空の向こう側を覗き込む深淵器"),
+                new ArtifactSpec("t5_void_prism", 5, "虚空の結晶プリズム", Material.AMETHYST_CLUSTER, 25_000, 29_000, "紫光を歪める深淵聖域の結晶"),
+                new ArtifactSpec("t5_sculk_chronicle", 5, "スカルクの終焉碑文", Material.DISC_FRAGMENT_5, 28_000, 32_000, "古の監視者が刻んだ終末記録"),
+                new ArtifactSpec("t5_sovereign_signet", 5, "監視者の虚空印璽", Material.NETHER_STAR, 31_000, 35_000, "ヴォイド・ソヴリンの権威を示す印璽"),
+                new ArtifactSpec("t5_singularity_core", 5, "深淵特異点の核", Material.CONDUIT, 34_000, 38_000, "深淵最奥で脈動する至高の遺物")
         );
         ALL_SPECS = specs;
         Map<Integer, List<ArtifactSpec>> byTier = new java.util.LinkedHashMap<>();
         Map<String, ArtifactSpec> byId = new java.util.LinkedHashMap<>();
-        for (int t = 1; t <= 4; t++) {
+        for (int t = 1; t <= 5; t++) {
             byTier.put(t, new ArrayList<>());
         }
         for (ArtifactSpec spec : specs) {
@@ -114,7 +121,7 @@ public final class RaidArtifactCatalog {
     }
 
     public static RolledArtifact rollArtifact(int artifactTier, SplittableRandom rng) {
-        int clampedTier = Math.max(1, Math.min(4, artifactTier));
+        int clampedTier = Math.max(1, Math.min(5, artifactTier));
         List<ArtifactSpec> pool = specsForTier(clampedTier);
         ArtifactSpec spec = pool.get(rng.nextInt(pool.size()));
         long coins = spec.minCoins() == spec.maxCoins()
@@ -143,11 +150,19 @@ public final class RaidArtifactCatalog {
                 default -> rng.nextInt(100) < 55 ? 2 : 1;
             };
         }
+        if (runTier == RaidTier.TIER_3) {
+            return switch (chestTier) {
+                case TIER_4_ELITE_VAULT -> rng.nextInt(100) < 85 ? 4 : 3;
+                case TIER_3_VAULT -> rng.nextInt(100) < 35 ? 4 : 3;
+                case TIER_2_ARCHIVE -> rng.nextInt(100) < 65 ? 3 : 2;
+                default -> rng.nextInt(100) < 50 ? 3 : 2;
+            };
+        }
         return switch (chestTier) {
-            case TIER_4_ELITE_VAULT -> rng.nextInt(100) < 85 ? 4 : 3;
-            case TIER_3_VAULT -> rng.nextInt(100) < 35 ? 4 : 3;
-            case TIER_2_ARCHIVE -> rng.nextInt(100) < 65 ? 3 : 2;
-            default -> rng.nextInt(100) < 50 ? 3 : 2;
+            case TIER_4_ELITE_VAULT -> rng.nextInt(100) < 65 ? 5 : 4;
+            case TIER_3_VAULT -> rng.nextInt(100) < 25 ? 5 : 4;
+            case TIER_2_ARCHIVE -> rng.nextInt(100) < 55 ? 4 : 3;
+            default -> rng.nextInt(100) < 40 ? 4 : 3;
         };
     }
 
@@ -182,6 +197,7 @@ public final class RaidArtifactCatalog {
             case TIER_1 -> 8_500L + rng.nextLong(2_501L);   // ~9.7k chest + ~2.5k boss => ~12.2k
             case TIER_2 -> 21_000L + rng.nextLong(6_501L);  // ~24.2k chest + ~7.5k boss => ~31.7k
             case TIER_3 -> 34_000L + rng.nextLong(8_001L);  // ~38k * mut(~1.25) = ~47.5k chest + ~16k boss => ~63.5k
+            case TIER_4 -> 48_000L + rng.nextLong(14_001L); // ~55k * mut(~1.58) = ~87k chest + ~56k boss => ~143k (band 110k..180k)
         };
         long scaledTarget = Math.round(targetCoins * mult);
 
@@ -248,6 +264,10 @@ public final class RaidArtifactCatalog {
                 if (mult >= 1.15 || rng.nextInt(100) < 60) {
                     out.add(rollArtifact(3, rng));
                 }
+            }
+            case TIER_4 -> {
+                out.add(rollArtifact(5, rng));
+                out.add(rollArtifact(mult >= 1.40 || rng.nextInt(100) < 40 ? 5 : 4, rng));
             }
         }
         return List.copyOf(out);

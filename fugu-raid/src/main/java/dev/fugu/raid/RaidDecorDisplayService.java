@@ -353,6 +353,99 @@ public final class RaidDecorDisplayService implements Listener {
                 RaidDecorPlan.TAG_ALTAR_LABEL, "§d☠ 強欲の呪い発動中（報酬+35%）", 0xAA320E3C);
     }
 
+    /** Spawns an owned dynamic encounter {@link TextDisplay} tracked under {@code tag}. */
+    public TextDisplay spawnDynamicText(
+            World world,
+            String runId,
+            String tag,
+            double x,
+            double y,
+            double z,
+            String text,
+            int backgroundArgb,
+            float scale) {
+        World targetWorld = resolveWorld(world);
+        if (targetWorld == null || tag == null || tag.isBlank() || text == null) {
+            return null;
+        }
+        acquireChunkTicket(targetWorld, Math.floorDiv((int) Math.floor(x), 16), Math.floorDiv((int) Math.floor(z), 16));
+        RaidDecorPlan.TextDisplaySpec spec =
+                new RaidDecorPlan.TextDisplaySpec(tag, x, y, z, text, backgroundArgb, scale, true);
+        TextDisplay display = spawnTextDisplay(targetWorld, spec, runId);
+        if (display != null) {
+            registerDisplay(tag, display);
+        }
+        return display;
+    }
+
+    /** Spawns an owned dynamic encounter {@link ItemDisplay} tracked under {@code tag}. */
+    public ItemDisplay spawnDynamicItem(
+            World world,
+            String runId,
+            String tag,
+            double x,
+            double y,
+            double z,
+            Material material,
+            float scale,
+            boolean animateRotate,
+            float bobAmplitude) {
+        World targetWorld = resolveWorld(world);
+        if (targetWorld == null || tag == null || tag.isBlank() || material == null) {
+            return null;
+        }
+        acquireChunkTicket(targetWorld, Math.floorDiv((int) Math.floor(x), 16), Math.floorDiv((int) Math.floor(z), 16));
+        RaidDecorPlan.ItemDisplaySpec spec =
+                new RaidDecorPlan.ItemDisplaySpec(
+                        tag,
+                        x,
+                        y,
+                        z,
+                        material,
+                        "FIXED",
+                        scale,
+                        scale,
+                        scale,
+                        0f,
+                        0f,
+                        0f,
+                        15,
+                        animateRotate,
+                        bobAmplitude);
+        ItemDisplay display = spawnItemDisplay(targetWorld, spec, runId);
+        if (display != null) {
+            registerDisplay(tag, display);
+            if (animateRotate || bobAmplitude > 0f) {
+                animatedEntries.add(
+                        new AnimatedEntry(
+                                display,
+                                tag,
+                                x,
+                                y,
+                                z,
+                                false,
+                                scale,
+                                scale,
+                                scale,
+                                0f,
+                                0f,
+                                0f,
+                                animateRotate,
+                                bobAmplitude,
+                                0.5f));
+            }
+        }
+        return display;
+    }
+
+    /** Removes all dynamic or planned Display entities tracked under {@code tag}. */
+    public void removeDynamicTag(String tag) {
+        if (tag == null || tag.isBlank()) {
+            return;
+        }
+        removeByTag(tag);
+    }
+
     // ------------------------------------------------------------------ Cleanup & Lifecycle
 
     /**
@@ -601,6 +694,12 @@ public final class RaidDecorDisplayService implements Listener {
                         safeSpawnParticle(world, Particle.ASH, loc, 4, 2.5, 1.2, 2.5, 0.01);
                     }
                 }
+                case ABYSS_SANCTUM -> {
+                    safeSpawnParticle(world, Particle.PORTAL, loc, 5, 2.4, 1.2, 2.4, 0.05);
+                    if (secondaryPulse) {
+                        safeSpawnParticle(world, Particle.REVERSE_PORTAL, loc, 3, 2.2, 1.0, 2.2, 0.02);
+                    }
+                }
             }
         }
 
@@ -683,6 +782,9 @@ public final class RaidDecorDisplayService implements Listener {
                 case VAULT_FORGE ->
                         safePlayPlayerSound(
                                 player, Sound.BLOCK_BLASTFURNACE_FIRE_CRACKLE, 0.16f, 0.90f);
+                case ABYSS_SANCTUM ->
+                        safePlayPlayerSound(
+                                player, Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.15f, 0.72f);
             }
         }
     }
