@@ -23,10 +23,10 @@ OpenCode で **Fugu Platform**（Minecraft 26.2 Paper＋Fabric Companion 40 モ�
 - **秘密の秘匿**: `secrets/`、`*.secret`、API キー（`typesafe-api-key.txt` / `kimi-api-key.txt` 等）、webhook URL、`ai-worker/` は **画面・ログ出力禁止＆git コミット禁止**（デバッグ等のローカル参照のみ許可）。
 - **ボット＆人の OP 名保護**: ボットは `fugubot1`〜`fugubot3` のみ。人の OP 名 5 名（`kanntakun05` / `poterian0818` / `kantatest` / `sato` / `ttmhs417`）をテストに使わない。`offline-mode` は `127.0.0.1` 限定。
 - **UAC（管理者昇格）絶対禁止**: ユーザー範囲ツール（`%LOCALAPPDATA%` 等）で代替し、必須時のみ `NEEDS-ADMIN.md` へ記録して止まる。
-- **技術的に危険な制約（3 点のみ維持）**:
-  1. `companion-required: false` 維持（configuration-phase hello 未実装のため、`true` にすると Companion 利用者も切断される）
+- **技術的運用制約・方針（3 点）**:
+  1. **Companion MOD 必須運用（`companion-required: true` が既定・`B-200` で configuration-phase hello 実装済み）**: 未導入・バージョン/契約不一致クライアントはワールド入場前（CONFIGURATION フェーズ）に切断する。非 MOD の Mineflayer 2-Bot 検証（`live-test.ps1`）のみ一時的に `companion-required: false` へ退避し、終了時に SHA-256 バイト一致復元する（本番コードへユーザー名バイパス等は入れない）
   2. 廃止済み `fugu-server-shop` を復活させない（`B-142` で `fugu-villager-bridge` へ完全統合済み）
-  3. `B-092` 本番配備時（[B-092-PROD-DEPLOY.md](docs/batches/B-092-PROD-DEPLOY.md)）は (1) その会話の明示 OK、(2) `companion-required: false` 維持、(3) 本番 `config.yml` 手動差分反映、(4) `rollback-26.2.ps1` 確認、(5) 起動後 `/difficulty status` → `/difficulty setday <n>` → `-ApplyLevelledMobsRules` を守る
+  3. `B-092` 本番配備時（[B-092-PROD-DEPLOY.md](docs/batches/B-092-PROD-DEPLOY.md)）は (1) その会話の明示 OK、(2) `companion-required: true` 切替＆最新 `FuguCompanion` 配布（`pins.json`/packwiz 更新）、(3) 本番 `config.yml` 手動差分反映、(4) `rollback-26.2.ps1` 確認、(5) 起動後 `/difficulty status` → `/difficulty setday <n>` → `-ApplyLevelledMobsRules` を守る
 
 ## 環境とよく使うコマンド
 
