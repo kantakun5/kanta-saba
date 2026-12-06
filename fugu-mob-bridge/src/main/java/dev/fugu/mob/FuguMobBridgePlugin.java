@@ -3,6 +3,7 @@ package dev.fugu.mob;
 import dev.fugu.mob.koma.KomaBattleGuiListener;
 import dev.fugu.mob.koma.KomaBattleManager;
 import dev.fugu.mob.koma.KomaBattleService;
+import dev.fugu.mob.koma.KomaCompanionBridge;
 import dev.fugu.mob.koma.KomaPendingStore;
 import dev.fugu.mob.koma.KomaRewardDeliverer;
 import org.bukkit.Location;
@@ -16,6 +17,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 public final class FuguMobBridgePlugin extends JavaPlugin {
     private MobBridgeConfig bridgeConfig;
     private KomaPendingStore komaPendingStore;
+    private KomaCompanionBridge komaCompanionBridge;
     private KomaBattleManager komaBattleManager;
     private CrazyPackTracker crazyPackTracker;
     private RainbowMobListener rainbowMobListener;
@@ -30,7 +32,11 @@ public final class FuguMobBridgePlugin extends JavaPlugin {
 
         komaPendingStore = new KomaPendingStore(this, getDataFolder(), getLogger());
         KomaRewardDeliverer deliverer = new KomaRewardDeliverer(komaPendingStore, getLogger());
-        komaBattleManager = new KomaBattleManager(this, komaPendingStore, deliverer);
+        komaCompanionBridge = new KomaCompanionBridge(this);
+        komaBattleManager =
+                new KomaBattleManager(this, komaPendingStore, deliverer, komaCompanionBridge);
+        komaCompanionBridge.setActionHandler(komaBattleManager::handleCompanionAction);
+        komaCompanionBridge.register();
         getServer()
                 .getServicesManager()
                 .register(KomaBattleService.class, komaBattleManager, this, ServicePriority.Normal);
@@ -116,6 +122,10 @@ public final class FuguMobBridgePlugin extends JavaPlugin {
                     .getServicesManager()
                     .unregister(KomaBattleService.class, komaBattleManager);
             komaBattleManager = null;
+        }
+        if (komaCompanionBridge != null) {
+            komaCompanionBridge.unregister();
+            komaCompanionBridge = null;
         }
         if (komaPendingStore != null) {
             komaPendingStore.flushNow();
