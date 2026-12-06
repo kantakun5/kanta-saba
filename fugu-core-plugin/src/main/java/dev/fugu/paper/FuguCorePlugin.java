@@ -5,6 +5,7 @@ import dev.fugu.api.currency.CurrencyService;
 import dev.fugu.api.delivery.DeliveryService;
 import dev.fugu.api.entitlement.EntitlementService;
 import dev.fugu.api.entitlement.MailboxPendingQuery;
+import dev.fugu.api.hub.HubPanelProvider;
 import dev.fugu.api.operation.OperationService;
 import dev.fugu.companion.bridge.CompanionFovServices;
 import dev.fugu.contracts.control.ControlContext;
@@ -68,6 +69,7 @@ import dev.fugu.paper.economy.ItemHoldingsServiceRegistrar;
 import dev.fugu.paper.economy.ItemTradeLogServiceRegistrar;
 import dev.fugu.paper.economy.JobsDailyIncomeServiceRegistrar;
 import dev.fugu.paper.economy.PriceOracleServiceRegistrar;
+import dev.fugu.paper.hub.CoreHubPanelProvider;
 import dev.fugu.paper.price.FuguPriceCommand;
 import dev.fugu.paper.reward.AchievementRewardCommand;
 import dev.fugu.paper.reward.AchievementRewardConfig;
@@ -114,8 +116,12 @@ import org.bukkit.Bukkit;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.RegisteredServiceProvider;
+import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -166,6 +172,8 @@ public final class FuguCorePlugin extends JavaPlugin {
     private ServerDayService serverDayService;
     private ServerDayTicker serverDayTicker;
     private ServerDayQuery registeredServerDayQuery;
+    private MobDayCap mobDayCap;
+    private CoreHubPanelProvider hubPanelProvider;
     private boolean economyActive;
     /** buyer UUID → last hold for /fugu capture|release without UUID */
     private final Map<UUID, PendingHold> pendingHolds = new ConcurrentHashMap<>();
@@ -248,6 +256,28 @@ public final class FuguCorePlugin extends JavaPlugin {
                                     deploymentId),
                             this);
             CompanionFovServices.install(this);
+
+            hubPanelProvider = new CoreHubPanelProvider(this);
+            getServer()
+                    .getPluginManager()
+                    .registerEvents(
+                            new Listener() {
+                                @EventHandler
+                                public void onQuit(PlayerQuitEvent event) {
+                                    CoreHubPanelProvider provider = hubPanelProvider;
+                                    if (provider != null) {
+                                        provider.clearPlayerState(event.getPlayer().getUniqueId());
+                                    }
+                                }
+                            },
+                            this);
+            getServer()
+                    .getServicesManager()
+                    .register(
+                            HubPanelProvider.class,
+                            hubPanelProvider,
+                            this,
+                            ServicePriority.Normal);
 
             if (!economyActive) {
                 getLogger()
@@ -706,7 +736,7 @@ public final class FuguCorePlugin extends JavaPlugin {
                             }
                         };
                 ServerDayQueryRegistrar.register(this, registeredServerDayQuery);
-                MobDayCap mobDayCap = MobDayCap.fromConfig(getConfig());
+                mobDayCap = MobDayCap.fromConfig(getConfig());
                 difficultyGui = new DifficultyGui(this, serverDayService, mobDayCap);
                 DifficultyCommand difficultyCmd =
                         new DifficultyCommand(serverDayService, difficultyGui, mobDayCap);
@@ -807,6 +837,11 @@ public final class FuguCorePlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (hubPanelProvider != null) {
+            getServer().getServicesManager().unregister(HubPanelProvider.class, hubPanelProvider);
+            hubPanelProvider.clearAll();
+            hubPanelProvider = null;
+        }
         CompanionFovServices.uninstall(this);
         if (companionHudPublisher != null) {
             companionHudPublisher.stop();
@@ -837,6 +872,7 @@ public final class FuguCorePlugin extends JavaPlugin {
         ServerDayQueryRegistrar.unregister(this, registeredServerDayQuery);
         registeredServerDayQuery = null;
         serverDayService = null;
+        mobDayCap = null;
         if (dailyChallengeService != null) {
             DailyChallengeProgressServiceRegistrar.unregister(this, registeredDailyProgress);
             registeredDailyProgress = null;
@@ -1566,6 +1602,57 @@ public final class FuguCorePlugin extends JavaPlugin {
         }
     }
 
+    /**
+     * Executes the safe mailbox batch claim (up to 64 entries) for the Companion inline panel
+     * reusing {@link MailboxClaimRunner} (including B-158 multi-stack / item_b64 count delivery).
+     */
+    public CoreHubPanelProvider.ClaimBatchOutcome claimAllFromPanel(Player player) {
+        if (player == null || !player.isOnline()) {
+            return new CoreHubPanelProvider.ClaimBatchOutcome(
+                    0, List.of(), false, false, "オフラインのため受け取れません。");
+        }
+        if (core == null
+                || controlContext == null
+                || mailbox == null
+                || saveBarrier == null
+                || !economyActive) {
+            return new CoreHubPanelProvider.ClaimBatchOutcome(
+                    0, List.of(), false, false, CoreHubPanelProvider.MAINTENANCE_MESSAGE);
+        }
+        MailboxClaimRunner<ItemStack> runner =
+                new MailboxClaimRunner<>(
+                        mailbox,
+                        core.delivery(),
+                        controlContext,
+                        this::writeClaimEvidence,
+                        getLogger());
+        MailboxClaimRunner.BatchOutcome batch =
+                runner.claimBatchDetailed(
+                        toPlayerId(player), msg -> {}, createClaimAdapter(player));
+        if (batch.claimed() > 0) {
+            int left = mailbox.listAvailable(toPlayerId(player), controlContext).size();
+            getLogger()
+                    .info(
+                            "mailbox claim (panel) player="
+                                    + player.getName()
+                                    + " uuid="
+                                    + player.getUniqueId()
+                                    + " claimed="
+                                    + batch.claimed()
+                                    + " claimStatus=CLAIMED saveObserved=true remaining="
+                                    + left);
+        }
+        if (mailboxCounts != null) {
+            mailboxCounts.invalidate(player.getUniqueId());
+        }
+        return new CoreHubPanelProvider.ClaimBatchOutcome(
+                batch.claimed(),
+                List.of(),
+                batch.empty(),
+                batch.inventoryFull(),
+                batch.stopReason());
+    }
+
     private void claimFirst(CommandSender sender, Player player, String[] args) {
         boolean forceNosave = args.length >= 2 && "nosave".equalsIgnoreCase(args[1]);
         if (forceNosave && !(sender.isOp() || sender.hasPermission("fugu.admin"))) {
@@ -1583,84 +1670,88 @@ public final class FuguCorePlugin extends JavaPlugin {
                 toPlayerId(player),
                 forceNosave,
                 sender::sendMessage,
-                new MailboxClaimRunner.ItemAdapter<>() {
-                    @Override
-                    public Optional<ItemStack> resolveGift(
-                            String payloadJson, Consumer<String> errorSink) {
-                        var parsed = EntitlementItemPayload.parse(payloadJson);
-                        if (parsed.isEmpty()) {
-                            errorSink.accept(
-                                    "unparseable payload "
-                                            + MailboxClaimRunner.summarizePayloadForChat(payloadJson));
-                            return Optional.empty();
-                        }
-                        var giftOpt = EntitlementItemPayload.toItemStack(parsed.get());
-                        if (giftOpt.isEmpty()) {
-                            errorSink.accept("unknown material " + parsed.get().materialKey());
-                            return Optional.empty();
-                        }
-                        return giftOpt;
-                    }
-
-                    @Override
-                    public Optional<List<ItemStack>> resolveGifts(
-                            String payloadJson, Consumer<String> errorSink) {
-                        var parsed = EntitlementItemPayload.parse(payloadJson);
-                        if (parsed.isEmpty()) {
-                            errorSink.accept(
-                                    "unparseable payload "
-                                            + MailboxClaimRunner.summarizePayloadForChat(payloadJson));
-                            return Optional.empty();
-                        }
-                        List<ItemStack> gifts = EntitlementItemPayload.toItemStacks(parsed.get());
-                        if (gifts.isEmpty()) {
-                            errorSink.accept("unknown material " + parsed.get().materialKey());
-                            return Optional.empty();
-                        }
-                        return Optional.of(gifts);
-                    }
-
-                    @Override
-                    public boolean canFit(ItemStack gift) {
-                        return canFitInStorage(player.getInventory().getStorageContents(), gift);
-                    }
-
-                    @Override
-                    public boolean canFitAll(List<ItemStack> gifts) {
-                        return canFitAllInStorage(player.getInventory().getStorageContents(), gifts);
-                    }
-
-                    @Override
-                    public ItemStack[] snapshotStorage() {
-                        return cloneStorage(player.getInventory().getStorageContents());
-                    }
-
-                    @Override
-                    public boolean addItem(ItemStack gift) {
-                        return player.getInventory().addItem(gift).isEmpty();
-                    }
-
-                    @Override
-                    public boolean addItems(List<ItemStack> gifts) {
-                        if (gifts == null || gifts.isEmpty()) {
-                            return false;
-                        }
-                        return player.getInventory().addItem(gifts.toArray(ItemStack[]::new)).isEmpty();
-                    }
-
-                    @Override
-                    public boolean observeSave() {
-                        return saveBarrier.observeSave(player);
-                    }
-
-                    @Override
-                    public void restoreAndSave(ItemStack[] beforeStorage) {
-                        restoreInventoryAndSave(player, beforeStorage);
-                    }
-                });
+                createClaimAdapter(player));
         if (mailboxCounts != null) {
             mailboxCounts.invalidate(player.getUniqueId());
         }
+    }
+
+    private MailboxClaimRunner.ItemAdapter<ItemStack> createClaimAdapter(Player player) {
+        return new MailboxClaimRunner.ItemAdapter<>() {
+            @Override
+            public Optional<ItemStack> resolveGift(
+                    String payloadJson, Consumer<String> errorSink) {
+                var parsed = EntitlementItemPayload.parse(payloadJson);
+                if (parsed.isEmpty()) {
+                    errorSink.accept(
+                            "unparseable payload "
+                                    + MailboxClaimRunner.summarizePayloadForChat(payloadJson));
+                    return Optional.empty();
+                }
+                var giftOpt = EntitlementItemPayload.toItemStack(parsed.get());
+                if (giftOpt.isEmpty()) {
+                    errorSink.accept("unknown material " + parsed.get().materialKey());
+                    return Optional.empty();
+                }
+                return giftOpt;
+            }
+
+            @Override
+            public Optional<List<ItemStack>> resolveGifts(
+                    String payloadJson, Consumer<String> errorSink) {
+                var parsed = EntitlementItemPayload.parse(payloadJson);
+                if (parsed.isEmpty()) {
+                    errorSink.accept(
+                            "unparseable payload "
+                                    + MailboxClaimRunner.summarizePayloadForChat(payloadJson));
+                    return Optional.empty();
+                }
+                List<ItemStack> gifts = EntitlementItemPayload.toItemStacks(parsed.get());
+                if (gifts.isEmpty()) {
+                    errorSink.accept("unknown material " + parsed.get().materialKey());
+                    return Optional.empty();
+                }
+                return Optional.of(gifts);
+            }
+
+            @Override
+            public boolean canFit(ItemStack gift) {
+                return canFitInStorage(player.getInventory().getStorageContents(), gift);
+            }
+
+            @Override
+            public boolean canFitAll(List<ItemStack> gifts) {
+                return canFitAllInStorage(player.getInventory().getStorageContents(), gifts);
+            }
+
+            @Override
+            public ItemStack[] snapshotStorage() {
+                return cloneStorage(player.getInventory().getStorageContents());
+            }
+
+            @Override
+            public boolean addItem(ItemStack gift) {
+                return player.getInventory().addItem(gift).isEmpty();
+            }
+
+            @Override
+            public boolean addItems(List<ItemStack> gifts) {
+                if (gifts == null || gifts.isEmpty()) {
+                    return false;
+                }
+                return player.getInventory().addItem(gifts.toArray(ItemStack[]::new)).isEmpty();
+            }
+
+            @Override
+            public boolean observeSave() {
+                return saveBarrier.observeSave(player);
+            }
+
+            @Override
+            public void restoreAndSave(ItemStack[] beforeStorage) {
+                restoreInventoryAndSave(player, beforeStorage);
+            }
+        };
     }
 
     public static boolean canFitInStorage(ItemStack[] storage, ItemStack gift) {
@@ -1756,5 +1847,41 @@ public final class FuguCorePlugin extends JavaPlugin {
 
     public @Nullable ControlContext controlContext() {
         return controlContext;
+    }
+
+    public boolean isEconomyActive() {
+        return economyActive;
+    }
+
+    public @Nullable EntitlementService entitlementService() {
+        return core == null ? null : core.entitlements();
+    }
+
+    public @Nullable CurrencyId currencyId() {
+        return currencyId;
+    }
+
+    public int currencyScale() {
+        return currencyScale;
+    }
+
+    public @Nullable CompanionHudPublisher companionHudPublisher() {
+        return companionHudPublisher;
+    }
+
+    public @Nullable CoordinateShareBridge coordinateShareBridge() {
+        return coordinateShareBridge;
+    }
+
+    public @Nullable ServerDayService serverDayService() {
+        return serverDayService;
+    }
+
+    public @Nullable MobDayCap mobDayCap() {
+        return mobDayCap;
+    }
+
+    public @Nullable DailyChallengeService dailyChallengeService() {
+        return dailyChallengeService;
     }
 }

@@ -1,0 +1,219 @@
+{
+    "scenario":  "menu-panels",
+    "slot":  "",
+    "target":  "C:\\Users\\12100f\\Desktop\\26.2",
+    "serverPort":  1123,
+    "rconPort":  25575,
+    "botUser":  "fugubot1",
+    "timeoutSec":  240,
+    "pass":  true,
+    "timedOut":  false,
+    "botPrepared":  true,
+    "botJoinedAt":  "2026-12-06T06:47:37.8285900Z",
+    "clientExitCode":  0,
+    "reportFound":  true,
+    "reportPass":  true,
+    "reportError":  null,
+    "report":  {
+                   "scenario":  "menu-panels",
+                   "pass":  true,
+                   "status":  "PASS",
+                   "entryCount":  78,
+                   "inlineCount":  23,
+                   "craftPinnedOnHome":  true,
+                   "rerollExecuted":  true,
+                   "rerollNotice":  "レア維持: レア→レア（会心+8% / 攻撃速度+8% / -1,500F）",
+                   "dismissedPopups":  3,
+                   "screenshotCount":  9,
+                   "user":  "fugubot1",
+                   "target":  "127.0.0.1:1123",
+                   "error":  null,
+                   "elapsedMs":  15223,
+                   "steps":  [
+                                 {
+                                     "name":  "hub_hello",
+                                     "status":  "PASS",
+                                     "detail":  "serverSupported=true",
+                                     "durationMs":  5662
+                                 },
+                                 {
+                                     "name":  "menu_home_craftlevel",
+                                     "status":  "PASS",
+                                     "detail":  "entries=78 inline=23 craftPinnedOnHome=true dismissedPopups=3",
+                                     "durationMs":  3722
+                                 },
+                                 {
+                                     "name":  "craft_reroll_before",
+                                     "status":  "PASS",
+                                     "detail":  "title=作業台レベル・付け直し subtitle=メニュー内で装備を選んでそのまま付け直し sections=2 canKeep=true canFull=true",
+                                     "durationMs":  601
+                                 },
+                                 {
+                                     "name":  "craft_reroll_after",
+                                     "status":  "PASS",
+                                     "detail":  "notice=レア維持: レア→レア（会心+8% / 攻撃速度+8% / -1,500F）",
+                                     "durationMs":  887
+                                 },
+                                 {
+                                     "name":  "panel_economy_baltop",
+                                     "status":  "PASS",
+                                     "detail":  "id=baltop title=所持金ランキング badge=現在 2位 metrics=3 sections=1",
+                                     "durationMs":  755
+                                 },
+                                 {
+                                     "name":  "panel_economy_minionsell",
+                                     "status":  "PASS",
+                                     "detail":  "id=minionsell title=ミニオン自動売却 badge=自動売却 OFF metrics=4 sections=1",
+                                     "durationMs":  653
+                                 },
+                                 {
+                                     "name":  "panel_rewards_mailbox",
+                                     "status":  "PASS",
+                                     "detail":  "id=fugu_mailbox title=郵便受け badge=未受取なし metrics=4 sections=1",
+                                     "durationMs":  794
+                                 },
+                                 {
+                                     "name":  "panel_adventure_difficulty",
+                                     "status":  "PASS",
+                                     "detail":  "id=difficulty title=稼働日・モブ強化 badge=Day 21 metrics=4 sections=2",
+                                     "durationMs":  698
+                                 },
+                                 {
+                                     "name":  "panel_combat_progress",
+                                     "status":  "PASS",
+                                     "detail":  "id=progress title=成長進捗 badge=SP未使用あり metrics=4 sections=4",
+                                     "durationMs":  703
+                                 },
+                                 {
+                                     "name":  "panel_casino_slot_odds",
+                                     "status":  "PASS",
+                                     "detail":  "id=slot_odds title=スロット配当・確率 badge=100F テーブル metrics=4 sections=2",
+                                     "durationMs":  646
+                                 },
+                                 {
+                                     "name":  "verify_screenshots",
+                                     "status":  "PASS",
+                                     "detail":  "count=9 allAbove10KB=true activeScreenVerified=true",
+                                     "durationMs":  102
+                                 }
+                             ],
+                   "screenshots":  [
+                                       {
+                                           "name":  "01-menu-home-craftlevel.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b176-menu-panels\\distribution\\spikes\\evidence\\real-client\\20261206-154702-custom-p8768-menu-panels\\01-menu-home-craftlevel.png",
+                                           "bytes":  165899
+                                       },
+                                       {
+                                           "name":  "02-menu-craft-reroll-before.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b176-menu-panels\\distribution\\spikes\\evidence\\real-client\\20261206-154702-custom-p8768-menu-panels\\02-menu-craft-reroll-before.png",
+                                           "bytes":  182459
+                                       },
+                                       {
+                                           "name":  "03-menu-craft-reroll-after.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b176-menu-panels\\distribution\\spikes\\evidence\\real-client\\20261206-154702-custom-p8768-menu-panels\\03-menu-craft-reroll-after.png",
+                                           "bytes":  178988
+                                       },
+                                       {
+                                           "name":  "04-menu-economy-baltop.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b176-menu-panels\\distribution\\spikes\\evidence\\real-client\\20261206-154702-custom-p8768-menu-panels\\04-menu-economy-baltop.png",
+                                           "bytes":  181632
+                                       },
+                                       {
+                                           "name":  "05-menu-economy-minionsell.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b176-menu-panels\\distribution\\spikes\\evidence\\real-client\\20261206-154702-custom-p8768-menu-panels\\05-menu-economy-minionsell.png",
+                                           "bytes":  180554
+                                       },
+                                       {
+                                           "name":  "06-menu-rewards-mailbox.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b176-menu-panels\\distribution\\spikes\\evidence\\real-client\\20261206-154702-custom-p8768-menu-panels\\06-menu-rewards-mailbox.png",
+                                           "bytes":  176959
+                                       },
+                                       {
+                                           "name":  "07-menu-adventure-difficulty.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b176-menu-panels\\distribution\\spikes\\evidence\\real-client\\20261206-154702-custom-p8768-menu-panels\\07-menu-adventure-difficulty.png",
+                                           "bytes":  172284
+                                       },
+                                       {
+                                           "name":  "08-menu-combat-progress.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b176-menu-panels\\distribution\\spikes\\evidence\\real-client\\20261206-154702-custom-p8768-menu-panels\\08-menu-combat-progress.png",
+                                           "bytes":  196879
+                                       },
+                                       {
+                                           "name":  "09-menu-casino-slot-odds.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b176-menu-panels\\distribution\\spikes\\evidence\\real-client\\20261206-154702-custom-p8768-menu-panels\\09-menu-casino-slot-odds.png",
+                                           "bytes":  205767
+                                       }
+                                   ]
+               },
+    "screenshotCount":  9,
+    "screenshots":  [
+                        {
+                            "name":  "01-menu-home-craftlevel.png",
+                            "bytes":  165899,
+                            "relativePath":  "01-menu-home-craftlevel.png"
+                        },
+                        {
+                            "name":  "02-menu-craft-reroll-before.png",
+                            "bytes":  182459,
+                            "relativePath":  "02-menu-craft-reroll-before.png"
+                        },
+                        {
+                            "name":  "03-menu-craft-reroll-after.png",
+                            "bytes":  178988,
+                            "relativePath":  "03-menu-craft-reroll-after.png"
+                        },
+                        {
+                            "name":  "04-menu-economy-baltop.png",
+                            "bytes":  181632,
+                            "relativePath":  "04-menu-economy-baltop.png"
+                        },
+                        {
+                            "name":  "05-menu-economy-minionsell.png",
+                            "bytes":  180554,
+                            "relativePath":  "05-menu-economy-minionsell.png"
+                        },
+                        {
+                            "name":  "06-menu-rewards-mailbox.png",
+                            "bytes":  176959,
+                            "relativePath":  "06-menu-rewards-mailbox.png"
+                        },
+                        {
+                            "name":  "07-menu-adventure-difficulty.png",
+                            "bytes":  172284,
+                            "relativePath":  "07-menu-adventure-difficulty.png"
+                        },
+                        {
+                            "name":  "08-menu-combat-progress.png",
+                            "bytes":  196879,
+                            "relativePath":  "08-menu-combat-progress.png"
+                        },
+                        {
+                            "name":  "09-menu-casino-slot-odds.png",
+                            "bytes":  205767,
+                            "relativePath":  "09-menu-casino-slot-odds.png"
+                        }
+                    ],
+    "logOffset":  32946,
+    "serverErrorCount":  0,
+    "serverFuguErrorCount":  0,
+    "excludedKnownVerifyErrorCount":  0,
+    "serverErrorLines":  [
+
+                         ],
+    "restoredFromPrevious":  false,
+    "previousRestoreOk":  false,
+    "exposureNote":  "no tunnel config pointed at port 1123",
+    "restore":  {
+                    "opsSha256After":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "restoreOk":  true,
+                    "opsSha256Before":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "opsJsonMatch":  true,
+                    "propertiesSha256Before":  "37d8e623a1d888635b722ff7b215c19cb65ea8c7fe3dd2fabce321a4565a674f",
+                    "error":  null,
+                    "propertiesSha256After":  "37d8e623a1d888635b722ff7b215c19cb65ea8c7fe3dd2fabce321a4565a674f",
+                    "propertiesByteMatch":  true,
+                    "attempted":  true
+                },
+    "fatalError":  null,
+    "finishedAt":  "2026-12-06T06:47:53.4988984Z"
+}

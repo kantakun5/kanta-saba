@@ -44,18 +44,26 @@ public final class EconomyClient {
         if (eco.isEmpty() || playerId == null) {
             return Optional.empty();
         }
-        CurrencyService.BalanceResult result =
-                eco.get()
-                        .currency()
-                        .getBalance(
-                                new CurrencyService.BalanceRequest(
-                                        new PlayerId(playerId.toString()),
-                                        currencyId,
-                                        eco.get().ctx()));
-        if (result.errorCode() != FuguErrorCode.OK || result.balance().isEmpty()) {
+        try {
+            CurrencyService.BalanceResult result =
+                    eco.get()
+                            .currency()
+                            .getBalance(
+                                    new CurrencyService.BalanceRequest(
+                                            new PlayerId(playerId.toString()),
+                                            currencyId,
+                                            eco.get().ctx()));
+            if (result == null
+                    || result.errorCode() != FuguErrorCode.OK
+                    || result.balance().isEmpty()) {
+                return Optional.empty();
+            }
+            return Optional.of(result.balance().get().amountMinor());
+        } catch (RuntimeException ex) {
+            plugin.getLogger()
+                    .log(Level.WARNING, "UX balance lookup failed player=" + playerId, ex);
             return Optional.empty();
         }
-        return Optional.of(result.balance().get().amountMinor());
     }
 
     /**
