@@ -18,6 +18,12 @@ import dev.fugu.discord.hub.chat.LinkedChatFormatter;
 import dev.fugu.discord.hub.chat.MinecraftChatListener;
 import dev.fugu.discord.hub.chat.PublicChat;
 import dev.fugu.discord.hub.chat.PublicChatSink;
+import dev.fugu.discord.hub.eventlog.DiscordSrvEventSuppressor;
+import dev.fugu.discord.hub.eventlog.EventLogBukkitListener;
+import dev.fugu.discord.hub.eventlog.EventLogConfig;
+import dev.fugu.discord.hub.eventlog.EventLogMessage;
+import dev.fugu.discord.hub.eventlog.EventLogSender;
+import dev.fugu.discord.hub.eventlog.EventLogService;
 import dev.fugu.discord.hub.identity.IdentityAdoptJoinListener;
 import dev.fugu.discord.hub.identity.LinkIdentityAdopter;
 import dev.fugu.discord.hub.link.AllowlistDiscordLinkSource;
@@ -60,6 +66,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
@@ -129,6 +136,11 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
     private boolean voiceHooked;
     private boolean voiceWaitLogged;
     private Set<String> voiceChannelIds = Set.of();
+    private EventLogService eventLogService;
+    private DiscordSrvEventSuppressor eventLogSuppressor;
+    private boolean eventLogHooked;
+    private boolean eventLogGaveUp;
+    private final AtomicBoolean eventLogPollInFlight = new AtomicBoolean(false);
 
     @Override
     public void onEnable() {
@@ -169,6 +181,12 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
+        eventLogService =
+                new EventLogService(
+                        getLogger(),
+                        new LazyEventLogSender(),
+                        EventLogConfig.fromSection(getConfig()));
+        eventLogSuppressor = new DiscordSrvEventSuppressor(getLogger(), eventLogService);
         startChatSummary();
 
         getServer().getMessenger().registerOutgoingPluginChannel(this, DiscordEmojiWireCodec.CHANNEL);
@@ -199,6 +217,10 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
                                 this::lookupMemberRoleIds,
                                 this::isPlayerLinked),
                         this);
+
+        getServer()
+                .getPluginManager()
+                .registerEvents(new EventLogBukkitListener(eventLogService, this::runAsync), this);
 
         try {
             new DiscordSrvChatHook(getLogger(), chatBridge).tryRegister(this);
@@ -298,6 +320,7 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
 
         Bukkit.getScheduler().runTaskTimer(this, this::tryHookVoice, 40L, 40L);
         Bukkit.getScheduler().runTaskTimer(this, this::tryHookEmoji, 40L, 40L);
+        Bukkit.getScheduler().runTaskTimer(this, this::tryHookEventLog, 40L, 40L);
         Bukkit.getScheduler()
                 .runTaskTimerAsynchronously(this, this::refreshEmojiCatalog, 100L, 20L * 300L);
         runLater(this::syncEmojiCatalogToMediaGatewayAsync, 40L);
@@ -343,7 +366,10 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
                                 + " catchup="
                                 + getConfig().getBoolean("catchup-enabled", true)
                                 + " emojiGuildPinned="
-                                + (emojiSync != null && emojiSync.isEmojiGuildPinned()));
+                                + (emojiSync != null && emojiSync.isEmojiGuildPinned())
+                                + " eventLogEnabled="
+                                + (eventLogService != null
+                                        && eventLogService.config().configured()));
     }
 
     private void sendCompanionChatSound(Player player) {
@@ -626,6 +652,21 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (eventLogService != null) {
+            try {
+                eventLogService.handleShutdown();
+            } catch (Throwable ex) {
+                getLogger()
+                        .fine(
+                                "EventLog shutdown notify failed: "
+                                        + ex.getClass().getSimpleName());
+            }
+            eventLogService = null;
+        }
+        if (eventLogSuppressor != null) {
+            eventLogSuppressor.unsubscribe();
+            eventLogSuppressor = null;
+        }
         if (gatewayEmojiSyncTask != null) {
             try {
                 gatewayEmojiSyncTask.cancel();
@@ -726,6 +767,10 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
             DiscordLinkSource src = linkSource.get();
             int emojiCount = emojiSync != null ? emojiSync.catalogSize() : 0;
             boolean emojiGuildPinned = emojiSync != null && emojiSync.isEmojiGuildPinned();
+            EventLogService.StatusSnapshot eventLogStatus =
+                    eventLogService == null ? null : eventLogService.status();
+            boolean eventLogEnabled = eventLogStatus != null && eventLogStatus.enabled();
+            boolean eventLogReady = eventLogStatus != null && eventLogStatus.ready();
             sender.sendMessage(
                     "FuguDiscordHub chatRecent="
                             + (chatBridge == null ? 0 : chatBridge.recent().size())
@@ -740,7 +785,11 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
                             + " emojiCount="
                             + emojiCount
                             + " emojiGuildPinned="
-                            + emojiGuildPinned);
+                            + emojiGuildPinned
+                            + " eventLogEnabled="
+                            + eventLogEnabled
+                            + " eventLogReady="
+                            + eventLogReady);
             if (sender instanceof Player player && src != null) {
                 sender.sendMessage(
                         "youLinked="
@@ -842,6 +891,9 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
         if (args[0].equalsIgnoreCase("emoji")) {
             return handleEmojiAdmin(sender, args);
         }
+        if (args[0].equalsIgnoreCase("eventlog")) {
+            return handleEventLogAdmin(sender, args);
+        }
         if (args[0].equalsIgnoreCase("inject") && args.length >= 3) {
             String user = args[1];
             String msg = String.join(" ", java.util.Arrays.copyOfRange(args, 2, args.length));
@@ -854,7 +906,7 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
             return handleSummary(sender, args);
         }
         sender.sendMessage(
-                "/fugudiscord <status|adopt|presence [set <online|idle|dnd|offline>]|catchup|inject|inject-emoji|inject-event|emoji reload|summary>");
+                "/fugudiscord <status|adopt|presence [set <online|idle|dnd|offline>]|catchup|inject|inject-emoji|inject-event|emoji reload|eventlog <status|reload>|summary>");
         return true;
     }
 
@@ -895,6 +947,30 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
             return "emoji reload pending (Discord JDA not ready yet; pinned=" + pinned + ")";
         }
         return "emoji reload superseded (pinned=" + pinned + ")";
+    }
+
+    private boolean handleEventLogAdmin(org.bukkit.command.CommandSender sender, String[] args) {
+        if (!sender.hasPermission("fugu.discord.admin")) {
+            sender.sendMessage("permission denied");
+            return true;
+        }
+        if (eventLogService == null) {
+            sender.sendMessage("eventLog unavailable");
+            return true;
+        }
+        if (args.length < 2 || args[1].equalsIgnoreCase("status")) {
+            sender.sendMessage(eventLogService.status().formatAdminSummary());
+            return true;
+        }
+        if (args[1].equalsIgnoreCase("reload")) {
+            reloadConfig();
+            EventLogConfig next = EventLogConfig.fromSection(getConfig());
+            EventLogService.ReloadResult result = eventLogService.reload(next);
+            sender.sendMessage(result.formatAdminReply());
+            return true;
+        }
+        sender.sendMessage("/fugudiscord eventlog <status|reload>");
+        return true;
     }
 
     private boolean handleInjectEmoji(org.bukkit.command.CommandSender sender, String[] args) {
@@ -1164,6 +1240,38 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
             emojiGaveUp = true;
             Throwable shown = ex.getCause() == null ? ex : ex.getCause();
             getLogger().info("emoji hook unavailable " + shown.getClass().getSimpleName());
+        }
+    }
+
+    private void tryHookEventLog() {
+        final EventLogService svc = this.eventLogService;
+        if (svc == null) {
+            return;
+        }
+        if (!eventLogHooked
+                && !eventLogGaveUp
+                && eventLogSuppressor != null
+                && Bukkit.getPluginManager().getPlugin("DiscordSRV") != null) {
+            try {
+                eventLogHooked = eventLogSuppressor.trySubscribe();
+                if (eventLogHooked) {
+                    getLogger().info("eventlog hook subscribed");
+                }
+            } catch (Throwable ex) {
+                eventLogGaveUp = true;
+                Throwable shown = ex.getCause() == null ? ex : ex.getCause();
+                getLogger().info("eventlog hook unavailable " + shown.getClass().getSimpleName());
+            }
+        }
+        if (svc.needsDiscordPoll() && eventLogPollInFlight.compareAndSet(false, true)) {
+            runAsync(
+                    () -> {
+                        try {
+                            svc.onDiscordReadyOrPoll();
+                        } finally {
+                            eventLogPollInFlight.set(false);
+                        }
+                    });
         }
     }
 
@@ -1669,6 +1777,75 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
 
     public PresenceBridge presenceBridge() {
         return presenceBridge;
+    }
+
+    public EventLogService eventLogService() {
+        return eventLogService;
+    }
+
+    private static final class LazyEventLogSender implements EventLogSender {
+        private volatile EventLogSender delegate;
+
+        private EventLogSender resolve() {
+            EventLogSender current = delegate;
+            if (current != null) {
+                return current;
+            }
+            synchronized (this) {
+                if (delegate != null) {
+                    return delegate;
+                }
+                try {
+                    Class.forName("github.scarsz.discordsrv.DiscordSRV");
+                    Class<?> cls =
+                            Class.forName("dev.fugu.discord.hub.eventlog.JdaEventLogSender");
+                    delegate = (EventLogSender) cls.getDeclaredConstructor().newInstance();
+                } catch (ReflectiveOperationException | LinkageError ex) {
+                    return null;
+                }
+                return delegate;
+            }
+        }
+
+        @Override
+        public ChannelState checkChannel(String channelId) {
+            EventLogSender d = resolve();
+            return d == null ? ChannelState.UNAVAILABLE : d.checkChannel(channelId);
+        }
+
+        @Override
+        public boolean sendAsync(
+                String channelId,
+                EventLogMessage message,
+                Runnable onSuccess,
+                Consumer<String> onFailure) {
+            EventLogSender d = resolve();
+            if (d == null) {
+                if (onFailure != null) {
+                    onFailure.accept(ChannelState.UNAVAILABLE.name());
+                }
+                return false;
+            }
+            return d.sendAsync(channelId, message, onSuccess, onFailure);
+        }
+
+        @Override
+        public boolean sendBlocking(String channelId, EventLogMessage message, long timeoutMs) {
+            EventLogSender d = resolve();
+            return d != null && d.sendBlocking(channelId, message, timeoutMs);
+        }
+
+        @Override
+        public Optional<String> resolveAvatarUrl(String playerName, UUID playerUuid) {
+            EventLogSender d = resolve();
+            return d == null ? Optional.empty() : d.resolveAvatarUrl(playerName, playerUuid);
+        }
+
+        @Override
+        public List<String> detectDuplicateDiscordSrvSettings(EventLogConfig config) {
+            EventLogSender d = resolve();
+            return d == null ? List.of() : d.detectDuplicateDiscordSrvSettings(config);
+        }
     }
 
     private static final class DelegatingLinkSource implements DiscordLinkSource {

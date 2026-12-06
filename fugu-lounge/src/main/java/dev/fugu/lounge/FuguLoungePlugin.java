@@ -1,6 +1,8 @@
 package dev.fugu.lounge;
 
 import dev.fugu.lounge.billiards.BilliardManager;
+import dev.fugu.lounge.cards.CardGameManager;
+import dev.fugu.lounge.companion.LoungeCompanionBridge;
 import dev.fugu.lounge.core.LoungeConfig;
 import dev.fugu.lounge.darts.DartManager;
 import dev.fugu.lounge.db.LoungeDatabase;
@@ -17,7 +19,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 
 /**
- * Paper entrypoint for FuguLounge (3D Billiards &amp; Darts).
+ * Paper entrypoint for FuguLounge (3D Billiards, Darts, Card Games &amp; Texas Hold'em).
  */
 public final class FuguLoungePlugin extends JavaPlugin {
     private LoungeConfig loungeConfig;
@@ -27,8 +29,10 @@ public final class FuguLoungePlugin extends JavaPlugin {
     private LoungeResourcePackService resourcePackService;
     private BilliardManager billiardManager;
     private DartManager dartManager;
+    private CardGameManager cardGameManager;
     private LoungeInstallationManager installationManager;
     private LoungeMenuGui menuGui;
+    private LoungeCompanionBridge companionBridge;
     private LoungeCommand loungeCommand;
     private LoungeProtectionListener protectionListener;
 
@@ -53,16 +57,25 @@ public final class FuguLoungePlugin extends JavaPlugin {
 
             billiardManager = new BilliardManager(this, loungeConfig, database, escrow);
             dartManager = new DartManager(this, loungeConfig, database, escrow);
-            billiardManager.setExternalMatchCheck(dartManager::isPlayerInMatch);
-            dartManager.setExternalMatchCheck(billiardManager::isPlayerInMatch);
+            cardGameManager = new CardGameManager(this, loungeConfig, database, escrow);
+            billiardManager.setExternalMatchCheck(
+                    id -> dartManager.isPlayerInMatch(id) || cardGameManager.isPlayerInMatch(id));
+            dartManager.setExternalMatchCheck(
+                    id -> billiardManager.isPlayerInMatch(id) || cardGameManager.isPlayerInMatch(id));
+            cardGameManager.setExternalMatchCheck(
+                    id -> billiardManager.isPlayerInMatch(id) || dartManager.isPlayerInMatch(id));
             installationManager = new LoungeInstallationManager(
-                    this, loungeConfig, database, economy, billiardManager, dartManager);
+                    this, loungeConfig, database, economy, billiardManager, dartManager, cardGameManager);
+            installationManager.setPurchaseBlockedCheck(escrow::isSettling);
             menuGui = new LoungeMenuGui(
-                    this, loungeConfig, database, installationManager, billiardManager, dartManager, resourcePackService);
+                    this, loungeConfig, database, installationManager, billiardManager, dartManager, cardGameManager, resourcePackService);
+            companionBridge = new LoungeCompanionBridge(
+                    this, loungeConfig, database, economy, installationManager, billiardManager, dartManager, cardGameManager, menuGui);
+            companionBridge.register();
             protectionListener = new LoungeProtectionListener(
-                    this, installationManager, billiardManager, dartManager, menuGui, resourcePackService);
+                    this, installationManager, billiardManager, dartManager, cardGameManager, menuGui, companionBridge, resourcePackService);
             loungeCommand = new LoungeCommand(
-                    this, loungeConfig, database, installationManager, billiardManager, dartManager, menuGui, resourcePackService);
+                    this, loungeConfig, database, installationManager, billiardManager, dartManager, cardGameManager, menuGui, companionBridge, resourcePackService);
 
             Bukkit.getPluginManager().registerEvents(protectionListener, this);
             Bukkit.getPluginManager().registerEvents(menuGui, this);
@@ -78,6 +91,7 @@ public final class FuguLoungePlugin extends JavaPlugin {
             gameTickTask = Bukkit.getScheduler().runTaskTimer(this, () -> {
                 billiardManager.tick();
                 dartManager.tick();
+                cardGameManager.tick();
             }, 1L, 1L);
 
             pendingOpsTask = Bukkit.getScheduler().runTaskTimer(this, () -> {
@@ -120,11 +134,17 @@ public final class FuguLoungePlugin extends JavaPlugin {
         if (dartManager != null) {
             dartManager.setConfig(updated);
         }
+        if (cardGameManager != null) {
+            cardGameManager.setConfig(updated);
+        }
         if (installationManager != null) {
             installationManager.setConfig(updated);
         }
         if (menuGui != null) {
             menuGui.setConfig(updated);
+        }
+        if (companionBridge != null) {
+            companionBridge.setConfig(updated);
         }
         if (loungeCommand != null) {
             loungeCommand.setConfig(updated);
@@ -150,6 +170,13 @@ public final class FuguLoungePlugin extends JavaPlugin {
             }
             pendingOpsTask = null;
         }
+        if (companionBridge != null) {
+            try {
+                companionBridge.unregister();
+            } catch (Exception ex) {
+                getLogger().log(Level.WARNING, "Error unregistering companionBridge", ex);
+            }
+        }
         if (installationManager != null) {
             try {
                 installationManager.shutdown();
@@ -169,6 +196,13 @@ public final class FuguLoungePlugin extends JavaPlugin {
                 dartManager.shutdown();
             } catch (Exception ex) {
                 getLogger().log(Level.WARNING, "Error shutting down dartManager", ex);
+            }
+        }
+        if (cardGameManager != null) {
+            try {
+                cardGameManager.shutdown();
+            } catch (Exception ex) {
+                getLogger().log(Level.WARNING, "Error shutting down cardGameManager", ex);
             }
         }
         if (escrow != null) {

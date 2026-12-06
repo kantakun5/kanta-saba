@@ -14,8 +14,12 @@ public record LoungeConfig(
         String currency,
         long billiardsPriceMinor,
         long dartsPriceMinor,
+        long cardTablePriceMinor,
+        long pokerTablePriceMinor,
         int billiardsLimit,
         int dartsLimit,
+        int cardTableLimit,
+        int pokerTableLimit,
         List<Long> wagerStakesCoins,
         long maxWagerMinor,
         int reconnectGraceSeconds,
@@ -24,6 +28,10 @@ public record LoungeConfig(
 
     public static final long MINOR_PER_COIN = 100L;
     public static final String DEFAULT_CURRENCY = "fugu_coin";
+    public static final long DEFAULT_CARD_TABLE_PRICE_MINOR = 8_000L * MINOR_PER_COIN;
+    public static final long DEFAULT_POKER_TABLE_PRICE_MINOR = 20_000L * MINOR_PER_COIN;
+    public static final int DEFAULT_MAX_CARD_TABLES_PER_PLAYER = 3;
+    public static final int DEFAULT_MAX_POKER_TABLES_PER_PLAYER = 2;
 
     public record ResourcePackConfig(
             boolean enabled,
@@ -39,7 +47,7 @@ public record LoungeConfig(
             httpPort = Math.max(0, Math.min(65535, httpPort));
             publicBaseUrl = publicBaseUrl == null ? "" : publicBaseUrl.trim();
             httpPath = httpPath == null || httpPath.isBlank() ? "/FuguLounge3D.zip" : httpPath.trim();
-            prompt = prompt == null || prompt.isBlank() ? "Fugu Lounge 3D ビリヤード＆ダーツ" : prompt;
+            prompt = prompt == null || prompt.isBlank() ? "Fugu Lounge 3D ビリヤード＆ダーツ＆カード" : prompt;
         }
     }
 
@@ -47,8 +55,12 @@ public record LoungeConfig(
         currency = currency == null || currency.isBlank() ? DEFAULT_CURRENCY : currency.trim();
         billiardsPriceMinor = Math.max(0L, billiardsPriceMinor);
         dartsPriceMinor = Math.max(0L, dartsPriceMinor);
+        cardTablePriceMinor = Math.max(0L, cardTablePriceMinor);
+        pokerTablePriceMinor = Math.max(0L, pokerTablePriceMinor);
         billiardsLimit = clampInt(billiardsLimit, 1, 50);
         dartsLimit = clampInt(dartsLimit, 1, 50);
+        cardTableLimit = clampInt(cardTableLimit, 1, 50);
+        pokerTableLimit = clampInt(pokerTableLimit, 1, 50);
         wagerStakesCoins = wagerStakesCoins == null ? List.of(0L, 100L, 500L, 1000L, 5000L) : List.copyOf(wagerStakesCoins);
         maxWagerMinor = Math.max(0L, maxWagerMinor);
         reconnectGraceSeconds = clampInt(reconnectGraceSeconds, 5, 300);
@@ -56,13 +68,45 @@ public record LoungeConfig(
         disallowedWorldPrefixes = disallowedWorldPrefixes == null ? List.of("fugu_raid") : List.copyOf(disallowedWorldPrefixes);
     }
 
+    public LoungeConfig(
+            String currency,
+            long billiardsPriceMinor,
+            long dartsPriceMinor,
+            int billiardsLimit,
+            int dartsLimit,
+            List<Long> wagerStakesCoins,
+            long maxWagerMinor,
+            int reconnectGraceSeconds,
+            ResourcePackConfig resourcePack,
+            List<String> disallowedWorldPrefixes) {
+        this(
+                currency,
+                billiardsPriceMinor,
+                dartsPriceMinor,
+                DEFAULT_CARD_TABLE_PRICE_MINOR,
+                DEFAULT_POKER_TABLE_PRICE_MINOR,
+                billiardsLimit,
+                dartsLimit,
+                DEFAULT_MAX_CARD_TABLES_PER_PLAYER,
+                DEFAULT_MAX_POKER_TABLES_PER_PLAYER,
+                wagerStakesCoins,
+                maxWagerMinor,
+                reconnectGraceSeconds,
+                resourcePack,
+                disallowedWorldPrefixes);
+    }
+
     public static LoungeConfig defaults() {
         return new LoungeConfig(
                 DEFAULT_CURRENCY,
                 15_000L * MINOR_PER_COIN,
                 5_000L * MINOR_PER_COIN,
+                DEFAULT_CARD_TABLE_PRICE_MINOR,
+                DEFAULT_POKER_TABLE_PRICE_MINOR,
                 2,
                 4,
+                DEFAULT_MAX_CARD_TABLES_PER_PLAYER,
+                DEFAULT_MAX_POKER_TABLES_PER_PLAYER,
                 List.of(0L, 100L, 500L, 1_000L, 5_000L),
                 50_000L * MINOR_PER_COIN,
                 30,
@@ -72,7 +116,7 @@ public record LoungeConfig(
                         0,
                         "",
                         "/FuguLounge3D.zip",
-                        "Fugu Lounge 3D ビリヤード＆ダーツ",
+                        "Fugu Lounge 3D ビリヤード＆ダーツ＆カード",
                         false,
                         true),
                 List.of("fugu_raid"));
@@ -86,8 +130,12 @@ public record LoungeConfig(
         String currency = cfg.getString("currency", d.currency());
         long billiardsCoins = clampLong(cfg.getLong("prices.billiards-coins", 15_000L), 1L, 10_000_000L, 15_000L);
         long dartsCoins = clampLong(cfg.getLong("prices.darts-coins", 5_000L), 1L, 10_000_000L, 5_000L);
+        long cardTableCoins = clampLong(cfg.getLong("prices.card-table-coins", 8_000L), 1L, 10_000_000L, 8_000L);
+        long pokerTableCoins = clampLong(cfg.getLong("prices.poker-table-coins", 20_000L), 1L, 10_000_000L, 20_000L);
         int billiardsLimit = clampInt(cfg.getInt("placement-limits.billiards", d.billiardsLimit()), 1, 50);
         int dartsLimit = clampInt(cfg.getInt("placement-limits.darts", d.dartsLimit()), 1, 50);
+        int cardTableLimit = clampInt(cfg.getInt("placement-limits.card-table", d.cardTableLimit()), 1, 50);
+        int pokerTableLimit = clampInt(cfg.getInt("placement-limits.poker-table", d.pokerTableLimit()), 1, 50);
         long maxWagerCoins = clampLong(cfg.getLong("wager.max-wager-coins", 50_000L), 0L, 100_000_000L, 50_000L);
         int reconnectGrace = clampInt(cfg.getInt("wager.reconnect-grace-seconds", d.reconnectGraceSeconds()), 5, 300);
 
@@ -118,8 +166,12 @@ public record LoungeConfig(
                 currency,
                 Math.multiplyExact(billiardsCoins, MINOR_PER_COIN),
                 Math.multiplyExact(dartsCoins, MINOR_PER_COIN),
+                Math.multiplyExact(cardTableCoins, MINOR_PER_COIN),
+                Math.multiplyExact(pokerTableCoins, MINOR_PER_COIN),
                 billiardsLimit,
                 dartsLimit,
+                cardTableLimit,
+                pokerTableLimit,
                 stakes,
                 Math.multiplyExact(maxWagerCoins, MINOR_PER_COIN),
                 reconnectGrace,
@@ -127,10 +179,28 @@ public record LoungeConfig(
                 prefixes);
     }
 
+    public int maxCardTablesPerPlayer() {
+        return cardTableLimit;
+    }
+
+    public int maxPokerTablesPerPlayer() {
+        return pokerTableLimit;
+    }
+
+    public long priceMinorFor(LoungeType type) {
+        return priceMinor(type);
+    }
+
+    public int maxPerPlayerFor(LoungeType type) {
+        return placementLimit(type);
+    }
+
     public long priceMinor(LoungeType type) {
         return switch (Objects.requireNonNull(type, "type")) {
             case BILLIARDS -> billiardsPriceMinor;
             case DARTS -> dartsPriceMinor;
+            case CARD_TABLE -> cardTablePriceMinor;
+            case POKER_TABLE -> pokerTablePriceMinor;
         };
     }
 
@@ -138,6 +208,8 @@ public record LoungeConfig(
         return switch (Objects.requireNonNull(type, "type")) {
             case BILLIARDS -> billiardsLimit;
             case DARTS -> dartsLimit;
+            case CARD_TABLE -> cardTableLimit;
+            case POKER_TABLE -> pokerTableLimit;
         };
     }
 
