@@ -99,6 +99,14 @@ final class CasinoWagerGate {
         };
     }
 
+    record BudgetView(long remainingMinor, long limitMinor, int scale) {}
+
+    BudgetView budget(UUID playerId) {
+        Quote quote = quote(playerId);
+        long remaining = book.remaining(quote.playerId(), quote.dayKey(), quote.limitMinor());
+        return new BudgetView(Math.max(0L, remaining), quote.limitMinor(), quote.scale());
+    }
+
     /** Preview only. Does not lock the budget. */
     Optional<String> rejection(UUID playerId, long amountMinor) {
         if (amountMinor <= 0L) {

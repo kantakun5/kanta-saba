@@ -37,6 +37,7 @@ public final class BlackjackCommand implements CommandExecutor, TabCompleter {
             case "hit", "h" -> service.hit(player);
             case "stand", "s" -> service.stand(player);
             case "double", "d", "dbl" -> service.doubleDown(player);
+            case "surrender", "sur", "降参" -> service.surrender(player);
             case "smoke-ins", "smokeins", "si" -> {
                 if (args.length < 2) {
                     player.sendMessage("/blackjack smoke-ins <金額>  （必ずディーラー表A）");
@@ -48,7 +49,7 @@ public final class BlackjackCommand implements CommandExecutor, TabCompleter {
             case "no", "decline", "n", "なし" -> service.declineInsurance(player);
             case "status", "st" -> service.status(player);
             case "help" ->
-                    player.sendMessage("/blackjack <金額>|hit|stand|double|insurance|no|status");
+                    player.sendMessage("/blackjack <金額>|hit|stand|double|surrender|insurance|no|status");
             default -> service.deal(player, args[0]);
         }
         return true;
@@ -59,11 +60,13 @@ public final class BlackjackCommand implements CommandExecutor, TabCompleter {
             CommandSender sender, Command command, String alias, String[] args) {
         if (args.length == 1) {
             return List.of(
-                            "1.00",
-                            "10.00",
+                            "100",
+                            "500",
+                            "1000",
                             "hit",
                             "stand",
                             "double",
+                            "surrender",
                             "insurance",
                             "no",
                             "smoke-ins",

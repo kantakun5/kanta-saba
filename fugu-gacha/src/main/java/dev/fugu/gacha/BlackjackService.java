@@ -47,6 +47,10 @@ public final class BlackjackService {
     private final PurchaseGuard dealGuard = new PurchaseGuard();
     private final Set<UUID> orphanScanInFlight = ConcurrentHashMap.newKeySet();
     private final Set<CompletableFuture<Void>> inFlightSettlements = ConcurrentHashMap.newKeySet();
+    private final Map<UUID, Long> lastStakeByPlayer = new ConcurrentHashMap<>();
+    private final Map<UUID, CasinoWireCodec.BlackjackView> lastViews = new ConcurrentHashMap<>();
+    private volatile CasinoStatsStore statsStore;
+    private volatile CasinoEventSink eventSink = CasinoEventSink.NOOP;
 
     public BlackjackService(JavaPlugin plugin, CasinoWagerGate dailyWagers) {
         this.plugin = plugin;
@@ -62,8 +66,70 @@ public final class BlackjackService {
         this.decks = Math.max(1, plugin.getConfig().getInt("blackjack-decks", 6));
     }
 
+    public void setStatsStore(CasinoStatsStore statsStore) {
+        this.statsStore = statsStore;
+    }
+
+    public void setEventSink(CasinoEventSink sink) {
+        this.eventSink = sink == null ? CasinoEventSink.NOOP : sink;
+    }
+
     public boolean enabled() {
         return plugin.getConfig().getBoolean("blackjack-enabled", false);
+    }
+
+    public int scale() {
+        return scale;
+    }
+
+    public long lastStakeMinor(UUID playerId) {
+        return playerId == null ? 0L : lastStakeByPlayer.getOrDefault(playerId, 0L);
+    }
+
+    public CasinoWireCodec.BlackjackView companionView(UUID playerId) {
+        if (playerId == null) {
+            return CasinoWireCodec.BlackjackView.IDLE;
+        }
+        Session session = sessions.get(playerId);
+        if (session != null) {
+            synchronized (session) {
+                boolean hideHole = session.awaitingPlayer || session.awaitingInsurance;
+                List<Integer> pCards = new ArrayList<>(session.player.size());
+                for (BlackjackMath.Card c : session.player) {
+                    pCards.add(CasinoWireCodec.BlackjackView.packCard(c));
+                }
+                List<Integer> dCards = new ArrayList<>(session.dealer.size());
+                for (int i = 0; i < session.dealer.size(); i++) {
+                    // Anti-cheat: pack dealer hole card as 0 until player turn ends.
+                    dCards.add(hideHole && i > 0 ? 0 : CasinoWireCodec.BlackjackView.packCard(session.dealer.get(i)));
+                }
+                BlackjackMath.HandValue pv = BlackjackMath.value(session.player);
+                int dealerVis =
+                        hideHole && !session.dealer.isEmpty()
+                                ? session.dealer.get(0).blackjackValue()
+                                : BlackjackMath.value(session.dealer).total();
+                String phase =
+                        session.awaitingInsurance
+                                ? "INSURANCE"
+                                : session.awaitingPlayer ? "PLAYING" : "SETTLED";
+                long stake = session.doubled ? session.stakeMinor * 2L : session.stakeMinor;
+                boolean canDouble = session.awaitingPlayer && !session.doubled && session.player.size() == 2;
+                boolean canSurrender = session.awaitingPlayer && !session.doubled && session.player.size() == 2;
+                return new CasinoWireCodec.BlackjackView(
+                        phase,
+                        stake,
+                        session.doubled,
+                        canDouble,
+                        canSurrender,
+                        List.copyOf(pCards),
+                        List.copyOf(dCards),
+                        pv.total(),
+                        pv.soft(),
+                        dealerVis,
+                        "");
+            }
+        }
+        return lastViews.getOrDefault(playerId, CasinoWireCodec.BlackjackView.IDLE);
     }
 
     public void start() {
@@ -371,6 +437,7 @@ public final class BlackjackService {
                         playerCards,
                         dealerCards);
         sessions.put(player.getUniqueId(), session);
+        lastStakeByPlayer.put(player.getUniqueId(), stake);
 
         player.sendMessage(
                 "あなた: "
@@ -391,6 +458,7 @@ public final class BlackjackService {
             player.sendMessage("/blackjack insurance  …かける");
             player.sendMessage("/blackjack no         …かけない（このあと hit/stand）");
             player.sendMessage("==============================");
+            eventSink.onStateChanged(player.getUniqueId(), "ディーラー表 A！ 保険を選びますか？");
             return;
         }
 
@@ -401,7 +469,8 @@ public final class BlackjackService {
             return;
         }
         session.awaitingPlayer = true;
-        player.sendMessage("/blackjack hit | stand | double");
+        player.sendMessage("/blackjack hit | stand | double | surrender");
+        eventSink.onStateChanged(player.getUniqueId(), "配札完了！ HIT / STAND / DOUBLE / SURRENDER");
         } finally {
             dealGuard.leave(playerId);
         }
@@ -600,7 +669,8 @@ public final class BlackjackService {
             return;
         }
         session.awaitingPlayer = true;
-        player.sendMessage("/blackjack hit | stand | double");
+        player.sendMessage("/blackjack hit | stand | double | surrender");
+        eventSink.onStateChanged(player.getUniqueId(), "アクションを選択！");
     }
 
     public void hit(Player player) {
@@ -627,7 +697,107 @@ public final class BlackjackService {
             if (BlackjackMath.isBust(session.player)) {
                 session.awaitingPlayer = false;
                 finish(player, eco, session, BlackjackMath.Outcome.PLAYER_BUST);
+            } else {
+                eventSink.onStateChanged(player.getUniqueId(), "ヒット！ 現在合計 " + BlackjackMath.value(session.player).total());
             }
+        }
+    }
+
+    /** Surrender on initial 2 cards: forfeit half stake and reclaim half. */
+    public void surrender(Player player) {
+        Session session = sessions.get(player.getUniqueId());
+        if (session == null) {
+            player.sendMessage("進行中のハンドなし — /blackjack <金額>");
+            return;
+        }
+        synchronized (session) {
+            if (!checkPlayableLocked(player, session)) {
+                return;
+            }
+            if (session.player.size() != 2 || session.doubled) {
+                player.sendMessage("サレンダーは最初の2枚のときだけ可能です");
+                return;
+            }
+            ActiveEconomy eco = economy();
+            if (eco == null) {
+                player.sendMessage("経済が有効ではありません");
+                return;
+            }
+            UUID playerId = player.getUniqueId();
+            session.awaitingPlayer = false;
+            sessions.remove(playerId, session);
+            dailyWagers.commit(session.stakeHold.value());
+            OperationId insHold = session.insuranceHold;
+            long insMinor = session.insuranceMinor;
+            if (insHold != null) {
+                dailyWagers.commit(insHold.value());
+            }
+            long refundHalf = session.stakeMinor / 2L;
+            saveSettledView(playerId, session, "サレンダー (半額返還)");
+            CompletableFuture<Void> chain =
+                    captureOk(eco, session.stakeHold, "bj-cap-sur-" + session.stakeHold.value(), "bj-surrender-capture");
+            if (insHold != null) {
+                chain =
+                        chain.thenCompose(
+                                ignored ->
+                                        captureOk(
+                                                eco,
+                                                insHold,
+                                                "bj-cap-ins-" + insHold.value(),
+                                                "bj-ins-capture"));
+            }
+            if (refundHalf > 0L) {
+                long refundAmt = refundHalf;
+                chain =
+                        chain.thenCompose(
+                                ignored ->
+                                        requireOk(
+                                                eco.currency.transferAsync(
+                                                        new CurrencyService.TransferRequest(
+                                                                new IdempotencyKey("bj-sur-ref-" + session.sessionId),
+                                                                new PlayerId(treasury.toString()),
+                                                                new PlayerId(playerId.toString()),
+                                                                Money.ofMinor(currencyId, refundAmt),
+                                                                eco.ctx,
+                                                                "blackjack_surrender_refund")),
+                                                "bj-surrender-refund"));
+            }
+            final long totalWagered = session.stakeMinor + (insHold != null ? insMinor : 0L);
+            final CompletableFuture<Void> tracked = chain;
+            inFlightSettlements.add(tracked);
+            tracked.whenComplete(
+                    (ok, err) -> {
+                        inFlightSettlements.remove(tracked);
+                        if (err == null && statsStore != null) {
+                            statsStore.recordRound(playerId, totalWagered, refundHalf, false);
+                        }
+                        runOnMain(
+                                () -> {
+                                    Player target = Bukkit.getPlayer(playerId);
+                                    if (target != null && target.isOnline()) {
+                                        if (err != null) {
+                                            target.sendMessage("§cサレンダー精算エラー");
+                                        } else {
+                                            target.sendMessage(
+                                                    "§e[BJ] サレンダー — 半額 "
+                                                            + BlackjackMath.formatMinor(refundHalf, scale)
+                                                            + " コインを返却しました");
+                                            CasinoJuice.playWinFx(
+                                                    plugin, target, CasinoJuice.Tier.LOSS, "BLACKJACK", refundHalf, 0L, 0, scale);
+                                        }
+                                    }
+                                    eventSink.onJuiceEvent(
+                                            playerId,
+                                            CasinoJuice.Tier.LOSS,
+                                            "サレンダー",
+                                            "半額返還 +" + BlackjackMath.formatMinor(refundHalf, scale),
+                                            refundHalf,
+                                            -(session.stakeMinor - refundHalf),
+                                            0L,
+                                            50);
+                                    eventSink.onStateChanged(playerId, "サレンダーしました（半額返却）");
+                                });
+                    });
         }
     }
 
@@ -818,12 +988,25 @@ public final class BlackjackService {
             dailyWagers.commit(session.insuranceHold.value());
         }
         long totalStake = session.doubled ? session.stakeMinor * 2L : session.stakeMinor;
-        long profit = winTransferMinor(outcome, totalStake);
+        long baseProfit = winTransferMinor(outcome, totalStake);
         boolean playerKeepsStake =
                 outcome == BlackjackMath.Outcome.PUSH
                         || outcome == BlackjackMath.Outcome.PLAYER_WIN
                         || outcome == BlackjackMath.Outcome.PLAYER_BJ
                         || outcome == BlackjackMath.Outcome.DEALER_BUST;
+        boolean isPush = outcome == BlackjackMath.Outcome.PUSH;
+        long basePayout = playerKeepsStake ? totalStake + baseProfit : 0L;
+        saveSettledView(playerId, session, outcomeLabel(outcome));
+
+        int priorStreak = statsStore == null ? 0 : statsStore.getStats(playerId).currentStreak();
+        long miniJp = 0L;
+        if (outcome == BlackjackMath.Outcome.PLAYER_BJ
+                && (priorStreak + 1) >= CasinoStatsStore.FEVER_STREAK_THRESHOLD
+                && statsStore != null) {
+            miniJp = statsStore.claimJackpotSlice(playerId, 2500, 10_000L);
+        }
+        final long jpBonus = miniJp;
+        long profit = baseProfit + jpBonus;
 
         if (player.isOnline()) {
             player.sendMessage(
@@ -899,17 +1082,42 @@ public final class BlackjackService {
             }
         }
 
-        CompletableFuture<Void> allSettled = CompletableFuture.allOf(mainChain, insChain);
+        java.util.concurrent.atomic.AtomicBoolean mainFailed =
+                new java.util.concurrent.atomic.AtomicBoolean(false);
+        CompletableFuture<Void> trackedMain =
+                mainChain.whenComplete(
+                        (ok, mainErr) -> {
+                            if (mainErr != null) {
+                                mainFailed.set(true);
+                            }
+                        });
+        CompletableFuture<Void> allSettled = CompletableFuture.allOf(trackedMain, insChain);
         final boolean hadInsurance = session.insuranceHold != null;
         final boolean insuranceWon = hadInsurance && BlackjackMath.isBlackjack(session.dealer);
         final long insAmtMsg = session.insuranceMinor;
         final long profitMsg = profit;
         final boolean keepMsg = playerKeepsStake;
         final long totalMsg = totalStake;
+        final long basePayoutFinal = basePayout;
+        final boolean isPushFinal = isPush;
+        final BlackjackMath.Outcome finalOutcome = outcome;
         inFlightSettlements.add(allSettled);
         allSettled.whenComplete(
                 (ok, err) -> {
                     inFlightSettlements.remove(allSettled);
+                    boolean mainErrNow = mainFailed.get();
+                    if (mainErrNow && jpBonus > 0L && statsStore != null) {
+                        statsStore.refundJackpotClaim(playerId, jpBonus);
+                    }
+                    int computedStreak = priorStreak;
+                    if (!mainErrNow && statsStore != null) {
+                        var upd = statsStore.recordRound(playerId, totalMsg, basePayoutFinal, isPushFinal);
+                        computedStreak = upd.stats().currentStreak();
+                        if (jpBonus > 0L) {
+                            statsStore.recordBestPayout(playerId, basePayoutFinal + jpBonus);
+                        }
+                    }
+                    final int streakNow = computedStreak;
                     settlementCallback(
                                     playerId,
                                     session.sessionId,
@@ -920,7 +1128,69 @@ public final class BlackjackService {
                                     keepMsg,
                                     totalMsg)
                             .accept(ok, err);
+                    runOnMain(
+                            () -> {
+                                long totalReturn = keepMsg ? (totalMsg + profitMsg) : 0L;
+                                int multBps =
+                                        finalOutcome == BlackjackMath.Outcome.PLAYER_BJ
+                                                ? 250
+                                                : (profitMsg > 0L ? 200 : (keepMsg ? 100 : 0));
+                                CasinoJuice.Tier tier =
+                                        profitMsg > 0L
+                                                ? (finalOutcome == BlackjackMath.Outcome.PLAYER_BJ && jpBonus == 0L
+                                                        ? CasinoJuice.Tier.BIG_WIN
+                                                        : CasinoJuice.classifyWin(multBps, jpBonus))
+                                                : (keepMsg ? CasinoJuice.Tier.NONE : CasinoJuice.Tier.LOSS);
+                                Player online = Bukkit.getPlayer(playerId);
+                                if (!mainErrNow && online != null && online.isOnline()) {
+                                    CasinoJuice.playWinFx(
+                                            plugin, online, tier, "BLACKJACK", totalReturn, jpBonus, streakNow, scale);
+                                }
+                                String title = outcomeLabel(finalOutcome);
+                                String sub =
+                                        profitMsg > 0L
+                                                ? "+" + BlackjackMath.formatMinor(totalReturn, scale) + " コイン"
+                                                : (keepMsg ? "引き分け返却" : "-" + BlackjackMath.formatMinor(totalMsg, scale) + " コイン");
+                                eventSink.onJuiceEvent(
+                                        playerId,
+                                        tier,
+                                        title,
+                                        sub,
+                                        totalReturn,
+                                        keepMsg ? profitMsg : -totalMsg,
+                                        jpBonus,
+                                        multBps);
+                                eventSink.onStateChanged(playerId, title + " " + sub);
+                            });
                 });
+    }
+
+    private void saveSettledView(UUID playerId, Session session, String outcomeLabel) {
+        List<Integer> pCards = new ArrayList<>(session.player.size());
+        for (BlackjackMath.Card c : session.player) {
+            pCards.add(CasinoWireCodec.BlackjackView.packCard(c));
+        }
+        List<Integer> dCards = new ArrayList<>(session.dealer.size());
+        for (BlackjackMath.Card c : session.dealer) {
+            dCards.add(CasinoWireCodec.BlackjackView.packCard(c));
+        }
+        BlackjackMath.HandValue pv = BlackjackMath.value(session.player);
+        BlackjackMath.HandValue dv = BlackjackMath.value(session.dealer);
+        long stake = session.doubled ? session.stakeMinor * 2L : session.stakeMinor;
+        lastViews.put(
+                playerId,
+                new CasinoWireCodec.BlackjackView(
+                        "SETTLED",
+                        stake,
+                        session.doubled,
+                        false,
+                        false,
+                        List.copyOf(pCards),
+                        List.copyOf(dCards),
+                        pv.total(),
+                        pv.soft(),
+                        dv.total(),
+                        outcomeLabel));
     }
 
     private java.util.function.BiConsumer<Void, Throwable> settlementCallback(

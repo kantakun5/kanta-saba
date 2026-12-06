@@ -153,6 +153,14 @@ public final class HubCatalog {
                         "相場の動き・為替・配当 /kabu news",
                         "kabu news",
                         "FuguMarket",
-                        "fugu.market.use"));
+                        "fugu.market.use"),
+                new Entry(
+                        52,
+                        "FIREWORK_ROCKET",
+                        "カジノラウンジ",
+                        "CRASH・ルーレット・BJ・スロット・JP /casino",
+                        "casino",
+                        "FuguGacha",
+                        "fugu.casino.use"));
     }
 }

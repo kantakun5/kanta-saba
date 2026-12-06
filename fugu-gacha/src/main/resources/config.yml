@@ -24,6 +24,16 @@ currency-scale: 2
 # 1日の賭け合計（BJ・スロット・コイントス）。床はコイン。仕事グロス×比率との大きい方。日は東京 02:00
 daily-wager-min-coins: 1000
 daily-wager-jobs-ratio: 1.0
+# Fugu Casino Reborn (B-167): Crash / Neon Roulette / Progressive Jackpot (zero-inflation treasury pool)
+crash-enabled: true
+crash-min-stake-minor: 10000
+crash-max-stake-minor: 1000000
+roulette-enabled: true
+roulette-min-stake-minor: 10000
+roulette-max-stake-minor: 1000000
+coinflip-min-stake-minor: 10000
+casino-jackpot-cap-minor: 50000000
+casino-jackpot-contrib-bps: 1000
 
 # D-028 level bands: Dirt 1-5 / Poteto 1-7 / Common 1-10; Uncommon+ J-curve → 2048
 enchant-max-level: 2048
