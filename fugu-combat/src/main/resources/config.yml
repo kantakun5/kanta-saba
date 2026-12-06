@@ -19,12 +19,16 @@ crazy:
     damage-percent: 20
     speed-percent: 10
   participation-min-percent: 1.0
-  drop-chance: 0.12
-  pity: 20
+  drop-chance: 0.18
+  pity: 12
   skill-level-min: 1
   skill-level-max: 2
-  coins-min: 20
-  coins-max: 40
+  coins-min: 30
+  coins-max: 60
+  bonus-proofs: 1
+
+hunt:
+  guaranteed-boss-skill: true
 
 rewards:
   currency-id: fugu_coin

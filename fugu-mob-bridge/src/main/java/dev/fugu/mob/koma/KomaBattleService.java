@@ -9,6 +9,10 @@ public interface KomaBattleService {
 
     boolean openForPlayer(Player player);
 
+    default boolean openClassicForPlayer(Player player) {
+        return openForPlayer(player);
+    }
+
     boolean hasActiveSession(UUID playerId);
 
     String statusSummary(UUID playerId);

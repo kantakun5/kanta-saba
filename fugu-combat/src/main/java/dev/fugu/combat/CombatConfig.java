@@ -78,11 +78,11 @@ public final class CombatConfig {
     }
 
     public double dropChance() {
-        return Math.max(0.0, Math.min(1.0, config().getDouble("crazy.drop-chance", 0.12)));
+        return Math.max(0.0, Math.min(1.0, config().getDouble("crazy.drop-chance", 0.18)));
     }
 
     public int pity() {
-        return Math.max(0, config().getInt("crazy.pity", 20));
+        return Math.max(0, config().getInt("crazy.pity", 12));
     }
 
     public int skillLevelMin() {
@@ -94,11 +94,19 @@ public final class CombatConfig {
     }
 
     public int coinMin() {
-        return Math.max(0, config().getInt("crazy.coins-min", 20));
+        return Math.max(0, config().getInt("crazy.coins-min", 30));
     }
 
     public int coinMax() {
-        return Math.max(coinMin(), config().getInt("crazy.coins-max", 40));
+        return Math.max(coinMin(), config().getInt("crazy.coins-max", 60));
+    }
+
+    public int crazyBonusProofs() {
+        return Math.max(0, config().getInt("crazy.bonus-proofs", 1));
+    }
+
+    public boolean huntGuaranteedBossSkill() {
+        return config().getBoolean("hunt.guaranteed-boss-skill", true);
     }
 
     public String currencyId() {

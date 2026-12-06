@@ -31,12 +31,16 @@ public final class MarketListener implements Listener {
 
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
-        broker.remember(event.getPlayer().getUniqueId());
+        UUID playerId = event.getPlayer().getUniqueId();
+        broker.remember(playerId);
+        MarketPerkService.hydrateFromStore(playerId, broker.store(), System.currentTimeMillis());
+        MarketPerkService.stripRaidBlockedPerks(event.getPlayer(), broker.store());
     }
 
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         prompts.clear(event.getPlayer().getUniqueId());
+        MarketPerkService.pruneStaleTracking(System.currentTimeMillis());
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
@@ -69,6 +73,7 @@ public final class MarketListener implements Listener {
     @EventHandler
     public void onWorldChange(PlayerChangedWorldEvent event) {
         broker.addTransitEvent(event.getPlayer().getUniqueId());
+        MarketPerkService.stripRaidBlockedPerks(event.getPlayer(), broker.store());
     }
 
     @EventHandler(ignoreCancelled = true)
@@ -115,10 +120,25 @@ public final class MarketListener implements Listener {
             case PENDING -> onPending(player, holder, slot);
             case HISTORY -> onHistory(player, slot);
             case NEWS -> onNews(player, slot);
+            case PERKS -> onPerks(player, holder, slot);
+            case RANKING -> onRanking(player, holder, slot);
+            case EARNINGS -> onEarnings(player, slot);
         }
     }
 
     private void onList(Player player, int slot) {
+        if (slot == MarketGui.LIST_PERKS) {
+            gui.openPerks(player);
+            return;
+        }
+        if (slot == MarketGui.LIST_RANK) {
+            gui.openRanking(player);
+            return;
+        }
+        if (slot == MarketGui.LIST_EARNINGS) {
+            gui.openEarnings(player);
+            return;
+        }
         if (slot == MarketGui.LIST_NEWS) {
             gui.openNews(player);
             return;
@@ -247,6 +267,35 @@ public final class MarketListener implements Listener {
             Boolean next = broker.tryToggleNewsNotify(player.getUniqueId());
             player.sendMessage(next == null ? MarketTexts.economy() : MarketTexts.newsNotifyToggled(next));
             gui.openNews(player);
+        }
+    }
+
+    private void onPerks(Player player, MarketGui.Holder holder, int slot) {
+        if (slot == MarketGui.NEWS_BACK) {
+            gui.openList(player);
+            return;
+        }
+        String instId = holder.slotInstruments.get(slot);
+        if (instId != null) {
+            broker.claimShareholderPerk(player, instId);
+            gui.openPerks(player);
+        }
+    }
+
+    private void onRanking(Player player, MarketGui.Holder holder, int slot) {
+        if (slot == MarketGui.RANK_BACK) {
+            gui.openList(player);
+            return;
+        }
+        String instId = holder.slotInstruments.get(slot);
+        if (instId != null) {
+            gui.openDetail(player, instId);
+        }
+    }
+
+    private void onEarnings(Player player, int slot) {
+        if (slot == MarketGui.NEWS_BACK) {
+            gui.openList(player);
         }
     }
 }

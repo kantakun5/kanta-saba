@@ -149,7 +149,17 @@ public final class MarketBook {
             MarketRegime previousRegime,
             MarketRegime newRegime,
             List<MoveAlert> alerts,
-            boolean dayRolledOver) {}
+            boolean dayRolledOver,
+            MarketEarnings.StepOutcome earningsOutcome) {
+        public TickSummary(
+                boolean regimeChanged,
+                MarketRegime previousRegime,
+                MarketRegime newRegime,
+                List<MoveAlert> alerts,
+                boolean dayRolledOver) {
+            this(regimeChanged, previousRegime, newRegime, alerts, dayRolledOver, MarketEarnings.StepOutcome.NONE);
+        }
+    }
 
     public record DividendEstimate(long totalMinor, int eligibleCount, int pendingHoldCount) {}
 
@@ -299,6 +309,7 @@ public final class MarketBook {
     MarketRegime regime = MarketRegime.NORMAL;
     int regimeTicksLeft = 24;
     String lastDividendDay = "";
+    final MarketEarnings.State earningsState = new MarketEarnings.State();
     long seed = 0x5EEDL;
 
     public void ensure(String dayKey) {
@@ -372,6 +383,10 @@ public final class MarketBook {
 
     public String lastDividendDay() {
         return lastDividendDay == null ? "" : lastDividendDay;
+    }
+
+    public MarketEarnings.State earningsState() {
+        return earningsState;
     }
 
     public long escrowMinor() {
@@ -1725,6 +1740,89 @@ public final class MarketBook {
         }
     }
 
+    /**
+     * Plans idempotent single-instrument special earnings dividends using the same escrow-surplus
+     * and daily issuance caps as daily dividends, isolated via {@code dividendKey} ({@code yyyy-MM-dd#E-...}).
+     */
+    public List<DividendPayout> planSpecialDividend(
+            String dividendKey,
+            String instrumentId,
+            int yieldBps,
+            long capPerPlayerMinor,
+            long nowMs,
+            String dayKey,
+            MarketRules rules) {
+        if (dividendKey == null || dividendKey.isBlank() || rules == null || !rules.dividendEnabled()
+                || yieldBps <= 0) {
+            return List.of();
+        }
+        MarketCatalog.Def def = MarketCatalog.find(instrumentId);
+        if (def == null || def.kind() != MarketCatalog.Kind.FICTION) {
+            return List.of();
+        }
+        Inst inst = instruments.get(def.id());
+        if (inst == null || inst.index <= 0L) {
+            return List.of();
+        }
+        for (DividendPayout existing : dividendPayouts.values()) {
+            if (dividendKey.equals(existing.dayKey)) {
+                return List.of();
+            }
+        }
+        rollIssue(dayKey);
+        long minHoldMs = (long) rules.dividendMinHoldHours() * 3_600_000L;
+        List<DividendPayout> created = new ArrayList<>();
+        for (Pos pos : positions.values()) {
+            if (pos.unitsScaled <= 0L || pos.costMinor <= 0L || !def.id().equals(pos.instrument)) {
+                continue;
+            }
+            if (minHoldMs > 0L && (pos.firstBoughtAtMs <= 0L || nowMs - pos.firstBoughtAtMs < minHoldMs)) {
+                continue;
+            }
+            long valuation = MarketMath.positionValueMinor(pos.unitsScaled, rules.baseUnitMinor(), inst.index);
+            long basis = Math.max(0L, Math.min(pos.costMinor, valuation));
+            long raw = dividendForBasis(basis, yieldBps);
+            long target = capPerPlayerMinor > 0L ? Math.min(raw, capPerPlayerMinor) : raw;
+            if (target <= 0L) {
+                continue;
+            }
+            long surplus = Math.max(0L, escrowMinor - openCost());
+            long fromEscrow = Math.min(surplus, target);
+            long room = Math.max(0L, rules.capIssueMinor() - issuedMinor);
+            long issue = Math.min(target - fromEscrow, room);
+            long actual = fromEscrow + issue;
+            if (actual <= 0L) {
+                continue;
+            }
+            escrowMinor -= fromEscrow;
+            issuedMinor += issue;
+            DividendPayout dp = new DividendPayout();
+            dp.dayKey = dividendKey;
+            dp.player = pos.player;
+            dp.amountMinor = actual;
+            dp.fromEscrowMinor = fromEscrow;
+            dp.issueMinor = issue;
+            dp.instrumentCount = 1;
+            dp.status = fromEscrow > 0L ? DividendStatus.PENDING_ESCROW : DividendStatus.PENDING_ISSUE;
+            dp.createdAtMs = nowMs;
+            dividendPayouts.put(dp.key(), dp);
+            created.add(dp);
+        }
+        return created;
+    }
+
+    public void rollbackUnsentSpecialDividends(List<DividendPayout> created) {
+        if (created == null) {
+            return;
+        }
+        for (DividendPayout dp : created) {
+            if (dividendPayouts.remove(dp.key()) != null) {
+                escrowMinor += dp.fromEscrowMinor;
+                issuedMinor = Math.max(0L, issuedMinor - dp.issueMinor);
+            }
+        }
+    }
+
     private static long dividendForBasis(long basisMinor, int yieldBps) {
         if (basisMinor <= 0L || yieldBps <= 0) {
             return 0L;
@@ -1880,9 +1978,180 @@ public final class MarketBook {
                 }
             }
         }
+        MarketEarnings.StepOutcome earningsOutcome = MarketEarnings.StepOutcome.NONE;
+        if (rules.earningsEnabled() && rules.noiseBps() > 0) {
+            earningsOutcome = stepEarnings(nowMs, dayKey, rules, random);
+        }
         seed = random.state();
         rollIssue(dayKey);
-        return new TickSummary(regimeChanged, prevRegime, activeRegime, List.copyOf(alerts), dayRolledOver);
+        return new TickSummary(regimeChanged, prevRegime, activeRegime, List.copyOf(alerts), dayRolledOver, earningsOutcome);
+    }
+
+    // ======================== Earnings Season (B-179) ========================
+
+    private MarketEarnings.StepOutcome stepEarnings(
+            long nowMs, String dayKey, MarketRules rules, MarketRandom random) {
+        if (earningsState.ticksUntilNextPreview < 0) {
+            earningsState.ticksUntilNextPreview = MarketEarnings.initialWaitTicks(rules);
+        }
+        if (earningsState.hasActivePreview()) {
+            earningsState.previewTicksLeft--;
+            if (earningsState.previewTicksLeft <= 0) {
+                String targetId = earningsState.previewInstrument;
+                MarketEarnings.Outlook outlook = earningsState.previewOutlook;
+                long cycleId = earningsState.cycleId;
+                earningsState.clearPreview();
+                advanceEarningsCursor(targetId);
+                earningsState.ticksUntilNextPreview = MarketEarnings.initialWaitTicks(rules);
+                return executeEarningsAnnouncement(cycleId, targetId, outlook, null, nowMs, dayKey, rules, random);
+            }
+            return MarketEarnings.StepOutcome.NONE;
+        }
+        earningsState.ticksUntilNextPreview--;
+        if (earningsState.ticksUntilNextPreview <= 0) {
+            String nextInst = MarketEarnings.nextScheduledInstrument(earningsState);
+            return startEarningsPreviewInternal(nextInst, rules, random);
+        }
+        return MarketEarnings.StepOutcome.NONE;
+    }
+
+    /** Verification/admin helper: immediately opens an earnings preview for a fictional stock. */
+    public MarketEarnings.StepOutcome adminStartEarningsPreview(String instrumentId, MarketRules rules) {
+        MarketCatalog.Def def = MarketCatalog.find(instrumentId);
+        if (def == null || def.kind() != MarketCatalog.Kind.FICTION || rules == null) {
+            return MarketEarnings.StepOutcome.NONE;
+        }
+        MarketRandom random = new MarketRandom(seed);
+        MarketEarnings.StepOutcome out = startEarningsPreviewInternal(def.id(), rules, random);
+        seed = random.state();
+        return out;
+    }
+
+    /** Verification/admin helper: immediately announces earnings for a fictional stock. */
+    public MarketEarnings.StepOutcome adminAnnounceEarnings(
+            String instrumentId,
+            MarketEarnings.Grade forcedGrade,
+            long nowMs,
+            String dayKey,
+            MarketRules rules) {
+        MarketCatalog.Def def = MarketCatalog.find(instrumentId);
+        if (def == null || def.kind() != MarketCatalog.Kind.FICTION || rules == null) {
+            return MarketEarnings.StepOutcome.NONE;
+        }
+        MarketRandom random = new MarketRandom(seed);
+        long cycleId;
+        MarketEarnings.Outlook outlook;
+        if (earningsState.hasActivePreview() && def.id().equals(earningsState.previewInstrument)) {
+            cycleId = earningsState.cycleId;
+            outlook = earningsState.previewOutlook == null ? MarketEarnings.Outlook.STEADY : earningsState.previewOutlook;
+            earningsState.clearPreview();
+        } else {
+            earningsState.cycleId++;
+            cycleId = earningsState.cycleId;
+            outlook = MarketEarnings.selectOutlook(instruments.get(def.id()), regime(), random);
+        }
+        advanceEarningsCursor(def.id());
+        earningsState.ticksUntilNextPreview = MarketEarnings.initialWaitTicks(rules);
+        MarketEarnings.StepOutcome out =
+                executeEarningsAnnouncement(cycleId, def.id(), outlook, forcedGrade, nowMs, dayKey, rules, random);
+        seed = random.state();
+        return out;
+    }
+
+    private MarketEarnings.StepOutcome startEarningsPreviewInternal(
+            String instrumentId, MarketRules rules, MarketRandom random) {
+        MarketCatalog.Def def = MarketCatalog.find(instrumentId);
+        if (def == null || def.kind() != MarketCatalog.Kind.FICTION) {
+            return MarketEarnings.StepOutcome.NONE;
+        }
+        Inst inst = instruments.get(def.id());
+        earningsState.cycleId++;
+        MarketEarnings.Outlook outlook = MarketEarnings.selectOutlook(inst, regime(), random);
+        int lead = Math.max(1, rules.earningsPreviewLeadTicks());
+        earningsState.previewInstrument = def.id();
+        earningsState.previewOutlook = outlook;
+        earningsState.previewTicksLeft = lead;
+        String headline = MarketEarnings.previewHeadline(def.name(), outlook);
+        String detail = MarketEarnings.previewDetail(outlook, lead);
+        return new MarketEarnings.StepOutcome(
+                MarketEarnings.OutcomeKind.PREVIEW_STARTED,
+                earningsState.cycleId,
+                def.id(),
+                outlook,
+                null,
+                0,
+                0,
+                inst == null ? 0L : inst.index,
+                inst == null ? 0L : inst.index,
+                false,
+                0,
+                0L,
+                lead,
+                headline,
+                detail);
+    }
+
+    private MarketEarnings.StepOutcome executeEarningsAnnouncement(
+            long cycleId,
+            String instrumentId,
+            MarketEarnings.Outlook outlook,
+            MarketEarnings.Grade forcedGrade,
+            long nowMs,
+            String dayKey,
+            MarketRules rules,
+            MarketRandom random) {
+        MarketCatalog.Def def = MarketCatalog.find(instrumentId);
+        if (def == null || def.kind() != MarketCatalog.Kind.FICTION) {
+            return MarketEarnings.StepOutcome.NONE;
+        }
+        Inst inst = instruments.get(def.id());
+        if (inst == null || inst.index <= 0L) {
+            return MarketEarnings.StepOutcome.NONE;
+        }
+        MarketEarnings.Outlook effOutlook = outlook == null ? MarketEarnings.Outlook.STEADY : outlook;
+        MarketEarnings.Grade grade = forcedGrade != null ? forcedGrade : MarketEarnings.rollGrade(effOutlook, regime(), random);
+        int requestedBps = MarketEarnings.rollDeltaBps(grade, random);
+        long prevIndex = inst.index;
+        boolean wasBandHalted = inst.bandHaltUntilMs > nowMs;
+        move(def.id(), requestedBps, nowMs, dayKey, rules);
+        long newIndex = inst.index;
+        int actualBps = prevIndex > 0L ? (int) Math.round(((newIndex - prevIndex) * 10_000.0d) / prevIndex) : 0;
+        boolean newlyBandHalted = !wasBandHalted && inst.bandHaltUntilMs > nowMs;
+        String pct = MarketMath.formatChange(prevIndex, newIndex);
+        long newUnit = MarketMath.unitMinor(rules.baseUnitMinor(), newIndex);
+        String headline = MarketEarnings.announceHeadline(def.name(), grade, pct);
+        String detail = MarketEarnings.announceDetail(effOutlook, grade, newUnit);
+        long specialCap = MarketEarnings.effectiveSpecialDividendCap(grade, rules);
+        return new MarketEarnings.StepOutcome(
+                MarketEarnings.OutcomeKind.ANNOUNCED,
+                cycleId,
+                def.id(),
+                effOutlook,
+                grade,
+                requestedBps,
+                actualBps,
+                prevIndex,
+                newIndex,
+                newlyBandHalted,
+                grade.specialDividendBps(),
+                specialCap,
+                0,
+                headline,
+                detail);
+    }
+
+    private void advanceEarningsCursor(String announcedInstrumentId) {
+        List<MarketCatalog.Def> stocks = MarketCatalog.fictionDefs();
+        if (stocks.isEmpty()) {
+            return;
+        }
+        for (int i = 0; i < stocks.size(); i++) {
+            if (stocks.get(i).id().equals(announcedInstrumentId)) {
+                earningsState.nextCompanyCursor = (i + 1) % stocks.size();
+                return;
+            }
+        }
+        earningsState.nextCompanyCursor = (earningsState.nextCompanyCursor + 1) % stocks.size();
     }
 
     /**
@@ -2628,7 +2897,10 @@ public final class MarketBook {
                         return false;
                     }
                     try {
-                        return LocalDate.parse(dp.dayKey).isBefore(cutoff);
+                        String dayPart = dp.dayKey != null && dp.dayKey.length() >= 10
+                                ? dp.dayKey.substring(0, 10)
+                                : dp.dayKey;
+                        return LocalDate.parse(dayPart).isBefore(cutoff);
                     } catch (RuntimeException ex) {
                         return false;
                     }

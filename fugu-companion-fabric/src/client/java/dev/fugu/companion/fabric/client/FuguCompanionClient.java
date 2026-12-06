@@ -7,11 +7,13 @@ import dev.fugu.companion.client.combat.CombatClientSettings;
 import dev.fugu.companion.client.combat.CombatHudState;
 import dev.fugu.companion.client.combat.CombatRuneTreeState;
 import dev.fugu.companion.client.casino.CasinoClientState;
+import dev.fugu.companion.client.koma.KomaClientState;
 import dev.fugu.companion.client.market.MarketClientState;
 import dev.fugu.companion.client.pet.PetClientState;
 import dev.fugu.companion.client.raid.RaidHudState;
 import dev.fugu.companion.client.shop.ShopClientState;
 import dev.fugu.companion.fabric.client.casino.CasinoNetworking;
+import dev.fugu.companion.fabric.client.koma.KomaNetworking;
 import dev.fugu.companion.fabric.client.hub.HubClientMod;
 import dev.fugu.companion.fabric.client.jukebox.JukeboxClientMod;
 import dev.fugu.companion.fabric.client.raid.RaidHudNetworking;
@@ -80,6 +82,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
         MarketNetworking.register();
         PetNetworking.register();
         CasinoNetworking.register();
+        KomaNetworking.register();
         RaidHudNetworking.register();
         MediaPreviewNetworking.register();
         MediaConfigNetworking.register();
@@ -146,6 +149,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                     MarketClientState.get().clear();
                                     PetClientState.get().clear();
                                     CasinoClientState.get().reset();
+                                    KomaClientState.get().reset();
                                     RaidHudState.get().reset();
                                     TraderBbModelLoader.clearCache();
                                     CombatCameraController.reset();
@@ -164,6 +168,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                 (client, level) -> {
                     FovEffect.clear();
                     CombatMotionRuntime.get().reset();
+                    KomaClientState.get().reset();
                     RaidHudState.get().reset();
                     PetClientState.get().clear();
                     CompanionHudState.get().clearEquipPanel();
