@@ -5,6 +5,7 @@ from typing import List, Tuple
 from boss_bbmodel_lib import (
     AnimSpec,
     BossBuilder,
+    Ease,
     hexc,
     paint_crystal,
     paint_glow,
@@ -94,47 +95,304 @@ def build_raid_iron_warden() -> Tuple[BossBuilder, List[AnimSpec]]:
         b.add_cube(f"{side}_boot", bn, (sx - 0.5, 0, -5), (6, 3, 8), p_iron)
 
     anims: List[AnimSpec] = []
+    # 1. idle (loop, 2.4s — armored juggernaut breath, weight shift, greataxe heft & lagging battle cape)
     a = AnimSpec("idle", 2.4, "loop")
-    a.pos("body", [(0, (0, 0, 0)), (1.2, (0, 0.7, 0)), (2.4, (0, 0, 0))])
-    a.rot("right_arm", [(0, (-12, 0, -4)), (1.2, (-16, 0, -6)), (2.4, (-12, 0, -4))])
-    a.rot("left_arm", [(0, (4, 0, 5)), (1.2, (8, 0, 7)), (2.4, (4, 0, 5))])
-    a.rot("cape", [(0, (4, 0, 0)), (1.2, (10, 0, 0)), (2.4, (4, 0, 0))])
+    a.oscillate("body", "position", (0, 0.35, 0), (0, 0.65, 0.15), cycles=1, phase_deg=-90, samples=24, harmonic2=(0, 0.12, 0))
+    a.oscillate("body", "rotation", (2.0, 0, 0), (1.8, 3.0, 1.5), cycles=1, phase_deg=-70, samples=24)
+    a.oscillate("head", "rotation", (0, 0, 0), (2.2, 6.5, 1.5), cycles=1, phase_deg=-35, samples=24)
+    a.oscillate("right_arm", "rotation", (-14.0, 0, -5.0), (3.5, 1.5, -2.0), cycles=1, phase_deg=-95, samples=24)
+    a.oscillate("weapon_r", "rotation", (2.0, 0, 0), (4.5, 0, -1.5), cycles=1, phase_deg=-130, samples=24)
+    a.oscillate("left_arm", "rotation", (6.0, 0, 6.0), (3.0, -1.5, 2.0), cycles=1, phase_deg=-80, samples=24)
+    a.oscillate("cape", "rotation", (7.5, 0, 0), (4.5, 0, 2.0), cycles=1, phase_deg=-140, samples=24)
     anims.append(a)
 
+    # 2. walk (loop, 1.2s — iron-plated marching stomp with heel dip, torso counter-twist & billowing cape)
     a = AnimSpec("walk", 1.2, "loop")
-    a.pos("body", [(0, (0, 0, 0)), (0.3, (0, 1.0, 0)), (0.6, (0, 0, 0)), (0.9, (0, 1.0, 0)), (1.2, (0, 0, 0))])
-    a.rot("right_leg", [(0, (22, 0, 0)), (0.6, (-22, 0, 0)), (1.2, (22, 0, 0))])
-    a.rot("left_leg", [(0, (-22, 0, 0)), (0.6, (22, 0, 0)), (1.2, (-22, 0, 0))])
-    a.rot("right_arm", [(0, (-20, 0, 0)), (0.6, (8, 0, 0)), (1.2, (-20, 0, 0))])
-    a.rot("left_arm", [(0, (16, 0, 0)), (0.6, (-16, 0, 0)), (1.2, (16, 0, 0))])
+    a.pos_curve("body", [
+        (0.0, (0, -0.6, 0)),
+        (0.15, (0, -1.2, 0), Ease.IN_QUAD),
+        (0.35, (0, 1.1, 0), Ease.OUT_CUBIC),
+        (0.60, (0, -0.6, 0), Ease.IN_CUBIC),
+        (0.75, (0, -1.2, 0), Ease.IN_QUAD),
+        (0.95, (0, 1.1, 0), Ease.OUT_CUBIC),
+        (1.2, (0, -0.6, 0), Ease.IN_CUBIC),
+    ])
+    a.oscillate("body", "rotation", (6.0, 0, 0), (2.2, -7.0, 3.5), cycles=1, phase_deg=0, samples=24)
+    a.oscillate("head", "rotation", (-3.0, 0, 0), (1.8, 5.5, -2.0), cycles=1, phase_deg=-25, samples=24)
+    a.rot_curve("right_leg", [
+        (0.0, (25, 0, 0)),
+        (0.26, (6, 0, 0), Ease.OUT_QUAD),
+        (0.60, (-25, 0, 0), Ease.IN_OUT_CUBIC),
+        (0.90, (10, 0, 0), Ease.OUT_CUBIC),
+        (1.2, (25, 0, 0), Ease.IN_QUAD),
+    ])
+    a.rot_curve("left_leg", [
+        (0.0, (-25, 0, 0)),
+        (0.30, (10, 0, 0), Ease.OUT_CUBIC),
+        (0.60, (25, 0, 0), Ease.IN_QUAD),
+        (0.86, (6, 0, 0), Ease.OUT_QUAD),
+        (1.2, (-25, 0, 0), Ease.IN_OUT_CUBIC),
+    ])
+    a.oscillate("right_arm", "rotation", (-14.0, 0, -4.0), (-16.0, 0, -2.0), cycles=1, phase_deg=15, samples=24)
+    a.oscillate("weapon_r", "rotation", (4.0, 0, 0), (9.0, 0, 0), cycles=1, phase_deg=-30, samples=24)
+    a.oscillate("left_arm", "rotation", (2.0, 0, 5.0), (19.0, 0, 2.5), cycles=1, phase_deg=10, samples=24)
+    a.oscillate("cape", "rotation", (14.0, 0, 0), (6.5, 0, 3.5), cycles=2, phase_deg=-65, samples=24)
     anims.append(a)
 
+    # 3. attack (once, 0.9s — heavy greataxe cleave: crouch coil -> tremor -> kinetic whip -> hitstop -> lagged cape & recovery)
     a = AnimSpec("attack", 0.9, "once")
-    a.rot("body", [(0, (0, 0, 0)), (0.3, (0, -32, 0)), (0.55, (14, 34, 0)), (0.9, (0, 0, 0))])
-    a.rot("right_arm", [(0, (0, 0, 0)), (0.3, (-115, -24, -18)), (0.55, (-12, 26, 12)), (0.9, (0, 0, 0))])
-    a.rot("weapon_r", [(0, (0, 0, 0)), (0.3, (-25, 0, 0)), (0.55, (42, 0, 0)), (0.9, (0, 0, 0))])
+    a.pos_curve("body", [
+        (0.0, (0, 0, 0)),
+        (0.24, (0, -2.0, 1.2), Ease.OUT_CUBIC),
+        (0.34, (0, -2.2, 1.4), Ease.HOLD),
+        (0.48, (0, -0.6, -2.4), Ease.IN_QUINT),
+        (0.58, (0, -0.6, -2.4), Ease.HOLD),
+        (0.9, (0, 0, 0), Ease.OUT_BACK),
+    ], tremor=[(0.24, 0.34, (0.2, 0.15, 0.15), 22.0), (0.48, 0.58, (0.35, 0.25, 0.25), 26.0)])
+    a.rot_curve("body", [
+        (0.0, (0, 0, 0)),
+        (0.24, (-10, -38, -8), Ease.OUT_CUBIC),
+        (0.34, (-12, -42, -9), Ease.HOLD),
+        (0.48, (18, 42, 10), Ease.IN_QUINT),
+        (0.58, (18, 42, 10), Ease.HOLD),
+        (0.9, (0, 0, 0), Ease.OUT_BACK),
+    ], tremor=[(0.24, 0.34, (1.5, 1.8, 1.0), 22.0), (0.48, 0.58, (2.4, 2.2, 1.4), 26.0)])
+    a.rot_curve("head", [
+        (0.0, (0, 0, 0)),
+        (0.26, (6, 28, 0), Ease.OUT_CUBIC),
+        (0.48, (-6, -24, 0), Ease.SNAP),
+        (0.60, (-6, -24, 0), Ease.HOLD),
+        (0.9, (0, 0, 0), Ease.OUT_CUBIC),
+    ])
+    a.rot_curve("right_arm", [
+        (0.0, (0, 0, 0)),
+        (0.26, (-128, -32, -26), Ease.OUT_CUBIC),
+        (0.35, (-134, -36, -28), Ease.HOLD),
+        (0.50, (-8, 36, 18), Ease.IN_QUINT),
+        (0.60, (-6, 38, 18), Ease.HOLD),
+        (0.9, (0, 0, 0), Ease.OUT_BACK),
+    ])
+    a.rot_curve("weapon_r", [
+        (0.0, (0, 0, 0)),
+        (0.28, (-38, 0, -10), Ease.OUT_CUBIC),
+        (0.38, (-42, 0, -12), Ease.HOLD),
+        (0.52, (58, 0, 12), Ease.IN_QUINT),
+        (0.62, (62, 0, 14), Ease.HOLD),
+        (0.9, (0, 0, 0), Ease.OUT_BACK),
+    ])
+    a.scale_curve("weapon_r", [
+        (0.0, (1.0, 1.0, 1.0)),
+        (0.34, (1.16, 1.16, 1.16), Ease.OUT_CUBIC),
+        (0.52, (1.22, 1.22, 1.22), Ease.SNAP),
+        (0.9, (1.0, 1.0, 1.0), Ease.OUT_CUBIC),
+    ])
+    a.rot_curve("left_arm", [
+        (0.0, (0, 0, 0)),
+        (0.26, (-38, 22, 18), Ease.OUT_CUBIC),
+        (0.50, (34, -18, 24), Ease.SNAP),
+        (0.62, (36, -18, 24), Ease.HOLD),
+        (0.9, (0, 0, 0), Ease.OUT_BACK),
+    ])
+    a.rot_curve("cape", [
+        (0.0, (4, 0, 0)),
+        (0.32, (22, 0, -16), Ease.OUT_CUBIC),
+        (0.58, (36, 0, 22), Ease.SNAP),
+        (0.72, (42, 0, 26), Ease.OUT_QUAD),
+        (0.9, (4, 0, 0), Ease.OUT_CUBIC),
+    ])
     anims.append(a)
 
+    # 4. slam (once, 1.5s — colossal two-handed earthshatter: crouch -> high hoist -> coiled tremor -> IN_QUINT slam -> 4-frame hitstop -> pry-up)
     a = AnimSpec("slam", 1.5, "once")
-    a.pos("body", [(0, (0, 0, 0)), (0.65, (0, 2.5, 0)), (0.95, (0, -3.5, 0)), (1.5, (0, 0, 0))])
-    a.rot("body", [(0, (0, 0, 0)), (0.65, (-22, 0, 0)), (0.95, (32, 0, 0)), (1.5, (0, 0, 0))])
-    a.rot("right_arm", [(0, (0, 0, 0)), (0.65, (-165, 0, -10)), (0.95, (-10, 0, 0)), (1.5, (0, 0, 0))])
-    a.rot("left_arm", [(0, (0, 0, 0)), (0.65, (-145, 0, 22)), (0.95, (-15, 0, 12)), (1.5, (0, 0, 0))])
-    a.rot("weapon_r", [(0, (0, 0, 0)), (0.65, (-35, 0, 0)), (0.95, (65, 0, 0)), (1.5, (0, 0, 0))])
+    a.pos_curve("body", [
+        (0.0, (0, 0, 0)),
+        (0.24, (0, -2.2, 1.0), Ease.OUT_QUAD),
+        (0.58, (0, 3.8, 1.6), Ease.OUT_CUBIC),
+        (0.74, (0, 4.2, 1.8), Ease.HOLD),
+        (0.90, (0, -4.6, -2.4), Ease.IN_QUINT),
+        (1.08, (0, -4.6, -2.4), Ease.HOLD),
+        (1.26, (0, -1.8, -0.8), Ease.OUT_QUAD),
+        (1.5, (0, 0, 0), Ease.OUT_BACK),
+    ], tremor=[(0.58, 0.74, (0.25, 0.3, 0.2), 20.0), (0.90, 1.08, (0.5, 0.4, 0.4), 26.0)])
+    a.rot_curve("body", [
+        (0.0, (0, 0, 0)),
+        (0.24, (14, 0, 0), Ease.OUT_QUAD),
+        (0.58, (-28, -8, 0), Ease.OUT_CUBIC),
+        (0.74, (-32, -10, 0), Ease.HOLD),
+        (0.90, (38, 6, 0), Ease.IN_QUINT),
+        (1.08, (38, 6, 0), Ease.HOLD),
+        (1.5, (0, 0, 0), Ease.OUT_BACK),
+    ], tremor=[(0.58, 0.74, (1.8, 1.0, 1.2), 20.0), (0.90, 1.08, (3.2, 1.4, 2.0), 26.0)])
+    a.rot_curve("head", [
+        (0.0, (0, 0, 0)),
+        (0.58, (-24, 0, 0), Ease.OUT_CUBIC),
+        (0.74, (-28, 0, 0), Ease.HOLD),
+        (0.92, (28, 0, 0), Ease.IN_QUINT),
+        (1.10, (30, 0, 0), Ease.HOLD),
+        (1.5, (0, 0, 0), Ease.OUT_CUBIC),
+    ])
+    a.rot_curve("right_arm", [
+        (0.0, (0, 0, 0)),
+        (0.24, (14, 0, -8), Ease.OUT_QUAD),
+        (0.58, (-168, -10, -14), Ease.OUT_CUBIC),
+        (0.74, (-174, -12, -16), Ease.HOLD),
+        (0.90, (-8, 6, 4), Ease.IN_QUINT),
+        (1.08, (-8, 6, 4), Ease.HOLD),
+        (1.5, (0, 0, 0), Ease.OUT_BACK),
+    ], tremor=[(0.58, 0.74, (2.2, 0, 1.4), 20.0)])
+    a.rot_curve("left_arm", [
+        (0.0, (0, 0, 0)),
+        (0.24, (14, 0, 8), Ease.OUT_QUAD),
+        (0.58, (-152, 16, 24), Ease.OUT_CUBIC),
+        (0.74, (-158, 18, 26), Ease.HOLD),
+        (0.90, (-12, -8, 14), Ease.IN_QUINT),
+        (1.08, (-12, -8, 14), Ease.HOLD),
+        (1.5, (0, 0, 0), Ease.OUT_BACK),
+    ])
+    a.rot_curve("weapon_r", [
+        (0.0, (0, 0, 0)),
+        (0.62, (-44, 0, 0), Ease.OUT_CUBIC),
+        (0.76, (-48, 0, 0), Ease.HOLD),
+        (0.92, (74, 0, 0), Ease.IN_QUINT),
+        (1.10, (76, 0, 0), Ease.HOLD),
+        (1.5, (0, 0, 0), Ease.OUT_BACK),
+    ])
+    a.scale_curve("weapon_r", [
+        (0.0, (1.0, 1.0, 1.0)),
+        (0.74, (1.22, 1.22, 1.22), Ease.OUT_CUBIC),
+        (0.92, (1.28, 1.28, 1.28), Ease.SNAP),
+        (1.12, (1.22, 1.22, 1.22), Ease.HOLD),
+        (1.5, (1.0, 1.0, 1.0), Ease.OUT_CUBIC),
+    ])
+    a.rot_curve("right_leg", [
+        (0.0, (0, 0, 0)),
+        (0.58, (14, 0, 0), Ease.OUT_CUBIC),
+        (0.90, (-28, 0, 0), Ease.IN_QUINT),
+        (1.08, (-28, 0, 0), Ease.HOLD),
+        (1.5, (0, 0, 0), Ease.OUT_CUBIC),
+    ])
+    a.rot_curve("left_leg", [
+        (0.0, (0, 0, 0)),
+        (0.58, (10, 0, 0), Ease.OUT_CUBIC),
+        (0.90, (22, 0, 0), Ease.IN_QUINT),
+        (1.08, (22, 0, 0), Ease.HOLD),
+        (1.5, (0, 0, 0), Ease.OUT_CUBIC),
+    ])
+    a.rot_curve("cape", [
+        (0.0, (4, 0, 0)),
+        (0.66, (2, 0, 0), Ease.OUT_QUAD),
+        (0.98, (46, 0, 0), Ease.SNAP),
+        (1.18, (54, 0, 0), Ease.OUT_QUAD),
+        (1.5, (4, 0, 0), Ease.OUT_CUBIC),
+    ])
     anims.append(a)
 
+    # 5. stun (once, 1.6s — guard-break impact stagger -> hunched groggy sway -> gritty recovery)
     a = AnimSpec("stun", 1.6, "once")
-    a.pos("root", [(0, (0, 0, 0)), (0.35, (0, -4, 1)), (1.2, (0, -4, 1)), (1.6, (0, 0, 0))])
-    a.rot("body", [(0, (0, 0, 0)), (0.35, (28, 0, 0)), (1.2, (24, 0, 0)), (1.6, (0, 0, 0))])
-    a.rot("head", [(0, (0, 0, 0)), (0.35, (32, -16, 0)), (0.85, (32, 16, 0)), (1.6, (0, 0, 0))])
-    a.rot("right_arm", [(0, (0, 0, 0)), (0.4, (24, 0, -20)), (1.2, (20, 0, -18)), (1.6, (0, 0, 0))])
+    a.pos_curve("root", [
+        (0.0, (0, 0, 0)),
+        (0.18, (0, 0.8, 2.4), Ease.SNAP),
+        (0.42, (0, -4.6, 1.6), Ease.IN_CUBIC),
+        (0.84, (0, -5.0, 1.4), Ease.IN_OUT_QUAD),
+        (1.22, (0, -4.4, 1.2), Ease.IN_OUT_QUAD),
+        (1.6, (0, 0, 0), Ease.OUT_BACK),
+    ], tremor=[(0.18, 0.38, (0.35, 0.25, 0.25), 22.0)])
+    a.rot_curve("body", [
+        (0.0, (0, 0, 0)),
+        (0.18, (-16, 10, -8), Ease.SNAP),
+        (0.44, (32, -8, 6), Ease.IN_OUT_CUBIC),
+        (0.84, (28, 10, -6), Ease.IN_OUT_QUAD),
+        (1.22, (26, -6, 4), Ease.IN_OUT_QUAD),
+        (1.6, (0, 0, 0), Ease.OUT_BACK),
+    ])
+    a.rot_curve("head", [
+        (0.0, (0, 0, 0)),
+        (0.18, (-20, -14, -10), Ease.SNAP),
+        (0.46, (38, -22, 12), Ease.IN_OUT_CUBIC),
+        (0.88, (36, 22, -12), Ease.IN_OUT_QUAD),
+        (1.24, (32, -14, 8), Ease.IN_OUT_QUAD),
+        (1.6, (0, 0, 0), Ease.OUT_CUBIC),
+    ])
+    a.rot_curve("right_arm", [
+        (0.0, (0, 0, 0)),
+        (0.20, (-28, 0, -28), Ease.SNAP),
+        (0.50, (28, 0, -24), Ease.IN_OUT_CUBIC),
+        (1.20, (22, 0, -20), Ease.IN_OUT_QUAD),
+        (1.6, (0, 0, 0), Ease.OUT_BACK),
+    ])
+    a.rot_curve("left_arm", [
+        (0.0, (0, 0, 0)),
+        (0.20, (-24, 0, 26), Ease.SNAP),
+        (0.50, (24, 0, 22), Ease.IN_OUT_CUBIC),
+        (1.20, (18, 0, 18), Ease.IN_OUT_QUAD),
+        (1.6, (0, 0, 0), Ease.OUT_BACK),
+    ])
+    a.rot_curve("cape", [
+        (0.0, (4, 0, 0)),
+        (0.26, (28, 0, 0), Ease.SNAP),
+        (0.56, (10, 0, 8), Ease.OUT_CUBIC),
+        (1.24, (14, 0, -8), Ease.IN_OUT_QUAD),
+        (1.6, (4, 0, 0), Ease.OUT_CUBIC),
+    ])
     anims.append(a)
 
+    # 6. death (hold, 1.8s — heavy blowback -> knee buckle -> armor crash -> thud rebound & limp settle)
     a = AnimSpec("death", 1.8, "hold")
-    a.pos("root", [(0, (0, 0, 0)), (0.7, (0, -5, 1)), (1.5, (0, -12, 4)), (1.8, (0, -13, 4))])
-    a.rot("root", [(0, (0, 0, 0)), (0.7, (28, 0, 0)), (1.5, (86, 0, 14)), (1.8, (88, 0, 16))])
-    a.rot("right_arm", [(0, (0, 0, 0)), (1.5, (-35, 0, -45)), (1.8, (-38, 0, -48))])
-    a.rot("left_arm", [(0, (0, 0, 0)), (1.5, (-28, 0, 40)), (1.8, (-30, 0, 42))])
+    a.pos_curve("root", [
+        (0.0, (0, 0, 0)),
+        (0.26, (0, 0.8, 1.8), Ease.SNAP),
+        (0.68, (0, -5.4, 1.4), Ease.IN_OUT_CUBIC),
+        (0.88, (0, -5.8, 1.6), Ease.HOLD),
+        (1.38, (0, -13.4, 4.2), Ease.IN_CUBIC),
+        (1.54, (0, -12.0, 4.0), Ease.OUT_QUAD),
+        (1.68, (0, -13.2, 4.2), Ease.IN_QUAD),
+        (1.8, (0, -13.0, 4.2), Ease.OUT_QUAD),
+    ], tremor=[(0.68, 0.88, (0.25, 0.2, 0.15), 18.0), (1.38, 1.52, (0.4, 0.3, 0.25), 22.0)])
+    a.rot_curve("root", [
+        (0.0, (0, 0, 0)),
+        (0.26, (-14, 8, -4), Ease.SNAP),
+        (0.70, (30, -4, 6), Ease.IN_OUT_CUBIC),
+        (0.88, (32, -4, 7), Ease.HOLD),
+        (1.38, (90, 4, 18), Ease.IN_CUBIC),
+        (1.56, (82, 3, 14), Ease.OUT_QUAD),
+        (1.70, (89, 4, 17), Ease.IN_QUAD),
+        (1.8, (88, 4, 16), Ease.OUT_QUAD),
+    ])
+    a.rot_curve("head", [
+        (0.0, (0, 0, 0)),
+        (0.28, (-22, -12, -8), Ease.SNAP),
+        (0.78, (34, 10, 12), Ease.IN_OUT_CUBIC),
+        (1.46, (44, 16, 18), Ease.IN_CUBIC),
+        (1.8, (40, 14, 16), Ease.OUT_QUAD),
+    ])
+    a.rot_curve("right_arm", [
+        (0.0, (0, 0, 0)),
+        (0.30, (-28, 0, -24), Ease.SNAP),
+        (0.82, (-12, 0, -32), Ease.IN_OUT_CUBIC),
+        (1.44, (-42, 0, -52), Ease.IN_CUBIC),
+        (1.62, (-34, 0, -44), Ease.OUT_QUAD),
+        (1.8, (-38, 0, -48), Ease.OUT_QUAD),
+    ])
+    a.rot_curve("weapon_r", [
+        (0.0, (0, 0, 0)),
+        (0.82, (24, 0, 0), Ease.OUT_CUBIC),
+        (1.48, (54, 0, -18), Ease.IN_CUBIC),
+        (1.8, (48, 0, -14), Ease.OUT_QUAD),
+    ])
+    a.rot_curve("left_arm", [
+        (0.0, (0, 0, 0)),
+        (0.30, (-24, 0, 22), Ease.SNAP),
+        (0.82, (-10, 0, 28), Ease.IN_OUT_CUBIC),
+        (1.44, (-34, 0, 46), Ease.IN_CUBIC),
+        (1.62, (-26, 0, 38), Ease.OUT_QUAD),
+        (1.8, (-30, 0, 42), Ease.OUT_QUAD),
+    ])
+    a.rot_curve("cape", [
+        (0.0, (4, 0, 0)),
+        (0.78, (22, 0, 0), Ease.OUT_CUBIC),
+        (1.50, (38, 0, -12), Ease.IN_CUBIC),
+        (1.8, (28, 0, -8), Ease.OUT_QUAD),
+    ])
     anims.append(a)
 
     return b, anims
@@ -221,46 +479,292 @@ def build_raid_arch_lich() -> Tuple[BossBuilder, List[AnimSpec]]:
     b.add_cube("tome_rune", "tome", (-15.0, 19.0, -8.3), (2, 2, 1), p_glow, light_emission=15)
 
     anims: List[AnimSpec] = []
+    # 1. idle (loop, 2.4s — eerie spectral levitation, orbiting grimoire, staff hover & tattered robe drift)
     a = AnimSpec("idle", 2.4, "loop")
-    a.pos("body", [(0, (0, 0, 0)), (1.2, (0, 2.2, 0)), (2.4, (0, 0, 0))])
-    a.rot("tome", [(0, (0, 0, 0)), (1.2, (0, 180, 0)), (2.4, (0, 360, 0))])
-    a.pos("tome", [(0, (0, 0, 0)), (0.6, (0, 1.4, 0)), (1.2, (0, 0, 0)), (1.8, (0, -1.2, 0)), (2.4, (0, 0, 0))])
-    a.rot("robe_tail", [(0, (4, 0, 0)), (1.2, (10, 0, 0)), (2.4, (4, 0, 0))])
-    a.rot("left_arm", [(0, (-12, 0, 8)), (1.2, (-18, 0, 12)), (2.4, (-12, 0, 8))])
+    a.oscillate("body", "position", (0, 1.2, 0), (0, 1.4, 0.25), cycles=1, phase_deg=-90, samples=24, harmonic2=(0, 0.2, 0))
+    a.oscillate("body", "rotation", (2.0, 0, 0), (2.5, 4.0, 2.2), cycles=1, phase_deg=-60, samples=24)
+    a.oscillate("head", "rotation", (-2.0, 0, 0), (3.0, 9.0, 3.0), cycles=1, phase_deg=-25, samples=24)
+    a.oscillate("robe_tail", "rotation", (7.5, 0, 0), (4.5, 0, 3.5), cycles=1, phase_deg=-130, samples=24)
+    a.oscillate("right_arm", "rotation", (-10.0, 0, -6.0), (4.0, 0, -2.5), cycles=1, phase_deg=-95, samples=24)
+    a.oscillate("staff_r", "rotation", (2.0, 0, 0), (4.0, 0, -2.0), cycles=1, phase_deg=-135, samples=24)
+    a.oscillate("left_arm", "rotation", (-16.0, 0, 10.0), (6.0, -4.0, 4.0), cycles=1, phase_deg=-80, samples=24)
+    a.oscillate("tome", "rotation", (0, 0, 0), (6.0, 0, 5.0), cycles=2, phase_deg=0, samples=24, drift=(0, 360, 0))
+    a.oscillate("tome", "position", (0, 0.2, 0), (0, 1.8, 0), cycles=2, phase_deg=-45, samples=24)
     anims.append(a)
 
+    # 2. walk (loop, 1.4s — predatory necrotic glide with billowing robes & rapid orbiting grimoire)
     a = AnimSpec("walk", 1.4, "loop")
-    a.pos("body", [(0, (0, 1.5, 0)), (0.7, (0, 3.0, 0)), (1.4, (0, 1.5, 0))])
-    a.rot("body", [(0, (12, 0, 0)), (0.7, (15, 0, 0)), (1.4, (12, 0, 0))])
-    a.rot("robe_tail", [(0, (18, 0, 0)), (0.7, (24, 0, 0)), (1.4, (18, 0, 0))])
-    a.rot("tome", [(0, (0, 0, 0)), (1.4, (0, 360, 0))])
+    a.oscillate("body", "position", (0, 2.3, 0), (0, 1.1, 0.35), cycles=2, phase_deg=-90, samples=24)
+    a.oscillate("body", "rotation", (14.0, 0, 0), (3.0, 5.5, 3.5), cycles=1, phase_deg=-20, samples=24)
+    a.oscillate("head", "rotation", (-9.0, 0, 0), (2.5, -5.0, -2.5), cycles=1, phase_deg=-45, samples=24)
+    a.oscillate("robe_tail", "rotation", (22.0, 0, 0), (6.5, 0, 5.0), cycles=2, phase_deg=-110, samples=24)
+    a.oscillate("right_arm", "rotation", (-16.0, 0, -8.0), (8.0, 0, -3.0), cycles=1, phase_deg=15, samples=24)
+    a.oscillate("left_arm", "rotation", (-24.0, 0, 12.0), (10.0, -5.0, 4.0), cycles=1, phase_deg=-15, samples=24)
+    a.oscillate("tome", "rotation", (4.0, 0, 0), (8.0, 0, 6.0), cycles=2, phase_deg=0, samples=24, drift=(0, 360, 0))
+    a.oscillate("tome", "position", (0, 0.5, 0), (0, 1.4, 0), cycles=2, phase_deg=-60, samples=24)
     anims.append(a)
 
+    # 3. cast (once, 1.3s — draw-back crouch -> arcane focus tremor -> SNAP staff thrust + claw lash -> hitstop recoil -> lagged robe/tome)
     a = AnimSpec("cast", 1.3, "once")
-    a.rot("right_arm", [(0, (0, 0, 0)), (0.35, (-120, 0, -16)), (0.7, (-72, 0, 0)), (1.3, (0, 0, 0))])
-    a.rot("staff_r", [(0, (0, 0, 0)), (0.35, (-18, 0, 0)), (0.7, (45, 0, 0)), (1.3, (0, 0, 0))])
-    a.rot("left_arm", [(0, (0, 0, 0)), (0.5, (-85, -24, 18)), (1.3, (0, 0, 0))])
-    a.rot("tome", [(0, (0, 0, 0)), (1.3, (0, 540, 0))])
+    a.pos_curve("body", [
+        (0.0, (0, 0, 0)),
+        (0.36, (0, -1.8, 1.8), Ease.OUT_CUBIC),
+        (0.52, (0, -2.0, 2.0), Ease.HOLD),
+        (0.68, (0, 2.2, -2.6), Ease.SNAP),
+        (0.82, (0, 2.0, -2.4), Ease.HOLD),
+        (1.3, (0, 0, 0), Ease.OUT_BACK),
+    ], tremor=[(0.36, 0.52, (0.2, 0.25, 0.2), 22.0), (0.68, 0.82, (0.3, 0.25, 0.25), 24.0)])
+    a.rot_curve("body", [
+        (0.0, (0, 0, 0)),
+        (0.36, (-14, -24, -6), Ease.OUT_CUBIC),
+        (0.52, (-16, -28, -7), Ease.HOLD),
+        (0.68, (16, 26, 6), Ease.SNAP),
+        (0.82, (16, 26, 6), Ease.HOLD),
+        (1.3, (0, 0, 0), Ease.OUT_BACK),
+    ], tremor=[(0.36, 0.52, (1.6, 1.6, 1.0), 22.0)])
+    a.rot_curve("head", [
+        (0.0, (0, 0, 0)),
+        (0.36, (-12, 18, 0), Ease.OUT_CUBIC),
+        (0.52, (-14, 22, 0), Ease.HOLD),
+        (0.68, (10, -18, 0), Ease.SNAP),
+        (0.84, (10, -18, 0), Ease.HOLD),
+        (1.3, (0, 0, 0), Ease.OUT_CUBIC),
+    ])
+    a.rot_curve("right_arm", [
+        (0.0, (0, 0, 0)),
+        (0.36, (-132, -16, -24), Ease.OUT_CUBIC),
+        (0.52, (-140, -18, -28), Ease.HOLD),
+        (0.68, (-64, 16, 8), Ease.IN_QUINT),
+        (0.82, (-60, 18, 10), Ease.HOLD),
+        (1.3, (0, 0, 0), Ease.OUT_BACK),
+    ], tremor=[(0.36, 0.52, (2.2, 1.4, 1.6), 22.0)])
+    a.rot_curve("staff_r", [
+        (0.0, (0, 0, 0)),
+        (0.40, (-30, 0, -8), Ease.OUT_CUBIC),
+        (0.54, (-34, 0, -10), Ease.HOLD),
+        (0.70, (56, 0, 8), Ease.IN_QUINT),
+        (0.84, (60, 0, 10), Ease.HOLD),
+        (1.3, (0, 0, 0), Ease.OUT_BACK),
+    ])
+    a.rot_curve("left_arm", [
+        (0.0, (0, 0, 0)),
+        (0.38, (-42, 26, 20), Ease.OUT_CUBIC),
+        (0.52, (-46, 30, 24), Ease.HOLD),
+        (0.70, (-98, -32, 22), Ease.SNAP),
+        (0.84, (-96, -34, 22), Ease.HOLD),
+        (1.3, (0, 0, 0), Ease.OUT_BACK),
+    ])
+    a.rot_curve("robe_tail", [
+        (0.0, (4, 0, 0)),
+        (0.44, (-10, 0, -12), Ease.OUT_CUBIC),
+        (0.78, (34, 0, 16), Ease.SNAP),
+        (0.94, (40, 0, 18), Ease.OUT_QUAD),
+        (1.3, (4, 0, 0), Ease.OUT_CUBIC),
+    ])
+    a.rot_curve("tome", [
+        (0.0, (0, 0, 0)),
+        (0.52, (12, 210, 10), Ease.IN_CUBIC),
+        (0.74, (-16, 460, -12), Ease.IN_QUINT),
+        (1.00, (-6, 610, -4), Ease.OUT_QUAD),
+        (1.3, (0, 660, 0), Ease.OUT_CUBIC),
+    ])
+    a.scale_curve("tome", [
+        (0.0, (1.0, 1.0, 1.0)),
+        (0.52, (1.26, 1.26, 1.26), Ease.OUT_CUBIC),
+        (0.70, (1.36, 1.36, 1.36), Ease.SNAP),
+        (1.3, (1.0, 1.0, 1.0), Ease.OUT_CUBIC),
+    ])
     anims.append(a)
 
+    # 4. summon (once, 1.8s — deep compression -> levitating skyward invocation -> tremor -> downward necrotic shockwave -> lagged float)
     a = AnimSpec("summon", 1.8, "once")
-    a.pos("root", [(0, (0, 0, 0)), (0.6, (0, 7, 0)), (1.4, (0, 7, 0)), (1.8, (0, 0, 0))])
-    a.rot("right_arm", [(0, (0, 0, 0)), (0.55, (-155, 0, -28)), (1.35, (-155, 0, -28)), (1.8, (0, 0, 0))])
-    a.rot("left_arm", [(0, (0, 0, 0)), (0.55, (-155, 0, 28)), (1.35, (-155, 0, 28)), (1.8, (0, 0, 0))])
-    a.rot("head", [(0, (0, 0, 0)), (0.6, (-24, 0, 0)), (1.4, (-24, 0, 0)), (1.8, (0, 0, 0))])
-    a.rot("tome", [(0, (0, 0, 0)), (1.8, (0, 1080, 0))])
+    a.pos_curve("root", [
+        (0.0, (0, 0, 0)),
+        (0.28, (0, -2.8, 0.8), Ease.IN_OUT_CUBIC),
+        (0.84, (0, 8.6, 0), Ease.OUT_CUBIC),
+        (1.12, (0, 9.2, 0), Ease.HOLD),
+        (1.30, (0, 4.2, -1.0), Ease.IN_QUINT),
+        (1.44, (0, 4.2, -1.0), Ease.HOLD),
+        (1.8, (0, 0, 0), Ease.OUT_BACK),
+    ], tremor=[(0.84, 1.12, (0.3, 0.35, 0.2), 22.0), (1.30, 1.44, (0.45, 0.35, 0.3), 24.0)])
+    a.rot_curve("body", [
+        (0.0, (0, 0, 0)),
+        (0.28, (22, 0, 0), Ease.OUT_CUBIC),
+        (0.84, (-20, 0, 0), Ease.OUT_CUBIC),
+        (1.12, (-24, 0, 0), Ease.HOLD),
+        (1.30, (24, 0, 0), Ease.IN_QUINT),
+        (1.44, (24, 0, 0), Ease.HOLD),
+        (1.8, (0, 0, 0), Ease.OUT_BACK),
+    ], tremor=[(0.84, 1.12, (2.0, 1.5, 1.4), 22.0)])
+    a.rot_curve("head", [
+        (0.0, (0, 0, 0)),
+        (0.28, (20, 0, 0), Ease.OUT_CUBIC),
+        (0.84, (-30, 0, 0), Ease.OUT_CUBIC),
+        (1.12, (-34, 0, 0), Ease.HOLD),
+        (1.32, (16, 0, 0), Ease.IN_QUINT),
+        (1.46, (18, 0, 0), Ease.HOLD),
+        (1.8, (0, 0, 0), Ease.OUT_CUBIC),
+    ])
+    a.rot_curve("right_arm", [
+        (0.0, (0, 0, 0)),
+        (0.28, (-40, 26, 20), Ease.OUT_CUBIC),
+        (0.84, (-160, -10, -34), Ease.OUT_CUBIC),
+        (1.12, (-168, -12, -38), Ease.HOLD),
+        (1.30, (-48, 16, -24), Ease.IN_QUINT),
+        (1.44, (-46, 16, -24), Ease.HOLD),
+        (1.8, (0, 0, 0), Ease.OUT_BACK),
+    ], tremor=[(0.84, 1.12, (2.2, 1.6, 2.0), 22.0)])
+    a.rot_curve("staff_r", [
+        (0.0, (0, 0, 0)),
+        (0.86, (-28, 0, -8), Ease.OUT_CUBIC),
+        (1.14, (-32, 0, -10), Ease.HOLD),
+        (1.34, (54, 0, 8), Ease.IN_QUINT),
+        (1.48, (58, 0, 8), Ease.HOLD),
+        (1.8, (0, 0, 0), Ease.OUT_BACK),
+    ])
+    a.rot_curve("left_arm", [
+        (0.0, (0, 0, 0)),
+        (0.28, (-40, -26, -20), Ease.OUT_CUBIC),
+        (0.84, (-160, 10, 34), Ease.OUT_CUBIC),
+        (1.12, (-168, 12, 38), Ease.HOLD),
+        (1.30, (-48, -16, 24), Ease.IN_QUINT),
+        (1.44, (-46, -16, 24), Ease.HOLD),
+        (1.8, (0, 0, 0), Ease.OUT_BACK),
+    ], tremor=[(0.84, 1.12, (2.2, 1.6, 2.0), 22.0)])
+    a.rot_curve("robe_tail", [
+        (0.0, (4, 0, 0)),
+        (0.32, (-8, 0, 0), Ease.OUT_QUAD),
+        (0.92, (28, 0, 0), Ease.OUT_CUBIC),
+        (1.38, (48, 0, 0), Ease.SNAP),
+        (1.54, (52, 0, 0), Ease.OUT_QUAD),
+        (1.8, (4, 0, 0), Ease.OUT_CUBIC),
+    ])
+    a.rot_curve("tome", [
+        (0.0, (0, 0, 0)),
+        (0.35, (14, 160, 8), Ease.IN_QUAD),
+        (1.12, (-10, 760, -10), Ease.IN_CUBIC),
+        (1.36, (22, 1060, 14), Ease.IN_QUINT),
+        (1.8, (0, 1180, 0), Ease.OUT_CUBIC),
+    ])
+    a.scale_curve("tome", [
+        (0.0, (1.0, 1.0, 1.0)),
+        (0.84, (1.28, 1.28, 1.28), Ease.OUT_CUBIC),
+        (1.30, (1.42, 1.42, 1.42), Ease.SNAP),
+        (1.8, (1.0, 1.0, 1.0), Ease.OUT_CUBIC),
+    ])
     anims.append(a)
 
+    # 5. stun (once, 1.6s — phylactery shock recoil -> sagging float & erratic skull shake -> re-centering)
     a = AnimSpec("stun", 1.6, "once")
-    a.pos("root", [(0, (0, 0, 0)), (0.35, (0, -5, 0)), (1.2, (0, -5, 0)), (1.6, (0, 0, 0))])
-    a.rot("body", [(0, (0, 0, 0)), (0.35, (30, 0, 0)), (1.2, (26, 0, 0)), (1.6, (0, 0, 0))])
-    a.rot("head", [(0, (0, 0, 0)), (0.4, (36, -18, 0)), (0.95, (36, 18, 0)), (1.6, (0, 0, 0))])
+    a.pos_curve("root", [
+        (0.0, (0, 0, 0)),
+        (0.18, (0, 1.6, 2.2), Ease.SNAP),
+        (0.42, (0, -5.6, 0.8), Ease.IN_CUBIC),
+        (0.86, (0, -4.6, 0.6), Ease.IN_OUT_QUAD),
+        (1.24, (0, -5.4, 0.4), Ease.IN_OUT_QUAD),
+        (1.6, (0, 0, 0), Ease.OUT_BACK),
+    ], tremor=[(0.18, 0.36, (0.35, 0.3, 0.25), 22.0)])
+    a.rot_curve("body", [
+        (0.0, (0, 0, 0)),
+        (0.18, (-18, 12, -8), Ease.SNAP),
+        (0.44, (34, -10, 6), Ease.IN_OUT_CUBIC),
+        (0.86, (28, 12, -8), Ease.IN_OUT_QUAD),
+        (1.24, (28, -8, 6), Ease.IN_OUT_QUAD),
+        (1.6, (0, 0, 0), Ease.OUT_BACK),
+    ])
+    a.rot_curve("head", [
+        (0.0, (0, 0, 0)),
+        (0.18, (-20, -18, -12), Ease.SNAP),
+        (0.48, (40, -24, 14), Ease.IN_OUT_CUBIC),
+        (0.92, (38, 24, -14), Ease.IN_OUT_QUAD),
+        (1.26, (34, -16, 10), Ease.IN_OUT_QUAD),
+        (1.6, (0, 0, 0), Ease.OUT_CUBIC),
+    ])
+    a.rot_curve("right_arm", [
+        (0.0, (0, 0, 0)),
+        (0.22, (-38, 0, -32), Ease.SNAP),
+        (0.54, (24, 0, -22), Ease.IN_OUT_CUBIC),
+        (1.22, (20, 0, -18), Ease.IN_OUT_QUAD),
+        (1.6, (0, 0, 0), Ease.OUT_BACK),
+    ])
+    a.rot_curve("left_arm", [
+        (0.0, (0, 0, 0)),
+        (0.22, (-38, 0, 32), Ease.SNAP),
+        (0.54, (24, 0, 22), Ease.IN_OUT_CUBIC),
+        (1.22, (20, 0, 18), Ease.IN_OUT_QUAD),
+        (1.6, (0, 0, 0), Ease.OUT_BACK),
+    ])
+    a.pos_curve("tome", [
+        (0.0, (0, 0, 0)),
+        (0.24, (0, 2.2, 1.5), Ease.SNAP),
+        (0.54, (0, -4.5, 1.0), Ease.IN_CUBIC),
+        (1.22, (0, -3.5, 0.8), Ease.IN_OUT_QUAD),
+        (1.6, (0, 0, 0), Ease.OUT_BACK),
+    ])
+    a.rot_curve("tome", [
+        (0.0, (0, 0, 0)),
+        (0.45, (32, 90, -28), Ease.OUT_CUBIC),
+        (1.20, (24, 150, 22), Ease.IN_OUT_QUAD),
+        (1.6, (0, 180, 0), Ease.OUT_CUBIC),
+    ])
     anims.append(a)
 
+    # 6. death (hold, 1.8s — phylactery rupture jolt -> levitation fails -> tumbling fall -> thud & grimoire crash)
     a = AnimSpec("death", 1.8, "hold")
-    a.pos("root", [(0, (0, 0, 0)), (0.7, (0, -6, 0)), (1.5, (0, -14, 2)), (1.8, (0, -15, 2))])
-    a.rot("root", [(0, (0, 0, 0)), (0.7, (-32, 0, 10)), (1.5, (-86, 0, 22)), (1.8, (-88, 0, 24))])
-    a.pos("tome", [(0, (0, 0, 0)), (1.5, (0, -12, 4)), (1.8, (0, -13, 4))])
+    a.pos_curve("root", [
+        (0.0, (0, 0, 0)),
+        (0.26, (0, 2.4, 1.4), Ease.SNAP),
+        (0.68, (0, -6.2, 1.0), Ease.IN_OUT_CUBIC),
+        (0.88, (0, -6.6, 1.2), Ease.HOLD),
+        (1.40, (0, -15.4, 2.4), Ease.IN_CUBIC),
+        (1.56, (0, -14.0, 2.2), Ease.OUT_QUAD),
+        (1.70, (0, -15.2, 2.4), Ease.IN_QUAD),
+        (1.8, (0, -15.0, 2.4), Ease.OUT_QUAD),
+    ], tremor=[(0.26, 0.50, (0.35, 0.3, 0.25), 24.0), (1.40, 1.54, (0.35, 0.3, 0.2), 22.0)])
+    a.rot_curve("root", [
+        (0.0, (0, 0, 0)),
+        (0.26, (-18, -10, 6), Ease.SNAP),
+        (0.70, (-36, -6, 12), Ease.IN_OUT_CUBIC),
+        (0.88, (-38, -6, 14), Ease.HOLD),
+        (1.40, (-90, 4, 26), Ease.IN_CUBIC),
+        (1.58, (-83, 3, 22), Ease.OUT_QUAD),
+        (1.70, (-89, 4, 25), Ease.IN_QUAD),
+        (1.8, (-88, 4, 24), Ease.OUT_QUAD),
+    ])
+    a.rot_curve("right_arm", [
+        (0.0, (0, 0, 0)),
+        (0.28, (-58, 0, -34), Ease.SNAP),
+        (0.84, (-18, 0, -28), Ease.IN_OUT_CUBIC),
+        (1.48, (32, 0, -44), Ease.IN_CUBIC),
+        (1.8, (28, 0, -40), Ease.OUT_QUAD),
+    ])
+    a.rot_curve("left_arm", [
+        (0.0, (0, 0, 0)),
+        (0.28, (-58, 0, 34), Ease.SNAP),
+        (0.84, (-18, 0, 28), Ease.IN_OUT_CUBIC),
+        (1.48, (32, 0, 44), Ease.IN_CUBIC),
+        (1.8, (28, 0, 40), Ease.OUT_QUAD),
+    ])
+    a.pos_curve("tome", [
+        (0.0, (0, 0, 0)),
+        (0.32, (0, 2.8, 1.2), Ease.SNAP),
+        (0.86, (0, -3.5, 2.4), Ease.IN_OUT_CUBIC),
+        (1.46, (0, -13.6, 4.4), Ease.IN_CUBIC),
+        (1.62, (0, -11.6, 4.0), Ease.OUT_QUAD),
+        (1.8, (0, -13.0, 4.2), Ease.IN_QUAD),
+    ])
+    a.rot_curve("tome", [
+        (0.0, (0, 0, 0)),
+        (0.45, (28, 150, -34), Ease.OUT_CUBIC),
+        (1.48, (76, 240, -68), Ease.IN_CUBIC),
+        (1.8, (72, 248, -64), Ease.OUT_QUAD),
+    ])
+    a.scale_curve("tome", [
+        (0.0, (1.0, 1.0, 1.0)),
+        (0.30, (1.28, 1.28, 1.28), Ease.SNAP),
+        (1.48, (0.55, 0.55, 0.55), Ease.IN_CUBIC),
+        (1.8, (0.50, 0.50, 0.50), Ease.OUT_QUAD),
+    ])
     anims.append(a)
 
     return b, anims
@@ -345,48 +849,291 @@ def build_raid_forge_titan() -> Tuple[BossBuilder, List[AnimSpec]]:
         b.add_cube(f"{side}_boot", bn, (sx - 0.5, 0, -5), (8, 3, 10), p_iron)
 
     anims: List[AnimSpec] = []
+    # 1. idle (loop, 2.4s — colossal foundry bellows breathing, pulsing chest furnace & heavy warhammer sway)
     a = AnimSpec("idle", 2.4, "loop")
-    a.pos("body", [(0, (0, 0, 0)), (1.2, (0, 0.8, 0)), (2.4, (0, 0, 0))])
-    a.scale("furnace", [(0, (1, 1, 1)), (1.2, (1.08, 1.08, 1.08)), (2.4, (1, 1, 1))])
-    a.rot("right_arm", [(0, (-8, 0, -5)), (1.2, (-12, 0, -7)), (2.4, (-8, 0, -5))])
-    a.rot("left_arm", [(0, (5, 0, 5)), (1.2, (8, 0, 7)), (2.4, (5, 0, 5))])
+    a.oscillate("body", "position", (0, 0.35, 0), (0, 0.75, 0.15), cycles=1, phase_deg=-90, samples=24, harmonic2=(0, 0.14, 0))
+    a.oscillate("body", "rotation", (2.5, 0, 0), (2.2, 2.5, 1.6), cycles=1, phase_deg=-75, samples=24)
+    a.oscillate("head", "rotation", (0, 0, 0), (2.4, 5.5, 1.5), cycles=1, phase_deg=-40, samples=24)
+    a.oscillate("furnace", "scale", (1.06, 1.06, 1.06), (0.09, 0.09, 0.09), cycles=2, phase_deg=-90, samples=24)
+    a.oscillate("right_arm", "rotation", (-10.0, 0, -6.0), (3.5, 0, -2.5), cycles=1, phase_deg=-95, samples=24)
+    a.oscillate("hammer_r", "rotation", (3.0, 0, 0), (4.5, 0, -1.5), cycles=1, phase_deg=-130, samples=24)
+    a.oscillate("left_arm", "rotation", (6.0, 0, 6.0), (3.5, 0, 2.5), cycles=1, phase_deg=-80, samples=24)
     anims.append(a)
 
+    # 2. walk (loop, 1.4s — earth-shaking titan tread with deep stomp drop, shoulder roll & furnace pulse)
     a = AnimSpec("walk", 1.4, "loop")
-    a.pos("body", [(0, (0, 0, 0)), (0.35, (0, 1.1, 0)), (0.7, (0, 0, 0)), (1.05, (0, 1.1, 0)), (1.4, (0, 0, 0))])
-    a.rot("right_leg", [(0, (20, 0, 0)), (0.7, (-20, 0, 0)), (1.4, (20, 0, 0))])
-    a.rot("left_leg", [(0, (-20, 0, 0)), (0.7, (20, 0, 0)), (1.4, (-20, 0, 0))])
-    a.rot("right_arm", [(0, (-14, 0, 0)), (0.7, (10, 0, 0)), (1.4, (-14, 0, 0))])
-    a.rot("left_arm", [(0, (16, 0, 0)), (0.7, (-16, 0, 0)), (1.4, (16, 0, 0))])
+    a.pos_curve("body", [
+        (0.0, (0, -0.8, 0)),
+        (0.18, (0, -1.5, 0), Ease.IN_QUAD),
+        (0.42, (0, 1.3, 0), Ease.OUT_CUBIC),
+        (0.70, (0, -0.8, 0), Ease.IN_CUBIC),
+        (0.88, (0, -1.5, 0), Ease.IN_QUAD),
+        (1.12, (0, 1.3, 0), Ease.OUT_CUBIC),
+        (1.4, (0, -0.8, 0), Ease.IN_CUBIC),
+    ])
+    a.oscillate("body", "rotation", (7.0, 0, 0), (2.5, -6.5, 4.2), cycles=1, phase_deg=0, samples=24)
+    a.oscillate("head", "rotation", (-3.0, 0, 0), (1.8, 4.5, -2.2), cycles=1, phase_deg=-25, samples=24)
+    a.rot_curve("right_leg", [
+        (0.0, (22, 0, 0)),
+        (0.30, (6, 0, 0), Ease.OUT_QUAD),
+        (0.70, (-22, 0, 0), Ease.IN_OUT_CUBIC),
+        (1.05, (10, 0, 0), Ease.OUT_CUBIC),
+        (1.4, (22, 0, 0), Ease.IN_QUAD),
+    ])
+    a.rot_curve("left_leg", [
+        (0.0, (-22, 0, 0)),
+        (0.35, (10, 0, 0), Ease.OUT_CUBIC),
+        (0.70, (22, 0, 0), Ease.IN_QUAD),
+        (1.00, (6, 0, 0), Ease.OUT_QUAD),
+        (1.4, (-22, 0, 0), Ease.IN_OUT_CUBIC),
+    ])
+    a.oscillate("right_arm", "rotation", (-10.0, 0, -5.0), (-14.0, 0, -2.0), cycles=1, phase_deg=15, samples=24)
+    a.oscillate("hammer_r", "rotation", (5.0, 0, 0), (10.0, 0, 0), cycles=1, phase_deg=-35, samples=24)
+    a.oscillate("left_arm", "rotation", (2.0, 0, 6.0), (18.0, 0, 2.5), cycles=1, phase_deg=10, samples=24)
+    a.oscillate("furnace", "scale", (1.06, 1.06, 1.06), (0.07, 0.07, 0.07), cycles=2, phase_deg=0, samples=24)
     anims.append(a)
 
+    # 3. slam (once, 1.5s — tectonic forge-warhammer crush: crouch -> back-hoist -> furnace swell tremor -> IN_QUINT drop -> 4-frame anvil hitstop -> rebound)
     a = AnimSpec("slam", 1.5, "once")
-    a.pos("body", [(0, (0, 0, 0)), (0.65, (0, 3, 0)), (0.95, (0, -4, 0)), (1.5, (0, 0, 0))])
-    a.rot("body", [(0, (0, 0, 0)), (0.65, (-24, 0, 0)), (0.95, (34, 0, 0)), (1.5, (0, 0, 0))])
-    a.rot("right_arm", [(0, (0, 0, 0)), (0.65, (-168, 0, -8)), (0.95, (-8, 0, 0)), (1.5, (0, 0, 0))])
-    a.rot("hammer_r", [(0, (0, 0, 0)), (0.65, (-30, 0, 0)), (0.95, (72, 0, 0)), (1.5, (0, 0, 0))])
-    a.rot("left_arm", [(0, (0, 0, 0)), (0.65, (-140, 0, 20)), (0.95, (-12, 0, 12)), (1.5, (0, 0, 0))])
+    a.pos_curve("body", [
+        (0.0, (0, 0, 0)),
+        (0.24, (0, -2.6, 1.2), Ease.OUT_QUAD),
+        (0.58, (0, 4.2, 1.8), Ease.OUT_CUBIC),
+        (0.76, (0, 4.6, 2.0), Ease.HOLD),
+        (0.92, (0, -5.4, -2.6), Ease.IN_QUINT),
+        (1.10, (0, -5.4, -2.6), Ease.HOLD),
+        (1.28, (0, -2.0, -0.8), Ease.OUT_QUAD),
+        (1.5, (0, 0, 0), Ease.OUT_BACK),
+    ], tremor=[(0.58, 0.76, (0.3, 0.3, 0.2), 20.0), (0.92, 1.10, (0.55, 0.45, 0.4), 26.0)])
+    a.rot_curve("body", [
+        (0.0, (0, 0, 0)),
+        (0.24, (16, 0, 0), Ease.OUT_QUAD),
+        (0.58, (-30, -10, 0), Ease.OUT_CUBIC),
+        (0.76, (-34, -12, 0), Ease.HOLD),
+        (0.92, (40, 8, 0), Ease.IN_QUINT),
+        (1.10, (40, 8, 0), Ease.HOLD),
+        (1.5, (0, 0, 0), Ease.OUT_BACK),
+    ], tremor=[(0.58, 0.76, (2.0, 1.2, 1.4), 20.0), (0.92, 1.10, (3.4, 1.6, 2.0), 26.0)])
+    a.rot_curve("head", [
+        (0.0, (0, 0, 0)),
+        (0.58, (-24, 0, 0), Ease.OUT_CUBIC),
+        (0.76, (-28, 0, 0), Ease.HOLD),
+        (0.94, (28, 0, 0), Ease.IN_QUINT),
+        (1.12, (30, 0, 0), Ease.HOLD),
+        (1.5, (0, 0, 0), Ease.OUT_CUBIC),
+    ])
+    a.rot_curve("right_arm", [
+        (0.0, (0, 0, 0)),
+        (0.24, (16, 0, -8), Ease.OUT_QUAD),
+        (0.58, (-172, -10, -10), Ease.OUT_CUBIC),
+        (0.76, (-178, -12, -12), Ease.HOLD),
+        (0.92, (-6, 8, 4), Ease.IN_QUINT),
+        (1.10, (-6, 8, 4), Ease.HOLD),
+        (1.5, (0, 0, 0), Ease.OUT_BACK),
+    ], tremor=[(0.58, 0.76, (2.2, 0, 1.5), 20.0)])
+    a.rot_curve("hammer_r", [
+        (0.0, (0, 0, 0)),
+        (0.62, (-38, 0, 0), Ease.OUT_CUBIC),
+        (0.78, (-42, 0, 0), Ease.HOLD),
+        (0.94, (82, 0, 0), Ease.IN_QUINT),
+        (1.12, (84, 0, 0), Ease.HOLD),
+        (1.5, (0, 0, 0), Ease.OUT_BACK),
+    ])
+    a.rot_curve("left_arm", [
+        (0.0, (0, 0, 0)),
+        (0.24, (14, 0, 8), Ease.OUT_QUAD),
+        (0.58, (-148, 16, 22), Ease.OUT_CUBIC),
+        (0.76, (-154, 18, 24), Ease.HOLD),
+        (0.92, (-10, -8, 14), Ease.IN_QUINT),
+        (1.10, (-10, -8, 14), Ease.HOLD),
+        (1.5, (0, 0, 0), Ease.OUT_BACK),
+    ])
+    a.scale_curve("furnace", [
+        (0.0, (1.0, 1.0, 1.0)),
+        (0.76, (1.30, 1.30, 1.30), Ease.OUT_CUBIC),
+        (0.94, (1.46, 1.46, 1.46), Ease.SNAP),
+        (1.12, (1.38, 1.38, 1.38), Ease.HOLD),
+        (1.5, (1.0, 1.0, 1.0), Ease.OUT_CUBIC),
+    ])
+    a.rot_curve("right_leg", [
+        (0.0, (0, 0, 0)),
+        (0.58, (14, 0, 0), Ease.OUT_CUBIC),
+        (0.92, (-28, 0, 0), Ease.IN_QUINT),
+        (1.10, (-28, 0, 0), Ease.HOLD),
+        (1.5, (0, 0, 0), Ease.OUT_CUBIC),
+    ])
+    a.rot_curve("left_leg", [
+        (0.0, (0, 0, 0)),
+        (0.58, (10, 0, 0), Ease.OUT_CUBIC),
+        (0.92, (22, 0, 0), Ease.IN_QUINT),
+        (1.10, (22, 0, 0), Ease.HOLD),
+        (1.5, (0, 0, 0), Ease.OUT_CUBIC),
+    ])
     anims.append(a)
 
+    # 4. overheat (once, 2.0s — furnace containment crouch -> pressurized boiler tremor -> thermal meltdown burst -> hitstop -> cooling settle)
     a = AnimSpec("overheat", 2.0, "once")
-    a.pos("body", [(0, (0, 0, 0)), (0.6, (0, -2, 0)), (1.0, (0, 3, 0)), (2.0, (0, 0, 0))])
-    a.rot("body", [(0, (0, 0, 0)), (0.6, (18, 0, 0)), (1.05, (-26, 0, 0)), (2.0, (0, 0, 0))])
-    a.scale("furnace", [(0, (1, 1, 1)), (0.6, (1.25, 1.25, 1.25)), (1.05, (1.55, 1.55, 1.55)), (2.0, (1, 1, 1))])
-    a.rot("right_arm", [(0, (0, 0, 0)), (0.6, (-40, 0, 24)), (1.05, (38, 0, -68)), (2.0, (0, 0, 0))])
-    a.rot("left_arm", [(0, (0, 0, 0)), (0.6, (-40, 0, -24)), (1.05, (38, 0, 68)), (2.0, (0, 0, 0))])
-    a.rot("head", [(0, (0, 0, 0)), (1.05, (-32, 0, 0)), (2.0, (0, 0, 0))])
+    a.pos_curve("body", [
+        (0.0, (0, 0, 0)),
+        (0.60, (0, -3.6, 1.2), Ease.IN_OUT_CUBIC),
+        (1.00, (0, -4.2, 1.4), Ease.HOLD),
+        (1.20, (0, 4.4, -1.4), Ease.SNAP),
+        (1.42, (0, 4.4, -1.4), Ease.HOLD),
+        (2.0, (0, 0, 0), Ease.OUT_BACK),
+    ], tremor=[(0.62, 1.00, (0.4, 0.35, 0.25), 22.0), (1.20, 1.42, (0.55, 0.45, 0.35), 26.0)])
+    a.rot_curve("body", [
+        (0.0, (0, 0, 0)),
+        (0.60, (26, 0, 0), Ease.IN_OUT_CUBIC),
+        (1.00, (32, 0, 0), Ease.HOLD),
+        (1.20, (-32, 0, 0), Ease.SNAP),
+        (1.42, (-32, 0, 0), Ease.HOLD),
+        (2.0, (0, 0, 0), Ease.OUT_BACK),
+    ], tremor=[(0.62, 1.00, (2.2, 1.4, 1.8), 22.0), (1.20, 1.42, (3.0, 1.6, 2.2), 26.0)])
+    a.rot_curve("head", [
+        (0.0, (0, 0, 0)),
+        (0.60, (24, 0, 0), Ease.OUT_CUBIC),
+        (1.00, (28, 0, 0), Ease.HOLD),
+        (1.20, (-40, 0, 0), Ease.SNAP),
+        (1.44, (-42, 0, 0), Ease.HOLD),
+        (2.0, (0, 0, 0), Ease.OUT_CUBIC),
+    ], tremor=[(1.20, 1.44, (2.6, 1.8, 1.4), 26.0)])
+    a.scale_curve("furnace", [
+        (0.0, (1.0, 1.0, 1.0)),
+        (0.60, (1.30, 1.30, 1.30), Ease.OUT_CUBIC),
+        (1.00, (1.46, 1.46, 1.46), Ease.IN_QUAD),
+        (1.20, (1.72, 1.72, 1.72), Ease.SNAP),
+        (1.44, (1.66, 1.66, 1.66), Ease.HOLD),
+        (2.0, (1.0, 1.0, 1.0), Ease.OUT_CUBIC),
+    ], tremor=[(0.62, 1.00, (0.08, 0.08, 0.08), 20.0)])
+    a.rot_curve("right_arm", [
+        (0.0, (0, 0, 0)),
+        (0.60, (-52, 26, 30), Ease.IN_OUT_CUBIC),
+        (1.00, (-58, 30, 34), Ease.HOLD),
+        (1.20, (44, -22, -78), Ease.SNAP),
+        (1.44, (48, -24, -82), Ease.HOLD),
+        (2.0, (0, 0, 0), Ease.OUT_BACK),
+    ], tremor=[(0.62, 1.00, (2.0, 1.5, 2.0), 22.0)])
+    a.rot_curve("hammer_r", [
+        (0.0, (0, 0, 0)),
+        (0.64, (-18, 0, 16), Ease.OUT_CUBIC),
+        (1.02, (-22, 0, 20), Ease.HOLD),
+        (1.26, (38, 0, -24), Ease.SNAP),
+        (1.52, (44, 0, -28), Ease.OUT_QUAD),
+        (2.0, (0, 0, 0), Ease.OUT_BACK),
+    ])
+    a.rot_curve("left_arm", [
+        (0.0, (0, 0, 0)),
+        (0.60, (-52, -26, -30), Ease.IN_OUT_CUBIC),
+        (1.00, (-58, -30, -34), Ease.HOLD),
+        (1.20, (44, 22, 78), Ease.SNAP),
+        (1.44, (48, 24, 82), Ease.HOLD),
+        (2.0, (0, 0, 0), Ease.OUT_BACK),
+    ], tremor=[(0.62, 1.00, (2.0, 1.5, 2.0), 22.0)])
     anims.append(a)
 
+    # 5. stun (once, 1.6s — boiler blowback stagger -> hunched slump & furnace dim -> steam recovery)
     a = AnimSpec("stun", 1.6, "once")
-    a.pos("root", [(0, (0, 0, 0)), (0.35, (0, -5, 1)), (1.2, (0, -5, 1)), (1.6, (0, 0, 0))])
-    a.rot("body", [(0, (0, 0, 0)), (0.35, (30, 0, 0)), (1.2, (26, 0, 0)), (1.6, (0, 0, 0))])
-    a.rot("head", [(0, (0, 0, 0)), (0.4, (34, -14, 0)), (0.95, (34, 14, 0)), (1.6, (0, 0, 0))])
+    a.pos_curve("root", [
+        (0.0, (0, 0, 0)),
+        (0.18, (0, 0.8, 2.4), Ease.SNAP),
+        (0.42, (0, -5.6, 1.4), Ease.IN_CUBIC),
+        (0.86, (0, -5.0, 1.2), Ease.IN_OUT_QUAD),
+        (1.24, (0, -5.4, 1.0), Ease.IN_OUT_QUAD),
+        (1.6, (0, 0, 0), Ease.OUT_BACK),
+    ], tremor=[(0.18, 0.36, (0.35, 0.25, 0.25), 22.0)])
+    a.rot_curve("body", [
+        (0.0, (0, 0, 0)),
+        (0.18, (-16, -10, 6), Ease.SNAP),
+        (0.44, (34, -8, 6), Ease.IN_OUT_CUBIC),
+        (0.86, (28, 10, -6), Ease.IN_OUT_QUAD),
+        (1.24, (30, -6, 4), Ease.IN_OUT_QUAD),
+        (1.6, (0, 0, 0), Ease.OUT_BACK),
+    ])
+    a.rot_curve("head", [
+        (0.0, (0, 0, 0)),
+        (0.18, (-20, 14, 10), Ease.SNAP),
+        (0.46, (38, -20, 10), Ease.IN_OUT_CUBIC),
+        (0.92, (36, 20, -10), Ease.IN_OUT_QUAD),
+        (1.26, (32, -12, 8), Ease.IN_OUT_QUAD),
+        (1.6, (0, 0, 0), Ease.OUT_CUBIC),
+    ])
+    a.rot_curve("right_arm", [
+        (0.0, (0, 0, 0)),
+        (0.22, (-26, 0, -24), Ease.SNAP),
+        (0.54, (32, 0, -24), Ease.IN_OUT_CUBIC),
+        (1.24, (26, 0, -20), Ease.IN_OUT_QUAD),
+        (1.6, (0, 0, 0), Ease.OUT_BACK),
+    ])
+    a.rot_curve("hammer_r", [
+        (0.0, (0, 0, 0)),
+        (0.56, (36, 0, 0), Ease.OUT_CUBIC),
+        (1.24, (30, 0, 0), Ease.IN_OUT_QUAD),
+        (1.6, (0, 0, 0), Ease.OUT_BACK),
+    ])
+    a.scale_curve("furnace", [
+        (0.0, (1.0, 1.0, 1.0)),
+        (0.35, (0.78, 0.78, 0.78), Ease.OUT_CUBIC),
+        (1.20, (0.82, 0.82, 0.82), Ease.IN_OUT_QUAD),
+        (1.6, (1.0, 1.0, 1.0), Ease.OUT_CUBIC),
+    ])
     anims.append(a)
 
+    # 6. death (hold, 1.8s — reactor flash-overload -> knee collapse & furnace quench -> titan crash -> thud rebound)
     a = AnimSpec("death", 1.8, "hold")
-    a.pos("root", [(0, (0, 0, 0)), (0.7, (0, -6, 1)), (1.5, (0, -14, 4)), (1.8, (0, -15, 4))])
-    a.rot("root", [(0, (0, 0, 0)), (0.7, (26, 0, -8)), (1.5, (84, 0, -18)), (1.8, (88, 0, -20))])
-    a.rot("right_arm", [(0, (0, 0, 0)), (1.5, (-28, 0, -40)), (1.8, (-30, 0, -44))])
+    a.pos_curve("root", [
+        (0.0, (0, 0, 0)),
+        (0.26, (0, 0.8, 1.8), Ease.SNAP),
+        (0.68, (0, -6.4, 1.4), Ease.IN_OUT_CUBIC),
+        (0.88, (0, -6.8, 1.6), Ease.HOLD),
+        (1.38, (0, -15.6, 4.4), Ease.IN_CUBIC),
+        (1.54, (0, -14.0, 4.0), Ease.OUT_QUAD),
+        (1.68, (0, -15.2, 4.2), Ease.IN_QUAD),
+        (1.8, (0, -15.0, 4.2), Ease.OUT_QUAD),
+    ], tremor=[(0.68, 0.88, (0.3, 0.25, 0.2), 18.0), (1.38, 1.54, (0.45, 0.35, 0.3), 22.0)])
+    a.rot_curve("root", [
+        (0.0, (0, 0, 0)),
+        (0.26, (-14, -8, 4), Ease.SNAP),
+        (0.70, (28, 4, -10), Ease.IN_OUT_CUBIC),
+        (0.88, (30, 4, -12), Ease.HOLD),
+        (1.38, (90, -4, -22), Ease.IN_CUBIC),
+        (1.56, (82, -3, -18), Ease.OUT_QUAD),
+        (1.70, (89, -4, -21), Ease.IN_QUAD),
+        (1.8, (88, -4, -20), Ease.OUT_QUAD),
+    ])
+    a.rot_curve("head", [
+        (0.0, (0, 0, 0)),
+        (0.28, (-24, 12, 8), Ease.SNAP),
+        (0.78, (32, -10, -12), Ease.IN_OUT_CUBIC),
+        (1.46, (44, -16, -18), Ease.IN_CUBIC),
+        (1.8, (40, -14, -16), Ease.OUT_QUAD),
+    ])
+    a.scale_curve("furnace", [
+        (0.0, (1.0, 1.0, 1.0)),
+        (0.26, (1.36, 1.36, 1.36), Ease.SNAP),
+        (0.75, (0.68, 0.68, 0.68), Ease.IN_OUT_CUBIC),
+        (1.42, (0.30, 0.30, 0.30), Ease.IN_CUBIC),
+        (1.8, (0.26, 0.26, 0.26), Ease.OUT_QUAD),
+    ])
+    a.rot_curve("right_arm", [
+        (0.0, (0, 0, 0)),
+        (0.30, (-28, 0, -24), Ease.SNAP),
+        (0.82, (-12, 0, -32), Ease.IN_OUT_CUBIC),
+        (1.44, (-34, 0, -48), Ease.IN_CUBIC),
+        (1.62, (-26, 0, -40), Ease.OUT_QUAD),
+        (1.8, (-30, 0, -44), Ease.OUT_QUAD),
+    ])
+    a.rot_curve("hammer_r", [
+        (0.0, (0, 0, 0)),
+        (0.84, (28, 0, 0), Ease.OUT_CUBIC),
+        (1.50, (56, 0, -16), Ease.IN_CUBIC),
+        (1.8, (50, 0, -12), Ease.OUT_QUAD),
+    ])
+    a.rot_curve("left_arm", [
+        (0.0, (0, 0, 0)),
+        (0.30, (-24, 0, 22), Ease.SNAP),
+        (1.44, (-30, 0, 44), Ease.IN_CUBIC),
+        (1.8, (-26, 0, 40), Ease.OUT_QUAD),
+    ])
     anims.append(a)
 
     return b, anims
@@ -479,63 +1226,466 @@ def build_raid_void_sovereign() -> Tuple[BossBuilder, List[AnimSpec]]:
         b.add_cube(f"{side}_boot", bn, (sx - 0.5, 0, -4.5), (6, 3, 8), p_obs)
 
     anims: List[AnimSpec] = []
+    # 1. idle (loop, 2.4s — regal abyssal levitation, crystal wing pulse, dual void-blade poise & mantle wave)
     a = AnimSpec("idle", 2.4, "loop")
-    a.pos("body", [(0, (0, 1.0, 0)), (1.2, (0, 2.8, 0)), (2.4, (0, 1.0, 0))])
-    a.rot("wing_l", [(0, (0, 0, 0)), (1.2, (0, -14, 10)), (2.4, (0, 0, 0))])
-    a.rot("wing_r", [(0, (0, 0, 0)), (1.2, (0, 14, -10)), (2.4, (0, 0, 0))])
-    a.rot("mantle", [(0, (5, 0, 0)), (1.2, (12, 0, 0)), (2.4, (5, 0, 0))])
-    a.rot("right_arm", [(0, (-10, 0, -6)), (1.2, (-14, 0, -10)), (2.4, (-10, 0, -6))])
-    a.rot("left_arm", [(0, (-10, 0, 6)), (1.2, (-14, 0, 10)), (2.4, (-10, 0, 6))])
+    a.oscillate("body", "position", (0, 1.9, 0), (0, 1.1, 0.2), cycles=1, phase_deg=-90, samples=24, harmonic2=(0, 0.16, 0))
+    a.oscillate("body", "rotation", (2.0, 0, 0), (2.2, 3.5, 1.8), cycles=1, phase_deg=-70, samples=24)
+    a.oscillate("head", "rotation", (-2.0, 0, 0), (2.6, 7.5, 2.0), cycles=1, phase_deg=-35, samples=24)
+    a.oscillate("wing_l", "rotation", (0, -8.0, 6.0), (2.5, -9.0, 7.0), cycles=1, phase_deg=-115, samples=24)
+    a.oscillate("wing_r", "rotation", (0, 8.0, -6.0), (2.5, 9.0, -7.0), cycles=1, phase_deg=-115, samples=24)
+    a.oscillate("mantle", "rotation", (9.0, 0, 0), (5.0, 0, 3.0), cycles=1, phase_deg=-140, samples=24)
+    a.oscillate("right_arm", "rotation", (-12.0, 0, -8.0), (4.0, -2.0, -3.5), cycles=1, phase_deg=-90, samples=24)
+    a.oscillate("blade_r", "rotation", (4.0, 0, 0), (5.0, 0, -2.5), cycles=1, phase_deg=-130, samples=24)
+    a.oscillate("left_arm", "rotation", (-12.0, 0, 8.0), (4.0, 2.0, 3.5), cycles=1, phase_deg=-90, samples=24)
+    a.oscillate("blade_l", "rotation", (4.0, 0, 0), (5.0, 0, 2.5), cycles=1, phase_deg=-130, samples=24)
     anims.append(a)
 
+    # 2. walk (loop, 1.4s — predatory void-stride glide with swept amethyst wings & poised twin blades)
     a = AnimSpec("walk", 1.4, "loop")
-    a.pos("body", [(0, (0, 1.5, 0)), (0.7, (0, 2.8, 0)), (1.4, (0, 1.5, 0))])
-    a.rot("body", [(0, (12, 0, 0)), (0.7, (16, 0, 0)), (1.4, (12, 0, 0))])
-    a.rot("right_leg", [(0, (16, 0, 0)), (0.7, (-16, 0, 0)), (1.4, (16, 0, 0))])
-    a.rot("left_leg", [(0, (-16, 0, 0)), (0.7, (16, 0, 0)), (1.4, (-16, 0, 0))])
-    a.rot("wing_l", [(0, (0, -18, 8)), (0.7, (0, -24, 12)), (1.4, (0, -18, 8))])
-    a.rot("wing_r", [(0, (0, 18, -8)), (0.7, (0, 24, -12)), (1.4, (0, 18, -8))])
+    a.oscillate("body", "position", (0, 2.1, 0), (0, 0.95, 0.3), cycles=2, phase_deg=-90, samples=24)
+    a.oscillate("body", "rotation", (14.0, 0, 0), (2.8, -6.0, 3.2), cycles=1, phase_deg=0, samples=24)
+    a.oscillate("head", "rotation", (-8.0, 0, 0), (2.0, 5.5, -2.0), cycles=1, phase_deg=-25, samples=24)
+    a.rot_curve("right_leg", [
+        (0.0, (20, 0, 0)),
+        (0.35, (4, 0, 0), Ease.OUT_QUAD),
+        (0.70, (-20, 0, 0), Ease.IN_OUT_CUBIC),
+        (1.05, (8, 0, 0), Ease.OUT_CUBIC),
+        (1.4, (20, 0, 0), Ease.IN_QUAD),
+    ])
+    a.rot_curve("left_leg", [
+        (0.0, (-20, 0, 0)),
+        (0.35, (8, 0, 0), Ease.OUT_CUBIC),
+        (0.70, (20, 0, 0), Ease.IN_QUAD),
+        (1.05, (4, 0, 0), Ease.OUT_QUAD),
+        (1.4, (-20, 0, 0), Ease.IN_OUT_CUBIC),
+    ])
+    a.oscillate("right_arm", "rotation", (-16.0, 0, -10.0), (-12.0, 0, -3.0), cycles=1, phase_deg=15, samples=24)
+    a.oscillate("left_arm", "rotation", (-16.0, 0, 10.0), (12.0, 0, 3.0), cycles=1, phase_deg=15, samples=24)
+    a.oscillate("wing_l", "rotation", (4.0, -22.0, 11.0), (3.0, -7.0, 6.0), cycles=2, phase_deg=-70, samples=24)
+    a.oscillate("wing_r", "rotation", (4.0, 22.0, -11.0), (3.0, 7.0, -6.0), cycles=2, phase_deg=-70, samples=24)
+    a.oscillate("mantle", "rotation", (22.0, 0, 0), (6.5, 0, 4.0), cycles=2, phase_deg=-105, samples=24)
     anims.append(a)
 
+    # 3. blink_slash (once, 1.2s — Wuthering Waves iaijutsu crouch coil -> razor tremor -> SNAP lunge X-scissor cleave -> 3-frame hitstop -> wing/mantle whip)
     a = AnimSpec("blink_slash", 1.2, "once")
-    a.pos("root", [(0, (0, 0, 0)), (0.3, (0, 2, 4)), (0.65, (0, 1, -10)), (1.2, (0, 0, 0))])
-    a.rot("body", [(0, (0, 0, 0)), (0.3, (14, 0, 0)), (0.65, (24, 0, 0)), (1.2, (0, 0, 0))])
-    a.rot("right_arm", [(0, (0, 0, 0)), (0.3, (-125, -40, -35)), (0.65, (-25, 58, 36)), (1.2, (0, 0, 0))])
-    a.rot("left_arm", [(0, (0, 0, 0)), (0.3, (-125, 40, 35)), (0.65, (-25, -58, -36)), (1.2, (0, 0, 0))])
-    a.rot("wing_l", [(0, (0, 0, 0)), (0.65, (0, -34, 18)), (1.2, (0, 0, 0))])
-    a.rot("wing_r", [(0, (0, 0, 0)), (0.65, (0, 34, -18)), (1.2, (0, 0, 0))])
+    a.pos_curve("root", [
+        (0.0, (0, 0, 0)),
+        (0.30, (0, -2.2, 4.8), Ease.OUT_CUBIC),
+        (0.42, (0, -2.5, 5.2), Ease.HOLD),
+        (0.58, (0, 1.6, -11.5), Ease.SNAP),
+        (0.72, (0, 1.6, -11.5), Ease.HOLD),
+        (0.92, (0, 0.8, -5.0), Ease.OUT_QUAD),
+        (1.2, (0, 0, 0), Ease.OUT_BACK),
+    ], tremor=[(0.30, 0.42, (0.25, 0.2, 0.25), 24.0), (0.58, 0.72, (0.4, 0.3, 0.35), 26.0)])
+    a.rot_curve("body", [
+        (0.0, (0, 0, 0)),
+        (0.30, (20, 0, 0), Ease.OUT_CUBIC),
+        (0.42, (24, 0, 0), Ease.HOLD),
+        (0.58, (32, 0, 0), Ease.SNAP),
+        (0.72, (32, 0, 0), Ease.HOLD),
+        (1.2, (0, 0, 0), Ease.OUT_BACK),
+    ], tremor=[(0.30, 0.42, (1.8, 1.4, 1.4), 24.0), (0.58, 0.72, (2.6, 1.6, 1.8), 26.0)])
+    a.rot_curve("head", [
+        (0.0, (0, 0, 0)),
+        (0.32, (-14, 0, 0), Ease.OUT_CUBIC),
+        (0.58, (-24, 0, 0), Ease.SNAP),
+        (0.74, (-24, 0, 0), Ease.HOLD),
+        (1.2, (0, 0, 0), Ease.OUT_CUBIC),
+    ])
+    a.rot_curve("right_arm", [
+        (0.0, (0, 0, 0)),
+        (0.30, (-136, -48, -42), Ease.OUT_CUBIC),
+        (0.42, (-142, -52, -46), Ease.HOLD),
+        (0.58, (-18, 68, 44), Ease.IN_QUINT),
+        (0.72, (-16, 70, 46), Ease.HOLD),
+        (1.2, (0, 0, 0), Ease.OUT_BACK),
+    ])
+    a.rot_curve("blade_r", [
+        (0.0, (0, 0, 0)),
+        (0.34, (-32, -16, -14), Ease.OUT_CUBIC),
+        (0.44, (-36, -18, -16), Ease.HOLD),
+        (0.60, (54, 24, 22), Ease.IN_QUINT),
+        (0.74, (58, 26, 24), Ease.HOLD),
+        (1.2, (0, 0, 0), Ease.OUT_BACK),
+    ])
+    a.scale_curve("blade_r", [
+        (0.0, (1.0, 1.0, 1.0)),
+        (0.42, (1.20, 1.20, 1.25), Ease.OUT_CUBIC),
+        (0.60, (1.30, 1.30, 1.36), Ease.SNAP),
+        (1.2, (1.0, 1.0, 1.0), Ease.OUT_CUBIC),
+    ])
+    a.rot_curve("left_arm", [
+        (0.0, (0, 0, 0)),
+        (0.30, (-136, 48, 42), Ease.OUT_CUBIC),
+        (0.42, (-142, 52, 46), Ease.HOLD),
+        (0.58, (-18, -68, -44), Ease.IN_QUINT),
+        (0.72, (-16, -70, -46), Ease.HOLD),
+        (1.2, (0, 0, 0), Ease.OUT_BACK),
+    ])
+    a.rot_curve("blade_l", [
+        (0.0, (0, 0, 0)),
+        (0.34, (-32, 16, 14), Ease.OUT_CUBIC),
+        (0.44, (-36, 18, 16), Ease.HOLD),
+        (0.60, (54, -24, -22), Ease.IN_QUINT),
+        (0.74, (58, -26, -24), Ease.HOLD),
+        (1.2, (0, 0, 0), Ease.OUT_BACK),
+    ])
+    a.scale_curve("blade_l", [
+        (0.0, (1.0, 1.0, 1.0)),
+        (0.42, (1.20, 1.20, 1.25), Ease.OUT_CUBIC),
+        (0.60, (1.30, 1.30, 1.36), Ease.SNAP),
+        (1.2, (1.0, 1.0, 1.0), Ease.OUT_CUBIC),
+    ])
+    a.rot_curve("wing_l", [
+        (0.0, (0, 0, 0)),
+        (0.34, (10, 26, -12), Ease.OUT_CUBIC),
+        (0.64, (-14, -46, 28), Ease.SNAP),
+        (0.80, (-16, -52, 32), Ease.OUT_QUAD),
+        (1.2, (0, 0, 0), Ease.OUT_BACK),
+    ])
+    a.rot_curve("wing_r", [
+        (0.0, (0, 0, 0)),
+        (0.34, (10, -26, 12), Ease.OUT_CUBIC),
+        (0.64, (-14, 46, -28), Ease.SNAP),
+        (0.80, (-16, 52, -32), Ease.OUT_QUAD),
+        (1.2, (0, 0, 0), Ease.OUT_BACK),
+    ])
+    a.rot_curve("mantle", [
+        (0.0, (5, 0, 0)),
+        (0.36, (4, 0, 0), Ease.OUT_QUAD),
+        (0.66, (52, 0, 0), Ease.SNAP),
+        (0.84, (58, 0, 0), Ease.OUT_QUAD),
+        (1.2, (5, 0, 0), Ease.OUT_CUBIC),
+    ])
     anims.append(a)
 
+    # 4. void_pull (once, 1.6s — regal levitation spread -> singularity tremor -> explosive inward gravity wrench -> hitstop -> lagged recoil)
     a = AnimSpec("void_pull", 1.6, "once")
-    a.pos("body", [(0, (0, 0, 0)), (0.45, (0, 3, 0)), (1.0, (0, 2, 2)), (1.6, (0, 0, 0))])
-    a.rot("right_arm", [(0, (0, 0, 0)), (0.4, (-85, -35, -35)), (1.0, (-75, 42, 32)), (1.6, (0, 0, 0))])
-    a.rot("left_arm", [(0, (0, 0, 0)), (0.4, (-85, 35, 35)), (1.0, (-75, -42, -32)), (1.6, (0, 0, 0))])
-    a.rot("wing_l", [(0, (0, 0, 0)), (0.4, (0, -25, 16)), (1.0, (0, 35, -10)), (1.6, (0, 0, 0))])
-    a.rot("wing_r", [(0, (0, 0, 0)), (0.4, (0, 25, -16)), (1.0, (0, -35, 10)), (1.6, (0, 0, 0))])
+    a.pos_curve("body", [
+        (0.0, (0, 0, 0)),
+        (0.46, (0, 4.2, -1.0), Ease.OUT_CUBIC),
+        (0.66, (0, 4.8, -1.2), Ease.HOLD),
+        (0.88, (0, 1.6, 3.2), Ease.IN_QUINT),
+        (1.06, (0, 1.6, 3.2), Ease.HOLD),
+        (1.6, (0, 0, 0), Ease.OUT_BACK),
+    ], tremor=[(0.46, 0.66, (0.3, 0.3, 0.2), 22.0), (0.88, 1.06, (0.45, 0.35, 0.35), 26.0)])
+    a.rot_curve("body", [
+        (0.0, (0, 0, 0)),
+        (0.46, (-16, 0, 0), Ease.OUT_CUBIC),
+        (0.66, (-20, 0, 0), Ease.HOLD),
+        (0.88, (22, 0, 0), Ease.IN_QUINT),
+        (1.06, (22, 0, 0), Ease.HOLD),
+        (1.6, (0, 0, 0), Ease.OUT_BACK),
+    ], tremor=[(0.46, 0.66, (1.8, 1.4, 1.4), 22.0), (0.88, 1.06, (2.6, 1.6, 1.8), 26.0)])
+    a.rot_curve("head", [
+        (0.0, (0, 0, 0)),
+        (0.46, (-16, 0, 0), Ease.OUT_CUBIC),
+        (0.66, (-18, 0, 0), Ease.HOLD),
+        (0.90, (18, 0, 0), Ease.IN_QUINT),
+        (1.08, (20, 0, 0), Ease.HOLD),
+        (1.6, (0, 0, 0), Ease.OUT_CUBIC),
+    ])
+    a.rot_curve("right_arm", [
+        (0.0, (0, 0, 0)),
+        (0.46, (-92, -46, -46), Ease.OUT_CUBIC),
+        (0.66, (-98, -52, -52), Ease.HOLD),
+        (0.88, (-72, 54, 42), Ease.IN_QUINT),
+        (1.06, (-70, 56, 44), Ease.HOLD),
+        (1.6, (0, 0, 0), Ease.OUT_BACK),
+    ], tremor=[(0.46, 0.66, (2.2, 1.8, 1.8), 22.0)])
+    a.rot_curve("blade_r", [
+        (0.0, (0, 0, 0)),
+        (0.50, (-24, -18, -12), Ease.OUT_CUBIC),
+        (0.68, (-28, -22, -14), Ease.HOLD),
+        (0.92, (36, 28, 18), Ease.IN_QUINT),
+        (1.10, (40, 30, 20), Ease.HOLD),
+        (1.6, (0, 0, 0), Ease.OUT_BACK),
+    ])
+    a.rot_curve("left_arm", [
+        (0.0, (0, 0, 0)),
+        (0.46, (-92, 46, 46), Ease.OUT_CUBIC),
+        (0.66, (-98, 52, 52), Ease.HOLD),
+        (0.88, (-72, -54, -42), Ease.IN_QUINT),
+        (1.06, (-70, -56, -44), Ease.HOLD),
+        (1.6, (0, 0, 0), Ease.OUT_BACK),
+    ], tremor=[(0.46, 0.66, (2.2, 1.8, 1.8), 22.0)])
+    a.rot_curve("blade_l", [
+        (0.0, (0, 0, 0)),
+        (0.50, (-24, 18, 12), Ease.OUT_CUBIC),
+        (0.68, (-28, 22, 14), Ease.HOLD),
+        (0.92, (36, -28, -18), Ease.IN_QUINT),
+        (1.10, (40, -30, -20), Ease.HOLD),
+        (1.6, (0, 0, 0), Ease.OUT_BACK),
+    ])
+    a.rot_curve("wing_l", [
+        (0.0, (0, 0, 0)),
+        (0.50, (-12, -38, 26), Ease.OUT_CUBIC),
+        (0.68, (-14, -42, 30), Ease.HOLD),
+        (0.94, (14, 46, -16), Ease.IN_QUINT),
+        (1.14, (16, 52, -20), Ease.OUT_QUAD),
+        (1.6, (0, 0, 0), Ease.OUT_BACK),
+    ])
+    a.rot_curve("wing_r", [
+        (0.0, (0, 0, 0)),
+        (0.50, (-12, 38, -26), Ease.OUT_CUBIC),
+        (0.68, (-14, 42, -30), Ease.HOLD),
+        (0.94, (14, -46, 16), Ease.IN_QUINT),
+        (1.14, (16, -52, 20), Ease.OUT_QUAD),
+        (1.6, (0, 0, 0), Ease.OUT_BACK),
+    ])
+    a.scale_curve("wing_l", [
+        (0.0, (1.0, 1.0, 1.0)),
+        (0.66, (1.22, 1.22, 1.22), Ease.OUT_CUBIC),
+        (0.92, (1.28, 1.28, 1.28), Ease.SNAP),
+        (1.6, (1.0, 1.0, 1.0), Ease.OUT_CUBIC),
+    ])
+    a.scale_curve("wing_r", [
+        (0.0, (1.0, 1.0, 1.0)),
+        (0.66, (1.22, 1.22, 1.22), Ease.OUT_CUBIC),
+        (0.92, (1.28, 1.28, 1.28), Ease.SNAP),
+        (1.6, (1.0, 1.0, 1.0), Ease.OUT_CUBIC),
+    ])
+    a.rot_curve("mantle", [
+        (0.0, (5, 0, 0)),
+        (0.54, (24, 0, 0), Ease.OUT_CUBIC),
+        (0.98, (-10, 0, 0), Ease.SNAP),
+        (1.18, (32, 0, 0), Ease.OUT_QUAD),
+        (1.6, (5, 0, 0), Ease.OUT_CUBIC),
+    ])
     anims.append(a)
 
+    # 5. phase2 (once, 2.0s — Sovereign Ascension: deep kneel -> soaring levitation -> coiled tremor -> thunderous void burst -> poised landing)
     a = AnimSpec("phase2", 2.0, "once")
-    a.pos("root", [(0, (0, 0, 0)), (0.7, (0, 10, 0)), (1.5, (0, 10, 0)), (2.0, (0, 0, 0))])
-    a.rot("body", [(0, (0, 0, 0)), (0.7, (-22, 0, 0)), (1.5, (-22, 0, 0)), (2.0, (0, 0, 0))])
-    a.rot("head", [(0, (0, 0, 0)), (0.7, (-28, 0, 0)), (1.5, (-28, 0, 0)), (2.0, (0, 0, 0))])
-    a.rot("wing_l", [(0, (0, 0, 0)), (0.7, (0, -45, 36)), (1.5, (0, -48, 38)), (2.0, (0, 0, 0))])
-    a.rot("wing_r", [(0, (0, 0, 0)), (0.7, (0, 45, -36)), (1.5, (0, 48, -38)), (2.0, (0, 0, 0))])
-    a.rot("right_arm", [(0, (0, 0, 0)), (0.7, (-55, 0, -68)), (1.5, (-55, 0, -68)), (2.0, (0, 0, 0))])
-    a.rot("left_arm", [(0, (0, 0, 0)), (0.7, (-55, 0, 68)), (1.5, (-55, 0, 68)), (2.0, (0, 0, 0))])
+    a.pos_curve("root", [
+        (0.0, (0, 0, 0)),
+        (0.38, (0, -3.8, 1.2), Ease.IN_OUT_CUBIC),
+        (0.96, (0, 11.4, 0), Ease.OUT_CUBIC),
+        (1.36, (0, 12.2, 0), Ease.HOLD),
+        (1.52, (0, 13.4, -0.8), Ease.SNAP),
+        (1.68, (0, 13.0, -0.8), Ease.HOLD),
+        (2.0, (0, 0, 0), Ease.OUT_BACK),
+    ], tremor=[(0.98, 1.36, (0.35, 0.35, 0.25), 22.0), (1.52, 1.68, (0.5, 0.4, 0.3), 26.0)])
+    a.rot_curve("body", [
+        (0.0, (0, 0, 0)),
+        (0.38, (28, 0, 0), Ease.IN_OUT_CUBIC),
+        (0.96, (-20, 0, 0), Ease.OUT_CUBIC),
+        (1.36, (-24, 0, 0), Ease.HOLD),
+        (1.52, (-34, 0, 0), Ease.SNAP),
+        (1.68, (-34, 0, 0), Ease.HOLD),
+        (2.0, (0, 0, 0), Ease.OUT_BACK),
+    ], tremor=[(0.98, 1.36, (2.0, 1.4, 1.6), 22.0)])
+    a.rot_curve("head", [
+        (0.0, (0, 0, 0)),
+        (0.38, (26, 0, 0), Ease.OUT_CUBIC),
+        (0.96, (-26, 0, 0), Ease.OUT_CUBIC),
+        (1.36, (-30, 0, 0), Ease.HOLD),
+        (1.52, (-42, 0, 0), Ease.SNAP),
+        (1.70, (-42, 0, 0), Ease.HOLD),
+        (2.0, (0, 0, 0), Ease.OUT_CUBIC),
+    ])
+    a.rot_curve("wing_l", [
+        (0.0, (0, 0, 0)),
+        (0.38, (16, 48, -24), Ease.IN_OUT_CUBIC),
+        (0.96, (-16, -46, 36), Ease.OUT_CUBIC),
+        (1.36, (-18, -50, 40), Ease.HOLD),
+        (1.54, (-22, -62, 50), Ease.SNAP),
+        (1.74, (-24, -66, 52), Ease.OUT_QUAD),
+        (2.0, (0, 0, 0), Ease.OUT_BACK),
+    ])
+    a.rot_curve("wing_r", [
+        (0.0, (0, 0, 0)),
+        (0.38, (16, -48, 24), Ease.IN_OUT_CUBIC),
+        (0.96, (-16, 46, -36), Ease.OUT_CUBIC),
+        (1.36, (-18, 50, -40), Ease.HOLD),
+        (1.54, (-22, 62, -50), Ease.SNAP),
+        (1.74, (-24, 66, -52), Ease.OUT_QUAD),
+        (2.0, (0, 0, 0), Ease.OUT_BACK),
+    ])
+    a.scale_curve("wing_l", [
+        (0.0, (1.0, 1.0, 1.0)),
+        (0.96, (1.24, 1.24, 1.24), Ease.OUT_CUBIC),
+        (1.54, (1.36, 1.36, 1.36), Ease.SNAP),
+        (2.0, (1.0, 1.0, 1.0), Ease.OUT_CUBIC),
+    ])
+    a.scale_curve("wing_r", [
+        (0.0, (1.0, 1.0, 1.0)),
+        (0.96, (1.24, 1.24, 1.24), Ease.OUT_CUBIC),
+        (1.54, (1.36, 1.36, 1.36), Ease.SNAP),
+        (2.0, (1.0, 1.0, 1.0), Ease.OUT_CUBIC),
+    ])
+    a.rot_curve("right_arm", [
+        (0.0, (0, 0, 0)),
+        (0.38, (-56, 36, 30), Ease.IN_OUT_CUBIC),
+        (0.96, (-52, -14, -68), Ease.OUT_CUBIC),
+        (1.36, (-58, -18, -74), Ease.HOLD),
+        (1.52, (-68, -28, -92), Ease.SNAP),
+        (1.70, (-68, -28, -94), Ease.HOLD),
+        (2.0, (0, 0, 0), Ease.OUT_BACK),
+    ], tremor=[(0.98, 1.36, (2.2, 1.6, 2.0), 22.0)])
+    a.rot_curve("blade_r", [
+        (0.0, (0, 0, 0)),
+        (0.42, (-22, 14, 12), Ease.OUT_CUBIC),
+        (1.00, (18, -14, -18), Ease.OUT_CUBIC),
+        (1.56, (38, -22, -26), Ease.SNAP),
+        (2.0, (0, 0, 0), Ease.OUT_BACK),
+    ])
+    a.rot_curve("left_arm", [
+        (0.0, (0, 0, 0)),
+        (0.38, (-56, -36, -30), Ease.IN_OUT_CUBIC),
+        (0.96, (-52, 14, 68), Ease.OUT_CUBIC),
+        (1.36, (-58, 18, 74), Ease.HOLD),
+        (1.52, (-68, 28, 92), Ease.SNAP),
+        (1.70, (-68, 28, 94), Ease.HOLD),
+        (2.0, (0, 0, 0), Ease.OUT_BACK),
+    ], tremor=[(0.98, 1.36, (2.2, 1.6, 2.0), 22.0)])
+    a.rot_curve("blade_l", [
+        (0.0, (0, 0, 0)),
+        (0.42, (-22, -14, -12), Ease.OUT_CUBIC),
+        (1.00, (18, 14, 18), Ease.OUT_CUBIC),
+        (1.56, (38, 22, 26), Ease.SNAP),
+        (2.0, (0, 0, 0), Ease.OUT_BACK),
+    ])
+    a.rot_curve("mantle", [
+        (0.0, (5, 0, 0)),
+        (0.44, (2, 0, 0), Ease.OUT_QUAD),
+        (1.04, (32, 0, 0), Ease.OUT_CUBIC),
+        (1.60, (56, 0, 0), Ease.SNAP),
+        (1.78, (60, 0, 0), Ease.OUT_QUAD),
+        (2.0, (5, 0, 0), Ease.OUT_CUBIC),
+    ])
     anims.append(a)
 
+    # 6. stun (once, 1.8s — abyssal poise break: sharp stagger -> drooping crystal wings & weak sway -> regal snap-up)
     a = AnimSpec("stun", 1.8, "once")
-    a.pos("root", [(0, (0, 0, 0)), (0.4, (0, -5, 1)), (1.35, (0, -5, 1)), (1.8, (0, 0, 0))])
-    a.rot("body", [(0, (0, 0, 0)), (0.4, (28, 0, 0)), (1.35, (24, 0, 0)), (1.8, (0, 0, 0))])
-    a.rot("wing_l", [(0, (0, 0, 0)), (0.4, (0, 18, -34)), (1.35, (0, 18, -34)), (1.8, (0, 0, 0))])
-    a.rot("wing_r", [(0, (0, 0, 0)), (0.4, (0, -18, 34)), (1.35, (0, -18, 34)), (1.8, (0, 0, 0))])
+    a.pos_curve("root", [
+        (0.0, (0, 0, 0)),
+        (0.20, (0, 1.2, 2.6), Ease.SNAP),
+        (0.46, (0, -5.4, 1.4), Ease.IN_CUBIC),
+        (0.94, (0, -4.8, 1.2), Ease.IN_OUT_QUAD),
+        (1.38, (0, -5.2, 1.0), Ease.IN_OUT_QUAD),
+        (1.8, (0, 0, 0), Ease.OUT_BACK),
+    ], tremor=[(0.20, 0.38, (0.35, 0.25, 0.25), 22.0)])
+    a.rot_curve("body", [
+        (0.0, (0, 0, 0)),
+        (0.20, (-18, -10, 6), Ease.SNAP),
+        (0.48, (32, -8, 6), Ease.IN_OUT_CUBIC),
+        (0.94, (26, 10, -6), Ease.IN_OUT_QUAD),
+        (1.38, (26, -6, 4), Ease.IN_OUT_QUAD),
+        (1.8, (0, 0, 0), Ease.OUT_BACK),
+    ])
+    a.rot_curve("head", [
+        (0.0, (0, 0, 0)),
+        (0.20, (-18, 14, 10), Ease.SNAP),
+        (0.50, (36, -20, 12), Ease.IN_OUT_CUBIC),
+        (0.98, (34, 20, -12), Ease.IN_OUT_QUAD),
+        (1.40, (30, -12, 8), Ease.IN_OUT_QUAD),
+        (1.8, (0, 0, 0), Ease.OUT_CUBIC),
+    ])
+    a.rot_curve("wing_l", [
+        (0.0, (0, 0, 0)),
+        (0.24, (-10, -24, 18), Ease.SNAP),
+        (0.54, (14, 24, -40), Ease.IN_OUT_CUBIC),
+        (1.38, (12, 22, -36), Ease.IN_OUT_QUAD),
+        (1.8, (0, 0, 0), Ease.OUT_BACK),
+    ])
+    a.rot_curve("wing_r", [
+        (0.0, (0, 0, 0)),
+        (0.24, (-10, 24, -18), Ease.SNAP),
+        (0.54, (14, -24, 40), Ease.IN_OUT_CUBIC),
+        (1.38, (12, -22, 36), Ease.IN_OUT_QUAD),
+        (1.8, (0, 0, 0), Ease.OUT_BACK),
+    ])
+    a.rot_curve("right_arm", [
+        (0.0, (0, 0, 0)),
+        (0.24, (-34, 0, -28), Ease.SNAP),
+        (0.54, (24, 0, -22), Ease.IN_OUT_CUBIC),
+        (1.38, (20, 0, -18), Ease.IN_OUT_QUAD),
+        (1.8, (0, 0, 0), Ease.OUT_BACK),
+    ])
+    a.rot_curve("left_arm", [
+        (0.0, (0, 0, 0)),
+        (0.24, (-34, 0, 28), Ease.SNAP),
+        (0.54, (24, 0, 22), Ease.IN_OUT_CUBIC),
+        (1.38, (20, 0, 18), Ease.IN_OUT_QUAD),
+        (1.8, (0, 0, 0), Ease.OUT_BACK),
+    ])
     anims.append(a)
 
+    # 7. death (hold, 2.0s — sovereign shatter stagger -> knee collapse -> crystal wing wilt & heavy fall -> thud rebound)
     a = AnimSpec("death", 2.0, "hold")
-    a.pos("root", [(0, (0, 0, 0)), (0.8, (0, -6, 1)), (1.6, (0, -14, 4)), (2.0, (0, -15, 4))])
-    a.rot("root", [(0, (0, 0, 0)), (0.8, (-30, 0, 10)), (1.6, (-85, 0, 22)), (2.0, (-88, 0, 24))])
-    a.rot("wing_l", [(0, (0, 0, 0)), (1.6, (0, 30, -50)), (2.0, (0, 32, -52))])
-    a.rot("wing_r", [(0, (0, 0, 0)), (1.6, (0, -30, 50)), (2.0, (0, -32, 52))])
+    a.pos_curve("root", [
+        (0.0, (0, 0, 0)),
+        (0.30, (0, 1.8, 2.2), Ease.SNAP),
+        (0.76, (0, -6.2, 1.8), Ease.IN_OUT_CUBIC),
+        (0.98, (0, -6.6, 2.0), Ease.HOLD),
+        (1.52, (0, -15.6, 4.4), Ease.IN_CUBIC),
+        (1.68, (0, -14.0, 4.0), Ease.OUT_QUAD),
+        (1.84, (0, -15.2, 4.2), Ease.IN_QUAD),
+        (2.0, (0, -15.0, 4.2), Ease.OUT_QUAD),
+    ], tremor=[(0.76, 0.98, (0.25, 0.25, 0.2), 18.0), (1.52, 1.66, (0.4, 0.3, 0.25), 22.0)])
+    a.rot_curve("root", [
+        (0.0, (0, 0, 0)),
+        (0.30, (-18, -10, 6), Ease.SNAP),
+        (0.78, (-34, -6, 12), Ease.IN_OUT_CUBIC),
+        (0.98, (-36, -6, 14), Ease.HOLD),
+        (1.52, (-90, 4, 26), Ease.IN_CUBIC),
+        (1.70, (-83, 3, 22), Ease.OUT_QUAD),
+        (1.86, (-89, 4, 25), Ease.IN_QUAD),
+        (2.0, (-88, 4, 24), Ease.OUT_QUAD),
+    ])
+    a.rot_curve("head", [
+        (0.0, (0, 0, 0)),
+        (0.32, (-26, 10, 8), Ease.SNAP),
+        (0.84, (28, -12, -10), Ease.IN_OUT_CUBIC),
+        (1.58, (38, -16, -16), Ease.IN_CUBIC),
+        (2.0, (34, -14, -14), Ease.OUT_QUAD),
+    ])
+    a.rot_curve("wing_l", [
+        (0.0, (0, 0, 0)),
+        (0.32, (-14, -34, 28), Ease.SNAP),
+        (0.86, (12, 16, -26), Ease.IN_OUT_CUBIC),
+        (1.58, (20, 34, -56), Ease.IN_CUBIC),
+        (1.76, (16, 28, -48), Ease.OUT_QUAD),
+        (2.0, (18, 32, -52), Ease.OUT_QUAD),
+    ])
+    a.rot_curve("wing_r", [
+        (0.0, (0, 0, 0)),
+        (0.32, (-14, 34, -28), Ease.SNAP),
+        (0.86, (12, -16, 26), Ease.IN_OUT_CUBIC),
+        (1.58, (20, -34, 56), Ease.IN_CUBIC),
+        (1.76, (16, -28, 48), Ease.OUT_QUAD),
+        (2.0, (18, -32, 52), Ease.OUT_QUAD),
+    ])
+    a.scale_curve("wing_l", [
+        (0.0, (1.0, 1.0, 1.0)),
+        (0.32, (1.24, 1.24, 1.24), Ease.SNAP),
+        (1.58, (0.62, 0.62, 0.62), Ease.IN_CUBIC),
+        (2.0, (0.58, 0.58, 0.58), Ease.OUT_QUAD),
+    ])
+    a.scale_curve("wing_r", [
+        (0.0, (1.0, 1.0, 1.0)),
+        (0.32, (1.24, 1.24, 1.24), Ease.SNAP),
+        (1.58, (0.62, 0.62, 0.62), Ease.IN_CUBIC),
+        (2.0, (0.58, 0.58, 0.58), Ease.OUT_QUAD),
+    ])
+    a.rot_curve("right_arm", [
+        (0.0, (0, 0, 0)),
+        (0.34, (-48, 0, -36), Ease.SNAP),
+        (1.56, (34, 0, -44), Ease.IN_CUBIC),
+        (2.0, (30, 0, -40), Ease.OUT_QUAD),
+    ])
+    a.rot_curve("left_arm", [
+        (0.0, (0, 0, 0)),
+        (0.34, (-48, 0, 36), Ease.SNAP),
+        (1.56, (34, 0, 44), Ease.IN_CUBIC),
+        (2.0, (30, 0, 40), Ease.OUT_QUAD),
+    ])
+    a.rot_curve("mantle", [
+        (0.0, (5, 0, 0)),
+        (0.84, (24, 0, 0), Ease.OUT_CUBIC),
+        (1.62, (42, 0, -10), Ease.IN_CUBIC),
+        (2.0, (34, 0, -8), Ease.OUT_QUAD),
+    ])
     anims.append(a)
 
     return b, anims

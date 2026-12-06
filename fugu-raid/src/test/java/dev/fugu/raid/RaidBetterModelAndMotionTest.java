@@ -592,12 +592,18 @@ final class RaidBetterModelAndMotionTest {
                     List.of(new PlayCall(voidBoss.uuid, "raid_void_sovereign", "phase2", false)),
                     h.bridge.plays);
 
-            // Blink slash: snap -> teleport -> resync -> blink_slash
+            // Blink slash (B-197): windup plays blink_slash, then 16t impact executes snap -> teleport -> resync
             h.bridge.plays.clear();
             h.bridge.timeline.clear();
             h.service.tickBossStep(voidBoss.entity, t0 + 8_000_000_000L);
             assertEquals(
-                    List.of("snap", "teleport", "resync", "play:raid_void_sovereign:blink_slash:false"),
+                    List.of("play:raid_void_sovereign:blink_slash:false"),
+                    h.bridge.timeline);
+            h.service.tickBossStep(
+                    voidBoss.entity,
+                    t0 + 8_000_000_000L + RaidBossTelegraphMath.ticksToNanos(16));
+            assertEquals(
+                    List.of("play:raid_void_sovereign:blink_slash:false", "snap", "teleport", "resync"),
                     h.bridge.timeline);
 
             // Gravity pull pulse: void_pull (blink on cooldown, pull ready)

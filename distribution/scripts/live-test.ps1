@@ -754,12 +754,15 @@ function Backup-ScenarioConfigs {
   $script:ConfigItems = @()
   $swaps = @(Get-ScenarioConfigSwaps)
   $index = 0
+  $hasCoreConfigSwap = $false
   foreach ($swap in $swaps) {
     if (-not $swap) { continue }
     $rel = [string]$swap.target
     if ($rel -match "\.\." -or (Test-HasProdCopyMarker $rel) -or ($rel -match "26\.2 - ") -or [System.IO.Path]::IsPathRooted($rel)) {
       throw "REFUSAL: bad config swap target $rel"
     }
+    $normRel = $rel.Replace('/', '\').ToLowerInvariant()
+    if ($normRel -eq "plugins\fugucore\config.yml") { $hasCoreConfigSwap = $true }
     $target = Join-Path $script:TargetFull $rel
     Assert-NotProduction $target
     if (-not (Test-Path -LiteralPath $target)) { throw "config swap target missing: $target" }
@@ -772,13 +775,42 @@ function Backup-ScenarioConfigs {
     $script:ConfigItems += [pscustomobject]@{ Target = $target; Backup = $backup; Sha = $sha; Overlay = $overlay }
     $index++
   }
+  # B-200: Mineflayer bots do not run the Fabric Companion MOD. If the verify slot has
+  # companion-required: true and the scenario did not explicitly configure FuguCore/config.yml,
+  # temporarily swap companion-required: false and restore byte-for-byte with SHA-256 verification.
+  if (-not $hasCoreConfigSwap) {
+    $coreConfig = Join-Path $script:TargetFull "plugins\FuguCore\config.yml"
+    $falseOverlay = Join-Path $LiveRoot "overlays\companion-required-false.yml"
+    if ((Test-Path -LiteralPath $coreConfig) -and (Test-Path -LiteralPath $falseOverlay)) {
+      Assert-NotProduction $coreConfig
+      $coreText = Read-Utf8 $coreConfig
+      if ($coreText.Length -gt 0 -and $coreText[0] -eq [char]0xFEFF) { $coreText = $coreText.Substring(1) }
+      $explicitlyFalse = ($coreText -match "(?m)^\s*companion-required:\s*[`"']?false[`"']?[ \t]*(?:#[^\r\n]*)?\r?$")
+      if (-not $explicitlyFalse) {
+        $hasKey = ($coreText -match "(?m)^\s*companion-required\s*:")
+        $sha = Get-Sha256 $coreConfig
+        $backup = Join-Path $script:BackupDir ("config-" + $index + "-FuguCore-config.yml")
+        Copy-Item -LiteralPath $coreConfig -Destination $backup -Force
+        if ((Get-Sha256 $backup) -ne $sha) { throw "config backup hash mismatch: $coreConfig" }
+        $script:ConfigItems += [pscustomobject]@{ Target = $coreConfig; Backup = $backup; Sha = $sha; Overlay = $(if ($hasKey) { $falseOverlay } else { "" }); PrependLine = $(if ($hasKey) { "" } else { "companion-required: false" }) }
+        Write-Host "TEMP Mineflayer compat: FuguCore companion-required=false (restored byte-for-byte on exit)"
+      }
+    }
+  }
 }
 
 function Enable-ScenarioConfigs {
   foreach ($item in @($script:ConfigItems)) {
     if (-not $item) { continue }
-    & node (Join-Path $LiveRoot "lib\config-swap.mjs") apply $item.Target $item.Overlay
-    if ($LASTEXITCODE -ne 0) { throw "config overlay apply failed for $($item.Target)" }
+    if ($item.Overlay) {
+      & node (Join-Path $LiveRoot "lib\config-swap.mjs") apply $item.Target $item.Overlay
+      if ($LASTEXITCODE -ne 0) { throw "config overlay apply failed for $($item.Target)" }
+    } elseif ($item.PrependLine) {
+      $orig = Read-Utf8 $item.Target
+      if ($orig.Length -gt 0 -and $orig[0] -eq [char]0xFEFF) { $orig = $orig.Substring(1) }
+      $nl = if ($orig.Contains("`r`n")) { "`r`n" } else { "`n" }
+      Write-Utf8 $item.Target ($item.PrependLine + $nl + $orig)
+    }
     Write-Host "TEMP config $($item.Target)"
   }
 }

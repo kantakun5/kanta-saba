@@ -600,6 +600,8 @@ public final class HuntService {
     }
 
     public void ensureStage() {
+        HuntGroundAoE.sweepAllLoadedWorlds();
+        HuntFx.sweepAllLoadedWorlds();
         if (store.hasStoredArena()) {
             store.arena()
                     .ifPresent(
@@ -648,9 +650,13 @@ public final class HuntService {
 
     public String stop(String reason) {
         if (active == null) {
+            HuntGroundAoE.clearAll();
+            HuntFx.clearAll();
             return PREFIX + "進行中のハントはない";
         }
         active.kit.shutdown();
+        HuntGroundAoE.clearAll();
+        HuntFx.clearAll();
         cleanupMobs();
         clearBar();
         clearHud();
@@ -783,6 +789,8 @@ public final class HuntService {
         }
         enc.dying = true;
         enc.kit.shutdown();
+        HuntGroundAoE.clearAll();
+        HuntFx.clearAll();
         boss.setAI(false);
         boss.setInvulnerable(true);
         boss.setNoDamageTicks(200);
@@ -1137,6 +1145,8 @@ public final class HuntService {
             }
         }
         enc.kit.shutdown();
+        HuntGroundAoE.clearAll();
+        HuntFx.clearAll();
         cleanupMobs();
         clearBar();
         clearHud();
@@ -1309,6 +1319,10 @@ public final class HuntService {
             active = null;
             encounterGate.clear();
         }
+        HuntGroundAoE.clearAll();
+        HuntFx.clearAll();
+        HuntGroundAoE.sweepAllLoadedWorlds();
+        HuntFx.sweepAllLoadedWorlds();
     }
 
     private long afkMs() {

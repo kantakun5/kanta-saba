@@ -13,6 +13,7 @@ import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.world.EntitiesLoadEvent;
 import org.bukkit.projectiles.ProjectileSource;
 
 public final class HuntListener implements Listener {
@@ -154,6 +155,12 @@ public final class HuntListener implements Listener {
         if (hunt.isHuntEntity(event.getEntity()) || hunt.isProtectedColosseum(event.getLocation())) {
             event.blockList().clear();
         }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onEntitiesLoad(EntitiesLoadEvent event) {
+        HuntGroundAoE.sweepOrphanDisplays(event.getEntities());
+        HuntFx.sweepOrphanDisplays(event.getEntities());
     }
 
     private boolean isHuntBossDamager(EntityDamageByEntityEvent event) {

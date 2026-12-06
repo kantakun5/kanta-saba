@@ -609,7 +609,7 @@ public final class McGuiChrome {
                 return;
             }
             Font font = Minecraft.getInstance().font;
-            String label = getMessage().getString();
+            String label = trimLabel(font, getMessage().getString(), Math.max(8, w - 4));
             if (selected) {
                 int ty = y - 2;
                 int th = h + 5;
@@ -691,10 +691,24 @@ public final class McGuiChrome {
                 g.fill(x + w - 2, y + 2, x + w - 1, y + h - 2, McUiPalette.DISABLED_BTN_DARK);
             }
             Font font = Minecraft.getInstance().font;
-            String label = getMessage().getString();
+            String label = trimLabel(font, getMessage().getString(), Math.max(8, w - 4));
             int tx = x + Math.max(2, (w - font.width(label)) / 2);
             int ty = y + Math.max(1, (h - 8) / 2);
             g.text(font, label, tx, ty, McUiPalette.DISABLED_BTN_TEXT, false);
         }
+    }
+
+    private static String trimLabel(Font font, String text, int maxWidth) {
+        if (text == null || text.isEmpty() || maxWidth <= 0) {
+            return "";
+        }
+        if (font.width(text) <= maxWidth) {
+            return text;
+        }
+        int ellW = font.width("…");
+        if (maxWidth <= ellW) {
+            return font.plainSubstrByWidth(text, maxWidth);
+        }
+        return font.plainSubstrByWidth(text, maxWidth - ellW) + "…";
     }
 }

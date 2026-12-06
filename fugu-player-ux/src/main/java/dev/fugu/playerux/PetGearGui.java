@@ -187,14 +187,23 @@ public final class PetGearGui {
         PetRecord record = (rpgService != null && petId != null) ? rpgService.registry().getPet(petId) : null;
         if (record != null && rpgService != null) {
             PetRpgSettings rpg = rpgService.settings();
-            int nextXp = PetRpgMath.xpToNextLevel(record.bondLevel(), rpg.bondMaxLevel());
-            int hpPct = PetRpgMath.bondHpPercent(record.bondLevel(), rpg.bondMaxLevel(), rpg.bondMaxHpBonus());
-            int atkPct = PetRpgMath.bondAtkPercent(record.bondLevel(), rpg.bondMaxLevel(), rpg.bondMaxAtkBonus());
-            int spdPct = PetRpgMath.bondSpeedPercent(record.bondLevel(), rpg.bondMaxLevel(), rpg.bondMaxSpeedBonus());
+            long now = System.currentTimeMillis();
+            int effectiveMaxLv = record.effectiveMaxLevel(rpg.bondMaxLevel());
+            int nextXp = PetBuildCatalog.xpToNextAwakenedLevel(record.bondLevel(), effectiveMaxLv);
+            PetBuildCatalog.EffectiveBonuses bonuses = record.effectiveBonuses(now);
+            int hpPct = PetRpgMath.bondHpPercent(record.bondLevel(), rpg.bondMaxLevel(), rpg.bondMaxHpBonus()) + bonuses.hpPct();
+            int atkPct = PetRpgMath.bondAtkPercent(record.bondLevel(), rpg.bondMaxLevel(), rpg.bondMaxAtkBonus()) + bonuses.atkPct();
+            int spdPct = PetRpgMath.bondSpeedPercent(record.bondLevel(), rpg.bondMaxLevel(), rpg.bondMaxSpeedBonus()) + bonuses.speedPct();
+            String starTag = record.awakeningStars() > 0 ? " ★" + record.awakeningStars() : "";
             String xpText = nextXp <= 0 ? "MAX" : (record.bondXp() + " / " + nextXp);
-            lore.add(PetGearTexts.plain("絆 Lv." + record.bondLevel() + " (XP " + xpText + ")", NamedTextColor.LIGHT_PURPLE));
             lore.add(PetGearTexts.plain(
-                    "絆ボーナス: HP+" + hpPct + "% / 攻撃+" + atkPct + "% / 速度+" + spdPct + "%",
+                    "絆 Lv." + record.bondLevel() + "/" + effectiveMaxLv + starTag + " (XP " + xpText + ")",
+                    NamedTextColor.LIGHT_PURPLE));
+            lore.add(PetGearTexts.plain(
+                    "性格: " + record.personality().japaneseLabel() + " / 系統: " + record.buildPath().japaneseLabel(),
+                    NamedTextColor.YELLOW));
+            lore.add(PetGearTexts.plain(
+                    "強化合計: HP+" + hpPct + "% / 攻撃+" + atkPct + "% / 速度+" + spdPct + "%",
                     NamedTextColor.GREEN));
         }
         inventory.setItem(PetGearMenu.SUMMARY, chromeItem(Material.PAPER, PetGearTexts.SUMMARY_NAME, NamedTextColor.WHITE, lore));

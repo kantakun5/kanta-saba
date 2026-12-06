@@ -19,8 +19,27 @@ public final class JukeboxUiLabels {
     // Tab titles
     public static final String TAB_LIBRARY = "ライブラリ";
     public static final String TAB_ALBUM = "アルバム";
-    public static final String TAB_EQ = "イコライザー";
+    public static final String TAB_EQ = "イコライザ";
     public static final String TAB_SYNC_SETTINGS = "同期・設定";
+    public static final String TAB_DISCOVER = "探す・連携";
+
+    // Discover & Subscription labels (B-203)
+    public static final String DISCOVER_MODE_SEARCH = "楽曲検索";
+    public static final String DISCOVER_MODE_SUBS = "サブスク連携";
+    public static final String BTN_SEARCH = "検索";
+    public static final String BTN_QUICK_ADD = "＋追加";
+    public static final String BTN_QUICK_PLAY = "▶再生";
+    public static final String BTN_OPEN_PLAYLIST = "開く";
+    public static final String BTN_IMPORT_ALL = "全曲取込";
+    public static final String BTN_BACK_LIST = "← 一覧";
+    public static final String BTN_BOOKMARK_ADD = "登録";
+    public static final String BTN_SAVE_CONFIG = "保存";
+    public static final String BTN_OAUTH_LOGIN = "ブラウザ連携";
+    public static final String BTN_MUSICKIT_LOGIN = "MusicKit連携";
+    public static final String BTN_CANCEL_AUTH = "中止";
+    public static final String BTN_OAUTH_REFRESH = "更新";
+    public static final String BTN_OAUTH_LOGOUT = "解除";
+    public static final String BTN_OAUTH_CONFIG = "設定";
 
     // Library & Album button labels
     public static final String BTN_ADD_SINGLE = "単曲追加";

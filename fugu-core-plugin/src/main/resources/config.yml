@@ -5,10 +5,10 @@ currency-id: fugu_coin
 currency-scale: 2
 reward-amount-minor: 100
 reward-item-payload: '{"id":"minecraft:diamond","count":1}'
-# WARNING: configuration-phase hello is not wired yet. Keep false.
-# true is currently ignored with a SEVERE log (fail-open); it will not enforce Companion.
-companion-required: false
+# B-200: Companion MOD configuration-phase gate. When true, clients without Fugu Companion are disconnected before joining the world.
+companion-required: true
 companion-timeout-millis: 8000
+companion-kick-guide: "Discord サーバーの案内から Fugu Companion MOD を導入・更新してください。"
 client-contract-id: cc-s0-s3-v1
 required-mod-version: "0.1.0"
 required-features:

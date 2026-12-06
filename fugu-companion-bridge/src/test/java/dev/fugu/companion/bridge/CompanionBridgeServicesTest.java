@@ -60,6 +60,20 @@ class CompanionBridgeServicesTest {
                                 "deploy-A")
                         .reason()
                         .orElseThrow());
+        assertEquals(
+                HandshakeRejectReason.NONCE_MISMATCH,
+                gate.evaluateHello(
+                                new HelloC2S(1, 1, "1.0.0", List.of("hud", "coords"), "cc-v1", 999L),
+                                "deploy-A",
+                                42L)
+                        .reason()
+                        .orElseThrow());
+        assertTrue(
+                gate.evaluateHello(
+                                new HelloC2S(1, 1, "1.0.0", List.of("hud", "coords"), "cc-v1", 42L),
+                                "deploy-B-different",
+                                42L)
+                        .accepted());
     }
 
     @Test

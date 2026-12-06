@@ -39,7 +39,9 @@ public final class ProtocolAuthRouter {
             "REQUEST_COVER_TOKEN",
             "SYNC_LISTEN",
             "SYNC_STOP",
-            "SYNC_ALLOW_TOGGLE"
+            "SYNC_ALLOW_TOGGLE",
+            JukeboxProtocol.OP_CATALOG_SEARCH,
+            JukeboxProtocol.OP_INGEST_SEARCH
     );
 
     private static final Set<String> VALID_KEY_ACTIONS = Set.of(
@@ -112,7 +114,9 @@ public final class ProtocolAuthRouter {
             Map.entry("REQUEST_COVER_TOKEN", new RateRule(40, 5_000L)),
             Map.entry("SYNC_LISTEN", new RateRule(15, 5_000L)),
             Map.entry("SYNC_STOP", new RateRule(15, 5_000L)),
-            Map.entry("SYNC_ALLOW_TOGGLE", new RateRule(10, 5_000L))
+            Map.entry("SYNC_ALLOW_TOGGLE", new RateRule(10, 5_000L)),
+            Map.entry(JukeboxProtocol.OP_CATALOG_SEARCH, new RateRule(10, 60_000L)),
+            Map.entry(JukeboxProtocol.OP_INGEST_SEARCH, new RateRule(5, 60_000L))
     );
 
     private final AuthOracle authOracle;
@@ -161,8 +165,27 @@ public final class ProtocolAuthRouter {
 
     public synchronized void clearPlayer(UUID actorUuid) {
         if (actorUuid == null) return;
+        long nowMs = System.currentTimeMillis();
         String prefix = actorUuid + ":";
-        rateBuckets.keySet().removeIf(k -> k.startsWith(prefix));
+        rateBuckets.entrySet().removeIf(entry -> {
+            String k = entry.getKey();
+            if (!k.startsWith(prefix)) {
+                return false;
+            }
+            String op = k.substring(prefix.length());
+            if (JukeboxProtocol.OP_CATALOG_SEARCH.equals(op)
+                    || JukeboxProtocol.OP_INGEST_SEARCH.equals(op)
+                    || "INGEST_URL".equals(op)) {
+                RateRule rule = OP_RATE_RULES.getOrDefault(op, new RateRule(15, 60_000L));
+                long cutoff = nowMs - rule.windowMs();
+                Deque<Long> dq = entry.getValue();
+                while (!dq.isEmpty() && dq.peekFirst() <= cutoff) {
+                    dq.removeFirst();
+                }
+                return dq.isEmpty();
+            }
+            return true;
+        });
     }
 
     private synchronized boolean allowRate(UUID actorUuid, String op, long nowMs) {
@@ -202,6 +225,8 @@ public final class ProtocolAuthRouter {
                 case "SYNC_LISTEN" -> validateSyncListen(p);
                 case "SYNC_STOP" -> RouteResult.ok();
                 case "SYNC_ALLOW_TOGGLE" -> validateSyncAllowToggle(p);
+                case JukeboxProtocol.OP_CATALOG_SEARCH -> validateCatalogSearch(p);
+                case JukeboxProtocol.OP_INGEST_SEARCH -> validateIngestSearch(actorUuid, isAdmin, p);
                 default -> RouteResult.reject(RejectCode.UNKNOWN_OP, env.op());
             };
         } catch (IllegalArgumentException e) {
@@ -257,6 +282,39 @@ public final class ProtocolAuthRouter {
         }
         if (p.containsKey("playlist") && p.get("playlist") != null) {
             StrictJson.requireBoolean(p, "playlist");
+        }
+        if (p.containsKey("autoPlay") && p.get("autoPlay") != null) {
+            StrictJson.requireBoolean(p, "autoPlay");
+        }
+        return checkOptionalInstanceAuth(actorUuid, isAdmin, p);
+    }
+
+    private RouteResult validateCatalogSearch(Map<String, Object> p) {
+        requireNonBlankString(p, "query", 100);
+        String src = validateOptionalString(p, "source", 24);
+        if (!src.isBlank()) {
+            String upper = src.toUpperCase(Locale.ROOT);
+            if (!"APPLE".equals(upper) && !"YOUTUBE".equals(upper)) {
+                return RouteResult.reject(RejectCode.INVALID_ARGS, "bad_search_source");
+            }
+        }
+        validateOptionalString(p, "requestId", 64);
+        if (p.containsKey("limit") && p.get("limit") != null) {
+            int lim = StrictJson.requireInt(p, "limit");
+            if (lim < 1 || lim > 20) {
+                return RouteResult.reject(RejectCode.INVALID_ARGS, "bad_search_limit");
+            }
+        }
+        return RouteResult.ok();
+    }
+
+    private RouteResult validateIngestSearch(UUID actorUuid, boolean isAdmin, Map<String, Object> p) {
+        requireNonBlankString(p, "title", 200);
+        validateOptionalString(p, "artist", 200);
+        validateOptionalString(p, "coverUrl", 1024);
+        validateOptionalString(p, "sourceKey", 128);
+        if (p.containsKey("autoPlay") && p.get("autoPlay") != null) {
+            StrictJson.requireBoolean(p, "autoPlay");
         }
         return checkOptionalInstanceAuth(actorUuid, isAdmin, p);
     }

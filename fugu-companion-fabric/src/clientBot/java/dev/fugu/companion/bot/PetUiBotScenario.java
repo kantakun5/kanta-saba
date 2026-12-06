@@ -9,6 +9,9 @@ import dev.fugu.companion.client.combat.CombatHudLayout.HudPartConfig;
 import dev.fugu.companion.client.combat.CombatHudLayout.ScreenRect;
 import dev.fugu.companion.client.combat.CombatHudState;
 import dev.fugu.companion.client.pet.PetClientState;
+import dev.fugu.companion.client.pet.PetEmoteCodec;
+import dev.fugu.companion.client.pet.PetEmoteState;
+import dev.fugu.companion.client.pet.PetEmoteState.ActiveEmoteSample;
 import dev.fugu.companion.client.pet.PetHudSnapshot;
 import dev.fugu.companion.client.pet.PetHudSnapshot.HudPetEntry;
 import dev.fugu.companion.client.pet.PetSnapshot;
@@ -88,6 +91,21 @@ public final class PetUiBotScenario {
         GEAR_CHEST_SHOT,
         CLASSIC_HUB_WAIT,
         CLASSIC_HUB_SHOT,
+        B201_PREPARE,
+        B201_TERMINAL_WAIT,
+        B201_BUILD_SHOT,
+        B201_AWAKEN_SHOT,
+        B201_ACCESSORY_SHOT,
+        B201_ARCHIVE_HIDE_WAIT,
+        B201_ARCHIVE_VIEW_WAIT,
+        B201_ARCHIVE_RESTORE_WAIT,
+        B201_OVERVIEW_SHOT,
+        B201_EMOTE_3P_WASHI_POSE,
+        B201_EMOTE_3P_WASHI_SHOT,
+        B201_EMOTE_3P_CLIMAX_POSE,
+        B201_EMOTE_3P_CLIMAX_SHOT,
+        B201_EMOTE_1P_DUAL_POSE,
+        B201_EMOTE_1P_DUAL_SHOT,
         CLEAN_FRAME_WAIT,
         CLEANUP,
         FINISH,
@@ -225,6 +243,21 @@ public final class PetUiBotScenario {
             case GEAR_CHEST_SHOT -> tickGearChestShot(client, now);
             case CLASSIC_HUB_WAIT -> tickClassicHubWait(client);
             case CLASSIC_HUB_SHOT -> tickClassicHubShot(client, now);
+            case B201_PREPARE -> tickB201Prepare(client);
+            case B201_TERMINAL_WAIT -> tickB201TerminalWait(client);
+            case B201_BUILD_SHOT -> tickB201BuildShot(client, now);
+            case B201_AWAKEN_SHOT -> tickB201AwakenShot(client, now);
+            case B201_ACCESSORY_SHOT -> tickB201AccessoryShot(client, now);
+            case B201_ARCHIVE_HIDE_WAIT -> tickB201ArchiveHideWait(client);
+            case B201_ARCHIVE_VIEW_WAIT -> tickB201ArchiveViewWait(client);
+            case B201_ARCHIVE_RESTORE_WAIT -> tickB201ArchiveRestoreWait(client);
+            case B201_OVERVIEW_SHOT -> tickB201OverviewShot(client, now);
+            case B201_EMOTE_3P_WASHI_POSE -> tickB201Emote3pWashiPose(client);
+            case B201_EMOTE_3P_WASHI_SHOT -> tickB201Emote3pWashiShot(client, now);
+            case B201_EMOTE_3P_CLIMAX_POSE -> tickB201Emote3pClimaxPose(client);
+            case B201_EMOTE_3P_CLIMAX_SHOT -> tickB201Emote3pClimaxShot(client, now);
+            case B201_EMOTE_1P_DUAL_POSE -> tickB201Emote1pDualPose(client);
+            case B201_EMOTE_1P_DUAL_SHOT -> tickB201Emote1pDualShot(client, now);
             case CLEAN_FRAME_WAIT -> tickCleanFrameWait(client);
             case CLEANUP -> tickCleanup(client);
             case FINISH -> tickFinish(client, now);
@@ -913,8 +946,268 @@ public final class PetUiBotScenario {
                 now);
         closeCurrentScreen(client);
         subTicks = 0;
+        tickWait = 4;
+        phase = Phase.B201_PREPARE;
+    }
+
+    private void tickB201Prepare(Minecraft client) {
+        if (client.gui.screen() != null) {
+            closeCurrentScreen(client);
+            return;
+        }
+        sendCommand(client, "pet admin demo-b201");
+        sendCommand(client, "pet companion");
+        subTicks = 0;
+        tickWait = 16;
+        phase = Phase.B201_TERMINAL_WAIT;
+    }
+
+    private void tickB201TerminalWait(Minecraft client) {
+        if (!(client.gui.screen() instanceof PetTerminalScreen screen) || !PetClientState.get().hasSnapshot()) {
+            subTicks++;
+            if (subTicks == 20) {
+                sendCommand(client, "pet companion");
+            }
+            if (subTicks > 70) {
+                throw new IllegalStateException("B-201 PetTerminalScreen did not open");
+            }
+            return;
+        }
+        PetSnapshot snap = PetClientState.get().snapshot();
+        PetEntry pochi = findPetByName(snap, "ポチ");
+        if (pochi == null || pochi.awakeningStars() < 3 || pochi.bondLevel() < 30) {
+            subTicks++;
+            if (subTicks > 60) {
+                throw new IllegalStateException("B-201 demo ポチ ★3 Lv.32 did not sync");
+            }
+            return;
+        }
+        pochiPetId = pochi.id();
+        if (!pochiPetId.equalsIgnoreCase(snap.selectedPetId())) {
+            screen.selectPetForTest(pochiPetId);
+            tickWait = 2;
+            return;
+        }
+        if (!PetSnapshot.TAB_SKILL.equals(snap.tab())) {
+            clickTabButton(screen, "スキル");
+            tickWait = 2;
+            return;
+        }
+        screen.selectSkillSubTab(PetTerminalScreen.SKILL_SUB_BUILD);
+        subTicks = 0;
+        startCleanWait(client, Phase.B201_BUILD_SHOT);
+    }
+
+    private void tickB201BuildShot(Minecraft client, long now) {
+        PetTerminalScreen screen = requireTerminalScreen(client);
+        assertNoOverlappingWidgets(screen, "PetTerminalScreen[B201_BUILD]");
+        prepareCleanFrame(client);
+        captureScreenshot(client, "11-pet-b201-skill-build.png");
+        recordPass("pet_b201_skill_build", "path=STRIKER stars=3", now);
+        screen.selectSkillSubTab(PetTerminalScreen.SKILL_SUB_AWAKEN);
+        startCleanWait(client, Phase.B201_AWAKEN_SHOT);
+    }
+
+    private void tickB201AwakenShot(Minecraft client, long now) {
+        PetTerminalScreen screen = requireTerminalScreen(client);
+        assertNoOverlappingWidgets(screen, "PetTerminalScreen[B201_AWAKEN]");
+        prepareCleanFrame(client);
+        captureScreenshot(client, "12-pet-b201-skill-awaken.png");
+        recordPass("pet_b201_skill_awaken", "stars=3 maxLv=35", now);
+        screen.selectSkillSubTab(PetTerminalScreen.SKILL_SUB_ACCESSORY);
+        startCleanWait(client, Phase.B201_ACCESSORY_SHOT);
+    }
+
+    private void tickB201AccessoryShot(Minecraft client, long now) {
+        PetTerminalScreen screen = requireTerminalScreen(client);
+        assertNoOverlappingWidgets(screen, "PetTerminalScreen[B201_ACCESSORY]");
+        prepareCleanFrame(client);
+        captureScreenshot(client, "13-pet-b201-skill-accessory.png");
+        recordPass("pet_b201_skill_accessory", "equipped=2/2", now);
+        // Non-destructive Archive -> Archived View -> Restore round-trip!
+        PetSnapshot snap = PetClientState.get().snapshot();
+        PetNetworking.archivePet(pochiPetId, snap.generation());
+        subTicks = 0;
+        tickWait = 3;
+        phase = Phase.B201_ARCHIVE_HIDE_WAIT;
+    }
+
+    private void tickB201ArchiveHideWait(Minecraft client) {
+        PetSnapshot snap = PetClientState.get().snapshot();
+        boolean stillVisible = findPetByName(snap, "ポチ") != null;
+        if (snap.archivedCount() < 1 || stillVisible) {
+            subTicks++;
+            if (subTicks > 50) {
+                throw new IllegalStateException("Archive did not hide ポチ (archivedCount=" + snap.archivedCount() + ")");
+            }
+            return;
+        }
+        PetNetworking.toggleArchivedView(snap.generation());
+        subTicks = 0;
+        tickWait = 3;
+        phase = Phase.B201_ARCHIVE_VIEW_WAIT;
+    }
+
+    private void tickB201ArchiveViewWait(Minecraft client) {
+        PetSnapshot snap = PetClientState.get().snapshot();
+        PetEntry archivedPochi = findPetByName(snap, "ポチ");
+        if (!snap.showArchived() || archivedPochi == null) {
+            subTicks++;
+            if (subTicks > 50) {
+                throw new IllegalStateException("Archived view did not display ポチ");
+            }
+            return;
+        }
+        if (archivedPochi.awakeningStars() != 3 || archivedPochi.bondLevel() < 32 || !"STRIKER".equals(archivedPochi.buildPath())) {
+            throw new IllegalStateException("Archive mutated pet data: " + archivedPochi);
+        }
+        PetNetworking.unarchivePet(pochiPetId, snap.generation());
+        subTicks = 0;
+        tickWait = 3;
+        phase = Phase.B201_ARCHIVE_RESTORE_WAIT;
+    }
+
+    private void tickB201ArchiveRestoreWait(Minecraft client) {
+        PetTerminalScreen screen = requireTerminalScreen(client);
+        PetSnapshot snap = PetClientState.get().snapshot();
+        PetEntry restored = findPetByName(snap, "ポチ");
+        if (snap.showArchived() || snap.archivedCount() != 0 || restored == null) {
+            subTicks++;
+            if (subTicks > 50) {
+                throw new IllegalStateException("Unarchive did not restore ポチ to active list");
+            }
+            return;
+        }
+        if (restored.awakeningStars() != 3 || restored.equippedAccessories().size() != 2) {
+            throw new IllegalStateException("Unarchive lost B-201 pet data: " + restored);
+        }
+        if (!pochiPetId.equalsIgnoreCase(snap.selectedPetId())) {
+            screen.selectPetForTest(pochiPetId);
+            tickWait = 2;
+            return;
+        }
+        if (!PetSnapshot.TAB_OVERVIEW.equals(snap.tab())) {
+            clickTabButton(screen, "概要");
+            tickWait = 2;
+            return;
+        }
+        subTicks = 0;
+        startCleanWait(client, Phase.B201_OVERVIEW_SHOT);
+    }
+
+    private void tickB201OverviewShot(Minecraft client, long now) {
+        PetTerminalScreen screen = requireTerminalScreen(client);
+        assertNoOverlappingWidgets(screen, "PetTerminalScreen[B201_OVERVIEW]");
+        prepareCleanFrame(client);
+        captureScreenshot(client, "14-pet-b201-overview-restored.png");
+        recordPass("pet_b201_archive_roundtrip", "archive->verify->unarchive intact ★3 Lv.32", now);
+        closeCurrentScreen(client);
+        subTicks = 0;
+        tickWait = 4;
+        phase = Phase.B201_EMOTE_3P_WASHI_POSE;
+    }
+
+    private void tickB201Emote3pWashiPose(Minecraft client) {
+        if (client.gui.screen() != null) {
+            closeCurrentScreen(client);
+            return;
+        }
+        if (client.player != null) {
+            selectEmptyHotbarSlot(client.player);
+        }
+        client.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
+        // Keep non-target pets out of camera frame and separate player (left) + wolf (right) cleanly
+        // under an elevated 3/4 view (negative pitch raises THIRD_PERSON_FRONT camera smoothly)
+        sendCommand(client, "tp @e[type=minecraft:allay,distance=..20] 10008 151 10000");
+        sendCommand(client, "tp @s 10000.5 150 10001.2 -55 -18");
+        sendCommand(client, "tp @e[type=minecraft:wolf,distance=..15,limit=1] 10001.44 150 10000.82 42 0");
+        sendCommand(client, "data merge entity @e[type=minecraft:wolf,distance=..15,limit=1] {NoAI:1b,CustomName:\"ポチ\",CustomNameVisible:0b}");
+        sendCommand(client, "pet admin emote washiwashi 6000");
+        subTicks = 0;
+        tickWait = 6;
+        phase = Phase.B201_EMOTE_3P_WASHI_SHOT;
+    }
+
+    private void tickB201Emote3pWashiShot(Minecraft client, long now) {
+        if (!waitForEmotePhase(client, PetEmoteCodec.PHASE_WASHIWASHI, 0.40d)) {
+            return;
+        }
+        prepareCleanFrame(client);
+        captureScreenshot(client, "15-pet-b201-3p-washiwashi.png");
+        recordPass("pet_b201_3p_washiwashi", "3P player crouch+dual-hand rub + wolf squish", now);
+        subTicks = 0;
+        tickWait = 2;
+        phase = Phase.B201_EMOTE_3P_CLIMAX_POSE;
+    }
+
+    private void tickB201Emote3pClimaxPose(Minecraft client) {
+        sendCommand(client, "pet admin emote climax 6000");
+        subTicks = 0;
+        tickWait = 6;
+        phase = Phase.B201_EMOTE_3P_CLIMAX_SHOT;
+    }
+
+    private void tickB201Emote3pClimaxShot(Minecraft client, long now) {
+        if (!waitForEmotePhase(client, PetEmoteCodec.PHASE_CLIMAX, 0.55d)) {
+            return;
+        }
+        prepareCleanFrame(client);
+        captureScreenshot(client, "16-pet-b201-3p-wolf-belly-up.png");
+        recordPass("pet_b201_3p_wolf_belly_up", "3P wolf 180deg belly-up roll + 4-paw paddle", now);
+        subTicks = 0;
+        tickWait = 2;
+        phase = Phase.B201_EMOTE_1P_DUAL_POSE;
+    }
+
+    private void tickB201Emote1pDualPose(Minecraft client) {
+        client.options.setCameraType(CameraType.FIRST_PERSON);
+        if (client.player != null) {
+            selectEmptyHotbarSlot(client.player);
+        }
+        // Move to fresh spot 4m away so leftover 3P particles cannot sit near 1P camera; frame full wolf face above hotbar
+        sendCommand(client, "tp @s 9996.5 150 10001.0 0 20");
+        sendCommand(client, "tp @e[type=minecraft:wolf,distance=..20,limit=1] 9996.5 150 10002.55 180 0");
+        sendCommand(client, "pet admin emote washiwashi 6000");
+        subTicks = 0;
+        tickWait = 6;
+        phase = Phase.B201_EMOTE_1P_DUAL_SHOT;
+    }
+
+    private void tickB201Emote1pDualShot(Minecraft client, long now) {
+        if (!waitForEmotePhase(client, PetEmoteCodec.PHASE_WASHIWASHI, 0.40d)) {
+            return;
+        }
+        prepareCleanFrame(client);
+        captureScreenshot(client, "17-pet-b201-1p-dual-hands.png");
+        recordPass("pet_b201_1p_dual_hands", "1P both bare hands washiwashi over wolf", now);
         tickWait = 2;
         phase = Phase.CLEANUP;
+    }
+
+    private boolean waitForEmotePhase(Minecraft client, String expectedPhase, double minAgeSec) {
+        prepareCleanFrame(client);
+        String playerUuid = client.player == null ? "" : client.player.getUUID().toString();
+        ActiveEmoteSample sample = PetEmoteState.get().forPlayer(playerUuid);
+        if (sample != null
+                && sample.isActive()
+                && expectedPhase.equals(sample.phase())
+                && sample.ageSec() >= minAgeSec) {
+            return true;
+        }
+        subTicks++;
+        if (subTicks > 60) {
+            throw new IllegalStateException(
+                    "Expected pet_emote_s2c phase=" + expectedPhase + " but got " + sample);
+        }
+        return false;
+    }
+
+    private static PetEntry findPetByName(PetSnapshot snap, String name) {
+        if (snap == null || name == null) return null;
+        for (PetEntry p : snap.pets()) {
+            if (name.equals(p.name())) return p;
+        }
+        return null;
     }
 
     private void startCleanWait(Minecraft client, Phase nextShotPhase) {

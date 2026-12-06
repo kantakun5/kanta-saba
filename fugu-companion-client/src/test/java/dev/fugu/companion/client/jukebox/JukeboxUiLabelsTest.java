@@ -92,6 +92,10 @@ class JukeboxUiLabelsTest {
         assertEquals("曲を取得", JukeboxUiLabels.BTN_GRAB);
         assertEquals("取得して再生", JukeboxUiLabels.BTN_GRAB_PLAY);
         assertEquals("再生バー編集", JukeboxUiLabels.BTN_HUD_EDIT);
+        assertEquals("探す・連携", JukeboxUiLabels.TAB_DISCOVER);
+        assertEquals("イコライザ", JukeboxUiLabels.TAB_EQ);
+        assertEquals("楽曲検索", JukeboxUiLabels.DISCOVER_MODE_SEARCH);
+        assertEquals("サブスク連携", JukeboxUiLabels.DISCOVER_MODE_SUBS);
     }
 
     @Test

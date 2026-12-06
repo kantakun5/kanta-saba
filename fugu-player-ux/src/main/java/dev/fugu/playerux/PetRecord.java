@@ -5,11 +5,14 @@ import io.papermc.paper.registry.RegistryKey;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collections;
+import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -53,6 +56,15 @@ public final class PetRecord {
     private final long createdAtMs;
     private final Map<String, String> appearance;
     private List<String> soulGearBase64;
+    private int awakeningStars;
+    private final PetBuildCatalog.Personality personality;
+    private PetBuildCatalog.BuildPath buildPath;
+    private List<String> selectedNodes;
+    private Set<String> ownedAccessories;
+    private List<String> equippedAccessories;
+    private long happyUntilMs;
+    private long lastPettedAtMs;
+    private boolean archived;
 
     public PetRecord(
             UUID petId,
@@ -76,6 +88,70 @@ public final class PetRecord {
             long createdAtMs,
             Map<String, String> appearance,
             List<String> soulGearBase64) {
+        this(
+                petId,
+                ownerId,
+                species,
+                name,
+                bondLevel,
+                bondXp,
+                behavior,
+                inSoul,
+                sitting,
+                backpack,
+                lastHp,
+                lastMaxHp,
+                lastWorld,
+                lastX,
+                lastY,
+                lastZ,
+                lastTreatAtMs,
+                diedAtMs,
+                createdAtMs,
+                appearance,
+                soulGearBase64,
+                0,
+                null,
+                PetBuildCatalog.BuildPath.NONE,
+                List.of(),
+                Set.of(),
+                List.of(),
+                0L,
+                0L,
+                false);
+    }
+
+    public PetRecord(
+            UUID petId,
+            UUID ownerId,
+            EntityType species,
+            String name,
+            int bondLevel,
+            int bondXp,
+            PetBehaviorMode behavior,
+            boolean inSoul,
+            boolean sitting,
+            boolean backpack,
+            double lastHp,
+            double lastMaxHp,
+            String lastWorld,
+            double lastX,
+            double lastY,
+            double lastZ,
+            long lastTreatAtMs,
+            long diedAtMs,
+            long createdAtMs,
+            Map<String, String> appearance,
+            List<String> soulGearBase64,
+            int awakeningStars,
+            PetBuildCatalog.Personality personality,
+            PetBuildCatalog.BuildPath buildPath,
+            List<String> selectedNodes,
+            Collection<String> ownedAccessories,
+            Collection<String> equippedAccessories,
+            long happyUntilMs,
+            long lastPettedAtMs,
+            boolean archived) {
         this.petId = Objects.requireNonNull(petId, "petId");
         this.ownerId = Objects.requireNonNull(ownerId, "ownerId");
         this.species = Objects.requireNonNull(species, "species");
@@ -104,6 +180,17 @@ public final class PetRecord {
             });
         }
         this.soulGearBase64 = normalizeGearBase64(soulGearBase64);
+        this.awakeningStars = PetBuildCatalog.clampStars(awakeningStars);
+        this.personality = personality != null ? personality : PetBuildCatalog.Personality.deterministicFor(petId);
+        this.buildPath = buildPath == null ? PetBuildCatalog.BuildPath.NONE : buildPath;
+        this.selectedNodes = PetBuildCatalog.normalizeSelectedNodes(this.buildPath, selectedNodes);
+        this.ownedAccessories = PetBuildCatalog.normalizeOwnedAccessories(ownedAccessories);
+        this.equippedAccessories =
+                PetBuildCatalog.normalizeEquippedAccessories(
+                        equippedAccessories, this.ownedAccessories, this.awakeningStars);
+        this.happyUntilMs = Math.max(0L, happyUntilMs);
+        this.lastPettedAtMs = Math.max(0L, lastPettedAtMs);
+        this.archived = archived;
     }
 
     public static PetRecord createNew(
@@ -353,6 +440,150 @@ public final class PetRecord {
         this.soulGearBase64 = emptyGearBase64();
     }
 
+    public int awakeningStars() {
+        return awakeningStars;
+    }
+
+    public void setAwakeningStars(int stars) {
+        this.awakeningStars = PetBuildCatalog.clampStars(stars);
+        this.equippedAccessories =
+                PetBuildCatalog.normalizeEquippedAccessories(
+                        this.equippedAccessories, this.ownedAccessories, this.awakeningStars);
+    }
+
+    public int effectiveMaxLevel(int baseConfiguredCap) {
+        return PetBuildCatalog.effectiveMaxLevel(baseConfiguredCap, awakeningStars);
+    }
+
+    public PetBuildCatalog.Personality personality() {
+        return personality;
+    }
+
+    public PetBuildCatalog.BuildPath buildPath() {
+        return buildPath;
+    }
+
+    public void setBuildPath(PetBuildCatalog.BuildPath path) {
+        PetBuildCatalog.BuildPath next = path == null ? PetBuildCatalog.BuildPath.NONE : path;
+        if (this.buildPath != next) {
+            this.buildPath = next;
+            this.selectedNodes = PetBuildCatalog.normalizeSelectedNodes(next, List.of());
+        }
+    }
+
+    public List<String> selectedNodes() {
+        return selectedNodes;
+    }
+
+    public boolean selectBuildNode(PetBuildCatalog.BuildNode node) {
+        if (node == null || node.path() != this.buildPath) {
+            return false;
+        }
+        List<String> updated = new ArrayList<>(this.selectedNodes);
+        while (updated.size() < PetBuildCatalog.BUILD_TIER_COUNT) {
+            updated.add("");
+        }
+        updated.set(node.tierIndex(), node.name());
+        this.selectedNodes = PetBuildCatalog.normalizeSelectedNodes(this.buildPath, updated);
+        return true;
+    }
+
+    public Set<String> ownedAccessories() {
+        return ownedAccessories;
+    }
+
+    public boolean ownsAccessory(PetBuildCatalog.Accessory accessory) {
+        return accessory != null && ownedAccessories.contains(accessory.name());
+    }
+
+    public boolean addOwnedAccessory(PetBuildCatalog.Accessory accessory) {
+        if (accessory == null || ownedAccessories.contains(accessory.name())) {
+            return false;
+        }
+        LinkedHashSet<String> next = new LinkedHashSet<>(ownedAccessories);
+        next.add(accessory.name());
+        this.ownedAccessories = Collections.unmodifiableSet(next);
+        return true;
+    }
+
+    public List<String> equippedAccessories() {
+        return equippedAccessories;
+    }
+
+    public boolean isAccessoryEquipped(PetBuildCatalog.Accessory accessory) {
+        return accessory != null && equippedAccessories.contains(accessory.name());
+    }
+
+    public boolean equipAccessory(PetBuildCatalog.Accessory accessory) {
+        if (accessory == null || !ownsAccessory(accessory) || isAccessoryEquipped(accessory)) {
+            return false;
+        }
+        int maxSlots = PetBuildCatalog.accessorySlotsUnlocked(awakeningStars);
+        List<String> next = new ArrayList<>(equippedAccessories);
+        if (next.size() >= maxSlots) {
+            return false;
+        }
+        next.add(accessory.name());
+        this.equippedAccessories = List.copyOf(next);
+        return true;
+    }
+
+    public boolean unequipAccessory(PetBuildCatalog.Accessory accessory) {
+        if (accessory == null || !isAccessoryEquipped(accessory)) {
+            return false;
+        }
+        List<String> next = new ArrayList<>(equippedAccessories);
+        next.remove(accessory.name());
+        this.equippedAccessories = List.copyOf(next);
+        return true;
+    }
+
+    public long happyUntilMs() {
+        return happyUntilMs;
+    }
+
+    public void setHappyUntilMs(long happyUntilMs) {
+        this.happyUntilMs = Math.max(0L, happyUntilMs);
+    }
+
+    public boolean isHappy(long nowMs) {
+        return happyUntilMs > nowMs;
+    }
+
+    public int happyRemainingSec(long nowMs) {
+        if (happyUntilMs <= nowMs) {
+            return 0;
+        }
+        return (int) Math.ceil((happyUntilMs - nowMs) / 1000.0d);
+    }
+
+    public long lastPettedAtMs() {
+        return lastPettedAtMs;
+    }
+
+    public void setLastPettedAtMs(long lastPettedAtMs) {
+        this.lastPettedAtMs = Math.max(0L, lastPettedAtMs);
+    }
+
+    public boolean archived() {
+        return archived;
+    }
+
+    public void setArchived(boolean archived) {
+        this.archived = archived;
+    }
+
+    public PetBuildCatalog.EffectiveBonuses effectiveBonuses(long nowMs) {
+        return PetBuildCatalog.computeBonuses(
+                bondLevel,
+                awakeningStars,
+                personality,
+                buildPath,
+                selectedNodes,
+                equippedAccessories,
+                isHappy(nowMs));
+    }
+
     public PetRecord copy() {
         return new PetRecord(
                 petId,
@@ -375,7 +606,16 @@ public final class PetRecord {
                 diedAtMs,
                 createdAtMs,
                 appearance,
-                soulGearBase64);
+                soulGearBase64,
+                awakeningStars,
+                personality,
+                buildPath,
+                selectedNodes,
+                ownedAccessories,
+                equippedAccessories,
+                happyUntilMs,
+                lastPettedAtMs,
+                archived);
     }
 
     public static List<String> emptyGearBase64() {

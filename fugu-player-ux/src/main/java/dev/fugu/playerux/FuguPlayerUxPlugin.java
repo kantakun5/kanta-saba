@@ -55,7 +55,8 @@ public final class FuguPlayerUxPlugin extends JavaPlugin {
                         petGearKeys,
                         petGearStore,
                         petRegistryStore,
-                        petVisualService);
+                        petVisualService,
+                        economy);
         PetGearGui petGearGui =
                 new PetGearGui(this, petGearTexts, petGearKeys, petGearSettings, petGearStore, petRpgService);
         petRpgService.setPetGearGui(petGearGui);

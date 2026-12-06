@@ -19,6 +19,13 @@ import dev.fugu.lounge.db.LoungeDatabase;
 import dev.fugu.lounge.db.LoungeDatabase.InstallationRecord;
 import dev.fugu.lounge.db.LoungeDatabase.StatsRecord;
 import dev.fugu.lounge.pack.LoungeResourcePackService;
+import dev.fugu.lounge.roulette.RouletteBetSpot;
+import dev.fugu.lounge.roulette.RouletteCompanionBridge;
+import dev.fugu.lounge.roulette.RouletteManager;
+import dev.fugu.lounge.roulette.RouletteManager.TableRuntime;
+import dev.fugu.lounge.roulette.RouletteTableEngine.ActionResult;
+import dev.fugu.lounge.roulette.RouletteTableEngine.PlayerSeat;
+import dev.fugu.lounge.roulette.RouletteWheel;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -76,8 +83,10 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
     private final BilliardManager billiardManager;
     private final DartManager dartManager;
     private final CardGameManager cardGameManager;
+    private final RouletteManager rouletteManager;
     private final LoungeMenuGui menuGui;
     private final LoungeCompanionBridge companionBridge;
+    private volatile RouletteCompanionBridge rouletteCompanionBridge;
     private final LoungeResourcePackService resourcePackService;
 
     public LoungeCommand(
@@ -89,7 +98,7 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
             DartManager dartManager,
             LoungeMenuGui menuGui,
             LoungeResourcePackService resourcePackService) {
-        this(plugin, config, db, installationManager, billiardManager, dartManager, null, menuGui, null, resourcePackService);
+        this(plugin, config, db, installationManager, billiardManager, dartManager, null, null, menuGui, null, resourcePackService);
     }
 
     public LoungeCommand(
@@ -103,6 +112,21 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
             LoungeMenuGui menuGui,
             LoungeCompanionBridge companionBridge,
             LoungeResourcePackService resourcePackService) {
+        this(plugin, config, db, installationManager, billiardManager, dartManager, cardGameManager, null, menuGui, companionBridge, resourcePackService);
+    }
+
+    public LoungeCommand(
+            FuguLoungePlugin plugin,
+            LoungeConfig config,
+            LoungeDatabase db,
+            LoungeInstallationManager installationManager,
+            BilliardManager billiardManager,
+            DartManager dartManager,
+            CardGameManager cardGameManager,
+            RouletteManager rouletteManager,
+            LoungeMenuGui menuGui,
+            LoungeCompanionBridge companionBridge,
+            LoungeResourcePackService resourcePackService) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.config = Objects.requireNonNull(config, "config");
         this.db = Objects.requireNonNull(db, "db");
@@ -110,9 +134,14 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
         this.billiardManager = Objects.requireNonNull(billiardManager, "billiardManager");
         this.dartManager = Objects.requireNonNull(dartManager, "dartManager");
         this.cardGameManager = cardGameManager;
+        this.rouletteManager = rouletteManager;
         this.menuGui = Objects.requireNonNull(menuGui, "menuGui");
         this.companionBridge = companionBridge;
         this.resourcePackService = Objects.requireNonNull(resourcePackService, "resourcePackService");
+    }
+
+    public void setRouletteCompanionBridge(RouletteCompanionBridge rouletteCompanionBridge) {
+        this.rouletteCompanionBridge = rouletteCompanionBridge;
     }
 
     public void setConfig(LoungeConfig config) {
@@ -308,6 +337,7 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
             case "throw" -> handleThrow(sender, args);
             case "card" -> handleCard(sender, args);
             case "poker" -> handlePoker(sender, args);
+            case "roulette", "rl" -> handleRoulette(sender, args);
             case "stats" -> handleStats(sender, args);
             case "ranking", "top" -> handleRanking(sender, args);
             case "pack" -> handlePack(sender);
@@ -326,6 +356,7 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
             case "darts" -> LoungeType.DARTS;
             case "cards", "uno", "daifugo" -> LoungeType.CARD_TABLE;
             case "poker" -> LoungeType.POKER_TABLE;
+            case "roulette", "rl" -> LoungeType.ROULETTE_TABLE;
             default -> null;
         };
     }
@@ -375,16 +406,17 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
             return;
         }
         if (args.length < 2) {
-            LoungeTexts.sendWarn(player, "使い方: /lounge buy <billiards|darts|card|poker>");
+            LoungeTexts.sendWarn(player, "使い方: /lounge buy <billiards|darts|card|poker|roulette>");
             LoungeTexts.sendInfo(player, "価格: ビリヤード台 " + LoungeTexts.formatCoins(config.billiardsPriceMinor())
                     + " / ダーツボード " + LoungeTexts.formatCoins(config.dartsPriceMinor())
                     + " / カードテーブル " + LoungeTexts.formatCoins(config.cardTablePriceMinor())
-                    + " / ポーカーテーブル " + LoungeTexts.formatCoins(config.pokerTablePriceMinor()));
+                    + " / ポーカーテーブル " + LoungeTexts.formatCoins(config.pokerTablePriceMinor())
+                    + " / ルーレットテーブル " + LoungeTexts.formatCoins(config.rouletteTablePriceMinor()));
             return;
         }
         LoungeType type = LoungeType.parse(args[1]);
         if (type == null) {
-            LoungeTexts.sendError(player, "種類は billiards / darts / card / poker のいずれかを指定してください。");
+            LoungeTexts.sendError(player, "種類は billiards / darts / card / poker / roulette のいずれかを指定してください。");
             return;
         }
         installationManager.purchase(player, type);
@@ -476,7 +508,8 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
         if (near.isPresent() && near.get().type() != LoungeType.DARTS) {
             return near;
         }
-        for (LoungeType t : List.of(LoungeType.BILLIARDS, LoungeType.CARD_TABLE, LoungeType.POKER_TABLE)) {
+        for (LoungeType t : List.of(
+                LoungeType.BILLIARDS, LoungeType.CARD_TABLE, LoungeType.POKER_TABLE, LoungeType.ROULETTE_TABLE)) {
             Optional<InstallationRecord> found = installationManager.findNearest(player.getLocation(), t, NEAR_RADIUS_METERS);
             if (found.isPresent()) {
                 return found;
@@ -649,6 +682,20 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
             cardGameManager.leaveOrForfeit(player, forfeit);
             if (companionBridge != null && installId != null) {
                 companionBridge.sendCloseSnapshot(player, installId);
+            }
+            return;
+        }
+        if (rouletteManager != null && rouletteManager.isPlayerInMatch(playerId)) {
+            String installId = rouletteManager.activeInstallIdForPlayer(playerId);
+            ActionResult res = rouletteManager.unseatPlayer(player, installId);
+            if (res.ok()) {
+                if (rouletteCompanionBridge != null && installId != null
+                        && !"UNSEAT_DEFERRED".equals(res.eventKind())) {
+                    rouletteCompanionBridge.sendCloseSnapshot(player, installId);
+                }
+                LoungeTexts.sendInfo(player, res.messageJp());
+            } else {
+                LoungeTexts.sendError(player, res.messageJp());
             }
             return;
         }
@@ -872,6 +919,183 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
         }
     }
 
+    private void handleRoulette(CommandSender sender, String[] args) {
+        Player player = requirePlayer(sender);
+        if (player == null) {
+            return;
+        }
+        if (rouletteManager == null) {
+            LoungeTexts.sendError(player, "ルーレット機能が利用できません。");
+            return;
+        }
+        UUID pid = player.getUniqueId();
+        if (args.length < 2) {
+            Optional<InstallationRecord> recOpt = installationManager.findNearest(
+                    player.getLocation(), LoungeType.ROULETTE_TABLE, NEAR_RADIUS_METERS);
+            if (recOpt.isEmpty()) {
+                LoungeTexts.sendWarn(player, "近くにルーレットテーブルがありません (8m 以内)。");
+                return;
+            }
+            openBestUi(player, recOpt.get());
+            return;
+        }
+
+        String act = args[1].toLowerCase(Locale.ROOT);
+        if ("join".equals(act)) {
+            Optional<InstallationRecord> recOpt = installationManager.findNearest(
+                    player.getLocation(), LoungeType.ROULETTE_TABLE, NEAR_RADIUS_METERS);
+            if (recOpt.isEmpty()) {
+                LoungeTexts.sendError(player, "近くにルーレットテーブルがありません (8m 以内)。");
+                return;
+            }
+            boolean practice = args.length >= 3 && "practice".equalsIgnoreCase(args[2]);
+            ActionResult res = rouletteManager.seatOrOpen(player, recOpt.get(), practice);
+            sendActionResult(player, res);
+            return;
+        }
+
+        String installId = rouletteManager.activeInstallIdForPlayer(pid);
+        if (installId == null) {
+            Optional<InstallationRecord> near = installationManager.findNearest(
+                    player.getLocation(), LoungeType.ROULETTE_TABLE, NEAR_RADIUS_METERS);
+            if (near.isPresent() && ("bet".equals(act) || "mode".equals(act) || "status".equals(act))) {
+                if ("status".equals(act)) {
+                    printRouletteStatus(player, near.get().id());
+                    return;
+                }
+                boolean initPractice = !("mode".equals(act) && args.length >= 3 && "real".equalsIgnoreCase(args[2]));
+                ActionResult seatRes = rouletteManager.seatOrOpen(player, near.get(), initPractice);
+                if (!seatRes.ok()) {
+                    LoungeTexts.sendError(player, seatRes.messageJp());
+                    return;
+                }
+                installId = near.get().id();
+            } else {
+                LoungeTexts.sendWarn(player, "先にルーレットテーブルの近くで /lounge roulette join を実行してください。");
+                return;
+            }
+        }
+
+        switch (act) {
+            case "leave" -> sendActionResult(player, rouletteManager.unseatPlayer(player, installId));
+            case "mode" -> {
+                if (args.length < 3) {
+                    LoungeTexts.sendWarn(player, "使い方: /lounge roulette mode <real|practice>");
+                    return;
+                }
+                String m = args[2].toLowerCase(Locale.ROOT);
+                Boolean practice = switch (m) {
+                    case "real", "本番" -> Boolean.FALSE;
+                    case "practice", "練習", "free" -> Boolean.TRUE;
+                    default -> null;
+                };
+                if (practice == null) {
+                    LoungeTexts.sendError(player, "モードは real または practice を指定してください。");
+                    return;
+                }
+                sendActionResult(player, rouletteManager.setMode(player, installId, practice));
+            }
+            case "bet" -> {
+                if (args.length < 4) {
+                    LoungeTexts.sendWarn(player, "使い方: /lounge roulette bet <スポット> <100|500|1000|5000|10000>");
+                    return;
+                }
+                long chipCoins;
+                try {
+                    chipCoins = Long.parseLong(args[args.length - 1]);
+                } catch (NumberFormatException ex) {
+                    LoungeTexts.sendError(player, "金額は整数 (100 / 500 / 1000 / 5000 / 10000) で指定してください。");
+                    return;
+                }
+                String rawSpot = joinArgs(args, 2, args.length - 1);
+                Optional<RouletteBetSpot> spotOpt = RouletteBetSpot.parseUserAlias(rawSpot);
+                if (spotOpt.isEmpty()) {
+                    LoungeTexts.sendError(player, "無効なベットスポット: " + rawSpot + " (例: 17, 14/17, 1/2/4/5, red, doz1, col3)");
+                    return;
+                }
+                sendActionResult(player, rouletteManager.placeBet(player, installId, spotOpt.get().id(), chipCoins));
+            }
+            case "remove" -> {
+                if (args.length < 3) {
+                    LoungeTexts.sendWarn(player, "使い方: /lounge roulette remove <スポット> [金額]");
+                    return;
+                }
+                long amount = 0L;
+                int spotEnd = args.length;
+                if (args.length >= 4) {
+                    try {
+                        long parsed = Long.parseLong(args[args.length - 1]);
+                        if (parsed > 0L) {
+                            amount = parsed;
+                            spotEnd = args.length - 1;
+                        }
+                    } catch (NumberFormatException ignored) {
+                    }
+                }
+                String rawSpot = joinArgs(args, 2, spotEnd);
+                Optional<RouletteBetSpot> spotOpt = RouletteBetSpot.parseUserAlias(rawSpot);
+                if (spotOpt.isEmpty()) {
+                    LoungeTexts.sendError(player, "無効なベットスポット: " + rawSpot);
+                    return;
+                }
+                sendActionResult(player, rouletteManager.removeBet(player, installId, spotOpt.get().id(), amount));
+            }
+            case "undo" -> sendActionResult(player, rouletteManager.undoBet(player, installId));
+            case "clear" -> sendActionResult(player, rouletteManager.clearBets(player, installId));
+            case "rebet" -> sendActionResult(player, rouletteManager.rebet(player, installId));
+            case "double", "2x" -> sendActionResult(player, rouletteManager.doubleBets(player, installId));
+            case "spin" -> sendActionResult(player, rouletteManager.spin(player, installId));
+            case "reset" -> sendActionResult(player, rouletteManager.resetPracticeChips(player, installId));
+            case "status" -> printRouletteStatus(player, installId);
+            default -> LoungeTexts.sendWarn(player,
+                    "使い方: /lounge roulette <join|leave|mode|bet|remove|undo|clear|rebet|double|spin|reset|status>");
+        }
+    }
+
+    private void printRouletteStatus(Player player, String installId) {
+        TableRuntime rt = rouletteManager.runtimeForInstall(installId).orElse(null);
+        if (rt == null) {
+            LoungeTexts.sendInfo(player, "ルーレットテーブルは待機中です。");
+            return;
+        }
+        var eng = rt.engine();
+        LoungeTexts.sendInfo(player, "ルーレット状態: " + eng.phase().name() + " | ラウンド #" + eng.roundNumber()
+                + " | 着席: " + eng.seatCount() + "/6名");
+        if (!eng.history().isEmpty()) {
+            List<String> labels = new ArrayList<>();
+            int lim = Math.min(10, eng.history().size());
+            for (int i = 0; i < lim; i++) {
+                labels.add(RouletteWheel.pocketLabelJp(eng.history().get(i)));
+            }
+            player.sendMessage(LoungeTexts.lore("  直近履歴: " + String.join(", ", labels), NamedTextColor.GRAY));
+        }
+        PlayerSeat seat = eng.seat(player.getUniqueId()).orElse(null);
+        if (seat != null) {
+            String unit = seat.practiceMode() ? "チップ" : "コイン";
+            player.sendMessage(LoungeTexts.lore(
+                    "  あなたの席: " + (seat.practiceMode() ? "練習モード (残高: " + seat.practiceChips() + ")" : "本番コイン")
+                            + " | ベット合計: " + seat.totalStagedCoins() + unit,
+                    NamedTextColor.AQUA));
+        }
+    }
+
+    private static void sendActionResult(Player player, ActionResult res) {
+        if (res.ok()) {
+            LoungeTexts.sendSuccess(player, res.messageJp());
+        } else {
+            LoungeTexts.sendError(player, res.messageJp());
+        }
+    }
+
+    private static String joinArgs(String[] args, int from, int to) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = from; i < to; i++) {
+            if (i > from) sb.append(' ');
+            sb.append(args[i]);
+        }
+        return sb.toString();
+    }
+
     private static UnoColor parseUnoColorArg(String raw) {
         if (raw == null || raw.isBlank()) {
             return null;
@@ -943,6 +1167,9 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
                         "  ポーカー: " + s.pokerWins() + "勝 (ハンド勝:" + s.pokerHandsWon() + ")",
                         NamedTextColor.LIGHT_PURPLE));
                 sender.sendMessage(LoungeTexts.lore(
+                        "  ルーレット: " + s.rouletteWins() + "勝 / " + s.rouletteSpins() + "回転 (最高配当:" + LoungeTexts.formatCoins(s.rouletteBestPayoutMinor()) + ")",
+                        NamedTextColor.GOLD));
+                sender.sendMessage(LoungeTexts.lore(
                         "  賭け収支: " + (s.wagerNetMinor() >= 0 ? "+" : "") + LoungeTexts.formatCoins(s.wagerNetMinor()),
                         s.wagerNetMinor() >= 0 ? NamedTextColor.GOLD : NamedTextColor.RED));
             });
@@ -952,7 +1179,7 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
     private void handleRanking(CommandSender sender, String[] args) {
         LoungeType filter = args.length >= 2 ? LoungeType.parse(args[1]) : null;
         if (args.length >= 2 && filter == null) {
-            LoungeTexts.sendError(sender, "使い方: /lounge ranking [billiards|darts|card|poker]");
+            LoungeTexts.sendError(sender, "使い方: /lounge ranking [billiards|darts|card|poker|roulette]");
             return;
         }
         Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
@@ -962,6 +1189,7 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
             List<StatsRecord> topUno = List.of();
             List<StatsRecord> topDf = List.of();
             List<StatsRecord> topPoker = List.of();
+            List<StatsRecord> topRoulette = List.of();
             try {
                 if (filter == null || filter == LoungeType.BILLIARDS) {
                     topB = db.topByBilliardsWins(5);
@@ -977,6 +1205,9 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
                 if (filter == null || filter == LoungeType.POKER_TABLE) {
                     topPoker = db.topByPokerWins(5);
                 }
+                if (filter == null || filter == LoungeType.ROULETTE_TABLE) {
+                    topRoulette = db.topByRouletteWins(5);
+                }
             } catch (IOException ex) {
                 Bukkit.getScheduler().runTask(plugin,
                         () -> LoungeTexts.sendError(sender, "ランキングの読み込みに失敗しました。"));
@@ -988,6 +1219,7 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
             final List<StatsRecord> fTopUno = topUno;
             final List<StatsRecord> fTopDf = topDf;
             final List<StatsRecord> fTopPoker = topPoker;
+            final List<StatsRecord> fTopRoulette = topRoulette;
             Bukkit.getScheduler().runTask(plugin, () -> {
                 if (filter == null || filter == LoungeType.BILLIARDS) {
                     LoungeTexts.sendInfo(sender, "ビリヤード勝利数 TOP 5:");
@@ -1009,6 +1241,10 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
                     LoungeTexts.sendInfo(sender, "ポーカー勝利数 TOP 5:");
                     printRankList(sender, fTopPoker, 5);
                 }
+                if (filter == null || filter == LoungeType.ROULETTE_TABLE) {
+                    LoungeTexts.sendInfo(sender, "ルーレット勝利数 TOP 5:");
+                    printRankList(sender, fTopRoulette, 6);
+                }
             });
         });
     }
@@ -1026,7 +1262,8 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
                 case 2 -> r.dartsBestCountup() + " 点";
                 case 3 -> r.unoWins() + "勝";
                 case 4 -> r.daifugoWins() + "勝";
-                default -> r.pokerWins() + "勝 (ハンド勝:" + r.pokerHandsWon() + ")";
+                case 5 -> r.pokerWins() + "勝 (ハンド勝:" + r.pokerHandsWon() + ")";
+                default -> r.rouletteWins() + "勝 / " + r.rouletteSpins() + "回転 (最高 " + LoungeTexts.formatCoins(r.rouletteBestPayoutMinor()) + ")";
             };
             sender.sendMessage(LoungeTexts.lore("  " + (i + 1) + ". " + r.playerName() + " — " + metric, NamedTextColor.YELLOW));
         }
@@ -1058,7 +1295,7 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
         switch (adminSub) {
             case "give" -> {
                 if (args.length < 4) {
-                    LoungeTexts.sendWarn(sender, "使い方: /lounge admin give <player> <billiards|darts|card|poker>");
+                    LoungeTexts.sendWarn(sender, "使い方: /lounge admin give <player> <billiards|darts|card|poker|roulette>");
                     return;
                 }
                 Player target = Bukkit.getPlayerExact(args[2]);
@@ -1068,7 +1305,7 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
                 }
                 LoungeType type = LoungeType.parse(args[3]);
                 if (type == null) {
-                    LoungeTexts.sendError(sender, "種類は billiards / darts / card / poker のいずれかを指定してください。");
+                    LoungeTexts.sendError(sender, "種類は billiards / darts / card / poker / roulette のいずれかを指定してください。");
                     return;
                 }
                 ItemStack item = LoungeItems.createPlaceableItem(type);
@@ -1151,20 +1388,23 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
             case DARTS -> "ダーツ コマンド一覧:";
             case CARD_TABLE -> "カードテーブル コマンド一覧:";
             case POKER_TABLE -> "テキサスホールデム コマンド一覧:";
+            case ROULETTE_TABLE -> "ヨーロピアンルーレット コマンド一覧:";
             case null -> "Fugu Lounge コマンド一覧:";
         };
         LoungeTexts.sendInfo(sender, header);
         sender.sendMessage(LoungeTexts.lore("  /lounge — 近くの家具メニューを開く | /lounge classic — 旧UI切替", NamedTextColor.GRAY));
-        sender.sendMessage(LoungeTexts.lore("  /lounge buy <billiards|darts|card|poker> — 家具購入 ("
+        sender.sendMessage(LoungeTexts.lore("  /lounge buy <billiards|darts|card|poker|roulette> — 家具購入 ("
                 + LoungeTexts.formatCoins(config.billiardsPriceMinor()) + " / "
                 + LoungeTexts.formatCoins(config.dartsPriceMinor()) + " / "
                 + LoungeTexts.formatCoins(config.cardTablePriceMinor()) + " / "
-                + LoungeTexts.formatCoins(config.pokerTablePriceMinor()) + ")", NamedTextColor.GRAY));
+                + LoungeTexts.formatCoins(config.pokerTablePriceMinor()) + " / "
+                + LoungeTexts.formatCoins(config.rouletteTablePriceMinor()) + ")", NamedTextColor.GRAY));
         sender.sendMessage(LoungeTexts.lore("  /lounge play <8ball|9ball|practice|501|301|countup|cricket|uno|daifugo|oldmaid|sevens|speed|poker> [solo|2p..6p|bots] [賭け金]", NamedTextColor.GRAY));
+        sender.sendMessage(LoungeTexts.lore("  /lounge roulette <join|leave|mode <real|practice>|bet <spot> <amt>|remove|undo|clear|rebet|double|spin|reset|status>", NamedTextColor.GRAY));
         sender.sendMessage(LoungeTexts.lore("  /lounge card <play|draw|pass|uno|catch|color|swap|pick|shuffle|speed|flip> | /lounge poker <fold|check|call|raise|allin|next>", NamedTextColor.GRAY));
         sender.sendMessage(LoungeTexts.lore("  /lounge join | start | leave | forfeit | rerack", NamedTextColor.GRAY));
         sender.sendMessage(LoungeTexts.lore("  /lounge theme <green|navy|wine> | /lounge lamp | /lounge remove [id]", NamedTextColor.GRAY));
-        sender.sendMessage(LoungeTexts.lore("  /lounge stats [player] | /lounge ranking [billiards|darts|card|poker] | /lounge pack", NamedTextColor.GRAY));
+        sender.sendMessage(LoungeTexts.lore("  /lounge stats [player] | /lounge ranking [billiards|darts|card|poker|roulette] | /lounge pack", NamedTextColor.GRAY));
     }
 
     @Override
@@ -1173,7 +1413,7 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
             List<String> subs = new ArrayList<>(List.of(
                     "menu", "classic", "buy", "list", "remove", "theme", "lamp", "play",
                     "join", "accept", "start", "leave", "forfeit", "rerack",
-                    "shoot", "placecue", "throw", "card", "poker",
+                    "shoot", "placecue", "throw", "card", "poker", "roulette",
                     "stats", "ranking", "pack", "help"));
             if (sender.hasPermission("fugu.lounge.admin")) {
                 subs.add("admin");
@@ -1183,7 +1423,7 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
         String sub = args[0].toLowerCase(Locale.ROOT);
         if (args.length == 2) {
             return switch (sub) {
-                case "buy", "ranking", "top" -> prefixFilter(List.of("billiards", "darts", "card", "poker"), args[1]);
+                case "buy", "ranking", "top" -> prefixFilter(List.of("billiards", "darts", "card", "poker", "roulette"), args[1]);
                 case "theme" -> prefixFilter(List.of("green", "navy", "wine"), args[1]);
                 case "play" -> prefixFilter(
                         List.of("8ball", "9ball", "practice", "501", "301", "countup", "cricket",
@@ -1193,6 +1433,9 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
                         args[1]);
                 case "poker" -> prefixFilter(
                         List.of("fold", "check", "call", "raise", "allin", "next"), args[1]);
+                case "roulette", "rl" -> prefixFilter(
+                        List.of("join", "leave", "mode", "bet", "remove", "undo", "clear", "rebet", "double", "spin", "reset", "status"),
+                        args[1]);
                 case "remove" -> {
                     List<String> opts = new ArrayList<>();
                     opts.add("near");
@@ -1235,7 +1478,22 @@ public final class LoungeCommand implements CommandExecutor, TabCompleter {
                 return prefixFilter(ids, args[2]);
             }
             if (args.length == 4 && "give".equals(adminSub)) {
-                return prefixFilter(List.of("billiards", "darts", "card", "poker"), args[3]);
+                return prefixFilter(List.of("billiards", "darts", "card", "poker", "roulette"), args[3]);
+            }
+        }
+        if ("roulette".equals(sub) || "rl".equals(sub)) {
+            String rlSub = args[1].toLowerCase(Locale.ROOT);
+            if (args.length == 3 && ("mode".equals(rlSub) || "join".equals(rlSub))) {
+                return prefixFilter(List.of("real", "practice"), args[2]);
+            }
+            if (args.length == 3 && ("bet".equals(rlSub) || "remove".equals(rlSub))) {
+                return prefixFilter(
+                        List.of("red", "black", "even", "odd", "low", "high", "doz1", "doz2", "doz3",
+                                "col1", "col2", "col3", "0", "17", "14/17", "1/2/4/5", "0/1/2/3"),
+                        args[2]);
+            }
+            if (args.length == 4 && ("bet".equals(rlSub) || "remove".equals(rlSub))) {
+                return prefixFilter(List.of("100", "500", "1000", "5000", "10000"), args[3]);
             }
         }
         return List.of();

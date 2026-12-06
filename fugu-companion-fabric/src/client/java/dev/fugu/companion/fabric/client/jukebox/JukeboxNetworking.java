@@ -72,13 +72,35 @@ public final class JukeboxNetworking {
     }
 
     public static void sendIngestUrl(String url, boolean playlist, String instanceId) {
+        sendIngestUrl(url, playlist, false, instanceId);
+    }
+
+    public static void sendIngestUrl(String url, boolean playlist, boolean autoPlay, String instanceId) {
         Map<String, Object> fields = new LinkedHashMap<>();
         fields.put("url", url);
         fields.put("playlist", playlist);
+        if (autoPlay) {
+            fields.put("autoPlay", true);
+        }
         if (instanceId != null && !instanceId.isBlank()) {
             fields.put("instanceId", instanceId);
         }
         sendEnvelope("INGEST_URL", fields);
+    }
+
+    public static void sendCatalogSearch(String requestId, String source, String query, int limit) {
+        sendEnvelope(
+                JukeboxProtocol.OP_CATALOG_SEARCH,
+                dev.fugu.companion.fabric.jukebox.JukeboxWireHelpers.buildCatalogSearchFields(
+                        requestId, source, query, limit));
+    }
+
+    public static void sendIngestSearch(
+            String title, String artist, String coverUrl, String sourceKey, boolean autoPlay, String instanceId) {
+        sendEnvelope(
+                JukeboxProtocol.OP_INGEST_SEARCH,
+                dev.fugu.companion.fabric.jukebox.JukeboxWireHelpers.buildIngestSearchFields(
+                        title, artist, coverUrl, sourceKey, autoPlay, instanceId));
     }
 
     public static void sendPlayTrack(String instanceId, String trackId) {

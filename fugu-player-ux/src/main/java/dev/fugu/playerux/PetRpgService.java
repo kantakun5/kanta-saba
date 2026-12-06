@@ -6,11 +6,15 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Consumer;
+import java.util.logging.Level;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
@@ -89,6 +93,7 @@ public final class PetRpgService implements Listener {
     private final PetGearStore gearStore;
     private final PetRegistryStore registryStore;
     private final PetVisualService visualService;
+    private final EconomyClient economy;
 
     private final Map<UUID, Long> callCooldownUntil = new ConcurrentHashMap<>();
     private final Map<UUID, Long> reviveCooldownUntil = new ConcurrentHashMap<>();
@@ -97,16 +102,32 @@ public final class PetRpgService implements Listener {
     private final Map<UUID, Long> parrotLastHealAt = new ConcurrentHashMap<>();
     private final Map<UUID, Long> allayLastAbsorbAt = new ConcurrentHashMap<>();
     private final Map<UUID, Long> tropicalFishLastHealAt = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> supportPulseLastAt = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> supportSanctuaryLastAt = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> happyRegenLastAt = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> starAuraLastAt = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> undyingCooldownUntil = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> pettingSitSuppressUntil = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> lastPettingFxAt = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> vanillaPetTapLastAt = new ConcurrentHashMap<>();
+    private final Map<UUID, UUID> vanillaPetTapLastPet = new ConcurrentHashMap<>();
+    private final Set<UUID> economyTxInFlight = ConcurrentHashMap.newKeySet();
     private final Map<UUID, UUID> lastPetDamager = new ConcurrentHashMap<>();
     private final Map<UUID, Long> lastPetDamagedAt = new ConcurrentHashMap<>();
     private final Set<UUID> deathProcessed = ConcurrentHashMap.newKeySet();
     private final Set<UUID> activeBleedTick = ConcurrentHashMap.newKeySet();
     private final Map<UUID, UUID> lastRevivedPetByOwner = new ConcurrentHashMap<>();
-    private java.util.function.Consumer<UUID> ownerUpdateListener;
+    private Consumer<UUID> ownerUpdateListener;
+    private QuickPetEmoteListener quickPetEmoteListener;
     private PetGearGui petGearGui;
 
     private int rpgTaskId = -1;
     private int visualTaskId = -1;
+
+    @FunctionalInterface
+    interface QuickPetEmoteListener {
+        void onQuickPet(Player owner, LivingEntity pet, boolean washiwashi, boolean happy);
+    }
 
     public PetRpgService(
             JavaPlugin plugin,
@@ -116,6 +137,18 @@ public final class PetRpgService implements Listener {
             PetGearStore gearStore,
             PetRegistryStore registryStore,
             PetVisualService visualService) {
+        this(plugin, gearSettings, settings, keys, gearStore, registryStore, visualService, null);
+    }
+
+    public PetRpgService(
+            JavaPlugin plugin,
+            PetGearSettings gearSettings,
+            PetRpgSettings settings,
+            PetGearKeys keys,
+            PetGearStore gearStore,
+            PetRegistryStore registryStore,
+            PetVisualService visualService,
+            EconomyClient economy) {
         this.plugin = plugin;
         this.gearSettings = gearSettings;
         this.settings = settings;
@@ -123,6 +156,7 @@ public final class PetRpgService implements Listener {
         this.gearStore = gearStore;
         this.registryStore = registryStore;
         this.visualService = visualService;
+        this.economy = economy;
     }
 
     public PetRpgSettings settings() {
@@ -145,12 +179,46 @@ public final class PetRpgService implements Listener {
         return gearStore;
     }
 
-    void setOwnerUpdateListener(java.util.function.Consumer<UUID> listener) {
+    void setOwnerUpdateListener(Consumer<UUID> listener) {
         this.ownerUpdateListener = listener;
+    }
+
+    void setQuickPetEmoteListener(QuickPetEmoteListener listener) {
+        this.quickPetEmoteListener = listener;
     }
 
     void setPetGearGui(PetGearGui petGearGui) {
         this.petGearGui = petGearGui;
+    }
+
+    public int currencyScale() {
+        return plugin == null ? 2 : Math.max(0, Math.min(6, plugin.getConfig().getInt("currency-scale", 2)));
+    }
+
+    public long balanceCoins(UUID playerId) {
+        if (economy == null || playerId == null) {
+            return -1L;
+        }
+        Optional<Long> minorOpt = economy.balanceMinor(playerId);
+        if (minorOpt.isEmpty()) {
+            return -1L;
+        }
+        long factor = PetBuildCatalog.coinsToMinor(1L, currencyScale());
+        return factor <= 0L ? minorOpt.get() : (minorOpt.get() / factor);
+    }
+
+    public void markPettingSitSuppress(UUID playerId, long durationMs) {
+        if (playerId != null && durationMs > 0L) {
+            pettingSitSuppressUntil.put(playerId, System.currentTimeMillis() + Math.min(5_000L, durationMs));
+        }
+    }
+
+    public boolean isPettingSitSuppressed(UUID playerId) {
+        if (playerId == null) {
+            return false;
+        }
+        Long until = pettingSitSuppressUntil.get(playerId);
+        return until != null && until > System.currentTimeMillis();
     }
 
     boolean isBleedTick(UUID victimId) {
@@ -254,7 +322,7 @@ public final class PetRpgService implements Listener {
                 return rebound;
             }
         }
-        if (registryStore.totalCount(ownerId) >= settings.maxPetsPerPlayer()) {
+        if (registryStore.activeRegisteredCount(ownerId) >= settings.maxPetsPerPlayer()) {
             return null;
         }
         Location loc = living.getLocation();
@@ -284,12 +352,17 @@ public final class PetRpgService implements Listener {
             return;
         }
         int bondLevel = record == null ? 1 : record.bondLevel();
+        int baseBondLv = Math.min(settings.bondMaxLevel(), bondLevel);
         double hpMult = settings.enabled()
-                ? PetRpgMath.bondHpMultiplier(bondLevel, settings.bondMaxLevel(), settings.bondMaxHpBonus())
+                ? PetRpgMath.bondHpMultiplier(baseBondLv, settings.bondMaxLevel(), settings.bondMaxHpBonus())
                 : 0.0d;
         double speedMult = settings.enabled()
-                ? PetRpgMath.bondSpeedMultiplier(bondLevel, settings.bondMaxLevel(), settings.bondMaxSpeedBonus())
+                ? PetRpgMath.bondSpeedMultiplier(baseBondLv, settings.bondMaxLevel(), settings.bondMaxSpeedBonus())
                 : 0.0d;
+        PetBuildCatalog.EffectiveBonuses bonuses =
+                (settings.enabled() && record != null)
+                        ? record.effectiveBonuses(System.currentTimeMillis())
+                        : null;
         ItemStack head = piece(gear, PetGearSlot.HEAD);
         ItemStack chest = piece(gear, PetGearSlot.CHEST);
         ItemStack legs = piece(gear, PetGearSlot.LEGS);
@@ -320,15 +393,33 @@ public final class PetRpgService implements Listener {
                 AttributeModifier.Operation.ADD_SCALAR);
         setModifier(
                 pet,
+                Attribute.MAX_HEALTH,
+                keys.buildHealthMod,
+                bonuses == null ? 0.0d : (bonuses.hpPct() / 100.0d),
+                AttributeModifier.Operation.ADD_SCALAR);
+        setModifier(
+                pet,
                 Attribute.MOVEMENT_SPEED,
                 keys.bondSpeedMod,
                 speedMult,
                 AttributeModifier.Operation.ADD_SCALAR);
         setModifier(
                 pet,
+                Attribute.MOVEMENT_SPEED,
+                keys.buildSpeedMod,
+                bonuses == null ? 0.0d : (bonuses.speedPct() / 100.0d),
+                AttributeModifier.Operation.ADD_SCALAR);
+        setModifier(
+                pet,
                 Attribute.KNOCKBACK_RESISTANCE,
                 keys.affixKbMod,
                 Math.min(1.0d, affixKbPct / 100.0d),
+                AttributeModifier.Operation.ADD_NUMBER);
+        setModifier(
+                pet,
+                Attribute.KNOCKBACK_RESISTANCE,
+                keys.buildKbMod,
+                bonuses == null ? 0.0d : Math.min(1.0d, bonuses.knockbackPct() / 100.0d),
                 AttributeModifier.Operation.ADD_NUMBER);
 
         double newMax = maxHealthOf(pet);
@@ -357,6 +448,524 @@ public final class PetRpgService implements Listener {
         }
         long until = record.lastTreatAtMs() + settings.treatCooldownSeconds() * 1000L;
         return remainingSeconds(until);
+    }
+
+    public int remainingPetCooldownSec(PetRecord record) {
+        return remainingPetCooldownSec(record, System.currentTimeMillis());
+    }
+
+    public int remainingPetCooldownSec(PetRecord record, long nowMs) {
+        if (record == null || record.lastPettedAtMs() <= 0L) {
+            return 0;
+        }
+        PetBuildCatalog.EffectiveBonuses b = record.effectiveBonuses(nowMs);
+        int cdSec = Math.max(15, PetBuildCatalog.PETTING_COOLDOWN_SEC - b.pettingCooldownReductionSec());
+        long until = record.lastPettedAtMs() + cdSec * 1000L;
+        if (until <= nowMs) {
+            return 0;
+        }
+        return (int) Math.ceil((until - nowMs) / 1000.0d);
+    }
+
+    public ActionResult archivePet(Player owner, UUID petId) {
+        if (owner == null || petId == null) {
+            return new ActionResult(false, "ペットが見つかりません");
+        }
+        PetRecord record = ownedRecord(owner.getUniqueId(), petId);
+        if (record == null) {
+            return new ActionResult(false, "対象のペットが見つかりません");
+        }
+        if (record.archived()) {
+            return new ActionResult(false, record.name() + " はすでに非表示リストに入っています");
+        }
+        if (record.inSoul()) {
+            return new ActionResult(false, "魂の控えにいるペットは非表示にできません");
+        }
+        Entity live = Bukkit.getEntity(petId);
+        if (record.backpack()
+                || petId.equals(visualService.backpackPetOf(owner.getUniqueId()))
+                || (live != null && (visualService.isInBackpack(live) || owner.getPassengers().contains(live)))) {
+            return new ActionResult(false, "抱っこ・リュック中のペットは非表示にできません（Shift+Fで下ろしてください）");
+        }
+        if (registryStore.archivedCount(owner.getUniqueId()) >= PetBuildCatalog.MAX_ARCHIVED_PETS) {
+            return new ActionResult(false, "非表示リストの上限（" + PetBuildCatalog.MAX_ARCHIVED_PETS + "匹）に達しています");
+        }
+        record.setArchived(true);
+        registryStore.saveSync();
+        notifyOwnerUpdated(owner.getUniqueId());
+        return new ActionResult(
+                true,
+                record.name() + " を一覧から非表示にしました（実体・装備・成長データはそのまま保持されます）");
+    }
+
+    public ActionResult unarchivePet(Player owner, UUID petId) {
+        if (owner == null || petId == null) {
+            return new ActionResult(false, "ペットが見つかりません");
+        }
+        PetRecord record = ownedRecord(owner.getUniqueId(), petId);
+        if (record == null) {
+            return new ActionResult(false, "対象のペットが見つかりません");
+        }
+        if (!record.archived()) {
+            return new ActionResult(false, record.name() + " はすでに一覧に表示されています");
+        }
+        if (registryStore.activeRegisteredCount(owner.getUniqueId()) >= settings.maxPetsPerPlayer()) {
+            return new ActionResult(
+                    false,
+                    "活動一覧の上限（" + settings.maxPetsPerPlayer() + "匹）に達しているため再表示できません");
+        }
+        record.setArchived(false);
+        registryStore.saveSync();
+        notifyOwnerUpdated(owner.getUniqueId());
+        return new ActionResult(true, record.name() + " を一覧に再表示しました");
+    }
+
+    public ActionResult performPetting(Player owner, UUID petId, boolean washiwashi, boolean emitEmote) {
+        if (owner == null || petId == null) {
+            return new ActionResult(false, "ペットが見つかりません");
+        }
+        PetRecord record = ownedRecord(owner.getUniqueId(), petId);
+        if (record == null || record.inSoul()) {
+            return new ActionResult(false, "なでられるペットが見つかりません");
+        }
+        Entity entity = Bukkit.getEntity(petId);
+        if (!(entity instanceof LivingEntity living) || !living.isValid() || living.isDead() || !isNear(owner, living)) {
+            return new ActionResult(false, "ペットが近くにいません（24m以内／呼び寄せ後に実行してください）");
+        }
+        long now = System.currentTimeMillis();
+        PetBuildCatalog.EffectiveBonuses bonuses = record.effectiveBonuses(now);
+        long happyDurationMs = (PetBuildCatalog.HAPPY_BASE_DURATION_SEC + bonuses.happyDurationBonusSec()) * 1000L;
+        record.setHappyUntilMs(Math.max(record.happyUntilMs(), now + happyDurationMs));
+
+        int cdRem = remainingPetCooldownSec(record, now);
+        int gainedXp = 0;
+        boolean fxAllowed = (now - lastPettingFxAt.getOrDefault(petId, 0L)) >= 2_500L;
+        if (cdRem <= 0) {
+            record.setLastPettedAtMs(now);
+            int baseXp = washiwashi ? PetBuildCatalog.WASHI_PET_XP : PetBuildCatalog.SOFT_PET_XP;
+            gainedXp = grantBondXp(owner.getUniqueId(), living, record, baseXp);
+            lastPettingFxAt.put(petId, now);
+            spawnPettingCelebration(living, washiwashi);
+        } else if (fxAllowed) {
+            lastPettingFxAt.put(petId, now);
+            registryStore.saveAsync();
+            notifyOwnerUpdated(owner.getUniqueId());
+            spawnPettingCelebration(living, washiwashi);
+        }
+        syncEntityAttributes(living, record, safeReadGear(living));
+        if (emitEmote && quickPetEmoteListener != null) {
+            quickPetEmoteListener.onQuickPet(owner, living, washiwashi, true);
+        }
+        int happyMin = Math.max(1, (int) Math.round((record.happyUntilMs() - now) / 60_000.0d));
+        String verb = washiwashi ? "を両手でわしゃわしゃした！" : "を優しくなでた！";
+        if (gainedXp > 0) {
+            return new ActionResult(
+                    true,
+                    record.name() + verb + "（絆XP +" + gainedXp + " / ご機嫌 " + happyMin + "分）");
+        }
+        return new ActionResult(
+                true,
+                record.name() + verb + "（ご機嫌 " + happyMin + "分更新 / 次XPまであと " + cdRem + "秒）");
+    }
+
+    public void awakenPetAsync(Player owner, UUID petId, Consumer<ActionResult> onComplete) {
+        if (owner == null || !owner.isOnline() || petId == null) {
+            onComplete.accept(new ActionResult(false, "ペットが見つかりません"));
+            return;
+        }
+        UUID ownerId = owner.getUniqueId();
+        PetRecord record = ownedRecord(ownerId, petId);
+        if (record == null || record.inSoul()) {
+            onComplete.accept(new ActionResult(false, "対象のペットが見つかりません"));
+            return;
+        }
+        if (record.archived()) {
+            onComplete.accept(new ActionResult(false, "非表示中のペットは覚醒できません（一覧に戻してから実行してください）"));
+            return;
+        }
+        int currentStars = record.awakeningStars();
+        if (currentStars >= PetBuildCatalog.MAX_AWAKENING_STARS) {
+            onComplete.accept(new ActionResult(false, record.name() + " はすでに最大覚醒（★5）です"));
+            return;
+        }
+        int reqLv = PetBuildCatalog.maxLevelForStars(currentStars);
+        if (record.bondLevel() < reqLv) {
+            onComplete.accept(new ActionResult(false, "覚醒には絆 Lv." + reqLv + " 到達が必要です（現在 Lv." + record.bondLevel() + "）"));
+            return;
+        }
+        int nextStars = currentStars + 1;
+        int costShards = PetBuildCatalog.awakenCostShards(nextStars);
+        long costCoins = PetBuildCatalog.awakenCostCoins(nextStars);
+        int ownedShards = PetReviveShard.countInInventory(owner.getInventory(), keys.reviveShard);
+        if (ownedShards < costShards) {
+            onComplete.accept(new ActionResult(false, "「魂の結晶」が不足しています（必要: " + costShards + "個 / 所持: " + ownedShards + "個）"));
+            return;
+        }
+        if (economy == null) {
+            onComplete.accept(new ActionResult(false, "経済システムに接続できません"));
+            return;
+        }
+        if (!plugin.isEnabled()) {
+            onComplete.accept(new ActionResult(false, "サーバー停止中のため処理できません"));
+            return;
+        }
+        if (!economyTxInFlight.add(ownerId)) {
+            onComplete.accept(new ActionResult(false, "別の強化処理を実行中です。少しお待ちください"));
+            return;
+        }
+        boolean handed = false;
+        try {
+            long minor = PetBuildCatalog.coinsToMinor(costCoins, currencyScale());
+            String idem = petId + "-s" + nextStars + "-" + UUID.randomUUID().toString().substring(0, 8);
+            economy.chargeSinkAsync(ownerId, minor, "pet_awaken_s" + nextStars, idem, charged -> {
+                try {
+                    if (!Boolean.TRUE.equals(charged)) {
+                        String msg = balanceCoins(ownerId) < 0L
+                                ? "経済システムに接続できませんでした"
+                                : "コインが不足しています（必要: " + formatCoins(costCoins) + " C）";
+                        onComplete.accept(new ActionResult(false, msg));
+                        return;
+                    }
+                    Player online = Bukkit.getPlayer(ownerId);
+                    PetRecord fresh = ownedRecord(ownerId, petId);
+                    boolean validState =
+                            online != null
+                                    && online.isOnline()
+                                    && !online.isDead()
+                                    && fresh != null
+                                    && !fresh.inSoul()
+                                    && !fresh.archived()
+                                    && fresh.awakeningStars() == currentStars
+                                    && fresh.bondLevel() >= reqLv;
+                    if (!validState || !PetReviveShard.consumeMultiple(online.getInventory(), keys.reviveShard, costShards)) {
+                        refundAndRefresh(ownerId, minor, "pet_awaken_refund", idem + "-refund");
+                        onComplete.accept(new ActionResult(false, "覚醒条件を満たさなくなったためコインを返金しました"));
+                        return;
+                    }
+                    fresh.setAwakeningStars(nextStars);
+                    Entity live = Bukkit.getEntity(petId);
+                    if (live instanceof LivingEntity living && living.isValid() && !living.isDead()) {
+                        syncEntityAttributes(living, fresh, safeReadGear(living));
+                        living.getWorld().spawnParticle(Particle.TOTEM_OF_UNDYING, living.getLocation().add(0, 0.9, 0), 24, 0.4, 0.4, 0.4, 0.12);
+                        living.getWorld().playSound(living.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.7f, 1.25f);
+                    }
+                    registryStore.saveSync();
+                    notifyOwnerUpdated(ownerId);
+                    String extra = nextStars == 3 ? " / アクセ枠2＆Tier4解放！" : (nextStars == 5 ? " / ★5星オーラ解放！" : "");
+                    onComplete.accept(new ActionResult(
+                            true,
+                            fresh.name() + " が ★" + nextStars + " に覚醒！（上限 Lv." + PetBuildCatalog.maxLevelForStars(nextStars) + extra + "）"));
+                } finally {
+                    economyTxInFlight.remove(ownerId);
+                }
+            });
+            handed = true;
+        } catch (RuntimeException ex) {
+            plugin.getLogger().log(Level.WARNING, "Pet awaken charge dispatch failed", ex);
+            onComplete.accept(new ActionResult(false, "経済処理の開始に失敗しました。少し待ってから再試行してください"));
+        } finally {
+            if (!handed) {
+                economyTxInFlight.remove(ownerId);
+            }
+        }
+    }
+
+    public void setBuildPathAsync(
+            Player owner, UUID petId, PetBuildCatalog.BuildPath targetPath, Consumer<ActionResult> onComplete) {
+        if (owner == null || !owner.isOnline() || petId == null || targetPath == null || targetPath == PetBuildCatalog.BuildPath.NONE) {
+            onComplete.accept(new ActionResult(false, "有効なビルド系統を指定してください"));
+            return;
+        }
+        UUID ownerId = owner.getUniqueId();
+        PetRecord record = ownedRecord(ownerId, petId);
+        if (record == null || record.inSoul()) {
+            onComplete.accept(new ActionResult(false, "対象のペットが見つかりません"));
+            return;
+        }
+        if (record.archived()) {
+            onComplete.accept(new ActionResult(false, "非表示中のペットはビルド変更できません（一覧に戻してから実行してください）"));
+            return;
+        }
+        if (record.buildPath() == targetPath) {
+            onComplete.accept(new ActionResult(false, "すでに「" + targetPath.japaneseLabel() + "」系統です"));
+            return;
+        }
+        if (record.buildPath() == PetBuildCatalog.BuildPath.NONE) {
+            record.setBuildPath(targetPath);
+            syncLiveById(petId, record);
+            registryStore.saveSync();
+            notifyOwnerUpdated(ownerId);
+            onComplete.accept(new ActionResult(true, record.name() + " のビルド系統を「" + targetPath.japaneseLabel() + "」に設定しました（初回無料）"));
+            return;
+        }
+        if (economy == null || !plugin.isEnabled()) {
+            onComplete.accept(new ActionResult(false, "経済システムに接続できません"));
+            return;
+        }
+        if (!economyTxInFlight.add(ownerId)) {
+            onComplete.accept(new ActionResult(false, "別の強化処理を実行中です。少しお待ちください"));
+            return;
+        }
+        PetBuildCatalog.BuildPath prevPath = record.buildPath();
+        long costCoins = PetBuildCatalog.PATH_SWITCH_COST_COINS;
+        boolean handed = false;
+        try {
+            long minor = PetBuildCatalog.coinsToMinor(costCoins, currencyScale());
+            String idem = petId + "-path-" + targetPath.name() + "-" + UUID.randomUUID().toString().substring(0, 8);
+            economy.chargeSinkAsync(ownerId, minor, "pet_build_switch", idem, charged -> {
+                try {
+                    if (!Boolean.TRUE.equals(charged)) {
+                        String msg = balanceCoins(ownerId) < 0L
+                                ? "経済システムに接続できませんでした"
+                                : "コインが不足しています（系統切替: " + formatCoins(costCoins) + " C）";
+                        onComplete.accept(new ActionResult(false, msg));
+                        return;
+                    }
+                    Player online = Bukkit.getPlayer(ownerId);
+                    PetRecord fresh = ownedRecord(ownerId, petId);
+                    if (online == null
+                            || !online.isOnline()
+                            || online.isDead()
+                            || fresh == null
+                            || fresh.inSoul()
+                            || fresh.archived()
+                            || fresh.buildPath() != prevPath) {
+                        refundAndRefresh(ownerId, minor, "pet_build_switch_refund", idem + "-refund");
+                        onComplete.accept(new ActionResult(false, "状態が変わったため切替コインを返金しました"));
+                        return;
+                    }
+                    fresh.setBuildPath(targetPath);
+                    syncLiveById(petId, fresh);
+                    registryStore.saveSync();
+                    notifyOwnerUpdated(ownerId);
+                    onComplete.accept(new ActionResult(
+                            true,
+                            fresh.name() + " のビルド系統を「" + targetPath.japaneseLabel() + "」へ切り替えました（" + formatCoins(costCoins) + " C）"));
+                } finally {
+                    economyTxInFlight.remove(ownerId);
+                }
+            });
+            handed = true;
+        } catch (RuntimeException ex) {
+            plugin.getLogger().log(Level.WARNING, "Pet build switch charge dispatch failed", ex);
+            onComplete.accept(new ActionResult(false, "経済処理の開始に失敗しました。少し待ってから再試行してください"));
+        } finally {
+            if (!handed) {
+                economyTxInFlight.remove(ownerId);
+            }
+        }
+    }
+
+    public ActionResult selectBuildNode(Player owner, UUID petId, PetBuildCatalog.BuildNode node) {
+        if (owner == null || petId == null || node == null) {
+            return new ActionResult(false, "有効なビルドノードを指定してください");
+        }
+        PetRecord record = ownedRecord(owner.getUniqueId(), petId);
+        if (record == null || record.inSoul()) {
+            return new ActionResult(false, "対象のペットが見つかりません");
+        }
+        if (record.archived()) {
+            return new ActionResult(false, "非表示中のペットはノード変更できません（一覧に戻してから実行してください）");
+        }
+        if (record.buildPath() != node.path()) {
+            return new ActionResult(false, "現在のビルド系統（" + record.buildPath().japaneseLabel() + "）と一致しないノードです");
+        }
+        if (!PetBuildCatalog.isTierUnlocked(node.tierIndex(), record.bondLevel(), record.awakeningStars())) {
+            return new ActionResult(false, "解放条件（" + PetBuildCatalog.tierUnlockLabel(node.tierIndex()) + "）を満たしていません");
+        }
+        record.selectBuildNode(node);
+        syncLiveById(petId, record);
+        registryStore.saveAsync();
+        notifyOwnerUpdated(owner.getUniqueId());
+        return new ActionResult(true, "ノード「" + node.japaneseLabel() + "」をセットしました（" + node.summary() + "）");
+    }
+
+    public void buyAccessoryAsync(
+            Player owner, UUID petId, PetBuildCatalog.Accessory accessory, Consumer<ActionResult> onComplete) {
+        if (owner == null || !owner.isOnline() || petId == null || accessory == null) {
+            onComplete.accept(new ActionResult(false, "有効なアクセサリを指定してください"));
+            return;
+        }
+        UUID ownerId = owner.getUniqueId();
+        PetRecord record = ownedRecord(ownerId, petId);
+        if (record == null || record.inSoul()) {
+            onComplete.accept(new ActionResult(false, "対象のペットが見つかりません"));
+            return;
+        }
+        if (record.archived()) {
+            onComplete.accept(new ActionResult(false, "非表示中のペットはアクセサリを購入できません（一覧に戻してから実行してください）"));
+            return;
+        }
+        if (record.ownsAccessory(accessory)) {
+            onComplete.accept(new ActionResult(false, "「" + accessory.japaneseLabel() + "」はすでに所持しています"));
+            return;
+        }
+        if (economy == null || !plugin.isEnabled()) {
+            onComplete.accept(new ActionResult(false, "経済システムに接続できません"));
+            return;
+        }
+        if (!economyTxInFlight.add(ownerId)) {
+            onComplete.accept(new ActionResult(false, "別の強化処理を実行中です。少しお待ちください"));
+            return;
+        }
+        long costCoins = accessory.costCoins();
+        boolean handed = false;
+        try {
+            long minor = PetBuildCatalog.coinsToMinor(costCoins, currencyScale());
+            String idem = petId + "-acc-" + accessory.name() + "-" + UUID.randomUUID().toString().substring(0, 8);
+            economy.chargeSinkAsync(ownerId, minor, "pet_acc_" + accessory.name().toLowerCase(Locale.ROOT), idem, charged -> {
+                try {
+                    if (!Boolean.TRUE.equals(charged)) {
+                        String msg = balanceCoins(ownerId) < 0L
+                                ? "経済システムに接続できませんでした"
+                                : "コインが不足しています（必要: " + formatCoins(costCoins) + " C）";
+                        onComplete.accept(new ActionResult(false, msg));
+                        return;
+                    }
+                    Player online = Bukkit.getPlayer(ownerId);
+                    PetRecord fresh = ownedRecord(ownerId, petId);
+                    if (online == null
+                            || !online.isOnline()
+                            || online.isDead()
+                            || fresh == null
+                            || fresh.inSoul()
+                            || fresh.archived()
+                            || fresh.ownsAccessory(accessory)) {
+                        refundAndRefresh(ownerId, minor, "pet_acc_refund", idem + "-refund");
+                        onComplete.accept(new ActionResult(false, "購入条件を満たさなくなったためコインを返金しました"));
+                        return;
+                    }
+                    fresh.addOwnedAccessory(accessory);
+                    boolean autoEquipped = fresh.equipAccessory(accessory);
+                    syncLiveById(petId, fresh);
+                    registryStore.saveSync();
+                    notifyOwnerUpdated(ownerId);
+                    String suffix = autoEquipped ? "＆自動装着しました！" : "（空き枠に装着してください）";
+                    onComplete.accept(new ActionResult(true, "「" + accessory.japaneseLabel() + "」を購入" + suffix));
+                } finally {
+                    economyTxInFlight.remove(ownerId);
+                }
+            });
+            handed = true;
+        } catch (RuntimeException ex) {
+            plugin.getLogger().log(Level.WARNING, "Pet accessory charge dispatch failed", ex);
+            onComplete.accept(new ActionResult(false, "経済処理の開始に失敗しました。少し待ってから再試行してください"));
+        } finally {
+            if (!handed) {
+                economyTxInFlight.remove(ownerId);
+            }
+        }
+    }
+
+    private void refundAndRefresh(UUID ownerId, long minor, String reason, String idem) {
+        if (economy == null) {
+            return;
+        }
+        economy.refundSinkAsync(ownerId, minor, reason, idem).whenComplete((ok, err) -> {
+            if (plugin.isEnabled()) {
+                PluginTasks.runSync(plugin, () -> notifyOwnerUpdated(ownerId));
+            }
+        });
+    }
+
+    public ActionResult equipAccessory(Player owner, UUID petId, PetBuildCatalog.Accessory accessory) {
+        if (owner == null || petId == null || accessory == null) {
+            return new ActionResult(false, "アクセサリが見つかりません");
+        }
+        PetRecord record = ownedRecord(owner.getUniqueId(), petId);
+        if (record == null || record.inSoul()) {
+            return new ActionResult(false, "対象のペットが見つかりません");
+        }
+        if (record.archived()) {
+            return new ActionResult(false, "非表示中のペットはアクセサリを変更できません（一覧に戻してから実行してください）");
+        }
+        if (!record.ownsAccessory(accessory)) {
+            return new ActionResult(false, "未所持のアクセサリです（先に購入してください）");
+        }
+        if (record.isAccessoryEquipped(accessory)) {
+            return new ActionResult(false, "すでに装着中です");
+        }
+        int maxSlots = PetBuildCatalog.accessorySlotsUnlocked(record.awakeningStars());
+        if (record.equippedAccessories().size() >= maxSlots) {
+            String hint = maxSlots < 2 ? "（★3覚醒で2枠目が解放されます）" : "（別のアクセを外してから装着してください）";
+            return new ActionResult(false, "アクセサリ枠がいっぱいです " + hint);
+        }
+        record.equipAccessory(accessory);
+        syncLiveById(petId, record);
+        registryStore.saveAsync();
+        notifyOwnerUpdated(owner.getUniqueId());
+        return new ActionResult(true, "「" + accessory.japaneseLabel() + "」を装着しました");
+    }
+
+    public ActionResult unequipAccessory(Player owner, UUID petId, PetBuildCatalog.Accessory accessory) {
+        if (owner == null || petId == null || accessory == null) {
+            return new ActionResult(false, "アクセサリが見つかりません");
+        }
+        PetRecord record = ownedRecord(owner.getUniqueId(), petId);
+        if (record == null || record.inSoul()) {
+            return new ActionResult(false, "対象のペットが見つかりません");
+        }
+        if (record.archived()) {
+            return new ActionResult(false, "非表示中のペットはアクセサリを変更できません（一覧に戻してから実行してください）");
+        }
+        if (!record.unequipAccessory(accessory)) {
+            return new ActionResult(false, "装着されていません");
+        }
+        syncLiveById(petId, record);
+        registryStore.saveAsync();
+        notifyOwnerUpdated(owner.getUniqueId());
+        return new ActionResult(true, "「" + accessory.japaneseLabel() + "」を外しました");
+    }
+
+    private void syncLiveById(UUID petId, PetRecord record) {
+        Entity live = Bukkit.getEntity(petId);
+        if (live instanceof LivingEntity living && living.isValid() && !living.isDead()) {
+            syncEntityAttributes(living, record, safeReadGear(living));
+        }
+    }
+
+    private void spawnPettingCelebration(LivingEntity pet, boolean washiwashi) {
+        Location loc = pet.getLocation().add(0, Math.min(0.95d, pet.getHeight() * 0.85d), 0);
+        World world = pet.getWorld();
+        int hearts = washiwashi ? 10 : 5;
+        world.spawnParticle(Particle.HEART, loc, hearts, 0.35, 0.30, 0.35, 0.04);
+        if (washiwashi) {
+            world.spawnParticle(Particle.HAPPY_VILLAGER, loc, 8, 0.4, 0.35, 0.4, 0.05);
+        }
+        switch (pet.getType()) {
+            case WOLF -> {
+                world.playSound(loc, Sound.ENTITY_WOLF_AMBIENT, 0.7f, washiwashi ? 1.45f : 1.25f);
+                if (washiwashi) {
+                    world.playSound(loc, Sound.ENTITY_WOLF_PANT, 0.6f, 1.3f);
+                }
+            }
+            case CAT -> {
+                world.playSound(loc, Sound.ENTITY_CAT_PURR, 0.9f, washiwashi ? 1.15f : 1.0f);
+                world.playSound(loc, Sound.ENTITY_CAT_PURREOW, 0.55f, 1.2f);
+            }
+            case FOX -> world.playSound(loc, Sound.ENTITY_FOX_AMBIENT, 0.75f, washiwashi ? 1.4f : 1.2f);
+            case PARROT -> {
+                world.spawnParticle(Particle.NOTE, loc.clone().add(0, 0.3, 0), washiwashi ? 8 : 4, 0.35, 0.25, 0.35, 0.2);
+                world.playSound(loc, Sound.ENTITY_PARROT_AMBIENT, 0.8f, washiwashi ? 1.35f : 1.15f);
+            }
+            case ALLAY -> {
+                world.spawnParticle(Particle.END_ROD, loc, washiwashi ? 10 : 5, 0.35, 0.35, 0.35, 0.04);
+                world.playSound(loc, Sound.ENTITY_ALLAY_AMBIENT_WITHOUT_ITEM, 0.8f, washiwashi ? 1.3f : 1.15f);
+            }
+            case AXOLOTL -> {
+                world.spawnParticle(Particle.SPLASH, loc, washiwashi ? 14 : 6, 0.35, 0.25, 0.35, 0.08);
+                world.playSound(loc, Sound.ENTITY_AXOLOTL_IDLE_AIR, 0.85f, washiwashi ? 1.3f : 1.1f);
+            }
+            case TROPICAL_FISH -> {
+                world.spawnParticle(Particle.BUBBLE_POP, loc, washiwashi ? 12 : 6, 0.3, 0.25, 0.3, 0.05);
+                world.playSound(loc, Sound.ENTITY_TROPICAL_FISH_FLOP, 0.6f, 1.35f);
+            }
+            default -> world.playSound(loc, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.5f, 1.4f);
+        }
+    }
+
+    private static String formatCoins(long coins) {
+        return String.format(java.util.Locale.US, "%,d", coins);
     }
 
     public ActionResult setBehavior(Player owner, UUID petId, PetBehaviorMode mode) {
@@ -468,6 +1077,9 @@ public final class PetRpgService implements Listener {
         if (record == null || record.inSoul()) {
             return new ActionResult(false, "抱っこできるペットが見つかりません");
         }
+        if (record.archived()) {
+            return new ActionResult(false, "非表示中のペットは抱っこできません（一覧に戻してから実行してください）");
+        }
         Entity pet = Bukkit.getEntity(petId);
         if (pet == null || !pet.isValid() || pet.isDead() || !isNear(owner, pet)) {
             return new ActionResult(false, "ペットが近くにいません（24m以内／呼び寄せ後に実行してください）");
@@ -505,6 +1117,9 @@ public final class PetRpgService implements Listener {
         PetRecord record = ownedRecord(owner.getUniqueId(), petId);
         if (record == null || record.inSoul()) {
             return new ActionResult(false, "リュックに載せられるペットが見つかりません");
+        }
+        if (record.archived()) {
+            return new ActionResult(false, "非表示中のペットはリュックに載せられません（一覧に戻してから実行してください）");
         }
         if (!PetSpecies.isBackpackEligible(record.species())) {
             return new ActionResult(false, "このペットはリュックに対応していません");
@@ -565,10 +1180,10 @@ public final class PetRpgService implements Listener {
         if (!consumeMatchingTreat(owner, record.species())) {
             return new ActionResult(false, "好物のおやつ（" + PetSpecies.treatHint(record.species()) + "）が所持品にありません");
         }
-        applyTreatEffect(owner, living, record);
+        int gainedXp = applyTreatEffect(owner, living, record);
         return new ActionResult(
                 true,
-                record.name() + " におやつを与えた！（絆XP +25 / 現在 Lv." + record.bondLevel() + "）");
+                record.name() + " におやつを与えた！（絆XP +" + gainedXp + " / 現在 Lv." + record.bondLevel() + "）");
     }
 
     public ActionResult revivePet(Player owner, UUID petId) {
@@ -639,6 +1254,7 @@ public final class PetRpgService implements Listener {
         }
         record.clearSoulGear();
         record.setInSoul(false);
+        record.setArchived(false);
         record.setSitting(false);
         record.setBackpack(false);
         record.setDiedAtMs(0L);
@@ -689,6 +1305,7 @@ public final class PetRpgService implements Listener {
         if (record.inSoul()) {
             ItemStack[] gear = record.decodeSoulGearItems();
             record.clearSoulGear();
+            clearPetRuntimeTimers(petId);
             registryStore.removePet(petId);
             registryStore.saveSync();
             int returned = giveOrDropGear(owner, gear);
@@ -738,6 +1355,7 @@ public final class PetRpgService implements Listener {
             fox.setSecondTrustedPlayer(null);
         }
         clearB169Modifiers(living);
+        clearPetRuntimeTimers(petId);
         registryStore.removePet(petId);
         registryStore.saveSync();
         return new ActionResult(true, record.name() + " を手放しました");
@@ -874,6 +1492,30 @@ public final class PetRpgService implements Listener {
         if (record == null) {
             return;
         }
+        // Bare-hand non-sneak interaction: suppress sit during Companion hold-petting, or vanilla rapid double-tap fallback
+        if (!player.isSneaking() && (hand == null || hand.isEmpty())) {
+            if (isPettingSitSuppressed(player.getUniqueId())) {
+                event.setCancelled(true);
+                return;
+            }
+            boolean hasEmoteChannel = player.getListeningPluginChannels().contains(PetEmoteWireCodec.EMOTE_S2C_CHANNEL);
+            if (!hasEmoteChannel && player.hasPermission("fugu.pet.use")) {
+                long now = System.currentTimeMillis();
+                UUID lastPet = vanillaPetTapLastPet.get(player.getUniqueId());
+                long lastAt = vanillaPetTapLastAt.getOrDefault(player.getUniqueId(), 0L);
+                if (living.getUniqueId().equals(lastPet) && (now - lastAt) <= 850L) {
+                    vanillaPetTapLastAt.remove(player.getUniqueId());
+                    vanillaPetTapLastPet.remove(player.getUniqueId());
+                    // Let the 2nd click naturally restore vanilla sit state while triggering petting reward
+                    ActionResult res = performPetting(player, living.getUniqueId(), false, true);
+                    player.sendMessage(PetGearTexts.plain(res.message(), NamedTextColor.LIGHT_PURPLE));
+                } else {
+                    vanillaPetTapLastAt.put(player.getUniqueId(), now);
+                    vanillaPetTapLastPet.put(player.getUniqueId(), living.getUniqueId());
+                }
+            }
+            return;
+        }
         // Treat feeding: non-sneak right click holding matching treat material
         if (!player.isSneaking() && hand != null && !hand.isEmpty()
                 && PetSpecies.isTreatMaterial(clicked.getType(), hand.getType())) {
@@ -881,9 +1523,9 @@ public final class PetRpgService implements Listener {
             int rem = remainingTreatCooldownSec(record);
             if (rem <= 0) {
                 consumeTreatInHand(player, hand);
-                applyTreatEffect(player, living, record);
+                int gainedXp = applyTreatEffect(player, living, record);
                 player.sendMessage(PetGearTexts.plain(
-                        record.name() + " におやつをあげた！（絆XP +25 / Lv." + record.bondLevel() + "）",
+                        record.name() + " におやつをあげた！（絆XP +" + gainedXp + " / Lv." + record.bondLevel() + "）",
                         NamedTextColor.GREEN));
             } else {
                 player.sendMessage(PetGearTexts.plain(
@@ -976,46 +1618,68 @@ public final class PetRpgService implements Listener {
         if (activeBleedTick.contains(event.getEntity().getUniqueId())) {
             return;
         }
+        long now = System.currentTimeMillis();
         double dmg = event.getDamage();
         int bondLevel = record.bondLevel();
+        int baseBondLv = Math.min(settings.bondMaxLevel(), bondLevel);
         int rank = PetRpgMath.passiveRank(bondLevel);
-        // 1. Bond ATK multiplier
-        double bondAtk = PetRpgMath.bondAtkMultiplier(bondLevel, settings.bondMaxLevel(), settings.bondMaxAtkBonus());
-        if (bondAtk > 0.0d) {
-            dmg *= (1.0d + bondAtk);
+        PetBuildCatalog.EffectiveBonuses bonuses = record.effectiveBonuses(now);
+        // 1. Bond + Awakening/Personality/Build/Accessory/Happy ATK multiplier
+        double bondAtk = PetRpgMath.bondAtkMultiplier(baseBondLv, settings.bondMaxLevel(), settings.bondMaxAtkBonus());
+        double totalAtkMult = bondAtk + (bonuses.atkPct() / 100.0d);
+        if (totalAtkMult > 0.0d) {
+            dmg *= (1.0d + totalAtkMult);
         }
-        // 2. Species offensive passives
+        // Execute bonus (STR_T3_A) when victim is <= 50% HP
+        if (bonuses.executePct() > 0 && event.getEntity() instanceof LivingEntity victimLiving) {
+            double victimMax = maxHealthOf(victimLiving);
+            if (victimLiving.getHealth() <= victimMax * 0.50d) {
+                dmg *= (1.0d + bonuses.executePct() / 100.0d);
+            }
+        }
+        // 2. Species offensive passives (scaled by passiveScaleMult from Happy / Build / Accessory)
+        double pScale = bonuses.passiveScaleMult();
         if (pet.getType() == EntityType.WOLF && rank >= 1) {
             int allies = countNearbyAlliedWolves(pet, ownerId, 10.0d);
-            double pack = PetRpgMath.wolfPackMultiplier(rank, allies);
+            double pack = PetRpgMath.wolfPackMultiplier(rank, allies) * pScale;
             if (pack > 0.0d) {
                 dmg *= (1.0d + pack);
             }
-            double bleedChance = PetRpgMath.wolfBleedChance(rank);
+            double bleedChance = Math.min(0.95d, PetRpgMath.wolfBleedChance(rank) * pScale);
             if (event.getEntity() instanceof LivingEntity victim
                     && ThreadLocalRandom.current().nextDouble() < bleedChance) {
-                scheduleBleed(pet, victim, PetRpgMath.wolfBleedDamagePerSec(rank), PetRpgMath.wolfBleedDurationSeconds());
+                scheduleBleed(
+                        pet,
+                        victim,
+                        PetRpgMath.wolfBleedDamagePerSec(rank) * pScale,
+                        PetRpgMath.wolfBleedDurationSeconds());
             }
         } else if (pet.getType() == EntityType.FOX && rank >= 1) {
-            if (ThreadLocalRandom.current().nextDouble() < PetRpgMath.foxCritChance(rank)) {
-                dmg *= PetRpgMath.foxCritMultiplier();
+            if (ThreadLocalRandom.current().nextDouble() < Math.min(0.95d, PetRpgMath.foxCritChance(rank) * pScale)) {
+                dmg *= (PetRpgMath.foxCritMultiplier() + bonuses.critMultiplierBonus());
                 pet.getWorld().spawnParticle(Particle.CRIT, event.getEntity().getLocation().add(0, 0.8, 0), 8, 0.25, 0.25, 0.25, 0.05);
             }
         } else if (pet.getType() == EntityType.AXOLOTL && rank >= 1 && isInWaterOrRain(pet)) {
-            dmg *= (1.0d + PetRpgMath.axolotlWaterAtkBonus(rank));
+            dmg *= (1.0d + PetRpgMath.axolotlWaterAtkBonus(rank) * pScale);
         }
-        // 3. B-160 weapon crit affix (1.35x) if species can hold weapon
+        // 3. Combined weapon affix + build/personality/accessory crit
+        int weaponCritPct = 0;
         if (gearSettings.enabled() && PetSpecies.canHoldWeapon(pet.getType())) {
             ItemStack weapon = gearStore.readWeapon(pet);
-            int critPct = PetAffixBody.critPercent(PetGearItems.affixBody(weapon));
-            if (PetGearCombat.affixCritProcs(critPct, ThreadLocalRandom.current().nextDouble())) {
-                dmg = PetGearCombat.applyAffixCrit(dmg);
-                pet.getWorld().spawnParticle(Particle.ENCHANTED_HIT, event.getEntity().getLocation().add(0, 0.9, 0), 10, 0.25, 0.25, 0.25, 0.1);
-            }
+            weaponCritPct = PetAffixBody.critPercent(PetGearItems.affixBody(weapon));
+        }
+        int combinedCritPct = Math.min(90, weaponCritPct + bonuses.critChancePct());
+        if (combinedCritPct > 0 && PetGearCombat.affixCritProcs(combinedCritPct, ThreadLocalRandom.current().nextDouble())) {
+            dmg = PetGearCombat.applyAffixCrit(dmg, PetGearCombat.AFFIX_CRIT_MULTIPLIER + bonuses.critMultiplierBonus());
+            pet.getWorld().spawnParticle(Particle.ENCHANTED_HIT, event.getEntity().getLocation().add(0, 0.9, 0), 10, 0.25, 0.25, 0.25, 0.1);
         }
         event.setDamage(dmg);
+        // 4. Lifesteal (STR_T2_A)
+        if (bonuses.lifestealPct() > 0 && dmg > 0.0d) {
+            healEntity(pet, dmg * (bonuses.lifestealPct() / 100.0d) * bonuses.healScaleMult());
+        }
         lastPetDamager.put(event.getEntity().getUniqueId(), pet.getUniqueId());
-        lastPetDamagedAt.put(event.getEntity().getUniqueId(), System.currentTimeMillis());
+        lastPetDamagedAt.put(event.getEntity().getUniqueId(), now);
         grantBondXp(ownerId, pet, record, 10);
     }
 
@@ -1032,9 +1696,9 @@ public final class PetRpgService implements Listener {
             return;
         }
         Entity victim = event.getEntity();
-        // Owner hurt -> Cat alert aura & Axolotl combat regen
+        // Owner hurt -> Cat alert aura, Axolotl combat regen, and Guardian/Support owner damage reduction
         if (victim instanceof Player player) {
-            triggerOwnerHurtPassives(player);
+            triggerOwnerHurtPassives(player, event);
             return;
         }
         if (!(victim instanceof LivingEntity pet) || !isPet(pet)) {
@@ -1045,25 +1709,67 @@ public final class PetRpgService implements Listener {
         if (record == null) {
             return;
         }
+        long now = System.currentTimeMillis();
         int rank = PetRpgMath.passiveRank(record.bondLevel());
-        if (rank <= 0) {
-            return;
-        }
-        if (pet.getType() == EntityType.FOX
-                && event.getCause() != EntityDamageEvent.DamageCause.VOID
-                && event.getCause() != EntityDamageEvent.DamageCause.KILL
-                && event.getCause() != EntityDamageEvent.DamageCause.SUICIDE) {
-            if (ThreadLocalRandom.current().nextDouble() < PetRpgMath.foxDodgeChance(rank)) {
+        PetBuildCatalog.EffectiveBonuses bonuses = record.effectiveBonuses(now);
+        boolean fatalBypass =
+                event.getCause() == EntityDamageEvent.DamageCause.VOID
+                        || event.getCause() == EntityDamageEvent.DamageCause.KILL
+                        || event.getCause() == EntityDamageEvent.DamageCause.SUICIDE;
+        if (!fatalBypass) {
+            double dodgeChance = bonuses.dodgeChancePct() / 100.0d;
+            if (pet.getType() == EntityType.FOX && rank > 0) {
+                dodgeChance = Math.min(0.65d, dodgeChance + PetRpgMath.foxDodgeChance(rank) * bonuses.passiveScaleMult());
+            }
+            if (dodgeChance > 0.0d && ThreadLocalRandom.current().nextDouble() < dodgeChance) {
                 event.setCancelled(true);
                 pet.getWorld().spawnParticle(Particle.CLOUD, pet.getLocation().add(0, 0.5, 0), 6, 0.2, 0.2, 0.2, 0.02);
                 return;
             }
         }
-        if (pet.getType() == EntityType.AXOLOTL
-                && !PetGearCombat.affixDefenseExcluded(event.getCause())
-                && isInWaterOrRain(pet)) {
-            double dr = PetRpgMath.axolotlWaterDamageReduction(rank);
-            event.setDamage(Math.max(0.0d, event.getDamage() * (1.0d - dr)));
+        if (!PetGearCombat.affixDefenseExcluded(event.getCause())) {
+            double totalDr = bonuses.damageReductionPct() / 100.0d;
+            if (bonuses.lowHpDamageReductionPct() > 0 && pet.getHealth() <= maxHealthOf(pet) * 0.30d) {
+                totalDr += bonuses.lowHpDamageReductionPct() / 100.0d;
+            }
+            if (pet.getType() == EntityType.AXOLOTL && rank > 0 && isInWaterOrRain(pet)) {
+                totalDr += PetRpgMath.axolotlWaterDamageReduction(rank) * bonuses.passiveScaleMult();
+            }
+            if (totalDr > 0.0d) {
+                double capped = Math.min(0.65d, totalDr);
+                event.setDamage(Math.max(0.0d, event.getDamage() * (1.0d - capped)));
+            }
+        }
+        // Guardian Thorns reflect (GRD_T2_B)
+        if (bonuses.thornsPct() > 0
+                && event instanceof EntityDamageByEntityEvent byEntity
+                && byEntity.getDamager() instanceof LivingEntity attacker
+                && !attacker.getUniqueId().equals(pet.getUniqueId())
+                && !isAlliedEntity(ownerId, attacker)
+                && !activeBleedTick.contains(pet.getUniqueId())
+                && !activeBleedTick.contains(attacker.getUniqueId())) {
+            double reflect = Math.min(12.0d, event.getDamage() * (bonuses.thornsPct() / 100.0d));
+            if (reflect >= 0.5d) {
+                UUID attId = attacker.getUniqueId();
+                activeBleedTick.add(attId);
+                try {
+                    attacker.damage(reflect, pet);
+                } finally {
+                    activeBleedTick.remove(attId);
+                }
+            }
+        }
+        // Guardian Undying fatal save (GRD_T4_B, 120s CD)
+        if (!fatalBypass && bonuses.hasUndying() && event.getFinalDamage() >= pet.getHealth()) {
+            long cdUntil = undyingCooldownUntil.getOrDefault(pet.getUniqueId(), 0L);
+            if (now >= cdUntil) {
+                undyingCooldownUntil.put(pet.getUniqueId(), now + PetBuildCatalog.UNDYING_COOLDOWN_MS);
+                event.setCancelled(true);
+                double savedHp = Math.max(2.0d, maxHealthOf(pet) * 0.25d);
+                pet.setHealth(Math.min(maxHealthOf(pet), savedHp));
+                pet.getWorld().spawnParticle(Particle.TOTEM_OF_UNDYING, pet.getLocation().add(0, 0.7, 0), 16, 0.35, 0.35, 0.35, 0.08);
+                pet.getWorld().playSound(pet.getLocation(), Sound.ITEM_TOTEM_USE, 0.55f, 1.4f);
+            }
         }
     }
 
@@ -1134,9 +1840,11 @@ public final class PetRpgService implements Listener {
 
         Location loc = pet.getLocation();
         record.setInSoul(true);
+        record.setArchived(false);
         record.setSitting(false);
         record.setBackpack(false);
         record.setDiedAtMs(System.currentTimeMillis());
+        clearPetRuntimeTimers(petId);
         record.setLastHp(0.0d);
         record.setLastMaxHp(maxHealthOf(pet));
         record.setLastLocation(
@@ -1239,6 +1947,10 @@ public final class PetRpgService implements Listener {
 
     @EventHandler
     public void onPlayerQuit(PlayerQuitEvent event) {
+        UUID pid = event.getPlayer().getUniqueId();
+        pettingSitSuppressUntil.remove(pid);
+        vanillaPetTapLastAt.remove(pid);
+        vanillaPetTapLastPet.remove(pid);
         if (visualService.stopBackpack(event.getPlayer())) {
             registryStore.saveAsync();
         }
@@ -1319,35 +2031,109 @@ public final class PetRpgService implements Listener {
 
     private void runPeriodicSpeciesPassive(Player owner, LivingEntity pet, PetRecord record, long now) {
         if (pet instanceof Axolotl axolotl) {
-            // Axolotl dehydration protection on land
+            // Axolotl dehydration protection on land (always active even when archived)
             axolotl.setRemainingAir(axolotl.getMaximumAir());
         } else if (pet instanceof TropicalFish fish) {
             fish.setRemainingAir(fish.getMaximumAir());
+        }
+        if (record.archived()) {
+            // Archived pets stay safely in the world without bypassing active 12-pet aura/passive cap
+            return;
+        }
+        PetBuildCatalog.EffectiveBonuses bonuses = record.effectiveBonuses(now);
+        boolean happy = record.isHappy(now);
+        // Happy buff & GRD_T3_B self-regen + tiny overhead hearts (every 3s)
+        if (happy || bonuses.hasSelfRegenBoost()) {
+            long lastRegen = happyRegenLastAt.getOrDefault(pet.getUniqueId(), 0L);
+            if (now - lastRegen >= 3_000L) {
+                happyRegenLastAt.put(pet.getUniqueId(), now);
+                double healAmt = ((happy ? (PetBuildCatalog.HAPPY_BASE_REGEN_HP_PER_TICK_CYCLE + bonuses.happyRegenBonusHp()) : 0.0d)
+                        + (bonuses.hasSelfRegenBoost() ? 1.0d : 0.0d)) * bonuses.healScaleMult();
+                if (healAmt > 0.0d) {
+                    healEntity(pet, healAmt);
+                }
+                if (happy && !visualService.isInBackpack(pet)) {
+                    pet.getWorld().spawnParticle(
+                            Particle.HEART,
+                            pet.getLocation().add(0, pet.getHeight() + 0.35d, 0),
+                            1,
+                            0.18,
+                            0.12,
+                            0.18,
+                            0.01);
+                }
+            }
+        }
+        // ★5 Star Aura sparkles (every 1.5s)
+        if (record.awakeningStars() >= PetBuildCatalog.MAX_AWAKENING_STARS && !visualService.isInBackpack(pet)) {
+            long lastAura = starAuraLastAt.getOrDefault(pet.getUniqueId(), 0L);
+            if (now - lastAura >= 1_500L) {
+                starAuraLastAt.put(pet.getUniqueId(), now);
+                pet.getWorld().spawnParticle(
+                        Particle.END_ROD,
+                        pet.getLocation().add(0, pet.getHeight() * 0.7d, 0),
+                        3,
+                        0.32,
+                        0.28,
+                        0.32,
+                        0.01);
+            }
+        }
+        // Support Build periodic effects (work for all 7 species even before species rank)
+        if (!record.archived() && owner.getWorld().equals(pet.getWorld())) {
+            double supportRadius = 12.0d + bonuses.rangeBonusBlocks();
+            double supportRadiusSq = supportRadius * supportRadius;
+            if (owner.getLocation().distanceSquared(pet.getLocation()) <= supportRadiusSq) {
+                if (bonuses.hasSupportTailwind()) {
+                    owner.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 40, 0, true, false, true));
+                }
+                if (bonuses.hasSupportPulseHeal()) {
+                    long last = supportPulseLastAt.getOrDefault(pet.getUniqueId(), 0L);
+                    if (now - last >= 10_000L) {
+                        supportPulseLastAt.put(pet.getUniqueId(), now);
+                        applyParrotHeal(owner, pet, 2.5d * bonuses.healScaleMult(), supportRadius);
+                    }
+                }
+                if (bonuses.hasSupportSanctuary() && !owner.isDead()) {
+                    long last = supportSanctuaryLastAt.getOrDefault(pet.getUniqueId(), 0L);
+                    if (now - last >= 12_000L) {
+                        supportSanctuaryLastAt.put(pet.getUniqueId(), now);
+                        applyAllayAbsorption(owner, 2.0d * bonuses.healScaleMult());
+                    }
+                }
+            }
         }
         int rank = PetRpgMath.passiveRank(record.bondLevel());
         if (rank <= 0) {
             return;
         }
+        double pScale = bonuses.passiveScaleMult();
+        double hScale = bonuses.healScaleMult();
         switch (pet.getType()) {
             case PARROT -> {
                 long last = parrotLastHealAt.getOrDefault(pet.getUniqueId(), 0L);
                 if (now - last >= PetRpgMath.parrotHealIntervalMs()) {
                     parrotLastHealAt.put(pet.getUniqueId(), now);
-                    applyParrotHeal(owner, pet, PetRpgMath.parrotHealAmount(rank));
+                    applyParrotHeal(
+                            owner,
+                            pet,
+                            PetRpgMath.parrotHealAmount(rank) * pScale * hScale,
+                            PetRpgMath.parrotHealRadius() + bonuses.rangeBonusBlocks());
                 }
             }
             case ALLAY -> {
                 if (!(pet instanceof Sittable s && s.isSitting()) && pet.getVehicle() == null) {
-                    collectDropsForOwner(owner, pet, PetRpgMath.allayMagnetRadius(rank));
+                    collectDropsForOwner(owner, pet, PetRpgMath.allayMagnetRadius(rank) + bonuses.rangeBonusBlocks());
                 }
                 long last = allayLastAbsorbAt.getOrDefault(pet.getUniqueId(), 0L);
                 if (now - last >= PetRpgMath.allayAbsorptionIntervalMs()) {
                     allayLastAbsorbAt.put(pet.getUniqueId(), now);
-                    double cap = PetRpgMath.allayAbsorptionHp(rank);
+                    double cap = PetRpgMath.allayAbsorptionHp(rank) * pScale * hScale;
+                    double rad = 16.0d + bonuses.rangeBonusBlocks();
                     if (cap > 0.0d
                             && !owner.isDead()
                             && owner.getWorld().equals(pet.getWorld())
-                            && owner.getLocation().distanceSquared(pet.getLocation()) <= 256.0d) {
+                            && owner.getLocation().distanceSquared(pet.getLocation()) <= rad * rad) {
                         applyAllayAbsorption(owner, cap);
                     }
                 }
@@ -1367,7 +2153,7 @@ public final class PetRpgService implements Listener {
                 }
             }
             case TROPICAL_FISH -> {
-                double radius = PetRpgMath.tropicalFishHealRadius();
+                double radius = PetRpgMath.tropicalFishHealRadius() + bonuses.rangeBonusBlocks();
                 if (owner.getWorld().equals(pet.getWorld())
                         && owner.getLocation().distanceSquared(pet.getLocation()) <= radius * radius) {
                     if (isInWaterOrRain(owner) || visualService.isInBackpack(pet)) {
@@ -1382,7 +2168,7 @@ public final class PetRpgService implements Listener {
                     long last = tropicalFishLastHealAt.getOrDefault(pet.getUniqueId(), 0L);
                     if (now - last >= PetRpgMath.tropicalFishHealIntervalMs()) {
                         tropicalFishLastHealAt.put(pet.getUniqueId(), now);
-                        healEntity(owner, PetRpgMath.tropicalFishHealAmount(rank));
+                        healEntity(owner, PetRpgMath.tropicalFishHealAmount(rank) * pScale * hScale);
                     }
                 }
             }
@@ -1390,22 +2176,27 @@ public final class PetRpgService implements Listener {
         }
     }
 
-    private void triggerOwnerHurtPassives(Player owner) {
+    private void triggerOwnerHurtPassives(Player owner, EntityDamageEvent event) {
         long now = System.currentTimeMillis();
+        int bestOwnerDrPct = 0;
         for (PetRecord record : registryStore.petsOf(owner.getUniqueId())) {
-            if (record.inSoul()) {
-                continue;
-            }
-            int rank = PetRpgMath.passiveRank(record.bondLevel());
-            if (rank <= 0) {
+            if (record.inSoul() || record.archived()) {
                 continue;
             }
             Entity entity = Bukkit.getEntity(record.petId());
             if (!(entity instanceof LivingEntity pet) || !pet.isValid() || pet.isDead()) {
                 continue;
             }
-            if (!pet.getWorld().equals(owner.getWorld())
-                    || pet.getLocation().distanceSquared(owner.getLocation()) > 256.0d) {
+            if (!pet.getWorld().equals(owner.getWorld())) {
+                continue;
+            }
+            double distSq = pet.getLocation().distanceSquared(owner.getLocation());
+            if (distSq <= 144.0d) {
+                PetBuildCatalog.EffectiveBonuses b = record.effectiveBonuses(now);
+                bestOwnerDrPct = Math.max(bestOwnerDrPct, b.ownerDamageReductionPct());
+            }
+            int rank = PetRpgMath.passiveRank(record.bondLevel());
+            if (rank <= 0 || distSq > 256.0d) {
                 continue;
             }
             if (pet.getType() == EntityType.CAT) {
@@ -1436,6 +2227,10 @@ public final class PetRpgService implements Listener {
                 }
             }
         }
+        if (bestOwnerDrPct > 0 && event != null && !PetGearCombat.affixDefenseExcluded(event.getCause())) {
+            double capped = Math.min(0.25d, bestOwnerDrPct / 100.0d);
+            event.setDamage(Math.max(0.0d, event.getDamage() * (1.0d - capped)));
+        }
     }
 
     private void handleMobDeathRewards(EntityDeathEvent event) {
@@ -1460,6 +2255,16 @@ public final class PetRpgService implements Listener {
                 if (rec != null && ownerId != null) {
                     int xp = PetReviveShard.isGuaranteedDropEntity(victim) ? 30 : 20;
                     grantBondXp(ownerId, pet, rec, xp);
+                    PetBuildCatalog.EffectiveBonuses killBonuses = rec.effectiveBonuses(System.currentTimeMillis());
+                    if (killBonuses.hasKillHeal()) {
+                        double killHeal = 3.0d * killBonuses.healScaleMult();
+                        healEntity(pet, killHeal);
+                        Player ownerP = Bukkit.getPlayer(ownerId);
+                        if (ownerP != null && ownerP.isOnline() && ownerP.getWorld().equals(pet.getWorld())
+                                && ownerP.getLocation().distanceSquared(pet.getLocation()) <= 256.0d) {
+                            healEntity(ownerP, killHeal);
+                        }
+                    }
                 }
                 if (killerPlayer == null && ownerId != null) {
                     killerPlayer = Bukkit.getPlayer(ownerId);
@@ -1470,9 +2275,11 @@ public final class PetRpgService implements Listener {
                 && (isHostileMob(victim) || PetReviveShard.isGuaranteedDropEntity(victim));
         if (killerPlayer != null && hostileOrBoss) {
             // Owner near-kill Bond XP +8 to nearby active pets & Cat passives
-            int bestCatRank = 0;
+            long now = System.currentTimeMillis();
+            double bestXpBonus = 0.0d;
+            double bestDropLuck = 0.0d;
             for (PetRecord record : registryStore.petsOf(killerPlayer.getUniqueId())) {
-                if (record.inSoul()) {
+                if (record.inSoul() || record.archived()) {
                     continue;
                 }
                 Entity entity = Bukkit.getEntity(record.petId());
@@ -1489,16 +2296,25 @@ public final class PetRpgService implements Listener {
                 if (killerPetId == null || !killerPetId.equals(pet.getUniqueId())) {
                     grantBondXp(killerPlayer.getUniqueId(), pet, record, 8);
                 }
+                PetBuildCatalog.EffectiveBonuses b = record.effectiveBonuses(now);
+                double xpBonus = b.killXpBonusPct() / 100.0d;
+                double luckBonus = b.dropLuckBonusPct() / 100.0d;
                 if (pet.getType() == EntityType.CAT) {
-                    bestCatRank = Math.max(bestCatRank, PetRpgMath.passiveRank(record.bondLevel()));
+                    int rank = PetRpgMath.passiveRank(record.bondLevel());
+                    if (rank >= 1) {
+                        xpBonus += PetRpgMath.catXpBonus(rank) * b.passiveScaleMult();
+                        luckBonus += PetRpgMath.catDropLuckChance(rank) * b.passiveScaleMult();
+                    }
                 }
+                bestXpBonus = Math.max(bestXpBonus, xpBonus);
+                bestDropLuck = Math.max(bestDropLuck, luckBonus);
             }
-            if (bestCatRank >= 1 && event.getDroppedExp() > 0) {
-                int boosted = (int) Math.round(event.getDroppedExp() * (1.0d + PetRpgMath.catXpBonus(bestCatRank)));
+            if (bestXpBonus > 0.0d && event.getDroppedExp() > 0) {
+                int boosted = (int) Math.round(event.getDroppedExp() * (1.0d + Math.min(1.5d, bestXpBonus)));
                 event.setDroppedExp(Math.max(event.getDroppedExp(), boosted));
             }
-            if (bestCatRank >= 1 && !event.getDrops().isEmpty()
-                    && ThreadLocalRandom.current().nextDouble() < PetRpgMath.catDropLuckChance(bestCatRank)) {
+            if (bestDropLuck > 0.0d && !event.getDrops().isEmpty()
+                    && ThreadLocalRandom.current().nextDouble() < Math.min(0.65d, bestDropLuck)) {
                 addCatLuckDrop(event.getDrops());
             }
             boolean guaranteed = PetReviveShard.isGuaranteedDropEntity(victim);
@@ -1546,7 +2362,7 @@ public final class PetRpgService implements Listener {
             player.sendMessage(PetGearTexts.plain("権限がありません (fugu.pet.use)", NamedTextColor.RED));
             return true;
         }
-        if (registryStore.totalCount(player.getUniqueId()) >= settings.maxPetsPerPlayer()) {
+        if (registryStore.activeRegisteredCount(player.getUniqueId()) >= settings.maxPetsPerPlayer()) {
             player.sendMessage(PetGearTexts.plain(
                     "ペットの登録上限（" + settings.maxPetsPerPlayer() + "匹）に達しています",
                     NamedTextColor.RED));
@@ -1590,13 +2406,31 @@ public final class PetRpgService implements Listener {
         return true;
     }
 
-    private void applyTreatEffect(Player owner, LivingEntity living, PetRecord record) {
+    private int applyTreatEffect(Player owner, LivingEntity living, PetRecord record) {
         record.setLastTreatAtMs(System.currentTimeMillis());
         double maxHp = maxHealthOf(living);
         living.setHealth(Math.min(maxHp, living.getHealth() + maxHp * 0.30d));
-        grantBondXp(owner.getUniqueId(), living, record, 25);
+        int gainedXp = grantBondXp(owner.getUniqueId(), living, record, 25);
         living.getWorld().spawnParticle(Particle.HEART, living.getLocation().add(0, 0.7, 0), 6, 0.25, 0.25, 0.25, 0.05);
         living.getWorld().playSound(living.getLocation(), Sound.ENTITY_GENERIC_EAT, 0.8f, 1.2f);
+        return gainedXp;
+    }
+
+    private void clearPetRuntimeTimers(UUID petId) {
+        if (petId == null) {
+            return;
+        }
+        catAlertCooldownUntil.remove(petId);
+        axolotlRegenCooldownUntil.remove(petId);
+        parrotLastHealAt.remove(petId);
+        allayLastAbsorbAt.remove(petId);
+        tropicalFishLastHealAt.remove(petId);
+        supportPulseLastAt.remove(petId);
+        supportSanctuaryLastAt.remove(petId);
+        happyRegenLastAt.remove(petId);
+        starAuraLastAt.remove(petId);
+        undyingCooldownUntil.remove(petId);
+        lastPettingFxAt.remove(petId);
     }
 
     ActionResult grantAdminBondXp(Player owner, int xp) {
@@ -1635,12 +2469,15 @@ public final class PetRpgService implements Listener {
                         + " に絆XP +" + xp + " を付与しました（現在 Lv." + nearestRecord.bondLevel() + "）");
     }
 
-    private void grantBondXp(UUID ownerId, LivingEntity pet, PetRecord record, int xp) {
+    private int grantBondXp(UUID ownerId, LivingEntity pet, PetRecord record, int xp) {
         if (record == null || xp <= 0) {
-            return;
+            return 0;
         }
+        PetBuildCatalog.EffectiveBonuses bonuses = record.effectiveBonuses(System.currentTimeMillis());
+        int adjustedXp = Math.max(1, (int) Math.round(xp * bonuses.bondXpMult()));
+        int effectiveMaxLv = record.effectiveMaxLevel(settings.bondMaxLevel());
         PetRpgMath.BondProgress next =
-                PetRpgMath.addBondXp(record.bondLevel(), record.bondXp(), xp, settings.bondMaxLevel());
+                PetBuildCatalog.addAwakenedBondXp(record.bondLevel(), record.bondXp(), adjustedXp, effectiveMaxLv);
         record.setBondLevel(next.level());
         record.setBondXp(next.xp());
         if (next.leveledUp()) {
@@ -1655,6 +2492,7 @@ public final class PetRpgService implements Listener {
         }
         registryStore.saveAsync();
         notifyOwnerUpdated(ownerId);
+        return adjustedXp;
     }
 
     private void scheduleBleed(LivingEntity source, LivingEntity victim, double damagePerSec, int seconds) {
@@ -1682,11 +2520,10 @@ public final class PetRpgService implements Listener {
         }
     }
 
-    private void applyParrotHeal(Player owner, LivingEntity parrot, double amount) {
-        if (amount <= 0.0d) {
+    private void applyParrotHeal(Player owner, LivingEntity parrot, double amount, double radius) {
+        if (amount <= 0.0d || radius <= 0.0d) {
             return;
         }
-        double radius = PetRpgMath.parrotHealRadius();
         double radiusSq = radius * radius;
         World world = parrot.getWorld();
         if (owner.getWorld().equals(world) && owner.getLocation().distanceSquared(parrot.getLocation()) <= radiusSq) {
@@ -1843,8 +2680,11 @@ public final class PetRpgService implements Listener {
     private void clearB169Modifiers(LivingEntity pet) {
         removeModifier(pet, Attribute.MAX_HEALTH, keys.bondHealthMod);
         removeModifier(pet, Attribute.MAX_HEALTH, keys.affixHealthMod);
+        removeModifier(pet, Attribute.MAX_HEALTH, keys.buildHealthMod);
         removeModifier(pet, Attribute.MOVEMENT_SPEED, keys.bondSpeedMod);
+        removeModifier(pet, Attribute.MOVEMENT_SPEED, keys.buildSpeedMod);
         removeModifier(pet, Attribute.KNOCKBACK_RESISTANCE, keys.affixKbMod);
+        removeModifier(pet, Attribute.KNOCKBACK_RESISTANCE, keys.buildKbMod);
         double max = maxHealthOf(pet);
         if (pet.getHealth() > max) {
             pet.setHealth(max);

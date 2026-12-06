@@ -94,7 +94,35 @@ public final class PetRegistryStore {
         }
         int count = 0;
         for (PetRecord record : byPetId.values()) {
-            if (ownerId.equals(record.ownerId()) && !record.inSoul()) {
+            if (ownerId.equals(record.ownerId()) && !record.inSoul() && !record.archived()) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /** Count of non-archived registered pets (counts against {@code max-pets-per-player}). */
+    public int activeRegisteredCount(UUID ownerId) {
+        if (ownerId == null) {
+            return 0;
+        }
+        int count = 0;
+        for (PetRecord record : byPetId.values()) {
+            if (ownerId.equals(record.ownerId()) && !record.archived()) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /** Count of archived (hidden from list) pets. */
+    public int archivedCount(UUID ownerId) {
+        if (ownerId == null) {
+            return 0;
+        }
+        int count = 0;
+        for (PetRecord record : byPetId.values()) {
+            if (ownerId.equals(record.ownerId()) && record.archived()) {
                 count++;
             }
         }
@@ -223,6 +251,15 @@ public final class PetRegistryStore {
                 yaml.set(base + ".appearance." + app.getKey(), app.getValue());
             }
             yaml.set(base + ".soul-gear", new ArrayList<>(pet.soulGearBase64()));
+            yaml.set(base + ".awakening-stars", pet.awakeningStars());
+            yaml.set(base + ".personality", pet.personality().name());
+            yaml.set(base + ".build-path", pet.buildPath().name());
+            yaml.set(base + ".selected-nodes", new ArrayList<>(pet.selectedNodes()));
+            yaml.set(base + ".owned-accessories", new ArrayList<>(pet.ownedAccessories()));
+            yaml.set(base + ".equipped-accessories", new ArrayList<>(pet.equippedAccessories()));
+            yaml.set(base + ".happy-until-ms", pet.happyUntilMs());
+            yaml.set(base + ".last-petted-at-ms", pet.lastPettedAtMs());
+            yaml.set(base + ".archived", pet.archived());
         }
         try {
             DeathEscrowStore.writeTextIfNewer(
@@ -310,6 +347,18 @@ public final class PetRegistryStore {
                     }
                 }
                 List<String> soulGear = sec.getStringList("soul-gear");
+                int awakeningStars = sec.getInt("awakening-stars", 0);
+                PetBuildCatalog.Personality personality =
+                        PetBuildCatalog.Personality.fromNameOrNull(sec.getString("personality", ""));
+                PetBuildCatalog.BuildPath buildPath =
+                        PetBuildCatalog.BuildPath.fromName(sec.getString("build-path", "NONE"));
+                List<String> selectedNodes = sec.getStringList("selected-nodes");
+                List<String> ownedAccessories = sec.getStringList("owned-accessories");
+                List<String> equippedAccessories = sec.getStringList("equipped-accessories");
+                long happyUntilMs = sec.getLong("happy-until-ms", 0L);
+                long lastPettedAtMs = sec.getLong("last-petted-at-ms", 0L);
+                // Enforce invariant: soul sanctuary pets are never archived
+                boolean archived = !inSoul && sec.getBoolean("archived", false);
                 PetRecord record =
                         new PetRecord(
                                 petId,
@@ -332,7 +381,16 @@ public final class PetRegistryStore {
                                 diedAtMs,
                                 createdAtMs,
                                 appearance,
-                                soulGear);
+                                soulGear,
+                                awakeningStars,
+                                personality,
+                                buildPath,
+                                selectedNodes,
+                                ownedAccessories,
+                                equippedAccessories,
+                                happyUntilMs,
+                                lastPettedAtMs,
+                                archived);
                 byPetId.put(petId, record);
             } catch (RuntimeException ex) {
                 logger.log(Level.WARNING, "Skipping corrupt pet record " + petIdStr, ex);
