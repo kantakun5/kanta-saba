@@ -1,0 +1,2171 @@
+#!/usr/bin/env python3
+"""B-182 Fugu Lounge 3D Resource Pack & Preview Renderer.
+
+Generates the complete `fugu-lounge` Minecraft 26.2 resource pack:
+  - pack.mcmeta (min_format=88, max_format=88)
+  - assets/fugu_lounge/items/<id>.json (32 custom item definitions)
+  - assets/fugu_lounge/models/item/<id>.json (32 sculpted 3D models)
+  - assets/fugu_lounge/textures/item/*.png (procedural pixel-art textures)
+  - Self-validation pass for every JSON, coordinate, rotation, UV, and texture
+  - Multi-angle software 3D verification preview sheets:
+      * preview-billiards-3d.png
+      * preview-darts-3d.png
+      * preview-props-3d.png
+
+Run:
+  python distribution/spikes/lounge-models/generate_lounge_models.py
+"""
+import json
+import math
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+from PIL import Image, ImageDraw, ImageFont
+
+SPIKE_DIR = Path(__file__).resolve().parent
+REPO_ROOT = SPIKE_DIR.parents[2]
+PACK_DIR = REPO_ROOT / "distribution" / "resourcepack" / "fugu-lounge"
+ITEMS_DIR = PACK_DIR / "assets" / "fugu_lounge" / "items"
+MODELS_DIR = PACK_DIR / "assets" / "fugu_lounge" / "models" / "item"
+TEXTURES_DIR = PACK_DIR / "assets" / "fugu_lounge" / "textures" / "item"
+
+RGBA = Tuple[int, int, int, int]
+Vec3 = Tuple[float, float, float]
+
+VALID_ANGLES = {-45.0, -22.5, 0.0, 22.5, 45.0}
+
+FELT_THEMES: Dict[str, Dict[str, str]] = {
+    "green": {"base": "#156B45", "light": "#1E8457", "dark": "#0E4D31", "cushion": "#105838", "chalk": "#2563EB"},
+    "navy": {"base": "#1B4274", "light": "#265896", "dark": "#112B4E", "cushion": "#143560", "chalk": "#3B82F6"},
+    "wine": {"base": "#741D2E", "light": "#91273C", "dark": "#52121E", "cushion": "#5F1624", "chalk": "#D4AF37"},
+}
+
+BALL_COLORS: Dict[int, str] = {
+    1: "#E8B923",  # Yellow
+    2: "#1F4BB8",  # Royal Blue
+    3: "#C9252B",  # Crimson Red
+    4: "#5E278C",  # Purple
+    5: "#E0651B",  # Orange
+    6: "#166B3A",  # Forest Green
+    7: "#7A1D24",  # Burgundy
+    8: "#191B20",  # Obsidian 8-Ball
+}
+
+DART_SECTORS = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5]
+
+DART_ARROW_THEMES: Dict[str, Tuple[str, str, str]] = {
+    "red": ("#C9252B", "#F04A4E", "#F4D35E"),
+    "blue": ("#1F4BB8", "#4278F5", "#E2E8F0"),
+    "gold": ("#D49A1A", "#F7C948", "#FFF6D6"),
+    "emerald": ("#167844", "#28A763", "#D9F99D"),
+}
+
+
+# ---------------------------------------------------------------------------
+# Color & Pixel Helpers
+# ---------------------------------------------------------------------------
+
+def hexc(s: str, alpha: int = 255) -> RGBA:
+    s = s.lstrip("#")
+    return (int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16), alpha)
+
+
+def shade(col: RGBA, delta: int) -> RGBA:
+    return (
+        max(0, min(255, col[0] + delta)),
+        max(0, min(255, col[1] + delta)),
+        max(0, min(255, col[2] + delta)),
+        col[3],
+    )
+
+
+def mix(c1: RGBA, c2: RGBA, t: float) -> RGBA:
+    t = max(0.0, min(1.0, t))
+    return (
+        int(round(c1[0] + (c2[0] - c1[0]) * t)),
+        int(round(c1[1] + (c2[1] - c1[1]) * t)),
+        int(round(c1[2] + (c2[2] - c1[2]) * t)),
+        int(round(c1[3] + (c2[3] - c1[3]) * t)),
+    )
+
+
+def hash2d(x: int, y: int, seed: int = 0) -> int:
+    n = (x * 374761393 + y * 668265263 + seed * 1442695041) & 0xFFFFFFFF
+    n = (n ^ (n >> 13)) * 1274126177 & 0xFFFFFFFF
+    return (n ^ (n >> 16)) & 0xFF
+
+
+# Crisp 5x7 pixel bitmap font for digits 0-9 and letters
+PIXEL_GLYPHS: Dict[str, List[str]] = {
+    "0": [
+        ".###.",
+        "#...#",
+        "#..##",
+        "#.#.#",
+        "##..#",
+        "#...#",
+        ".###.",
+    ],
+    "1": [
+        "..#..",
+        ".##..",
+        "..#..",
+        "..#..",
+        "..#..",
+        "..#..",
+        ".###.",
+    ],
+    "2": [
+        ".###.",
+        "#...#",
+        "....#",
+        "..##.",
+        ".#...",
+        "#....",
+        "#####",
+    ],
+    "3": [
+        "####.",
+        "....#",
+        "....#",
+        ".###.",
+        "....#",
+        "....#",
+        "####.",
+    ],
+    "4": [
+        "...#.",
+        "..##.",
+        ".#.#.",
+        "#..#.",
+        "#####",
+        "...#.",
+        "...#.",
+    ],
+    "5": [
+        "#####",
+        "#....",
+        "####.",
+        "....#",
+        "....#",
+        "#...#",
+        ".###.",
+    ],
+    "6": [
+        ".###.",
+        "#....",
+        "#....",
+        "####.",
+        "#...#",
+        "#...#",
+        ".###.",
+    ],
+    "7": [
+        "#####",
+        "....#",
+        "...#.",
+        "..#..",
+        ".#...",
+        ".#...",
+        ".#...",
+    ],
+    "8": [
+        ".###.",
+        "#...#",
+        "#...#",
+        ".###.",
+        "#...#",
+        "#...#",
+        ".###.",
+    ],
+    "9": [
+        ".###.",
+        "#...#",
+        "#...#",
+        ".####",
+        "....#",
+        "....#",
+        ".###.",
+    ],
+    "C": [
+        ".####",
+        "#....",
+        "#....",
+        "#....",
+        "#....",
+        "#....",
+        ".####",
+    ],
+    "E": [
+        "#####",
+        "#....",
+        "#....",
+        "####.",
+        "#....",
+        "#....",
+        "#####",
+    ],
+    "H": [
+        "#...#",
+        "#...#",
+        "#...#",
+        "#####",
+        "#...#",
+        "#...#",
+        "#...#",
+    ],
+    "K": [
+        "#...#",
+        "#..#.",
+        "#.#..",
+        "##...",
+        "#.#..",
+        "#..#.",
+        "#...#",
+    ],
+    "O": [
+        ".###.",
+        "#...#",
+        "#...#",
+        "#...#",
+        "#...#",
+        "#...#",
+        ".###.",
+    ],
+    "R": [
+        "####.",
+        "#...#",
+        "#...#",
+        "####.",
+        "#.#..",
+        "#..#.",
+        "#...#",
+    ],
+    "S": [
+        ".####",
+        "#....",
+        "#....",
+        ".###.",
+        "....#",
+        "....#",
+        "####.",
+    ],
+    "T": [
+        "#####",
+        "..#..",
+        "..#..",
+        "..#..",
+        "..#..",
+        "..#..",
+        "..#..",
+    ],
+    "U": [
+        "#...#",
+        "#...#",
+        "#...#",
+        "#...#",
+        "#...#",
+        "#...#",
+        ".###.",
+    ],
+}
+
+
+def draw_pixel_text(
+    img: Image.Image,
+    text: str,
+    cx: int,
+    cy: int,
+    color: RGBA,
+    scale: int = 2,
+    spacing: int = 1,
+    pixel_gap: Optional[int] = None,
+) -> None:
+    glyphs = [PIXEL_GLYPHS[ch] for ch in text if ch in PIXEL_GLYPHS]
+    if not glyphs:
+        return
+    gw = 5 * scale
+    gh = 7 * scale
+    gap = pixel_gap if pixel_gap is not None else spacing * scale
+    total_w = len(glyphs) * gw + (len(glyphs) - 1) * gap
+    x0 = int(round(cx - total_w / 2.0))
+    y0 = int(round(cy - gh / 2.0))
+    px = img.load()
+    w, h = img.size
+    for idx, glyph in enumerate(glyphs):
+        gx = x0 + idx * (gw + gap)
+        for r, row in enumerate(glyph):
+            for c, ch in enumerate(row):
+                if ch == "#":
+                    for sy in range(scale):
+                        for sx in range(scale):
+                            xx, yy = gx + c * scale + sx, y0 + r * scale + sy
+                            if 0 <= xx < w and 0 <= yy < h:
+                                px[xx, yy] = color
+
+
+# ---------------------------------------------------------------------------
+# Model Builder Helpers
+# ---------------------------------------------------------------------------
+
+def _round_vec(v: Sequence[float]) -> List[float]:
+    return [round(float(x), 4) for x in v]
+
+
+def uv_rect(x: int, y: int, w: int, h: int, tex_size: int = 256) -> List[float]:
+    s = 16.0 / float(tex_size)
+    return [
+        round(x * s, 4),
+        round(y * s, 4),
+        round((x + w) * s, 4),
+        round((y + h) * s, 4),
+    ]
+
+
+def make_box(
+    f: Sequence[float],
+    t: Sequence[float],
+    faces: Dict[str, Tuple[str, List[float]]],
+    rotation: Optional[Tuple[Sequence[float], str, float]] = None,
+    shade_flag: bool = True,
+) -> Dict[str, Any]:
+    face_dict: Dict[str, Any] = {}
+    for fname, (tex_key, uv) in faces.items():
+        face_dict[fname] = {"uv": [round(float(v), 4) for v in uv], "texture": f"#{tex_key}"}
+    elem: Dict[str, Any] = {
+        "from": _round_vec(f),
+        "to": _round_vec(t),
+        "faces": face_dict,
+    }
+    if not shade_flag:
+        elem["shade"] = False
+    if rotation is not None:
+        origin, axis, angle = rotation
+        if abs(angle) > 1e-6:
+            elem["rotation"] = {
+                "origin": _round_vec(origin),
+                "axis": axis,
+                "angle": float(angle),
+            }
+    return elem
+
+
+def uniform_faces(tex_key: str, uv: List[float], skip: Sequence[str] = ()) -> Dict[str, Tuple[str, List[float]]]:
+    return {
+        fn: (tex_key, list(uv))
+        for fn in ("north", "south", "east", "west", "up", "down")
+        if fn not in skip
+    }
+
+
+def default_display(
+    gui_rot: Sequence[float] = (30, 225, 0),
+    gui_trans: Sequence[float] = (0, 0, 0),
+    gui_scale: Sequence[float] = (0.625, 0.625, 0.625),
+    tp_scale: Sequence[float] = (0.375, 0.375, 0.375),
+    fp_scale: Sequence[float] = (0.45, 0.45, 0.45),
+    ground_scale: Sequence[float] = (0.35, 0.35, 0.35),
+) -> Dict[str, Any]:
+    return {
+        "fixed": {"rotation": [0, 0, 0], "translation": [0, 0, 0], "scale": [1, 1, 1]},
+        "gui": {"rotation": list(gui_rot), "translation": list(gui_trans), "scale": list(gui_scale)},
+        "ground": {"rotation": [0, 0, 0], "translation": [0, 2, 0], "scale": list(ground_scale)},
+        "thirdperson_righthand": {"rotation": [70, 35, 0], "translation": [0, 1.5, 0], "scale": list(tp_scale)},
+        "firstperson_righthand": {"rotation": [0, 45, 0], "translation": [0, 1.0, 0], "scale": list(fp_scale)},
+    }
+
+
+# ---------------------------------------------------------------------------
+# Procedural Textures
+# ---------------------------------------------------------------------------
+
+def fill_wood_region(
+    img: Image.Image,
+    x0: int,
+    y0: int,
+    w: int,
+    h: int,
+    base: RGBA,
+    dark: RGBA,
+    light: RGBA,
+    seed: int,
+    vertical: bool = False,
+) -> None:
+    px = img.load()
+    for dy in range(h):
+        for dx in range(w):
+            u = dx if vertical else dy
+            v = dy if vertical else dx
+            wave = math.sin(u * 0.32 + math.sin(v * 0.08 + seed) * 2.4)
+            n = (hash2d(dx, dy, seed) - 128) / 128.0
+            t = 0.5 + 0.35 * wave + 0.15 * n
+            col = mix(dark, light, t)
+            col = mix(base, col, 0.72)
+            px[x0 + dx, y0 + dy] = col
+
+
+def fill_metal_region(
+    img: Image.Image,
+    x0: int,
+    y0: int,
+    w: int,
+    h: int,
+    base: RGBA,
+    highlight: RGBA,
+    shadow: RGBA,
+    seed: int,
+    rivets: bool = False,
+) -> None:
+    px = img.load()
+    for dy in range(h):
+        for dx in range(w):
+            streak = (hash2d(dx // 3, dy, seed) - 128) / 255.0
+            grad = 1.0 - abs((dx / max(1, w - 1)) - 0.35) * 1.1
+            col = mix(shadow, highlight, max(0.0, min(1.0, 0.45 + grad * 0.35 + streak * 0.25)))
+            col = mix(base, col, 0.65)
+            px[x0 + dx, y0 + dy] = col
+    if rivets and w >= 16 and h >= 16:
+        for rx, ry in [(3, 3), (w - 5, 3), (3, h - 5), (w - 5, h - 5)]:
+            for oy in range(2):
+                for ox in range(2):
+                    px[x0 + rx + ox, y0 + ry + oy] = shadow if (ox + oy == 2) else highlight
+
+
+def generate_table_wood_brass_texture() -> Image.Image:
+    img = Image.new("RGBA", (256, 256), (0, 0, 0, 0))
+    px = img.load()
+
+    # [0..128, 0..64] Mahogany primary
+    fill_wood_region(img, 0, 0, 128, 64, hexc("#6B2618"), hexc("#44140B"), hexc("#923A24"), seed=11)
+    # [128..256, 0..64] Dark walnut recessed panel with bevel border
+    fill_wood_region(img, 128, 0, 128, 64, hexc("#4A2518"), hexc("#2C140C"), hexc("#6A3826"), seed=23)
+    draw = ImageDraw.Draw(img)
+    draw.rectangle([130, 2, 253, 61], outline=hexc("#2A1109"), width=2)
+    draw.rectangle([133, 5, 250, 58], outline=hexc("#8C5035"), width=1)
+
+    # [0..128, 64..128] Brushed brass (top half clean, bottom half riveted plate)
+    fill_metal_region(img, 0, 64, 128, 32, hexc("#CFA33E"), hexc("#F5DE8A"), hexc("#8B671B"), seed=31, rivets=False)
+    fill_metal_region(img, 0, 96, 128, 32, hexc("#CFA33E"), hexc("#F5DE8A"), hexc("#8B671B"), seed=37, rivets=True)
+
+    # [128..192, 64..128] Dark obsidian pocket drop well
+    for y in range(64, 128):
+        for x in range(128, 192):
+            d = (hash2d(x, y, 41) % 7) - 3
+            px[x, y] = shade(hexc("#121116"), d)
+
+    # [192..256, 64..128] Woven brown leather ball-catch net basket (alpha mesh!)
+    leather_hi = hexc("#7C4B28")
+    leather_dk = hexc("#4B2A14")
+    for y in range(64, 128):
+        for x in range(192, 256):
+            lx, ly = (x - 192) % 8, (y - 64) % 8
+            on_strand = (lx in (0, 1, 7) and ly in (0, 1, 7)) or (abs(lx - ly) <= 1) or (abs((7 - lx) - ly) <= 1)
+            if y < 72 or on_strand:
+                px[x, y] = leather_hi if ((x + y) % 3 != 0) else leather_dk
+            else:
+                px[x, y] = (0, 0, 0, 0)
+
+    # [0..32, 128..160] Mother-of-pearl diamond sight inlay
+    for y in range(128, 160):
+        for x in range(0, 32):
+            dx, dy = abs(x - 16) / 16.0, abs(y - 144) / 16.0
+            t = max(0.0, 1.0 - (dx + dy) * 0.55)
+            px[x, y] = mix(hexc("#CBD5E1"), hexc("#FFFBEB"), t)
+            if x in (0, 31) or y in (128, 159):
+                px[x, y] = hexc("#4A2518")
+
+    # [32..64, 128..160] Blue billiard chalk top (recessed chalk bowl)
+    for y in range(128, 160):
+        for x in range(32, 64):
+            r = math.hypot(x - 48, y - 144)
+            if r < 10.5:
+                px[x, y] = shade(hexc("#1D4ED8"), -22 if r < 6 else -8)
+            else:
+                px[x, y] = shade(hexc("#2563EB"), (hash2d(x, y, 53) % 12) - 6)
+            if x in (32, 63) or y in (128, 159):
+                px[x, y] = hexc("#E2E8F0")
+
+    # [64..96, 128..160] Chalk paper wrapper side
+    for y in range(128, 160):
+        for x in range(64, 96):
+            if y < 134:
+                px[x, y] = hexc("#2563EB")
+            elif y < 154:
+                px[x, y] = hexc("#1E3A8A") if (4 <= (x - 64) <= 27) else hexc("#EFF6FF")
+            else:
+                px[x, y] = hexc("#DBEAFE")
+
+    # [96..160, 128..160] Triangle rack warm oak/mahogany
+    fill_wood_region(img, 96, 128, 64, 32, hexc("#8C4A27"), hexc("#5C2C14"), hexc("#B2683B"), seed=59)
+
+    # [160..224, 128..160] Brass ball-return chute grille (bars + dark void)
+    for y in range(128, 160):
+        for x in range(160, 224):
+            lx = (x - 160) % 8
+            if y < 133 or y > 154 or lx in (2, 3, 4):
+                px[x, y] = hexc("#E5BA54") if lx == 3 else hexc("#9D751F")
+            else:
+                px[x, y] = hexc("#110C0B")
+
+    # [224..256, 128..160] Dark saddle leather pocket liner
+    for y in range(128, 160):
+        for x in range(224, 256):
+            n = ((hash2d(x, y, 63) % 9) - 4) * 2
+            stitch = (y in (131, 156)) and ((x % 4) in (0, 1))
+            px[x, y] = hexc("#6B4226") if stitch else shade(hexc("#2B140B"), n)
+
+    # [0..64, 160..224] Brass corner pocket collar plate with rivets
+    fill_metal_region(img, 0, 160, 64, 64, hexc("#C99A34"), hexc("#F7E396"), hexc("#7C5914"), seed=67, rivets=True)
+    # [64..192, 160..256] Carved leg vertical mahogany & fluted pilaster
+    fill_wood_region(img, 64, 160, 64, 96, hexc("#652214"), hexc("#3D1008"), hexc("#8D3620"), seed=71, vertical=True)
+    for y in range(160, 256):
+        for x in range(128, 192):
+            flute = math.sin(((x - 128) % 16) / 16.0 * math.pi)
+            base_c = hexc("#5B1D11")
+            px[x, y] = mix(hexc("#2E0B05"), hexc("#913A22"), flute)
+            if y in (162, 163, 252, 253):
+                px[x, y] = hexc("#D9AA44")
+
+    # [192..256, 160..256] Brass rosette medallion on mahogany background
+    fill_wood_region(img, 192, 160, 64, 96, hexc("#5C1E12"), hexc("#3A1008"), hexc("#83311C"), seed=79)
+    for y in range(160, 256):
+        for x in range(192, 256):
+            dx, dy = x - 224, y - 208
+            r = math.hypot(dx, dy)
+            ang = math.atan2(dy, dx)
+            if r < 22:
+                petal = 0.5 + 0.5 * math.cos(ang * 8)
+                if r < 6:
+                    px[x, y] = hexc("#FBE592")
+                elif r < 17:
+                    px[x, y] = mix(hexc("#9B731A"), hexc("#ECC960"), petal)
+                else:
+                    px[x, y] = hexc("#7A5610")
+    return img
+
+
+def generate_felt_texture(theme_name: str) -> Image.Image:
+    cfg = FELT_THEMES[theme_name]
+    base = hexc(cfg["base"])
+    light = hexc(cfg["light"])
+    dark = hexc(cfg["dark"])
+    cushion = hexc(cfg["cushion"])
+
+    img = Image.new("RGBA", (256, 256), base)
+    px = img.load()
+
+    # [0..128, 0..128] West half felt (covers local_x in [-1.22..0.00], local_z in [-0.61..+0.61])
+    # [128..256, 0..128] East half felt (covers local_x in [0.00..+1.22], local_z in [-0.61..+0.61])
+    # Baulk/head line at local_x = -0.61 (midpoint of West half -> x = 64 in [0..128])
+    # Foot spot at local_x = +0.61 (midpoint of East half -> x = 192 in [128..256])
+    for y in range(128):
+        for x in range(256):
+            n = ((hash2d(x, y, 101) % 9) - 4) * 2
+            weave = 3 if ((x + y) % 2 == 0) else -2
+            # Edge rail shadow AO
+            dy_edge = min(y, 127 - y)
+            if x < 128:
+                dx_edge = x  # left/west end rail only (x=127 meets east seamlessly)
+            else:
+                dx_edge = 255 - x  # right/east end rail only
+            edge_d = min(dy_edge, dx_edge)
+            ao = -int(max(0, 10 - edge_d) * 2.2)
+            col = shade(base, n + weave + ao)
+
+            # West half markings: baulk line at x=64 + head spot + subtle D arc
+            if x < 128:
+                if abs(x - 64) <= 0:
+                    col = mix(col, hexc("#E2ECE6"), 0.58)
+                r_d = math.hypot(x - 64, y - 64)
+                if x <= 64 and 19.0 <= r_d <= 20.4:
+                    col = mix(col, hexc("#E2ECE6"), 0.45)
+                if math.hypot(x - 64, y - 64) <= 2.3:
+                    col = hexc("#F4EFE2")
+                if x == 127 and math.hypot(x - 127, y - 64) <= 2.5:
+                    col = hexc("#F4EFE2")
+            else:
+                # East half markings: foot spot at x=192 + subtle rack triangle ghost + center spot half
+                if math.hypot(x - 192, y - 64) <= 2.8:
+                    col = hexc("#F4EFE2")
+                if x == 128 and math.hypot(x - 128, y - 64) <= 2.5:
+                    col = hexc("#F4EFE2")
+            px[x, y] = col
+
+    # [0..256, 128..192] Angled cushion cloth with bevel specular
+    for y in range(128, 192):
+        for x in range(256):
+            n = ((hash2d(x, y, 107) % 7) - 3) * 2
+            grad = (y - 128) / 63.0
+            col = mix(light, dark, grad * 0.65)
+            col = mix(cushion, col, 0.7)
+            px[x, y] = shade(col, n)
+
+    # [0..256, 192..256] Rich deep felt shadow & pocket throat trim
+    for y in range(192, 256):
+        for x in range(256):
+            n = ((hash2d(x, y, 113) % 7) - 3) * 2
+            px[x, y] = shade(dark, n)
+
+    return img
+
+
+def generate_lamp_texture() -> Image.Image:
+    img = Image.new("RGBA", (128, 128), (0, 0, 0, 0))
+    px = img.load()
+
+    # [0..64, 0..64] Emerald Tiffany stained glass with leaded dark-brass ribs
+    for y in range(64):
+        for x in range(64):
+            rib_x = (x % 16) in (0, 15)
+            rib_y = y in (0, 1, 20, 21, 42, 43, 62, 63)
+            if rib_x or rib_y:
+                px[x, y] = hexc("#5E4518") if (x + y) % 2 == 0 else hexc("#A67E2B")
+            else:
+                glow = 1.0 - (63 - y) / 90.0
+                n = ((hash2d(x, y, 131) % 11) - 5) * 2
+                col = mix(hexc("#0B4D30"), hexc("#24B873"), glow)
+                px[x, y] = shade(col, n)
+
+    # [64..128, 0..64] Brushed brass crossbar & gilded trim
+    fill_metal_region(img, 64, 0, 64, 64, hexc("#D9AE48"), hexc("#FAF0B3"), hexc("#8A6518"), seed=137)
+
+    # [0..64, 64..128] Dark bronze suspension chain links (transparent holes!)
+    for y in range(64, 128):
+        for x in range(64):
+            lx = (x) % 16
+            ly = (y - 64) % 16
+            is_link = (4 <= lx <= 11) and (lx in (4, 5, 10, 11) or ly in (1, 2, 13, 14))
+            if is_link:
+                px[x, y] = hexc("#5C4828") if (lx + ly) % 3 == 0 else hexc("#3B2D18")
+            else:
+                px[x, y] = (0, 0, 0, 0)
+
+    # [64..128, 64..128] Glowing warm amber bulb
+    for y in range(64, 128):
+        for x in range(64, 128):
+            r = math.hypot(x - 96, y - 96) / 32.0
+            px[x, y] = mix(hexc("#FFFBEB"), hexc("#F59E0B"), min(1.0, r * 0.9))
+
+    return img
+
+
+def generate_ball_texture(num: int) -> Image.Image:
+    img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+    px = img.load()
+    ivory = hexc("#F6F1DF")
+    ivory_sh = hexc("#C8BEA0")
+
+    for y in range(64):
+        for x in range(64):
+            # True spherical Lambertian radial shading + glossy highlight
+            nx = (x - 31.5) / 32.0
+            ny = (y - 31.5) / 32.0
+            nz = math.sqrt(max(0.02, 1.0 - min(0.98, nx * nx + ny * ny)))
+            lambert = max(0.0, (-0.36 * nx - 0.44 * ny + 0.82 * nz))
+            shade_f = max(0.0, min(1.0, 0.28 + 0.72 * lambert))
+            r_spec = math.hypot(x - 21.5, y - 19.5)
+
+            if num == 0:
+                col = mix(ivory_sh, ivory, shade_f)
+                # Small crisp pro-cup red measles spin dot (radius ~2.9px)
+                r_dot = math.hypot(x - 31.5, y - 31.5)
+                if r_dot <= 2.4:
+                    col = hexc("#D62828")
+                elif r_dot <= 3.1:
+                    col = mix(hexc("#9E1919"), col, 0.35)
+            elif 1 <= num <= 8:
+                base = hexc(BALL_COLORS[num])
+                dk = shade(base, -58)
+                col = mix(dk, base, shade_f)
+                r_badge = math.hypot(x - 31.5, y - 31.5)
+                if r_badge <= 13.5:
+                    col = mix(ivory_sh, hexc("#FFFFFF"), 0.55 + 0.45 * shade_f)
+                elif r_badge <= 14.6:
+                    col = shade(base, -62)
+            else:
+                # Stripes 9..15: vivid colored equatorial/longitudinal band + crisp white badge
+                stripe_base = hexc(BALL_COLORS[num - 8])
+                stripe_dk = shade(stripe_base, -54)
+                if 14 <= y <= 49:
+                    col = mix(stripe_dk, stripe_base, shade_f)
+                    if y in (14, 49):
+                        col = shade(stripe_base, -60)
+                else:
+                    col = mix(ivory_sh, ivory, shade_f)
+                r_badge = math.hypot(x - 31.5, y - 31.5)
+                if r_badge <= 13.8:
+                    col = mix(ivory_sh, hexc("#FFFFFF"), 0.55 + 0.45 * shade_f)
+                elif r_badge <= 14.9:
+                    col = shade(stripe_base, -60)
+
+            # Small crisp glossy specular dot
+            if r_spec < 5.2:
+                col = mix(col, hexc("#FFFFFF"), ((5.2 - r_spec) / 5.2) ** 1.4 * 0.72)
+            px[x, y] = col
+
+    if num >= 1:
+        text = str(num)
+        draw_pixel_text(img, text, 32, 32, hexc("#121318"), scale=2, pixel_gap=1)
+    return img
+
+
+def generate_cue_texture() -> Image.Image:
+    img = Image.new("RGBA", (128, 128), (0, 0, 0, 0))
+    px = img.load()
+    # Vertical bands along V (y): [0..16] tip, [16..32] ferrule, [32..64] maple shaft,
+    # [64..80] brass joint, [80..96] black linen wrap, [96..118] walnut butt + inlays, [118..128] rubber
+    for y in range(16):
+        for x in range(128):
+            px[x, y] = shade(hexc("#2463EB"), (hash2d(x, y, 201) % 10) - 5)
+    for y in range(16, 32):
+        for x in range(128):
+            px[x, y] = hexc("#F6F1DE") if y < 29 else hexc("#30261E")
+    fill_wood_region(img, 0, 32, 128, 32, hexc("#EBD09B"), hexc("#CCA96A"), hexc("#F7E3B8"), seed=205, vertical=True)
+    fill_metal_region(img, 0, 64, 128, 16, hexc("#D4A73E"), hexc("#FAE492"), hexc("#825F16"), seed=209)
+    for x in range(128):
+        px[x, 64] = hexc("#141418")
+        px[x, 79] = hexc("#141418")
+    for y in range(80, 96):
+        for x in range(128):
+            # Black Irish linen wrap with subtle woven silver-gray linen thread highlights
+            if (x + y * 2) % 7 == 0 and (x % 3 == 0):
+                px[x, y] = hexc("#6B7280")
+            elif (x + y) % 2 == 0:
+                px[x, y] = hexc("#17181D")
+            else:
+                px[x, y] = hexc("#2D3039")
+    fill_wood_region(img, 0, 96, 128, 22, hexc("#4A2013"), hexc("#2A0F07"), hexc("#6B3320"), seed=213, vertical=True)
+    # Ivory & gold diamond inlays on walnut butt
+    for cx in (16, 48, 80, 112):
+        for dy in range(-5, 6):
+            for dx in range(-5, 6):
+                dist = abs(dx) + abs(dy)
+                if dist <= 4:
+                    px[cx + dx, 107 + dy] = hexc("#FFFBEB") if dist <= 2 else hexc("#E5BA4E")
+    for y in range(118, 128):
+        for x in range(128):
+            px[x, y] = hexc("#16171C")
+    return img
+
+
+def generate_dart_cabinet_texture() -> Image.Image:
+    img = Image.new("RGBA", (256, 256), (0, 0, 0, 0))
+    px = img.load()
+    draw = ImageDraw.Draw(img)
+
+    # [0..128, 0..64] Mahogany cabinet wood
+    fill_wood_region(img, 0, 0, 128, 64, hexc("#682315"), hexc("#411108"), hexc("#8D3621"), seed=301)
+    # [128..256, 0..64] Deep crimson/obsidian velvet backboard surround
+    for y in range(64):
+        for x in range(128, 256):
+            n = ((hash2d(x, y, 307) % 9) - 4) * 2
+            tuft = -8 if (x % 16 == 0 and y % 16 == 0) else 0
+            px[x, y] = shade(hexc("#241118"), n + tuft)
+
+    # [0..64, 64..192] Left dark slate chalkboard: clean SCORE header + subtle pub border for live TextDisplay
+    # [64..128, 64..192] Right dark slate chalkboard: clean CHECKOUT header + subtle pub border for live TextDisplay
+    for y in range(64, 192):
+        for x in range(128):
+            n = ((hash2d(x, y, 311) % 7) - 3)
+            dust = int(3 * math.sin(x * 0.14) * math.cos(y * 0.10))
+            px[x, y] = shade(hexc("#1C2227"), n + dust)
+    draw.rectangle([2, 66, 61, 189], outline=hexc("#343E46"), width=1)
+    draw.rectangle([4, 68, 59, 187], outline=hexc("#6B4E24"), width=1)
+    draw.line([(7, 86), (56, 86)], fill=hexc("#B68D3A"), width=1)
+    draw_pixel_text(img, "SCORE", 32, 77, hexc("#E8C66B"), scale=1, pixel_gap=1)
+
+    draw.rectangle([66, 66, 125, 189], outline=hexc("#343E46"), width=1)
+    draw.rectangle([68, 68, 123, 187], outline=hexc("#6B4E24"), width=1)
+    draw.line([(71, 86), (120, 86)], fill=hexc("#B68D3A"), width=1)
+    draw_pixel_text(img, "CHECKOUT", 96, 77, hexc("#E8C66B"), scale=1, pixel_gap=1)
+
+    # [128..192, 64..128] Brushed brass hinges / spotlight / rack
+    fill_metal_region(img, 128, 64, 64, 64, hexc("#D5A73E"), hexc("#F8E391"), hexc("#836016"), seed=317, rivets=True)
+    # [192..256, 64..128] Warm spotlight glow bulb
+    for y in range(64, 128):
+        for x in range(192, 256):
+            r = math.hypot(x - 224, y - 96) / 32.0
+            px[x, y] = mix(hexc("#FFFBEB"), hexc("#F59E0B"), min(1.0, r * 0.9))
+    # [128..192, 128..192] White chalk sticks
+    for y in range(128, 192):
+        for x in range(128, 192):
+            px[x, y] = shade(hexc("#F1F5F9"), (hash2d(x, y, 323) % 7) - 3)
+    # [192..256, 128..192] Bristle drum side (compressed sisal fiber)
+    for y in range(128, 192):
+        for x in range(192, 256):
+            px[x, y] = shade(hexc("#16171C"), (hash2d(x, y, 331) % 11) - 5)
+    # [0..256, 192..256] Brass crest plaque & dark mahogany trim
+    fill_wood_region(img, 0, 192, 128, 64, hexc("#4B170D"), hexc("#2A0A04"), hexc("#732818"), seed=337)
+    fill_metal_region(img, 128, 192, 128, 64, hexc("#C99832"), hexc("#F7DF8D"), hexc("#7A5612"), seed=341)
+    draw_pixel_text(img, "180", 192, 224, hexc("#4A2C06"), scale=3)
+
+    return img
+
+
+def generate_dartboard_face_texture() -> Image.Image:
+    """256x256 ultra-crisp tournament bristle dartboard face.
+
+    Exact coordinate contract:
+      - Box extends [2.00..14.00] x [2.00..14.00] (half-span S = 6.00u around (8, 8))
+      - R_BOARD = 4.60u -> 4.60 / 6.00 * 128 = 98.1333 px
+      - R_OUTER = 5.88u -> 5.88 / 6.00 * 128 = 125.44 px
+      - Clockwise angle atan2(u, v) from 12 o'clock (+Y up, +X right -> ZERO mirroring on +Z face)
+    """
+    img = Image.new("RGBA", (256, 256), (0, 0, 0, 0))
+    px = img.load()
+
+    cx, cy = 128.0, 128.0
+    r_board = 4.60 / 6.00 * 128.0  # 98.1333 px
+    r_outer_ring = 5.88 / 6.00 * 128.0  # 125.44 px
+
+    c_red = hexc("#CC1E24")
+    c_green = hexc("#157A3B")
+    c_black = hexc("#17191E")
+    c_cream = hexc("#EFE2C4")
+    c_ring_black = hexc("#0F1115")
+    c_wire = hexc("#DCE3ED")
+    c_rim = hexc("#8C98A8")
+
+    sector_rad = math.pi * 2.0 / 20.0
+
+    for py_i in range(256):
+        for px_i in range(256):
+            # Pixel center relative to board center
+            u = (px_i + 0.5 - cx) / r_board
+            v = (cy - (py_i + 0.5)) / r_board
+            rn = math.hypot(u, v)
+            r_px = rn * r_board
+
+            if r_px > r_outer_ring + 1.5:
+                px[px_i, py_i] = (0, 0, 0, 0)
+                continue
+
+            if r_px > r_outer_ring - 1.2:
+                px[px_i, py_i] = c_rim if r_px <= r_outer_ring + 0.3 else hexc("#343A44")
+                continue
+
+            # Clockwise angle from 12 o'clock in [0, 2*pi)
+            ang = math.atan2(u, v)
+            if ang < 0.0:
+                ang += math.pi * 2.0
+            # Sector 0 (20) spans [-9 deg, +9 deg)
+            shifted = (ang + sector_rad * 0.5) % (math.pi * 2.0)
+            sec_idx = int(shifted // sector_rad) % 20
+            is_even_sec = (sec_idx % 2 == 0)
+
+            # Sisal fiber noise
+            sisal = ((hash2d(px_i, py_i, 401) % 9) - 4) * 2
+
+            if rn <= 0.075:
+                col = shade(c_red, sisal // 2)
+            elif rn <= 0.165:
+                col = shade(c_green, sisal // 2)
+            elif rn <= 0.560:
+                col = shade(c_black if is_even_sec else c_cream, sisal)
+            elif rn <= 0.650:
+                col = shade(c_red if is_even_sec else c_green, sisal // 2)
+            elif rn <= 0.910:
+                col = shade(c_black if is_even_sec else c_cream, sisal)
+            elif rn <= 1.000:
+                col = shade(c_red if is_even_sec else c_green, sisal // 2)
+            else:
+                col = shade(c_ring_black, sisal // 2)
+
+            # Crisp metallic ring wires
+            wire_tol = 1.05 / r_board
+            for wr in (0.075, 0.165, 0.560, 0.650, 0.910, 1.000):
+                if abs(rn - wr) <= wire_tol:
+                    col = mix(col, c_wire, 0.85)
+
+            # Crisp metallic radial spider wires from outer bull (0.165) to double outer (1.000)
+            if 0.165 <= rn <= 1.005:
+                ang_in_sec = abs((shifted % sector_rad) - sector_rad * 0.5)
+                dist_to_wire_px = (sector_rad * 0.5 - ang_in_sec) * r_px
+                if dist_to_wire_px <= 0.9:
+                    col = mix(col, c_wire, 0.88)
+
+            px[px_i, py_i] = col
+
+    # Draw crisp white sector numbers 1..20 on outer black ring (inward by 2.6px for generous outer rim margin)
+    r_num_px = 1.116 * r_board
+    for idx, num in enumerate(DART_SECTORS):
+        ang = idx * sector_rad
+        nx = int(round(cx + math.sin(ang) * r_num_px))
+        ny = int(round(cy - math.cos(ang) * r_num_px))
+        txt = str(num)
+        draw_pixel_text(img, txt, nx, ny, hexc("#F8FAFC"), scale=2, pixel_gap=1)
+
+    return img
+
+
+def generate_dart_arrow_texture(color_name: str) -> Image.Image:
+    c_main, c_hi, c_accent = [hexc(s) for s in DART_ARROW_THEMES[color_name]]
+    img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+    px = img.load()
+    # [0..32, 0..32] Steel needle & knurled tungsten/brass barrel
+    fill_metal_region(img, 0, 0, 32, 16, hexc("#CBD5E1"), hexc("#F8FAFC"), hexc("#64748B"), seed=501)
+    for y in range(16, 32):
+        for x in range(32):
+            # High-contrast tournament tungsten & gold micro-knurled grip bands
+            if y in (18, 21, 24, 27):
+                px[x, y] = hexc("#1F2937")
+            elif y in (19, 25, 29):
+                px[x, y] = hexc("#F6D06B")
+            else:
+                knurl = -18 if (x + y) % 2 == 0 else 12
+                px[x, y] = shade(hexc("#9CA3AF"), knurl)
+    # [32..64, 0..32] Anodized shaft
+    fill_metal_region(img, 32, 0, 32, 32, c_main, c_hi, shade(c_main, -45), seed=511)
+    # [0..64, 32..64] X-Flight wing with chevron & metallic stripe
+    for y in range(32, 64):
+        for x in range(64):
+            ly = y - 32
+            col = mix(c_main, c_hi, x / 63.0)
+            if abs(ly - 16) <= 2 or (x >= 12 and abs((x - 12) * 0.45 - abs(ly - 16)) <= 2.2):
+                col = c_accent
+            if x in (0, 63) or ly in (0, 31):
+                col = shade(c_main, -40)
+            px[x, y] = col
+    return img
+
+
+def generate_reticle_texture() -> Image.Image:
+    img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+    px = img.load()
+    gold = hexc("#FDE047")
+    white = hexc("#FFFFFF")
+    for y in range(64):
+        for x in range(64):
+            dx, dy = x - 31.5, y - 31.5
+            r = math.hypot(dx, dy)
+            if 22.0 <= r <= 26.5:
+                # Ring with cardinal breaks
+                if abs(dx) > 4.0 and abs(dy) > 4.0:
+                    px[x, y] = mix(gold, white, 0.35)
+            elif r <= 3.0:
+                px[x, y] = white
+            elif (abs(dx) <= 1.8 and 8.0 <= abs(dy) <= 30.0) or (abs(dy) <= 1.8 and 8.0 <= abs(dx) <= 30.0):
+                px[x, y] = white if (abs(dx) < 1.0 or abs(dy) < 1.0) else gold
+    return img
+
+
+# ---------------------------------------------------------------------------
+# 3D Model Generators
+# ---------------------------------------------------------------------------
+
+def build_billiard_table_half(side: str, theme: str) -> Dict[str, Any]:
+    """Build west or east half of the billiard table.
+
+    Exact coordinate contract:
+      - West placed at (-0.75, +0.50, 0.0) -> model X [-3.04..20.00], local X [-1.44..0.00]
+      - East placed at (+0.75, +0.50, 0.0) -> model X [-4.00..19.04], local X [0.00..+1.44]
+      - Both span Z [-5.44..21.44] (local Z [-0.84..+0.84])
+      - Floor top = y 0.00; playing felt surface = EXACT y 14.08 (= 0.88m)
+      - Inner cushions: west x=0.48, east x=15.52, north z=-1.76, south z=17.76
+    """
+    assert side in ("west", "east")
+    is_west = (side == "west")
+    elems: List[Dict[str, Any]] = []
+
+    uv_mah = uv_rect(0, 0, 128, 64)
+    uv_wal = uv_rect(128, 0, 128, 64)
+    uv_brass = uv_rect(0, 64, 128, 32)
+    uv_brass_riv = uv_rect(0, 96, 128, 32)
+    uv_well = uv_rect(128, 64, 64, 64)
+    uv_net = uv_rect(192, 64, 64, 64)
+    uv_pearl = uv_rect(0, 128, 32, 32)
+    uv_chalk_top = uv_rect(32, 128, 32, 32)
+    uv_chalk_side = uv_rect(64, 128, 32, 32)
+    uv_rack = uv_rect(96, 128, 64, 32)
+    uv_chute = uv_rect(160, 128, 64, 32)
+    uv_plate = uv_rect(0, 160, 64, 64)
+    uv_leg = uv_rect(64, 160, 64, 96)
+    uv_flute = uv_rect(128, 160, 64, 96)
+    uv_rosette = uv_rect(192, 160, 64, 96)
+
+    uv_felt_play = uv_rect(0, 0, 128, 128) if is_west else uv_rect(128, 0, 128, 128)
+    uv_cush = uv_rect(0, 128, 256, 64)
+
+    # Bounds in model coords
+    x_min = -3.04 if is_west else -4.00
+    x_max = 20.00 if is_west else 19.04
+    x_in_cush = 0.48 if is_west else 15.52
+    z_min, z_max = -5.44, 21.44
+    z_in_n, z_in_s = -1.76, 17.76
+
+    # 1. Slate structural bed & playing felt (y=13.52..14.08)
+    # Leave corner pocket cutouts & side pocket cutouts near seam so drop wells are genuinely recessed!
+    if is_west:
+        elems.append(make_box(
+            [0.48, 13.52, -0.40], [20.00, 14.08, 16.40],
+            {**uniform_faces("wood", uv_mah), "up": ("felt", uv_felt_play)},
+        ))
+        # Felt strips between corner & side pockets along north/south (non-overlapping in Z)
+        elems.append(make_box(
+            [1.90, 13.52, -1.76], [18.60, 14.08, -0.40],
+            {**uniform_faces("wood", uv_mah), "up": ("felt", uv_rect(10, 0, 108, 12))},
+        ))
+        elems.append(make_box(
+            [1.90, 13.52, 16.40], [18.60, 14.08, 17.76],
+            {**uniform_faces("wood", uv_mah), "up": ("felt", uv_rect(10, 116, 108, 12))},
+        ))
+    else:
+        elems.append(make_box(
+            [-4.00, 13.52, -0.40], [15.52, 14.08, 16.40],
+            {**uniform_faces("wood", uv_mah), "up": ("felt", uv_felt_play)},
+        ))
+        elems.append(make_box(
+            [-2.60, 13.52, -1.76], [14.10, 14.08, -0.40],
+            {**uniform_faces("wood", uv_mah), "up": ("felt", uv_rect(138, 0, 108, 12))},
+        ))
+        elems.append(make_box(
+            [-2.60, 13.52, 16.40], [14.10, 14.08, 17.76],
+            {**uniform_faces("wood", uv_mah), "up": ("felt", uv_rect(138, 116, 108, 12))},
+        ))
+
+    # 2. Stepped mahogany cabinet apron & recessed framed walnut panels (y=9.90..13.38)
+    apron_x0 = -2.24 if is_west else -4.00
+    apron_x1 = 20.00 if is_west else 18.24
+    apron_z0, apron_z1 = -4.64, 20.64
+    # Core under-slate frame (stops at 13.38 so dark pocket wells sit cleanly on top; inset from seam by 0.12 for side-pocket nets)
+    elems.append(make_box([apron_x0, 10.30, apron_z0], [apron_x1 - (0.12 if is_west else 0.0), 13.38, apron_z1] if is_west else [apron_x1, 13.38, apron_z1], uniform_faces("wood", uv_mah)) if is_west else make_box([apron_x0 + 0.12, 10.30, apron_z0], [apron_x1, 13.38, apron_z1], uniform_faces("wood", uv_mah)))
+    # Lower stepped skirt molding
+    elems.append(make_box([apron_x0 - 0.25 if is_west else apron_x0, 9.90, apron_z0 - 0.25], [apron_x1 if is_west else apron_x1 + 0.25, 10.30, apron_z1 + 0.25], uniform_faces("wood", uv_mah)))
+    # Exterior brass trim bands along North/South/End apron (proud by 0.10 outside apron walls, zero overlap!)
+    for ty0, ty1 in ((13.16, 13.36), (10.34, 10.54)):
+        elems.append(make_box([apron_x0, ty0, apron_z0 - 0.10], [apron_x1, ty1, apron_z0], uniform_faces("wood", uv_brass)))
+        elems.append(make_box([apron_x0, ty0, apron_z1], [apron_x1, ty1, apron_z1 + 0.10], uniform_faces("wood", uv_brass)))
+        if is_west:
+            elems.append(make_box([apron_x0 - 0.10, ty0, apron_z0 - 0.10], [apron_x0, ty1, apron_z1 + 0.10], uniform_faces("wood", uv_brass)))
+        else:
+            elems.append(make_box([apron_x1, ty0, apron_z0 - 0.10], [apron_x1 + 0.10, ty1, apron_z1 + 0.10], uniform_faces("wood", uv_brass)))
+
+    # Recessed framed walnut panels + gold inlay strips on North & South sides (2 panels per half per side)
+    panel_x_ranges = [(0.80, 8.60), (10.60, 18.40)] if is_west else [(-2.40, 5.40), (7.40, 15.20)]
+    for px0, px1 in panel_x_ranges:
+        # North side panel
+        elems.append(make_box([px0, 10.76, apron_z0 - 0.16], [px1, 12.96, apron_z0], uniform_faces("wood", uv_wal)))
+        elems.append(make_box([px0 + 0.45, 11.12, apron_z0 - 0.25], [px1 - 0.45, 12.60, apron_z0 - 0.16], uniform_faces("wood", uv_brass)))
+        # South side panel
+        elems.append(make_box([px0, 10.76, apron_z1], [px1, 12.96, apron_z1 + 0.16], uniform_faces("wood", uv_wal)))
+        elems.append(make_box([px0 + 0.45, 11.12, apron_z1 + 0.16], [px1 - 0.45, 12.60, apron_z1 + 0.25], uniform_faces("wood", uv_brass)))
+
+    # End walnut panel + corner brass brackets (all strictly exterior to apron)
+    if is_west:
+        elems.append(make_box([apron_x0 - 0.16, 10.76, -1.80], [apron_x0, 12.96, 17.80], uniform_faces("wood", uv_wal)))
+        elems.append(make_box([apron_x0 - 0.25, 11.12, -1.20], [apron_x0 - 0.16, 12.60, 17.20], uniform_faces("wood", uv_brass)))
+        for cz_s, cz_e in [(apron_z0 - 0.20, apron_z0), (apron_z1, apron_z1 + 0.20)]:
+            elems.append(make_box([apron_x0 - 0.20, 10.56, cz_s], [apron_x0 + 0.65, 13.14, cz_e], uniform_faces("wood", uv_brass_riv)))
+        for cz_s, cz_e in [(apron_z0, apron_z0 + 1.40), (apron_z1 - 1.40, apron_z1)]:
+            elems.append(make_box([apron_x0 - 0.20, 10.56, cz_s], [apron_x0, 13.14, cz_e], uniform_faces("wood", uv_brass_riv)))
+    else:
+        elems.append(make_box([apron_x1, 10.76, -1.80], [apron_x1 + 0.16, 12.96, 17.80], uniform_faces("wood", uv_wal)))
+        # Prominent brass-grilled ball return chute & catch tray at the foot (East) end (outside skirt apron_x1+0.25)!
+        elems.append(make_box([apron_x1 + 0.25, 10.35, 3.00], [apron_x1 + 0.85, 13.15, 13.00], uniform_faces("wood", uv_mah)))
+        elems.append(make_box([apron_x1 + 0.85, 10.55, 3.60], [apron_x1 + 1.03, 12.90, 12.40], uniform_faces("wood", uv_chute)))
+        for bz in (4.20, 5.70, 7.20, 8.70, 10.20, 11.70):
+            elems.append(make_box([apron_x1 + 1.03, 10.70, bz], [apron_x1 + 1.17, 12.75, bz + 0.34], uniform_faces("wood", uv_brass)))
+        # Protruding brass-trimmed mahogany catch tray lip below chute
+        elems.append(make_box([apron_x1 + 0.25, 9.65, 3.20], [apron_x1 + 1.42, 10.35, 12.80], uniform_faces("wood", uv_mah)))
+        elems.append(make_box([apron_x1 + 1.42, 9.65, 3.12], [apron_x1 + 1.72, 10.58, 12.88], uniform_faces("wood", uv_brass_riv)))
+        for cz_s, cz_e in [(apron_z0 - 0.20, apron_z0), (apron_z1, apron_z1 + 0.20)]:
+            elems.append(make_box([apron_x1 - 0.65, 10.56, cz_s], [apron_x1 + 0.20, 13.14, cz_e], uniform_faces("wood", uv_brass_riv)))
+        for cz_s, cz_e in [(apron_z0, apron_z0 + 1.40), (apron_z1 - 1.40, apron_z1)]:
+            elems.append(make_box([apron_x1, 10.56, cz_s], [apron_x1 + 0.20, 13.14, cz_e], uniform_faces("wood", uv_brass_riv)))
+
+    # 3. 2 Heavy Turned/Carved Mahogany & Walnut Legs per half (y=0.00..9.90, clear of corner pocket nets)
+    leg_cx = 3.20 if is_west else 12.80
+    for leg_cz in (-0.80, 16.80):
+        elems.append(make_box([leg_cx - 1.75, 0.00, leg_cz - 1.75], [leg_cx + 1.75, 0.22, leg_cz + 1.75], uniform_faces("wood", uv_brass)))
+        elems.append(make_box([leg_cx - 1.95, 0.22, leg_cz - 1.95], [leg_cx + 1.95, 1.15, leg_cz + 1.95], uniform_faces("wood", uv_mah)))
+        elems.append(make_box([leg_cx - 1.62, 1.15, leg_cz - 1.62], [leg_cx + 1.62, 1.85, leg_cz + 1.62], uniform_faces("wood", uv_brass_riv)))
+        elems.append(make_box([leg_cx - 1.82, 1.85, leg_cz - 1.82], [leg_cx + 1.82, 3.35, leg_cz + 1.82], uniform_faces("wood", uv_wal)))
+        elems.append(make_box([leg_cx - 1.25, 3.35, leg_cz - 1.25], [leg_cx + 1.25, 4.15, leg_cz + 1.25], uniform_faces("wood", uv_brass)))
+        elems.append(make_box([leg_cx - 1.50, 4.15, leg_cz - 1.50], [leg_cx + 1.50, 8.05, leg_cz + 1.50], uniform_faces("wood", uv_flute)))
+        elems.append(make_box([leg_cx - 1.68, 4.45, leg_cz - 1.05], [leg_cx + 1.68, 7.75, leg_cz + 1.05], uniform_faces("wood", uv_leg)))
+        elems.append(make_box([leg_cx - 1.05, 4.53, leg_cz - 1.68], [leg_cx + 1.05, 7.67, leg_cz + 1.68], uniform_faces("wood", uv_leg)))
+        elems.append(make_box([leg_cx - 1.65, 8.05, leg_cz - 1.65], [leg_cx + 1.65, 8.65, leg_cz + 1.65], uniform_faces("wood", uv_brass)))
+        elems.append(make_box([leg_cx - 1.95, 8.65, leg_cz - 1.95], [leg_cx + 1.95, 9.90, leg_cz + 1.95], uniform_faces("wood", uv_mah)))
+        elems.append(make_box([leg_cx - 2.05, 8.85, leg_cz - 0.90], [leg_cx + 2.05, 9.75, leg_cz + 0.90], uniform_faces("wood", uv_rosette)))
+        elems.append(make_box([leg_cx - 0.90, 8.93, leg_cz - 2.05], [leg_cx + 0.90, 9.67, leg_cz + 2.05], uniform_faces("wood", uv_rosette)))
+
+    # 4. Angled Cloth Cushions (y=14.08..14.88) & Beveled Mahogany Top Rails (y=14.08..15.16)
+    lx0, lx1 = (2.10, 18.40) if is_west else (-2.40, 13.90)
+    # North cushion (2-step sloped profile down to z=-1.76, stops at z=-3.00 and y=14.88)
+    elems.append(make_box([lx0, 14.08, -2.55], [lx1, 14.52, -1.76], uniform_faces("felt", uv_cush)))
+    elems.append(make_box([lx0, 14.52, -3.00], [lx1, 14.88, -2.05], uniform_faces("felt", uv_cush)))
+    # North mahogany rail & outer chamfer
+    elems.append(make_box([lx0, 14.08, -5.20], [lx1, 14.88, -3.00], uniform_faces("wood", uv_mah)))
+    elems.append(make_box([lx0, 14.88, -5.44], [lx1, 15.16, -3.00], uniform_faces("wood", uv_mah)))
+
+    # South cushion
+    elems.append(make_box([lx0, 14.08, 17.76], [lx1, 14.52, 18.55], uniform_faces("felt", uv_cush)))
+    elems.append(make_box([lx0, 14.52, 18.05], [lx1, 14.88, 19.00], uniform_faces("felt", uv_cush)))
+    # South mahogany rail
+    elems.append(make_box([lx0, 14.08, 19.00], [lx1, 14.88, 21.20], uniform_faces("wood", uv_mah)))
+    elems.append(make_box([lx0, 14.88, 19.00], [lx1, 15.16, 21.44], uniform_faces("wood", uv_mah)))
+
+    # End cushion & rail (between z=0.08..15.92)
+    if is_west:
+        elems.append(make_box([0.48, 14.08, 0.08], [1.28, 14.52, 15.92], uniform_faces("felt", uv_cush)))
+        elems.append(make_box([0.08, 14.52, 0.08], [0.95, 14.88, 15.92], uniform_faces("felt", uv_cush)))
+        elems.append(make_box([-2.80, 14.08, 0.08], [0.08, 14.88, 15.92], uniform_faces("wood", uv_mah)))
+        elems.append(make_box([-3.04, 14.88, 0.08], [0.08, 15.16, 15.92], uniform_faces("wood", uv_mah)))
+    else:
+        elems.append(make_box([14.72, 14.08, 0.08], [15.52, 14.52, 15.92], uniform_faces("felt", uv_cush)))
+        elems.append(make_box([15.05, 14.52, 0.08], [15.92, 14.88, 15.92], uniform_faces("felt", uv_cush)))
+        elems.append(make_box([15.92, 14.08, 0.08], [18.80, 14.88, 15.92], uniform_faces("wood", uv_mah)))
+        elems.append(make_box([15.92, 14.88, 0.08], [19.04, 15.16, 15.92], uniform_faces("wood", uv_mah)))
+
+    # 5. Inlaid White Mother-of-Pearl Diamond Sights (3 per rail segment, rotated 45 deg around Y)
+    long_sight_xs = [4.80, 10.25, 15.70] if is_west else [0.30, 5.75, 11.20]
+    for sx in long_sight_xs:
+        for sz in (-4.18, 20.18):
+            elems.append(make_box(
+                [sx - 0.24, 15.16, sz - 0.24], [sx + 0.24, 15.24, sz + 0.24],
+                uniform_faces("wood", uv_pearl),
+                rotation=([sx, 15.20, sz], "y", 45.0),
+            ))
+    end_sight_x = -1.48 if is_west else 17.48
+    for sz in (3.10, 8.00, 12.90):
+        elems.append(make_box(
+            [end_sight_x - 0.24, 15.16, sz - 0.24], [end_sight_x + 0.24, 15.24, sz + 0.24],
+            uniform_faces("wood", uv_pearl),
+            rotation=([end_sight_x, 15.20, sz], "y", 45.0),
+        ))
+
+    # 6. Brushed Brass Corner Pocket Plates, Recessed Drop Wells & Woven Leather Net Baskets
+    for p_side_z in (-1.76, 17.76):
+        is_north = (p_side_z < 0)
+        wz0 = -3.00 if is_north else 16.40
+        wz1 = -0.40 if is_north else 19.00
+        wx0 = -1.05 if is_west else 14.10
+        wx1 = 1.90 if is_west else 17.05
+        # Dark recessed pocket drop well sitting cleanly between apron top (13.38) and felt bottom (13.52)
+        elems.append(make_box([wx0, 13.38, wz0], [wx1, 13.52, wz1], uniform_faces("wood", uv_well)))
+        # Woven leather ball-catch net basket hanging visibly below the apron skirt (y=7.00..9.90)
+        net_x0 = -1.10 if is_west else 14.85
+        net_x1 = 1.15 if is_west else 17.10
+        net_z0 = -4.25 if is_north else 18.00
+        net_z1 = -2.00 if is_north else 20.25
+        elems.append(make_box([net_x0, 7.00, net_z0], [net_x1, 9.90, net_z1], uniform_faces("wood", uv_net)))
+        uv_leather = uv_rect(224, 128, 32, 32)
+        # Brushed brass corner pocket collar plates + 45-deg chamfered dark leather pocket liners!
+        if is_west and is_north:
+            elems.append(make_box([-3.04, 14.88, -5.44], [2.10, 15.32, -3.00], uniform_faces("wood", uv_plate)))
+            elems.append(make_box([-3.04, 14.88, -3.00], [0.08, 15.32, 0.08], uniform_faces("wood", uv_plate)))
+            elems.append(make_box([-0.65, 14.12, -3.15], [1.15, 15.22, -2.55], uniform_faces("wood", uv_leather), rotation=([0.25, 14.67, -2.85], "y", 45.0)))
+            elems.append(make_box([1.15, 14.12, -2.90], [2.15, 15.16, -2.20], uniform_faces("wood", uv_leather), rotation=([1.65, 14.64, -2.55], "y", -45.0)))
+            elems.append(make_box([-0.25, 14.12, -0.75], [0.45, 15.16, 0.25], uniform_faces("wood", uv_leather), rotation=([0.10, 14.64, -0.25], "y", -45.0)))
+        elif is_west and not is_north:
+            elems.append(make_box([-3.04, 14.88, 19.00], [2.10, 15.32, 21.44], uniform_faces("wood", uv_plate)))
+            elems.append(make_box([-3.04, 14.88, 15.92], [0.08, 15.32, 19.00], uniform_faces("wood", uv_plate)))
+            elems.append(make_box([-0.65, 14.12, 18.55], [1.15, 15.22, 19.15], uniform_faces("wood", uv_leather), rotation=([0.25, 14.67, 18.85], "y", -45.0)))
+            elems.append(make_box([1.15, 14.12, 18.20], [2.15, 15.16, 18.90], uniform_faces("wood", uv_leather), rotation=([1.65, 14.64, 18.55], "y", 45.0)))
+            elems.append(make_box([-0.25, 14.12, 15.75], [0.45, 15.16, 16.75], uniform_faces("wood", uv_leather), rotation=([0.10, 14.64, 16.25], "y", 45.0)))
+        elif not is_west and is_north:
+            elems.append(make_box([13.90, 14.88, -5.44], [19.04, 15.32, -3.00], uniform_faces("wood", uv_plate)))
+            elems.append(make_box([15.92, 14.88, -3.00], [19.04, 15.32, 0.08], uniform_faces("wood", uv_plate)))
+            elems.append(make_box([14.85, 14.12, -3.15], [16.65, 15.22, -2.55], uniform_faces("wood", uv_leather), rotation=([15.75, 14.67, -2.85], "y", -45.0)))
+            elems.append(make_box([13.85, 14.12, -2.90], [14.85, 15.16, -2.20], uniform_faces("wood", uv_leather), rotation=([14.35, 14.64, -2.55], "y", 45.0)))
+            elems.append(make_box([15.55, 14.12, -0.75], [16.25, 15.16, 0.25], uniform_faces("wood", uv_leather), rotation=([15.90, 14.64, -0.25], "y", 45.0)))
+        else:
+            elems.append(make_box([13.90, 14.88, 19.00], [19.04, 15.32, 21.44], uniform_faces("wood", uv_plate)))
+            elems.append(make_box([15.92, 14.88, 15.92], [19.04, 15.32, 19.00], uniform_faces("wood", uv_plate)))
+            elems.append(make_box([14.85, 14.12, 18.55], [16.65, 15.22, 19.15], uniform_faces("wood", uv_leather), rotation=([15.75, 14.67, 18.85], "y", 45.0)))
+            elems.append(make_box([13.85, 14.12, 18.20], [14.85, 15.16, 18.90], uniform_faces("wood", uv_leather), rotation=([14.35, 14.64, 18.55], "y", -45.0)))
+            elems.append(make_box([15.55, 14.12, 15.75], [16.25, 15.16, 16.75], uniform_faces("wood", uv_leather), rotation=([15.90, 14.64, 16.25], "y", -45.0)))
+
+    # Side pocket half-collars, recessed wells, 45-deg chamfered leather liners & woven net baskets
+    uv_leather = uv_rect(224, 128, 32, 32)
+    sx0 = 18.40 if is_west else -4.00
+    sx1 = 20.00 if is_west else -2.40
+    for is_north in (True, False):
+        wz0 = -3.00 if is_north else 16.40
+        wz1 = -0.40 if is_north else 19.00
+        elems.append(make_box([sx0, 13.38, wz0], [sx1, 13.52, wz1], uniform_faces("wood", uv_well)))
+        net_z0 = -4.20 if is_north else 18.00
+        net_z1 = -2.05 if is_north else 20.15
+        elems.append(make_box([sx0 + 0.35 if is_west else sx0, 7.05, net_z0], [sx1 if is_west else sx1 - 0.35, 9.90, net_z1], uniform_faces("wood", uv_net)))
+        pz0 = -5.44 if is_north else 19.00
+        pz1 = -3.00 if is_north else 21.44
+        elems.append(make_box([sx0, 14.88, pz0], [sx1, 15.32, pz1], uniform_faces("wood", uv_plate)))
+        cx_l = 18.55 if is_west else -2.55
+        cz_l = -2.55 if is_north else 18.55
+        ang_l = (45.0 if is_west else -45.0) * (1.0 if is_north else -1.0)
+        elems.append(make_box([cx_l - 0.35, 14.12, cz_l - 0.35], [cx_l + 0.35, 15.18, cz_l + 0.35], uniform_faces("wood", uv_leather), rotation=([cx_l, 14.65, cz_l], "y", ang_l)))
+
+    # 7. Built-in Lounge Props (2 asymmetrical blue chalks + head triangle rack):
+    chalk_faces = {
+        "up": ("wood", uv_chalk_top),
+        "down": ("wood", uv_chalk_side),
+        "north": ("wood", uv_chalk_side),
+        "south": ("wood", uv_chalk_side),
+        "east": ("wood", uv_chalk_side),
+        "west": ("wood", uv_chalk_side),
+    }
+    if is_west:
+        elems.append(make_box([-2.20, 15.32, -4.55], [-1.52, 16.00, -3.87], chalk_faces, rotation=([-1.86, 15.66, -4.21], "y", 22.5)))
+        elems.append(make_box([-2.62, 11.60, 7.80], [-2.49, 12.40, 8.20], uniform_faces("wood", uv_brass)))
+        elems.append(make_box([-2.98, 11.45, 5.20], [-2.62, 12.00, 10.80], uniform_faces("wood", uv_rack)))
+        elems.append(make_box([-2.98, 6.95, 5.10], [-2.62, 11.75, 5.65], uniform_faces("wood", uv_rack), rotation=([-2.80, 11.75, 5.38], "x", 22.5)))
+        elems.append(make_box([-2.98, 6.95, 10.35], [-2.62, 11.75, 10.90], uniform_faces("wood", uv_rack), rotation=([-2.80, 11.75, 10.62], "x", -22.5)))
+    else:
+        elems.append(make_box([10.40, 15.16, 19.65], [11.08, 15.84, 20.33], chalk_faces, rotation=([10.74, 15.50, 19.99], "y", -22.5)))
+
+    return {
+        "textures": {
+            "wood": "fugu_lounge:item/table_wood_brass",
+            "felt": f"fugu_lounge:item/felt_{theme}",
+            "particle": f"fugu_lounge:item/felt_{theme}",
+        },
+        "elements": elems,
+        "display": default_display(gui_scale=(0.35, 0.35, 0.35), tp_scale=(0.2, 0.2, 0.2), fp_scale=(0.25, 0.25, 0.25)),
+    }
+
+
+def build_billiard_lamp() -> Dict[str, Any]:
+    """Vintage 3-shade emerald stained-glass brass billiard lamp centered at (8, 8, 8)."""
+    elems: List[Dict[str, Any]] = []
+    uv_glass = uv_rect(0, 0, 64, 64, 128)
+    uv_brass = uv_rect(64, 0, 64, 64, 128)
+    uv_chain = uv_rect(0, 64, 64, 64, 128)
+    uv_bulb = uv_rect(64, 64, 64, 64, 128)
+
+    # Horizontal brass crossbar x=[-10..26], y=11.0..12.0, z=7.4..8.6
+    elems.append(make_box([-10.0, 11.1, 7.45], [26.0, 11.95, 8.55], uniform_faces("lamp", uv_brass)))
+    # Ornate stepped & turned brass finial end-caps on both ends of crossbar
+    for ex in (-10.8, 26.0):
+        elems.append(make_box([ex, 10.65, 7.05], [ex + 0.8, 12.35, 8.95], uniform_faces("lamp", uv_brass)))
+    elems.append(make_box([-11.7, 11.15, 7.55], [-10.8, 11.85, 8.45], uniform_faces("lamp", uv_brass)))
+    elems.append(make_box([26.8, 11.15, 7.55], [27.7, 11.85, 8.45], uniform_faces("lamp", uv_brass)))
+    # Center decorative brass hub
+    elems.append(make_box([6.8, 10.7, 7.1], [9.2, 12.35, 8.9], uniform_faces("lamp", uv_brass)))
+
+    # Two dark bronze suspension chains extending up to y=24.0 + ceiling canopy plates
+    for cx in (1.5, 14.5):
+        # Crossbar collar
+        elems.append(make_box([cx - 0.75, 11.95, 7.25], [cx + 0.75, 12.6, 8.75], uniform_faces("lamp", uv_brass)))
+        # Vertical crossed chain planes (0.08 Y inset prevents coplanar cap faces)
+        elems.append(make_box([cx - 0.45, 12.6, 7.88], [cx + 0.45, 23.2, 8.12], uniform_faces("lamp", uv_chain)))
+        elems.append(make_box([cx - 0.12, 12.68, 7.55], [cx + 0.12, 23.12, 8.45], uniform_faces("lamp", uv_chain)))
+        # Ceiling rosette canopy
+        elems.append(make_box([cx - 1.3, 23.2, 6.7], [cx + 1.3, 24.0, 9.3], uniform_faces("lamp", uv_brass)))
+
+    # Three octagonal/tiered emerald stained-glass dome shades at x=-2, 8, 18
+    for sx in (-2.0, 8.0, 18.0):
+        # Brass drop stem + finial cap
+        elems.append(make_box([sx - 0.5, 9.4, 7.5], [sx + 0.5, 11.1, 8.5], uniform_faces("lamp", uv_brass)))
+        elems.append(make_box([sx - 1.2, 8.7, 6.8], [sx + 1.2, 9.4, 9.2], uniform_faces("lamp", uv_brass)))
+        # Upper octagonal tier (0 deg and 45 deg, offset by 0.08 in Y to avoid Z-fighting!)
+        elems.append(make_box([sx - 2.6, 7.3, 5.4], [sx + 2.6, 8.7, 10.6], uniform_faces("lamp", uv_glass)))
+        elems.append(make_box(
+            [sx - 2.55, 7.38, 5.45], [sx + 2.55, 8.62, 10.55],
+            uniform_faces("lamp", uv_glass),
+            rotation=([sx, 8.0, 8.0], "y", 45.0),
+        ))
+        # Lower flared octagonal shade body (y=4.4..7.3)
+        elems.append(make_box([sx - 4.0, 4.4, 4.0], [sx + 4.0, 7.3, 12.0], uniform_faces("lamp", uv_glass)))
+        elems.append(make_box(
+            [sx - 3.92, 4.48, 4.08], [sx + 3.92, 7.22, 11.92],
+            uniform_faces("lamp", uv_glass),
+            rotation=([sx, 5.85, 8.0], "y", 45.0),
+        ))
+        # Gilded brass bottom rim
+        elems.append(make_box([sx - 4.2, 4.0, 3.8], [sx + 4.2, 4.4, 12.2], uniform_faces("lamp", uv_brass)))
+        elems.append(make_box(
+            [sx - 4.12, 4.08, 3.88], [sx + 4.12, 4.32, 12.12],
+            uniform_faces("lamp", uv_brass),
+            rotation=([sx, 4.2, 8.0], "y", 45.0),
+        ))
+        # Warm amber glowing bulb inside (protruding slightly below shade rim)
+        elems.append(make_box([sx - 1.1, 3.75, 6.9], [sx + 1.1, 5.4, 9.1], uniform_faces("lamp", uv_bulb), shade_flag=False))
+
+    return {
+        "textures": {
+            "lamp": "fugu_lounge:item/billiard_lamp",
+            "particle": "fugu_lounge:item/billiard_lamp",
+        },
+        "elements": elems,
+        "display": default_display(gui_scale=(0.35, 0.35, 0.35)),
+    }
+
+
+def build_billiard_ball(num: int) -> Dict[str, Any]:
+    """Genuinely round 16-element stepped + 45-deg beveled sphere centered at (8,8,8), diameter 8.0u ([4..12])."""
+    elems: List[Dict[str, Any]] = []
+    # All vertices constrained strictly to spherical radius R=4.00 (no boxy corners!), >=0.08u gap between all parallel planes
+    axis_boxes = [
+        ([5.69, 5.69, 5.69], [10.31, 10.31, 10.31]),  # true inscribed core (2.31 * sqrt(3) = 4.00)
+        ([5.15, 5.96, 6.08], [10.85, 10.04, 9.92]),    # ring1 X
+        ([6.08, 5.15, 5.96], [9.92, 10.85, 10.04]),    # ring1 Y
+        ([5.96, 6.08, 5.15], [10.04, 9.92, 10.85]),    # ring1 Z
+        ([4.65, 6.42, 6.52], [11.35, 9.58, 9.48]),     # ring2 X
+        ([6.52, 4.65, 6.42], [9.48, 11.35, 9.58]),     # ring2 Y
+        ([6.42, 6.52, 4.65], [9.58, 9.48, 11.35]),     # ring2 Z
+        ([4.28, 6.92, 7.02], [11.72, 9.08, 8.98]),     # ring3 X
+        ([7.02, 4.28, 6.92], [8.98, 11.72, 9.08]),     # ring3 Y
+        ([6.92, 7.02, 4.28], [9.08, 8.98, 11.72]),     # ring3 Z
+        ([4.00, 7.30, 7.40], [12.00, 8.70, 8.60]),     # pole X
+        ([7.40, 4.00, 7.30], [8.60, 12.00, 8.70]),     # pole Y
+        ([7.30, 7.40, 4.00], [8.70, 8.60, 12.00]),     # pole Z
+    ]
+    diag_boxes = [
+        ([5.25, 5.25, 6.82], [10.75, 10.75, 9.18], "z"),
+        ([6.82, 5.25, 5.25], [9.18, 10.75, 10.75], "x"),
+        ([5.25, 6.82, 5.25], [10.75, 9.18, 10.75], "y"),
+    ]
+
+    def proj_uv(u0: float, u1: float, v0: float, v1: float) -> List[float]:
+        return [
+            round((u0 - 4.0) * 2.0, 4),
+            round((12.0 - v1) * 2.0, 4),
+            round((u1 - 4.0) * 2.0, 4),
+            round((12.0 - v0) * 2.0, 4),
+        ]
+
+    def box_faces(x0: float, y0: float, z0: float, x1: float, y1: float, z1: float) -> Dict[str, Tuple[str, List[float]]]:
+        # Wrap unified sphere-projected UV across ALL 6 faces (so stripes #9..15 also show bold stripe + badge on TOP +Y!)
+        return {
+            "south": ("ball", proj_uv(x0, x1, y0, y1)),
+            "north": ("ball", proj_uv(x0, x1, y0, y1)),
+            "east": ("ball", proj_uv(z0, z1, y0, y1)),
+            "west": ("ball", proj_uv(z0, z1, y0, y1)),
+            "up": ("ball", proj_uv(x0, x1, z0, z1)),
+            "down": ("ball", proj_uv(x0, x1, z0, z1)),
+        }
+
+    for f, t in axis_boxes:
+        elems.append(make_box(f, t, box_faces(*f, *t)))
+    for f, t, ax in diag_boxes:
+        elems.append(make_box(f, t, box_faces(*f, *t), rotation=([8.0, 8.0, 8.0], ax, 45.0)))
+
+    return {
+        "textures": {
+            "ball": f"fugu_lounge:item/billiard_ball_{num}",
+            "particle": f"fugu_lounge:item/billiard_ball_{num}",
+        },
+        "elements": elems,
+        "display": default_display(gui_scale=(1.2, 1.2, 1.2), tp_scale=(0.55, 0.55, 0.55)),
+    }
+
+
+def build_billiard_cue() -> Dict[str, Any]:
+    """Multi-segment tapered 3D pool cue along +Z: tip at (8,8,8.0), bumper at z=29.6."""
+    elems: List[Dict[str, Any]] = []
+    # Each segment uses vertical band in 128x128 billiard_cue.png
+    segments = [
+        # (z0, z1, r, v_px0, v_px1, add_oct)
+        (8.00, 8.35, 0.17, 0, 16, False),     # Blue chalk tip
+        (8.35, 8.95, 0.19, 16, 32, False),    # Ivory ferrule
+        (8.95, 10.95, 0.21, 32, 64, False),   # Maple shaft 1
+        (10.95, 12.95, 0.24, 32, 64, False),  # Maple shaft 2
+        (12.95, 14.95, 0.28, 32, 64, False),  # Maple shaft 3
+        (14.95, 16.95, 0.33, 32, 64, True),   # Maple shaft 4
+        (16.95, 19.00, 0.38, 32, 64, True),   # Maple shaft 5
+        (19.00, 19.65, 0.42, 64, 80, True),   # Brass joint collar
+        (19.65, 24.40, 0.47, 80, 96, True),   # Black Irish linen wrap
+        (24.40, 29.10, 0.53, 96, 118, True),  # Walnut butt + inlays
+        (29.10, 29.60, 0.45, 118, 128, False),# Rubber bumper
+    ]
+    for z0, z1, r, vp0, vp1, add_oct in segments:
+        uv_seg = uv_rect(8, vp0, 112, vp1 - vp0, 128)
+        elems.append(make_box([8.0 - r, 8.0 - r, z0], [8.0 + r, 8.0 + r, z1], uniform_faces("cue", uv_seg)))
+        if add_oct:
+            elems.append(make_box(
+                [8.0 - r * 0.94, 8.0 - r * 0.94, z0 + 0.08], [8.0 + r * 0.94, 8.0 + r * 0.94, z1 - 0.08],
+                uniform_faces("cue", uv_seg),
+                rotation=([8.0, 8.0, (z0 + z1) * 0.5], "z", 45.0),
+            ))
+
+    return {
+        "textures": {
+            "cue": "fugu_lounge:item/billiard_cue",
+            "particle": "fugu_lounge:item/billiard_cue",
+        },
+        "elements": elems,
+        "display": default_display(gui_rot=(35, 45, 0), gui_trans=(-2, -2, 0), gui_scale=(0.52, 0.52, 0.52)),
+    }
+
+
+def build_dart_cabinet_board() -> Dict[str, Any]:
+    """Luxury mahogany folding darts cabinet + 16-sided sculpted tournament bristle dartboard.
+
+    +Z points outward into the room; +X viewer right; +Y up.
+    Cabinet back sits flush at z=8.0. Dartboard scoring face centered at EXACT (8, 8, 10.4).
+    """
+    elems: List[Dict[str, Any]] = []
+
+    uv_mah = uv_rect(0, 0, 128, 64)
+    uv_velvet = uv_rect(128, 0, 128, 64)
+    uv_slate_left = uv_rect(0, 64, 64, 128)
+    uv_slate_right = uv_rect(64, 64, 64, 128)
+    uv_brass = uv_rect(128, 64, 64, 64)
+    uv_bulb = uv_rect(192, 64, 64, 64)
+    uv_chalk = uv_rect(128, 128, 64, 64)
+    uv_sisal = uv_rect(192, 128, 64, 64)
+    uv_darkwood = uv_rect(0, 192, 128, 64)
+    uv_plaque = uv_rect(128, 192, 128, 64)
+    uv_board_full = uv_rect(0, 0, 256, 256)
+
+    # 1. Main Cabinet Housing (x=[-1.5..17.5], y=[-1.5..17.5], z=[8.0..9.6])
+    elems.append(make_box([-1.5, -1.5, 8.0], [17.5, 17.5, 9.0], uniform_faces("cab", uv_mah)))
+    # Deep velvet backboard surround (z=9.0..9.35)
+    elems.append(make_box([-0.3, -0.3, 9.0], [16.3, 16.3, 9.35], uniform_faces("cab", uv_velvet)))
+    # Cabinet outer perimeter mahogany frame rails (z=9.0..10.25)
+    elems.append(make_box([-1.5, 16.3, 9.0], [17.5, 17.5, 10.25], uniform_faces("cab", uv_mah)))   # top
+    elems.append(make_box([-1.5, -1.5, 9.0], [17.5, -0.3, 10.25], uniform_faces("cab", uv_mah)))   # bottom
+    elems.append(make_box([-1.5, -0.3, 9.0], [-0.3, 16.3, 10.25], uniform_faces("cab", uv_mah)))   # left
+    elems.append(make_box([16.3, -0.3, 9.0], [17.5, 16.3, 10.25], uniform_faces("cab", uv_mah)))   # right
+
+    # Carved Top Arched Mahogany Pediment + Brass Crest Plaque (y=17.5..20.4)
+    elems.append(make_box([-2.2, 17.5, 8.0], [18.2, 18.6, 10.55], uniform_faces("cab", uv_darkwood)))
+    elems.append(make_box([1.2, 18.6, 8.2], [14.8, 19.6, 10.35], uniform_faces("cab", uv_mah)))
+    elems.append(make_box([4.2, 19.6, 8.4], [11.8, 20.5, 10.25], uniform_faces("cab", uv_darkwood)))
+    elems.append(make_box([5.4, 17.7, 10.55], [10.6, 18.8, 10.72], uniform_faces("cab", uv_plaque)))
+
+    # Brushed Brass Gooseneck Pub Spotlight Arm + Glowing Warm Bulb at (8, 17.5, 13.5)
+    elems.append(make_box([7.1, 18.9, 10.35], [8.9, 20.1, 10.85], uniform_faces("cab", uv_brass)))
+    elems.append(make_box([7.65, 19.2, 10.85], [8.35, 19.8, 13.85], uniform_faces("cab", uv_brass)))
+    elems.append(make_box([7.65, 18.1, 13.15], [8.35, 19.2, 13.85], uniform_faces("cab", uv_brass)))
+    elems.append(make_box([6.7, 17.5, 12.2], [9.3, 18.3, 14.8], uniform_faces("cab", uv_brass)))
+    elems.append(make_box([7.25, 17.0, 12.75], [8.75, 17.5, 14.25], uniform_faces("cab", uv_bulb), shade_flag=False))
+
+    # 2. Left & Right Folding Mahogany Doors (angled gently outward into room +22.5 / -22.5 deg!)
+    # Left door wing: x=[-13.0..-1.5], pivot at (-1.5, 8.0, 9.6), angle=+22.5 around Y -> opens forward!
+    l_piv = [-1.5, 8.0, 9.6]
+    elems.append(make_box([-13.0, -1.5, 8.6], [-1.5, 17.5, 9.4], uniform_faces("cab", uv_mah), rotation=(l_piv, "y", 22.5)))
+    # Left door frame stiles & rails
+    elems.append(make_box([-13.0, 16.0, 9.4], [-1.5, 17.5, 10.1], uniform_faces("cab", uv_darkwood), rotation=(l_piv, "y", 22.5)))
+    elems.append(make_box([-13.0, -1.5, 9.4], [-1.5, 0.0, 10.1], uniform_faces("cab", uv_darkwood), rotation=(l_piv, "y", 22.5)))
+    elems.append(make_box([-13.0, 0.0, 9.4], [-11.8, 16.0, 10.1], uniform_faces("cab", uv_darkwood), rotation=(l_piv, "y", 22.5)))
+    elems.append(make_box([-2.7, 0.0, 9.4], [-1.5, 16.0, 10.1], uniform_faces("cab", uv_darkwood), rotation=(l_piv, "y", 22.5)))
+    # Left slate chalkboard (clean SCORE header for live TextDisplay)
+    elems.append(make_box([-11.8, 0.0, 9.4], [-2.7, 16.0, 9.75], uniform_faces("cab", uv_slate_left), rotation=(l_piv, "y", 22.5)))
+    # Left bottom chalk tray + 2 white chalk sticks
+    elems.append(make_box([-12.4, -1.4, 10.1], [-2.1, -0.4, 11.2], uniform_faces("cab", uv_mah), rotation=(l_piv, "y", 22.5)))
+    elems.append(make_box([-10.2, -0.4, 10.4], [-8.4, 0.05, 10.85], uniform_faces("cab", uv_chalk), rotation=(l_piv, "y", 22.5)))
+    elems.append(make_box([-6.8, -0.4, 10.45], [-5.2, 0.05, 10.90], uniform_faces("cab", uv_chalk), rotation=(l_piv, "y", 22.5)))
+
+    # Right door wing: x=[17.5..29.0], pivot at (17.5, 8.0, 9.6), angle=-22.5 around Y -> opens forward!
+    r_piv = [17.5, 8.0, 9.6]
+    elems.append(make_box([17.5, -1.5, 8.6], [29.0, 17.5, 9.4], uniform_faces("cab", uv_mah), rotation=(r_piv, "y", -22.5)))
+    elems.append(make_box([17.5, 16.0, 9.4], [29.0, 17.5, 10.1], uniform_faces("cab", uv_darkwood), rotation=(r_piv, "y", -22.5)))
+    elems.append(make_box([17.5, -1.5, 9.4], [29.0, 0.0, 10.1], uniform_faces("cab", uv_darkwood), rotation=(r_piv, "y", -22.5)))
+    elems.append(make_box([17.5, 0.0, 9.4], [18.7, 16.0, 10.1], uniform_faces("cab", uv_darkwood), rotation=(r_piv, "y", -22.5)))
+    elems.append(make_box([27.8, 0.0, 9.4], [29.0, 16.0, 10.1], uniform_faces("cab", uv_darkwood), rotation=(r_piv, "y", -22.5)))
+    # Right slate chalkboard shortened at bottom (y=4.2..16.0) + mahogany divider rail (y=3.4..4.2)
+    # so brass spare-dart rack & 3 spare darts mount cleanly on the mahogany panel BELOW with zero overlap!
+    elems.append(make_box([18.7, 4.2, 9.4], [27.8, 16.0, 9.75], uniform_faces("cab", uv_slate_right), rotation=(r_piv, "y", -22.5)))
+    elems.append(make_box([18.7, 3.4, 9.4], [27.8, 4.2, 10.0], uniform_faces("cab", uv_darkwood), rotation=(r_piv, "y", -22.5)))
+    # Right bottom chalk tray + brass dart-holder rack + 3 colorful spare darts (y <= 3.15, well below chalkboard!)
+    elems.append(make_box([18.1, -1.4, 10.1], [28.4, -0.4, 11.2], uniform_faces("cab", uv_mah), rotation=(r_piv, "y", -22.5)))
+    elems.append(make_box([19.4, -0.4, 10.25], [27.0, 0.45, 11.05], uniform_faces("cab", uv_brass), rotation=(r_piv, "y", -22.5)))
+    spare_colors = ["arrow_red", "arrow_gold", "arrow_blue"]
+    for idx, sc_key in enumerate(spare_colors):
+        dx = 20.8 + idx * 2.4
+        elems.append(make_box([dx - 0.14, 0.45, 10.52], [dx + 0.14, 1.95, 10.80], uniform_faces(sc_key, uv_rect(0, 16, 32, 16, 64)), rotation=(r_piv, "y", -22.5)))
+        elems.append(make_box([dx - 0.42, 1.95, 10.60], [dx + 0.42, 3.10, 10.72], uniform_faces(sc_key, uv_rect(0, 32, 64, 32, 64)), rotation=(r_piv, "y", -22.5)))
+        elems.append(make_box([dx - 0.06, 2.03, 10.22], [dx + 0.06, 3.02, 10.60], uniform_faces(sc_key, uv_rect(0, 32, 64, 32, 64)), rotation=(r_piv, "y", -22.5)))
+        elems.append(make_box([dx - 0.06, 2.03, 10.72], [dx + 0.06, 3.02, 11.10], uniform_faces(sc_key, uv_rect(0, 32, 64, 32, 64)), rotation=(r_piv, "y", -22.5)))
+
+    # Brass hinges connecting doors to main cabinet (clear of frame z=10.25)
+    for hy in (2.2, 12.8):
+        elems.append(make_box([-1.85, hy, 10.25], [-1.15, hy + 1.4, 10.60], uniform_faces("cab", uv_brass)))
+        elems.append(make_box([17.15, hy, 10.25], [17.85, hy + 1.4, 10.60], uniform_faces("cab", uv_brass)))
+
+    # 3. Sculpted 16-sided Tournament Bristle Dartboard Drum (0.10u staggered Z) + Front Face at z=10.40!
+    r_drum = 5.88
+    ha = r_drum * math.cos(math.radians(22.5))
+    hb = r_drum * math.sin(math.radians(22.5))
+    drum_layers = [
+        (ha, hb, 0.0, 9.35, 9.90),
+        (hb, ha, 0.0, 9.45, 10.00),
+        (ha, hb, 22.5, 9.55, 10.10),
+        (hb, ha, 22.5, 9.65, 10.20),
+    ]
+    for lx, ly, ang, z0, z1 in drum_layers:
+        elems.append(make_box(
+            [8.0 - lx, 8.0 - ly, z0], [8.0 + lx, 8.0 + ly, z1],
+            uniform_faces("cab", uv_sisal),
+            rotation=([8.0, 8.0, (z0 + z1) * 0.5], "z", ang) if abs(ang) > 1e-6 else None,
+        ))
+
+    # Front scoring bristle face at EXACT z=10.40 (0.10u clear ahead of drum z1=10.20)
+    elems.append(make_box(
+        [2.00, 2.00, 10.30], [14.00, 14.00, 10.40],
+        {
+            "south": ("board", uv_board_full),
+            "north": ("cab", uv_sisal),
+            "east": ("cab", uv_sisal),
+            "west": ("cab", uv_sisal),
+            "up": ("cab", uv_sisal),
+            "down": ("cab", uv_sisal),
+        },
+    ))
+
+    return {
+        "textures": {
+            "cab": "fugu_lounge:item/dart_cabinet",
+            "board": "fugu_lounge:item/dartboard_face",
+            "arrow_red": "fugu_lounge:item/dart_arrow_red",
+            "arrow_gold": "fugu_lounge:item/dart_arrow_gold",
+            "arrow_blue": "fugu_lounge:item/dart_arrow_blue",
+            "particle": "fugu_lounge:item/dartboard_face",
+        },
+        "elements": elems,
+        "display": default_display(gui_rot=(15, -25, 0), gui_scale=(0.35, 0.35, 0.35)),
+    }
+
+
+def build_dart_arrow(color_name: str) -> Dict[str, Any]:
+    """Sleek competition dart: long needle point at EXACT (8, 8, 8.0) -> aerodynamic torpedo barrel -> razor-thin X-flights."""
+    elems: List[Dict[str, Any]] = []
+    uv_tip = uv_rect(0, 0, 32, 16, 64)
+    uv_bar = uv_rect(0, 16, 32, 16, 64)
+    uv_shaft = uv_rect(32, 0, 32, 32, 64)
+    uv_flight = uv_rect(0, 32, 64, 32, 64)
+
+    # 1. Sleek 2.4u steel needle point (z=8.00..10.40)
+    elems.append(make_box([7.93, 7.93, 8.00], [8.07, 8.07, 8.80], uniform_faces("dart", uv_tip)))
+    elems.append(make_box([7.90, 7.90, 8.80], [8.10, 8.10, 9.60], uniform_faces("dart", uv_tip)))
+    elems.append(make_box([7.86, 7.86, 9.60], [8.14, 8.14, 10.40], uniform_faces("dart", uv_tip)))
+    # 2. Sleek aerodynamic torpedo-tapered tungsten/brass barrel (no blocky rings; knurl painted in texture!)
+    for bz0, bz1, br in ((10.40, 10.95, 0.21), (10.95, 12.25, 0.27), (12.25, 12.80, 0.21)):
+        elems.append(make_box([8.0 - br, 8.0 - br, bz0], [8.0 + br, 8.0 + br, bz1], uniform_faces("dart", uv_bar)))
+        elems.append(make_box([8.0 - br * 0.94, 8.0 - br * 0.94, bz0 + 0.08], [8.0 + br * 0.94, 8.0 + br * 0.94, bz1 - 0.08], uniform_faces("dart", uv_bar), rotation=([8.0, 8.0, (bz0 + bz1) * 0.5], "z", 45.0)))
+    # 3. Slim anodized shaft (z=12.80..14.20)
+    elems.append(make_box([7.84, 7.84, 12.80], [8.16, 8.16, 14.20], uniform_faces("dart", uv_shaft)))
+    # 4. Razor-thin 4-fin X-shaped flights (0.12u thick, rotated 45 deg around Z, z=13.80..16.00)
+    piv = [8.0, 8.0, 14.9]
+    elems.append(make_box([7.94, 8.16, 13.80], [8.06, 9.48, 16.00], uniform_faces("dart", uv_flight), rotation=(piv, "z", 45.0)))
+    elems.append(make_box([7.94, 6.52, 13.80], [8.06, 7.84, 16.00], uniform_faces("dart", uv_flight), rotation=(piv, "z", 45.0)))
+    elems.append(make_box([8.16, 7.94, 13.80], [9.48, 8.06, 16.00], uniform_faces("dart", uv_flight), rotation=(piv, "z", 45.0)))
+    elems.append(make_box([6.52, 7.94, 13.80], [7.84, 8.06, 16.00], uniform_faces("dart", uv_flight), rotation=(piv, "z", 45.0)))
+
+    return {
+        "textures": {
+            "dart": f"fugu_lounge:item/dart_arrow_{color_name}",
+            "particle": f"fugu_lounge:item/dart_arrow_{color_name}",
+        },
+        "elements": elems,
+        "display": default_display(gui_rot=(25, 45, 0), gui_scale=(1.0, 1.0, 1.0)),
+    }
+
+
+def build_dart_reticle() -> Dict[str, Any]:
+    """Crisp slim golden-white cross/ring aim marker centered at (8,8,8.0) on XY plane."""
+    uv_full = uv_rect(0, 0, 64, 64, 64)
+    elems = [
+        make_box([4.0, 4.0, 7.92], [12.0, 12.0, 8.08], uniform_faces("ret", uv_full), shade_flag=False),
+    ]
+    return {
+        "textures": {
+            "ret": "fugu_lounge:item/dart_reticle",
+            "particle": "fugu_lounge:item/dart_reticle",
+        },
+        "elements": elems,
+        "display": default_display(gui_rot=(0, 0, 0), gui_scale=(1.0, 1.0, 1.0)),
+    }
+
+
+def build_billiard_item() -> Dict[str, Any]:
+    """Dedicated miniature 3D inventory/hand billiard table vignette in [0..16]."""
+    elems: List[Dict[str, Any]] = []
+    uv_mah = uv_rect(0, 0, 128, 64)
+    uv_brass = uv_rect(0, 64, 128, 32)
+    uv_felt = uv_rect(0, 0, 128, 128)
+    uv_cue = uv_rect(0, 32, 128, 64, 128)
+    uv_ball = uv_rect(0, 0, 64, 64, 64)
+
+    # Mini legs (brass foot below shaft)
+    for lx in (2.2, 12.8):
+        for lz in (4.2, 10.8):
+            elems.append(make_box([lx - 0.1, 1.4, lz - 0.1], [lx + 1.1, 2.2, lz + 1.1], uniform_faces("wood", uv_brass)))
+            elems.append(make_box([lx, 2.2, lz], [lx + 1.0, 5.5, lz + 1.0], uniform_faces("wood", uv_mah)))
+    # Mini apron & emerald felt bed
+    elems.append(make_box([1.8, 5.5, 3.8], [14.2, 7.6, 11.2], uniform_faces("wood", uv_mah)))
+    elems.append(make_box([2.4, 7.6, 4.4], [13.6, 8.2, 10.6], uniform_faces("felt", uv_felt)))
+    # Mini rails (surround felt cleanly without overlap)
+    elems.append(make_box([1.5, 7.6, 3.5], [14.5, 8.8, 4.4], uniform_faces("wood", uv_mah)))
+    elems.append(make_box([1.5, 7.6, 10.6], [14.5, 8.8, 11.5], uniform_faces("wood", uv_mah)))
+    elems.append(make_box([1.5, 7.6, 4.4], [2.4, 8.8, 10.6], uniform_faces("wood", uv_mah)))
+    elems.append(make_box([13.6, 7.6, 4.4], [14.5, 8.8, 10.6], uniform_faces("wood", uv_mah)))
+    # Brass corner caps sitting on top of rail corners (y=8.8..9.05, 0.10 proud)
+    for cx in (1.40, 13.50):
+        for cz in (3.40, 10.50):
+            elems.append(make_box([cx, 8.80, cz], [cx + 1.10, 9.05, cz + 1.10], uniform_faces("wood", uv_brass)))
+    # Mini cue ball & 8-ball on felt
+    elems.append(make_box([4.3, 8.2, 7.0], [5.7, 9.6, 8.4], uniform_faces("ball0", uv_ball)))
+    elems.append(make_box([10.3, 8.2, 7.0], [11.7, 9.6, 8.4], uniform_faces("ball8", uv_ball)))
+    # Mini cue resting cleanly ON TOP of miniature rails (+0.40u higher, no clipping!)
+    elems.append(make_box([2.6, 9.25, 7.3], [14.4, 9.75, 7.8], uniform_faces("cue", uv_cue), rotation=([8.0, 9.5, 7.55], "y", 22.5)))
+
+    return {
+        "textures": {
+            "wood": "fugu_lounge:item/table_wood_brass",
+            "felt": "fugu_lounge:item/felt_green",
+            "ball0": "fugu_lounge:item/billiard_ball_0",
+            "ball8": "fugu_lounge:item/billiard_ball_8",
+            "cue": "fugu_lounge:item/billiard_cue",
+            "particle": "fugu_lounge:item/felt_green",
+        },
+        "elements": elems,
+        "display": default_display(gui_rot=(32, 45, 0), gui_scale=(0.82, 0.82, 0.82)),
+    }
+
+
+def build_dart_item() -> Dict[str, Any]:
+    """Dedicated miniature 3D inventory/hand dartboard + stuck darts vignette in [0..16]."""
+    elems: List[Dict[str, Any]] = []
+    uv_mah = uv_rect(0, 0, 128, 64)
+    uv_brass = uv_rect(128, 64, 64, 64)
+    uv_board = uv_rect(0, 0, 256, 256)
+    uv_red = uv_rect(0, 32, 64, 32, 64)
+    uv_gold = uv_rect(0, 32, 64, 32, 64)
+
+    # Mini mahogany surround frame + bristle board
+    elems.append(make_box([1.6, 1.6, 6.2], [14.4, 14.4, 7.6], uniform_faces("cab", uv_mah)))
+    elems.append(make_box([2.3, 2.3, 7.6], [13.7, 13.7, 8.6], {
+        "south": ("board", uv_board),
+        "north": ("cab", uv_mah),
+        "east": ("cab", uv_mah),
+        "west": ("cab", uv_mah),
+        "up": ("cab", uv_mah),
+        "down": ("cab", uv_mah),
+    }))
+    # Mini brass crest at top
+    elems.append(make_box([6.2, 13.9, 7.6], [9.8, 15.0, 8.1], uniform_faces("cab", uv_brass)))
+    # 2 mini darts sticking out of bull & T20
+    for dx, dy, texk, uvk in [(8.0, 8.0, "red", uv_red), (8.0, 10.9, "gold", uv_gold)]:
+        elems.append(make_box([dx - 0.2, dy - 0.2, 8.6], [dx + 0.2, dy + 0.2, 11.2], uniform_faces(texk, uvk)))
+        elems.append(make_box([dx - 0.65, dy - 0.65, 11.2], [dx + 0.65, dy + 0.65, 12.6], uniform_faces(texk, uvk)))
+
+    return {
+        "textures": {
+            "cab": "fugu_lounge:item/dart_cabinet",
+            "board": "fugu_lounge:item/dartboard_face",
+            "red": "fugu_lounge:item/dart_arrow_red",
+            "gold": "fugu_lounge:item/dart_arrow_gold",
+            "particle": "fugu_lounge:item/dartboard_face",
+        },
+        "elements": elems,
+        "display": default_display(gui_rot=(18, -28, 0), gui_scale=(0.85, 0.85, 0.85)),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Self-Validation
+# ---------------------------------------------------------------------------
+
+def validate_pack(expected_ids: List[str]) -> Dict[str, int]:
+    mcmeta_path = PACK_DIR / "pack.mcmeta"
+    assert mcmeta_path.exists(), f"Missing {mcmeta_path}"
+    mcmeta = json.loads(mcmeta_path.read_text(encoding="utf-8"))
+    assert mcmeta["pack"]["min_format"] == 88 and mcmeta["pack"]["max_format"] == 88
+
+    elem_counts: Dict[str, int] = {}
+    for item_id in expected_ids:
+        item_path = ITEMS_DIR / f"{item_id}.json"
+        model_path = MODELS_DIR / f"{item_id}.json"
+        assert item_path.exists(), f"Missing item definition {item_path}"
+        assert model_path.exists(), f"Missing model JSON {model_path}"
+
+        item_json = json.loads(item_path.read_text(encoding="utf-8"))
+        assert item_json == {"model": {"type": "minecraft:model", "model": f"fugu_lounge:item/{item_id}"}}
+
+        model_json = json.loads(model_path.read_text(encoding="utf-8"))
+        textures = model_json["textures"]
+        assert "particle" in textures, f"{item_id} missing particle texture"
+        for tkey, tref in textures.items():
+            assert tref.startswith("fugu_lounge:item/"), f"Unexpected texture ref {tref} in {item_id}"
+            tex_name = tref.split("/", 1)[1]
+            tex_file = TEXTURES_DIR / f"{tex_name}.png"
+            assert tex_file.exists(), f"Missing texture PNG {tex_file} referenced by {item_id}:{tkey}"
+
+        assert "display" in model_json and "fixed" in model_json["display"]
+        elems = model_json["elements"]
+        assert len(elems) >= 1, f"{item_id} has no elements"
+        elem_counts[item_id] = len(elems)
+
+        for idx, elem in enumerate(elems):
+            f_vec, t_vec = elem["from"], elem["to"]
+            for ax in range(3):
+                assert -16.0 <= f_vec[ax] <= 32.0, f"{item_id}[{idx}] from[{ax}]={f_vec[ax]} out of [-16,32]"
+                assert -16.0 <= t_vec[ax] <= 32.0, f"{item_id}[{idx}] to[{ax}]={t_vec[ax]} out of [-16,32]"
+                assert t_vec[ax] > f_vec[ax], f"{item_id}[{idx}] degenerate box on axis {ax}: {f_vec} -> {t_vec}"
+            if "rotation" in elem:
+                rot = elem["rotation"]
+                assert rot["axis"] in ("x", "y", "z"), f"{item_id}[{idx}] invalid axis {rot['axis']}"
+                assert float(rot["angle"]) in VALID_ANGLES, f"{item_id}[{idx}] invalid angle {rot['angle']}"
+            for fname, fdata in elem["faces"].items():
+                tref_key = fdata["texture"].lstrip("#")
+                assert tref_key in textures, f"{item_id}[{idx}].{fname} unknown texture #{tref_key}"
+                for u in fdata["uv"]:
+                    assert 0.0 <= u <= 16.0, f"{item_id}[{idx}].{fname} UV {fdata['uv']} out of [0,16]"
+
+        # Assert zero Z-fighting coplanar overlaps among unrotated elements
+        for i in range(len(elems)):
+            a = elems[i]
+            if "rotation" in a:
+                continue
+            af, at = a["from"], a["to"]
+            for j in range(i + 1, len(elems)):
+                b = elems[j]
+                if "rotation" in b:
+                    continue
+                bf, bt = b["from"], b["to"]
+                for ax in range(3):
+                    o1, o2 = (ax + 1) % 3, (ax + 2) % 3
+                    ov1 = min(at[o1], bt[o1]) - max(af[o1], bf[o1])
+                    ov2 = min(at[o2], bt[o2]) - max(af[o2], bf[o2])
+                    if ov1 > 0.01 and ov2 > 0.01 and min(at[ax], bt[ax]) - max(af[ax], bf[ax]) > 0.01:
+                        for va in (af[ax], at[ax]):
+                            for vb in (bf[ax], bt[ax]):
+                                assert abs(va - vb) >= 0.079, (
+                                    f"{item_id} Z-fighting risk e{i} vs e{j} ax={ax} va={va} vb={vb}"
+                                )
+
+    return elem_counts
+
+
+# ---------------------------------------------------------------------------
+# Software 3D Mesh Renderer (Reads actual JSON models + PNG textures!)
+# ---------------------------------------------------------------------------
+
+def _rot_point(p: Vec3, origin: Vec3, axis: str, angle_deg: float) -> Vec3:
+    x, y, z = p[0] - origin[0], p[1] - origin[1], p[2] - origin[2]
+    rad = math.radians(angle_deg)
+    c, s = math.cos(rad), math.sin(rad)
+    if axis == "x":
+        y, z = y * c - z * s, y * s + z * c
+    elif axis == "y":
+        x, z = x * c + z * s, -x * s + z * c
+    elif axis == "z":
+        x, y = x * c - y * s, x * s + y * c
+    return (x + origin[0], y + origin[1], z + origin[2])
+
+
+class SceneRenderer:
+    """Orthographic z-buffered 3D rasterizer reading generated JSON models + PNG textures."""
+
+    def __init__(self) -> None:
+        self.tex_cache: Dict[str, Tuple[Any, int, int]] = {}
+        self.model_cache: Dict[str, Dict[str, Any]] = {}
+
+    def load_tex(self, ref: str) -> Tuple[Any, int, int]:
+        if ref not in self.tex_cache:
+            name = ref.split("/", 1)[1]
+            im = Image.open(TEXTURES_DIR / f"{name}.png").convert("RGBA")
+            self.tex_cache[ref] = (im.load(), im.width, im.height)
+        return self.tex_cache[ref]
+
+    def load_model(self, item_id: str) -> Dict[str, Any]:
+        if item_id not in self.model_cache:
+            self.model_cache[item_id] = json.loads((MODELS_DIR / f"{item_id}.json").read_text(encoding="utf-8"))
+        return self.model_cache[item_id]
+
+    def render(
+        self,
+        instances: List[Tuple[str, Vec3, float, Vec3]],
+        size: Tuple[int, int],
+        yaw_deg: float,
+        pitch_deg: float,
+        scale_px_per_block: float,
+        look_at_blocks: Vec3,
+        roll_deg: float = 0.0,
+    ) -> Image.Image:
+        """instances: list of (item_id, world_pos_blocks, item_scale, extra_rot_xyz_deg)."""
+        W, H = size
+        out = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        px_out = out.load()
+        zbuf = [-1e9] * (W * H)
+
+        yaw = math.radians(yaw_deg)
+        pitch = math.radians(pitch_deg)
+        roll = math.radians(roll_deg)
+        cy, sy = math.cos(yaw), math.sin(yaw)
+        cp, sp = math.cos(pitch), math.sin(pitch)
+        cr, sr = math.cos(roll), math.sin(roll)
+
+        cx_img, cy_img = W * 0.5, H * 0.5
+
+        def cam_proj(p: Vec3) -> Vec3:
+            x = p[0] - look_at_blocks[0]
+            y = p[1] - look_at_blocks[1]
+            z = p[2] - look_at_blocks[2]
+            # Yaw around Y
+            x1 = x * cy + z * sy
+            z1 = -x * sy + z * cy
+            # Pitch around X (positive pitch looks down from above)
+            y2 = y * cp - z1 * sp
+            z2 = y * sp + z1 * cp
+            if roll_deg:
+                x2 = x1 * cr - y2 * sr
+                y3 = x1 * sr + y2 * cr
+                x1, y2 = x2, y3
+            return (cx_img + x1 * scale_px_per_block, cy_img - y2 * scale_px_per_block, z2)
+
+        # Face vertex indices (TL, TR, BR, BL) matching Minecraft Block/Item UV convention
+        face_defs = {
+            "north": (2, 3, 0, 1, 0.90),
+            "south": (7, 6, 5, 4, 1.00),
+            "east":  (6, 2, 1, 5, 0.86),
+            "west":  (3, 7, 4, 0, 0.88),
+            "up":    (3, 2, 6, 7, 1.06),
+            "down":  (4, 5, 1, 0, 0.72),
+        }
+
+        for item_id, pos_b, item_scale, extra_rot in instances:
+            model = self.load_model(item_id)
+            textures = model["textures"]
+            erx, ery, erz = extra_rot
+
+            for elem in model["elements"]:
+                x0, y0, z0 = elem["from"]
+                x1, y1, z1 = elem["to"]
+                corners: List[Vec3] = [
+                    (x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0),
+                    (x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1),
+                ]
+                if "rotation" in elem:
+                    rot = elem["rotation"]
+                    orig = (rot["origin"][0], rot["origin"][1], rot["origin"][2])
+                    corners = [_rot_point(c, orig, rot["axis"], rot["angle"]) for c in corners]
+
+                # Model [0..16] centered at (8,8,8) -> blocks [-0.5..+0.5] * item_scale + pos_b
+                world_corners: List[Vec3] = []
+                for cx, cy_c, cz in corners:
+                    bx = (cx - 8.0) / 16.0 * item_scale
+                    by = (cy_c - 8.0) / 16.0 * item_scale
+                    bz = (cz - 8.0) / 16.0 * item_scale
+                    if erx or ery or erz:
+                        p_local = (bx, by, bz)
+                        if erx:
+                            p_local = _rot_point(p_local, (0.0, 0.0, 0.0), "x", erx)
+                        if ery:
+                            p_local = _rot_point(p_local, (0.0, 0.0, 0.0), "y", ery)
+                        if erz:
+                            p_local = _rot_point(p_local, (0.0, 0.0, 0.0), "z", erz)
+                        bx, by, bz = p_local
+                    world_corners.append((bx + pos_b[0], by + pos_b[1], bz + pos_b[2]))
+
+                proj = [cam_proj(c) for c in world_corners]
+                shade_mult_on = elem.get("shade", True)
+
+                for fname, fdata in elem["faces"].items():
+                    if fname not in face_defs:
+                        continue
+                    i0, i1, i2, i3, fshade = face_defs[fname]
+                    p0, p1, p2, p3 = proj[i0], proj[i1], proj[i2], proj[i3]
+                    # Screen-space CW backface cull (Y-down screen coords: CW => cross > 0)
+                    cross = (p1[0] - p0[0]) * (p2[1] - p0[1]) - (p1[1] - p0[1]) * (p2[0] - p0[0])
+                    if cross <= 0.0:
+                        continue
+
+                    tref = textures[fdata["texture"].lstrip("#")]
+                    px_tex, tw, th = self.load_tex(tref)
+                    u1, v1, u2, v2 = fdata["uv"]
+                    tx1, ty1 = u1 / 16.0 * tw, v1 / 16.0 * th
+                    tx2, ty2 = u2 / 16.0 * tw, v2 / 16.0 * th
+                    uv_pts = [(tx1, ty1), (tx2, ty1), (tx2, ty2), (tx1, ty2)]
+                    mult = fshade if shade_mult_on else 1.05
+
+                    for ta, tb, tc, ua, ub, uc in (
+                        (p0, p1, p2, uv_pts[0], uv_pts[1], uv_pts[2]),
+                        (p0, p2, p3, uv_pts[0], uv_pts[2], uv_pts[3]),
+                    ):
+                        min_x = max(0, int(math.floor(min(ta[0], tb[0], tc[0]))))
+                        max_x = min(W - 1, int(math.ceil(max(ta[0], tb[0], tc[0]))))
+                        min_y = max(0, int(math.floor(min(ta[1], tb[1], tc[1]))))
+                        max_y = min(H - 1, int(math.ceil(max(ta[1], tb[1], tc[1]))))
+                        denom = (tb[1] - tc[1]) * (ta[0] - tc[0]) + (tc[0] - tb[0]) * (ta[1] - tc[1])
+                        if abs(denom) < 1e-6:
+                            continue
+                        inv_d = 1.0 / denom
+                        tb_y_tc_y = tb[1] - tc[1]
+                        tc_x_tb_x = tc[0] - tb[0]
+                        tc_y_ta_y = tc[1] - ta[1]
+                        ta_x_tc_x = ta[0] - tc[0]
+                        for py in range(min_y, max_y + 1):
+                            row_off = py * W
+                            dy_c = py + 0.5 - tc[1]
+                            for px_i in range(min_x, max_x + 1):
+                                dx_c = px_i + 0.5 - tc[0]
+                                w0 = (tb_y_tc_y * dx_c + tc_x_tb_x * dy_c) * inv_d
+                                if w0 < -1e-4:
+                                    continue
+                                w1 = (tc_y_ta_y * dx_c + ta_x_tc_x * dy_c) * inv_d
+                                if w1 < -1e-4:
+                                    continue
+                                w2 = 1.0 - w0 - w1
+                                if w2 < -1e-4:
+                                    continue
+                                zz = w0 * ta[2] + w1 * tb[2] + w2 * tc[2]
+                                zidx = row_off + px_i
+                                if zz > zbuf[zidx]:
+                                    tu = int(max(0, min(tw - 1, math.floor(w0 * ua[0] + w1 * ub[0] + w2 * uc[0]))))
+                                    tv = int(max(0, min(th - 1, math.floor(w0 * ua[1] + w1 * ub[1] + w2 * uc[1]))))
+                                    r, g, b, a = px_tex[tu, tv]
+                                    if a > 10:
+                                        zbuf[zidx] = zz
+                                        px_out[px_i, py] = (
+                                            min(255, int(r * mult)),
+                                            min(255, int(g * mult)),
+                                            min(255, int(b * mult)),
+                                            a,
+                                        )
+        return out
+
+
+def _studio_canvas(w: int, h: int, title: str, subtitle: str) -> Tuple[Image.Image, ImageDraw.Draw]:
+    img = Image.new("RGBA", (w, h), hexc("#1A1514"))
+    draw = ImageDraw.Draw(img)
+    # Warm wood studio backdrop gradient
+    for y in range(h):
+        t = y / max(1, h - 1)
+        col = mix(hexc("#241B18"), hexc("#14100F"), t)
+        draw.line([(0, y), (w - 1, y)], fill=col)
+    draw.rectangle([8, 8, w - 9, h - 9], outline=hexc("#5C412A"), width=2)
+    draw.text((22, 16), title, fill=hexc("#F6E2A0"))
+    draw.text((22, 34), subtitle, fill=hexc("#BFA995"))
+    return img, draw
+
+
+def _draw_panel(sheet: Image.Image, draw: ImageDraw.Draw, x: int, y: int, w: int, h: int, label: str, render_img: Image.Image) -> None:
+    draw.rectangle([x, y, x + w - 1, y + h - 1], fill=hexc("#27201E"), outline=hexc("#6B4E35"), width=1)
+    sheet.alpha_composite(render_img, (x, y))
+    draw.rectangle([x + 1, y + 1, x + w - 2, y + 22], fill=hexc("#161210", 200))
+    draw.text((x + 10, y + 5), label, fill=hexc("#F3E8D2"))
+
+
+def render_previews(renderer: SceneRenderer) -> None:
+    # ------------------------------------------------------------------
+    # 1. preview-billiards-3d.png
+    # ------------------------------------------------------------------
+    b_sheet, b_draw = _studio_canvas(
+        1280, 920,
+        "FUGU LOUNGE 3D - BILLIARDS ASSEMBLY (B-182)",
+        "West(-0.75,0.5,0) + East(+0.75,0.5,0) | Felt y=0.88m | Balls scale=0.224 | Lamp + 3 Themes",
+    )
+
+    def assembled_table(theme: str = "green", with_lamp: bool = True) -> List[Tuple[str, Vec3, float, Vec3]]:
+        inst: List[Tuple[str, Vec3, float, Vec3]] = [
+            (f"billiard_table_west_{theme}", (-0.75, 0.50, 0.0), 1.0, (0, 0, 0)),
+            (f"billiard_table_east_{theme}", (0.75, 0.50, 0.0), 1.0, (0, 0, 0)),
+        ]
+        # Rack balls + cue ball at y = 0.88 + 0.056 = 0.936
+        by = 0.936
+        inst.append(("billiard_ball_0", (-0.61, by, 0.05), 0.224, (0, 15, 0)))
+        rack_x0 = 0.61
+        r_ball = 0.058
+        ball_order = [1, 9, 2, 10, 8, 3, 11, 4, 12, 5, 13, 6, 14, 7, 15]
+        idx = 0
+        for col_i in range(5):
+            for row_i in range(col_i + 1):
+                bx = rack_x0 + col_i * r_ball * 1.74
+                bz = (row_i - col_i * 0.5) * r_ball * 2.02
+                inst.append((f"billiard_ball_{ball_order[idx]}", (bx, by, bz), 0.224, (0, (idx * 37) % 360, 0)))
+                idx += 1
+        # Cue cleanly offset behind cue ball #0 (~0.14m behind surface), aiming straight at #0 without piercing!
+        inst.append(("billiard_cue", (-0.75, 0.945, 0.05), 1.0, (-5, -90, 0)))
+        if with_lamp:
+            inst.append(("billiard_lamp", (0.0, 2.08, 0.0), 1.0, (0, 0, 0)))
+        return inst
+
+    # Panel A: 3/4 Isometric Full Assembly (Green + Lamp)
+    v_iso = renderer.render(assembled_table("green", True), (600, 420), yaw_deg=36.0, pitch_deg=24.0, scale_px_per_block=145.0, look_at_blocks=(0.0, 1.08, 0.0))
+    _draw_panel(b_sheet, b_draw, 20, 60, 600, 420, "3/4 ISOMETRIC: TABLE + 16 BALLS + CUE + LAMP", v_iso)
+
+    # Panel B: Side Profile (shows turned legs, apron, net baskets, East return tray, lamp chains)
+    v_side = renderer.render(assembled_table("green", True), (620, 420), yaw_deg=0.0, pitch_deg=6.0, scale_px_per_block=160.0, look_at_blocks=(0.0, 1.10, 0.0))
+    _draw_panel(b_sheet, b_draw, 640, 60, 620, 420, "SIDE PROFILE: LEGS, POCKET NETS, RETURN TRAY & LAMP", v_side)
+
+    # Panel C: Top-Down Felt + Balls + Cue
+    v_top = renderer.render(assembled_table("green", False), (520, 390), yaw_deg=0.0, pitch_deg=89.5, scale_px_per_block=145.0, look_at_blocks=(-0.08, 0.88, 0.0))
+    _draw_panel(b_sheet, b_draw, 20, 500, 520, 390, "TOP-DOWN: BAULK LINE, RACK, DIAMONDS & CUE", v_top)
+
+    # Panel D: Close-up Lamp & East Ball-Return Tray + Pocket Leather Collar
+    v_lamp = renderer.render([("billiard_lamp", (0.0, 0.0, 0.0), 1.0, (0, 0, 0))], (340, 190), yaw_deg=28.0, pitch_deg=18.0, scale_px_per_block=105.0, look_at_blocks=(0.0, 0.15, 0.0))
+    _draw_panel(b_sheet, b_draw, 560, 500, 340, 190, "CLOSE-UP: 3-SHADE TIFFANY LAMP", v_lamp)
+
+    v_pocket = renderer.render([("billiard_table_east_green", (0.75, 0.50, 0.0), 1.0, (0, 0, 0))], (340, 190), yaw_deg=-52.0, pitch_deg=16.0, scale_px_per_block=220.0, look_at_blocks=(1.25, 0.72, 0.15))
+    _draw_panel(b_sheet, b_draw, 560, 700, 340, 190, "CLOSE-UP: EAST RETURN TRAY, LEATHER POCKET & NET", v_pocket)
+
+    # Panel E: 3 Felt Theme Swatches (Green / Navy / Wine)
+    swatch_h = 122
+    for idx, th in enumerate(("green", "navy", "wine")):
+        sy = 500 + idx * (swatch_h + 12)
+        v_th = renderer.render(
+            [(f"billiard_table_west_{th}", (-0.75, 0.50, 0.0), 1.0, (0, 0, 0)), (f"billiard_table_east_{th}", (0.75, 0.50, 0.0), 1.0, (0, 0, 0))],
+            (340, swatch_h), yaw_deg=35.0, pitch_deg=32.0, scale_px_per_block=88.0, look_at_blocks=(0.0, 0.62, 0.0),
+        )
+        _draw_panel(b_sheet, b_draw, 920, sy, 340, swatch_h, f"THEME: {th.upper()}", v_th)
+
+    b_sheet.save(SPIKE_DIR / "preview-billiards-3d.png")
+
+    # ------------------------------------------------------------------
+    # 2. preview-darts-3d.png
+    # ------------------------------------------------------------------
+    d_sheet, d_draw = _studio_canvas(
+        1280, 860,
+        "FUGU LOUNGE 3D - DARTS CABINET & TOURNAMENT BOARD (B-182)",
+        "256x256 Zero-Mirror Clockwise Sectors | 16-Sided Bristle Drum | Spotlight + Open Doors + Stuck Darts",
+    )
+    stuck_darts: List[Tuple[str, Vec3, float, Vec3]] = [
+        ("dart_cabinet_board", (0.0, 0.0, 0.0), 1.0, (0, 0, 0)),
+        ("dart_arrow_red", (0.0, 0.0, 0.15), 1.0, (4, 0, 0)),
+        ("dart_arrow_gold", (0.0, 0.175, 0.15), 1.0, (-3, 4, 0)),
+        ("dart_arrow_blue", (0.14, 0.08, 0.15), 1.0, (2, -5, 0)),
+    ]
+    v_df = renderer.render(stuck_darts, (600, 420), yaw_deg=0.0, pitch_deg=0.0, scale_px_per_block=210.0, look_at_blocks=(0.0, 0.08, 0.1))
+    _draw_panel(d_sheet, d_draw, 20, 60, 600, 420, "FRONT STRAIGHT-ON: CABINET + CHALKBOARDS + BOARD", v_df)
+
+    v_d34 = renderer.render(stuck_darts, (620, 420), yaw_deg=-32.0, pitch_deg=14.0, scale_px_per_block=200.0, look_at_blocks=(0.0, 0.08, 0.15))
+    _draw_panel(d_sheet, d_draw, 640, 60, 620, 420, "3/4 ANGLED: DOORS, SPOTLIGHT, SPARE DARTS & DEPTH", v_d34)
+
+    v_dcu = renderer.render(stuck_darts, (440, 340), yaw_deg=0.0, pitch_deg=0.0, scale_px_per_block=410.0, look_at_blocks=(0.0, 0.0, 0.15))
+    _draw_panel(d_sheet, d_draw, 20, 500, 440, 340, "CLOSE-UP: 256x256 SECTORS & NUMBERS", v_dcu)
+
+    # Raw 256x256 board texture + stuck dart side close-up
+    tex_board = Image.open(TEXTURES_DIR / "dartboard_face.png").convert("RGBA").resize((300, 300), Image.Resampling.NEAREST)
+    board_card = Image.new("RGBA", (380, 340), (0, 0, 0, 0))
+    board_card.alpha_composite(tex_board, (40, 32))
+    _draw_panel(d_sheet, d_draw, 480, 500, 380, 340, "RAW 256x256 DARTBOARD TEXTURE (ZERO MIRROR)", board_card)
+
+    v_dart_side = renderer.render(stuck_darts, (380, 340), yaw_deg=-68.0, pitch_deg=8.0, scale_px_per_block=420.0, look_at_blocks=(0.0, 0.05, 0.25))
+    _draw_panel(d_sheet, d_draw, 880, 500, 380, 340, "SIDE CLOSE-UP: 16-SIDED DRUM & STUCK DARTS", v_dart_side)
+
+    d_sheet.save(SPIKE_DIR / "preview-darts-3d.png")
+
+    # ------------------------------------------------------------------
+    # 3. preview-props-3d.png (1280x1060 — zero overlap across all panels!)
+    # ------------------------------------------------------------------
+    p_sheet, p_draw = _studio_canvas(
+        1280, 1060,
+        "FUGU LOUNGE 3D - PROPS: 16 BALLS, CUE, 4 DARTS & HAND ITEMS (B-182)",
+        "Round 3D Spheres | Tapered Maple/Walnut Cue | 4 Sleek Tournament Darts | Reticle & Hand Items",
+    )
+    # Grid of all 16 balls (4x4 on left half: 600x600 at y=60..660)
+    draw_grid_x, draw_grid_y = 20, 60
+    p_draw.rectangle([draw_grid_x, draw_grid_y, draw_grid_x + 600, draw_grid_y + 600], fill=hexc("#27201E"), outline=hexc("#6B4E35"), width=1)
+    p_draw.text((draw_grid_x + 10, draw_grid_y + 6), "ALL 16 ROUND 3D BILLIARD BALLS (0-15)", fill=hexc("#F3E8D2"))
+    cell_s = 138
+    for idx in range(16):
+        r_i, c_i = divmod(idx, 4)
+        bx = draw_grid_x + 18 + c_i * (cell_s + 4)
+        by = draw_grid_y + 30 + r_i * (cell_s + 4)
+        vb = renderer.render([(f"billiard_ball_{idx}", (0.0, 0.0, 0.0), 1.0, (0, 0, 0))], (cell_s, cell_s), yaw_deg=18.0, pitch_deg=22.0, scale_px_per_block=200.0, look_at_blocks=(0.0, 0.0, 0.0))
+        p_sheet.alpha_composite(vb, (bx, by))
+        p_draw.text((bx + 4, by + 2), f"#{idx}", fill=hexc("#E2D4C0"))
+
+    # Pool cue close-up (top-right: y=60..340)
+    v_cue = renderer.render([("billiard_cue", (0.0, 0.0, -0.65), 1.0, (0, 0, 0))], (620, 280), yaw_deg=76.0, pitch_deg=10.0, scale_px_per_block=410.0, look_at_blocks=(0.0, 0.0, 0.0))
+    _draw_panel(p_sheet, p_draw, 640, 60, 620, 280, "POOL CUE: CHALK TIP -> 5-STEP MAPLE -> LINEN -> WALNUT", v_cue)
+
+    # 4 Colored Darts close-up (mid-right: y=360..660)
+    darts_row: List[Tuple[str, Vec3, float, Vec3]] = [
+        ("dart_arrow_red", (-0.36, 0.0, -0.25), 1.0, (0, 0, 0)),
+        ("dart_arrow_blue", (-0.12, 0.0, -0.25), 1.0, (0, 0, 0)),
+        ("dart_arrow_gold", (0.12, 0.0, -0.25), 1.0, (0, 0, 0)),
+        ("dart_arrow_emerald", (0.36, 0.0, -0.25), 1.0, (0, 0, 0)),
+    ]
+    v_darts = renderer.render(darts_row, (620, 300), yaw_deg=34.0, pitch_deg=18.0, scale_px_per_block=520.0, look_at_blocks=(0.0, 0.0, 0.0))
+    _draw_panel(p_sheet, p_draw, 640, 360, 620, 300, "4 TOURNAMENT DART ARROWS: RED / BLUE / GOLD / EMERALD", v_darts)
+
+    # Dedicated bottom row (y=680..1040, zero overlap with 4x4 ball grid!)
+    v_ret = renderer.render([("dart_reticle", (0.0, 0.0, 0.0), 1.0, (0, 0, 0))], (300, 360), yaw_deg=0.0, pitch_deg=0.0, scale_px_per_block=340.0, look_at_blocks=(0.0, 0.0, 0.0))
+    _draw_panel(p_sheet, p_draw, 20, 680, 300, 360, "DART RETICLE", v_ret)
+
+    v_bi = renderer.render([("billiard_item", (0.0, 0.0, 0.0), 1.0, (0, 0, 0))], (450, 360), yaw_deg=38.0, pitch_deg=26.0, scale_px_per_block=290.0, look_at_blocks=(0.0, 0.03, 0.0))
+    _draw_panel(p_sheet, p_draw, 340, 680, 450, 360, "INVENTORY ITEM: billiard_item", v_bi)
+
+    v_di = renderer.render([("dart_item", (0.0, 0.0, 0.0), 1.0, (0, 0, 0))], (450, 360), yaw_deg=-25.0, pitch_deg=16.0, scale_px_per_block=300.0, look_at_blocks=(0.0, 0.0, 0.05))
+    _draw_panel(p_sheet, p_draw, 810, 680, 450, 360, "INVENTORY ITEM: dart_item", v_di)
+
+    p_sheet.save(SPIKE_DIR / "preview-props-3d.png")
+
+
+# ---------------------------------------------------------------------------
+# Main Generator Entry
+# ---------------------------------------------------------------------------
+
+def write_json(path: Path, data: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def main() -> None:
+    ITEMS_DIR.mkdir(parents=True, exist_ok=True)
+    MODELS_DIR.mkdir(parents=True, exist_ok=True)
+    TEXTURES_DIR.mkdir(parents=True, exist_ok=True)
+
+    # 1. pack.mcmeta
+    write_json(PACK_DIR / "pack.mcmeta", {
+        "pack": {
+            "description": "Fugu Lounge 3D ビリヤード＆ダーツ",
+            "min_format": 88,
+            "max_format": 88,
+        }
+    })
+
+    # 2. Generate all textures
+    tex_sizes: Dict[str, Tuple[int, int]] = {}
+
+    def save_tex(name: str, im: Image.Image) -> None:
+        out = TEXTURES_DIR / f"{name}.png"
+        im.save(out)
+        tex_sizes[name] = im.size
+
+    save_tex("table_wood_brass", generate_table_wood_brass_texture())
+    for th in FELT_THEMES:
+        save_tex(f"felt_{th}", generate_felt_texture(th))
+    save_tex("billiard_lamp", generate_lamp_texture())
+    for b in range(16):
+        save_tex(f"billiard_ball_{b}", generate_ball_texture(b))
+    save_tex("billiard_cue", generate_cue_texture())
+    save_tex("dart_cabinet", generate_dart_cabinet_texture())
+    save_tex("dartboard_face", generate_dartboard_face_texture())
+    for dc in DART_ARROW_THEMES:
+        save_tex(f"dart_arrow_{dc}", generate_dart_arrow_texture(dc))
+    save_tex("dart_reticle", generate_reticle_texture())
+
+    # 3. Generate all 32 item definitions + 3D models
+    models: Dict[str, Dict[str, Any]] = {}
+    for th in ("green", "navy", "wine"):
+        models[f"billiard_table_west_{th}"] = build_billiard_table_half("west", th)
+        models[f"billiard_table_east_{th}"] = build_billiard_table_half("east", th)
+    models["billiard_lamp"] = build_billiard_lamp()
+    for b in range(16):
+        models[f"billiard_ball_{b}"] = build_billiard_ball(b)
+    models["billiard_cue"] = build_billiard_cue()
+    models["dart_cabinet_board"] = build_dart_cabinet_board()
+    for dc in DART_ARROW_THEMES:
+        models[f"dart_arrow_{dc}"] = build_dart_arrow(dc)
+    models["dart_reticle"] = build_dart_reticle()
+    models["billiard_item"] = build_billiard_item()
+    models["dart_item"] = build_dart_item()
+
+    for item_id, model_data in models.items():
+        write_json(ITEMS_DIR / f"{item_id}.json", {
+            "model": {"type": "minecraft:model", "model": f"fugu_lounge:item/{item_id}"}
+        })
+        write_json(MODELS_DIR / f"{item_id}.json", model_data)
+
+    # 4. Self-validation
+    expected_ids = list(models.keys())
+    elem_counts = validate_pack(expected_ids)
+
+    # 5. Render multi-angle software 3D verification preview sheets
+    renderer = SceneRenderer()
+    render_previews(renderer)
+
+    print(f"Generated {len(expected_ids)} models, {len(tex_sizes)} textures.")
+    for k, v in elem_counts.items():
+        print(f"  - {k}: {v} elements")
+    for k, v in tex_sizes.items():
+        print(f"  - tex {k}.png: {v[0]}x{v[1]}")
+
+
+if __name__ == "__main__":
+    main()
