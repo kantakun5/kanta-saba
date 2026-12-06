@@ -1,0 +1,244 @@
+{
+    "scenario":  "boss-models",
+    "slot":  "",
+    "target":  "C:\\Users\\12100f\\Desktop\\26.2",
+    "serverPort":  1123,
+    "rconPort":  25575,
+    "botUser":  "fugubot1",
+    "timeoutSec":  320,
+    "pass":  true,
+    "timedOut":  false,
+    "botPrepared":  true,
+    "botJoinedAt":  "2026-12-06T15:09:51.6501405Z",
+    "clientExitCode":  0,
+    "reportFound":  true,
+    "reportPass":  true,
+    "reportError":  null,
+    "report":  {
+                   "scenario":  "boss-models",
+                   "pass":  true,
+                   "status":  "PASS",
+                   "user":  "fugubot1",
+                   "target":  "127.0.0.1:1123",
+                   "error":  null,
+                   "startedAtMs":  1796569786331,
+                   "finishedAtMs":  1796569878140,
+                   "elapsedMs":  91809,
+                   "metrics":  {
+                                   "screenshotsCount":  11,
+                                   "expectedScreenshots":  11
+                               },
+                   "steps":  [
+                                 {
+                                     "name":  "hunt_colosseum_overview",
+                                     "status":  "PASS",
+                                     "detail":  "vantage=(0.5,85.0,-23.5) target=(0.5,64.5,-0.5) chunks=5x5+30t",
+                                     "durationMs":  9207
+                                 },
+                                 {
+                                     "name":  "hunt_lobby_gui_4bosses",
+                                     "status":  "PASS",
+                                     "detail":  "unoccluded 4 boss slots (19/21/23/25) + footer",
+                                     "durationMs":  999
+                                 },
+                                 {
+                                     "name":  "hunt_lobby_gui_ignis_tooltip",
+                                     "status":  "PASS",
+                                     "detail":  "slot23=紅蓮竜帝・イグニスレックス",
+                                     "durationMs":  212
+                                 },
+                                 {
+                                     "name":  "hunt_boss_ignis_rex",
+                                     "status":  "PASS",
+                                     "detail":  "dist=9.4",
+                                     "durationMs":  2193
+                                 },
+                                 {
+                                     "name":  "hunt_ignis_red_aoe",
+                                     "status":  "PASS",
+                                     "detail":  "redDisplays=32 maxRedDisplays=32 dist=12.3 waitTicks=53",
+                                     "durationMs":  2758
+                                 },
+                                 {
+                                     "name":  "hunt_boss_glacies_mech",
+                                     "status":  "PASS",
+                                     "detail":  "dist=9.4",
+                                     "durationMs":  2888
+                                 },
+                                 {
+                                     "name":  "hunt_glacies_red_aoe",
+                                     "status":  "PASS",
+                                     "detail":  "redDisplays=6 maxRedDisplays=6 dist=12.2 waitTicks=59",
+                                     "durationMs":  3057
+                                 },
+                                 {
+                                     "name":  "raid_boss_tier1_iron_warden",
+                                     "status":  "PASS",
+                                     "detail":  "tier=1 dist=7.4",
+                                     "durationMs":  27998
+                                 },
+                                 {
+                                     "name":  "raid_warden_red_aoe",
+                                     "status":  "PASS",
+                                     "detail":  "tier=1 redDisplays=32 maxRedDisplays=32 dist=7.4 waitTicks=123",
+                                     "durationMs":  6198
+                                 },
+                                 {
+                                     "name":  "raid_boss_tier4_void_sovereign",
+                                     "status":  "PASS",
+                                     "detail":  "tier=4 dist=12.6",
+                                     "durationMs":  34920
+                                 },
+                                 {
+                                     "name":  "raid_void_red_aoe",
+                                     "status":  "PASS",
+                                     "detail":  "tier=4 redDisplays=32 maxRedDisplays=36 dist=4.6 waitTicks=12",
+                                     "durationMs":  698
+                                 },
+                                 {
+                                     "name":  "cleanup",
+                                     "status":  "PASS",
+                                     "detail":  "all 11 screenshots verified non-empty, hunt \u0026 raid cleaned up",
+                                     "durationMs":  681
+                                 }
+                             ],
+                   "screenshots":  [
+                                       {
+                                           "name":  "01-hunt-colosseum-overview.png",
+                                           "path":  "C:\\fugu-wt\\wt-b197-boss-aaa-motions-vfx-aoe\\distribution\\spikes\\evidence\\real-client\\20261207-000856-custom-p17488-boss-models\\01-hunt-colosseum-overview.png",
+                                           "bytes":  1548441
+                                       },
+                                       {
+                                           "name":  "02-hunt-lobby-gui-4bosses.png",
+                                           "path":  "C:\\fugu-wt\\wt-b197-boss-aaa-motions-vfx-aoe\\distribution\\spikes\\evidence\\real-client\\20261207-000856-custom-p17488-boss-models\\02-hunt-lobby-gui-4bosses.png",
+                                           "bytes":  432959
+                                       },
+                                       {
+                                           "name":  "02b-hunt-lobby-gui-ignis-tooltip.png",
+                                           "path":  "C:\\fugu-wt\\wt-b197-boss-aaa-motions-vfx-aoe\\distribution\\spikes\\evidence\\real-client\\20261207-000856-custom-p17488-boss-models\\02b-hunt-lobby-gui-ignis-tooltip.png",
+                                           "bytes":  364015
+                                       },
+                                       {
+                                           "name":  "03-hunt-boss-ignis-rex-action.png",
+                                           "path":  "C:\\fugu-wt\\wt-b197-boss-aaa-motions-vfx-aoe\\distribution\\spikes\\evidence\\real-client\\20261207-000856-custom-p17488-boss-models\\03-hunt-boss-ignis-rex-action.png",
+                                           "bytes":  895267
+                                       },
+                                       {
+                                           "name":  "03b-hunt-ignis-red-aoe.png",
+                                           "path":  "C:\\fugu-wt\\wt-b197-boss-aaa-motions-vfx-aoe\\distribution\\spikes\\evidence\\real-client\\20261207-000856-custom-p17488-boss-models\\03b-hunt-ignis-red-aoe.png",
+                                           "bytes":  914827
+                                       },
+                                       {
+                                           "name":  "04-hunt-boss-glacies-mech-action.png",
+                                           "path":  "C:\\fugu-wt\\wt-b197-boss-aaa-motions-vfx-aoe\\distribution\\spikes\\evidence\\real-client\\20261207-000856-custom-p17488-boss-models\\04-hunt-boss-glacies-mech-action.png",
+                                           "bytes":  843078
+                                       },
+                                       {
+                                           "name":  "04b-hunt-glacies-red-aoe.png",
+                                           "path":  "C:\\fugu-wt\\wt-b197-boss-aaa-motions-vfx-aoe\\distribution\\spikes\\evidence\\real-client\\20261207-000856-custom-p17488-boss-models\\04b-hunt-glacies-red-aoe.png",
+                                           "bytes":  877599
+                                       },
+                                       {
+                                           "name":  "05-raid-boss-tier1-iron-warden.png",
+                                           "path":  "C:\\fugu-wt\\wt-b197-boss-aaa-motions-vfx-aoe\\distribution\\spikes\\evidence\\real-client\\20261207-000856-custom-p17488-boss-models\\05-raid-boss-tier1-iron-warden.png",
+                                           "bytes":  1191128
+                                       },
+                                       {
+                                           "name":  "05b-raid-warden-red-aoe.png",
+                                           "path":  "C:\\fugu-wt\\wt-b197-boss-aaa-motions-vfx-aoe\\distribution\\spikes\\evidence\\real-client\\20261207-000856-custom-p17488-boss-models\\05b-raid-warden-red-aoe.png",
+                                           "bytes":  880529
+                                       },
+                                       {
+                                           "name":  "06-raid-boss-tier4-void-sovereign.png",
+                                           "path":  "C:\\fugu-wt\\wt-b197-boss-aaa-motions-vfx-aoe\\distribution\\spikes\\evidence\\real-client\\20261207-000856-custom-p17488-boss-models\\06-raid-boss-tier4-void-sovereign.png",
+                                           "bytes":  1298430
+                                       },
+                                       {
+                                           "name":  "06b-raid-void-red-aoe.png",
+                                           "path":  "C:\\fugu-wt\\wt-b197-boss-aaa-motions-vfx-aoe\\distribution\\spikes\\evidence\\real-client\\20261207-000856-custom-p17488-boss-models\\06b-raid-void-red-aoe.png",
+                                           "bytes":  900440
+                                       }
+                                   ]
+               },
+    "screenshotCount":  11,
+    "screenshots":  [
+                        {
+                            "name":  "01-hunt-colosseum-overview.png",
+                            "bytes":  1548441,
+                            "relativePath":  "01-hunt-colosseum-overview.png"
+                        },
+                        {
+                            "name":  "02b-hunt-lobby-gui-ignis-tooltip.png",
+                            "bytes":  364015,
+                            "relativePath":  "02b-hunt-lobby-gui-ignis-tooltip.png"
+                        },
+                        {
+                            "name":  "02-hunt-lobby-gui-4bosses.png",
+                            "bytes":  432959,
+                            "relativePath":  "02-hunt-lobby-gui-4bosses.png"
+                        },
+                        {
+                            "name":  "03b-hunt-ignis-red-aoe.png",
+                            "bytes":  914827,
+                            "relativePath":  "03b-hunt-ignis-red-aoe.png"
+                        },
+                        {
+                            "name":  "03-hunt-boss-ignis-rex-action.png",
+                            "bytes":  895267,
+                            "relativePath":  "03-hunt-boss-ignis-rex-action.png"
+                        },
+                        {
+                            "name":  "04b-hunt-glacies-red-aoe.png",
+                            "bytes":  877599,
+                            "relativePath":  "04b-hunt-glacies-red-aoe.png"
+                        },
+                        {
+                            "name":  "04-hunt-boss-glacies-mech-action.png",
+                            "bytes":  843078,
+                            "relativePath":  "04-hunt-boss-glacies-mech-action.png"
+                        },
+                        {
+                            "name":  "05b-raid-warden-red-aoe.png",
+                            "bytes":  880529,
+                            "relativePath":  "05b-raid-warden-red-aoe.png"
+                        },
+                        {
+                            "name":  "05-raid-boss-tier1-iron-warden.png",
+                            "bytes":  1191128,
+                            "relativePath":  "05-raid-boss-tier1-iron-warden.png"
+                        },
+                        {
+                            "name":  "06b-raid-void-red-aoe.png",
+                            "bytes":  900440,
+                            "relativePath":  "06b-raid-void-red-aoe.png"
+                        },
+                        {
+                            "name":  "06-raid-boss-tier4-void-sovereign.png",
+                            "bytes":  1298430,
+                            "relativePath":  "06-raid-boss-tier4-void-sovereign.png"
+                        }
+                    ],
+    "logOffset":  34935,
+    "serverErrorCount":  0,
+    "serverFuguErrorCount":  0,
+    "excludedKnownVerifyErrorCount":  0,
+    "serverErrorLines":  [
+
+                         ],
+    "restoredFromPrevious":  false,
+    "previousRestoreOk":  false,
+    "exposureNote":  "no tunnel config pointed at port 1123",
+    "restore":  {
+                    "opsSha256After":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "restoreOk":  true,
+                    "opsSha256Before":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "opsJsonMatch":  true,
+                    "propertiesSha256Before":  "37d8e623a1d888635b722ff7b215c19cb65ea8c7fe3dd2fabce321a4565a674f",
+                    "error":  null,
+                    "propertiesSha256After":  "37d8e623a1d888635b722ff7b215c19cb65ea8c7fe3dd2fabce321a4565a674f",
+                    "propertiesByteMatch":  true,
+                    "attempted":  true
+                },
+    "fatalError":  null,
+    "finishedAt":  "2026-12-06T15:11:25.7319476Z"
+}

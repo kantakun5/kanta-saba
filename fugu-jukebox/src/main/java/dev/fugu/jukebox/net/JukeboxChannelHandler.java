@@ -12,7 +12,9 @@ import dev.fugu.jukebox.core.policy.VolumeSyncModel;
 import dev.fugu.jukebox.core.protocol.JukeboxProtocol;
 import dev.fugu.jukebox.core.protocol.StrictJson;
 import dev.fugu.jukebox.core.security.JukeboxToken;
+import dev.fugu.jukebox.core.ingest.CatalogSearchModels;
 import dev.fugu.jukebox.cover.CoverArtService;
+import dev.fugu.jukebox.ingest.CatalogSearchService;
 import dev.fugu.jukebox.ingest.YtDlpIngestService;
 import dev.fugu.jukebox.service.BackpackService;
 import dev.fugu.jukebox.service.PlaybackManager;
@@ -176,6 +178,7 @@ public final class JukeboxChannelHandler implements PluginMessageListener, Jukeb
     private final BackpackService backpackService;
     private final YtDlpIngestService ingestService;
     private final CoverArtService coverArtService;
+    private final CatalogSearchService catalogSearchService;
     private final IntSupplier standalonePortSupplier;
     private final Logger logger;
 
@@ -215,6 +218,23 @@ public final class JukeboxChannelHandler implements PluginMessageListener, Jukeb
             IntSupplier standalonePortSupplier,
             Logger logger
     ) {
+        this(plugin, config, libraryStore, registry, playbackManager, backpackService,
+                ingestService, coverArtService, null, standalonePortSupplier, logger);
+    }
+
+    public JukeboxChannelHandler(
+            Plugin plugin,
+            JukeboxConfig config,
+            LibraryStore libraryStore,
+            JukeboxRegistry registry,
+            PlaybackManager playbackManager,
+            BackpackService backpackService,
+            YtDlpIngestService ingestService,
+            CoverArtService coverArtService,
+            CatalogSearchService catalogSearchService,
+            IntSupplier standalonePortSupplier,
+            Logger logger
+    ) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.config = Objects.requireNonNull(config, "config");
         this.libraryStore = Objects.requireNonNull(libraryStore, "libraryStore");
@@ -223,6 +243,7 @@ public final class JukeboxChannelHandler implements PluginMessageListener, Jukeb
         this.backpackService = Objects.requireNonNull(backpackService, "backpackService");
         this.ingestService = Objects.requireNonNull(ingestService, "ingestService");
         this.coverArtService = Objects.requireNonNull(coverArtService, "coverArtService");
+        this.catalogSearchService = catalogSearchService;
         this.standalonePortSupplier = standalonePortSupplier != null ? standalonePortSupplier : () -> 0;
         this.logger = logger;
         this.router = new ProtocolAuthRouter(new ServerAuthOracle(), this::dispatchAuthorized);
@@ -254,6 +275,9 @@ public final class JukeboxChannelHandler implements PluginMessageListener, Jukeb
             lastPermDenialNoticeMs.remove(playerUuid);
         }
         cancelActiveCoverRefetches(playerUuid);
+        if (catalogSearchService != null) {
+            catalogSearchService.clearPlayer(playerUuid);
+        }
         inboundGuard.clearPlayer(playerUuid);
         router.clearPlayer(playerUuid);
         playbackManager.onPlayerQuit(playerUuid);
@@ -415,12 +439,17 @@ public final class JukeboxChannelHandler implements PluginMessageListener, Jukeb
             case "SYNC_LISTEN" -> handleSyncListen(player, p);
             case "SYNC_STOP" -> handleSyncStop(player);
             case "SYNC_ALLOW_TOGGLE" -> handleSyncAllowToggle(player, p);
+            case JukeboxProtocol.OP_CATALOG_SEARCH -> handleCatalogSearch(player, p);
+            case JukeboxProtocol.OP_INGEST_SEARCH -> handleIngestSearch(player, p);
             default -> {}
         }
     }
 
     private void handleHello(Player player) {
         cancelActiveCoverRefetches(player.getUniqueId());
+        if (catalogSearchService != null) {
+            catalogSearchService.cancelPlayerSearches(player.getUniqueId());
+        }
         long epoch = epochGenerator.incrementAndGet();
         playerEpochs.put(player.getUniqueId(), epoch);
         boolean loopback = isLoopbackPlayer(player);
@@ -510,11 +539,110 @@ public final class JukeboxChannelHandler implements PluginMessageListener, Jukeb
     private void handleIngestUrl(Player player, Map<String, Object> p) {
         String url = StrictJson.requireString(p, "url");
         boolean playlist = p.containsKey("playlist") && Boolean.TRUE.equals(p.get("playlist"));
-        YtDlpIngestService.SubmitResult res = ingestService.submit(player.getUniqueId(), url, playlist);
+        boolean autoPlay = p.containsKey("autoPlay") && Boolean.TRUE.equals(p.get("autoPlay"));
+        UUID instanceId = parseUuidOrNull(StrictJson.optString(p, "instanceId", ""));
+        YtDlpIngestService.SubmitResult res = ingestService.submit(
+                player.getUniqueId(), url, playlist, autoPlay, instanceId
+        );
         if (!res.accepted()) {
             sendToast(player, "error", res.error());
         } else {
-            sendToast(player, "info", "取り込みを開始しました (" + res.jobId() + ")");
+            sendToast(player, "info", (autoPlay ? "取り込み後に即再生します (" : "取り込みを開始しました (") + res.jobId() + ")");
+        }
+    }
+
+    private void handleCatalogSearch(Player player, Map<String, Object> p) {
+        String requestId = StrictJson.optString(p, "requestId", "");
+        String query = StrictJson.requireString(p, "query");
+        CatalogSearchModels.SearchSource source = CatalogSearchModels.SearchSource.parse(
+                StrictJson.optString(p, "source", "APPLE")
+        );
+        int limit = (p.containsKey("limit") && p.get("limit") != null)
+                ? StrictJson.requireInt(p, "limit")
+                : CatalogSearchService.DEFAULT_LIMIT;
+        if (catalogSearchService == null) {
+            sendSearchResults(player, requestId, source, query, List.of(), "検索サービスが利用できません");
+            return;
+        }
+        UUID uid = player.getUniqueId();
+        Long submitEpoch = playerEpochs.get(uid);
+        if (submitEpoch == null) {
+            return;
+        }
+        catalogSearchService.searchAsync(uid, source, query, limit, resp -> {
+            Runnable deliver = () -> {
+                if (!Objects.equals(submitEpoch, playerEpochs.get(uid))) {
+                    return;
+                }
+                Player online = playerLookup.apply(uid);
+                if (online == null || !online.isOnline()) {
+                    return;
+                }
+                sendSearchResults(online, requestId, resp.source(), resp.query(), resp.items(), resp.error());
+            };
+            if (Bukkit.getServer() == null || Bukkit.isPrimaryThread()) {
+                deliver.run();
+            } else if (plugin != null && plugin.isEnabled()) {
+                try {
+                    Bukkit.getScheduler().runTask(plugin, deliver);
+                } catch (org.bukkit.plugin.IllegalPluginAccessException ignored) {
+                }
+            }
+        });
+    }
+
+    public void sendSearchResults(
+            Player player,
+            String requestId,
+            CatalogSearchModels.SearchSource source,
+            String query,
+            List<CatalogSearchModels.CatalogSearchItem> items,
+            String error
+    ) {
+        if (player == null || !player.isOnline() || !hasCompletedHello(player.getUniqueId())) {
+            return;
+        }
+        List<Map<String, Object>> serialized = new ArrayList<>();
+        if (items != null) {
+            for (CatalogSearchModels.CatalogSearchItem item : items) {
+                serialized.add(JukeboxProtocol.catalogSearchItemToMap(item));
+            }
+        }
+        // Ensure frame never exceeds MAX_FRAME_BYTES by trimming tail results if needed
+        while (true) {
+            Map<String, Object> fields = new LinkedHashMap<>();
+            fields.put("requestId", requestId == null ? "" : requestId);
+            fields.put("source", (source == null ? CatalogSearchModels.SearchSource.APPLE : source).name());
+            fields.put("query", query == null ? "" : query);
+            fields.put("items", serialized);
+            fields.put("error", error == null ? "" : error);
+            try {
+                byte[] encoded = JukeboxProtocol.encodeEnvelope(JukeboxProtocol.OP_SEARCH_RESULTS, fields);
+                player.sendPluginMessage(plugin, JukeboxProtocol.CHANNEL_S2C, encoded);
+                return;
+            } catch (IllegalArgumentException tooLarge) {
+                if (serialized.isEmpty()) {
+                    return;
+                }
+                serialized.remove(serialized.size() - 1);
+            }
+        }
+    }
+
+    private void handleIngestSearch(Player player, Map<String, Object> p) {
+        String title = StrictJson.requireString(p, "title");
+        String artist = StrictJson.optString(p, "artist", "");
+        String coverUrl = StrictJson.optString(p, "coverUrl", "");
+        String sourceKey = StrictJson.optString(p, "sourceKey", "");
+        boolean autoPlay = p.containsKey("autoPlay") && Boolean.TRUE.equals(p.get("autoPlay"));
+        UUID instanceId = parseUuidOrNull(StrictJson.optString(p, "instanceId", ""));
+        YtDlpIngestService.SubmitResult res = ingestService.submitSearchTrack(
+                player.getUniqueId(), title, artist, coverUrl, sourceKey, autoPlay, instanceId
+        );
+        if (!res.accepted()) {
+            sendToast(player, "error", res.error());
+        } else {
+            sendToast(player, "info", (autoPlay ? "取り込み後に即再生します (" : "取り込みを開始しました (") + res.jobId() + ")");
         }
     }
 

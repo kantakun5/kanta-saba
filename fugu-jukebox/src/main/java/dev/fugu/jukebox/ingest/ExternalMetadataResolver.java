@@ -1,5 +1,6 @@
 package dev.fugu.jukebox.ingest;
 
+import dev.fugu.jukebox.core.ingest.CatalogSearchModels;
 import dev.fugu.jukebox.core.ingest.ExternalMusicUrlParser;
 import dev.fugu.jukebox.core.ingest.ExternalMusicUrlParser.ClassifiedUrl;
 import dev.fugu.jukebox.core.ingest.ExternalMusicUrlParser.ResolvedCollection;
@@ -197,6 +198,28 @@ public final class ExternalMetadataResolver implements AutoCloseable {
                 deadlineMs, cancelToken
         );
         return ExternalMusicUrlParser.parseSpotifyOEmbedJson(oembedJson, trackId);
+    }
+
+    /**
+     * Searches the public Apple Music / iTunes catalog safely through SafeEgressProxy + strict
+     * HTTPS:443 exact-host validation with remaining-deadline bounding and 2 MiB response cap.
+     */
+    public String fetchItunesSearchJson(
+            String rawQuery,
+            String countryCode,
+            int limit,
+            long deadlineMs,
+            ProcessTreeRunner.CancellationToken cancelToken
+    ) throws IOException {
+        String clean = CatalogSearchModels.sanitizeSearchQuery(rawQuery);
+        if (clean.isEmpty()) {
+            return null;
+        }
+        int cap = Math.max(1, Math.min(CatalogSearchModels.MAX_SEARCH_RESULTS, limit));
+        String cc = normalizeCountryCode(countryCode);
+        String url = "https://itunes.apple.com/search?term=" + CatalogSearchModels.urlEncode(clean)
+                + "&entity=song&media=music&country=" + cc + "&limit=" + cap;
+        return fetchTextSafe(url, deadlineMs, cancelToken);
     }
 
     /**

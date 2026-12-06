@@ -41,6 +41,11 @@ import dev.fugu.lounge.db.LoungeDatabase;
 import dev.fugu.lounge.db.LoungeDatabase.InstallationRecord;
 import dev.fugu.lounge.db.LoungeDatabase.StatsRecord;
 import dev.fugu.lounge.economy.LoungeEconomy;
+import dev.fugu.lounge.roulette.RouletteCompanionBridge;
+import dev.fugu.lounge.roulette.RouletteManager;
+import dev.fugu.lounge.roulette.RouletteManager.TableRuntime;
+import dev.fugu.lounge.roulette.RouletteTableEngine.ActionResult;
+import dev.fugu.lounge.roulette.RouletteTableEngine.PlayerSeat;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -130,6 +135,13 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
                     this.ruleToggle2 = false;
                     this.ruleToggle3 = false;
                 }
+                case ROULETTE_TABLE -> {
+                    this.selectedGame = "ROULETTE_REAL";
+                    this.maxPlayers = 6;
+                    this.ruleToggle1 = false;
+                    this.ruleToggle2 = false;
+                    this.ruleToggle3 = false;
+                }
             }
         }
     }
@@ -143,6 +155,8 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
     private final DartManager dartManager;
     private final CardGameManager cardGameManager;
     private final LoungeMenuGui menuGui;
+    private volatile RouletteManager rouletteManager;
+    private volatile RouletteCompanionBridge rouletteBridge;
 
     private final Set<UUID> companionPlayers = ConcurrentHashMap.newKeySet();
     private final Set<UUID> classicModePlayers = ConcurrentHashMap.newKeySet();
@@ -173,6 +187,11 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
         this.dartManager = Objects.requireNonNull(dartManager, "dartManager");
         this.cardGameManager = Objects.requireNonNull(cardGameManager, "cardGameManager");
         this.menuGui = Objects.requireNonNull(menuGui, "menuGui");
+    }
+
+    public void setRouletteIntegration(RouletteManager rouletteManager, RouletteCompanionBridge rouletteBridge) {
+        this.rouletteManager = rouletteManager;
+        this.rouletteBridge = rouletteBridge;
     }
 
     public void setConfig(LoungeConfig config) {
@@ -271,6 +290,26 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
             }
         }
 
+        if (rec.type() == LoungeType.ROULETTE_TABLE && rouletteManager != null && rouletteBridge != null) {
+            if (rouletteManager.activeInstallIdForPlayer(playerId) != null
+                    && rec.id().equals(rouletteManager.activeInstallIdForPlayer(playerId))) {
+                return rouletteBridge.openForPlayer(player, rec);
+            }
+        }
+
+        openScreenKindByPlayer.put(playerId, "LAUNCHER");
+        pushLauncherSnapshot(player, rec, draft, "", "OPEN", false);
+        refreshBalanceAndStatsAsync(player, rec.id());
+        return true;
+    }
+
+    public boolean openLauncherOnlyForPlayer(Player player, InstallationRecord rec) {
+        if (player == null || !player.isOnline() || rec == null || !shouldUseCompanionUi(player)) {
+            return false;
+        }
+        UUID playerId = player.getUniqueId();
+        LauncherDraft draft = draftsByPlayer.computeIfAbsent(playerId, k -> new LauncherDraft());
+        draft.resetForFurniture(rec.type(), rec.id());
         openScreenKindByPlayer.put(playerId, "LAUNCHER");
         pushLauncherSnapshot(player, rec, draft, "", "OPEN", false);
         refreshBalanceAndStatsAsync(player, rec.id());
@@ -700,6 +739,20 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
                     pushLauncherSnapshot(player, rec, draft, "", "LOBBY_UPDATE", true);
                 }
             }
+            case ROULETTE_TABLE -> {
+                if (rouletteManager == null || rouletteBridge == null) {
+                    pushLauncherSnapshot(player, rec, draft, "ルーレット機能が利用できません", "", true);
+                    return;
+                }
+                boolean practice = "ROULETTE_PRACTICE".equalsIgnoreCase(draft.selectedGame) || draft.ruleToggle1;
+                ActionResult res = rouletteManager.seatOrOpen(player, rec, practice);
+                if (!res.ok()) {
+                    pushLauncherSnapshot(player, rec, draft, res.messageJp(), res.eventKind(), true);
+                    return;
+                }
+                sendCloseSnapshot(player, rec.id());
+                rouletteBridge.openForPlayer(player, rec);
+            }
         }
     }
 
@@ -739,6 +792,7 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
                     pushLauncherSnapshot(player, rec, draft, "", "LOBBY_UPDATE", true);
                 }
             }
+            case ROULETTE_TABLE -> handleStartOrOpen(player, rec, draft);
         }
     }
 
@@ -773,6 +827,7 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
                     pushLauncherSnapshot(player, rec, draft, "開始できませんでした（最低2人必要）", "", true);
                 }
             }
+            case ROULETTE_TABLE -> handleStartOrOpen(player, rec, draft);
         }
     }
 
@@ -785,6 +840,8 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
             dartManager.leaveOrForfeit(player, forfeit);
         } else if (cardGameManager.isPlayerInMatch(pid)) {
             cardGameManager.leaveOrForfeit(player, forfeit);
+        } else if (rouletteManager != null && rouletteManager.isPlayerInMatch(pid)) {
+            rouletteManager.unseatPlayer(player, rec.id());
         }
         if ("TABLE".equals(wasScreen)) {
             sendCloseSnapshot(player, rec.id());
@@ -922,6 +979,23 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
                     for (SeatPlayer sp : cs.seats()) {
                         lobbyPlayers.add(sp.bot() ? "[AI]" + sp.name() : sp.name());
                     }
+                }
+            }
+            case ROULETTE_TABLE -> {
+                TableRuntime rt = rouletteManager == null
+                        ? null
+                        : rouletteManager.runtimeForInstall(rec.id()).orElse(null);
+                if (rt != null && rt.engine().seatCount() > 0) {
+                    lobbyState = rt.engine().phase() == dev.fugu.lounge.roulette.RouletteTableEngine.Phase.SPINNING
+                            ? "PLAYING"
+                            : "WAITING";
+                    lobbySummary = "着席: " + rt.engine().seatCount() + "/6名 | ヨーロピアンルーレット (0-36)";
+                    viewerInMatch = rt.engine().isSeated(playerId);
+                    for (PlayerSeat seat : rt.engine().seats()) {
+                        lobbyPlayers.add(seat.name() + (seat.practiceMode() ? " [練習]" : " [本番]"));
+                    }
+                } else {
+                    lobbySummary = "ルーレットテーブル — 本番コイン / 練習モードで即開始";
                 }
             }
         }
@@ -1378,7 +1452,9 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
                 new StatRow("大富豪 勝利", s.daifugoWins() + "勝"),
                 new StatRow("ババ抜き / 7並べ", s.oldMaidWins() + "勝 / " + s.sevensWins() + "勝"),
                 new StatRow("スピード 勝利", s.speedWins() + "勝"),
-                new StatRow("ポーカー優勝 (ハンド勝)", s.pokerWins() + "勝 (" + s.pokerHandsWon() + ")"));
+                new StatRow("ポーカー優勝 (ハンド勝)", s.pokerWins() + "勝 (" + s.pokerHandsWon() + ")"),
+                new StatRow("ルーレット勝/回転", s.rouletteWins() + "勝 / " + s.rouletteSpins() + "回"),
+                new StatRow("ルーレット最高配当 / 収支", LoungeTexts.formatCoins(s.rouletteBestPayoutMinor()) + " / " + formatSignedCoins(s.rouletteNetMinor())));
     }
 
     private static List<StatRow> defaultEmptyStats() {
@@ -1386,7 +1462,8 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
                 new StatRow("ビリヤード勝/戦", "0勝 / 0戦"),
                 new StatRow("ダーツ勝/戦", "0勝 / 0戦"),
                 new StatRow("カード総プレイ数", "0戦"),
-                new StatRow("ポーカー優勝", "0勝"));
+                new StatRow("ポーカー優勝", "0勝"),
+                new StatRow("ルーレット勝/回転", "0勝 / 0回"));
     }
 
     private static String formatSignedCoins(long minor) {
@@ -1417,7 +1494,10 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
         if (installId.equals(dartManager.activeInstallIdForPlayer(playerId))) {
             return true;
         }
-        return installId.equals(cardGameManager.activeInstallIdForPlayer(playerId));
+        if (installId.equals(cardGameManager.activeInstallIdForPlayer(playerId))) {
+            return true;
+        }
+        return rouletteManager != null && installId.equals(rouletteManager.activeInstallIdForPlayer(playerId));
     }
 
     private static boolean isWithinDistance(Player player, InstallationRecord rec, double maxDist) {
@@ -1514,6 +1594,15 @@ public final class LoungeCompanionBridge implements PluginMessageListener, Liste
                 if ("SPEED".equals(draft.selectedGame)) {
                     draft.maxPlayers = 2;
                     draft.botCount = 1;
+                }
+            }
+            case ROULETTE_TABLE -> {
+                if ("ROULETTE_PRACTICE".equals(g) || "PRACTICE".equals(g)) {
+                    draft.selectedGame = "ROULETTE_PRACTICE";
+                    draft.ruleToggle1 = true;
+                } else {
+                    draft.selectedGame = "ROULETTE_REAL";
+                    draft.ruleToggle1 = false;
                 }
             }
         }

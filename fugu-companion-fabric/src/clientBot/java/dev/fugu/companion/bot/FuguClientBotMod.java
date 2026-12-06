@@ -99,6 +99,14 @@ public final class FuguClientBotMod implements ClientModInitializer {
                     (handler, client) -> runner.onDisconnect(client));
             return;
         }
+        if ("lounge-roulette-ui".equals(scenario)) {
+            LoungeRouletteUiBotScenario runner =
+                    new LoungeRouletteUiBotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
         if ("jukebox-menu".equals(scenario)) {
             JukeboxMenuBotScenario runner = new JukeboxMenuBotScenario(scenario, outDir, host, port, user);
             ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
@@ -117,6 +125,14 @@ public final class FuguClientBotMod implements ClientModInitializer {
         if ("jukebox-sub-import".equals(scenario)) {
             JukeboxSubImportBotScenario runner =
                     new JukeboxSubImportBotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
+        if ("jukebox-discover".equals(scenario)) {
+            JukeboxDiscoverBotScenario runner =
+                    new JukeboxDiscoverBotScenario(scenario, outDir, host, port, user);
             ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
             ClientPlayConnectionEvents.DISCONNECT.register(
                     (handler, client) -> runner.onDisconnect(client));

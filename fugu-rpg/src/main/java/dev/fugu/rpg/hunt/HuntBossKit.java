@@ -15,7 +15,6 @@ import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Particle;
-import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.entity.Entity;
@@ -411,79 +410,100 @@ public final class HuntBossKit {
         }
     }
 
-    /** Rupture 1.25s — ground spike at 0.5s. */
+    /** Rupture 1.25s — ground spike CIRCLE at 0.5s. */
     private void rupture(LivingEntity boss) {
         Player focus = nearestPlayer(boss);
-        Location origin = focus != null ? focus.getLocation() : boss.getLocation();
+        Location origin = focus != null ? focus.getLocation().clone() : boss.getLocation().clone();
         warnNear(boss, "地割れ", "円の外へ");
         HuntFx.ruptureWindup(plugin, origin, 4.2);
-        telegraph.start(
-                origin,
-                4.2,
+        HuntGroundAoE.ZoneSpec spec = HuntGroundAoE.ZoneSpec.circle(origin, 4.2);
+        telegraph.startZone(
+                spec,
                 10,
                 Particle.CRIT,
                 HuntTelegraph.Kind.SLAM,
                 true,
-                () -> slamImpact(origin.clone(), 4.2, 7.5, true));
+                () -> zoneImpact(
+                        spec,
+                        7.5,
+                        true,
+                        () -> HuntFx.ruptureSpikesBurst(plugin, origin, 4.2),
+                        null));
         unlockAfter(HuntChogathMove.RUPTURE.clipTicks());
     }
 
-    /** Vorpal Spikes 1.92s — cone of spikes. */
+    /** Vorpal Spikes 1.92s — CONE of spikes. */
     private void spikes(LivingEntity boss) {
-        Location origin = boss.getLocation();
+        Location origin = boss.getLocation().clone();
         Vector dir = flatDir(origin);
         warnNear(boss, "棘", "横に一歩");
         HuntFx.spikesWindup(plugin, origin, dir);
-        fanSlash(origin, dir, 8.5, 18, 3.0, 12, 5.5);
+        HuntGroundAoE.ZoneSpec spec = HuntGroundAoE.ZoneSpec.cone(origin, dir.getX(), dir.getZ(), 11.0, 42.0);
+        telegraph.startZone(
+                spec,
+                12,
+                Particle.FLAME,
+                HuntTelegraph.Kind.SWEEP,
+                true,
+                () -> zoneImpact(
+                        spec,
+                        5.5,
+                        false,
+                        () -> HuntFx.abyssalSlashImpact(plugin, origin, dir, 11.0, 42.0),
+                        null));
         unlockAfter(HuntChogathMove.SPIKES.clipTicks());
     }
 
-    /** Feral Scream 2.88s — cone shout. Weakness + slowness stand in for silence. */
+    /** Feral Scream 2.88s — CONE shout (THRUST interruptible). Weakness + slowness stand in for silence. */
     private void scream(LivingEntity boss) {
-        Location origin = boss.getLocation();
+        Location origin = boss.getLocation().clone();
         Vector dir = flatDir(origin);
         warnNear(boss, "雄叫び", "横歩き");
         HuntFx.screamWindup(plugin, origin, dir, 20);
-        for (int i = -2; i <= 2; i++) {
-            Vector v = rotateY(dir, Math.toRadians(i * 16)).multiply(8.0);
-            Location at = origin.clone().add(v).add(0, 1.0, 0);
-            telegraph.start(
-                    at,
-                    2.4,
-                    20,
-                    Particle.SONIC_BOOM,
-                    HuntTelegraph.Kind.THRUST,
-                    true,
-                    () -> {
-                        slamImpact(at.clone(), 2.6, 5.0, false);
-                        for (Player p : nearby(at, 2.6)) {
+        HuntGroundAoE.ZoneSpec spec = HuntGroundAoE.ZoneSpec.cone(origin, dir.getX(), dir.getZ(), 11.0, 40.0);
+        telegraph.startZone(
+                spec,
+                20,
+                Particle.SONIC_BOOM,
+                HuntTelegraph.Kind.THRUST,
+                true,
+                () -> zoneImpact(
+                        spec,
+                        5.0,
+                        false,
+                        () -> HuntFx.abyssalSlashImpact(plugin, origin, dir, 11.0, 40.0),
+                        p -> {
                             p.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 80, 1, false, true, true));
                             p.addPotionEffect(new PotionEffect(PotionEffectType.WEAKNESS, 80, 0, false, true, true));
-                        }
-                    });
-        }
+                        }));
         unlockAfter(HuntChogathMove.SCREAM.clipTicks());
     }
 
-    /** Feast 2.50s — close bite. Extra if the target is low. */
+    /** Feast 2.50s — close bite CIRCLE. Extra if the target is low. */
     private void feast(LivingEntity boss) {
-        Location origin = boss.getLocation();
+        Location origin = boss.getLocation().clone();
         warnNear(boss, "捕食", "離れて");
         HuntFx.feastWindup(plugin, origin);
-        telegraph.start(
-                origin,
-                3.8,
+        HuntGroundAoE.ZoneSpec spec = HuntGroundAoE.ZoneSpec.circle(origin, 3.8);
+        telegraph.startZone(
+                spec,
                 24,
                 Particle.FLAME,
                 HuntTelegraph.Kind.SLAM,
                 true,
                 () -> {
                     double dmg = 10.0;
-                    Player focus = nearestPlayer(bossOrNull() == null ? boss : bossOrNull());
+                    LivingEntity liveBoss = bossOrNull();
+                    Player focus = nearestPlayer(liveBoss == null ? boss : liveBoss);
                     if (focus != null && focus.getHealth() / Math.max(1.0, focus.getMaxHealth()) < 0.35) {
                         dmg = 16.0;
                     }
-                    slamImpact(origin.clone(), 3.8, dmg, false);
+                    zoneImpact(
+                            spec,
+                            dmg,
+                            false,
+                            () -> HuntFx.feastImpact(plugin, origin, 3.8),
+                            null);
                 });
         unlockAfter(HuntChogathMove.FEAST.clipTicks());
     }
@@ -571,65 +591,52 @@ public final class HuntBossKit {
         }
     }
 
-    /** 炎竜ブレス掃射 — wide cone flame breath. */
+    /** 炎竜ブレス掃射 — wide CONE flame breath. */
     private void flameSweep(LivingEntity boss) {
-        Location origin = boss.getLocation();
+        Location origin = boss.getLocation().clone();
         Vector dir = flatDir(origin);
         warnNear(boss, "炎竜ブレス掃射", "側面へ退避");
         HuntFx.flameSweepWindup(plugin, origin, dir);
-        for (int i = -2; i <= 2; i++) {
-            Vector v = rotateY(dir, Math.toRadians(i * 18));
-            Location near = origin.clone().add(v.clone().multiply(5.5));
-            Location far = origin.clone().add(v.clone().multiply(10.0));
-            telegraph.start(
-                    near,
-                    2.8,
-                    18,
-                    Particle.FLAME,
-                    HuntTelegraph.Kind.SWEEP,
-                    true,
-                    () -> {
-                        slamImpact(near.clone(), 2.8, 6.5, false);
-                        for (Player p : nearby(near, 2.8)) {
-                            p.setFireTicks(Math.max(p.getFireTicks(), 60));
-                        }
-                    });
-            telegraph.start(
-                    far,
-                    3.0,
-                    22,
-                    Particle.FLAME,
-                    HuntTelegraph.Kind.SWEEP,
-                    true,
-                    () -> {
-                        slamImpact(far.clone(), 3.0, 6.5, false);
-                        for (Player p : nearby(far, 3.0)) {
-                            p.setFireTicks(Math.max(p.getFireTicks(), 60));
-                        }
-                    });
-        }
+        HuntGroundAoE.ZoneSpec spec = HuntGroundAoE.ZoneSpec.cone(origin, dir.getX(), dir.getZ(), 12.5, 42.0);
+        telegraph.startZone(
+                spec,
+                20,
+                Particle.FLAME,
+                HuntTelegraph.Kind.SWEEP,
+                true,
+                () -> zoneImpact(
+                        spec,
+                        7.5,
+                        false,
+                        () -> HuntFx.flameSweepImpact(plugin, origin, dir, 12.5, 42.0),
+                        p -> p.setFireTicks(Math.max(p.getFireTicks(), 60))));
         unlockAfter(HuntIgnisMove.FLAME_SWEEP.clipTicks());
     }
 
-    /** 紅蓮尾撃 — 360° knockback tail sweep. */
+    /** 紅蓮尾撃 — 360° knockback CIRCLE tail sweep. */
     private void tailWhip(LivingEntity boss) {
-        Location origin = boss.getLocation();
+        Location origin = boss.getLocation().clone();
         warnNear(boss, "紅蓮尾撃", "360°吹き飛ばし！離れて");
         HuntFx.tailWhipWindup(plugin, origin, 8.5);
-        telegraph.start(
-                origin,
-                8.5,
+        HuntGroundAoE.ZoneSpec spec = HuntGroundAoE.ZoneSpec.circle(origin, 8.5);
+        telegraph.startZone(
+                spec,
                 18,
                 Particle.LAVA,
                 HuntTelegraph.Kind.SLAM,
                 true,
-                () -> slamImpact(origin.clone(), 8.5, 7.5, true));
+                () -> zoneImpact(
+                        spec,
+                        7.5,
+                        true,
+                        () -> HuntFx.ignisShockwaveImpact(plugin, origin, 8.5, true),
+                        null));
         unlockAfter(HuntIgnisMove.TAIL_WHIP.clipTicks());
     }
 
-    /** メテオストンプ〔70%〕 — staggered multi-circle meteor drops. */
+    /** メテオストンプ〔70%〕 — staggered multi-CIRCLE meteor drops with 3D falling meteors. */
     private void meteorStomp(LivingEntity boss) {
-        Location center = boss.getLocation();
+        Location center = boss.getLocation().clone();
         warnNear(boss, "メテオストンプ", "連続隕石！着弾円から出て");
         List<Location> targets = new ArrayList<>();
         Player focus = nearestPlayer(boss);
@@ -644,36 +651,38 @@ public final class HuntBossKit {
         int idx = 0;
         for (Location drop : targets) {
             int delay = 22 + idx * 4;
-            HuntFx.meteorStompWindup(plugin, drop, 3.6);
-            telegraph.start(
-                    drop,
-                    3.6,
+            HuntFx.meteorStompWindup(plugin, drop, 3.6, delay);
+            HuntGroundAoE.ZoneSpec spec = HuntGroundAoE.ZoneSpec.circle(drop, 3.6);
+            telegraph.startZone(
+                    spec,
                     delay,
                     Particle.FLAME,
                     HuntTelegraph.Kind.SLAM,
                     true,
-                    () -> {
-                        slamImpact(drop.clone(), 3.6, 8.0, false);
-                        for (Player p : nearby(drop, 3.6)) {
-                            p.setFireTicks(Math.max(p.getFireTicks(), 50));
-                        }
-                    });
+                    () -> zoneImpact(
+                            spec,
+                            8.0,
+                            false,
+                            () -> HuntFx.ignisShockwaveImpact(plugin, drop, 3.6, false),
+                            p -> p.setFireTicks(Math.max(p.getFireTicks(), 50))));
             idx++;
         }
         unlockAfter(HuntIgnisMove.METEOR_STOMP.clipTicks());
     }
 
-    /** インフェルノノヴァ〔40%〕 — safe middle ring (7..12m), inner & outer blast. */
+    /** インフェルノノヴァ〔40%〕 — safe-band DONUT: green safe ring (7..12m), red inner (0..7m) & outer (12..24m) blast. */
     private void infernoNova(LivingEntity boss) {
-        Location origin = boss.getLocation();
+        Location origin = boss.getLocation().clone();
         double safeInner = 7.0;
         double safeOuter = 12.0;
+        double outerRadius = 24.0;
         int warnTicks = 34;
         warnNear(boss, "インフェルノノヴァ", "緑の安全リング(7〜12m)へ退避！");
         HuntFx.infernoNovaWindup(plugin, origin, safeInner, safeOuter, warnTicks);
-        telegraph.start(
-                origin,
-                safeInner,
+        HuntGroundAoE.ZoneSpec spec =
+                HuntGroundAoE.ZoneSpec.safeBandDonut(origin, safeInner, safeOuter, outerRadius);
+        telegraph.startZone(
+                spec,
                 warnTicks,
                 Particle.LAVA,
                 HuntTelegraph.Kind.SLAM,
@@ -682,17 +691,22 @@ public final class HuntBossKit {
                     if (!encounterLive.test(encounterId)) {
                         return;
                     }
-                    HuntFx.infernoNovaImpact(origin, safeInner, safeOuter);
-                    for (Player p : nearby(origin, 24.0)) {
-                        double dist = HuntAim.horizontalDist(origin, p.getLocation());
-                        if (dist >= safeInner && dist <= safeOuter) {
+                    HuntFx.infernoNovaImpact(plugin, origin, safeInner, safeOuter);
+                    for (Player p : nearby(origin, outerRadius + 4.0)) {
+                        Location pl = p.getLocation();
+                        if (Math.abs(pl.getY() - origin.getY()) > 6.0d) {
+                            continue;
+                        }
+                        if (spec.containsSafe(pl.getX(), pl.getZ())) {
                             HuntHud.flash(p, "安全リングでノヴァを回避！");
                             continue;
                         }
-                        applyMitigatedDamage(p, origin, 11.0, false);
-                        p.setFireTicks(Math.max(p.getFireTicks(), 80));
+                        if (spec.contains(pl)) {
+                            applyMitigatedDamage(p, origin, 11.0, false);
+                            p.setFireTicks(Math.max(p.getFireTicks(), 80));
+                        }
                     }
-                    detonateAddsIn(origin, safeInner);
+                    detonateAddsInZone(spec);
                 });
         unlockAfter(HuntIgnisMove.INFERNO_NOVA.clipTicks());
     }
@@ -740,7 +754,7 @@ public final class HuntBossKit {
         }
     }
 
-    /** 氷槍三連射 — 3-shot line barrage (interruptible by Miner THRUST). */
+    /** 氷槍三連射 — 3-shot LINE barrage (interruptible by Miner THRUST). */
     private void frostLance(LivingEntity boss) {
         int gen = moveGen;
         warnNear(boss, "氷槍三連射", "直線3連射！横に避けて");
@@ -762,72 +776,72 @@ public final class HuntBossKit {
                                 if (target != null) {
                                     HuntAim.face(living, target.getLocation());
                                 }
-                                Location origin = living.getLocation();
+                                Location origin = living.getLocation().clone();
                                 Vector dir = flatDir(origin);
                                 HuntFx.frostLanceWindup(plugin, origin, dir, 14);
-                                for (int i = 1; i <= 7; i++) {
-                                    Location at = origin.clone().add(dir.clone().multiply(i * 2.1)).add(0, 1.0, 0);
-                                    telegraph.start(
-                                            at,
-                                            1.8,
-                                            14,
-                                            Particle.SNOWFLAKE,
-                                            HuntTelegraph.Kind.THRUST,
-                                            true,
-                                            () -> {
-                                                HuntFx.cryoImpact(at, 1.8);
-                                                for (Player p : nearby(at, 2.0)) {
-                                                    applyMitigatedDamage(p, at, 6.5, false);
+                                HuntGroundAoE.ZoneSpec spec =
+                                        HuntGroundAoE.ZoneSpec.line(origin, dir.getX(), dir.getZ(), 16.5, 1.9);
+                                telegraph.startZone(
+                                        spec,
+                                        14,
+                                        Particle.SNOWFLAKE,
+                                        HuntTelegraph.Kind.THRUST,
+                                        true,
+                                        () -> zoneImpact(
+                                                spec,
+                                                6.5,
+                                                false,
+                                                () -> HuntFx.frostLanceFire(plugin, origin, dir, 16.5),
+                                                p -> {
                                                     p.setFreezeTicks(Math.max(p.getFreezeTicks(), 100));
                                                     p.addPotionEffect(
                                                             new PotionEffect(
                                                                     PotionEffectType.SLOWNESS, 60, 1, false, true, true));
-                                                }
-                                            });
-                                }
+                                                }));
                             },
                             delay);
         }
         unlockAfter(HuntGlaciesMove.FROST_LANCE.clipTicks());
     }
 
-    /** 氷牢拘束 — target cryo cage with freeze + slow. */
+    /** 氷牢拘束 — target cryo cage CIRCLE with rising ice spires, freeze + slow. */
     private void cryoPrison(LivingEntity boss) {
         Player focus = nearestPlayer(boss);
-        Location origin = focus != null ? focus.getLocation() : boss.getLocation();
+        Location origin = focus != null ? focus.getLocation().clone() : boss.getLocation().clone();
         warnNear(boss, "氷牢拘束", "円の外へ（凍結は醸造で解除）");
         HuntFx.cryoPrisonWindup(plugin, origin, 3.6);
-        telegraph.start(
-                origin,
-                3.6,
+        HuntGroundAoE.ZoneSpec spec = HuntGroundAoE.ZoneSpec.circle(origin, 3.6);
+        telegraph.startZone(
+                spec,
                 20,
                 Particle.SNOWFLAKE,
                 HuntTelegraph.Kind.SLAM,
                 true,
-                () -> {
-                    HuntFx.cryoImpact(origin, 3.6);
-                    for (Player p : nearby(origin, 3.6)) {
-                        applyMitigatedDamage(p, origin, 6.0, false);
-                        p.setFreezeTicks(Math.max(p.getFreezeTicks(), 140));
-                        p.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 100, 2, false, true, true));
-                        p.addPotionEffect(new PotionEffect(PotionEffectType.MINING_FATIGUE, 80, 0, false, true, true));
-                        HuntHud.flash(p, "氷牢に拘束された！");
-                    }
-                });
+                () -> zoneImpact(
+                        spec,
+                        6.0,
+                        false,
+                        () -> HuntFx.cryoPrisonBurst(plugin, origin, 3.6),
+                        p -> {
+                            p.setFreezeTicks(Math.max(p.getFreezeTicks(), 140));
+                            p.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 100, 2, false, true, true));
+                            p.addPotionEffect(new PotionEffect(PotionEffectType.MINING_FATIGUE, 80, 0, false, true, true));
+                            HuntHud.flash(p, "氷牢に拘束された！");
+                        }));
         unlockAfter(HuntGlaciesMove.CRYO_PRISON.clipTicks());
     }
 
-    /** ブリザードリング〔70%〕 — donut blizzard; safe INSIDE near the boss (<= 6.5m). */
+    /** ブリザードリング〔70%〕 — DONUT blizzard; vivid green safe INSIDE (<= 6.5m), red danger (6.5..18.0m). */
     private void blizzardRing(LivingEntity boss) {
-        Location origin = boss.getLocation();
+        Location origin = boss.getLocation().clone();
         double safeInner = 6.5;
         double outerRadius = 18.0;
         int warnTicks = 28;
         warnNear(boss, "ブリザードリング", "ボスの内側(6m以内)へ飛び込め！");
         HuntFx.blizzardRingWindup(plugin, origin, safeInner, outerRadius, warnTicks);
-        telegraph.start(
-                origin,
-                outerRadius,
+        HuntGroundAoE.ZoneSpec spec = HuntGroundAoE.ZoneSpec.donut(origin, safeInner, outerRadius);
+        telegraph.startZone(
+                spec,
                 warnTicks,
                 Particle.SNOWFLAKE,
                 HuntTelegraph.Kind.SWEEP,
@@ -836,48 +850,51 @@ public final class HuntBossKit {
                     if (!encounterLive.test(encounterId)) {
                         return;
                     }
-                    HuntFx.cryoImpact(origin, outerRadius * 0.75);
-                    for (Player p : nearby(origin, outerRadius + 1.5)) {
-                        double dist = HuntAim.horizontalDist(origin, p.getLocation());
-                        if (dist <= safeInner) {
+                    HuntFx.blizzardRingImpact(plugin, origin, safeInner, outerRadius);
+                    for (Player p : nearby(origin, outerRadius + 4.0)) {
+                        Location pl = p.getLocation();
+                        if (Math.abs(pl.getY() - origin.getY()) > 6.0d) {
+                            continue;
+                        }
+                        if (spec.containsSafe(pl.getX(), pl.getZ())) {
                             HuntHud.flash(p, "内側でブリザードを回避！");
                             continue;
                         }
-                        applyMitigatedDamage(p, origin, 9.5, false);
-                        p.setFreezeTicks(Math.max(p.getFreezeTicks(), 120));
-                        p.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 80, 1, false, true, true));
+                        if (spec.contains(pl)) {
+                            applyMitigatedDamage(p, origin, 9.5, false);
+                            p.setFreezeTicks(Math.max(p.getFreezeTicks(), 120));
+                            p.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 80, 1, false, true, true));
+                        }
                     }
+                    detonateAddsInZone(spec);
                 });
         unlockAfter(HuntGlaciesMove.BLIZZARD_RING.clipTicks());
     }
 
-    /** アブソリュートゼロ〔40%〕 — massive cryo blast; flee outer edge or brace/heal. */
+    /** アブソリュートゼロ〔40%〕 — massive cryo blast CIRCLE; flee outer edge or brace/heal. */
     private void absoluteZero(LivingEntity boss) {
-        Location origin = boss.getLocation();
+        Location origin = boss.getLocation().clone();
         double radius = 15.0;
         int warnTicks = 38;
         warnNear(boss, "アブソリュートゼロ", "15m外へ退避／支え・回復で耐えろ！");
         HuntFx.absoluteZeroWindup(plugin, origin, radius, warnTicks);
-        telegraph.start(
-                origin,
-                radius,
+        HuntGroundAoE.ZoneSpec spec = HuntGroundAoE.ZoneSpec.circle(origin, radius);
+        telegraph.startZone(
+                spec,
                 warnTicks,
                 Particle.SNOWFLAKE,
                 HuntTelegraph.Kind.SLAM,
                 true,
-                () -> {
-                    if (!encounterLive.test(encounterId)) {
-                        return;
-                    }
-                    HuntFx.cryoImpact(origin, radius);
-                    for (Player p : nearby(origin, radius)) {
-                        applyMitigatedDamage(p, origin, 12.5, true);
-                        p.setFreezeTicks(Math.max(p.getFreezeTicks(), 160));
-                        p.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 100, 2, false, true, true));
-                        p.addPotionEffect(new PotionEffect(PotionEffectType.WEAKNESS, 100, 0, false, true, true));
-                    }
-                    detonateAddsIn(origin, radius);
-                });
+                () -> zoneImpact(
+                        spec,
+                        12.5,
+                        true,
+                        () -> HuntFx.absoluteZeroImpact(plugin, origin, radius),
+                        p -> {
+                            p.setFreezeTicks(Math.max(p.getFreezeTicks(), 160));
+                            p.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 100, 2, false, true, true));
+                            p.addPotionEffect(new PotionEffect(PotionEffectType.WEAKNESS, 100, 0, false, true, true));
+                        }));
         unlockAfter(HuntGlaciesMove.ABSOLUTE_ZERO.clipTicks());
     }
 
@@ -946,35 +963,54 @@ public final class HuntBossKit {
         }
     }
 
-    /** のこぶんぶん 1.667s — first pass 0.5s, second 1.25s. Combo clip is shorter. */
+    /** のこぶんぶん 1.667s — two-pass CONE saw sweep. Combo clip is shorter. */
     private void slash(LivingEntity boss, boolean fromCombo) {
-        Location origin = boss.getLocation();
+        int gen = moveGen;
+        Location origin = boss.getLocation().clone();
         Vector dir = flatDir(origin);
         warnNear(boss, "のこぎり", "横に一歩");
         HuntFx.slashWindup(plugin, origin, dir);
-        fanSlash(origin, dir, 8.0, 20, 3.4, 10, 6.0);
+        HuntGroundAoE.ZoneSpec firstSpec = HuntGroundAoE.ZoneSpec.cone(origin, dir.getX(), dir.getZ(), 10.5, 48.0);
+        telegraph.startZone(
+                firstSpec,
+                10,
+                Particle.FLAME,
+                HuntTelegraph.Kind.SWEEP,
+                true,
+                () -> zoneImpact(
+                        firstSpec,
+                        6.0,
+                        false,
+                        () -> HuntFx.abyssalSlashImpact(plugin, origin, dir, 10.5, 48.0),
+                        null));
         plugin.getServer()
                 .getScheduler()
                 .runTaskLater(
                         plugin,
                         () -> {
-                            if (!encounterLive.test(encounterId)) {
+                            if (closed || moveGen != gen || !encounterLive.test(encounterId)) {
                                 return;
                             }
                             LivingEntity living = bossOrNull();
                             if (living == null) {
                                 return;
                             }
-                            Location second = living.getLocation();
+                            Location second = living.getLocation().clone();
                             Vector d2 = flatDir(second);
-                            if (fromCombo) {
-                                for (int i = -2; i <= 2; i++) {
-                                    Vector v = rotateY(d2, Math.toRadians(i * 22)).multiply(7.5);
-                                    slamImpact(second.clone().add(v), 3.2, 5.5, false);
-                                }
-                                return;
-                            }
-                            fanSlash(second, d2, 7.5, 22, 3.2, 10, 5.5);
+                            HuntGroundAoE.ZoneSpec secondSpec =
+                                    HuntGroundAoE.ZoneSpec.cone(second, d2.getX(), d2.getZ(), 10.0, 50.0);
+                            telegraph.startZone(
+                                    secondSpec,
+                                    fromCombo ? 8 : 10,
+                                    Particle.FLAME,
+                                    HuntTelegraph.Kind.SWEEP,
+                                    true,
+                                    () -> zoneImpact(
+                                            secondSpec,
+                                            5.5,
+                                            false,
+                                            () -> HuntFx.abyssalSlashImpact(plugin, second, d2, 10.0, 50.0),
+                                            null));
                         },
                         fromCombo ? 12L : 15L);
         if (!fromCombo) {
@@ -982,82 +1018,170 @@ public final class HuntBossKit {
         }
     }
 
-    private void fanSlash(
-            Location origin,
-            Vector dir,
-            double reach,
-            int angleStepDeg,
-            double radius,
-            int telegraphTicks,
-            double damage) {
-        for (int i = -2; i <= 2; i++) {
-            Vector v = rotateY(dir, Math.toRadians(i * angleStepDeg)).multiply(reach);
-            Location at = origin.clone().add(v);
-            telegraph.start(
-                    at,
-                    radius,
-                    telegraphTicks,
-                    Particle.FLAME,
-                    HuntTelegraph.Kind.SWEEP,
-                    true,
-                    () -> slamImpact(at.clone(), radius, damage, false));
-        }
-    }
-
-    /** 回転はさきり 3.0s — pose 1.08s then spin stays hot. */
+    /** 回転はさきり 3.0s — 3 sequential CIRCLE spin pulses charging smoothly 0% -> 100%. */
     private void spin(LivingEntity boss) {
-        Location origin = boss.getLocation();
+        int gen = moveGen;
+        Location origin = boss.getLocation().clone();
         warnNear(boss, "回転はさみ", "円の外へ");
         HuntFx.spinWindup(plugin, origin, SPIN_RADIUS);
-        telegraph.start(
-                origin,
-                SPIN_RADIUS,
+        HuntGroundAoE.ZoneSpec spec = HuntGroundAoE.ZoneSpec.circle(origin, SPIN_RADIUS);
+        telegraph.startZone(
+                spec,
                 22,
                 Particle.CRIT,
                 HuntTelegraph.Kind.SLAM,
                 true,
-                () -> slamImpact(origin.clone(), SPIN_RADIUS, 7.5, true));
-        telegraph.start(
-                origin,
-                SPIN_RADIUS,
-                34,
-                Particle.CRIT,
-                HuntTelegraph.Kind.SLAM,
-                true,
-                () -> slamImpact(origin.clone(), SPIN_RADIUS, 4.0, false));
-        telegraph.start(
-                origin,
-                SPIN_RADIUS,
-                48,
-                Particle.CRIT,
-                HuntTelegraph.Kind.SLAM,
-                true,
-                () -> slamImpact(origin.clone(), SPIN_RADIUS, 4.0, false));
+                () -> {
+                    zoneImpact(
+                            spec,
+                            7.5,
+                            true,
+                            () -> HuntFx.abyssalShockwaveImpact(plugin, origin, SPIN_RADIUS, true),
+                            null);
+                    if (closed || moveGen != gen || !encounterLive.test(encounterId)) {
+                        return;
+                    }
+                    telegraph.startZone(
+                            spec,
+                            12,
+                            Particle.CRIT,
+                            HuntTelegraph.Kind.SLAM,
+                            true,
+                            () -> {
+                                zoneImpact(
+                                        spec,
+                                        4.0,
+                                        false,
+                                        () -> HuntFx.abyssalShockwaveImpact(plugin, origin, SPIN_RADIUS, false),
+                                        null);
+                                if (closed || moveGen != gen || !encounterLive.test(encounterId)) {
+                                    return;
+                                }
+                                telegraph.startZone(
+                                        spec,
+                                        14,
+                                        Particle.CRIT,
+                                        HuntTelegraph.Kind.SLAM,
+                                        true,
+                                        () -> zoneImpact(
+                                                spec,
+                                                4.0,
+                                                false,
+                                                () -> HuntFx.abyssalShockwaveImpact(plugin, origin, SPIN_RADIUS, false),
+                                                null));
+                            });
+                });
         unlockAfter(HuntMove.SPIN.clipTicks());
     }
 
-    /** すごいビーム 2.625s — float then fire ~1.67s. */
+    /** すごいビーム 2.625s — straight LINE laser (interruptible by Miner THRUST). */
     private void beam(LivingEntity boss, boolean fromCombo) {
-        Location origin = boss.getLocation();
+        Location origin = boss.getLocation().clone();
         Vector dir = flatDir(origin);
         warnNear(boss, "ビーム", "横歩き");
         Vector lift = boss.getVelocity();
         boss.setVelocity(new Vector(lift.getX() * 0.2, 0.42, lift.getZ() * 0.2));
         int warnTicks = fromCombo ? 30 : 33;
         HuntFx.beamWindup(plugin, origin, dir, warnTicks);
-        for (int i = 1; i <= 8; i++) {
-            Location at = origin.clone().add(dir.clone().multiply(i * 2.0)).add(0, 1.2, 0);
-            telegraph.start(
-                    at,
-                    2.0,
-                    warnTicks,
-                    Particle.END_ROD,
-                    HuntTelegraph.Kind.THRUST,
-                    true,
-                    () -> slamImpact(at.clone(), 2.2, 8.0, false));
-        }
+        HuntGroundAoE.ZoneSpec spec = HuntGroundAoE.ZoneSpec.line(origin, dir.getX(), dir.getZ(), 18.0, 2.2);
+        telegraph.startZone(
+                spec,
+                warnTicks,
+                Particle.END_ROD,
+                HuntTelegraph.Kind.THRUST,
+                true,
+                () -> zoneImpact(
+                        spec,
+                        8.0,
+                        false,
+                        () -> HuntFx.abyssalBeamImpact(plugin, origin, dir, 18.0),
+                        null));
         if (!fromCombo) {
             unlockAfter(HuntMove.BEAM.clipTicks());
+        }
+    }
+
+    private List<Player> playersInZone(HuntGroundAoE.ZoneSpec spec) {
+        List<Player> out = new ArrayList<>();
+        if (spec == null || spec.anchor() == null || spec.anchor().getWorld() == null) {
+            return out;
+        }
+        Location anchor = spec.anchor();
+        double searchRadius = spec.boundingRadius() + 4.0d;
+        for (Player p : nearby(anchor, searchRadius)) {
+            Location pl = p.getLocation();
+            if (Math.abs(pl.getY() - anchor.getY()) <= 6.0d && spec.contains(pl)) {
+                out.add(p);
+            }
+        }
+        return out;
+    }
+
+    private void zoneImpact(
+            HuntGroundAoE.ZoneSpec spec,
+            double damage,
+            boolean launch,
+            Runnable fx,
+            java.util.function.Consumer<Player> extraEffect) {
+        if (!encounterLive.test(encounterId) || spec == null || spec.anchor() == null) {
+            return;
+        }
+        Location origin = spec.anchor();
+        if (origin.getWorld() == null) {
+            return;
+        }
+        if (fx != null) {
+            fx.run();
+        } else {
+            HuntFx.impact(origin, spec.boundingRadius(), launch);
+        }
+        for (Player p : playersInZone(spec)) {
+            applyMitigatedDamage(p, origin, damage, launch);
+            if (launch && !braced(p)) {
+                HuntHud.flash(p, "吹き飛ばされた");
+            } else if (launch) {
+                HuntHud.flash(p, "支えで打ち上げを受けた");
+            } else if (!braced(p)) {
+                Vector push = p.getLocation().toVector().subtract(origin.toVector()).setY(0);
+                if (push.lengthSquared() > 1.0e-6) {
+                    p.setVelocity(push.normalize().multiply(0.75).setY(0.30));
+                }
+            }
+            if (extraEffect != null) {
+                extraEffect.accept(p);
+            }
+        }
+        detonateAddsInZone(spec);
+    }
+
+    private void detonateAddsInZone(HuntGroundAoE.ZoneSpec spec) {
+        if (spec == null) {
+            return;
+        }
+        pruneAdds();
+        Iterator<UUID> it = addIds.iterator();
+        while (it.hasNext()) {
+            UUID id = it.next();
+            Entity e = Bukkit.getEntity(id);
+            if (!(e instanceof LivingEntity living) || living.isDead()) {
+                it.remove();
+                continue;
+            }
+            if (!spec.contains(living.getLocation())) {
+                continue;
+            }
+            Location at = living.getLocation();
+            HuntFx.addPop(at);
+            LivingEntity source = bossOrNull();
+            for (Player p : nearby(at, 4)) {
+                HuntKitDamage.run(() -> p.damage(4.0, source));
+                HuntDebug.line(
+                        plugin,
+                        "impact move=add-pop player=" + p.getName() + " raw=4.0 dealt=4.0 mod=none x=0 y=0 z=0");
+                HuntHud.flash(p, "眷属が巻き込まれた");
+            }
+            living.remove();
+            it.remove();
         }
     }
 
@@ -1090,81 +1214,6 @@ public final class HuntBossKit {
                         51L);
     }
 
-    private void slamImpact(Location origin, double radius, double damage, boolean launch) {
-        if (!encounterLive.test(encounterId)) {
-            return;
-        }
-        World world = origin.getWorld();
-        if (world == null) {
-            return;
-        }
-        HuntFx.impact(origin, radius, launch);
-        double r2 = radius * radius;
-        LivingEntity source = bossOrNull();
-        for (Player p : nearby(origin, WARN_RANGE)) {
-            if (p.getLocation().distanceSquared(origin) > r2) {
-                continue;
-            }
-            double dealt = damage;
-            Integer clutchLeft = clutch.get(p.getUniqueId());
-            if (clutchLeft != null && clutchLeft > 0) {
-                dealt *= 0.35;
-                clutch.remove(p.getUniqueId());
-                HuntHud.flash(p, "応急で耐えた");
-            } else if (inHealZone(p.getLocation()) || braced(p)) {
-                dealt *= 0.55;
-            }
-            final double hit = dealt;
-            logImpact(p, origin, damage, dealt);
-            HuntKitDamage.run(() -> p.damage(hit, source));
-            if (launch && !braced(p)) {
-                Vector push = p.getLocation().toVector().subtract(origin.toVector()).setY(0);
-                if (push.lengthSquared() > 1.0e-6) {
-                    p.setVelocity(push.normalize().multiply(1.05).setY(1.15));
-                } else {
-                    p.setVelocity(new Vector(0, 1.15, 0));
-                }
-                HuntHud.flash(p, "回転ではじかれた");
-            } else if (launch) {
-                HuntHud.flash(p, "支えで打ち上げを受けた");
-            } else {
-                Vector push = p.getLocation().toVector().subtract(origin.toVector()).setY(0);
-                if (push.lengthSquared() > 1.0e-6 && !braced(p)) {
-                    p.setVelocity(push.normalize().multiply(0.85).setY(0.35));
-                }
-            }
-        }
-        detonateAddsIn(origin, radius);
-    }
-
-    private void detonateAddsIn(Location origin, double radius) {
-        pruneAdds();
-        double r2 = radius * radius;
-        Iterator<UUID> it = addIds.iterator();
-        while (it.hasNext()) {
-            UUID id = it.next();
-            Entity e = Bukkit.getEntity(id);
-            if (!(e instanceof LivingEntity living) || living.isDead()) {
-                it.remove();
-                continue;
-            }
-            if (living.getLocation().distanceSquared(origin) > r2) {
-                continue;
-            }
-            Location at = living.getLocation();
-            HuntFx.addPop(at);
-            LivingEntity source = bossOrNull();
-            for (Player p : nearby(living.getLocation(), 4)) {
-            HuntKitDamage.run(() -> p.damage(4.0, source));
-                HuntDebug.line(
-                        plugin,
-                        "impact move=add-pop player=" + p.getName() + " raw=4.0 dealt=4.0 mod=none x=0 y=0 z=0");
-                HuntHud.flash(p, "眷属が巻き込まれた");
-            }
-            living.remove();
-            it.remove();
-        }
-    }
 
     private void summonWave(LivingEntity boss) {
         pruneAdds();
@@ -1445,12 +1494,6 @@ public final class HuntBossKit {
             dir = new Vector(0, 0, 1);
         }
         return dir.normalize();
-    }
-
-    private static Vector rotateY(Vector dir, double yaw) {
-        double c = Math.cos(yaw);
-        double s = Math.sin(yaw);
-        return new Vector(dir.getX() * c - dir.getZ() * s, 0, dir.getX() * s + dir.getZ() * c);
     }
 
     private static List<Player> nearby(Location origin, double radius) {

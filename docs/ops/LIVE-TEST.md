@@ -1,6 +1,6 @@
 # 検証ライブテスト
 
-更新: 2026-12-05  
+更新: 2026-12-06  
 対象: **検証 3 スロット**（`slot-2` `%LOCALAPPDATA%\fugu-verify\slot-2` / `slot-3` `%LOCALAPPDATA%\fugu-verify\slot-3` / `slot-1` `C:\Users\12100f\Desktop\26.2`）だけ。本番 `C:\Users\12100f\Desktop\26.2 - コピー` はスクリプトが拒否する。  
 プラグイン本体は触らない。並列予約キュー運用の詳細は [PARALLEL-SESSIONS.md](PARALLEL-SESSIONS.md) および [T-PARALLEL-COORD.md](../batches/T-PARALLEL-COORD.md)（初期ハーネス設計は [T-LIVE-HARNESS.md](../batches/T-LIVE-HARNESS.md)）を参照。
 
@@ -8,7 +8,7 @@
 
 `live-test.ps1 -Scenario <名前>` で、検証 Paper の起動、シナリオ、停止、設定の復元まで終わる。終了コード 0 が PASS。
 
-ボットは mineflayer 4.39.0（プロトコル 26.1、offline、`disableChatSigning`）。実行中だけ ViaVersion 5.12.1 と ViaBackwards 5.12.1 を `plugins` に置く。終わったら jar は消す。
+ボットは mineflayer 4.39.0（プロトコル 26.1、offline、`disableChatSigning`）。実行中だけ ViaVersion 5.12.1 と ViaBackwards 5.12.1 を `plugins` に置く。終わったら jar は消す。なお `B-200` 以降 `FuguCore` 既定は `companion-required: true` だが、非 MOD の Mineflayer シナリオ（`plugins/FuguCore/config.yml` を明示スワップしないもの）実行時は `live-test.ps1` が自動で `companion-required: false` を一時適用し、終了時に SHA-256 バイト一致復元する（ゲート自体の検証は `-Scenario b200-companion-required` および `real-client-test.ps1 -RequireCompanion` で行う）。
 
 ## 使い方
 
@@ -182,3 +182,4 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File distribution\scripts\rea
 | `-Owner` / `-ReservationId` | 事前予約チェックイン用のオーナー名・予約 ID（`reserve` と `-Owner` 一致必須） |
 | `-EstimateMinutes` | 予約リース見積り時間（分、既定 `10`） |
 | `-NoCoord` / `-CoordDir` | 予約キュー連携バイパス / 状態ディレクトリ上書き |
+| `-RequireCompanion` | 実行中のみ `plugins/FuguCore/config.yml` を `companion-required: true` へ一時切替（終了時 SHA-256 復元）し、Paper ログに `Companion configuration gate: required=true` と `CONFIGURE accept` が出たことを検証（`B-200`） |

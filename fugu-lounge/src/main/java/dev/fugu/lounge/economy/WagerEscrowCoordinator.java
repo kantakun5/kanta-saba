@@ -656,11 +656,17 @@ public final class WagerEscrowCoordinator {
                 case CAPTURE_HOLD -> ledger.captureHold(opMatchId, step, op.holdOpId()).join();
                 case RELEASE_HOLD -> ledger.releaseHold(opMatchId, step, op.holdOpId()).join();
                 case SOURCE_REFUND -> ledger.sourceRefund(opMatchId, step, op.playerUuid(), op.amountMinor()).join();
+                case TREASURY_PAYOUT -> ledger.transfer(
+                        opMatchId, step, op.opponentUuid(), op.playerUuid(), op.amountMinor(), "lounge_roulette_win")
+                        .join();
+                case ROULETTE_PARTIAL_SETTLE -> retryRoulettePartialSettle(op, opMatchId, step);
                 case GROUP_TRANSFER -> Pay.bad(false);
             };
 
             boolean done = pay.ok();
-            if (!done && !pay.isRetryableUnknown() && op.kind() != PendingOpKind.SOURCE_REFUND) {
+            if (!done
+                    && !pay.isRetryableUnknown()
+                    && (op.kind() == PendingOpKind.RELEASE_HOLD || op.kind() == PendingOpKind.CAPTURE_HOLD)) {
                 HoldLookup lookup = ledger.holdStatus(op.holdOpId()).join();
                 done = (op.kind() == PendingOpKind.RELEASE_HOLD
                                 && (lookup == HoldLookup.RELEASED || lookup == HoldLookup.NOT_FOUND))
@@ -805,9 +811,54 @@ public final class WagerEscrowCoordinator {
         return parseUuidOrFallback(parts.length > 0 ? parts[0] : "", op.playerUuid());
     }
 
+    private Pay retryRoulettePartialSettle(PendingOpRecord op, UUID opUuid, String step) {
+        HoldLookup lookup = ledger.holdStatus(op.holdOpId()).join();
+        if (lookup == HoldLookup.RELEASED || lookup == HoldLookup.NOT_FOUND) {
+            return Pay.good();
+        }
+        if (lookup == HoldLookup.HELD) {
+            Pay cap = ledger.captureHold(opUuid, step, op.holdOpId()).join();
+            if (cap.ok()) {
+                lookup = HoldLookup.COMMITTED;
+            } else if (!cap.isRetryableUnknown()) {
+                lookup = ledger.holdStatus(op.holdOpId()).join();
+                if (lookup == HoldLookup.RELEASED || lookup == HoldLookup.NOT_FOUND) {
+                    return Pay.good();
+                }
+            }
+        }
+        if (lookup == HoldLookup.COMMITTED) {
+            long payoutMinor = parsePayoutMinor(op.payload());
+            if (payoutMinor <= 0L) {
+                return Pay.good();
+            }
+            return ledger.transfer(
+                    opUuid, "rl-ppay", op.opponentUuid(), op.playerUuid(), payoutMinor, "lounge_roulette_partial")
+                    .join();
+        }
+        return Pay.bad(FuguErrorCode.COMMIT_UNKNOWN);
+    }
+
+    public static long parsePayoutMinor(String payload) {
+        if (payload == null || payload.isBlank()) {
+            return 0L;
+        }
+        for (String part : payload.split("\\|")) {
+            String trimmed = part.trim();
+            if (trimmed.startsWith("payout=")) {
+                try {
+                    return Math.max(0L, Long.parseLong(trimmed.substring("payout=".length()).trim()));
+                } catch (NumberFormatException ex) {
+                    return 0L;
+                }
+            }
+        }
+        return 0L;
+    }
+
     private static String parseOpStep(PendingOpRecord op) {
-        String[] parts = op.payload().split("\\|", 2);
-        return parts.length > 1 && !parts[1].isBlank() ? parts[1] : "retry";
+        String[] parts = op.payload().split("\\|");
+        return parts.length > 1 && !parts[1].isBlank() && !parts[1].startsWith("payout=") ? parts[1] : "retry";
     }
 
     private static String resolveGroupTransferCapStep(String holdStep) {
