@@ -18,6 +18,7 @@ import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.resources.Identifier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -70,7 +71,9 @@ public final class CombatHudOverlay {
             long now = System.currentTimeMillis();
 
             if (!snap.isCombatMode()) {
-                renderLifeChip(graphics, font, sh, snap);
+                if (!(client.gui.screen() instanceof ChatScreen)) {
+                    renderLifeChip(graphics, font, sh, snap);
+                }
                 if (snap.dummy().active()) {
                     renderDummyPanelAt(
                             graphics,

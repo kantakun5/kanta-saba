@@ -45,17 +45,24 @@ import dev.fugu.discord.hub.summary.SummaryRateLimit;
 import dev.fugu.discord.hub.summary.SummarySent;
 import dev.fugu.discord.hub.summary.SummaryVoiceFeed;
 import dev.fugu.identity.IdentityRegistry;
+import java.lang.reflect.Method;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
+import java.util.function.LongSupplier;
 import java.util.logging.Level;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextComponent;
@@ -80,6 +87,7 @@ import org.bukkit.plugin.java.JavaPlugin;
  */
 public final class FuguDiscordHubPlugin extends JavaPlugin {
     private static final String NOTICE_CHANNEL = "fugu:notice_s2c";
+    private static final long GATEWAY_EMOJI_HEARTBEAT_MS = 180_000L;
 
     private record PlayerDiscordLink(UUID playerId, String discordId) {}
 
@@ -100,6 +108,9 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
     private boolean linkEnforcementRegistered;
     private EmojiCatalog emojiCatalog;
     private final Object emojiCatalogLock = new Object();
+    private volatile String lastGatewaySyncedVersion = "";
+    private volatile long lastGatewaySyncSuccessMs = 0L;
+    private org.bukkit.scheduler.BukkitTask gatewayEmojiSyncTask;
     private DiscordSrvEmojiBridge emojiBridge;
     private boolean emojiHooked;
     private boolean emojiGaveUp;
@@ -283,6 +294,10 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
         Bukkit.getScheduler().runTaskTimer(this, this::tryHookEmoji, 40L, 40L);
         Bukkit.getScheduler()
                 .runTaskTimerAsynchronously(this, this::refreshEmojiCatalog, 100L, 20L * 300L);
+        runLater(this::syncEmojiCatalogToMediaGatewayAsync, 40L);
+        gatewayEmojiSyncTask =
+                Bukkit.getScheduler()
+                        .runTaskTimer(this, this::checkGatewayEmojiCatalogSync, 1200L, 1200L);
         if (!getConfig().getBoolean("emoji-enabled", true)) {
             getLogger().info("emoji render off (chat bridge remains active)");
         }
@@ -583,6 +598,14 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (gatewayEmojiSyncTask != null) {
+            try {
+                gatewayEmojiSyncTask.cancel();
+            } catch (RuntimeException ignored) {
+                // task already cancelled
+            }
+            gatewayEmojiSyncTask = null;
+        }
         if (emojiBridge != null) {
             emojiBridge.unsubscribe();
             emojiBridge = null;
@@ -819,6 +842,7 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
             return true;
         }
         broadcastEmojiCatalogAsync();
+        syncEmojiCatalogToMediaGatewayAsync();
         sender.sendMessage("injected emoji :" + name + ": count=" + count);
         return true;
     }
@@ -1078,16 +1102,21 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
                 .ifPresent(
                         entries -> {
                             boolean changed;
+                            boolean nonEmpty;
                             int count;
                             synchronized (emojiCatalogLock) {
                                 String prevVersion = emojiCatalog.catalogVersion();
                                 emojiCatalog.replace(entries);
                                 changed = !emojiCatalog.catalogVersion().equals(prevVersion);
                                 count = emojiCatalog.all().size();
+                                nonEmpty = count > 0;
                             }
                             if (changed) {
                                 getLogger().info("emoji catalog count=" + count);
                                 broadcastEmojiCatalogAsync();
+                            }
+                            if (shouldSyncAfterRefresh(changed, nonEmpty)) {
+                                syncEmojiCatalogToMediaGatewayAsync();
                             }
                         });
     }
@@ -1169,6 +1198,130 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
 
     static int clampEmojiMaxFrames(int configured) {
         return Math.max(1, Math.min(DiscordEmojiWireCodec.DEFAULT_MAX_FRAMES, configured));
+    }
+
+    record GatewayEmojiSnapshot(String version, Map<String, Boolean> idToAnimated) {}
+
+    static GatewayEmojiSnapshot snapshotEmojiCatalogForGateway(EmojiCatalog catalog) {
+        if (catalog == null) {
+            return new GatewayEmojiSnapshot("empty", Map.of());
+        }
+        Map<String, Boolean> idToAnimated = new LinkedHashMap<>();
+        for (EmojiCatalog.Entry entry : catalog.all()) {
+            if (entry != null && entry.id() != null) {
+                idToAnimated.put(entry.id(), entry.animated());
+            }
+        }
+        return new GatewayEmojiSnapshot(
+                catalog.catalogVersion(), Collections.unmodifiableMap(idToAnimated));
+    }
+
+    static boolean shouldSyncAfterRefresh(boolean changed, boolean nonEmpty) {
+        return changed || nonEmpty;
+    }
+
+    static boolean shouldSyncGatewayCatalog(
+            boolean nonEmpty,
+            String version,
+            String lastSyncedVersion,
+            long lastSuccessMs,
+            long nowMs) {
+        if (!nonEmpty || version == null || version.isEmpty()) {
+            return false;
+        }
+        if (!version.equals(lastSyncedVersion)) {
+            return true;
+        }
+        return lastSuccessMs <= 0L || (nowMs - lastSuccessMs) >= GATEWAY_EMOJI_HEARTBEAT_MS;
+    }
+
+    private void checkGatewayEmojiCatalogSync() {
+        if (!isEnabled() || emojiCatalog == null) {
+            return;
+        }
+        final boolean nonEmpty;
+        final String version;
+        synchronized (emojiCatalogLock) {
+            nonEmpty = !emojiCatalog.all().isEmpty();
+            version = emojiCatalog.catalogVersion();
+        }
+        if (shouldSyncGatewayCatalog(
+                nonEmpty,
+                version,
+                lastGatewaySyncedVersion,
+                lastGatewaySyncSuccessMs,
+                System.currentTimeMillis())) {
+            syncEmojiCatalogToMediaGatewayAsync();
+        }
+    }
+
+    private void syncEmojiCatalogToMediaGatewayAsync() {
+        if (!isEnabled() || emojiCatalog == null) {
+            return;
+        }
+        final GatewayEmojiSnapshot snapshot;
+        synchronized (emojiCatalogLock) {
+            snapshot = snapshotEmojiCatalogForGateway(emojiCatalog);
+        }
+        runAsync(
+                () ->
+                        runGatewaySyncAttempt(
+                                resolveMediaBridgePlugin(),
+                                snapshot,
+                                (version, nowMs) -> {
+                                    lastGatewaySyncedVersion = version;
+                                    lastGatewaySyncSuccessMs = nowMs;
+                                },
+                                System::currentTimeMillis));
+    }
+
+    static CompletableFuture<Boolean> runGatewaySyncAttempt(
+            Object mediaBridgePlugin,
+            GatewayEmojiSnapshot snapshot,
+            BiConsumer<String, Long> onSuccess,
+            LongSupplier clock) {
+        return invokeMediaBridgeEmojiSync(
+                        mediaBridgePlugin, snapshot.version(), snapshot.idToAnimated())
+                .whenComplete(
+                        (ok, err) -> {
+                            if (err == null && Boolean.TRUE.equals(ok) && onSuccess != null) {
+                                onSuccess.accept(snapshot.version(), clock.getAsLong());
+                            }
+                        });
+    }
+
+    private static Object resolveMediaBridgePlugin() {
+        try {
+            if (Bukkit.getServer() == null) {
+                return null;
+            }
+            return Bukkit.getPluginManager().getPlugin("FuguMediaBridge");
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    static CompletableFuture<Boolean> invokeMediaBridgeEmojiSync(
+            Object mediaBridgePlugin, String version, Map<String, Boolean> idToAnimated) {
+        if (mediaBridgePlugin == null) {
+            return CompletableFuture.completedFuture(false);
+        }
+        if (mediaBridgePlugin instanceof org.bukkit.plugin.Plugin plugin && !plugin.isEnabled()) {
+            return CompletableFuture.completedFuture(false);
+        }
+        try {
+            Method sync =
+                    mediaBridgePlugin
+                            .getClass()
+                            .getMethod("syncEmojiCatalog", String.class, Map.class);
+            Object result = sync.invoke(mediaBridgePlugin, version, idToAnimated);
+            if (result instanceof CompletableFuture<?> future) {
+                return future.handle((val, err) -> err == null && Boolean.TRUE.equals(val));
+            }
+            return CompletableFuture.completedFuture(false);
+        } catch (Throwable ignored) {
+            return CompletableFuture.completedFuture(false);
+        }
     }
 
     private void runSync(Runnable task) {

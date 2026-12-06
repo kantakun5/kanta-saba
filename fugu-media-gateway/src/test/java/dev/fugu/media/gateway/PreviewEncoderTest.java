@@ -180,6 +180,41 @@ class PreviewEncoderTest {
         assertTrue(PreviewEncoder.wantsAnimation("image/png, " + AnimPng.CONTENT_TYPE));
     }
 
+    @Test
+    void gifWithSmallScreenAndOversizedFrameIsRejectedBeforeRead() {
+        byte[] bombPixels = craftedGifWithOversizedSecondFrame(5000, 5000);
+        PreviewPng.Result pixelsRes = PreviewEncoder.encode(bombPixels, true);
+        assertFalse(pixelsRes.ok());
+        assertEquals("TOO_MANY_PIXELS", pixelsRes.code());
+
+        byte[] bombEdge = craftedGifWithOversizedSecondFrame(8193, 1);
+        PreviewPng.Result edgeRes = PreviewEncoder.encode(bombEdge, true);
+        assertFalse(edgeRes.ok());
+        assertEquals("EDGE", edgeRes.code());
+
+        PreviewPng.Result boundedRes = GifPreview.encodeBounded(bombPixels, true, 64, 32, 67);
+        assertFalse(boundedRes.ok());
+        assertEquals("TOO_MANY_PIXELS", boundedRes.code());
+    }
+
+    private static byte[] craftedGifWithOversizedSecondFrame(int secondW, int secondH) {
+        return new byte[] {
+            'G', 'I', 'F', '8', '9', 'a',
+            16, 0, 16, 0, (byte) 0x80, 0, 0,
+            0, 0, 0, (byte) 0xFF, (byte) 0xFF, (byte) 0xFF,
+            0x21, (byte) 0xF9, 4, 0, 10, 0, 0, 0,
+            0x2C, 0, 0, 0, 0, 1, 0, 1, 0, 0,
+            2, 2, 0x44, 0x01, 0,
+            0x21, (byte) 0xF9, 4, 0, 10, 0, 0, 0,
+            0x2C, 0, 0, 0, 0,
+            (byte) (secondW & 0xFF), (byte) ((secondW >>> 8) & 0xFF),
+            (byte) (secondH & 0xFF), (byte) ((secondH >>> 8) & 0xFF),
+            0,
+            2, 2, 0x44, 0x01, 0,
+            0x3B
+        };
+    }
+
     private static String token(TokenService tokens, AssetStore store, String assetId) {
         GatewayActions.Reply minted = GatewayActions.readToken(tokens, store, assetId, "viewer");
         assertEquals(200, minted.status());

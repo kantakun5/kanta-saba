@@ -2,6 +2,7 @@ package dev.fugu.companion.fabric.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.fugu.companion.client.CompanionHudState;
+import dev.fugu.companion.client.emoji.DiscordEmojiClientState;
 import dev.fugu.companion.client.combat.CombatClientSettings;
 import dev.fugu.companion.client.combat.CombatHudState;
 import dev.fugu.companion.client.combat.CombatRuneTreeState;
@@ -39,7 +40,9 @@ import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
 import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -80,6 +83,9 @@ public final class FuguCompanionClient implements ClientModInitializer {
         RaidHudNetworking.register();
         MediaPreviewNetworking.register();
         MediaConfigNetworking.register();
+        DiscordEmojiNetworking.register();
+        DiscordEmojiTextureCache.register();
+        CompanionHudState.get().setChatSoundListener(() -> playChatSound(Minecraft.getInstance()));
         InlineThumbs.register();
         InlineThumbs.reload(Minecraft.getInstance());
         MoneyHudOverlay.register();
@@ -105,6 +111,8 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                                     ? null
                                                     : client.gameDirectory.toPath();
                                     CombatClientSettings.get().ensureLoaded(joinDir);
+                                    DiscordEmojiClientState.get().ensureLoaded(joinDir);
+                                    DiscordEmojiTextureCache.get().configureForGameDir(joinDir);
                                     PetClientState.get().ensureLoaded(joinDir);
                                     CombatStudioController.get().configureForGameDir(joinDir);
                                     MediaGatewayState.localGateway(fileGatewayUrl);
@@ -146,6 +154,9 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                     CombatNetworking.clearBuffer();
                                     FovEffect.clear();
                                     InlineThumbs.clear(client);
+                                    DiscordEmojiClientState.get().reset();
+                                    DiscordEmojiTextureCache.get().clear(client);
+                                    ChatEmojiRenderer.reset();
                                     HubClientMod.onDisconnect(client);
                                     JukeboxClientMod.onDisconnect(client);
                                 }));
@@ -210,6 +221,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                     Path gameDir = client.gameDirectory == null ? null : client.gameDirectory.toPath();
                     FovClientSettings.ensureLoaded(gameDir);
                     CombatClientSettings.get().ensureLoaded(gameDir);
+                    DiscordEmojiClientState.get().ensureLoaded(gameDir);
                     PetClientState.get().ensureLoaded(gameDir);
                     CombatCameraController.tick(client);
                     CombatStudioController.get().tick(client);
@@ -217,6 +229,8 @@ public final class FuguCompanionClient implements ClientModInitializer {
                     CombatNetworking.flushBufferedInput();
                     InlineThumbs.ensure(client);
                     InlineThumbs.tick(client);
+                    DiscordEmojiTextureCache.get().tick(client);
+                    ChatEmojiRenderer.tick(client);
                     CompanionNetworking.clientTick();
                     JukeboxClientMod.onClientTick(client);
                     while (uploadKey.consumeClick()) {
@@ -264,6 +278,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                     }
                     while (reduceMotionKey.consumeClick()) {
                         FovClientSettings.toggleReduceMotion();
+                        ChatEmojiRenderer.requestRefresh();
                         tell(
                                 client,
                                 FovClientSettings.reduceMotion() ? "動きを減らす: オン" : "動きを減らす: オフ");
@@ -663,6 +678,28 @@ public final class FuguCompanionClient implements ClientModInitializer {
             if (CombatHudState.get().isCombatMode()) {
                 CombatCameraController.toggleShoulderSide(client);
             }
+        }
+    }
+
+    private static void playChatSound(Minecraft client) {
+        if (client == null) {
+            return;
+        }
+        Runnable play =
+                () -> {
+                    if (client.getSoundManager() != null) {
+                        client.getSoundManager()
+                                .play(
+                                        SimpleSoundInstance.forUI(
+                                                SoundEvents.NOTE_BLOCK_PLING.value(),
+                                                1.35f,
+                                                0.6f));
+                    }
+                };
+        if (client.isSameThread()) {
+            play.run();
+        } else {
+            client.execute(play);
         }
     }
 
