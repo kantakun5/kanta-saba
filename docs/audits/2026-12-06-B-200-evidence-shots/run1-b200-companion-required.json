@@ -1,0 +1,70 @@
+{
+  "scenario": "b200-companion-required",
+  "startedAt": "2026-12-06T15:04:35.425Z",
+  "finishedAt": "2026-12-06T15:04:43.516Z",
+  "durationMs": 8091,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "gate enabled without fail-open",
+      "pass": true,
+      "durationMs": 2,
+      "detail": "Companion configuration gate: required=true"
+    },
+    {
+      "name": "server starts empty",
+      "pass": true,
+      "durationMs": 104,
+      "detail": "There are 0 of a max of 20 players online:"
+    },
+    {
+      "name": "non-mod fugubot1 rejected in configuration with MISSING_MOD",
+      "pass": true,
+      "durationMs": 4070,
+      "detail": "kick=kicked fugubot1: {\"type\":\"compound\",\"value\":{\"bold\":{\"type\":\"byte\",\"value\":1},\"color\":{\"type\":\"string\",\"value\":\"red\"},\"extra\":{\"type\":\"list\",\"value\":{\"type\":\"co | log=CONFIGURE reject profile=cb6b4337-d129-3943-88eb-75710f561fa2 reason=MISSING_MOD"
+    },
+    {
+      "name": "non-mod fugubot2 also rejected cleanly on sequential connect",
+      "pass": true,
+      "durationMs": 3590,
+      "detail": "kick=kicked fugubot2: {\"type\":\"compound\",\"value\":{\"bold\":{\"type\":\"byte\",\"value\":1},\"color\":{\"type\":\"string\",\"value\":\"red\"},\"extra\":{\"type\":\"list\" | log=CONFIGURE reject profile=027d603b-0e5e-397e-8a16-c3ecc151901b reason=MISSING_MOD"
+    },
+    {
+      "name": "no fugu/via errors",
+      "pass": true,
+      "durationMs": 1,
+      "detail": "newErrorCount=1 fuguVia=0"
+    }
+  ],
+  "notes": [
+    "shots disabled"
+  ],
+  "shots": [],
+  "shotErrors": [],
+  "newErrorCount": 1,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[00:04:32] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1124",
+    "opsSha256After": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "propertiesSha256Before": "d9f160c30a1e0dc3847d78ce278b51041ba063f9938bc43bbfe4e1ffa0ef261d",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 0,
+    "scenario": "b200-companion-required",
+    "opsSha256Before": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "d9f160c30a1e0dc3847d78ce278b51041ba063f9938bc43bbfe4e1ffa0ef261d"
+  }
+}
