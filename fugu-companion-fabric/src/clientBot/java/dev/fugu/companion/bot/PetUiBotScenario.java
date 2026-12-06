@@ -32,7 +32,10 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import net.fabricmc.fabric.api.client.screen.v1.Screens;
 import net.minecraft.client.CameraType;
@@ -102,10 +105,14 @@ public final class PetUiBotScenario {
         B201_OVERVIEW_SHOT,
         B201_EMOTE_3P_WASHI_POSE,
         B201_EMOTE_3P_WASHI_SHOT,
+        B201_EMOTE_3P_ANIM_WASHI,
+        B201_EMOTE_3P_ANIM_CLIMAX,
         B201_EMOTE_3P_CLIMAX_POSE,
         B201_EMOTE_3P_CLIMAX_SHOT,
         B201_EMOTE_1P_DUAL_POSE,
         B201_EMOTE_1P_DUAL_SHOT,
+        B201_EMOTE_1P_ANIM,
+        B201_ANIM_FLUSH,
         CLEAN_FRAME_WAIT,
         CLEANUP,
         FINISH,
@@ -125,8 +132,17 @@ public final class PetUiBotScenario {
 
     private final List<StepResult> stepResults = new ArrayList<>();
     private final List<ScreenshotRecord> screenshots = new CopyOnWriteArrayList<>();
+    private static final int B201_ANIM_3P_WASHI_FRAMES = 26;
+    private static final int B201_ANIM_3P_TOTAL_FRAMES = 70;
+    private static final int B201_ANIM_1P_TOTAL_FRAMES = 46;
+    private static final int B201_ANIM_MAX_PENDING = 12;
+
     private final AtomicBoolean screenshotInFlight = new AtomicBoolean(false);
     private final AtomicReference<Throwable> screenshotError = new AtomicReference<>();
+    private final AtomicInteger pendingAnimWrites = new AtomicInteger(0);
+    private final boolean b201AnimEnabled = isB201AnimEnabled();
+    private ExecutorService animWriter;
+    private int animFrameIdx;
 
     private Phase phase = Phase.JOIN_AND_PREPARE;
     private Phase afterCleanPhase = Phase.DONE;
@@ -254,10 +270,14 @@ public final class PetUiBotScenario {
             case B201_OVERVIEW_SHOT -> tickB201OverviewShot(client, now);
             case B201_EMOTE_3P_WASHI_POSE -> tickB201Emote3pWashiPose(client);
             case B201_EMOTE_3P_WASHI_SHOT -> tickB201Emote3pWashiShot(client, now);
+            case B201_EMOTE_3P_ANIM_WASHI -> tickB201Emote3pAnimWashi(client);
+            case B201_EMOTE_3P_ANIM_CLIMAX -> tickB201Emote3pAnimClimax(client);
             case B201_EMOTE_3P_CLIMAX_POSE -> tickB201Emote3pClimaxPose(client);
             case B201_EMOTE_3P_CLIMAX_SHOT -> tickB201Emote3pClimaxShot(client, now);
             case B201_EMOTE_1P_DUAL_POSE -> tickB201Emote1pDualPose(client);
             case B201_EMOTE_1P_DUAL_SHOT -> tickB201Emote1pDualShot(client, now);
+            case B201_EMOTE_1P_ANIM -> tickB201Emote1pAnim(client);
+            case B201_ANIM_FLUSH -> tickB201AnimFlush();
             case CLEAN_FRAME_WAIT -> tickCleanFrameWait(client);
             case CLEANUP -> tickCleanup(client);
             case FINISH -> tickFinish(client, now);
@@ -1119,8 +1139,9 @@ public final class PetUiBotScenario {
         // Keep non-target pets out of camera frame and separate player (left) + wolf (right) cleanly
         // under an elevated 3/4 view (negative pitch raises THIRD_PERSON_FRONT camera smoothly)
         sendCommand(client, "tp @e[type=minecraft:allay,distance=..20] 10008 151 10000");
-        sendCommand(client, "tp @s 10000.5 150 10001.2 -55 -18");
-        sendCommand(client, "tp @e[type=minecraft:wolf,distance=..15,limit=1] 10001.44 150 10000.82 42 0");
+        // Player faces +X (yaw=-90) toward wolf directly ahead (+0.98m X, +0.22m Z) with elevated THIRD_PERSON_FRONT pitch=-18
+        sendCommand(client, "tp @s 10000.5 150 10001.2 -90 -18");
+        sendCommand(client, "tp @e[type=minecraft:wolf,distance=..15,limit=1] 10001.48 150 10001.42 70 0");
         sendCommand(client, "data merge entity @e[type=minecraft:wolf,distance=..15,limit=1] {NoAI:1b,CustomName:\"ポチ\",CustomNameVisible:0b}");
         sendCommand(client, "pet admin emote washiwashi 6000");
         subTicks = 0;
@@ -1136,8 +1157,39 @@ public final class PetUiBotScenario {
         captureScreenshot(client, "15-pet-b201-3p-washiwashi.png");
         recordPass("pet_b201_3p_washiwashi", "3P player crouch+dual-hand rub + wolf squish", now);
         subTicks = 0;
-        tickWait = 2;
-        phase = Phase.B201_EMOTE_3P_CLIMAX_POSE;
+        if (b201AnimEnabled) {
+            animFrameIdx = 0;
+            tickWait = 0;
+            phase = Phase.B201_EMOTE_3P_ANIM_WASHI;
+        } else {
+            tickWait = 2;
+            phase = Phase.B201_EMOTE_3P_CLIMAX_POSE;
+        }
+    }
+
+    private void tickB201Emote3pAnimWashi(Minecraft client) {
+        prepareCleanFrame(client);
+        if (pendingAnimWrites.get() >= B201_ANIM_MAX_PENDING) {
+            return;
+        }
+        captureAnimFrame(client, "anim-3p", animFrameIdx++);
+        if (animFrameIdx >= B201_ANIM_3P_WASHI_FRAMES) {
+            sendCommand(client, "pet admin emote climax 6000");
+            phase = Phase.B201_EMOTE_3P_ANIM_CLIMAX;
+        }
+    }
+
+    private void tickB201Emote3pAnimClimax(Minecraft client) {
+        prepareCleanFrame(client);
+        if (pendingAnimWrites.get() >= B201_ANIM_MAX_PENDING) {
+            return;
+        }
+        captureAnimFrame(client, "anim-3p", animFrameIdx++);
+        if (animFrameIdx >= B201_ANIM_3P_TOTAL_FRAMES) {
+            subTicks = 0;
+            tickWait = 0;
+            phase = Phase.B201_EMOTE_3P_CLIMAX_SHOT;
+        }
     }
 
     private void tickB201Emote3pClimaxPose(Minecraft client) {
@@ -1165,8 +1217,9 @@ public final class PetUiBotScenario {
             selectEmptyHotbarSlot(client.player);
         }
         // Move to fresh spot 4m away so leftover 3P particles cannot sit near 1P camera; frame full wolf face above hotbar
-        sendCommand(client, "tp @s 9996.5 150 10001.0 0 20");
-        sendCommand(client, "tp @e[type=minecraft:wolf,distance=..20,limit=1] 9996.5 150 10002.55 180 0");
+        // Pitch +30 centers the wolf's full face & snout cleanly above the HP/XP/hotbar HUD under both rubbing hands
+        sendCommand(client, "tp @s 9996.5 150 10001.0 0 30");
+        sendCommand(client, "tp @e[type=minecraft:wolf,distance=..20,limit=1] 9996.5 150 10002.65 180 0");
         sendCommand(client, "pet admin emote washiwashi 6000");
         subTicks = 0;
         tickWait = 6;
@@ -1180,6 +1233,39 @@ public final class PetUiBotScenario {
         prepareCleanFrame(client);
         captureScreenshot(client, "17-pet-b201-1p-dual-hands.png");
         recordPass("pet_b201_1p_dual_hands", "1P both bare hands washiwashi over wolf", now);
+        if (b201AnimEnabled) {
+            animFrameIdx = 0;
+            tickWait = 0;
+            phase = Phase.B201_EMOTE_1P_ANIM;
+        } else {
+            tickWait = 2;
+            phase = Phase.CLEANUP;
+        }
+    }
+
+    private void tickB201Emote1pAnim(Minecraft client) {
+        prepareCleanFrame(client);
+        if (pendingAnimWrites.get() >= B201_ANIM_MAX_PENDING) {
+            return;
+        }
+        captureAnimFrame(client, "anim-1p", animFrameIdx++);
+        if (animFrameIdx >= B201_ANIM_1P_TOTAL_FRAMES) {
+            subTicks = 0;
+            phase = Phase.B201_ANIM_FLUSH;
+        }
+    }
+
+    private void tickB201AnimFlush() {
+        if (pendingAnimWrites.get() > 0) {
+            subTicks++;
+            if (subTicks > 400) {
+                throw new IllegalStateException(
+                        "Timed out flushing B-201 animation frames, remaining="
+                                + pendingAnimWrites.get());
+            }
+            return;
+        }
+        shutdownAnimWriter();
         tickWait = 2;
         phase = Phase.CLEANUP;
     }
@@ -1673,6 +1759,7 @@ public final class PetUiBotScenario {
     }
 
     private void bestEffortCleanup(Minecraft client) {
+        shutdownAnimWriter();
         if (client == null || client.getConnection() == null) {
             return;
         }
@@ -1709,6 +1796,66 @@ public final class PetUiBotScenario {
     private void recordPass(String name, String detail, long now) {
         stepResults.add(new StepResult(name, "PASS", detail, Math.max(0L, now - stepStartMs)));
         stepStartMs = now;
+    }
+
+    private static boolean isB201AnimEnabled() {
+        return Boolean.getBoolean("fugu.bot.b201Anim")
+                || "1".equals(System.getenv("FUGU_BOT_B201_ANIM"));
+    }
+
+    private ExecutorService ensureAnimWriter() {
+        if (animWriter == null || animWriter.isShutdown()) {
+            animWriter = Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "fugu-b201-anim-writer");
+                t.setDaemon(true);
+                return t;
+            });
+        }
+        return animWriter;
+    }
+
+    private void shutdownAnimWriter() {
+        if (animWriter != null) {
+            animWriter.shutdown();
+            animWriter = null;
+        }
+    }
+
+    private void captureAnimFrame(Minecraft client, String clipDir, int frameIndex) {
+        Path outPath =
+                resolveOutDir(client)
+                        .resolve(clipDir)
+                        .resolve(String.format(Locale.ROOT, "frame-%03d.png", frameIndex));
+        ExecutorService writer = ensureAnimWriter();
+        pendingAnimWrites.incrementAndGet();
+        try {
+            Screenshot.takeScreenshot(
+                    client.gameRenderer.mainRenderTarget(),
+                    img -> {
+                        try {
+                            writer.execute(() -> {
+                                try (NativeImage nativeImage = img) {
+                                    Files.createDirectories(outPath.getParent());
+                                    nativeImage.writeToFile(outPath);
+                                } catch (Throwable t) {
+                                    screenshotError.compareAndSet(null, t);
+                                } finally {
+                                    pendingAnimWrites.decrementAndGet();
+                                }
+                            });
+                        } catch (Throwable submitErr) {
+                            try {
+                                img.close();
+                            } catch (Throwable ignored) {
+                            }
+                            pendingAnimWrites.decrementAndGet();
+                            screenshotError.compareAndSet(null, submitErr);
+                        }
+                    });
+        } catch (Throwable takeErr) {
+            pendingAnimWrites.decrementAndGet();
+            screenshotError.compareAndSet(null, takeErr);
+        }
     }
 
     private void captureScreenshot(Minecraft client, String fileName) {
