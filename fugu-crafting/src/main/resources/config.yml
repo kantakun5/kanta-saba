@@ -25,3 +25,29 @@ affix-percents:
   move: [2, 4, 6, 8, 10]
   fall: [5, 10, 15, 20, 25]
   luck: [2, 3, 5, 7, 10]
+  health: [2, 4, 6, 8, 12]
+  defense: [1, 2, 3, 4, 6]
+  knockback: [5, 8, 12, 16, 20]
+  haste: [3, 5, 8, 11, 15]
+  crit: [3, 5, 8, 11, 15]
+  reach: [4, 6, 10, 14, 20]
+
+defense-max-percent: 20
+crit-damage-multiplier: 1.35
+feedback-enabled: true
+currency-id: fugu_coin
+currency-scale: 2
+
+reroll:
+  enabled: true
+  full-base-coins: 500
+  full-max-coins: 5000
+  step-multiplier: 1.5
+  keep-rarity-max-multiplier: 5.0
+  keep-rarity-base-coins:
+    common: 500
+    uncommon: 800
+    rare: 1500
+    epic: 3000
+    legendary: 6000
+  confirm-high-rarity-seconds: 10

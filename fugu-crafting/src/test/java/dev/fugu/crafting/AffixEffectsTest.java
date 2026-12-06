@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -44,11 +45,110 @@ class AffixEffectsTest {
         assertEquals(0.02, AffixEffects.scalar(2), 1.0e-9);
         assertEquals(0.10, AffixEffects.scalar(10), 1.0e-9);
 
+        AffixEffects.AttributeBinding healthHead = AffixEffects.binding(AffixKind.HEALTH, GearKind.HELMET);
+        assertEquals("max_health", healthHead.attribute());
+        assertEquals("affix_health_head", healthHead.key());
+        assertEquals("add_scalar", healthHead.operation());
+        assertEquals("head", healthHead.slotGroup());
+        assertEquals("affix_health_chest", AffixEffects.binding(AffixKind.HEALTH, GearKind.CHESTPLATE).key());
+        assertEquals("chest", AffixEffects.binding(AffixKind.HEALTH, GearKind.CHESTPLATE).slotGroup());
+        assertEquals("affix_health_legs", AffixEffects.binding(AffixKind.HEALTH, GearKind.LEGGINGS).key());
+        assertEquals("legs", AffixEffects.binding(AffixKind.HEALTH, GearKind.LEGGINGS).slotGroup());
+        assertNull(AffixEffects.binding(AffixKind.HEALTH, GearKind.BOOTS));
+
+        AffixEffects.AttributeBinding kbHead = AffixEffects.binding(AffixKind.KNOCKBACK, GearKind.HELMET);
+        assertEquals("knockback_resistance", kbHead.attribute());
+        assertEquals("affix_kb_head", kbHead.key());
+        assertEquals("add_number", kbHead.operation());
+        assertEquals("head", kbHead.slotGroup());
+        assertEquals("affix_kb_chest", AffixEffects.binding(AffixKind.KNOCKBACK, GearKind.CHESTPLATE).key());
+        assertEquals("affix_kb_legs", AffixEffects.binding(AffixKind.KNOCKBACK, GearKind.LEGGINGS).key());
+        assertNull(AffixEffects.binding(AffixKind.KNOCKBACK, GearKind.BOOTS));
+
+        AffixEffects.AttributeBinding haste = AffixEffects.binding(AffixKind.HASTE, GearKind.SWORD);
+        assertEquals("attack_speed", haste.attribute());
+        assertEquals("affix_haste", haste.key());
+        assertEquals("add_scalar", haste.operation());
+        assertEquals("mainhand", haste.slotGroup());
+        assertEquals(haste, AffixEffects.binding(AffixKind.HASTE, GearKind.SPEAR));
+        assertNull(AffixEffects.binding(AffixKind.HASTE, GearKind.BOW));
+
+        AffixEffects.AttributeBinding reach = AffixEffects.binding(AffixKind.REACH, GearKind.PICKAXE);
+        assertEquals("block_interaction_range", reach.attribute());
+        assertEquals("affix_reach", reach.key());
+        assertEquals("add_scalar", reach.operation());
+        assertEquals("mainhand", reach.slotGroup());
+        assertEquals(reach, AffixEffects.binding(AffixKind.REACH, GearKind.AXE));
+        assertNull(AffixEffects.binding(AffixKind.REACH, GearKind.SWORD));
+
         assertNull(AffixEffects.binding(AffixKind.DURABILITY, GearKind.SWORD));
         assertNull(AffixEffects.binding(AffixKind.FALL, GearKind.BOOTS));
         assertNull(AffixEffects.binding(AffixKind.MOVE, GearKind.SWORD));
         assertNull(AffixEffects.binding(AffixKind.LUCK, GearKind.HOE));
         assertNull(AffixEffects.binding(AffixKind.FALL, GearKind.LEGGINGS));
+        assertNull(AffixEffects.binding(AffixKind.DEFENSE, GearKind.CHESTPLATE));
+        assertNull(AffixEffects.binding(AffixKind.CRIT, GearKind.SWORD));
+    }
+
+    @Test
+    void defenseSumsArmorPiecesCapsAtMaxAndSkipsExcludedCauses() {
+        AffixRecord head = new AffixRecord(Rarity.LEGENDARY, List.of(new RolledAffix(AffixKind.DEFENSE, 6)));
+        AffixRecord chest = new AffixRecord(Rarity.LEGENDARY, List.of(new RolledAffix(AffixKind.DEFENSE, 6)));
+        AffixRecord legs = new AffixRecord(Rarity.LEGENDARY, List.of(new RolledAffix(AffixKind.DEFENSE, 6)));
+        AffixRecord boots = new AffixRecord(Rarity.LEGENDARY, List.of(new RolledAffix(AffixKind.DEFENSE, 6)));
+
+        assertEquals(12, AffixEffects.totalDefensePercent(Arrays.asList(head, null, chest), 20));
+        assertEquals(20, AffixEffects.totalDefensePercent(List.of(head, chest, legs, boots), 20));
+        assertEquals(0, AffixEffects.totalDefensePercent(List.of(), 20));
+        assertEquals(0, AffixEffects.totalDefensePercent(null, 20));
+
+        assertEquals(16.0, AffixEffects.reducedDefenseDamage(20.0, 20), 1.0e-9);
+        assertEquals(20.0, AffixEffects.reducedDefenseDamage(20.0, 0), 1.0e-9);
+        assertEquals(0.0, AffixEffects.reducedDefenseDamage(0.0, 20), 1.0e-9);
+
+        for (String excluded : List.of("FALL", "VOID", "SUICIDE", "KILL", "STARVATION", "CUSTOM", "WORLD_BORDER")) {
+            assertTrue(AffixEffects.isDefenseExcludedCause(excluded), excluded);
+        }
+        assertFalse(AffixEffects.isDefenseExcludedCause("ENTITY_ATTACK"));
+        assertFalse(AffixEffects.isDefenseExcludedCause("PROJECTILE"));
+        assertFalse(AffixEffects.isDefenseExcludedCause("FIRE"));
+        assertFalse(AffixEffects.isDefenseExcludedCause(null));
+    }
+
+    @Test
+    void critProcsAndScalesDamage() {
+        assertTrue(AffixEffects.critProcs(15, 0.0));
+        assertTrue(AffixEffects.critProcs(15, 0.149));
+        assertFalse(AffixEffects.critProcs(15, 0.15));
+        assertFalse(AffixEffects.critProcs(0, 0.0));
+
+        assertEquals(13.5, AffixEffects.scaledCritDamage(10.0, 1.35), 1.0e-9);
+        assertEquals(10.0, AffixEffects.scaledCritDamage(10.0, 1.0), 1.0e-9);
+        assertEquals(10.0, AffixEffects.scaledCritDamage(10.0, 0.5), 1.0e-9);
+        assertEquals(0.0, AffixEffects.scaledCritDamage(0.0, 1.35), 1.0e-9);
+    }
+
+    @Test
+    void meleeCritFiltersToMeleeCausesAndMeleeWeaponsOnly() {
+        assertTrue(AffixEffects.isMeleeCritCause("ENTITY_ATTACK"));
+        assertTrue(AffixEffects.isMeleeCritCause("entity_sweep_attack"));
+        assertFalse(AffixEffects.isMeleeCritCause("THORNS"));
+        assertFalse(AffixEffects.isMeleeCritCause("PROJECTILE"));
+        assertFalse(AffixEffects.isMeleeCritCause("ENTITY_EXPLOSION"));
+        assertFalse(AffixEffects.isMeleeCritCause("MAGIC"));
+        assertFalse(AffixEffects.isMeleeCritCause(null));
+        assertFalse(AffixEffects.isMeleeCritCause("  "));
+
+        assertTrue(AffixEffects.isMeleeCritGear(GearKind.SWORD));
+        assertTrue(AffixEffects.isMeleeCritGear(GearKind.AXE));
+        assertTrue(AffixEffects.isMeleeCritGear(GearKind.MACE));
+        assertTrue(AffixEffects.isMeleeCritGear(GearKind.SPEAR));
+        assertFalse(AffixEffects.isMeleeCritGear(GearKind.BOW));
+        assertFalse(AffixEffects.isMeleeCritGear(GearKind.CROSSBOW));
+        assertFalse(AffixEffects.isMeleeCritGear(GearKind.PICKAXE));
+        assertFalse(AffixEffects.isMeleeCritGear(GearKind.HELMET));
+        assertFalse(AffixEffects.isMeleeCritGear(GearKind.OTHER));
+        assertFalse(AffixEffects.isMeleeCritGear(null));
     }
 
     @Test

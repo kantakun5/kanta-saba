@@ -11,9 +11,17 @@ final class CraftRules {
         REPAIR
     }
 
-    record MatrixInput(String material, AffixRecord affix) {}
+    record MatrixInput(String material, AffixRecord affix, int rerolls) {
+        MatrixInput(String material, AffixRecord affix) {
+            this(material, affix, 0);
+        }
+    }
 
-    record SpecialDecision(SpecialRecipe kind, AffixRecord preservedAffix) {}
+    record SpecialDecision(SpecialRecipe kind, AffixRecord preservedAffix, int preservedRerolls) {
+        SpecialDecision(SpecialRecipe kind, AffixRecord preservedAffix) {
+            this(kind, preservedAffix, 0);
+        }
+    }
 
     record SlotState(String type, int amount) {
         boolean isEmpty() {
@@ -26,7 +34,7 @@ final class CraftRules {
     static SpecialDecision classifyRecipe(String resultMaterial, List<MatrixInput> matrix) {
         String result = normalizeMaterial(resultMaterial);
         if (result.isEmpty() || matrix == null || matrix.isEmpty()) {
-            return new SpecialDecision(SpecialRecipe.NONE, null);
+            return new SpecialDecision(SpecialRecipe.NONE, null, 0);
         }
         int nonEmptyCount = 0;
         int matchingCount = 0;
@@ -34,6 +42,8 @@ final class CraftRules {
         int otherCount = 0;
         AffixRecord firstMatchingAffix = null;
         AffixRecord secondMatchingAffix = null;
+        int firstMatchingRerolls = 0;
+        int secondMatchingRerolls = 0;
         for (MatrixInput input : matrix) {
             if (input == null) {
                 continue;
@@ -47,8 +57,10 @@ final class CraftRules {
                 matchingCount++;
                 if (matchingCount == 1) {
                     firstMatchingAffix = input.affix();
+                    firstMatchingRerolls = Math.max(0, input.rerolls());
                 } else if (matchingCount == 2) {
                     secondMatchingAffix = input.affix();
+                    secondMatchingRerolls = Math.max(0, input.rerolls());
                 }
             } else if (mat.endsWith("_DYE")) {
                 dyeCount++;
@@ -57,14 +69,16 @@ final class CraftRules {
             }
         }
         if (isLeatherArmor(result) && matchingCount == 1 && dyeCount >= 1 && otherCount == 0) {
-            return new SpecialDecision(SpecialRecipe.LEATHER_DYE, firstMatchingAffix);
+            int rerolls = firstMatchingAffix != null ? firstMatchingRerolls : 0;
+            return new SpecialDecision(SpecialRecipe.LEATHER_DYE, firstMatchingAffix, rerolls);
         }
         if (GearKind.fromMaterialName(result).craftTarget() && nonEmptyCount == 2 && matchingCount == 2) {
-            return new SpecialDecision(
-                    SpecialRecipe.REPAIR,
-                    PreserveChoice.bestForRepair(firstMatchingAffix, secondMatchingAffix));
+            AffixRecord kept = PreserveChoice.bestForRepair(firstMatchingAffix, secondMatchingAffix);
+            int rerolls = PreserveChoice.rerollsForRepair(
+                    firstMatchingAffix, firstMatchingRerolls, secondMatchingAffix, secondMatchingRerolls);
+            return new SpecialDecision(SpecialRecipe.REPAIR, kept, rerolls);
         }
-        return new SpecialDecision(SpecialRecipe.NONE, null);
+        return new SpecialDecision(SpecialRecipe.NONE, null, 0);
     }
 
     static int craftedCount(

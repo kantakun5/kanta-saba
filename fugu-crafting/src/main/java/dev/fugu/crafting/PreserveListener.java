@@ -1,6 +1,7 @@
 package dev.fugu.crafting;
 
 import java.util.function.Consumer;
+import org.bukkit.Material;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -19,7 +20,7 @@ final class PreserveListener implements Listener {
         this.items = items;
     }
 
-    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true) 
     public void onAnvil(PrepareAnvilEvent event) {
         if (!(event.getView().getTopInventory() instanceof AnvilInventory inventory)) {
             return;
@@ -52,21 +53,35 @@ final class PreserveListener implements Listener {
         if (result == null || result.getType().isAir()) {
             return;
         }
-        AffixRecord kept = PreserveChoice.kept(station, items.read(primary), items.read(secondary));
+        Material previousType = primary != null && !primary.getType().isAir() ? primary.getType() : null;
+        boolean materialChanged = previousType != null && previousType != result.getType();
+        AffixRecord primaryAffix = items.read(primary);
+        AffixRecord secondaryAffix = items.read(secondary);
+        AffixRecord kept = PreserveChoice.kept(station, primaryAffix, secondaryAffix);
         if (kept == null) {
-            if (!items.has(result)) {
+            if (!items.has(result) && items.readRerolls(result) == 0) {
                 return;
             }
             ItemStack stripped = result.clone();
-            items.strip(stripped);
+            if (materialChanged) {
+                items.stripForMaterialChange(stripped, previousType);
+            } else {
+                items.strip(stripped);
+            }
             setResult.accept(stripped);
             return;
         }
-        if (items.matches(result, kept)) {
+        int keptRerolls = PreserveChoice.keptRerolls(
+                station, primaryAffix, items.readRerolls(primary), secondaryAffix, items.readRerolls(secondary));
+        if (!materialChanged && items.matches(result, kept) && items.readRerolls(result) == keptRerolls) {
             return;
         }
         ItemStack out = result.clone();
-        items.apply(out, kept);
+        if (materialChanged) {
+            items.applyForMaterialChange(out, previousType, kept, keptRerolls);
+        } else {
+            items.apply(out, kept, keptRerolls);
+        }
         setResult.accept(out);
     }
 }

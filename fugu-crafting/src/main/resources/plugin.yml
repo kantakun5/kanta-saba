@@ -5,9 +5,8 @@ description: Workbench affixes and crafting level
 api-version: "1.21"
 authors:
   - Fugu
-depend:
-  - FuguCore
+softdepend: [FuguCore]
 commands:
   craftlevel:
     description: Show your workbench level
-    usage: /craftlevel [help]
+    usage: /craftlevel [gui|reroll|text|help]

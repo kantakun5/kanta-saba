@@ -12,46 +12,50 @@ class CraftRulesTest {
     private final AffixRecord common = new AffixRecord(Rarity.COMMON, List.of(new RolledAffix(AffixKind.DURABILITY, 5)));
 
     @Test
-    void classifiesLeatherDyeAndPreservesOriginalAffix() {
+    void classifiesLeatherDyeAndPreservesOriginalAffixAndRerolls() {
         CraftRules.SpecialDecision decision =
                 CraftRules.classifyRecipe(
                         "LEATHER_BOOTS",
                         List.of(
-                                new CraftRules.MatrixInput("LEATHER_BOOTS", rare),
+                                new CraftRules.MatrixInput("LEATHER_BOOTS", rare, 3),
                                 new CraftRules.MatrixInput("RED_DYE", null),
                                 new CraftRules.MatrixInput("BLUE_DYE", null)));
         assertEquals(CraftRules.SpecialRecipe.LEATHER_DYE, decision.kind());
         assertSame(rare, decision.preservedAffix());
+        assertEquals(3, decision.preservedRerolls());
 
         CraftRules.SpecialDecision plainDye =
                 CraftRules.classifyRecipe(
                         "LEATHER_HELMET",
                         List.of(
-                                new CraftRules.MatrixInput("LEATHER_HELMET", null),
+                                new CraftRules.MatrixInput("LEATHER_HELMET", null, 4),
                                 new CraftRules.MatrixInput("YELLOW_DYE", null)));
         assertEquals(CraftRules.SpecialRecipe.LEATHER_DYE, plainDye.kind());
         assertNull(plainDye.preservedAffix());
+        assertEquals(0, plainDye.preservedRerolls());
     }
 
     @Test
-    void classifiesCraftingRepairAndBlocksRandomReroll() {
+    void classifiesCraftingRepairAndPreservesMaxRerolls() {
         CraftRules.SpecialDecision oneAffixed =
                 CraftRules.classifyRecipe(
                         "IRON_SWORD",
                         List.of(
-                                new CraftRules.MatrixInput("IRON_SWORD", null),
-                                new CraftRules.MatrixInput("IRON_SWORD", common)));
+                                new CraftRules.MatrixInput("IRON_SWORD", null, 9),
+                                new CraftRules.MatrixInput("IRON_SWORD", common, 2)));
         assertEquals(CraftRules.SpecialRecipe.REPAIR, oneAffixed.kind());
         assertSame(common, oneAffixed.preservedAffix());
+        assertEquals(2, oneAffixed.preservedRerolls());
 
         CraftRules.SpecialDecision bothAffixed =
                 CraftRules.classifyRecipe(
                         "LEATHER_BOOTS",
                         List.of(
-                                new CraftRules.MatrixInput("LEATHER_BOOTS", common),
-                                new CraftRules.MatrixInput("LEATHER_BOOTS", rare)));
+                                new CraftRules.MatrixInput("LEATHER_BOOTS", common, 5),
+                                new CraftRules.MatrixInput("LEATHER_BOOTS", rare, 1)));
         assertEquals(CraftRules.SpecialRecipe.REPAIR, bothAffixed.kind());
         assertSame(rare, bothAffixed.preservedAffix());
+        assertEquals(5, bothAffixed.preservedRerolls());
 
         CraftRules.SpecialDecision bothPlain =
                 CraftRules.classifyRecipe(
@@ -61,6 +65,7 @@ class CraftRulesTest {
                                 new CraftRules.MatrixInput("DIAMOND_PICKAXE", null)));
         assertEquals(CraftRules.SpecialRecipe.REPAIR, bothPlain.kind());
         assertNull(bothPlain.preservedAffix());
+        assertEquals(0, bothPlain.preservedRerolls());
     }
 
     @Test
