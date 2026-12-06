@@ -221,6 +221,11 @@ public final class FishingChestGui implements Listener {
             case FishingSnapshot.TAB_TANKS -> fillTanks(player, holder, inv);
             default -> 0;
         };
+        for (int i = 36; i <= BODY_END; i++) {
+            if (inv.getItem(i) == null) {
+                inv.setItem(i, filler());
+            }
+        }
 
         if (holder.page > 0) {
             inv.setItem(SLOT_PREV, iconItem(Material.ARROW, "< 前のページ", NamedTextColor.YELLOW, List.of()));

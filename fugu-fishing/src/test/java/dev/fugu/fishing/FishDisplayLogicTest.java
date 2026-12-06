@@ -32,6 +32,8 @@ class FishDisplayLogicTest {
         assertEquals(1.45f, FishDisplayLogic.gyotakuScale(450.0), 1e-4f);
         assertEquals(1.45f, FishDisplayLogic.gyotakuScale(900.0), 1e-4f);
         assertTrue(FishDisplayLogic.gyotakuScale(225.0) > 0.90f && FishDisplayLogic.gyotakuScale(225.0) < 1.00f);
+        assertEquals(0.62, FishDisplayLogic.gyotakuPlaqueYOffset(0f), 1e-6);
+        assertTrue(FishDisplayLogic.gyotakuPlaqueYOffset(FishDisplayLogic.GYOTAKU_MAX_SCALE) > FishDisplayLogic.GYOTAKU_MAX_SCALE * 0.5 + 0.15);
 
         for (int i = 0; i < 5; i++) {
             for (long step = 0; step < 30; step++) {

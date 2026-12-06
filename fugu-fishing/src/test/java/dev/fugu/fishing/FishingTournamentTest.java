@@ -72,5 +72,10 @@ class FishingTournamentTest {
         assertEquals(2_500L, FishingTournamentService.prizeForRank(cfg, 2));
         assertEquals(1_200L, FishingTournamentService.prizeForRank(cfg, 3));
         assertEquals(500L, FishingTournamentService.prizeForRank(cfg, 4));
+
+        String barTitle =
+                FishingTournamentService.formatBossBarTitle(
+                        Mode.BIGGEST_SIZE, "", 595, List.of());
+        assertTrue(barTitle.startsWith("§e§l釣り大会 §f最大サイズ部門 §7[09:55]"));
     }
 }

@@ -466,7 +466,7 @@ public final class FishingTournamentService implements Listener {
         if (bossBar != null) {
             bossBar.removeAll();
         }
-        bossBar = Bukkit.createBossBar("§b釣り大会", BarColor.BLUE, BarStyle.SEGMENTED_10);
+        bossBar = Bukkit.createBossBar("§e§l釣り大会", BarColor.BLUE, BarStyle.SEGMENTED_10);
         for (Player p : Bukkit.getOnlinePlayers()) {
             bossBar.addPlayer(p);
         }
@@ -488,20 +488,8 @@ public final class FishingTournamentService implements Listener {
         bar.setProgress(Math.max(0.0, Math.min(1.0, (double) remMs / totalMs)));
 
         List<LeaderboardEntry> board = session.leaderboard();
-        StringBuilder title = new StringBuilder();
-        title.append("§b§l釣り大会 §f").append(session.mode.jaLabel());
-        if (session.mode == Mode.TARGET_SPECIES && !session.targetFishName.isEmpty()) {
-            title.append("(").append(session.targetFishName).append(")");
-        }
-        title.append(" §7[").append(formatMmSs((int) ((remMs + 999L) / 1000L))).append("]");
-        if (!board.isEmpty()) {
-            title.append(" §eTop:");
-            for (int i = 0; i < Math.min(3, board.size()); i++) {
-                LeaderboardEntry e = board.get(i);
-                title.append(" ").append(e.rank()).append(".").append(e.playerName()).append("(").append(e.scoreText()).append(")");
-            }
-        }
-        bar.setTitle(title.toString());
+        int remSec = (int) ((remMs + 999L) / 1000L);
+        bar.setTitle(formatBossBarTitle(session.mode, session.targetFishName, remSec, board));
     }
 
     private int onlineCount() {
@@ -530,6 +518,24 @@ public final class FishingTournamentService implements Listener {
             case RARITY_POINTS -> Math.round(score) + " pt";
             case TARGET_SPECIES -> Math.round(score) + " 匹";
         };
+    }
+
+    static String formatBossBarTitle(
+            Mode mode, String targetFishName, int remainingSec, List<LeaderboardEntry> board) {
+        StringBuilder title = new StringBuilder();
+        title.append("§e§l釣り大会 §f").append(mode.jaLabel());
+        if (mode == Mode.TARGET_SPECIES && targetFishName != null && !targetFishName.isEmpty()) {
+            title.append("(").append(targetFishName).append(")");
+        }
+        title.append(" §7[").append(formatMmSs(remainingSec)).append("]");
+        if (board != null && !board.isEmpty()) {
+            title.append(" §eTop:");
+            for (int i = 0; i < Math.min(3, board.size()); i++) {
+                LeaderboardEntry e = board.get(i);
+                title.append(" ").append(e.rank()).append(".").append(e.playerName()).append("(").append(e.scoreText()).append(")");
+            }
+        }
+        return title.toString();
     }
 
     static String formatMmSs(int totalSec) {

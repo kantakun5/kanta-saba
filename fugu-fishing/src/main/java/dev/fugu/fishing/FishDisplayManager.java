@@ -769,7 +769,7 @@ public final class FishDisplayManager implements Listener {
 
         // Header TextDisplay
         String header = buildAquariumHeader(rec, config.maxFishPerAquarium());
-        Location textLoc = new Location(world, rec.x() + 0.5, rec.y() + 1.24, rec.z() + 0.5);
+        Location textLoc = new Location(world, rec.x() + 0.5, rec.y() + 1.15, rec.z() + 0.5);
         TextDisplay textDisp =
                 world.spawn(
                         textLoc,
@@ -785,7 +785,7 @@ public final class FishDisplayManager implements Listener {
                                     new Transformation(
                                             new Vector3f(0f, 0f, 0f),
                                             new Quaternionf(),
-                                            new Vector3f(0.75f, 0.75f, 0.75f),
+                                            new Vector3f(0.55f, 0.55f, 0.55f),
                                             new Quaternionf()));
                         });
         trackSpawned(bundle, textDisp);
@@ -807,8 +807,10 @@ public final class FishDisplayManager implements Listener {
         addBlock(bundle, world, mountLoc, rec.id(), Material.BIRCH_PLANKS, -0.47f, -0.32f, 0.02f, 0.94f, 0.64f, 0.03f, yaw);
 
         StoredFish fish = rec.fishList().isEmpty() ? null : rec.fishList().get(0);
+        float displayScale = 0f;
         if (fish != null) {
-            float scale = FishDisplayLogic.gyotakuScale(fish.sizeCm());
+            final float scale = FishDisplayLogic.gyotakuScale(fish.sizeCm());
+            displayScale = scale;
             ItemStack fishStack = FishItems.createFishItem(fish);
             Location fishLoc = new Location(world, cx + face.getModX() * 0.09, cy, cz + face.getModZ() * 0.09);
             ItemDisplay itemDisp =
@@ -831,7 +833,8 @@ public final class FishDisplayManager implements Listener {
         }
 
         String plaque = buildGyotakuPlaque(rec, fish);
-        Location textLoc = new Location(world, cx + face.getModX() * 0.12, cy - 0.52, cz + face.getModZ() * 0.12);
+        double plaqueY = cy + FishDisplayLogic.gyotakuPlaqueYOffset(displayScale);
+        Location textLoc = new Location(world, cx + face.getModX() * 0.14, plaqueY, cz + face.getModZ() * 0.14);
         TextDisplay textDisp =
                 world.spawn(
                         textLoc,
@@ -847,7 +850,7 @@ public final class FishDisplayManager implements Listener {
                                     new Transformation(
                                             new Vector3f(0f, 0f, 0f),
                                             new Quaternionf(),
-                                            new Vector3f(0.68f, 0.68f, 0.68f),
+                                            new Vector3f(0.55f, 0.55f, 0.55f),
                                             new Quaternionf()));
                         });
         trackSpawned(bundle, textDisp);

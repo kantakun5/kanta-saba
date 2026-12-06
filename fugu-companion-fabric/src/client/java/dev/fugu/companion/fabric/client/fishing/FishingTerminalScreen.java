@@ -211,13 +211,16 @@ public final class FishingTerminalScreen extends Screen {
             classicUiBtn.active = !transitioningOut;
         }
 
+        boolean showPager = showPagerControls();
         int curPage = currentPage();
         int totalPages = totalPages();
         if (prevBtn != null) {
-            prevBtn.active = !transitioningOut && curPage > 0;
+            prevBtn.visible = showPager;
+            prevBtn.active = showPager && !transitioningOut && curPage > 0;
         }
         if (nextBtn != null) {
-            nextBtn.active = !transitioningOut && curPage + 1 < totalPages;
+            nextBtn.visible = showPager;
+            nextBtn.active = showPager && !transitioningOut && curPage + 1 < totalPages;
         }
 
         if (primaryActionBtn != null) {
@@ -227,7 +230,7 @@ public final class FishingTerminalScreen extends Screen {
                     MilestoneEntry claimable = firstClaimableMilestone();
                     if (claimable != null) {
                         primaryActionBtn.setMessage(
-                                Component.literal("受取 +¥" + formatCompact(claimable.rewardMinor())));
+                                Component.literal("受取 +¥" + formatMilestoneCompact(claimable.rewardMinor())));
                     } else {
                         primaryActionBtn.setMessage(Component.literal("図鑑を更新"));
                     }
@@ -627,6 +630,9 @@ public final class FishingTerminalScreen extends Screen {
     }
 
     private void renderPageIndicator(GuiGraphicsExtractor g) {
+        if (!showPagerControls()) {
+            return;
+        }
         Rect pa = layout.pageLabelArea();
         String text = (currentPage() + 1) + "/" + totalPages();
         int tw = font.width(text);
@@ -789,7 +795,9 @@ public final class FishingTerminalScreen extends Screen {
             String label =
                     m.claimed()
                             ? (m.count() + "種 ✓")
-                            : (claimable ? (m.count() + "種 受取!") : (m.count() + "種 ¥" + formatCompact(m.rewardMinor())));
+                            : (claimable
+                                    ? (m.count() + "種 受取!")
+                                    : (m.count() + "種 ¥" + formatMilestoneCompact(m.rewardMinor())));
             int col =
                     m.claimed()
                             ? McUiPalette.TEXT_ON_DISABLED
@@ -1251,7 +1259,8 @@ public final class FishingTerminalScreen extends Screen {
 
         if (shown < rows.size()) {
             int guideY = rows.get(shown).y();
-            int guideH = Math.max(18, cw.bottom() - 4 - guideY);
+            int remainingHeight = cw.bottom() - 4 - guideY;
+            int guideH = Math.min(34, remainingHeight);
             if (guideH >= 22) {
                 McGuiChrome.drawParchmentSpeechBox(
                         g, cw.x() + 4, guideY, cw.width() - 8, guideH, cw.x() + 16, false, false);
@@ -1261,9 +1270,9 @@ public final class FishingTerminalScreen extends Screen {
                                 + snapshot.displayLimit()
                                 + "台）",
                         cw.x() + 10,
-                        guideY + 4,
+                        guideY + 5,
                         cw.width() - 20,
-                        guideH - 8,
+                        guideH - 9,
                         McUiPalette.INK_SECONDARY);
             }
         }
@@ -1601,12 +1610,14 @@ public final class FishingTerminalScreen extends Screen {
     }
 
     private List<Component> minigameTooltip() {
+        boolean enabled = snapshot != null && snapshot.minigameEnabled();
         return List.of(
-                Component.literal("引き上げミニゲーム設定").withStyle(ChatFormatting.GOLD),
-                Component.literal("ON時: Rare以上ヒットでActionBarゲージ発動（成功でサイズ・売値UP）")
+                Component.literal("引き上げミニゲーム: " + (enabled ? "ON" : "OFF"))
+                        .withStyle(enabled ? ChatFormatting.GOLD : ChatFormatting.GRAY),
+                Component.literal("Rare以上の魚でActionBarミニゲーム発動")
                         .withStyle(ChatFormatting.WHITE),
-                Component.literal("現在: " + (snapshot.minigameEnabled() ? "ON" : "OFF"))
-                        .withStyle(snapshot.minigameEnabled() ? ChatFormatting.GREEN : ChatFormatting.GRAY));
+                Component.literal("成功でサイズ・売値UP（クリックでON/OFF切替）")
+                        .withStyle(ChatFormatting.AQUA));
     }
 
     private List<Component> primaryActionTooltip() {
@@ -1647,6 +1658,19 @@ public final class FishingTerminalScreen extends Screen {
             case FishingSnapshot.TAB_DEX -> dexPage = page;
             default -> {}
         }
+    }
+
+    private boolean showPagerControls() {
+        if (snapshot == null) {
+            return true;
+        }
+        String tab = snapshot.tab();
+        if (FishingSnapshot.TAB_DEX.equals(tab)
+                || FishingSnapshot.TAB_MARKET.equals(tab)
+                || FishingSnapshot.TAB_RECORDS.equals(tab)) {
+            return true;
+        }
+        return totalPages() > 1;
     }
 
     private int totalPages() {
@@ -1717,7 +1741,7 @@ public final class FishingTerminalScreen extends Screen {
             case FishingSnapshot.TAB_RECORDS -> "行をクリックすると左に詳細表示 · サーバー歴代1位一覧";
             case FishingSnapshot.TAB_TOURNEY -> "毎時00分自動開催 · 待機中は投票で即時開始可能";
             case FishingSnapshot.TAB_TANKS -> "スニーク＋左クリックで設置済みの水槽・魚拓を回収";
-            default -> "魚タイルで詳細選択 · 上のボタンでレア度絞り込み · ESCで閉じる";
+            default -> "魚タイルで詳細選択 · 下のボタンでレア度絞り込み · ESCで閉じる";
         };
     }
 
@@ -1804,6 +1828,14 @@ public final class FishingTerminalScreen extends Screen {
             return (v / 1_000L) + "k";
         }
         if (v >= 10_000L) {
+            return String.format(Locale.ROOT, "%.1fk", v / 1000.0).replace(".0k", "k");
+        }
+        return formatComma(v);
+    }
+
+    private static String formatMilestoneCompact(long value) {
+        long v = Math.max(0L, value);
+        if (v >= 1_000L) {
             return String.format(Locale.ROOT, "%.1fk", v / 1000.0).replace(".0k", "k");
         }
         return formatComma(v);

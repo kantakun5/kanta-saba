@@ -27,6 +27,7 @@ class FishingHubPanelProviderTest {
         int displayCount = 2;
         boolean tourneyActive = false;
         int openUiCalls = 0;
+        int openTourneyCalls = 0;
         int openClassicCalls = 0;
         int sellAllCalls = 0;
         int voteCalls = 0;
@@ -86,6 +87,12 @@ class FishingHubPanelProviderTest {
         }
 
         @Override
+        public boolean openFishingTourney(UUID playerId) {
+            openTourneyCalls++;
+            return true;
+        }
+
+        @Override
         public boolean openClassicGui(UUID playerId) {
             openClassicCalls++;
             return true;
@@ -116,11 +123,18 @@ class FishingHubPanelProviderTest {
         UUID pid = UUID.randomUUID();
         HubPanelView view = provider.inspect(HubPanelRequest.inspect(pid, "Taro", "fishing")).join();
         assertEquals("fishing", view.entryId());
+        assertEquals("35種図鑑・水槽・魚拓・10分大会", view.subtitle());
         assertEquals(4, view.metrics().size());
         assertEquals("14/35", view.metrics().get(0).value());
         assertEquals("7,500/25,000", view.metrics().get(1).value());
-        assertTrue(view.metrics().get(2).value().contains("待機中"));
+        assertEquals("待機中 (次 20:00)", view.metrics().get(2).value());
         assertEquals("2/6", view.metrics().get(3).value());
+        assertEquals(1, view.sections().size());
+        assertEquals("釣り師ステータス", view.sections().get(0).heading());
+        assertEquals(3, view.sections().get(0).rows().size());
+        assertEquals(FishingHubPanelProvider.ACT_VOTE_TOURNEY, view.actions().get(2).id());
+        assertEquals("大会に投票", view.actions().get(2).label());
+        assertTrue(view.actions().get(2).enabled());
         assertSafeActionIds(view);
 
         HubPanelView sold = provider.act(HubPanelRequest.action(pid, "Taro", "fishing", "sell_all")).join();
@@ -131,8 +145,17 @@ class FishingHubPanelProviderTest {
 
         HubPanelView voted = provider.act(HubPanelRequest.action(pid, "Taro", "fishing", "vote_tourney")).join();
         assertEquals(1, rt.voteCalls);
-        assertTrue(voted.metrics().get(2).value().contains("開催中"));
-        assertFalse(voted.actions().get(2).enabled()); // vote button disabled once active
+        assertEquals("最大サイズ (05:00)", voted.metrics().get(2).value());
+        assertEquals(1, voted.sections().size());
+        assertEquals(3, voted.sections().get(0).rows().size());
+        assertEquals(FishingHubPanelProvider.ACT_OPEN_TOURNEY, voted.actions().get(2).id());
+        assertEquals("大会順位を見る", voted.actions().get(2).label());
+        assertTrue(voted.actions().get(2).enabled());
+        assertSafeActionIds(voted);
+
+        HubPanelView openedTourney = provider.act(HubPanelRequest.action(pid, "Taro", "fishing", FishingHubPanelProvider.ACT_OPEN_TOURNEY)).join();
+        assertEquals(HubPanelView.TONE_OK, openedTourney.noticeTone());
+        assertEquals(1, rt.openTourneyCalls);
 
         provider.act(HubPanelRequest.action(pid, "Taro", "fishing", "open_gui")).join();
         provider.act(HubPanelRequest.action(pid, "Taro", "fishing", "open_classic")).join();
@@ -145,12 +168,15 @@ class FishingHubPanelProviderTest {
         rt.online = true;
         rt.world = "fugu_raid_t2";
         int uiBefore = rt.openUiCalls;
+        int tourneyBefore = rt.openTourneyCalls;
         int classicBefore = rt.openClassicCalls;
         int sellBefore = rt.sellAllCalls;
         assertEquals(HubPanelView.TONE_WARN, provider.act(HubPanelRequest.action(pid, "Taro", "fishing", "open_gui")).join().noticeTone());
+        assertEquals(HubPanelView.TONE_WARN, provider.act(HubPanelRequest.action(pid, "Taro", "fishing", FishingHubPanelProvider.ACT_OPEN_TOURNEY)).join().noticeTone());
         assertEquals(HubPanelView.TONE_WARN, provider.act(HubPanelRequest.action(pid, "Taro", "fishing", "open_classic")).join().noticeTone());
         assertEquals(HubPanelView.TONE_WARN, provider.act(HubPanelRequest.action(pid, "Taro", "fishing", "sell_all")).join().noticeTone());
         assertEquals(uiBefore, rt.openUiCalls);
+        assertEquals(tourneyBefore, rt.openTourneyCalls);
         assertEquals(classicBefore, rt.openClassicCalls);
         assertEquals(sellBefore, rt.sellAllCalls);
 

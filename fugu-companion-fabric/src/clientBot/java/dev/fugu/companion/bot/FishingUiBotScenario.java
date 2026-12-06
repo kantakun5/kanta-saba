@@ -609,9 +609,10 @@ public final class FishingUiBotScenario {
         }
 
         closeCurrentScreen(client);
+        sendCommand(client, "tp @s 10000.5 150 10001.5 0 10");
         aquariumPlacedAttempted = false;
         subTicks = 0;
-        tickWait = 3;
+        tickWait = 4;
         phase = Phase.PLACE_AQUARIUM;
     }
 
@@ -647,7 +648,7 @@ public final class FishingUiBotScenario {
             return;
         }
         boolean kitConsumed = countMatchingItems(player, aquariumKitItem(), "水槽") < aquariumInitialCount;
-        boolean displaySpawned = hasNearbyDisplayEntity(client, Vec3.atCenterOf(AQUARIUM_BLOCK_POS), 2.5);
+        boolean displaySpawned = hasNearbyDisplayEntity(client, Vec3.atCenterOf(AQUARIUM_BLOCK_POS), 1.4);
         if (!kitConsumed || !displaySpawned) {
             subTicks++;
             if (subTicks > 35) {
@@ -698,7 +699,7 @@ public final class FishingUiBotScenario {
             return;
         }
         boolean kitConsumed = countMatchingItems(player, Items.ITEM_FRAME, "魚拓") < gyotakuInitialCount;
-        boolean displaySpawned = hasNearbyDisplayEntity(client, Vec3.atCenterOf(GYOTAKU_BLOCK_POS), 2.5);
+        boolean displaySpawned = hasNearbyDisplayEntity(client, Vec3.atCenterOf(GYOTAKU_BLOCK_POS), 1.4);
         if (!kitConsumed || !displaySpawned) {
             subTicks++;
             if (subTicks > 35) {
@@ -740,7 +741,7 @@ public final class FishingUiBotScenario {
                         new Vec3(9999.5, 150.5, 10003.5));
             }
             fishInsertStage++;
-            tickWait = 4;
+            tickWait = 7;
             return;
         }
         if (fishInsertStage == 3) {
@@ -761,7 +762,7 @@ public final class FishingUiBotScenario {
                         new Vec3(10001.5, 151.5, 10004.5));
             }
             fishInsertStage++;
-            tickWait = 6;
+            tickWait = 7;
             return;
         }
         selectEmptyHotbarSlot(player);
@@ -865,7 +866,7 @@ public final class FishingUiBotScenario {
             selectEmptyHotbarSlot(client.player);
         }
         client.options.setCameraType(CameraType.FIRST_PERSON);
-        sendCommand(client, "tp @s 10000.6 150.0 9999.8 facing 10000.3 151.0 10004.2");
+        sendCommand(client, "tp @s 10000.0 150 9998.4 facing 10000.2 151.1 10004.2");
         subTicks = 0;
         tickWait = 18;
         startCleanWait(client, Phase.WORLD_DISPLAY_SHOT);
@@ -1095,6 +1096,12 @@ public final class FishingUiBotScenario {
             return;
         }
         for (int slot = 4; slot < 9; slot++) {
+            if (player.getInventory().getItem(slot).isEmpty()) {
+                player.getInventory().setSelectedSlot(slot);
+                return;
+            }
+        }
+        for (int slot = 0; slot < 4; slot++) {
             if (player.getInventory().getItem(slot).isEmpty()) {
                 player.getInventory().setSelectedSlot(slot);
                 return;

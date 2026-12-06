@@ -2,7 +2,7 @@
 
 作成: 2026-12-06  
 更新: 2026-12-06（ユーザー仕様・数値確定）  
-状態: **実装中**  
+状態: **CLOSED（PASS・2026-12-06）**  
 対象モジュール: **`fugu-fishing`（新設）** ＋ **`fugu-command-hub`**（`/menu` `adventure` カテゴリ登録） ＋ **`fugu-companion-client` / `fugu-companion-fabric`**（石造り専用画面 `FishingTerminalScreen`）  
 作業ブランチ / worktree: `feat/b184-fishing-zukan-tank` / `C:\fugu-wt\wt-b184-fishing`  
 レーン ID: `ses-b184-fishing`  
@@ -104,8 +104,8 @@
 
 ## 5. 完了条件
 
-- [ ] 触った全 4 モジュール単体テスト全 PASS（`:fugu-fishing:test` `:fugu-command-hub:test` `:fugu-companion-client:test` `:fugu-companion-fabric:test`）＆本番 JAR `BOT_HITS=0` / `JIJ_BOT_HITS=0`
-- [ ] 独立コードパトロール（サーバー・クライアント）**PASS（P0: 0 / P1: 0）**（`docs/audits/2026-12-06-B-184-patrol-*.md`）
-- [ ] 実 Paper ライブテスト `b184-fishing` **2 回連続 PASS**（`fuguVia=0`、孤立エンティティ 0、既存釣りチケ共存確認）
-- [ ] 実クライアント OpenGL `fishing-ui` **2 回連続 PASS** ＆独立マルチモーダル Visual QA **PASS（P0: 0 / P1: 0）**（`docs/audits/2026-12-06-B-184-visual-qa.md`＋精選スクショ保存）
-- [ ] `docs/audits/2026-12-06-B-184-verification.md` 作成、`main` 統合＆後片付け完了
+- [x] 触った全 4 モジュール単体テスト全 PASS（`:fugu-fishing:test` `:fugu-command-hub:test` `:fugu-companion-client:test` `:fugu-companion-fabric:test`）＆本番 JAR `BOT_HITS=0` / `JIJ_BOT_HITS=0`
+- [x] 独立コードパトロール（サーバー・クライアント）**PASS（P0: 0 / P1: 0）**（[patrol-server](../audits/2026-12-06-B-184-patrol-server.md) / [patrol-client](../audits/2026-12-06-B-184-patrol-client.md)）
+- [x] 実 Paper ライブテスト `b184-fishing` **2 回連続 PASS**（`fuguVia=0`、孤立エンティティ 0、既存釣りチケ共存確認）
+- [x] 実クライアント OpenGL `fishing-ui` **2 回連続 PASS** ＆独立マルチモーダル Visual QA **PASS（全 8 枚 P0: 0 / P1: 0 / P2: 0）**（[visual-qa](../audits/2026-12-06-B-184-visual-qa.md)＋[証拠 8 枚](../audits/2026-12-06-B-184-evidence-shots)）
+- [x] [2026-12-06-B-184-verification.md](../audits/2026-12-06-B-184-verification.md) 作成、`main` 統合＆後片付け完了

@@ -113,6 +113,11 @@ public final class FishDisplayLogic {
         return (float) Math.max(GYOTAKU_MIN_SCALE, Math.min(GYOTAKU_MAX_SCALE, raw));
     }
 
+    public static double gyotakuPlaqueYOffset(float displayScale) {
+        float clamped = Float.isFinite(displayScale) ? Math.max(0f, displayScale) : 0f;
+        return Math.max(0.62, clamped * 0.52 + 0.18);
+    }
+
     public static float aquariumFishScale(double sizeCm) {
         if (!Double.isFinite(sizeCm) || sizeCm <= 0.0) {
             return 0.28f;

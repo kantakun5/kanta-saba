@@ -25,6 +25,7 @@ public final class FishingHubPanelProvider implements HubPanelProvider, Listener
     public static final String ACT_OPEN_GUI = "open_gui";
     public static final String ACT_SELL_ALL = "sell_all";
     public static final String ACT_VOTE_TOURNEY = "vote_tourney";
+    public static final String ACT_OPEN_TOURNEY = "open_tourney";
     public static final String ACT_OPEN_CLASSIC = "open_classic";
     static final String PANEL_TITLE = "本格釣り・図鑑・水槽";
     private static final Set<String> SUPPORTED = Set.of(ENTRY_ID);
@@ -58,6 +59,10 @@ public final class FishingHubPanelProvider implements HubPanelProvider, Listener
         SummarySnapshot readSummary(UUID playerId);
 
         boolean openFishingUi(UUID playerId);
+
+        default boolean openFishingTourney(UUID playerId) {
+            return openFishingUi(playerId);
+        }
 
         boolean openClassicGui(UUID playerId);
 
@@ -206,6 +211,18 @@ public final class FishingHubPanelProvider implements HubPanelProvider, Listener
                     notice = vote.message();
                     noticeTone = vote.accepted() ? HubPanelView.TONE_OK : HubPanelView.TONE_WARN;
                 }
+                case ACT_OPEN_TOURNEY -> {
+                    if (inForbiddenWorld) {
+                        notice = "レイドワールドでは大会画面を開けません";
+                        noticeTone = HubPanelView.TONE_WARN;
+                    } else if (runtime.openFishingTourney(playerId)) {
+                        notice = "大会順位を開きました";
+                        noticeTone = HubPanelView.TONE_OK;
+                    } else {
+                        notice = "大会順位を開けませんでした";
+                        noticeTone = HubPanelView.TONE_WARN;
+                    }
+                }
                 default -> {
                     notice = "未対応の操作です";
                     noticeTone = HubPanelView.TONE_WARN;
@@ -221,8 +238,8 @@ public final class FishingHubPanelProvider implements HubPanelProvider, Listener
         FishingTournamentService.TourneyStatus ts = snap.tourney();
         String tourneyBadge =
                 ts.active()
-                        ? "開催中 (" + FishingTournamentService.formatMmSs(ts.remainingSec()) + ")"
-                        : "待機中 (投票 " + ts.voteCount() + "/" + ts.voteNeeded() + ")";
+                        ? shortTourneyMode(ts) + " (" + FishingTournamentService.formatMmSs(ts.remainingSec()) + ")"
+                        : "待機中 (次 " + FishingTournamentService.formatMmSs(ts.nextAutoSec()) + ")";
         String statusBadge = ts.active() ? "大会開催中" : "図鑑 " + snap.discovered() + "/" + snap.totalSpecies();
         String statusTone = ts.active() ? HubPanelView.TONE_OK : HubPanelView.TONE_INFO;
 
@@ -250,39 +267,33 @@ public final class FishingHubPanelProvider implements HubPanelProvider, Listener
                                 HubPanelView.TONE_INFO));
 
         List<HubPanelView.Row> statusRows = new ArrayList<>();
-        statusRows.add(new HubPanelView.Row("累計釣獲数", snap.totalCaught() + " 匹", HubPanelView.TONE_INFO));
+        String totalCaughtText =
+                snap.titleLabel().isEmpty()
+                        ? snap.totalCaught() + " 匹"
+                        : snap.totalCaught() + " 匹 [" + snap.titleLabel() + "]";
+        statusRows.add(new HubPanelView.Row("累計釣獲", totalCaughtText, HubPanelView.TONE_INFO));
         statusRows.add(new HubPanelView.Row("所持カスタム魚", snap.inventoryFishCount() + " 枠", snap.inventoryFishCount() > 0 ? HubPanelView.TONE_OK : HubPanelView.TONE_INFO));
         statusRows.add(new HubPanelView.Row("引き上げミニゲーム", snap.minigameEnabled() ? "ON" : "OFF", HubPanelView.TONE_INFO));
-        if (!snap.titleLabel().isEmpty()) {
-            statusRows.add(new HubPanelView.Row("称号", snap.titleLabel(), HubPanelView.TONE_OK));
-        }
-
-        List<HubPanelView.Row> tourneyRows = new ArrayList<>();
-        if (ts.active()) {
-            tourneyRows.add(new HubPanelView.Row("種目", ts.modeLabel(), ts.targetFishName(), HubPanelView.TONE_OK));
-            for (FishingTournamentService.LeaderboardEntry e : ts.topEntries().stream().limit(3).toList()) {
-                tourneyRows.add(new HubPanelView.Row(e.rank() + "位 " + e.playerName(), e.scoreText(), HubPanelView.TONE_INFO));
-            }
-        } else {
-            tourneyRows.add(new HubPanelView.Row("次の定時大会", "あと " + FishingTournamentService.formatMmSs(ts.nextAutoSec()), "毎時00分自動開催 / 投票開始可", HubPanelView.TONE_INFO));
-        }
 
         List<HubPanelView.Section> sections =
-                List.of(
-                        new HubPanelView.Section("釣り師ステータス", statusRows),
-                        new HubPanelView.Section("フィッシング大会", tourneyRows));
+                List.of(new HubPanelView.Section("釣り師ステータス", statusRows));
+
+        HubPanelView.Action tourneyAction =
+                ts.active()
+                        ? new HubPanelView.Action(ACT_OPEN_TOURNEY, "大会順位を見る", HubPanelView.STYLE_SECONDARY, true)
+                        : new HubPanelView.Action(ACT_VOTE_TOURNEY, "大会に投票", HubPanelView.STYLE_SECONDARY, true);
 
         List<HubPanelView.Action> actions =
                 List.of(
                         new HubPanelView.Action(ACT_OPEN_GUI, "釣り手帳を開く", HubPanelView.STYLE_PRIMARY, true),
                         new HubPanelView.Action(ACT_SELL_ALL, "魚をまとめて売却", HubPanelView.STYLE_SECONDARY, snap.inventoryFishCount() > 0),
-                        new HubPanelView.Action(ACT_VOTE_TOURNEY, "大会に投票", HubPanelView.STYLE_SECONDARY, !ts.active()),
+                        tourneyAction,
                         new HubPanelView.Action(ACT_OPEN_CLASSIC, "54枠チェストUI", HubPanelView.STYLE_SECONDARY, true));
 
         return new HubPanelView(
                 ENTRY_ID,
                 PANEL_TITLE,
-                "35種の魚図鑑・拠点水槽・魚拓・10分大会・魚市場",
+                "35種図鑑・水槽・魚拓・10分大会",
                 statusBadge,
                 statusTone,
                 metrics,
@@ -291,6 +302,15 @@ public final class FishingHubPanelProvider implements HubPanelProvider, Listener
                 notice == null ? "" : notice,
                 noticeTone == null ? HubPanelView.TONE_INFO : noticeTone,
                 refreshDashboard);
+    }
+
+    private static String shortTourneyMode(FishingTournamentService.TourneyStatus ts) {
+        return switch (ts.modeId()) {
+            case "BIGGEST_SIZE" -> "最大サイズ";
+            case "RARITY_POINTS" -> "レアPt";
+            case "TARGET_SPECIES" -> "指定魚";
+            default -> ts.modeLabel().isBlank() ? "開催中" : ts.modeLabel();
+        };
     }
 
     private static HubPanelView offlineView() {
@@ -414,6 +434,16 @@ public final class FishingHubPanelProvider implements HubPanelProvider, Listener
                 return false;
             }
             companionBridge.openUi(p, FishingWireCodec.FishingSnapshot.TAB_DEX);
+            return true;
+        }
+
+        @Override
+        public boolean openFishingTourney(UUID playerId) {
+            Player p = Bukkit.getPlayer(playerId);
+            if (p == null || !p.isOnline()) {
+                return false;
+            }
+            companionBridge.openUi(p, FishingWireCodec.FishingSnapshot.TAB_TOURNEY);
             return true;
         }
 
