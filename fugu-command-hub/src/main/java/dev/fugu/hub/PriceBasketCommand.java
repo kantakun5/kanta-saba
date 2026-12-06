@@ -95,18 +95,40 @@ public final class PriceBasketCommand implements CommandExecutor {
     private static PriceBasketReport.Outcome capture(
             JavaPlugin plugin, PriceBasketHistoryStore historyStore) {
         PriceBasketSettings settings = loadSettings(plugin).settings();
-        LocalDate today = PriceBasketDay.businessDay(Instant.now(), settings.zone());
-        PriceBasketOracle.Read read = PriceBasketOracle.read(quotes(), settings.items());
-        PriceBasketHistory.LoadedFile loaded = historyStore.current(settings.scale());
-        PriceBasketReport.Outcome outcome =
-                PriceBasketReport.compose(settings, read, loaded.history(), loaded.writable(), today);
-        if (outcome.save()) {
-            historyStore.saveAsync(outcome.history(), settings.scale());
-        }
-        return outcome;
+        return captureStructured(settings, quotes(), historyStore, Instant.now()).outcome();
     }
 
-    private static PriceBasketOracle.Quotes quotes() {
+    /**
+     * Builds the structured basket report. History is read from and persisted through the shared
+     * {@link PriceBasketHistoryStore}; a {@code null} store yields a read-only report without history.
+     */
+    static PriceBasketReport.StructuredReport captureStructured(
+            PriceBasketSettings settings,
+            PriceBasketOracle.Quotes quotes,
+            PriceBasketHistoryStore historyStore,
+            Instant now) {
+        LocalDate today = PriceBasketDay.businessDay(now, settings.zone());
+        PriceBasketOracle.Read read = PriceBasketOracle.read(quotes, settings.items());
+        if (historyStore == null) {
+            return PriceBasketReport.composeStructured(
+                    settings, read, PriceBasketHistory.empty(), false, today);
+        }
+        synchronized (historyStore) {
+            PriceBasketHistory.LoadedFile loaded = historyStore.current(settings.scale());
+            PriceBasketReport.StructuredReport report =
+                    PriceBasketReport.composeStructured(
+                            settings, read, loaded.history(), loaded.writable(), today);
+            if (report.outcome().save()) {
+                historyStore.saveAsync(report.outcome().history(), settings.scale());
+            }
+            return report;
+        }
+    }
+
+    static PriceBasketOracle.Quotes quotes() {
+        if (Bukkit.getServer() == null) {
+            return PriceBasketOracle.absent();
+        }
         PriceOracleService oracle = Bukkit.getServicesManager().load(PriceOracleService.class);
         if (oracle == null) {
             return PriceBasketOracle.absent();

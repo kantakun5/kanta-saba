@@ -1,0 +1,189 @@
+{
+    "scenario":  "menu-hub",
+    "slot":  "slot-2",
+    "target":  "C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-2",
+    "serverPort":  1124,
+    "rconPort":  25576,
+    "botUser":  "fugubot1",
+    "timeoutSec":  210,
+    "pass":  true,
+    "timedOut":  false,
+    "botPrepared":  true,
+    "botJoinedAt":  "2026-12-06T03:33:17.9745582Z",
+    "clientExitCode":  0,
+    "reportFound":  true,
+    "reportPass":  true,
+    "reportError":  null,
+    "report":  {
+                   "scenario":  "menu-hub",
+                   "pass":  true,
+                   "status":  "PASS",
+                   "serverSupported":  true,
+                   "entryCount":  78,
+                   "categoryCount":  10,
+                   "craftPanelTitle":  "作業台レベル・付け直し",
+                   "craftGuiTitle":  "作業台レベル・付け直し",
+                   "chestFallbackTitle":  "ふぐメニュー",
+                   "screenshotCount":  7,
+                   "user":  "fugubot1",
+                   "target":  "127.0.0.1:1124",
+                   "error":  null,
+                   "startedAtMs":  1796527993104,
+                   "finishedAtMs":  1796528001988,
+                   "elapsedMs":  8884,
+                   "steps":  [
+                                 {
+                                     "name":  "hub_hello_handshake",
+                                     "status":  "PASS",
+                                     "detail":  "serverSupported=true",
+                                     "durationMs":  5440
+                                 },
+                                 {
+                                     "name":  "menu_hub_home",
+                                     "status":  "PASS",
+                                     "detail":  "tab=home entries=78 categories=10",
+                                     "durationMs":  493
+                                 },
+                                 {
+                                     "name":  "menu_hub_economy_balance",
+                                     "status":  "PASS",
+                                     "detail":  "title=残高 sections=1",
+                                     "durationMs":  458
+                                 },
+                                 {
+                                     "name":  "menu_hub_economy_bukka",
+                                     "status":  "PASS",
+                                     "detail":  "title=物価かご sections=2",
+                                     "durationMs":  500
+                                 },
+                                 {
+                                     "name":  "menu_hub_craftlevel_status",
+                                     "status":  "PASS",
+                                     "detail":  "title=作業台レベル・付け直し subtitle=作業台クラフトの進捗とレアリティ確率",
+                                     "durationMs":  402
+                                 },
+                                 {
+                                     "name":  "menu_hub_craftlevel_guide_12",
+                                     "status":  "PASS",
+                                     "detail":  "subtitle=付加効果・レアリティ・金床継承ガイド sections=3",
+                                     "durationMs":  393
+                                 },
+                                 {
+                                     "name":  "menu_hub_to_craft_gui",
+                                     "status":  "PASS",
+                                     "detail":  "title=作業台レベル・付け直し slots=90",
+                                     "durationMs":  405
+                                 },
+                                 {
+                                     "name":  "menu_chest_fallback",
+                                     "status":  "PASS",
+                                     "detail":  "title=ふぐメニュー slots=90",
+                                     "durationMs":  696
+                                 },
+                                 {
+                                     "name":  "verify_screenshots",
+                                     "status":  "PASS",
+                                     "detail":  "count=7 allAbove10KB=true",
+                                     "durationMs":  97
+                                 }
+                             ],
+                   "screenshots":  [
+                                       {
+                                           "name":  "01-menu-hub-home.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b172-menu-hub-extract\\distribution\\spikes\\evidence\\real-client\\20261206-123240-slot-2-p28412-menu-hub\\01-menu-hub-home.png",
+                                           "bytes":  173577
+                                       },
+                                       {
+                                           "name":  "02-menu-hub-economy-balance.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b172-menu-hub-extract\\distribution\\spikes\\evidence\\real-client\\20261206-123240-slot-2-p28412-menu-hub\\02-menu-hub-economy-balance.png",
+                                           "bytes":  197199
+                                       },
+                                       {
+                                           "name":  "03-menu-hub-economy-bukka.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b172-menu-hub-extract\\distribution\\spikes\\evidence\\real-client\\20261206-123240-slot-2-p28412-menu-hub\\03-menu-hub-economy-bukka.png",
+                                           "bytes":  196800
+                                       },
+                                       {
+                                           "name":  "04-menu-hub-craftlevel-status.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b172-menu-hub-extract\\distribution\\spikes\\evidence\\real-client\\20261206-123240-slot-2-p28412-menu-hub\\04-menu-hub-craftlevel-status.png",
+                                           "bytes":  190301
+                                       },
+                                       {
+                                           "name":  "05-menu-hub-craftlevel-guide-12.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b172-menu-hub-extract\\distribution\\spikes\\evidence\\real-client\\20261206-123240-slot-2-p28412-menu-hub\\05-menu-hub-craftlevel-guide-12.png",
+                                           "bytes":  194436
+                                       },
+                                       {
+                                           "name":  "06-menu-hub-to-craft-gui.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b172-menu-hub-extract\\distribution\\spikes\\evidence\\real-client\\20261206-123240-slot-2-p28412-menu-hub\\06-menu-hub-to-craft-gui.png",
+                                           "bytes":  203258
+                                       },
+                                       {
+                                           "name":  "07-menu-chest-fallback.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b172-menu-hub-extract\\distribution\\spikes\\evidence\\real-client\\20261206-123240-slot-2-p28412-menu-hub\\07-menu-chest-fallback.png",
+                                           "bytes":  207676
+                                       }
+                                   ]
+               },
+    "screenshotCount":  7,
+    "screenshots":  [
+                        {
+                            "name":  "01-menu-hub-home.png",
+                            "bytes":  173577,
+                            "relativePath":  "01-menu-hub-home.png"
+                        },
+                        {
+                            "name":  "02-menu-hub-economy-balance.png",
+                            "bytes":  197199,
+                            "relativePath":  "02-menu-hub-economy-balance.png"
+                        },
+                        {
+                            "name":  "03-menu-hub-economy-bukka.png",
+                            "bytes":  196800,
+                            "relativePath":  "03-menu-hub-economy-bukka.png"
+                        },
+                        {
+                            "name":  "04-menu-hub-craftlevel-status.png",
+                            "bytes":  190301,
+                            "relativePath":  "04-menu-hub-craftlevel-status.png"
+                        },
+                        {
+                            "name":  "05-menu-hub-craftlevel-guide-12.png",
+                            "bytes":  194436,
+                            "relativePath":  "05-menu-hub-craftlevel-guide-12.png"
+                        },
+                        {
+                            "name":  "06-menu-hub-to-craft-gui.png",
+                            "bytes":  203258,
+                            "relativePath":  "06-menu-hub-to-craft-gui.png"
+                        },
+                        {
+                            "name":  "07-menu-chest-fallback.png",
+                            "bytes":  207676,
+                            "relativePath":  "07-menu-chest-fallback.png"
+                        }
+                    ],
+    "logOffset":  32896,
+    "serverErrorCount":  0,
+    "serverFuguErrorCount":  0,
+    "excludedKnownVerifyErrorCount":  0,
+    "serverErrorLines":  [
+
+                         ],
+    "restoredFromPrevious":  false,
+    "previousRestoreOk":  false,
+    "exposureNote":  "no tunnel config pointed at port 1124",
+    "restore":  {
+                    "opsSha256After":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "restoreOk":  true,
+                    "opsSha256Before":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "opsJsonMatch":  true,
+                    "propertiesSha256Before":  "140deafa1653c7d58957e8d8e93d4b7acc0566d332a77bf42e86361f08c2fcc2",
+                    "error":  null,
+                    "propertiesSha256After":  "140deafa1653c7d58957e8d8e93d4b7acc0566d332a77bf42e86361f08c2fcc2",
+                    "propertiesByteMatch":  true,
+                    "attempted":  true
+                },
+    "fatalError":  null,
+    "finishedAt":  "2026-12-06T03:33:28.0521873Z"
+}

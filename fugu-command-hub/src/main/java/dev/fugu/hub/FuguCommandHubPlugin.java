@@ -1,10 +1,14 @@
 package dev.fugu.hub;
 
+import org.bukkit.command.PluginCommand;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class FuguCommandHubPlugin extends JavaPlugin {
     private int snapshotTask = -1;
     private PriceBasketHistoryStore historyStore;
+    private HubDashboardService dashboard;
+    private HubPanelService panelService;
+    private HubChannelHandler hubChannel;
 
     @Override
     public void onEnable() {
@@ -14,12 +18,28 @@ public final class FuguCommandHubPlugin extends JavaPlugin {
             getLogger().warning("bukka: " + warning);
         }
         historyStore = PriceBasketHistoryStore.open(this, loaded.settings().scale());
-        HubGui gui = new HubGui(this);
+
+        dashboard = new HubDashboardService(this);
+        MailboxIcons.bind(dashboard);
+        getServer().getPluginManager().registerEvents(dashboard, this);
+
+        HubGui gui = new HubGui(this, dashboard);
         EarningGuideGui guideGui = new EarningGuideGui(this);
         getServer().getPluginManager().registerEvents(new HubGuiListener(gui), this);
         getServer().getPluginManager().registerEvents(new EarningGuideGuiListener(guideGui, gui), this);
-        if (getCommand("menu") != null) {
-            getCommand("menu").setExecutor(new MenuCommand(gui));
+
+        panelService = new HubPanelService(this, historyStore);
+        hubChannel = new HubChannelHandler(this, dashboard, panelService);
+        hubChannel.register();
+        getServer().getPluginManager().registerEvents(hubChannel, this);
+
+        PluginCommand menu = getCommand("menu");
+        if (menu != null) {
+            MenuCommand executor = new MenuCommand(gui, hubChannel);
+            menu.setExecutor(executor);
+            menu.setTabCompleter(executor);
+        } else {
+            getLogger().warning("menu command missing");
         }
         if (getCommand("kasegi") != null) {
             EarningGuideCommand guideCmd = new EarningGuideCommand(guideGui);
@@ -31,6 +51,7 @@ public final class FuguCommandHubPlugin extends JavaPlugin {
         } else {
             getLogger().warning("bukka command missing");
         }
+
         // 20s after enable, then every snapshot-period-minutes. Core is a softdepend.
         long periodTicks = loaded.settings().snapshotPeriodMinutes() * 60L * 20L;
         snapshotTask =
@@ -42,11 +63,24 @@ public final class FuguCommandHubPlugin extends JavaPlugin {
                                 400L,
                                 periodTicks)
                         .getTaskId();
-        getLogger().info("FuguCommandHub enabled — /menu /kasegi /bukka");
+        getLogger().info("FuguCommandHub enabled — /menu (9 categories + home) /kasegi /bukka");
     }
 
     @Override
     public void onDisable() {
+        if (hubChannel != null) {
+            hubChannel.close();
+            hubChannel = null;
+        }
+        if (panelService != null) {
+            panelService.shutdown();
+            panelService = null;
+        }
+        if (dashboard != null) {
+            dashboard.shutdown();
+            dashboard = null;
+        }
+        MailboxIcons.bind(null);
         if (snapshotTask != -1) {
             getServer().getScheduler().cancelTask(snapshotTask);
             snapshotTask = -1;

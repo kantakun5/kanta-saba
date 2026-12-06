@@ -1,0 +1,87 @@
+{
+  "scenario": "b135-menu-hub",
+  "startedAt": "2026-12-06T03:27:21.009Z",
+  "finishedAt": "2026-12-06T03:28:26.359Z",
+  "durationMs": 65350,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "join fugubot1 and grant one unread mailbox item",
+      "pass": true,
+      "durationMs": 2286,
+      "detail": "reward=b135-mail-1796527643117-9294; reward ok replay=false entitlement=d73832be-7d52-45a3-b282-27579d06a803 key=b135-mail-1796527643117-9294"
+    },
+    {
+      "name": "step1 /menu home shows unread mailbox CMD 11002",
+      "pass": true,
+      "durationMs": 14665,
+      "detail": "slot47=paper cmd=11002; slot22=paper cmd=11002; b135-01-home-unread (370792 bytes)"
+    },
+    {
+      "name": "step2 rewards tab retains unread mailbox state",
+      "pass": true,
+      "durationMs": 973,
+      "detail": "claimSlot=24; listSlot=29; b135-02-rewards-tab (442539 bytes)"
+    },
+    {
+      "name": "step3 claim mailbox and verify CMD 11001",
+      "pass": true,
+      "durationMs": 7580,
+      "detail": "claimed=\"claim delivering type=item payload={\"id\":\"minecraft:diamond\",\"count\":1} | 郵便を 1 件受け取りました claimStatus=CLAIMED saveObserve…\"; readSlots=24,29; b135-03-mailbox-claimed (496511 bytes)"
+    },
+    {
+      "name": "step4 economy tab and bukka command execution",
+      "pass": true,
+      "durationMs": 2012,
+      "detail": "bukkaSlot=24; \"物価かご（1個ずつ、ふぐコイン） | パン 3（昨日 ±0、先週 ±0） | オーク原木 4（昨日 ±0、先週 ±0） | 鉄インゴット 10（昨日 ±0、先週 ±0） | 石炭 2（昨日 ±0、先週 ±0） | エンドパール 125（昨日…\"; b135-04-economy-bukka (451441 bytes)"
+    },
+    {
+      "name": "step5 /menu chest and /menu economy open the vanilla fallback",
+      "pass": true,
+      "durationMs": 11639,
+      "detail": "home=nether_star; tab=sunflower; mailbox=11001; economyBukka=24; b135-05-menu-chest (451441 bytes)"
+    },
+    {
+      "name": "step6 /menu fails closed in the raid world",
+      "pass": true,
+      "durationMs": 25181,
+      "detail": "dim=fugu_raid; denied=\"レイド中は /menu を開けません\"; noWindow=true; b135-06-raid-denied (194412 bytes)"
+    }
+  ],
+  "notes": [],
+  "shots": [
+    "01-b135-01-home-unread.png",
+    "02-b135-02-rewards-tab.png",
+    "03-b135-03-mailbox-claimed.png",
+    "04-b135-04-economy-bukka.png",
+    "05-b135-05-menu-chest.png",
+    "06-b135-06-raid-denied.png"
+  ],
+  "shotErrors": [],
+  "newErrorCount": 1,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[12:27:19] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1124",
+    "opsSha256After": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "propertiesSha256Before": "140deafa1653c7d58957e8d8e93d4b7acc0566d332a77bf42e86361f08c2fcc2",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 0,
+    "scenario": "b135-menu-hub",
+    "opsSha256Before": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "140deafa1653c7d58957e8d8e93d4b7acc0566d332a77bf42e86361f08c2fcc2"
+  }
+}
