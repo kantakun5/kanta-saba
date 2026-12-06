@@ -789,8 +789,113 @@ public final class MarketStore implements AutoCloseable {
         });
     }
 
+    // ======================== Wall-Mounted Market Boards (B-166) ========================
+
+    public synchronized List<MarketBoardGeometry.BoardRecord> listBoards() throws IOException {
+        return ensureDb().inRead(conn -> {
+            List<MarketBoardGeometry.BoardRecord> out = new ArrayList<>();
+            try (Statement st = conn.createStatement();
+                    ResultSet rs = st.executeQuery("""
+                            SELECT id, owner, world, origin_x, origin_y, origin_z,
+                                   facing, size, instrument, timeframe, chart_style,
+                                   auto_cycle, map_ids, created_at_ms, updated_at_ms
+                            FROM market_boards
+                            ORDER BY created_at_ms ASC, id ASC
+                            """)) {
+                while (rs.next()) {
+                    try {
+                        UUID owner = UUID.fromString(rs.getString(2));
+                        MarketBoardGeometry.Facing facing = MarketBoardGeometry.Facing.parse(rs.getString(7));
+                        MarketBoardSize size = MarketBoardSize.parse(rs.getString(8));
+                        if (facing == null || size == null) {
+                            continue;
+                        }
+                        out.add(new MarketBoardGeometry.BoardRecord(
+                                nonNull(rs.getString(1)),
+                                owner,
+                                nonNull(rs.getString(3)),
+                                rs.getInt(4),
+                                rs.getInt(5),
+                                rs.getInt(6),
+                                facing,
+                                size,
+                                nonNull(rs.getString(9)),
+                                nonNull(rs.getString(10)),
+                                nonNull(rs.getString(11)),
+                                rs.getInt(12) != 0,
+                                MarketBoardGeometry.decodeMapIds(rs.getString(13)),
+                                rs.getLong(14),
+                                rs.getLong(15)));
+                    } catch (IllegalArgumentException ignored) {
+                    }
+                }
+            }
+            return out;
+        });
+    }
+
+    public synchronized void upsertBoard(MarketBoardGeometry.BoardRecord board) throws IOException {
+        Objects.requireNonNull(board, "board");
+        ensureDb().inWriteTransaction(conn -> {
+            try (PreparedStatement ps = conn.prepareStatement("""
+                    INSERT INTO market_boards(
+                      id, owner, world, origin_x, origin_y, origin_z,
+                      facing, size, instrument, timeframe, chart_style,
+                      auto_cycle, map_ids, created_at_ms, updated_at_ms)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(id) DO UPDATE SET
+                      owner = excluded.owner,
+                      world = excluded.world,
+                      origin_x = excluded.origin_x,
+                      origin_y = excluded.origin_y,
+                      origin_z = excluded.origin_z,
+                      facing = excluded.facing,
+                      size = excluded.size,
+                      instrument = excluded.instrument,
+                      timeframe = excluded.timeframe,
+                      chart_style = excluded.chart_style,
+                      auto_cycle = excluded.auto_cycle,
+                      map_ids = excluded.map_ids,
+                      updated_at_ms = excluded.updated_at_ms
+                    """)) {
+                ps.setString(1, board.id());
+                ps.setString(2, board.owner().toString());
+                ps.setString(3, board.world());
+                ps.setInt(4, board.originX());
+                ps.setInt(5, board.originY());
+                ps.setInt(6, board.originZ());
+                ps.setString(7, board.facing().name());
+                ps.setString(8, board.size().token());
+                ps.setString(9, board.instrument());
+                ps.setString(10, board.timeframe());
+                ps.setString(11, board.chartStyle());
+                ps.setInt(12, board.autoCycle() ? 1 : 0);
+                ps.setString(13, MarketBoardGeometry.encodeMapIds(board.mapIds()));
+                ps.setLong(14, board.createdAtMs());
+                ps.setLong(15, board.updatedAtMs());
+                ps.executeUpdate();
+            }
+            return null;
+        });
+    }
+
+    public synchronized boolean deleteBoard(String id) throws IOException {
+        if (id == null || id.isBlank()) {
+            return false;
+        }
+        return ensureDb().inWriteTransaction(conn -> {
+            try (PreparedStatement ps = conn.prepareStatement("DELETE FROM market_boards WHERE id = ?")) {
+                ps.setString(1, id);
+                return ps.executeUpdate() > 0;
+            }
+        });
+    }
+
+    private volatile boolean closed;
+
     @Override
     public synchronized void close() throws IOException {
+        closed = true;
         if (db != null) {
             try {
                 db.close();
@@ -805,6 +910,9 @@ public final class MarketStore implements AutoCloseable {
     }
 
     private MarketDb ensureDb() throws IOException {
+        if (closed) {
+            throw new IOException("market store is closed");
+        }
         if (db == null) {
             db = new MarketDb(dbFile);
         }
