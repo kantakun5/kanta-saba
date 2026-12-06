@@ -14,6 +14,7 @@ public final class JukeboxUiLabels {
     public static final String BTN_SYNC_STOP = "同期解除";
     public static final String BTN_GRAB = "曲を取得";
     public static final String BTN_GRAB_PLAY = "取得して再生";
+    public static final String BTN_BACK_TO_MENU = "← メニュー";
 
     // Tab titles
     public static final String TAB_LIBRARY = "ライブラリ";

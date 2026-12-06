@@ -75,4 +75,27 @@ public final class JobsTaxMessages {
     public static String grantOffline(String name) {
         return "プレイヤーがオンラインではありません: " + name;
     }
+
+    public static String treasuryLine(String balanceCoins, String goalCoins, String gauge) {
+        return "国庫残高  " + balanceCoins + " / 目標 " + goalCoins + " ふぐコイン " + gauge;
+    }
+
+    public static String boostActiveLine(
+            String bonusPct, String remainingCoins, long remainingMinutes) {
+        return "国庫ブースト発動中  Jobs +"
+                + bonusPct
+                + "（残り予算 "
+                + remainingCoins
+                + " / 残り "
+                + remainingMinutes
+                + " 分）";
+    }
+
+    public static String serverTaxSummaryLine() {
+        return "サーバー税率  /pay 0%・/trade 0%・看板店/フリマ 2%・株/FX 0.5%";
+    }
+
+    public static String treasuryHintLine() {
+        return "国庫の詳細・還元履歴は /treasury で確認できます";
+    }
 }

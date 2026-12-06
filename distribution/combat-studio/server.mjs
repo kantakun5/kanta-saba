@@ -229,6 +229,7 @@ function validateMotionPayload(data, expectedId) {
 export function createStudioServer({ motionsDir, publicDir, threeRoot } = {}) {
   const resolvedMotionsDir = path.resolve(motionsDir || path.join(__dirname, "motions"));
   const resolvedPublicDir = path.resolve(publicDir || path.join(__dirname, "public"));
+  const realPublicDir = fs.existsSync(resolvedPublicDir) ? fs.realpathSync(resolvedPublicDir) : resolvedPublicDir;
   const resolvedThreeRoot = path.resolve(threeRoot || path.join(__dirname, "..", "live-test", "node_modules", "three"));
 
   const threeModulePath = path.join(resolvedThreeRoot, "build", "three.module.js");
@@ -428,24 +429,59 @@ export function createStudioServer({ motionsDir, publicDir, threeRoot } = {}) {
         return;
       }
 
-      if (method === "GET") {
-        const relReq = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
-        const candidate = path.resolve(resolvedPublicDir, relReq);
-        const rel = path.relative(resolvedPublicDir, candidate);
-        if (rel.startsWith("..") || path.isAbsolute(rel)) {
+      if (method === "GET" || method === "HEAD") {
+        if (pathname.includes("\0") || pathname.includes("\\")) {
           sendError(res, 403, "Forbidden");
           return;
         }
-        if (!fs.existsSync(candidate) || !fs.statSync(candidate).isFile()) {
+        const relReq = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
+        if (!relReq || relReq.split("/").some((seg) => seg === "..")) {
+          sendError(res, 403, "Forbidden");
+          return;
+        }
+        const candidate = path.resolve(resolvedPublicDir, relReq);
+        const rel = path.relative(resolvedPublicDir, candidate);
+        if (!rel || rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
+          sendError(res, 403, "Forbidden");
+          return;
+        }
+        let stat;
+        try {
+          stat = fs.statSync(candidate);
+        } catch {
           sendError(res, 404, "Not found");
           return;
         }
-        const ext = path.extname(candidate).toLowerCase();
+        if (!stat.isFile()) {
+          sendError(res, 404, "Not found");
+          return;
+        }
+        const realCandidate = fs.realpathSync(candidate);
+        const realRel = path.relative(realPublicDir, realCandidate);
+        if (!realRel || realRel === ".." || realRel.startsWith(`..${path.sep}`) || path.isAbsolute(realRel)) {
+          sendError(res, 403, "Forbidden");
+          return;
+        }
+        const ext = path.extname(realCandidate).toLowerCase();
         res.writeHead(200, {
           "Content-Type": MIME_TYPES[ext] || "application/octet-stream",
+          "Content-Length": String(stat.size),
           "Cache-Control": "no-store",
+          "X-Content-Type-Options": "nosniff",
         });
-        fs.createReadStream(candidate).pipe(res);
+        if (method === "HEAD") {
+          res.end();
+          return;
+        }
+        const stream = fs.createReadStream(realCandidate);
+        stream.on("error", () => {
+          if (!res.headersSent) {
+            sendError(res, 500, "Failed to read static file");
+          } else if (!res.writableEnded) {
+            res.end();
+          }
+        });
+        stream.pipe(res);
         return;
       }
 

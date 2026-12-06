@@ -12,9 +12,9 @@ import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 import java.util.function.ToIntFunction;
 
-/** Pure trade math: 2% FLOOR tax, 3s final window, stable idempotency keys, offer fingerprint. */
+/** Pure trade math: configurable FLOOR tax (default 0% per B-180), 3s final window, stable idempotency keys, offer fingerprint. */
 public final class TradeLogic {
-    public static final int DEFAULT_TAX_PERCENT = 2;
+    public static final int DEFAULT_TAX_PERCENT = 0;
     public static final long DEFAULT_FINAL_WINDOW_MS = 3_000L;
     public static final int OFFER_SLOTS = 16;
 
@@ -76,6 +76,9 @@ public final class TradeLogic {
     }
 
     public static String settlementTaxLine(long leftTax, long rightTax, int scale) {
+        if (leftTax <= 0L && rightTax <= 0L) {
+            return "税 0（対面直接取引は非課税）";
+        }
         return "税 "
                 + formatMinor(leftTax, scale)
                 + " / "

@@ -23,16 +23,22 @@ public final class PetWireCodec {
     public static final String S2C_CHANNEL = "fugu:pet_s2c";
     public static final String C2S_CHANNEL = "fugu:pet_c2s";
     public static final String HUD_S2C_CHANNEL = "fugu:pet_hud_s2c";
+    public static final String BACK_S2C_CHANNEL = "fugu:pet_back_s2c";
 
     public static final int MAGIC_S2C = 0x46505431; // FPT1
     public static final int MAGIC_C2S = 0x46504131; // FPA1
     public static final int MAGIC_HUD_S2C = 0x46504831; // FPH1
+    public static final int MAGIC_BACK_S2C = 0x46504231; // FPB1
     public static final int PROTOCOL_VERSION = 1;
     public static final int HEADER_BYTES = 5;
+    public static final int BACK_HEADER_BYTES = 9;
 
     public static final int MAX_S2C_BYTES = 262_144;
     public static final int MAX_C2S_BYTES = 4_096;
     public static final int MAX_HUD_S2C_BYTES = 8_192;
+    public static final int MAX_BACK_JSON_BYTES = 32_768;
+    public static final int MAX_BACK_ENTRIES = 64;
+    public static final int MAX_BACK_FALLBACK_UUIDS = 16;
 
     private PetWireCodec() {}
 
@@ -361,6 +367,41 @@ public final class PetWireCodec {
         }
     }
 
+    public record BackAccessoryEntry(
+            String playerUuid,
+            String petEntityUuid,
+            String species,
+            String carrierStyle,
+            String petName,
+            int bondLevel,
+            int primaryColor,
+            int secondaryColor,
+            int accentColor,
+            String variantKey,
+            boolean hasHelmet,
+            int helmetColor,
+            boolean hasWeapon,
+            String weaponMaterial,
+            List<String> fallbackDisplayUuids) {
+        public BackAccessoryEntry {
+            playerUuid = safe(playerUuid);
+            petEntityUuid = safe(petEntityUuid);
+            species = safe(species);
+            carrierStyle = safe(carrierStyle);
+            petName = safe(petName);
+            bondLevel = Math.max(0, bondLevel);
+            variantKey = safe(variantKey);
+            weaponMaterial = safe(weaponMaterial);
+            fallbackDisplayUuids =
+                    fallbackDisplayUuids == null || fallbackDisplayUuids.isEmpty()
+                            ? List.of()
+                            : fallbackDisplayUuids.stream()
+                                    .filter(s -> s != null && !s.isBlank())
+                                    .limit(MAX_BACK_FALLBACK_UUIDS)
+                                    .toList();
+        }
+    }
+
     public static byte[] encodeSnapshotS2C(PetSnapshot snapshot) {
         if (snapshot == null) {
             throw new IllegalArgumentException("snapshot must not be null");
@@ -412,6 +453,65 @@ public final class PetWireCodec {
             }
         }
         return new PetHudSnapshot(asBoolean(root.get("visible"), false), entries);
+    }
+
+    public static byte[] encodeBackAccessoryS2C(List<BackAccessoryEntry> entries) {
+        List<BackAccessoryEntry> capped =
+                entries == null || entries.isEmpty()
+                        ? new ArrayList<>()
+                        : new ArrayList<>(entries.stream().filter(Objects::nonNull).limit(MAX_BACK_ENTRIES).toList());
+        byte[] utf8 = toBackJson(capped).getBytes(StandardCharsets.UTF_8);
+        while (utf8.length > MAX_BACK_JSON_BYTES && !capped.isEmpty()) {
+            capped.remove(capped.size() - 1);
+            utf8 = toBackJson(capped).getBytes(StandardCharsets.UTF_8);
+        }
+        ByteBuffer buf = ByteBuffer.allocate(BACK_HEADER_BYTES + utf8.length);
+        buf.putInt(MAGIC_BACK_S2C);
+        buf.put((byte) PROTOCOL_VERSION);
+        buf.putInt(utf8.length);
+        buf.put(utf8);
+        return buf.array();
+    }
+
+    public static List<BackAccessoryEntry> decodeBackAccessoryS2C(byte[] payload) {
+        if (payload == null || payload.length < BACK_HEADER_BYTES + 2) {
+            throw new IllegalArgumentException(
+                    "pet_back_s2c payload length out of range: " + (payload == null ? -1 : payload.length));
+        }
+        ByteBuffer buf = ByteBuffer.wrap(payload);
+        int magic = buf.getInt();
+        if (magic != MAGIC_BACK_S2C) {
+            throw new IllegalArgumentException("unexpected pet_back_s2c magic: 0x" + Integer.toHexString(magic));
+        }
+        int version = Byte.toUnsignedInt(buf.get());
+        if (version != PROTOCOL_VERSION) {
+            throw new IllegalArgumentException("unsupported pet_back_s2c version: " + version);
+        }
+        int jsonLen = buf.getInt();
+        if (jsonLen < 2 || jsonLen > MAX_BACK_JSON_BYTES || payload.length != BACK_HEADER_BYTES + jsonLen) {
+            throw new IllegalArgumentException("pet_back_s2c JSON length mismatch: " + jsonLen);
+        }
+        String json = decodeUtf8Strict(payload, BACK_HEADER_BYTES, jsonLen);
+        Object parsed = new JsonParser(json).parseRoot();
+        if (!(parsed instanceof Map<?, ?> root)) {
+            throw new IllegalArgumentException("pet_back_s2c root JSON must be an object");
+        }
+        int v = asInt(root.get("v"), 0);
+        if (v != PROTOCOL_VERSION) {
+            throw new IllegalArgumentException("unsupported pet_back_s2c body version: " + v);
+        }
+        List<BackAccessoryEntry> out = new ArrayList<>();
+        if (root.get("entries") instanceof List<?> list) {
+            for (Object item : list) {
+                if (item instanceof Map<?, ?> m) {
+                    out.add(toBackEntry(m));
+                    if (out.size() >= MAX_BACK_ENTRIES) {
+                        break;
+                    }
+                }
+            }
+        }
+        return List.copyOf(out);
     }
 
     private static byte[] frame(int magic, String json, int maxBytes, String label) {
@@ -650,6 +750,41 @@ public final class PetWireCodec {
                 asString(m.get("affixLine")));
     }
 
+    private static String toBackJson(List<BackAccessoryEntry> entries) {
+        StringBuilder sb = new StringBuilder(512);
+        sb.append("{\"v\":").append(PROTOCOL_VERSION).append(",\"entries\":[");
+        for (int i = 0; i < entries.size(); i++) {
+            if (i > 0) sb.append(',');
+            appendBackEntry(sb, entries.get(i));
+        }
+        sb.append("]}");
+        return sb.toString();
+    }
+
+    private static void appendBackEntry(StringBuilder sb, BackAccessoryEntry e) {
+        sb.append('{');
+        appendField(sb, "playerUuid", e.playerUuid(), true);
+        appendField(sb, "petEntityUuid", e.petEntityUuid(), false);
+        appendField(sb, "species", e.species(), false);
+        appendField(sb, "carrierStyle", e.carrierStyle(), false);
+        appendField(sb, "petName", e.petName(), false);
+        appendField(sb, "bondLevel", e.bondLevel(), false);
+        appendField(sb, "primaryColor", e.primaryColor(), false);
+        appendField(sb, "secondaryColor", e.secondaryColor(), false);
+        appendField(sb, "accentColor", e.accentColor(), false);
+        appendField(sb, "variantKey", e.variantKey(), false);
+        appendField(sb, "hasHelmet", e.hasHelmet(), false);
+        appendField(sb, "helmetColor", e.helmetColor(), false);
+        appendField(sb, "hasWeapon", e.hasWeapon(), false);
+        appendField(sb, "weaponMaterial", e.weaponMaterial(), false);
+        sb.append(",\"fallbackDisplayUuids\":[");
+        for (int i = 0; i < e.fallbackDisplayUuids().size(); i++) {
+            if (i > 0) sb.append(',');
+            appendJsonString(sb, e.fallbackDisplayUuids().get(i));
+        }
+        sb.append("]}");
+    }
+
     private static HudPetEntry toHudEntry(Map<?, ?> m) {
         return new HudPetEntry(
                 asString(m.get("id")),
@@ -661,6 +796,36 @@ public final class PetWireCodec {
                 asDouble(m.get("maxHp"), 0.0),
                 asString(m.get("status")),
                 asString(m.get("behavior")));
+    }
+
+    private static BackAccessoryEntry toBackEntry(Map<?, ?> m) {
+        List<String> uuids = new ArrayList<>();
+        if (m.get("fallbackDisplayUuids") instanceof List<?> list) {
+            for (Object item : list) {
+                if (item instanceof String s && !s.isBlank()) {
+                    uuids.add(s);
+                    if (uuids.size() >= MAX_BACK_FALLBACK_UUIDS) {
+                        break;
+                    }
+                }
+            }
+        }
+        return new BackAccessoryEntry(
+                asString(m.get("playerUuid")),
+                asString(m.get("petEntityUuid")),
+                asString(m.get("species")),
+                asString(m.get("carrierStyle")),
+                asString(m.get("petName")),
+                asInt(m.get("bondLevel"), 0),
+                asInt(m.get("primaryColor"), 0),
+                asInt(m.get("secondaryColor"), 0),
+                asInt(m.get("accentColor"), 0),
+                asString(m.get("variantKey")),
+                asBoolean(m.get("hasHelmet"), false),
+                asInt(m.get("helmetColor"), 0),
+                asBoolean(m.get("hasWeapon"), false),
+                asString(m.get("weaponMaterial")),
+                uuids);
     }
 
     private static String safe(String s) {

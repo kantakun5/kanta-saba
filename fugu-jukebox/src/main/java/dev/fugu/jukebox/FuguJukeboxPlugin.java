@@ -5,6 +5,7 @@ import dev.fugu.jukebox.cmd.JukeboxFallbackGui;
 import dev.fugu.jukebox.config.JukeboxConfig;
 import dev.fugu.jukebox.cover.CoverArtService;
 import dev.fugu.jukebox.http.StandaloneMediaServer;
+import dev.fugu.jukebox.hub.JukeboxHubPanelBridge;
 import dev.fugu.jukebox.ingest.YtDlpIngestService;
 import dev.fugu.jukebox.net.JukeboxChannelHandler;
 import dev.fugu.jukebox.service.BackpackProtectionListener;
@@ -30,7 +31,9 @@ import org.bukkit.scheduler.BukkitTask;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * Main Paper 26.2 entrypoint for FuguJukebox (B-131 Music Jukebox).
@@ -56,6 +59,7 @@ public final class FuguJukeboxPlugin extends JavaPlugin {
 
     private BukkitTask mainTickTask;
     private BukkitTask flushTask;
+    private Runnable hubPanelCleanup;
 
     @Override
     public void onEnable() {
@@ -210,6 +214,7 @@ public final class FuguJukeboxPlugin extends JavaPlugin {
 
         this.placeholderHook = new TabAndPlaceholderHook(this, rosterService, getLogger());
         this.placeholderHook.registerIfAvailable();
+        this.hubPanelCleanup = registerHubPanel();
 
         // 20Hz smooth mob headbang + 10Hz visualizer/hologram/backpack tick on main thread
         final long[] serverTicks = {0L};
@@ -234,6 +239,14 @@ public final class FuguJukeboxPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (hubPanelCleanup != null) {
+            try {
+                hubPanelCleanup.run();
+            } catch (LinkageError ignored) {
+                // FuguCore API unavailable.
+            }
+            hubPanelCleanup = null;
+        }
         if (mainTickTask != null) { mainTickTask.cancel(); mainTickTask = null; }
         if (flushTask != null) { flushTask.cancel(); flushTask = null; }
         if (placeholderHook != null) { placeholderHook.unregister(); placeholderHook = null; }
@@ -265,6 +278,57 @@ public final class FuguJukeboxPlugin extends JavaPlugin {
                 getLogger().warning("Failed to reload jukebox library store: " + ex.getMessage());
             }
         }
+    }
+
+    private Runnable registerHubPanel() {
+        if (Bukkit.getPluginManager().getPlugin("FuguCore") == null || !isHubPanelApiPresent()) {
+            getLogger().info("FuguCore HubPanelProvider not available; skipping jukebox companion panel");
+            return null;
+        }
+        try {
+            return JukeboxHubPanelBridge.register(this);
+        } catch (LinkageError ex) {
+            getLogger().info("FuguCore HubPanelProvider linkage unavailable; skipping jukebox companion panel");
+            return null;
+        }
+    }
+
+    private static boolean isHubPanelApiPresent() {
+        ClassLoader loader = FuguJukeboxPlugin.class.getClassLoader();
+        try {
+            Class.forName("dev.fugu.api.hub.HubPanelProvider", false, loader);
+            Class.forName("dev.fugu.api.hub.HubPanelRequest", false, loader);
+            Class.forName("dev.fugu.api.hub.HubPanelView", false, loader);
+            return true;
+        } catch (ClassNotFoundException | LinkageError ex) {
+            return false;
+        }
+    }
+
+    public boolean openUiForPlayer(Player player, String tab) {
+        if (player == null || !player.isOnline()) {
+            return false;
+        }
+        String normalizedTab = JukeboxCommand.normalizeUiTab(tab);
+        Optional<JukeboxRegistry.JukeboxInstance> carried = registry != null
+                ? registry.findCarriedByOwner(player.getUniqueId())
+                : Optional.empty();
+        UUID instId = carried.map(JukeboxRegistry.JukeboxInstance::instanceId).orElse(null);
+        if (channelHandler != null && channelHandler.hasCompletedHello(player.getUniqueId())) {
+            channelHandler.sendOpenUi(player, instId, player.getUniqueId(), true, normalizedTab);
+            channelHandler.sendLibraryPage(player, 0);
+            if (playbackManager != null) {
+                playbackManager.sendNearbyPlaying(player);
+                playbackManager.sendSyncTargets(player);
+                playbackManager.sendCurrentSyncState(player);
+            }
+            return true;
+        }
+        if (fallbackGui != null) {
+            fallbackGui.openMain(player, instId);
+            return true;
+        }
+        return false;
     }
 
     public JukeboxConfig jukeboxConfig() { return jukeboxConfig; }

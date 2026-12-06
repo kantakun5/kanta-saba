@@ -12,7 +12,6 @@ import dev.fugu.jukebox.core.policy.EqPolicy;
 import dev.fugu.jukebox.core.policy.VolumeSyncModel;
 import dev.fugu.jukebox.cover.CoverArtService;
 import dev.fugu.jukebox.ingest.YtDlpIngestService;
-import dev.fugu.jukebox.net.JukeboxChannelHandler;
 import dev.fugu.jukebox.service.BackpackService;
 import dev.fugu.jukebox.service.PlaybackManager;
 import dev.fugu.jukebox.service.PlaybackSession;
@@ -131,7 +130,7 @@ public final class JukeboxCommand implements CommandExecutor, TabCompleter {
             case "listen" -> handleListen(player, args);
             case "unlisten" -> handleUnlisten(player);
             case "sync" -> handleSync(player, args);
-            case "ui" -> handleUi(player);
+            case "ui" -> handleUi(player, args);
             case "fallback" -> handleFallback(player);
             default -> {
                 sendHelp(sender);
@@ -528,19 +527,23 @@ public final class JukeboxCommand implements CommandExecutor, TabCompleter {
         return true;
     }
 
-    private boolean handleUi(Player player) {
-        JukeboxChannelHandler ch = plugin.channelHandler();
-        Optional<JukeboxRegistry.JukeboxInstance> carried = plugin.registry().findCarriedByOwner(player.getUniqueId());
-        UUID instId = carried.map(JukeboxRegistry.JukeboxInstance::instanceId).orElse(null);
-        if (ch.hasCompletedHello(player.getUniqueId())) {
-            ch.sendOpenUi(player, instId, player.getUniqueId(), true, "library");
-            ch.sendLibraryPage(player, 0);
-            plugin.playbackManager().sendNearbyPlaying(player);
-            plugin.playbackManager().sendSyncTargets(player);
-            plugin.playbackManager().sendCurrentSyncState(player);
-        } else {
-            plugin.fallbackGui().openMain(player, instId);
+    public static String normalizeUiTab(String raw) {
+        if (raw == null) {
+            return "library";
         }
+        String normalized = raw.trim().toLowerCase(Locale.ROOT);
+        return switch (normalized) {
+            case "library", "lib", "0" -> "library";
+            case "album", "1" -> "album";
+            case "eq", "equalizer", "2" -> "eq";
+            case "sync", "settings", "3" -> "sync";
+            default -> "library";
+        };
+    }
+
+    private boolean handleUi(Player player, String[] args) {
+        String tab = args.length >= 2 ? normalizeUiTab(args[1]) : "library";
+        plugin.openUiForPlayer(player, tab);
         return true;
     }
 
@@ -639,6 +642,7 @@ public final class JukeboxCommand implements CommandExecutor, TabCompleter {
                     cands.addAll(onlinePlayerNamesSupplier.get());
                     yield filterPrefix(cands, args[1]);
                 }
+                case "ui" -> filterPrefix(List.of("library", "album", "eq", "sync"), args[1]);
                 case "play" -> sender instanceof Player p && plugin != null
                         ? filterPrefix(plugin.libraryStore().listTracks(p.getUniqueId()).stream().map(TrackMeta::trackId).toList(), args[1])
                         : List.of();
@@ -678,7 +682,7 @@ public final class JukeboxCommand implements CommandExecutor, TabCompleter {
         msg(sender, "/jb add <url> [playlist] | play <id|曲名> | stop|pause|resume|next|prev", NamedTextColor.AQUA);
         msg(sender, "/jb album <create|rename|delete|add|remove|reorder|play|list>", NamedTextColor.GRAY);
         msg(sender, "/jb eq <list|select|set|reset|others|bypass> | volume <own|others> <0..100>", NamedTextColor.GRAY);
-        msg(sender, "/jb backpack | headbang [on|off] | cover refetch <id> [query] | grab [player] | ui | fallback | status", NamedTextColor.GRAY);
+        msg(sender, "/jb backpack | headbang [on|off] | cover refetch <id> [query] | grab [player] | ui [library|album|eq|sync] | fallback | status", NamedTextColor.GRAY);
         msg(sender, "/jb listen <player> | /jb unlisten | /jb sync <player|off|allow|deny|status>", NamedTextColor.GRAY);
     }
 

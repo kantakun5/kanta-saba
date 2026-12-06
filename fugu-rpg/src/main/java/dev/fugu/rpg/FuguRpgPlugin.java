@@ -42,6 +42,7 @@ public final class FuguRpgPlugin extends JavaPlugin {
     private HuntService hunt;
     private HuntModelPack huntPack;
     private CatchUpBonus catchUp;
+    private Runnable hubPanelCleanup;
     private volatile boolean attackDelegatedToCombat;
     private volatile Predicate<Player> combatModeChecker = p -> false;
 
@@ -131,6 +132,7 @@ public final class FuguRpgPlugin extends JavaPlugin {
                 .registerEvents(new JobSkillAuraListener(this, jobSkillModes, encounter), this);
         JobSkillGui jobSkillGui = new JobSkillGui(this, jobSkills);
         HuntGui huntGui = new HuntGui(this, hunt);
+        hubPanelCleanup = registerHubPanel(runesGui);
         getServer().getPluginManager().registerEvents(new RpgMenusListener(runesGui, jobSkillGui, huntGui), this);
         JobSkillCommand jobCmd = new JobSkillCommand(jobSkills, jobSkillGui);
         if (getCommand("jobskill") != null) {
@@ -174,6 +176,14 @@ public final class FuguRpgPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (hubPanelCleanup != null) {
+            try {
+                hubPanelCleanup.run();
+            } catch (LinkageError ignored) {
+                // FuguCore hub panel API unavailable.
+            }
+            hubPanelCleanup = null;
+        }
         if (huntPack != null) {
             huntPack.stop();
         }
@@ -244,6 +254,37 @@ public final class FuguRpgPlugin extends JavaPlugin {
         this.combatModeChecker = checker == null ? p -> false : checker;
         if (jobSkills != null) {
             jobSkills.setCombatModeChecker(this.combatModeChecker);
+        }
+    }
+
+    private Runnable registerHubPanel(RunesGui runesGui) {
+        if (getServer().getPluginManager().getPlugin("FuguCore") == null
+                || !isHubPanelApiPresent()) {
+            getLogger()
+                    .info(
+                            "FuguCore HubPanelProvider not available; skipping RPG companion panels");
+            return null;
+        }
+        try {
+            return RpgHubPanelBridge.register(
+                    this, xpStore, skillPoints, attackTree, catchUp, runesGui, hunt);
+        } catch (LinkageError ex) {
+            getLogger()
+                    .info(
+                            "FuguCore HubPanelProvider linkage unavailable; skipping RPG companion panels");
+            return null;
+        }
+    }
+
+    private static boolean isHubPanelApiPresent() {
+        ClassLoader loader = FuguRpgPlugin.class.getClassLoader();
+        try {
+            Class.forName("dev.fugu.api.hub.HubPanelProvider", false, loader);
+            Class.forName("dev.fugu.api.hub.HubPanelRequest", false, loader);
+            Class.forName("dev.fugu.api.hub.HubPanelView", false, loader);
+            return true;
+        } catch (ClassNotFoundException | LinkageError ex) {
+            return false;
         }
     }
 }

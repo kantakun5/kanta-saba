@@ -61,9 +61,9 @@ class HubCatalogTest {
     }
 
     @Test
-    void seventyNineEntriesAreCompleteAndCorrectlyCategorised() {
+    void eightyEntriesAreCompleteAndCorrectlyCategorised() {
         List<HubCatalog.Entry> entries = HubCatalog.entries();
-        assertEquals(79, entries.size());
+        assertEquals(80, entries.size());
 
         Set<String> ids = new HashSet<>();
         for (HubCatalog.Entry entry : entries) {
@@ -97,7 +97,7 @@ class HubCatalogTest {
         assertEquals(9, HubCatalog.entriesIn("adventure").size());
         assertEquals(6, HubCatalog.entriesIn("gear").size());
         assertEquals(6, HubCatalog.entriesIn("casino").size());
-        assertEquals(7, HubCatalog.entriesIn("social").size());
+        assertEquals(8, HubCatalog.entriesIn("social").size());
         assertEquals(2, HubCatalog.entriesIn("settings").size());
         assertEquals(20, HubCatalog.entriesIn("admin").size());
 
@@ -142,7 +142,7 @@ class HubCatalogTest {
                     "fugu mailbox",
                     "shop",
                     "fugushop list",
-                    "fugushop browse",
+                    "fugushop gui",
                     "fuguvillager prices",
                     "trade",
                     "auction",
@@ -183,6 +183,7 @@ class HubCatalogTest {
                     "slot odds",
                     "casino slot",
                     "jukebox ui",
+                    "jukebox ui sync",
                     "soundboard",
                     "matome",
                     "coords gui",
@@ -286,12 +287,41 @@ class HubCatalogTest {
         assertEquals("gear", craft.categoryId());
         assertEquals("SMITHING_TABLE", craft.material());
         assertEquals("作業台レベル・付け直し", craft.title());
-        assertEquals("Lv確認・リロール・12種図鑑", craft.summary());
+        assertEquals("メニュー内で付け直し・12種図鑑", craft.summary());
+        assertTrue(craft.detail().contains("付け直し"));
+        assertTrue(craft.detail().contains("12種"));
         assertEquals("craftlevel", craft.command());
         assertEquals("FuguCrafting", craft.plugin());
         assertEquals("", craft.permission());
         assertTrue(craft.keepOpen());
-        assertFalse(craft.defaultPinned());
+        assertTrue(craft.defaultPinned());
+
+        // B-169 Pet Reborn opens its own Companion UI, so /menu closes instead of staying open.
+        HubCatalog.Entry pet = HubCatalog.byId("pet").orElseThrow();
+        assertEquals("pet", pet.command());
+        assertFalse(pet.keepOpen());
+        assertFalse(pet.defaultPinned());
+
+        HubCatalog.Entry jukeboxUi = HubCatalog.byId("jukebox_ui").orElseThrow();
+        assertEquals("social", jukeboxUi.categoryId());
+        assertEquals("JUKEBOX", jukeboxUi.material());
+        assertEquals("音楽ライブラリ・10バンドEQ・同期聴取", jukeboxUi.summary());
+        assertEquals("jukebox ui", jukeboxUi.command());
+        assertEquals("FuguJukebox", jukeboxUi.plugin());
+        assertEquals("fugujukebox.use", jukeboxUi.permission());
+        assertFalse(jukeboxUi.keepOpen());
+
+        HubCatalog.Entry jukeboxSync = HubCatalog.byId("jukebox_sync").orElseThrow();
+        assertEquals("social", jukeboxSync.categoryId());
+        assertEquals("MUSIC_DISC_OTHERSIDE", jukeboxSync.material());
+        assertEquals("同期聴取・周囲の音楽", jukeboxSync.title());
+        assertEquals("他プレイヤーの曲を3D/2D同期再生", jukeboxSync.summary());
+        assertEquals("jukebox ui sync", jukeboxSync.command());
+        assertEquals("FuguJukebox", jukeboxSync.plugin());
+        assertEquals("fugujukebox.use", jukeboxSync.permission());
+        assertTrue(jukeboxSync.keepOpen());
+        assertFalse(jukeboxSync.defaultPinned());
+        assertFalse(jukeboxSync.opOnly());
     }
 
     @Test
@@ -312,7 +342,8 @@ class HubCatalogTest {
                         .map(HubCatalog.Entry::id)
                         .collect(Collectors.toSet());
         assertEquals(
-                Set.of("loginreward", "fugu_claim", "shop", "bag", "kasegi", "casino"), pinned);
+                Set.of("loginreward", "fugu_claim", "shop", "bag", "kasegi", "casino", "craftlevel"),
+                pinned);
 
         assertEquals(
                 List.of(
@@ -331,7 +362,6 @@ class HubCatalogTest {
                         "fugu_claim",
                         "fugu_mailbox",
                         "fugushop_list",
-                        "fugushop_browse",
                         "villager_prices",
                         "auction",
                         "fugu_balance",
@@ -347,9 +377,9 @@ class HubCatalogTest {
                         "fishing",
                         "craftlevel",
                         "deathcoords",
-                        "pet",
                         "bottle_exp",
                         "slot_odds",
+                        "jukebox_sync",
                         "matome",
                         "coords_gui",
                         "media_status",
@@ -375,7 +405,7 @@ class HubCatalogTest {
                         "op_jukebox",
                         "op_soundboard",
                         "op_media");
-        assertEquals(47, expectedKeepOpen.size());
+        assertEquals(46, expectedKeepOpen.size());
         Set<String> actualKeepOpen =
                 HubCatalog.entries().stream()
                         .filter(HubCatalog.Entry::keepOpen)

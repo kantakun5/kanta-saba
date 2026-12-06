@@ -195,6 +195,7 @@ public final class JukeboxLayoutMath {
             Rect tabBar,
             List<Rect> tabs,
             Rect contentRect,
+            Rect backToMenuButton,
             LeftDockLayout left,
             LibraryTabLayout library,
             AlbumTabLayout album,
@@ -254,6 +255,15 @@ public final class JukeboxLayoutMath {
                 Math.max(40, rightTray.width() - pad * 2),
                 Math.max(40, rightTray.height() - pad * 2));
 
+        int backW = clamp(leftDock.width() - 8, 56, 74);
+        int backH = Math.max(13, tabH - 2);
+        int backY = Math.max(outerPadY, leftDock.y() - backH - 1);
+        if (backY + backH > leftDock.y()) {
+            backY = Math.max(0, leftDock.y() - backH - 1);
+            backH = Math.max(1, Math.min(backH, leftDock.y() - backY));
+        }
+        Rect backToMenuButton = new Rect(leftDock.x() + 4, backY, backW, backH);
+
         LeftDockLayout left = computeLeftDock(leftDock, pad);
         LibraryTabLayout library = computeLibraryTab(contentRect);
         AlbumTabLayout album = computeAlbumTab(contentRect);
@@ -269,6 +279,7 @@ public final class JukeboxLayoutMath {
                 tabBar,
                 tabs,
                 contentRect,
+                backToMenuButton,
                 left,
                 library,
                 album,

@@ -3,7 +3,9 @@ package dev.fugu.companion.client.combat.motion;
 import dev.fugu.companion.client.combat.CombatActorMotionCodec;
 import dev.fugu.companion.client.combat.motion.MotionTimeline.CutinEvent;
 import dev.fugu.companion.client.combat.motion.MotionTimeline.HitboxEvent;
+import dev.fugu.companion.client.combat.motion.MotionTimeline.Vec3f;
 import dev.fugu.companion.client.combat.motion.MotionTimelineEvaluator.EvaluatedFrame;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -36,12 +38,28 @@ public final class ActorMotionManager {
             double currentFrame,
             float blendWeight,
             boolean inHitstop,
-            float hitstopJitterX) {}
+            float hitstopJitterX,
+            List<Vec3f> targetPoints) {
+        public ActorSample {
+            targetPoints = sanitizeTargetPoints(targetPoints);
+        }
+
+        public ActorSample(
+                MotionTimeline clip,
+                EvaluatedFrame frame,
+                double currentFrame,
+                float blendWeight,
+                boolean inHitstop,
+                float hitstopJitterX) {
+            this(clip, frame, currentFrame, blendWeight, inHitstop, hitstopJitterX, List.of());
+        }
+    }
 
     private static final class ActorState {
         final MotionTimeline clip;
         final float speed;
         final int packetHitstopFrames;
+        final List<Vec3f> targetPoints;
         final Set<Integer> triggeredHitboxes = new HashSet<>();
         long lastStepNanos;
         double currentFrame;
@@ -52,10 +70,12 @@ public final class ActorMotionManager {
                 MotionTimeline clip,
                 float speed,
                 int packetHitstopFrames,
+                List<Vec3f> targetPoints,
                 long nowNanos) {
             this.clip = clip;
             this.speed = speed;
             this.packetHitstopFrames = packetHitstopFrames;
+            this.targetPoints = sanitizeTargetPoints(targetPoints);
             this.lastStepNanos = nowNanos;
         }
     }
@@ -73,6 +93,15 @@ public final class ActorMotionManager {
 
     public synchronized void play(
             UUID actorId, MotionTimeline clip, float speed, int hitstopFrames) {
+        play(actorId, clip, speed, hitstopFrames, List.of());
+    }
+
+    public synchronized void play(
+            UUID actorId,
+            MotionTimeline clip,
+            float speed,
+            int hitstopFrames,
+            List<Vec3f> targetPoints) {
         Objects.requireNonNull(actorId, "actorId");
         Objects.requireNonNull(clip, "clip");
 
@@ -93,7 +122,7 @@ public final class ActorMotionManager {
 
         float clampedSpeed = CombatActorMotionCodec.clampSpeed(speed);
         int clampedHitstop = CombatActorMotionCodec.clampHitstopFrames(hitstopFrames);
-        ActorState state = new ActorState(clip, clampedSpeed, clampedHitstop, now);
+        ActorState state = new ActorState(clip, clampedSpeed, clampedHitstop, targetPoints, now);
         maybeTriggerFrameZeroHitbox(state);
         actors.put(actorId, state);
     }
@@ -151,7 +180,13 @@ public final class ActorMotionManager {
         float jitterX = inHitstop ? computeHitstopJitterX(now, state.remainingHitstopSeconds) : 0.0f;
         return Optional.of(
                 new ActorSample(
-                        state.clip, evaluated, state.currentFrame, blendWeight, inHitstop, jitterX));
+                        state.clip,
+                        evaluated,
+                        state.currentFrame,
+                        blendWeight,
+                        inHitstop,
+                        jitterX,
+                        state.targetPoints));
     }
 
     public synchronized int activeActorCount() {
@@ -302,6 +337,23 @@ public final class ActorMotionManager {
         }
         double ratio = (totalFrames - currentFrame) / fadeSpan;
         return (float) Math.max(0.0, Math.min(1.0, ratio));
+    }
+
+    private static List<Vec3f> sanitizeTargetPoints(List<Vec3f> raw) {
+        if (raw == null || raw.isEmpty()) {
+            return List.of();
+        }
+        List<Vec3f> clean = new ArrayList<>(Math.min(raw.size(), CombatActorMotionCodec.MAX_TARGETS));
+        for (Vec3f pt : raw) {
+            if (pt == null) {
+                continue;
+            }
+            clean.add(pt);
+            if (clean.size() >= CombatActorMotionCodec.MAX_TARGETS) {
+                break;
+            }
+        }
+        return clean.isEmpty() ? List.of() : Collections.unmodifiableList(clean);
     }
 
     private static float computeHitstopJitterX(long nowNanos, double remainingHitstopSeconds) {

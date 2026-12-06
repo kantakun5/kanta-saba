@@ -1,13 +1,16 @@
 package dev.fugu.jobs;
 
 import dev.fugu.contracts.ids.CurrencyId;
+import java.io.File;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.bukkit.Bukkit;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
+import org.bukkit.command.PluginCommand;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.NotNull;
@@ -15,11 +18,15 @@ import org.jetbrains.annotations.NotNull;
 public final class JobsBridgePlugin extends JavaPlugin {
     private JobsPaymentBridgeListener listener;
     private JobsTaxSettings taxSettings = JobsTaxSettings.disabled(2);
+    private TreasuryService treasuryService;
+    private TreasuryCommand treasuryCommand;
     private int currencyScale = 2;
+    private Runnable hubPanelCleanup;
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        migrateB180TaxBrackets();
         CurrencyId currencyId = new CurrencyId(getConfig().getString("currency-id", "fugu_coin"));
         int scale = getConfig().getInt("currency-scale", 2);
         currencyScale = scale;
@@ -38,11 +45,79 @@ public final class JobsBridgePlugin extends JavaPlugin {
             getLogger().warning("jobs tax config: " + warning);
         }
         taxSettings = loaded.settings();
+        TreasurySettings.Loaded loadedTreasury =
+                TreasurySettings.parse(
+                        scale,
+                        getConfig().getLong("treasury.goal-major", TreasurySettings.DEFAULT_GOAL_MAJOR),
+                        getConfig()
+                                .getLong(
+                                        "treasury.default-boost-budget-major",
+                                        TreasurySettings.DEFAULT_BOOST_BUDGET_MAJOR),
+                        getConfig()
+                                .getInt(
+                                        "treasury.default-boost-bonus-bps",
+                                        TreasurySettings.DEFAULT_BOOST_BONUS_BPS),
+                        getConfig()
+                                .getInt(
+                                        "treasury.default-boost-duration-minutes",
+                                        TreasurySettings.DEFAULT_BOOST_DURATION_MINUTES),
+                        getConfig()
+                                .getInt(
+                                        "treasury.max-boost-bonus-bps",
+                                        TreasurySettings.DEFAULT_MAX_BOOST_BONUS_BPS),
+                        getConfig()
+                                .getInt(
+                                        "treasury.max-boost-duration-minutes",
+                                        TreasurySettings.DEFAULT_MAX_BOOST_DURATION_MINUTES),
+                        getConfig()
+                                .getLong(
+                                        "treasury.default-dividend-major",
+                                        TreasurySettings.DEFAULT_DIVIDEND_MAJOR),
+                        getConfig().getBoolean("treasury.auto-trigger.enabled", false),
+                        getConfig().getString("treasury.auto-trigger.mode", "boost"),
+                        getConfig()
+                                .getLong(
+                                        "treasury.auto-trigger.threshold-major",
+                                        TreasurySettings.DEFAULT_AUTO_THRESHOLD_MAJOR),
+                        getConfig()
+                                .getInt(
+                                        "treasury.auto-trigger.cooldown-minutes",
+                                        TreasurySettings.DEFAULT_AUTO_COOLDOWN_MINUTES));
+        for (String warning : loadedTreasury.warnings()) {
+            getLogger().warning("treasury config: " + warning);
+        }
+        TreasuryStateStore treasuryStore =
+                new TreasuryStateStore(
+                        new File(getDataFolder(), "treasury-state.yml"),
+                        getLogger(),
+                        loadedTreasury.settings());
+        treasuryStore.load();
+        treasuryService =
+                new TreasuryService(
+                        this,
+                        currencyId,
+                        taxSettings,
+                        loadedTreasury.settings(),
+                        treasuryStore);
+        treasuryService.startAutoTriggerTask(this);
+        treasuryCommand = new TreasuryCommand(this, treasuryService);
+        PluginCommand treasuryCmd = getCommand("treasury");
+        if (treasuryCmd != null) {
+            treasuryCmd.setTabCompleter(treasuryCommand);
+        }
         listener =
                 new JobsPaymentBridgeListener(
-                        this, currencyId, scale, reason, logSuccess, reconcileTicks, taxSettings);
+                        this,
+                        currencyId,
+                        scale,
+                        reason,
+                        logSuccess,
+                        reconcileTicks,
+                        taxSettings,
+                        treasuryService);
         getServer().getPluginManager().registerEvents(listener, this);
         listener.start(flushTicks);
+        hubPanelCleanup = registerHubPanels();
         if (getServer().getPluginManager().getPlugin("AxMinions") != null) {
             getServer().getPluginManager().registerEvents(new AxSellerDenyListener(getLogger()), this);
             getLogger().info("AxMinions seller give/place denied (S5-4 MVP)");
@@ -70,9 +145,82 @@ public final class JobsBridgePlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (hubPanelCleanup != null) {
+            try {
+                hubPanelCleanup.run();
+            } catch (LinkageError ignored) {
+                // FuguCore hub panel API unavailable.
+            }
+            hubPanelCleanup = null;
+        }
         if (listener != null) {
             listener.stop();
             listener = null;
+        }
+        if (treasuryService != null) {
+            treasuryService.stop();
+            treasuryService = null;
+        }
+        treasuryCommand = null;
+    }
+
+    public TreasuryService treasuryService() {
+        return treasuryService;
+    }
+
+    public JobsTaxSettings taxSettings() {
+        return taxSettings;
+    }
+
+    int currencyScale() {
+        return currencyScale;
+    }
+
+    List<String> recentPaymentsSnapshot() {
+        if (listener == null) {
+            return List.of();
+        }
+        var recent = listener.recent();
+        synchronized (recent) {
+            return List.copyOf(recent);
+        }
+    }
+
+    boolean grantFromPanel(UUID playerId, String playerName, long minor) {
+        if (listener == null) {
+            return false;
+        }
+        listener.grant(playerId, playerName, minor);
+        return true;
+    }
+
+    private Runnable registerHubPanels() {
+        if (getServer().getPluginManager().getPlugin("FuguCore") == null
+                || !isHubPanelApiPresent()) {
+            getLogger()
+                    .info(
+                            "FuguCore HubPanelProvider not available; skipping jobs companion panels");
+            return null;
+        }
+        try {
+            return JobsHubPanelBridge.register(this, taxSettings);
+        } catch (LinkageError ex) {
+            getLogger()
+                    .info(
+                            "FuguCore HubPanelProvider linkage unavailable; skipping jobs companion panels");
+            return null;
+        }
+    }
+
+    private static boolean isHubPanelApiPresent() {
+        ClassLoader loader = JobsBridgePlugin.class.getClassLoader();
+        try {
+            Class.forName("dev.fugu.api.hub.HubPanelProvider", false, loader);
+            Class.forName("dev.fugu.api.hub.HubPanelRequest", false, loader);
+            Class.forName("dev.fugu.api.hub.HubPanelView", false, loader);
+            return true;
+        } catch (ClassNotFoundException | LinkageError ex) {
+            return false;
         }
     }
 
@@ -83,8 +231,15 @@ public final class JobsBridgePlugin extends JavaPlugin {
             @NotNull String label,
             @NotNull String[] args) {
         if (command.getName().equalsIgnoreCase("tax")) {
-            JobsTaxCommand.show(taxSettings, sender);
+            JobsTaxCommand.show(this, taxSettings, treasuryService, sender);
             return true;
+        }
+        if (command.getName().equalsIgnoreCase("treasury")) {
+            if (treasuryCommand == null) {
+                sender.sendMessage("国庫サービスが準備できていません");
+                return true;
+            }
+            return treasuryCommand.handle(sender, args);
         }
         if (!command.getName().equalsIgnoreCase("fugujobs")) {
             return false;
@@ -141,6 +296,51 @@ public final class JobsBridgePlugin extends JavaPlugin {
         sender.sendMessage(
                 JobsTaxMessages.grantQueued(target.getName(), JobsTaxMessages.coins(minor, currencyScale)));
         return true;
+    }
+
+    /** One-time B-180 migration: pre-v2 configs still holding old B-121 defaults (20k/80k -> 0/10/20%) migrate to 15k/50k -> 0/5/10%. */
+    private void migrateB180TaxBrackets() {
+        int ver = getConfig().isSet("config-version") ? getConfig().getInt("config-version", 1) : 1;
+        if (ver >= 2) {
+            return;
+        }
+        boolean changed = false;
+        if (getConfig().isSet("tax.brackets")) {
+            List<Map<String, Object>> rows = bracketRows();
+            if (isLegacyB121Brackets(rows)) {
+                List<Map<String, Object>> b180 = new ArrayList<>();
+                Map<String, Object> b0 = new LinkedHashMap<>();
+                b0.put("up-to-major", 15_000);
+                b0.put("rate-bps", 0);
+                b180.add(b0);
+                Map<String, Object> b1 = new LinkedHashMap<>();
+                b1.put("up-to-major", 50_000);
+                b1.put("rate-bps", 500);
+                b180.add(b1);
+                Map<String, Object> b2 = new LinkedHashMap<>();
+                b2.put("rate-bps", 1_000);
+                b180.add(b2);
+                getConfig().set("tax.brackets", b180);
+                changed = true;
+                getLogger().info("FuguJobsBridge migrated legacy B-121 tax.brackets (20k/80k 0/10/20%) -> B-180 (15k/50k 0/5/10%)");
+            }
+        }
+        getConfig().set("config-version", 2);
+        if (changed) {
+            saveConfig();
+        }
+    }
+
+    private static boolean isLegacyB121Brackets(List<Map<String, Object>> rows) {
+        if (rows.size() != 3) {
+            return false;
+        }
+        return "20000".equals(String.valueOf(rows.get(0).get("up-to-major")))
+                && "0".equals(String.valueOf(rows.get(0).get("rate-bps")))
+                && "80000".equals(String.valueOf(rows.get(1).get("up-to-major")))
+                && "1000".equals(String.valueOf(rows.get(1).get("rate-bps")))
+                && rows.get(2).get("up-to-major") == null
+                && "2000".equals(String.valueOf(rows.get(2).get("rate-bps")));
     }
 
     private List<Map<String, Object>> bracketRows() {

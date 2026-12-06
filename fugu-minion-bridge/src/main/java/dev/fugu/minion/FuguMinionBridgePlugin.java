@@ -12,6 +12,7 @@ public final class FuguMinionBridgePlugin extends JavaPlugin {
     private int taskId = -1;
     private int intervalMinutes = 10;
     private long capCoins;
+    private Runnable hubPanelCleanup;
 
     @Override
     public void onEnable() {
@@ -47,6 +48,7 @@ public final class FuguMinionBridgePlugin extends JavaPlugin {
         } else {
             getLogger().warning("AxMinions is absent; minion autosell will not run");
         }
+        hubPanelCleanup = registerHubPanel();
         getLogger()
                 .info(
                         "FuguMinionBridge enabled intervalMinutes="
@@ -57,6 +59,14 @@ public final class FuguMinionBridgePlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (hubPanelCleanup != null) {
+            try {
+                hubPanelCleanup.run();
+            } catch (LinkageError ignored) {
+                // FuguCore hub panel API unavailable.
+            }
+            hubPanelCleanup = null;
+        }
         if (taskId >= 0) {
             getServer().getScheduler().cancelTask(taskId);
             taskId = -1;
@@ -101,5 +111,47 @@ public final class FuguMinionBridgePlugin extends JavaPlugin {
             return MinionTexts.noMinions();
         }
         return runner.runNow();
+    }
+
+    OwnerBook book() {
+        return book;
+    }
+
+    long capCoins() {
+        return capCoins;
+    }
+
+    int intervalMinutes() {
+        return intervalMinutes;
+    }
+
+    private Runnable registerHubPanel() {
+        if (getServer().getPluginManager().getPlugin("FuguCore") == null
+                || !isHubPanelApiPresent()) {
+            getLogger()
+                    .info(
+                            "FuguCore HubPanelProvider not available; skipping minionsell companion panel");
+            return null;
+        }
+        try {
+            return MinionHubPanelBridge.register(this);
+        } catch (LinkageError ex) {
+            getLogger()
+                    .info(
+                            "FuguCore HubPanelProvider linkage unavailable; skipping minionsell companion panel");
+            return null;
+        }
+    }
+
+    private static boolean isHubPanelApiPresent() {
+        ClassLoader loader = FuguMinionBridgePlugin.class.getClassLoader();
+        try {
+            Class.forName("dev.fugu.api.hub.HubPanelProvider", false, loader);
+            Class.forName("dev.fugu.api.hub.HubPanelRequest", false, loader);
+            Class.forName("dev.fugu.api.hub.HubPanelView", false, loader);
+            return true;
+        } catch (ClassNotFoundException | LinkageError ex) {
+            return false;
+        }
     }
 }

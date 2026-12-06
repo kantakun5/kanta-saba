@@ -2,10 +2,22 @@ import * as THREE from "three";
 import { OrbitControls } from "/vendor/three/OrbitControls.js";
 import {
   BONE_NAMES,
+  clamp,
   evaluatePose,
   evaluateCameraFx,
   getActiveSpans,
   computeDeterministicParticles,
+  inferTrailBand,
+  supportsAfterimage,
+  evaluateImpactFlash,
+  resolveDecalSpecs,
+  parseHexRgb,
+  lerpRgb,
+  scaleRgb,
+  smoothstep01,
+  defaultJobRgb,
+  sampleTrailGradient,
+  hashString,
 } from "/motion-eval.js";
 
 export const PRESET_LABELS = {
@@ -22,37 +34,26 @@ function deg2rad(d) {
   return (Number(d) || 0) * (Math.PI / 180);
 }
 
-function createTrailPixelTexture() {
-  const w = 48;
-  const h = 16;
-  const c = document.createElement("canvas");
-  c.width = w;
-  c.height = h;
-  const ctx = c.getContext("2d");
-  ctx.clearRect(0, 0, w, h);
-  for (let x = 0; x < w; x += 1) {
-    const u = (x + 0.5) / w;
-    for (let y = 0; y < h; y += 1) {
-      const v = (y + 0.5) / h;
-      // Stepped pixel-art dither toward the tail and inner edge for crisp crescent blocks
-      if (u < 0.14 && v < 0.55) continue;
-      if ((v < 0.32 || u < 0.32) && (x + y) % 2 === 0 && v < 0.78) continue;
-      if (v < 0.16 && x % 3 !== 0) continue;
-      const edgeBoost = v >= 0.68 ? 1.0 : 0.45 + 0.55 * v;
-      const headBoost = 0.45 + 0.55 * Math.min(1, u * 1.25);
-      const alpha = Math.min(1, edgeBoost * headBoost * 1.15);
-      const bright = v >= 0.72 || u >= 0.82 ? 255 : 230;
-      ctx.fillStyle = `rgba(${bright}, ${bright}, 255, ${alpha.toFixed(2)})`;
-      ctx.fillRect(x, h - 1 - y, 1, 1);
-    }
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.magFilter = THREE.NearestFilter;
-  tex.minFilter = THREE.NearestFilter;
-  tex.generateMipmaps = false;
-  tex.needsUpdate = true;
-  return tex;
+const _tmpColor = new THREE.Color();
+
+function pushColorRgba(arr, rgb, alpha) {
+  _tmpColor.setHex(rgb & 0xffffff);
+  arr.push(_tmpColor.r, _tmpColor.g, _tmpColor.b, clamp(alpha, 0, 1));
 }
+
+function pushColorRgbScaled(arr, rgb, scale) {
+  _tmpColor.setHex(rgb & 0xffffff);
+  const k = clamp(scale, 0, 1);
+  arr.push(_tmpColor.r * k, _tmpColor.g * k, _tmpColor.b * k);
+}
+
+const STUDIO_CHAIN_TARGETS = [
+  new THREE.Vector3(0.0, 1.18, 2.22),
+  new THREE.Vector3(-1.25, 1.18, 1.97),
+  new THREE.Vector3(-2.20, 1.18, 2.67),
+];
+
+const NORMAL_BLEND_ATLAS_INDICES = new Set([4, 6, 7, 9, 10]);
 
 /**
  * Apply standard Minecraft 64x64 texture UV box mapping to a BoxGeometry.
@@ -461,9 +462,29 @@ function applyPoseToRig(rig, pose) {
   rig.root.updateMatrixWorld(true);
 }
 
-function createDummyTarget() {
+function dampenAfterimageBone(bone, rotScale) {
+  const r = bone?.rot || [0, 0, 0];
+  return {
+    pos: [0, 0, 0],
+    rot: [r[0] * rotScale, r[1] * rotScale, r[2] * rotScale],
+  };
+}
+
+function stabilizeAfterimagePose(pose) {
+  return {
+    ...pose,
+    body: dampenAfterimageBone(pose?.body, 0.25),
+    head: dampenAfterimageBone(pose?.head, 0.50),
+    rightArm: dampenAfterimageBone(pose?.rightArm, 0.40),
+    leftArm: dampenAfterimageBone(pose?.leftArm, 0.40),
+    rightLeg: dampenAfterimageBone(pose?.rightLeg, 0.40),
+    leftLeg: dampenAfterimageBone(pose?.leftLeg, 0.40),
+  };
+}
+
+function createDummyTarget(x = 0, y = 0, z = 3.0) {
   const group = new THREE.Group();
-  group.position.set(0, 0, 3.0);
+  group.position.set(x, y, z);
 
   const postMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
   const armorMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
@@ -514,6 +535,7 @@ export class CombatViewer3D {
     this.lastWeaponType = "SWORD";
 
     this.preset = "right_shoulder";
+    this._customFreeCamera = false;
     this.showOnion = false;
     this.showHitbox = true;
     this.applyCameraFx = true;
@@ -562,9 +584,13 @@ export class CombatViewer3D {
     const grid = new THREE.GridHelper(24, 24, 0x2a3b55, 0x182234);
     this.scene.add(grid);
 
-    // Target dummy at z = +3.0
-    this.dummy = createDummyTarget();
-    this.scene.add(this.dummy);
+    // Target dummy at z = +3.0 (z = +2.40 on mage_chain_lightning) + 2 secondary dummies visible only on mage_chain_lightning
+    this.dummy = createDummyTarget(0, 0, 3.0);
+    this.chainDummy2 = createDummyTarget(-1.25, 0, 2.15);
+    this.chainDummy2.visible = false;
+    this.chainDummy3 = createDummyTarget(-2.20, 0, 2.85);
+    this.chainDummy3.visible = false;
+    this.scene.add(this.dummy, this.chainDummy2, this.chainDummy3);
 
     // Procedural skin texture
     const defaultSkinCanvas = createProceduralHunterSkinCanvas();
@@ -594,11 +620,62 @@ export class CombatViewer3D {
       return { ...spec, rig };
     });
 
-    // Dynamic VFX groups
+    // Dynamic VFX groups (V4 layered render order)
+    this.decalGroup = new THREE.Group();
+    this.decalGroup.renderOrder = 1;
+    this.meshGroup = new THREE.Group();
+    this.meshGroup.renderOrder = 2;
+    this.afterimageGroup = new THREE.Group();
+    this.afterimageGroup.renderOrder = 2;
     this.trailGroup = new THREE.Group();
+    this.trailGroup.renderOrder = 3;
     this.particleGroup = new THREE.Group();
+    this.particleGroup.renderOrder = 4;
+    this.bloomGroup = new THREE.Group();
+    this.bloomGroup.renderOrder = 5;
     this.hitboxGroup = new THREE.Group();
-    this.scene.add(this.trailGroup, this.particleGroup, this.hitboxGroup);
+    this.hitboxGroup.renderOrder = 6;
+    this.scene.add(
+      this.decalGroup,
+      this.meshGroup,
+      this.afterimageGroup,
+      this.trailGroup,
+      this.particleGroup,
+      this.bloomGroup,
+      this.hitboxGroup
+    );
+
+    // V4 Lv3 afterimage ghost rig pool (3 crisp shaded depthWrite:true humanoid silhouettes, back-to-front renderOrder 10/11/12)
+    this.afterimageRigs = [
+      { opacity: 0.52, renderOrder: 12 },
+      { opacity: 0.36, renderOrder: 11 },
+      { opacity: 0.20, renderOrder: 10 },
+    ].map(({ opacity, renderOrder }) => {
+      const rig = createRigHierarchy(null, true, 0x38bdf8, opacity);
+      rig.root.visible = false;
+      rig.root.renderOrder = renderOrder;
+      const oldMat = rig.boneVisuals.body.material;
+      const ghostMat = new THREE.MeshLambertMaterial({
+        color: 0x38bdf8,
+        emissive: 0x38bdf8,
+        emissiveIntensity: 0.45,
+        transparent: true,
+        opacity,
+        depthWrite: true,
+        side: THREE.FrontSide,
+        blending: THREE.NormalBlending,
+      });
+      rig.root.traverse((obj) => {
+        if (obj.isMesh) {
+          obj.material = ghostMat;
+          obj.renderOrder = renderOrder;
+        }
+      });
+      if (oldMat) oldMat.dispose();
+      rig.ghostMaterial = ghostMat;
+      this.afterimageGroup.add(rig.root);
+      return rig;
+    });
 
     // Bone selection highlight & raycasting
     this.boneHighlight = new THREE.BoxHelper(this.heroRig.boneVisuals.head, 0x22d3ee);
@@ -609,10 +686,77 @@ export class CombatViewer3D {
     this.raycaster = new THREE.Raycaster();
     this._bindBoneClickSelect();
 
-    // Crisp pixel-art ribbon texture & particle voxel pool
-    this.trailTexture = createTrailPixelTexture();
-    this.particlePool = [];
-    this.particleGeom = new THREE.BoxGeometry(1, 1, 1);
+    // V4 real pixel-art PNG atlas textures & stats
+    this._v4TexturesLoaded = false;
+    this._v4TexturesPending = 4;
+    this._v4TextureErrors = [];
+    this._lastRenderArgs = null;
+    this._v4Stats = {
+      decalCount: 0,
+      meshCount: 0,
+      bloomCount: 0,
+      afterimageCount: 0,
+      particleCount: 0,
+      trailCount: 0,
+    };
+    this.impactFlashEl = typeof document !== "undefined" ? document.getElementById("impactFlashOverlay") : null;
+
+    const texLoader = new THREE.TextureLoader();
+    const loadV4Tex = (url, opts) => {
+      const applyTexProps = (t) => {
+        t.generateMipmaps = false;
+        t.minFilter = opts.filter;
+        t.magFilter = opts.filter;
+        t.anisotropy = 1;
+        t.wrapS = opts.wrapS ?? THREE.ClampToEdgeWrapping;
+        t.wrapT = opts.wrapT ?? THREE.ClampToEdgeWrapping;
+        if ("colorSpace" in t && THREE.SRGBColorSpace) {
+          t.colorSpace = THREE.SRGBColorSpace;
+        }
+        t.needsUpdate = true;
+      };
+      const tex = texLoader.load(
+        url,
+        (loaded) => {
+          applyTexProps(loaded);
+          this._v4TexturesPending -= 1;
+          if (this._v4TexturesPending <= 0 && this._v4TextureErrors.length === 0) {
+            this._v4TexturesLoaded = true;
+            if (this._lastRenderArgs && !this._disposed) {
+              this.renderFrame(...this._lastRenderArgs);
+            }
+          }
+        },
+        undefined,
+        (err) => {
+          this._v4TextureErrors.push({ url, err });
+          this._v4TexturesPending -= 1;
+        }
+      );
+      applyTexProps(tex);
+      return tex;
+    };
+
+    this.particleAtlasTexture = loadV4Tex("/textures/vfx/particle_atlas.png", {
+      filter: THREE.NearestFilter,
+    });
+    this.trailAtlasTexture = loadV4Tex("/textures/vfx/trail_atlas.png", {
+      filter: THREE.NearestFilter,
+      wrapS: THREE.RepeatWrapping,
+      wrapT: THREE.ClampToEdgeWrapping,
+    });
+    this.decalAtlasTexture = loadV4Tex("/textures/vfx/decal_atlas.png", {
+      filter: THREE.NearestFilter,
+    });
+    this.glowHaloTexture = loadV4Tex("/textures/vfx/glow_halo.png", {
+      filter: THREE.LinearFilter,
+    });
+
+    queueMicrotask(() => {
+      if (typeof window !== "undefined" && window.__COMBAT_STUDIO__) {
+        window.__COMBAT_STUDIO__.getV4Stats = () => this.getV4Stats();
+      }
+    });
 
     this.applyPreset("right_shoulder");
     this.resize();
@@ -708,7 +852,14 @@ export class CombatViewer3D {
   }
 
   applyPreset(preset) {
+    if (preset === "free" && this._customFreeCamera) {
+      this.preset = "free";
+      this.camera.updateProjectionMatrix();
+      this.controls.update();
+      return;
+    }
     this.preset = preset;
+    this._customFreeCamera = false;
     this.camera.fov = 62;
     switch (preset) {
       case "first_person":
@@ -746,6 +897,28 @@ export class CombatViewer3D {
     this.controls.update();
   }
 
+  setCameraView(pos, target) {
+    const p = Array.isArray(pos) ? pos : [pos?.x, pos?.y, pos?.z];
+    const t = Array.isArray(target) ? target : [target?.x, target?.y, target?.z];
+    if (
+      p.length < 3 ||
+      t.length < 3 ||
+      !p.slice(0, 3).every((v) => Number.isFinite(Number(v))) ||
+      !t.slice(0, 3).every((v) => Number.isFinite(Number(v)))
+    ) {
+      return false;
+    }
+    this.preset = "free";
+    this._customFreeCamera = true;
+    this.camera.fov = 62;
+    this.camera.position.set(Number(p[0]), Number(p[1]), Number(p[2]));
+    this.controls.target.set(Number(t[0]), Number(t[1]), Number(t[2]));
+    this.camera.updateProjectionMatrix();
+    this.controls.update();
+    if (this.onUserOrbit) this.onUserOrbit("free");
+    return true;
+  }
+
   _getAnchorWorldPos(anchor) {
     const v = new THREE.Vector3();
     if (anchor === "weapon") {
@@ -770,7 +943,9 @@ export class CombatViewer3D {
       return [v.x, Math.max(0.05, 0.08 + bodyY * 0.2), v.z];
     }
     if (anchor === "target") {
-      return [0, 1.15, 3.0];
+      return this.dummy
+        ? [this.dummy.position.x, 1.15, this.dummy.position.z]
+        : [0, 1.15, 3.0];
     }
     return [0, 1.0, 0];
   }
@@ -802,13 +977,17 @@ export class CombatViewer3D {
       if (this._onCanvasPointerUp) this.canvas.removeEventListener("pointerup", this._onCanvasPointerUp);
     }
     if (this.controls) this.controls.dispose();
+    this._clearGroup(this.decalGroup);
+    this._clearGroup(this.meshGroup);
     this._clearGroup(this.trailGroup);
     this._clearGroup(this.particleGroup);
+    this._clearGroup(this.bloomGroup);
     this._clearGroup(this.hitboxGroup);
-    this.particlePool = [];
     if (this.skinTexture) this.skinTexture.dispose();
-    if (this.trailTexture) this.trailTexture.dispose();
-    if (this.particleGeom) this.particleGeom.dispose();
+    if (this.particleAtlasTexture) this.particleAtlasTexture.dispose();
+    if (this.trailAtlasTexture) this.trailAtlasTexture.dispose();
+    if (this.decalAtlasTexture) this.decalAtlasTexture.dispose();
+    if (this.glowHaloTexture) this.glowHaloTexture.dispose();
     if (this.scene) {
       this.scene.traverse((obj) => {
         if (obj.geometry) obj.geometry.dispose();
@@ -824,8 +1003,25 @@ export class CombatViewer3D {
     if (this.renderer) this.renderer.dispose();
   }
 
+  getV4Stats() {
+    return {
+      texturesLoaded: Boolean(this._v4TexturesLoaded),
+      decalCount: this._v4Stats.decalCount,
+      meshCount: this._v4Stats.meshCount,
+      bloomCount: this._v4Stats.bloomCount,
+      afterimageCount: this._v4Stats.afterimageCount,
+      particleCount: this._v4Stats.particleCount,
+      trailCount: this._v4Stats.trailCount,
+    };
+  }
+
   renderFrame(motion, frame, trackVisibility) {
     if (!motion) return;
+    this._lastRenderArgs = [motion, frame, trackVisibility];
+    if (typeof window !== "undefined" && window.__COMBAT_STUDIO__) {
+      window.__COMBAT_STUDIO__.getV4Stats = () => this.getV4Stats();
+    }
+
     const weaponType = resolveWeaponType(motion.weapon);
     this.lastWeaponType = weaponType;
     if (this.heroRig.weaponMeshes) {
@@ -833,6 +1029,17 @@ export class CombatViewer3D {
         mesh.visible = key === weaponType;
       }
     }
+    const isChainLightning = String(motion.id || "").toLowerCase() === "mage_chain_lightning";
+    if (this.dummy) this.dummy.position.set(0, 0, isChainLightning ? 2.40 : 3.0);
+    if (this.chainDummy2) this.chainDummy2.visible = isChainLightning;
+    if (this.chainDummy3) this.chainDummy3.visible = isChainLightning;
+
+    // 0. Cut-in & Camera FIRST so camera-facing billboards use THIS frame's camera basis
+    const activeCutins = trackVisibility.cutin ? getActiveSpans(motion.cutin, frame) : [];
+    const activeCutin = activeCutins.length > 0 ? activeCutins[0] : null;
+    this._updateCutinOverlay(activeCutin);
+    this._applyFrameCamera(motion, frame, activeCutin, trackVisibility.camera);
+    this.camera.updateMatrixWorld(true);
 
     // 1. Bones
     const pose = trackVisibility.bones
@@ -852,49 +1059,36 @@ export class CombatViewer3D {
       }
     }
 
-    // 3. Trails
+    // 2b. V4 Lv3 Afterimage Ghost Clones (mobility clips)
+    const afterimageCount = this._renderAfterimages(motion, frame, trackVisibility);
+
+    // 3. V4 Layer 1 Trails (+ Lv3 multi-target chain lightning preview)
     this._clearGroup(this.trailGroup);
+    let trailCount = 0;
     if (trackVisibility.trails) {
       const activeTrails = getActiveSpans(motion.trails, frame);
       for (const tr of activeTrails) {
-        this._renderTrail(motion, tr, frame);
+        trailCount += this._renderTrail(motion, tr, frame);
       }
-      // Restore hero pose after sampling trail frames
       applyPoseToRig(this.heroRig, pose);
     }
 
-    // 4. Particles (deterministic per-frame voxel cubes)
-    let usedParticles = 0;
-    if (trackVisibility.particles) {
-      const activeEmitters = getActiveSpans(motion.particles, frame);
-      for (const em of activeEmitters) {
-        const anchorPos = this._getAnchorWorldPos(em.anchor || "weapon");
-        const items = computeDeterministicParticles(em, frame, motion.fps, anchorPos);
-        const color = new THREE.Color(em.color || "#5CE1E6");
-        for (const pt of items) {
-          let mesh = this.particlePool[usedParticles];
-          if (!mesh) {
-            mesh = new THREE.Mesh(
-              this.particleGeom,
-              new THREE.MeshBasicMaterial({ color: 0xffffff })
-            );
-            this.particlePool.push(mesh);
-            this.particleGroup.add(mesh);
-          }
-          mesh.visible = true;
-          mesh.material.color.copy(color);
-          mesh.position.set(pt.x, pt.y, pt.z);
-          mesh.scale.setScalar(pt.size);
-          mesh.rotation.set(pt.rot, pt.rot * 0.7, 0);
-          usedParticles += 1;
-        }
-      }
-    }
-    for (let i = usedParticles; i < this.particlePool.length; i += 1) {
-      this.particlePool[i].visible = false;
-    }
+    // 4. V4 Layer 2 Atlas & Velocity-Stretched Particle Billboards (particle_atlas.png)
+    this._clearGroup(this.particleGroup);
+    const particleCount = trackVisibility.particles
+      ? this._renderParticles(motion, frame)
+      : 0;
 
-    // 5. Hitboxes
+    // 5. V4 Layer 3 Ground Decals (decal_atlas.png 2x2)
+    this._clearGroup(this.decalGroup);
+    const vfxEnabled = Boolean(trackVisibility.trails || trackVisibility.particles);
+    const decalCount = vfxEnabled ? this._renderGroundDecals(motion, frame) : 0;
+
+    // 6. V4 Layer 4 3D Volumetric Primitive Meshes
+    this._clearGroup(this.meshGroup);
+    const meshCount = vfxEnabled ? this._renderVolumetricMeshes(motion, frame) : 0;
+
+    // 7. Hitboxes
     this._clearGroup(this.hitboxGroup);
     const activeHitboxes = trackVisibility.hitboxes ? getActiveSpans(motion.hitboxes, frame) : [];
     if (this.showHitbox && activeHitboxes.length > 0) {
@@ -922,19 +1116,888 @@ export class CombatViewer3D {
       }
     }
 
-    // 6. Cut-in overlay & timeScale
-    const activeCutins = trackVisibility.cutin ? getActiveSpans(motion.cutin, frame) : [];
-    const activeCutin = activeCutins.length > 0 ? activeCutins[0] : null;
-    this._updateCutinOverlay(activeCutin);
+    // 8. V4 Layer 6 Soft Radial Bloom Halos (glow_halo.png)
+    this._clearGroup(this.bloomGroup);
+    const bloomCount = vfxEnabled ? this._renderBloomHalos(motion, frame, activeHitboxes) : 0;
 
-    // 7. Camera FX
-    this._applyFrameCamera(motion, frame, activeCutin, trackVisibility.camera);
+    // 9. V4 Layer 6 Subtle Impact Flash Edge Vignette Overlay
+    this._updateImpactFlash(motion, frame, activeHitboxes);
 
-    // 8. Bone selection highlight & HUD
+    // 10. Stats, Bone highlight, HUD & Render
+    this._v4Stats = {
+      decalCount,
+      meshCount,
+      bloomCount,
+      afterimageCount,
+      particleCount,
+      trailCount,
+    };
     this._updateBoneHighlight();
     this._updateHud(motion, frame, activeHitboxes, activeCutin);
 
     this.renderer.render(this.scene, this.camera);
+  }
+
+  _renderAfterimages(motion, frame, trackVisibility) {
+    for (const rig of this.afterimageRigs) {
+      rig.root.visible = false;
+    }
+    if (!trackVisibility.bones || !Number.isFinite(frame) || frame <= 0 || !supportsAfterimage(motion)) {
+      return 0;
+    }
+    const clipId = String(motion.id || "").toLowerCase();
+    const rawRgb = Array.isArray(motion.trails) && motion.trails.length > 0
+      ? parseHexRgb(motion.trails[0].color, defaultJobRgb(motion.job))
+      : defaultJobRgb(motion.job);
+    const tintRgb = lerpRgb(rawRgb, 0xffffff, 0.12);
+    if (clipId === "assassin_ult" || clipId === "assassin_ult_evolved" || clipId === "assassin_flurry") {
+      const flankLags = [3, 6];
+      const flankX = [-1.15, 1.15];
+      const flankAlphas = [0.38, 0.30];
+      let count = 0;
+      for (let i = 0; i < flankLags.length; i += 1) {
+        const ghostFrame = frame - flankLags[i];
+        if (ghostFrame < 0) continue;
+        const rig = this.afterimageRigs[i];
+        rig.ghostMaterial.color.setHex(tintRgb);
+        rig.ghostMaterial.emissive.setHex(rawRgb);
+        rig.ghostMaterial.opacity = flankAlphas[i];
+        rig.root.position.set(flankX[i], 0, -0.15);
+        applyPoseToRig(rig, stabilizeAfterimagePose(evaluatePose(motion, ghostFrame)));
+        rig.root.visible = true;
+        count += 1;
+      }
+      return count;
+    }
+    const axisSign = clipId === "hunter_backstep" ? 1 : -1;
+    const lags = [3, 6, 9];
+    const alphas = [0.52, 0.36, 0.20];
+    const dists = [0.85, 1.70, 2.55];
+    let count = 0;
+    for (let i = 0; i < lags.length; i += 1) {
+      const ghostFrame = frame - lags[i];
+      if (ghostFrame < 0) continue;
+      const rig = this.afterimageRigs[i];
+      rig.ghostMaterial.color.setHex(tintRgb);
+      rig.ghostMaterial.emissive.setHex(rawRgb);
+      rig.ghostMaterial.opacity = alphas[i];
+      rig.root.position.set(0, 0, axisSign * dists[i]);
+      applyPoseToRig(rig, stabilizeAfterimagePose(evaluatePose(motion, ghostFrame)));
+      rig.root.visible = true;
+      count += 1;
+    }
+    return count;
+  }
+
+  _renderParticles(motion, frame) {
+    const activeEmitters = getActiveSpans(motion.particles, frame);
+    if (activeEmitters.length === 0) return 0;
+
+    const camRight = new THREE.Vector3();
+    const camUp = new THREE.Vector3();
+    const camFwd = new THREE.Vector3();
+    this.camera.matrixWorld.extractBasis(camRight, camUp, camFwd);
+    camRight.normalize();
+    camUp.normalize();
+
+    const normPos = [];
+    const normUv = [];
+    const normCol = [];
+    const addPos = [];
+    const addUv = [];
+    const addCol = [];
+    let totalCount = 0;
+
+    for (const em of activeEmitters) {
+      const anchorPos = this._getAnchorWorldPos(em.anchor || "weapon");
+      const items = computeDeterministicParticles(em, frame, motion.fps, anchorPos);
+      if (items.length === 0) continue;
+
+      const start = Number(em.startFrame) || 0;
+      const end = Number(em.endFrame) || start + 1;
+      const age = clamp((frame - start) / Math.max(1, end - start), 0, 1);
+      const alpha = Math.max(0.32, 1.0 - age * 0.58);
+      const rgb = parseHexRgb(em.color, 0x5ce1e6);
+
+      for (const pt of items) {
+        const idx = pt.atlasIndex & 15;
+        const col = idx & 3;
+        const row = (idx >>> 2) & 3;
+        const u0 = col * 0.25 + 0.004;
+        const u1 = (col + 1) * 0.25 - 0.004;
+        const vTop = 1.0 - row * 0.25 - 0.004;
+        const vBot = 1.0 - (row + 1) * 0.25 + 0.004;
+
+        let visSize = Math.max(0.11, pt.size * 1.25);
+        if (idx === 7) {
+          // SKULL: unmistakably readable 16x16 pixel skull face, eyes & teeth
+          visSize = Math.max(0.18, pt.size * 1.45) * 1.45;
+        } else if (idx === 6) {
+          // PETAL: crisp readable sakura petals
+          visSize = Math.max(0.14, pt.size * 1.35);
+        } else if (idx === 4) {
+          // ARROW: crisp silhouette
+          visSize = Math.max(0.12, pt.size * 1.28);
+        }
+
+        const half = visSize * 0.5;
+        let halfW = half;
+        let halfH = half;
+        let rx;
+        let ry;
+        let rz;
+        let ux;
+        let uy;
+        let uz;
+
+        if (pt.stretch > 1.05) {
+          halfH = half * pt.stretch;
+          halfW = half * 0.65;
+          const velR = pt.vx * camRight.x + pt.vy * camRight.y + pt.vz * camRight.z;
+          const velU = pt.vx * camUp.x + pt.vy * camUp.y + pt.vz * camUp.z;
+          const projLen = Math.hypot(velR, velU);
+          if (projLen > 1e-4) {
+            const nr = velR / projLen;
+            const nu = velU / projLen;
+            ux = camRight.x * nr + camUp.x * nu;
+            uy = camRight.y * nr + camUp.y * nu;
+            uz = camRight.z * nr + camUp.z * nu;
+            rx = camRight.x * nu - camUp.x * nr;
+            ry = camRight.y * nu - camUp.y * nr;
+            rz = camRight.z * nu - camUp.z * nr;
+          } else {
+            rx = camRight.x; ry = camRight.y; rz = camRight.z;
+            ux = camUp.x; uy = camUp.y; uz = camUp.z;
+          }
+        } else {
+          const angle = idx === 7
+            ? Math.sin(pt.rot) * 0.14
+            : (idx === 6 ? pt.rot * 0.45 : (idx === 8 || idx === 3 ? pt.rot * 0.35 : pt.rot));
+          const cs = Math.cos(angle);
+          const sn = Math.sin(angle);
+          rx = camRight.x * cs + camUp.x * sn;
+          ry = camRight.y * cs + camUp.y * sn;
+          rz = camRight.z * cs + camUp.z * sn;
+          ux = -camRight.x * sn + camUp.x * cs;
+          uy = -camRight.y * sn + camUp.y * cs;
+          uz = -camRight.z * sn + camUp.z * cs;
+        }
+
+        const xTL = pt.x - rx * halfW + ux * halfH;
+        const yTL = pt.y - ry * halfW + uy * halfH;
+        const zTL = pt.z - rz * halfW + uz * halfH;
+
+        const xTR = pt.x + rx * halfW + ux * halfH;
+        const yTR = pt.y + ry * halfW + uy * halfH;
+        const zTR = pt.z + rz * halfW + uz * halfH;
+
+        const xBR = pt.x + rx * halfW - ux * halfH;
+        const yBR = pt.y + ry * halfW - uy * halfH;
+        const zBR = pt.z + rz * halfW - uz * halfH;
+
+        const xBL = pt.x - rx * halfW - ux * halfH;
+        const yBL = pt.y - ry * halfW - uy * halfH;
+        const zBL = pt.z - rz * halfW - uz * halfH;
+
+        const useNormal = NORMAL_BLEND_ATLAS_INDICES.has(idx);
+        const posArr = useNormal ? normPos : addPos;
+        const uvArr = useNormal ? normUv : addUv;
+        const colArr = useNormal ? normCol : addCol;
+
+        posArr.push(
+          xTL, yTL, zTL,
+          xBL, yBL, zBL,
+          xTR, yTR, zTR,
+          xTR, yTR, zTR,
+          xBL, yBL, zBL,
+          xBR, yBR, zBR
+        );
+        uvArr.push(
+          u0, vTop,
+          u0, vBot,
+          u1, vTop,
+          u1, vTop,
+          u0, vBot,
+          u1, vBot
+        );
+        const pAlpha = idx === 7 ? Math.max(0.86, alpha) : (idx === 10 ? alpha * 0.72 : alpha);
+        if (useNormal) {
+          for (let v = 0; v < 6; v += 1) pushColorRgba(colArr, rgb, pAlpha);
+        } else {
+          for (let v = 0; v < 6; v += 1) pushColorRgbScaled(colArr, rgb, pAlpha * 0.90);
+        }
+        totalCount += 1;
+      }
+    }
+
+    if (normPos.length > 0) {
+      const geom = new THREE.BufferGeometry();
+      geom.setAttribute("position", new THREE.Float32BufferAttribute(normPos, 3));
+      geom.setAttribute("uv", new THREE.Float32BufferAttribute(normUv, 2));
+      geom.setAttribute("color", new THREE.Float32BufferAttribute(normCol, 4));
+      const mat = new THREE.MeshBasicMaterial({
+        map: this.particleAtlasTexture,
+        vertexColors: true,
+        transparent: true,
+        alphaTest: 0.03,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.NormalBlending,
+      });
+      const mesh = new THREE.Mesh(geom, mat);
+      mesh.renderOrder = 4;
+      this.particleGroup.add(mesh);
+    }
+    if (addPos.length > 0) {
+      const geom = new THREE.BufferGeometry();
+      geom.setAttribute("position", new THREE.Float32BufferAttribute(addPos, 3));
+      geom.setAttribute("uv", new THREE.Float32BufferAttribute(addUv, 2));
+      geom.setAttribute("color", new THREE.Float32BufferAttribute(addCol, 3));
+      const mat = new THREE.MeshBasicMaterial({
+        map: this.particleAtlasTexture,
+        vertexColors: true,
+        transparent: true,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const mesh = new THREE.Mesh(geom, mat);
+      mesh.renderOrder = 4;
+      this.particleGroup.add(mesh);
+    }
+    return totalCount;
+  }
+
+  _renderGroundDecals(motion, frame) {
+    const specs = resolveDecalSpecs(motion);
+    if (specs.length === 0) return 0;
+
+    const bodyPos = [];
+    const bodyUv = [];
+    const bodyCol = [];
+    const corePos = [];
+    const coreUv = [];
+    const coreCol = [];
+    let quadCount = 0;
+
+    const pushHorizontalQuad = (posArr, uvArr, colArr, isAdd, cx, y, cz, radius, angleRad, u0, vBot, u1, vTop, rgb, alpha) => {
+      const c = Math.cos(angleRad) * radius;
+      const s = Math.sin(angleRad) * radius;
+      const x0 = cx - c + s, z0 = cz - s - c;
+      const x1 = cx + c + s, z1 = cz + s - c;
+      const x2 = cx + c - s, z2 = cz + s + c;
+      const x3 = cx - c - s, z3 = cz - s + c;
+      posArr.push(
+        x0, y, z0,
+        x1, y, z1,
+        x3, y, z3,
+        x1, y, z1,
+        x2, y, z2,
+        x3, y, z3
+      );
+      uvArr.push(
+        u0, vTop,
+        u1, vTop,
+        u0, vBot,
+        u1, vTop,
+        u1, vBot,
+        u0, vBot
+      );
+      if (isAdd) {
+        for (let v = 0; v < 6; v += 1) pushColorRgbScaled(colArr, rgb, alpha);
+      } else {
+        for (let v = 0; v < 6; v += 1) pushColorRgba(colArr, rgb, alpha);
+      }
+    };
+
+    for (const spec of specs) {
+      if (quadCount >= 16) break;
+      if (frame < spec.startFrame || frame > spec.endFrame) continue;
+      const span = Math.max(1.0, spec.endFrame - spec.startFrame);
+      const prog = clamp((frame - spec.startFrame) / span, 0, 1);
+      const grow = 0.35 + 0.65 * smoothstep01(prog / 0.22);
+      const env = Math.max(0.12, smoothstep01(prog / 0.16) * smoothstep01((1.0 - prog) / 0.24));
+      const cx = 0;
+      const cz = spec.anchor === "target" ? 2.6 : 0.0;
+
+      const tile = spec.tile & 3;
+      const col = tile & 1;
+      const row = (tile >>> 1) & 1;
+      const u0 = col * 0.5 + 0.004;
+      const u1 = (col + 1) * 0.5 - 0.004;
+      const vTop = 1.0 - row * 0.5 - 0.004;
+      const vBot = 1.0 - (row + 1) * 0.5 + 0.004;
+
+      const rBody = spec.radius * grow;
+      const rCore = rBody * 0.72;
+      const bodyAngle = prog * spec.rotSpeed * Math.PI;
+      const coreAngle = bodyAngle - (prog * spec.rotSpeed * Math.PI * 0.65 + Math.PI * 0.25);
+
+      const bodyAlpha = (210 / 255) * env;
+      const coreAlpha = (165 / 255) * env;
+      const coreRgb = lerpRgb(spec.rgb, 0xffffff, 0.45);
+
+      pushHorizontalQuad(bodyPos, bodyUv, bodyCol, false, cx, 0.03, cz, rBody, bodyAngle, u0, vBot, u1, vTop, spec.rgb, bodyAlpha);
+      pushHorizontalQuad(corePos, coreUv, coreCol, true, cx, 0.04, cz, rCore, coreAngle, u0, vBot, u1, vTop, coreRgb, coreAlpha);
+      quadCount += 2;
+    }
+
+    if (bodyPos.length > 0) {
+      const geom = new THREE.BufferGeometry();
+      geom.setAttribute("position", new THREE.Float32BufferAttribute(bodyPos, 3));
+      geom.setAttribute("uv", new THREE.Float32BufferAttribute(bodyUv, 2));
+      geom.setAttribute("color", new THREE.Float32BufferAttribute(bodyCol, 4));
+      const mat = new THREE.MeshBasicMaterial({
+        map: this.decalAtlasTexture,
+        vertexColors: true,
+        transparent: true,
+        alphaTest: 0.02,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.NormalBlending,
+      });
+      const mesh = new THREE.Mesh(geom, mat);
+      mesh.renderOrder = 1;
+      this.decalGroup.add(mesh);
+    }
+    if (corePos.length > 0) {
+      const geom = new THREE.BufferGeometry();
+      geom.setAttribute("position", new THREE.Float32BufferAttribute(corePos, 3));
+      geom.setAttribute("uv", new THREE.Float32BufferAttribute(coreUv, 2));
+      geom.setAttribute("color", new THREE.Float32BufferAttribute(coreCol, 3));
+      const mat = new THREE.MeshBasicMaterial({
+        map: this.decalAtlasTexture,
+        vertexColors: true,
+        transparent: true,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const mesh = new THREE.Mesh(geom, mat);
+      mesh.renderOrder = 1;
+      this.decalGroup.add(mesh);
+    }
+    return quadCount;
+  }
+
+  _renderVolumetricMeshes(motion, frame) {
+    const id = String(motion.id || "").toLowerCase();
+    const tf = Number(motion.totalFrames) || 60;
+    const cap = 256;
+    const normPos = [];
+    const normCol = [];
+    const addPos = [];
+    const addCol = [];
+    const edgePos = [];
+    const edgeCol = [];
+    let quadCount = 0;
+
+    const addQuad = (v0, v1, v2, v3, rgb, alpha, additive) => {
+      if (quadCount >= cap) return;
+      if (additive) {
+        addPos.push(
+          v0[0], v0[1], v0[2], v1[0], v1[1], v1[2], v2[0], v2[1], v2[2],
+          v0[0], v0[1], v0[2], v2[0], v2[1], v2[2], v3[0], v3[1], v3[2]
+        );
+        const eff = alpha * 0.56;
+        for (let i = 0; i < 6; i += 1) pushColorRgbScaled(addCol, rgb, eff);
+      } else {
+        normPos.push(
+          v0[0], v0[1], v0[2], v1[0], v1[1], v1[2], v2[0], v2[1], v2[2],
+          v0[0], v0[1], v0[2], v2[0], v2[1], v2[2], v3[0], v3[1], v3[2]
+        );
+        const eff = alpha * 0.68;
+        for (let i = 0; i < 6; i += 1) pushColorRgba(normCol, rgb, eff);
+      }
+      // Crystalline faceted additive wireframe outline edges
+      const edgeRgb = lerpRgb(rgb, 0xffffff, additive ? 0.65 : 0.45);
+      const edgeAlpha = additive ? alpha * 0.52 : alpha * 0.48;
+      edgePos.push(
+        v0[0], v0[1], v0[2], v1[0], v1[1], v1[2],
+        v1[0], v1[1], v1[2], v2[0], v2[1], v2[2],
+        v2[0], v2[1], v2[2], v3[0], v3[1], v3[2],
+        v3[0], v3[1], v3[2], v0[0], v0[1], v0[2]
+      );
+      for (let i = 0; i < 8; i += 1) pushColorRgbScaled(edgeCol, edgeRgb, edgeAlpha);
+      quadCount += 1;
+    };
+
+    const appendCrystalSpikes = (startF, endF, targetAnchored, ringR, maxH, outwardLean, bodyRgb, specRgb) => {
+      if (frame < startF || frame > endF) return;
+      const span = Math.max(1.0, endF - startF);
+      const prog = clamp((frame - startF) / span, 0, 1);
+      const grow = 0.25 + 0.75 * smoothstep01(prog / 0.20);
+      const env = Math.max(0.15, smoothstep01(prog / 0.14) * smoothstep01((1.0 - prog) / 0.24));
+      const cz = targetAnchored ? 2.6 : 0.0;
+      const spikeCount = 6;
+      const bodyAlpha = (210 / 255) * env;
+      const specAlpha = (195 / 255) * env;
+
+      for (let s = 0; s < spikeCount; s += 1) {
+        if (quadCount >= cap) return;
+        const azim = (s / spikeCount) * Math.PI * 2 + 0.25;
+        const dirX = Math.sin(azim);
+        const dirZ = Math.cos(azim);
+        const tanX = Math.cos(azim);
+        const tanZ = -Math.sin(azim);
+
+        const bx = dirX * ringR;
+        const by = 0;
+        const bz = cz + dirZ * ringR;
+        const h = maxH * (0.82 + 0.30 * (s % 2)) * grow;
+        const lean = outwardLean * (1.0 + 0.25 * (s % 2));
+        const midH = h * 0.65;
+        const mx = bx + dirX * (midH * lean);
+        const my = by + midH;
+        const mz = bz + dirZ * (midH * lean);
+        const tx = bx + dirX * (h * lean);
+        const ty = by + h;
+        const tz = bz + dirZ * (h * lean);
+
+        const rBase = 0.24;
+        const rMid = 0.15;
+        const rTip = 0.025;
+        const ringBase = [];
+        const ringMid = [];
+        const ringTip = [];
+        for (let f = 0; f < 4; f += 1) {
+          const a = (f / 4) * Math.PI * 2 + Math.PI * 0.25;
+          const ca = Math.cos(a);
+          const sa = Math.sin(a);
+          const ox = dirX * ca + tanX * sa;
+          const oz = dirZ * ca + tanZ * sa;
+          ringBase.push([bx + ox * rBase, by, bz + oz * rBase]);
+          ringMid.push([mx + ox * rMid, my, mz + oz * rMid]);
+          ringTip.push([tx + ox * rTip, ty, tz + oz * rTip]);
+        }
+        for (let f = 0; f < 4; f += 1) {
+          const fn = (f + 1) & 3;
+          const shade = 0.84 + 0.10 * (f % 3);
+          addQuad(ringBase[f], ringBase[fn], ringMid[fn], ringMid[f], scaleRgb(bodyRgb, shade), bodyAlpha, false);
+          addQuad(ringMid[f], ringMid[fn], ringTip[fn], ringTip[f], lerpRgb(bodyRgb, specRgb, 0.70), specAlpha, true);
+        }
+      }
+    };
+
+    const emitSphereShell = (cx, cy, cz, radius, latBands, lonSlices, spinRad, rgb, alpha, additive) => {
+      for (let lat = 0; lat < latBands; lat += 1) {
+        const p0 = -Math.PI * 0.5 + (lat / latBands) * Math.PI;
+        const p1 = -Math.PI * 0.5 + ((lat + 1) / latBands) * Math.PI;
+        const c0 = Math.cos(p0), s0 = Math.sin(p0);
+        const c1 = Math.cos(p1), s1 = Math.sin(p1);
+        const latShade = 0.80 + 0.25 * (lat / Math.max(1, latBands - 1));
+        const fRgb = scaleRgb(rgb, latShade);
+        for (let lon = 0; lon < lonSlices; lon += 1) {
+          if (quadCount >= cap) return;
+          const t0 = spinRad + (lon / lonSlices) * Math.PI * 2;
+          const t1 = spinRad + ((lon + 1) / lonSlices) * Math.PI * 2;
+          const v0 = [cx + radius * c0 * Math.cos(t0), cy + radius * s0, cz + radius * c0 * Math.sin(t0)];
+          const v1 = [cx + radius * c0 * Math.cos(t1), cy + radius * s0, cz + radius * c0 * Math.sin(t1)];
+          const v2 = [cx + radius * c1 * Math.cos(t1), cy + radius * s1, cz + radius * c1 * Math.sin(t1)];
+          const v3 = [cx + radius * c1 * Math.cos(t0), cy + radius * s1, cz + radius * c1 * Math.sin(t0)];
+          addQuad(v0, v1, v2, v3, fRgb, alpha, additive);
+        }
+      }
+    };
+
+    const appendShockSphere = (startF, endF, targetAnchored, maxR, yOff, bodyRgb, coreRgb) => {
+      if (frame < startF || frame > endF) return;
+      const span = Math.max(1.0, endF - startF);
+      const prog = clamp((frame - startF) / span, 0, 1);
+      const env = Math.max(0.15, smoothstep01(prog / 0.16) * smoothstep01((1.0 - prog) / 0.25));
+      const pulse = 1.0 + 0.08 * Math.sin(prog * Math.PI * 4);
+      const radius = maxR * (0.35 + 0.65 * smoothstep01(prog / 0.25)) * pulse;
+      const cz = targetAnchored ? 2.5 : 0.0;
+      const spin = prog * Math.PI * 1.2;
+      emitSphereShell(0, yOff, cz, radius, 6, 10, spin, bodyRgb, (72 / 255) * env, false);
+      emitSphereShell(0, yOff, cz, radius * 0.36, 4, 8, -spin * 1.3, coreRgb, (82 / 255) * env, true);
+    };
+
+    const emitOctagonalColumn = (cx, cz, yBot, yTop, radius, sides, vSlices, spinRad, rgb, alpha, additive) => {
+      const spanY = Math.max(0.1, yTop - yBot);
+      for (let v = 0; v < vSlices; v += 1) {
+        const t0 = v / vSlices;
+        const t1 = (v + 1) / vSlices;
+        const y0 = yBot + t0 * spanY;
+        const y1 = yBot + t1 * spanY;
+        const r0 = radius * (1.22 - 0.30 * t0);
+        const r1 = radius * (1.22 - 0.30 * t1);
+        for (let s = 0; s < sides; s += 1) {
+          if (quadCount >= cap) return;
+          const a0 = spinRad + (s / sides) * Math.PI * 2;
+          const a1 = spinRad + ((s + 1) / sides) * Math.PI * 2;
+          const p0 = [cx + r0 * Math.cos(a0), y0, cz + r0 * Math.sin(a0)];
+          const p1 = [cx + r0 * Math.cos(a1), y0, cz + r0 * Math.sin(a1)];
+          const p2 = [cx + r1 * Math.cos(a1), y1, cz + r1 * Math.sin(a1)];
+          const p3 = [cx + r1 * Math.cos(a0), y1, cz + r1 * Math.sin(a0)];
+          addQuad(p0, p1, p2, p3, rgb, alpha, additive);
+        }
+      }
+    };
+
+    const appendJudgmentBeam = (startF, endF, outerR, height, bodyRgb, coreRgb) => {
+      if (frame < startF || frame > endF) return;
+      const span = Math.max(1.0, endF - startF);
+      const prog = clamp((frame - startF) / span, 0, 1);
+      const slam = smoothstep01(prog / 0.10);
+      const env = Math.max(0.15, smoothstep01(prog / 0.12) * smoothstep01((1.0 - prog) / 0.24));
+      const rScale = 0.55 + 0.45 * env;
+      const cz = 2.5;
+      const yTop = height;
+      const yBot = 0.04 + (1.0 - slam) * height * 0.85;
+      const spin = prog * Math.PI * 1.4;
+      emitOctagonalColumn(0, cz, yBot, yTop, outerR * rScale, 8, 3, spin, bodyRgb, (88 / 255) * env, false);
+      emitOctagonalColumn(0, cz, yBot, yTop, outerR * 0.22 * rScale, 8, 3, -spin * 1.5, coreRgb, (108 / 255) * env, true);
+    };
+
+    const appendShieldPrisms = (startF, endF, bodyRgb, coreRgb) => {
+      if (frame < startF || frame > endF) return;
+      const span = Math.max(1.0, endF - startF);
+      const prog = clamp((frame - startF) / span, 0, 1);
+      const grow = 0.45 + 0.55 * smoothstep01(prog / 0.16);
+      const env = Math.max(0.18, smoothstep01(prog / 0.12) * smoothstep01((1.0 - prog) / 0.22));
+      const azimDegs = [-54, 0, 54];
+      const arcR = 1.12;
+      const plateY = 0.92;
+      const hexW = 0.36 * grow;
+      const hexH = 0.34 * grow;
+      const bevelDepth = 0.075;
+      const bodyAlpha = (195 / 255) * env;
+      const bevelAlpha = (215 / 255) * env;
+      const coreAlpha = (190 / 255) * env;
+      const bevelRgb = lerpRgb(bodyRgb, coreRgb, 0.45);
+      const hx = [0.0, 0.866, 0.866, 0.0, -0.866, -0.866];
+      const hy = [1.0, 0.5, -0.5, -1.0, -0.5, 0.5];
+
+      for (const azDeg of azimDegs) {
+        const azRad = deg2rad(azDeg);
+        const nx = Math.sin(azRad);
+        const nz = Math.cos(azRad);
+        const tx = Math.cos(azRad);
+        const tz = -Math.sin(azRad);
+        const cx = nx * arcR;
+        const cz = nz * arcR;
+        const front = [];
+        const back = [];
+        const inner = [];
+        for (let i = 0; i < 6; i += 1) {
+          const lx = cx + tx * (hx[i] * hexW);
+          const ly = plateY + hy[i] * hexH;
+          const lz = cz + tz * (hx[i] * hexW);
+          front.push([lx, ly, lz]);
+          back.push([lx - nx * bevelDepth, ly, lz - nz * bevelDepth]);
+          inner.push([
+            cx + tx * (hx[i] * hexW * 0.62) + nx * 0.02,
+            plateY + hy[i] * hexH * 0.62,
+            cz + tz * (hx[i] * hexW * 0.62) + nz * 0.02,
+          ]);
+        }
+        addQuad(front[5], front[0], front[1], front[2], bodyRgb, bodyAlpha, false);
+        addQuad(front[5], front[2], front[3], front[4], bodyRgb, bodyAlpha, false);
+        addQuad(inner[5], inner[0], inner[1], inner[2], coreRgb, coreAlpha, true);
+        addQuad(inner[5], inner[2], inner[3], inner[4], coreRgb, coreAlpha, true);
+        for (let i = 0; i < 6; i += 1) {
+          const next = (i + 1) % 6;
+          addQuad(front[i], front[next], back[next], back[i], bevelRgb, bevelAlpha, false);
+        }
+      }
+    };
+
+    switch (id) {
+      case "mage_frost_nova":
+        appendCrystalSpikes(15.0, Math.min(38.0, tf), false, 1.65, 1.85, 0.28, 0x7dd3fc, 0xe0f2fe);
+        break;
+      case "warrior_slam":
+        appendCrystalSpikes(14.0, Math.max(15.0, tf - 2.0), true, 1.55, 1.65, 0.32, 0xf97316, 0xfef08a);
+        break;
+      case "necromancer_bone_prison":
+        appendCrystalSpikes(10.0, Math.max(11.0, tf - 2.0), true, 1.35, 2.10, -0.14, 0xcbd5e1, 0x6ee7b7);
+        break;
+      case "hunter_trap":
+        appendCrystalSpikes(10.0, Math.max(11.0, tf - 2.0), false, 1.20, 1.25, 0.24, 0x38bdf8, 0xfef08a);
+        break;
+
+      case "mage_arcane_orb":
+        appendShockSphere(8.0, Math.max(9.0, tf - 2.0), true, 1.55, 1.10, 0xc084fc, 0xe0c3ff);
+        break;
+      case "mage_gravity":
+        appendShockSphere(10.0, Math.max(11.0, tf - 2.0), true, 1.85, 1.05, 0x7c3aed, 0xc4b5fd);
+        break;
+      case "priest_aegis":
+        appendShockSphere(6.0, Math.max(7.0, tf - 2.0), false, 1.55, 1.05, 0xfacc15, 0xfde68a);
+        break;
+      case "hunter_blast":
+        appendShockSphere(13.0, Math.max(14.0, tf - 2.0), true, 1.85, 1.00, 0xf97316, 0xfdba74);
+        break;
+      case "necromancer_corpse_burst":
+        appendShockSphere(12.0, Math.max(13.0, tf - 2.0), true, 1.80, 0.95, 0x10b981, 0x6ee7b7);
+        break;
+      case "assassin_smoke":
+        appendShockSphere(6.0, Math.max(7.0, tf - 2.0), false, 1.65, 0.90, 0x64748b, 0x94a3b8);
+        break;
+
+      case "priest_smite":
+        appendJudgmentBeam(12.0, Math.min(33.0, tf), 0.85, 7.5, 0xfde047, 0xfff0a8);
+        break;
+      case "priest_ult_evolved":
+        appendJudgmentBeam(16.0, Math.max(17.0, tf - 4.0), 1.25, 9.0, 0xfde047, 0xfff0a8);
+        break;
+      case "hunter_ult_evolved":
+        appendJudgmentBeam(28.0, Math.min(68.0, tf), 1.15, 8.5, 0xf59e0b, 0xfef3c7);
+        break;
+      case "mage_ult":
+        appendJudgmentBeam(16.0, Math.max(17.0, tf - 4.0), 1.10, 8.5, 0xa855f7, 0xe0c3ff);
+        break;
+      case "mage_ult_evolved":
+        appendJudgmentBeam(18.0, Math.max(19.0, tf - 4.0), 1.30, 9.5, 0x38bdf8, 0xbae6fd);
+        break;
+
+      case "warrior_guard":
+        appendShieldPrisms(5.0, Math.min(36.0, tf), 0xf59e0b, 0xfef08a);
+        break;
+      default:
+        break;
+    }
+
+    if (normPos.length > 0) {
+      const geom = new THREE.BufferGeometry();
+      geom.setAttribute("position", new THREE.Float32BufferAttribute(normPos, 3));
+      geom.setAttribute("color", new THREE.Float32BufferAttribute(normCol, 4));
+      const mat = new THREE.MeshBasicMaterial({
+        vertexColors: true,
+        transparent: true,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.NormalBlending,
+      });
+      const mesh = new THREE.Mesh(geom, mat);
+      mesh.renderOrder = 2;
+      this.meshGroup.add(mesh);
+    }
+    if (addPos.length > 0) {
+      const geom = new THREE.BufferGeometry();
+      geom.setAttribute("position", new THREE.Float32BufferAttribute(addPos, 3));
+      geom.setAttribute("color", new THREE.Float32BufferAttribute(addCol, 3));
+      const mat = new THREE.MeshBasicMaterial({
+        vertexColors: true,
+        transparent: true,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const mesh = new THREE.Mesh(geom, mat);
+      mesh.renderOrder = 2;
+      this.meshGroup.add(mesh);
+    }
+    if (edgePos.length > 0) {
+      const geom = new THREE.BufferGeometry();
+      geom.setAttribute("position", new THREE.Float32BufferAttribute(edgePos, 3));
+      geom.setAttribute("color", new THREE.Float32BufferAttribute(edgeCol, 3));
+      const mat = new THREE.LineBasicMaterial({
+        vertexColors: true,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const lines = new THREE.LineSegments(geom, mat);
+      lines.renderOrder = 2;
+      this.meshGroup.add(lines);
+    }
+    return quadCount;
+  }
+
+  _renderBloomHalos(motion, frame, activeHitboxes) {
+    const cap = 16;
+    const clipId = String(motion.id || "").toLowerCase();
+    const isSelfDodge =
+      clipId.endsWith("_dodge") ||
+      clipId.endsWith("_just_dodge") ||
+      clipId === "hunter_backstep";
+    if (isSelfDodge) {
+      return 0;
+    }
+    const isAssassinUlt = clipId === "assassin_ult" || clipId === "assassin_ult_evolved";
+    const isPriestSmite = clipId === "priest_smite";
+    const isArcaneOrb = clipId === "mage_arcane_orb";
+    const clipHaloScale = isPriestSmite ? 0.52 : (isArcaneOrb ? 0.58 : (isAssassinUlt ? 0.78 : 1.0));
+    const maxHaloOpacity = isPriestSmite ? 0.24 : (isArcaneOrb ? 0.28 : 0.54);
+
+    const activeTrails = getActiveSpans(motion.trails, frame);
+    const halos = [];
+    const addHalo = (pos, radius, rgb, javaAlpha) => {
+      if (halos.length >= cap || !pos || !Number.isFinite(radius) || radius <= 0) return;
+      if (!Number.isFinite(pos[0]) || !Number.isFinite(pos[1]) || !Number.isFinite(pos[2])) return;
+      const opacity = clamp((javaAlpha / 255) * 0.58, 0.06, maxHaloOpacity);
+      halos.push({ pos, radius, rgb, opacity });
+    };
+
+    const bodyWorld = new THREE.Vector3();
+    this.heroRig.pivots.body.getWorldPosition(bodyWorld);
+    const centerY = Math.max(1.20, Math.min(1.52, bodyWorld.y + 0.59));
+    let emittedChainNodes = false;
+
+    for (const tr of activeTrails) {
+      if (halos.length >= cap) break;
+      const span = Math.max(1.0, Number(tr.endFrame) - Number(tr.startFrame));
+      const prog = clamp((frame - Number(tr.startFrame)) / span, 0, 1);
+      const env = Math.max(0.15, smoothstep01(prog / 0.14) * smoothstep01((1.0 - prog) / 0.22));
+      const bodyRgb = parseHexRgb(tr.color, defaultJobRgb(motion.job));
+      const glowRgb = parseHexRgb(tr.glow, bodyRgb);
+      const trId = String(tr.id || "").toLowerCase();
+      const style = String(tr.style || "crescent").toLowerCase();
+      const rawArc = Number(tr.arcDeg);
+      const arcDeg = Number.isFinite(rawArc) ? rawArc : 90;
+
+      // Rapid 5th gold finisher burst
+      if (clipId === "hunter_rapid" && trId.includes("5")) {
+        const wPos = this._getAnchorWorldPos("weapon");
+        addHalo([wPos[0], wPos[1], wPos[2] + 0.45], 1.15, 0xfef08a, 210 * env);
+        addHalo([0, 1.15, 2.8], 1.45, 0xfde047, 220 * env);
+        continue;
+      }
+
+      // Lv3 Chain lightning preview nodes on all 3 dummies (crisp electric-cyan, offset cleanly in front of chest)
+      if (clipId === "mage_chain_lightning" && style === "thrust" && arcDeg >= 180 && !emittedChainNodes) {
+        emittedChainNodes = true;
+        const toCam = new THREE.Vector3();
+        for (let k = 0; k < STUDIO_CHAIN_TARGETS.length && halos.length < cap; k += 1) {
+          const tp = STUDIO_CHAIN_TARGETS[k];
+          toCam.subVectors(this.camera.position, tp);
+          const dist = toCam.length();
+          let hx = tp.x;
+          let hy = tp.y;
+          let hz = tp.z;
+          if (dist > 0.8) {
+            toCam.multiplyScalar(0.36 / dist);
+            hx += toCam.x;
+            hy += toCam.y;
+            hz += toCam.z;
+          }
+          halos.push({
+            pos: [hx, hy, hz],
+            radius: 0.72,
+            rgb: 0x38e8ff,
+            opacity: clamp(0.52 * env, 0.10, maxHaloOpacity),
+          });
+        }
+      }
+
+      let trailPos;
+      if (tr.anchor === "target") {
+        trailPos = [0, 1.15, 2.6];
+      } else if (tr.anchor === "weapon" || tr.anchor === "leftArm") {
+        trailPos = this._getAnchorWorldPos(tr.anchor);
+      } else {
+        const fwd = style === "thrust" ? 1.4 : 0.75;
+        trailPos = [bodyWorld.x, centerY, bodyWorld.z + 0.30 + fwd];
+      }
+      const width = Math.max(0.12, Number(tr.width) || 0.35);
+      const rScale = Number.isFinite(Number(tr.radiusScale)) ? clamp(Number(tr.radiusScale), 0.5, 2.2) : 1.0;
+      const radius = clamp((0.55 + width * 0.90) * rScale, 0.55, 1.85);
+      const trailRgb = isAssassinUlt
+        ? 0xf43f5e
+        : (isPriestSmite ? 0xfde047 : (isArcaneOrb ? 0xc084fc : glowRgb));
+      addHalo(trailPos, radius, trailRgb, 165 * env * clipHaloScale);
+    }
+
+    const accentRgb = isAssassinUlt
+      ? 0xf43f5e
+      : (activeTrails.length > 0
+        ? parseHexRgb(activeTrails[0].glow, defaultJobRgb(motion.job))
+        : defaultJobRgb(motion.job));
+    for (const hb of activeHitboxes) {
+      if (halos.length >= cap) break;
+      const off = hb.offset || [0, 1.0, 2.0];
+      const hs = Number(hb.hitstopFrames) || 0;
+      const radius = clamp(0.75 + hs * 0.14, 0.75, 1.65);
+      const hbRgb = isAssassinUlt
+        ? 0xf43f5e
+        : (isPriestSmite ? 0xfde047 : (isArcaneOrb ? 0xc084fc : lerpRgb(accentRgb, 0xffffff, 0.35)));
+      addHalo([off[0] || 0, off[1] || 1.0, off[2] || 2.0], radius, hbRgb, 175 * clipHaloScale);
+    }
+
+    for (const spec of resolveDecalSpecs(motion)) {
+      if (halos.length >= cap) break;
+      if (frame < spec.startFrame || frame > spec.endFrame) continue;
+      const center = spec.anchor === "target" ? [0, 0.12, 2.6] : [0, 0.12, 0];
+      const radius = clamp(spec.radius * 0.55, 0.70, 1.50);
+      const decalRgb = isAssassinUlt
+        ? 0xf43f5e
+        : (isPriestSmite ? 0xfde047 : (isArcaneOrb ? 0xc084fc : lerpRgb(spec.rgb, 0xffffff, 0.30)));
+      addHalo(center, radius, decalRgb, 140 * clipHaloScale);
+    }
+
+    if (halos.length === 0) return 0;
+
+    const camRight = new THREE.Vector3();
+    const camUp = new THREE.Vector3();
+    const camFwd = new THREE.Vector3();
+    this.camera.matrixWorld.extractBasis(camRight, camUp, camFwd);
+    camRight.normalize();
+    camUp.normalize();
+
+    const positions = [];
+    const uvs = [];
+    const colors = [];
+    for (const h of halos) {
+      const [cx, cy, cz] = h.pos;
+      const r = h.radius;
+      const xTL = cx - camRight.x * r + camUp.x * r;
+      const yTL = cy - camRight.y * r + camUp.y * r;
+      const zTL = cz - camRight.z * r + camUp.z * r;
+      const xTR = cx + camRight.x * r + camUp.x * r;
+      const yTR = cy + camRight.y * r + camUp.y * r;
+      const zTR = cz + camRight.z * r + camUp.z * r;
+      const xBR = cx + camRight.x * r - camUp.x * r;
+      const yBR = cy + camRight.y * r - camUp.y * r;
+      const zBR = cz + camRight.z * r - camUp.z * r;
+      const xBL = cx - camRight.x * r - camUp.x * r;
+      const yBL = cy - camRight.y * r - camUp.y * r;
+      const zBL = cz - camRight.z * r - camUp.z * r;
+      positions.push(
+        xTL, yTL, zTL, xBL, yBL, zBL, xTR, yTR, zTR,
+        xTR, yTR, zTR, xBL, yBL, zBL, xBR, yBR, zBR
+      );
+      uvs.push(0, 1, 0, 0, 1, 1, 1, 1, 0, 0, 1, 0);
+      for (let v = 0; v < 6; v += 1) pushColorRgbScaled(colors, h.rgb, h.opacity);
+    }
+
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    geom.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+    geom.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+    const mat = new THREE.MeshBasicMaterial({
+      map: this.glowHaloTexture,
+      vertexColors: true,
+      transparent: true,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const mesh = new THREE.Mesh(geom, mat);
+    mesh.renderOrder = 5;
+    this.bloomGroup.add(mesh);
+    return halos.length;
+  }
+
+  _updateImpactFlash(motion, frame, activeHitboxes) {
+    if (!this.impactFlashEl) return;
+    const inHitstop = activeHitboxes.some((hb) => {
+      const hs = Number(hb.hitstopFrames) || 0;
+      const dt = frame - Number(hb.startFrame);
+      return hs > 0 && dt >= 0 && dt < hs;
+    });
+    const flash = evaluateImpactFlash(motion, frame, inHitstop, false);
+    const alpha = Math.min(0.16, flash.alpha);
+    if (alpha > 0.005) {
+      const r = (flash.rgb >>> 16) & 0xff;
+      const g = (flash.rgb >>> 8) & 0xff;
+      const b = flash.rgb & 0xff;
+      this.impactFlashEl.style.background = `radial-gradient(ellipse at center, rgba(${r},${g},${b},0) 48%, rgba(${r},${g},${b},${alpha.toFixed(3)}) 100%)`;
+      this.impactFlashEl.style.opacity = "1";
+    } else {
+      this.impactFlashEl.style.opacity = "0";
+    }
   }
 
   _renderTrail(motion, trail, frame) {
@@ -953,6 +2016,88 @@ export class CombatViewer3D {
       ? Math.max(-180, Math.min(180, Number(trail.rollDeg)))
       : 0;
     const rollRad = deg2rad(rawRoll);
+
+    const span = Math.max(1, Number(trail.endFrame) - Number(trail.startFrame));
+    const prog = clamp((frame - Number(trail.startFrame)) / span, 0, 1);
+    const band = inferTrailBand(motion, trail);
+    const uScroll = prog * band.scrollRate;
+    const vTop = 1.0 - band.bandIndex * 0.25 - 0.002;
+    const vBot = 1.0 - (band.bandIndex + 1) * 0.25 + 0.002;
+    const env = Math.max(0.12, smoothstep01(prog / 0.14) * smoothstep01((1.0 - prog) / 0.22));
+    const bodyRgb = parseHexRgb(trail.color, defaultJobRgb(motion.job));
+    const glowRgb = parseHexRgb(trail.glow, bodyRgb);
+    const bodyAlpha = (238 / 255) * env;
+    const glowAlpha = (182 / 255) * env;
+    let totalQuads = 0;
+
+    const addRibbonStrip = (posPts, negPts, isCore, useTexture = true, alphaScale = 1.0) => {
+      const segs = Math.min(posPts.length, negPts.length) - 1;
+      if (segs <= 0) return 0;
+      const positions = [];
+      const uvs = [];
+      const colors = [];
+      const baseAlpha = (isCore ? glowAlpha : bodyAlpha) * alphaScale;
+      let validQuads = 0;
+      for (let i = 0; i < segs; i += 1) {
+        const p0 = posPts[i];
+        const p1 = posPts[i + 1];
+        const n0 = negPts[i];
+        const n1 = negPts[i + 1];
+        if (!p0 || !p1 || !n0 || !n1) continue;
+        const rawU0 = i / segs;
+        const rawU1 = (i + 1) / segs;
+        const u0 = rawU0 - uScroll;
+        const u1 = rawU1 - uScroll;
+        const g0 = sampleTrailGradient(rawU0, bodyRgb, glowRgb, isCore);
+        const g1 = sampleTrailGradient(rawU1, bodyRgb, glowRgb, isCore);
+        const a0 = baseAlpha * g0.alphaFactor;
+        const a1 = baseAlpha * g1.alphaFactor;
+        positions.push(
+          p0.x, p0.y, p0.z,
+          p1.x, p1.y, p1.z,
+          n0.x, n0.y, n0.z,
+          p1.x, p1.y, p1.z,
+          n1.x, n1.y, n1.z,
+          n0.x, n0.y, n0.z
+        );
+        uvs.push(u0, vTop, u1, vTop, u0, vBot, u1, vTop, u1, vBot, u0, vBot);
+        if (isCore) {
+          pushColorRgbScaled(colors, g0.rgb, a0);
+          pushColorRgbScaled(colors, g1.rgb, a1);
+          pushColorRgbScaled(colors, g0.rgb, a0);
+          pushColorRgbScaled(colors, g1.rgb, a1);
+          pushColorRgbScaled(colors, g1.rgb, a1);
+          pushColorRgbScaled(colors, g0.rgb, a0);
+        } else {
+          pushColorRgba(colors, g0.rgb, a0);
+          pushColorRgba(colors, g1.rgb, a1);
+          pushColorRgba(colors, g0.rgb, a0);
+          pushColorRgba(colors, g1.rgb, a1);
+          pushColorRgba(colors, g1.rgb, a1);
+          pushColorRgba(colors, g0.rgb, a0);
+        }
+        validQuads += 1;
+      }
+      if (validQuads === 0) return 0;
+      const geom = new THREE.BufferGeometry();
+      geom.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+      geom.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+      geom.setAttribute("color", new THREE.Float32BufferAttribute(colors, isCore ? 3 : 4));
+      const mat = new THREE.MeshBasicMaterial({
+        map: useTexture ? this.trailAtlasTexture : null,
+        vertexColors: true,
+        side: THREE.DoubleSide,
+        transparent: true,
+        alphaTest: isCore ? 0 : 0.01,
+        blending: isCore ? THREE.AdditiveBlending : THREE.NormalBlending,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(geom, mat);
+      mesh.renderOrder = 3;
+      this.trailGroup.add(mesh);
+      totalQuads += validQuads;
+      return validQuads;
+    };
 
     const anchor = trail.anchor || "weapon";
     const isLimbAnchor = anchor === "weapon" || anchor === "leftArm";
@@ -990,108 +2135,52 @@ export class CombatViewer3D {
       sampleAt(sampleEnd);
     }
 
-    const density = Math.max(6, Math.min(28, Number(trail.pixelDensity) || 8));
     const width = Math.max(0.12, Number(trail.width) || 0.35);
-    const color = new THREE.Color(trail.color || "#38BDF8");
-    const glow = new THREE.Color(trail.glow || "#E0F7FF");
-    const coreWhite = glow.clone().lerp(new THREE.Color("#FFFFFF"), 0.45);
 
-    // Dual-layer additive pixel-art swept ribbon (for crescent & ribbon styles with weapon/leftArm anchor)
+    // Dual-layer V4 swept ribbon (crescent & ribbon styles with weapon/leftArm anchor)
     if ((style === "crescent" || style === "ribbon") && isLimbAnchor && points.length >= 2) {
-      const buildRibbon = (innerRatio, tint, opacity) => {
-        const positions = [];
-        const uvs = [];
+      const buildRibbon = (innerRatio, isCore) => {
+        const posPts = [];
+        const negPts = [];
         const denom = Math.max(1, points.length - 1);
-        for (let i = 0; i < points.length - 1; i += 1) {
-          const a = points[i];
-          const b = points[i + 1];
-          const u0 = i / denom;
-          const u1 = (i + 1) / denom;
-          const r0 = innerRatio * (0.25 + 0.75 * u0);
-          const r1 = innerRatio * (0.25 + 0.75 * u1);
-          const aInner = a.tip.clone().lerp(a.base, r0);
-          const bInner = b.tip.clone().lerp(b.base, r1);
-          positions.push(
-            a.tip.x, a.tip.y, a.tip.z,
-            b.tip.x, b.tip.y, b.tip.z,
-            aInner.x, aInner.y, aInner.z,
-            b.tip.x, b.tip.y, b.tip.z,
-            bInner.x, bInner.y, bInner.z,
-            aInner.x, aInner.y, aInner.z
-          );
-          uvs.push(
-            u0, 1, u1, 1, u0, 0,
-            u1, 1, u1, 0, u0, 0
-          );
+        for (let i = 0; i < points.length; i += 1) {
+          const p = points[i];
+          const u = i / denom;
+          const r = innerRatio * (0.25 + 0.75 * u);
+          posPts.push(p.tip);
+          negPts.push(p.tip.clone().lerp(p.base, r));
         }
-        const geom = new THREE.BufferGeometry();
-        geom.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-        geom.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
-        const mat = new THREE.MeshBasicMaterial({
-          color: tint,
-          map: this.trailTexture,
-          side: THREE.DoubleSide,
-          transparent: true,
-          opacity,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-        });
-        this.trailGroup.add(new THREE.Mesh(geom, mat));
+        addRibbonStrip(posPts, negPts, isCore, true);
       };
-
       const bodyRatio = Math.min(0.95, Math.max(0.42, width * 1.55));
       const edgeRatio = Math.min(0.45, Math.max(0.18, width * 0.55));
-      buildRibbon(bodyRatio, color, 0.92);
-      buildRibbon(edgeRatio, glow, 0.98);
+      buildRibbon(bodyRatio, false);
+      buildRibbon(edgeRatio, true);
     }
 
     if (style === "ribbon" && !isLimbAnchor && anchorPoints.length >= 2) {
       const halfH = Math.max(0.18, width * 0.55) * radiusScale;
-      const buildAnchorBand = (layerHalfH, tint, opacity) => {
-        const positions = [];
-        const uvs = [];
+      const buildAnchorBand = (layerHalfH, isCore) => {
+        const posPts = [];
+        const negPts = [];
         const denom = Math.max(1, anchorPoints.length - 1);
-        for (let i = 0; i < anchorPoints.length - 1; i += 1) {
-          const p0 = anchorPoints[i];
-          const p1 = anchorPoints[i + 1];
-          const u0 = i / denom;
-          const u1 = (i + 1) / denom;
-          const hh0 = layerHalfH * (0.25 + 0.75 * u0);
-          const hh1 = layerHalfH * (0.25 + 0.75 * u1);
-          positions.push(
-            p0.x, p0.y + hh0, p0.z,
-            p1.x, p1.y + hh1, p1.z,
-            p0.x, p0.y - hh0, p0.z,
-            p1.x, p1.y + hh1, p1.z,
-            p1.x, p1.y - hh1, p1.z,
-            p0.x, p0.y - hh0, p0.z
-          );
-          uvs.push(u0, 1, u1, 1, u0, 0, u1, 1, u1, 0, u0, 0);
+        for (let i = 0; i < anchorPoints.length; i += 1) {
+          const p = anchorPoints[i];
+          const u = i / denom;
+          const hh = layerHalfH * (0.25 + 0.75 * u);
+          posPts.push(new THREE.Vector3(p.x, p.y + hh, p.z));
+          negPts.push(new THREE.Vector3(p.x, p.y - hh, p.z));
         }
-        const geom = new THREE.BufferGeometry();
-        geom.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-        geom.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
-        const mat = new THREE.MeshBasicMaterial({
-          color: tint,
-          map: this.trailTexture,
-          side: THREE.DoubleSide,
-          transparent: true,
-          opacity,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-        });
-        this.trailGroup.add(new THREE.Mesh(geom, mat));
+        addRibbonStrip(posPts, negPts, isCore, true);
       };
-      buildAnchorBand(halfH, color, 0.92);
-      buildAnchorBand(halfH * 0.42, glow, 0.98);
+      buildAnchorBand(halfH, false);
+      buildAnchorBand(halfH * 0.42, true);
     }
 
     if (style === "ribbon") {
-      return;
+      return totalQuads;
     }
 
-    const span = Math.max(1, Number(trail.endFrame) - Number(trail.startFrame));
-    const prog = Math.min(1, Math.max(0, (frame - Number(trail.startFrame)) / span));
     const bodyWorld = new THREE.Vector3();
     this.heroRig.pivots.body.getWorldPosition(bodyWorld);
     const centerY = Math.max(1.12, Math.min(1.44, bodyWorld.y + 0.50));
@@ -1125,43 +2214,61 @@ export class CombatViewer3D {
       const r = rotateZxy(lx, ly, lz, tiltRad, rollRad, baseYaw);
       return new THREE.Vector3(arcCenter.x + r[0], arcCenter.y + r[1], arcCenter.z + r[2]);
     };
-    const addRibbonStrip = (posPts, negPts, tint, opacity, useTexture = true) => {
-      const segs = Math.min(posPts.length, negPts.length) - 1;
-      if (segs <= 0) return;
-      const positions = [];
-      const uvs = [];
-      for (let i = 0; i < segs; i += 1) {
-        const p0 = posPts[i];
-        const p1 = posPts[i + 1];
-        const n0 = negPts[i];
-        const n1 = negPts[i + 1];
-        if (!p0 || !p1 || !n0 || !n1) continue;
-        const u0 = i / segs;
-        const u1 = (i + 1) / segs;
-        positions.push(
-          p0.x, p0.y, p0.z,
-          p1.x, p1.y, p1.z,
-          n0.x, n0.y, n0.z,
-          p1.x, p1.y, p1.z,
-          n1.x, n1.y, n1.z,
-          n0.x, n0.y, n0.z
-        );
-        uvs.push(u0, 1, u1, 1, u0, 0, u1, 1, u1, 0, u0, 0);
+
+    const addWorldZigzagBolt = (startW, endW, boltWidth, rScale, boltSeed, bowZ = 0) => {
+      const dx = endW.x - startW.x;
+      const dy = endW.y - startW.y;
+      const dz = endW.z - startW.z;
+      const len = Math.hypot(dx, dy, dz);
+      if (!Number.isFinite(len) || len < 1e-4) return;
+      const dirX = dx / len;
+      const dirY = dy / len;
+      const dirZ = dz / len;
+      const refX = Math.abs(dirY) > 0.92 ? 1 : 0;
+      const refY = Math.abs(dirY) > 0.92 ? 0 : 1;
+      const refZ = 0;
+      let rX = dirY * refZ - dirZ * refY;
+      let rY = dirZ * refX - dirX * refZ;
+      let rZ = dirX * refY - dirY * refX;
+      const rLen = Math.hypot(rX, rY, rZ);
+      if (rLen < 1e-6) return;
+      rX /= rLen; rY /= rLen; rZ /= rLen;
+      const uX = rY * dirZ - rZ * dirY;
+      const uY = rZ * dirX - rX * dirZ;
+      const uZ = rX * dirY - rY * dirX;
+
+      const segs = 14;
+      const halfW = Math.max(0.065, boltWidth * 0.24) * rScale;
+      const coreHalfW = halfW * 0.45;
+      const kinkAmp = clamp(len * 0.08, 0.14, 0.48);
+      const phase = (boltSeed & 0xff) * 0.13;
+      for (let layer = 0; layer < 2; layer += 1) {
+        const isCore = layer === 1;
+        const hw = isCore ? coreHalfW : halfW;
+        for (let plane = 0; plane < 2; plane += 1) {
+          const wX = (plane === 0 ? rX : uX) * hw;
+          const wY = (plane === 0 ? rY : uY) * hw;
+          const wZ = (plane === 0 ? rZ : uZ) * hw;
+          const posPts = [];
+          const negPts = [];
+          for (let i = 0; i <= segs; i += 1) {
+            const u = i / segs;
+            const kEnv = Math.sin(u * Math.PI);
+            const kinkR = (i === 0 || i === segs)
+              ? 0
+              : ((i % 2 === 0 ? 1 : -1) * (kinkAmp + 0.10 * Math.sin(i * 2.3 + prog * 14.0 + phase)) * kEnv);
+            const kinkU = (i === 0 || i === segs)
+              ? 0
+              : ((i % 3 === 0 ? 1 : -0.65) * kinkAmp * 0.65 * kEnv);
+            const cx = startW.x + dx * u + rX * kinkR + uX * kinkU;
+            const cy = startW.y + dy * u + rY * kinkR + uY * kinkU;
+            const cz = startW.z + dz * u + rZ * kinkR + uZ * kinkU + bowZ * kEnv;
+            posPts.push(new THREE.Vector3(cx + wX, cy + wY, cz + wZ));
+            negPts.push(new THREE.Vector3(cx - wX, cy - wY, cz - wZ));
+          }
+          addRibbonStrip(posPts, negPts, isCore, true);
+        }
       }
-      if (positions.length === 0) return;
-      const geom = new THREE.BufferGeometry();
-      geom.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-      geom.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
-      const mat = new THREE.MeshBasicMaterial({
-        color: tint,
-        map: useTexture ? this.trailTexture : null,
-        side: THREE.DoubleSide,
-        transparent: true,
-        opacity,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      });
-      this.trailGroup.add(new THREE.Mesh(geom, mat));
     };
 
     const rawArc = (trail.arcDeg === undefined || trail.arcDeg === null || trail.arcDeg === "" || !Number.isFinite(Number(trail.arcDeg)))
@@ -1171,9 +2278,20 @@ export class CombatViewer3D {
 
     if (style === "thrust") {
       if (rawArc >= 180) {
+        if (String(motion.id || "").toLowerCase() === "mage_chain_lightning") {
+          applyPoseToRig(this.heroRig, this.lastPose || poseNow);
+          const startW = anchor === "weapon"
+            ? new THREE.Vector3(0, 0, 0.98).applyMatrix4(this.heroRig.pivots.weapon.matrixWorld)
+            : arcCenter.clone();
+          const boltSeed = hashString(String(trail.id || "chain"));
+          addWorldZigzagBolt(startW, STUDIO_CHAIN_TARGETS[0], width, radiusScale, boltSeed, 0);
+          addWorldZigzagBolt(STUDIO_CHAIN_TARGETS[0], STUDIO_CHAIN_TARGETS[1], width * 0.88, radiusScale, boltSeed + 37, -0.35);
+          addWorldZigzagBolt(STUDIO_CHAIN_TARGETS[1], STUDIO_CHAIN_TARGETS[2], width * 0.82, radiusScale, boltSeed + 74, -0.38);
+          return totalQuads;
+        }
         const segs = 14;
         const boltLen = 2.55 * radiusScale * Math.min(1.0, 0.55 + prog * 0.65);
-        const halfW = Math.max(0.045, width * 0.16) * radiusScale;
+        const halfW = Math.max(0.065, width * 0.24) * radiusScale;
         const coreHalfW = halfW * 0.45;
         for (let layer = 0; layer < 2; layer += 1) {
           const isCore = layer === 1;
@@ -1186,28 +2304,26 @@ export class CombatViewer3D {
             for (let i = 0; i <= segs; i += 1) {
               const u = i / segs;
               const z = 0.25 + u * boltLen;
-              const env = Math.sin(u * Math.PI);
+              const kEnv = Math.sin(u * Math.PI);
               const kinkX = (i === 0 || i === segs)
                 ? 0.0
-                : ((i % 2 === 0 ? 1.0 : -1.0) * (0.28 + 0.12 * Math.sin(i * 2.3 + prog * 14.0)) * env);
+                : ((i % 2 === 0 ? 1.0 : -1.0) * (0.28 + 0.12 * Math.sin(i * 2.3 + prog * 14.0)) * kEnv);
               const kinkY = (i === 0 || i === segs)
                 ? 0.0
-                : ((i % 3 === 0 ? 1.0 : -0.65) * 0.18 * env);
+                : ((i % 3 === 0 ? 1.0 : -0.65) * 0.18 * kEnv);
               posPts.push(toWorldWithRot(kinkX + dx, kinkY + dy, z, tiltRad, rollRad, baseYaw));
               negPts.push(toWorldWithRot(kinkX - dx, kinkY - dy, z, tiltRad, rollRad, baseYaw));
             }
-            addRibbonStrip(posPts, negPts, isCore ? glow : color, isCore ? 0.98 : 0.92, false);
+            addRibbonStrip(posPts, negPts, isCore, true);
           }
         }
-        return;
+        return totalQuads;
       }
       const sweepFrac = Math.min(1, 0.35 + prog * 0.85);
       const thrustLen = 2.35 * radiusScale * sweepFrac;
       const baseHalfW = Math.max(0.20, width * 0.60) * radiusScale;
       const segs = 12;
-      const buildLance = (verticalPlane, wScale, tint, opacity, useTexture) => {
-        const positions = [];
-        const uvs = [];
+      const buildLance = (verticalPlane, wScale, isCore) => {
         const leftPts = [];
         const rightPts = [];
         for (let i = 0; i <= segs; i += 1) {
@@ -1223,60 +2339,13 @@ export class CombatViewer3D {
             rightPts.push(toWorldSlash(hw, 0, z));
           }
         }
-        for (let i = 0; i < segs; i += 1) {
-          const u0 = i / segs;
-          const u1 = (i + 1) / segs;
-          const l0 = leftPts[i];
-          const l1 = leftPts[i + 1];
-          const r0 = rightPts[i];
-          const r1 = rightPts[i + 1];
-          positions.push(
-            l0.x, l0.y, l0.z,
-            l1.x, l1.y, l1.z,
-            r0.x, r0.y, r0.z,
-            l1.x, l1.y, l1.z,
-            r1.x, r1.y, r1.z,
-            r0.x, r0.y, r0.z
-          );
-          uvs.push(u0, 1, u1, 1, u0, 0, u1, 1, u1, 0, u0, 0);
-        }
-        const geom = new THREE.BufferGeometry();
-        geom.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-        geom.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
-        const mat = new THREE.MeshBasicMaterial({
-          color: tint,
-          map: useTexture ? this.trailTexture : null,
-          side: THREE.DoubleSide,
-          transparent: true,
-          opacity,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-        });
-        this.trailGroup.add(new THREE.Mesh(geom, mat));
+        addRibbonStrip(leftPts, rightPts, isCore, true);
       };
-      buildLance(false, 1.0, color, 0.92, true);
-      buildLance(true, 1.0, color, 0.85, true);
-      buildLance(false, 0.42, glow, 0.98, true);
-      buildLance(true, 0.42, coreWhite, 0.9, false);
-      for (let i = 0; i < density; i += 1) {
-        const u = (i + 0.5) / density;
-        const z = 0.25 + u * thrustLen;
-        const spread = (i % 2 === 0 ? 1 : -1) * baseHalfW * 0.45 * (1 - u * 0.5);
-        const sz = 0.065 + (1 - u) * 0.04;
-        const vox = new THREE.Mesh(
-          new THREE.BoxGeometry(sz, sz, sz),
-          new THREE.MeshBasicMaterial({
-            color: i % 2 === 0 ? coreWhite : glow,
-            transparent: true,
-            opacity: Math.max(0.55, 0.96 - Math.abs(u - prog) * 0.4),
-            blending: THREE.AdditiveBlending,
-            depthWrite: false,
-          })
-        );
-        vox.position.copy(toWorldSlash(spread, ((i % 3) - 1) * 0.08, z));
-        this.trailGroup.add(vox);
-      }
-      return;
+      buildLance(false, 1.0, false);
+      buildLance(true, 1.0, false);
+      buildLance(false, 0.42, true);
+      buildLance(true, 0.42, true);
+      return totalQuads;
     }
 
     if (style === "helix") {
@@ -1322,10 +2391,10 @@ export class CombatViewer3D {
             posPts.push(toWorldWithRot(cx + wx, cy + wy, cz + wz, tiltRad, rollRad, baseYaw));
             negPts.push(toWorldWithRot(cx - wx, cy - wy, cz - wz, tiltRad, rollRad, baseYaw));
           }
-          addRibbonStrip(posPts, negPts, isCore ? glow : color, isCore ? 0.98 : 0.92, true);
+          addRibbonStrip(posPts, negPts, isCore, true);
         }
       }
-      return;
+      return totalQuads;
     }
 
     if (style === "dome") {
@@ -1362,7 +2431,7 @@ export class CombatViewer3D {
             posPts.push(toWorldWithRot(cx + wx, cy + wy, cz + wz, tiltRad, rollRad, baseYaw));
             negPts.push(toWorldWithRot(cx - wx, cy - wy, cz - wz, tiltRad, rollRad, baseYaw));
           }
-          addRibbonStrip(posPts, negPts, isCore ? glow : color, isCore ? 0.98 : 0.90, true);
+          addRibbonStrip(posPts, negPts, isCore, true);
         }
       }
 
@@ -1393,11 +2462,11 @@ export class CombatViewer3D {
               posPts.push(toWorldWithRot(cx + wx, cy, cz + wz, tiltRad, rollRad, baseYaw));
               negPts.push(toWorldWithRot(cx - wx, cy, cz - wz, tiltRad, rollRad, baseYaw));
             }
-            addRibbonStrip(posPts, negPts, isCore ? glow : color, isCore ? 0.98 : 0.90, true);
+            addRibbonStrip(posPts, negPts, isCore, true);
           }
         }
       }
-      return;
+      return totalQuads;
     }
 
     if (style === "grid") {
@@ -1435,7 +2504,7 @@ export class CombatViewer3D {
                 posPts.push(toWorldWithRot(px + dx, ly, pz + dz, 0, rollRad, baseYaw));
                 negPts.push(toWorldWithRot(px - dx, ly, pz - dz, 0, rollRad, baseYaw));
               }
-              addRibbonStrip(posPts, negPts, isCore ? glow : color, isCore ? 0.98 : 0.90, true);
+              addRibbonStrip(posPts, negPts, isCore, true);
             }
           }
         }
@@ -1456,10 +2525,10 @@ export class CombatViewer3D {
               posPts.push(toWorldWithRot(lx, ly + hw, lz, 0, rollRad, baseYaw));
               negPts.push(toWorldWithRot(lx, ly - hw, lz, 0, rollRad, baseYaw));
             }
-            addRibbonStrip(posPts, negPts, isCore ? glow : color, isCore ? 0.98 : 0.90, true);
+            addRibbonStrip(posPts, negPts, isCore, true);
           }
         }
-        return;
+        return totalQuads;
       }
 
       const zFront = 0.7 + 1.4 * commonSweepFrac;
@@ -1488,7 +2557,7 @@ export class CombatViewer3D {
               posPts.push(toWorldWithRot(bx + dx, by, bz + dz, tiltRad, rollRad, baseYaw));
               negPts.push(toWorldWithRot(bx - dx, by, bz - dz, tiltRad, rollRad, baseYaw));
             }
-            addRibbonStrip(posPts, negPts, isCore ? glow : color, isCore ? 0.98 : 0.90, true);
+            addRibbonStrip(posPts, negPts, isCore, true);
           }
         }
       }
@@ -1512,11 +2581,11 @@ export class CombatViewer3D {
               posPts.push(toWorldWithRot(bx, by + dy, bz + dz, tiltRad, rollRad, baseYaw));
               negPts.push(toWorldWithRot(bx, by - dy, bz - dz, tiltRad, rollRad, baseYaw));
             }
-            addRibbonStrip(posPts, negPts, isCore ? glow : color, isCore ? 0.98 : 0.90, true);
+            addRibbonStrip(posPts, negPts, isCore, true);
           }
         }
       }
-      return;
+      return totalQuads;
     }
 
     if (style === "rain_bars") {
@@ -1568,11 +2637,11 @@ export class CombatViewer3D {
               posPts.push(toWorldWithRot(originX + pRot[0], yHead + pRot[1], originZ + pRot[2], 0, 0, baseYaw));
               negPts.push(toWorldWithRot(originX + nRot[0], yHead + nRot[1], originZ + nRot[2], 0, 0, baseYaw));
             }
-            addRibbonStrip(posPts, negPts, isCore ? glow : color, isCore ? 0.98 : 0.92, true);
+            addRibbonStrip(posPts, negPts, isCore, true);
           }
         }
       }
-      return;
+      return totalQuads;
     }
 
     // Crescent & Ring slash arc around hero
@@ -1608,9 +2677,7 @@ export class CombatViewer3D {
       };
 
       const segs = style === "ring" ? 36 : 28;
-      const buildCrescentRibbon = (offsetFromOuter, radialThick, bankScale, tint, opacity, useTexture) => {
-        const positions = [];
-        const uvs = [];
+      const buildCrescentRibbon = (offsetFromOuter, radialThick, bankScale, isCore, alphaScale = 1.0) => {
         const outerPts = [];
         const innerPts = [];
         for (let i = 0; i <= segs; i += 1) {
@@ -1626,71 +2693,13 @@ export class CombatViewer3D {
           outerPts.push(toWorldSlash(sx * rOut, yMid + bankOff, cz * rOut));
           innerPts.push(toWorldSlash(sx * rIn, yMid - bankOff, cz * rIn));
         }
-        for (let i = 0; i < segs; i += 1) {
-          const u0 = i / segs;
-          const u1 = (i + 1) / segs;
-          const o0 = outerPts[i];
-          const o1 = outerPts[i + 1];
-          const i0 = innerPts[i];
-          const i1 = innerPts[i + 1];
-          positions.push(
-            o0.x, o0.y, o0.z,
-            o1.x, o1.y, o1.z,
-            i0.x, i0.y, i0.z,
-            o1.x, o1.y, o1.z,
-            i1.x, i1.y, i1.z,
-            i0.x, i0.y, i0.z
-          );
-          uvs.push(
-            u0, 1, u1, 1, u0, 0,
-            u1, 1, u1, 0, u0, 0
-          );
-        }
-        const geom = new THREE.BufferGeometry();
-        geom.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-        geom.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
-        const mat = new THREE.MeshBasicMaterial({
-          color: tint,
-          map: useTexture ? this.trailTexture : null,
-          side: THREE.DoubleSide,
-          transparent: true,
-          opacity,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-        });
-        this.trailGroup.add(new THREE.Mesh(geom, mat));
+        addRibbonStrip(outerPts, innerPts, isCore, true, alphaScale);
       };
 
-      buildCrescentRibbon(0.0, arcWidth, 1.0, color, 0.95, true);
-      buildCrescentRibbon(0.03, arcWidth * 0.44, 0.55, glow, 1.0, true);
-      buildCrescentRibbon(0.02, arcWidth * 0.16, 0.25, coreWhite, 0.88, false);
-
-      const stepCount = density;
-      for (let i = 0; i < stepCount; i += 1) {
-        const u = (i + 0.5) / stepCount;
-        const ang = (-0.5 + u) * activeArc;
-        const taper = crescentTaper(u);
-        const r = outerRadius + (i % 2 === 0 ? 0.04 : -0.06);
-        const yMid = (u - 0.5) * tiltSpan;
-        const sz = (0.075 + taper * 0.055) * (i % 2 === 0 ? 1.05 : 0.85);
-        const vox = new THREE.Mesh(
-          new THREE.BoxGeometry(sz, sz, sz),
-          new THREE.MeshBasicMaterial({
-            color: i % 2 === 0 ? coreWhite : glow,
-            transparent: true,
-            opacity: Math.max(0.65, 0.98 - Math.abs(u - prog) * 0.35),
-            blending: THREE.AdditiveBlending,
-            depthWrite: false,
-          })
-        );
-        vox.position.copy(toWorldSlash(
-          Math.sin(ang) * r,
-          yMid + bankY * (0.4 + 0.4 * taper),
-          Math.cos(ang) * r
-        ));
-        this.trailGroup.add(vox);
-      }
+      buildCrescentRibbon(0.0, arcWidth, 1.0, false, 1.0);
+      buildCrescentRibbon(0.03, arcWidth * 0.44, 0.55, true, 0.95);
     }
+    return totalQuads;
   }
 
   _updateCutinOverlay(cutin) {

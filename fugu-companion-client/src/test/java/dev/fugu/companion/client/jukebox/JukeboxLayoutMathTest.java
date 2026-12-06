@@ -16,9 +16,11 @@ import org.junit.jupiter.api.Test;
 
 class JukeboxLayoutMathTest {
     private static final int[][] TEST_SCREENS = {
+        {854, 480}, // 1708x960 @2
         {640, 360}, // 1280x720 @2 and 1920x1080 @3
         {427, 240}, // 854x480 @2
         {380, 240}, // 760x480 @2
+        {320, 240}, // tiny fallback
         {320, 200}  // cramped fallback
     };
 
@@ -52,6 +54,16 @@ class JukeboxLayoutMathTest {
             assertEquals(layout.rightTray().y(), layout.tabBar().bottom());
             assertEquals(4, layout.tabs().size());
             assertAllContainedAndDisjoint(layout.tabBar(), layout.tabs());
+
+            Rect backBtn = layout.backToMenuButton();
+            assertFalse(backBtn.isEmpty());
+            assertTrue(screen.containsRect(backBtn));
+            assertFalse(backBtn.intersects(layout.leftDock()));
+            assertFalse(backBtn.intersects(layout.rightTray()));
+            assertFalse(backBtn.intersects(layout.tabBar()));
+            for (Rect tab : layout.tabs()) {
+                assertFalse(backBtn.intersects(tab));
+            }
 
             LeftDockLayout left = layout.left();
             List<Rect> leftRegions = List.of(

@@ -6,16 +6,21 @@ import dev.fugu.companion.client.emoji.DiscordEmojiClientState;
 import dev.fugu.companion.client.combat.CombatClientSettings;
 import dev.fugu.companion.client.combat.CombatHudState;
 import dev.fugu.companion.client.combat.CombatRuneTreeState;
+import dev.fugu.companion.client.auction.AuctionClientState;
 import dev.fugu.companion.client.casino.CasinoClientState;
+import dev.fugu.companion.client.gacha.GachaClientState;
 import dev.fugu.companion.client.koma.KomaClientState;
 import dev.fugu.companion.client.market.MarketClientState;
 import dev.fugu.companion.client.fishing.FishingClientState;
+import dev.fugu.companion.client.pet.PetBackAccessoryState;
 import dev.fugu.companion.client.pet.PetClientState;
 import dev.fugu.companion.client.raid.RaidHudState;
 import dev.fugu.companion.client.shop.ShopClientState;
+import dev.fugu.companion.fabric.client.auction.AuctionNetworking;
 import dev.fugu.companion.fabric.client.casino.CasinoNetworking;
 import dev.fugu.companion.fabric.client.fishing.FishingNetworking;
 import dev.fugu.companion.fabric.client.fishing.FishingTerminalScreen;
+import dev.fugu.companion.fabric.client.gacha.GachaNetworking;
 import dev.fugu.companion.fabric.client.koma.KomaNetworking;
 import dev.fugu.companion.fabric.client.hub.HubClientMod;
 import dev.fugu.companion.fabric.client.jukebox.JukeboxClientMod;
@@ -86,6 +91,8 @@ public final class FuguCompanionClient implements ClientModInitializer {
         PetNetworking.register();
         FishingNetworking.register();
         CasinoNetworking.register();
+        AuctionNetworking.register();
+        GachaNetworking.register();
         KomaNetworking.register();
         RaidHudNetworking.register();
         MediaPreviewNetworking.register();
@@ -105,6 +112,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
         RaidHudOverlay.register();
         MarketNewsToastOverlay.register();
         PetStatusHudOverlay.register();
+        PetBackAccessoryAmbientParticles.register();
         CombatStudioOverlay.register();
         CombatWorldVfxRenderer.register();
         JukeboxClientMod.init();
@@ -158,7 +166,11 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                         screen.markClosedByServer();
                                         client.gui.setScreen(null);
                                     }
+                                    PetBackAccessoryState.get().clear();
+                                    PetBackAccessoryTextures.closeIfLoaded();
                                     CasinoClientState.get().reset();
+                                    AuctionClientState.get().reset();
+                                    GachaClientState.get().reset();
                                     KomaClientState.get().reset();
                                     RaidHudState.get().reset();
                                     TraderBbModelLoader.clearCache();
@@ -187,6 +199,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                         screen.markClosedByServer();
                         client.gui.setScreen(null);
                     }
+                    PetBackAccessoryState.get().clear();
                     CompanionHudState.get().clearEquipPanel();
                     HubClientMod.onLevelChange(client);
                     JukeboxClientMod.onLevelChange(client);

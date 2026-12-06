@@ -133,6 +133,14 @@ class PetRpgMathTest {
         assertEquals(0.15, PetRpgMath.axolotlWaterDamageReduction(1), 1.0e-9);
         assertEquals(0.30, PetRpgMath.axolotlWaterDamageReduction(4), 1.0e-9);
 
+        // Tropical Fish
+        assertEquals(0.0, PetRpgMath.tropicalFishHealAmount(0), 1.0e-9);
+        assertEquals(1.0, PetRpgMath.tropicalFishHealAmount(1), 1.0e-9);
+        assertEquals(1.5, PetRpgMath.tropicalFishHealAmount(2), 1.0e-9);
+        assertEquals(2.0, PetRpgMath.tropicalFishHealAmount(3), 1.0e-9);
+        assertEquals(3.0, PetRpgMath.tropicalFishHealAmount(4), 1.0e-9);
+        assertEquals("アクアの癒し", PetRpgMath.passiveName(EntityType.TROPICAL_FISH));
+
         for (EntityType type :
                 List.of(
                         EntityType.WOLF,
@@ -140,7 +148,8 @@ class PetRpgMathTest {
                         EntityType.FOX,
                         EntityType.PARROT,
                         EntityType.ALLAY,
-                        EntityType.AXOLOTL)) {
+                        EntityType.AXOLOTL,
+                        EntityType.TROPICAL_FISH)) {
             assertFalse(PetRpgMath.passiveName(type).isBlank());
             assertTrue(PetRpgMath.passiveDesc(type, 0).contains("Lv5"));
             assertFalse(PetRpgMath.passiveDesc(type, 4).isBlank());

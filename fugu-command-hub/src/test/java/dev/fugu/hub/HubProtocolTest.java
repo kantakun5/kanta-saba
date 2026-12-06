@@ -45,7 +45,7 @@ class HubProtocolTest {
         assertEquals("OPEN_MENU", object.get("type").getAsString());
         assertEquals("home", object.get("initialTab").getAsString());
         assertEquals(10, object.getAsJsonArray("categories").size());
-        assertEquals(79, object.getAsJsonArray("entries").size());
+        assertEquals(80, object.getAsJsonArray("entries").size());
 
         JsonObject dashboard = object.getAsJsonObject("dashboard");
         assertEquals("1,234", dashboard.get("balanceText").getAsString());

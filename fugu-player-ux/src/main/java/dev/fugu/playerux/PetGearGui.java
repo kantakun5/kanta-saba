@@ -452,14 +452,14 @@ public final class PetGearGui {
                     Material.GRAY_DYE,
                     "背中リュック（非対応）",
                     NamedTextColor.DARK_GRAY,
-                    List.of(PetGearTexts.plain("対応種: 狼・猫・オウム・狐", NamedTextColor.GRAY)));
+                    List.of(PetGearTexts.plain("対応種: 狼・猫・狐・オウム・アレイ・ウーパー・熱帯魚", NamedTextColor.GRAY)));
         }
         return chromeItem(
                 Material.BUNDLE,
                 inBackpack ? "リュックから下ろす" : "背中リュックに載せる",
                 inBackpack ? NamedTextColor.YELLOW : NamedTextColor.AQUA,
                 List.of(
-                        PetGearTexts.plain(inBackpack ? "現在背中に乗っています" : "おすわり姿勢で背中に追従します", NamedTextColor.GRAY),
+                        PetGearTexts.plain(inBackpack ? "現在キャリー／水槽で背中に乗っています" : "キャリー／水槽で安全に背中へ追従します", NamedTextColor.GRAY),
                         PetGearTexts.plain("クリックで切替（Shift+F でも下ろせる）", NamedTextColor.GRAY)));
     }
 
@@ -473,6 +473,7 @@ public final class PetGearGui {
             case PARROT -> Material.WHEAT_SEEDS;
             case ALLAY -> Material.AMETHYST_SHARD;
             case AXOLOTL -> Material.TROPICAL_FISH;
+            case TROPICAL_FISH -> Material.KELP;
             default -> Material.APPLE;
         };
         List<Component> lore = new ArrayList<>();

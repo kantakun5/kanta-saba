@@ -260,6 +260,26 @@ async function main() {
     const malformedPctRes = await fetch(`${baseUrl}/api/motions/%E0%A4%A`);
     assert(malformedPctRes.status === 400, `Malformed URL encoding check failed: ${malformedPctRes.status}`);
 
+    // 1b. Verify all 4 V4 VFX PNG texture atlases return HTTP 200 + image/png
+    const v4Textures = [
+      "/textures/vfx/particle_atlas.png",
+      "/textures/vfx/trail_atlas.png",
+      "/textures/vfx/decal_atlas.png",
+      "/textures/vfx/glow_halo.png",
+    ];
+    for (const texUrl of v4Textures) {
+      const texRes = await fetch(`${baseUrl}${texUrl}`);
+      assert(texRes.status === 200, `Expected HTTP 200 for ${texUrl}, got ${texRes.status}`);
+      const ct = texRes.headers.get("content-type") || "";
+      assert(ct.toLowerCase().includes("image/png"), `Expected image/png for ${texUrl}, got ${ct}`);
+      const buf = new Uint8Array(await texRes.arrayBuffer());
+      assert(
+        buf.length > 100 && buf[0] === 137 && buf[1] === 80 && buf[2] === 78 && buf[3] === 71,
+        `Invalid PNG payload for ${texUrl} (len=${buf.length})`
+      );
+    }
+    console.log(`[verify-studio] Verified all 4 V4 VFX PNG atlases (HTTP 200 + image/png)`);
+
     // 2. Launch Playwright Chromium (1280x720)
     browser = await launchWebglBrowser();
     const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
@@ -754,6 +774,69 @@ async function main() {
     await page.evaluate(() => window.__COMBAT_STUDIO__.undo());
     assert((await page.evaluate(() => window.__COMBAT_STUDIO__.getState().dirty)) === false, "dirty should be false after undoing aggregate drag");
     console.log("[verify-studio] Patrol Round 1 checks (XSS, motion-eval parity, clamp/span, aggregate drag) passed");
+
+    // 13. V4 AAA VFX Engine Checks (motion-eval exports, texturesLoaded, decals, meshes, bloom, afterimages)
+    const v4MathOk = await page.evaluate(async () => {
+      const mod = await import("/motion-eval.js");
+      if (!mod.PARTICLE_ATLAS_INDEX || mod.atlasIndexForKind("pixel_skulls") !== 7) return "atlasIndexForKind skull mismatch";
+      if (mod.atlasIndexForKind("pixel_arrows") !== 4) return "atlasIndexForKind arrow mismatch";
+      if (mod.atlasIndexForKind("soft_glow") !== 15) return "atlasIndexForKind soft_glow mismatch";
+      if (Math.abs(mod.stretchForKind("pixel_arrows") - 2.6) > 1e-5) return "stretchForKind arrow mismatch";
+      if (Math.abs(mod.stretchForKind("pixel_spark") - 2.2) > 1e-5) return "stretchForKind spark mismatch";
+      if (Math.abs(mod.stretchForKind("pixel_skulls") - 1.0) > 1e-5) return "stretchForKind skull mismatch";
+      if (!mod.TRAIL_BANDS || mod.TRAIL_BANDS.LIGHTNING?.bandIndex !== 2) return "TRAIL_BANDS mismatch";
+      if (mod.inferTrailBand({ id: "warrior_guard", job: "warrior" }, { id: "t", style: "crescent" }).name !== "ARCANE_HOLY") return "inferTrailBand warrior_guard mismatch";
+      if (mod.inferTrailBand({ id: "mage_chain_lightning", job: "mage" }, { id: "bolt", style: "thrust", arcDeg: 240 }).name !== "LIGHTNING") return "inferTrailBand lightning mismatch";
+      if (mod.inferTrailBand({ id: "mage_fireball", job: "mage" }, { id: "f", style: "crescent", color: "#F97316" }).name !== "FLAME") return "inferTrailBand fireball mismatch";
+      if (mod.inferTrailBand({ id: "hunter_basic_1", job: "hunter" }, { id: "b", style: "crescent" }).name !== "SLASH") return "inferTrailBand basic1 mismatch";
+      if (!mod.supportsAfterimage({ id: "hunter_dodge" }) || !mod.supportsAfterimage({ id: "assassin_shadow_step" })) return "supportsAfterimage true case failed";
+      if (mod.supportsAfterimage({ id: "hunter_basic_1" })) return "supportsAfterimage false case failed";
+      const trapDecals = mod.resolveDecalSpecs({ id: "hunter_trap", totalFrames: 40 });
+      if (trapDecals.length !== 1 || trapDecals[0].anchor !== "feet") return "hunter_trap decal anchor mismatch";
+      const rainDecals = mod.resolveDecalSpecs({ id: "hunter_rain", totalFrames: 46 });
+      if (rainDecals.length !== 1 || rainDecals[0].tile !== mod.DECAL_TILES.CRACK_IMPACT || rainDecals[0].rgb !== 0x10b981) return "hunter_rain decal mismatch";
+      const flashNone = mod.evaluateImpactFlash({ id: "hunter_basic_1", job: "hunter", trails: [], hitboxes: [], cutin: [] }, 5, false, true);
+      if (flashNone.alpha !== 0) return "evaluateImpactFlash reduceMotion not zero";
+      const flashHit = mod.evaluateImpactFlash({ id: "priest_smite", job: "priest", trails: [], hitboxes: [{ id: "smite", startFrame: 15, endFrame: 23, hitstopFrames: 4 }], cutin: [] }, 15, true, false);
+      if (flashHit.alpha < 0.08 || flashHit.alpha > 0.18) return `evaluateImpactFlash out of range: ${flashHit.alpha}`;
+      const pts = mod.computeDeterministicParticles({ id: "v4_vel", startFrame: 0, endFrame: 20, kind: "pixel_arrows", count: 6, speed: 3.0, size: 0.12, gravity: 0 }, 10, 60, [0, 1, 0]);
+      if (pts.length !== 6) return "v4 particles count mismatch";
+      for (const p of pts) {
+        const vLen = Math.hypot(p.vx, p.vy, p.vz);
+        if (p.atlasIndex !== 4 || Math.abs(p.stretch - 2.6) > 1e-5 || Math.abs(vLen - 1.0) > 1e-3) {
+          return `v4 particle metadata invalid: ${JSON.stringify(p)}`;
+        }
+      }
+      return "ok";
+    });
+    assert(v4MathOk === "ok", `V4 motion-eval parity failed: ${v4MathOk}`);
+
+    await page.waitForFunction(() => window.__COMBAT_STUDIO__?.getV4Stats?.().texturesLoaded === true, { timeout: 10000 });
+
+    const v4ProbeCases = [
+      { id: "priest_smite", frame: 21, expect: (s) => s.texturesLoaded && s.decalCount > 0 && s.meshCount > 0 && s.bloomCount > 0 },
+      { id: "mage_frost_nova", frame: 18, expect: (s) => s.texturesLoaded && s.decalCount > 0 && s.meshCount > 0 },
+      { id: "warrior_guard", frame: 16, expect: (s) => s.texturesLoaded && s.decalCount > 0 && s.meshCount > 0 },
+      { id: "mage_arcane_orb", frame: 18, expect: (s) => s.texturesLoaded && s.decalCount > 0 && s.meshCount > 0 },
+      { id: "hunter_rapid", frame: 34, expect: (s) => s.texturesLoaded && s.bloomCount > 0 && s.decalCount > 0 && s.particleCount > 0 && s.trailCount > 0 },
+      { id: "hunter_dodge", frame: 10, expect: (s) => s.texturesLoaded && s.afterimageCount > 0 },
+      { id: "assassin_shadow_step", frame: 12, expect: (s) => s.texturesLoaded && s.afterimageCount > 0 },
+      { id: "mage_chain_lightning", frame: 18, expect: (s) => s.texturesLoaded && s.trailCount > 0 && s.bloomCount > 0 && s.decalCount > 0 },
+      { id: "necromancer_wraith_armor", frame: 18, expect: (s) => s.texturesLoaded && s.particleCount > 0 && s.decalCount > 0 },
+    ];
+    const v4Samples = {};
+    for (const probe of v4ProbeCases) {
+      await page.evaluate((id) => window.__COMBAT_STUDIO__.loadClip(id), probe.id);
+      await page.waitForFunction((targetId) => window.__COMBAT_STUDIO__.getState().motionId === targetId, probe.id);
+      await page.evaluate((f) => window.__COMBAT_STUDIO__.setFrame(f), probe.frame);
+      await page.waitForTimeout(50);
+      const stats = await page.evaluate(() => window.__COMBAT_STUDIO__.getV4Stats());
+      v4Samples[`${probe.id}@F${probe.frame}`] = stats;
+      assert(probe.expect(stats), `V4 stats check failed on ${probe.id}@F${probe.frame}: ${JSON.stringify(stats)}`);
+      const canvasOk = await checkCanvasNonUniform(page);
+      assert(canvasOk.ok, `V4 canvas check failed on ${probe.id}@F${probe.frame}: ${JSON.stringify(canvasOk)}`);
+    }
+    console.log(`[verify-studio] V4 AAA renderer checks passed: ${JSON.stringify(v4Samples)}`);
 
     assert(errors.length === 0, `Browser errors detected:\n${errors.join("\n")}`);
 
