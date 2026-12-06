@@ -42,7 +42,9 @@ function parseArgs(argv) {
   const opts = {};
   for (let i = 3; i < argv.length; i += 1) {
     const key = argv[i];
-    if (key.startsWith("--")) {
+    if (key === "--empty-library") {
+      opts["empty-library"] = "true";
+    } else if (key.startsWith("--")) {
       const val = argv[i + 1];
       opts[key.slice(2)] = val ?? "";
       i += 1;
@@ -442,7 +444,19 @@ function buildAlbumObject(coverHash, nowSec) {
   };
 }
 
-function seed(serverHome, statePath, slot, serverPort) {
+function listExistingMediaFiles(mediaDir) {
+  const out = [];
+  for (const sub of ["audio", "covers", "viz"]) {
+    const subDir = path.join(mediaDir, sub);
+    if (!fs.existsSync(subDir)) continue;
+    for (const name of fs.readdirSync(subDir)) {
+      out.push(`${sub}/${name}`);
+    }
+  }
+  return out;
+}
+
+function seed(serverHome, statePath, slot, serverPort, emptyLibrary = false) {
   const pluginDir = assertInsideDir(serverHome, path.join(serverHome, "plugins", "FuguJukebox"), "pluginDir");
   const dataDir = assertInsideDir(pluginDir, path.join(pluginDir, "data"), "dataDir");
   const mediaDir = assertInsideDir(pluginDir, path.join(pluginDir, "media"), "mediaDir");
@@ -451,6 +465,7 @@ function seed(serverHome, statePath, slot, serverPort) {
   const backups = [];
   const backedUpSet = new Set();
   const createdFiles = [];
+  const existingMediaFiles = listExistingMediaFiles(mediaDir);
 
   function backupOnce(absPath) {
     const safe = assertInsideDir(pluginDir, absPath, "backup target");
@@ -550,12 +565,14 @@ function seed(serverHome, statePath, slot, serverPort) {
   }));
   fs.writeFileSync(mediaIndexPath, `${keptMedia.join("\n")}\n`, "utf8");
 
-  const tracksNdjson = [
-    JSON.stringify(buildTrackObject(TRACK1, audioHash1, coverHash1, nowSec)),
-    JSON.stringify(buildTrackObject(TRACK2, audioHash2, coverHash2, nowSec)),
-  ].join("\n") + "\n";
+  const tracksNdjson = emptyLibrary
+    ? ""
+    : [
+        JSON.stringify(buildTrackObject(TRACK1, audioHash1, coverHash1, nowSec)),
+        JSON.stringify(buildTrackObject(TRACK2, audioHash2, coverHash2, nowSec)),
+      ].join("\n") + "\n";
 
-  const albumsNdjson = JSON.stringify(buildAlbumObject(coverHash1, nowSec)) + "\n";
+  const albumsNdjson = emptyLibrary ? "" : JSON.stringify(buildAlbumObject(coverHash1, nowSec)) + "\n";
 
   const settingsJson = buildDefaultSettingsJson();
   for (const botName of ["fugubot1", "fugubot2"]) {
@@ -574,13 +591,15 @@ function seed(serverHome, statePath, slot, serverPort) {
   }
 
   const stateDoc = {
-    version: 1,
+    version: 2,
     serverHome,
     standalonePort,
+    emptyLibrary,
     audioHash1,
     audioHash2,
     coverHash1,
     coverHash2,
+    existingMediaFiles,
     backups,
     createdFiles,
   };
@@ -601,6 +620,23 @@ function cleanup(serverHome, statePath) {
   const pluginDir = assertInsideDir(serverHome, path.join(serverHome, "plugins", "FuguJukebox"), "pluginDir");
   if (doc.serverHome && path.resolve(doc.serverHome) !== path.resolve(serverHome)) {
     throw new Error(`REFUSAL: seed state serverHome mismatch (${doc.serverHome} vs ${serverHome})`);
+  }
+  let removedNewMedia = 0;
+  if (Array.isArray(doc.existingMediaFiles)) {
+    const mediaDir = assertInsideDir(pluginDir, path.join(pluginDir, "media"), "mediaDir");
+    const beforeSet = new Set(doc.existingMediaFiles);
+    for (const rel of listExistingMediaFiles(mediaDir)) {
+      if (beforeSet.has(rel)) continue;
+      const safe = assertInsideDir(mediaDir, path.join(mediaDir, rel), "cleanup ingested media");
+      try {
+        if (fs.existsSync(safe)) {
+          fs.unlinkSync(safe);
+          removedNewMedia += 1;
+        }
+      } catch {
+        // best effort
+      }
+    }
   }
   for (const created of doc.createdFiles || []) {
     const safe = assertInsideDir(pluginDir, created, "cleanup created file");
@@ -652,7 +688,7 @@ if (mode === "print-json") {
   const serverHome = assertVerifyServerHome(opts.server || process.env.FUGU_SERVER);
   if (mode === "seed") {
     if (!opts.state) throw new Error("--state is required for seed");
-    seed(serverHome, opts.state, opts.slot || "", opts["server-port"] || "");
+    seed(serverHome, opts.state, opts.slot || "", opts["server-port"] || "", opts["empty-library"] === "true");
   } else if (mode === "cleanup") {
     cleanup(serverHome, opts.state || "");
   } else {
