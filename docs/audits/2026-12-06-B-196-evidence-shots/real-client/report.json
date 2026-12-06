@@ -1,0 +1,31 @@
+{
+  "scenario": "workbench-panel",
+  "pass": true,
+  "status": "PASS",
+  "host": "127.0.0.1",
+  "port": "1124",
+  "user": "fugubot1",
+  "durationMs": 10815,
+  "craftCountBefore": 192,
+  "craftCountAfter": 193,
+  "workbenchTitleBefore": "作業台 Lv.4 (192/300)",
+  "workbenchTitleAfter": "作業台 Lv.4 (193/300)",
+  "menuCraftSubtitle": "作業台 Lv.4（193/300・あと107個）",
+  "error": null,
+  "steps": [
+    {"name":"00_join_and_sync","status":"PASS","detail":"craft_wb_s2c & hub hello synced on join (lv=4, count=192)","durationMs":5371},
+    {"name":"01_workbench_panel_open","status":"PASS","detail":"title=作業台 Lv.4 (192/300) count=192 leftPos=232","durationMs":1741},
+    {"name":"02_workbench_recipe_book_open","status":"PASS","detail":"leftPos shifted 232 -> 309","durationMs":656},
+    {"name":"03_workbench_after_craft_live_sync","status":"PASS","detail":"count 192 -> 193, title=作業台 Lv.4 (193/300)","durationMs":1304},
+    {"name":"04_workbench_panel_collapsed","status":"PASS","detail":"Side panel collapsed cleanly to Lv chip","durationMs":400},
+    {"name":"05_workbench_jump_to_menu_craftlevel","status":"PASS","detail":"Direct jump to /menu craftlevel succeeded (subtitle=作業台 Lv.4（193/300・あと107個）)","durationMs":947},
+    {"name":"cleanup_and_verify","status":"PASS","detail":"5 screenshots verified (>10KB) and world cleaned up","durationMs":396}
+  ],
+  "screenshots": [
+    {"name":"01-workbench-panel-open.png","path":"C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b196-workbench-companion-panel\\distribution\\spikes\\evidence\\real-client\\20261206-230956-slot-2-p3396-workbench-panel\\01-workbench-panel-open.png","bytes":235120},
+    {"name":"02-workbench-recipe-book-open.png","path":"C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b196-workbench-companion-panel\\distribution\\spikes\\evidence\\real-client\\20261206-230956-slot-2-p3396-workbench-panel\\02-workbench-recipe-book-open.png","bytes":197552},
+    {"name":"03-workbench-after-craft-live-sync.png","path":"C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b196-workbench-companion-panel\\distribution\\spikes\\evidence\\real-client\\20261206-230956-slot-2-p3396-workbench-panel\\03-workbench-after-craft-live-sync.png","bytes":216327},
+    {"name":"04-workbench-panel-collapsed.png","path":"C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b196-workbench-companion-panel\\distribution\\spikes\\evidence\\real-client\\20261206-230956-slot-2-p3396-workbench-panel\\04-workbench-panel-collapsed.png","bytes":227961},
+    {"name":"05-workbench-jump-to-menu-craftlevel.png","path":"C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b196-workbench-companion-panel\\distribution\\spikes\\evidence\\real-client\\20261206-230956-slot-2-p3396-workbench-panel\\05-workbench-jump-to-menu-craftlevel.png","bytes":189319}
+  ]
+}

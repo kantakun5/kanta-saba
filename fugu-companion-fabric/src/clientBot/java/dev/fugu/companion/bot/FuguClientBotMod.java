@@ -121,6 +121,14 @@ public final class FuguClientBotMod implements ClientModInitializer {
                     (handler, client) -> runner.onDisconnect(client));
             return;
         }
+        if ("workbench-panel".equals(scenario)) {
+            WorkbenchPanelBotScenario runner =
+                    new WorkbenchPanelBotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
         if ("alchemy-ui".equals(scenario)) {
             AlchemyUiBotScenario runner =
                     new AlchemyUiBotScenario(scenario, outDir, host, port, user);

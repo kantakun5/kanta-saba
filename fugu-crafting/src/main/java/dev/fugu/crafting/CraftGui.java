@@ -382,8 +382,13 @@ final class CraftGui {
             lore.add(loreLine("あと " + Math.max(0, threshold - count) + " 個で到達"));
         }
         lore.add(Component.empty());
-        lore.add(loreLine("排出確率:"));
-        lore.addAll(levelOddsComponents(tables, lvl));
+        if (lvl == currentLevel && lvl < 5) {
+            lore.add(loreLine("排出確率（カッコ内は Lv" + (lvl + 1) + " との差）:"));
+            lore.addAll(levelOddsComponentsWithNextDelta(tables, lvl));
+        } else {
+            lore.add(loreLine("排出確率:"));
+            lore.addAll(levelOddsComponents(tables, lvl));
+        }
         return buttonComponents(material, null, "作業台 Lv" + lvl + statusSuffix, titleColor, lore);
     }
 
@@ -644,6 +649,35 @@ final class CraftGui {
                                     span(CraftTexts.rarityName(rarity), rarityColor(rarity)),
                                     span(": ", NamedTextColor.GRAY),
                                     span(percents[rarity.ordinal()], NamedTextColor.WHITE))));
+        }
+        return lines;
+    }
+
+    static List<Component> levelOddsComponentsWithNextDelta(CraftTables tables, int level) {
+        CraftTables effective = tables == null ? CraftTables.defaults() : tables;
+        int clamped = Math.max(1, Math.min(5, level));
+        if (clamped >= 5) {
+            return levelOddsComponents(effective, clamped);
+        }
+        int[] cur = WorkbenchSyncProtocol.oddsTenths(effective, clamped);
+        int[] next = WorkbenchSyncProtocol.oddsTenths(effective, clamped + 1);
+        ArrayList<Component> lines = new ArrayList<>(Rarity.values().length);
+        for (Rarity rarity : Rarity.values()) {
+            int i = rarity.ordinal();
+            int delta = next[i] - cur[i];
+            NamedTextColor deltaColor = delta > 0 ? NamedTextColor.GREEN : NamedTextColor.GRAY;
+            lines.add(
+                    joinLine(
+                            List.of(
+                                    span("  ", NamedTextColor.GRAY),
+                                    span(CraftTexts.rarityName(rarity), rarityColor(rarity)),
+                                    span(": ", NamedTextColor.GRAY),
+                                    span(WorkbenchSyncProtocol.formatTenths(cur[i]), NamedTextColor.WHITE),
+                                    span(
+                                            " (次Lv "
+                                                    + WorkbenchSyncProtocol.formatSignedDeltaTenths(delta)
+                                                    + ")",
+                                            deltaColor))));
         }
         return lines;
     }

@@ -131,6 +131,17 @@ class CraftGuiTest {
         }
         assertEquals("  コモン: 60.0%", PLAIN.serialize(lv1.get(0)));
         assertEquals("  レジェンダリー: 5.8%", PLAIN.serialize(CraftGui.levelOddsComponents(tables, 5).get(4)));
+
+        List<Component> lv1Delta = CraftGui.levelOddsComponentsWithNextDelta(tables, 1);
+        assertEquals(5, lv1Delta.size());
+        assertEquals("  コモン: 60.0% (次Lv -5.4%)", PLAIN.serialize(lv1Delta.get(0)));
+        assertEquals(NamedTextColor.GRAY, lv1Delta.get(0).children().get(4).color());
+        assertEquals("  レジェンダリー: 1.0% (次Lv +1.2%)", PLAIN.serialize(lv1Delta.get(4)));
+        assertEquals(NamedTextColor.GREEN, lv1Delta.get(4).children().get(4).color());
+        assertNoItalic(lv1Delta.get(0));
+        assertNoItalic(lv1Delta.get(4));
+        List<Component> lv5Delta = CraftGui.levelOddsComponentsWithNextDelta(tables, 5);
+        assertEquals("  レジェンダリー: 5.8%", PLAIN.serialize(lv5Delta.get(4)));
     }
 
     @Test
