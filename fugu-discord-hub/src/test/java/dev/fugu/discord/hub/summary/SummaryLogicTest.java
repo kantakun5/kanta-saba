@@ -5,12 +5,25 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.fugu.discord.hub.HubTexts;
+import java.nio.file.AccessDeniedException;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.logging.Logger;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class SummaryLogicTest {
+    @TempDir Path temp;
     @Test
     void gateNeedsQuitTimeAndEnoughLines() {
         assertEquals(ChatSummaryGate.Auto.NO_QUIT, ChatSummaryGate.decide(null, 10, 5, 30, 20));
@@ -45,6 +58,25 @@ class SummaryLogicTest {
         assertTrue(cache.get(1_000, 11L, 50, 3, 30 * 60_000L).isEmpty());
         assertTrue(cache.get(1_000, 10L, 51, 3, 30 * 60_000L).isEmpty());
         assertTrue(cache.get(31 * 60_000L, 10L, 50, 3, 30 * 60_000L).isEmpty());
+    }
+
+    @Test
+    void cacheKeepsMultipleRangesAndEvictsLeastRecentlyUsedOver32Entries() {
+        SummaryCache cache = new SummaryCache();
+        long window = 30 * 60_000L;
+        for (long i = 0; i < 32; i++) {
+            cache.put(1_000L, i, 500L + i, 5, List.of("r" + i));
+        }
+        for (long i = 0; i < 32; i++) {
+            assertEquals(List.of("r" + i), cache.get(2_000L, i, 500L + i, 5, window).orElseThrow());
+        }
+        // Refresh rangeStart=0 so rangeStart=1 becomes least recently used.
+        assertTrue(cache.get(2_500L, 0L, 500L, 5, window).isPresent());
+        cache.put(3_000L, 32L, 532L, 5, List.of("r32"));
+
+        assertTrue(cache.get(3_500L, 0L, 500L, 5, window).isPresent());
+        assertTrue(cache.get(3_500L, 1L, 501L, 5, window).isEmpty());
+        assertTrue(cache.get(3_500L, 32L, 532L, 5, window).isPresent());
     }
 
     @Test
@@ -104,6 +136,201 @@ class SummaryLogicTest {
         }
         List<String> redacted = SummaryPrompt.chatLines("606298990576664596 が参加");
         assertTrue(redacted.stream().noneMatch(line -> line.contains("606298990576664596")));
+        List<String> stripped =
+                SummaryPrompt.chatLines("§a緑色§l太字\u0007ベル\u001BESC\n§c606298990576664596 §k秘密");
+        assertEquals(List.of(HubTexts.SUMMARY_HEADER, "緑色太字ベルESC", "[id] 秘密"), stripped);
         assertFalse(HubTexts.SUMMARY_FAIL.contains("!"));
+        assertFalse(HubTexts.CHAT_SOUND_ON.contains("!"));
+        assertFalse(HubTexts.LINK_KICK.contains("!"));
+        assertFalse(HubTexts.linkGraceNotice(120).contains("!"));
+    }
+
+    @Test
+    void chatLinesDropsControlAndColorOnlyLinesAndSanitizesWrapBoundaries() {
+        assertTrue(SummaryPrompt.chatLines("§a\u0007").isEmpty());
+
+        List<String> droppedBlank =
+                SummaryPrompt.chatLines("§a\u0007\n通常の話題です");
+        assertEquals(List.of(HubTexts.SUMMARY_HEADER, "通常の話題です"), droppedBlank);
+
+        String edgeInput =
+                "あ".repeat(79) + "§a" + "い".repeat(10) + "\n§§a" + "う".repeat(78) + "§zえ\r行B";
+        List<String> sanitized = SummaryPrompt.chatLines(edgeInput);
+        assertEquals(HubTexts.SUMMARY_HEADER, sanitized.get(0));
+        for (int i = 1; i < sanitized.size(); i++) {
+            String line = sanitized.get(i);
+            assertFalse(line.isBlank());
+            assertTrue(line.length() <= 80);
+            assertFalse(line.contains("§"));
+            assertFalse(line.contains("\r"));
+        }
+        assertTrue(sanitized.stream().anyMatch(line -> line.contains("え")));
+        assertTrue(sanitized.stream().anyMatch(line -> line.equals("行B")));
+    }
+
+    @Test
+    void concurrentAbsenceTrackerSummarySentAndAtomicWritesLeaveValidDataWithoutTmpFiles()
+            throws Exception {
+        Logger logger = Logger.getLogger("summary-concurrency-test");
+        Path quitFile = temp.resolve("last-quit.tsv");
+        Path sentFile = temp.resolve("summary-sent.tsv");
+        Path directFile = temp.resolve("direct.tsv");
+        AbsenceTracker absence = new AbsenceTracker(quitFile, logger, true);
+        SummarySent sent = new SummarySent(sentFile, logger, true);
+
+        UUID sharedId = UUID.randomUUID();
+        int threads = 4;
+        int iterations = 40;
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        CountDownLatch ready = new CountDownLatch(threads);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<?>> futures = new ArrayList<>();
+        try {
+            for (int t = 0; t < threads; t++) {
+                int worker = t;
+                futures.add(
+                        pool.submit(
+                                () -> {
+                                    ready.countDown();
+                                    start.await();
+                                    UUID ownId = UUID.randomUUID();
+                                    for (int i = 1; i <= iterations; i++) {
+                                        long stamp = worker * 1000L + i;
+                                        absence.markQuit(ownId, stamp);
+                                        sent.mark(ownId, stamp);
+                                        absence.markQuit(sharedId, stamp);
+                                        sent.mark(sharedId, stamp);
+                                        SummaryIo.writeAtomically(
+                                                directFile,
+                                                "worker-" + worker + "-" + i + "\n",
+                                                logger,
+                                                "direct");
+                                    }
+                                    return null;
+                                }));
+            }
+            ready.await();
+            start.countDown();
+            for (Future<?> future : futures) {
+                future.get();
+            }
+        } finally {
+            pool.shutdown();
+            absence.flushSync();
+            absence.close();
+            sent.flushSync();
+            sent.close();
+        }
+
+        AbsenceTracker reloadedAbsence = new AbsenceTracker(quitFile, logger, false);
+        reloadedAbsence.load();
+        assertEquals(absence.lastQuit(sharedId), reloadedAbsence.lastQuit(sharedId));
+
+        SummarySent reloadedSent = new SummarySent(sentFile, logger, false);
+        reloadedSent.load();
+        long diskSentStamp =
+                Files.readAllLines(sentFile).stream()
+                        .map(line -> line.split("\t", 2))
+                        .filter(parts -> parts.length == 2 && sharedId.toString().equals(parts[0]))
+                        .mapToLong(parts -> Long.parseLong(parts[1]))
+                        .findFirst()
+                        .orElseThrow();
+        assertTrue(sent.already(sharedId, diskSentStamp));
+        assertTrue(reloadedSent.already(sharedId, diskSentStamp));
+
+        String directContent = Files.readString(directFile);
+        assertTrue(directContent.matches("worker-\\d+-\\d+\\n"));
+        try (var stream = Files.list(temp)) {
+            List<Path> leftTmp = stream.filter(p -> p.getFileName().toString().endsWith(".tmp")).toList();
+            assertEquals(List.of(), leftTmp);
+        }
+    }
+
+    @Test
+    void summaryIoRetriesOnTransientAccessDeniedAndCleansTmpFiles() throws Exception {
+        Path target = temp.resolve("retry-success.tsv");
+        Logger logger = Logger.getLogger("summary-io-retry-test");
+        AtomicInteger attempts = new AtomicInteger();
+        List<Long> sleeps = new ArrayList<>();
+
+        SummaryIo.writeAtomically(
+                target,
+                "ok-after-retry\n",
+                logger,
+                "retry test",
+                (src, dst, atomic) -> {
+                    if (attempts.incrementAndGet() <= 3) {
+                        throw new AccessDeniedException(src.toString(), dst.toString(), "locked");
+                    }
+                    Files.move(src, dst, StandardCopyOption.REPLACE_EXISTING);
+                },
+                sleeps::add);
+
+        assertEquals(4, attempts.get());
+        assertEquals(List.of(15L, 30L, 50L), sleeps);
+        assertEquals("ok-after-retry\n", Files.readString(target));
+        try (var stream = Files.list(temp)) {
+            List<Path> leftTmp = stream.filter(p -> p.getFileName().toString().endsWith(".tmp")).toList();
+            assertEquals(List.of(), leftTmp);
+        }
+    }
+
+    @Test
+    void summaryIoFallsBackToDirectWriteWhenMoveAlwaysThrowsAccessDenied() throws Exception {
+        Path target = temp.resolve("fallback-write.tsv");
+        Files.writeString(target, "stale\n");
+        Logger logger = Logger.getLogger("summary-io-fallback-test");
+        AtomicInteger attempts = new AtomicInteger();
+        List<Long> sleeps = new ArrayList<>();
+
+        SummaryIo.writeAtomically(
+                target,
+                "fresh-content\n",
+                logger,
+                "fallback test",
+                (src, dst, atomic) -> {
+                    attempts.incrementAndGet();
+                    throw new AccessDeniedException(src.toString(), dst.toString(), "av-lock");
+                },
+                sleeps::add);
+
+        assertEquals(10, attempts.get());
+        assertEquals(List.of(15L, 30L, 50L, 80L, 120L, 150L, 200L, 250L), sleeps);
+        assertEquals("fresh-content\n", Files.readString(target));
+        try (var stream = Files.list(temp)) {
+            List<Path> leftTmp = stream.filter(p -> p.getFileName().toString().endsWith(".tmp")).toList();
+            assertEquals(List.of(), leftTmp);
+        }
+    }
+
+    @Test
+    void summaryIoSwitchesToNonAtomicMoveOnAtomicMoveNotSupported() throws Exception {
+        Path target = temp.resolve("non-atomic.tsv");
+        Logger logger = Logger.getLogger("summary-io-nonatomic-test");
+        List<Boolean> atomicFlags = new ArrayList<>();
+        List<Long> sleeps = new ArrayList<>();
+
+        SummaryIo.writeAtomically(
+                target,
+                "non-atomic-ok\n",
+                logger,
+                "non-atomic test",
+                (src, dst, atomic) -> {
+                    atomicFlags.add(atomic);
+                    if (atomic) {
+                        throw new AtomicMoveNotSupportedException(
+                                src.toString(), dst.toString(), "unsupported");
+                    }
+                    Files.move(src, dst, StandardCopyOption.REPLACE_EXISTING);
+                },
+                sleeps::add);
+
+        assertEquals(List.of(true, false), atomicFlags);
+        assertEquals(List.of(), sleeps);
+        assertEquals("non-atomic-ok\n", Files.readString(target));
+        try (var stream = Files.list(temp)) {
+            List<Path> leftTmp = stream.filter(p -> p.getFileName().toString().endsWith(".tmp")).toList();
+            assertEquals(List.of(), leftTmp);
+        }
     }
 }

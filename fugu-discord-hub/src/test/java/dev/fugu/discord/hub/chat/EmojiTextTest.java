@@ -7,10 +7,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.fugu.discord.hub.HubTexts;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class EmojiTextTest {
     private static final String ID = "123456789012345678";
+    private static final String ID_2 = "123456789012345679";
 
     @Test
     void customEmojiBecomesColonName() {
@@ -37,6 +39,23 @@ class EmojiTextTest {
     }
 
     @Test
+    void xShortcodeConvertsBidirectionally() {
+        assertEquals("\u274C", EmojiText.toMinecraft(":x:"));
+        assertEquals("\u274C", EmojiText.toMinecraft("\u274C"));
+        assertEquals("\u274C", EmojiText.toDiscord(":x:", Map.of()));
+        assertEquals("\u274C", EmojiText.prepareForDiscordSrv(":x:", Map.of()));
+        assertEquals("\u274C", EmojiText.prepareForDiscordSrv(":x:", new EmojiCatalog(), Set.of(), false));
+    }
+
+    @Test
+    void expandedUnicodeTableWorks() {
+        assertEquals(ch(0x1F680), EmojiText.toDiscord(":rocket:", Map.of()));
+        assertEquals("\u2728", EmojiText.toMinecraft(":sparkles:"));
+        assertEquals(":rocket:", EmojiText.toMinecraft(ch(0x1F680)));
+        assertEquals("\u2615", EmojiText.toMinecraft(":coffee:"));
+    }
+
+    @Test
     void plainTextAndJapaneseStay() {
         assertEquals("こんにちは", EmojiText.toMinecraft("こんにちは"));
         assertEquals("12:30:00", EmojiText.toDiscord("12:30:00", Map.of()));
@@ -57,12 +76,63 @@ class EmojiTextTest {
     }
 
     @Test
+    void roleGuardedAndCollisionSafeOutboundFormatting() {
+        EmojiCatalog catalog = new EmojiCatalog();
+        catalog.replace(
+                List.of(
+                        new EmojiCatalog.Entry("blob", ID, false),
+                        new EmojiCatalog.Entry("blob", ID_2, true),
+                        new EmojiCatalog.Entry("vip", "123456789012345680", false, "vip", true, Set.of("r1")),
+                        new EmojiCatalog.Entry("wave_custom", "123456789012345681", false)));
+
+        // Unusable role-locked emoji gets zero-width space guard.
+        assertEquals(
+                ":\u200Bvip:",
+                EmojiText.prepareForDiscordSrv(":vip:", catalog, Set.of(), false));
+        assertEquals(
+                ":vip:",
+                EmojiText.prepareForDiscordSrv(":vip:", catalog, Set.of("r1"), true));
+
+        // Unique usable emoji stays :name: for DiscordSRV translateEmotes.
+        assertEquals(
+                ":wave_custom:",
+                EmojiText.prepareForDiscordSrv(":wave_custom:", catalog, Set.of(), false));
+
+        // Colliding first entry uses safe e_<last6> tag to avoid translateEmotes double expansion.
+        assertEquals(
+                "<:e_345678:" + ID + ">",
+                EmojiText.prepareForDiscordSrv(":blob:", catalog, Set.of(), false));
+        // Colliding second entry uses its collision alias blob_2 directly.
+        assertEquals(
+                "<a:blob_2:" + ID_2 + ">",
+                EmojiText.prepareForDiscordSrv(":blob_2:", catalog, Set.of(), false));
+    }
+
+    @Test
+    void parseCustomEmojisSplitsSafelyWithoutTimeOrUrlFalsePositives() {
+        EmojiCatalog catalog = new EmojiCatalog();
+        catalog.replace(
+                List.of(
+                        new EmojiCatalog.Entry("blob", ID, false),
+                        new EmojiCatalog.Entry("blob", ID_2, true)));
+        List<EmojiText.Segment> segments =
+                EmojiText.parseCustomEmojis(
+                        "12:30:00 :blob_2: <a:other:" + ID + "> :unknown: https://a.b", catalog);
+        assertEquals(5, segments.size());
+        assertEquals(new EmojiText.TextSegment("12:30:00 "), segments.get(0));
+        assertEquals(new EmojiText.CustomEmojiSegment(ID_2, "blob", "blob_2", true), segments.get(1));
+        assertEquals(new EmojiText.TextSegment(" "), segments.get(2));
+        assertEquals(new EmojiText.CustomEmojiSegment(ID, "blob", "blob", true), segments.get(3));
+        assertEquals(new EmojiText.TextSegment(" :unknown: https://a.b"), segments.get(4));
+    }
+
+    @Test
     void duplicateGuildNamesAreNotSubstituted() {
         Map<String, EmojiCatalog.Entry> catalog =
                 EmojiCatalog.unique(
                         List.of(
                                 new EmojiCatalog.Entry("blob", ID, false),
-                                new EmojiCatalog.Entry("blob", "123456789012345679", false)));
+                                new EmojiCatalog.Entry("blob", ID_2, false)));
         assertTrue(catalog.isEmpty());
         assertEquals(":blob:", EmojiText.toDiscord(":blob:", catalog));
     }
@@ -80,6 +150,37 @@ class EmojiTextTest {
         assertEquals(0, EmojiText.mentionSignals(mention));
         assertEquals("hi", EmojiText.guardMentions("hi", "hi @everyone"));
         assertFalse(EmojiText.toDiscord("hello :smile:", Map.of()).contains("<@"));
+    }
+
+    @Test
+    void allRegisteredShortcodesMatchRegexAndVShortcodeRoundTrips() {
+        for (String key : EmojiText.registeredShortcodes()) {
+            assertTrue(
+                    EmojiText.matchesShortcode(":" + key + ":"),
+                    () -> "SHORTCODE did not match registered key: " + key);
+        }
+        assertEquals("\u270C", EmojiText.toDiscord(":v:", Map.of()));
+        assertEquals("\u270C", EmojiText.prepareForDiscordSrv(":v:", new EmojiCatalog(), Set.of(), false));
+        assertEquals("\u270C", EmojiText.toMinecraft(":v:"));
+        assertEquals("\u270C", EmojiText.toMinecraft("\u270C\uD83C\uDFFB"));
+        assertEquals(":grinning:", EmojiText.toMinecraft(":grinning:"));
+    }
+
+    @Test
+    void parseCustomEmojisHonorsAllowedPredicate() {
+        EmojiCatalog catalog = new EmojiCatalog();
+        catalog.replace(
+                List.of(
+                        new EmojiCatalog.Entry("pub", ID, false),
+                        new EmojiCatalog.Entry("vip", ID_2, false, "vip", true, Set.of("r1"))));
+        List<EmojiText.Segment> segments =
+                EmojiText.parseCustomEmojis(
+                        ":pub: :vip: <:vip:" + ID_2 + ">",
+                        catalog,
+                        entry -> catalog.canUse(entry, Set.of(), false));
+        assertEquals(2, segments.size());
+        assertEquals(new EmojiText.CustomEmojiSegment(ID, "pub", "pub", false), segments.get(0));
+        assertEquals(new EmojiText.TextSegment(" :vip: <:vip:" + ID_2 + ">"), segments.get(1));
     }
 
     private static String ch(int codePoint) {

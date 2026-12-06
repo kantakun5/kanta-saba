@@ -124,6 +124,31 @@ class KimiSummaryClientTest {
         assertEquals("unit-test-key", KimiKey.read(dir.resolve("kimi-api-key.txt")).orElseThrow());
     }
 
+    @Test
+    void interruptedRetryBackoffRestoresInterruptFlagAndFailsSafely() {
+        List<String> logs = new ArrayList<>();
+        KimiSummaryClient client =
+                new KimiSummaryClient(
+                        "unit-test-key",
+                        "https://api.moonshot.ai/v1",
+                        "kimi-k2.7-code",
+                        Duration.ofSeconds(120),
+                        logger(logs),
+                        (url, bearer, body, timeout) -> {
+                            Thread.currentThread().interrupt();
+                            return new KimiSummaryClient.Result(429, "rate limited");
+                        },
+                        5_000L);
+        try {
+            SummaryModel.Failure failure =
+                    assertThrows(SummaryModel.Failure.class, () -> client.complete("s", "u"));
+            assertEquals("interrupted", failure.getMessage());
+            assertTrue(Thread.currentThread().isInterrupted());
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
     private static KimiSummaryClient client(List<String> logs, KimiSummaryClient.Transport transport) {
         return new KimiSummaryClient(
                 "unit-test-key",

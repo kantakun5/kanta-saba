@@ -132,6 +132,79 @@ class ChatSummaryServiceTest {
     }
 
     @Test
+    void manualFailureReleasesRateLimitForImmediateRetryWhileSuccessKeepsIt() {
+        AtomicLong now = new AtomicLong(10_000L);
+        AtomicInteger calls = new AtomicInteger();
+        AtomicReference<SummaryModel> currentModel = new AtomicReference<>();
+        ChatLog log = log();
+        log.append("mc", "ann", "hello", now.get());
+        SummaryLimits limits = new SummaryLimits(true, 180, 20, 5, 10, 30, 8000);
+        ChatSummaryService service =
+                new ChatSummaryService(
+                        log,
+                        null,
+                        null,
+                        new SummaryCache(),
+                        new SummaryRateLimit(),
+                        limits,
+                        currentModel::get,
+                        now::get,
+                        Runnable::run);
+        UUID player = UUID.randomUUID();
+
+        // 1) Model throws IOException -> SUMMARY_FAIL -> rate released.
+        currentModel.set(
+                (sys, usr) -> {
+                    calls.incrementAndGet();
+                    throw new IOException("boom");
+                });
+        ChatSummaryService.Note firstFail =
+                assertInstanceOf(ChatSummaryService.Note.class, service.manual(player).future().join());
+        assertEquals("まとめを作れませんでした", firstFail.text());
+        assertEquals(1, calls.get());
+
+        // 2) Model throws RuntimeException -> SUMMARY_FAIL -> rate released.
+        currentModel.set(
+                (sys, usr) -> {
+                    calls.incrementAndGet();
+                    throw new IllegalStateException("boom");
+                });
+        ChatSummaryService.Note secondFail =
+                assertInstanceOf(ChatSummaryService.Note.class, service.manual(player).future().join());
+        assertEquals("まとめを作れませんでした", secondFail.text());
+        assertEquals(2, calls.get());
+
+        // 3) Model returns blank -> SUMMARY_FAIL -> rate released.
+        currentModel.set(
+                (sys, usr) -> {
+                    calls.incrementAndGet();
+                    return "   ";
+                });
+        ChatSummaryService.Note blankFail =
+                assertInstanceOf(ChatSummaryService.Note.class, service.manual(player).future().join());
+        assertEquals("まとめを作れませんでした", blankFail.text());
+        assertEquals(3, calls.get());
+
+        // 4) Immediate retry succeeds now -> consumes 10-minute rate limit.
+        currentModel.set(
+                (sys, usr) -> {
+                    calls.incrementAndGet();
+                    return "森で拠点";
+                });
+        ChatSummaryService.Lines ok =
+                assertInstanceOf(ChatSummaryService.Lines.class, service.manual(player).future().join());
+        assertEquals(List.of("不在中の会話", "森で拠点"), ok.lines());
+        assertEquals(4, calls.get());
+
+        // 5) Next call within 10 minutes is rate-limited.
+        now.addAndGet(60_000L);
+        ChatSummaryService.Note limited =
+                assertInstanceOf(ChatSummaryService.Note.class, service.manual(player).future().join());
+        assertTrue(limited.text().contains("10分"));
+        assertEquals(4, calls.get());
+    }
+
+    @Test
     void absenceRangeNeedsOneHourAndTenItemsAndSkipsEarlierLines() {
         AtomicLong now = new AtomicLong(10 * 3_600_000L);
         AtomicInteger calls = new AtomicInteger();

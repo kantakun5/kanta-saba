@@ -131,7 +131,26 @@ public final class ChatSummaryService {
             return Manual.immediate(new Note(HubTexts.summaryRateLimit(minutes)));
         }
         boolean cached = cacheHit(lines, range, now);
-        return new Manual(!cached, summarize(lines, range));
+        CompletableFuture<Answer> future = summarize(lines, range);
+        CompletableFuture<Answer> tracked =
+                future.whenComplete(
+                        (answer, error) -> {
+                            if (error != null || shouldReleaseRate(answer)) {
+                                rate.release(playerId, now);
+                            }
+                        });
+        return new Manual(!cached, tracked);
+    }
+
+    private static boolean shouldReleaseRate(Answer answer) {
+        if (answer == null) {
+            return true;
+        }
+        if (answer instanceof Note note) {
+            return HubTexts.SUMMARY_FAIL.equals(note.text())
+                    || HubTexts.SUMMARY_OFF.equals(note.text());
+        }
+        return false;
     }
 
     static long rangeStart(Long lastQuit) {

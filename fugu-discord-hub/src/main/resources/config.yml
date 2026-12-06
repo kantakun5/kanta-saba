@@ -14,6 +14,9 @@ catchup-max-lines: 20
 chat-sound-debounce-ms: 500
 # I-004 emoji text. DiscordSRV still delivers chat.
 emoji-enabled: true
+emoji-animated-default: true
+emoji-max-fps: 15
+emoji-max-frames: 32
 # I-002 public chat summary. Off when the key file is missing.
 summary-enabled: true
 summary-offline-hours: 1

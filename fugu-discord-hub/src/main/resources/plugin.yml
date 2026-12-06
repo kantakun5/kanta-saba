@@ -8,17 +8,22 @@ authors:
 softdepend:
   - DiscordSRV
   - FuguCore
+  - FuguCompanionBridge
   - PlaceholderAPI
   - TAB
 commands:
   fugudiscord:
     description: Fugu Discord Hub status / identity / presence / catch-up
-    usage: /fugudiscord <status|adopt|presence|catchup|inject|inject-event|summary>
+    usage: /fugudiscord <status|adopt|presence|catchup|inject|inject-emoji|inject-event|summary>
     permission: fugu.discord.admin
   chatsound:
     description: Toggle inbound chat notification sound (D-067)
     usage: /chatsound
     permission: fugu.chatsound.toggle
+  emoji:
+    description: サーバー絵文字を検索・一覧表示
+    usage: /emoji <search <文字>|list [ページ]>
+    permission: fugu.emoji.use
   matome:
     description: 不在中の公開チャットを短くまとめる
     usage: /matome
@@ -29,6 +34,9 @@ permissions:
     default: op
   fugu.chatsound.toggle:
     description: Toggle chat inbound sound
+    default: true
+  fugu.emoji.use:
+    description: Search and list Discord server emojis
     default: true
   fugu.matome.use:
     description: Request a public chat summary

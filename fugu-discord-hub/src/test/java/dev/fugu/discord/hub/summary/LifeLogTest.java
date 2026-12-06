@@ -5,15 +5,22 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.fugu.api.summary.LifeKind;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.UUID;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class LifeLogTest {
-    @TempDir
-    Path dir;
+    @TempDir Path dir;
 
     @Test
     void formatsKindsAndDropsDisabledOnes() {
@@ -38,6 +45,78 @@ class LifeLogTest {
         assertEquals("アンがレアチケットを手に入れた", log.after(0, now).get(0).text());
         assertEquals(LifeKind.TICKET, log.after(0, now).get(0).kind());
         assertEquals(0, log.countAfter(now, now));
+    }
+
+    @Test
+    void asyncRecordIsImmediatelyVisibleFlushesCompactsAndSkipsDamagedRows() throws Exception {
+        Path file = dir.resolve("async-life.tsv");
+        long now = 25L * 3_600_000L;
+        UUID existingPlayer = UUID.randomUUID();
+        Files.writeString(
+                file,
+                "bad-row\n"
+                        + "bad-ts\t"
+                        + existingPlayer
+                        + "\tTICKET\tignored\n"
+                        + (now - 500L)
+                        + "\t"
+                        + existingPlayer
+                        + "\tUNKNOWN_KIND\tignored\n"
+                        + (now - 200L)
+                        + "\t"
+                        + existingPlayer
+                        + "\tTICKET\t既存の出来事\n",
+                StandardCharsets.UTF_8);
+        List<String> warnings = new ArrayList<>();
+        Logger logger = Logger.getLogger("fugu-life-log-test-" + UUID.randomUUID());
+        logger.setUseParentHandlers(false);
+        logger.addHandler(
+                new Handler() {
+                    @Override
+                    public void publish(LogRecord record) {
+                        if (record.getLevel().intValue() >= Level.WARNING.intValue()) {
+                            warnings.add(record.getMessage());
+                        }
+                    }
+
+                    @Override
+                    public void flush() {}
+
+                    @Override
+                    public void close() {}
+                });
+        LifeLog log =
+                new LifeLog(
+                        file,
+                        24,
+                        280,
+                        EnumSet.of(LifeKind.TICKET, LifeKind.GACHA_RARE),
+                        logger,
+                        true);
+        try {
+            log.record(UUID.randomUUID(), LifeKind.GACHA_RARE, "ボブがガチャでレアを引いた", now);
+            assertEquals(2, log.lines(now).size());
+            assertEquals("ボブがガチャでレアを引いた", log.lines(now).get(1).text());
+
+            log.record(UUID.randomUUID(), LifeKind.TICKET, "ア".repeat(70), now + 10);
+            log.record(UUID.randomUUID(), LifeKind.GACHA_RARE, "イ".repeat(70), now + 20);
+            log.flushSync();
+
+            assertTrue(Files.size(file) <= 280);
+            LifeLog reloaded =
+                    new LifeLog(
+                            file,
+                            24,
+                            280,
+                            EnumSet.of(LifeKind.TICKET, LifeKind.GACHA_RARE),
+                            logger,
+                            false);
+            assertEquals(log.lines(now + 20), reloaded.lines(now + 20));
+            assertFalse(Files.exists(file.resolveSibling("async-life.tsv.tmp")));
+            assertTrue(warnings.isEmpty());
+        } finally {
+            log.close();
+        }
     }
 
     @Test
