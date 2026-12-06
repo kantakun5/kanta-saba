@@ -11,8 +11,12 @@ import dev.fugu.jukebox.core.model.TrackMeta;
 import dev.fugu.jukebox.core.policy.EqPolicy;
 import dev.fugu.jukebox.core.policy.VolumeSyncModel;
 import dev.fugu.jukebox.cover.CoverArtService;
+import dev.fugu.jukebox.core.ingest.CatalogSearchModels;
+import dev.fugu.jukebox.ingest.CatalogSearchService;
 import dev.fugu.jukebox.ingest.YtDlpIngestService;
 import dev.fugu.jukebox.service.BackpackService;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.event.HoverEvent;
 import dev.fugu.jukebox.service.PlaybackManager;
 import dev.fugu.jukebox.service.PlaybackSession;
 import dev.fugu.jukebox.store.JukeboxRegistry;
@@ -41,7 +45,7 @@ import java.util.function.Supplier;
  */
 public final class JukeboxCommand implements CommandExecutor, TabCompleter {
     private static final List<String> PLAYER_SUBS = List.of(
-            "add", "play", "stop", "pause", "resume", "next", "prev",
+            "add", "search", "play", "stop", "pause", "resume", "next", "prev",
             "album", "eq", "volume", "backpack", "headbang", "cover",
             "grab", "listen", "unlisten", "sync", "ui", "fallback", "status"
     );
@@ -111,6 +115,7 @@ public final class JukeboxCommand implements CommandExecutor, TabCompleter {
         }
         return switch (sub) {
             case "add" -> handleAdd(player, args);
+            case "search" -> handleSearch(player, args);
             case "play" -> handlePlay(player, args);
             case "stop" -> handleControl(player, "STOP");
             case "pause" -> handleControl(player, "PAUSE");
@@ -527,6 +532,65 @@ public final class JukeboxCommand implements CommandExecutor, TabCompleter {
         return true;
     }
 
+    private boolean handleSearch(Player player, String[] args) {
+        if (args.length < 2) {
+            msg(player, "使い方: /jb search [yt] <曲名・アーティスト名>", NamedTextColor.GOLD);
+            return true;
+        }
+        CatalogSearchModels.SearchSource source = CatalogSearchModels.SearchSource.APPLE;
+        int queryStart = 1;
+        if (args.length >= 3 && ("yt".equalsIgnoreCase(args[1]) || "youtube".equalsIgnoreCase(args[1]))) {
+            source = CatalogSearchModels.SearchSource.YOUTUBE;
+            queryStart = 2;
+        } else if (args.length >= 3 && "apple".equalsIgnoreCase(args[1])) {
+            source = CatalogSearchModels.SearchSource.APPLE;
+            queryStart = 2;
+        }
+        String rawQuery = String.join(" ", Arrays.copyOfRange(args, queryStart, args.length)).trim();
+        CatalogSearchService svc = plugin != null ? plugin.catalogSearchService() : null;
+        if (svc == null) {
+            msg(player, "検索サービスが利用できません", NamedTextColor.RED);
+            return true;
+        }
+        msg(player, source.displayName() + " で検索中: " + rawQuery, NamedTextColor.AQUA);
+        UUID uid = player.getUniqueId();
+        svc.searchAsync(uid, source, rawQuery, 5, resp -> {
+            if (plugin == null || !plugin.isEnabled()) {
+                return;
+            }
+            try {
+                Bukkit.getScheduler().runTask(plugin, () -> {
+                    Player online = Bukkit.getPlayer(uid);
+                    if (online == null || !online.isOnline()) {
+                        return;
+                    }
+                    if (!resp.ok()) {
+                        msg(online, resp.error(), NamedTextColor.RED);
+                        return;
+                    }
+                    if (resp.items().isEmpty()) {
+                        msg(online, "該当する曲が見つかりませんでした: " + resp.query(), NamedTextColor.GRAY);
+                        return;
+                    }
+                    msg(online, resp.source().displayName() + " 検索結果 (" + resp.items().size() + "件・クリックで追加):", NamedTextColor.GOLD);
+                    for (int i = 0; i < resp.items().size(); i++) {
+                        CatalogSearchModels.CatalogSearchItem item = resp.items().get(i);
+                        String label = (i + 1) + ". " + item.title() + (item.artist().isBlank() ? "" : (" - " + item.artist()));
+                        Component line = Component.text("  " + label, NamedTextColor.AQUA);
+                        if (!item.url().isBlank()) {
+                            line = line.append(Component.text(" [追加]", NamedTextColor.GREEN)
+                                    .clickEvent(ClickEvent.suggestCommand("/jb add " + item.url()))
+                                    .hoverEvent(HoverEvent.showText(Component.text("クリックして /jb add を入力"))));
+                        }
+                        online.sendMessage(line);
+                    }
+                });
+            } catch (org.bukkit.plugin.IllegalPluginAccessException ignored) {
+            }
+        });
+        return true;
+    }
+
     public static String normalizeUiTab(String raw) {
         if (raw == null) {
             return "library";
@@ -537,6 +601,7 @@ public final class JukeboxCommand implements CommandExecutor, TabCompleter {
             case "album", "1" -> "album";
             case "eq", "equalizer", "2" -> "eq";
             case "sync", "settings", "3" -> "sync";
+            case "discover", "search", "sub", "subs", "subscriptions", "4" -> "discover";
             default -> "library";
         };
     }
@@ -642,7 +707,8 @@ public final class JukeboxCommand implements CommandExecutor, TabCompleter {
                     cands.addAll(onlinePlayerNamesSupplier.get());
                     yield filterPrefix(cands, args[1]);
                 }
-                case "ui" -> filterPrefix(List.of("library", "album", "eq", "sync"), args[1]);
+                case "ui" -> filterPrefix(List.of("library", "album", "eq", "sync", "discover"), args[1]);
+                case "search" -> filterPrefix(List.of("apple", "yt"), args[1]);
                 case "play" -> sender instanceof Player p && plugin != null
                         ? filterPrefix(plugin.libraryStore().listTracks(p.getUniqueId()).stream().map(TrackMeta::trackId).toList(), args[1])
                         : List.of();
@@ -679,10 +745,10 @@ public final class JukeboxCommand implements CommandExecutor, TabCompleter {
     }
 
     private static void sendHelp(CommandSender sender) {
-        msg(sender, "/jb add <url> [playlist] (YT/Spotify/Apple) | play <id|曲名> | stop|pause|resume|next|prev", NamedTextColor.AQUA);
+        msg(sender, "/jb add <url> [playlist] (YT/Spotify/Apple) | search [yt] <曲名> | play <id|曲名>", NamedTextColor.AQUA);
         msg(sender, "/jb album <create|rename|delete|add|remove|reorder|play|list>", NamedTextColor.GRAY);
         msg(sender, "/jb eq <list|select|set|reset|others|bypass> | volume <own|others> <0..100>", NamedTextColor.GRAY);
-        msg(sender, "/jb backpack | headbang [on|off] | cover refetch <id> [query] | grab [player] | ui [library|album|eq|sync] | fallback | status", NamedTextColor.GRAY);
+        msg(sender, "/jb backpack | headbang [on|off] | cover refetch <id> [query] | grab [player] | ui [library|album|eq|sync|discover] | fallback | status", NamedTextColor.GRAY);
         msg(sender, "/jb listen <player> | /jb unlisten | /jb sync <player|off|allow|deny|status>", NamedTextColor.GRAY);
     }
 
