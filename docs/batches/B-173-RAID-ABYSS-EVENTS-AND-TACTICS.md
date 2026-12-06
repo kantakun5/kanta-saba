@@ -1,7 +1,7 @@
 # B-173: Fugu Raid 拡張（Tier 4 深淵・第 4 ボス・遭遇イベント 3 種・新戦術＆変異・パーティ MVP）
 
 作成: 2026-12-06  
-状態: IN_PROGRESS（ユーザー承認済み：案 A・数値据え置き）  
+状態: **CLOSED PASS（2026-12-06・`main` 統合済み）**（ユーザー承認済み：案 A・数値据え置き）  
 対象モジュール: **`fugu-raid` 単独**（他 7 並列レーンと完全ゼロ競合・外部プロトコル/PDC 契約完全後方互換）  
 作業ブランチ / worktree: `feat/b173-raid-abyss-events` (`b173-raid-abyss-events`)
 
